@@ -59,6 +59,33 @@ class PrekeyBindingSignerTest {
     private val pq_b64 = "BASE64PQIDENTITYKEYzzzzzzzzzzzzzzzzzzzzzzzz="
 
     @Test
+    fun published_binding_check_reads_real_signatures() {
+        val armored_secret = armor_secret_key(generate_test_secret_key())
+        val encode = { armored: String ->
+            java.util.Base64.getEncoder().encodeToString(armored.toByteArray(Charsets.UTF_8))
+        }
+        val v2_field = encode(
+            PrekeyBindingSigner.sign_cleartext(
+                armored_secret,
+                passphrase.toCharArray(),
+                PrekeyBindingSigner.canonical_binding_v2(kem_b64, spk_b64, pq_b64),
+            ),
+        )
+        val v1_field = encode(
+            PrekeyBindingSigner.sign_cleartext(
+                armored_secret,
+                passphrase.toCharArray(),
+                PrekeyBindingSigner.canonical_binding(kem_b64, spk_b64),
+            ),
+        )
+
+        assertTrue(published_binding_covers_keys(v2_field, kem_b64, spk_b64, pq_b64))
+        org.junit.Assert.assertFalse(published_binding_covers_keys(v1_field, kem_b64, spk_b64, pq_b64))
+        org.junit.Assert.assertFalse(published_binding_covers_keys(v2_field, kem_b64, spk_b64, "b3RoZXI="))
+        org.junit.Assert.assertFalse(published_binding_covers_keys(v2_field, kem_b64, "b3RoZXI=", pq_b64))
+    }
+
+    @Test
     fun canonical_binding_matches_the_web_client_format() {
         assertEquals(
             "aster-ratchet-prekey-v1:$kem_b64.$spk_b64",
