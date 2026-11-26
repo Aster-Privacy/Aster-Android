@@ -259,7 +259,12 @@ class EnvelopeV2Step(
                 ctx.counts.current += 1
                 return
             }
-            if (!convert_envelope(ctx, id, sealed, budget) { constant_plaintext }) ctx.counts.unreadable += 1
+            val resealed = try {
+                convert_envelope(ctx, id, sealed, budget) { constant_plaintext }
+            } finally {
+                constant_plaintext.fill(0)
+            }
+            if (!resealed) ctx.counts.unreadable += 1
             return
         }
         convert_envelope(ctx, id, sealed, budget, crypto::open_v1)
