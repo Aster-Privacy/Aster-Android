@@ -4,4 +4,5 @@
     <string name="recovery_email_delivery_allow">Autoriser les e-mails de récupération</string>
     <string name="recovery_email_delivery_allowed">Les e-mails de récupération sont activés pour cette adresse.</string>
     <string name="recovery_email_delivery_failed">Impossible d\'activer les e-mails de récupération. Réessayez.</string>
+    <string name="recovery_email_readable_notice">Pour envoyer des messages de vérification et de réinitialisation du mot de passe à cette adresse, Aster Mail en conserve une copie lisible sur le serveur.</string>
 </resources>

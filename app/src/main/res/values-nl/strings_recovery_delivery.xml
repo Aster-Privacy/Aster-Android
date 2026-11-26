@@ -4,4 +4,5 @@
     <string name="recovery_email_delivery_allow">Herstelmail toestaan</string>
     <string name="recovery_email_delivery_allowed">Herstelmail staat aan voor dit adres.</string>
     <string name="recovery_email_delivery_failed">Herstelmail kon niet worden ingeschakeld. Probeer het opnieuw.</string>
+    <string name="recovery_email_readable_notice">Om verificatie- en wachtwoordherstelberichten naar dit adres te sturen, bewaart Aster Mail een leesbare kopie ervan op de server.</string>
 </resources>

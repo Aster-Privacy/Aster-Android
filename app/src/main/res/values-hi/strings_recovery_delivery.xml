@@ -4,4 +4,5 @@
     <string name="recovery_email_delivery_allow">रिकवरी मेल की अनुमति दें</string>
     <string name="recovery_email_delivery_allowed">इस पते के लिए रिकवरी मेल चालू है।</string>
     <string name="recovery_email_delivery_failed">रिकवरी मेल चालू नहीं हो सका। फिर से कोशिश करें।</string>
+    <string name="recovery_email_readable_notice">इस पते पर सत्यापन और पासवर्ड रीसेट संदेश भेजने के लिए, Aster Mail सर्वर पर इसकी एक पढ़ने योग्य प्रति रखता है।</string>
 </resources>

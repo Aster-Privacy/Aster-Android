@@ -4,4 +4,5 @@
     <string name="recovery_email_delivery_allow">Разрешить письма для восстановления</string>
     <string name="recovery_email_delivery_allowed">Письма для восстановления включены для этого адреса.</string>
     <string name="recovery_email_delivery_failed">Не удалось включить письма для восстановления. Повторите попытку.</string>
+    <string name="recovery_email_readable_notice">Чтобы отправлять на этот адрес письма для подтверждения и сброса пароля, Aster Mail хранит его читаемую копию на сервере.</string>
 </resources>

@@ -4,4 +4,5 @@
     <string name="recovery_email_delivery_allow">Permitir e-mail de recuperação</string>
     <string name="recovery_email_delivery_allowed">O e-mail de recuperação está ativado para este endereço.</string>
     <string name="recovery_email_delivery_failed">Não foi possível ativar o e-mail de recuperação. Tente novamente.</string>
+    <string name="recovery_email_readable_notice">Para enviar mensagens de verificação e de redefinição de senha para este endereço, o Aster Mail mantém uma cópia legível dele no servidor.</string>
 </resources>

@@ -317,6 +317,13 @@ fun RecoveryEmailScreen(on_back: () -> Unit) {
                 Icon(TablerIcons.Mail, null, tint = colors.text_muted)
             },
         )
+        Spacer(Modifier.height(AsterSpacing.xs))
+        Text(
+            text = stringResource(R.string.recovery_email_readable_notice),
+            color = colors.text_tertiary,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+        )
         v_gap(AsterSpacing.lg)
 
         AsterButton(

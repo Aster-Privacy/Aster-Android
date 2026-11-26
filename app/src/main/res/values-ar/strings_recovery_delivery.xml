@@ -4,4 +4,5 @@
     <string name="recovery_email_delivery_allow">السماح ببريد الاسترداد</string>
     <string name="recovery_email_delivery_allowed">بريد الاسترداد مفعّل لهذا العنوان.</string>
     <string name="recovery_email_delivery_failed">تعذّر تفعيل بريد الاسترداد. أعد المحاولة.</string>
+    <string name="recovery_email_readable_notice">لإرسال رسائل التحقق وإعادة تعيين كلمة المرور إلى هذا العنوان، يحتفظ Aster Mail بنسخة مقروءة منه على الخادم.</string>
 </resources>

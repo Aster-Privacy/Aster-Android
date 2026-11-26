@@ -4,4 +4,5 @@
     <string name="recovery_email_delivery_allow">Kurtarma postasına izin ver</string>
     <string name="recovery_email_delivery_allowed">Bu adres için kurtarma postası açık.</string>
     <string name="recovery_email_delivery_failed">Kurtarma postası açılamadı. Yeniden deneyin.</string>
+    <string name="recovery_email_readable_notice">Bu adrese doğrulama ve şifre sıfırlama iletileri göndermek için Aster Mail, adresin okunabilir bir kopyasını sunucuda tutar.</string>
 </resources>
