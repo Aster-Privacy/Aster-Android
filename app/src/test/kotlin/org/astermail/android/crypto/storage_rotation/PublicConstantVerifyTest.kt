@@ -1,0 +1,291 @@
+//
+// Aster Communications Inc.
+//
+// Copyright (c) 2026 Aster Communications Inc.
+//
+// This file is part of this project.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+
+package org.astermail.android.crypto.storage_rotation
+
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.astermail.android.crypto.StorageWriteKey
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PublicConstantVerifyTest {
+
+    private class FakeApi(private val routes: Map<String, JsonElement> = emptyMap()) : ResealApi {
+        val posts = ArrayList<Pair<String, JsonElement>>()
+
+        override suspend fun get(path: String): ApiReply {
+            val hit = routes.entries.firstOrNull { path.startsWith(it.key) } ?: return ApiReply(404)
+            return ApiReply(200, hit.value)
+        }
+
+        override suspend fun post(path: String, body: JsonElement): ApiReply {
+            posts.add(path to body)
+            return ApiReply(200, json_object("ok" to true))
+        }
+
+        override suspend fun put(path: String, body: JsonElement): ApiReply = ApiReply(200, json_object("ok" to true))
+    }
+
+    private class UseTracker {
+        var pending = false
+        var seq = 0L
+
+        fun note() {
+            seq += 1
+            pending = true
+        }
+
+        fun clear(seen: Long) {
+            if (seen == seq) pending = false
+        }
+    }
+
+    private class FixedStep(
+        private val result: StepResult,
+        private val unreadable: Int = 0,
+        private val before: () -> Unit = {},
+    ) : ResealStep {
+        override val name: String = "fixed"
+
+        override suspend fun run(ctx: ResealContext): StepResult {
+            before()
+            ctx.counts.unreadable += unreadable
+            ctx.persist()
+            return result
+        }
+    }
+
+    private val new_key = ByteArray(32) { (it + 40).toByte() }
+    private val old_key = ByteArray(32) { (it + 70).toByte() }
+
+    private fun view() = VaultKeyView(
+        data_kek = encode_b64(new_key),
+        data_kek_random = true,
+        storage_rekey_state = null,
+        prior_keys = emptyList(),
+        legacy_keks = listOf(encode_b64(old_key)),
+    )
+
+    private fun escrow_row(message_id: String, base: ByteArray, text: String): JsonObject {
+        val sealed = gcm_seal(derive_escrow_key(base), text.toByteArray(Charsets.UTF_8), escrow_aad_v2(message_id))
+        return json_object(
+            "message_id" to message_id,
+            "encrypted_plaintext" to sealed.ciphertext,
+            "plaintext_nonce" to sealed.nonce,
+        )
+    }
+
+    private suspend fun verify(
+        api: ResealApi,
+        store: ProgressStore,
+        steps: List<ResealStep>,
+        uses: UseTracker = UseTracker(),
+        retire: () -> Boolean = { true },
+    ) = run_public_constant_verify(
+        view = view(),
+        api = api,
+        store = store,
+        use_pending = { uses.pending },
+        use_seq = { uses.seq },
+        clear_use = uses::clear,
+        retire = retire,
+        still_current = { true },
+        sleep = {},
+        steps = steps,
+    )
+
+    @Test
+    fun a_constant_escrow_row_is_rewritten_under_the_real_key() = runBlocking {
+        val constant = StorageWriteKey.public_mail_kek_raws().first()
+        val entries = listOf(escrow_row("planted", constant, "planted copy"), escrow_row("mine", old_key, "my copy"))
+        val api = FakeApi(mapOf(ESCROW_LIST_PATH to json_object("entries" to JsonArray(entries))))
+        var retired = 0
+
+        val result = verify(api, MemoryProgressStore(), listOf(escrow_step), retire = { retired += 1; true })
+
+        assertEquals(ResealRunStatus.DONE, result.status)
+        val upserts = api.posts.filter { it.first == ESCROW_UPSERT_PATH }.map { it.second as JsonObject }
+        assertEquals(setOf("planted", "mine"), upserts.map { it["message_id"]!!.jsonPrimitive.content }.toSet())
+        for (body in upserts) {
+            val id = body["message_id"]!!.jsonPrimitive.content
+            val opened = gcm_open(
+                derive_escrow_key(new_key),
+                decode_b64(body["encrypted_plaintext"]!!.jsonPrimitive.content)!!,
+                decode_b64(body["plaintext_nonce"]!!.jsonPrimitive.content)!!,
+                escrow_aad_v2(id),
+            )
+            assertNotNull(opened)
+        }
+        assertTrue(api.posts.none { it.first == ESCROW_DELETE_PATH })
+        assertEquals(1, retired)
+    }
+
+    @Test
+    fun blocked_rows_from_an_earlier_part_of_the_pass_keep_the_marker_off() = runBlocking {
+        val store = MemoryProgressStore()
+        var retired = 0
+
+        val first = verify(FakeApi(), store, listOf(FixedStep(StepResult.INTERRUPTED, unreadable = 2)), retire = { retired += 1; true })
+        assertEquals(ResealRunStatus.INTERRUPTED, first.status)
+        assertEquals(2, store.snapshot()!!.blocked)
+
+        val second = verify(FakeApi(), store, listOf(FixedStep(StepResult.DONE)), retire = { retired += 1; true })
+
+        assertEquals(ResealRunStatus.DONE, second.status)
+        assertEquals(PUBLIC_CONSTANT_VERIFY_BLOCKED, second.reason)
+        assertEquals(0, retired)
+    }
+
+    @Test
+    fun a_resumed_pass_that_stayed_clean_retires() = runBlocking {
+        val store = MemoryProgressStore()
+        var retired = 0
+
+        verify(FakeApi(), store, listOf(FixedStep(StepResult.INTERRUPTED)), retire = { retired += 1; true })
+        val second = verify(FakeApi(), store, listOf(FixedStep(StepResult.DONE)), retire = { retired += 1; true })
+
+        assertEquals(ResealRunStatus.DONE, second.status)
+        assertEquals(1, retired)
+    }
+
+    @Test
+    fun a_constant_use_noted_before_the_pass_keeps_the_marker_off_for_that_pass() = runBlocking {
+        val uses = UseTracker()
+        uses.note()
+        var retired = 0
+
+        val first = verify(FakeApi(), MemoryProgressStore(), listOf(FixedStep(StepResult.DONE)), uses, retire = { retired += 1; true })
+
+        assertEquals(PUBLIC_CONSTANT_VERIFY_BLOCKED, first.reason)
+        assertEquals(0, retired)
+        assertFalse(uses.pending)
+
+        verify(FakeApi(), MemoryProgressStore(), listOf(FixedStep(StepResult.DONE)), uses, retire = { retired += 1; true })
+        assertEquals(1, retired)
+    }
+
+    @Test
+    fun a_constant_use_during_the_pass_keeps_the_marker_off() = runBlocking {
+        val uses = UseTracker()
+        var retired = 0
+
+        val result = verify(
+            FakeApi(),
+            MemoryProgressStore(),
+            listOf(FixedStep(StepResult.DONE, before = uses::note)),
+            uses,
+            retire = { retired += 1; true },
+        )
+
+        assertEquals(PUBLIC_CONSTANT_VERIFY_BLOCKED, result.reason)
+        assertEquals(0, retired)
+        assertTrue(uses.pending)
+    }
+
+    @Test
+    fun a_retirement_that_was_not_saved_is_not_reported_as_done() = runBlocking {
+        val result = verify(FakeApi(), MemoryProgressStore(), listOf(FixedStep(StepResult.DONE)), retire = { false })
+
+        assertEquals(ResealRunStatus.INTERRUPTED, result.status)
+        assertEquals(PUBLIC_CONSTANT_RETIRE_REFUSED, result.reason)
+    }
+
+    private fun sealed_fields(key: ByteArray, field: String, nonce_field: String): Array<Pair<String, Any?>> {
+        val sealed = gcm_seal(key, "value".toByteArray(Charsets.UTF_8))
+        return arrayOf(field to sealed.ciphertext, nonce_field to sealed.nonce)
+    }
+
+    private suspend fun probe_retires(routes: Map<String, JsonElement>): Boolean {
+        var retired = 0
+        verify(FakeApi(routes), MemoryProgressStore(), listOf(PublicConstantProbeStep()), retire = { retired += 1; true })
+        return retired == 1
+    }
+
+    @Test
+    fun constant_sealed_preferences_block_the_marker() = runBlocking {
+        val constant = StorageWriteKey.public_mail_kek_raws().first()
+        val preferences = json_object(*sealed_fields(constant, "encrypted_preferences", "preferences_nonce"))
+
+        assertFalse(probe_retires(mapOf(PROBE_PREFERENCES_PATH to preferences)))
+    }
+
+    @Test
+    fun a_constant_sealed_recovery_email_blocks_the_marker() = runBlocking {
+        val constant = StorageWriteKey.public_mail_kek_raws().last()
+        val recovery = json_object(*sealed_fields(constant, "encrypted_email", "email_nonce"))
+
+        assertFalse(probe_retires(mapOf(PROBE_RECOVERY_EMAIL_PATH to recovery)))
+    }
+
+    @Test
+    fun a_constant_sealed_label_or_tag_field_blocks_the_marker() = runBlocking {
+        val constant = StorageWriteKey.public_mail_kek_raws()[1]
+        val label = json_object("id" to "l1", *sealed_fields(constant, "encrypted_color", "color_nonce"))
+        val labels = json_object("labels" to JsonArray(listOf(label)), "has_more" to false)
+        assertFalse(probe_retires(mapOf(PROBE_LABELS_PATH to labels)))
+
+        val tag = json_object("id" to "t1", *sealed_fields(constant, "encrypted_name", "name_nonce"))
+        val tags = json_object("tags" to JsonArray(listOf(tag)), "has_more" to false)
+        assertFalse(probe_retires(mapOf(PROBE_TAGS_PATH to tags)))
+    }
+
+    @Test
+    fun data_under_real_keys_lets_the_marker_set() = runBlocking {
+        val label = json_object("id" to "l1", *sealed_fields(new_key, "encrypted_name", "name_nonce"))
+        val routes = mapOf(
+            PROBE_PREFERENCES_PATH to json_object(*sealed_fields(new_key, "encrypted_preferences", "preferences_nonce")),
+            PROBE_LABELS_PATH to json_object("labels" to JsonArray(listOf(label)), "has_more" to false),
+        )
+
+        assertTrue(probe_retires(routes))
+    }
+
+    private fun sweep(
+        status: ResealRunStatus = ResealRunStatus.DONE,
+        reason: String? = null,
+        full_pass: Boolean = true,
+        blocked: Int = 0,
+        incomplete: List<String> = emptyList(),
+    ) = ResealRunResult(status, StepCounts(), reason, incomplete, full_pass = full_pass, blocked_total = blocked)
+
+    @Test
+    fun the_envelope_sweep_must_finish_a_clean_pass_before_the_marker() {
+        assertTrue(envelope_pass_clean(false, sweep()))
+        assertFalse(envelope_pass_clean(false, sweep(full_pass = false)))
+        assertFalse(envelope_pass_clean(true, sweep(blocked = 1)))
+        assertFalse(envelope_pass_clean(true, sweep(full_pass = false, blocked = 1)))
+        assertFalse(envelope_pass_clean(false, sweep(incomplete = listOf("sent"))))
+        assertTrue(envelope_pass_clean(true, sweep(reason = ENVELOPE_V2_NOT_DUE_REASON, full_pass = false)))
+        assertFalse(envelope_pass_clean(false, sweep(reason = ENVELOPE_V2_NOT_DUE_REASON, full_pass = false)))
+        assertFalse(envelope_pass_clean(true, sweep(ResealRunStatus.INTERRUPTED, blocked = 3)))
+        assertFalse(public_constant_verify_due(false, true, true, true, envelope_clean = false))
+        assertTrue(public_constant_verify_due(false, true, true, true, envelope_clean = true))
+        assertFalse(public_constant_verify_due(false, false, true, true, envelope_clean = true))
+        assertFalse(public_constant_verify_due(true, true, true, true, envelope_clean = true))
+    }
+}

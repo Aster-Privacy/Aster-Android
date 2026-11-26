@@ -1,0 +1,87 @@
+//
+// Aster Communications Inc.
+//
+// Copyright (c) 2026 Aster Communications Inc.
+//
+// This file is part of this project.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+package org.astermail.android.crypto.storage_rotation
+
+import kotlinx.serialization.json.JsonObject
+import org.astermail.android.crypto.StorageWriteKey
+
+const val PROBE_PREFERENCES_PATH = "/settings/v1/preferences"
+const val PROBE_RECOVERY_EMAIL_PATH = "/core/v1/recovery/email"
+const val PROBE_LABELS_PATH = "/mail/v1/labels"
+const val PROBE_TAGS_PATH = "/mail/v1/tags"
+
+private const val PROBE_PAGE_SIZE = 500
+private const val PROBE_MAX_PAGES = 200
+
+private val probe_item_fields = listOf(
+    "encrypted_name" to "name_nonce",
+    "encrypted_color" to "color_nonce",
+    "encrypted_icon" to "icon_nonce",
+)
+
+fun opens_under_public_constant(keys: List<ByteArray>, ciphertext_b64: String?, nonce_b64: String?): Boolean {
+    val ciphertext = decode_b64(ciphertext_b64) ?: return false
+    val nonce = decode_b64(nonce_b64) ?: return false
+    return keys.any { key -> gcm_open(key, ciphertext, nonce)?.also { it.fill(0) } != null }
+}
+
+class PublicConstantProbeStep : ResealStep {
+    override val name: String = "public_constant_probe"
+
+    override suspend fun run(ctx: ResealContext): StepResult {
+        val progress = step_progress(ctx, name)
+        if (progress.done) return StepResult.DONE
+        val keys = StorageWriteKey.public_mail_kek_raws()
+        try {
+            val preferences = get_optional(ctx, PROBE_PREFERENCES_PATH, "probe_preferences").as_object()
+            count_blob(ctx, keys, preferences, "encrypted_preferences", "preferences_nonce")
+            val recovery = get_optional(ctx, PROBE_RECOVERY_EMAIL_PATH, "probe_recovery_email").as_object()
+            count_blob(ctx, keys, recovery, "encrypted_email", "email_nonce")
+            val labels_complete = probe_items(ctx, keys, PROBE_LABELS_PATH, "labels")
+            val tags_complete = probe_items(ctx, keys, PROBE_TAGS_PATH, "tags")
+            if (!labels_complete || !tags_complete) return StepResult.INCOMPLETE
+        } finally {
+            keys.forEach { it.fill(0) }
+        }
+        return mark_step_done(ctx, progress)
+    }
+
+    private fun count_blob(ctx: ResealContext, keys: List<ByteArray>, row: JsonObject?, field: String, nonce_field: String) {
+        if (row == null) return
+        if (opens_under_public_constant(keys, row.str(field), row.str(nonce_field))) ctx.counts.unreadable += 1
+    }
+
+    private suspend fun probe_items(ctx: ResealContext, keys: List<ByteArray>, path: String, list_key: String): Boolean {
+        var offset = 0
+        repeat(PROBE_MAX_PAGES) {
+            val page = get_optional(ctx, "$path?limit=$PROBE_PAGE_SIZE&offset=$offset", "probe_$list_key")
+                ?: return true
+            val data = page.as_object() ?: return true
+            val items = data.objects(list_key)
+            for (item in items) {
+                for ((field, nonce_field) in probe_item_fields) count_blob(ctx, keys, item, field, nonce_field)
+            }
+            if (data.bool("has_more") != true || items.isEmpty()) return true
+            offset += items.size
+        }
+        return false
+    }
+}

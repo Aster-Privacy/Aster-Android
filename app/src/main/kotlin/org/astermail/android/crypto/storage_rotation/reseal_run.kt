@@ -61,10 +61,14 @@ data class ResealRunResult(
     val incomplete: List<String> = emptyList(),
     val retry_after_secs: Long? = null,
     val full_pass: Boolean = false,
+    val blocked_total: Int = 0,
 )
 
 const val LEGACY_KEY_SWEEP_STEP = "legacy_key_sweep"
 const val PUBLIC_CONSTANT_SWEEP_STEP = "public_constant_sweep"
+const val PUBLIC_CONSTANT_VERIFY_STEP = "public_constant_verify"
+const val PUBLIC_CONSTANT_VERIFY_BLOCKED = "public_constant_verify_blocked"
+const val PUBLIC_CONSTANT_RETIRE_REFUSED = "public_constant_retire_refused"
 
 val INCOMPLETE_SWEEP_STATUSES = setOf(
     ResealRunStatus.INTERRUPTED,
@@ -123,6 +127,9 @@ suspend fun run_storage_reseal(
     gate: (suspend () -> RekeyGateDecision)? = null,
     sweep: Boolean = false,
     refused_old_keys: List<ByteArray> = emptyList(),
+    include_constants: Boolean = false,
+    tally: Boolean = false,
+    poisoned: Boolean = false,
 ): ResealRunResult {
     val counts = StepCounts()
     val data_kek = view.data_kek
@@ -138,17 +145,26 @@ suspend fun run_storage_reseal(
             return ResealRunResult(ResealRunStatus.DEFERRED, counts, decision.reason, retry_after_secs = decision.retry_after_secs)
         }
     }
-    val keys = build_reseal_keys(view, extra_old_keys, refused_old_keys)
+    val keys = build_reseal_keys(view, extra_old_keys, refused_old_keys, include_constants)
         ?: return ResealRunResult(ResealRunStatus.FAILED, counts, "keys_unavailable")
+    var tally_progress: ResealProgress? = null
+    var prior_blocked = 0
     try {
         val stored = runCatching { store.load() }.getOrNull()
         val resumed = stored != null && stored.key_id == keys.key_id
         val progress = if (resumed) stored!! else ResealProgress(keys.key_id)
+        if (tally) {
+            prior_blocked = saturating_add(if (resumed) progress.blocked.coerceAtLeast(0) else 0, if (poisoned) 1 else 0)
+            tally_progress = progress
+        }
         val ctx = ResealContext(
             keys = keys,
             api = api,
             progress = progress,
-            persist = { store.save(progress) },
+            persist = {
+                if (tally) progress.blocked = saturating_add(prior_blocked, blocked_rows(counts))
+                store.save(progress)
+            },
             sleep = sleep,
             is_cancelled = is_cancelled,
             still_current = still_current,
@@ -176,9 +192,15 @@ suspend fun run_storage_reseal(
         if (finished == StorageRekeyFinish.FAILED) {
             return ResealRunResult(ResealRunStatus.FAILED, counts, "finish")
         }
+        tally_progress = null
         store.clear()
         val status = if (finished == StorageRekeyFinish.SUPERSEDED) ResealRunStatus.SUPERSEDED else ResealRunStatus.DONE
-        return ResealRunResult(status, counts, full_pass = !resumed)
+        return ResealRunResult(
+            status,
+            counts,
+            full_pass = !resumed,
+            blocked_total = saturating_add(prior_blocked, blocked_rows(counts)),
+        )
     } catch (deferred: ResealDeferred) {
         return ResealRunResult(ResealRunStatus.DEFERRED, counts, deferred.reason, retry_after_secs = deferred.retry_after_secs)
     } catch (interrupted: ResealInterrupted) {
@@ -188,6 +210,60 @@ suspend fun run_storage_reseal(
     } catch (caught: Throwable) {
         return ResealRunResult(ResealRunStatus.FAILED, counts, caught::class.simpleName ?: "error")
     } finally {
+        tally_progress?.let { progress ->
+            progress.blocked = saturating_add(prior_blocked, blocked_rows(counts))
+            runCatching { store.save(progress) }
+        }
         keys.dispose()
     }
+}
+
+fun blocked_rows(counts: StepCounts): Int =
+    saturating_add(saturating_add(counts.unreadable, counts.skipped), saturating_add(counts.conflicts, counts.rejected))
+
+internal fun saturating_add(a: Int, b: Int): Int {
+    val sum = a.toLong() + b.toLong()
+    return if (sum > Int.MAX_VALUE) Int.MAX_VALUE else sum.toInt()
+}
+
+suspend fun run_public_constant_verify(
+    view: VaultKeyView,
+    api: ResealApi,
+    store: ProgressStore,
+    use_pending: () -> Boolean,
+    use_seq: () -> Long,
+    clear_use: (Long) -> Unit,
+    retire: () -> Boolean,
+    still_current: (suspend () -> Boolean)? = null,
+    sleep: suspend (Long) -> Unit = { delay(it) },
+    is_cancelled: () -> Boolean = { false },
+    steps: List<ResealStep> = DEFAULT_RESEAL_STEPS + PublicConstantProbeStep(),
+    gate: (suspend () -> RekeyGateDecision)? = null,
+    refused_old_keys: List<ByteArray> = emptyList(),
+): ResealRunResult {
+    val seen_seq = use_seq()
+    val poisoned = use_pending()
+    val result = run_storage_reseal(
+        view = view,
+        api = api,
+        store = store,
+        finish = { StorageRekeyFinish.DONE },
+        still_current = still_current,
+        sleep = sleep,
+        is_cancelled = is_cancelled,
+        steps = steps,
+        gate = gate,
+        sweep = true,
+        refused_old_keys = refused_old_keys,
+        include_constants = true,
+        tally = true,
+        poisoned = poisoned,
+    )
+    if (result.status != ResealRunStatus.DONE) return result
+    clear_use(seen_seq)
+    if (result.blocked_total > 0 || use_pending()) return result.copy(reason = PUBLIC_CONSTANT_VERIFY_BLOCKED)
+    if (!runCatching(retire).getOrDefault(false)) {
+        return result.copy(status = ResealRunStatus.INTERRUPTED, reason = PUBLIC_CONSTANT_RETIRE_REFUSED)
+    }
+    return result
 }

@@ -321,20 +321,30 @@ class VaultUpdates @Inject constructor(
     )
 }
 
-internal fun constants_sweep_due(
-    prefs_available: Boolean,
-    done: Boolean,
-    use_pending: Boolean,
-    first_in_process: Boolean,
-): Boolean = if (prefs_available) !done || use_pending else first_in_process
+const val PUBLIC_CONSTANT_ENVELOPE_CLEAN = "public_constant_envelope_clean"
 
-internal fun public_constants_retire_due(vararg passes: ResealRunResult): Boolean = passes.any { pass ->
-    pass.status == ResealRunStatus.DONE &&
-        pass.full_pass &&
-        pass.counts.unreadable == 0 &&
-        pass.counts.skipped == 0 &&
-        pass.counts.conflicts == 0 &&
-        pass.counts.rejected == 0
+internal fun public_constant_verify_due(
+    constants_retired: Boolean,
+    legacy_retired: Boolean,
+    data_kek_random: Boolean,
+    key_matches: Boolean,
+    envelope_clean: Boolean,
+): Boolean = !constants_retired && legacy_retired && data_kek_random && key_matches && envelope_clean
+
+internal fun envelope_pass_clean(previous: Boolean, sweep: ResealRunResult): Boolean = when {
+    sweep.status != ResealRunStatus.DONE -> previous && sweep.blocked_total == 0
+    sweep.reason == ENVELOPE_V2_NOT_DUE_REASON -> previous
+    sweep.blocked_total > 0 -> false
+    sweep.full_pass && sweep.incomplete.isEmpty() -> true
+    else -> previous
+}
+
+internal fun record_envelope_pass(prefs: SharedPreferences?, key: String, sweep: ResealRunResult): Boolean {
+    val store = prefs ?: return false
+    val previous = runCatching { store.getBoolean(key, false) }.getOrDefault(false)
+    val clean = envelope_pass_clean(previous, sweep)
+    if (clean != previous) runCatching { store.edit().putBoolean(key, clean).commit() }
+    return clean
 }
 
 @Singleton
@@ -350,7 +360,6 @@ class StorageRekeyService @Inject constructor(
     private val healed_users = Collections.synchronizedSet(HashSet<String>())
     private val side_copied = Collections.synchronizedSet(HashSet<String>())
     private val wraps_throttle = StorageKeyWrapsThrottle()
-    private val constant_sweep_users = Collections.synchronizedSet(HashSet<String>())
 
     companion object {
         @Volatile private var backup_builder: RecoveryBackupBuilder? = null
@@ -709,20 +718,6 @@ class StorageRekeyService @Inject constructor(
             legacy_keys.forEach { it.fill(0) }
             refused_old.forEach { it.fill(0) }
         }
-        val constants_done_key = PUBLIC_CONSTANT_SWEEP_STEP + "_done_" + user_id
-        val sweep_prefs = prefs
-        val constants_due = constants_sweep_due(
-            prefs_available = sweep_prefs != null,
-            done = sweep_prefs?.getBoolean(constants_done_key, false) == true,
-            use_pending = session_key_store.public_constant_use_pending(),
-            first_in_process = sweep_prefs == null && constant_sweep_users.add(user_id),
-        )
-        if (constants_due) {
-            val use_seq = session_key_store.public_constant_use_seq()
-            prefs?.edit()?.putBoolean(constants_done_key, true)?.apply()
-            session_key_store.clear_public_constant_use(use_seq)
-        }
-        if (public_constants_retire_due(reseal, legacy)) session_key_store.retire_public_constants()
         val after_legacy = if (legacy.status in INCOMPLETE_SWEEP_STATUSES) legacy else reseal
         runCatching { publish_retired_marker(api, vault) }
         val admitted = request_level2_admission(api)
@@ -743,10 +738,41 @@ class StorageRekeyService @Inject constructor(
             draft_in_use = { org.astermail.android.mail.LocalDraftActivity.is_in_use(it) },
             on_not_admitted = { session_key_store.set_level2_admitted(false) },
         )
+        val envelope_clean_key = PUBLIC_CONSTANT_ENVELOPE_CLEAN + "_" + user_id
+        val envelope_clean = record_envelope_pass(prefs, envelope_clean_key, sweep)
         when (sweep.status) {
-            ResealRunStatus.INTERRUPTED, ResealRunStatus.DEFERRED, ResealRunStatus.FAILED -> sweep
-            else -> after_legacy
+            ResealRunStatus.INTERRUPTED, ResealRunStatus.DEFERRED, ResealRunStatus.FAILED -> return@withContext sweep
+            else -> Unit
         }
+        if (!public_constant_verify_due(
+                constants_retired = session_key_store.public_constants_retired(),
+                legacy_retired = session_key_store.legacy_storage_keys_retired(),
+                data_kek_random = view.data_kek_random,
+                key_matches = local_key_matches(view),
+                envelope_clean = envelope_clean,
+            )
+        ) {
+            return@withContext after_legacy
+        }
+        val verify_refused = listOfNotNull(session_key_store.get())
+        val verify = try {
+            run_public_constant_verify(
+                view = view,
+                api = GatedResealApi(api, sleep = { delay(it) }, is_cancelled = is_cancelled),
+                store = PrefsProgressStore(prefs, PUBLIC_CONSTANT_VERIFY_STEP + "_" + user_id),
+                use_pending = { session_key_store.public_constant_use_pending() },
+                use_seq = { session_key_store.public_constant_use_seq() },
+                clear_use = { session_key_store.clear_public_constant_use(it) },
+                retire = { session_key_store.retire_public_constants() },
+                still_current = { vault_rotator.server_storage_key_matches(expected) },
+                is_cancelled = is_cancelled,
+                gate = { check_rekey_gate(api) },
+                refused_old_keys = verify_refused,
+            )
+        } finally {
+            verify_refused.forEach { it.fill(0) }
+        }
+        if (verify.status == ResealRunStatus.DONE || verify.status == ResealRunStatus.NOT_NEEDED) after_legacy else verify
     }
 
     private suspend fun publish_retired_marker(api: ResealApi, vault: JSONObject) {

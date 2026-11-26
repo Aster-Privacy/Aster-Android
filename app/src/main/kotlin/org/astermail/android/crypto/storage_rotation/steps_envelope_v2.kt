@@ -369,12 +369,17 @@ suspend fun run_envelope_v2_sweep(
     try {
         val stored = runCatching { store.load() }.getOrNull()
         val progress = if (stored != null && stored.key_id == keys.key_id) stored else ResealProgress(keys.key_id)
+        var prior_blocked = if (progress === stored) progress.blocked.coerceAtLeast(0) else 0
         val rescan = read_envelope_v2_rescan(progress)
         if (rescan != null && rescan.next_at_ms >= 0) {
             if (now_ms() < rescan.next_at_ms) {
                 return ResealRunResult(ResealRunStatus.DONE, counts, ENVELOPE_V2_NOT_DUE_REASON)
             }
-            if (rescan.retry_delay_ms == 0L) progress.steps.clear()
+            if (rescan.retry_delay_ms == 0L) {
+                progress.steps.clear()
+                prior_blocked = 0
+            }
+            progress.blocked = prior_blocked
             progress.steps[ENVELOPE_V2_RESCAN] = StepProgress(cursor = "-1:${rescan.retry_delay_ms}")
             runCatching { store.save(progress) }
         }
@@ -382,7 +387,10 @@ suspend fun run_envelope_v2_sweep(
             keys = keys,
             api = api,
             progress = progress,
-            persist = { store.save(progress) },
+            persist = {
+                progress.blocked = saturating_add(prior_blocked, blocked_rows(counts))
+                store.save(progress)
+            },
             sleep = sleep,
             is_cancelled = is_cancelled,
             counts = counts,
@@ -396,15 +404,25 @@ suspend fun run_envelope_v2_sweep(
         )
         for (step in steps) {
             if (step.run(ctx) == StepResult.INTERRUPTED) {
+                progress.blocked = saturating_add(prior_blocked, blocked_rows(counts))
+                runCatching { store.save(progress) }
                 return ResealRunResult(ResealRunStatus.INTERRUPTED, counts, step.name)
             }
         }
         val pass_complete = ctx.incomplete.isEmpty() && steps.all { progress.steps[it.name]?.done == true }
+        val pass_blocked = saturating_add(prior_blocked, blocked_rows(counts))
+        progress.blocked = if (pass_complete) 0 else pass_blocked
         val retry_delay = if (pass_complete) 0L else next_envelope_v2_retry_delay(rescan)
         val wait = if (pass_complete) ENVELOPE_V2_RESCAN_AFTER_MS else retry_delay
         progress.steps[ENVELOPE_V2_RESCAN] = StepProgress(cursor = "${now_ms() + wait}:$retry_delay")
         runCatching { store.save(progress) }
-        return ResealRunResult(ResealRunStatus.DONE, counts, incomplete = ctx.incomplete.toList())
+        return ResealRunResult(
+            ResealRunStatus.DONE,
+            counts,
+            incomplete = ctx.incomplete.toList(),
+            full_pass = pass_complete,
+            blocked_total = pass_blocked,
+        )
     } catch (deferred: ResealDeferred) {
         if (deferred.reason == ENVELOPE_V2_NOT_ADMITTED_REASON) runCatching(on_not_admitted)
         return ResealRunResult(

@@ -31,15 +31,12 @@ import org.astermail.android.crypto.storage_rotation.MemoryProgressStore
 import org.astermail.android.crypto.storage_rotation.ResealApi
 import org.astermail.android.crypto.storage_rotation.ResealContext
 import org.astermail.android.crypto.storage_rotation.ResealProgress
-import org.astermail.android.crypto.storage_rotation.ResealRunResult
 import org.astermail.android.crypto.storage_rotation.ResealRunStatus
 import org.astermail.android.crypto.storage_rotation.ResealStep
-import org.astermail.android.crypto.storage_rotation.StepCounts
 import org.astermail.android.crypto.storage_rotation.StepResult
 import org.astermail.android.crypto.storage_rotation.StorageRekeyFinish
 import org.astermail.android.crypto.storage_rotation.VaultKeyView
 import org.astermail.android.crypto.storage_rotation.encode_b64
-import org.astermail.android.crypto.storage_rotation.public_constants_retire_due
 import org.astermail.android.crypto.storage_rotation.run_storage_reseal
 import org.astermail.android.crypto.storage_rotation.storage_key_id
 import org.astermail.android.mail.LevelTwoEnvelope
@@ -158,25 +155,6 @@ class StoragePublicConstantRetireTest {
         assertTrue(LevelTwoEnvelope.read_keys(after).any { it.contentEquals(real_key) })
     }
 
-    private fun result(
-        status: ResealRunStatus = ResealRunStatus.DONE,
-        full_pass: Boolean = true,
-        counts: StepCounts = StepCounts(),
-    ) = ResealRunResult(status, counts, full_pass = full_pass)
-
-    @Test
-    fun only_a_clean_full_pass_retires_the_constants() {
-        assertTrue(public_constants_retire_due(result()))
-        assertTrue(public_constants_retire_due(result(ResealRunStatus.NOT_NEEDED, false), result()))
-        assertFalse(public_constants_retire_due(result(full_pass = false)))
-        assertFalse(public_constants_retire_due(result(ResealRunStatus.INTERRUPTED)))
-        assertFalse(public_constants_retire_due(result(ResealRunStatus.NOT_NEEDED)))
-        assertFalse(public_constants_retire_due(result(counts = StepCounts().also { it.unreadable = 1 })))
-        assertFalse(public_constants_retire_due(result(counts = StepCounts().also { it.skipped = 1 })))
-        assertFalse(public_constants_retire_due(result(counts = StepCounts().also { it.conflicts = 1 })))
-        assertFalse(public_constants_retire_due(result(counts = StepCounts().also { it.rejected = 1 })))
-    }
-
     private val new_raw = ByteArray(32) { 7 }
 
     private fun pending_view() = VaultKeyView(
@@ -223,6 +201,5 @@ class StoragePublicConstantRetireTest {
         assertTrue(fresh.full_pass)
         assertEquals(ResealRunStatus.DONE, resumed.status)
         assertFalse(resumed.full_pass)
-        assertFalse(public_constants_retire_due(resumed))
     }
 }
