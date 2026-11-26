@@ -1110,6 +1110,7 @@ class DeviceRecoveryTest {
     @Test
     fun a_dropped_snapshot_the_server_keeps_is_forgotten_on_a_later_tick() = runTest {
         snapshot_the_old_vault()
+        arm_reset()
         key_provider.key = null
         recovery_api.delete_succeeds = false
 
@@ -1130,6 +1131,7 @@ class DeviceRecoveryTest {
     @Test
     fun a_dropped_snapshot_whose_forget_cannot_be_queued_is_kept_until_it_can() = runTest {
         snapshot_the_old_vault()
+        arm_reset()
         key_provider.key = null
         state_store.pending_write_fails = true
 
@@ -1150,11 +1152,12 @@ class DeviceRecoveryTest {
     @Test
     fun a_snapshot_dropped_for_a_new_device_key_is_retried_without_touching_the_new_snapshot() = runTest {
         snapshot_the_old_vault()
+        vault_json = vault(current_key.armored_private_key)
+        passphrase = current_password
         key_provider.key = null
         state_store.pending_write_fails = true
-        clock += DEVICE_RECOVERY_SNAPSHOT_REFRESH_MS + 1
 
-        device_recovery.refresh_snapshot(user_id)
+        assertTrue(device_recovery.refresh_snapshot(user_id))
 
         assertEquals(1, key_provider.generated)
         assertTrue(snapshot_store.records.any { it.snapshot_id == "snapshot-1" })
@@ -1546,7 +1549,7 @@ class DeviceRecoveryTest {
     fun refused_forget_ids_never_hold_back_later_ids() = runTest {
         val refused_ids = (0 until 16).map { "refused-$it" }
         val good_ids = (0 until 4).map { "good-$it" }
-        val ids = listOf("keep-0", "keep-1") + refused_ids + good_ids
+        val ids = listOf("keep-0") + refused_ids + good_ids
         ids.forEachIndexed { index, id ->
             snapshot_store.records.add(stale_record(id, index))
             recovery_api.secrets[id] = "c2VjcmV0"
@@ -1557,6 +1560,8 @@ class DeviceRecoveryTest {
 
         device_recovery.run(user_id)
 
+        assertEquals(1, snapshot_store.records.count { it.snapshot_id !in ids })
+        assertTrue(snapshot_store.records.any { it.snapshot_id == "keep-0" })
         val first_refused = state_store.refused_forgets(user_id).keys
         assertTrue(first_refused.size in 1..DEVICE_RECOVERY_FORGET_SINGLE_RETRIES)
         assertTrue(good_ids.none { id -> snapshot_store.records.any { it.snapshot_id == id } })
