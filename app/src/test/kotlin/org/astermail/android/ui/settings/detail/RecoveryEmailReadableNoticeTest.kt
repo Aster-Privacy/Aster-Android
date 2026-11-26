@@ -47,10 +47,12 @@ class RecoveryEmailReadableNoticeTest {
             "the add and edit field must show the readable copy notice",
             between.contains("stringResource(R.string.recovery_email_readable_notice)"),
         )
-        val notice_at = between.indexOf("R.string.recovery_email_readable_notice")
         assertTrue(
-            "the notice must show whether or not an address is already saved",
-            !between.substring(0, notice_at).contains("if (state."),
+            "the notice must sit beside the field, outside any condition",
+            between.contains(
+                "\n        )\n        Spacer(Modifier.height(AsterSpacing.xs))\n        Text(\n" +
+                    "            text = stringResource(R.string.recovery_email_readable_notice),",
+            ),
         )
     }
 
