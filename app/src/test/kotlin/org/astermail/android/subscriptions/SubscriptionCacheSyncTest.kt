@@ -278,6 +278,50 @@ class SubscriptionCacheSyncTest {
         assertFalse(resealed!!.under_constant)
     }
 
+    @Test
+    fun a_placeholder_identity_key_still_merges_server_tombstones_before_retirement() = runTest {
+        val api = mockk<SubscriptionsApi>()
+        val keys = mockk<SessionKeyStore>()
+        val store = mockk<DeletedSubscriptionsStore>(relaxed = true)
+        every { keys.get_identity_key() } returns "undefined"
+        every { keys.get_previous_keys() } returns listOf(web_identity_key)
+        every { keys.get_decrypt_keks() } returns emptyList()
+        every { keys.public_constants_retired() } returns false
+        every { keys.note_public_constant_use() } returns Unit
+        every { store.tombstones() } returns mapOf("news@shop.example" to "2026-11-18T08:00:00.000Z")
+        coEvery { api.get_encrypted_cache() } returns EncryptedSubscriptionCache(web_ciphertext, web_nonce)
+        coEvery { api.save_encrypted_cache(any()) } returns SaveEncryptedSubscriptionCacheResult(true)
+
+        val result = SubscriptionCacheSync(api, keys, store).sync_tombstones()
+
+        val expected = mapOf(
+            "news@shop.example" to "2026-11-18T08:00:00.000Z",
+            "promo@web.example" to "2026-11-17T09:30:00.000Z",
+        )
+        assertEquals(expected, result)
+        verify { store.replace_all(expected) }
+        coVerify(exactly = 0) { api.save_encrypted_cache(any()) }
+    }
+
+    @Test
+    fun a_placeholder_identity_key_reads_nothing_once_constants_are_retired() = runTest {
+        val api = mockk<SubscriptionsApi>()
+        val keys = mockk<SessionKeyStore>()
+        val store = mockk<DeletedSubscriptionsStore>(relaxed = true)
+        val local = mapOf("news@shop.example" to "2026-11-18T08:00:00.000Z")
+        every { keys.get_identity_key() } returns "undefined"
+        every { keys.get_previous_keys() } returns listOf(web_identity_key)
+        every { keys.get_decrypt_keks() } returns emptyList()
+        every { keys.public_constants_retired() } returns true
+        every { store.tombstones() } returns local
+        coEvery { api.get_encrypted_cache() } returns EncryptedSubscriptionCache(web_ciphertext, web_nonce)
+
+        assertEquals(local, SubscriptionCacheSync(api, keys, store).sync_tombstones())
+
+        coVerify(exactly = 0) { api.get_encrypted_cache() }
+        verify(exactly = 0) { store.replace_all(any()) }
+    }
+
     private fun seal_with(key: ByteArray, payload: ByteArray): Pair<String, String> {
         val nonce = ByteArray(12).also { java.security.SecureRandom().nextBytes(it) }
         val ciphertext = org.astermail.android.crypto.AesGcm.encrypt(key, nonce, payload)

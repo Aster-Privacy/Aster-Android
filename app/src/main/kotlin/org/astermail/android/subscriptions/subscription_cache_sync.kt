@@ -209,7 +209,10 @@ class SubscriptionCacheSync @Inject constructor(
     }
 
     private suspend fun sync_with_remote(local: Map<String, String>): Map<String, String> {
-        val identity_key = session_key_store.get_identity_key()?.takeIf(::is_secret_identity_key) ?: return local
+        val identity_key = session_key_store.get_identity_key()?.takeIf { it.isNotBlank() } ?: return local
+        val constants_retired = session_key_store.public_constants_retired()
+        val writable_key = identity_key.takeIf(::is_secret_identity_key)
+        if (writable_key == null && constants_retired) return local
         val remote = api.get_encrypted_cache()
         val encrypted = remote.encrypted_subscriptions?.takeIf { it.isNotBlank() } ?: return local
         val nonce = remote.subscriptions_nonce?.takeIf { it.isNotBlank() } ?: return local
@@ -218,7 +221,7 @@ class SubscriptionCacheSync @Inject constructor(
             nonce,
             listOf(identity_key) + session_key_store.get_previous_keys().orEmpty(),
             session_key_store.get_decrypt_keks(),
-            session_key_store.public_constants_retired(),
+            constants_retired,
         ) ?: return local
         if (opened.under_constant) session_key_store.note_public_constant_use()
         val plaintext = opened.plaintext
@@ -230,10 +233,10 @@ class SubscriptionCacheSync @Inject constructor(
         val merged = merge_tombstones(cache_tombstones(cache), local)
         if (merged != local) deleted_store.replace_all(merged)
         val updated = apply_tombstones_to_cache(cache, merged)
-        if (opened.under_constant || cache_needs_upload(cache, updated)) {
+        if (writable_key != null && (opened.under_constant || cache_needs_upload(cache, updated))) {
             val payload = updated.toString().toByteArray(Charsets.UTF_8)
             val sealed = try {
-                seal_subscription_cache(payload, identity_key)
+                seal_subscription_cache(payload, writable_key)
             } finally {
                 payload.fill(0)
             }
