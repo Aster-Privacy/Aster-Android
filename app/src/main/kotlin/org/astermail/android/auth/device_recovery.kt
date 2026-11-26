@@ -557,7 +557,9 @@ class DeviceRecovery internal constructor(
             device_id()?.takeIf { it.isNotEmpty() },
         )
 
-        for (chunk in records.chunked(MAX_DEVICE_SECRETS_PER_REQUEST)) {
+        val cutoff = now_ms() - DEVICE_RECOVERY_SNAPSHOT_TTL_MS
+        val live = records.filter { it.created_at > cutoff }
+        for (chunk in live.chunked(MAX_DEVICE_SECRETS_PER_REQUEST)) {
             val response = runCatching {
                 recovery_api.fetch_device_recovery_secrets(
                     FetchDeviceSecretsRequest(chunk.map { it.snapshot_id }),

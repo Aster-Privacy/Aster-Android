@@ -1211,6 +1211,21 @@ class DeviceRecoveryTest {
     }
 
     @Test
+    fun an_expired_snapshot_kept_after_a_failed_delete_never_opens() = runTest {
+        snapshot_the_old_vault()
+        arm_reset()
+        clock += DEVICE_RECOVERY_SNAPSHOT_TTL_MS + 1
+        recovery_api.delete_succeeds = false
+
+        assertEquals(0, device_recovery.run(user_id))
+
+        assertTrue(snapshot_store.records.any { it.snapshot_id == "snapshot-1" })
+        assertTrue(commits.isEmpty())
+        assertTrue(recovery_api.consumed.isEmpty())
+        assertTrue(recovery_api.fetched_secret_ids.none { "snapshot-1" in it })
+    }
+
+    @Test
     fun expiry_runs_even_when_the_feature_is_off() = runTest {
         assertTrue(device_recovery.refresh_snapshot(user_id))
         capabilities = AccountKeyCapabilityFlags(
