@@ -133,8 +133,7 @@ class ScheduledContentTagTest {
 
     @Test
     fun every_placeholder_check_normalizes_case_and_spacing_the_same_way() {
-        for (material in listOf(" undefined ", "UNDEFINED", "Null", "	null
-", "   ")) {
+        for (material in listOf(" undefined ", "UNDEFINED", "Null", "\tnull\n", "   ")) {
             assertTrue(StorageWriteKey.is_unset_identity_material(material))
             assertFalse(ScheduledContentTag.is_usable_key(material))
             assertFalse(org.astermail.android.mail.is_secret_identity_key(material))
