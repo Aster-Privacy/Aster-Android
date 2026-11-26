@@ -732,9 +732,23 @@ class EnvelopeV2StepTest {
         val result = sweep(server, MemoryProgressStore())
 
         assertEquals(ResealRunStatus.DONE, result.status)
-        assertEquals(1, result.counts.unreadable)
+        assertEquals(1, result.counts.rejected)
+        assertEquals(0, result.counts.unreadable)
         assertEquals(0, result.counts.resealed)
-        assertTrue(result.blocked_total > 0)
+        assertEquals(1, result.blocked_total)
+    }
+
+    @Test
+    fun a_constant_sealed_level_two_envelope_changed_elsewhere_is_counted_once() {
+        val server = SentServer()
+        server.rows["a"] = Row(sealed(v2_constant_tag, "old"), LevelTwoEnvelope.marker_b64())
+        server.put_status = 409
+
+        val result = sweep(server, MemoryProgressStore())
+
+        assertEquals(1, result.counts.conflicts)
+        assertEquals(0, result.counts.unreadable)
+        assertEquals(1, result.blocked_total)
     }
 
     @Test

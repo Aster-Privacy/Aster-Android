@@ -259,12 +259,11 @@ class EnvelopeV2Step(
                 ctx.counts.current += 1
                 return
             }
-            val resealed = try {
+            try {
                 convert_envelope(ctx, id, sealed, budget) { constant_plaintext }
             } finally {
                 constant_plaintext.fill(0)
             }
-            if (!resealed) ctx.counts.unreadable += 1
             return
         }
         convert_envelope(ctx, id, sealed, budget, crypto::open_v1)
@@ -276,15 +275,15 @@ class EnvelopeV2Step(
         sealed: String?,
         budget: WorkBudget,
         open: (String) -> ByteArray?,
-    ): Boolean {
-        if (sealed.isNullOrEmpty()) return false
+    ) {
+        if (sealed.isNullOrEmpty()) return
         val expected_sha256 = LevelTwoEnvelope.stored_sha256_hex(sealed)
         if (expected_sha256 == null) {
             ctx.counts.skipped += 1
-            return false
+            return
         }
         budget.spend()
-        val replacement = rewrap(ctx, sealed, open) ?: return false
+        val replacement = rewrap(ctx, sealed, open) ?: return
         val reply = ctx.api.put(
             "$SENT_MESSAGES_PATH/${url_component(id)}",
             json_object(
@@ -297,7 +296,7 @@ class EnvelopeV2Step(
         val status = reply.status
         if (!reply.error) {
             ctx.counts.resealed += 1
-            return true
+            return
         }
         when {
             status == 409 -> {
@@ -309,7 +308,6 @@ class EnvelopeV2Step(
                 throw ResealInterrupted("$name:envelope:${status ?: "network"}")
             else -> ctx.counts.rejected += 1
         }
-        return false
     }
 
     private suspend fun convert_metas(ctx: ResealContext, mail_id: String, budget: WorkBudget) {
@@ -321,18 +319,17 @@ class EnvelopeV2Step(
             if (SentMailResealCrypto.is_pgp_armored_b64(sealed)) continue
             if (AccountDataConversion.is_legacy_meta_nonce(meta_nonce)) continue
             val constant_plaintext = if (crypto.is_v2(sealed)) crypto.open_constant_v2(sealed) else null
-            val constant_sealed = constant_plaintext != null
-            if (crypto.is_v2(sealed) && !constant_sealed) {
+            if (crypto.is_v2(sealed) && constant_plaintext == null) {
                 ctx.counts.current += 1
                 continue
             }
             val open: (String) -> ByteArray? = if (constant_plaintext != null) { _ -> constant_plaintext } else crypto::open_v1
-            budget.spend()
-            val replacement = rewrap(ctx, sealed, open)
-            if (replacement == null) {
-                if (constant_sealed) ctx.counts.unreadable += 1
-                continue
-            }
+            val replacement = try {
+                budget.spend()
+                rewrap(ctx, sealed, open)
+            } finally {
+                constant_plaintext?.fill(0)
+            } ?: continue
             val expected = digest_of(sealed, meta_nonce)
             val outcome = write_if_unchanged(
                 ctx,
@@ -348,7 +345,6 @@ class EnvelopeV2Step(
                 ).also(::refuse_if_unavailable)
             }
             if (outcome == BatchOutcome.CONFLICT) mark_incomplete(ctx, "$name:attachment_meta")
-            if (constant_sealed && outcome != BatchOutcome.OK) ctx.counts.unreadable += 1
         }
     }
 

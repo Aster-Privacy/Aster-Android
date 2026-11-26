@@ -179,8 +179,22 @@ class EnvelopeV2MetaMarkerTest {
 
         val result = sweep(server)
 
-        assertEquals(1, result.counts.unreadable)
-        assertTrue(result.blocked_total > 0)
+        assertEquals(1, result.counts.rejected)
+        assertEquals(0, result.counts.unreadable)
+        assertEquals(1, result.blocked_total)
+    }
+
+    @Test
+    fun a_constant_sealed_level_two_meta_changed_elsewhere_is_counted_once() {
+        val server = MetaServer()
+        server.metas["a_constant"] = MetaRow(sealed(v2_constant_tag, "meta old"), LevelTwoEnvelope.meta_marker_b64())
+        server.put_reply = ApiReply(409, code = "CONFLICT")
+
+        val result = sweep(server)
+
+        assertEquals(1, result.counts.conflicts)
+        assertEquals(0, result.counts.unreadable)
+        assertEquals(1, result.blocked_total)
     }
 
     @Test
