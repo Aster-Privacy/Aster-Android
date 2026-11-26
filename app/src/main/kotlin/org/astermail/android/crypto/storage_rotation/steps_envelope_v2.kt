@@ -28,6 +28,7 @@ import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import org.astermail.android.crypto.StorageWriteKey
 import org.astermail.android.mail.AccountDataConversion
 import org.astermail.android.mail.LevelTwoEnvelope
 import org.astermail.android.mail.SentMailResealCrypto
@@ -100,6 +101,7 @@ interface EnvelopeV2Crypto {
     fun is_v2(sealed_b64: String): Boolean
     fun open_v1(sealed_b64: String): ByteArray?
     fun seal_v2(plaintext: ByteArray): String?
+    fun opens_only_with_constants(sealed_b64: String): Boolean = false
 }
 
 class SessionEnvelopeV2Crypto(private val store: SessionKeyStore) : EnvelopeV2Crypto {
@@ -108,6 +110,27 @@ class SessionEnvelopeV2Crypto(private val store: SessionKeyStore) : EnvelopeV2Cr
         val opened = LevelTwoEnvelope.open_with_store(sealed_b64, store) ?: return false
         opened.fill(0)
         return true
+    }
+
+    override fun opens_only_with_constants(sealed_b64: String): Boolean {
+        val keys = LevelTwoEnvelope.read_keys(store)
+        try {
+            val real = keys.filterNot(StorageWriteKey::is_public_mail_kek)
+            LevelTwoEnvelope.open_b64(sealed_b64, real)?.let {
+                it.fill(0)
+                return false
+            }
+        } finally {
+            keys.forEach { it.fill(0) }
+        }
+        val constants = StorageWriteKey.public_mail_kek_raws()
+        try {
+            val opened = LevelTwoEnvelope.open_b64(sealed_b64, constants) ?: return false
+            opened.fill(0)
+            return true
+        } finally {
+            constants.forEach { it.fill(0) }
+        }
     }
 
     override fun open_v1(sealed_b64: String): ByteArray? {
@@ -232,7 +255,12 @@ class EnvelopeV2Step(
         }
         if (may_have_attachments(item)) convert_metas(ctx, id, budget)
         if (is_v2) {
-            ctx.counts.current += 1
+            val sealed = item.str("encrypted_envelope")
+            if (!sealed.isNullOrEmpty() && crypto.opens_only_with_constants(sealed)) {
+                ctx.counts.unreadable += 1
+            } else {
+                ctx.counts.current += 1
+            }
             return
         }
         convert_envelope(ctx, id, item.str("encrypted_envelope"), budget)
@@ -284,7 +312,7 @@ class EnvelopeV2Step(
             if (SentMailResealCrypto.is_pgp_armored_b64(sealed)) continue
             if (AccountDataConversion.is_legacy_meta_nonce(meta_nonce)) continue
             if (crypto.is_v2(sealed)) {
-                ctx.counts.current += 1
+                if (crypto.opens_only_with_constants(sealed)) ctx.counts.unreadable += 1 else ctx.counts.current += 1
                 continue
             }
             budget.spend()

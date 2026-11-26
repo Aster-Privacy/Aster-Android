@@ -43,13 +43,16 @@ class EnvelopeV2StepTest {
 
     private val v1_tag: Byte = 1
     private val v2_tag: Byte = 2
+    private val v2_constant_tag: Byte = 3
 
     private fun unb64(value: String): ByteArray = Base64.getDecoder().decode(value)
 
     private fun sealed(tag: Byte, text: String): String = b64(byteArrayOf(tag) + text.toByteArray(Charsets.UTF_8))
 
     private inner class TaggedCrypto : EnvelopeV2Crypto {
-        override fun is_v2(sealed_b64: String): Boolean = unb64(sealed_b64).firstOrNull() == v2_tag
+        override fun is_v2(sealed_b64: String): Boolean = unb64(sealed_b64).firstOrNull().let { it == v2_tag || it == v2_constant_tag }
+
+        override fun opens_only_with_constants(sealed_b64: String): Boolean = unb64(sealed_b64).firstOrNull() == v2_constant_tag
 
         override fun open_v1(sealed_b64: String): ByteArray? {
             val raw = unb64(sealed_b64)
@@ -692,5 +695,41 @@ class EnvelopeV2StepTest {
         assertEquals(16 + 12 + text.size + 16, unb64(sealed_current).size)
         assertTrue(LevelTwoEnvelope.is_marker_b64("Ag=="))
         assertFalse(LevelTwoEnvelope.is_marker_b64(SentMailResealCrypto.sentinel_nonce_b64()))
+    }
+
+    @Test
+    fun a_level_two_envelope_that_opens_only_with_a_public_constant_blocks_the_pass() {
+        val server = SentServer()
+        server.rows["a"] = Row(sealed(v2_constant_tag, "old"), LevelTwoEnvelope.marker_b64())
+        server.rows["b"] = Row(sealed(v2_tag, "current"), LevelTwoEnvelope.marker_b64())
+
+        val result = sweep(server, MemoryProgressStore())
+
+        assertEquals(ResealRunStatus.DONE, result.status)
+        assertEquals(1, result.counts.unreadable)
+        assertEquals(1, result.counts.current)
+        assertTrue(result.blocked_total > 0)
+        assertTrue(server.puts.isEmpty())
+    }
+
+    @Test
+    fun the_session_crypto_tells_constant_sealed_level_two_data_from_real_key_data() {
+        val real = ByteArray(32) { (it + 11).toByte() }
+        val store = org.astermail.android.storage.SessionKeyStore(null).also {
+            it.put_user_id("user-1")
+            it.put_data_kek(real.copyOf())
+        }
+        val constant = org.astermail.android.crypto.StorageWriteKey.public_mail_kek_raws().first()
+        val text = "calendar meta".toByteArray(Charsets.UTF_8)
+        val crypto = SessionEnvelopeV2Crypto(store)
+
+        val under_constant = LevelTwoEnvelope.seal_b64(text, constant)
+        val under_real = LevelTwoEnvelope.seal_b64(text, real)
+
+        assertTrue(crypto.is_v2(under_constant))
+        assertTrue(crypto.opens_only_with_constants(under_constant))
+        assertTrue(crypto.is_v2(under_real))
+        assertFalse(crypto.opens_only_with_constants(under_real))
+        assertFalse(crypto.opens_only_with_constants(LevelTwoEnvelope.seal_b64(text, ByteArray(32) { 9 })))
     }
 }

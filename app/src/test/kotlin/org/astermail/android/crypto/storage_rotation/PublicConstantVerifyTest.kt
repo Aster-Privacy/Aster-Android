@@ -162,7 +162,7 @@ class PublicConstantVerifyTest {
     }
 
     @Test
-    fun a_resumed_pass_that_stayed_clean_retires() = runBlocking {
+    fun a_resumed_pass_never_retires_and_the_next_full_pass_does() = runBlocking {
         val store = MemoryProgressStore()
         var retired = 0
 
@@ -170,7 +170,27 @@ class PublicConstantVerifyTest {
         val second = verify(FakeApi(), store, listOf(FixedStep(StepResult.DONE)), retire = { retired += 1; true })
 
         assertEquals(ResealRunStatus.DONE, second.status)
+        assertFalse(second.full_pass)
+        assertEquals(PUBLIC_CONSTANT_VERIFY_BLOCKED, second.reason)
+        assertEquals(0, retired)
+
+        val third = verify(FakeApi(), store, listOf(FixedStep(StepResult.DONE)), retire = { retired += 1; true })
+
+        assertTrue(third.full_pass)
         assertEquals(1, retired)
+    }
+
+    @Test
+    fun a_constant_hit_is_never_promoted_ahead_of_the_real_keys() {
+        val real = ByteArray(32) { 5 }
+        val constant = StorageWriteKey.public_mail_kek_raws().first()
+        val sealed = gcm_seal(constant, "x".toByteArray(Charsets.UTF_8))
+        val keys = mutableListOf(real, constant.copyOf())
+
+        val opened = open_with_any(keys, decode_b64(sealed.ciphertext)!!, decode_b64(sealed.nonce)!!)
+
+        assertEquals("x", opened?.toString(Charsets.UTF_8))
+        assertTrue(keys.first().contentEquals(real))
     }
 
     @Test
@@ -300,5 +320,45 @@ class PublicConstantVerifyTest {
     @Test
     fun the_verify_pass_waits_for_the_mail_key_upgrade() {
         assertFalse(public_constant_verify_due(false, true, true, true, envelope_clean = true, mail_retired = false))
+    }
+
+    private fun scheduled_routes(
+        key: ByteArray,
+        status: String = "pending",
+        ephemeral: String? = null,
+    ): Map<String, JsonElement> {
+        val detail = json_object(*sealed_fields(key, "encrypted_envelope", "envelope_nonce"), "ephemeral_key" to ephemeral)
+        val list = json_object(
+            "items" to JsonArray(listOf(json_object("id" to "s1", "status" to status))),
+            "total" to 1,
+        )
+        return linkedMapOf("$PROBE_SCHEDULED_PATH/s1" to detail, PROBE_SCHEDULED_PATH to list)
+    }
+
+    @Test
+    fun constant_sealed_scheduled_mail_blocks_the_marker() = runBlocking {
+        val constant = StorageWriteKey.public_mail_kek_raws().first()
+
+        assertFalse(probe_retires(scheduled_routes(constant)))
+        assertFalse(probe_retires(scheduled_routes(constant, status = "failed")))
+    }
+
+    @Test
+    fun scheduled_mail_that_is_sent_wrapped_or_under_a_real_key_lets_the_marker_set() = runBlocking {
+        val constant = StorageWriteKey.public_mail_kek_raws().first()
+
+        assertTrue(probe_retires(scheduled_routes(new_key)))
+        assertTrue(probe_retires(scheduled_routes(constant, status = "sent")))
+        assertTrue(probe_retires(scheduled_routes(constant, ephemeral = "ZXBo")))
+    }
+
+    @Test
+    fun a_scheduled_list_that_never_ends_keeps_the_marker_off() = runBlocking {
+        val list = json_object(
+            "items" to JsonArray(listOf(json_object("id" to "s1", "status" to "sent"))),
+            "total" to Long.MAX_VALUE,
+        )
+
+        assertFalse(probe_retires(mapOf(PROBE_SCHEDULED_PATH to list)))
     }
 }

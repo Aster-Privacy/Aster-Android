@@ -28,9 +28,14 @@ const val PROBE_RECOVERY_EMAIL_PATH = "/core/v1/recovery/email"
 const val PROBE_LABELS_PATH = "/mail/v1/labels"
 const val PROBE_TAGS_PATH = "/mail/v1/tags"
 const val PROBE_SUBSCRIPTIONS_PATH = "/settings/v1/preferences/subscriptions"
+const val PROBE_SCHEDULED_PATH = "/mail/v1/scheduled"
 
 private const val PROBE_PAGE_SIZE = 500
 private const val PROBE_MAX_PAGES = 200
+
+private const val PROBE_SCHEDULED_PAGE_SIZE = 100
+
+private val probe_scheduled_statuses = setOf("pending", "sending", "failed")
 
 private val probe_item_fields = listOf(
     "encrypted_name" to "name_nonce",
@@ -60,7 +65,8 @@ class PublicConstantProbeStep : ResealStep {
             count_blob(ctx, keys, subscriptions, "encrypted_subscriptions", "subscriptions_nonce")
             val labels_complete = probe_items(ctx, keys, PROBE_LABELS_PATH, "labels")
             val tags_complete = probe_items(ctx, keys, PROBE_TAGS_PATH, "tags")
-            if (!labels_complete || !tags_complete) return StepResult.INCOMPLETE
+            val scheduled_complete = probe_scheduled(ctx, keys)
+            if (!labels_complete || !tags_complete || !scheduled_complete) return StepResult.INCOMPLETE
         } finally {
             keys.forEach { it.fill(0) }
         }
@@ -70,6 +76,30 @@ class PublicConstantProbeStep : ResealStep {
     private fun count_blob(ctx: ResealContext, keys: List<ByteArray>, row: JsonObject?, field: String, nonce_field: String) {
         if (row == null) return
         if (opens_under_public_constant(keys, row.str(field), row.str(nonce_field))) ctx.counts.unreadable += 1
+    }
+
+    private suspend fun probe_scheduled(ctx: ResealContext, keys: List<ByteArray>): Boolean {
+        var offset = 0L
+        repeat(PROBE_MAX_PAGES) {
+            val page = get_optional(
+                ctx,
+                "$PROBE_SCHEDULED_PATH?limit=$PROBE_SCHEDULED_PAGE_SIZE&offset=$offset",
+                "probe_scheduled",
+            )?.as_object() ?: return true
+            val items = page.objects("items")
+            for (item in items) {
+                if (item.str("status") !in probe_scheduled_statuses) continue
+                val id = item.str("id")?.takeIf { it.isNotEmpty() } ?: continue
+                val detail = get_optional(ctx, "$PROBE_SCHEDULED_PATH/${url_component(id)}", "probe_scheduled_item")
+                    ?.as_object() ?: continue
+                if (!detail.str("ephemeral_key").isNullOrBlank()) continue
+                count_blob(ctx, keys, detail, "encrypted_envelope", "envelope_nonce")
+            }
+            offset += items.size
+            val total = page.long("total") ?: return true
+            if (items.isEmpty() || offset >= total) return true
+        }
+        return false
     }
 
     private suspend fun probe_items(ctx: ResealContext, keys: List<ByteArray>, path: String, list_key: String): Boolean {

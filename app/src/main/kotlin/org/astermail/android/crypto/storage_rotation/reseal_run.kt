@@ -261,7 +261,9 @@ suspend fun run_public_constant_verify(
     )
     if (result.status != ResealRunStatus.DONE) return result
     clear_use(seen_seq)
-    if (result.blocked_total > 0 || use_pending()) return result.copy(reason = PUBLIC_CONSTANT_VERIFY_BLOCKED)
+    if (!result.full_pass || result.blocked_total > 0 || use_pending()) {
+        return result.copy(reason = PUBLIC_CONSTANT_VERIFY_BLOCKED)
+    }
     if (!runCatching(retire).getOrDefault(false)) {
         return result.copy(status = ResealRunStatus.INTERRUPTED, reason = PUBLIC_CONSTANT_RETIRE_REFUSED)
     }
