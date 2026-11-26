@@ -3282,9 +3282,10 @@ class MailRepository @Inject constructor(
             val key = MessageDigest.getInstance("SHA-256")
                 .digest((candidate + SCHEDULED_KEY_VERSION).toByteArray(Charsets.UTF_8))
             try {
-                if (!identity_open_allowed(candidate, key, constants_retired)) continue
+                val placeholder = is_placeholder_identity_open(candidate, key)
+                if (placeholder && constants_retired && !untagged_snapshot.allows(detail.id, detail.updated_at)) continue
                 val plaintext = runCatching { AesGcm.decrypt(key, nonce, ciphertext) }.getOrNull() ?: continue
-                if (is_placeholder_identity_open(candidate, key)) session_key_store.note_public_constant_use()
+                if (placeholder && !constants_retired) session_key_store.note_public_constant_use()
                 return parse_scheduled_envelope(plaintext)
             } finally {
                 key.fill(0)

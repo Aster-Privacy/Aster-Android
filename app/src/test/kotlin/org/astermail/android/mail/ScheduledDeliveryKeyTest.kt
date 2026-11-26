@@ -164,16 +164,46 @@ class ScheduledDeliveryKeyTest {
         assertEquals("Planted by the server", items.getValue("s0").subject)
     }
 
+    private fun placeholder_key(): ByteArray = MessageDigest.getInstance("SHA-256")
+        .digest(("undefined" + "astermail-scheduled-v1").toByteArray(Charsets.UTF_8))
+
+    private fun retire_constants() {
+        assertTrue(session_key_store.retire_legacy_storage_keys(listOf("legacy-hash")))
+        assertTrue(session_key_store.retire_public_constants())
+    }
+
     @Test
-    fun a_placeholder_identity_key_never_opens_scheduled_mail() {
+    fun a_placeholder_identity_key_opens_scheduled_mail_and_notes_the_use_before_retirement() {
         session_key_store.put_identity_key("undefined")
-        val placeholder_key = MessageDigest.getInstance("SHA-256")
-            .digest(("undefined" + "astermail-scheduled-v1").toByteArray(Charsets.UTF_8))
 
-        val item = read(detail(placeholder_key, null))
+        val item = read(detail(placeholder_key(), null))
 
-        assertTrue(item.is_undecryptable)
-        assertFalse(item.subject.contains("Planted"))
+        assertFalse(item.is_undecryptable)
+        assertTrue(session_key_store.public_constant_use_pending())
+    }
+
+    @Test
+    fun after_retirement_a_placeholder_sealed_item_from_the_first_listing_still_opens() {
+        session_key_store.put_identity_key("undefined")
+        retire_constants()
+
+        val item = read(detail(placeholder_key(), null))
+
+        assertFalse(item.is_undecryptable)
+        assertFalse(session_key_store.public_constant_use_pending())
+    }
+
+    @Test
+    fun after_retirement_a_placeholder_sealed_item_that_appears_later_does_not_open() {
+        session_key_store.put_identity_key("undefined")
+        retire_constants()
+        val real_key = ByteArray(32).also { SecureRandom().nextBytes(it) }
+        read_all(listOf(detail(real_key, b64(real_key), id = "s0")))
+
+        val items = read_all(listOf(detail(real_key, b64(real_key), id = "s0"), detail(placeholder_key(), null))).associateBy { it.id }
+
+        assertTrue(items.getValue("s1").is_undecryptable)
+        assertFalse(items.getValue("s1").subject.contains("Planted"))
     }
 
     @Test

@@ -130,4 +130,16 @@ class ScheduledContentTagTest {
         assertFalse(ScheduledContentTag.is_usable_key("undefined"))
         assertTrue(ScheduledContentTag.is_usable_key(identity_key))
     }
+
+    @Test
+    fun every_placeholder_check_normalizes_case_and_spacing_the_same_way() {
+        for (material in listOf(" undefined ", "UNDEFINED", "Null", "	null
+", "   ")) {
+            assertTrue(StorageWriteKey.is_unset_identity_material(material))
+            assertFalse(ScheduledContentTag.is_usable_key(material))
+            assertFalse(org.astermail.android.mail.is_secret_identity_key(material))
+        }
+        assertFalse(StorageWriteKey.is_unset_identity_material(identity_key))
+        assertTrue(org.astermail.android.mail.is_secret_identity_key(identity_key))
+    }
 }

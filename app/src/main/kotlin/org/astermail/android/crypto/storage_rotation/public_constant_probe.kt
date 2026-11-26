@@ -80,27 +80,35 @@ class PublicConstantProbeStep : ResealStep {
 
     private suspend fun probe_scheduled(ctx: ResealContext, keys: List<ByteArray>): Boolean {
         var offset = 0L
+        var first_total: Long? = null
         repeat(PROBE_MAX_PAGES) {
-            val page = get_optional(
-                ctx,
-                "$PROBE_SCHEDULED_PATH?limit=$PROBE_SCHEDULED_PAGE_SIZE&offset=$offset",
-                "probe_scheduled",
-            )?.as_object() ?: return true
-            val items = page.objects("items")
+            val page = get_optional(ctx, scheduled_page_path(offset), "probe_scheduled")
+                ?: return first_total == null
+            val data = page.as_object() ?: return false
+            val total = data.long("total") ?: return false
+            if (first_total == null) first_total = total
+            val items = data.objects("items")
             for (item in items) {
-                if (item.str("status") !in probe_scheduled_statuses) continue
-                val id = item.str("id")?.takeIf { it.isNotEmpty() } ?: continue
+                if ((item.str("status") ?: "pending") !in probe_scheduled_statuses) continue
+                val id = item.str("id")?.takeIf { it.isNotEmpty() } ?: return false
                 val detail = get_optional(ctx, "$PROBE_SCHEDULED_PATH/${url_component(id)}", "probe_scheduled_item")
-                    ?.as_object() ?: continue
+                    .as_object() ?: return false
                 if (!detail.str("ephemeral_key").isNullOrBlank()) continue
                 count_blob(ctx, keys, detail, "encrypted_envelope", "envelope_nonce")
             }
             offset += items.size
-            val total = page.long("total") ?: return true
-            if (items.isEmpty() || offset >= total) return true
+            if (items.isEmpty() || offset >= total) return scheduled_total_unchanged(ctx, first_total)
         }
         return false
     }
+
+    private suspend fun scheduled_total_unchanged(ctx: ResealContext, expected: Long?): Boolean {
+        val page = get_optional(ctx, scheduled_page_path(0L), "probe_scheduled").as_object() ?: return false
+        return page.long("total") == expected
+    }
+
+    private fun scheduled_page_path(offset: Long): String =
+        "$PROBE_SCHEDULED_PATH?limit=$PROBE_SCHEDULED_PAGE_SIZE&offset=$offset"
 
     private suspend fun probe_items(ctx: ResealContext, keys: List<ByteArray>, path: String, list_key: String): Boolean {
         var offset = 0

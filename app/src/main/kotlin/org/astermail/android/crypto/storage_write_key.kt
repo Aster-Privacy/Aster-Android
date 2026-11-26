@@ -33,6 +33,9 @@ object StorageWriteKey {
 
     val UNSET_IDENTITY_MATERIALS: List<String> = listOf("undefined", "", "null")
 
+    fun is_unset_identity_material(material: String?): Boolean =
+        material == null || material.trim().lowercase() in UNSET_IDENTITY_MATERIALS
+
     val PUBLIC_CONSTANT_CONTEXTS: List<String> = AccountKey.DATA_CONTEXTS +
         listOf("astermail-calendar-v2", "astermail-envelope-v1", "astermail-import-v1")
 

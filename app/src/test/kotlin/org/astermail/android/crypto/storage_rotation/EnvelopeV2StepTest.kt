@@ -52,7 +52,11 @@ class EnvelopeV2StepTest {
     private inner class TaggedCrypto : EnvelopeV2Crypto {
         override fun is_v2(sealed_b64: String): Boolean = unb64(sealed_b64).firstOrNull().let { it == v2_tag || it == v2_constant_tag }
 
-        override fun opens_only_with_constants(sealed_b64: String): Boolean = unb64(sealed_b64).firstOrNull() == v2_constant_tag
+        override fun open_constant_v2(sealed_b64: String): ByteArray? {
+            val raw = unb64(sealed_b64)
+            if (raw.firstOrNull() != v2_constant_tag) return null
+            return raw.copyOfRange(1, raw.size)
+        }
 
         override fun open_v1(sealed_b64: String): ByteArray? {
             val raw = unb64(sealed_b64)
@@ -698,18 +702,39 @@ class EnvelopeV2StepTest {
     }
 
     @Test
-    fun a_level_two_envelope_that_opens_only_with_a_public_constant_blocks_the_pass() {
+    fun a_level_two_envelope_that_opens_only_with_a_public_constant_is_resealed_under_the_write_key() {
         val server = SentServer()
-        server.rows["a"] = Row(sealed(v2_constant_tag, "old"), LevelTwoEnvelope.marker_b64())
+        val old = sealed(v2_constant_tag, "old")
+        server.rows["a"] = Row(old, LevelTwoEnvelope.marker_b64())
         server.rows["b"] = Row(sealed(v2_tag, "current"), LevelTwoEnvelope.marker_b64())
 
         val result = sweep(server, MemoryProgressStore())
 
         assertEquals(ResealRunStatus.DONE, result.status)
-        assertEquals(1, result.counts.unreadable)
+        assertEquals(listOf("a"), server.puts)
+        assertEquals(sealed(v2_tag, "old"), server.rows.getValue("a").envelope)
+        assertEquals(
+            sha256_hex(unb64(old)),
+            server.bodies.single().getValue("expected_envelope_sha256").jsonPrimitive.contentOrNull,
+        )
+        assertEquals(1, result.counts.resealed)
         assertEquals(1, result.counts.current)
+        assertEquals(0, result.counts.unreadable)
+        assertEquals(0, result.blocked_total)
+    }
+
+    @Test
+    fun a_constant_sealed_level_two_envelope_that_cannot_be_rewritten_blocks_the_pass() {
+        val server = SentServer()
+        server.rows["a"] = Row(sealed(v2_constant_tag, "old"), LevelTwoEnvelope.marker_b64())
+        server.put_status = 400
+
+        val result = sweep(server, MemoryProgressStore())
+
+        assertEquals(ResealRunStatus.DONE, result.status)
+        assertEquals(1, result.counts.unreadable)
+        assertEquals(0, result.counts.resealed)
         assertTrue(result.blocked_total > 0)
-        assertTrue(server.puts.isEmpty())
     }
 
     @Test
@@ -727,9 +752,9 @@ class EnvelopeV2StepTest {
         val under_real = LevelTwoEnvelope.seal_b64(text, real)
 
         assertTrue(crypto.is_v2(under_constant))
-        assertTrue(crypto.opens_only_with_constants(under_constant))
+        assertArrayEquals(text, crypto.open_constant_v2(under_constant))
         assertTrue(crypto.is_v2(under_real))
-        assertFalse(crypto.opens_only_with_constants(under_real))
-        assertFalse(crypto.opens_only_with_constants(LevelTwoEnvelope.seal_b64(text, ByteArray(32) { 9 })))
+        assertNull(crypto.open_constant_v2(under_real))
+        assertNull(crypto.open_constant_v2(LevelTwoEnvelope.seal_b64(text, ByteArray(32) { 9 })))
     }
 }

@@ -56,10 +56,8 @@ fun merge_mail_legacy_retired_marker(vararg markers: Any?): JSONObject? {
     return best
 }
 
-private val public_identity_placeholders = setOf("", "undefined", "null")
-
 fun is_secret_identity_key(identity_key: String): Boolean =
-    identity_key.trim().lowercase() !in public_identity_placeholders
+    !StorageWriteKey.is_unset_identity_material(identity_key)
 
 fun readable_identity_keys(identity_keys: List<String>, constants_retired: Boolean): List<String> =
     if (constants_retired) identity_keys.filter(::is_secret_identity_key) else identity_keys

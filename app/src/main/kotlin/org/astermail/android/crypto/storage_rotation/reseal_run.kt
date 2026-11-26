@@ -69,6 +69,7 @@ const val PUBLIC_CONSTANT_SWEEP_STEP = "public_constant_sweep"
 const val PUBLIC_CONSTANT_VERIFY_STEP = "public_constant_verify"
 const val PUBLIC_CONSTANT_VERIFY_BLOCKED = "public_constant_verify_blocked"
 const val PUBLIC_CONSTANT_RETIRE_REFUSED = "public_constant_retire_refused"
+const val PUBLIC_CONSTANT_PASS_SEQ = "public_constant_pass_seq"
 
 val INCOMPLETE_SWEEP_STATUSES = setOf(
     ResealRunStatus.INTERRUPTED,
@@ -130,6 +131,7 @@ suspend fun run_storage_reseal(
     include_constants: Boolean = false,
     tally: Boolean = false,
     poisoned: Boolean = false,
+    pass_seq: Long? = null,
 ): ResealRunResult {
     val counts = StepCounts()
     val data_kek = view.data_kek
@@ -151,8 +153,10 @@ suspend fun run_storage_reseal(
     var prior_blocked = 0
     try {
         val stored = runCatching { store.load() }.getOrNull()
-        val resumed = stored != null && stored.key_id == keys.key_id
+        val same_seq = pass_seq == null || stored?.steps?.get(PUBLIC_CONSTANT_PASS_SEQ)?.cursor == pass_seq.toString()
+        val resumed = stored != null && stored.key_id == keys.key_id && same_seq && !(pass_seq != null && poisoned)
         val progress = if (resumed) stored!! else ResealProgress(keys.key_id)
+        if (pass_seq != null) progress.steps[PUBLIC_CONSTANT_PASS_SEQ] = StepProgress(cursor = pass_seq.toString())
         if (tally) {
             prior_blocked = saturating_add(if (resumed) progress.blocked.coerceAtLeast(0) else 0, if (poisoned) 1 else 0)
             tally_progress = progress
@@ -198,7 +202,7 @@ suspend fun run_storage_reseal(
         return ResealRunResult(
             status,
             counts,
-            full_pass = !resumed,
+            full_pass = !resumed || pass_seq != null,
             blocked_total = saturating_add(prior_blocked, blocked_rows(counts)),
         )
     } catch (deferred: ResealDeferred) {
@@ -258,10 +262,11 @@ suspend fun run_public_constant_verify(
         include_constants = true,
         tally = true,
         poisoned = poisoned,
+        pass_seq = seen_seq,
     )
     if (result.status != ResealRunStatus.DONE) return result
     clear_use(seen_seq)
-    if (!result.full_pass || result.blocked_total > 0 || use_pending()) {
+    if (!result.full_pass || result.blocked_total > 0 || use_seq() != seen_seq || use_pending()) {
         return result.copy(reason = PUBLIC_CONSTANT_VERIFY_BLOCKED)
     }
     if (!runCatching(retire).getOrDefault(false)) {

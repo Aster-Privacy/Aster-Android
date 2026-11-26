@@ -35,10 +35,14 @@ import org.junit.Test
 
 class PublicConstantVerifyTest {
 
-    private class FakeApi(private val routes: Map<String, JsonElement> = emptyMap()) : ResealApi {
+    private class FakeApi(
+        private val routes: Map<String, JsonElement> = emptyMap(),
+        private val answer: (String) -> JsonElement? = { null },
+    ) : ResealApi {
         val posts = ArrayList<Pair<String, JsonElement>>()
 
         override suspend fun get(path: String): ApiReply {
+            answer(path)?.let { return ApiReply(200, it) }
             val hit = routes.entries.firstOrNull { path.startsWith(it.key) } ?: return ApiReply(404)
             return ApiReply(200, hit.value)
         }
@@ -161,22 +165,59 @@ class PublicConstantVerifyTest {
         assertEquals(0, retired)
     }
 
+    private class ScriptedStep(override val name: String, private val results: MutableList<StepResult>) : ResealStep {
+        var runs = 0
+
+        override suspend fun run(ctx: ResealContext): StepResult {
+            val progress = step_progress(ctx, name)
+            if (progress.done) return StepResult.DONE
+            runs += 1
+            val result = results.removeAt(0)
+            if (result == StepResult.DONE) return mark_step_done(ctx, progress)
+            ctx.persist()
+            return result
+        }
+    }
+
     @Test
-    fun a_resumed_pass_never_retires_and_the_next_full_pass_does() = runBlocking {
+    fun a_pass_resumed_with_no_new_constant_use_retires() = runBlocking {
         val store = MemoryProgressStore()
+        val first_step = ScriptedStep("first", mutableListOf(StepResult.DONE))
+        val second_step = ScriptedStep("second", mutableListOf(StepResult.INTERRUPTED, StepResult.DONE))
         var retired = 0
 
-        verify(FakeApi(), store, listOf(FixedStep(StepResult.INTERRUPTED)), retire = { retired += 1; true })
-        val second = verify(FakeApi(), store, listOf(FixedStep(StepResult.DONE)), retire = { retired += 1; true })
+        val first = verify(FakeApi(), store, listOf(first_step, second_step), retire = { retired += 1; true })
+        assertEquals(ResealRunStatus.INTERRUPTED, first.status)
+        assertEquals(0, retired)
+
+        val second = verify(FakeApi(), store, listOf(first_step, second_step), retire = { retired += 1; true })
 
         assertEquals(ResealRunStatus.DONE, second.status)
-        assertFalse(second.full_pass)
+        assertTrue(second.full_pass)
+        assertEquals(1, first_step.runs)
+        assertEquals(2, second_step.runs)
+        assertEquals(1, retired)
+    }
+
+    @Test
+    fun a_constant_use_between_resumes_restarts_the_pass() = runBlocking {
+        val store = MemoryProgressStore()
+        val uses = UseTracker()
+        val first_step = ScriptedStep("first", mutableListOf(StepResult.DONE, StepResult.DONE, StepResult.DONE))
+        val second_step = ScriptedStep("second", mutableListOf(StepResult.INTERRUPTED, StepResult.DONE, StepResult.DONE))
+        var retired = 0
+
+        verify(FakeApi(), store, listOf(first_step, second_step), uses, retire = { retired += 1; true })
+        uses.note()
+        val second = verify(FakeApi(), store, listOf(first_step, second_step), uses, retire = { retired += 1; true })
+
+        assertEquals(ResealRunStatus.DONE, second.status)
+        assertEquals(2, first_step.runs)
         assertEquals(PUBLIC_CONSTANT_VERIFY_BLOCKED, second.reason)
         assertEquals(0, retired)
 
-        val third = verify(FakeApi(), store, listOf(FixedStep(StepResult.DONE)), retire = { retired += 1; true })
-
-        assertTrue(third.full_pass)
+        verify(FakeApi(), store, listOf(first_step, second_step), uses, retire = { retired += 1; true })
+        assertEquals(3, first_step.runs)
         assertEquals(1, retired)
     }
 
@@ -240,9 +281,11 @@ class PublicConstantVerifyTest {
         return arrayOf(field to sealed.ciphertext, nonce_field to sealed.nonce)
     }
 
-    private suspend fun probe_retires(routes: Map<String, JsonElement>): Boolean {
+    private suspend fun probe_retires(routes: Map<String, JsonElement>): Boolean = probe_retires(FakeApi(routes))
+
+    private suspend fun probe_retires(api: FakeApi): Boolean {
         var retired = 0
-        verify(FakeApi(routes), MemoryProgressStore(), listOf(PublicConstantProbeStep()), retire = { retired += 1; true })
+        verify(api, MemoryProgressStore(), listOf(PublicConstantProbeStep()), retire = { retired += 1; true })
         return retired == 1
     }
 
@@ -324,15 +367,55 @@ class PublicConstantVerifyTest {
 
     private fun scheduled_routes(
         key: ByteArray,
-        status: String = "pending",
+        status: String? = "pending",
         ephemeral: String? = null,
+        total: Long? = 1,
+        with_detail: Boolean = true,
     ): Map<String, JsonElement> {
         val detail = json_object(*sealed_fields(key, "encrypted_envelope", "envelope_nonce"), "ephemeral_key" to ephemeral)
-        val list = json_object(
-            "items" to JsonArray(listOf(json_object("id" to "s1", "status" to status))),
-            "total" to 1,
-        )
-        return linkedMapOf("$PROBE_SCHEDULED_PATH/s1" to detail, PROBE_SCHEDULED_PATH to list)
+        val summary = if (status == null) json_object("id" to "s1") else json_object("id" to "s1", "status" to status)
+        val list = if (total == null) {
+            json_object("items" to JsonArray(listOf(summary)))
+        } else {
+            json_object("items" to JsonArray(listOf(summary)), "total" to total)
+        }
+        val routes = linkedMapOf<String, JsonElement>()
+        if (with_detail) routes["$PROBE_SCHEDULED_PATH/s1"] = detail
+        routes[PROBE_SCHEDULED_PATH] = list
+        return routes
+    }
+
+    @Test
+    fun a_scheduled_item_with_no_status_counts_as_pending() = runBlocking {
+        val constant = StorageWriteKey.public_mail_kek_raws().first()
+
+        assertFalse(probe_retires(scheduled_routes(constant, status = null)))
+        assertTrue(probe_retires(scheduled_routes(new_key, status = null)))
+    }
+
+    @Test
+    fun a_scheduled_listing_with_no_total_keeps_the_marker_off() = runBlocking {
+        assertFalse(probe_retires(scheduled_routes(new_key, total = null)))
+    }
+
+    @Test
+    fun a_scheduled_item_whose_detail_is_missing_keeps_the_marker_off() = runBlocking {
+        assertFalse(probe_retires(scheduled_routes(new_key, with_detail = false)))
+    }
+
+    @Test
+    fun a_scheduled_listing_that_changes_during_the_probe_keeps_the_marker_off() = runBlocking {
+        var listings = 0
+        val routes = scheduled_routes(new_key)
+        val api = FakeApi(routes) { path ->
+            if (!path.startsWith("$PROBE_SCHEDULED_PATH?")) return@FakeApi null
+            listings += 1
+            val item = json_object("id" to "s1", "status" to "pending")
+            json_object("items" to JsonArray(listOf(item)), "total" to if (listings == 1) 1 else 2)
+        }
+
+        assertFalse(probe_retires(api))
+        assertTrue(listings >= 2)
     }
 
     @Test
