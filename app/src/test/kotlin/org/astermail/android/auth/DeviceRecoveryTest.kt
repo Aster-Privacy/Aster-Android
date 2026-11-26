@@ -1185,7 +1185,7 @@ class DeviceRecoveryTest {
     }
 
     @Test
-    fun an_id_the_server_refuses_is_forgotten_without_holding_back_its_chunk() = runTest {
+    fun an_id_the_server_refuses_is_kept_without_holding_back_its_chunk() = runTest {
         val ids = listOf("stale-0", "stale-1", "not a snapshot id", "stale-3")
         ids.forEachIndexed { index, id ->
             snapshot_store.records.add(
@@ -1213,9 +1213,30 @@ class DeviceRecoveryTest {
         assertTrue("stale-0" in kept)
         assertTrue("stale-1" !in kept)
         assertTrue("stale-3" !in kept)
-        assertTrue("not a snapshot id" !in kept)
+        assertTrue("not a snapshot id" in kept)
         assertTrue("stale-1" !in recovery_api.secrets)
         assertTrue("stale-3" !in recovery_api.secrets)
+    }
+
+    @Test
+    fun a_refused_id_waits_out_the_backoff_before_another_delete() = runTest {
+        val ids = listOf("stale-0", "stale-1", "not a snapshot id", "stale-3")
+        ids.forEachIndexed { index, id ->
+            snapshot_store.records.add(stale_record(id, index))
+            recovery_api.secrets[id] = "c2VjcmV0"
+        }
+        recovery_api.delete_error = { chunk ->
+            if ("not a snapshot id" in chunk) ApiError.ValidationError(listOf("Invalid snapshot_ids")) else null
+        }
+
+        device_recovery.run(user_id)
+        val first = recovery_api.deletes.count { "not a snapshot id" in it }
+        clock += DEVICE_RECOVERY_REFRESH_INTERVAL_MS
+        device_recovery.tick(user_id)
+
+        assertTrue(first >= 1)
+        assertEquals(first, recovery_api.deletes.count { "not a snapshot id" in it })
+        assertTrue(snapshot_store.records.any { it.snapshot_id == "not a snapshot id" })
     }
 
     private fun stale_record(id: String, index: Int) =
@@ -1251,6 +1272,18 @@ class DeviceRecoveryTest {
         device_recovery.tick(user_id)
         assertTrue(recovery_api.deletes.size > limited_calls)
         assertTrue(snapshot_store.records.none { it.snapshot_id == "stale-4" })
+    }
+
+    @Test
+    fun a_refused_chunk_retries_a_bounded_number_of_ids_per_tick() = runTest {
+        val ids = (0 until 18).map { "stale-$it" }
+        ids.forEachIndexed { index, id -> snapshot_store.records.add(stale_record(id, index)) }
+        recovery_api.delete_error = { ApiError.ValidationError(listOf("Invalid snapshot_ids")) }
+
+        device_recovery.run(user_id)
+
+        assertTrue(recovery_api.deletes.size <= 1 + DEVICE_RECOVERY_FORGET_SINGLE_RETRIES)
+        assertTrue(ids.all { id -> snapshot_store.records.any { it.snapshot_id == id } })
     }
 
     @Test

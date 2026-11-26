@@ -349,10 +349,8 @@ class DeviceRecovery internal constructor(
                     )
 
                 if (!saved) {
-                    runCatching {
-                        recovery_api.delete_device_recovery_secrets(
-                            DeleteDeviceSecretsRequest(listOf(snapshot_id)),
-                        )
+                    if (server_forget(listOf(snapshot_id)) == ServerForget.LIMITED) {
+                        state_store.put_forget_not_before(user_id, now_ms() + DEVICE_RECOVERY_PUT_RATE_LIMITED_BACKOFF_MS)
                     }
                     return false
                 }
@@ -675,11 +673,9 @@ class DeviceRecovery internal constructor(
                 ServerForget.GONE -> gone.addAll(chunk)
                 ServerForget.LIMITED -> limited = true
                 ServerForget.KEPT -> Unit
-                ServerForget.REJECTED -> if (chunk.size == 1) {
-                    gone.addAll(chunk)
-                } else {
+                ServerForget.REJECTED -> {
                     refused = true
-                    for (id in chunk) {
+                    if (chunk.size > 1) for (id in chunk) {
                         if (single_retries <= 0) break
                         single_retries -= 1
                         when (server_forget(listOf(id))) {
@@ -687,8 +683,8 @@ class DeviceRecovery internal constructor(
                                 limited = true
                                 break
                             }
-                            ServerForget.KEPT -> Unit
-                            else -> gone.add(id)
+                            ServerForget.GONE -> gone.add(id)
+                            else -> Unit
                         }
                     }
                 }
