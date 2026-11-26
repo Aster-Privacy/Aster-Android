@@ -123,6 +123,7 @@ class DeviceRecovery internal constructor(
     private val now_ms: () -> Long,
     private val new_snapshot_id: () -> String,
     private val device_id: () -> String?,
+    private val binding_id: () -> String?,
 ) {
     @Inject
     constructor(
@@ -156,6 +157,7 @@ class DeviceRecovery internal constructor(
         System::currentTimeMillis,
         { UUID.randomUUID().toString() },
         { runCatching { org.astermail.android.api.DeviceIdStore.get(context) }.getOrNull() },
+        FileDeviceRecoveryBinding(context)::load_or_create,
     )
 
     private val lock = Mutex()
@@ -273,7 +275,7 @@ class DeviceRecovery internal constructor(
     suspend fun refresh_snapshot(user_id: String): Boolean {
         if (user_id.isEmpty()) return false
         if (session_key_store.get_user_id() != user_id) return false
-        val bound_device = device_id()?.takeIf { it.isNotEmpty() } ?: return false
+        val binding = binding_id()?.takeIf { it.isNotEmpty() } ?: return false
         val stored = session_key_store.get_encrypted_vault() ?: return false
         val passphrase = session_key_store.get_passphrase() ?: return false
 
@@ -322,7 +324,7 @@ class DeviceRecovery internal constructor(
                         payload,
                         secret,
                         key,
-                        DeviceSnapshotMeta(user_id, bound_device, snapshot_id, source_hash),
+                        DeviceSnapshotMeta(user_id, binding, snapshot_id, source_hash),
                     )
                 }.getOrNull()
 
@@ -336,9 +338,9 @@ class DeviceRecovery internal constructor(
                             created_at = now_ms(),
                             iv = sealed.iv,
                             sealed = sealed.ciphertext,
-                            format = DEVICE_SNAPSHOT_FORMAT_V2,
-                            device_id = bound_device,
-                            inner_format = DEVICE_SNAPSHOT_FORMAT_V2,
+                            format = DEVICE_SNAPSHOT_FORMAT_V3,
+                            inner_format = DEVICE_SNAPSHOT_FORMAT_V3,
+                            binding_id = binding,
                         ),
                     )
 
@@ -361,34 +363,46 @@ class DeviceRecovery internal constructor(
         }
     }
 
+    private fun legacy_formats(user_id: String): Set<Int> {
+        val formats = mutableSetOf<Int>()
+        if (state_store.unbound_snapshots_retired(user_id)) return formats
+        formats.add(DEVICE_SNAPSHOT_FORMAT_V2)
+        if (!state_store.legacy_snapshots_retired(user_id)) formats.add(DEVICE_SNAPSHOT_FORMAT_V1)
+        return formats
+    }
+
+    private fun mark_retired_formats(user_id: String, records: List<DeviceSnapshotRecord>) {
+        if (records.none { it.format == DEVICE_SNAPSHOT_FORMAT_V1 }) state_store.retire_legacy_snapshots(user_id)
+        if (records.all { it.format == DEVICE_SNAPSHOT_FORMAT_V3 }) state_store.retire_unbound_snapshots(user_id)
+    }
+
     internal fun upgrade_legacy_snapshots(user_id: String) {
         if (user_id.isEmpty()) return
-        val legacy = snapshot_store.list(user_id).filter { it.format == DEVICE_SNAPSHOT_FORMAT_V1 }
-        if (state_store.legacy_snapshots_retired(user_id)) {
-            if (legacy.isNotEmpty()) {
-                val ids = legacy.map { it.snapshot_id }
-                snapshot_store.delete(user_id, ids)
-                drop_attempts(user_id, ids)
-            }
+        val allowed = legacy_formats(user_id)
+        val records = snapshot_store.list(user_id)
+        val refused = records.filter { it.format != DEVICE_SNAPSHOT_FORMAT_V3 && it.format !in allowed }
+        if (refused.isNotEmpty()) {
+            val ids = refused.map { it.snapshot_id }
+            snapshot_store.delete(user_id, ids)
+            drop_attempts(user_id, ids)
+        }
+        val pending = records.filter { it.format != DEVICE_SNAPSHOT_FORMAT_V3 && it.format in allowed }
+        if (pending.isEmpty()) {
+            mark_retired_formats(user_id, emptyList())
             return
         }
-        if (legacy.isEmpty()) {
-            state_store.retire_legacy_snapshots(user_id)
-            return
-        }
-        val bound_device = device_id()?.takeIf { it.isNotEmpty() } ?: return
+        val binding = binding_id()?.takeIf { it.isNotEmpty() } ?: return
         val key = when (val loaded = key_provider.load(false)) {
             is DeviceRecoveryKeyLoad.Ready -> loaded.key
             DeviceRecoveryKeyLoad.Missing -> return
             DeviceRecoveryKeyLoad.Unavailable -> return
         }
-        for (record in legacy) {
-            val rewrapped = rewrap_legacy_device_snapshot(record, key, bound_device) ?: continue
+        val legacy_device = device_id()?.takeIf { it.isNotEmpty() }
+        for (record in pending) {
+            val rewrapped = rewrap_legacy_device_snapshot(record, key, binding, legacy_device) ?: continue
             snapshot_store.save(rewrapped)
         }
-        if (snapshot_store.list(user_id).none { it.format == DEVICE_SNAPSHOT_FORMAT_V1 }) {
-            state_store.retire_legacy_snapshots(user_id)
-        }
+        mark_retired_formats(user_id, snapshot_store.list(user_id))
     }
 
     private fun load_vault(encrypted_vault: String, vault_nonce: String, passphrase: ByteArray): JSONObject? {
@@ -530,7 +544,10 @@ class DeviceRecovery internal constructor(
 
         val opened = mutableListOf<OpenedSnapshot>()
         val attempted = mutableListOf<String>()
-        val bound_device = device_id()?.takeIf { it.isNotEmpty() }
+        val binding = DeviceSnapshotBinding(
+            binding_id()?.takeIf { it.isNotEmpty() },
+            device_id()?.takeIf { it.isNotEmpty() },
+        )
 
         for (chunk in records.chunked(MAX_DEVICE_SECRETS_PER_REQUEST)) {
             val response = runCatching {
@@ -553,8 +570,8 @@ class DeviceRecovery internal constructor(
                     record,
                     secret,
                     key,
-                    bound_device,
-                    legacy_allowed = !state_store.legacy_snapshots_retired(record.user_id),
+                    binding,
+                    legacy_formats(record.user_id),
                 )
                 secret.fill(0)
                 if (payload != null) opened.add(OpenedSnapshot(record, payload))

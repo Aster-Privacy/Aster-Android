@@ -25,8 +25,10 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.io.File
+import java.io.FileOutputStream
 import java.security.KeyStore
 import java.security.MessageDigest
+import java.security.SecureRandom
 import java.util.Base64
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -44,6 +46,10 @@ private const val DEVICE_RECOVERY_STATE_PREFS = "device_recovery_state"
 private const val ATTEMPTS_KEY_PREFIX = "astermail_device_recovery_attempts_"
 private const val REFRESH_NOT_BEFORE_KEY_PREFIX = "astermail_device_recovery_refresh_not_before_"
 private const val LEGACY_SNAPSHOTS_RETIRED_KEY_PREFIX = "astermail_device_recovery_legacy_retired_"
+private const val UNBOUND_SNAPSHOTS_RETIRED_KEY_PREFIX = "astermail_device_recovery_unbound_retired_"
+private const val DEVICE_RECOVERY_BINDING_FILE = "device_recovery_binding"
+private const val DEVICE_RECOVERY_BINDING_BYTES = 32
+private val DEVICE_RECOVERY_BINDING_PATTERN = Regex("^[0-9a-f]{64}$")
 
 class DeviceSnapshotRecord(
     val snapshot_id: String,
@@ -55,6 +61,7 @@ class DeviceSnapshotRecord(
     val format: Int = DEVICE_SNAPSHOT_FORMAT_V1,
     val device_id: String = "",
     val inner_format: Int = format,
+    val binding_id: String = "",
 )
 
 interface DeviceSnapshotStore {
@@ -83,6 +90,8 @@ interface DeviceRecoveryStateStore {
     fun put_refresh_not_before(user_id: String, at_ms: Long)
     fun legacy_snapshots_retired(user_id: String): Boolean
     fun retire_legacy_snapshots(user_id: String)
+    fun unbound_snapshots_retired(user_id: String): Boolean
+    fun retire_unbound_snapshots(user_id: String)
     fun forget_user(user_id: String)
 }
 
@@ -152,14 +161,105 @@ class PrefsDeviceRecoveryStateStore(context: Context) : DeviceRecoveryStateStore
         runCatching { prefs.edit().putBoolean(LEGACY_SNAPSHOTS_RETIRED_KEY_PREFIX + user_id, true).commit() }
     }
 
+    override fun unbound_snapshots_retired(user_id: String): Boolean =
+        runCatching { prefs.getBoolean(UNBOUND_SNAPSHOTS_RETIRED_KEY_PREFIX + user_id, false) }.getOrDefault(false)
+
+    override fun retire_unbound_snapshots(user_id: String) {
+        runCatching { prefs.edit().putBoolean(UNBOUND_SNAPSHOTS_RETIRED_KEY_PREFIX + user_id, true).commit() }
+    }
+
     override fun forget_user(user_id: String) {
         runCatching {
             prefs.edit()
                 .remove(ATTEMPTS_KEY_PREFIX + user_id)
                 .remove(REFRESH_NOT_BEFORE_KEY_PREFIX + user_id)
                 .remove(LEGACY_SNAPSHOTS_RETIRED_KEY_PREFIX + user_id)
+                .remove(UNBOUND_SNAPSHOTS_RETIRED_KEY_PREFIX + user_id)
                 .commit()
         }
+    }
+}
+
+fun encode_device_snapshot_record(record: DeviceSnapshotRecord): String {
+    val encoder = Base64.getEncoder()
+    return JSONObject()
+        .put("snapshot_id", record.snapshot_id)
+        .put("user_id", record.user_id)
+        .put("source_hash", record.source_hash)
+        .put("created_at", record.created_at)
+        .put("iv", encoder.encodeToString(record.iv))
+        .put("sealed", encoder.encodeToString(record.sealed))
+        .put("format", record.format)
+        .put("device_id", record.device_id)
+        .put("inner_format", record.inner_format)
+        .put("binding_id", record.binding_id)
+        .toString()
+}
+
+fun decode_device_snapshot_record(text: String): DeviceSnapshotRecord? {
+    val json = runCatching { JSONObject(text) }.getOrNull() ?: return null
+    val snapshot_id = json.optString("snapshot_id", "")
+    val user_id = json.optString("user_id", "")
+    val source_hash = json.optString("source_hash", "")
+    if (snapshot_id.isEmpty() || user_id.isEmpty() || source_hash.isEmpty()) return null
+    val format = json.optInt("format", DEVICE_SNAPSHOT_FORMAT_V1)
+    val device_id = json.optString("device_id", "")
+    val inner_format = json.optInt("inner_format", format)
+    val binding_id = json.optString("binding_id", "")
+    when (format) {
+        DEVICE_SNAPSHOT_FORMAT_V1 -> Unit
+        DEVICE_SNAPSHOT_FORMAT_V2 -> if (device_id.isEmpty()) return null
+        DEVICE_SNAPSHOT_FORMAT_V3 -> if (binding_id.isEmpty()) return null
+        else -> return null
+    }
+    val decoder = Base64.getDecoder()
+    return runCatching {
+        DeviceSnapshotRecord(
+            snapshot_id = snapshot_id,
+            user_id = user_id,
+            source_hash = source_hash,
+            created_at = json.optLong("created_at", 0L),
+            iv = decoder.decode(json.optString("iv", "")),
+            sealed = decoder.decode(json.optString("sealed", "")),
+            format = format,
+            device_id = device_id,
+            inner_format = inner_format,
+            binding_id = binding_id,
+        )
+    }.getOrNull()
+}
+
+class FileDeviceRecoveryBinding(
+    private val file: File,
+    private val random: SecureRandom = SecureRandom(),
+) {
+    constructor(context: Context) : this(File(context.applicationContext.noBackupFilesDir, DEVICE_RECOVERY_BINDING_FILE))
+
+    @Synchronized
+    fun load_or_create(): String? = runCatching {
+        read()?.let { return@runCatching it }
+        val bytes = ByteArray(DEVICE_RECOVERY_BINDING_BYTES).also { random.nextBytes(it) }
+        val fresh = bytes.joinToString("") { "%02x".format(it) }
+        bytes.fill(0)
+        val dir = file.absoluteFile.parentFile ?: return@runCatching null
+        dir.mkdirs()
+        val staging = File(dir, "${file.name}.tmp")
+        FileOutputStream(staging).use { out ->
+            out.write(fresh.toByteArray(Charsets.UTF_8))
+            out.fd.sync()
+        }
+        if (file.exists()) file.delete()
+        if (!staging.renameTo(file)) {
+            staging.delete()
+            return@runCatching null
+        }
+        read()
+    }.getOrNull()
+
+    private fun read(): String? {
+        if (!file.isFile) return null
+        val value = file.readText(Charsets.UTF_8).trim()
+        return value.takeIf { DEVICE_RECOVERY_BINDING_PATTERN.matches(it) }
     }
 }
 
@@ -201,20 +301,9 @@ class FileDeviceSnapshotStore(context: Context) : DeviceSnapshotStore {
     override fun save(record: DeviceSnapshotRecord): Boolean = runCatching {
         val dir = account_dir(record.user_id)
         dir.mkdirs()
-        val encoder = Base64.getEncoder()
-        val json = JSONObject()
-            .put("snapshot_id", record.snapshot_id)
-            .put("user_id", record.user_id)
-            .put("source_hash", record.source_hash)
-            .put("created_at", record.created_at)
-            .put("iv", encoder.encodeToString(record.iv))
-            .put("sealed", encoder.encodeToString(record.sealed))
-            .put("format", record.format)
-            .put("device_id", record.device_id)
-            .put("inner_format", record.inner_format)
         val target = File(dir, "${record.snapshot_id}.json")
         val staging = File(dir, "${record.snapshot_id}.json.tmp")
-        staging.writeText(json.toString(), Charsets.UTF_8)
+        staging.writeText(encode_device_snapshot_record(record), Charsets.UTF_8)
         if (!staging.renameTo(target)) {
             staging.delete()
             return false
@@ -230,28 +319,7 @@ class FileDeviceSnapshotStore(context: Context) : DeviceSnapshotStore {
 
     private fun read_record(file: File): DeviceSnapshotRecord? {
         if (!file.name.endsWith(".json")) return null
-        val json = JSONObject(file.readText(Charsets.UTF_8))
-        val snapshot_id = json.optString("snapshot_id", "")
-        val user_id = json.optString("user_id", "")
-        val source_hash = json.optString("source_hash", "")
-        if (snapshot_id.isEmpty() || user_id.isEmpty() || source_hash.isEmpty()) return null
-        val format = json.optInt("format", DEVICE_SNAPSHOT_FORMAT_V1)
-        val device_id = json.optString("device_id", "")
-        val inner_format = json.optInt("inner_format", format)
-        if (format != DEVICE_SNAPSHOT_FORMAT_V1 && format != DEVICE_SNAPSHOT_FORMAT_V2) return null
-        if (format == DEVICE_SNAPSHOT_FORMAT_V2 && device_id.isEmpty()) return null
-        val decoder = Base64.getDecoder()
-        return DeviceSnapshotRecord(
-            snapshot_id = snapshot_id,
-            user_id = user_id,
-            source_hash = source_hash,
-            created_at = json.optLong("created_at", 0L),
-            iv = decoder.decode(json.optString("iv", "")),
-            sealed = decoder.decode(json.optString("sealed", "")),
-            format = format,
-            device_id = device_id,
-            inner_format = inner_format,
-        )
+        return decode_device_snapshot_record(file.readText(Charsets.UTF_8))
     }
 }
 
