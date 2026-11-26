@@ -3276,16 +3276,19 @@ class MailRepository @Inject constructor(
         val candidates = buildList {
             if (identity_key != null) add(identity_key)
             session_key_store.get_previous_keys()?.let { addAll(it) }
-        }.filter(::is_secret_identity_key)
+        }.filter { it.isNotBlank() }.distinct()
+        val constants_retired = session_key_store.public_constants_retired()
         for (candidate in candidates) {
             val key = MessageDigest.getInstance("SHA-256")
                 .digest((candidate + SCHEDULED_KEY_VERSION).toByteArray(Charsets.UTF_8))
-            val plaintext = try {
-                runCatching { AesGcm.decrypt(key, nonce, ciphertext) }.getOrNull()
+            try {
+                if (!identity_open_allowed(candidate, key, constants_retired)) continue
+                val plaintext = runCatching { AesGcm.decrypt(key, nonce, ciphertext) }.getOrNull() ?: continue
+                if (is_placeholder_identity_open(candidate, key)) session_key_store.note_public_constant_use()
+                return parse_scheduled_envelope(plaintext)
             } finally {
                 key.fill(0)
             }
-            if (plaintext != null) return parse_scheduled_envelope(plaintext)
         }
 
         if (session_key_store.mail_legacy_retired()) return null
@@ -9020,7 +9023,11 @@ class MailRepository @Inject constructor(
     private suspend fun scheduled_local_key(): ByteArray? {
         account_data_writer.write_key(org.astermail.android.crypto.AccountDataWriter.SCHEDULED_CONTEXT)
             ?.let { return it }
-        val identity_key = session_key_store.get_identity_key()?.takeIf(::is_secret_identity_key) ?: return null
+        val identity_key = session_key_store.get_identity_key()?.takeIf { it.isNotBlank() } ?: return null
+        if (!is_secret_identity_key(identity_key)) {
+            if (session_key_store.public_constants_retired()) return null
+            session_key_store.note_public_constant_use()
+        }
         return MessageDigest.getInstance("SHA-256")
             .digest((identity_key + SCHEDULED_KEY_VERSION).toByteArray(Charsets.UTF_8))
     }

@@ -4595,7 +4595,8 @@ class MailRepositoryTest {
     }
 
     @Test
-    fun `internal schedule is refused under a placeholder identity key`() = runTest {
+    fun `internal schedule is refused under a placeholder identity key once constants are retired`() = runTest {
+        every { session_key_store.public_constants_retired() } returns true
         every { session_key_store.has_ratchet_keys() } returns true
         coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any(), any()) } returns "shared_body"
         coEvery { scheduled_api.create_scheduled(any()) } returns
@@ -4615,6 +4616,91 @@ class MailRepositoryTest {
             assertTrue("'$identity_key' must not seal scheduled mail", result.isFailure)
         }
         coVerify(exactly = 0) { scheduled_api.create_scheduled(any()) }
+    }
+
+    @Test
+    fun `internal schedule under a placeholder identity key works until constants are retired`() = runTest {
+        every { session_key_store.public_constants_retired() } returns false
+        every { session_key_store.has_ratchet_keys() } returns true
+        every { session_key_store.get_identity_key() } returns "undefined"
+        coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any(), any()) } returns "shared_body"
+        coEvery { scheduled_api.create_scheduled(any()) } returns
+            org.astermail.android.api.scheduled.CreateScheduledResponse(id = "sched_1", success = true)
+        val scheduled_at = java.time.Instant.now().plus(java.time.Duration.ofDays(2)).toString()
+
+        val result = repo.schedule_email(
+            subject = "Later",
+            body_html = "<p>later</p>",
+            sender_email = "me@astermail.org",
+            to = listOf("to@astermail.org"),
+            scheduled_at = scheduled_at,
+        )
+
+        assertTrue(result.isSuccess)
+        coVerify(exactly = 1) { scheduled_api.create_scheduled(any()) }
+        verify { session_key_store.note_public_constant_use() }
+    }
+
+    private fun placeholder_scheduled_fixture(): Pair<org.astermail.android.api.scheduled.ScheduledSummary, org.astermail.android.api.scheduled.ScheduledDetailResponse> {
+        val key = java.security.MessageDigest.getInstance("SHA-256")
+            .digest("undefinedastermail-scheduled-v1".toByteArray(Charsets.UTF_8))
+        val nonce = ByteArray(12) { (it + 3).toByte() }
+        val envelope = org.json.JSONObject()
+            .put("to_recipients", org.json.JSONArray(listOf("ada@astermail.org")))
+            .put("subject", "Placeholder sealed")
+            .put("body", "<p>hello</p>")
+            .toString()
+        val sealed = org.astermail.android.crypto.AesGcm.encrypt(key, nonce, envelope.toByteArray(Charsets.UTF_8))
+        val encoder = java.util.Base64.getEncoder()
+        return org.astermail.android.api.scheduled.ScheduledSummary(
+            id = "s1",
+            recipient_count = 1,
+            scheduled_at = "2026-09-01T10:00:00Z",
+            status = "pending",
+        ) to org.astermail.android.api.scheduled.ScheduledDetailResponse(
+            id = "s1",
+            encrypted_envelope = encoder.encodeToString(sealed),
+            envelope_nonce = encoder.encodeToString(nonce),
+            recipient_count = 1,
+            scheduled_at = "2026-09-01T10:00:00Z",
+            status = "pending",
+            ephemeral_key = null,
+        )
+    }
+
+    private fun serve_scheduled(fixture: Pair<org.astermail.android.api.scheduled.ScheduledSummary, org.astermail.android.api.scheduled.ScheduledDetailResponse>) {
+        coEvery { scheduled_api.list_scheduled(any(), any()) } returns
+            org.astermail.android.api.scheduled.ListScheduledResponse(
+                items = listOf(fixture.first),
+                total = 1,
+                limit = 50,
+                offset = 0,
+            )
+        coEvery { scheduled_api.get_scheduled("s1") } returns fixture.second
+    }
+
+    @Test
+    fun `a scheduled envelope under a placeholder identity key opens and is noted before retirement`() = runTest {
+        serve_scheduled(placeholder_scheduled_fixture())
+        every { session_key_store.get_identity_key() } returns "undefined"
+        every { session_key_store.public_constants_retired() } returns false
+
+        val page = repo.fetch_scheduled().getOrThrow()
+
+        assertEquals("Placeholder sealed", page.items.single().subject)
+        verify { session_key_store.note_public_constant_use() }
+    }
+
+    @Test
+    fun `a scheduled envelope under a placeholder identity key stays closed after retirement`() = runTest {
+        serve_scheduled(placeholder_scheduled_fixture())
+        every { session_key_store.get_identity_key() } returns "undefined"
+        every { session_key_store.public_constants_retired() } returns true
+
+        val page = repo.fetch_scheduled().getOrThrow()
+
+        assertTrue(page.items.single().is_undecryptable)
+        verify(exactly = 0) { session_key_store.note_public_constant_use() }
     }
 
     @Test
