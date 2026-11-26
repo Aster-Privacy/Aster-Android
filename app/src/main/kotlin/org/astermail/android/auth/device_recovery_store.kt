@@ -45,6 +45,7 @@ private const val KEY_TRANSFORMATION = "AES/GCM/NoPadding"
 private const val DEVICE_RECOVERY_STATE_PREFS = "device_recovery_state"
 private const val ATTEMPTS_KEY_PREFIX = "astermail_device_recovery_attempts_"
 private const val REFRESH_NOT_BEFORE_KEY_PREFIX = "astermail_device_recovery_refresh_not_before_"
+private const val FORGET_NOT_BEFORE_KEY_PREFIX = "astermail_device_recovery_forget_not_before_"
 private const val LEGACY_SNAPSHOTS_RETIRED_KEY_PREFIX = "astermail_device_recovery_legacy_retired_"
 private const val UNBOUND_SNAPSHOTS_RETIRED_KEY_PREFIX = "astermail_device_recovery_unbound_retired_"
 private const val DEVICE_RECOVERY_BINDING_FILE = "device_recovery_binding"
@@ -88,6 +89,8 @@ interface DeviceRecoveryStateStore {
     fun put_attempts(user_id: String, attempts: Map<String, DeviceRecoveryAttempt>)
     fun refresh_not_before(user_id: String): Long
     fun put_refresh_not_before(user_id: String, at_ms: Long)
+    fun forget_not_before(user_id: String): Long
+    fun put_forget_not_before(user_id: String, at_ms: Long)
     fun legacy_snapshots_retired(user_id: String): Boolean
     fun retire_legacy_snapshots(user_id: String)
     fun unbound_snapshots_retired(user_id: String): Boolean
@@ -154,6 +157,21 @@ class PrefsDeviceRecoveryStateStore(context: Context) : DeviceRecoveryStateStore
         }
     }
 
+    override fun forget_not_before(user_id: String): Long =
+        runCatching { prefs.getLong(FORGET_NOT_BEFORE_KEY_PREFIX + user_id, 0L) }.getOrDefault(0L)
+
+    override fun put_forget_not_before(user_id: String, at_ms: Long) {
+        runCatching {
+            val editor = prefs.edit()
+            if (at_ms <= 0L) {
+                editor.remove(FORGET_NOT_BEFORE_KEY_PREFIX + user_id)
+            } else {
+                editor.putLong(FORGET_NOT_BEFORE_KEY_PREFIX + user_id, at_ms)
+            }
+            editor.commit()
+        }
+    }
+
     override fun legacy_snapshots_retired(user_id: String): Boolean =
         runCatching { prefs.getBoolean(LEGACY_SNAPSHOTS_RETIRED_KEY_PREFIX + user_id, false) }.getOrDefault(false)
 
@@ -173,6 +191,7 @@ class PrefsDeviceRecoveryStateStore(context: Context) : DeviceRecoveryStateStore
             prefs.edit()
                 .remove(ATTEMPTS_KEY_PREFIX + user_id)
                 .remove(REFRESH_NOT_BEFORE_KEY_PREFIX + user_id)
+                .remove(FORGET_NOT_BEFORE_KEY_PREFIX + user_id)
                 .remove(LEGACY_SNAPSHOTS_RETIRED_KEY_PREFIX + user_id)
                 .remove(UNBOUND_SNAPSHOTS_RETIRED_KEY_PREFIX + user_id)
                 .commit()

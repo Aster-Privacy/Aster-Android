@@ -59,6 +59,7 @@ const val DEVICE_RECOVERY_ATTEMPT_SPACING_MS = 24L * 60 * 60 * 1000
 const val DEVICE_RECOVERY_MAX_ATTEMPTS = 3
 const val DEVICE_RECOVERY_PUT_BACKOFF_MS = 60L * 60 * 1000
 const val DEVICE_RECOVERY_PUT_RATE_LIMITED_BACKOFF_MS = 6L * 60 * 60 * 1000
+const val DEVICE_RECOVERY_FORGET_SINGLE_RETRIES = 4
 
 interface DeviceRecoveryVaultCodec {
     fun decrypt_vault(encrypted_vault: String, vault_nonce: String, passphrase: ByteArray): ByteArray?
@@ -643,7 +644,7 @@ class DeviceRecovery internal constructor(
         }
     }
 
-    private enum class ServerForget { GONE, REJECTED, KEPT }
+    private enum class ServerForget { GONE, REJECTED, LIMITED, KEPT }
 
     private suspend fun server_forget(snapshot_ids: List<String>): ServerForget =
         try {
@@ -655,27 +656,53 @@ class DeviceRecovery internal constructor(
             ServerForget.GONE
         } catch (_: ApiError.ValidationError) {
             ServerForget.REJECTED
+        } catch (_: ApiError.RateLimited) {
+            ServerForget.LIMITED
         } catch (_: Throwable) {
             ServerForget.KEPT
         }
 
     private suspend fun forget_snapshots(user_id: String, snapshot_ids: List<String>) {
         if (snapshot_ids.isEmpty()) return
+        if (now_ms() < state_store.forget_not_before(user_id)) return
+        var single_retries = DEVICE_RECOVERY_FORGET_SINGLE_RETRIES
+        var refused = false
         for (chunk in snapshot_ids.distinct().chunked(MAX_DEVICE_SECRETS_PER_REQUEST)) {
-            val gone = when (server_forget(chunk)) {
-                ServerForget.GONE -> chunk
-                ServerForget.KEPT -> emptyList()
+            if (refused && single_retries <= 0) break
+            val gone = mutableListOf<String>()
+            var limited = false
+            when (server_forget(chunk)) {
+                ServerForget.GONE -> gone.addAll(chunk)
+                ServerForget.LIMITED -> limited = true
+                ServerForget.KEPT -> Unit
                 ServerForget.REJECTED -> if (chunk.size == 1) {
-                    chunk
+                    gone.addAll(chunk)
                 } else {
-                    chunk.filter { id -> server_forget(listOf(id)) != ServerForget.KEPT }
+                    refused = true
+                    for (id in chunk) {
+                        if (single_retries <= 0) break
+                        single_retries -= 1
+                        when (server_forget(listOf(id))) {
+                            ServerForget.LIMITED -> {
+                                limited = true
+                                break
+                            }
+                            ServerForget.KEPT -> Unit
+                            else -> gone.add(id)
+                        }
+                    }
                 }
             }
             if (gone.isNotEmpty()) {
                 snapshot_store.delete(user_id, gone)
                 drop_attempts(user_id, gone)
             }
+            if (limited) {
+                state_store.put_forget_not_before(user_id, now_ms() + DEVICE_RECOVERY_PUT_RATE_LIMITED_BACKOFF_MS)
+                return
+            }
         }
+        if (refused) state_store.put_forget_not_before(user_id, now_ms() + DEVICE_RECOVERY_PUT_BACKOFF_MS)
     }
 
     private suspend fun prune_snapshots(user_id: String, protected_hashes: Set<String>) {

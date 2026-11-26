@@ -104,6 +104,7 @@ private class FakeKeyProvider(var key: DeviceRecoveryKey?) : DeviceRecoveryKeyPr
 private class InMemoryStateStore : DeviceRecoveryStateStore {
     val attempts = mutableMapOf<String, Map<String, DeviceRecoveryAttempt>>()
     val not_before = mutableMapOf<String, Long>()
+    val forget_wait = mutableMapOf<String, Long>()
     val legacy_retired = mutableSetOf<String>()
     val unbound_retired = mutableSetOf<String>()
 
@@ -118,6 +119,12 @@ private class InMemoryStateStore : DeviceRecoveryStateStore {
 
     override fun put_refresh_not_before(user_id: String, at_ms: Long) {
         if (at_ms <= 0L) not_before.remove(user_id) else not_before[user_id] = at_ms
+    }
+
+    override fun forget_not_before(user_id: String): Long = forget_wait[user_id] ?: 0L
+
+    override fun put_forget_not_before(user_id: String, at_ms: Long) {
+        if (at_ms <= 0L) forget_wait.remove(user_id) else forget_wait[user_id] = at_ms
     }
 
     override fun legacy_snapshots_retired(user_id: String): Boolean = user_id in legacy_retired
@@ -135,6 +142,7 @@ private class InMemoryStateStore : DeviceRecoveryStateStore {
     override fun forget_user(user_id: String) {
         attempts.remove(user_id)
         not_before.remove(user_id)
+        forget_wait.remove(user_id)
         legacy_retired.remove(user_id)
         unbound_retired.remove(user_id)
     }
@@ -1208,6 +1216,41 @@ class DeviceRecoveryTest {
         assertTrue("not a snapshot id" !in kept)
         assertTrue("stale-1" !in recovery_api.secrets)
         assertTrue("stale-3" !in recovery_api.secrets)
+    }
+
+    private fun stale_record(id: String, index: Int) =
+        DeviceSnapshotRecord(
+            snapshot_id = id,
+            user_id = user_id,
+            source_hash = "hash-stale-$index",
+            created_at = clock - 10_000L - index,
+            iv = ByteArray(12),
+            sealed = ByteArray(32),
+            format = DEVICE_SNAPSHOT_FORMAT_V3,
+            inner_format = DEVICE_SNAPSHOT_FORMAT_V3,
+            binding_id = "binding-1",
+        )
+
+    @Test
+    fun a_rate_limited_delete_backs_off_for_six_hours_across_a_restart() = runTest {
+        val ids = (0 until 5).map { "stale-$it" }
+        ids.forEachIndexed { index, id -> snapshot_store.records.add(stale_record(id, index)) }
+        recovery_api.delete_error = { ApiError.RateLimited() }
+
+        device_recovery.run(user_id)
+
+        val limited_calls = recovery_api.deletes.size
+        assertEquals(1, limited_calls)
+        assertEquals(clock + DEVICE_RECOVERY_PUT_RATE_LIMITED_BACKOFF_MS, state_store.forget_wait[user_id])
+        recovery_api.delete_error = null
+        clock += DEVICE_RECOVERY_REFRESH_INTERVAL_MS
+        device_recovery.tick(user_id)
+        assertEquals(limited_calls, recovery_api.deletes.size)
+
+        clock += DEVICE_RECOVERY_PUT_RATE_LIMITED_BACKOFF_MS
+        device_recovery.tick(user_id)
+        assertTrue(recovery_api.deletes.size > limited_calls)
+        assertTrue(snapshot_store.records.none { it.snapshot_id == "stale-4" })
     }
 
     @Test
