@@ -983,7 +983,7 @@ class SessionKeyStore(context: Context? = null) {
                 public_constants_retired_file.prefs?.edit()?.putBoolean(owner_id, true)?.commit() == true
             }.getOrDefault(false)
             if (!saved && pin_context != null) android.util.Log.w("SessionKeyStore", "retirement pin kept in memory only")
-            return true
+            return saved || pin_context == null
         }
     }
 
