@@ -36,6 +36,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import org.astermail.android.crypto.AES_GCM_TAG_BITS
 import org.astermail.android.storage.StrongBoxKeys
+import org.json.JSONArray
 import org.json.JSONObject
 
 private const val DEVICE_RECOVERY_DIR = "device_recovery"
@@ -49,6 +50,7 @@ private const val FORGET_NOT_BEFORE_KEY_PREFIX = "astermail_device_recovery_forg
 private const val LEGACY_SNAPSHOTS_RETIRED_KEY_PREFIX = "astermail_device_recovery_legacy_retired_"
 private const val UNBOUND_SNAPSHOTS_RETIRED_KEY_PREFIX = "astermail_device_recovery_unbound_retired_"
 private const val REFUSED_FORGETS_KEY_PREFIX = "astermail_device_recovery_refused_forgets_"
+private const val PENDING_FORGETS_KEY_PREFIX = "astermail_device_recovery_pending_forgets_"
 private const val DEVICE_RECOVERY_BINDING_FILE = "device_recovery_binding"
 private const val DEVICE_RECOVERY_BINDING_BYTES = 32
 private val DEVICE_RECOVERY_BINDING_PATTERN = Regex("^[0-9a-f]{64}$")
@@ -98,7 +100,18 @@ interface DeviceRecoveryStateStore {
     fun retire_unbound_snapshots(user_id: String)
     fun refused_forgets(user_id: String): Map<String, Long>
     fun put_refused_forgets(user_id: String, refused: Map<String, Long>)
+    fun pending_forgets(user_id: String): Set<String>
+    fun put_pending_forgets(user_id: String, snapshot_ids: Set<String>)
     fun forget_user(user_id: String)
+}
+
+fun encode_device_recovery_pending_forgets(snapshot_ids: Set<String>): String =
+    JSONArray(snapshot_ids.sorted()).toString()
+
+fun decode_device_recovery_pending_forgets(raw: String?): Set<String> {
+    if (raw.isNullOrEmpty()) return emptySet()
+    val json = runCatching { JSONArray(raw) }.getOrNull() ?: return emptySet()
+    return (0 until json.length()).mapNotNull { index -> json.optString(index, "").takeIf { it.isNotEmpty() } }.toSet()
 }
 
 fun encode_device_recovery_refused_forgets(refused: Map<String, Long>): String {
@@ -225,11 +238,29 @@ class PrefsDeviceRecoveryStateStore(context: Context) : DeviceRecoveryStateStore
         }
     }
 
+    override fun pending_forgets(user_id: String): Set<String> =
+        runCatching {
+            decode_device_recovery_pending_forgets(prefs.getString(PENDING_FORGETS_KEY_PREFIX + user_id, null))
+        }.getOrDefault(emptySet())
+
+    override fun put_pending_forgets(user_id: String, snapshot_ids: Set<String>) {
+        runCatching {
+            val editor = prefs.edit()
+            if (snapshot_ids.isEmpty()) {
+                editor.remove(PENDING_FORGETS_KEY_PREFIX + user_id)
+            } else {
+                editor.putString(PENDING_FORGETS_KEY_PREFIX + user_id, encode_device_recovery_pending_forgets(snapshot_ids))
+            }
+            editor.commit()
+        }
+    }
+
     override fun forget_user(user_id: String) {
         runCatching {
             prefs.edit()
                 .remove(ATTEMPTS_KEY_PREFIX + user_id)
                 .remove(REFUSED_FORGETS_KEY_PREFIX + user_id)
+                .remove(PENDING_FORGETS_KEY_PREFIX + user_id)
                 .remove(REFRESH_NOT_BEFORE_KEY_PREFIX + user_id)
                 .remove(FORGET_NOT_BEFORE_KEY_PREFIX + user_id)
                 .remove(LEGACY_SNAPSHOTS_RETIRED_KEY_PREFIX + user_id)
@@ -315,7 +346,17 @@ class FileDeviceRecoveryBinding(
     }
 }
 
-internal fun write_durably(dir: File, target: File, bytes: ByteArray, random: SecureRandom): Boolean {
+internal fun sync_directory(dir: File) {
+    java.nio.channels.FileChannel.open(dir.toPath(), java.nio.file.StandardOpenOption.READ).use { it.force(true) }
+}
+
+internal fun write_durably(
+    dir: File,
+    target: File,
+    bytes: ByteArray,
+    random: SecureRandom,
+    sync_dir: (File) -> Unit = ::sync_directory,
+): Boolean {
     val tag = ByteArray(8).also { random.nextBytes(it) }.joinToString("") { "%02x".format(it) }
     val staging = File(dir, "${target.name}.${System.nanoTime()}.$tag.tmp")
     return try {
@@ -329,6 +370,7 @@ internal fun write_durably(dir: File, target: File, bytes: ByteArray, random: Se
             java.nio.file.StandardCopyOption.ATOMIC_MOVE,
             java.nio.file.StandardCopyOption.REPLACE_EXISTING,
         )
+        runCatching { sync_dir(dir) }
         true
     } catch (_: Throwable) {
         runCatching { staging.delete() }

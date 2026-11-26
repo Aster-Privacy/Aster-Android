@@ -60,6 +60,7 @@ const val DEVICE_RECOVERY_MAX_ATTEMPTS = 3
 const val DEVICE_RECOVERY_PUT_BACKOFF_MS = 60L * 60 * 1000
 const val DEVICE_RECOVERY_PUT_RATE_LIMITED_BACKOFF_MS = 6L * 60 * 60 * 1000
 const val DEVICE_RECOVERY_FORGET_SINGLE_RETRIES = 4
+const val DEVICE_RECOVERY_REFUSED_EXPIRY_GRACE_MS = 7L * 24 * 60 * 60 * 1000
 
 interface DeviceRecoveryVaultCodec {
     fun decrypt_vault(encrypted_vault: String, vault_nonce: String, passphrase: ByteArray): ByteArray?
@@ -222,6 +223,7 @@ class DeviceRecovery internal constructor(
         if (!enabled()) return
         upgrade_legacy_snapshots(user_id)
         refresh_snapshot(user_id)
+        forget_dropped_snapshots(user_id)
         archived_hashes[user_id]?.let { prune_snapshots(user_id, it) }
     }
 
@@ -262,6 +264,7 @@ class DeviceRecovery internal constructor(
         }
 
         refresh_snapshot(user_id)
+        forget_dropped_snapshots(user_id)
 
         if (inactive != null) {
             val hashes = inactive.values.toSet()
@@ -616,9 +619,48 @@ class DeviceRecovery internal constructor(
     private fun drop_unopenable_snapshots() {
         for ((owner, records) in snapshot_store.list_all().groupBy { it.user_id }) {
             val ids = records.map { it.snapshot_id }
+            if (owner.isNotEmpty()) state_store.put_pending_forgets(owner, state_store.pending_forgets(owner) + ids)
             snapshot_store.delete(owner, ids)
             drop_attempts(owner, ids)
         }
+    }
+
+    private suspend fun forget_dropped_snapshots(user_id: String) {
+        if (user_id.isEmpty() || session_key_store.get_user_id() != user_id) return
+        val pending = state_store.pending_forgets(user_id)
+        if (pending.isEmpty()) return
+        if (now_ms() < state_store.forget_not_before(user_id)) return
+        val left = pending.toMutableSet()
+        var single_retries = DEVICE_RECOVERY_FORGET_SINGLE_RETRIES
+        var limited = false
+        for (chunk in pending.sorted().chunked(MAX_DEVICE_SECRETS_PER_REQUEST)) {
+            when (server_forget(chunk)) {
+                ServerForget.GONE -> left.removeAll(chunk.toSet())
+                ServerForget.KEPT -> Unit
+                ServerForget.LIMITED -> limited = true
+                ServerForget.REJECTED -> {
+                    if (chunk.size == 1) {
+                        left.remove(chunk[0])
+                    } else {
+                        for (id in chunk) {
+                            if (single_retries <= 0) break
+                            single_retries -= 1
+                            when (server_forget(listOf(id))) {
+                                ServerForget.GONE, ServerForget.REJECTED -> left.remove(id)
+                                ServerForget.KEPT -> Unit
+                                ServerForget.LIMITED -> {
+                                    limited = true
+                                    break
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (limited) break
+        }
+        if (left != pending) state_store.put_pending_forgets(user_id, left)
+        if (limited) state_store.put_forget_not_before(user_id, now_ms() + DEVICE_RECOVERY_PUT_RATE_LIMITED_BACKOFF_MS)
     }
 
     private suspend fun expire_snapshots(signed_in_user: String) {
@@ -633,11 +675,22 @@ class DeviceRecovery internal constructor(
                 session_key_store.get_user_id() == owner
             if (owner_signed_in) {
                 forget_snapshots(owner, ids)
+                abandon_refused_snapshots(owner, records)
                 continue
             }
             snapshot_store.delete(owner, ids)
             drop_attempts(owner, ids)
         }
+    }
+
+    private fun abandon_refused_snapshots(user_id: String, expired: List<DeviceSnapshotRecord>) {
+        val refused = state_store.refused_forgets(user_id)
+        if (refused.isEmpty()) return
+        val cutoff = now_ms() - DEVICE_RECOVERY_SNAPSHOT_TTL_MS - DEVICE_RECOVERY_REFUSED_EXPIRY_GRACE_MS
+        val abandoned = expired.filter { it.created_at <= cutoff && it.snapshot_id in refused }.map { it.snapshot_id }
+        if (abandoned.isEmpty()) return
+        snapshot_store.delete(user_id, abandoned)
+        drop_attempts(user_id, abandoned)
     }
 
     private enum class ServerForget { GONE, REJECTED, LIMITED, KEPT }
@@ -669,7 +722,6 @@ class DeviceRecovery internal constructor(
             refused_at == null || started_at - refused_at >= DEVICE_RECOVERY_ATTEMPT_SPACING_MS
         }
         var single_retries = DEVICE_RECOVERY_FORGET_SINGLE_RETRIES
-        var wait = false
         var limited = false
         for (chunk in ids.chunked(MAX_DEVICE_SECRETS_PER_REQUEST)) {
             val gone = mutableListOf<String>()
@@ -680,13 +732,9 @@ class DeviceRecovery internal constructor(
                 ServerForget.REJECTED -> {
                     if (chunk.size == 1) {
                         refusals[chunk[0]] = started_at
-                        wait = true
                     } else {
                         for (id in chunk) {
-                            if (single_retries <= 0) {
-                                wait = true
-                                break
-                            }
+                            if (single_retries <= 0) break
                             single_retries -= 1
                             when (server_forget(listOf(id))) {
                                 ServerForget.LIMITED -> {
@@ -694,10 +742,7 @@ class DeviceRecovery internal constructor(
                                     break
                                 }
                                 ServerForget.GONE -> gone.add(id)
-                                ServerForget.REJECTED -> {
-                                    refusals[id] = started_at
-                                    wait = true
-                                }
+                                ServerForget.REJECTED -> refusals[id] = started_at
                                 ServerForget.KEPT -> Unit
                             }
                         }
@@ -712,10 +757,7 @@ class DeviceRecovery internal constructor(
             if (limited) break
         }
         if (refusals != state_store.refused_forgets(user_id)) state_store.put_refused_forgets(user_id, refusals)
-        when {
-            limited -> state_store.put_forget_not_before(user_id, now_ms() + DEVICE_RECOVERY_PUT_RATE_LIMITED_BACKOFF_MS)
-            wait -> state_store.put_forget_not_before(user_id, now_ms() + DEVICE_RECOVERY_PUT_BACKOFF_MS)
-        }
+        if (limited) state_store.put_forget_not_before(user_id, now_ms() + DEVICE_RECOVERY_PUT_RATE_LIMITED_BACKOFF_MS)
     }
 
     private suspend fun prune_snapshots(user_id: String, protected_hashes: Set<String>) {

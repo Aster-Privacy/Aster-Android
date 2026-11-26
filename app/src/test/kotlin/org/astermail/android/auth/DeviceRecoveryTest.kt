@@ -108,6 +108,14 @@ private class InMemoryStateStore : DeviceRecoveryStateStore {
     val legacy_retired = mutableSetOf<String>()
     val unbound_retired = mutableSetOf<String>()
     val refused = mutableMapOf<String, Map<String, Long>>()
+    val pending = mutableMapOf<String, Set<String>>()
+
+    override fun pending_forgets(user_id: String): Set<String> =
+        decode_device_recovery_pending_forgets(pending[user_id]?.let { encode_device_recovery_pending_forgets(it) })
+
+    override fun put_pending_forgets(user_id: String, snapshot_ids: Set<String>) {
+        if (snapshot_ids.isEmpty()) pending.remove(user_id) else pending[user_id] = snapshot_ids.toSet()
+    }
 
     override fun refused_forgets(user_id: String): Map<String, Long> =
         decode_device_recovery_refused_forgets(refused[user_id]?.let { encode_device_recovery_refused_forgets(it) })
@@ -154,6 +162,7 @@ private class InMemoryStateStore : DeviceRecoveryStateStore {
         legacy_retired.remove(user_id)
         unbound_retired.remove(user_id)
         refused.remove(user_id)
+        pending.remove(user_id)
     }
 }
 
@@ -828,6 +837,7 @@ class DeviceRecoveryTest {
         val key = key_provider.key!!
         val secret = random_device_secret()
         snapshot_store.records.add(legacy_record("old-1", "hash-old", legacy_seal(secret, key, "old-1", "hash-old")))
+        recovery_api.secrets["old-1"] = Base64.getEncoder().encodeToString(secret)
         key_provider.key = null
 
         device_recovery.upgrade_legacy_snapshots(user_id)
@@ -836,10 +846,16 @@ class DeviceRecoveryTest {
         assertFalse(state_store.legacy_snapshots_retired(user_id))
         assertTrue(recovery_api.deletes.isEmpty())
 
-        key_provider.key = key
+        device_recovery.run(user_id)
+
+        assertEquals(1, key_provider.generated)
+        assertTrue(snapshot_store.records.none { it.snapshot_id == "old-1" })
+        assertTrue(recovery_api.deletes.any { "old-1" in it })
+        assertTrue("old-1" !in recovery_api.secrets)
+        assertTrue(state_store.pending_forgets(user_id).isEmpty())
+
         device_recovery.upgrade_legacy_snapshots(user_id)
 
-        assertEquals(DEVICE_SNAPSHOT_FORMAT_V3, snapshot_store.records.single().format)
         assertTrue(state_store.legacy_snapshots_retired(user_id))
     }
 
@@ -1073,7 +1089,7 @@ class DeviceRecoveryTest {
     }
 
     @Test
-    fun a_missing_device_key_drops_only_the_local_snapshots() = runTest {
+    fun a_missing_device_key_drops_the_snapshots_and_forgets_them_on_the_server() = runTest {
         snapshot_the_old_vault()
         arm_reset()
         key_provider.key = null
@@ -1082,8 +1098,39 @@ class DeviceRecoveryTest {
         assertTrue(commits.isEmpty())
         assertTrue(recovery_api.consumed.isEmpty())
         assertTrue(snapshot_store.records.none { it.snapshot_id == "snapshot-1" })
-        assertTrue(recovery_api.deletes.none { "snapshot-1" in it })
+        assertTrue(recovery_api.deletes.any { "snapshot-1" in it })
+        assertTrue("snapshot-1" !in recovery_api.secrets)
+        assertTrue(state_store.pending_forgets(user_id).isEmpty())
         assertEquals(1, key_provider.generated)
+    }
+
+    @Test
+    fun a_dropped_snapshot_the_server_keeps_is_forgotten_on_a_later_tick() = runTest {
+        snapshot_the_old_vault()
+        key_provider.key = null
+        recovery_api.delete_succeeds = false
+
+        device_recovery.tick(user_id)
+
+        assertEquals(1, key_provider.generated)
+        assertTrue(snapshot_store.records.none { it.snapshot_id == "snapshot-1" })
+        assertEquals(setOf("snapshot-1"), state_store.pending_forgets(user_id))
+        assertTrue("snapshot-1" in recovery_api.secrets)
+
+        recovery_api.delete_succeeds = true
+        device_recovery.tick(user_id)
+
+        assertTrue("snapshot-1" !in recovery_api.secrets)
+        assertTrue(state_store.pending_forgets(user_id).isEmpty())
+    }
+
+    @Test
+    fun pending_forgets_round_trip_through_their_stored_form() {
+        val ids = setOf("snapshot-2", "snapshot-1")
+
+        assertEquals(ids, decode_device_recovery_pending_forgets(encode_device_recovery_pending_forgets(ids)))
+        assertTrue(decode_device_recovery_pending_forgets("not json").isEmpty())
+        assertTrue(decode_device_recovery_pending_forgets(null).isEmpty())
     }
 
     @Test
@@ -1465,31 +1512,79 @@ class DeviceRecoveryTest {
 
         device_recovery.run(user_id)
 
-        val first_refused = state_store.refused_forgets(user_id).size
-        assertTrue(first_refused in 1..DEVICE_RECOVERY_FORGET_SINGLE_RETRIES)
-        repeat(refused_ids.size) {
-            if (state_store.refused_forgets(user_id).size < refused_ids.size) {
-                clock += DEVICE_RECOVERY_PUT_BACKOFF_MS + 1
-                device_recovery.tick(user_id)
-            }
-        }
-        assertEquals(refused_ids.toSet(), state_store.refused_forgets(user_id).keys)
-        clock += DEVICE_RECOVERY_PUT_BACKOFF_MS + 1
-        device_recovery.tick(user_id)
-
+        val first_refused = state_store.refused_forgets(user_id).keys
+        assertTrue(first_refused.size in 1..DEVICE_RECOVERY_FORGET_SINGLE_RETRIES)
         assertTrue(good_ids.none { id -> snapshot_store.records.any { it.snapshot_id == id } })
         assertTrue(good_ids.none { it in recovery_api.secrets })
         assertTrue(refused_ids.all { id -> snapshot_store.records.any { it.snapshot_id == id } })
+        assertNull(state_store.forget_wait[user_id])
 
-        snapshot_store.records.add(stale_record("good-late", ids.size, snapshot_store.records.minOf { it.created_at } - 1))
-        recovery_api.secrets["good-late"] = "c2VjcmV0"
         val sent_before = recovery_api.deletes.size
-        clock += DEVICE_RECOVERY_PUT_BACKOFF_MS + 1
         device_recovery.tick(user_id)
 
-        assertTrue(snapshot_store.records.none { it.snapshot_id == "good-late" })
-        assertTrue(recovery_api.deletes.drop(sent_before).flatten().none { it.startsWith("refused-") })
+        val sent_after = recovery_api.deletes.drop(sent_before).flatten()
+        assertTrue(sent_after.isNotEmpty())
+        assertTrue(sent_after.none { it in first_refused })
         assertTrue(refused_ids.all { id -> snapshot_store.records.any { it.snapshot_id == id } })
+    }
+
+    @Test
+    fun an_expired_snapshot_the_server_always_refuses_leaves_the_device_after_the_grace_period() = runTest {
+        snapshot_store.records.add(stale_record("not a snapshot id", 0, created_at = clock))
+        recovery_api.delete_error = { chunk ->
+            if ("not a snapshot id" in chunk) ApiError.ValidationError(listOf("Invalid snapshot_ids")) else null
+        }
+        clock += DEVICE_RECOVERY_SNAPSHOT_TTL_MS + 1
+
+        device_recovery.tick(user_id)
+
+        assertTrue(snapshot_store.records.any { it.snapshot_id == "not a snapshot id" })
+        assertTrue("not a snapshot id" in state_store.refused_forgets(user_id))
+
+        clock += DEVICE_RECOVERY_REFUSED_EXPIRY_GRACE_MS
+        device_recovery.tick(user_id)
+
+        assertTrue(snapshot_store.records.none { it.snapshot_id == "not a snapshot id" })
+        assertTrue(state_store.refused_forgets(user_id).isEmpty())
+    }
+
+    @Test
+    fun the_directory_is_synced_after_the_rename() {
+        val dir = java.nio.file.Files.createTempDirectory("durable").toFile()
+        try {
+            val target = java.io.File(dir, "record")
+            var synced: java.io.File? = null
+            var renamed_first = false
+
+            val written = write_durably(dir, target, "value".toByteArray(Charsets.UTF_8), SecureRandom()) {
+                synced = it
+                renamed_first = target.isFile
+            }
+
+            assertTrue(written)
+            assertEquals(dir, synced)
+            assertTrue(renamed_first)
+            sync_directory(dir)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun a_failed_directory_sync_still_counts_the_write() {
+        val dir = java.nio.file.Files.createTempDirectory("durable").toFile()
+        try {
+            val target = java.io.File(dir, "record")
+
+            val written = write_durably(dir, target, "value".toByteArray(Charsets.UTF_8), SecureRandom()) {
+                throw java.io.IOException("no directory sync")
+            }
+
+            assertTrue(written)
+            assertEquals("value", target.readText(Charsets.UTF_8))
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 
     @Test
