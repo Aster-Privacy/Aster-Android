@@ -194,6 +194,7 @@ private class FakeRecoveryApi : RecoveryApi {
     var put_succeeds = true
     var delete_succeeds = true
     var put_rate_limited = false
+    var delete_error: ((List<String>) -> Throwable?)? = null
     var list_fails = false
 
     override suspend fun put_device_recovery_secret(request: PutDeviceSecretRequest): PutDeviceSecretResponse {
@@ -222,6 +223,7 @@ private class FakeRecoveryApi : RecoveryApi {
     ): PutDeviceSecretResponse {
         calls.add("delete")
         deletes.add(request.snapshot_ids)
+        delete_error?.invoke(request.snapshot_ids)?.let { throw it }
         if (!delete_succeeds) return PutDeviceSecretResponse(false)
         for (id in request.snapshot_ids) secrets.remove(id)
         return PutDeviceSecretResponse(true)
@@ -1111,6 +1113,82 @@ class DeviceRecoveryTest {
 
         assertTrue(snapshot_store.records.any { it.snapshot_id == "snapshot-1" && it.binding_id == "binding-1" })
         assertTrue(snapshot_store.records.any { it.binding_id == "binding-2" })
+    }
+
+    @Test
+    fun an_expired_snapshot_stays_on_the_device_while_the_server_delete_fails() = runTest {
+        assertTrue(device_recovery.refresh_snapshot(user_id))
+        clock += DEVICE_RECOVERY_SNAPSHOT_TTL_MS + 1
+        recovery_api.delete_succeeds = false
+
+        device_recovery.tick(user_id)
+        device_recovery.tick(user_id)
+
+        assertTrue(snapshot_store.records.any { it.snapshot_id == "snapshot-1" })
+        assertTrue("snapshot-1" in recovery_api.secrets)
+        assertTrue(recovery_api.deletes.any { "snapshot-1" in it })
+    }
+
+    @Test
+    fun a_snapshot_the_server_no_longer_knows_is_forgotten() = runTest {
+        val ids = listOf("stale-0", "stale-1", "stale-2")
+        ids.forEachIndexed { index, id ->
+            snapshot_store.records.add(
+                DeviceSnapshotRecord(
+                    snapshot_id = id,
+                    user_id = user_id,
+                    source_hash = "hash-stale-$index",
+                    created_at = clock - 1_000L - index,
+                    iv = ByteArray(12),
+                    sealed = ByteArray(32),
+                    format = DEVICE_SNAPSHOT_FORMAT_V3,
+                    inner_format = DEVICE_SNAPSHOT_FORMAT_V3,
+                    binding_id = "binding-1",
+                ),
+            )
+        }
+        recovery_api.delete_error = { chunk -> if ("stale-2" in chunk) ApiError.NotFoundError else null }
+
+        device_recovery.run(user_id)
+
+        val kept = snapshot_store.records.map { it.snapshot_id }.toSet()
+        assertTrue("stale-0" in kept)
+        assertTrue("stale-1" !in kept)
+        assertTrue("stale-2" !in kept)
+    }
+
+    @Test
+    fun an_id_the_server_refuses_is_forgotten_without_holding_back_its_chunk() = runTest {
+        val ids = listOf("stale-0", "stale-1", "not a snapshot id", "stale-3")
+        ids.forEachIndexed { index, id ->
+            snapshot_store.records.add(
+                DeviceSnapshotRecord(
+                    snapshot_id = id,
+                    user_id = user_id,
+                    source_hash = "hash-stale-$index",
+                    created_at = clock - 1_000L - index,
+                    iv = ByteArray(12),
+                    sealed = ByteArray(32),
+                    format = DEVICE_SNAPSHOT_FORMAT_V3,
+                    inner_format = DEVICE_SNAPSHOT_FORMAT_V3,
+                    binding_id = "binding-1",
+                ),
+            )
+            recovery_api.secrets[id] = "c2VjcmV0"
+        }
+        recovery_api.delete_error = { chunk ->
+            if ("not a snapshot id" in chunk) ApiError.ValidationError(listOf("Invalid snapshot_ids")) else null
+        }
+
+        device_recovery.run(user_id)
+
+        val kept = snapshot_store.records.map { it.snapshot_id }.toSet()
+        assertTrue("stale-0" in kept)
+        assertTrue("stale-1" !in kept)
+        assertTrue("stale-3" !in kept)
+        assertTrue("not a snapshot id" !in kept)
+        assertTrue("stale-1" !in recovery_api.secrets)
+        assertTrue("stale-3" !in recovery_api.secrets)
     }
 
     @Test

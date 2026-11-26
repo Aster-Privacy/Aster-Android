@@ -633,26 +633,45 @@ class DeviceRecovery internal constructor(
                 owner == signed_in_user &&
                 session_key_store.get_user_id() == owner
             if (owner_signed_in) {
-                for (chunk in ids.chunked(MAX_DEVICE_SECRETS_PER_REQUEST)) {
-                    runCatching {
-                        recovery_api.delete_device_recovery_secrets(DeleteDeviceSecretsRequest(chunk))
-                    }
-                }
+                forget_snapshots(owner, ids)
+                continue
             }
             snapshot_store.delete(owner, ids)
             drop_attempts(owner, ids)
         }
     }
 
+    private enum class ServerForget { GONE, REJECTED, KEPT }
+
+    private suspend fun server_forget(snapshot_ids: List<String>): ServerForget =
+        try {
+            val ok = recovery_api.delete_device_recovery_secrets(DeleteDeviceSecretsRequest(snapshot_ids)).success
+            if (ok) ServerForget.GONE else ServerForget.KEPT
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: ApiError.NotFoundError) {
+            ServerForget.GONE
+        } catch (_: ApiError.ValidationError) {
+            ServerForget.REJECTED
+        } catch (_: Throwable) {
+            ServerForget.KEPT
+        }
+
     private suspend fun forget_snapshots(user_id: String, snapshot_ids: List<String>) {
         if (snapshot_ids.isEmpty()) return
-        for (chunk in snapshot_ids.chunked(MAX_DEVICE_SECRETS_PER_REQUEST)) {
-            val deleted = runCatching {
-                recovery_api.delete_device_recovery_secrets(DeleteDeviceSecretsRequest(chunk)).success
-            }.getOrDefault(false)
-            if (deleted) {
-                snapshot_store.delete(user_id, chunk)
-                drop_attempts(user_id, chunk)
+        for (chunk in snapshot_ids.distinct().chunked(MAX_DEVICE_SECRETS_PER_REQUEST)) {
+            val gone = when (server_forget(chunk)) {
+                ServerForget.GONE -> chunk
+                ServerForget.KEPT -> emptyList()
+                ServerForget.REJECTED -> if (chunk.size == 1) {
+                    chunk
+                } else {
+                    chunk.filter { id -> server_forget(listOf(id)) != ServerForget.KEPT }
+                }
+            }
+            if (gone.isNotEmpty()) {
+                snapshot_store.delete(user_id, gone)
+                drop_attempts(user_id, gone)
             }
         }
     }
