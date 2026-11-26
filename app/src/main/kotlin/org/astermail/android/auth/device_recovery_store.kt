@@ -48,6 +48,7 @@ private const val REFRESH_NOT_BEFORE_KEY_PREFIX = "astermail_device_recovery_ref
 private const val FORGET_NOT_BEFORE_KEY_PREFIX = "astermail_device_recovery_forget_not_before_"
 private const val LEGACY_SNAPSHOTS_RETIRED_KEY_PREFIX = "astermail_device_recovery_legacy_retired_"
 private const val UNBOUND_SNAPSHOTS_RETIRED_KEY_PREFIX = "astermail_device_recovery_unbound_retired_"
+private const val REFUSED_FORGETS_KEY_PREFIX = "astermail_device_recovery_refused_forgets_"
 private const val DEVICE_RECOVERY_BINDING_FILE = "device_recovery_binding"
 private const val DEVICE_RECOVERY_BINDING_BYTES = 32
 private val DEVICE_RECOVERY_BINDING_PATTERN = Regex("^[0-9a-f]{64}$")
@@ -95,7 +96,28 @@ interface DeviceRecoveryStateStore {
     fun retire_legacy_snapshots(user_id: String)
     fun unbound_snapshots_retired(user_id: String): Boolean
     fun retire_unbound_snapshots(user_id: String)
+    fun refused_forgets(user_id: String): Map<String, Long>
+    fun put_refused_forgets(user_id: String, refused: Map<String, Long>)
     fun forget_user(user_id: String)
+}
+
+fun encode_device_recovery_refused_forgets(refused: Map<String, Long>): String {
+    val json = JSONObject()
+    for ((snapshot_id, at_ms) in refused) json.put(snapshot_id, at_ms)
+    return json.toString()
+}
+
+fun decode_device_recovery_refused_forgets(raw: String?): Map<String, Long> {
+    if (raw.isNullOrEmpty()) return emptyMap()
+    val json = runCatching { JSONObject(raw) }.getOrNull() ?: return emptyMap()
+    val refused = mutableMapOf<String, Long>()
+    for (snapshot_id in json.keys()) {
+        if (snapshot_id.isEmpty()) continue
+        val at_ms = json.optLong(snapshot_id, -1L)
+        if (at_ms < 0L) continue
+        refused[snapshot_id] = at_ms
+    }
+    return refused
 }
 
 fun encode_device_recovery_attempts(attempts: Map<String, DeviceRecoveryAttempt>): String {
@@ -186,10 +208,28 @@ class PrefsDeviceRecoveryStateStore(context: Context) : DeviceRecoveryStateStore
         runCatching { prefs.edit().putBoolean(UNBOUND_SNAPSHOTS_RETIRED_KEY_PREFIX + user_id, true).commit() }
     }
 
+    override fun refused_forgets(user_id: String): Map<String, Long> =
+        runCatching {
+            decode_device_recovery_refused_forgets(prefs.getString(REFUSED_FORGETS_KEY_PREFIX + user_id, null))
+        }.getOrDefault(emptyMap())
+
+    override fun put_refused_forgets(user_id: String, refused: Map<String, Long>) {
+        runCatching {
+            val editor = prefs.edit()
+            if (refused.isEmpty()) {
+                editor.remove(REFUSED_FORGETS_KEY_PREFIX + user_id)
+            } else {
+                editor.putString(REFUSED_FORGETS_KEY_PREFIX + user_id, encode_device_recovery_refused_forgets(refused))
+            }
+            editor.commit()
+        }
+    }
+
     override fun forget_user(user_id: String) {
         runCatching {
             prefs.edit()
                 .remove(ATTEMPTS_KEY_PREFIX + user_id)
+                .remove(REFUSED_FORGETS_KEY_PREFIX + user_id)
                 .remove(REFRESH_NOT_BEFORE_KEY_PREFIX + user_id)
                 .remove(FORGET_NOT_BEFORE_KEY_PREFIX + user_id)
                 .remove(LEGACY_SNAPSHOTS_RETIRED_KEY_PREFIX + user_id)
@@ -262,23 +302,9 @@ class FileDeviceRecoveryBinding(
         bytes.fill(0)
         val dir = file.absoluteFile.parentFile ?: return@runCatching null
         dir.mkdirs()
-        val staging = File(dir, "${file.name}.tmp")
-        FileOutputStream(staging).use { out ->
-            out.write(fresh.toByteArray(Charsets.UTF_8))
-            out.fd.sync()
-        }
-        val moved = runCatching {
-            java.nio.file.Files.move(
-                staging.toPath(),
-                file.toPath(),
-                java.nio.file.StandardCopyOption.ATOMIC_MOVE,
-                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-            )
-        }.isSuccess
-        if (!moved) {
-            staging.delete()
-            return@runCatching null
-        }
+        val legacy_staging = File(dir, "${file.name}.tmp")
+        if (legacy_staging.isFile) legacy_staging.delete()
+        if (!write_durably(dir, file, fresh.toByteArray(Charsets.UTF_8), random)) return@runCatching null
         read()
     }.getOrNull()
 
@@ -289,13 +315,37 @@ class FileDeviceRecoveryBinding(
     }
 }
 
+internal fun write_durably(dir: File, target: File, bytes: ByteArray, random: SecureRandom): Boolean {
+    val tag = ByteArray(8).also { random.nextBytes(it) }.joinToString("") { "%02x".format(it) }
+    val staging = File(dir, "${target.name}.${System.nanoTime()}.$tag.tmp")
+    return try {
+        FileOutputStream(staging).use { out ->
+            out.write(bytes)
+            out.fd.sync()
+        }
+        java.nio.file.Files.move(
+            staging.toPath(),
+            target.toPath(),
+            java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+            java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+        )
+        true
+    } catch (_: Throwable) {
+        runCatching { staging.delete() }
+        false
+    }
+}
+
 fun forget_deleted_account_device_recovery(context: Context, user_id: String) {
     if (user_id.isEmpty()) return
     FileDeviceSnapshotStore(context).delete_user(user_id)
     PrefsDeviceRecoveryStateStore(context).forget_user(user_id)
 }
 
-class FileDeviceSnapshotStore(context: Context) : DeviceSnapshotStore {
+class FileDeviceSnapshotStore(
+    context: Context,
+    private val random: SecureRandom = SecureRandom(),
+) : DeviceSnapshotStore {
     private val root = File(context.applicationContext.noBackupFilesDir, DEVICE_RECOVERY_DIR)
 
     private fun account_dir(user_id: String): File {
@@ -328,13 +378,7 @@ class FileDeviceSnapshotStore(context: Context) : DeviceSnapshotStore {
         val dir = account_dir(record.user_id)
         dir.mkdirs()
         val target = File(dir, "${record.snapshot_id}.json")
-        val staging = File(dir, "${record.snapshot_id}.json.tmp")
-        staging.writeText(encode_device_snapshot_record(record), Charsets.UTF_8)
-        if (!staging.renameTo(target)) {
-            staging.delete()
-            return false
-        }
-        true
+        write_durably(dir, target, encode_device_snapshot_record(record).toByteArray(Charsets.UTF_8), random)
     }.getOrDefault(false)
 
     override fun delete(user_id: String, snapshot_ids: List<String>) {
