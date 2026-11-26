@@ -666,6 +666,7 @@ class AccountDataConversion internal constructor(
     ): ByteArray? {
         return StorageWriteKey.open_with_decrypt_keks(
             session_key_store.get_decrypt_keks(),
+            session_key_store.public_constants_retired(),
             on_constant = {
                 session_key_store.note_public_constant_use()
                 on_constant()

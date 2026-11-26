@@ -72,6 +72,7 @@ class StoragePublicKekFilterTest {
         val real = Base64.getEncoder().encodeToString(ByteArray(32) { (it + 7).toByte() })
         val list = StorageWriteKey.with_public_fallback(
             listOf(Base64.getEncoder().encodeToString(constant("astermail-envelope-v1")), real),
+            false,
         )
 
         assertEquals(real, list.first())
@@ -83,9 +84,9 @@ class StoragePublicKekFilterTest {
         val store = SessionKeyStore(null)
         store.put_user_id("user-a")
         val sealed_with = constant("astermail-import-v1")
-        val encoded = StorageWriteKey.with_public_fallback(emptyList())
+        val encoded = StorageWriteKey.with_public_fallback(emptyList(), false)
 
-        val opened = StorageWriteKey.open_with_decrypt_keks(encoded, { store.note_public_constant_use() }) { key ->
+        val opened = StorageWriteKey.open_with_decrypt_keks(encoded, false, { store.note_public_constant_use() }) { key ->
             if (key.contentEquals(sealed_with)) "ok".toByteArray() else null
         }
 
@@ -126,7 +127,7 @@ class StoragePublicKekFilterTest {
         store.put_user_id("user-a")
         val constant_key = constant("astermail-calendar-v2")
 
-        val opened = StorageWriteKey.open_noting_constants(store, StorageWriteKey.with_public_fallback(emptyList()).map { Base64.getDecoder().decode(it) }) { keys ->
+        val opened = StorageWriteKey.open_noting_constants(store, StorageWriteKey.with_public_fallback(emptyList(), false).map { Base64.getDecoder().decode(it) }) { keys ->
             if (keys.any { it.contentEquals(constant_key) }) "ok" else null
         }
 
@@ -139,9 +140,9 @@ class StoragePublicKekFilterTest {
         val store = SessionKeyStore(null)
         store.put_user_id("user-a")
         val real_key = ByteArray(32) { (it + 7).toByte() }
-        val encoded = StorageWriteKey.with_public_fallback(listOf(Base64.getEncoder().encodeToString(real_key)))
+        val encoded = StorageWriteKey.with_public_fallback(listOf(Base64.getEncoder().encodeToString(real_key)), false)
 
-        StorageWriteKey.open_with_decrypt_keks(encoded, { store.note_public_constant_use() }) { key ->
+        StorageWriteKey.open_with_decrypt_keks(encoded, false, { store.note_public_constant_use() }) { key ->
             if (key.contentEquals(real_key)) byteArrayOf(1) else null
         }
 

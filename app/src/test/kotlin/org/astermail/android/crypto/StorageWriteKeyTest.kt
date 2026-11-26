@@ -565,6 +565,7 @@ class StorageWriteKeyTest {
         val keys = StorageWriteKey.lookup_keys(
             write.copyOf(),
             listOf(StorageWriteKey.encode_key(legacy), "not-a-key", StorageWriteKey.encode_key(write)),
+            false,
             listOf(password.copyOf(), legacy.copyOf()),
         )
 
@@ -582,7 +583,7 @@ class StorageWriteKeyTest {
         val constant = StorageWriteKey.public_mail_kek_raws().first()
         val old_hash = hmac_hex(constant, "token")
 
-        val keys = StorageWriteKey.lookup_keys(write.copyOf(), emptyList())
+        val keys = StorageWriteKey.lookup_keys(write.copyOf(), emptyList(), false)
 
         assertTrue(keys.any { old_hash == hmac_hex(it, "token") })
         assertEquals(false, StorageWriteKey.is_public_mail_kek(keys.first()))
@@ -628,6 +629,7 @@ class StorageWriteKeyTest {
                 Base64.getEncoder().encodeToString(public_import_kek),
                 Base64.getEncoder().encodeToString(trusted),
             ),
+            false,
         )
 
         val real = keys.filterNot { StorageWriteKey.is_public_mail_kek(it) }
@@ -748,6 +750,7 @@ class StorageWriteKeyTest {
         val readers = StorageWriteKey.lookup_keys(
             new_key,
             listOf(Base64.getEncoder().encodeToString(public_mail_kek)),
+            false,
         )
         val ciphertext = Base64.getDecoder().decode(legacy.ciphertext)
         val nonce = Base64.getDecoder().decode(legacy.nonce)
@@ -760,7 +763,7 @@ class StorageWriteKeyTest {
     @Test
     fun `an ordinary older key still opens stored data`() {
         val sealed = seal("kept".toByteArray(Charsets.UTF_8), data_kek)
-        val keys = StorageWriteKey.lookup_keys(null, listOf(Base64.getEncoder().encodeToString(data_kek)))
+        val keys = StorageWriteKey.lookup_keys(null, listOf(Base64.getEncoder().encodeToString(data_kek)), false)
 
         assertArrayEquals("kept".toByteArray(Charsets.UTF_8), open_with_any(sealed, keys))
     }

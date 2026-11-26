@@ -838,7 +838,10 @@ class AuthRepository @Inject constructor(
         val plaintext = org.astermail.android.recovery.open_recovery_email_for_backfill(
             ciphertext,
             nonce,
-            listOf(identity_key) + session_key_store.get_previous_keys().orEmpty(),
+            org.astermail.android.mail.readable_identity_keys(
+                listOf(identity_key) + session_key_store.get_previous_keys().orEmpty(),
+                session_key_store.public_constants_retired(),
+            ),
         ) ?: return
         recovery_email_api.backfill_server_enc(
             org.astermail.android.api.recovery_email.BackfillServerEncRequest(

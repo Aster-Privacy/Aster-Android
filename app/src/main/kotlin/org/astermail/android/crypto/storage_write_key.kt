@@ -63,15 +63,16 @@ object StorageWriteKey {
         key != null
     }
 
-    fun with_public_fallback(encoded: List<String>): List<String> =
-        real_decrypt_keks(encoded) + public_mail_keks.sorted()
+    fun with_public_fallback(encoded: List<String>, constants_retired: Boolean): List<String> =
+        if (constants_retired) real_decrypt_keks(encoded) else real_decrypt_keks(encoded) + public_mail_keks.sorted()
 
     fun open_with_decrypt_keks(
         encoded: List<String>,
+        constants_retired: Boolean,
         on_constant: () -> Unit = {},
         attempt: (ByteArray) -> ByteArray?,
     ): ByteArray? {
-        for (entry in with_public_fallback(encoded)) {
+        for (entry in with_public_fallback(encoded, constants_retired)) {
             val key = decode_key(entry) ?: continue
             try {
                 val opened = attempt(key) ?: continue
@@ -160,9 +161,11 @@ object StorageWriteKey {
     fun lookup_keys(
         write_key: ByteArray?,
         legacy_keks: List<String>,
+        constants_retired: Boolean,
         password_keys: List<ByteArray> = emptyList(),
     ): List<ByteArray> = dedupe(
-        listOfNotNull(write_key) + legacy_keks.mapNotNull(::decode_legacy_key) + password_keys + public_mail_kek_raws(),
+        listOfNotNull(write_key) + legacy_keks.mapNotNull(::decode_legacy_key) + password_keys +
+            if (constants_retired) emptyList() else public_mail_kek_raws(),
     )
 
     fun lookup_keys(store: SessionKeyStore): List<ByteArray> =

@@ -5420,7 +5420,7 @@ class MailRepository @Inject constructor(
         }
 
     private fun kek_candidates(): List<ByteArray> {
-        val raw = StorageWriteKey.with_public_fallback(session_key_store.get_decrypt_keks())
+        val raw = StorageWriteKey.with_public_fallback(session_key_store.get_decrypt_keks(), session_key_store.public_constants_retired())
         val cached = cached_kek_candidates
         if (cached != null && cached_kek_source == raw) return cached
         val decoded = raw.mapNotNull { kek_b64 ->
@@ -5783,7 +5783,7 @@ class MailRepository @Inject constructor(
         val encoded = data_kek?.let { android.util.Base64.encodeToString(it, android.util.Base64.NO_WRAP) }.orEmpty()
         data_kek?.fill(0)
         return encoded + "|" + session_key_store.get_storage_kdf_version() + "|" +
-            StorageWriteKey.with_public_fallback(session_key_store.get_decrypt_keks()).joinToString(",") + "|" +
+            StorageWriteKey.with_public_fallback(session_key_store.get_decrypt_keks(), session_key_store.public_constants_retired()).joinToString(",") + "|" +
             session_key_store.mail_legacy_retired() + "|" + session_key_store.legacy_storage_keys_retired() + "|" +
             session_key_store.public_constants_retired()
     }
