@@ -30,11 +30,12 @@ import org.junit.Test
 
 class PublicConstantGateTest {
 
-    private fun store(mail_retired: Boolean): SessionKeyStore {
+    private fun store(mail_retired: Boolean, readable: Boolean = true): SessionKeyStore {
         val store = mockk<SessionKeyStore>()
         every { store.public_constants_retired() } returns false
         every { store.legacy_storage_keys_retired() } returns true
         every { store.mail_legacy_retired() } returns mail_retired
+        every { store.mail_legacy_retirement_readable() } returns readable
         return store
     }
 
@@ -54,5 +55,10 @@ class PublicConstantGateTest {
     @Test
     fun the_service_gate_opens_once_mail_is_retired() {
         assertTrue(due(store(mail_retired = true)))
+    }
+
+    @Test
+    fun an_unreadable_mail_retirement_marker_never_opens_the_gate() {
+        assertFalse(due(store(mail_retired = true, readable = false)))
     }
 }

@@ -543,6 +543,8 @@ class SessionKeyStore(context: Context? = null) {
         }
     }
 
+    fun mail_legacy_retirement_readable(): Boolean = synchronized(lock) { mail_legacy_retired_file.readable() }
+
     private fun any_mail_legacy_retired(): Boolean {
         if (mail_legacy_retired_owners.isNotEmpty()) return true
         return runCatching { mail_legacy_retired_prefs?.all?.values?.any { it == true } == true }

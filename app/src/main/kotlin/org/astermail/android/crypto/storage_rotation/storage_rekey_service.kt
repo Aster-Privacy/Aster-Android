@@ -343,7 +343,7 @@ internal fun public_constant_verify_due_for(
     data_kek_random = data_kek_random,
     key_matches = key_matches,
     envelope_clean = envelope_clean,
-    mail_retired = store.mail_legacy_retired(),
+    mail_retired = store.mail_legacy_retirement_readable() && store.mail_legacy_retired(),
 )
 
 internal fun envelope_pass_clean(previous: Boolean, sweep: ResealRunResult): Boolean = when {
