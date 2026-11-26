@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recovery_email_delivery_description">Per ricevere i messaggi di reimpostazione della password e dell\'account a questo indirizzo, Aster Mail deve conservarne una copia leggibile sul server.</string>
+    <string name="recovery_email_delivery_allow">Consenti email di recupero</string>
+    <string name="recovery_email_delivery_allowed">Le email di recupero sono attive per questo indirizzo.</string>
+    <string name="recovery_email_delivery_failed">Impossibile attivare le email di recupero. Riprova.</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recovery_email_delivery_description">Aby otrzymywać na ten adres wiadomości o resetowaniu hasła i koncie, Aster Mail musi przechowywać jego czytelną kopię na serwerze.</string>
+    <string name="recovery_email_delivery_allow">Zezwól na wiadomości odzyskiwania</string>
+    <string name="recovery_email_delivery_allowed">Wiadomości odzyskiwania są włączone dla tego adresu.</string>
+    <string name="recovery_email_delivery_failed">Nie udało się włączyć wiadomości odzyskiwania. Spróbuj ponownie.</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recovery_email_delivery_description">このアドレスでパスワードのリセットやアカウントに関するメッセージを受け取るには、Aster Mail がサーバー上に読み取り可能なコピーを保持する必要があります。</string>
+    <string name="recovery_email_delivery_allow">復元用メールを許可</string>
+    <string name="recovery_email_delivery_allowed">このアドレスの復元用メールはオンです。</string>
+    <string name="recovery_email_delivery_failed">復元用メールをオンにできませんでした。もう一度お試しください。</string>
+</resources>

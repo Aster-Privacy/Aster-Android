@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recovery_email_delivery_description">इस पते पर पासवर्ड रीसेट और खाते के संदेश पाने के लिए, Aster Mail को सर्वर पर इसकी एक पढ़ने योग्य प्रति रखनी होगी।</string>
+    <string name="recovery_email_delivery_allow">रिकवरी मेल की अनुमति दें</string>
+    <string name="recovery_email_delivery_allowed">इस पते के लिए रिकवरी मेल चालू है।</string>
+    <string name="recovery_email_delivery_failed">रिकवरी मेल चालू नहीं हो सका। फिर से कोशिश करें।</string>
+</resources>

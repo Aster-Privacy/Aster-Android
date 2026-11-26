@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recovery_email_delivery_description">Parola sıfırlama ve hesap iletilerini bu adrese almak için Aster Mail\'in sunucuda bu adresin okunabilir bir kopyasını tutması gerekir.</string>
+    <string name="recovery_email_delivery_allow">Kurtarma postasına izin ver</string>
+    <string name="recovery_email_delivery_allowed">Bu adres için kurtarma postası açık.</string>
+    <string name="recovery_email_delivery_failed">Kurtarma postası açılamadı. Yeniden deneyin.</string>
+</resources>

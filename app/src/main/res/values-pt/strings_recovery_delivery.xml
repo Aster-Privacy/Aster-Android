@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recovery_email_delivery_description">Para receber mensagens de reposição da palavra-passe e da conta neste endereço, o Aster Mail precisa de guardar uma cópia legível no servidor.</string>
+    <string name="recovery_email_delivery_allow">Permitir e-mail de recuperação</string>
+    <string name="recovery_email_delivery_allowed">O e-mail de recuperação está ativado para este endereço.</string>
+    <string name="recovery_email_delivery_failed">Não foi possível ativar o e-mail de recuperação. Tente novamente.</string>
+</resources>

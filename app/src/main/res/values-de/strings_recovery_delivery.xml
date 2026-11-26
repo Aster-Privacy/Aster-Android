@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recovery_email_delivery_description">Damit Sie Nachrichten zum Zurücksetzen des Passworts und zum Konto an diese Adresse erhalten, muss Aster Mail eine lesbare Kopie davon auf dem Server speichern.</string>
+    <string name="recovery_email_delivery_allow">Wiederherstellungs-E-Mails erlauben</string>
+    <string name="recovery_email_delivery_allowed">Wiederherstellungs-E-Mails sind für diese Adresse aktiviert.</string>
+    <string name="recovery_email_delivery_failed">Wiederherstellungs-E-Mails konnten nicht aktiviert werden. Versuchen Sie es erneut.</string>
+</resources>

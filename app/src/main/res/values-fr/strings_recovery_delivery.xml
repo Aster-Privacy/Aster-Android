@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recovery_email_delivery_description">Pour recevoir les messages de réinitialisation du mot de passe et du compte à cette adresse, Aster Mail doit en conserver une copie lisible sur le serveur.</string>
+    <string name="recovery_email_delivery_allow">Autoriser les e-mails de récupération</string>
+    <string name="recovery_email_delivery_allowed">Les e-mails de récupération sont activés pour cette adresse.</string>
+    <string name="recovery_email_delivery_failed">Impossible d\'activer les e-mails de récupération. Réessayez.</string>
+</resources>

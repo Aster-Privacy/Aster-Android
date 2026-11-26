@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recovery_email_delivery_description">لتلقي رسائل إعادة تعيين كلمة المرور ورسائل الحساب على هذا العنوان، يحتاج Aster Mail إلى الاحتفاظ بنسخة مقروءة منه على الخادم.</string>
+    <string name="recovery_email_delivery_allow">السماح ببريد الاسترداد</string>
+    <string name="recovery_email_delivery_allowed">بريد الاسترداد مفعّل لهذا العنوان.</string>
+    <string name="recovery_email_delivery_failed">تعذّر تفعيل بريد الاسترداد. أعد المحاولة.</string>
+</resources>
