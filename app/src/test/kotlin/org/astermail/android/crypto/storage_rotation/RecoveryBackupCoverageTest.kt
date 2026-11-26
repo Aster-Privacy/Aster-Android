@@ -439,6 +439,8 @@ class RecoveryBackupCoverageTest {
         assertNull(server_backup_generation(ApiReply(200, unbound)))
         assertNull(server_backup_generation(ApiReply(200, old_server)))
         assertNull(server_backup_generation(ApiReply(500, bound)))
+        val too_large = json_object(BACKUP_GENERATION_FIELD to (1L shl 60), BACKUP_UPDATED_AT_FIELD to "2026-11-01T00:00:00Z")
+        assertEquals(0L, server_backup_generation(ApiReply(200, too_large)))
         assertTrue(server_backup_unbound(ApiReply(200, unbound)))
         assertFalse(server_backup_unbound(ApiReply(200, no_backup)))
         assertFalse(server_backup_unbound(ApiReply(200, bound)))

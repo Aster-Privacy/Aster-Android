@@ -249,4 +249,92 @@ class RecoveryBackupFormatTest {
         floors.raise("user-1", 50L)
         assertEquals(51L, floors.next_binding("user-1", null, 7L, 42L).generation)
     }
+
+    @Test
+    fun `a retry after a refused backup picks a strictly higher generation`() {
+        val floors = RecoveryBackupFloors(fake_prefs())
+        val vault = JSONObject().put(RecoveryBackupVaultFields.GENERATION, 4L)
+
+        val first = apply_rotated_codes(vault, listOf("AAAA-BBBB"), floors, "user-1", null, true, 4L)
+        val fresh = JSONObject().put(RecoveryBackupVaultFields.GENERATION, 4L)
+        val retry = apply_rotated_codes(fresh, listOf("AAAA-BBBB"), floors, "user-1", null, true, 4L, first.binding.generation)
+
+        assertEquals(5L, first.binding.generation)
+        assertEquals(6L, retry.binding.generation)
+        assertTrue(retry.format_v2)
+    }
+
+    @Test
+    fun `a floor far ahead of the server comes back to the server generation`() {
+        val floors = RecoveryBackupFloors(fake_prefs())
+        floors.raise("user-1", 1033L)
+        assertEquals(1034L, floors.next_binding("user-1", null, 0L, 10L).generation)
+
+        floors.raise("user-1", 5000L)
+        assertEquals(11L, floors.next_binding("user-1", null, 0L, 10L).generation)
+        assertEquals(5001L, floors.next_binding("user-1", null, 0L, 0L).generation)
+        assertEquals(11L, floors.next_binding("user-1", null, 90_000L, 10L, 90_000L).generation)
+    }
+
+    @Test
+    fun `settling the floor after a save lets the device open its own backup`() {
+        val floors = RecoveryBackupFloors(fake_prefs())
+        val key = random(32)
+        floors.raise("user-1", 5000L, "user@astermail.org")
+        val binding = floors.next_binding("user-1", "user@astermail.org", 0L, 10L)
+        val sealed = seal_vault_backup(vault("saved"), key, binding)
+
+        floors.settle(binding.user_id, binding.generation, "user@astermail.org")
+
+        assertEquals(11L, floors.floor("user-1", "user@astermail.org"))
+        val opened = floors.open_for_recovery(sealed.encrypted_data, sealed.nonce, sealed.salt, key, "user@astermail.org")
+        assertEquals("saved", identity(opened.plain))
+        floors.settle("user-1", 0L)
+        floors.settle("user-1", MAX_RECOVERY_BACKUP_GENERATION + 1)
+        assertEquals(11L, floors.floor("user-1"))
+    }
+
+    @Test
+    fun `a server generation outside the safe range is ignored`() {
+        val floors = RecoveryBackupFloors(fake_prefs())
+
+        assertEquals(1L, floors.next_binding("user-1", null, 0L, 1L shl 60).generation)
+        assertEquals(1L, floors.next_binding("user-1", null, 0L, -3L).generation)
+        assertEquals(0L, server_side_backup_generation(1L shl 60))
+        assertEquals(MAX_RECOVERY_BACKUP_GENERATION, server_side_backup_generation(MAX_RECOVERY_BACKUP_GENERATION))
+    }
+
+    @Test
+    fun `a stored generation at the end of the range does not leave the device stuck`() {
+        val floors = RecoveryBackupFloors(fake_prefs())
+        floors.settle("user-1", MAX_RECOVERY_BACKUP_GENERATION)
+        val vault = JSONObject().put(RecoveryBackupVaultFields.GENERATION, MAX_RECOVERY_BACKUP_GENERATION)
+
+        assertEquals(0L, floors.floor("user-1"))
+        assertEquals(0L, RecoveryBackupVaultFields.generation(vault))
+        assertEquals(1L, floors.next_binding("user-1", null, RecoveryBackupVaultFields.generation(vault)).generation)
+    }
+
+    @Test
+    fun `past the end of the range the backup is written unbound`() {
+        val floors = RecoveryBackupFloors(fake_prefs())
+        val stored = JSONObject().put(RecoveryBackupVaultFields.GENERATION, 3L)
+
+        val plan = apply_rotated_codes(
+            stored,
+            listOf("AAAA-BBBB"),
+            floors,
+            "user-1",
+            null,
+            true,
+            MAX_RECOVERY_BACKUP_GENERATION,
+        )
+
+        assertFalse(plan.binding.bindable)
+        assertFalse(plan.format_v2)
+        assertEquals(3L, RecoveryBackupVaultFields.generation(stored))
+        val key = random(32)
+        val sealed = seal_vault_backup(vault("unbound"), key, plan.binding, plan.format_v2)
+        assertEquals(null, recovery_backup_binding_of(sealed.encrypted_data))
+    }
 }

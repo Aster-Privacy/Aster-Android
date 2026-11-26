@@ -26,6 +26,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.longOrNull
 import org.astermail.android.api.ApiError
+import org.astermail.android.auth.server_side_backup_generation
 import org.astermail.android.mail.ratchet.collect_vault_key_fingerprints
 import org.astermail.android.mail.ratchet.max_retained_ratchet_key_sets
 import org.json.JSONObject
@@ -96,7 +97,7 @@ fun server_backup_generation(reply: ApiReply): Long? {
     if (reply.error) return null
     val field = (reply.data as? JsonObject)?.get(BACKUP_GENERATION_FIELD) as? JsonPrimitive ?: return null
     if (field is JsonNull) return null
-    return field.longOrNull?.takeIf { it >= 0 }
+    return field.longOrNull?.takeIf { it >= 0 }?.let(::server_side_backup_generation)
 }
 
 fun server_backup_unbound(reply: ApiReply): Boolean {

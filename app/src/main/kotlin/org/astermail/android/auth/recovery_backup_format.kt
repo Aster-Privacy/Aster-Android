@@ -39,8 +39,18 @@ private const val BACKUP_V2_FIXED_HEADER = 4 + 8 + 2
 private const val MAX_BACKUP_USER_ID_BYTES = 0xffff
 private const val GENERATION_FIELD = "backup_generation"
 private const val USER_ID_FIELD = "backup_user_id"
+const val MAX_RECOVERY_BACKUP_GENERATION = 9_007_199_254_740_991L
+const val MAX_RECOVERY_BACKUP_GENERATION_STEP = 1024L
 
-data class RecoveryBackupBinding(val user_id: String, val generation: Long)
+fun usable_backup_generation(value: Long): Long =
+    if (value in 1 until MAX_RECOVERY_BACKUP_GENERATION) value else 0L
+
+fun server_side_backup_generation(value: Long?): Long =
+    value?.takeIf { it in 1..MAX_RECOVERY_BACKUP_GENERATION } ?: 0L
+
+data class RecoveryBackupBinding(val user_id: String, val generation: Long) {
+    val bindable: Boolean get() = generation in 1..MAX_RECOVERY_BACKUP_GENERATION
+}
 
 class SealedVaultBackup(val encrypted_data: ByteArray, val nonce: ByteArray, val salt: ByteArray)
 
@@ -50,12 +60,12 @@ object RecoveryBackupVaultFields {
     const val GENERATION = "recovery_backup_generation"
     const val FORMAT_V2 = "recovery_backup_v2"
 
-    fun generation(vault: JSONObject?): Long = vault?.optLong(GENERATION, 0L)?.coerceAtLeast(0L) ?: 0L
+    fun generation(vault: JSONObject?): Long = usable_backup_generation(vault?.optLong(GENERATION, 0L) ?: 0L)
 
     fun format_v2(vault: JSONObject?): Boolean = vault?.optBoolean(FORMAT_V2, false) ?: false
 
     fun stamp(vault: JSONObject, binding: RecoveryBackupBinding, format_v2: Boolean) {
-        if (binding.generation > generation(vault)) vault.put(GENERATION, binding.generation)
+        if (binding.bindable && binding.generation > generation(vault)) vault.put(GENERATION, binding.generation)
         if (format_v2) vault.put(FORMAT_V2, true)
     }
 }
@@ -195,7 +205,23 @@ class RecoveryBackupFloors(private val prefs: SharedPreferences?) {
     fun floor(user_id: String?, email: String? = null): Long {
         val by_user = user_id?.takeIf { it.isNotBlank() }?.let { read_long(USER_FLOOR_PREFIX + it) } ?: 0L
         val by_email = email_digest(email)?.let { read_long(EMAIL_FLOOR_PREFIX + it) } ?: 0L
-        return maxOf(by_user, by_email)
+        return maxOf(usable_backup_generation(by_user), usable_backup_generation(by_email))
+    }
+
+    fun settle(user_id: String?, generation: Long, email: String? = null) {
+        if (generation !in 1..MAX_RECOVERY_BACKUP_GENERATION) return
+        val id = user_id?.takeIf { it.isNotBlank() }
+        val digest = email_digest(email)
+        if (id == null && digest == null) return
+        runCatching {
+            val editor = prefs?.edit() ?: return
+            if (id != null) editor.putLong(USER_FLOOR_PREFIX + id, generation)
+            if (digest != null) {
+                editor.putLong(EMAIL_FLOOR_PREFIX + digest, generation)
+                if (id != null) editor.putString(EMAIL_USER_PREFIX + digest, id)
+            }
+            editor.apply()
+        }
     }
 
     fun raise(user_id: String?, generation: Long, email: String? = null) {
@@ -228,9 +254,18 @@ class RecoveryBackupFloors(private val prefs: SharedPreferences?) {
         email: String? = null,
         vault_generation: Long = 0L,
         server_generation: Long = 0L,
+        refused_generation: Long = 0L,
     ): RecoveryBackupBinding {
         val id = user_id.orEmpty()
-        return RecoveryBackupBinding(id, maxOf(vault_generation, server_generation, floor(id, email)) + 1)
+        val server = server_side_backup_generation(server_generation)
+        val next = maxOf(
+            usable_backup_generation(vault_generation),
+            usable_backup_generation(refused_generation),
+            floor(id, email),
+            server,
+        ) + 1
+        val generation = if (server > 0 && next > server + MAX_RECOVERY_BACKUP_GENERATION_STEP) server + 1 else next
+        return RecoveryBackupBinding(id, generation)
     }
 
     fun mark_v2(user_id: String?, email: String? = null) {
@@ -327,12 +362,19 @@ fun apply_rotated_codes(
     email: String?,
     ready_v2: Boolean,
     server_generation: Long = 0L,
+    refused_generation: Long = 0L,
 ): RotatedBackupPlan {
     val codes_array = org.json.JSONArray()
     codes.forEach { codes_array.put(it) }
     vault.put("recovery_codes", codes_array)
-    val format_v2 = ready_v2 || RecoveryBackupVaultFields.format_v2(vault)
-    val binding = floors.next_binding(user_id, email, RecoveryBackupVaultFields.generation(vault), server_generation)
+    val binding = floors.next_binding(
+        user_id,
+        email,
+        RecoveryBackupVaultFields.generation(vault),
+        server_generation,
+        refused_generation,
+    )
+    val format_v2 = (ready_v2 || RecoveryBackupVaultFields.format_v2(vault)) && binding.bindable
     RecoveryBackupVaultFields.stamp(vault, binding, format_v2)
     return RotatedBackupPlan(binding, format_v2)
 }

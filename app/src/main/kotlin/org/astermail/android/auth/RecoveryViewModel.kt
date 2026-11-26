@@ -114,6 +114,7 @@ class RecoveryViewModel @Inject constructor(
 
     internal var compute_dispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.Default
     internal var recovery_backup_floors: RecoveryBackupFloors = RecoveryBackupFloors.of(application)
+    private var is_code_hash_optional = false
     private var opened_backup_generation = 0L
 
     private var recovery_token: String? = null
@@ -278,6 +279,7 @@ class RecoveryViewModel @Inject constructor(
                     build_verifier_candidates(normalized, salts?.verifier_salts.orEmpty())
                 }
                 val omit_code_hash = candidates.isNotEmpty() && salts?.code_hash_optional == true
+                is_code_hash_optional = omit_code_hash
                 val response = recovery_api.initiate(
                     InitiateRecoveryRequest(
                         code_hash = if (omit_code_hash) "" else code_hash,
@@ -406,13 +408,13 @@ class RecoveryViewModel @Inject constructor(
                 val new_codes = generate_recovery_codes()
                 val new_recovery_key = ByteArray(32).also { SecureRandom().nextBytes(it) }
                 val recovered_vault = runCatching { org.json.JSONObject(String(vault_bytes, Charsets.UTF_8)) }.getOrNull()
-                val format_v2 = backup_format_v2
                 val backup_binding = recovery_backup_floors.next_binding(
                     backup_user_id,
                     user_email,
                     RecoveryBackupVaultFields.generation(recovered_vault),
                     opened_backup_generation,
                 )
+                val format_v2 = backup_format_v2 && backup_binding.bindable
                 val password_chars = password.toCharArray()
                 val previous_chars = if (asks_previous) previous_password.toCharArray() else null
                 val updated_vault = try {
@@ -506,7 +508,7 @@ class RecoveryViewModel @Inject constructor(
                     updated_vault.backup_key_fingerprints,
                 )
                 if (format_v2) {
-                    recovery_backup_floors.raise(backup_binding.user_id, backup_binding.generation, user_email)
+                    recovery_backup_floors.settle(backup_binding.user_id, backup_binding.generation, user_email)
                     recovery_backup_floors.mark_v2(backup_binding.user_id, user_email)
                 }
                 remember_login_salt(new_salt)
@@ -692,6 +694,7 @@ class RecoveryViewModel @Inject constructor(
         recovery_key: ByteArray,
         verifier_salt: ByteArray,
     ): RecoveryShareData {
+        val code_hash = hash_recovery_code(code)
         val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
         val nonce = ByteArray(12).also { SecureRandom().nextBytes(it) }
 
@@ -700,7 +703,7 @@ class RecoveryViewModel @Inject constructor(
         derived.fill(0)
 
         return RecoveryShareData(
-            code_hash = "",
+            code_hash = if (is_code_hash_optional) "" else code_hash,
             code_salt = base64_encode(salt),
             encrypted_recovery_key = base64_encode(encrypted),
             recovery_key_nonce = base64_encode(nonce),
