@@ -27,6 +27,7 @@ const val PROBE_PREFERENCES_PATH = "/settings/v1/preferences"
 const val PROBE_RECOVERY_EMAIL_PATH = "/core/v1/recovery/email"
 const val PROBE_LABELS_PATH = "/mail/v1/labels"
 const val PROBE_TAGS_PATH = "/mail/v1/tags"
+const val PROBE_SUBSCRIPTIONS_PATH = "/settings/v1/preferences/subscriptions"
 
 private const val PROBE_PAGE_SIZE = 500
 private const val PROBE_MAX_PAGES = 200
@@ -55,6 +56,8 @@ class PublicConstantProbeStep : ResealStep {
             count_blob(ctx, keys, preferences, "encrypted_preferences", "preferences_nonce")
             val recovery = get_optional(ctx, PROBE_RECOVERY_EMAIL_PATH, "probe_recovery_email").as_object()
             count_blob(ctx, keys, recovery, "encrypted_email", "email_nonce")
+            val subscriptions = get_optional(ctx, PROBE_SUBSCRIPTIONS_PATH, "probe_subscriptions").as_object()
+            count_blob(ctx, keys, subscriptions, "encrypted_subscriptions", "subscriptions_nonce")
             val labels_complete = probe_items(ctx, keys, PROBE_LABELS_PATH, "labels")
             val tags_complete = probe_items(ctx, keys, PROBE_TAGS_PATH, "tags")
             if (!labels_complete || !tags_complete) return StepResult.INCOMPLETE

@@ -255,6 +255,14 @@ class PublicConstantVerifyTest {
     }
 
     @Test
+    fun a_constant_sealed_subscription_cache_blocks_the_marker() = runBlocking {
+        val constant = StorageWriteKey.public_mail_kek_raws()[2]
+        val cache = json_object(*sealed_fields(constant, "encrypted_subscriptions", "subscriptions_nonce"))
+
+        assertFalse(probe_retires(mapOf(PROBE_SUBSCRIPTIONS_PATH to cache)))
+    }
+
+    @Test
     fun data_under_real_keys_lets_the_marker_set() = runBlocking {
         val label = json_object("id" to "l1", *sealed_fields(new_key, "encrypted_name", "name_nonce"))
         val routes = mapOf(

@@ -160,6 +160,7 @@ class SubscriptionCacheSyncTest {
         every { keys.get_identity_key() } returns web_identity_key
         every { keys.get_previous_keys() } returns null
         every { keys.get_decrypt_keks() } returns emptyList()
+        every { keys.public_constants_retired() } returns false
         every { store.tombstones() } returns mapOf("news@shop.example" to "2026-11-18T08:00:00.000Z")
         coEvery { api.get_encrypted_cache() } returns EncryptedSubscriptionCache(web_ciphertext, web_nonce)
         val saved = slot<SaveEncryptedSubscriptionCacheRequest>()
@@ -193,6 +194,7 @@ class SubscriptionCacheSyncTest {
         every { keys.get_identity_key() } returns web_identity_key
         every { keys.get_previous_keys() } returns null
         every { keys.get_decrypt_keks() } returns emptyList()
+        every { keys.public_constants_retired() } returns false
         every { store.tombstones() } returns mapOf("promo@web.example" to "2026-11-17T09:30:00.000Z")
         coEvery { api.get_encrypted_cache() } returns EncryptedSubscriptionCache(web_ciphertext, web_nonce)
 
@@ -200,6 +202,87 @@ class SubscriptionCacheSyncTest {
 
         coVerify(exactly = 0) { api.save_encrypted_cache(any()) }
         verify(exactly = 0) { store.replace_all(any()) }
+    }
+
+    @Test
+    fun a_placeholder_sealed_cache_stays_closed_once_constants_are_retired() {
+        val payload = """{"version":4,"subscriptions":[],"deleted":[]}""".toByteArray(Charsets.UTF_8)
+        for (placeholder in listOf("undefined", "null", "Undefined")) {
+            val (sealed, nonce) = seal_with(derive_subscriptions_key(placeholder), payload)
+            val before = open_subscription_cache_noting(sealed, nonce, listOf("real-key", placeholder), emptyList(), false)
+            assertNotNull(before)
+            assertTrue(before!!.under_constant)
+            assertNull(open_subscription_cache(sealed, nonce, listOf("real-key", placeholder), emptyList(), true))
+        }
+        for (placeholder in listOf("undefined", "null")) {
+            val (sealed, nonce) = seal_with(derive_subscriptions_key(placeholder), payload)
+            val public_kek = java.util.Base64.getEncoder().encodeToString(derive_subscriptions_key(placeholder))
+            assertNotNull(open_subscription_cache(sealed, nonce, listOf("real-key"), listOf(public_kek), false))
+            assertNull(open_subscription_cache(sealed, nonce, listOf("real-key"), listOf(public_kek), true))
+        }
+    }
+
+    @Test
+    fun a_placeholder_identity_key_never_seals_the_cache() = runTest {
+        val api = mockk<SubscriptionsApi>()
+        val keys = mockk<SessionKeyStore>()
+        val store = mockk<DeletedSubscriptionsStore>(relaxed = true)
+        val local = mapOf("news@shop.example" to "2026-11-18T08:00:00.000Z")
+        every { keys.get_identity_key() } returns "undefined"
+        every { keys.get_previous_keys() } returns null
+        every { keys.get_decrypt_keks() } returns emptyList()
+        every { keys.public_constants_retired() } returns false
+        every { keys.note_public_constant_use() } returns Unit
+        every { store.tombstones() } returns local
+        val (sealed, nonce) = seal_with(
+            derive_subscriptions_key("undefined"),
+            """{"version":4,"subscriptions":[],"deleted":[]}""".toByteArray(Charsets.UTF_8),
+        )
+        coEvery { api.get_encrypted_cache() } returns EncryptedSubscriptionCache(sealed, nonce)
+        coEvery { api.save_encrypted_cache(any()) } returns SaveEncryptedSubscriptionCacheResult(true)
+
+        assertEquals(local, SubscriptionCacheSync(api, keys, store).sync_tombstones())
+
+        coVerify(exactly = 0) { api.save_encrypted_cache(any()) }
+    }
+
+    @Test
+    fun a_cache_sealed_under_a_placeholder_is_resealed_under_the_identity_key() = runTest {
+        val api = mockk<SubscriptionsApi>()
+        val keys = mockk<SessionKeyStore>()
+        val store = mockk<DeletedSubscriptionsStore>(relaxed = true)
+        val tombstones = mapOf("promo@web.example" to "2026-11-17T09:30:00.000Z")
+        val cache = """{"version":4,"subscriptions":[],"deleted":[{"sender_email":"promo@web.example","deleted_at":"2026-11-17T09:30:00.000Z"}]}"""
+        val (sealed, nonce) = seal_with(derive_subscriptions_key("undefined"), cache.toByteArray(Charsets.UTF_8))
+        every { keys.get_identity_key() } returns web_identity_key
+        every { keys.get_previous_keys() } returns listOf("undefined")
+        every { keys.get_decrypt_keks() } returns emptyList()
+        every { keys.public_constants_retired() } returns false
+        every { keys.note_public_constant_use() } returns Unit
+        every { store.tombstones() } returns tombstones
+        coEvery { api.get_encrypted_cache() } returns EncryptedSubscriptionCache(sealed, nonce)
+        val saved = slot<SaveEncryptedSubscriptionCacheRequest>()
+        coEvery { api.save_encrypted_cache(capture(saved)) } returns SaveEncryptedSubscriptionCacheResult(true)
+
+        assertEquals(tombstones, SubscriptionCacheSync(api, keys, store).sync_tombstones())
+
+        verify { keys.note_public_constant_use() }
+        val resealed = open_subscription_cache_noting(
+            saved.captured.encrypted_subscriptions,
+            saved.captured.subscriptions_nonce,
+            listOf(web_identity_key),
+            emptyList(),
+            true,
+        )
+        assertNotNull(resealed)
+        assertFalse(resealed!!.under_constant)
+    }
+
+    private fun seal_with(key: ByteArray, payload: ByteArray): Pair<String, String> {
+        val nonce = ByteArray(12).also { java.security.SecureRandom().nextBytes(it) }
+        val ciphertext = org.astermail.android.crypto.AesGcm.encrypt(key, nonce, payload)
+        val encoder = java.util.Base64.getEncoder()
+        return encoder.encodeToString(ciphertext) to encoder.encodeToString(nonce)
     }
 
     @Test

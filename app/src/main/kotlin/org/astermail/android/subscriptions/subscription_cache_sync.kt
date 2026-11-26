@@ -40,6 +40,8 @@ import kotlinx.serialization.json.put
 import org.astermail.android.api.subscriptions.SaveEncryptedSubscriptionCacheRequest
 import org.astermail.android.api.subscriptions.SubscriptionsApi
 import org.astermail.android.crypto.AesGcm
+import org.astermail.android.crypto.StorageWriteKey
+import org.astermail.android.mail.is_secret_identity_key
 import org.astermail.android.storage.SessionKeyStore
 
 internal const val SUBSCRIPTIONS_KEY_SUFFIX = "astermail-subscriptions-v1"
@@ -131,36 +133,60 @@ internal fun seal_subscription_cache(plaintext: ByteArray, identity_key: String)
     }
 }
 
+internal class OpenedSubscriptionCache(val plaintext: ByteArray, val under_constant: Boolean)
+
+private fun open_cache_with(key: ByteArray, nonce: ByteArray, ciphertext: ByteArray): ByteArray? =
+    try {
+        AesGcm.decrypt(key, nonce, ciphertext)
+    } catch (_: Throwable) {
+        null
+    } finally {
+        key.fill(0)
+    }
+
+internal fun open_subscription_cache_noting(
+    encrypted_b64: String,
+    nonce_b64: String,
+    key_sources: List<String>,
+    raw_keks_b64: List<String>,
+    constants_retired: Boolean,
+): OpenedSubscriptionCache? {
+    val decoder = java.util.Base64.getMimeDecoder()
+    val ciphertext = runCatching { decoder.decode(encrypted_b64) }.getOrNull() ?: return null
+    val nonce = runCatching { decoder.decode(nonce_b64) }.getOrNull() ?: return null
+    if (nonce.size != 12) return null
+    val (secret_sources, placeholder_sources) = key_sources.distinct().partition(::is_secret_identity_key)
+    for (source in secret_sources) {
+        open_cache_with(derive_subscriptions_key(source), nonce, ciphertext)
+            ?.let { return OpenedSubscriptionCache(it, under_constant = false) }
+    }
+    for (kek_b64 in StorageWriteKey.real_decrypt_keks(raw_keks_b64)) {
+        val raw = runCatching { decoder.decode(kek_b64) }.getOrNull() ?: continue
+        if (raw.size != 32 || StorageWriteKey.is_public_mail_kek(raw)) {
+            raw.fill(0)
+            continue
+        }
+        open_cache_with(raw, nonce, ciphertext)?.let { return OpenedSubscriptionCache(it, under_constant = false) }
+    }
+    if (constants_retired) return null
+    for (source in placeholder_sources) {
+        open_cache_with(derive_subscriptions_key(source), nonce, ciphertext)
+            ?.let { return OpenedSubscriptionCache(it, under_constant = true) }
+    }
+    for (raw in StorageWriteKey.public_mail_kek_raws()) {
+        open_cache_with(raw, nonce, ciphertext)?.let { return OpenedSubscriptionCache(it, under_constant = true) }
+    }
+    return null
+}
+
 internal fun open_subscription_cache(
     encrypted_b64: String,
     nonce_b64: String,
     key_sources: List<String>,
     raw_keks_b64: List<String>,
-): ByteArray? {
-    val decoder = java.util.Base64.getMimeDecoder()
-    val ciphertext = runCatching { decoder.decode(encrypted_b64) }.getOrNull() ?: return null
-    val nonce = runCatching { decoder.decode(nonce_b64) }.getOrNull() ?: return null
-    if (nonce.size != 12) return null
-    for (source in key_sources.filter { it.isNotBlank() }.distinct()) {
-        val key = derive_subscriptions_key(source)
-        try {
-            return AesGcm.decrypt(key, nonce, ciphertext)
-        } catch (_: Throwable) {
-        } finally {
-            key.fill(0)
-        }
-    }
-    for (kek_b64 in raw_keks_b64) {
-        val raw = runCatching { decoder.decode(kek_b64) }.getOrNull() ?: continue
-        try {
-            if (raw.size == 32) return AesGcm.decrypt(raw, nonce, ciphertext)
-        } catch (_: Throwable) {
-        } finally {
-            raw.fill(0)
-        }
-    }
-    return null
-}
+    constants_retired: Boolean = false,
+): ByteArray? =
+    open_subscription_cache_noting(encrypted_b64, nonce_b64, key_sources, raw_keks_b64, constants_retired)?.plaintext
 
 @Singleton
 class SubscriptionCacheSync @Inject constructor(
@@ -183,16 +209,19 @@ class SubscriptionCacheSync @Inject constructor(
     }
 
     private suspend fun sync_with_remote(local: Map<String, String>): Map<String, String> {
-        val identity_key = session_key_store.get_identity_key()?.takeIf { it.isNotBlank() } ?: return local
+        val identity_key = session_key_store.get_identity_key()?.takeIf(::is_secret_identity_key) ?: return local
         val remote = api.get_encrypted_cache()
         val encrypted = remote.encrypted_subscriptions?.takeIf { it.isNotBlank() } ?: return local
         val nonce = remote.subscriptions_nonce?.takeIf { it.isNotBlank() } ?: return local
-        val plaintext = open_subscription_cache(
+        val opened = open_subscription_cache_noting(
             encrypted,
             nonce,
             listOf(identity_key) + session_key_store.get_previous_keys().orEmpty(),
             session_key_store.get_decrypt_keks(),
+            session_key_store.public_constants_retired(),
         ) ?: return local
+        if (opened.under_constant) session_key_store.note_public_constant_use()
+        val plaintext = opened.plaintext
         val cache = try {
             runCatching { json.parseToJsonElement(String(plaintext, Charsets.UTF_8)) as? JsonObject }.getOrNull()
         } finally {
@@ -201,7 +230,7 @@ class SubscriptionCacheSync @Inject constructor(
         val merged = merge_tombstones(cache_tombstones(cache), local)
         if (merged != local) deleted_store.replace_all(merged)
         val updated = apply_tombstones_to_cache(cache, merged)
-        if (cache_needs_upload(cache, updated)) {
+        if (opened.under_constant || cache_needs_upload(cache, updated)) {
             val payload = updated.toString().toByteArray(Charsets.UTF_8)
             val sealed = try {
                 seal_subscription_cache(payload, identity_key)
