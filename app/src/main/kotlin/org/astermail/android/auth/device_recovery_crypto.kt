@@ -31,12 +31,16 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 const val DEVICE_RECOVERY_INFO = "aster-device-recovery-v1"
+const val DEVICE_RECOVERY_INFO_V2 = "aster-device-recovery-v2"
+const val DEVICE_SNAPSHOT_FORMAT_V1 = 1
+const val DEVICE_SNAPSHOT_FORMAT_V2 = 2
 const val DEVICE_RECOVERY_SECRET_BYTES = 32
 const val DEVICE_RECOVERY_SNAPSHOT_VERSION = 1
 const val MAX_DEVICE_SECRETS_PER_REQUEST = 16
 
 class DeviceSnapshotMeta(
     val user_id: String,
+    val device_id: String,
     val snapshot_id: String,
     val source_hash: String,
 )
@@ -60,6 +64,38 @@ interface DeviceRecoveryKey {
 fun device_snapshot_aad(user_id: String, snapshot_id: String, source_hash: String): ByteArray =
     "$DEVICE_RECOVERY_INFO|$user_id|$snapshot_id|$source_hash".toByteArray(Charsets.UTF_8)
 
+fun device_snapshot_aad_v2(
+    user_id: String,
+    device_id: String,
+    snapshot_id: String,
+    source_hash: String,
+    inner_format: Int,
+): ByteArray =
+    "$DEVICE_RECOVERY_INFO_V2|$user_id|$device_id|$snapshot_id|$source_hash|$inner_format"
+        .toByteArray(Charsets.UTF_8)
+
+private fun record_outer_aad(record: DeviceSnapshotRecord): ByteArray? = when (record.format) {
+    DEVICE_SNAPSHOT_FORMAT_V1 -> device_snapshot_aad(record.user_id, record.snapshot_id, record.source_hash)
+    DEVICE_SNAPSHOT_FORMAT_V2 -> if (record.device_id.isEmpty()) {
+        null
+    } else {
+        device_snapshot_aad_v2(
+            record.user_id,
+            record.device_id,
+            record.snapshot_id,
+            record.source_hash,
+            record.inner_format,
+        )
+    }
+    else -> null
+}
+
+private fun record_inner_aad(record: DeviceSnapshotRecord): ByteArray? = when (record.inner_format) {
+    DEVICE_SNAPSHOT_FORMAT_V1 -> device_snapshot_aad(record.user_id, record.snapshot_id, record.source_hash)
+    DEVICE_SNAPSHOT_FORMAT_V2 -> if (record.format == DEVICE_SNAPSHOT_FORMAT_V2) record_outer_aad(record) else null
+    else -> null
+}
+
 fun vault_ciphertext_hash(encrypted_vault: String): String {
     val bytes = Base64.getDecoder().decode(encrypted_vault)
     val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
@@ -77,13 +113,19 @@ fun random_device_secret(random: SecureRandom = SecureRandom()): ByteArray {
     return secret
 }
 
-private fun derive_inner_key(secret: ByteArray, snapshot_id: String): ByteArray =
+private fun derive_inner_key(secret: ByteArray, snapshot_id: String, info: String = DEVICE_RECOVERY_INFO): ByteArray =
     hkdf_sha256(
         secret,
         snapshot_id.toByteArray(Charsets.UTF_8),
-        DEVICE_RECOVERY_INFO.toByteArray(Charsets.UTF_8),
+        info.toByteArray(Charsets.UTF_8),
         32,
     )
+
+private fun inner_info(inner_format: Int): String? = when (inner_format) {
+    DEVICE_SNAPSHOT_FORMAT_V1 -> DEVICE_RECOVERY_INFO
+    DEVICE_SNAPSHOT_FORMAT_V2 -> DEVICE_RECOVERY_INFO_V2
+    else -> null
+}
 
 fun encode_device_snapshot_payload(payload: DeviceSnapshotPayload): ByteArray {
     val unlocked = JSONArray()
@@ -148,8 +190,15 @@ fun seal_device_snapshot(
     meta: DeviceSnapshotMeta,
     random: SecureRandom = SecureRandom(),
 ): DeviceSealedBytes {
-    val aad = device_snapshot_aad(meta.user_id, meta.snapshot_id, meta.source_hash)
-    val inner_key = derive_inner_key(secret, meta.snapshot_id)
+    require(meta.device_id.isNotEmpty())
+    val aad = device_snapshot_aad_v2(
+        meta.user_id,
+        meta.device_id,
+        meta.snapshot_id,
+        meta.source_hash,
+        DEVICE_SNAPSHOT_FORMAT_V2,
+    )
+    val inner_key = derive_inner_key(secret, meta.snapshot_id, DEVICE_RECOVERY_INFO_V2)
     val plaintext = encode_device_snapshot_payload(payload)
     val nonce = ByteArray(AES_GCM_NONCE_BYTES).also { random.nextBytes(it) }
     try {
@@ -170,21 +219,29 @@ fun open_device_snapshot(
     record: DeviceSnapshotRecord,
     secret: ByteArray,
     device_key: DeviceRecoveryKey,
+    device_id: String?,
+    legacy_allowed: Boolean,
 ): DeviceSnapshotPayload? {
-    val aad = device_snapshot_aad(record.user_id, record.snapshot_id, record.source_hash)
-    val combined = runCatching { device_key.open(record.iv, record.sealed, aad) }.getOrNull() ?: return null
+    if (record.format == DEVICE_SNAPSHOT_FORMAT_V1 && !legacy_allowed) return null
+    if (record.format == DEVICE_SNAPSHOT_FORMAT_V2 && (device_id.isNullOrEmpty() || record.device_id != device_id)) {
+        return null
+    }
+    val outer_aad = record_outer_aad(record) ?: return null
+    val inner_aad = record_inner_aad(record) ?: return null
+    val info = inner_info(record.inner_format) ?: return null
+    val combined = runCatching { device_key.open(record.iv, record.sealed, outer_aad) }.getOrNull() ?: return null
     if (combined.size <= AES_GCM_NONCE_BYTES) {
         combined.fill(0)
         return null
     }
-    val inner_key = derive_inner_key(secret, record.snapshot_id)
+    val inner_key = derive_inner_key(secret, record.snapshot_id, info)
     try {
         val plaintext = runCatching {
             AesGcm.decrypt(
                 inner_key,
                 combined.copyOfRange(0, AES_GCM_NONCE_BYTES),
                 combined.copyOfRange(AES_GCM_NONCE_BYTES, combined.size),
-                aad,
+                inner_aad,
             )
         }.getOrNull() ?: return null
         try {
@@ -194,6 +251,40 @@ fun open_device_snapshot(
         }
     } finally {
         inner_key.fill(0)
+        combined.fill(0)
+    }
+}
+
+fun rewrap_legacy_device_snapshot(
+    record: DeviceSnapshotRecord,
+    device_key: DeviceRecoveryKey,
+    device_id: String,
+): DeviceSnapshotRecord? {
+    if (record.format != DEVICE_SNAPSHOT_FORMAT_V1 || device_id.isEmpty()) return null
+    val legacy_aad = device_snapshot_aad(record.user_id, record.snapshot_id, record.source_hash)
+    val combined = runCatching { device_key.open(record.iv, record.sealed, legacy_aad) }.getOrNull() ?: return null
+    try {
+        if (combined.size <= AES_GCM_NONCE_BYTES) return null
+        val bound_aad = device_snapshot_aad_v2(
+            record.user_id,
+            device_id,
+            record.snapshot_id,
+            record.source_hash,
+            DEVICE_SNAPSHOT_FORMAT_V1,
+        )
+        val sealed = runCatching { device_key.seal(combined, bound_aad) }.getOrNull() ?: return null
+        return DeviceSnapshotRecord(
+            snapshot_id = record.snapshot_id,
+            user_id = record.user_id,
+            source_hash = record.source_hash,
+            created_at = record.created_at,
+            iv = sealed.iv,
+            sealed = sealed.ciphertext,
+            format = DEVICE_SNAPSHOT_FORMAT_V2,
+            device_id = device_id,
+            inner_format = DEVICE_SNAPSHOT_FORMAT_V1,
+        )
+    } finally {
         combined.fill(0)
     }
 }

@@ -122,6 +122,7 @@ class DeviceRecovery internal constructor(
     private val commit: DeviceRecoveryCommit,
     private val now_ms: () -> Long,
     private val new_snapshot_id: () -> String,
+    private val device_id: () -> String?,
 ) {
     @Inject
     constructor(
@@ -154,6 +155,7 @@ class DeviceRecovery internal constructor(
         },
         System::currentTimeMillis,
         { UUID.randomUUID().toString() },
+        { runCatching { org.astermail.android.api.DeviceIdStore.get(context) }.getOrNull() },
     )
 
     private val lock = Mutex()
@@ -215,6 +217,7 @@ class DeviceRecovery internal constructor(
         }
         expire_snapshots(user_id)
         if (!enabled()) return
+        upgrade_legacy_snapshots(user_id)
         refresh_snapshot(user_id)
         archived_hashes[user_id]?.let { prune_snapshots(user_id, it) }
     }
@@ -228,6 +231,7 @@ class DeviceRecovery internal constructor(
         if (!enabled()) return 0
         if (session_key_store.get_user_id() != user_id) return 0
 
+        upgrade_legacy_snapshots(user_id)
         val inactive = inactive_key_set_hashes()
         var consumed = 0
 
@@ -269,6 +273,7 @@ class DeviceRecovery internal constructor(
     suspend fun refresh_snapshot(user_id: String): Boolean {
         if (user_id.isEmpty()) return false
         if (session_key_store.get_user_id() != user_id) return false
+        val bound_device = device_id()?.takeIf { it.isNotEmpty() } ?: return false
         val stored = session_key_store.get_encrypted_vault() ?: return false
         val passphrase = session_key_store.get_passphrase() ?: return false
 
@@ -317,7 +322,7 @@ class DeviceRecovery internal constructor(
                         payload,
                         secret,
                         key,
-                        DeviceSnapshotMeta(user_id, snapshot_id, source_hash),
+                        DeviceSnapshotMeta(user_id, bound_device, snapshot_id, source_hash),
                     )
                 }.getOrNull()
 
@@ -331,6 +336,9 @@ class DeviceRecovery internal constructor(
                             created_at = now_ms(),
                             iv = sealed.iv,
                             sealed = sealed.ciphertext,
+                            format = DEVICE_SNAPSHOT_FORMAT_V2,
+                            device_id = bound_device,
+                            inner_format = DEVICE_SNAPSHOT_FORMAT_V2,
                         ),
                     )
 
@@ -350,6 +358,36 @@ class DeviceRecovery internal constructor(
             }
         } finally {
             passphrase.fill(0)
+        }
+    }
+
+    internal fun upgrade_legacy_snapshots(user_id: String) {
+        if (user_id.isEmpty()) return
+        val legacy = snapshot_store.list(user_id).filter { it.format == DEVICE_SNAPSHOT_FORMAT_V1 }
+        if (state_store.legacy_snapshots_retired(user_id)) {
+            if (legacy.isNotEmpty()) {
+                val ids = legacy.map { it.snapshot_id }
+                snapshot_store.delete(user_id, ids)
+                drop_attempts(user_id, ids)
+            }
+            return
+        }
+        if (legacy.isEmpty()) {
+            state_store.retire_legacy_snapshots(user_id)
+            return
+        }
+        val bound_device = device_id()?.takeIf { it.isNotEmpty() } ?: return
+        val key = when (val loaded = key_provider.load(false)) {
+            is DeviceRecoveryKeyLoad.Ready -> loaded.key
+            DeviceRecoveryKeyLoad.Missing -> return
+            DeviceRecoveryKeyLoad.Unavailable -> return
+        }
+        for (record in legacy) {
+            val rewrapped = rewrap_legacy_device_snapshot(record, key, bound_device) ?: continue
+            snapshot_store.save(rewrapped)
+        }
+        if (snapshot_store.list(user_id).none { it.format == DEVICE_SNAPSHOT_FORMAT_V1 }) {
+            state_store.retire_legacy_snapshots(user_id)
         }
     }
 
@@ -492,6 +530,7 @@ class DeviceRecovery internal constructor(
 
         val opened = mutableListOf<OpenedSnapshot>()
         val attempted = mutableListOf<String>()
+        val bound_device = device_id()?.takeIf { it.isNotEmpty() }
 
         for (chunk in records.chunked(MAX_DEVICE_SECRETS_PER_REQUEST)) {
             val response = runCatching {
@@ -510,7 +549,13 @@ class DeviceRecovery internal constructor(
                     secret.fill(0)
                     continue
                 }
-                val payload = open_device_snapshot(record, secret, key)
+                val payload = open_device_snapshot(
+                    record,
+                    secret,
+                    key,
+                    bound_device,
+                    legacy_allowed = !state_store.legacy_snapshots_retired(record.user_id),
+                )
                 secret.fill(0)
                 if (payload != null) opened.add(OpenedSnapshot(record, payload))
             }

@@ -55,7 +55,9 @@ import org.astermail.android.api.recovery.SaveRecoveryBackupRequest
 import org.astermail.android.api.recovery.SaveRecoveryBackupResponse
 import org.astermail.android.api.recovery.VerifyCodesStepUpRequest
 import org.astermail.android.api.recovery.VerifyCodesStepUpResponse
+import org.astermail.android.crypto.AES_GCM_NONCE_BYTES
 import org.astermail.android.crypto.AesGcm
+import org.astermail.android.crypto.hkdf_sha256
 import org.astermail.android.crypto.PgpDecryptor
 import org.astermail.android.crypto.PgpEncryptor
 import org.astermail.android.crypto.PgpKeyGenerator
@@ -102,6 +104,7 @@ private class FakeKeyProvider(var key: DeviceRecoveryKey?) : DeviceRecoveryKeyPr
 private class InMemoryStateStore : DeviceRecoveryStateStore {
     val attempts = mutableMapOf<String, Map<String, DeviceRecoveryAttempt>>()
     val not_before = mutableMapOf<String, Long>()
+    val legacy_retired = mutableSetOf<String>()
 
     override fun attempts(user_id: String): Map<String, DeviceRecoveryAttempt> =
         decode_device_recovery_attempts(attempts[user_id]?.let { encode_device_recovery_attempts(it) })
@@ -116,9 +119,16 @@ private class InMemoryStateStore : DeviceRecoveryStateStore {
         if (at_ms <= 0L) not_before.remove(user_id) else not_before[user_id] = at_ms
     }
 
+    override fun legacy_snapshots_retired(user_id: String): Boolean = user_id in legacy_retired
+
+    override fun retire_legacy_snapshots(user_id: String) {
+        legacy_retired.add(user_id)
+    }
+
     override fun forget_user(user_id: String) {
         attempts.remove(user_id)
         not_before.remove(user_id)
+        legacy_retired.remove(user_id)
     }
 }
 
@@ -133,6 +143,7 @@ private class InMemorySnapshotStore : DeviceSnapshotStore {
 
     override fun save(record: DeviceSnapshotRecord): Boolean {
         if (save_fails) return false
+        records.removeAll { it.user_id == record.user_id && it.snapshot_id == record.snapshot_id }
         records.add(record)
         return true
     }
@@ -284,6 +295,7 @@ class DeviceRecoveryTest {
     private var passphrase = current_password
     private var clock = 1_800_000_000_000L
     private var snapshot_counter = 0
+    private var device_id: String? = "device-1"
 
     companion object {
         private val current_key: PgpKeyPairResult by lazy {
@@ -339,6 +351,7 @@ class DeviceRecoveryTest {
             },
             now_ms = { clock },
             new_snapshot_id = { "snapshot-${++snapshot_counter}" },
+            device_id = { device_id },
         )
     }
 
@@ -352,9 +365,44 @@ class DeviceRecoveryTest {
             ratchet_keys = listOf(JSONObject().put("ratchet_identity_public", "pub")),
         )
 
-    private fun record(sealed: DeviceSealedBytes, source_hash: String = "hash-1") =
+    private fun record(
+        sealed: DeviceSealedBytes,
+        source_hash: String = "hash-1",
+        bound_device: String = "device-1",
+    ) =
         DeviceSnapshotRecord(
             snapshot_id = "snapshot-1",
+            user_id = user_id,
+            source_hash = source_hash,
+            created_at = clock,
+            iv = sealed.iv,
+            sealed = sealed.ciphertext,
+            format = DEVICE_SNAPSHOT_FORMAT_V2,
+            device_id = bound_device,
+            inner_format = DEVICE_SNAPSHOT_FORMAT_V2,
+        )
+
+    private fun legacy_seal(
+        secret: ByteArray,
+        key: DeviceRecoveryKey,
+        snapshot_id: String,
+        source_hash: String,
+    ): DeviceSealedBytes {
+        val aad = device_snapshot_aad(user_id, snapshot_id, source_hash)
+        val inner_key = hkdf_sha256(
+            secret,
+            snapshot_id.toByteArray(Charsets.UTF_8),
+            DEVICE_RECOVERY_INFO.toByteArray(Charsets.UTF_8),
+            32,
+        )
+        val nonce = ByteArray(AES_GCM_NONCE_BYTES) { 7 }
+        val inner = AesGcm.encrypt(inner_key, nonce, encode_device_snapshot_payload(payload()), aad)
+        return key.seal(nonce + inner, aad)
+    }
+
+    private fun legacy_record(snapshot_id: String, source_hash: String, sealed: DeviceSealedBytes) =
+        DeviceSnapshotRecord(
+            snapshot_id = snapshot_id,
             user_id = user_id,
             source_hash = source_hash,
             created_at = clock,
@@ -366,10 +414,10 @@ class DeviceRecoveryTest {
     fun a_sealed_snapshot_opens_with_its_secret_and_device_key() {
         val key = SoftwareDeviceRecoveryKey(ByteArray(32) { 5 })
         val secret = random_device_secret()
-        val meta = DeviceSnapshotMeta(user_id, "snapshot-1", "hash-1")
+        val meta = DeviceSnapshotMeta(user_id, "device-1", "snapshot-1", "hash-1")
         val sealed = seal_device_snapshot(payload(), secret, key, meta)
 
-        val opened = open_device_snapshot(record(sealed), secret, key)
+        val opened = open_device_snapshot(record(sealed), secret, key, "device-1", legacy_allowed = false)
 
         assertNotNull(opened)
         assertEquals("identity", opened!!.identity_key)
@@ -390,12 +438,15 @@ class DeviceRecoveryTest {
             payload(),
             secret,
             key,
-            DeviceSnapshotMeta(user_id, "snapshot-1", "hash-1"),
+            DeviceSnapshotMeta(user_id, "device-1", "snapshot-1", "hash-1"),
         )
 
-        assertNull(open_device_snapshot(record(sealed), other_secret, key))
-        assertNull(open_device_snapshot(record(sealed), secret, other_key))
-        assertNull(open_device_snapshot(record(sealed, source_hash = "hash-2"), secret, key))
+        assertNull(open_device_snapshot(record(sealed), other_secret, key, "device-1", true))
+        assertNull(open_device_snapshot(record(sealed), secret, other_key, "device-1", true))
+        assertNull(open_device_snapshot(record(sealed, source_hash = "hash-2"), secret, key, "device-1", true))
+        assertNull(open_device_snapshot(record(sealed), secret, key, "device-2", true))
+        assertNull(open_device_snapshot(record(sealed, bound_device = "device-2"), secret, key, "device-2", true))
+        assertNull(open_device_snapshot(record(sealed), secret, key, null, true))
         assertNull(
             open_device_snapshot(
                 DeviceSnapshotRecord(
@@ -405,9 +456,14 @@ class DeviceRecoveryTest {
                     created_at = clock,
                     iv = sealed.iv,
                     sealed = sealed.ciphertext,
+                    format = DEVICE_SNAPSHOT_FORMAT_V2,
+                    device_id = "device-1",
+                    inner_format = DEVICE_SNAPSHOT_FORMAT_V2,
                 ),
                 secret,
                 key,
+                "device-1",
+                true,
             ),
         )
         assertNull(
@@ -419,11 +475,189 @@ class DeviceRecoveryTest {
                     created_at = clock,
                     iv = sealed.iv,
                     sealed = sealed.ciphertext,
+                    format = DEVICE_SNAPSHOT_FORMAT_V2,
+                    device_id = "device-1",
+                    inner_format = DEVICE_SNAPSHOT_FORMAT_V2,
                 ),
                 secret,
                 key,
+                "device-1",
+                true,
             ),
         )
+    }
+
+    @Test
+    fun the_server_secret_alone_never_opens_a_snapshot() {
+        val key = SoftwareDeviceRecoveryKey(ByteArray(32) { 5 })
+        val secret = random_device_secret()
+        val sealed = seal_device_snapshot(payload(), secret, key, DeviceSnapshotMeta(user_id, "device-1", "snapshot-1", "hash-1"))
+        val outer_aad = device_snapshot_aad_v2(user_id, "device-1", "snapshot-1", "hash-1", DEVICE_SNAPSHOT_FORMAT_V2)
+        val inner_key = hkdf_sha256(
+            secret,
+            "snapshot-1".toByteArray(Charsets.UTF_8),
+            DEVICE_RECOVERY_INFO_V2.toByteArray(Charsets.UTF_8),
+            32,
+        )
+
+        assertNull(runCatching { AesGcm.decrypt(inner_key, sealed.iv, sealed.ciphertext, outer_aad) }.getOrNull())
+        assertNull(
+            open_device_snapshot(record(sealed), secret, SoftwareDeviceRecoveryKey(ByteArray(32) { 1 }), "device-1", true),
+        )
+    }
+
+    @Test
+    fun a_v1_snapshot_with_a_v2_label_never_opens() {
+        val key = SoftwareDeviceRecoveryKey(ByteArray(32) { 5 })
+        val secret = random_device_secret()
+        val sealed = legacy_seal(secret, key, "snapshot-1", "hash-1")
+        val relabeled = DeviceSnapshotRecord(
+            snapshot_id = "snapshot-1",
+            user_id = user_id,
+            source_hash = "hash-1",
+            created_at = clock,
+            iv = sealed.iv,
+            sealed = sealed.ciphertext,
+            format = DEVICE_SNAPSHOT_FORMAT_V2,
+            device_id = "device-1",
+            inner_format = DEVICE_SNAPSHOT_FORMAT_V1,
+        )
+
+        assertNull(open_device_snapshot(relabeled, secret, key, "device-1", legacy_allowed = false))
+    }
+
+    @Test
+    fun a_v1_snapshot_opens_until_it_is_rewritten_and_then_opens_bound() {
+        val key = SoftwareDeviceRecoveryKey(ByteArray(32) { 5 })
+        val secret = random_device_secret()
+        val legacy = legacy_record("snapshot-1", "hash-1", legacy_seal(secret, key, "snapshot-1", "hash-1"))
+
+        assertNotNull(open_device_snapshot(legacy, secret, key, "device-1", legacy_allowed = true))
+        assertNull(open_device_snapshot(legacy, secret, key, "device-1", legacy_allowed = false))
+
+        val rewrapped = rewrap_legacy_device_snapshot(legacy, key, "device-1")!!
+
+        assertEquals(DEVICE_SNAPSHOT_FORMAT_V2, rewrapped.format)
+        assertEquals("device-1", rewrapped.device_id)
+        assertEquals(DEVICE_SNAPSHOT_FORMAT_V1, rewrapped.inner_format)
+        val opened = open_device_snapshot(rewrapped, secret, key, "device-1", legacy_allowed = false)
+        assertEquals("identity", opened!!.identity_key)
+        assertNull(open_device_snapshot(rewrapped, secret, key, "device-2", legacy_allowed = false))
+        assertNull(rewrap_legacy_device_snapshot(legacy, SoftwareDeviceRecoveryKey(ByteArray(32) { 6 }), "device-1"))
+        assertNull(rewrap_legacy_device_snapshot(rewrapped, key, "device-1"))
+    }
+
+    @Test
+    fun a_run_rewrites_v1_snapshots_and_marks_the_account() = runTest {
+        val key = key_provider.key!!
+        val secret = random_device_secret()
+        snapshot_store.records.add(legacy_record("old-1", "hash-old", legacy_seal(secret, key, "old-1", "hash-old")))
+
+        device_recovery.run(user_id)
+
+        val rewritten = snapshot_store.records.single { it.snapshot_id == "old-1" }
+        assertEquals(DEVICE_SNAPSHOT_FORMAT_V2, rewritten.format)
+        assertEquals("device-1", rewritten.device_id)
+        assertTrue(state_store.legacy_snapshots_retired(user_id))
+        assertNotNull(open_device_snapshot(rewritten, secret, key, "device-1", legacy_allowed = false))
+        assertTrue(snapshot_store.records.all { it.format == DEVICE_SNAPSHOT_FORMAT_V2 })
+    }
+
+    @Test
+    fun a_v1_snapshot_that_cannot_be_rewritten_keeps_the_marker_off() = runTest {
+        snapshot_store.records.add(
+            DeviceSnapshotRecord(
+                snapshot_id = "old-1",
+                user_id = user_id,
+                source_hash = "hash-old",
+                created_at = clock,
+                iv = ByteArray(12),
+                sealed = ByteArray(48),
+            ),
+        )
+
+        device_recovery.upgrade_legacy_snapshots(user_id)
+
+        assertFalse(state_store.legacy_snapshots_retired(user_id))
+        assertEquals(DEVICE_SNAPSHOT_FORMAT_V1, snapshot_store.records.single().format)
+    }
+
+    @Test
+    fun no_device_id_writes_no_snapshot_and_rewrites_nothing() = runTest {
+        device_id = null
+        val key = key_provider.key!!
+        val secret = random_device_secret()
+        snapshot_store.records.add(legacy_record("old-1", "hash-old", legacy_seal(secret, key, "old-1", "hash-old")))
+
+        assertFalse(device_recovery.refresh_snapshot(user_id))
+        device_recovery.upgrade_legacy_snapshots(user_id)
+
+        assertTrue(recovery_api.puts.isEmpty())
+        assertEquals(DEVICE_SNAPSHOT_FORMAT_V1, snapshot_store.records.single().format)
+        assertFalse(state_store.legacy_snapshots_retired(user_id))
+    }
+
+    @Test
+    fun after_the_marker_a_v1_snapshot_is_dropped_and_never_recovers() = runTest {
+        vault_json = vault(archived_key.armored_private_key)
+        val archived_hash = vault_ciphertext_hash(encoded_vault())
+        val key = key_provider.key!!
+        val secret = random_device_secret()
+        state_store.retire_legacy_snapshots(user_id)
+        snapshot_store.records.add(
+            legacy_record("planted-1", archived_hash, legacy_seal(secret, key, "planted-1", archived_hash)),
+        )
+        recovery_api.secrets["planted-1"] = Base64.getEncoder().encodeToString(secret)
+        arm_reset()
+
+        assertEquals(0, device_recovery.run(user_id))
+
+        assertTrue(commits.isEmpty())
+        assertTrue(recovery_api.consumed.isEmpty())
+        assertTrue(snapshot_store.records.none { it.snapshot_id == "planted-1" })
+        assertTrue(recovery_api.fetched_secret_ids.flatten().none { it == "planted-1" })
+    }
+
+    @Test
+    fun a_v1_snapshot_still_recovers_after_it_is_rewritten() = runTest {
+        vault_json = vault(archived_key.armored_private_key)
+        passphrase = old_password
+        val archived_hash = vault_ciphertext_hash(encoded_vault())
+        assertTrue(device_recovery.refresh_snapshot(user_id))
+        val fresh = snapshot_store.records.single()
+        val secret = Base64.getDecoder().decode(recovery_api.secrets.getValue(fresh.snapshot_id))
+        val opened = open_device_snapshot(fresh, secret, key_provider.key!!, "device-1", legacy_allowed = false)!!
+        snapshot_store.records.clear()
+        val inner_key = hkdf_sha256(
+            secret,
+            "old-1".toByteArray(Charsets.UTF_8),
+            DEVICE_RECOVERY_INFO.toByteArray(Charsets.UTF_8),
+            32,
+        )
+        val aad = device_snapshot_aad(user_id, "old-1", archived_hash)
+        val nonce = ByteArray(AES_GCM_NONCE_BYTES) { 3 }
+        val inner = AesGcm.encrypt(inner_key, nonce, encode_device_snapshot_payload(opened), aad)
+        val sealed = key_provider.key!!.seal(nonce + inner, aad)
+        snapshot_store.records.add(legacy_record("old-1", archived_hash, sealed))
+        recovery_api.secrets.clear()
+        recovery_api.secrets["old-1"] = Base64.getEncoder().encodeToString(secret)
+        arm_reset()
+
+        assertEquals(1, device_recovery.run(user_id))
+
+        assertTrue(state_store.legacy_snapshots_retired(user_id))
+        assertEquals(listOf("set-1"), recovery_api.consumed)
+        assertEquals(listOf(true), commits.single().identity_keys.absorbed)
+    }
+
+    @Test
+    fun new_snapshots_are_bound_to_the_device() = runTest {
+        assertTrue(device_recovery.refresh_snapshot(user_id))
+
+        val record = snapshot_store.records.single()
+        assertEquals(DEVICE_SNAPSHOT_FORMAT_V2, record.format)
+        assertEquals(DEVICE_SNAPSHOT_FORMAT_V2, record.inner_format)
+        assertEquals("device-1", record.device_id)
     }
 
     @Test
