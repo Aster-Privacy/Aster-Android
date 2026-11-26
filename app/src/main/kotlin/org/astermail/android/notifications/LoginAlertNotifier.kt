@@ -556,10 +556,10 @@ fun login_alert_details(
     time: String,
     session: org.astermail.android.api.settings.SessionInfo?,
 ): LoginAlertDetails = LoginAlertDetails(
-    device = device.ifBlank { session?.device_type?.trim().orEmpty() },
-    browser = browser.ifBlank { session?.browser?.trim().orEmpty() },
+    device = device.ifBlank { sanitize_alert_field(session?.device_type.orEmpty()) },
+    browser = browser.ifBlank { sanitize_alert_field(session?.browser.orEmpty()) },
     location = location,
-    time = time.ifBlank { session?.created_at?.trim().orEmpty() },
+    time = time.ifBlank { sanitize_alert_field(session?.created_at.orEmpty()) },
 )
 
 class LoginAlertWorker(

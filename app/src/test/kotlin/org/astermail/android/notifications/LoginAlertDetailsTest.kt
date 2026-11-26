@@ -57,4 +57,20 @@ class LoginAlertDetailsTest {
 
         assertEquals(LoginAlertDetails("", "", "", ""), details)
     }
+
+    @Test
+    fun session_fields_are_cleaned_like_push_fields() {
+        val noisy = SessionInfo(
+            id = "s2",
+            device_type = "Desk\u0000top\n\u0085evil",
+            browser = "Fire\tfox " + "x".repeat(400),
+            created_at = "\u00072026-11-25T10:00:00Z\r\n",
+        )
+
+        val details = login_alert_details("", "", "", "", noisy)
+
+        assertEquals("Desktopevil", details.device)
+        assertEquals("Firefox " + "x".repeat(88), details.browser)
+        assertEquals("2026-11-25T10:00:00Z", details.time)
+    }
 }

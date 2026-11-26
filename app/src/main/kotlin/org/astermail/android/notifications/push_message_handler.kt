@@ -35,7 +35,7 @@ private const val max_alert_field_length = 96
 
 private const val PUSH_AVATAR_GRACE_MS = 500L
 
-private fun sanitize_alert_field(raw: String): String {
+internal fun sanitize_alert_field(raw: String): String {
     val collapsed = raw
         .filter { it.code in 0x20..0x7e || it.code > 0xa0 }
         .replace(Regex("\\s+"), " ")
