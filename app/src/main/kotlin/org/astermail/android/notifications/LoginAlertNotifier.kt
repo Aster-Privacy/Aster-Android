@@ -542,6 +542,26 @@ object LoginAlertNotifier {
     }
 }
 
+data class LoginAlertDetails(
+    val device: String,
+    val browser: String,
+    val location: String,
+    val time: String,
+)
+
+fun login_alert_details(
+    device: String,
+    browser: String,
+    location: String,
+    time: String,
+    session: org.astermail.android.api.settings.SessionInfo?,
+): LoginAlertDetails = LoginAlertDetails(
+    device = device.ifBlank { session?.device_type?.trim().orEmpty() },
+    browser = browser.ifBlank { session?.browser?.trim().orEmpty() },
+    location = location,
+    time = time.ifBlank { session?.created_at?.trim().orEmpty() },
+)
+
 class LoginAlertWorker(
     context: Context,
     params: WorkerParameters,
@@ -564,9 +584,11 @@ class LoginAlertWorker(
 
         if (entry.token_store().access_token == null) return Result.success()
 
+        var matched: org.astermail.android.api.settings.SessionInfo? = null
         val own_session = try {
             val sessions = entry.settings_api().list_sessions().sessions
-            sessions.firstOrNull { it.id == session_id }?.is_current == true
+            matched = sessions.firstOrNull { it.id == session_id }
+            matched?.is_current == true
         } catch (_: ApiError.UnauthorizedError) {
             return Result.success()
         } catch (cancelled: CancellationException) {
@@ -580,13 +602,14 @@ class LoginAlertWorker(
             LoginAlertDecision.Retry -> Result.retry()
             LoginAlertDecision.GiveUp -> Result.failure()
             LoginAlertDecision.Show -> {
+                val details = login_alert_details(device, browser, location, time, matched)
                 LoginAlertNotifier.show_alert(
                     context = applicationContext,
                     session_id = session_id,
-                    device = device,
-                    browser = browser,
-                    location = location,
-                    time = time,
+                    device = details.device,
+                    browser = details.browser,
+                    location = details.location,
+                    time = details.time,
                 )
                 Result.success()
             }
