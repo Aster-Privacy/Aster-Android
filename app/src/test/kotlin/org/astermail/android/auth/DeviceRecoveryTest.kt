@@ -192,6 +192,7 @@ private class FakeRecoveryApi : RecoveryApi {
     var inactive_sets: List<InactiveKeySetInfo> = emptyList()
     var inactive_vaults = mutableMapOf<String, String>()
     var put_succeeds = true
+    var delete_succeeds = true
     var put_rate_limited = false
     var list_fails = false
 
@@ -221,6 +222,7 @@ private class FakeRecoveryApi : RecoveryApi {
     ): PutDeviceSecretResponse {
         calls.add("delete")
         deletes.add(request.snapshot_ids)
+        if (!delete_succeeds) return PutDeviceSecretResponse(false)
         for (id in request.snapshot_ids) secrets.remove(id)
         return PutDeviceSecretResponse(true)
     }
@@ -793,6 +795,31 @@ class DeviceRecoveryTest {
         assertTrue(recovery_api.consumed.isEmpty())
         assertTrue(snapshot_store.records.none { it.snapshot_id == "planted-2" })
         assertTrue(recovery_api.fetched_secret_ids.flatten().none { it == "planted-2" })
+    }
+
+    @Test
+    fun a_retired_snapshot_leaves_the_server_before_the_device() = runTest {
+        val key = key_provider.key!!
+        val secret = random_device_secret()
+        state_store.retire_legacy_snapshots(user_id)
+        state_store.retire_unbound_snapshots(user_id)
+        snapshot_store.records.add(legacy_record("old-1", "hash-old", legacy_seal(secret, key, "old-1", "hash-old")))
+        snapshot_store.records.add(v2_record(secret, key, "old-2", "hash-old"))
+        recovery_api.secrets["old-1"] = Base64.getEncoder().encodeToString(secret)
+        recovery_api.secrets["old-2"] = Base64.getEncoder().encodeToString(secret)
+        recovery_api.delete_succeeds = false
+
+        device_recovery.upgrade_legacy_snapshots(user_id)
+
+        assertEquals(setOf("old-1", "old-2"), recovery_api.deletes.flatten().toSet())
+        assertEquals(setOf("old-1", "old-2"), snapshot_store.records.map { it.snapshot_id }.toSet())
+        assertTrue("old-1" in recovery_api.secrets)
+
+        recovery_api.delete_succeeds = true
+        device_recovery.upgrade_legacy_snapshots(user_id)
+
+        assertTrue(snapshot_store.records.isEmpty())
+        assertTrue(recovery_api.secrets.isEmpty())
     }
 
     @Test

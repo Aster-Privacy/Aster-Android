@@ -376,16 +376,12 @@ class DeviceRecovery internal constructor(
         if (records.all { it.format == DEVICE_SNAPSHOT_FORMAT_V3 }) state_store.retire_unbound_snapshots(user_id)
     }
 
-    internal fun upgrade_legacy_snapshots(user_id: String) {
+    internal suspend fun upgrade_legacy_snapshots(user_id: String) {
         if (user_id.isEmpty()) return
         val allowed = legacy_formats(user_id)
         val records = snapshot_store.list(user_id)
         val refused = records.filter { it.format != DEVICE_SNAPSHOT_FORMAT_V3 && it.format !in allowed }
-        if (refused.isNotEmpty()) {
-            val ids = refused.map { it.snapshot_id }
-            snapshot_store.delete(user_id, ids)
-            drop_attempts(user_id, ids)
-        }
+        forget_snapshots(user_id, refused.map { it.snapshot_id })
         val pending = records.filter { it.format != DEVICE_SNAPSHOT_FORMAT_V3 && it.format in allowed }
         if (pending.isEmpty()) {
             mark_retired_formats(user_id, emptyList())
