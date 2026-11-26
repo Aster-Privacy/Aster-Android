@@ -32,6 +32,19 @@ class StoragePublicKekFilterTest {
         MessageDigest.getInstance("SHA-256").digest(("undefined" + context).toByteArray(Charsets.UTF_8))
 
     @Test
+    fun `read keys drop a public data kek once the constants are retired`() {
+        val store = SessionKeyStore(null)
+        store.put_user_id("user-a")
+        store.put_data_kek(constant("astermail-envelope-v1"))
+        assertTrue(store.retire_legacy_storage_keys(listOf("legacy-hash")))
+        assertTrue(store.retire_public_constants())
+
+        val keys = StorageWriteKey.read_keys(store)
+
+        assertTrue(keys.none { StorageWriteKey.is_public_mail_kek(it) })
+    }
+
+    @Test
     fun `decrypt key lists drop the public mail constants and keep real keys`() {
         val real = Base64.getEncoder().encodeToString(ByteArray(32) { (it + 7).toByte() })
         val kept = StorageWriteKey.real_decrypt_keks(

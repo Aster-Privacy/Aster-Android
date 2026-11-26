@@ -199,11 +199,20 @@ object StorageWriteKey {
         return opened
     }
 
+    private fun kept_data_kek(store: SessionKeyStore): ByteArray? {
+        val key = store.get_data_kek() ?: return null
+        if (is_public_mail_kek(key)) {
+            key.fill(0)
+            return null
+        }
+        return key
+    }
+
     fun read_keys(store: SessionKeyStore): List<ByteArray> =
         without_login_proof(
             store,
             dedupe(
-                listOfNotNull(write_key(store), store.get_data_kek()) +
+                listOfNotNull(write_key(store), kept_data_kek(store)) +
                     kept_decrypt_keks(store) +
                     legacy_read_keys(store) +
                     constant_read_keys(store),
