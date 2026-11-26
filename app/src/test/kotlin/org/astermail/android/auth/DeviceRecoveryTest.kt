@@ -109,12 +109,15 @@ private class InMemoryStateStore : DeviceRecoveryStateStore {
     val unbound_retired = mutableSetOf<String>()
     val refused = mutableMapOf<String, Map<String, Long>>()
     val pending = mutableMapOf<String, Set<String>>()
+    var pending_write_fails = false
 
     override fun pending_forgets(user_id: String): Set<String> =
         decode_device_recovery_pending_forgets(pending[user_id]?.let { encode_device_recovery_pending_forgets(it) })
 
-    override fun put_pending_forgets(user_id: String, snapshot_ids: Set<String>) {
+    override fun put_pending_forgets(user_id: String, snapshot_ids: Set<String>): Boolean {
+        if (pending_write_fails) return false
         if (snapshot_ids.isEmpty()) pending.remove(user_id) else pending[user_id] = snapshot_ids.toSet()
+        return true
     }
 
     override fun refused_forgets(user_id: String): Map<String, Long> =
@@ -1122,6 +1125,48 @@ class DeviceRecoveryTest {
 
         assertTrue("snapshot-1" !in recovery_api.secrets)
         assertTrue(state_store.pending_forgets(user_id).isEmpty())
+    }
+
+    @Test
+    fun a_dropped_snapshot_whose_forget_cannot_be_queued_is_kept_until_it_can() = runTest {
+        snapshot_the_old_vault()
+        key_provider.key = null
+        state_store.pending_write_fails = true
+
+        device_recovery.tick(user_id)
+
+        assertTrue(snapshot_store.records.any { it.snapshot_id == "snapshot-1" })
+        assertTrue(state_store.pending_forgets(user_id).isEmpty())
+        assertTrue("snapshot-1" in recovery_api.secrets)
+
+        state_store.pending_write_fails = false
+        device_recovery.tick(user_id)
+
+        assertTrue(snapshot_store.records.none { it.snapshot_id == "snapshot-1" })
+        assertTrue("snapshot-1" !in recovery_api.secrets)
+        assertTrue(state_store.pending_forgets(user_id).isEmpty())
+    }
+
+    @Test
+    fun a_snapshot_dropped_for_a_new_device_key_is_retried_without_touching_the_new_snapshot() = runTest {
+        snapshot_the_old_vault()
+        key_provider.key = null
+        state_store.pending_write_fails = true
+        clock += DEVICE_RECOVERY_SNAPSHOT_REFRESH_MS + 1
+
+        device_recovery.refresh_snapshot(user_id)
+
+        assertEquals(1, key_provider.generated)
+        assertTrue(snapshot_store.records.any { it.snapshot_id == "snapshot-1" })
+        val fresh = snapshot_store.records.map { it.snapshot_id }.filter { it != "snapshot-1" }
+        assertEquals(1, fresh.size)
+
+        state_store.pending_write_fails = false
+        device_recovery.tick(user_id)
+
+        assertTrue(snapshot_store.records.none { it.snapshot_id == "snapshot-1" })
+        assertTrue("snapshot-1" !in recovery_api.secrets)
+        assertTrue(snapshot_store.records.any { it.snapshot_id == fresh.single() })
     }
 
     @Test

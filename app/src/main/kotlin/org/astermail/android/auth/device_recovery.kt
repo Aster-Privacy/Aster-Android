@@ -167,6 +167,7 @@ class DeviceRecovery internal constructor(
     private var last_run_user: String? = null
     private var last_run_vault: String? = null
     private val archived_hashes = mutableMapOf<String, Set<String>>()
+    private val owed_drops = mutableMapOf<String, Set<String>>()
 
     internal var foreground_check: () -> Boolean = {
         runCatching {
@@ -205,6 +206,7 @@ class DeviceRecovery internal constructor(
     }
 
     internal suspend fun tick(user_id: String) {
+        retry_owed_drops()
         if (user_id.isEmpty()) {
             last_run_user = null
             last_run_vault = null
@@ -231,6 +233,7 @@ class DeviceRecovery internal constructor(
         runCatching { keys_api.get_account_key_capabilities().device_recovery }.getOrDefault(false)
 
     suspend fun run(user_id: String): Int {
+        retry_owed_drops()
         expire_snapshots(user_id)
         if (user_id.isEmpty()) return 0
         if (!enabled()) return 0
@@ -618,11 +621,28 @@ class DeviceRecovery internal constructor(
 
     private fun drop_unopenable_snapshots() {
         for ((owner, records) in snapshot_store.list_all().groupBy { it.user_id }) {
-            val ids = records.map { it.snapshot_id }
-            if (owner.isNotEmpty()) state_store.put_pending_forgets(owner, state_store.pending_forgets(owner) + ids)
-            snapshot_store.delete(owner, ids)
-            drop_attempts(owner, ids)
+            drop_snapshots(owner, records.map { it.snapshot_id })
         }
+    }
+
+    private fun retry_owed_drops() {
+        if (owed_drops.isEmpty()) return
+        val owed = owed_drops.toMap()
+        owed_drops.clear()
+        val present = snapshot_store.list_all().groupBy({ it.user_id }, { it.snapshot_id })
+        for ((owner, ids) in owed) {
+            val still_held = present[owner].orEmpty().filter { it in ids }
+            if (still_held.isNotEmpty()) drop_snapshots(owner, still_held)
+        }
+    }
+
+    private fun drop_snapshots(owner: String, ids: List<String>) {
+        if (owner.isNotEmpty() && !state_store.put_pending_forgets(owner, state_store.pending_forgets(owner) + ids)) {
+            owed_drops[owner] = owed_drops[owner].orEmpty() + ids
+            return
+        }
+        snapshot_store.delete(owner, ids)
+        drop_attempts(owner, ids)
     }
 
     private suspend fun forget_dropped_snapshots(user_id: String) {

@@ -101,7 +101,7 @@ interface DeviceRecoveryStateStore {
     fun refused_forgets(user_id: String): Map<String, Long>
     fun put_refused_forgets(user_id: String, refused: Map<String, Long>)
     fun pending_forgets(user_id: String): Set<String>
-    fun put_pending_forgets(user_id: String, snapshot_ids: Set<String>)
+    fun put_pending_forgets(user_id: String, snapshot_ids: Set<String>): Boolean
     fun forget_user(user_id: String)
 }
 
@@ -243,7 +243,7 @@ class PrefsDeviceRecoveryStateStore(context: Context) : DeviceRecoveryStateStore
             decode_device_recovery_pending_forgets(prefs.getString(PENDING_FORGETS_KEY_PREFIX + user_id, null))
         }.getOrDefault(emptySet())
 
-    override fun put_pending_forgets(user_id: String, snapshot_ids: Set<String>) {
+    override fun put_pending_forgets(user_id: String, snapshot_ids: Set<String>): Boolean =
         runCatching {
             val editor = prefs.edit()
             if (snapshot_ids.isEmpty()) {
@@ -252,8 +252,7 @@ class PrefsDeviceRecoveryStateStore(context: Context) : DeviceRecoveryStateStore
                 editor.putString(PENDING_FORGETS_KEY_PREFIX + user_id, encode_device_recovery_pending_forgets(snapshot_ids))
             }
             editor.commit()
-        }
-    }
+        }.getOrDefault(false)
 
     override fun forget_user(user_id: String) {
         runCatching {
