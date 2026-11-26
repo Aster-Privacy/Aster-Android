@@ -4595,6 +4595,29 @@ class MailRepositoryTest {
     }
 
     @Test
+    fun `internal schedule is refused under a placeholder identity key`() = runTest {
+        every { session_key_store.has_ratchet_keys() } returns true
+        coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any(), any()) } returns "shared_body"
+        coEvery { scheduled_api.create_scheduled(any()) } returns
+            org.astermail.android.api.scheduled.CreateScheduledResponse(id = "sched_1", success = true)
+        val scheduled_at = java.time.Instant.now().plus(java.time.Duration.ofDays(2)).toString()
+        for (identity_key in listOf("undefined", "Undefined", " null ")) {
+            every { session_key_store.get_identity_key() } returns identity_key
+
+            val result = repo.schedule_email(
+                subject = "Later",
+                body_html = "<p>later</p>",
+                sender_email = "me@astermail.org",
+                to = listOf("to@astermail.org"),
+                scheduled_at = scheduled_at,
+            )
+
+            assertTrue("'$identity_key' must not seal scheduled mail", result.isFailure)
+        }
+        coVerify(exactly = 0) { scheduled_api.create_scheduled(any()) }
+    }
+
+    @Test
     fun `schedule beyond twenty eight days is refused before any request`() = runTest {
         val scheduled_at = java.time.Instant.now().plus(java.time.Duration.ofDays(29)).toString()
 

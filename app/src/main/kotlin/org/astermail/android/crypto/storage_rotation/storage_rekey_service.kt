@@ -329,7 +329,8 @@ internal fun public_constant_verify_due(
     data_kek_random: Boolean,
     key_matches: Boolean,
     envelope_clean: Boolean,
-): Boolean = !constants_retired && legacy_retired && data_kek_random && key_matches && envelope_clean
+    mail_retired: Boolean,
+): Boolean = !constants_retired && legacy_retired && data_kek_random && key_matches && envelope_clean && mail_retired
 
 internal fun envelope_pass_clean(previous: Boolean, sweep: ResealRunResult): Boolean = when {
     sweep.status != ResealRunStatus.DONE -> previous && sweep.blocked_total == 0
@@ -750,6 +751,7 @@ class StorageRekeyService @Inject constructor(
                 data_kek_random = view.data_kek_random,
                 key_matches = local_key_matches(view),
                 envelope_clean = envelope_clean,
+                mail_retired = session_key_store.mail_legacy_retired(),
             )
         ) {
             return@withContext after_legacy

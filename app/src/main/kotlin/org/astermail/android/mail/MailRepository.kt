@@ -5612,39 +5612,20 @@ class MailRepository @Inject constructor(
         val identity_key = session_key_store.get_identity_key()
             ?: throw IllegalStateException("no identity key")
 
+        val constants_retired = session_key_store.public_constants_retired()
         val identity_tag = identity_key_cache_tag(identity_key)
         for (version in ENVELOPE_VERSIONS) {
-            try {
-                val key = identity_key_cache.get_or_put("cur_${identity_tag}_$version") {
-                    val material = (identity_key + version).toByteArray(Charsets.UTF_8)
-                    MessageDigest.getInstance("SHA-256").digest(material)
-                }
-                try {
-                    return settle_public_open(aes_gcm_decrypt(ciphertext, key, nonce), key, identity_key)
-                } finally {
-                    key.fill(0)
-                }
-            } catch (_: Throwable) {
-            }
+            open_identity_derived(ciphertext, nonce, identity_key, "cur_${identity_tag}_$version", version, constants_retired)
+                ?.let { return it }
         }
 
         val previous_keys = session_key_store.get_previous_keys()
         if (!previous_keys.isNullOrEmpty()) {
             for (prev_key in previous_keys) {
                 for (version in ENVELOPE_VERSIONS) {
-                    try {
-                        val cache_key = "prev_${identity_key_cache_tag(prev_key)}_$version"
-                        val key = identity_key_cache.get_or_put(cache_key) {
-                            val material = (prev_key + version).toByteArray(Charsets.UTF_8)
-                            MessageDigest.getInstance("SHA-256").digest(material)
-                        }
-                        try {
-                            return settle_public_open(aes_gcm_decrypt(ciphertext, key, nonce), key, prev_key)
-                        } finally {
-                            key.fill(0)
-                        }
-                    } catch (_: Throwable) {
-                    }
+                    val cache_key = "prev_${identity_key_cache_tag(prev_key)}_$version"
+                    open_identity_derived(ciphertext, nonce, prev_key, cache_key, version, constants_retired)
+                        ?.let { return it }
                 }
             }
         }
@@ -5652,8 +5633,15 @@ class MailRepository @Inject constructor(
         val data_kek = session_key_store.get_data_kek()
         if (data_kek != null && data_kek.size == 32) {
             try {
-                return aes_gcm_decrypt(ciphertext, data_kek, nonce)
-            } catch (_: Throwable) {
+                val public = StorageWriteKey.is_public_mail_kek(data_kek)
+                if (!public || !constants_retired) {
+                    val plaintext = runCatching { aes_gcm_decrypt(ciphertext, data_kek, nonce) }.getOrNull()
+                    if (plaintext != null) {
+                        if (!public) return plaintext
+                        session_key_store.note_public_constant_use()
+                        return mark_server_derivable_open(plaintext)
+                    }
+                }
             } finally {
                 data_kek.fill(0)
             }
@@ -5661,12 +5649,35 @@ class MailRepository @Inject constructor(
 
         for (raw_key in kek_candidates()) {
             if (raw_key.size != 32) continue
+            if (constants_retired && StorageWriteKey.is_public_mail_kek(raw_key)) continue
             val plaintext = runCatching { aes_gcm_decrypt(ciphertext, raw_key, nonce) }.getOrNull() ?: continue
+            if (StorageWriteKey.is_public_mail_kek(raw_key)) session_key_store.note_public_constant_use()
             promote_kek(raw_key)
             return settle_fallback_open(plaintext, raw_key)
         }
 
         throw IllegalStateException("all identity key versions failed")
+    }
+
+    private fun open_identity_derived(
+        ciphertext: ByteArray,
+        nonce: ByteArray,
+        material: String,
+        cache_key: String,
+        version: String,
+        constants_retired: Boolean,
+    ): ByteArray? {
+        val key = identity_key_cache.get_or_put(cache_key) {
+            MessageDigest.getInstance("SHA-256").digest((material + version).toByteArray(Charsets.UTF_8))
+        }
+        try {
+            if (!identity_open_allowed(material, key, constants_retired)) return null
+            val plaintext = runCatching { aes_gcm_decrypt(ciphertext, key, nonce) }.getOrNull() ?: return null
+            if (is_placeholder_identity_open(material, key)) session_key_store.note_public_constant_use()
+            return settle_public_open(plaintext, key, material)
+        } finally {
+            key.fill(0)
+        }
     }
 
     private fun decrypt_envelope_current_keys(ciphertext: ByteArray, nonce: ByteArray): ByteArray {
@@ -9009,7 +9020,7 @@ class MailRepository @Inject constructor(
     private suspend fun scheduled_local_key(): ByteArray? {
         account_data_writer.write_key(org.astermail.android.crypto.AccountDataWriter.SCHEDULED_CONTEXT)
             ?.let { return it }
-        val identity_key = session_key_store.get_identity_key()?.takeIf { it.isNotBlank() } ?: return null
+        val identity_key = session_key_store.get_identity_key()?.takeIf(::is_secret_identity_key) ?: return null
         return MessageDigest.getInstance("SHA-256")
             .digest((identity_key + SCHEDULED_KEY_VERSION).toByteArray(Charsets.UTF_8))
     }

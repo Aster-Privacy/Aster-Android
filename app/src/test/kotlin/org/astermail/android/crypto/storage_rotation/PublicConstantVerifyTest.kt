@@ -283,9 +283,14 @@ class PublicConstantVerifyTest {
         assertTrue(envelope_pass_clean(true, sweep(reason = ENVELOPE_V2_NOT_DUE_REASON, full_pass = false)))
         assertFalse(envelope_pass_clean(false, sweep(reason = ENVELOPE_V2_NOT_DUE_REASON, full_pass = false)))
         assertFalse(envelope_pass_clean(true, sweep(ResealRunStatus.INTERRUPTED, blocked = 3)))
-        assertFalse(public_constant_verify_due(false, true, true, true, envelope_clean = false))
-        assertTrue(public_constant_verify_due(false, true, true, true, envelope_clean = true))
-        assertFalse(public_constant_verify_due(false, false, true, true, envelope_clean = true))
-        assertFalse(public_constant_verify_due(true, true, true, true, envelope_clean = true))
+        assertFalse(public_constant_verify_due(false, true, true, true, envelope_clean = false, mail_retired = true))
+        assertTrue(public_constant_verify_due(false, true, true, true, envelope_clean = true, mail_retired = true))
+        assertFalse(public_constant_verify_due(false, false, true, true, envelope_clean = true, mail_retired = true))
+        assertFalse(public_constant_verify_due(true, true, true, true, envelope_clean = true, mail_retired = true))
+    }
+
+    @Test
+    fun the_verify_pass_waits_for_the_mail_key_upgrade() {
+        assertFalse(public_constant_verify_due(false, true, true, true, envelope_clean = true, mail_retired = false))
     }
 }
