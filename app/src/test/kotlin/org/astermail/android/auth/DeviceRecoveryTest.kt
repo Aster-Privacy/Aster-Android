@@ -659,6 +659,25 @@ class DeviceRecoveryTest {
     }
 
     @Test
+    fun the_install_binding_replaces_a_damaged_file_and_leaves_no_staging_file() {
+        val dir = java.nio.file.Files.createTempDirectory("binding").toFile()
+        try {
+            val file = java.io.File(dir, "binding")
+            file.writeText("not a binding", Charsets.UTF_8)
+            java.io.File(dir, "binding.tmp").writeText("stale", Charsets.UTF_8)
+
+            val created = FileDeviceRecoveryBinding(file).load_or_create()
+
+            assertNotNull(created)
+            assertEquals(created, file.readText(Charsets.UTF_8))
+            assertFalse(java.io.File(dir, "binding.tmp").exists())
+            assertEquals(created, FileDeviceRecoveryBinding(file).load_or_create())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun the_install_binding_is_created_once_and_kept() {
         val dir = java.nio.file.Files.createTempDirectory("binding").toFile()
         try {

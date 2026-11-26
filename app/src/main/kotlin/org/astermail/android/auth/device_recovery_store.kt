@@ -248,8 +248,15 @@ class FileDeviceRecoveryBinding(
             out.write(fresh.toByteArray(Charsets.UTF_8))
             out.fd.sync()
         }
-        if (file.exists()) file.delete()
-        if (!staging.renameTo(file)) {
+        val moved = runCatching {
+            java.nio.file.Files.move(
+                staging.toPath(),
+                file.toPath(),
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+            )
+        }.isSuccess
+        if (!moved) {
             staging.delete()
             return@runCatching null
         }
