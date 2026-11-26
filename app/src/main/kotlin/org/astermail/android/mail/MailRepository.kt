@@ -5784,7 +5784,8 @@ class MailRepository @Inject constructor(
         data_kek?.fill(0)
         return encoded + "|" + session_key_store.get_storage_kdf_version() + "|" +
             StorageWriteKey.with_public_fallback(session_key_store.get_decrypt_keks()).joinToString(",") + "|" +
-            session_key_store.mail_legacy_retired() + "|" + session_key_store.legacy_storage_keys_retired()
+            session_key_store.mail_legacy_retired() + "|" + session_key_store.legacy_storage_keys_retired() + "|" +
+            session_key_store.public_constants_retired()
     }
 
     private fun metadata_key_set(): MetadataKeySet {

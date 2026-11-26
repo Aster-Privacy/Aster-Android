@@ -673,6 +673,7 @@ class StorageWriteKeyTest {
     fun `level two reads try real keys before the public mail constants`() {
         val store = mockk<SessionKeyStore>()
         every { store.get_data_kek() } returns null
+        every { store.public_constants_retired() } returns false
         every { store.get_decrypt_keks() } returns listOf(
             Base64.getEncoder().encodeToString(public_mail_kek),
             Base64.getEncoder().encodeToString(data_kek),

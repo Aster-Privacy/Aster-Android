@@ -54,6 +54,9 @@ object StorageWriteKey {
 
     fun public_mail_kek_raws(): List<ByteArray> = public_mail_keks.mapNotNull { decode_key(it) }
 
+    fun constant_read_keys(store: SessionKeyStore): List<ByteArray> =
+        if (store.public_constants_retired()) emptyList() else public_mail_kek_raws()
+
     fun real_decrypt_keks(encoded: List<String>): List<String> = encoded.filter { entry ->
         val key = decode_legacy_key(entry)
         key?.fill(0)
@@ -167,7 +170,7 @@ object StorageWriteKey {
             store,
             dedupe(
                 listOfNotNull(write_key(store)) + kept_decrypt_keks(store) + legacy_password_keys(store) +
-                    public_mail_kek_raws(),
+                    constant_read_keys(store),
             ),
         )
 
@@ -181,7 +184,7 @@ object StorageWriteKey {
         on_constant: () -> Unit = {},
         attempt: (List<ByteArray>) -> T?,
     ): T? {
-        val constants = keys.filter(::is_public_mail_kek)
+        val constants = if (store.public_constants_retired()) emptyList() else keys.filter(::is_public_mail_kek)
         val real = keys.filterNot(::is_public_mail_kek)
         attempt(real)?.let { return it }
         if (constants.isEmpty()) return null
@@ -200,7 +203,7 @@ object StorageWriteKey {
                 listOfNotNull(write_key(store), store.get_data_kek()) +
                     kept_decrypt_keks(store) +
                     legacy_read_keys(store) +
-                    public_mail_kek_raws(),
+                    constant_read_keys(store),
             ),
         )
 

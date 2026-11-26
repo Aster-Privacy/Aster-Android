@@ -328,6 +328,15 @@ internal fun constants_sweep_due(
     first_in_process: Boolean,
 ): Boolean = if (prefs_available) !done || use_pending else first_in_process
 
+internal fun public_constants_retire_due(vararg passes: ResealRunResult): Boolean = passes.any { pass ->
+    pass.status == ResealRunStatus.DONE &&
+        pass.full_pass &&
+        pass.counts.unreadable == 0 &&
+        pass.counts.skipped == 0 &&
+        pass.counts.conflicts == 0 &&
+        pass.counts.rejected == 0
+}
+
 @Singleton
 class StorageRekeyService @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -713,6 +722,7 @@ class StorageRekeyService @Inject constructor(
             prefs?.edit()?.putBoolean(constants_done_key, true)?.apply()
             session_key_store.clear_public_constant_use(use_seq)
         }
+        if (public_constants_retire_due(reseal, legacy)) session_key_store.retire_public_constants()
         val after_legacy = if (legacy.status in INCOMPLETE_SWEEP_STATUSES) legacy else reseal
         runCatching { publish_retired_marker(api, vault) }
         val admitted = request_level2_admission(api)

@@ -60,6 +60,7 @@ data class ResealRunResult(
     val reason: String? = null,
     val incomplete: List<String> = emptyList(),
     val retry_after_secs: Long? = null,
+    val full_pass: Boolean = false,
 )
 
 const val LEGACY_KEY_SWEEP_STEP = "legacy_key_sweep"
@@ -141,7 +142,8 @@ suspend fun run_storage_reseal(
         ?: return ResealRunResult(ResealRunStatus.FAILED, counts, "keys_unavailable")
     try {
         val stored = runCatching { store.load() }.getOrNull()
-        val progress = if (stored != null && stored.key_id == keys.key_id) stored else ResealProgress(keys.key_id)
+        val resumed = stored != null && stored.key_id == keys.key_id
+        val progress = if (resumed) stored!! else ResealProgress(keys.key_id)
         val ctx = ResealContext(
             keys = keys,
             api = api,
@@ -176,7 +178,7 @@ suspend fun run_storage_reseal(
         }
         store.clear()
         val status = if (finished == StorageRekeyFinish.SUPERSEDED) ResealRunStatus.SUPERSEDED else ResealRunStatus.DONE
-        return ResealRunResult(status, counts)
+        return ResealRunResult(status, counts, full_pass = !resumed)
     } catch (deferred: ResealDeferred) {
         return ResealRunResult(ResealRunStatus.DEFERRED, counts, deferred.reason, retry_after_secs = deferred.retry_after_secs)
     } catch (interrupted: ResealInterrupted) {

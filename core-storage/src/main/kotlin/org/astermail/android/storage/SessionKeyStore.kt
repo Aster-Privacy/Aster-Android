@@ -85,6 +85,10 @@ class SessionKeyStore(context: Context? = null) {
 
     private val storage_legacy_retired_pins = HashMap<String, List<String>>()
 
+    private val public_constants_retired_file = KeyPinFile(pin_context, public_constants_retired_prefs_name)
+
+    private val public_constants_retired_owners = HashSet<String>()
+
     private val vault_generation_floor_file = KeyPinFile(pin_context, vault_generation_floor_prefs_name)
 
     private val vault_generation_floors = HashMap<String, Long>()
@@ -969,6 +973,32 @@ class SessionKeyStore(context: Context? = null) {
 
     fun retired_storage_key_hashes(): List<String> = synchronized(lock) { retired_hashes_locked() }
 
+    fun retire_public_constants(): Boolean {
+        synchronized(lock) {
+            val owner_id = user_id?.takeIf { it.isNotBlank() } ?: return false
+            if (!legacy_storage_keys_retired() || public_constant_use_pending()) return false
+            public_constants_retired_owners.add(owner_id)
+            public_constants_retired_file.readable()
+            val saved = runCatching {
+                public_constants_retired_file.prefs?.edit()?.putBoolean(owner_id, true)?.commit() == true
+            }.getOrDefault(false)
+            if (!saved && pin_context != null) android.util.Log.w("SessionKeyStore", "retirement pin kept in memory only")
+            return true
+        }
+    }
+
+    fun public_constants_retired(): Boolean {
+        synchronized(lock) {
+            val owner_id = user_id?.takeIf { it.isNotBlank() } ?: return false
+            if (owner_id in public_constants_retired_owners) return true
+            if (!public_constants_retired_file.readable()) return false
+            val pinned = runCatching { public_constants_retired_file.prefs?.getBoolean(owner_id, false) == true }
+                .getOrDefault(false)
+            if (pinned) public_constants_retired_owners.add(owner_id)
+            return pinned
+        }
+    }
+
     private fun retired_hashes_locked(): List<String> {
         val pinned = pinned_storage_retirement_locked() ?: return retired_storage_key_hashes
         return (retired_storage_key_hashes + pinned).distinct()
@@ -1182,6 +1212,7 @@ class SessionKeyStore(context: Context? = null) {
         const val folder_key_pins_prefs_name = "aster_folder_key_pins_secure"
         const val scheduled_untagged_prefs_name = "aster_scheduled_untagged_secure"
         const val storage_legacy_retired_prefs_name = "aster_storage_legacy_retired_secure"
+        const val public_constants_retired_prefs_name = "aster_public_constants_retired_secure"
         const val vault_generation_floor_prefs_name = "aster_vault_generation_floor_secure"
         private const val legacy_folder_kdf_pins_prefs_name = "folder_kdf_pins"
         const val max_folder_key_pin = 2
