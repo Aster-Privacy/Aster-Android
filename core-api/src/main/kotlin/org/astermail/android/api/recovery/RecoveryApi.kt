@@ -179,6 +179,7 @@ data class CodesStatusResponse(
     val verifier_salts: List<String?> = emptyList(),
     val code_hash_optional: Boolean? = null,
     val backup_covers_published_keys: Boolean? = null,
+    val backup_generation: Long? = null,
 )
 
 @Serializable

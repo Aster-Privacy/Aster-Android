@@ -373,4 +373,83 @@ class RecoveryBackupCoverageTest {
         assertNull(backup_key_fingerprints(JSONObject()) { error("underivable") })
         assertEquals(listOf("a"), backup_key_fingerprints(JSONObject()) { listOf("a") })
     }
+
+    private class OutdatedApi(private val status: ApiReply, vararg replies: ApiReply) : ResealApi {
+        val queue = ArrayDeque(replies.toList())
+        val posts = ArrayList<String>()
+        val gets = ArrayList<String>()
+
+        override suspend fun get(path: String): ApiReply {
+            gets.add(path)
+            return status
+        }
+        override suspend fun post(path: String, body: JsonElement): ApiReply {
+            posts.add(path)
+            return queue.removeFirstOrNull() ?: ApiReply(200)
+        }
+        override suspend fun put(path: String, body: JsonElement): ApiReply = ApiReply(200)
+    }
+
+    private class GenerationBuilder(private val built: JsonObject) : RecoveryBackupBuilder {
+        val generations = ArrayList<Long>()
+        override fun build(vault: JSONObject): JsonObject = built
+        override fun note_server_generation(generation: Long) {
+            generations.add(generation)
+        }
+    }
+
+    @Test
+    fun an_outdated_backup_is_rebuilt_above_the_server_generation() = runBlocking {
+        val status = ApiReply(200, json_object(BACKUP_GENERATION_FIELD to 9L, BACKUP_UPDATED_AT_FIELD to "2026-11-01T00:00:00Z"))
+        val api = OutdatedApi(status, ApiReply(409, null, RECOVERY_BACKUP_OUTDATED_CODE))
+        val inner = GenerationBuilder(built_backup)
+        val result = refresh_recovery_backup(api, { draft(vault("identity")) }, builder = builder(Record(), inner = inner))
+
+        assertEquals(BackupRefresh.REFRESHED, result)
+        assertEquals(2, api.posts.size)
+        assertEquals(listOf(RECOVERY_CODES_STATUS_PATH), api.gets)
+        assertEquals(listOf(9L), inner.generations)
+    }
+
+    @Test
+    fun an_outdated_backup_without_a_server_generation_fails() = runBlocking {
+        val api = OutdatedApi(ApiReply(500), ApiReply(409, null, RECOVERY_BACKUP_OUTDATED_CODE))
+        val inner = GenerationBuilder(built_backup)
+        val result = refresh_recovery_backup(api, { draft(vault("identity")) }, builder = builder(Record(), inner = inner))
+
+        assertEquals(BackupRefresh.FAILED, result)
+        assertEquals(1, api.posts.size)
+        assertTrue(inner.generations.isEmpty())
+    }
+
+    @Test
+    fun the_server_generation_and_unbound_state_are_read_from_the_status() {
+        val unbound = kotlinx.serialization.json.buildJsonObject {
+            put(BACKUP_GENERATION_FIELD, kotlinx.serialization.json.JsonNull)
+            put(BACKUP_UPDATED_AT_FIELD, kotlinx.serialization.json.JsonPrimitive("2026-11-01T00:00:00Z"))
+        }
+        val no_backup = kotlinx.serialization.json.buildJsonObject {
+            put(BACKUP_GENERATION_FIELD, kotlinx.serialization.json.JsonNull)
+            put(BACKUP_UPDATED_AT_FIELD, kotlinx.serialization.json.JsonNull)
+        }
+        val bound = json_object(BACKUP_GENERATION_FIELD to 4L, BACKUP_UPDATED_AT_FIELD to "2026-11-01T00:00:00Z")
+        val old_server = json_object(BACKUP_UPDATED_AT_FIELD to "2026-11-01T00:00:00Z")
+
+        assertEquals(4L, server_backup_generation(ApiReply(200, bound)))
+        assertNull(server_backup_generation(ApiReply(200, unbound)))
+        assertNull(server_backup_generation(ApiReply(200, old_server)))
+        assertNull(server_backup_generation(ApiReply(500, bound)))
+        assertTrue(server_backup_unbound(ApiReply(200, unbound)))
+        assertFalse(server_backup_unbound(ApiReply(200, no_backup)))
+        assertFalse(server_backup_unbound(ApiReply(200, bound)))
+        assertFalse(server_backup_unbound(ApiReply(200, old_server)))
+        assertFalse(server_backup_unbound(ApiReply(500, unbound)))
+    }
+
+    @Test
+    fun the_server_generation_reaches_the_wrapped_builder() {
+        val inner = GenerationBuilder(built_backup)
+        builder(Record(), inner = inner).note_server_generation(12L)
+        assertEquals(listOf(12L), inner.generations)
+    }
 }

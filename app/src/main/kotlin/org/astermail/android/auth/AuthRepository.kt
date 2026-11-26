@@ -283,6 +283,8 @@ class AuthRepository @Inject constructor(
                 override fun build(vault: org.json.JSONObject) = build_refresh_backup(vault)
 
                 override fun saved(built: kotlinx.serialization.json.JsonObject) = note_saved_refresh_backup(built)
+
+                override fun note_server_generation(generation: Long) = note_server_backup_generation(generation)
             },
         )
         storage_rekey_service.watch_vault_keys()
@@ -301,6 +303,7 @@ class AuthRepository @Inject constructor(
                 user_id,
                 session_key_store.get_user_email(),
                 RecoveryBackupVaultFields.generation(vault),
+                user_id?.let { server_backup_generations[it] } ?: 0L,
             )
             val backup_plain = backup_vault_bytes(vault, passphrase.copyOf())
             val vault_backup = try {
@@ -333,6 +336,13 @@ class AuthRepository @Inject constructor(
         if (binding.user_id != session_key_store.get_user_id()) return
         recovery_backup_floors.raise(binding.user_id, binding.generation, session_key_store.get_user_email())
         recovery_backup_floors.mark_v2(binding.user_id, session_key_store.get_user_email())
+    }
+
+    private val server_backup_generations = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    private fun note_server_backup_generation(generation: Long) {
+        val user_id = session_key_store.get_user_id() ?: return
+        server_backup_generations.merge(user_id, generation) { known, seen -> maxOf(known, seen) }
     }
 
     private val refresh_backup_json = kotlinx.serialization.json.Json {
@@ -3555,17 +3565,18 @@ class AuthRepository @Inject constructor(
 
         try {
             val codes = generate_recovery_codes()
-            val include_code_hash = try {
-                recovery_api.codes_status().code_hash_optional != true
+            val status = try {
+                recovery_api.codes_status()
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
-                true
+                null
             }
+            var server_generation = status?.backup_generation ?: 0L
             val verifier_salt = generate_verifier_salt()
             val shares = kotlinx.coroutines.coroutineScope {
                 codes.map { code ->
                     async(recovery_share_dispatcher) {
-                        generate_recovery_share(code, recovery_key, verifier_salt, include_code_hash)
+                        generate_recovery_share(code, recovery_key, verifier_salt)
                     }
                 }.awaitAll()
             }
@@ -3587,6 +3598,7 @@ class AuthRepository @Inject constructor(
                             user_id,
                             session_key_store.get_user_email(),
                             backup_format_v2,
+                            server_generation,
                         )
                         backup_format_v2 = plan.format_v2
                         backup_binding = plan.binding
@@ -3621,10 +3633,23 @@ class AuthRepository @Inject constructor(
                 )
                 }
             }
-            val outcome = org.astermail.android.crypto.storage_rotation.write_with_local_keys(
-                on_uncovered = { ApiError.UnknownError(context.getString(R.string.error_generic)) },
-                write = write,
-            )
+            val write_backup: suspend () -> org.astermail.android.crypto.storage_rotation.VaultUpdateOutcome = {
+                org.astermail.android.crypto.storage_rotation.write_with_local_keys(
+                    on_uncovered = { ApiError.UnknownError(context.getString(R.string.error_generic)) },
+                    write = write,
+                )
+            }
+            val outcome = try {
+                write_backup()
+            } catch (outdated: ApiError.Conflict) {
+                if (outdated.code != org.astermail.android.crypto.storage_rotation.RECOVERY_BACKUP_OUTDATED_CODE) {
+                    throw outdated
+                }
+                val newer = recovery_api.codes_status().backup_generation ?: throw outdated
+                if (newer <= server_generation) throw outdated
+                server_generation = newer
+                write_backup()
+            }
             if (outcome !is org.astermail.android.crypto.storage_rotation.VaultUpdateOutcome.Written) {
                 throw ApiError.UnknownError(context.getString(R.string.error_generic))
             }
@@ -3659,16 +3684,14 @@ class AuthRepository @Inject constructor(
         code: String,
         recovery_key: ByteArray,
         verifier_salt: ByteArray,
-        include_code_hash: Boolean = true,
     ): RecoveryShareData {
-        val code_hash = hash_recovery_code(code)
         val salt = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
         val nonce = ByteArray(12).also { java.security.SecureRandom().nextBytes(it) }
         val derived = PasswordKdf.derive_aes_key(canonicalize_recovery_code(code), salt, pbkdf2_iterations)
         val encrypted = AesGcm.encrypt(derived, nonce, recovery_key)
         derived.fill(0)
         return RecoveryShareData(
-            code_hash = if (include_code_hash) code_hash else "",
+            code_hash = "",
             code_salt = base64_encode(salt),
             encrypted_recovery_key = base64_encode(encrypted),
             recovery_key_nonce = base64_encode(nonce),

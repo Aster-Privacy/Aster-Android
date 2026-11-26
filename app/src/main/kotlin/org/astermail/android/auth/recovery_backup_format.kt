@@ -223,9 +223,14 @@ class RecoveryBackupFloors(private val prefs: SharedPreferences?) {
         return runCatching { prefs?.getString(EMAIL_USER_PREFIX + digest, null) }.getOrNull()?.takeIf { it.isNotBlank() }
     }
 
-    fun next_binding(user_id: String?, email: String? = null, vault_generation: Long = 0L): RecoveryBackupBinding {
+    fun next_binding(
+        user_id: String?,
+        email: String? = null,
+        vault_generation: Long = 0L,
+        server_generation: Long = 0L,
+    ): RecoveryBackupBinding {
         val id = user_id.orEmpty()
-        return RecoveryBackupBinding(id, maxOf(vault_generation, floor(id, email)) + 1)
+        return RecoveryBackupBinding(id, maxOf(vault_generation, server_generation, floor(id, email)) + 1)
     }
 
     fun mark_v2(user_id: String?, email: String? = null) {
@@ -321,12 +326,13 @@ fun apply_rotated_codes(
     user_id: String?,
     email: String?,
     ready_v2: Boolean,
+    server_generation: Long = 0L,
 ): RotatedBackupPlan {
     val codes_array = org.json.JSONArray()
     codes.forEach { codes_array.put(it) }
     vault.put("recovery_codes", codes_array)
     val format_v2 = ready_v2 || RecoveryBackupVaultFields.format_v2(vault)
-    val binding = floors.next_binding(user_id, email, RecoveryBackupVaultFields.generation(vault))
+    val binding = floors.next_binding(user_id, email, RecoveryBackupVaultFields.generation(vault), server_generation)
     RecoveryBackupVaultFields.stamp(vault, binding, format_v2)
     return RotatedBackupPlan(binding, format_v2)
 }

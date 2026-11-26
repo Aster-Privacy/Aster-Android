@@ -20,9 +20,11 @@
 //
 package org.astermail.android.crypto.storage_rotation
 
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.longOrNull
 import org.astermail.android.api.ApiError
 import org.astermail.android.mail.ratchet.collect_vault_key_fingerprints
 import org.astermail.android.mail.ratchet.max_retained_ratchet_key_sets
@@ -90,6 +92,21 @@ fun server_backup_coverage(reply: ApiReply): Boolean? {
     return field?.booleanOrNull
 }
 
+fun server_backup_generation(reply: ApiReply): Long? {
+    if (reply.error) return null
+    val field = (reply.data as? JsonObject)?.get(BACKUP_GENERATION_FIELD) as? JsonPrimitive ?: return null
+    if (field is JsonNull) return null
+    return field.longOrNull?.takeIf { it >= 0 }
+}
+
+fun server_backup_unbound(reply: ApiReply): Boolean {
+    if (reply.error) return false
+    val data = reply.data as? JsonObject ?: return false
+    if (data[BACKUP_GENERATION_FIELD] !is JsonNull) return false
+    val updated_at = data[BACKUP_UPDATED_AT_FIELD]
+    return updated_at is JsonPrimitive && updated_at !is JsonNull && updated_at.content.isNotBlank()
+}
+
 class CoverageBackupBuilder(
     private val inner: RecoveryBackupBuilder,
     private val vault_keys: (JSONObject) -> Set<String>,
@@ -124,4 +141,6 @@ class CoverageBackupBuilder(
         pending?.let(record)
         pending = null
     }
+
+    override fun note_server_generation(generation: Long) = inner.note_server_generation(generation)
 }

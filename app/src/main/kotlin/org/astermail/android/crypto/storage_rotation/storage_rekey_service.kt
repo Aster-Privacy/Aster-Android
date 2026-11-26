@@ -38,6 +38,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.astermail.android.api.ApiClient
 import org.astermail.android.api.ratchet.RatchetApiImpl
+import org.astermail.android.auth.RecoveryBackupVaultFields
 import org.astermail.android.crypto.CryptoNative
 import org.astermail.android.crypto.StorageWriteKey
 import org.astermail.android.crypto.VaultKdf
@@ -499,7 +500,12 @@ class StorageRekeyService @Inject constructor(
 
     private val coverage_asked = Collections.synchronizedSet(HashSet<String>())
 
-    private suspend fun server_reports_stale(api: ResealApi, user_id: String): Boolean {
+    private suspend fun server_reports_stale(
+        api: ResealApi,
+        user_id: String,
+        builder: RecoveryBackupBuilder,
+        writes_bound: Boolean,
+    ): Boolean {
         if (!coverage_asked.add(user_id)) return false
         val reply = try {
             api.get(RECOVERY_CODES_STATUS_PATH)
@@ -509,7 +515,9 @@ class StorageRekeyService @Inject constructor(
             null
         }
         if (reply == null || reply.error) coverage_asked.remove(user_id)
-        return reply != null && server_backup_coverage(reply) == false
+        if (reply == null) return false
+        server_backup_generation(reply)?.let(builder::note_server_generation)
+        return server_backup_coverage(reply) == false || (writes_bound && server_backup_unbound(reply))
     }
 
     private suspend fun merge_local_ratchet_keys(updater: VaultUpdater) {
@@ -537,7 +545,10 @@ class StorageRekeyService @Inject constructor(
         val keys = vault_backup_keys(vault)
         val keys_due =
             backup_coverage(recorded_backup_keys(user_id), keys, vault_at_key_cap(vault)) == BackupCoverage.STALE
-        val server_stale = !key_due && !keys_due && ask_server && server_reports_stale(api, user_id)
+        val writes_bound = RecoveryBackupVaultFields.format_v2(vault) ||
+            sync_format_readiness.peek(user_id).recovery_backup_v2
+        val server_stale = !key_due && !keys_due && ask_server &&
+            server_reports_stale(api, user_id, builder, writes_bound)
         if (!key_due && !keys_due && !server_stale) return@withLock
         val guarded = CoverageBackupBuilder(
             inner = builder,

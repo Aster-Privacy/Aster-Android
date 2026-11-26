@@ -239,4 +239,14 @@ class RecoveryBackupFormatTest {
         assertTrue(plan.format_v2)
         assertEquals(10L, RecoveryBackupVaultFields.generation(vault))
     }
+
+    @Test
+    fun `the backup generation stays above the one the server holds`() {
+        val floors = RecoveryBackupFloors(fake_prefs())
+
+        assertEquals(43L, floors.next_binding("user-1", null, 7L, 42L).generation)
+        assertEquals(8L, floors.next_binding("user-1", null, 7L, 0L).generation)
+        floors.raise("user-1", 50L)
+        assertEquals(51L, floors.next_binding("user-1", null, 7L, 42L).generation)
+    }
 }

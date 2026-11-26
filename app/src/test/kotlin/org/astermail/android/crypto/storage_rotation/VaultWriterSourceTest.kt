@@ -129,4 +129,16 @@ class VaultWriterSourceTest {
         val body = text.substring(start, text.indexOf("private fun backup_vault_bytes(", start))
         assertTrue(body.indexOf("generate_recovery_share(") < body.indexOf("replace_through("))
     }
+
+    @Test
+    fun `new recovery shares carry only the salted verifier`() {
+        listOf("auth/AuthRepository.kt", "auth/RecoveryViewModel.kt").forEach { name ->
+            val text = File(app_root, name).readText()
+            val start = text.indexOf("private fun generate_recovery_share(")
+            assertTrue(name, start >= 0)
+            val body = text.substring(start, text.indexOf("code_verifier = ", start) + 16)
+            assertTrue(name, body.contains("code_hash = \"\","))
+            assertTrue(name, body.contains("code_verifier = "))
+        }
+    }
 }
