@@ -1085,6 +1085,35 @@ class DeviceRecoveryTest {
     }
 
     @Test
+    fun a_regenerated_binding_forgets_the_old_snapshot_server_first_and_refreshes_at_once() = runTest {
+        assertTrue(device_recovery.refresh_snapshot(user_id))
+        assertEquals("binding-1", snapshot_store.records.single().binding_id)
+        binding_id = "binding-2"
+        recovery_api.calls.clear()
+
+        device_recovery.run(user_id)
+
+        assertTrue(snapshot_store.records.none { it.snapshot_id == "snapshot-1" })
+        assertTrue(recovery_api.deletes.any { "snapshot-1" in it })
+        assertTrue("snapshot-1" !in recovery_api.secrets)
+        val fresh = snapshot_store.records.single()
+        assertEquals("binding-2", fresh.binding_id)
+        assertTrue(recovery_api.calls.indexOf("delete") < recovery_api.calls.lastIndexOf("put"))
+    }
+
+    @Test
+    fun a_regenerated_binding_keeps_the_old_snapshot_while_the_server_delete_fails() = runTest {
+        assertTrue(device_recovery.refresh_snapshot(user_id))
+        binding_id = "binding-2"
+        recovery_api.delete_succeeds = false
+
+        device_recovery.run(user_id)
+
+        assertTrue(snapshot_store.records.any { it.snapshot_id == "snapshot-1" && it.binding_id == "binding-1" })
+        assertTrue(snapshot_store.records.any { it.binding_id == "binding-2" })
+    }
+
+    @Test
     fun expiry_runs_even_when_the_feature_is_off() = runTest {
         assertTrue(device_recovery.refresh_snapshot(user_id))
         capabilities = AccountKeyCapabilityFlags(

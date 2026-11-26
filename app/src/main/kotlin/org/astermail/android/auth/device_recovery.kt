@@ -220,6 +220,7 @@ class DeviceRecovery internal constructor(
         expire_snapshots(user_id)
         if (!enabled()) return
         upgrade_legacy_snapshots(user_id)
+        forget_foreign_bindings(user_id)
         refresh_snapshot(user_id)
         archived_hashes[user_id]?.let { prune_snapshots(user_id, it) }
     }
@@ -260,6 +261,7 @@ class DeviceRecovery internal constructor(
             }
         }
 
+        forget_foreign_bindings(user_id)
         refresh_snapshot(user_id)
 
         if (inactive != null) {
@@ -285,7 +287,8 @@ class DeviceRecovery internal constructor(
 
             val source_hash = runCatching { vault_ciphertext_hash(stored.first) }.getOrNull() ?: return false
             val superseded = snapshot_store.list(user_id).filter { it.source_hash == source_hash }
-            if (superseded.any { now_ms() - it.created_at < DEVICE_RECOVERY_SNAPSHOT_REFRESH_MS }) return false
+            val current = superseded.filter { it.format != DEVICE_SNAPSHOT_FORMAT_V3 || it.binding_id == binding }
+            if (current.any { now_ms() - it.created_at < DEVICE_RECOVERY_SNAPSHOT_REFRESH_MS }) return false
             if (now_ms() < state_store.refresh_not_before(user_id)) return false
 
             val key = when (val loaded = key_provider.load(true)) {
@@ -361,6 +364,15 @@ class DeviceRecovery internal constructor(
         } finally {
             passphrase.fill(0)
         }
+    }
+
+    internal suspend fun forget_foreign_bindings(user_id: String) {
+        if (user_id.isEmpty()) return
+        if (session_key_store.get_user_id() != user_id) return
+        val binding = binding_id()?.takeIf { it.isNotEmpty() } ?: return
+        val foreign = snapshot_store.list(user_id)
+            .filter { it.format == DEVICE_SNAPSHOT_FORMAT_V3 && it.binding_id != binding }
+        forget_snapshots(user_id, foreign.map { it.snapshot_id })
     }
 
     private fun legacy_formats(user_id: String): Set<Int> {
