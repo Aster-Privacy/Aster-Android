@@ -154,5 +154,6 @@ class RetirementPinStorageTest {
         val saved = store.retire_public_constants()
 
         assertFalse(saved)
+        assertFalse(store.public_constants_retired())
     }
 }
