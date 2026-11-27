@@ -38,6 +38,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.astermail.android.api.ApiClient
 import org.astermail.android.api.ratchet.RatchetApiImpl
+import org.astermail.android.auth.vault_identity_key_materials
 import org.astermail.android.crypto.CryptoNative
 import org.astermail.android.crypto.StorageWriteKey
 import org.astermail.android.crypto.VaultKdf
@@ -164,6 +165,9 @@ fun absorb_vault_markers(store: SessionKeyStore, vault: JSONObject) {
     )
     store.mark_key_pins_restored_from_vault()
 }
+
+fun verify_identity_materials(local: List<String?>, vault: JSONObject): List<String?> =
+    local + vault_identity_key_materials(vault)
 
 fun absorb_rotated_vault(store: SessionKeyStore, vault: JSONObject, sealed: SealedVault) {
     if (is_rolled_back_vault(vault, store.vault_generation_floor())) return
@@ -782,7 +786,7 @@ class StorageRekeyService @Inject constructor(
                 retire = { session_key_store.retire_public_constants() },
                 still_current = { vault_rotator.server_storage_key_matches(expected) },
                 is_cancelled = is_cancelled,
-                identity_materials = { StorageWriteKey.stored_identity_materials(session_key_store) },
+                identity_materials = { verify_identity_materials(StorageWriteKey.stored_identity_materials(session_key_store), vault) },
                 gate = { check_rekey_gate(api) },
                 refused_old_keys = verify_refused,
                 escrow_holds = EscrowHoldTracker(

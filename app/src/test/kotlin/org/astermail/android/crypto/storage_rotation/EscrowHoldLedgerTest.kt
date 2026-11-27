@@ -26,6 +26,10 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.astermail.android.crypto.StorageWriteKey
+import org.astermail.android.storage.fake_prefs
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -114,7 +118,7 @@ class EscrowHoldLedgerTest {
 
     private fun ledger(h: Harness): EscrowHoldLedger = decode_hold_ledger(h.holds.raw)!!
 
-    private fun hold_of(h: Harness, id: String): EscrowHold? = ledger(h).holds[escrow_hold_id(id)]
+    private fun hold_of(h: Harness, id: String): EscrowHold? = decode_hold_ledger(h.holds.raw)?.holds?.get(escrow_hold_id(id))
 
     @Test
     fun two_passes_past_thirty_days_still_block_retirement() = runBlocking {
@@ -146,8 +150,7 @@ class EscrowHoldLedgerTest {
         assertTrue(h.server.deleted.isEmpty())
         assertTrue(h.server.upserts.isEmpty())
         assertEquals(original, h.server.rows["foreign"])
-        assertEquals(3, hold_of(h, "foreign")!!.passes)
-        assertEquals(start, hold_of(h, "foreign")!!.first_held_ms)
+        assertNull(h.holds.raw)
     }
 
     @Test
@@ -279,6 +282,8 @@ class EscrowHoldLedgerTest {
             EscrowHold(first_held_ms = start + 365 * day, passes = 9, last_pass = 0, fresh = true, digest = "x"),
             EscrowHold(first_held_ms = 0, passes = 9, last_pass = 0, fresh = true, digest = "x"),
             EscrowHold(first_held_ms = start - 90 * day, passes = 9, last_pass = 50, fresh = true, digest = "x"),
+            EscrowHold(first_held_ms = start - 90 * day, passes = 0, last_pass = 0, fresh = true, digest = "x"),
+            EscrowHold(first_held_ms = start - 90 * day, passes = 9, last_pass = 0, fresh = true, digest = ""),
         )
         for (bad in bad_entries) {
             val h = foreign_harness()
@@ -380,6 +385,7 @@ class EscrowHoldLedgerTest {
         val failing = object : HoldLedgerStore {
             override fun load(): String? = throw IllegalStateException("unavailable")
             override fun save(raw: String) = Unit
+            override fun clear() = Unit
         }
         val server = EscrowServer(listOf(escrow_row("foreign", foreign_key, "foreign copy")))
         var retired = 0
@@ -441,5 +447,176 @@ class EscrowHoldLedgerTest {
         )
         assertEquals(listOf("foreign"), server.deleted)
         assertTrue(decode_hold_ledger(holds.raw)?.holds.isNullOrEmpty())
+    }
+
+    private suspend fun verify_with(h: Harness, at: Long, steps: List<ResealStep>, materials: () -> List<String?>): ResealRunResult {
+        h.clock = at
+        return run_public_constant_verify(
+            view = view(),
+            api = h.server,
+            store = MemoryProgressStore(),
+            use_pending = { false },
+            use_seq = { 0L },
+            clear_use = {},
+            retire = { h.retired += 1; true },
+            still_current = { true },
+            sleep = {},
+            identity_materials = materials,
+            steps = steps,
+            escrow_holds = EscrowHoldTracker(h.holds, vault_fresh = true, now = { h.clock }),
+        )
+    }
+
+    @Test
+    fun a_row_sealed_under_a_placeholder_identity_known_only_to_the_fetched_vault_is_read_and_never_held() = runBlocking {
+        val material = " Undefined"
+        val local = listOf<String?>("live_identity")
+        val vault = JSONObject()
+            .put("identity_key", "live_identity")
+            .put("previous_keys", JSONArray().put(material))
+        val variant = StorageWriteKey.placeholder_variant_keys(listOf(material)).first()
+        val h = Harness(EscrowServer(listOf(escrow_row("variant", variant, "variant copy"))))
+
+        val first = verify_with(h, start, listOf(escrow_step)) { verify_identity_materials(local, vault) }
+
+        assertEquals(0, first.blocked_total)
+        assertEquals(1, first.counts.resealed)
+        assertEquals(listOf("variant"), h.server.upserts)
+        assertTrue(h.server.deleted.isEmpty())
+        assertEquals(1, h.retired)
+        assertNull(h.holds.raw)
+    }
+
+    @Test
+    fun verify_identity_materials_adds_the_fetched_vault_keys_to_the_local_ones() {
+        val vault = JSONObject()
+            .put("identity_key", "vault_live")
+            .put("previous_keys", JSONArray().put("vault_prev"))
+            .put("legacy_identity_keys", JSONArray().put("vault_legacy"))
+
+        val merged = verify_identity_materials(listOf("local_live", null), vault)
+
+        assertTrue(merged.containsAll(listOf("local_live", null, "vault_live", "vault_prev", "vault_legacy")))
+    }
+
+    @Test
+    fun the_ledger_is_cleared_once_the_constants_retire() = runBlocking {
+        val h = foreign_harness()
+
+        pass(h, start)
+        pass(h, start + 10 * day)
+        assertNotNull(h.holds.raw)
+        pass(h, start + 31 * day)
+
+        assertEquals(1, h.retired)
+        assertNull(h.holds.raw)
+    }
+
+    @Test
+    fun the_ledger_survives_when_retirement_is_refused() = runBlocking {
+        val h = foreign_harness()
+
+        pass(h, start)
+        pass(h, start + 10 * day)
+        h.clock = start + 31 * day
+        val refused = run_public_constant_verify(
+            view = view(),
+            api = h.server,
+            store = MemoryProgressStore(),
+            use_pending = { false },
+            use_seq = { 0L },
+            clear_use = {},
+            retire = { false },
+            still_current = { true },
+            sleep = {},
+            steps = listOf(escrow_step),
+            escrow_holds = EscrowHoldTracker(h.holds, vault_fresh = true, now = { h.clock }),
+        )
+
+        assertEquals(PUBLIC_CONSTANT_RETIRE_REFUSED, refused.reason)
+        assertEquals(3, hold_of(h, "foreign")!!.passes)
+    }
+
+    @Test
+    fun the_prefs_ledger_key_is_removed_after_retirement() = runBlocking {
+        val prefs = fake_prefs()
+        val key = PUBLIC_CONSTANT_ESCROW_HOLDS + "_user"
+        val server = EscrowServer(listOf(escrow_row("foreign", foreign_key, "foreign copy")))
+        var retired = 0
+        for (at in listOf(start, start + 10 * day, start + 31 * day)) {
+            assertEquals(0, retired)
+            run_public_constant_verify(
+                view = view(),
+                api = server,
+                store = MemoryProgressStore(),
+                use_pending = { false },
+                use_seq = { 0L },
+                clear_use = {},
+                retire = { retired += 1; true },
+                still_current = { true },
+                sleep = {},
+                steps = listOf(escrow_step),
+                escrow_holds = EscrowHoldTracker(PrefsHoldLedgerStore(prefs, key), vault_fresh = true, now = { at }),
+            )
+            if (retired == 0) assertNotNull(prefs.values[key])
+        }
+
+        assertEquals(1, retired)
+        assertFalse(prefs.values.containsKey(key))
+    }
+
+    private class CountingHoldLedgerStore(var raw: String? = null) : HoldLedgerStore {
+        var saves = 0
+        override fun load(): String? = raw
+        override fun save(raw: String) {
+            saves += 1
+            this.raw = raw
+        }
+        override fun clear() {
+            raw = null
+        }
+    }
+
+    @Test
+    fun observing_a_row_already_counted_in_this_pass_does_not_rewrite_the_ledger() {
+        val holds = CountingHoldLedgerStore()
+        val key_id = storage_key_id(new_key)
+        val tracker = EscrowHoldTracker(holds, vault_fresh = true, now = { start })
+        tracker.open(key_id)
+        assertFalse(tracker.observe_unreadable("foreign", "ct", "nonce"))
+        tracker.save()
+        assertEquals(1, holds.saves)
+
+        assertFalse(tracker.observe_unreadable("foreign", "ct", "nonce"))
+        tracker.save()
+        assertEquals(1, holds.saves)
+
+        val resumed = EscrowHoldTracker(holds, vault_fresh = true, now = { start + day })
+        resumed.open(key_id)
+        assertFalse(resumed.observe_unreadable("foreign", "ct", "nonce"))
+        resumed.save()
+        assertEquals(1, holds.saves)
+    }
+
+    @Test
+    fun a_held_row_that_opens_under_the_old_key_in_an_unfinished_pass_drops_its_record() = runBlocking {
+        val h = foreign_harness()
+        val foreign = h.server.rows["foreign"]!!
+
+        pass(h, start)
+        pass(h, start + 10 * day)
+        assertNotNull(hold_of(h, "foreign"))
+        h.server.rows["foreign"] = escrow_row("foreign", old_key, "old key copy")
+        val unfinished = verify_with(h, start + 20 * day, listOf(escrow_step, ScriptedInterrupt)) { emptyList() }
+
+        assertEquals(ResealRunStatus.INTERRUPTED, unfinished.status)
+        assertEquals(listOf("foreign"), h.server.upserts)
+        assertNull(hold_of(h, "foreign"))
+
+        h.server.rows["foreign"] = foreign
+        val back = pass(h, start + 31 * day)
+        assertEquals(1, back.blocked_total)
+        assertEquals(0, h.retired)
+        assertEquals(1, hold_of(h, "foreign")!!.passes)
     }
 }

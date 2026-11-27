@@ -288,5 +288,6 @@ suspend fun run_public_constant_verify(
     if (!runCatching(retire).getOrDefault(false)) {
         return result.copy(status = ResealRunStatus.INTERRUPTED, reason = PUBLIC_CONSTANT_RETIRE_REFUSED)
     }
+    escrow_holds?.clear()
     return result
 }

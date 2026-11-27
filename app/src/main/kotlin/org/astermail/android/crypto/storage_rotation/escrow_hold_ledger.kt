@@ -51,6 +51,7 @@ data class EscrowHoldLedger(
 interface HoldLedgerStore {
     fun load(): String?
     fun save(raw: String)
+    fun clear()
 }
 
 class MemoryHoldLedgerStore(var raw: String? = null) : HoldLedgerStore {
@@ -58,12 +59,18 @@ class MemoryHoldLedgerStore(var raw: String? = null) : HoldLedgerStore {
     override fun save(raw: String) {
         this.raw = raw
     }
+    override fun clear() {
+        raw = null
+    }
 }
 
 class PrefsHoldLedgerStore(private val prefs: SharedPreferences?, private val key: String) : HoldLedgerStore {
     override fun load(): String? = prefs?.getString(key, null)
     override fun save(raw: String) {
         prefs?.edit()?.putString(key, raw)?.apply()
+    }
+    override fun clear() {
+        prefs?.edit()?.remove(key)?.apply()
     }
 }
 
@@ -91,15 +98,12 @@ class EscrowHoldTracker(
 ) {
     private var ledger: EscrowHoldLedger? = null
     private var dirty = false
-    var settled = 0
-        private set
 
     fun open(key_id: String) {
         val loaded = decode_hold_ledger(runCatching { store.load() }.getOrNull())
         val usable = loaded != null && loaded.key_id == key_id && loaded.pass >= 0
         ledger = if (usable) loaded else EscrowHoldLedger(key_id)
         dirty = !usable
-        settled = 0
     }
 
     private fun sound(hold: EscrowHold, at: Long, pass: Long): Boolean =
@@ -118,15 +122,21 @@ class EscrowHoldTracker(
             if (at <= 0) return false
             EscrowHold(first_held_ms = at, passes = 0, last_pass = -1, fresh = false, digest = digest)
         }
+        var changed = hold !== prior
         if (hold.last_pass != book.pass) {
             hold.passes = saturating_add(hold.passes, 1)
             hold.last_pass = book.pass
+            changed = true
         }
-        if (vault_fresh) hold.fresh = true
-        book.holds[id] = hold
-        dirty = true
+        if (vault_fresh && !hold.fresh) {
+            hold.fresh = true
+            changed = true
+        }
+        if (changed) {
+            book.holds[id] = hold
+            dirty = true
+        }
         val done = hold.passes >= ESCROW_HOLD_MIN_PASSES && at - hold.first_held_ms >= ESCROW_HOLD_MIN_AGE_MS && hold.fresh
-        if (done) settled += 1
         return done
     }
 
@@ -147,5 +157,11 @@ class EscrowHoldTracker(
         book.pass += 1
         dirty = true
         save()
+    }
+
+    fun clear() {
+        ledger = null
+        dirty = false
+        runCatching { store.clear() }
     }
 }
