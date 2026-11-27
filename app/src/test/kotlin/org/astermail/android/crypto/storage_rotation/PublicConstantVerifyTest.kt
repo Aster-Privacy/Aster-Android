@@ -37,15 +37,24 @@ class PublicConstantVerifyTest {
 
     private class FakeApi(
         private val routes: Map<String, JsonElement> = emptyMap(),
+        private val missing: (String) -> Boolean = { false },
         private val answer: (String) -> JsonElement? = { null },
     ) : ResealApi {
         val posts = ArrayList<Pair<String, JsonElement>>()
 
         override suspend fun get(path: String): ApiReply {
+            if (missing(path)) return ApiReply(404)
             answer(path)?.let { return ApiReply(200, it) }
-            val hit = routes.entries.firstOrNull { path.startsWith(it.key) } ?: return ApiReply(404)
+            val hit = routes.entries.firstOrNull { path.startsWith(it.key) }
+                ?: empty_lists.entries.firstOrNull { path.startsWith(it.key) }
+                ?: return ApiReply(404)
             return ApiReply(200, hit.value)
         }
+
+        private val empty_lists = mapOf(
+            PROBE_LABELS_PATH to json_object("labels" to JsonArray(emptyList()), "has_more" to false),
+            PROBE_TAGS_PATH to json_object("tags" to JsonArray(emptyList()), "has_more" to false),
+        )
 
         override suspend fun post(path: String, body: JsonElement): ApiReply {
             posts.add(path to body)
@@ -323,6 +332,24 @@ class PublicConstantVerifyTest {
         val cache = json_object(*sealed_fields(constant, "encrypted_subscriptions", "subscriptions_nonce"))
 
         assertFalse(probe_retires(mapOf(PROBE_SUBSCRIPTIONS_PATH to cache)))
+    }
+
+    @Test
+    fun a_label_page_that_is_not_an_object_keeps_the_marker_off() = runBlocking {
+        assertFalse(probe_retires(mapOf(PROBE_LABELS_PATH to JsonArray(emptyList()))))
+    }
+
+    @Test
+    fun a_missing_label_listing_keeps_the_marker_off() = runBlocking {
+        assertFalse(probe_retires(FakeApi(missing = { it.startsWith(PROBE_LABELS_PATH) })))
+    }
+
+    @Test
+    fun a_missing_later_tag_page_keeps_the_marker_off() = runBlocking {
+        val tag = json_object("id" to "t1", *sealed_fields(new_key, "encrypted_name", "name_nonce"))
+        val routes = mapOf(PROBE_TAGS_PATH to json_object("tags" to JsonArray(listOf(tag)), "has_more" to true))
+
+        assertFalse(probe_retires(FakeApi(routes, missing = { it.startsWith(PROBE_TAGS_PATH) && !it.endsWith("offset=0") })))
     }
 
     @Test

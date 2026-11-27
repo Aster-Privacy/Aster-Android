@@ -115,8 +115,8 @@ class PublicConstantProbeStep : ResealStep {
         var offset = 0
         repeat(PROBE_MAX_PAGES) {
             val page = get_optional(ctx, "$path?limit=$PROBE_PAGE_SIZE&offset=$offset", "probe_$list_key")
-                ?: return true
-            val data = page.as_object() ?: return true
+                ?: throw ResealInterrupted("probe_$list_key:missing")
+            val data = page.as_object() ?: throw ResealInterrupted("probe_$list_key:shape")
             val items = data.objects(list_key)
             for (item in items) {
                 for ((field, nonce_field) in probe_item_fields) count_blob(ctx, keys, item, field, nonce_field)
