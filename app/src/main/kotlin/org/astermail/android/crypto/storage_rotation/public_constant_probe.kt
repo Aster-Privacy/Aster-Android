@@ -83,7 +83,7 @@ class PublicConstantProbeStep : ResealStep {
         var first_total: Long? = null
         repeat(PROBE_MAX_PAGES) {
             val page = get_optional(ctx, scheduled_page_path(offset), "probe_scheduled")
-                ?: return first_total == null
+                ?: throw ResealInterrupted("probe_scheduled:missing")
             val data = page.as_object() ?: return false
             val total = data.long("total") ?: return false
             if (first_total == null) first_total = total

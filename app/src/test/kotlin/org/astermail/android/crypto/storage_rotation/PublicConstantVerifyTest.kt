@@ -54,6 +54,7 @@ class PublicConstantVerifyTest {
         private val empty_lists = mapOf(
             PROBE_LABELS_PATH to json_object("labels" to JsonArray(emptyList()), "has_more" to false),
             PROBE_TAGS_PATH to json_object("tags" to JsonArray(emptyList()), "has_more" to false),
+            "$PROBE_SCHEDULED_PATH?" to json_object("items" to JsonArray(emptyList()), "total" to 0L),
         )
 
         override suspend fun post(path: String, body: JsonElement): ApiReply {
@@ -410,6 +411,16 @@ class PublicConstantVerifyTest {
         if (with_detail) routes["$PROBE_SCHEDULED_PATH/s1"] = detail
         routes[PROBE_SCHEDULED_PATH] = list
         return routes
+    }
+
+    @Test
+    fun a_missing_scheduled_listing_keeps_the_marker_off() = runBlocking {
+        assertFalse(probe_retires(FakeApi(missing = { it.startsWith("$PROBE_SCHEDULED_PATH?") })))
+    }
+
+    @Test
+    fun an_empty_scheduled_listing_lets_the_marker_set() = runBlocking {
+        assertTrue(probe_retires(emptyMap()))
     }
 
     @Test
