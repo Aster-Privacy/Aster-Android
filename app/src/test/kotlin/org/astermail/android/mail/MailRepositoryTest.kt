@@ -4711,8 +4711,12 @@ class MailRepositoryTest {
 
     private fun delegate_vouchers_to_a_real_store(): SessionKeyStore {
         val vouchers = SessionKeyStore(null).also { it.put_user_id("user-a") }
+        every { session_key_store.get_user_id() } answers { vouchers.get_user_id() }
         every { session_key_store.vouch_scheduled_write(any(), any()) } answers {
-            vouchers.vouch_scheduled_write(firstArg(), secondArg())
+            vouchers.vouch_scheduled_write(firstArg<String>(), secondArg<ByteArray>())
+        }
+        every { session_key_store.vouch_scheduled_write(any<String>(), any(), any()) } answers {
+            vouchers.vouch_scheduled_write(firstArg<String?>(), secondArg<String>(), thirdArg<ByteArray>())
         }
         every { session_key_store.scheduled_write_vouched(any(), any()) } answers {
             vouchers.scheduled_write_vouched(firstArg(), secondArg())
@@ -4720,18 +4724,30 @@ class MailRepositoryTest {
         every { session_key_store.drop_scheduled_voucher(any()) } answers {
             vouchers.drop_scheduled_voucher(firstArg())
         }
+        every { session_key_store.scheduled_voucher_ids(any()) } answers {
+            vouchers.scheduled_voucher_ids(firstArg())
+        }
+        every { session_key_store.drop_scheduled_vouchers(any(), any()) } answers {
+            vouchers.drop_scheduled_vouchers(firstArg(), secondArg())
+        }
         return vouchers
     }
 
-    private suspend fun schedule_under_placeholder(id: String): org.astermail.android.api.scheduled.CreateScheduledRequest {
+    private suspend fun schedule_under_placeholder(
+        id: String,
+        identity: String = "undefined",
+        on_create: () -> Unit = {},
+    ): org.astermail.android.api.scheduled.CreateScheduledRequest {
         every { session_key_store.has_ratchet_keys() } returns true
-        every { session_key_store.get_identity_key() } returns "undefined"
+        every { session_key_store.get_identity_key() } returns identity
         every { session_key_store.public_constants_retired() } returns false
         every { session_key_store.scheduled_untagged_snapshot() } returns
             org.astermail.android.storage.ScheduledUntaggedSnapshot("2026-09-01T00:00:00.000Z", setOf("s0"))
         coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any(), any()) } returns "shared_body"
-        coEvery { scheduled_api.create_scheduled(any()) } returns
+        coEvery { scheduled_api.create_scheduled(any()) } answers {
+            on_create()
             org.astermail.android.api.scheduled.CreateScheduledResponse(id = id, success = true)
+        }
         repo.schedule_email(
             subject = "Self written",
             body_html = "<p>mine</p>",
@@ -4831,6 +4847,117 @@ class MailRepositoryTest {
         assertFalse(vouchers.scheduled_write_vouched("s1", digest))
     }
 
+    private fun digest_of_sent(sent: org.astermail.android.api.scheduled.CreateScheduledRequest): ByteArray =
+        java.security.MessageDigest.getInstance("SHA-256")
+            .digest(java.util.Base64.getDecoder().decode(sent.encrypted_envelope))
+
+    private fun list_of(total: Long, vararg items: Pair<String, String>) =
+        org.astermail.android.api.scheduled.ListScheduledResponse(
+            items = items.map { (id, status) ->
+                org.astermail.android.api.scheduled.ScheduledSummary(
+                    id = id,
+                    recipient_count = 1,
+                    scheduled_at = "2026-12-01T10:00:00Z",
+                    status = status,
+                )
+            },
+            total = total,
+            limit = 50,
+            offset = 0,
+        )
+
+    @Test
+    fun `sending a self written scheduled item now keeps its voucher`() = runTest {
+        val vouchers = delegate_vouchers_to_a_real_store()
+        val sent = schedule_under_placeholder("s1")
+
+        repo.send_scheduled_now("s1").getOrThrow()
+
+        assertTrue(vouchers.scheduled_write_vouched("s1", digest_of_sent(sent)))
+        serve_scheduled_detail("s1", sent.encrypted_envelope, sent.envelope_nonce)
+        val item = repo.fetch_scheduled().getOrThrow().items.single()
+        assertFalse(item.is_undecryptable)
+        assertEquals("Self written", item.subject)
+    }
+
+    @Test
+    fun `a complete scheduled listing drops vouchers for items it no longer lists`() = runTest {
+        val vouchers = delegate_vouchers_to_a_real_store()
+        val sent = schedule_under_placeholder("s1")
+        val other = ByteArray(32) { 3 }
+        vouchers.vouch_scheduled_write("user-a", "gone", other)
+        vouchers.vouch_scheduled_write("user-a", "done", other)
+        coEvery { scheduled_api.list_scheduled(any(), any()) } returns list_of(2, "s1" to "failed", "done" to "sent")
+
+        repo.fetch_scheduled()
+
+        assertTrue(vouchers.scheduled_write_vouched("s1", digest_of_sent(sent)))
+        assertFalse(vouchers.scheduled_write_vouched("gone", other))
+        assertFalse(vouchers.scheduled_write_vouched("done", other))
+    }
+
+    @Test
+    fun `a partial empty or failed scheduled listing keeps every voucher`() = runTest {
+        val vouchers = delegate_vouchers_to_a_real_store()
+        val sent = schedule_under_placeholder("s1")
+        val other = ByteArray(32) { 3 }
+        vouchers.vouch_scheduled_write("user-a", "gone", other)
+
+        coEvery { scheduled_api.list_scheduled(any(), any()) } returns list_of(3, "s1" to "pending")
+        repo.fetch_scheduled()
+        coEvery { scheduled_api.list_scheduled(any(), any()) } returns list_of(0)
+        repo.fetch_scheduled()
+        coEvery { scheduled_api.list_scheduled(any(), any()) } returns list_of(1)
+        repo.fetch_scheduled()
+        coEvery { scheduled_api.list_scheduled(any(), any()) } throws java.io.IOException("offline")
+        assertTrue(repo.fetch_scheduled().isFailure)
+
+        assertTrue(vouchers.scheduled_write_vouched("s1", digest_of_sent(sent)))
+        assertTrue(vouchers.scheduled_write_vouched("gone", other))
+    }
+
+    @Test
+    fun `a voucher written while the scheduled listing loads survives the prune`() = runTest {
+        val vouchers = delegate_vouchers_to_a_real_store()
+        val sent = schedule_under_placeholder("s1")
+        val fresh = ByteArray(32) { 5 }
+        coEvery { scheduled_api.list_scheduled(any(), any()) } answers {
+            vouchers.vouch_scheduled_write("user-a", "fresh", fresh)
+            list_of(1, "s1" to "pending")
+        }
+
+        repo.fetch_scheduled()
+
+        assertTrue(vouchers.scheduled_write_vouched("fresh", fresh))
+        assertTrue(vouchers.scheduled_write_vouched("s1", digest_of_sent(sent)))
+    }
+
+    @Test
+    fun `a scheduled listing that finishes after an account switch prunes nothing`() = runTest {
+        val vouchers = delegate_vouchers_to_a_real_store()
+        val other = ByteArray(32) { 3 }
+        vouchers.vouch_scheduled_write("user-a", "gone", other)
+        coEvery { scheduled_api.list_scheduled(any(), any()) } answers {
+            vouchers.put_user_id("user-b")
+            list_of(1, "elsewhere" to "pending")
+        }
+
+        repo.fetch_scheduled()
+
+        vouchers.put_user_id("user-a")
+        assertTrue(vouchers.scheduled_write_vouched("gone", other))
+    }
+
+    @Test
+    fun `a voucher lands on the account that scheduled the item after a switch mid request`() = runTest {
+        val vouchers = delegate_vouchers_to_a_real_store()
+        val sent = schedule_under_placeholder("s1") { vouchers.put_user_id("user-b") }
+
+        assertFalse(vouchers.scheduled_write_vouched("s1", digest_of_sent(sent)))
+        vouchers.put_user_id("user-a")
+        assertTrue(vouchers.scheduled_write_vouched("s1", digest_of_sent(sent)))
+    }
+
     @Test
     fun `a scheduled item written under the account key records no voucher`() = runTest {
         every { session_key_store.has_ratchet_keys() } returns true
@@ -4847,6 +4974,7 @@ class MailRepositoryTest {
         ).getOrThrow()
 
         verify(exactly = 0) { session_key_store.vouch_scheduled_write(any(), any()) }
+        verify(exactly = 0) { session_key_store.vouch_scheduled_write(any<String>(), any(), any()) }
     }
 
     @Test

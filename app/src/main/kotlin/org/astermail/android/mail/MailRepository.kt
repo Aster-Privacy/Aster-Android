@@ -3089,8 +3089,11 @@ class MailRepository @Inject constructor(
 
     suspend fun fetch_scheduled(limit: Int = 50, cursor: String? = null, @Suppress("UNUSED_PARAMETER") order: String? = null): Result<InboxPage> = runCatching {
         val offset = cursor?.toIntOrNull() ?: 0
+        val voucher_owner = session_key_store.get_user_id()
+        val vouched_before = if (offset == 0) session_key_store.scheduled_voucher_ids(voucher_owner) else null
         val response = scheduled_api.list_scheduled(limit = limit, offset = offset)
         val active = response.items.filter { it.status in ACTIVE_SCHEDULED_STATUSES }
+        prune_scheduled_vouchers(voucher_owner, vouched_before, response, offset)
         val untagged_snapshot = scheduled_untagged_snapshot(response, offset)
         val items = coroutineScope {
             active.map { summary ->
@@ -3107,6 +3110,21 @@ class MailRepository @Inject constructor(
             response.total.toInt(),
             ordered.map { it.id }.toSet(),
         )
+    }
+
+    private fun prune_scheduled_vouchers(
+        owner: String?,
+        vouched_before: Set<String>?,
+        page: org.astermail.android.api.scheduled.ListScheduledResponse,
+        offset: Int,
+    ) {
+        if (offset != 0 || vouched_before.isNullOrEmpty()) return
+        if (page.items.isEmpty() || page.total <= 0 || page.items.size.toLong() != page.total) return
+        if (session_key_store.get_user_id() != owner) return
+        val listed = page.items.mapTo(HashSet()) { it.id }
+        if (listed.size != page.items.size) return
+        val active = page.items.filter { it.status in ACTIVE_SCHEDULED_STATUSES }.mapTo(HashSet()) { it.id }
+        session_key_store.drop_scheduled_vouchers(owner, vouched_before.filterNot { it in active })
     }
 
     private suspend fun scheduled_untagged_snapshot(
@@ -3350,7 +3368,6 @@ class MailRepository @Inject constructor(
 
     suspend fun send_scheduled_now(id: String): Result<Unit> = runCatching {
         scheduled_api.send_now(id)
-        session_key_store.drop_scheduled_voucher(id)
         Unit
     }
 
@@ -8981,11 +8998,11 @@ class MailRepository @Inject constructor(
             }
         }
 
+        val voucher_owner = session_key_store.get_user_id()
+        val voucher_digest = vouched_envelope?.let(::scheduled_envelope_digest)
         val response = scheduled_api.create_scheduled(request)
         val id = response.id ?: throw IllegalStateException("no scheduled item id returned")
-        vouched_envelope?.let { sealed ->
-            scheduled_envelope_digest(sealed)?.let { session_key_store.vouch_scheduled_write(id, it) }
-        }
+        if (voucher_digest != null) session_key_store.vouch_scheduled_write(voucher_owner, id, voucher_digest)
         id
     }
 

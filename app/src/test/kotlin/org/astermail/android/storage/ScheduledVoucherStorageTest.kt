@@ -113,4 +113,67 @@ class ScheduledVoucherStorageTest {
 
         assertFalse(store_for("user-a").scheduled_write_vouched("s1", digest_of("sealed")))
     }
+
+    @Test
+    fun a_voucher_written_for_a_named_owner_stays_with_that_owner() {
+        val store = store_for("user-b")
+        store.vouch_scheduled_write("user-a", "s1", digest_of("sealed"))
+
+        assertFalse(store.scheduled_write_vouched("s1", digest_of("sealed")))
+        assertTrue(store_for("user-a").scheduled_write_vouched("s1", digest_of("sealed")))
+        assertEquals(setOf("s1"), store.scheduled_voucher_ids("user-a"))
+        assertTrue(store.scheduled_voucher_ids("user-b").orEmpty().isEmpty())
+        assertEquals(null, store.scheduled_voucher_ids(null))
+    }
+
+    @Test
+    fun dropping_several_vouchers_keeps_the_rest() {
+        val store = store_for("user-a")
+        store.vouch_scheduled_write("s1", digest_of("one"))
+        store.vouch_scheduled_write("s2", digest_of("two"))
+        store.vouch_scheduled_write("s3", digest_of("three"))
+        store.drop_scheduled_vouchers("user-a", listOf("s1", "s3", "missing"))
+
+        val restarted = store_for("user-a")
+        assertEquals(setOf("s2"), restarted.scheduled_voucher_ids("user-a"))
+        assertTrue(restarted.scheduled_write_vouched("s2", digest_of("two")))
+    }
+
+    @Test
+    fun an_unparsable_voucher_list_is_left_alone() {
+        store_for("user-a").vouch_scheduled_write("s1", digest_of("sealed"))
+        val prefs = secure.getValue(SessionKeyStore.scheduled_untagged_prefs_name)
+        prefs.values["vouchers:user-a"] = "{broken"
+
+        val store = store_for("user-a")
+        store.vouch_scheduled_write("s2", digest_of("second"))
+        store.drop_scheduled_vouchers("user-a", listOf("s1"))
+
+        assertEquals("{broken", prefs.values["vouchers:user-a"])
+        assertEquals(null, store.scheduled_voucher_ids("user-a"))
+        assertFalse(store.scheduled_write_vouched("s2", digest_of("second")))
+    }
+
+    @Test
+    fun an_unreadable_voucher_list_is_not_overwritten() {
+        store_for("user-a").vouch_scheduled_write("s1", digest_of("sealed"))
+        val backing = secure.getValue(SessionKeyStore.scheduled_untagged_prefs_name)
+        val saved = backing.values["vouchers:user-a"]
+        var failing = true
+        val flaky = object : android.content.SharedPreferences by backing {
+            override fun getString(key: String?, defValue: String?): String? {
+                if (failing && key == "vouchers:user-a") throw IllegalStateException("prefs unreadable")
+                return backing.getString(key, defValue)
+            }
+        }
+        every { SecurePrefs.open(any(), SessionKeyStore.scheduled_untagged_prefs_name) } returns flaky
+
+        val store = store_for("user-a")
+        store.vouch_scheduled_write("s2", digest_of("second"))
+        store.drop_scheduled_vouchers("user-a", listOf("s1"))
+
+        assertEquals(saved, backing.values["vouchers:user-a"])
+        failing = false
+        assertTrue(store_for("user-a").scheduled_write_vouched("s1", digest_of("sealed")))
+    }
 }

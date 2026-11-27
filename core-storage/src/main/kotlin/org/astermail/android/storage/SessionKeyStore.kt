@@ -657,11 +657,22 @@ class SessionKeyStore(context: Context? = null) {
     }
 
     fun vouch_scheduled_write(id: String, digest: ByteArray) {
+        vouch_scheduled_write(synchronized(lock) { user_id }, id, digest)
+    }
+
+    fun vouch_scheduled_write(owner: String?, id: String, digest: ByteArray) {
         if (id.isBlank() || digest.isEmpty()) return
         synchronized(lock) {
-            val owner_id = user_id?.takeIf { it.isNotBlank() } ?: return
-            if (!scheduled_untagged_file.readable()) return
-            val entries = recorded_scheduled_vouchers(owner_id)
+            val owner_id = owner?.takeIf { it.isNotBlank() }
+            if (owner_id == null) {
+                android.util.Log.w("SessionKeyStore", "scheduled voucher skipped without an account")
+                return
+            }
+            if (!scheduled_untagged_file.readable()) {
+                android.util.Log.w("SessionKeyStore", "scheduled voucher skipped, pin file unreadable")
+                return
+            }
+            val entries = recorded_scheduled_vouchers(owner_id) ?: return
             entries.removeAll { it.first == id }
             entries.add(id to hex_of(digest))
             while (entries.size > max_scheduled_vouchers) entries.removeAt(0)
@@ -674,7 +685,7 @@ class SessionKeyStore(context: Context? = null) {
         synchronized(lock) {
             val owner_id = user_id?.takeIf { it.isNotBlank() } ?: return false
             if (!scheduled_untagged_file.readable()) return false
-            val recorded = recorded_scheduled_vouchers(owner_id).firstOrNull { it.first == id } ?: return false
+            val recorded = recorded_scheduled_vouchers(owner_id)?.firstOrNull { it.first == id } ?: return false
             return java.security.MessageDigest.isEqual(
                 recorded.second.toByteArray(Charsets.US_ASCII),
                 hex_of(digest).toByteArray(Charsets.US_ASCII),
@@ -686,25 +697,49 @@ class SessionKeyStore(context: Context? = null) {
         synchronized(lock) {
             val owner_id = user_id?.takeIf { it.isNotBlank() } ?: return
             if (!scheduled_untagged_file.readable()) return
-            val entries = recorded_scheduled_vouchers(owner_id)
+            val entries = recorded_scheduled_vouchers(owner_id) ?: return
             if (entries.removeAll { it.first == id }) store_scheduled_vouchers(owner_id, entries)
         }
     }
 
-    private fun recorded_scheduled_vouchers(owner_id: String): MutableList<Pair<String, String>> {
+    fun scheduled_voucher_ids(owner: String?): Set<String>? {
+        synchronized(lock) {
+            val owner_id = owner?.takeIf { it.isNotBlank() } ?: return null
+            if (!scheduled_untagged_file.readable()) return null
+            return recorded_scheduled_vouchers(owner_id)?.mapTo(HashSet()) { it.first }
+        }
+    }
+
+    fun drop_scheduled_vouchers(owner: String?, ids: Collection<String>) {
+        if (ids.isEmpty()) return
+        synchronized(lock) {
+            val owner_id = owner?.takeIf { it.isNotBlank() } ?: return
+            if (!scheduled_untagged_file.readable()) return
+            val entries = recorded_scheduled_vouchers(owner_id) ?: return
+            val doomed = ids.toHashSet()
+            if (entries.removeAll { it.first in doomed }) store_scheduled_vouchers(owner_id, entries)
+        }
+    }
+
+    private fun recorded_scheduled_vouchers(owner_id: String): MutableList<Pair<String, String>>? {
         scheduled_vouchers[owner_id]?.let { return it }
-        val raw = runCatching { scheduled_untagged_file.prefs?.getString(voucher_key_prefix + owner_id, null) }
-            .getOrNull()
+        val raw = try {
+            scheduled_untagged_file.prefs?.getString(voucher_key_prefix + owner_id, null)
+        } catch (t: Throwable) {
+            android.util.Log.w("SessionKeyStore", "scheduled vouchers unreadable", t)
+            return null
+        }
         val parsed = ArrayList<Pair<String, String>>()
         if (raw != null) {
-            runCatching {
-                val array = org.json.JSONArray(raw)
-                for (index in 0 until array.length()) {
-                    val entry = array.optJSONObject(index) ?: continue
-                    val id = entry.optString("id")
-                    val digest = entry.optString("d")
-                    if (id.isNotBlank() && digest.isNotBlank()) parsed.add(id to digest)
-                }
+            val array = runCatching { org.json.JSONArray(raw) }.getOrElse {
+                android.util.Log.w("SessionKeyStore", "scheduled vouchers unparsable")
+                return null
+            }
+            for (index in 0 until array.length()) {
+                val entry = array.optJSONObject(index) ?: continue
+                val id = entry.optString("id")
+                val digest = entry.optString("d")
+                if (id.isNotBlank() && digest.isNotBlank()) parsed.add(id to digest)
             }
         }
         while (parsed.size > max_scheduled_vouchers) parsed.removeAt(0)
