@@ -152,7 +152,6 @@ data class SaveRecoveryBackupRequest(
     val refresh_only: Boolean? = null,
     val vault_kdf_iterations: Int? = null,
     val backup_key_fingerprints: List<String>? = null,
-    val previous_backup_generation: Long? = null,
 )
 
 @Serializable

@@ -52,11 +52,15 @@ data class RecoveryBackupBinding(val user_id: String, val generation: Long) {
     val bindable: Boolean get() = generation in 1 until MAX_RECOVERY_BACKUP_GENERATION
 }
 
-fun backup_generation_claim(binding: RecoveryBackupBinding, format_v2: Boolean): Long? =
-    if (format_v2 && binding.bindable) binding.generation - 1 else null
+fun backup_floor_within_reach(local_floor: Long, server_floor: Long): Boolean =
+    usable_backup_generation(local_floor) + 1 - server_side_backup_generation(server_floor) <=
+        MAX_RECOVERY_BACKUP_GENERATION_STEP
 
-fun refused_backup_floor_of(details: Map<String, String>): Long? =
-    server_side_backup_generation(details[GENERATION_FIELD]?.trim()?.toLongOrNull()).takeIf { it > 0 }
+fun refused_backup_floor_of(details: Map<String, String>, fields: Map<String, String> = emptyMap()): Long? =
+    listOf(fields[GENERATION_FIELD], details[GENERATION_FIELD])
+        .mapNotNull { it?.trim()?.toLongOrNull() }
+        .maxOfOrNull(::server_side_backup_generation)
+        ?.takeIf { it > 0 }
 
 class SealedVaultBackup(val encrypted_data: ByteArray, val nonce: ByteArray, val salt: ByteArray)
 
@@ -259,6 +263,17 @@ class RecoveryBackupFloors(private val prefs: SharedPreferences?) {
             server_side_backup_generation(server_generation),
         ) + 1
         return RecoveryBackupBinding(id, next)
+    }
+
+    fun reaches_server_floor(
+        user_id: String?,
+        email: String?,
+        vault_generation: Long,
+        server_generation: Long,
+        refused_generation: Long = 0L,
+    ): Boolean {
+        val binding = next_binding(user_id, email, vault_generation, server_generation, refused_generation)
+        return backup_floor_within_reach(binding.generation - 1, server_generation)
     }
 
     fun shows_bound_backup(

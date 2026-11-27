@@ -102,6 +102,8 @@ fun interface RecoveryBackupBuilder {
     fun saved(built: JsonObject) = Unit
 
     fun note_server_generation(generation: Long) = Unit
+
+    fun reaches_server_floor(vault: JSONObject, generation: Long): Boolean = true
 }
 
 fun vault_recovery_codes(vault: JSONObject): List<String> {
@@ -165,6 +167,7 @@ suspend fun refresh_recovery_backup(
                     server_backup_generation(status) ?: return BackupRefresh.FAILED
                 }
                 builder.note_server_generation(generation)
+                if (!builder.reaches_server_floor(draft.vault, generation)) return BackupRefresh.FAILED
             }
             reply.code == VAULT_CHANGED_CODE -> Unit
             reply.status == 409 && reply.code == null -> Unit

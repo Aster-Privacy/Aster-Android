@@ -3853,4 +3853,5 @@
     <string name="show_reply_buttons_subtitle">Mostrar Responder y Reenviar en la parte inferior de un mensaje</string>
     <string name="show_detail_action_bar">Mostrar barra de acciones</string>
     <string name="show_detail_action_bar_subtitle">Mostrar Archivar, Eliminar y otras acciones en la parte inferior de un mensaje. Si se ocultan, están en el menú de arriba.</string>
+    <string name="recovery_codes_backup_ahead">No se pudieron guardar tus códigos de recuperación porque este dispositivo tiene una copia de recuperación más reciente que la del servidor. Ponte en contacto con el soporte.</string>
 </resources>

@@ -517,7 +517,7 @@ class StorageRekeyService @Inject constructor(
         if (reply == null || reply.error) coverage_asked.remove(user_id)
         if (reply == null) return false
         server_backup_generation(reply)?.let(builder::note_server_generation)
-        return server_backup_coverage(reply) == false || (writes_bound && server_backup_unbound(reply))
+        return status_requests_reseal(reply, writes_bound)
     }
 
     private suspend fun merge_local_ratchet_keys(updater: VaultUpdater) {

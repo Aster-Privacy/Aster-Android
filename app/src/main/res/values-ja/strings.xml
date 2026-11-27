@@ -3801,4 +3801,5 @@
     <string name="show_reply_buttons_subtitle">メッセージの下部に「返信」と「転送」を表示</string>
     <string name="show_detail_action_bar">アクションバーを表示</string>
     <string name="show_detail_action_bar_subtitle">メッセージの下部に「アーカイブ」「削除」などのアクションを表示します。非表示にしても上部のメニューから使えます。</string>
+    <string name="recovery_codes_backup_ahead">このデバイスにはサーバーより新しいリカバリーバックアップがあるため、リカバリーコードを保存できませんでした。サポートにお問い合わせください。</string>
 </resources>

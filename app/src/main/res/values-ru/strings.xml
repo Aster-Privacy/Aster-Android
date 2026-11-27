@@ -3894,4 +3894,5 @@
     <string name="show_reply_buttons_subtitle">Показывать «Ответить» и «Переслать» внизу письма</string>
     <string name="show_detail_action_bar">Показывать панель действий</string>
     <string name="show_detail_action_bar_subtitle">Показывать «Архивировать», «Удалить» и другие действия внизу письма. Скрытые действия остаются в меню вверху.</string>
+    <string name="recovery_codes_backup_ahead">Не удалось сохранить коды восстановления, так как на этом устройстве более новая резервная копия для восстановления, чем на сервере. Обратитесь в поддержку.</string>
 </resources>

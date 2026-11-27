@@ -422,24 +422,56 @@ class RecoveryBackupFormatTest {
     }
 
     @Test
-    fun `a device ahead of a lowered server floor keeps writing above its own floor`() {
+    fun `a device within one step above a lowered server floor keeps writing above its own floor`() {
         val floors = RecoveryBackupFloors(fake_prefs())
         floors.raise("user-1", 2000L)
         val vault = JSONObject().put(RecoveryBackupVaultFields.GENERATION, 2000L)
 
-        val plan = apply_rotated_codes(vault, listOf("AAAA-BBBB"), floors, "user-1", null, true, 1L)
+        val plan = apply_rotated_codes(vault, listOf("AAAA-BBBB"), floors, "user-1", null, true, 1500L)
 
         assertEquals(2001L, plan.binding.generation)
         assertTrue(plan.format_v2)
-        assertEquals(2000L, backup_generation_claim(plan.binding, plan.format_v2))
+        assertTrue(backup_floor_within_reach(floors.floor("user-1"), 1500L))
+        assertTrue(floors.reaches_server_floor("user-1", null, 2000L, 1500L))
     }
 
     @Test
-    fun `only a bound backup carries a generation claim`() {
-        assertEquals(0L, backup_generation_claim(RecoveryBackupBinding("user-1", 1L), true))
-        assertEquals(null, backup_generation_claim(RecoveryBackupBinding("user-1", 5L), false))
-        assertEquals(null, backup_generation_claim(RecoveryBackupBinding("user-1", 0L), true))
-        assertEquals(null, backup_generation_claim(RecoveryBackupBinding("user-1", MAX_RECOVERY_BACKUP_GENERATION), true))
+    fun `a device far ahead of the server floor stops instead of lowering its own floor`() {
+        val floors = RecoveryBackupFloors(fake_prefs())
+        floors.raise("user-1", 3000L)
+        val vault = JSONObject().put(RecoveryBackupVaultFields.GENERATION, 3000L)
+
+        val plan = apply_rotated_codes(vault, listOf("AAAA-BBBB"), floors, "user-1", null, true, 5L)
+
+        assertEquals(3001L, plan.binding.generation)
+        assertFalse(backup_floor_within_reach(floors.floor("user-1"), 5L))
+        assertEquals(3000L, floors.floor("user-1"))
+    }
+
+    @Test
+    fun `the server floor is within reach only inside one step`() {
+        assertTrue(backup_floor_within_reach(0L, 0L))
+        assertTrue(backup_floor_within_reach(0L, 9000L))
+        assertTrue(backup_floor_within_reach(1023L, 0L))
+        assertFalse(backup_floor_within_reach(1024L, 0L))
+        assertTrue(backup_floor_within_reach(2000L, 977L))
+        assertFalse(backup_floor_within_reach(2000L, 976L))
+        assertTrue(backup_floor_within_reach(MAX_RECOVERY_BACKUP_GENERATION, 0L))
+    }
+
+    @Test
+    fun `a backup request no longer carries a generation claim`() {
+        val request = org.astermail.android.api.recovery.SaveRecoveryBackupRequest(
+            recovery_shares = emptyList(),
+            encrypted_vault_backup = "",
+            vault_backup_nonce = "",
+            recovery_key_salt = "",
+        )
+        val encoded = kotlinx.serialization.json.Json { encodeDefaults = true }.encodeToString(
+            org.astermail.android.api.recovery.SaveRecoveryBackupRequest.serializer(),
+            request,
+        )
+        assertFalse(encoded.contains("previous_backup_generation"))
     }
 
     @Test
@@ -448,5 +480,41 @@ class RecoveryBackupFormatTest {
         assertEquals(null, refused_backup_floor_of(mapOf("backup_generation" to "0")))
         assertEquals(null, refused_backup_floor_of(emptyMap()))
         assertEquals(null, refused_backup_floor_of(mapOf("backup_generation" to "x")))
+        assertEquals(2000L, refused_backup_floor_of(emptyMap(), mapOf("backup_generation" to "2000")))
+        assertEquals(2000L, refused_backup_floor_of(mapOf("backup_generation" to "9"), mapOf("backup_generation" to "2000")))
+        assertEquals(null, refused_backup_floor_of(emptyMap(), mapOf("backup_generation" to "0")))
+    }
+
+    @Test
+    fun `a vault far ahead of the server floor is out of reach even with no local floor`() {
+        val floors = RecoveryBackupFloors(fake_prefs())
+
+        assertEquals(0L, floors.floor("user-1"))
+        assertFalse(floors.reaches_server_floor("user-1", null, 3000L, 5L))
+        assertFalse(floors.reaches_server_floor("user-1", null, 1030L, 0L))
+        assertTrue(floors.reaches_server_floor("user-1", null, 1000L, 0L))
+        assertTrue(floors.reaches_server_floor("user-1", null, 3000L, 2000L))
+        assertEquals(0L, floors.floor("user-1"))
+    }
+
+    @Test
+    fun `a local floor far ahead of the server floor is out of reach`() {
+        val floors = RecoveryBackupFloors(fake_prefs())
+        floors.raise("user-1", 3000L)
+
+        assertFalse(floors.reaches_server_floor("user-1", null, 0L, 5L))
+        assertTrue(floors.reaches_server_floor("user-1", null, 0L, 2000L))
+    }
+
+    @Test
+    fun `a rotation refused far below the vault generation stops with the ahead message`() {
+        val text = java.io.File("src/main/kotlin/org/astermail/android/auth/AuthRepository.kt").readText()
+        val start = text.indexOf("suspend fun rotate_recovery_codes(")
+        val body = text.substring(start, text.indexOf("private fun backup_vault_bytes(", start))
+        val refusal = body.substring(body.indexOf("catch (outdated: ApiError.Conflict)"))
+        assertTrue(body.contains("vault_generation = RecoveryBackupVaultFields.generation(draft.vault)"))
+        assertTrue(refusal.contains("refused_backup_floor_of(outdated.details, outdated.fields)"))
+        val check = refusal.substring(refusal.indexOf("recovery_backup_floors.reaches_server_floor("))
+        assertTrue(check.substringBefore("R.string.recovery_codes_backup_ahead").contains("vault_generation,"))
     }
 }

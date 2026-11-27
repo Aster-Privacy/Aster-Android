@@ -121,6 +121,9 @@ fun server_backup_unbound(reply: ApiReply): Boolean {
     return updated_at is JsonPrimitive && updated_at !is JsonNull && updated_at.content.isNotBlank()
 }
 
+fun status_requests_reseal(reply: ApiReply, writes_bound: Boolean): Boolean =
+    server_backup_coverage(reply) == false || (writes_bound && server_backup_unbound(reply))
+
 class CoverageBackupBuilder(
     private val inner: RecoveryBackupBuilder,
     private val vault_keys: (JSONObject) -> Set<String>,
@@ -157,4 +160,6 @@ class CoverageBackupBuilder(
     }
 
     override fun note_server_generation(generation: Long) = inner.note_server_generation(generation)
+
+    override fun reaches_server_floor(vault: JSONObject, generation: Long) = inner.reaches_server_floor(vault, generation)
 }

@@ -3794,4 +3794,5 @@
     <string name="show_reply_buttons_subtitle">메시지 하단에 답장 및 전달 표시</string>
     <string name="show_detail_action_bar">작업 막대 표시</string>
     <string name="show_detail_action_bar_subtitle">메시지 하단에 보관, 삭제 및 기타 작업을 표시합니다. 숨겨도 상단 메뉴에서 사용할 수 있습니다.</string>
+    <string name="recovery_codes_backup_ahead">이 기기에 서버보다 최신 복구 백업이 있어 복구 코드를 저장하지 못했습니다. 지원팀에 문의하세요.</string>
 </resources>

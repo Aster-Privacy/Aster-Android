@@ -390,12 +390,17 @@ class RecoveryBackupCoverageTest {
         override suspend fun put(path: String, body: JsonElement): ApiReply = ApiReply(200)
     }
 
-    private class GenerationBuilder(private val built: JsonObject) : RecoveryBackupBuilder {
+    private class GenerationBuilder(private val built: JsonObject, private val local_floor: Long = 0L) : RecoveryBackupBuilder {
         val generations = ArrayList<Long>()
         override fun build(vault: JSONObject): JsonObject = built
         override fun note_server_generation(generation: Long) {
             generations.add(generation)
         }
+        override fun reaches_server_floor(vault: JSONObject, generation: Long) =
+            org.astermail.android.auth.backup_floor_within_reach(
+                maxOf(local_floor, org.astermail.android.auth.RecoveryBackupVaultFields.generation(vault)),
+                generation,
+            )
     }
 
     @Test
@@ -478,6 +483,66 @@ class RecoveryBackupCoverageTest {
         assertEquals(2, api.posts.size)
         assertTrue(api.gets.isEmpty())
         assertEquals(listOf(2000L), inner.generations)
+    }
+
+    @Test
+    fun a_device_far_ahead_of_the_server_floor_stops_after_one_write() = runBlocking {
+        val lagging = ApiReply(200, json_object(BACKUP_GENERATION_FIELD to 1L, BACKUP_UPDATED_AT_FIELD to "2026-11-01T00:00:00Z"))
+        val api = OutdatedApi(lagging, refusal(RECOVERY_BACKUP_GENERATION_TOO_FAR_CODE, 5L))
+        val inner = GenerationBuilder(built_backup, local_floor = 3000L)
+        val result = refresh_recovery_backup(api, { draft(vault("identity")) }, builder = builder(Record(), inner = inner))
+
+        assertEquals(BackupRefresh.FAILED, result)
+        assertEquals(1, api.posts.size)
+        assertEquals(listOf(5L), inner.generations)
+    }
+
+    @Test
+    fun a_vault_far_ahead_of_the_server_floor_stops_after_one_write() = runBlocking {
+        val lagging = ApiReply(200, json_object(BACKUP_GENERATION_FIELD to 1L, BACKUP_UPDATED_AT_FIELD to "2026-11-01T00:00:00Z"))
+        val api = OutdatedApi(lagging, refusal(RECOVERY_BACKUP_GENERATION_TOO_FAR_CODE, 5L))
+        val inner = GenerationBuilder(built_backup)
+        val ahead = vault("identity").put(org.astermail.android.auth.RecoveryBackupVaultFields.GENERATION, 3000L)
+        val result = refresh_recovery_backup(api, { draft(ahead) }, builder = builder(Record(), inner = inner))
+
+        assertEquals(BackupRefresh.FAILED, result)
+        assertEquals(1, api.posts.size)
+    }
+
+    @Test
+    fun an_unbound_server_backup_asks_for_a_reseal_once_this_device_writes_bound_backups() {
+        val unbound = json_object(
+            BACKUP_GENERATION_FIELD to 7L,
+            BACKUP_BOUND_FIELD to false,
+            BACKUP_UPDATED_AT_FIELD to "2026-11-01T00:00:00Z",
+        )
+        val bound = json_object(
+            BACKUP_GENERATION_FIELD to 7L,
+            BACKUP_BOUND_FIELD to true,
+            BACKUP_UPDATED_AT_FIELD to "2026-11-01T00:00:00Z",
+        )
+        assertTrue(status_requests_reseal(ApiReply(200, unbound), writes_bound = true))
+        assertFalse(status_requests_reseal(ApiReply(200, unbound), writes_bound = false))
+        assertFalse(status_requests_reseal(ApiReply(200, bound), writes_bound = true))
+        assertFalse(status_requests_reseal(ApiReply(500, unbound), writes_bound = true))
+    }
+
+    @Test
+    fun a_device_within_one_step_of_the_server_floor_still_rebases() = runBlocking {
+        val lagging = ApiReply(200, json_object(BACKUP_GENERATION_FIELD to 1L, BACKUP_UPDATED_AT_FIELD to "2026-11-01T00:00:00Z"))
+        val api = OutdatedApi(lagging, refusal(RECOVERY_BACKUP_GENERATION_TOO_FAR_CODE, 2000L))
+        val inner = GenerationBuilder(built_backup, local_floor = 2500L)
+        val result = refresh_recovery_backup(api, { draft(vault("identity")) }, builder = builder(Record(), inner = inner))
+
+        assertEquals(BackupRefresh.REFRESHED, result)
+        assertEquals(2, api.posts.size)
+    }
+
+    @Test
+    fun the_reach_check_reaches_the_wrapped_builder() {
+        val inner = GenerationBuilder(built_backup, local_floor = 3000L)
+        assertFalse(builder(Record(), inner = inner).reaches_server_floor(vault("identity"), 5L))
+        assertTrue(builder(Record(), inner = inner).reaches_server_floor(vault("identity"), 2000L))
     }
 
     @Test

@@ -285,6 +285,14 @@ class AuthRepository @Inject constructor(
                 override fun saved(built: kotlinx.serialization.json.JsonObject) = note_saved_refresh_backup(built)
 
                 override fun note_server_generation(generation: Long) = note_server_backup_generation(generation)
+
+                override fun reaches_server_floor(vault: org.json.JSONObject, generation: Long) =
+                    recovery_backup_floors.reaches_server_floor(
+                        session_key_store.get_user_id(),
+                        session_key_store.get_user_email(),
+                        RecoveryBackupVaultFields.generation(vault),
+                        generation,
+                    )
             },
         )
         storage_rekey_service.watch_vault_keys()
@@ -330,7 +338,6 @@ class AuthRepository @Inject constructor(
                 refresh_only = true,
                 backup_key_fingerprints =
                     org.astermail.android.crypto.storage_rotation.backup_key_fingerprints(vault),
-                previous_backup_generation = backup_generation_claim(binding, format_v2),
             )
             return refresh_backup_json.encodeToJsonElement(SaveRecoveryBackupRequest.serializer(), request)
                 as? kotlinx.serialization.json.JsonObject
@@ -3586,6 +3593,7 @@ class AuthRepository @Inject constructor(
             val include_code_hash = status?.code_hash_optional != true
             var server_generation = status?.backup_generation ?: 0L
             var refused_generation = 0L
+            var vault_generation = 0L
             val verifier_salt = generate_verifier_salt()
             val shares = kotlinx.coroutines.coroutineScope {
                 codes.map { code ->
@@ -3605,6 +3613,7 @@ class AuthRepository @Inject constructor(
                                 session_key_store,
                             )
                         }
+                        vault_generation = RecoveryBackupVaultFields.generation(draft.vault)
                         val plan = apply_rotated_codes(
                             draft.vault,
                             codes,
@@ -3637,7 +3646,6 @@ class AuthRepository @Inject constructor(
                                 vault_kdf_iterations = VaultKdf.to_server(sealed.kdf_iterations),
                                 backup_key_fingerprints =
                                     org.astermail.android.crypto.storage_rotation.backup_key_fingerprints(vault_obj),
-                                previous_backup_generation = backup_generation_claim(backup_binding, backup_format_v2),
                             )
                         recovery_api.backup(backup_request)
                         org.astermail.android.crypto.storage_rotation.StorageRekeyService.note_backup_written(
@@ -3664,11 +3672,21 @@ class AuthRepository @Inject constructor(
                 if (outdated.code == org.astermail.android.crypto.storage_rotation.RECOVERY_BACKUP_OUTDATED_CODE) {
                     refused_generation = backup_binding.generation
                 }
-                server_generation = refused_backup_floor_of(outdated.details) ?: try {
+                server_generation = refused_backup_floor_of(outdated.details, outdated.fields) ?: try {
                     recovery_api.codes_status().backup_generation ?: 0L
                 } catch (t: Throwable) {
                     if (t is kotlinx.coroutines.CancellationException) throw t
                     server_generation
+                }
+                if (!recovery_backup_floors.reaches_server_floor(
+                        user_id,
+                        session_key_store.get_user_email(),
+                        vault_generation,
+                        server_generation,
+                        refused_generation,
+                    )
+                ) {
+                    throw ApiError.UnknownError(context.getString(R.string.recovery_codes_backup_ahead))
                 }
                 write_backup()
             }
