@@ -173,9 +173,11 @@ private class InMemoryStateStore : DeviceRecoveryStateStore {
 private class InMemorySnapshotStore : DeviceSnapshotStore {
     val records = mutableListOf<DeviceSnapshotRecord>()
     var save_fails = false
+    var list_oldest_first = false
 
     override fun list(user_id: String): List<DeviceSnapshotRecord> =
         records.filter { it.user_id == user_id }.sortedByDescending { it.created_at }
+            .let { if (list_oldest_first) it.reversed() else it }
 
     override fun list_all(): List<DeviceSnapshotRecord> = records.sortedByDescending { it.created_at }
 
@@ -1395,6 +1397,31 @@ class DeviceRecoveryTest {
         assertEquals(3, kept.size)
         assertTrue(recovery_api.deletes.flatten().isNotEmpty())
         assertTrue(recovery_api.deletes.flatten().none { it == archived_snapshot.snapshot_id })
+    }
+
+    @Test
+    fun pruning_keeps_the_two_newest_whatever_order_the_store_lists_them_in() = runTest {
+        snapshot_the_old_vault()
+        val archived_snapshot = snapshot_store.records.single()
+        arm_reset()
+        commit_result = false
+
+        snapshot_store.list_oldest_first = true
+        val made_at = mutableListOf<Long>()
+
+        repeat(4) { index ->
+            vault_json = vault(current_key.armored_private_key, listOf("filler-$index"))
+            assertTrue(device_recovery.refresh_snapshot(user_id))
+            made_at.add(snapshot_store.records.maxOf { it.created_at })
+            clock += 1_000
+        }
+
+        assertEquals(0, device_recovery.run(user_id))
+
+        assertEquals(4, made_at.distinct().size)
+        val kept = snapshot_store.records.map { it.created_at }.toSet()
+        assertEquals(made_at.takeLast(DEVICE_RECOVERY_SNAPSHOTS_KEPT).toSet() + archived_snapshot.created_at, kept)
+        assertTrue(snapshot_store.records.any { it.snapshot_id == archived_snapshot.snapshot_id })
     }
 
     @Test

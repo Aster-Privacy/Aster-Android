@@ -788,7 +788,7 @@ class DeviceRecovery internal constructor(
         var recent_kept = 0
 
         val binding = binding_id()?.takeIf { it.isNotEmpty() }
-        for (record in snapshot_store.list(user_id)) {
+        for (record in snapshot_store.list(user_id).sortedByDescending { it.created_at }) {
             if (record.source_hash in protected_hashes) continue
             if (record.format == DEVICE_SNAPSHOT_FORMAT_V3 && record.binding_id != binding) continue
             if (recent_kept < DEVICE_RECOVERY_SNAPSHOTS_KEPT) {

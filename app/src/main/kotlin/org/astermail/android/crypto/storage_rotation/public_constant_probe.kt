@@ -87,7 +87,7 @@ class PublicConstantProbeStep : ResealStep {
     }
 
     private fun has_more_flag(data: JsonObject, what: String): Boolean {
-        val raw = data["has_more"] ?: return false
+        val raw = data["has_more"] ?: throw ResealInterrupted("$what:shape")
         return (raw as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull ?: throw ResealInterrupted("$what:shape")
     }
 

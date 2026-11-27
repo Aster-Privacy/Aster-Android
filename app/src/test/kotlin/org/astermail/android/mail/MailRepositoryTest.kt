@@ -4664,6 +4664,7 @@ class MailRepositoryTest {
             recipient_count = 1,
             scheduled_at = "2026-09-01T10:00:00Z",
             status = "pending",
+            updated_at = "2026-08-01T00:00:00.000000+00:00",
             ephemeral_key = null,
         )
     }
@@ -4684,11 +4685,28 @@ class MailRepositoryTest {
         serve_scheduled(placeholder_scheduled_fixture())
         every { session_key_store.get_identity_key() } returns "undefined"
         every { session_key_store.public_constants_retired() } returns false
+        every { session_key_store.scheduled_untagged_snapshot() } returns
+            org.astermail.android.storage.ScheduledUntaggedSnapshot("2026-09-01T00:00:00.000Z", setOf("s1"))
 
         val page = repo.fetch_scheduled().getOrThrow()
 
         assertEquals("Placeholder sealed", page.items.single().subject)
-        verify { session_key_store.note_public_constant_use() }
+        verify(exactly = 1) { session_key_store.note_public_constant_use() }
+    }
+
+    @Test
+    fun `a scheduled envelope under a placeholder identity key outside the snapshot stays closed before retirement`() = runTest {
+        serve_scheduled(placeholder_scheduled_fixture())
+        every { session_key_store.get_identity_key() } returns "undefined"
+        every { session_key_store.public_constants_retired() } returns false
+        every { session_key_store.scheduled_untagged_snapshot() } returns
+            org.astermail.android.storage.ScheduledUntaggedSnapshot("2026-09-01T00:00:00.000Z", setOf("s0"))
+
+        val page = repo.fetch_scheduled().getOrThrow()
+
+        assertTrue(page.items.single().is_undecryptable)
+        assertFalse(page.items.single().subject.contains("Placeholder"))
+        verify(exactly = 0) { session_key_store.note_public_constant_use() }
     }
 
     @Test

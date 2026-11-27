@@ -526,6 +526,14 @@ class PublicConstantVerifyTest {
     }
 
     @Test
+    fun a_label_or_tag_page_with_no_more_flag_keeps_the_marker_off() {
+        for ((path, key) in listOf(PROBE_LABELS_PATH to "labels", PROBE_TAGS_PATH to "tags")) {
+            assertFalse(key, list_page_retires(path, json_object(key to JsonArray(emptyList()))))
+            assertFalse(key, list_page_retires(path, json_object(key to JsonArray(listOf(json_object("id" to "a"))))))
+        }
+    }
+
+    @Test
     fun an_empty_label_or_tag_page_that_says_more_follow_keeps_the_marker_off() {
         for ((path, key) in listOf(PROBE_LABELS_PATH to "labels", PROBE_TAGS_PATH to "tags")) {
             assertFalse(key, list_page_retires(path, json_object(key to JsonArray(emptyList()), "has_more" to true)))

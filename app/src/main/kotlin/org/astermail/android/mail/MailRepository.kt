@@ -3263,11 +3263,7 @@ class MailRepository @Inject constructor(
                     key.fill(0)
                 }
                 if (plaintext != null) return parse_scheduled_envelope(plaintext)?.takeIf { envelope ->
-                    if (ScheduledContentTag.is_tagged(envelope)) {
-                        ScheduledContentTag.verifies(envelope, scheduled_tag_keys())
-                    } else {
-                        untagged_snapshot.allows(detail.id, detail.updated_at)
-                    }
+                    scheduled_envelope_vouched(envelope, detail, untagged_snapshot)
                 }
             }
         }
@@ -3283,10 +3279,13 @@ class MailRepository @Inject constructor(
                 .digest((candidate + SCHEDULED_KEY_VERSION).toByteArray(Charsets.UTF_8))
             try {
                 val placeholder = is_placeholder_identity_open(candidate, key)
-                if (placeholder && constants_retired && !untagged_snapshot.allows(detail.id, detail.updated_at)) continue
                 val plaintext = runCatching { AesGcm.decrypt(key, nonce, ciphertext) }.getOrNull() ?: continue
-                if (placeholder && !constants_retired) session_key_store.note_public_constant_use()
-                return parse_scheduled_envelope(plaintext)
+                val envelope = parse_scheduled_envelope(plaintext)
+                if (placeholder) {
+                    if (envelope == null || !scheduled_envelope_vouched(envelope, detail, untagged_snapshot)) continue
+                    if (!constants_retired) session_key_store.note_public_constant_use()
+                }
+                return envelope
             } finally {
                 key.fill(0)
             }
@@ -3302,6 +3301,16 @@ class MailRepository @Inject constructor(
         }
 
         return null
+    }
+
+    private fun scheduled_envelope_vouched(
+        envelope: org.json.JSONObject,
+        detail: org.astermail.android.api.scheduled.ScheduledDetailResponse,
+        untagged_snapshot: org.astermail.android.storage.ScheduledUntaggedSnapshot,
+    ): Boolean = if (ScheduledContentTag.is_tagged(envelope)) {
+        ScheduledContentTag.verifies(envelope, scheduled_tag_keys())
+    } else {
+        untagged_snapshot.allows(detail.id, detail.updated_at)
     }
 
     private fun scheduled_tag_keys(): List<String> = buildList {
