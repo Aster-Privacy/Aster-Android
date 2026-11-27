@@ -241,7 +241,8 @@ suspend fun run_public_constant_verify(
     still_current: (suspend () -> Boolean)? = null,
     sleep: suspend (Long) -> Unit = { delay(it) },
     is_cancelled: () -> Boolean = { false },
-    steps: List<ResealStep> = DEFAULT_RESEAL_STEPS + PublicConstantProbeStep(),
+    identity_materials: () -> List<String?> = { emptyList() },
+    steps: List<ResealStep> = DEFAULT_RESEAL_STEPS + PublicConstantProbeStep(identity_materials),
     gate: (suspend () -> RekeyGateDecision)? = null,
     refused_old_keys: List<ByteArray> = emptyList(),
 ): ResealRunResult {

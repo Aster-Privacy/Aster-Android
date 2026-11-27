@@ -296,10 +296,32 @@ class PublicConstantVerifyTest {
 
     private suspend fun probe_retires(routes: Map<String, JsonElement>): Boolean = probe_retires(FakeApi(routes))
 
-    private suspend fun probe_retires(api: FakeApi): Boolean {
+    private suspend fun probe_retires(api: FakeApi, materials: List<String?> = emptyList()): Boolean {
         var retired = 0
-        verify(api, MemoryProgressStore(), listOf(PublicConstantProbeStep()), retire = { retired += 1; true })
+        verify(api, MemoryProgressStore(), listOf(PublicConstantProbeStep { materials }), retire = { retired += 1; true })
         return retired == 1
+    }
+
+    private fun sha256_of(text: String): ByteArray =
+        java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
+
+    @Test
+    fun scheduled_mail_sealed_under_a_stored_placeholder_variant_blocks_the_marker() = runBlocking {
+        val variant = sha256_of(" Undefined " + "astermail-scheduled-v1")
+        assertTrue(StorageWriteKey.public_mail_kek_raws().none { it.contentEquals(variant) })
+
+        assertFalse(probe_retires(FakeApi(scheduled_routes(variant)), listOf(" Undefined ")))
+        assertFalse(probe_retires(FakeApi(scheduled_routes(sha256_of("NULL" + "astermail-scheduled-v1"))), listOf(null, "NULL")))
+        assertTrue(probe_retires(FakeApi(scheduled_routes(new_key)), listOf(" Undefined ")))
+    }
+
+    @Test
+    fun placeholder_variant_keys_cover_only_unset_materials_the_constants_miss() {
+        assertTrue(StorageWriteKey.placeholder_variant_keys(listOf("undefined", "", "null", null)).isEmpty())
+        assertTrue(StorageWriteKey.placeholder_variant_keys(listOf("a-real-identity-key")).isEmpty())
+        val keys = StorageWriteKey.placeholder_variant_keys(listOf(" Undefined ", " Undefined "))
+        assertEquals(StorageWriteKey.PUBLIC_CONSTANT_CONTEXTS.size, keys.size)
+        assertTrue(keys.any { it.contentEquals(sha256_of(" Undefined astermail-preferences-v1")) })
     }
 
     @Test

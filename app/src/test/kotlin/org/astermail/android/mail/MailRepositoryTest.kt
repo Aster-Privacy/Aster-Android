@@ -4959,6 +4959,21 @@ class MailRepositoryTest {
     }
 
     @Test
+    fun `a stored placeholder variant seals under a key the retirement probe covers`() = runTest {
+        val vouchers = delegate_vouchers_to_a_real_store()
+        val sent = schedule_under_placeholder("s1", identity = " Undefined ")
+        val ciphertext = java.util.Base64.getDecoder().decode(sent.encrypted_envelope)
+        val nonce = java.util.Base64.getDecoder().decode(sent.envelope_nonce)
+        fun opens(keys: List<ByteArray>) = keys.any { key ->
+            runCatching { org.astermail.android.crypto.AesGcm.decrypt(key, nonce, ciphertext) }.isSuccess
+        }
+
+        assertFalse(opens(org.astermail.android.crypto.StorageWriteKey.public_mail_kek_raws()))
+        assertTrue(opens(org.astermail.android.crypto.StorageWriteKey.placeholder_probe_keys(listOf(" Undefined "))))
+        assertTrue(vouchers.scheduled_write_vouched("s1", digest_of_sent(sent)))
+    }
+
+    @Test
     fun `a scheduled item written under the account key records no voucher`() = runTest {
         every { session_key_store.has_ratchet_keys() } returns true
         coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any(), any()) } returns "shared_body"

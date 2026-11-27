@@ -57,6 +57,19 @@ object StorageWriteKey {
 
     fun public_mail_kek_raws(): List<ByteArray> = public_mail_keks.mapNotNull { decode_key(it) }
 
+    fun placeholder_variant_keys(materials: List<String?>): List<ByteArray> = materials
+        .filterNotNull()
+        .filter { is_unset_identity_material(it) && it !in UNSET_IDENTITY_MATERIALS }
+        .distinct()
+        .flatMap { material ->
+            PUBLIC_CONSTANT_CONTEXTS.map { context ->
+                MessageDigest.getInstance("SHA-256").digest((material + context).toByteArray(Charsets.UTF_8))
+            }
+        }
+
+    fun placeholder_probe_keys(materials: List<String?>): List<ByteArray> =
+        public_mail_kek_raws() + placeholder_variant_keys(materials)
+
     fun constant_read_keys(store: SessionKeyStore): List<ByteArray> =
         if (store.public_constants_retired()) emptyList() else public_mail_kek_raws()
 

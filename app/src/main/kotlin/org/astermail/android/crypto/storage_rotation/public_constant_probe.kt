@@ -52,13 +52,15 @@ fun opens_under_public_constant(keys: List<ByteArray>, ciphertext_b64: String?, 
     return keys.any { key -> gcm_open(key, ciphertext, nonce)?.also { it.fill(0) } != null }
 }
 
-class PublicConstantProbeStep : ResealStep {
+class PublicConstantProbeStep(
+    private val identity_materials: () -> List<String?> = { emptyList() },
+) : ResealStep {
     override val name: String = "public_constant_probe"
 
     override suspend fun run(ctx: ResealContext): StepResult {
         val progress = step_progress(ctx, name)
         if (progress.done) return StepResult.DONE
-        val keys = StorageWriteKey.public_mail_kek_raws()
+        val keys = StorageWriteKey.placeholder_probe_keys(identity_materials())
         try {
             val preferences = probe_blob(ctx, PROBE_PREFERENCES_PATH, "probe_preferences")
             count_blob(ctx, keys, preferences, "encrypted_preferences", "preferences_nonce")
