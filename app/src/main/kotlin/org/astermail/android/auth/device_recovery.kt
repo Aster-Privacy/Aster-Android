@@ -637,7 +637,10 @@ class DeviceRecovery internal constructor(
     }
 
     private fun drop_snapshots(owner: String, ids: List<String>) {
-        if (owner.isNotEmpty() && !state_store.put_pending_forgets(owner, state_store.pending_forgets(owner) + ids)) {
+        val forget_owner = owner.ifEmpty { session_key_store.get_user_id().orEmpty() }
+        val queued = forget_owner.isNotEmpty() &&
+            state_store.put_pending_forgets(forget_owner, state_store.pending_forgets(forget_owner) + ids)
+        if (!queued) {
             owed_drops[owner] = owed_drops[owner].orEmpty() + ids
             return
         }

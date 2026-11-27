@@ -1151,6 +1151,64 @@ class DeviceRecoveryTest {
     }
 
     @Test
+    fun an_ownerless_dropped_snapshot_is_forgotten_for_the_signed_in_user() = runTest {
+        snapshot_the_old_vault()
+        add_ownerless_copy()
+        arm_reset()
+        key_provider.key = null
+        recovery_api.delete_succeeds = false
+
+        device_recovery.tick(user_id)
+
+        assertTrue(snapshot_store.records.none { it.snapshot_id == "orphan-1" })
+        assertEquals(setOf("snapshot-1", "orphan-1"), state_store.pending_forgets(user_id))
+    }
+
+    @Test
+    fun an_ownerless_dropped_snapshot_is_kept_while_nobody_is_signed_in() = runTest {
+        snapshot_the_old_vault()
+        add_ownerless_copy()
+        arm_reset()
+        key_provider.key = null
+        recovery_api.delete_succeeds = false
+        state_store.pending_write_fails = true
+
+        device_recovery.tick(user_id)
+
+        state_store.pending_write_fails = false
+        session_user = null
+        device_recovery.tick("")
+
+        assertTrue(snapshot_store.records.any { it.snapshot_id == "orphan-1" })
+        assertTrue(snapshot_store.records.none { it.snapshot_id == "snapshot-1" })
+        assertEquals(setOf("snapshot-1"), state_store.pending_forgets(user_id))
+
+        session_user = user_id
+        device_recovery.tick(user_id)
+
+        assertTrue(snapshot_store.records.none { it.snapshot_id == "orphan-1" })
+        assertTrue("orphan-1" in state_store.pending_forgets(user_id))
+    }
+
+    private fun add_ownerless_copy() {
+        val original = snapshot_store.records.single { it.snapshot_id == "snapshot-1" }
+        snapshot_store.records.add(
+            DeviceSnapshotRecord(
+                snapshot_id = "orphan-1",
+                user_id = "",
+                source_hash = original.source_hash,
+                created_at = original.created_at,
+                iv = original.iv,
+                sealed = original.sealed,
+                format = original.format,
+                device_id = original.device_id,
+                inner_format = original.inner_format,
+                binding_id = original.binding_id,
+            ),
+        )
+    }
+
+    @Test
     fun a_snapshot_dropped_for_a_new_device_key_is_retried_without_touching_the_new_snapshot() = runTest {
         snapshot_the_old_vault()
         vault_json = vault(current_key.armored_private_key)
