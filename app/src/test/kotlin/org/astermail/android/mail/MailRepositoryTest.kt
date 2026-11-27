@@ -4712,6 +4712,7 @@ class MailRepositoryTest {
     private fun delegate_vouchers_to_a_real_store(): SessionKeyStore {
         val vouchers = SessionKeyStore(null).also { it.put_user_id("user-a") }
         every { session_key_store.get_user_id() } answers { vouchers.get_user_id() }
+        every { session_key_store.account_session_epoch() } answers { vouchers.account_session_epoch() }
         every { session_key_store.vouch_scheduled_write(any(), any()) } answers {
             vouchers.vouch_scheduled_write(firstArg<String>(), secondArg<ByteArray>())
         }
@@ -4945,6 +4946,127 @@ class MailRepositoryTest {
         repo.fetch_scheduled()
 
         vouchers.put_user_id("user-a")
+        assertTrue(vouchers.scheduled_write_vouched("gone", other))
+    }
+
+    @Test
+    fun `a scheduled listing that finishes after switching away and back prunes nothing`() = runTest {
+        val vouchers = delegate_vouchers_to_a_real_store()
+        val other = ByteArray(32) { 3 }
+        vouchers.vouch_scheduled_write("user-a", "gone", other)
+        coEvery { scheduled_api.list_scheduled(any(), any()) } answers {
+            vouchers.put_user_id("user-b")
+            vouchers.put_user_id("user-a")
+            list_of(1, "elsewhere" to "pending")
+        }
+
+        repo.fetch_scheduled()
+
+        assertTrue(vouchers.scheduled_write_vouched("gone", other))
+    }
+
+    @Test
+    fun `a scheduled listing that repeats an id prunes nothing`() = runTest {
+        val vouchers = delegate_vouchers_to_a_real_store()
+        val other = ByteArray(32) { 3 }
+        vouchers.vouch_scheduled_write("user-a", "gone", other)
+        coEvery { scheduled_api.list_scheduled(any(), any()) } returns list_of(2, "s1" to "pending", "s1" to "pending")
+
+        repo.fetch_scheduled()
+
+        assertTrue(vouchers.scheduled_write_vouched("gone", other))
+    }
+
+    @Test
+    fun `pruning at the voucher cap keeps the pending item through later writes`() = runTest {
+        val vouchers = delegate_vouchers_to_a_real_store()
+        val kept = ByteArray(32) { 7 }
+        val other = ByteArray(32) { 3 }
+        vouchers.vouch_scheduled_write("user-a", "s1", kept)
+        repeat(511) { vouchers.vouch_scheduled_write("user-a", "stale-$it", other) }
+        assertEquals(512, vouchers.scheduled_voucher_ids("user-a")!!.size)
+        coEvery { scheduled_api.list_scheduled(any(), any()) } returns list_of(1, "s1" to "pending")
+
+        repo.fetch_scheduled()
+
+        assertEquals(setOf("s1"), vouchers.scheduled_voucher_ids("user-a"))
+        repeat(511) { vouchers.vouch_scheduled_write("user-a", "fresh-$it", other) }
+        assertTrue(vouchers.scheduled_write_vouched("s1", kept))
+        assertEquals(512, vouchers.scheduled_voucher_ids("user-a")!!.size)
+    }
+
+    private fun scheduled_pages(total: Int, page_two_total: Int = total) {
+        every { session_key_store.scheduled_untagged_snapshot() } returns
+            org.astermail.android.storage.ScheduledUntaggedSnapshot("2026-09-01T00:00:00.000Z", setOf("s0"))
+        coEvery { scheduled_api.list_scheduled(any(), any()) } answers {
+            val limit = firstArg<Int>()
+            val offset = secondArg<Int>()
+            val ids = (offset until minOf(total, offset + limit)).map { "p$it" to "pending" }
+            list_of(if (offset == 0) total.toLong() else page_two_total.toLong(), *ids.toTypedArray())
+        }
+    }
+
+    @Test
+    fun `a listing longer than one page drops a voucher only after two complete sweeps`() = runTest {
+        val vouchers = delegate_vouchers_to_a_real_store()
+        val kept = ByteArray(32) { 7 }
+        val other = ByteArray(32) { 3 }
+        vouchers.vouch_scheduled_write("user-a", "p100", kept)
+        vouchers.vouch_scheduled_write("user-a", "gone", other)
+        var now = 1_000_000L
+        repo.scheduled_voucher_clock = { now }
+        scheduled_pages(120)
+
+        repo.fetch_scheduled()
+        assertTrue(vouchers.scheduled_write_vouched("gone", other))
+        repo.fetch_scheduled()
+        assertTrue(vouchers.scheduled_write_vouched("gone", other))
+        coVerify(exactly = 1) { scheduled_api.list_scheduled(100, 50) }
+
+        now += 31L * 60 * 1000
+        repo.fetch_scheduled()
+
+        assertFalse(vouchers.scheduled_write_vouched("gone", other))
+        assertTrue(vouchers.scheduled_write_vouched("p100", kept))
+        coVerify(exactly = 2) { scheduled_api.list_scheduled(100, 50) }
+    }
+
+    @Test
+    fun `the voucher sweep runs off the main thread and its failures never fail the listing`() = runTest {
+        val vouchers = delegate_vouchers_to_a_real_store()
+        vouchers.vouch_scheduled_write("user-a", "gone", ByteArray(32) { 3 })
+        scheduled_pages(120)
+        val first_page = scheduled_api.list_scheduled(50, 0)
+        var sweep_thread = ""
+        coEvery { scheduled_api.list_scheduled(any(), any()) } answers {
+            if (secondArg<Int>() == 0) first_page else {
+                sweep_thread = Thread.currentThread().name
+                throw java.io.IOException("offline")
+            }
+        }
+
+        val page = repo.fetch_scheduled()
+
+        assertTrue(page.isSuccess)
+        assertTrue(sweep_thread, sweep_thread.contains("DefaultDispatcher-worker"))
+        every { session_key_store.drop_scheduled_vouchers(any(), any()) } throws IllegalStateException("store")
+        coEvery { scheduled_api.list_scheduled(any(), any()) } returns list_of(1, "s1" to "pending")
+        assertTrue(repo.fetch_scheduled().isSuccess)
+    }
+
+    @Test
+    fun `a sweep that sees the total change keeps every voucher`() = runTest {
+        val vouchers = delegate_vouchers_to_a_real_store()
+        val other = ByteArray(32) { 3 }
+        vouchers.vouch_scheduled_write("user-a", "gone", other)
+        var now = 1_000_000L
+        repo.scheduled_voucher_clock = { now }
+        scheduled_pages(120, page_two_total = 121)
+
+        repo.fetch_scheduled()
+        now += 31L * 60 * 1000
+        repo.fetch_scheduled()
+
         assertTrue(vouchers.scheduled_write_vouched("gone", other))
     }
 

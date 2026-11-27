@@ -150,6 +150,9 @@ class SessionKeyStore(context: Context? = null) {
     @Volatile
     private var account_kek_generation: Long = 0
 
+    @Volatile
+    private var account_session_epoch: Long = 0
+
     private val account_write_keks = HashMap<String, ByteArray>()
 
     @Volatile
@@ -257,7 +260,9 @@ class SessionKeyStore(context: Context? = null) {
                     p.getInt(key_vault_kdf_iterations, default_vault_kdf_iterations),
                 )
                 password_salt = decode_b64_field(p, key_password_salt)
-                user_id = p.getString(key_user_id, null)
+                val loaded_user_id = p.getString(key_user_id, null)
+                if (loaded_user_id != user_id) account_session_epoch += 1
+                user_id = loaded_user_id
                 user_email = p.getString(key_user_email, null)
                 val saved_codes = p.getString(key_recovery_codes, null)
                 if (saved_codes != null && saved_codes.isNotBlank()) {
@@ -793,6 +798,7 @@ class SessionKeyStore(context: Context? = null) {
 
     fun put_user_id(id: String) {
         synchronized(lock) {
+            if (user_id != id) account_session_epoch += 1
             user_id = id
             prefs?.edit()?.putString(key_user_id, id)?.apply()
         }
@@ -1237,6 +1243,12 @@ class SessionKeyStore(context: Context? = null) {
         }
     }
 
+    fun account_session_epoch(): Long {
+        synchronized(lock) {
+            return account_session_epoch
+        }
+    }
+
     fun get_user_email(): String? {
         synchronized(lock) {
             return user_email
@@ -1268,6 +1280,7 @@ class SessionKeyStore(context: Context? = null) {
             password_salt?.fill(0)
             password_salt = null
             user_id = null
+            account_session_epoch += 1
             user_email = null
             recovery_codes = null
             previous_keys = null

@@ -3090,10 +3090,17 @@ class MailRepository @Inject constructor(
     suspend fun fetch_scheduled(limit: Int = 50, cursor: String? = null, @Suppress("UNUSED_PARAMETER") order: String? = null): Result<InboxPage> = runCatching {
         val offset = cursor?.toIntOrNull() ?: 0
         val voucher_owner = session_key_store.get_user_id()
+        val voucher_epoch = session_key_store.account_session_epoch()
         val vouched_before = if (offset == 0) session_key_store.scheduled_voucher_ids(voucher_owner) else null
         val response = scheduled_api.list_scheduled(limit = limit, offset = offset)
         val active = response.items.filter { it.status in ACTIVE_SCHEDULED_STATUSES }
-        prune_scheduled_vouchers(voucher_owner, vouched_before, response, offset)
+        try {
+            withContext(Dispatchers.IO) {
+                prune_scheduled_vouchers(voucher_owner, voucher_epoch, vouched_before, response, offset)
+            }
+        } catch (t: Throwable) {
+            if (t is kotlinx.coroutines.CancellationException) throw t
+        }
         val untagged_snapshot = scheduled_untagged_snapshot(response, offset)
         val items = coroutineScope {
             active.map { summary ->
@@ -3112,19 +3119,66 @@ class MailRepository @Inject constructor(
         )
     }
 
-    private fun prune_scheduled_vouchers(
+    private val scheduled_voucher_sweeps = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val scheduled_voucher_absent = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Set<String>>>()
+    internal var scheduled_voucher_clock: () -> Long = System::currentTimeMillis
+
+    private fun same_voucher_session(owner: String, epoch: Long): Boolean =
+        session_key_store.get_user_id() == owner && session_key_store.account_session_epoch() == epoch
+
+    private suspend fun prune_scheduled_vouchers(
         owner: String?,
+        epoch: Long,
         vouched_before: Set<String>?,
         page: org.astermail.android.api.scheduled.ListScheduledResponse,
         offset: Int,
     ) {
-        if (offset != 0 || vouched_before.isNullOrEmpty()) return
-        if (page.items.isEmpty() || page.total <= 0 || page.items.size.toLong() != page.total) return
-        if (session_key_store.get_user_id() != owner) return
-        val listed = page.items.mapTo(HashSet()) { it.id }
-        if (listed.size != page.items.size) return
-        val active = page.items.filter { it.status in ACTIVE_SCHEDULED_STATUSES }.mapTo(HashSet()) { it.id }
-        session_key_store.drop_scheduled_vouchers(owner, vouched_before.filterNot { it in active })
+        if (offset != 0 || owner == null || vouched_before.isNullOrEmpty()) return
+        if (page.items.isEmpty() || page.total <= 0) return
+        if (!same_voucher_session(owner, epoch)) return
+        val first_ids = page.items.mapTo(HashSet()) { it.id }
+        if (first_ids.size != page.items.size) return
+        if (page.items.size.toLong() == page.total) {
+            val active = page.items.filter { it.status in ACTIVE_SCHEDULED_STATUSES }.mapTo(HashSet()) { it.id }
+            scheduled_voucher_absent.remove(owner)
+            session_key_store.drop_scheduled_vouchers(owner, vouched_before.filterNot { it in active })
+            return
+        }
+        if (vouched_before.all { it in first_ids } || page.total > SCHEDULED_VOUCHER_SWEEP_MAX_ITEMS) return
+        val now = scheduled_voucher_clock()
+        val last = scheduled_voucher_sweeps[owner]
+        if (last != null && now >= last && now - last < SCHEDULED_VOUCHER_SWEEP_INTERVAL_MS) return
+        scheduled_voucher_sweeps[owner] = now
+        val listing = sweep_scheduled_listing(page) ?: return
+        if (!same_voucher_session(owner, epoch)) return
+        val active = listing.filter { it.status in ACTIVE_SCHEDULED_STATUSES }.mapTo(HashSet()) { it.id }
+        val absent = vouched_before.filterNotTo(HashSet()) { it in active }
+        val prior = scheduled_voucher_absent.put(owner, epoch to absent)
+        if (prior == null || prior.first != epoch) return
+        session_key_store.drop_scheduled_vouchers(owner, absent.filter { it in prior.second })
+    }
+
+    private suspend fun sweep_scheduled_listing(
+        first: org.astermail.android.api.scheduled.ListScheduledResponse,
+    ): List<org.astermail.android.api.scheduled.ScheduledSummary>? {
+        val items = ArrayList(first.items)
+        val ids = first.items.mapTo(HashSet()) { it.id }
+        repeat(SCHEDULED_VOUCHER_SWEEP_MAX_PAGES) {
+            if (items.size.toLong() == first.total) return items
+            val listed = try {
+                scheduled_api.list_scheduled(limit = SCHEDULED_SNAPSHOT_PAGE_SIZE, offset = items.size)
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                return null
+            }
+            if (listed.total != first.total || listed.items.isEmpty()) return null
+            for (item in listed.items) {
+                if (!ids.add(item.id)) return null
+                items.add(item)
+            }
+            if (items.size.toLong() > first.total) return null
+        }
+        return if (items.size.toLong() == first.total) items else null
     }
 
     private suspend fun scheduled_untagged_snapshot(
@@ -9552,6 +9606,9 @@ class MailRepository @Inject constructor(
         private val ACTIVE_SCHEDULED_STATUSES = setOf("pending", "sending", "failed")
         private const val SCHEDULED_SNAPSHOT_MAX_PAGES = 50
         private const val SCHEDULED_SNAPSHOT_PAGE_SIZE = 100
+        private const val SCHEDULED_VOUCHER_SWEEP_MAX_ITEMS = 600L
+        private const val SCHEDULED_VOUCHER_SWEEP_MAX_PAGES = 6
+        private const val SCHEDULED_VOUCHER_SWEEP_INTERVAL_MS = 30L * 60 * 1000
 
         fun aes_gcm_decrypt_bytes(
             ciphertext: ByteArray,
