@@ -546,6 +546,7 @@ class StorageRekeyService @Inject constructor(
         val keys_due =
             backup_coverage(recorded_backup_keys(user_id), keys, vault_at_key_cap(vault)) == BackupCoverage.STALE
         val writes_bound = RecoveryBackupVaultFields.format_v2(vault) ||
+            RecoveryBackupVaultFields.generation(vault) > 0 ||
             sync_format_readiness.peek(user_id).recovery_backup_v2
         val server_stale = !key_due && !keys_due && ask_server &&
             server_reports_stale(api, user_id, builder, writes_bound)

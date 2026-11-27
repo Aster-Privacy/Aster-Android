@@ -518,6 +518,7 @@ class RatchetApiImpl(private val client: ApiClient) : RatchetApi {
 
     override suspend fun fetch_sync_format_readiness(): SyncFormatReadinessResponse? {
         val response = client.http.get("${client.base_url}/api/crypto/v1/ratchet/sync-format-readiness")
+        if (response.status.value == 404) return SyncFormatReadinessResponse()
         if (response.status.value !in 200..299) return null
         return try { response.body<SyncFormatReadinessResponse>() } catch (_: Throwable) { null }
     }

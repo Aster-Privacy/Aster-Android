@@ -24,9 +24,15 @@ package org.astermail.android.crypto
 import kotlinx.coroutines.CancellationException
 import org.astermail.android.api.ratchet.RatchetApi
 
-data class SyncFormatReadiness(val ratchet_state_v2: Boolean, val recovery_backup_v2: Boolean) {
+data class SyncFormatReadiness(
+    val ratchet_state_v2: Boolean,
+    val recovery_backup_v2: Boolean,
+    val known: Boolean = true,
+) {
+    val recovery_backup_v2_or_unknown: Boolean? get() = if (known) recovery_backup_v2 else null
+
     companion object {
-        val none = SyncFormatReadiness(ratchet_state_v2 = false, recovery_backup_v2 = false)
+        val none = SyncFormatReadiness(ratchet_state_v2 = false, recovery_backup_v2 = false, known = false)
     }
 }
 
@@ -85,7 +91,9 @@ object sync_format_readiness {
         val now = clock()
         val source = synchronized(lock) {
             cache[owner]?.let { entry ->
-                val settled = entry.readiness.ratchet_state_v2 && entry.readiness.recovery_backup_v2
+                val settled = entry.readiness.known &&
+                    entry.readiness.ratchet_state_v2 &&
+                    entry.readiness.recovery_backup_v2
                 val ttl = if (settled) ready_ttl_ms else not_ready_ttl_ms
                 if (now - entry.fetched_at in 0 until ttl) return entry.readiness
             }

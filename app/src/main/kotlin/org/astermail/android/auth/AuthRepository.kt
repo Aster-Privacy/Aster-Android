@@ -297,16 +297,23 @@ class AuthRepository @Inject constructor(
         val recovery_key = ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }
         try {
             val user_id = session_key_store.get_user_id()
+            val email = session_key_store.get_user_email()
+            val server_generation = user_id?.let { server_backup_generations[it] } ?: 0L
             val binding = recovery_backup_floors.next_binding(
                 user_id,
-                session_key_store.get_user_email(),
+                email,
                 RecoveryBackupVaultFields.generation(vault),
-                user_id?.let { server_backup_generations[it] } ?: 0L,
+                server_generation,
             )
-            val format_v2 = binding.bindable && (
-                RecoveryBackupVaultFields.format_v2(vault) ||
-                    org.astermail.android.crypto.sync_format_readiness.peek(user_id).recovery_backup_v2
+            val format_v2 = try {
+                choose_backup_format(
+                    recovery_backup_floors.shows_bound_backup(user_id, email, vault, server_generation),
+                    org.astermail.android.crypto.sync_format_readiness.peek(user_id).recovery_backup_v2_or_unknown,
+                    binding,
                 )
+            } catch (_: RecoveryBackupBindingUnavailableException) {
+                return null
+            }
             val backup_plain = backup_vault_bytes(vault, passphrase.copyOf())
             val vault_backup = try {
                 encrypt_vault_backup(backup_plain, recovery_key, binding, format_v2)
@@ -3563,7 +3570,9 @@ class AuthRepository @Inject constructor(
         val user_id = session_key_store.get_user_id()
         val recovery_key = ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }
         var backup_binding = recovery_backup_floors.next_binding(user_id, session_key_store.get_user_email())
-        var backup_format_v2 = org.astermail.android.crypto.sync_format_readiness.current(user_id).recovery_backup_v2
+        val backup_readiness =
+            org.astermail.android.crypto.sync_format_readiness.current(user_id).recovery_backup_v2_or_unknown
+        var backup_format_v2 = backup_readiness == true
 
         try {
             val codes = generate_recovery_codes()
@@ -3601,7 +3610,7 @@ class AuthRepository @Inject constructor(
                             recovery_backup_floors,
                             user_id,
                             session_key_store.get_user_email(),
-                            backup_format_v2,
+                            backup_readiness,
                             server_generation,
                             refused_generation,
                         )

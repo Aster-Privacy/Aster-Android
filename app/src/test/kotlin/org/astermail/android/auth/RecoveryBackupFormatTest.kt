@@ -265,33 +265,39 @@ class RecoveryBackupFormatTest {
     }
 
     @Test
-    fun `a floor far ahead of the server comes back to the server generation`() {
+    fun `a server reporting a low generation never pulls the next binding under the floor`() {
         val floors = RecoveryBackupFloors(fake_prefs())
         floors.raise("user-1", 1033L)
         assertEquals(1034L, floors.next_binding("user-1", null, 0L, 10L).generation)
 
         floors.raise("user-1", 5000L)
-        assertEquals(11L, floors.next_binding("user-1", null, 0L, 10L).generation)
+        assertEquals(5001L, floors.next_binding("user-1", null, 0L, 10L).generation)
         assertEquals(5001L, floors.next_binding("user-1", null, 0L, 0L).generation)
-        assertEquals(11L, floors.next_binding("user-1", null, 90_000L, 10L, 90_000L).generation)
+        assertEquals(90_001L, floors.next_binding("user-1", null, 90_000L, 10L, 90_000L).generation)
     }
 
     @Test
-    fun `settling the floor after a save lets the device open its own backup`() {
+    fun `settling the floor after a save never lowers it`() {
         val floors = RecoveryBackupFloors(fake_prefs())
         val key = random(32)
         floors.raise("user-1", 5000L, "user@astermail.org")
+
+        floors.settle("user-1", 11L, "user@astermail.org")
+        assertEquals(5000L, floors.floor("user-1", "user@astermail.org"))
+        assertEquals(5000L, floors.floor(null, "user@astermail.org"))
+
         val binding = floors.next_binding("user-1", "user@astermail.org", 0L, 10L)
         val sealed = seal_vault_backup(vault("saved"), key, binding)
-
         floors.settle(binding.user_id, binding.generation, "user@astermail.org")
 
-        assertEquals(11L, floors.floor("user-1", "user@astermail.org"))
+        assertEquals(5001L, floors.floor("user-1", "user@astermail.org"))
+        assertEquals(5001L, floors.floor(null, "user@astermail.org"))
         val opened = floors.open_for_recovery(sealed.encrypted_data, sealed.nonce, sealed.salt, key, "user@astermail.org")
         assertEquals("saved", identity(opened.plain))
         floors.settle("user-1", 0L)
+        floors.settle("user-1", MAX_RECOVERY_BACKUP_GENERATION)
         floors.settle("user-1", MAX_RECOVERY_BACKUP_GENERATION + 1)
-        assertEquals(11L, floors.floor("user-1"))
+        assertEquals(5001L, floors.floor("user-1"))
     }
 
     @Test
@@ -301,7 +307,10 @@ class RecoveryBackupFormatTest {
         assertEquals(1L, floors.next_binding("user-1", null, 0L, 1L shl 60).generation)
         assertEquals(1L, floors.next_binding("user-1", null, 0L, -3L).generation)
         assertEquals(0L, server_side_backup_generation(1L shl 60))
-        assertEquals(MAX_RECOVERY_BACKUP_GENERATION, server_side_backup_generation(MAX_RECOVERY_BACKUP_GENERATION))
+        assertEquals(0L, server_side_backup_generation(MAX_RECOVERY_BACKUP_GENERATION))
+        assertEquals(MAX_RECOVERY_BACKUP_GENERATION - 1, server_side_backup_generation(MAX_RECOVERY_BACKUP_GENERATION - 1))
+        assertFalse(RecoveryBackupBinding("user-1", MAX_RECOVERY_BACKUP_GENERATION).bindable)
+        assertTrue(RecoveryBackupBinding("user-1", MAX_RECOVERY_BACKUP_GENERATION - 1).bindable)
     }
 
     @Test
@@ -316,25 +325,99 @@ class RecoveryBackupFormatTest {
     }
 
     @Test
-    fun `past the end of the range the backup is written unbound`() {
+    fun `a server near the end of the range stops the write instead of unbinding it`() {
         val floors = RecoveryBackupFloors(fake_prefs())
+        floors.raise("user-1", 9L)
         val stored = JSONObject().put(RecoveryBackupVaultFields.GENERATION, 3L)
 
-        val plan = apply_rotated_codes(
-            stored,
-            listOf("AAAA-BBBB"),
-            floors,
-            "user-1",
-            null,
-            true,
-            MAX_RECOVERY_BACKUP_GENERATION,
-        )
+        assertThrows(RecoveryBackupBindingUnavailableException::class.java) {
+            apply_rotated_codes(
+                stored,
+                listOf("AAAA-BBBB"),
+                floors,
+                "user-1",
+                null,
+                true,
+                MAX_RECOVERY_BACKUP_GENERATION - 1,
+            )
+        }
 
-        assertFalse(plan.binding.bindable)
-        assertFalse(plan.format_v2)
         assertEquals(3L, RecoveryBackupVaultFields.generation(stored))
-        val key = random(32)
-        val sealed = seal_vault_backup(vault("unbound"), key, plan.binding, plan.format_v2)
-        assertEquals(null, recovery_backup_binding_of(sealed.encrypted_data))
+        assertEquals(9L, floors.floor("user-1"))
+    }
+
+    @Test
+    fun `a bound vault keeps binding when the server says it is not ready`() {
+        val floors = RecoveryBackupFloors(fake_prefs())
+        val stored = JSONObject().put(RecoveryBackupVaultFields.GENERATION, 7L)
+
+        val plan = apply_rotated_codes(stored, listOf("AAAA-BBBB"), floors, "user-1", null, ready_v2 = false)
+
+        assertEquals(RecoveryBackupBinding("user-1", 8L), plan.binding)
+        assertTrue(plan.format_v2)
+        assertTrue(RecoveryBackupVaultFields.format_v2(stored))
+    }
+
+    @Test
+    fun `a bound floor keeps binding when readiness is unknown`() {
+        val floors = RecoveryBackupFloors(fake_prefs())
+        floors.raise("user-1", 7L, "user@astermail.org")
+
+        val plan = apply_rotated_codes(JSONObject(), listOf("AAAA-BBBB"), floors, "user-1", "user@astermail.org", ready_v2 = null)
+
+        assertEquals(8L, plan.binding.generation)
+        assertTrue(plan.format_v2)
+    }
+
+    @Test
+    fun `the new format marker alone keeps binding`() {
+        val floors = RecoveryBackupFloors(fake_prefs())
+        floors.mark_v2("user-1")
+
+        val plan = apply_rotated_codes(JSONObject(), listOf("AAAA-BBBB"), floors, "user-1", null, ready_v2 = false)
+
+        assertEquals(1L, plan.binding.generation)
+        assertTrue(plan.format_v2)
+    }
+
+    @Test
+    fun `a bound generation on the server keeps binding when readiness is unknown`() {
+        val floors = RecoveryBackupFloors(fake_prefs())
+
+        val plan = apply_rotated_codes(JSONObject(), listOf("AAAA-BBBB"), floors, "user-1", null, null, 4L)
+
+        assertEquals(5L, plan.binding.generation)
+        assertTrue(plan.format_v2)
+    }
+
+    @Test
+    fun `unknown readiness with no bound backup stops the write`() {
+        val floors = RecoveryBackupFloors(fake_prefs())
+        val stored = JSONObject()
+
+        assertThrows(RecoveryBackupBindingUnavailableException::class.java) {
+            apply_rotated_codes(stored, listOf("AAAA-BBBB"), floors, "user-1", null, ready_v2 = null)
+        }
+        assertFalse(RecoveryBackupVaultFields.format_v2(stored))
+    }
+
+    @Test
+    fun `a server known not to be ready still gets a first format backup`() {
+        val floors = RecoveryBackupFloors(fake_prefs())
+        val stored = JSONObject()
+
+        val plan = apply_rotated_codes(stored, listOf("AAAA-BBBB"), floors, "user-1", null, ready_v2 = false)
+
+        assertFalse(plan.format_v2)
+        assertFalse(RecoveryBackupVaultFields.format_v2(stored))
+        assertEquals(0L, RecoveryBackupVaultFields.generation(stored))
+    }
+
+    @Test
+    fun `a bound backup without a user id is not written`() {
+        assertThrows(RecoveryBackupBindingUnavailableException::class.java) {
+            choose_backup_format(true, false, RecoveryBackupBinding("", 4L))
+        }
+        assertFalse(choose_backup_format(false, false, RecoveryBackupBinding("", 1L)))
     }
 }

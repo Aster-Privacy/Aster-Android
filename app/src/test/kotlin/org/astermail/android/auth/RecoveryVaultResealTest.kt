@@ -177,6 +177,7 @@ class RecoveryVaultResealTest {
         )
         assertEquals(9L, RecoveryBackupVaultFields.generation(stamped.vault))
         assertFalse(RecoveryBackupVaultFields.format_v2(stamped.vault))
-        assertEquals(5L, RecoveryBackupVaultFields.generation(stamped.backup))
+        assertEquals(0L, RecoveryBackupVaultFields.generation(stamped.backup))
+        assertFalse(RecoveryBackupVaultFields.format_v2(stamped.backup))
     }
 }

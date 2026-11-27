@@ -414,7 +414,7 @@ class RecoveryViewModel @Inject constructor(
                     RecoveryBackupVaultFields.generation(recovered_vault),
                     opened_backup_generation,
                 )
-                val format_v2 = backup_format_v2 && backup_binding.bindable
+                val format_v2 = choose_backup_format(backup_format_v2, false, backup_binding)
                 val password_chars = password.toCharArray()
                 val previous_chars = if (asks_previous) previous_password.toCharArray() else null
                 val updated_vault = try {
