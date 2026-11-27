@@ -167,7 +167,7 @@ fun absorb_vault_markers(store: SessionKeyStore, vault: JSONObject) {
 }
 
 fun verify_identity_materials(local: List<String?>, vault: JSONObject): List<String?> =
-    local + vault_identity_key_materials(vault)
+    local + vault_identity_key_materials(vault) + listOf(vault.optString("identity_private_key", "")).filter { it.isNotEmpty() }
 
 fun absorb_rotated_vault(store: SessionKeyStore, vault: JSONObject, sealed: SealedVault) {
     if (is_rolled_back_vault(vault, store.vault_generation_floor())) return
@@ -775,6 +775,9 @@ class StorageRekeyService @Inject constructor(
             return@withContext after_legacy
         }
         val verify_refused = listOfNotNull(session_key_store.get())
+        val verify_extra_old = session_key_store.get_legacy_keks().orEmpty().mapNotNull { encoded ->
+            decode_b64(encoded)?.takeIf { it.size == RESEAL_KEY_LENGTH }
+        }
         val verify = try {
             run_public_constant_verify(
                 view = view,
@@ -793,9 +796,11 @@ class StorageRekeyService @Inject constructor(
                     store = PrefsHoldLedgerStore(prefs, PUBLIC_CONSTANT_ESCROW_HOLDS + "_" + user_id),
                     vault_fresh = true,
                 ),
+                extra_old_keys = verify_extra_old,
             )
         } finally {
             verify_refused.forEach { it.fill(0) }
+            verify_extra_old.forEach { it.fill(0) }
         }
         if (verify.status == ResealRunStatus.DONE || verify.status == ResealRunStatus.NOT_NEEDED) after_legacy else verify
     }

@@ -619,4 +619,126 @@ class EscrowHoldLedgerTest {
         assertEquals(0, h.retired)
         assertEquals(1, hold_of(h, "foreign")!!.passes)
     }
+
+    private fun plant_foreign(h: Harness, hold: (String) -> EscrowHold, filler: Int = 0) {
+        val book = ledger(h)
+        val row = h.server.rows["foreign"]!!
+        val digest = escrow_hold_digest(row["encrypted_plaintext"]!!.jsonPrimitive.content, row["plaintext_nonce"]!!.jsonPrimitive.content)
+        book.holds[escrow_hold_id("foreign")] = hold(digest)
+        repeat(filler) {
+            book.holds[escrow_hold_id("filler-$it")] = EscrowHold(first_held_ms = start - 90 * day, passes = 1, last_pass = 0, fresh = true, digest = "f")
+        }
+        h.holds.raw = encode_hold_ledger(book)
+    }
+
+    @Test
+    fun an_inflated_pass_count_keeps_the_row_blocking() = runBlocking {
+        val h = foreign_harness()
+        pass(h, start - 90 * day)
+        assertEquals(1L, ledger(h).pass)
+        plant_foreign(h, { EscrowHold(first_held_ms = start - 90 * day, passes = 9, last_pass = 0, fresh = true, digest = it) })
+
+        val result = pass(h, start)
+
+        assertEquals(1, result.blocked_total)
+        assertEquals(0, h.retired)
+        assertEquals(1, hold_of(h, "foreign")!!.passes)
+    }
+
+    @Test
+    fun a_pass_count_within_the_bound_still_settles() = runBlocking {
+        val h = foreign_harness()
+        pass(h, start - 90 * day)
+        val book = ledger(h)
+        book.pass = 2
+        h.holds.raw = encode_hold_ledger(book)
+        plant_foreign(h, { EscrowHold(first_held_ms = start - 90 * day, passes = 2, last_pass = 1, fresh = true, digest = it) })
+
+        val result = pass(h, start)
+
+        assertEquals(0, result.blocked_total)
+        assertEquals(1, h.retired)
+        assertTrue(h.server.deleted.isEmpty())
+    }
+
+    @Test
+    fun an_oversized_ledger_is_not_trusted() = runBlocking {
+        val h = foreign_harness()
+        pass(h, start - 90 * day)
+        plant_foreign(h, { EscrowHold(first_held_ms = start - 90 * day, passes = 2, last_pass = 0, fresh = true, digest = it) }, filler = MAX_ESCROW_HOLDS)
+        assertTrue(ledger(h).holds.size > MAX_ESCROW_HOLDS)
+
+        val result = pass(h, start)
+
+        assertEquals(1, result.blocked_total)
+        assertEquals(0, h.retired)
+        assertEquals(1, ledger(h).holds.size)
+        assertEquals(1, hold_of(h, "foreign")!!.passes)
+    }
+
+    @Test
+    fun a_ledger_at_the_cap_is_still_trusted() = runBlocking {
+        val h = foreign_harness()
+        pass(h, start - 90 * day)
+        plant_foreign(h, { EscrowHold(first_held_ms = start - 90 * day, passes = 2, last_pass = 0, fresh = true, digest = it) }, filler = MAX_ESCROW_HOLDS - 1)
+        assertEquals(MAX_ESCROW_HOLDS, ledger(h).holds.size)
+
+        val result = pass(h, start)
+
+        assertEquals(0, result.blocked_total)
+        assertEquals(1, h.retired)
+    }
+
+    @Test
+    fun a_row_readable_only_through_a_local_legacy_key_is_resealed_and_never_held() = runBlocking {
+        val local_kek = ByteArray(32) { (it + 120).toByte() }
+        val h = Harness(EscrowServer(listOf(escrow_row("local", local_kek, "local copy"))))
+        h.clock = start
+
+        val result = run_public_constant_verify(
+            view = view(),
+            api = h.server,
+            store = MemoryProgressStore(),
+            use_pending = { false },
+            use_seq = { 0L },
+            clear_use = {},
+            retire = { h.retired += 1; true },
+            still_current = { true },
+            sleep = {},
+            steps = listOf(escrow_step),
+            escrow_holds = EscrowHoldTracker(h.holds, vault_fresh = true, now = { h.clock }),
+            extra_old_keys = listOf(local_kek),
+        )
+
+        assertEquals(0, result.blocked_total)
+        assertEquals(1, result.counts.resealed)
+        assertEquals(listOf("local"), h.server.upserts)
+        assertTrue(h.server.deleted.isEmpty())
+        assertEquals(1, h.retired)
+        assertNull(hold_of(h, "local"))
+    }
+
+    @Test
+    fun without_the_local_legacy_key_that_row_is_held() = runBlocking {
+        val local_kek = ByteArray(32) { (it + 120).toByte() }
+        val h = Harness(EscrowServer(listOf(escrow_row("local", local_kek, "local copy"))))
+
+        val result = pass(h, start)
+
+        assertEquals(1, result.blocked_total)
+        assertEquals(0, h.retired)
+        assertNotNull(hold_of(h, "local"))
+    }
+
+    @Test
+    fun verify_identity_materials_keeps_both_vault_identity_fields_when_they_differ() {
+        val vault = JSONObject()
+            .put("identity_key", "vault_identity")
+            .put("identity_private_key", "vault_private")
+
+        val merged = verify_identity_materials(emptyList(), vault)
+
+        assertTrue(merged.containsAll(listOf("vault_identity", "vault_private")))
+        assertFalse(merged.contains(""))
+    }
 }

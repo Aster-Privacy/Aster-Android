@@ -257,6 +257,7 @@ suspend fun run_public_constant_verify(
     gate: (suspend () -> RekeyGateDecision)? = null,
     refused_old_keys: List<ByteArray> = emptyList(),
     escrow_holds: EscrowHoldTracker? = null,
+    extra_old_keys: List<ByteArray> = emptyList(),
 ): ResealRunResult {
     val seen_seq = use_seq()
     val poisoned = use_pending()
@@ -278,6 +279,7 @@ suspend fun run_public_constant_verify(
         poisoned = poisoned,
         pass_seq = seen_seq,
         escrow_holds = escrow_holds,
+        extra_old_keys = extra_old_keys,
     )
     if (result.status != ResealRunStatus.DONE) return result
     escrow_holds?.finish_pass()

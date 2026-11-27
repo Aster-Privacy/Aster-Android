@@ -101,13 +101,13 @@ class EscrowHoldTracker(
 
     fun open(key_id: String) {
         val loaded = decode_hold_ledger(runCatching { store.load() }.getOrNull())
-        val usable = loaded != null && loaded.key_id == key_id && loaded.pass >= 0
+        val usable = loaded != null && loaded.key_id == key_id && loaded.pass >= 0 && loaded.holds.size <= MAX_ESCROW_HOLDS
         ledger = if (usable) loaded else EscrowHoldLedger(key_id)
         dirty = !usable
     }
 
     private fun sound(hold: EscrowHold, at: Long, pass: Long): Boolean =
-        hold.first_held_ms in 1..at && hold.passes >= 1 && hold.last_pass in 0..pass && hold.digest.isNotEmpty()
+        hold.first_held_ms in 1..at && hold.passes >= 1 && hold.passes <= pass + 1 && hold.last_pass in 0..pass && hold.digest.isNotEmpty()
 
     fun observe_unreadable(message_id: String, ciphertext_b64: String?, nonce_b64: String?): Boolean {
         val book = ledger ?: return false
