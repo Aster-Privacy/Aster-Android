@@ -132,6 +132,18 @@ fun stamp_refreshed_backup(vault: JSONObject, built: JsonObject): VaultEdit {
 fun is_backup_generation_refusal(code: String?): Boolean =
     code == RECOVERY_BACKUP_OUTDATED_CODE || code == RECOVERY_BACKUP_GENERATION_TOO_FAR_CODE
 
+suspend fun <T> retry_once_after_backup_refusal(
+    write: suspend () -> T,
+    rebase: suspend (org.astermail.android.api.ApiError.Conflict) -> Unit,
+): T =
+    try {
+        write()
+    } catch (refused: org.astermail.android.api.ApiError.Conflict) {
+        if (!is_backup_generation_refusal(refused.code)) throw refused
+        rebase(refused)
+        write()
+    }
+
 private inline fun <T> attempt(block: () -> T): T? =
     try {
         block()

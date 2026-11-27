@@ -56,9 +56,9 @@ class RecoveryReplacementAuthTest {
     @Test
     fun `a refused backup is retried above the refused generation without giving up`() {
         val repository = File(app_root, "auth/AuthRepository.kt").readText()
-        val start = repository.indexOf("catch (outdated: ApiError.Conflict)")
+        val start = repository.indexOf("retry_once_after_backup_refusal(")
         assertTrue(start >= 0)
-        val body = repository.substring(start, repository.indexOf("write_backup()", start) + 14)
+        val body = repository.substring(start, repository.indexOf("if (outcome !is", start))
 
         assertTrue(body.contains("refused_generation = backup_binding.generation"))
         assertFalse(body.contains("<= server_generation) throw outdated"))

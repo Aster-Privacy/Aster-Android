@@ -3663,12 +3663,9 @@ class AuthRepository @Inject constructor(
                     write = write,
                 )
             }
-            val outcome = try {
-                write_backup()
-            } catch (outdated: ApiError.Conflict) {
-                if (!org.astermail.android.crypto.storage_rotation.is_backup_generation_refusal(outdated.code)) {
-                    throw outdated
-                }
+            val outcome = org.astermail.android.crypto.storage_rotation.retry_once_after_backup_refusal(
+                write_backup,
+            ) { outdated ->
                 if (outdated.code == org.astermail.android.crypto.storage_rotation.RECOVERY_BACKUP_OUTDATED_CODE) {
                     refused_generation = backup_binding.generation
                 }
@@ -3688,7 +3685,6 @@ class AuthRepository @Inject constructor(
                 ) {
                     throw ApiError.UnknownError(context.getString(R.string.recovery_codes_backup_ahead))
                 }
-                write_backup()
             }
             if (outcome !is org.astermail.android.crypto.storage_rotation.VaultUpdateOutcome.Written) {
                 throw ApiError.UnknownError(context.getString(R.string.error_generic))

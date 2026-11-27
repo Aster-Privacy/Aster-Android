@@ -511,7 +511,7 @@ class RecoveryBackupFormatTest {
         val text = java.io.File("src/main/kotlin/org/astermail/android/auth/AuthRepository.kt").readText()
         val start = text.indexOf("suspend fun rotate_recovery_codes(")
         val body = text.substring(start, text.indexOf("private fun backup_vault_bytes(", start))
-        val refusal = body.substring(body.indexOf("catch (outdated: ApiError.Conflict)"))
+        val refusal = body.substring(body.indexOf("retry_once_after_backup_refusal("))
         assertTrue(body.contains("vault_generation = RecoveryBackupVaultFields.generation(draft.vault)"))
         assertTrue(refusal.contains("refused_backup_floor_of(outdated.details, outdated.fields)"))
         val check = refusal.substring(refusal.indexOf("recovery_backup_floors.reaches_server_floor("))
