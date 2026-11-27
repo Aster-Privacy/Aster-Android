@@ -36,6 +36,7 @@ const val BACKUP_COVERS_PUBLISHED_KEYS_FIELD = "backup_covers_published_keys"
 const val BACKUP_GENERATION_FIELD = "backup_generation"
 const val BACKUP_UPDATED_AT_FIELD = "backup_updated_at"
 const val RECOVERY_BACKUP_OUTDATED_CODE = "RECOVERY_BACKUP_OUTDATED"
+const val RECOVERY_BACKUP_GENERATION_TOO_FAR_CODE = "RECOVERY_BACKUP_GENERATION_TOO_FAR"
 private const val UPGRADE_REQUIRED_CODE = "CLIENT_UPGRADE_REQUIRED"
 private val REFRESH_FORBIDDEN_FIELDS = setOf(
     "encrypted_vault",
@@ -126,6 +127,9 @@ fun stamp_refreshed_backup(vault: JSONObject, built: JsonObject): VaultEdit {
     return VaultEdit.CHANGED
 }
 
+fun is_backup_generation_refusal(code: String?): Boolean =
+    code == RECOVERY_BACKUP_OUTDATED_CODE || code == RECOVERY_BACKUP_GENERATION_TOO_FAR_CODE
+
 private inline fun <T> attempt(block: () -> T): T? =
     try {
         block()
@@ -155,9 +159,11 @@ suspend fun refresh_recovery_backup(
             reply.code == RECOVERY_CODES_CHANGED_CODE -> return BackupRefresh.CODES_CHANGED
             reply.status == 426 || reply.code == UPGRADE_REQUIRED_CODE -> return BackupRefresh.UPGRADE_REQUIRED
             reply.code == BACKUP_DROPS_PUBLISHED_KEY_CODE -> return BackupRefresh.DROPS_PUBLISHED_KEY
-            reply.code == RECOVERY_BACKUP_OUTDATED_CODE -> {
-                val status = attempt { api.get(RECOVERY_CODES_STATUS_PATH) } ?: return BackupRefresh.FAILED
-                val generation = server_backup_generation(status) ?: return BackupRefresh.FAILED
+            is_backup_generation_refusal(reply.code) -> {
+                val generation = refused_backup_floor(reply) ?: run {
+                    val status = attempt { api.get(RECOVERY_CODES_STATUS_PATH) } ?: return BackupRefresh.FAILED
+                    server_backup_generation(status) ?: return BackupRefresh.FAILED
+                }
                 builder.note_server_generation(generation)
             }
             reply.code == VAULT_CHANGED_CODE -> Unit

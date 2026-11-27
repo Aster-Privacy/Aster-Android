@@ -330,6 +330,7 @@ class AuthRepository @Inject constructor(
                 refresh_only = true,
                 backup_key_fingerprints =
                     org.astermail.android.crypto.storage_rotation.backup_key_fingerprints(vault),
+                previous_backup_generation = backup_generation_claim(binding, format_v2),
             )
             return refresh_backup_json.encodeToJsonElement(SaveRecoveryBackupRequest.serializer(), request)
                 as? kotlinx.serialization.json.JsonObject
@@ -3636,6 +3637,7 @@ class AuthRepository @Inject constructor(
                                 vault_kdf_iterations = VaultKdf.to_server(sealed.kdf_iterations),
                                 backup_key_fingerprints =
                                     org.astermail.android.crypto.storage_rotation.backup_key_fingerprints(vault_obj),
+                                previous_backup_generation = backup_generation_claim(backup_binding, backup_format_v2),
                             )
                         recovery_api.backup(backup_request)
                         org.astermail.android.crypto.storage_rotation.StorageRekeyService.note_backup_written(
@@ -3656,11 +3658,13 @@ class AuthRepository @Inject constructor(
             val outcome = try {
                 write_backup()
             } catch (outdated: ApiError.Conflict) {
-                if (outdated.code != org.astermail.android.crypto.storage_rotation.RECOVERY_BACKUP_OUTDATED_CODE) {
+                if (!org.astermail.android.crypto.storage_rotation.is_backup_generation_refusal(outdated.code)) {
                     throw outdated
                 }
-                refused_generation = backup_binding.generation
-                server_generation = try {
+                if (outdated.code == org.astermail.android.crypto.storage_rotation.RECOVERY_BACKUP_OUTDATED_CODE) {
+                    refused_generation = backup_binding.generation
+                }
+                server_generation = refused_backup_floor_of(outdated.details) ?: try {
                     recovery_api.codes_status().backup_generation ?: 0L
                 } catch (t: Throwable) {
                     if (t is kotlinx.coroutines.CancellationException) throw t

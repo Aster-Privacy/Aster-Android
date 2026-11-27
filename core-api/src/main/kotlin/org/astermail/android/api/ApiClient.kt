@@ -101,6 +101,7 @@ sealed class ApiError(message: String) : Exception(message) {
     data class Conflict(
         val detail: String,
         val code: String? = null,
+        val details: Map<String, String> = emptyMap(),
     ) : ApiError(detail)
     data class RateLimited(
         val detail: String = "rate limited",
@@ -667,7 +668,7 @@ class ApiClient(
                 server_code,
                 parse_error_details(body),
             )
-            409 -> ApiError.Conflict(detail.ifBlank { "conflict" }, server_code)
+            409 -> ApiError.Conflict(detail.ifBlank { "conflict" }, server_code, parse_error_details(body))
             426 -> ApiError.UpgradeRequired(detail.ifBlank { "upgrade required" }, server_code).also { ClientUpdateNotice.note(it) }
             428 -> ApiError.PreconditionRequired(
                 detail.ifBlank { "precondition required" },

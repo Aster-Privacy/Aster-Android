@@ -32,6 +32,8 @@ import org.astermail.android.mail.ratchet.max_retained_ratchet_key_sets
 import org.json.JSONObject
 
 const val BACKUP_RETRY_DELAY_MS = 15L * 60L * 1000L
+const val BACKUP_BOUND_FIELD = "backup_bound"
+private const val REFUSAL_DETAILS_FIELD = "details"
 
 private const val BACKUP_KEYS_SEPARATOR = "\n"
 
@@ -100,9 +102,20 @@ fun server_backup_generation(reply: ApiReply): Long? {
     return field.longOrNull?.takeIf { it >= 0 }?.let(::server_side_backup_generation)
 }
 
+fun refused_backup_floor(reply: ApiReply): Long? {
+    val data = reply.data as? JsonObject ?: return null
+    val details = data[REFUSAL_DETAILS_FIELD] as? JsonObject
+    val floor = listOf(data[BACKUP_GENERATION_FIELD], details?.get(BACKUP_GENERATION_FIELD))
+        .mapNotNull { field -> (field as? JsonPrimitive)?.takeIf { it !is JsonNull }?.longOrNull }
+        .maxOfOrNull(::server_side_backup_generation) ?: return null
+    return floor.takeIf { it > 0 }
+}
+
 fun server_backup_unbound(reply: ApiReply): Boolean {
     if (reply.error) return false
     val data = reply.data as? JsonObject ?: return false
+    val bound = (data[BACKUP_BOUND_FIELD] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.booleanOrNull
+    if (bound != null) return !bound
     if (data[BACKUP_GENERATION_FIELD] !is JsonNull) return false
     val updated_at = data[BACKUP_UPDATED_AT_FIELD]
     return updated_at is JsonPrimitive && updated_at !is JsonNull && updated_at.content.isNotBlank()

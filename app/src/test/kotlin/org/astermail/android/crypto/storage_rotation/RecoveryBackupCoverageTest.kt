@@ -454,4 +454,98 @@ class RecoveryBackupCoverageTest {
         builder(Record(), inner = inner).note_server_generation(12L)
         assertEquals(listOf(12L), inner.generations)
     }
+
+    private fun refusal(code: String, floor: Long?) = ApiReply(
+        409,
+        kotlinx.serialization.json.buildJsonObject {
+            put("code", kotlinx.serialization.json.JsonPrimitive(code))
+            if (floor != null) {
+                put(BACKUP_GENERATION_FIELD, kotlinx.serialization.json.JsonPrimitive(floor))
+                put("details", json_object(BACKUP_GENERATION_FIELD to floor))
+            }
+        },
+        code,
+    )
+
+    @Test
+    fun a_step_limit_refusal_rebases_on_the_floor_in_its_body() = runBlocking {
+        val lagging = ApiReply(200, json_object(BACKUP_GENERATION_FIELD to 1L, BACKUP_UPDATED_AT_FIELD to "2026-11-01T00:00:00Z"))
+        val api = OutdatedApi(lagging, refusal(RECOVERY_BACKUP_GENERATION_TOO_FAR_CODE, 2000L))
+        val inner = GenerationBuilder(built_backup)
+        val result = refresh_recovery_backup(api, { draft(vault("identity")) }, builder = builder(Record(), inner = inner))
+
+        assertEquals(BackupRefresh.REFRESHED, result)
+        assertEquals(2, api.posts.size)
+        assertTrue(api.gets.isEmpty())
+        assertEquals(listOf(2000L), inner.generations)
+    }
+
+    @Test
+    fun an_outdated_refusal_prefers_its_own_floor_over_a_lagging_status() = runBlocking {
+        val lagging = ApiReply(200, json_object(BACKUP_GENERATION_FIELD to 1L, BACKUP_UPDATED_AT_FIELD to "2026-11-01T00:00:00Z"))
+        val api = OutdatedApi(lagging, refusal(RECOVERY_BACKUP_OUTDATED_CODE, 2000L))
+        val inner = GenerationBuilder(built_backup)
+        val result = refresh_recovery_backup(api, { draft(vault("identity")) }, builder = builder(Record(), inner = inner))
+
+        assertEquals(BackupRefresh.REFRESHED, result)
+        assertTrue(api.gets.isEmpty())
+        assertEquals(listOf(2000L), inner.generations)
+    }
+
+    @Test
+    fun a_refusal_with_no_generation_anywhere_stops_after_one_write() = runBlocking {
+        val no_generation = ApiReply(
+            200,
+            kotlinx.serialization.json.buildJsonObject {
+                put(BACKUP_GENERATION_FIELD, kotlinx.serialization.json.JsonNull)
+                put(BACKUP_UPDATED_AT_FIELD, kotlinx.serialization.json.JsonPrimitive("2026-11-01T00:00:00Z"))
+            },
+        )
+        val api = OutdatedApi(no_generation, refusal(RECOVERY_BACKUP_OUTDATED_CODE, null))
+        val inner = GenerationBuilder(built_backup)
+        val result = refresh_recovery_backup(api, { draft(vault("identity")) }, builder = builder(Record(), inner = inner))
+
+        assertEquals(BackupRefresh.FAILED, result)
+        assertEquals(1, api.posts.size)
+        assertEquals(listOf(RECOVERY_CODES_STATUS_PATH), api.gets)
+        assertTrue(inner.generations.isEmpty())
+    }
+
+    @Test
+    fun a_refresh_against_a_server_that_reports_no_generation_still_writes() = runBlocking {
+        val api = OutdatedApi(ApiReply(200, json_object(BACKUP_UPDATED_AT_FIELD to "2026-11-01T00:00:00Z")))
+        val inner = GenerationBuilder(built_backup)
+        val result = refresh_recovery_backup(api, { draft(vault("identity")) }, builder = builder(Record(), inner = inner))
+
+        assertEquals(BackupRefresh.REFRESHED, result)
+        assertEquals(1, api.posts.size)
+        assertTrue(inner.generations.isEmpty())
+    }
+
+    @Test
+    fun the_refusal_floor_is_read_from_the_body_or_its_details() {
+        assertEquals(2000L, refused_backup_floor(refusal(RECOVERY_BACKUP_OUTDATED_CODE, 2000L)))
+        assertNull(refused_backup_floor(refusal(RECOVERY_BACKUP_OUTDATED_CODE, null)))
+        assertNull(refused_backup_floor(refusal(RECOVERY_BACKUP_OUTDATED_CODE, 0L)))
+        val details_only = ApiReply(409, json_object("details" to json_object(BACKUP_GENERATION_FIELD to 77L)), RECOVERY_BACKUP_OUTDATED_CODE)
+        assertEquals(77L, refused_backup_floor(details_only))
+        assertNull(refused_backup_floor(ApiReply(409, null, RECOVERY_BACKUP_OUTDATED_CODE)))
+    }
+
+    @Test
+    fun the_bound_flag_in_the_status_wins_over_the_generation() {
+        val unbound_with_floor = json_object(
+            BACKUP_GENERATION_FIELD to 7L,
+            BACKUP_BOUND_FIELD to false,
+            BACKUP_UPDATED_AT_FIELD to "2026-11-01T00:00:00Z",
+        )
+        val bound = json_object(
+            BACKUP_GENERATION_FIELD to 7L,
+            BACKUP_BOUND_FIELD to true,
+            BACKUP_UPDATED_AT_FIELD to "2026-11-01T00:00:00Z",
+        )
+        assertTrue(server_backup_unbound(ApiReply(200, unbound_with_floor)))
+        assertFalse(server_backup_unbound(ApiReply(200, bound)))
+        assertFalse(server_backup_unbound(ApiReply(500, unbound_with_floor)))
+    }
 }

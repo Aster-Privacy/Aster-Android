@@ -52,6 +52,12 @@ data class RecoveryBackupBinding(val user_id: String, val generation: Long) {
     val bindable: Boolean get() = generation in 1 until MAX_RECOVERY_BACKUP_GENERATION
 }
 
+fun backup_generation_claim(binding: RecoveryBackupBinding, format_v2: Boolean): Long? =
+    if (format_v2 && binding.bindable) binding.generation - 1 else null
+
+fun refused_backup_floor_of(details: Map<String, String>): Long? =
+    server_side_backup_generation(details[GENERATION_FIELD]?.trim()?.toLongOrNull()).takeIf { it > 0 }
+
 class SealedVaultBackup(val encrypted_data: ByteArray, val nonce: ByteArray, val salt: ByteArray)
 
 class OpenedVaultBackup(val plain: ByteArray, val generation: Long, val user_id: String, val format_v2: Boolean = false)

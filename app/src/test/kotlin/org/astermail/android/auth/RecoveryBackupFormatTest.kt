@@ -420,4 +420,33 @@ class RecoveryBackupFormatTest {
         }
         assertFalse(choose_backup_format(false, false, RecoveryBackupBinding("", 1L)))
     }
+
+    @Test
+    fun `a device ahead of a lowered server floor keeps writing above its own floor`() {
+        val floors = RecoveryBackupFloors(fake_prefs())
+        floors.raise("user-1", 2000L)
+        val vault = JSONObject().put(RecoveryBackupVaultFields.GENERATION, 2000L)
+
+        val plan = apply_rotated_codes(vault, listOf("AAAA-BBBB"), floors, "user-1", null, true, 1L)
+
+        assertEquals(2001L, plan.binding.generation)
+        assertTrue(plan.format_v2)
+        assertEquals(2000L, backup_generation_claim(plan.binding, plan.format_v2))
+    }
+
+    @Test
+    fun `only a bound backup carries a generation claim`() {
+        assertEquals(0L, backup_generation_claim(RecoveryBackupBinding("user-1", 1L), true))
+        assertEquals(null, backup_generation_claim(RecoveryBackupBinding("user-1", 5L), false))
+        assertEquals(null, backup_generation_claim(RecoveryBackupBinding("user-1", 0L), true))
+        assertEquals(null, backup_generation_claim(RecoveryBackupBinding("user-1", MAX_RECOVERY_BACKUP_GENERATION), true))
+    }
+
+    @Test
+    fun `a refused write reports its floor through the error details`() {
+        assertEquals(2000L, refused_backup_floor_of(mapOf("backup_generation" to "2000")))
+        assertEquals(null, refused_backup_floor_of(mapOf("backup_generation" to "0")))
+        assertEquals(null, refused_backup_floor_of(emptyMap()))
+        assertEquals(null, refused_backup_floor_of(mapOf("backup_generation" to "x")))
+    }
 }

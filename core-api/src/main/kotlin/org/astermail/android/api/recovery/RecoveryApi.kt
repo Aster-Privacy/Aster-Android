@@ -152,6 +152,7 @@ data class SaveRecoveryBackupRequest(
     val refresh_only: Boolean? = null,
     val vault_kdf_iterations: Int? = null,
     val backup_key_fingerprints: List<String>? = null,
+    val previous_backup_generation: Long? = null,
 )
 
 @Serializable
@@ -180,6 +181,7 @@ data class CodesStatusResponse(
     val code_hash_optional: Boolean? = null,
     val backup_covers_published_keys: Boolean? = null,
     val backup_generation: Long? = null,
+    val backup_bound: Boolean? = null,
 )
 
 @Serializable
