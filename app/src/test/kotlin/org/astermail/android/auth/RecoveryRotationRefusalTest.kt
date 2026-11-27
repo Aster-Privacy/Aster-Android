@@ -1,0 +1,159 @@
+//
+// Aster Communications Inc.
+//
+// Copyright (c) 2026 Aster Communications Inc.
+//
+// This file is part of this project.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU Affero General Public License for more details.
+//
+
+package org.astermail.android.auth
+
+import android.app.Application
+import androidx.test.core.app.ApplicationProvider
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.just
+import io.mockk.mockk
+import io.mockk.mockkConstructor
+import io.mockk.runs
+import io.mockk.unmockkAll
+import kotlinx.coroutines.runBlocking
+import org.astermail.android.api.ApiError
+import org.astermail.android.api.recovery.CodesStatusResponse
+import org.astermail.android.api.recovery.RecoveryApi
+import org.astermail.android.api.recovery.SaveRecoveryBackupRequest
+import org.astermail.android.api.recovery.SaveRecoveryBackupResponse
+import org.astermail.android.crypto.StorageKeyGate
+import org.astermail.android.crypto.SyncFormatReadiness
+import org.astermail.android.crypto.storage_rotation.RECOVERY_BACKUP_GENERATION_TOO_FAR_CODE
+import org.astermail.android.crypto.storage_rotation.RECOVERY_BACKUP_OUTDATED_CODE
+import org.astermail.android.crypto.storage_rotation.SealedVault
+import org.astermail.android.crypto.storage_rotation.ServerVaultSnapshot
+import org.astermail.android.crypto.storage_rotation.StorageRekeyService
+import org.astermail.android.crypto.storage_rotation.VaultDraft
+import org.astermail.android.crypto.storage_rotation.VaultEdit
+import org.astermail.android.crypto.storage_rotation.VaultUpdateOutcome
+import org.astermail.android.crypto.storage_rotation.VaultUpdater
+import org.astermail.android.crypto.storage_rotation.VaultUpdates
+import org.astermail.android.crypto.sync_format_readiness
+import org.astermail.android.storage.SessionKeyStore
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+class RecoveryRotationRefusalTest {
+
+    private val step_up_token = "step-up-once"
+    private val saved_tokens = mutableListOf<String?>()
+    private lateinit var recovery_api: RecoveryApi
+
+    @Before
+    fun set_up() {
+        sync_format_readiness.install { SyncFormatReadiness(ratchet_state_v2 = true, recovery_backup_v2 = true) }
+        mockkConstructor(StorageRekeyService::class)
+        every { anyConstructed<StorageRekeyService>().watch_vault_keys() } just runs
+        val updater = mockk<VaultUpdater>()
+        coEvery { updater.replace_through(any(), any()) } coAnswers {
+            val edit = firstArg<suspend (VaultDraft) -> VaultEdit>()
+            val send = secondArg<suspend (JSONObject, SealedVault, ServerVaultSnapshot) -> Boolean>()
+            val vault = JSONObject()
+            val snapshot = ServerVaultSnapshot("sealed", "nonce", "sha")
+            edit(VaultDraft(vault, snapshot))
+            val sealed = SealedVault("sealed-next", "nonce-next")
+            send(vault, sealed, snapshot)
+            VaultUpdateOutcome.Written(vault, sealed)
+        }
+        mockkConstructor(VaultUpdates::class)
+        every { anyConstructed<VaultUpdates>().with_passphrase(any()) } returns updater
+    }
+
+    @After
+    fun tear_down() {
+        unmockkAll()
+        sync_format_readiness.uninstall()
+        StorageKeyGate.reset()
+        StorageRekeyService.install_backup_builder(null)
+    }
+
+    private fun repository_refusing_once_with(code: String): AuthRepository {
+        recovery_api = mockk(relaxed = true)
+        coEvery { recovery_api.codes_status() } returns CodesStatusResponse(backup_generation = 0L)
+        coEvery { recovery_api.backup(any()) } answers {
+            val request = firstArg<SaveRecoveryBackupRequest>()
+            saved_tokens += request.step_up_token
+            if (saved_tokens.size == 1) {
+                throw ApiError.Conflict("refused", code, mapOf("backup_generation" to "3"))
+            }
+            SaveRecoveryBackupResponse(success = true)
+        }
+        val session_key_store = mockk<SessionKeyStore>(relaxed = true)
+        every { session_key_store.get_passphrase() } answers { "passphrase".toByteArray() }
+        every { session_key_store.get_user_id() } returns "user-1"
+        every { session_key_store.get_user_email() } returns "user@astermail.org"
+        return AuthRepository(
+            auth_api = mockk(relaxed = true),
+            recovery_api = recovery_api,
+            keys_api = mockk(relaxed = true),
+            recovery_email_api = mockk(relaxed = true),
+            settings_api = mockk(relaxed = true),
+            encryption_api = mockk(relaxed = true),
+            api_client = mockk(relaxed = true),
+            session_refresher = mockk(relaxed = true),
+            token_store = mockk(relaxed = true) { every { access_token } returns null },
+            session_key_store = session_key_store,
+            account_store = mockk(relaxed = true),
+            database_provider = mockk(relaxed = true),
+            session_snapshot_store = mockk(relaxed = true),
+            trusted_device_store = mockk(relaxed = true),
+            mail_repository = mockk(relaxed = true),
+            theme_store = mockk(relaxed = true),
+            ratchet_bootstrap_service = mockk(relaxed = true),
+            system_folder_bootstrap = mockk(relaxed = true),
+            password_change_sent_mail = mockk(relaxed = true),
+            identity_pins = mockk(relaxed = true),
+            offer_preferences_store = mockk(relaxed = true),
+            login_pins = mockk(relaxed = true),
+            external_pgp_key_store = mockk(relaxed = true),
+            guard_device_store = mockk(relaxed = true),
+            app_lock_store = mockk(relaxed = true),
+            context = ApplicationProvider.getApplicationContext(),
+        )
+    }
+
+    private fun assert_one_step_up_through_refusal(code: String) = runBlocking {
+        val repository = repository_refusing_once_with(code)
+
+        val codes = repository.rotate_recovery_codes(step_up_token)
+
+        assertEquals(RECOVERY_CODE_SET_SIZE, codes.size)
+        assertEquals(listOf<String?>(step_up_token, step_up_token), saved_tokens)
+        coVerify(exactly = 2) { recovery_api.backup(any()) }
+        coVerify(exactly = 0) { recovery_api.verify_step_up(any()) }
+    }
+
+    @Test
+    fun `a rotation refused as outdated retries with the same step-up`() =
+        assert_one_step_up_through_refusal(RECOVERY_BACKUP_OUTDATED_CODE)
+
+    @Test
+    fun `a rotation refused as too far ahead retries with the same step-up`() =
+        assert_one_step_up_through_refusal(RECOVERY_BACKUP_GENERATION_TOO_FAR_CODE)
+}
