@@ -277,26 +277,26 @@ class RecoveryBackupFormatTest {
     }
 
     @Test
-    fun `settling the floor after a save never lowers it`() {
+    fun `raising the floor after a save never lowers it`() {
         val floors = RecoveryBackupFloors(fake_prefs())
         val key = random(32)
         floors.raise("user-1", 5000L, "user@astermail.org")
 
-        floors.settle("user-1", 11L, "user@astermail.org")
+        floors.raise("user-1", 11L, "user@astermail.org")
         assertEquals(5000L, floors.floor("user-1", "user@astermail.org"))
         assertEquals(5000L, floors.floor(null, "user@astermail.org"))
 
         val binding = floors.next_binding("user-1", "user@astermail.org", 0L, 10L)
         val sealed = seal_vault_backup(vault("saved"), key, binding)
-        floors.settle(binding.user_id, binding.generation, "user@astermail.org")
+        floors.raise(binding.user_id, binding.generation, "user@astermail.org")
 
         assertEquals(5001L, floors.floor("user-1", "user@astermail.org"))
         assertEquals(5001L, floors.floor(null, "user@astermail.org"))
         val opened = floors.open_for_recovery(sealed.encrypted_data, sealed.nonce, sealed.salt, key, "user@astermail.org")
         assertEquals("saved", identity(opened.plain))
-        floors.settle("user-1", 0L)
-        floors.settle("user-1", MAX_RECOVERY_BACKUP_GENERATION)
-        floors.settle("user-1", MAX_RECOVERY_BACKUP_GENERATION + 1)
+        floors.raise("user-1", 0L)
+        floors.raise("user-1", MAX_RECOVERY_BACKUP_GENERATION)
+        floors.raise("user-1", MAX_RECOVERY_BACKUP_GENERATION + 1)
         assertEquals(5001L, floors.floor("user-1"))
     }
 
@@ -316,7 +316,7 @@ class RecoveryBackupFormatTest {
     @Test
     fun `a stored generation at the end of the range does not leave the device stuck`() {
         val floors = RecoveryBackupFloors(fake_prefs())
-        floors.settle("user-1", MAX_RECOVERY_BACKUP_GENERATION)
+        floors.raise("user-1", MAX_RECOVERY_BACKUP_GENERATION)
         val vault = JSONObject().put(RecoveryBackupVaultFields.GENERATION, MAX_RECOVERY_BACKUP_GENERATION)
 
         assertEquals(0L, floors.floor("user-1"))

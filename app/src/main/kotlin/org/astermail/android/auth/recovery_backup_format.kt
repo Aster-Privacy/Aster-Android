@@ -221,8 +221,6 @@ class RecoveryBackupFloors(private val prefs: SharedPreferences?) {
         return maxOf(usable_backup_generation(by_user), usable_backup_generation(by_email))
     }
 
-    fun settle(user_id: String?, generation: Long, email: String? = null) = raise(user_id, generation, email)
-
     fun raise(user_id: String?, generation: Long, email: String? = null) {
         if (usable_backup_generation(generation) == 0L) return
         val id = user_id?.takeIf { it.isNotBlank() }

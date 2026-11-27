@@ -351,7 +351,7 @@ class AuthRepository @Inject constructor(
         val encoded = (built["encrypted_vault_backup"] as? kotlinx.serialization.json.JsonPrimitive)?.content ?: return
         val binding = runCatching { recovery_backup_binding_of(base64_decode(encoded)) }.getOrNull() ?: return
         if (binding.user_id != session_key_store.get_user_id()) return
-        recovery_backup_floors.settle(binding.user_id, binding.generation, session_key_store.get_user_email())
+        recovery_backup_floors.raise(binding.user_id, binding.generation, session_key_store.get_user_email())
         recovery_backup_floors.mark_v2(binding.user_id, session_key_store.get_user_email())
     }
 
@@ -3695,7 +3695,7 @@ class AuthRepository @Inject constructor(
             }
             withContext(NonCancellable) {
                 if (backup_format_v2) {
-                    recovery_backup_floors.settle(backup_binding.user_id, backup_binding.generation, session_key_store.get_user_email())
+                    recovery_backup_floors.raise(backup_binding.user_id, backup_binding.generation, session_key_store.get_user_email())
                     recovery_backup_floors.mark_v2(backup_binding.user_id, session_key_store.get_user_email())
                 }
                 if (user_id != null && session_key_store.get_user_id() == user_id) {

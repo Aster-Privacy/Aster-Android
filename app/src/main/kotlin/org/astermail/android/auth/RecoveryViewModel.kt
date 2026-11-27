@@ -508,7 +508,7 @@ class RecoveryViewModel @Inject constructor(
                     updated_vault.backup_key_fingerprints,
                 )
                 if (format_v2) {
-                    recovery_backup_floors.settle(backup_binding.user_id, backup_binding.generation, user_email)
+                    recovery_backup_floors.raise(backup_binding.user_id, backup_binding.generation, user_email)
                     recovery_backup_floors.mark_v2(backup_binding.user_id, user_email)
                 }
                 remember_login_salt(new_salt)
