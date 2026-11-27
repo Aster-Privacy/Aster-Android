@@ -70,6 +70,9 @@ object StorageWriteKey {
     fun placeholder_probe_keys(materials: List<String?>): List<ByteArray> =
         public_mail_kek_raws() + placeholder_variant_keys(materials)
 
+    fun stored_identity_materials(store: SessionKeyStore): List<String?> =
+        listOf(store.get_identity_key()) + store.get_previous_keys().orEmpty()
+
     fun constant_read_keys(store: SessionKeyStore): List<ByteArray> =
         if (store.public_constants_retired()) emptyList() else public_mail_kek_raws()
 

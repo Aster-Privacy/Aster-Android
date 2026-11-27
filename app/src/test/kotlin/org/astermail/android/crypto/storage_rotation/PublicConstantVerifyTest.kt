@@ -123,6 +123,7 @@ class PublicConstantVerifyTest {
         steps: List<ResealStep>,
         uses: UseTracker = UseTracker(),
         retire: () -> Boolean = { true },
+        materials: List<String?> = emptyList(),
     ) = run_public_constant_verify(
         view = view(),
         api = api,
@@ -133,6 +134,7 @@ class PublicConstantVerifyTest {
         retire = retire,
         still_current = { true },
         sleep = {},
+        identity_materials = { materials },
         steps = steps,
     )
 
@@ -313,6 +315,79 @@ class PublicConstantVerifyTest {
         assertFalse(probe_retires(FakeApi(scheduled_routes(variant)), listOf(" Undefined ")))
         assertFalse(probe_retires(FakeApi(scheduled_routes(sha256_of("NULL" + "astermail-scheduled-v1"))), listOf(null, "NULL")))
         assertTrue(probe_retires(FakeApi(scheduled_routes(new_key)), listOf(" Undefined ")))
+    }
+
+    private class EscrowServer(rows: List<JsonObject>) : ResealApi {
+        val rows = LinkedHashMap<String, JsonObject>().also { map -> rows.forEach { map[it["message_id"]!!.jsonPrimitive.content] = it } }
+        val deleted = ArrayList<String>()
+
+        override suspend fun get(path: String): ApiReply = when {
+            path.startsWith(ESCROW_LIST_PATH) -> ApiReply(200, json_object("entries" to JsonArray(rows.values.toList())))
+            path.startsWith(PROBE_LABELS_PATH) -> ApiReply(200, json_object("labels" to JsonArray(emptyList()), "has_more" to false))
+            path.startsWith(PROBE_TAGS_PATH) -> ApiReply(200, json_object("tags" to JsonArray(emptyList()), "has_more" to false))
+            path.startsWith("$PROBE_SCHEDULED_PATH?") -> ApiReply(200, json_object("items" to JsonArray(emptyList()), "total" to 0L))
+            else -> ApiReply(404)
+        }
+
+        override suspend fun post(path: String, body: JsonElement): ApiReply {
+            val obj = body as JsonObject
+            when (path) {
+                ESCROW_UPSERT_PATH -> rows[obj["message_id"]!!.jsonPrimitive.content] = obj
+                ESCROW_DELETE_PATH -> (obj["message_ids"] as JsonArray).forEach {
+                    val id = it.jsonPrimitive.content
+                    deleted.add(id)
+                    rows.remove(id)
+                }
+            }
+            return ApiReply(200, json_object("ok" to true))
+        }
+
+        override suspend fun put(path: String, body: JsonElement): ApiReply = ApiReply(200, json_object("ok" to true))
+    }
+
+    @Test
+    fun data_sealed_under_a_stored_placeholder_variant_is_resealed_and_then_retires() = runBlocking {
+        val variant = StorageWriteKey.placeholder_variant_keys(listOf(" Undefined ")).first()
+        val server = EscrowServer(listOf(escrow_row("variant", variant, "variant copy"), escrow_row("mine", old_key, "my copy")))
+        val steps = listOf(escrow_step, PublicConstantProbeStep { listOf(" Undefined ") })
+        var retired = 0
+
+        val result = verify(server, MemoryProgressStore(), steps, retire = { retired += 1; true }, materials = listOf(" Undefined "))
+
+        assertEquals(ResealRunStatus.DONE, result.status)
+        assertEquals(1, retired)
+        assertTrue(server.deleted.isEmpty())
+        for ((id, row) in server.rows) {
+            val opened = gcm_open(
+                derive_escrow_key(new_key),
+                decode_b64(row["encrypted_plaintext"]!!.jsonPrimitive.content)!!,
+                decode_b64(row["plaintext_nonce"]!!.jsonPrimitive.content)!!,
+                escrow_aad_v2(id),
+            )
+            assertNotNull(opened)
+        }
+        assertEquals("variant copy", gcm_open(
+            derive_escrow_key(new_key),
+            decode_b64(server.rows["variant"]!!["encrypted_plaintext"]!!.jsonPrimitive.content)!!,
+            decode_b64(server.rows["variant"]!!["plaintext_nonce"]!!.jsonPrimitive.content)!!,
+            escrow_aad_v2("variant"),
+        )?.toString(Charsets.UTF_8))
+
+        val again = verify(server, MemoryProgressStore(), steps, retire = { retired += 1; true }, materials = listOf(" Undefined "))
+        assertEquals(ResealRunStatus.DONE, again.status)
+        assertEquals(0, again.counts.resealed)
+        assertEquals(2, retired)
+    }
+
+    @Test
+    fun data_under_a_placeholder_variant_the_pass_cannot_open_keeps_the_marker_off() = runBlocking {
+        val variant = StorageWriteKey.placeholder_variant_keys(listOf(" Undefined ")).first()
+        val server = EscrowServer(listOf(escrow_row("variant", variant, "variant copy")))
+        var retired = 0
+
+        verify(server, MemoryProgressStore(), listOf(escrow_step), retire = { retired += 1; true })
+
+        assertEquals(0, retired)
     }
 
     @Test

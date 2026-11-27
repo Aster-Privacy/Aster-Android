@@ -129,6 +129,7 @@ suspend fun run_storage_reseal(
     sweep: Boolean = false,
     refused_old_keys: List<ByteArray> = emptyList(),
     include_constants: Boolean = false,
+    constant_materials: () -> List<String?> = { emptyList() },
     tally: Boolean = false,
     poisoned: Boolean = false,
     pass_seq: Long? = null,
@@ -147,7 +148,13 @@ suspend fun run_storage_reseal(
             return ResealRunResult(ResealRunStatus.DEFERRED, counts, decision.reason, retry_after_secs = decision.retry_after_secs)
         }
     }
-    val keys = build_reseal_keys(view, extra_old_keys, refused_old_keys, include_constants)
+    val keys = build_reseal_keys(
+        view,
+        extra_old_keys,
+        refused_old_keys,
+        include_constants,
+        if (include_constants) constant_materials() else emptyList(),
+    )
         ?: return ResealRunResult(ResealRunStatus.FAILED, counts, "keys_unavailable")
     var tally_progress: ResealProgress? = null
     var prior_blocked = 0
@@ -261,6 +268,7 @@ suspend fun run_public_constant_verify(
         sweep = true,
         refused_old_keys = refused_old_keys,
         include_constants = true,
+        constant_materials = identity_materials,
         tally = true,
         poisoned = poisoned,
         pass_seq = seen_seq,

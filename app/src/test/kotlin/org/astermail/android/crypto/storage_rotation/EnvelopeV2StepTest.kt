@@ -771,4 +771,25 @@ class EnvelopeV2StepTest {
         assertNull(crypto.open_constant_v2(under_real))
         assertNull(crypto.open_constant_v2(LevelTwoEnvelope.seal_b64(text, ByteArray(32) { 9 })))
     }
+
+    @Test
+    fun the_session_crypto_opens_level_two_data_under_a_stored_placeholder_variant() {
+        val real = ByteArray(32) { (it + 11).toByte() }
+        val store = org.astermail.android.storage.SessionKeyStore(null).also {
+            it.put_user_id("user-1")
+            it.put_data_kek(real.copyOf())
+        }
+        val variant = MessageDigest.getInstance("SHA-256")
+            .digest(" Undefined astermail-calendar-v2".toByteArray(Charsets.UTF_8))
+        val text = "calendar meta".toByteArray(Charsets.UTF_8)
+        val crypto = SessionEnvelopeV2Crypto(store)
+        val under_variant = LevelTwoEnvelope.seal_b64(text, variant)
+
+        assertFalse(crypto.is_v2(under_variant))
+        assertNull(crypto.open_constant_v2(under_variant))
+        store.put_identity_key(" Undefined ")
+        assertTrue(crypto.is_v2(under_variant))
+        assertArrayEquals(text, crypto.open_constant_v2(under_variant))
+        assertNull(crypto.open_constant_v2(LevelTwoEnvelope.seal_b64(text, real)))
+    }
 }

@@ -233,6 +233,7 @@ fun build_reseal_keys(
     extra_old: List<ByteArray> = emptyList(),
     refused_old: List<ByteArray> = emptyList(),
     include_constants: Boolean = false,
+    constant_materials: List<String?> = emptyList(),
 ): ResealKeys? {
     if (!view.data_kek_random) return null
     val raw = decode_b64(view.data_kek) ?: return null
@@ -242,7 +243,7 @@ fun build_reseal_keys(
     }
     val old = collect_old_storage_raws(view, extra_old, refused_old)
     if (include_constants) {
-        old.addAll(StorageWriteKey.public_mail_kek_raws())
+        old.addAll(StorageWriteKey.placeholder_probe_keys(constant_materials))
         return ResealKeys(raw, old)
     }
     return ResealKeys(raw, old, StorageWriteKey.public_mail_kek_raws())

@@ -107,24 +107,37 @@ interface EnvelopeV2Crypto {
 class SessionEnvelopeV2Crypto(private val store: SessionKeyStore) : EnvelopeV2Crypto {
 
     override fun is_v2(sealed_b64: String): Boolean {
-        val opened = LevelTwoEnvelope.open_with_store(sealed_b64, store) ?: return false
-        opened.fill(0)
-        return true
+        LevelTwoEnvelope.open_with_store(sealed_b64, store)?.let {
+            it.fill(0)
+            return true
+        }
+        val variants = StorageWriteKey.placeholder_variant_keys(StorageWriteKey.stored_identity_materials(store))
+        if (variants.isEmpty()) return false
+        try {
+            val opened = LevelTwoEnvelope.open_b64(sealed_b64, variants) ?: return false
+            opened.fill(0)
+            return true
+        } finally {
+            variants.forEach { it.fill(0) }
+        }
     }
 
     override fun open_constant_v2(sealed_b64: String): ByteArray? {
-        val keys = LevelTwoEnvelope.read_keys(store)
+        val constants = StorageWriteKey.placeholder_probe_keys(StorageWriteKey.stored_identity_materials(store))
         try {
-            val real = keys.filterNot(StorageWriteKey::is_public_mail_kek)
-            LevelTwoEnvelope.open_b64(sealed_b64, real)?.let {
-                it.fill(0)
-                return null
+            val keys = LevelTwoEnvelope.read_keys(store)
+            try {
+                val real = keys.filterNot { key ->
+                    StorageWriteKey.is_public_mail_kek(key) ||
+                        constants.any { java.security.MessageDigest.isEqual(it, key) }
+                }
+                LevelTwoEnvelope.open_b64(sealed_b64, real)?.let {
+                    it.fill(0)
+                    return null
+                }
+            } finally {
+                keys.forEach { it.fill(0) }
             }
-        } finally {
-            keys.forEach { it.fill(0) }
-        }
-        val constants = StorageWriteKey.public_mail_kek_raws()
-        try {
             return LevelTwoEnvelope.open_b64(sealed_b64, constants)
         } finally {
             constants.forEach { it.fill(0) }

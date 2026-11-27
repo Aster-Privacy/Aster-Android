@@ -780,9 +780,7 @@ class StorageRekeyService @Inject constructor(
                 retire = { session_key_store.retire_public_constants() },
                 still_current = { vault_rotator.server_storage_key_matches(expected) },
                 is_cancelled = is_cancelled,
-                identity_materials = {
-                    listOf(session_key_store.get_identity_key()) + session_key_store.get_previous_keys().orEmpty()
-                },
+                identity_materials = { StorageWriteKey.stored_identity_materials(session_key_store) },
                 gate = { check_rekey_gate(api) },
                 refused_old_keys = verify_refused,
             )
