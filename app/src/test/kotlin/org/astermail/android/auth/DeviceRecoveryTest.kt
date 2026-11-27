@@ -70,6 +70,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
 import org.junit.Before
 import org.junit.Test
 
@@ -1614,6 +1615,16 @@ class DeviceRecoveryTest {
             assertTrue(written)
             assertEquals(dir, synced)
             assertTrue(renamed_first)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun the_directory_sync_opens_a_posix_directory() {
+        assumeFalse(System.getProperty("os.name").orEmpty().startsWith("Windows"))
+        val dir = java.nio.file.Files.createTempDirectory("durable").toFile()
+        try {
             sync_directory(dir)
         } finally {
             dir.deleteRecursively()

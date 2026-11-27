@@ -94,6 +94,7 @@ class PublicConstantProbeStep : ResealStep {
                 val detail = get_optional(ctx, "$PROBE_SCHEDULED_PATH/${url_component(id)}", "probe_scheduled_item")
                     .as_object() ?: return false
                 if (!detail.str("ephemeral_key").isNullOrBlank()) continue
+                if (detail.str("encrypted_envelope").isNullOrBlank()) return false
                 count_blob(ctx, keys, detail, "encrypted_envelope", "envelope_nonce")
             }
             offset += items.size
