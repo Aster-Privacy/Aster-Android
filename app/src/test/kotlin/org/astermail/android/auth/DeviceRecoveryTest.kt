@@ -762,6 +762,46 @@ class DeviceRecoveryTest {
     }
 
     @Test
+    fun a_rewrite_that_is_not_saved_keeps_the_legacy_snapshot_and_both_markers_off() = runTest {
+        val key = key_provider.key!!
+        val secret = random_device_secret()
+        val legacy = legacy_record("old-1", "hash-old", legacy_seal(secret, key, "old-1", "hash-old"))
+        snapshot_store.records.add(legacy)
+        snapshot_store.save_fails = true
+
+        device_recovery.upgrade_legacy_snapshots(user_id)
+        device_recovery.upgrade_legacy_snapshots(user_id)
+
+        assertEquals(listOf(legacy), snapshot_store.records)
+        assertFalse(state_store.legacy_snapshots_retired(user_id))
+        assertFalse(state_store.unbound_snapshots_retired(user_id))
+
+        snapshot_store.save_fails = false
+        device_recovery.upgrade_legacy_snapshots(user_id)
+
+        val rewritten = snapshot_store.records.single()
+        assertEquals(DEVICE_SNAPSHOT_FORMAT_V3, rewritten.format)
+        assertTrue(state_store.legacy_snapshots_retired(user_id))
+        assertNotNull(open_device_snapshot(rewritten, secret, key, bound(), emptySet()))
+    }
+
+    @Test
+    fun a_second_upgrade_leaves_rewritten_snapshots_untouched() = runTest {
+        val key = key_provider.key!!
+        val secret = random_device_secret()
+        snapshot_store.records.add(legacy_record("old-1", "hash-old", legacy_seal(secret, key, "old-1", "hash-old")))
+        snapshot_store.records.add(v2_record(secret, key, "old-2", "hash-old-2"))
+        device_recovery.upgrade_legacy_snapshots(user_id)
+        val first = snapshot_store.records.toList()
+
+        device_recovery.upgrade_legacy_snapshots(user_id)
+
+        assertEquals(first, snapshot_store.records)
+        assertEquals(setOf("old-1", "old-2"), snapshot_store.records.map { it.snapshot_id }.toSet())
+        assertTrue(snapshot_store.records.all { it.format == DEVICE_SNAPSHOT_FORMAT_V3 })
+    }
+
+    @Test
     fun a_v2_snapshot_for_another_device_id_keeps_the_marker_off() = runTest {
         val key = key_provider.key!!
         snapshot_store.records.add(v2_record(random_device_secret(), key, "old-2", "hash-old", device = "device-9"))

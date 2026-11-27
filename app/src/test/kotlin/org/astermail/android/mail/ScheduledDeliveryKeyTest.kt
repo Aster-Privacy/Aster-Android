@@ -110,6 +110,7 @@ class ScheduledDeliveryKeyTest {
         ephemeral_key: String?,
         plaintext: String = envelope(),
         id: String = "s1",
+        updated_at: String? = "2026-11-01T00:00:00.000000+00:00",
     ): ScheduledDetailResponse {
         val nonce = ByteArray(12).also { SecureRandom().nextBytes(it) }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -120,7 +121,7 @@ class ScheduledDeliveryKeyTest {
             envelope_nonce = b64(nonce),
             recipient_count = 1,
             scheduled_at = "2026-11-20T10:00:00Z",
-            updated_at = "2026-11-01T00:00:00.000000+00:00",
+            updated_at = updated_at,
             is_external = true,
             ephemeral_key = ephemeral_key,
         )
@@ -191,6 +192,40 @@ class ScheduledDeliveryKeyTest {
 
         assertFalse(item.is_undecryptable)
         assertFalse(session_key_store.public_constant_use_pending())
+    }
+
+    @Test
+    fun after_retirement_a_placeholder_sealed_item_changed_after_the_snapshot_does_not_open() {
+        session_key_store.put_identity_key("undefined")
+        retire_constants()
+
+        val item = read(detail(placeholder_key(), null, updated_at = "2099-01-01T00:00:00.000000+00:00"))
+
+        assertTrue(item.is_undecryptable)
+        assertFalse(item.subject.contains("Planted"))
+    }
+
+    @Test
+    fun after_retirement_a_placeholder_sealed_item_with_no_readable_change_time_does_not_open() {
+        session_key_store.put_identity_key("undefined")
+        retire_constants()
+
+        for (stamp in listOf(null, "", "yesterday", "2026-11-01", "2026-11-01T00:00:00Z ")) {
+            val item = read(detail(placeholder_key(), null, updated_at = stamp))
+
+            assertTrue("$stamp", item.is_undecryptable)
+        }
+    }
+
+    @Test
+    fun after_retirement_an_edit_to_a_snapshot_item_closes_its_placeholder_window() {
+        session_key_store.put_identity_key("undefined")
+        retire_constants()
+        assertFalse(read(detail(placeholder_key(), null)).is_undecryptable)
+
+        val edited = read(detail(placeholder_key(), null, updated_at = "2099-01-01T00:00:00.000000+00:00"))
+
+        assertTrue(edited.is_undecryptable)
     }
 
     @Test

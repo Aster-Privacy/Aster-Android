@@ -25,6 +25,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonPrimitive
 import org.astermail.android.crypto.StorageWriteKey
 import org.junit.Assert.assertEquals
@@ -38,12 +39,14 @@ class PublicConstantVerifyTest {
     private class FakeApi(
         private val routes: Map<String, JsonElement> = emptyMap(),
         private val missing: (String) -> Boolean = { false },
+        private val status: (String) -> Int? = { null },
         private val answer: (String) -> JsonElement? = { null },
     ) : ResealApi {
         val posts = ArrayList<Pair<String, JsonElement>>()
 
         override suspend fun get(path: String): ApiReply {
             if (missing(path)) return ApiReply(404)
+            status(path)?.let { return ApiReply(it) }
             answer(path)?.let { return ApiReply(200, it) }
             val hit = routes.entries.firstOrNull { path.startsWith(it.key) }
                 ?: empty_lists.entries.firstOrNull { path.startsWith(it.key) }
@@ -481,5 +484,68 @@ class PublicConstantVerifyTest {
         )
 
         assertFalse(probe_retires(mapOf(PROBE_SCHEDULED_PATH to list)))
+    }
+
+    private val probe_blob_paths = listOf(PROBE_PREFERENCES_PATH, PROBE_RECOVERY_EMAIL_PATH, PROBE_SUBSCRIPTIONS_PATH)
+
+    @Test
+    fun only_a_not_found_blob_counts_as_missing() = runBlocking {
+        for (path in probe_blob_paths) {
+            assertTrue(path, probe_retires(FakeApi(status = { if (it == path) 404 else null })))
+            for (code in listOf(400, 405, 410, 422)) {
+                assertFalse("$path $code", probe_retires(FakeApi(status = { if (it == path) code else null })))
+            }
+        }
+    }
+
+    @Test
+    fun a_blob_reply_that_is_not_an_object_keeps_the_marker_off() = runBlocking {
+        for (path in probe_blob_paths) {
+            assertFalse(path, probe_retires(FakeApi(answer = { if (it == path) JsonArray(emptyList()) else null })))
+            assertFalse(path, probe_retires(FakeApi(answer = { if (it == path) JsonPrimitive("x") else null })))
+        }
+    }
+
+    private fun list_page_retires(path: String, page: JsonElement): Boolean = runBlocking {
+        probe_retires(FakeApi(answer = { if (it.startsWith("$path?")) page else null }))
+    }
+
+    @Test
+    fun a_malformed_label_or_tag_page_keeps_the_marker_off() {
+        for ((path, key) in listOf(PROBE_LABELS_PATH to "labels", PROBE_TAGS_PATH to "tags")) {
+            assertTrue(key, list_page_retires(path, json_object(key to JsonArray(emptyList()), "has_more" to false)))
+            assertFalse(key, list_page_retires(path, json_object()))
+            assertFalse(key, list_page_retires(path, json_object("has_more" to false)))
+            assertFalse(key, list_page_retires(path, json_object(key to "none", "has_more" to false)))
+            assertFalse(key, list_page_retires(path, json_object(key to json_object(), "has_more" to false)))
+            assertFalse(key, list_page_retires(path, json_object(key to JsonArray(listOf(JsonPrimitive(1))), "has_more" to false)))
+            val mixed = JsonArray(listOf(json_object("id" to "a"), JsonPrimitive("b")))
+            assertFalse(key, list_page_retires(path, json_object(key to mixed, "has_more" to false)))
+            assertFalse(key, list_page_retires(path, json_object(key to JsonArray(emptyList()), "has_more" to "false")))
+        }
+    }
+
+    @Test
+    fun an_empty_label_or_tag_page_that_says_more_follow_keeps_the_marker_off() {
+        for ((path, key) in listOf(PROBE_LABELS_PATH to "labels", PROBE_TAGS_PATH to "tags")) {
+            assertFalse(key, list_page_retires(path, json_object(key to JsonArray(emptyList()), "has_more" to true)))
+        }
+    }
+
+    @Test
+    fun a_scheduled_listing_with_no_item_list_keeps_the_marker_off() {
+        assertTrue(list_page_retires(PROBE_SCHEDULED_PATH, json_object("items" to JsonArray(emptyList()), "total" to 0L)))
+        assertFalse(list_page_retires(PROBE_SCHEDULED_PATH, json_object("total" to 3L)))
+        assertFalse(list_page_retires(PROBE_SCHEDULED_PATH, json_object("total" to 0L)))
+        assertFalse(list_page_retires(PROBE_SCHEDULED_PATH, json_object("items" to "none", "total" to 0L)))
+        assertFalse(list_page_retires(PROBE_SCHEDULED_PATH, json_object("items" to json_object(), "total" to 0L)))
+        val mixed = JsonArray(listOf(json_object("id" to "s1", "status" to "sent"), JsonPrimitive(1)))
+        assertFalse(list_page_retires(PROBE_SCHEDULED_PATH, json_object("items" to mixed, "total" to 2L)))
+        assertFalse(list_page_retires(PROBE_SCHEDULED_PATH, json_object("items" to JsonArray(emptyList()), "total" to -1L)))
+    }
+
+    @Test
+    fun an_empty_scheduled_page_short_of_the_total_keeps_the_marker_off() {
+        assertFalse(list_page_retires(PROBE_SCHEDULED_PATH, json_object("items" to JsonArray(emptyList()), "total" to 3L)))
     }
 }

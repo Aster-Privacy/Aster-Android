@@ -104,6 +104,14 @@ suspend fun get_optional(ctx: ResealContext, path: String, what: String): JsonEl
     throw ResealInterrupted("$what:${reply.status ?: "network"}")
 }
 
+suspend fun get_unless_not_found(ctx: ResealContext, path: String, what: String): JsonElement? {
+    val reply = request_with_backoff(ctx) { ctx.api.get(path) }
+    val data = reply.data
+    if (!reply.error && data != null && data !is JsonNull) return data
+    if (reply.error && reply.status == 404) return null
+    throw ResealInterrupted("$what:${reply.status ?: "network"}")
+}
+
 suspend fun get_required(ctx: ResealContext, path: String, what: String): JsonElement =
     require_ok(request_with_backoff(ctx) { ctx.api.get(path) }, what)
 

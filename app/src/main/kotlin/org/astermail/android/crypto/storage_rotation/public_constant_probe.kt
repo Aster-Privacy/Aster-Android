@@ -20,7 +20,10 @@
 
 package org.astermail.android.crypto.storage_rotation
 
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import org.astermail.android.crypto.StorageWriteKey
 
 const val PROBE_PREFERENCES_PATH = "/settings/v1/preferences"
@@ -57,11 +60,11 @@ class PublicConstantProbeStep : ResealStep {
         if (progress.done) return StepResult.DONE
         val keys = StorageWriteKey.public_mail_kek_raws()
         try {
-            val preferences = get_optional(ctx, PROBE_PREFERENCES_PATH, "probe_preferences").as_object()
+            val preferences = probe_blob(ctx, PROBE_PREFERENCES_PATH, "probe_preferences")
             count_blob(ctx, keys, preferences, "encrypted_preferences", "preferences_nonce")
-            val recovery = get_optional(ctx, PROBE_RECOVERY_EMAIL_PATH, "probe_recovery_email").as_object()
+            val recovery = probe_blob(ctx, PROBE_RECOVERY_EMAIL_PATH, "probe_recovery_email")
             count_blob(ctx, keys, recovery, "encrypted_email", "email_nonce")
-            val subscriptions = get_optional(ctx, PROBE_SUBSCRIPTIONS_PATH, "probe_subscriptions").as_object()
+            val subscriptions = probe_blob(ctx, PROBE_SUBSCRIPTIONS_PATH, "probe_subscriptions")
             count_blob(ctx, keys, subscriptions, "encrypted_subscriptions", "subscriptions_nonce")
             val labels_complete = probe_items(ctx, keys, PROBE_LABELS_PATH, "labels")
             val tags_complete = probe_items(ctx, keys, PROBE_TAGS_PATH, "tags")
@@ -71,6 +74,21 @@ class PublicConstantProbeStep : ResealStep {
             keys.forEach { it.fill(0) }
         }
         return mark_step_done(ctx, progress)
+    }
+
+    private suspend fun probe_blob(ctx: ResealContext, path: String, what: String): JsonObject? {
+        val reply = get_unless_not_found(ctx, path, what) ?: return null
+        return reply.as_object() ?: throw ResealInterrupted("$what:shape")
+    }
+
+    private fun object_list(data: JsonObject, key: String, what: String): List<JsonObject> {
+        val list = data[key] as? JsonArray ?: throw ResealInterrupted("$what:shape")
+        return list.map { it as? JsonObject ?: throw ResealInterrupted("$what:shape") }
+    }
+
+    private fun has_more_flag(data: JsonObject, what: String): Boolean {
+        val raw = data["has_more"] ?: return false
+        return (raw as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull ?: throw ResealInterrupted("$what:shape")
     }
 
     private fun count_blob(ctx: ResealContext, keys: List<ByteArray>, row: JsonObject?, field: String, nonce_field: String) {
@@ -86,8 +104,9 @@ class PublicConstantProbeStep : ResealStep {
                 ?: throw ResealInterrupted("probe_scheduled:missing")
             val data = page.as_object() ?: return false
             val total = data.long("total") ?: return false
+            if (total < 0) throw ResealInterrupted("probe_scheduled:shape")
             if (first_total == null) first_total = total
-            val items = data.objects("items")
+            val items = object_list(data, "items", "probe_scheduled")
             for (item in items) {
                 if ((item.str("status") ?: "pending") !in probe_scheduled_statuses) continue
                 val id = item.str("id")?.takeIf { it.isNotEmpty() } ?: return false
@@ -98,7 +117,8 @@ class PublicConstantProbeStep : ResealStep {
                 count_blob(ctx, keys, detail, "encrypted_envelope", "envelope_nonce")
             }
             offset += items.size
-            if (items.isEmpty() || offset >= total) return scheduled_total_unchanged(ctx, first_total)
+            if (offset >= total) return scheduled_total_unchanged(ctx, first_total)
+            if (items.isEmpty()) return false
         }
         return false
     }
@@ -117,11 +137,12 @@ class PublicConstantProbeStep : ResealStep {
             val page = get_optional(ctx, "$path?limit=$PROBE_PAGE_SIZE&offset=$offset", "probe_$list_key")
                 ?: throw ResealInterrupted("probe_$list_key:missing")
             val data = page.as_object() ?: throw ResealInterrupted("probe_$list_key:shape")
-            val items = data.objects(list_key)
+            val items = object_list(data, list_key, "probe_$list_key")
             for (item in items) {
                 for ((field, nonce_field) in probe_item_fields) count_blob(ctx, keys, item, field, nonce_field)
             }
-            if (data.bool("has_more") != true || items.isEmpty()) return true
+            if (!has_more_flag(data, "probe_$list_key")) return true
+            if (items.isEmpty()) return false
             offset += items.size
         }
         return false
