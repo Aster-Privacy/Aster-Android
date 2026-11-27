@@ -3091,15 +3091,21 @@ class MailRepository @Inject constructor(
         val offset = cursor?.toIntOrNull() ?: 0
         val voucher_owner = session_key_store.get_user_id()
         val voucher_epoch = session_key_store.account_session_epoch()
-        val vouched_before = if (offset == 0) session_key_store.scheduled_voucher_ids(voucher_owner) else null
+        val vouched_before = if (offset == 0 && voucher_owner != null) {
+            withContext(Dispatchers.IO) { session_key_store.scheduled_voucher_ids(voucher_owner) }
+        } else {
+            null
+        }
         val response = scheduled_api.list_scheduled(limit = limit, offset = offset)
         val active = response.items.filter { it.status in ACTIVE_SCHEDULED_STATUSES }
-        try {
-            withContext(Dispatchers.IO) {
-                prune_scheduled_vouchers(voucher_owner, voucher_epoch, vouched_before, response, offset)
+        if (voucher_owner != null && !vouched_before.isNullOrEmpty()) {
+            scheduled_voucher_scope.launch {
+                try {
+                    prune_scheduled_vouchers(voucher_owner, voucher_epoch, vouched_before, response, offset)
+                } catch (t: Throwable) {
+                    if (t is kotlinx.coroutines.CancellationException) throw t
+                }
             }
-        } catch (t: Throwable) {
-            if (t is kotlinx.coroutines.CancellationException) throw t
         }
         val untagged_snapshot = scheduled_untagged_snapshot(response, offset)
         val items = coroutineScope {
@@ -3120,6 +3126,10 @@ class MailRepository @Inject constructor(
     }
 
     private val scheduled_voucher_sweeps = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val scheduled_voucher_locks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
+    internal var scheduled_voucher_scope = kotlinx.coroutines.CoroutineScope(
+        kotlinx.coroutines.SupervisorJob() + Dispatchers.IO,
+    )
     private val scheduled_voucher_absent = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Set<String>>>()
     internal var scheduled_voucher_clock: () -> Long = System::currentTimeMillis
 
@@ -3127,14 +3137,25 @@ class MailRepository @Inject constructor(
         session_key_store.get_user_id() == owner && session_key_store.account_session_epoch() == epoch
 
     private suspend fun prune_scheduled_vouchers(
-        owner: String?,
+        owner: String,
         epoch: Long,
-        vouched_before: Set<String>?,
+        vouched_before: Set<String>,
         page: org.astermail.android.api.scheduled.ListScheduledResponse,
         offset: Int,
     ) {
-        if (offset != 0 || owner == null || vouched_before.isNullOrEmpty()) return
+        if (offset != 0 || vouched_before.isEmpty()) return
         if (page.items.isEmpty() || page.total <= 0) return
+        scheduled_voucher_locks.computeIfAbsent(owner) { Mutex() }.withLock {
+            prune_scheduled_vouchers_locked(owner, epoch, vouched_before, page)
+        }
+    }
+
+    private suspend fun prune_scheduled_vouchers_locked(
+        owner: String,
+        epoch: Long,
+        vouched_before: Set<String>,
+        page: org.astermail.android.api.scheduled.ListScheduledResponse,
+    ) {
         if (!same_voucher_session(owner, epoch)) return
         val first_ids = page.items.mapTo(HashSet()) { it.id }
         if (first_ids.size != page.items.size) return
@@ -3144,15 +3165,24 @@ class MailRepository @Inject constructor(
             session_key_store.drop_scheduled_vouchers(owner, vouched_before.filterNot { it in active })
             return
         }
-        if (vouched_before.all { it in first_ids } || page.total > SCHEDULED_VOUCHER_SWEEP_MAX_ITEMS) return
-        val now = scheduled_voucher_clock()
+        val first_active = page.items.filter { it.status in ACTIVE_SCHEDULED_STATUSES }.mapTo(HashSet()) { it.id }
+        scheduled_voucher_absent.computeIfPresent(owner) { _, record ->
+            val remaining = record.second - first_active
+            if (remaining.isEmpty()) null else record.first to remaining
+        }
+        val finished = vouched_before.filter { it in first_ids && it !in first_active }
+        if (finished.isNotEmpty()) session_key_store.drop_scheduled_vouchers(owner, finished)
+        val unseen = vouched_before.filterNotTo(HashSet()) { it in first_ids }
+        if (unseen.isEmpty()) return
+        if (page.total > SCHEDULED_VOUCHER_SWEEP_MAX_ITEMS) return
         val last = scheduled_voucher_sweeps[owner]
+        val now = scheduled_voucher_clock()
         if (last != null && now >= last && now - last < SCHEDULED_VOUCHER_SWEEP_INTERVAL_MS) return
         scheduled_voucher_sweeps[owner] = now
-        val listing = sweep_scheduled_listing(page) ?: return
+        val listing = sweep_scheduled_listing(page) { same_voucher_session(owner, epoch) } ?: return
         if (!same_voucher_session(owner, epoch)) return
         val active = listing.filter { it.status in ACTIVE_SCHEDULED_STATUSES }.mapTo(HashSet()) { it.id }
-        val absent = vouched_before.filterNotTo(HashSet()) { it in active }
+        val absent = unseen.filterNotTo(HashSet()) { it in active }
         val prior = scheduled_voucher_absent.put(owner, epoch to absent)
         if (prior == null || prior.first != epoch) return
         session_key_store.drop_scheduled_vouchers(owner, absent.filter { it in prior.second })
@@ -3160,11 +3190,13 @@ class MailRepository @Inject constructor(
 
     private suspend fun sweep_scheduled_listing(
         first: org.astermail.android.api.scheduled.ListScheduledResponse,
+        still_current: () -> Boolean,
     ): List<org.astermail.android.api.scheduled.ScheduledSummary>? {
         val items = ArrayList(first.items)
         val ids = first.items.mapTo(HashSet()) { it.id }
         repeat(SCHEDULED_VOUCHER_SWEEP_MAX_PAGES) {
             if (items.size.toLong() == first.total) return items
+            if (!still_current()) return null
             val listed = try {
                 scheduled_api.list_scheduled(limit = SCHEDULED_SNAPSHOT_PAGE_SIZE, offset = items.size)
             } catch (t: Throwable) {

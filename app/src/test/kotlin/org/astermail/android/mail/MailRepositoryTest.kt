@@ -4891,6 +4891,7 @@ class MailRepositoryTest {
         coEvery { scheduled_api.list_scheduled(any(), any()) } returns list_of(2, "s1" to "failed", "done" to "sent")
 
         repo.fetch_scheduled()
+        settle_vouchers()
 
         assertTrue(vouchers.scheduled_write_vouched("s1", digest_of_sent(sent)))
         assertFalse(vouchers.scheduled_write_vouched("gone", other))
@@ -4906,10 +4907,13 @@ class MailRepositoryTest {
 
         coEvery { scheduled_api.list_scheduled(any(), any()) } returns list_of(3, "s1" to "pending")
         repo.fetch_scheduled()
+        settle_vouchers()
         coEvery { scheduled_api.list_scheduled(any(), any()) } returns list_of(0)
         repo.fetch_scheduled()
+        settle_vouchers()
         coEvery { scheduled_api.list_scheduled(any(), any()) } returns list_of(1)
         repo.fetch_scheduled()
+        settle_vouchers()
         coEvery { scheduled_api.list_scheduled(any(), any()) } throws java.io.IOException("offline")
         assertTrue(repo.fetch_scheduled().isFailure)
 
@@ -4928,6 +4932,7 @@ class MailRepositoryTest {
         }
 
         repo.fetch_scheduled()
+        settle_vouchers()
 
         assertTrue(vouchers.scheduled_write_vouched("fresh", fresh))
         assertTrue(vouchers.scheduled_write_vouched("s1", digest_of_sent(sent)))
@@ -4944,6 +4949,7 @@ class MailRepositoryTest {
         }
 
         repo.fetch_scheduled()
+        settle_vouchers()
 
         vouchers.put_user_id("user-a")
         assertTrue(vouchers.scheduled_write_vouched("gone", other))
@@ -4961,6 +4967,7 @@ class MailRepositoryTest {
         }
 
         repo.fetch_scheduled()
+        settle_vouchers()
 
         assertTrue(vouchers.scheduled_write_vouched("gone", other))
     }
@@ -4973,6 +4980,7 @@ class MailRepositoryTest {
         coEvery { scheduled_api.list_scheduled(any(), any()) } returns list_of(2, "s1" to "pending", "s1" to "pending")
 
         repo.fetch_scheduled()
+        settle_vouchers()
 
         assertTrue(vouchers.scheduled_write_vouched("gone", other))
     }
@@ -4988,6 +4996,7 @@ class MailRepositoryTest {
         coEvery { scheduled_api.list_scheduled(any(), any()) } returns list_of(1, "s1" to "pending")
 
         repo.fetch_scheduled()
+        settle_vouchers()
 
         assertEquals(setOf("s1"), vouchers.scheduled_voucher_ids("user-a"))
         repeat(511) { vouchers.vouch_scheduled_write("user-a", "fresh-$it", other) }
@@ -5018,13 +5027,16 @@ class MailRepositoryTest {
         scheduled_pages(120)
 
         repo.fetch_scheduled()
+        settle_vouchers()
         assertTrue(vouchers.scheduled_write_vouched("gone", other))
         repo.fetch_scheduled()
+        settle_vouchers()
         assertTrue(vouchers.scheduled_write_vouched("gone", other))
         coVerify(exactly = 1) { scheduled_api.list_scheduled(100, 50) }
 
         now += 31L * 60 * 1000
         repo.fetch_scheduled()
+        settle_vouchers()
 
         assertFalse(vouchers.scheduled_write_vouched("gone", other))
         assertTrue(vouchers.scheduled_write_vouched("p100", kept))
@@ -5046,12 +5058,14 @@ class MailRepositoryTest {
         }
 
         val page = repo.fetch_scheduled()
+        settle_vouchers()
 
         assertTrue(page.isSuccess)
         assertTrue(sweep_thread, sweep_thread.contains("DefaultDispatcher-worker"))
         every { session_key_store.drop_scheduled_vouchers(any(), any()) } throws IllegalStateException("store")
         coEvery { scheduled_api.list_scheduled(any(), any()) } returns list_of(1, "s1" to "pending")
         assertTrue(repo.fetch_scheduled().isSuccess)
+        settle_vouchers()
     }
 
     @Test
@@ -5064,9 +5078,194 @@ class MailRepositoryTest {
         scheduled_pages(120, page_two_total = 121)
 
         repo.fetch_scheduled()
+        settle_vouchers()
         now += 31L * 60 * 1000
         repo.fetch_scheduled()
+        settle_vouchers()
 
+        assertTrue(vouchers.scheduled_write_vouched("gone", other))
+    }
+
+    private suspend fun settle_vouchers() {
+        repo.scheduled_voucher_scope.coroutineContext[kotlinx.coroutines.Job]!!.children.toList().forEach { it.join() }
+    }
+
+    @Test
+    fun `two voucher sweeps started together count only once`() = runTest {
+        val vouchers = delegate_vouchers_to_a_real_store()
+        vouchers.vouch_scheduled_write("user-a", "gone", ByteArray(32) { 3 })
+        val both_checked = java.util.concurrent.CyclicBarrier(2)
+        repo.scheduled_voucher_clock = {
+            runCatching { both_checked.await(2, java.util.concurrent.TimeUnit.SECONDS) }
+            1_000_000L
+        }
+        scheduled_pages(120)
+
+        val first = async { repo.fetch_scheduled() }
+        val second = async { repo.fetch_scheduled() }
+        assertTrue(first.await().isSuccess)
+        assertTrue(second.await().isSuccess)
+        settle_vouchers()
+
+        coVerify(exactly = 1) { scheduled_api.list_scheduled(100, 50) }
+    }
+
+    @Test
+    fun `the scheduled listing returns before a slow voucher sweep finishes`() = runTest {
+        val vouchers = delegate_vouchers_to_a_real_store()
+        vouchers.vouch_scheduled_write("user-a", "gone", ByteArray(32) { 3 })
+        scheduled_pages(120)
+        val first_page = scheduled_api.list_scheduled(50, 0)
+        val released = java.util.concurrent.CountDownLatch(1)
+        val returned = java.util.concurrent.atomic.AtomicBoolean(false)
+        val returned_first = java.util.concurrent.atomic.AtomicBoolean(false)
+        coEvery { scheduled_api.list_scheduled(any(), any()) } answers {
+            if (secondArg<Int>() == 0) first_page else {
+                released.await(10, java.util.concurrent.TimeUnit.SECONDS)
+                returned_first.set(returned.get())
+                list_of(120)
+            }
+        }
+
+        val page = repo.fetch_scheduled()
+        returned.set(true)
+        released.countDown()
+        settle_vouchers()
+
+        assertTrue(page.isSuccess)
+        assertEquals(50, page.getOrThrow().items.size)
+        assertTrue(returned_first.get())
+    }
+
+    @Test
+    fun `the scheduled listing reads its vouchers off the calling thread`() = runTest {
+        val vouchers = delegate_vouchers_to_a_real_store()
+        vouchers.vouch_scheduled_write("user-a", "gone", ByteArray(32) { 3 })
+        coEvery { scheduled_api.list_scheduled(any(), any()) } returns list_of(1, "s1" to "pending")
+        val caller = Thread.currentThread().name
+        var read_on = ""
+        every { session_key_store.scheduled_voucher_ids(any()) } answers {
+            read_on = Thread.currentThread().name
+            vouchers.scheduled_voucher_ids(firstArg())
+        }
+
+        assertTrue(repo.fetch_scheduled().isSuccess)
+        settle_vouchers()
+
+        assertTrue(read_on, read_on.isNotEmpty() && read_on != caller)
+    }
+
+    @Test
+    fun `a voucher seen on page one again needs two fresh absences before it drops`() = runTest {
+        val vouchers = delegate_vouchers_to_a_real_store()
+        val other = ByteArray(32) { 3 }
+        vouchers.vouch_scheduled_write("user-a", "gone", other)
+        var now = 1_000_000L
+        repo.scheduled_voucher_clock = { now }
+        var listed_again = false
+        every { session_key_store.scheduled_untagged_snapshot() } returns
+            org.astermail.android.storage.ScheduledUntaggedSnapshot("2026-09-01T00:00:00.000Z", setOf("s0"))
+        coEvery { scheduled_api.list_scheduled(any(), any()) } answers {
+            val limit = firstArg<Int>()
+            val offset = secondArg<Int>()
+            val ids = (offset until minOf(120, offset + limit)).map {
+                (if (it == 0 && listed_again) "gone" else "p$it") to "pending"
+            }
+            list_of(120L, *ids.toTypedArray())
+        }
+
+        repo.fetch_scheduled()
+        settle_vouchers()
+        listed_again = true
+        repo.fetch_scheduled()
+        settle_vouchers()
+        listed_again = false
+        now += 31L * 60 * 1000
+        repo.fetch_scheduled()
+        settle_vouchers()
+
+        assertTrue(vouchers.scheduled_write_vouched("gone", other))
+    }
+
+    private fun scheduled_listing(total: Int, status_of: (Int) -> Pair<String, String>) {
+        every { session_key_store.scheduled_untagged_snapshot() } returns
+            org.astermail.android.storage.ScheduledUntaggedSnapshot("2026-09-01T00:00:00.000Z", setOf("s0"))
+        coEvery { scheduled_api.list_scheduled(any(), any()) } answers {
+            val limit = firstArg<Int>()
+            val offset = secondArg<Int>()
+            list_of(total.toLong(), *(offset until minOf(total, offset + limit)).map(status_of).toTypedArray())
+        }
+    }
+
+    @Test
+    fun `a voucher seen on page one resets its absence while another sits on page two`() = runTest {
+        val vouchers = delegate_vouchers_to_a_real_store()
+        val x = ByteArray(32) { 3 }
+        val y = ByteArray(32) { 5 }
+        vouchers.vouch_scheduled_write("user-a", "x", x)
+        vouchers.vouch_scheduled_write("user-a", "y", y)
+        var now = 1_000_000L
+        repo.scheduled_voucher_clock = { now }
+        var x_on_page_one = false
+        scheduled_listing(120) {
+            when {
+                it == 0 && x_on_page_one -> "x" to "pending"
+                it == 60 -> "y" to "pending"
+                else -> "p$it" to "pending"
+            }
+        }
+
+        repo.fetch_scheduled()
+        settle_vouchers()
+        x_on_page_one = true
+        repo.fetch_scheduled()
+        settle_vouchers()
+        x_on_page_one = false
+        now += 31L * 60 * 1000
+        repo.fetch_scheduled()
+        settle_vouchers()
+
+        assertTrue(vouchers.scheduled_write_vouched("x", x))
+        assertTrue(vouchers.scheduled_write_vouched("y", y))
+    }
+
+    @Test
+    fun `a voucher whose item is finished on page one drops without a sweep`() = runTest {
+        val vouchers = delegate_vouchers_to_a_real_store()
+        val done = ByteArray(32) { 3 }
+        val kept = ByteArray(32) { 5 }
+        vouchers.vouch_scheduled_write("user-a", "done", done)
+        vouchers.vouch_scheduled_write("user-a", "p5", kept)
+        scheduled_listing(120) { if (it == 0) "done" to "sent" else "p$it" to "pending" }
+
+        repo.fetch_scheduled()
+        settle_vouchers()
+
+        assertFalse(vouchers.scheduled_write_vouched("done", done))
+        assertTrue(vouchers.scheduled_write_vouched("p5", kept))
+        coVerify(exactly = 0) { scheduled_api.list_scheduled(100, 50) }
+    }
+
+    @Test
+    fun `a voucher sweep stops requesting pages once the account changes`() = runTest {
+        val vouchers = delegate_vouchers_to_a_real_store()
+        val other = ByteArray(32) { 3 }
+        vouchers.vouch_scheduled_write("user-a", "gone", other)
+        every { session_key_store.scheduled_untagged_snapshot() } returns
+            org.astermail.android.storage.ScheduledUntaggedSnapshot("2026-09-01T00:00:00.000Z", setOf("s0"))
+        coEvery { scheduled_api.list_scheduled(any(), any()) } answers {
+            val limit = firstArg<Int>()
+            val offset = secondArg<Int>()
+            if (offset == 50) vouchers.put_user_id("user-b")
+            list_of(260L, *(offset until minOf(260, offset + limit)).map { "p$it" to "pending" }.toTypedArray())
+        }
+
+        repo.fetch_scheduled()
+        settle_vouchers()
+
+        coVerify(exactly = 1) { scheduled_api.list_scheduled(100, 50) }
+        coVerify(exactly = 0) { scheduled_api.list_scheduled(100, 150) }
+        vouchers.put_user_id("user-a")
         assertTrue(vouchers.scheduled_write_vouched("gone", other))
     }
 
