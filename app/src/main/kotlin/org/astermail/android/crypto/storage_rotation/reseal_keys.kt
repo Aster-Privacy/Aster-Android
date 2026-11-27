@@ -153,13 +153,16 @@ fun collect_old_storage_raws(
     view: VaultKeyView,
     extra: List<ByteArray> = emptyList(),
     refused: List<ByteArray> = emptyList(),
+    constant_materials: List<String?> = emptyList(),
 ): MutableList<ByteArray> {
     val current = decode_b64(view.data_kek)?.takeIf { it.size == RESEAL_KEY_LENGTH }
+    val variants = StorageWriteKey.placeholder_variant_keys(constant_materials)
     val out = ArrayList<ByteArray>()
     fun consider(raw: ByteArray?) {
         if (raw == null) return
         val rejected = raw.size != RESEAL_KEY_LENGTH ||
             StorageWriteKey.is_public_mail_kek(raw) ||
+            variants.any { MessageDigest.isEqual(it, raw) } ||
             refused.any { it.size == raw.size && MessageDigest.isEqual(it, raw) } ||
             (current != null && MessageDigest.isEqual(raw, current)) ||
             out.any { MessageDigest.isEqual(it, raw) }
@@ -173,6 +176,7 @@ fun collect_old_storage_raws(
     view.legacy_keks.forEach { consider(decode_b64(it)) }
     extra.forEach { consider(it.copyOf()) }
     current?.fill(0)
+    variants.forEach { it.fill(0) }
     return out
 }
 
@@ -180,6 +184,7 @@ class ResealKeys(
     private val new_raw: ByteArray,
     private val old_raws: List<ByteArray>,
     private val held_raws: List<ByteArray> = emptyList(),
+    val hold_unreadable: Boolean = false,
 ) {
     val key_id: String = storage_key_id(new_raw)
     val new_aes: ByteArray = new_raw
@@ -241,12 +246,13 @@ fun build_reseal_keys(
         raw.fill(0)
         return null
     }
-    val old = collect_old_storage_raws(view, extra_old, refused_old)
+    val old = collect_old_storage_raws(view, extra_old, refused_old, constant_materials)
+    val probe = StorageWriteKey.placeholder_probe_keys(constant_materials)
     if (include_constants) {
-        old.addAll(StorageWriteKey.placeholder_probe_keys(constant_materials))
-        return ResealKeys(raw, old)
+        old.addAll(probe)
+        return ResealKeys(raw, old, hold_unreadable = true)
     }
-    return ResealKeys(raw, old, StorageWriteKey.public_mail_kek_raws())
+    return ResealKeys(raw, old, probe)
 }
 
 fun opens_under_new(keys: ResealKeys, ciphertext_b64: String?, nonce_b64: String?): Boolean {

@@ -27,6 +27,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonPrimitive
+import org.astermail.android.auth.STORAGE_REKEY_PENDING
 import org.astermail.android.crypto.StorageWriteKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -385,9 +386,118 @@ class PublicConstantVerifyTest {
         val server = EscrowServer(listOf(escrow_row("variant", variant, "variant copy")))
         var retired = 0
 
+        val original = server.rows["variant"]
+
         verify(server, MemoryProgressStore(), listOf(escrow_step), retire = { retired += 1; true })
 
         assertEquals(0, retired)
+        assertTrue(server.deleted.isEmpty())
+        assertEquals(original, server.rows["variant"])
+    }
+
+    private fun opens_under_new_escrow(server: EscrowServer, id: String): String? {
+        val row = server.rows[id] ?: return null
+        return gcm_open(
+            derive_escrow_key(new_key),
+            decode_b64(row["encrypted_plaintext"]!!.jsonPrimitive.content)!!,
+            decode_b64(row["plaintext_nonce"]!!.jsonPrimitive.content)!!,
+            escrow_aad_v2(id),
+        )?.toString(Charsets.UTF_8)
+    }
+
+    private suspend fun assert_verify_reseals_variant(server: EscrowServer) {
+        val steps = listOf(escrow_step, PublicConstantProbeStep { listOf(" Undefined ") })
+        var retired = 0
+        val result = verify(server, MemoryProgressStore(), steps, retire = { retired += 1; true }, materials = listOf(" Undefined "))
+        assertEquals(ResealRunStatus.DONE, result.status)
+        assertEquals(1, retired)
+        assertTrue(server.deleted.isEmpty())
+        assertEquals("variant copy", opens_under_new_escrow(server, "variant"))
+    }
+
+    @Test
+    fun a_normal_pass_keeps_a_placeholder_variant_row_for_the_verify_pass() = runBlocking {
+        val variant = StorageWriteKey.placeholder_variant_keys(listOf(" Undefined ")).first()
+        val server = EscrowServer(listOf(escrow_row("variant", variant, "variant copy"), escrow_row("mine", old_key, "my copy")))
+        val original = server.rows["variant"]
+
+        val result = run_storage_reseal(
+            view = view().copy(storage_rekey_state = STORAGE_REKEY_PENDING),
+            api = server,
+            store = MemoryProgressStore(),
+            finish = { StorageRekeyFinish.DONE },
+            still_current = { true },
+            sleep = {},
+            steps = listOf(escrow_step),
+            constant_materials = { listOf(" Undefined ") },
+        )
+
+        assertEquals(ResealRunStatus.DONE, result.status)
+        assertTrue(server.deleted.isEmpty())
+        assertEquals(original, server.rows["variant"])
+        assertEquals("my copy", opens_under_new_escrow(server, "mine"))
+        assert_verify_reseals_variant(server)
+    }
+
+    @Test
+    fun a_legacy_sweep_keeps_a_placeholder_variant_row_for_the_verify_pass() = runBlocking {
+        val variant = StorageWriteKey.placeholder_variant_keys(listOf(" Undefined ")).first()
+        val legacy = ByteArray(32) { (it + 110).toByte() }
+        val server = EscrowServer(listOf(escrow_row("variant", variant, "variant copy"), escrow_row("legacy", legacy, "legacy copy")))
+        val original = server.rows["variant"]
+
+        val result = run_legacy_key_sweep(
+            view = view(),
+            api = server,
+            store = MemoryProgressStore(),
+            legacy_keys = listOf(legacy.copyOf()),
+            retire = { true },
+            still_current = { true },
+            sleep = {},
+            steps = listOf(escrow_step),
+            constant_materials = { listOf(" Undefined ") },
+        )
+
+        assertEquals(ResealRunStatus.DONE, result.status)
+        assertTrue(server.deleted.isEmpty())
+        assertEquals(original, server.rows["variant"])
+        assertEquals("legacy copy", opens_under_new_escrow(server, "legacy"))
+        assert_verify_reseals_variant(server)
+    }
+
+    @Test
+    fun old_key_collection_never_admits_a_placeholder_variant() {
+        val materials = listOf(" Undefined ")
+        val variant = StorageWriteKey.placeholder_variant_keys(materials).first()
+        val listed = view().copy(prior_keys = listOf(encode_b64(variant)))
+
+        val collected = collect_old_storage_raws(listed, listOf(variant.copyOf()), emptyList(), materials)
+
+        assertEquals(1, collected.size)
+        assertTrue(collected.single().contentEquals(old_key))
+        assertTrue(collected.none { it.contentEquals(variant) })
+    }
+
+    @Test
+    fun a_normal_pass_handed_a_placeholder_variant_as_an_old_key_does_not_reseal_with_it() = runBlocking {
+        val variant = StorageWriteKey.placeholder_variant_keys(listOf(" Undefined ")).first()
+        val server = EscrowServer(listOf(escrow_row("variant", variant, "variant copy")))
+        val original = server.rows["variant"]
+
+        run_storage_reseal(
+            view = view().copy(storage_rekey_state = STORAGE_REKEY_PENDING),
+            api = server,
+            store = MemoryProgressStore(),
+            finish = { StorageRekeyFinish.DONE },
+            still_current = { true },
+            sleep = {},
+            steps = listOf(escrow_step),
+            extra_old_keys = listOf(variant.copyOf()),
+            constant_materials = { listOf(" Undefined ") },
+        )
+
+        assertTrue(server.deleted.isEmpty())
+        assertEquals(original, server.rows["variant"])
     }
 
     @Test

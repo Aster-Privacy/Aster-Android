@@ -706,6 +706,7 @@ class StorageRekeyService @Inject constructor(
                 extra_old_keys = extra_old,
                 gate = { check_rekey_gate(api) },
                 refused_old_keys = refused_old,
+                constant_materials = { StorageWriteKey.stored_identity_materials(session_key_store) },
             )
         } finally {
             extra_old.forEach { it.fill(0) }
@@ -728,6 +729,7 @@ class StorageRekeyService @Inject constructor(
                 is_cancelled = is_cancelled,
                 gate = { check_rekey_gate(api) },
                 refused_old_keys = refused_old,
+                constant_materials = { StorageWriteKey.stored_identity_materials(session_key_store) },
             )
         } finally {
             legacy_keys.forEach { it.fill(0) }

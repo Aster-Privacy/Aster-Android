@@ -111,7 +111,7 @@ val escrow_step: ResealStep = object : ResealStep {
                     }
                     EscrowOpen.Unreadable -> {
                         ctx.counts.unreadable += 1
-                        unreadable.add(message_id)
+                        if (!ctx.keys.hold_unreadable) unreadable.add(message_id)
                         continue
                     }
                     EscrowOpen.Held -> {
