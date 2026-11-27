@@ -4709,6 +4709,146 @@ class MailRepositoryTest {
         verify(exactly = 0) { session_key_store.note_public_constant_use() }
     }
 
+    private fun delegate_vouchers_to_a_real_store(): SessionKeyStore {
+        val vouchers = SessionKeyStore(null).also { it.put_user_id("user-a") }
+        every { session_key_store.vouch_scheduled_write(any(), any()) } answers {
+            vouchers.vouch_scheduled_write(firstArg(), secondArg())
+        }
+        every { session_key_store.scheduled_write_vouched(any(), any()) } answers {
+            vouchers.scheduled_write_vouched(firstArg(), secondArg())
+        }
+        every { session_key_store.drop_scheduled_voucher(any()) } answers {
+            vouchers.drop_scheduled_voucher(firstArg())
+        }
+        return vouchers
+    }
+
+    private suspend fun schedule_under_placeholder(id: String): org.astermail.android.api.scheduled.CreateScheduledRequest {
+        every { session_key_store.has_ratchet_keys() } returns true
+        every { session_key_store.get_identity_key() } returns "undefined"
+        every { session_key_store.public_constants_retired() } returns false
+        every { session_key_store.scheduled_untagged_snapshot() } returns
+            org.astermail.android.storage.ScheduledUntaggedSnapshot("2026-09-01T00:00:00.000Z", setOf("s0"))
+        coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any(), any()) } returns "shared_body"
+        coEvery { scheduled_api.create_scheduled(any()) } returns
+            org.astermail.android.api.scheduled.CreateScheduledResponse(id = id, success = true)
+        repo.schedule_email(
+            subject = "Self written",
+            body_html = "<p>mine</p>",
+            sender_email = "me@astermail.org",
+            to = listOf("to@astermail.org"),
+            scheduled_at = java.time.Instant.now().plus(java.time.Duration.ofDays(2)).toString(),
+        ).getOrThrow()
+        val request = slot<org.astermail.android.api.scheduled.CreateScheduledRequest>()
+        coVerify(exactly = 1) { scheduled_api.create_scheduled(capture(request)) }
+        return request.captured
+    }
+
+    private fun serve_scheduled_detail(id: String, encrypted_envelope: String, envelope_nonce: String) {
+        coEvery { scheduled_api.list_scheduled(any(), any()) } returns
+            org.astermail.android.api.scheduled.ListScheduledResponse(
+                items = listOf(
+                    org.astermail.android.api.scheduled.ScheduledSummary(
+                        id = id,
+                        recipient_count = 1,
+                        scheduled_at = "2026-12-01T10:00:00Z",
+                        status = "pending",
+                    ),
+                ),
+                total = 1,
+                limit = 50,
+                offset = 0,
+            )
+        coEvery { scheduled_api.get_scheduled(id) } returns org.astermail.android.api.scheduled.ScheduledDetailResponse(
+            id = id,
+            encrypted_envelope = encrypted_envelope,
+            envelope_nonce = envelope_nonce,
+            recipient_count = 1,
+            scheduled_at = "2026-12-01T10:00:00Z",
+            status = "pending",
+            updated_at = "2099-01-01T00:00:00.000000+00:00",
+            ephemeral_key = null,
+        )
+    }
+
+    @Test
+    fun `a scheduled item this device wrote under a placeholder key opens after the snapshot`() = runTest {
+        delegate_vouchers_to_a_real_store()
+        val sent = schedule_under_placeholder("s1")
+        serve_scheduled_detail("s1", sent.encrypted_envelope, sent.envelope_nonce)
+
+        val item = repo.fetch_scheduled().getOrThrow().items.single()
+
+        assertFalse(item.is_undecryptable)
+        assertEquals("Self written", item.subject)
+    }
+
+    @Test
+    fun `a self written scheduled id served with other bytes stays closed`() = runTest {
+        delegate_vouchers_to_a_real_store()
+        val sent = schedule_under_placeholder("s1")
+        val key = java.security.MessageDigest.getInstance("SHA-256")
+            .digest("undefinedastermail-scheduled-v1".toByteArray(Charsets.UTF_8))
+        val nonce = ByteArray(12) { 7 }
+        val swapped = org.astermail.android.crypto.AesGcm.encrypt(
+            key,
+            nonce,
+            org.json.JSONObject().put("subject", "Swapped by the server").put("body", "<p>x</p>").toString()
+                .toByteArray(Charsets.UTF_8),
+        )
+        val encoder = java.util.Base64.getEncoder()
+        serve_scheduled_detail("s1", encoder.encodeToString(swapped), encoder.encodeToString(nonce))
+
+        val item = repo.fetch_scheduled().getOrThrow().items.single()
+
+        assertTrue(sent.encrypted_envelope != encoder.encodeToString(swapped))
+        assertTrue(item.is_undecryptable)
+        assertFalse(item.subject.contains("Swapped"))
+    }
+
+    @Test
+    fun `self written scheduled bytes served under another id stay closed`() = runTest {
+        delegate_vouchers_to_a_real_store()
+        val sent = schedule_under_placeholder("s1")
+        serve_scheduled_detail("s2", sent.encrypted_envelope, sent.envelope_nonce)
+
+        val item = repo.fetch_scheduled().getOrThrow().items.single()
+
+        assertTrue(item.is_undecryptable)
+        assertFalse(item.subject.contains("Self written"))
+    }
+
+    @Test
+    fun `canceling a self written scheduled item drops its voucher`() = runTest {
+        val vouchers = delegate_vouchers_to_a_real_store()
+        val sent = schedule_under_placeholder("s1")
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(java.util.Base64.getDecoder().decode(sent.encrypted_envelope))
+        assertTrue(vouchers.scheduled_write_vouched("s1", digest))
+
+        repo.cancel_scheduled("s1").getOrThrow()
+
+        assertFalse(vouchers.scheduled_write_vouched("s1", digest))
+    }
+
+    @Test
+    fun `a scheduled item written under the account key records no voucher`() = runTest {
+        every { session_key_store.has_ratchet_keys() } returns true
+        coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any(), any()) } returns "shared_body"
+        coEvery { scheduled_api.create_scheduled(any()) } returns
+            org.astermail.android.api.scheduled.CreateScheduledResponse(id = "s1", success = true)
+
+        repo.schedule_email(
+            subject = "Later",
+            body_html = "<p>later</p>",
+            sender_email = "me@astermail.org",
+            to = listOf("to@astermail.org"),
+            scheduled_at = java.time.Instant.now().plus(java.time.Duration.ofDays(2)).toString(),
+        ).getOrThrow()
+
+        verify(exactly = 0) { session_key_store.vouch_scheduled_write(any(), any()) }
+    }
+
     @Test
     fun `a scheduled envelope under a placeholder identity key stays closed after retirement`() = runTest {
         serve_scheduled(placeholder_scheduled_fixture())

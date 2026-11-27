@@ -3310,7 +3310,9 @@ class MailRepository @Inject constructor(
     ): Boolean = if (ScheduledContentTag.is_tagged(envelope)) {
         ScheduledContentTag.verifies(envelope, scheduled_tag_keys())
     } else {
-        untagged_snapshot.allows(detail.id, detail.updated_at)
+        untagged_snapshot.allows(detail.id, detail.updated_at) ||
+            scheduled_envelope_digest(detail.encrypted_envelope)
+                ?.let { session_key_store.scheduled_write_vouched(detail.id, it) } == true
     }
 
     private fun scheduled_tag_keys(): List<String> = buildList {
@@ -3328,11 +3330,13 @@ class MailRepository @Inject constructor(
 
     suspend fun cancel_scheduled(id: String): Result<Unit> = runCatching {
         scheduled_api.cancel_scheduled(id)
+        session_key_store.drop_scheduled_voucher(id)
         Unit
     }
 
     suspend fun delete_scheduled(id: String): Result<Unit> = runCatching {
         scheduled_api.delete_scheduled(id)
+        session_key_store.drop_scheduled_voucher(id)
     }
 
     suspend fun reschedule_scheduled(id: String, scheduled_at: String): Result<Unit> = runCatching {
@@ -3346,6 +3350,7 @@ class MailRepository @Inject constructor(
 
     suspend fun send_scheduled_now(id: String): Result<Unit> = runCatching {
         scheduled_api.send_now(id)
+        session_key_store.drop_scheduled_voucher(id)
         Unit
     }
 
@@ -8921,6 +8926,7 @@ class MailRepository @Inject constructor(
             throw IllegalStateException(context.getString(R.string.send_sent_folder_unavailable))
         }
 
+        var vouched_envelope: String? = null
         val request = if (is_external) {
             val external_request = build_external_scheduled_request(
                 envelope_json,
@@ -8951,13 +8957,15 @@ class MailRepository @Inject constructor(
                 scheduled_at,
                 sender_alias_hash,
             )
-            val key = scheduled_local_key()
+            val (key, placeholder) = scheduled_local_key()
                 ?: throw IllegalStateException(context.getString(R.string.e2e_keys_not_ready))
             try {
                 val envelope_nonce = ByteArray(12).also { SecureRandom().nextBytes(it) }
                 val recipients_nonce = ByteArray(12).also { SecureRandom().nextBytes(it) }
+                val sealed_envelope = seal_scheduled_field(key, envelope_nonce, envelope_json)
+                if (placeholder) vouched_envelope = sealed_envelope
                 CreateScheduledRequest(
-                    encrypted_envelope = seal_scheduled_field(key, envelope_nonce, envelope_json),
+                    encrypted_envelope = sealed_envelope,
                     envelope_nonce = scheduled_b64(envelope_nonce),
                     encrypted_recipients = seal_scheduled_field(key, recipients_nonce, recipients_json),
                     recipients_nonce = scheduled_b64(recipients_nonce),
@@ -8974,7 +8982,11 @@ class MailRepository @Inject constructor(
         }
 
         val response = scheduled_api.create_scheduled(request)
-        response.id ?: throw IllegalStateException("no scheduled item id returned")
+        val id = response.id ?: throw IllegalStateException("no scheduled item id returned")
+        vouched_envelope?.let { sealed ->
+            scheduled_envelope_digest(sealed)?.let { session_key_store.vouch_scheduled_write(id, it) }
+        }
+        id
     }
 
     private suspend fun build_scheduled_delivery(
@@ -9030,16 +9042,25 @@ class MailRepository @Inject constructor(
     private fun seal_scheduled_field(key: ByteArray, nonce: ByteArray, plaintext: String): String =
         scheduled_b64(AesGcm.encrypt(key, nonce, plaintext.toByteArray(Charsets.UTF_8)))
 
-    private suspend fun scheduled_local_key(): ByteArray? {
+    private suspend fun scheduled_local_key(): Pair<ByteArray, Boolean>? {
         account_data_writer.write_key(org.astermail.android.crypto.AccountDataWriter.SCHEDULED_CONTEXT)
-            ?.let { return it }
+            ?.let { return it to StorageWriteKey.is_public_mail_kek(it) }
         val identity_key = session_key_store.get_identity_key()?.takeIf { it.isNotBlank() } ?: return null
         if (!is_secret_identity_key(identity_key)) {
             if (session_key_store.public_constants_retired()) return null
             session_key_store.note_public_constant_use()
         }
-        return MessageDigest.getInstance("SHA-256")
+        val key = MessageDigest.getInstance("SHA-256")
             .digest((identity_key + SCHEDULED_KEY_VERSION).toByteArray(Charsets.UTF_8))
+        return key to is_placeholder_identity_open(identity_key, key)
+    }
+
+    private fun scheduled_envelope_digest(encrypted_envelope: String): ByteArray? {
+        val bytes = runCatching {
+            android.util.Base64.decode(encrypted_envelope, android.util.Base64.DEFAULT)
+        }.getOrNull() ?: return null
+        if (bytes.isEmpty()) return null
+        return MessageDigest.getInstance("SHA-256").digest(bytes)
     }
 
     private fun build_external_scheduled_request(

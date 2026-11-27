@@ -95,6 +95,8 @@ class SessionKeyStore(context: Context? = null) {
 
     private val scheduled_untagged_snapshots = HashMap<String, ScheduledUntaggedSnapshot>()
 
+    private val scheduled_vouchers = HashMap<String, MutableList<Pair<String, String>>>()
+
     private val legacy_folder_kdf_pin_prefs: SharedPreferences? =
         context?.getSharedPreferences(legacy_folder_kdf_pins_prefs_name, Context.MODE_PRIVATE)
 
@@ -653,6 +655,77 @@ class SessionKeyStore(context: Context? = null) {
         }.getOrDefault(false)
         if (!saved) android.util.Log.w("SessionKeyStore", "scheduled snapshot kept in memory only")
     }
+
+    fun vouch_scheduled_write(id: String, digest: ByteArray) {
+        if (id.isBlank() || digest.isEmpty()) return
+        synchronized(lock) {
+            val owner_id = user_id?.takeIf { it.isNotBlank() } ?: return
+            if (!scheduled_untagged_file.readable()) return
+            val entries = recorded_scheduled_vouchers(owner_id)
+            entries.removeAll { it.first == id }
+            entries.add(id to hex_of(digest))
+            while (entries.size > max_scheduled_vouchers) entries.removeAt(0)
+            store_scheduled_vouchers(owner_id, entries)
+        }
+    }
+
+    fun scheduled_write_vouched(id: String, digest: ByteArray): Boolean {
+        if (id.isBlank() || digest.isEmpty()) return false
+        synchronized(lock) {
+            val owner_id = user_id?.takeIf { it.isNotBlank() } ?: return false
+            if (!scheduled_untagged_file.readable()) return false
+            val recorded = recorded_scheduled_vouchers(owner_id).firstOrNull { it.first == id } ?: return false
+            return java.security.MessageDigest.isEqual(
+                recorded.second.toByteArray(Charsets.US_ASCII),
+                hex_of(digest).toByteArray(Charsets.US_ASCII),
+            )
+        }
+    }
+
+    fun drop_scheduled_voucher(id: String) {
+        synchronized(lock) {
+            val owner_id = user_id?.takeIf { it.isNotBlank() } ?: return
+            if (!scheduled_untagged_file.readable()) return
+            val entries = recorded_scheduled_vouchers(owner_id)
+            if (entries.removeAll { it.first == id }) store_scheduled_vouchers(owner_id, entries)
+        }
+    }
+
+    private fun recorded_scheduled_vouchers(owner_id: String): MutableList<Pair<String, String>> {
+        scheduled_vouchers[owner_id]?.let { return it }
+        val raw = runCatching { scheduled_untagged_file.prefs?.getString(voucher_key_prefix + owner_id, null) }
+            .getOrNull()
+        val parsed = ArrayList<Pair<String, String>>()
+        if (raw != null) {
+            runCatching {
+                val array = org.json.JSONArray(raw)
+                for (index in 0 until array.length()) {
+                    val entry = array.optJSONObject(index) ?: continue
+                    val id = entry.optString("id")
+                    val digest = entry.optString("d")
+                    if (id.isNotBlank() && digest.isNotBlank()) parsed.add(id to digest)
+                }
+            }
+        }
+        while (parsed.size > max_scheduled_vouchers) parsed.removeAt(0)
+        scheduled_vouchers[owner_id] = parsed
+        return parsed
+    }
+
+    private fun store_scheduled_vouchers(owner_id: String, entries: MutableList<Pair<String, String>>) {
+        scheduled_vouchers[owner_id] = entries
+        if (pin_context == null) return
+        val array = org.json.JSONArray()
+        for ((id, digest) in entries) array.put(org.json.JSONObject().put("id", id).put("d", digest))
+        val saved = runCatching {
+            scheduled_untagged_file.prefs?.edit()
+                ?.putString(voucher_key_prefix + owner_id, array.toString())
+                ?.commit() == true
+        }.getOrDefault(false)
+        if (!saved) android.util.Log.w("SessionKeyStore", "scheduled voucher kept in memory only")
+    }
+
+    private fun hex_of(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it) }
 
     fun get_retired_password_salts(): List<ByteArray> {
         synchronized(lock) {
@@ -1221,6 +1294,8 @@ class SessionKeyStore(context: Context? = null) {
         const val vault_generation_floor_prefs_name = "aster_vault_generation_floor_secure"
         private const val legacy_folder_kdf_pins_prefs_name = "folder_kdf_pins"
         const val max_folder_key_pin = 2
+        const val max_scheduled_vouchers = 512
+        private const val voucher_key_prefix = "vouchers:"
         private const val key_session_key = "session_key"
         private const val key_passphrase = "passphrase"
         private const val key_identity = "identity_key"
