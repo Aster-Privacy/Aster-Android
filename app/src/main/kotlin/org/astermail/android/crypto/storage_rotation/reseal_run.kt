@@ -135,6 +135,7 @@ suspend fun run_storage_reseal(
     tally: Boolean = false,
     poisoned: Boolean = false,
     pass_seq: Long? = null,
+    escrow_holds: EscrowHoldTracker? = null,
 ): ResealRunResult {
     val counts = StepCounts()
     val data_kek = view.data_kek
@@ -182,6 +183,7 @@ suspend fun run_storage_reseal(
             is_cancelled = is_cancelled,
             still_current = still_current,
             counts = counts,
+            escrow_holds = escrow_holds?.also { it.open(keys.key_id) },
         )
         val incomplete_steps = ArrayList<String>()
         ctx.persist()
@@ -254,6 +256,7 @@ suspend fun run_public_constant_verify(
     steps: List<ResealStep> = DEFAULT_RESEAL_STEPS + PublicConstantProbeStep(identity_materials),
     gate: (suspend () -> RekeyGateDecision)? = null,
     refused_old_keys: List<ByteArray> = emptyList(),
+    escrow_holds: EscrowHoldTracker? = null,
 ): ResealRunResult {
     val seen_seq = use_seq()
     val poisoned = use_pending()
@@ -274,8 +277,10 @@ suspend fun run_public_constant_verify(
         tally = true,
         poisoned = poisoned,
         pass_seq = seen_seq,
+        escrow_holds = escrow_holds,
     )
     if (result.status != ResealRunStatus.DONE) return result
+    escrow_holds?.finish_pass()
     clear_use(seen_seq)
     if (!result.full_pass || result.blocked_total > 0 || use_seq() != seen_seq || use_pending()) {
         return result.copy(reason = PUBLIC_CONSTANT_VERIFY_BLOCKED)

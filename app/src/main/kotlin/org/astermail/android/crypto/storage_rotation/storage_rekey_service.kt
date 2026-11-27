@@ -785,6 +785,10 @@ class StorageRekeyService @Inject constructor(
                 identity_materials = { StorageWriteKey.stored_identity_materials(session_key_store) },
                 gate = { check_rekey_gate(api) },
                 refused_old_keys = verify_refused,
+                escrow_holds = EscrowHoldTracker(
+                    store = PrefsHoldLedgerStore(prefs, PUBLIC_CONSTANT_ESCROW_HOLDS + "_" + user_id),
+                    vault_fresh = true,
+                ),
             )
         } finally {
             verify_refused.forEach { it.fill(0) }
