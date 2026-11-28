@@ -70,6 +70,7 @@ const val LEGACY_KEY_HELD_STALE = "held_stale"
 const val LEGACY_KEY_SWEEP_BLOCKED = "legacy_key_sweep_blocked"
 const val HELD_MOVES_ID = "held_moves"
 const val HELD_MOVES_UNAVAILABLE = "held_moves_unavailable"
+const val HELD_MOVE_UNMATCHED = "held_move_unmatched"
 const val PUBLIC_CONSTANT_SWEEP_STEP = "public_constant_sweep"
 const val PUBLIC_CONSTANT_VERIFY_STEP = "public_constant_verify"
 const val PUBLIC_CONSTANT_VERIFY_BLOCKED = "public_constant_verify_blocked"
@@ -200,6 +201,7 @@ suspend fun run_storage_reseal(
                 mutableListOf()
             }
         }
+        if (held_unavailable) return ResealRunResult(ResealRunStatus.INTERRUPTED, counts, HELD_MOVES_UNAVAILABLE)
         val ctx = ResealContext(
             keys = keys,
             api = api,
@@ -230,15 +232,15 @@ suspend fun run_storage_reseal(
                 StepResult.INTERRUPTED -> return ResealRunResult(ResealRunStatus.INTERRUPTED, counts, step.name)
             }
         }
-        retry_held_moves(ctx, carried)
+        val unmatched = retry_held_moves(ctx, carried)
         if (progress.hash_moves.isNotEmpty()) {
             return ResealRunResult(ResealRunStatus.INTERRUPTED, counts, "hash_moves")
         }
         if (incomplete_steps.isNotEmpty()) {
             return ResealRunResult(ResealRunStatus.INTERRUPTED, counts, "incomplete", incomplete_steps)
         }
-        if (held_unavailable) {
-            return ResealRunResult(ResealRunStatus.INTERRUPTED, counts, HELD_MOVES_UNAVAILABLE)
+        if (unmatched > 0) {
+            return ResealRunResult(ResealRunStatus.INTERRUPTED, counts, HELD_MOVE_UNMATCHED)
         }
         val finished = finish(data_kek)
         if (finished == StorageRekeyFinish.FAILED) {

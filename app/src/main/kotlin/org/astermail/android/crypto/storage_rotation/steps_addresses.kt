@@ -322,36 +322,50 @@ suspend fun drain_hash_moves(ctx: ResealContext) {
     }
 }
 
-private suspend fun live_address_hashes(ctx: ResealContext): Map<String, String?> {
-    val live = HashMap<String, String?>()
-    val alias_rows = list_all_aliases(ctx) +
-        collect_id_pages(ctx, DELETED_LIST_PATH, "aliases", "deleted_aliases_list") +
-        collect_id_pages(ctx, GHOST_LIST_PATH, "aliases", "ghost_aliases_list")
-    for (alias in alias_rows) alias.str("id")?.let { live[it] = alias.str("alias_address_hash") }
-    for (address in list_domain_addresses(ctx)) address.str("id")?.let { live[it] = address.str("local_part_hash") }
-    return live
+private class LiveHashes(
+    val by_id: Map<String, String?>,
+    val by_original: Map<String, Set<String?>>,
+)
+
+private suspend fun live_address_hashes(ctx: ResealContext): LiveHashes {
+    val marks = incomplete_count(ctx)
+    val by_id = HashMap<String, String?>()
+    val by_original = HashMap<String, MutableSet<String?>>()
+    val deleted = collect_id_pages(ctx, DELETED_LIST_PATH, "aliases", "deleted_aliases_list")
+    val alias_rows = list_all_aliases(ctx, strict = true) +
+        collect_id_pages(ctx, GHOST_LIST_PATH, "aliases", "ghost_aliases_list") + deleted
+    for (alias in alias_rows) alias.str("id")?.let { by_id[it] = alias.str("alias_address_hash") }
+    for (alias in deleted) {
+        alias.str("original_alias_id")?.let { by_original.getOrPut(it) { HashSet() }.add(alias.str("alias_address_hash")) }
+    }
+    for (address in list_domain_addresses(ctx)) address.str("id")?.let { by_id[it] = address.str("local_part_hash") }
+    if (incomplete_count(ctx) > marks) throw ResealInterrupted("held_moves_listing_incomplete")
+    return LiveHashes(by_id, by_original)
 }
 
-private fun retarget_move(move: HashMove, live: Map<String, String?>): HashMove? {
+private fun retarget_move(move: HashMove, live: LiveHashes): HashMove? {
     val row_id = move.row_id ?: return move
-    if (!live.containsKey(row_id)) return null
-    val current = live[row_id]
+    val current = when {
+        live.by_id.containsKey(row_id) -> live.by_id[row_id]
+        live.by_original[row_id]?.size == 1 -> live.by_original.getValue(row_id).single()
+        else -> return null
+    }
     if (current.isNullOrEmpty() || same_hash(current, move.to_hash) || same_hash(current, move.from_hash)) return move
     return move.copy(to_hash = current, cursor = null)
 }
 
-suspend fun retry_held_moves(ctx: ResealContext, carried: List<HashMove>) {
-    val held = ctx.held_moves ?: return
-    if (carried.isEmpty()) return
+suspend fun retry_held_moves(ctx: ResealContext, carried: List<HashMove>): Int {
+    val held = ctx.held_moves ?: return 0
+    if (carried.isEmpty()) return 0
     val live = live_address_hashes(ctx)
+    var unmatched = 0
     for (kept in carried) {
         val index = held.indexOfFirst { same_move(it, kept) }
         if (index < 0) continue
         val move = retarget_move(kept, live)
         if (move == null) {
-            held.removeAt(index)
-            ctx.counts.unreadable += 1
-            ctx.persist()
+            unmatched += 1
+            ctx.counts.skipped += 1
             continue
         }
         held[index] = move
@@ -363,6 +377,7 @@ suspend fun retry_held_moves(ctx: ResealContext, carried: List<HashMove>) {
             ctx.counts.rejected += 1
         }
     }
+    return unmatched
 }
 
 private suspend fun send_address_entries(ctx: ResealContext, entries: List<AddressEntry>, field: String) {
@@ -405,7 +420,7 @@ private suspend fun send_address_entries_with(
     }
 }
 
-suspend fun list_all_aliases(ctx: ResealContext): List<JsonObject> {
+suspend fun list_all_aliases(ctx: ResealContext, strict: Boolean = false): List<JsonObject> {
     val seen = LinkedHashMap<String?, JsonObject>()
     for (page in 0 until ALIAS_MAX_PAGES) {
         val path = "/addresses/v1/aliases?limit=$ALIAS_PAGE_SIZE&offset=${page * ALIAS_PAGE_SIZE}"
@@ -415,8 +430,9 @@ suspend fun list_all_aliases(ctx: ResealContext): List<JsonObject> {
             val record = row as? JsonObject ?: continue
             seen[record.str("id")] = record
         }
-        if (!addr_truthy(data?.get("has_more")) || raw_rows.size < ALIAS_PAGE_SIZE) break
+        if (!addr_truthy(data?.get("has_more")) || raw_rows.size < ALIAS_PAGE_SIZE) return seen.values.toList()
     }
+    if (strict) throw ResealInterrupted("aliases_list:page_limit")
     return seen.values.toList()
 }
 

@@ -101,16 +101,24 @@ class HeldFieldMixedRowTest {
 
     private fun alias_server(alias: JsonObject, reply: (String) -> ApiReply? = { null }) = alias_server_of({ alias }, reply)
 
-    private fun alias_server_of(alias: () -> JsonObject?, reply: (String) -> ApiReply?) = RouteServer(reply) { path ->
+    private fun alias_page(rows: List<JsonObject>): JsonObject = json_object("aliases" to JsonArray(rows), "has_more" to false)
+
+    private fun listing_server(
+        active: (String) -> JsonObject,
+        deleted: () -> JsonObject = { alias_page(emptyList()) },
+        reply: (String) -> ApiReply?,
+    ) = RouteServer(reply) { path ->
         when {
-            path.startsWith("/addresses/v1/aliases?") ->
-                json_object("aliases" to JsonArray(listOfNotNull(alias())), "has_more" to false)
-            path.startsWith("/addresses/v1/aliases/deleted") || path.startsWith("/addresses/v1/aliases/ghost") ->
-                json_object("aliases" to JsonArray(emptyList()), "has_more" to false)
+            path.startsWith("/addresses/v1/aliases?") -> active(path)
+            path.startsWith("/addresses/v1/aliases/deleted") -> deleted()
+            path.startsWith("/addresses/v1/aliases/ghost") -> alias_page(emptyList())
             path == "/addresses/v1/domains" -> json_object("domains" to JsonArray(emptyList()))
             else -> null
         }
     }
+
+    private fun alias_server_of(alias: () -> JsonObject?, reply: (String) -> ApiReply?) =
+        listing_server({ alias_page(listOfNotNull(alias())) }, reply = reply)
 
     private fun alias_row(local_key: ByteArray, hash_key: ByteArray, extra: Map<String, SealedValue>): JsonObject {
         val local = sealed(local_key, "jane")
@@ -460,8 +468,18 @@ class HeldFieldMixedRowTest {
         assertNull(held.snapshot())
     }
 
+    private fun with_id(row: JsonObject, id: String): JsonObject = JsonObject(row + ("id" to JsonPrimitive(id)))
+
+    private fun assert_move_kept(outcome: SweepOutcome, server: RouteServer, held: MemoryProgressStore, reason: String) {
+        assertFalse(outcome.retired)
+        assertEquals(ResealRunStatus.INTERRUPTED, outcome.result.status)
+        assertEquals(reason, outcome.result.reason)
+        assertTrue(server.posts.none { it.first == MAIL_TOKENS_PATH })
+        assertNotNull(held.snapshot()?.hash_moves?.singleOrNull())
+    }
+
     @Test
-    fun a_held_mail_token_move_for_a_deleted_address_is_dropped_and_the_key_retires() {
+    fun a_held_mail_token_move_for_a_vanished_row_keeps_the_move_and_the_key() {
         val legacy_key = key(50)
         val held = MemoryProgressStore()
         hold_a_rejected_move(legacy_key, held)
@@ -469,11 +487,72 @@ class HeldFieldMixedRowTest {
         val server = alias_server_of({ null }, reject_moves)
         val second = legacy_sweep(server, aliases_step, legacy_key, held)
 
+        assert_move_kept(second, server, held, HELD_MOVE_UNMATCHED)
+        assertEquals(1, second.result.counts.skipped)
+        assertEquals(0, second.result.counts.unreadable)
+    }
+
+    @Test
+    fun a_held_mail_token_move_follows_a_trashed_alias_by_its_original_id() {
+        val legacy_key = key(50)
+        val trashed_hash = hash_of(key(200))
+        val held = MemoryProgressStore()
+        hold_a_rejected_move(legacy_key, held)
+
+        val trashed = json_object("id" to "del7", "original_alias_id" to "al1", "alias_address_hash" to trashed_hash)
+        lateinit var server: RouteServer
+        server = listing_server({ alias_page(emptyList()) }, { alias_page(listOf(trashed)) }) { path ->
+            if (path == MAIL_TOKENS_PATH && server.posts.last().second.text("to_hash") != trashed_hash) ApiReply(400) else null
+        }
+        val second = legacy_sweep(server, aliases_step, legacy_key, held)
+
         assertTrue(second.retired)
         assertEquals(ResealRunStatus.DONE, second.result.status)
-        assertEquals(1, second.result.counts.unreadable)
-        assertTrue(server.posts.none { it.first == MAIL_TOKENS_PATH })
+        val move = server.posts.single { it.first == MAIL_TOKENS_PATH }.second
+        assertEquals(hash_of(legacy_key), move.text("from_hash"))
+        assertEquals(trashed_hash, move.text("to_hash"))
         assertNull(held.snapshot())
+    }
+
+    @Test
+    fun a_held_mail_token_move_for_a_restored_alias_with_a_new_id_keeps_the_key() {
+        val legacy_key = key(50)
+        val held = MemoryProgressStore()
+        hold_a_rejected_move(legacy_key, held)
+
+        val restored = with_id(alias_row(fresh_key, fresh_key, emptyMap()), "al9")
+        val server = alias_server_of({ restored }) { null }
+        val second = legacy_sweep(server, aliases_step, legacy_key, held)
+
+        assert_move_kept(second, server, held, HELD_MOVE_UNMATCHED)
+    }
+
+    @Test
+    fun a_capped_alias_listing_keeps_the_held_move_and_the_key() {
+        val legacy_key = key(50)
+        val held = MemoryProgressStore()
+        hold_a_rejected_move(legacy_key, held)
+
+        val row = alias_row(fresh_key, fresh_key, emptyMap())
+        val full_page = json_object("aliases" to JsonArray(List(1000) { row }), "has_more" to true)
+        val server = listing_server({ full_page }, reply = { null })
+        val second = legacy_sweep(server, aliases_step, legacy_key, held)
+
+        assert_move_kept(second, server, held, "aliases_list:page_limit")
+    }
+
+    @Test
+    fun an_unpaged_deleted_listing_keeps_the_held_move_and_the_key() {
+        val legacy_key = key(50)
+        val held = MemoryProgressStore()
+        hold_a_rejected_move(legacy_key, held)
+
+        val row = alias_row(fresh_key, fresh_key, emptyMap())
+        val unpaged = json_object("aliases" to JsonArray(emptyList()))
+        val server = listing_server({ alias_page(listOf(row)) }, { unpaged }, reply = { null })
+        val second = legacy_sweep(server, aliases_step, legacy_key, held)
+
+        assert_move_kept(second, server, held, "held_moves_listing_incomplete")
     }
 
     @Test
@@ -507,12 +586,14 @@ class HeldFieldMixedRowTest {
         hold_a_rejected_move(legacy_key, store)
         store.broken = true
 
-        val row = alias_row(fresh_key, fresh_key, emptyMap())
-        val second = legacy_sweep(alias_server_of({ row }) { null }, aliases_step, legacy_key, store)
+        val row = alias_row(legacy_key, legacy_key, emptyMap())
+        val server = alias_server_of({ row }) { null }
+        val second = legacy_sweep(server, aliases_step, legacy_key, store)
 
         assertFalse(second.retired)
         assertEquals(ResealRunStatus.INTERRUPTED, second.result.status)
         assertEquals(HELD_MOVES_UNAVAILABLE, second.result.reason)
+        assertTrue(server.posts.isEmpty())
         assertNotNull(store.inner.snapshot())
     }
 
@@ -520,14 +601,15 @@ class HeldFieldMixedRowTest {
     fun a_held_move_store_without_prefs_keeps_the_legacy_key() {
         val legacy_key = key(50)
         val store = PrefsProgressStore(null, "user1")
-        hold_a_rejected_move(legacy_key, store)
 
-        val row = alias_row(fresh_key, fresh_key, emptyMap())
-        val second = legacy_sweep(alias_server_of({ row }) { null }, aliases_step, legacy_key, store)
+        val row = alias_row(legacy_key, legacy_key, emptyMap())
+        val server = alias_server_of({ row }) { null }
+        val second = legacy_sweep(server, aliases_step, legacy_key, store)
 
         assertFalse(second.retired)
         assertEquals(ResealRunStatus.INTERRUPTED, second.result.status)
         assertEquals(HELD_MOVES_UNAVAILABLE, second.result.reason)
+        assertTrue(server.posts.isEmpty())
     }
 
     @Test
