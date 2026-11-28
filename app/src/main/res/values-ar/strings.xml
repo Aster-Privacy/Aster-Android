@@ -3964,4 +3964,19 @@
     <string name="show_detail_action_bar">إظهار شريط الإجراءات</string>
     <string name="show_detail_action_bar_subtitle">إظهار الأرشفة والحذف والإجراءات الأخرى أسفل الرسالة. عند إخفائها تجدها في القائمة بالأعلى.</string>
     <string name="recovery_codes_backup_ahead">تعذر حفظ رموز الاسترداد لأن لدى هذا الجهاز نسخة احتياطية للاسترداد أحدث من تلك الموجودة على الخادم. تواصل مع الدعم للمساعدة.</string>
+    <string name="trust_banner_phishing_title">قد تكون هذه الرسالة محاولة تصيد احتيالي</string>
+    <string name="trust_banner_suspicious_title">توخَّ الحذر مع هذه الرسالة</string>
+    <string name="trust_banner_phishing_body">تم إيقاف الروابط في هذه الرسالة. لا ترد بمعلومات شخصية أو كلمات مرور.</string>
+    <string name="trust_banner_suspicious_body">تحقق من المرسل قبل فتح الروابط أو الرد.</string>
+    <string name="trust_banner_enable_links">تشغيل الروابط</string>
+    <string name="trust_banner_report">الإبلاغ عن تصيد احتيالي</string>
+    <string name="trust_banner_not_phishing">ليست تصيدًا احتياليًا</string>
+    <string name="trust_reason_impersonation">تدّعي هذه الرسالة أنها من خدمة لم ترسلها.</string>
+    <string name="trust_reason_self_name">تم تعيين اسم المرسل إلى اسمك أو عنوانك.</string>
+    <string name="trust_reason_address_in_name">يعرض اسم المرسل عنوانًا مختلفًا عن العنوان الذي أُرسلت منه الرسالة.</string>
+    <string name="trust_reason_lookalike_sender">يبدو عنوان المرسل مثل عنوان معروف، لكنه مختلف.</string>
+    <string name="trust_reason_unverified_sender">تعذّر التحقق من أن هذه الرسالة مرسلة من نطاق المرسل.</string>
+    <string name="trust_reason_deceptive_link">يعرض رابط عنوانًا ويفتح عنوانًا مختلفًا.</string>
+    <string name="trust_reason_reported_link">تؤدي الروابط في هذه الرسالة إلى مواقع أبلغ عنها آخرون كمواقع تصيد احتيالي.</string>
+    <string name="trust_reason_form">تطلب هذه الرسالة إدخال معلومات مباشرة في البريد الإلكتروني.</string>
 </resources>

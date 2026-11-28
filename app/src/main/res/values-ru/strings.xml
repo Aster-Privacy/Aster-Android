@@ -3897,4 +3897,19 @@
     <string name="show_detail_action_bar">Показывать панель действий</string>
     <string name="show_detail_action_bar_subtitle">Показывать «Архивировать», «Удалить» и другие действия внизу письма. Скрытые действия остаются в меню вверху.</string>
     <string name="recovery_codes_backup_ahead">Не удалось сохранить коды восстановления, так как на этом устройстве более новая резервная копия для восстановления, чем на сервере. Обратитесь в поддержку.</string>
+    <string name="trust_banner_phishing_title">Это сообщение может быть попыткой фишинга</string>
+    <string name="trust_banner_suspicious_title">Будьте осторожны с этим сообщением</string>
+    <string name="trust_banner_phishing_body">Ссылки в этом сообщении отключены. Не отвечайте, указывая личные данные или пароли.</string>
+    <string name="trust_banner_suspicious_body">Проверьте отправителя, прежде чем открывать ссылки или отвечать.</string>
+    <string name="trust_banner_enable_links">Включить ссылки</string>
+    <string name="trust_banner_report">Сообщить о фишинге</string>
+    <string name="trust_banner_not_phishing">Не фишинг</string>
+    <string name="trust_reason_impersonation">Это сообщение выдает себя за письмо от сервиса, который его не отправлял.</string>
+    <string name="trust_reason_self_name">В качестве имени отправителя указано ваше имя или адрес.</string>
+    <string name="trust_reason_address_in_name">В имени отправителя указан адрес, отличный от адреса, с которого отправлено сообщение.</string>
+    <string name="trust_reason_lookalike_sender">Адрес отправителя похож на известный адрес, но отличается от него.</string>
+    <string name="trust_reason_unverified_sender">Не удалось подтвердить, что это сообщение отправлено с домена отправителя.</string>
+    <string name="trust_reason_deceptive_link">Ссылка показывает один адрес, а открывает другой.</string>
+    <string name="trust_reason_reported_link">Ссылки в этом сообщении ведут на сайты, которые другие пользователи отметили как фишинг.</string>
+    <string name="trust_reason_form">Это сообщение просит ввести данные прямо в письме.</string>
 </resources>
