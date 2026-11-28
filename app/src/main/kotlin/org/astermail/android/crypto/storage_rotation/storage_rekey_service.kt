@@ -173,7 +173,12 @@ fun reseal_identity_materials(store: SessionKeyStore, vault: JSONObject): List<S
     verify_identity_materials(StorageWriteKey.stored_identity_materials(store), vault)
 
 fun reseal_extra_keks(store: SessionKeyStore): List<ByteArray> =
-    store.get_decrypt_keks().mapNotNull(StorageWriteKey::decode_legacy_key)
+    store.get_legacy_keks().orEmpty().mapNotNull(StorageWriteKey::decode_legacy_key)
+
+fun reseal_held_keks(store: SessionKeyStore): List<ByteArray> {
+    val legacy = store.get_legacy_keks().orEmpty().toSet()
+    return store.get_decrypt_keks().filter { it !in legacy }.mapNotNull(StorageWriteKey::decode_legacy_key)
+}
 
 fun absorb_rotated_vault(store: SessionKeyStore, vault: JSONObject, sealed: SealedVault) {
     if (is_rolled_back_vault(vault, store.vault_generation_floor())) return
@@ -704,8 +709,11 @@ class StorageRekeyService @Inject constructor(
         val materials = { reseal_identity_materials(session_key_store, vault) }
         val refused_old = listOfNotNull(session_key_store.get())
         val after_legacy = try {
-            val extra_old = reseal_extra_keks(session_key_store)
+            var extra_old: List<ByteArray> = emptyList()
+            var held_old: List<ByteArray> = emptyList()
             val reseal = try {
+                extra_old = reseal_extra_keks(session_key_store)
+                held_old = reseal_held_keks(session_key_store)
                 run_storage_reseal(
                     view = view,
                     api = GatedResealApi(api, sleep = { delay(it) }, is_cancelled = is_cancelled),
@@ -717,9 +725,11 @@ class StorageRekeyService @Inject constructor(
                     gate = { check_rekey_gate(api) },
                     refused_old_keys = refused_old,
                     constant_materials = materials,
+                    held_old_keys = held_old,
                 )
             } finally {
                 extra_old.forEach { it.fill(0) }
+                held_old.forEach { it.fill(0) }
             }
             if (reseal.status != ResealRunStatus.NOT_NEEDED && reseal.status != ResealRunStatus.DONE) {
                 return@withContext reseal
@@ -729,8 +739,11 @@ class StorageRekeyService @Inject constructor(
             val legacy = if (legacy_keys == null) {
                 ResealRunResult(ResealRunStatus.INTERRUPTED, StepCounts(), LEGACY_KEY_RETIRE_PENDING)
             } else {
-                val sweep_extra_old = reseal_extra_keks(session_key_store)
+                var sweep_extra_old: List<ByteArray> = emptyList()
+                var sweep_held_old: List<ByteArray> = emptyList()
                 try {
+                    sweep_extra_old = reseal_extra_keks(session_key_store)
+                    sweep_held_old = reseal_held_keks(session_key_store)
                     run_legacy_key_sweep(
                         view = view,
                         api = GatedResealApi(api, sleep = { delay(it) }, is_cancelled = is_cancelled),
@@ -743,10 +756,12 @@ class StorageRekeyService @Inject constructor(
                         refused_old_keys = refused_old,
                         constant_materials = materials,
                         extra_old_keys = sweep_extra_old,
+                        held_old_keys = sweep_held_old,
                     )
                 } finally {
                     legacy_keys.forEach { it.fill(0) }
                     sweep_extra_old.forEach { it.fill(0) }
+                    sweep_held_old.forEach { it.fill(0) }
                 }
             }
             if (legacy.status in INCOMPLETE_SWEEP_STATUSES) legacy else reseal
@@ -789,8 +804,9 @@ class StorageRekeyService @Inject constructor(
         }
         val verify_refused = listOfNotNull(session_key_store.get())
         val verify = try {
-            val verify_extra_old = reseal_extra_keks(session_key_store)
+            var verify_extra_old: List<ByteArray> = emptyList()
             try {
+                verify_extra_old = reseal_extra_keks(session_key_store)
                 run_public_constant_verify(
                     view = view,
                     api = GatedResealApi(api, sleep = { delay(it) }, is_cancelled = is_cancelled),

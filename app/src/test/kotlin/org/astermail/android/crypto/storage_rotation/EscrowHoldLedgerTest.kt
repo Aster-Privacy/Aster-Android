@@ -813,17 +813,76 @@ class EscrowHoldLedgerTest {
         assertEquals(listOf("variant"), server.deleted)
     }
 
-    @Test
-    fun the_legacy_sweep_reseals_a_row_readable_only_through_an_account_key() = runBlocking {
+    private fun account_kek_store(): Pair<SessionKeyStore, EscrowServer> {
         val account_kek = ByteArray(32) { (it + 150).toByte() }
         val store = SessionKeyStore(null)
         assertTrue(store.put_account_keks(listOf(encode_b64(account_kek)), store.account_kek_generation()))
-        val server = EscrowServer(listOf(escrow_row("account", account_kek, "account copy")))
+        return store to EscrowServer(listOf(escrow_row("account", account_kek, "account copy")))
+    }
 
-        val extra = reseal_extra_keks(store)
-        sweep_with(server, { emptyList() }, extra)
+    @Test
+    fun the_legacy_sweep_leaves_an_account_key_row_untouched() = runBlocking {
+        val (store, server) = account_kek_store()
+        val before = server.rows["account"]
 
-        assertEquals(listOf("account"), server.upserts)
+        run_legacy_key_sweep(
+            view = view(),
+            api = server,
+            store = MemoryProgressStore(),
+            legacy_keys = listOf(sweep_key),
+            retire = { true },
+            still_current = { true },
+            sleep = {},
+            steps = listOf(escrow_step),
+            extra_old_keys = reseal_extra_keks(store),
+            held_old_keys = reseal_held_keks(store),
+        )
+
+        assertTrue(server.upserts.isEmpty())
+        assertTrue(server.deleted.isEmpty())
+        assertEquals(before, server.rows["account"])
+    }
+
+    @Test
+    fun the_main_reseal_leaves_an_account_key_row_untouched() = runBlocking {
+        val (store, server) = account_kek_store()
+        val before = server.rows["account"]
+
+        run_storage_reseal(
+            view = view().copy(storage_rekey_state = STORAGE_REKEY_PENDING),
+            api = server,
+            store = MemoryProgressStore(),
+            finish = { StorageRekeyFinish.DONE },
+            still_current = { true },
+            sleep = {},
+            steps = listOf(escrow_step),
+            extra_old_keys = reseal_extra_keks(store),
+            held_old_keys = reseal_held_keks(store),
+        )
+
+        assertTrue(server.upserts.isEmpty())
+        assertTrue(server.deleted.isEmpty())
+        assertEquals(before, server.rows["account"])
+    }
+
+    @Test
+    fun a_throwing_identity_source_fails_the_pass_with_keys_unavailable() = runBlocking {
+        val server = EscrowServer(listOf(escrow_row("row", old_key, "copy")))
+
+        val result = run_storage_reseal(
+            view = view().copy(storage_rekey_state = STORAGE_REKEY_PENDING),
+            api = server,
+            store = MemoryProgressStore(),
+            finish = { StorageRekeyFinish.DONE },
+            still_current = { true },
+            sleep = {},
+            steps = listOf(escrow_step),
+            constant_materials = { throw IllegalStateException("unavailable") },
+        )
+
+        assertEquals(ResealRunStatus.FAILED, result.status)
+        assertEquals("keys_unavailable", result.reason)
+        assertTrue(server.upserts.isEmpty())
         assertTrue(server.deleted.isEmpty())
     }
 

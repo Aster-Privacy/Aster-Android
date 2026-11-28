@@ -239,6 +239,7 @@ fun build_reseal_keys(
     refused_old: List<ByteArray> = emptyList(),
     include_constants: Boolean = false,
     constant_materials: List<String?> = emptyList(),
+    held_old: List<ByteArray> = emptyList(),
 ): ResealKeys? {
     if (!view.data_kek_random) return null
     val raw = decode_b64(view.data_kek) ?: return null
@@ -252,7 +253,12 @@ fun build_reseal_keys(
         old.addAll(probe)
         return ResealKeys(raw, old, hold_unreadable = true)
     }
-    return ResealKeys(raw, old, probe)
+    val held = probe + held_old.filter { key ->
+        key.size == RESEAL_KEY_LENGTH &&
+            !MessageDigest.isEqual(key, raw) &&
+            old.none { MessageDigest.isEqual(it, key) }
+    }.map { it.copyOf() }
+    return ResealKeys(raw, old, held)
 }
 
 fun opens_under_new(keys: ResealKeys, ciphertext_b64: String?, nonce_b64: String?): Boolean {
