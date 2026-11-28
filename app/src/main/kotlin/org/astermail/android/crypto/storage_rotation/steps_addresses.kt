@@ -221,10 +221,8 @@ private fun build_domain_address_entry(
     address: JsonObject,
     domain_name: String,
 ): AddressEntry? {
-    if (!address.str("encrypted_display_name").isNullOrEmpty() && address.str("display_name_nonce").isNullOrEmpty()) {
-        ctx.counts.skipped += 1
-        return null
-    }
+    val display_unsealable = !address.str("encrypted_display_name").isNullOrEmpty() &&
+        address.str("display_name_nonce").isNullOrEmpty()
     val opened = open_local_part(ctx, address.str("encrypted_local_part"), address.str("local_part_nonce"))
         ?: return null
     val display = plan_optional_field(ctx, address.str("encrypted_display_name"), address.str("display_name_nonce"))
@@ -235,6 +233,15 @@ private fun build_domain_address_entry(
     val keep_hash = opened.held && !hash_rests_on_old_key(ctx, DOMAIN_ADDRESS_HMAC_INFO, address_value, old_hash)
     val new_hash = if (keep_hash) old_hash else sign_under_new(ctx.keys, DOMAIN_ADDRESS_HMAC_INFO, address_value)
     val hash_changed = !same_hash(old_hash, new_hash)
+
+    if (display_unsealable) {
+        if (opened.changed || note.changed || websites.changed || hash_changed) {
+            ctx.counts.skipped += 1
+        } else {
+            ctx.counts.unreadable += 1
+        }
+        return null
+    }
 
     if (!opened.changed && !display.changed && !note.changed && !websites.changed && !hash_changed) {
         ctx.counts.current += 1
@@ -281,38 +288,49 @@ private fun drop_move(ctx: ResealContext, move: HashMove) {
 private fun is_permanent_rejection(status: Int?): Boolean =
     status != null && status >= 400 && status < 500 && status != 401 && status != 403 && status != 429
 
+private suspend fun send_move(ctx: ResealContext, move: HashMove): Boolean {
+    for (page in 0 until MAX_MAIL_TOKEN_PAGES) {
+        val move_cursor = move.cursor
+        val body = json_object(
+            "from_hash" to move.from_hash,
+            "to_hash" to move.to_hash,
+            "cursor" to if (move_cursor.isNullOrEmpty()) null else move_cursor,
+        )
+        val response = request_with_backoff(ctx) { ctx.api.post(MAIL_TOKENS_PATH, body) }
+        if (response.error) {
+            if (is_permanent_rejection(response.status)) return false
+            throw ResealInterrupted("mail_tokens:${response.status ?: "network"}")
+        }
+        val data = response.data.as_object()
+        val next_cursor = data.str("next_cursor")
+        if (addr_truthy(data?.get("done")) || next_cursor.isNullOrEmpty()) return true
+        move.cursor = next_cursor
+        ctx.persist()
+        pause_between_batches(ctx)
+    }
+    throw ResealInterrupted("mail_tokens:page_limit")
+}
+
 suspend fun drain_hash_moves(ctx: ResealContext) {
     while (ctx.progress.hash_moves.isNotEmpty()) {
         val move = ctx.progress.hash_moves[0]
-        var finished = false
-        for (page in 0 until MAX_MAIL_TOKEN_PAGES) {
-            val move_cursor = move.cursor
-            val body = json_object(
-                "from_hash" to move.from_hash,
-                "to_hash" to move.to_hash,
-                "cursor" to if (move_cursor.isNullOrEmpty()) null else move_cursor,
-            )
-            val response = request_with_backoff(ctx) { ctx.api.post(MAIL_TOKENS_PATH, body) }
-            if (response.error) {
-                if (is_permanent_rejection(response.status)) {
-                    ctx.counts.rejected += 1
-                    finished = true
-                    break
-                }
-                throw ResealInterrupted("mail_tokens:${response.status ?: "network"}")
-            }
-            val data = response.data.as_object()
-            val next_cursor = data.str("next_cursor")
-            if (addr_truthy(data?.get("done")) || next_cursor.isNullOrEmpty()) {
-                finished = true
-                break
-            }
-            move.cursor = next_cursor
-            ctx.persist()
-            pause_between_batches(ctx)
+        if (!send_move(ctx, move)) {
+            ctx.counts.rejected += 1
+            ctx.held_moves?.let { held -> if (held.none { same_move(it, move) }) held.add(move.copy(cursor = null)) }
         }
-        if (!finished) throw ResealInterrupted("mail_tokens:page_limit")
         drop_move(ctx, move)
+    }
+}
+
+suspend fun retry_held_moves(ctx: ResealContext) {
+    val held = ctx.held_moves ?: return
+    for (move in held.toList()) {
+        if (send_move(ctx, move)) {
+            held.removeAll { same_move(it, move) }
+            ctx.persist()
+        } else {
+            ctx.counts.rejected += 1
+        }
     }
 }
 

@@ -757,6 +757,7 @@ class StorageRekeyService @Inject constructor(
                         constant_materials = materials,
                         extra_old_keys = sweep_extra_old,
                         held_old_keys = sweep_held_old,
+                        held_moves = PrefsProgressStore(prefs, LEGACY_KEY_SWEEP_STEP + "_moves_" + user_id),
                     )
                 } finally {
                     legacy_keys.forEach { it.fill(0) }

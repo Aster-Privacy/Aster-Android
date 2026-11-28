@@ -135,6 +135,7 @@ class ResealContext(
     val incomplete: MutableList<String> = mutableListOf(),
     val escrow_holds: EscrowHoldTracker? = null,
     val swept_old_keys: List<ByteArray> = emptyList(),
+    val held_moves: MutableList<HashMove>? = null,
 )
 
 fun mark_incomplete(ctx: ResealContext, what: String) {

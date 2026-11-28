@@ -99,9 +99,11 @@ class HeldFieldMixedRowTest {
         )
     }
 
-    private fun alias_server(alias: JsonObject, reply: (String) -> ApiReply? = { null }) = RouteServer(reply) { path ->
+    private fun alias_server(alias: JsonObject, reply: (String) -> ApiReply? = { null }) = alias_server_of({ alias }, reply)
+
+    private fun alias_server_of(alias: () -> JsonObject, reply: (String) -> ApiReply?) = RouteServer(reply) { path ->
         if (path.startsWith("/addresses/v1/aliases?")) {
-            json_object("aliases" to JsonArray(listOf(alias)), "has_more" to false)
+            json_object("aliases" to JsonArray(listOf(alias())), "has_more" to false)
         } else {
             null
         }
@@ -290,7 +292,12 @@ class HeldFieldMixedRowTest {
 
     private class SweepOutcome(val result: ResealRunResult, val retired: Boolean)
 
-    private fun legacy_sweep(server: RouteServer, step: ResealStep, legacy_key: ByteArray): SweepOutcome = runBlocking {
+    private fun legacy_sweep(
+        server: RouteServer,
+        step: ResealStep,
+        legacy_key: ByteArray,
+        held_moves: ProgressStore? = null,
+    ): SweepOutcome = runBlocking {
         var retired = false
         val result = run_legacy_key_sweep(
             view = view(),
@@ -305,6 +312,7 @@ class HeldFieldMixedRowTest {
             sleep = {},
             steps = listOf(step),
             held_old_keys = listOf(account_key),
+            held_moves = held_moves,
         )
         SweepOutcome(result, retired)
     }
@@ -352,6 +360,45 @@ class HeldFieldMixedRowTest {
         assertFalse(outcome.retired)
         assertEquals(LEGACY_KEY_SWEEP_BLOCKED, outcome.result.reason)
         assertEquals(1, outcome.result.counts.rejected)
+    }
+
+    @Test
+    fun a_rejected_mail_token_move_still_blocks_once_the_row_is_current() {
+        val legacy_key = key(50)
+        val held = MemoryProgressStore()
+        var row = alias_row(legacy_key, legacy_key, emptyMap())
+        val reject = { path: String -> if (path == MAIL_TOKENS_PATH) ApiReply(400) else null }
+        val first = legacy_sweep(alias_server_of({ row }, reject), aliases_step, legacy_key, held)
+        assertFalse(first.retired)
+
+        row = alias_row(fresh_key, fresh_key, emptyMap())
+        val server = alias_server_of({ row }, reject)
+        val second = legacy_sweep(server, aliases_step, legacy_key, held)
+
+        assertFalse(second.retired)
+        assertEquals(LEGACY_KEY_SWEEP_BLOCKED, second.result.reason)
+        assertEquals(1, second.result.counts.rejected)
+        val move = server.posts.single { it.first == MAIL_TOKENS_PATH }.second
+        assertEquals(sign_with(derive_hmac_key(legacy_key, ALIAS_HMAC_INFO), "jane@aster.cx"), move.text("from_hash"))
+        assertNotNull(held.snapshot())
+    }
+
+    @Test
+    fun a_held_mail_token_move_that_succeeds_later_lets_the_key_retire() {
+        val legacy_key = key(50)
+        val held = MemoryProgressStore()
+        var row = alias_row(legacy_key, legacy_key, emptyMap())
+        val reject = { path: String -> if (path == MAIL_TOKENS_PATH) ApiReply(400) else null }
+        assertFalse(legacy_sweep(alias_server_of({ row }, reject), aliases_step, legacy_key, held).retired)
+
+        row = alias_row(fresh_key, fresh_key, emptyMap())
+        val server = alias_server_of({ row }) { null }
+        val second = legacy_sweep(server, aliases_step, legacy_key, held)
+
+        assertTrue(second.retired)
+        assertEquals(ResealRunStatus.DONE, second.result.status)
+        assertEquals(1, server.posts.count { it.first == MAIL_TOKENS_PATH })
+        assertNull(held.snapshot())
     }
 
     @Test
