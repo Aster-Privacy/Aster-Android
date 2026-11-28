@@ -26,7 +26,9 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.astermail.android.auth.STORAGE_REKEY_PENDING
 import org.astermail.android.crypto.StorageWriteKey
+import org.astermail.android.storage.SessionKeyStore
 import org.astermail.android.storage.fake_prefs
 import org.json.JSONArray
 import org.json.JSONObject
@@ -620,8 +622,9 @@ class EscrowHoldLedgerTest {
         assertEquals(1, hold_of(h, "foreign")!!.passes)
     }
 
-    private fun plant_foreign(h: Harness, hold: (String) -> EscrowHold, filler: Int = 0) {
+    private fun plant_foreign(h: Harness, hold: (String) -> EscrowHold, filler: Int = 0, at_pass: Long? = null) {
         val book = ledger(h)
+        if (at_pass != null) book.pass = at_pass
         val row = h.server.rows["foreign"]!!
         val digest = escrow_hold_digest(row["encrypted_plaintext"]!!.jsonPrimitive.content, row["plaintext_nonce"]!!.jsonPrimitive.content)
         book.holds[escrow_hold_id("foreign")] = hold(digest)
@@ -665,7 +668,7 @@ class EscrowHoldLedgerTest {
     fun an_oversized_ledger_is_not_trusted() = runBlocking {
         val h = foreign_harness()
         pass(h, start - 90 * day)
-        plant_foreign(h, { EscrowHold(first_held_ms = start - 90 * day, passes = 2, last_pass = 0, fresh = true, digest = it) }, filler = MAX_ESCROW_HOLDS)
+        plant_foreign(h, { EscrowHold(first_held_ms = start - 90 * day, passes = 2, last_pass = 1, fresh = true, digest = it) }, filler = MAX_ESCROW_HOLDS, at_pass = 2)
         assertTrue(ledger(h).holds.size > MAX_ESCROW_HOLDS)
 
         val result = pass(h, start)
@@ -680,7 +683,7 @@ class EscrowHoldLedgerTest {
     fun a_ledger_at_the_cap_is_still_trusted() = runBlocking {
         val h = foreign_harness()
         pass(h, start - 90 * day)
-        plant_foreign(h, { EscrowHold(first_held_ms = start - 90 * day, passes = 2, last_pass = 0, fresh = true, digest = it) }, filler = MAX_ESCROW_HOLDS - 1)
+        plant_foreign(h, { EscrowHold(first_held_ms = start - 90 * day, passes = 2, last_pass = 1, fresh = true, digest = it) }, filler = MAX_ESCROW_HOLDS - 1, at_pass = 2)
         assertEquals(MAX_ESCROW_HOLDS, ledger(h).holds.size)
 
         val result = pass(h, start)
@@ -740,5 +743,127 @@ class EscrowHoldLedgerTest {
 
         assertTrue(merged.containsAll(listOf("vault_identity", "vault_private")))
         assertFalse(merged.contains(""))
+    }
+
+    private val sweep_key = ByteArray(32) { (it + 200).toByte() }
+
+    private suspend fun sweep_with(server: EscrowServer, materials: () -> List<String?>, extra: List<ByteArray> = emptyList()): ResealRunResult =
+        run_legacy_key_sweep(
+            view = view(),
+            api = server,
+            store = MemoryProgressStore(),
+            legacy_keys = listOf(sweep_key),
+            retire = { true },
+            still_current = { true },
+            sleep = {},
+            steps = listOf(escrow_step),
+            constant_materials = materials,
+            extra_old_keys = extra,
+        )
+
+    private fun vault_only_placeholder(): Pair<JSONObject, EscrowServer> {
+        val material = " Undefined"
+        val vault = JSONObject()
+            .put("identity_key", "live_identity")
+            .put("previous_keys", JSONArray().put(material))
+        val variant = StorageWriteKey.placeholder_variant_keys(listOf(material)).first()
+        return vault to EscrowServer(listOf(escrow_row("variant", variant, "variant copy")))
+    }
+
+    @Test
+    fun the_legacy_sweep_keeps_a_row_sealed_under_a_placeholder_identity_known_only_to_the_fetched_vault() = runBlocking {
+        val store = SessionKeyStore(null)
+        val (vault, server) = vault_only_placeholder()
+        val before = server.rows["variant"]
+
+        sweep_with(server, { reseal_identity_materials(store, vault) })
+
+        assertTrue(server.deleted.isEmpty())
+        assertEquals(before, server.rows["variant"])
+    }
+
+    @Test
+    fun the_main_reseal_keeps_a_row_sealed_under_a_placeholder_identity_known_only_to_the_fetched_vault() = runBlocking {
+        val store = SessionKeyStore(null)
+        val (vault, server) = vault_only_placeholder()
+        val before = server.rows["variant"]
+
+        run_storage_reseal(
+            view = view().copy(storage_rekey_state = STORAGE_REKEY_PENDING),
+            api = server,
+            store = MemoryProgressStore(),
+            finish = { StorageRekeyFinish.DONE },
+            still_current = { true },
+            sleep = {},
+            steps = listOf(escrow_step),
+            constant_materials = { reseal_identity_materials(store, vault) },
+        )
+
+        assertTrue(server.deleted.isEmpty())
+        assertEquals(before, server.rows["variant"])
+    }
+
+    @Test
+    fun local_materials_alone_would_delete_that_row() = runBlocking {
+        val store = SessionKeyStore(null)
+        val (_, server) = vault_only_placeholder()
+
+        sweep_with(server, { StorageWriteKey.stored_identity_materials(store) })
+
+        assertEquals(listOf("variant"), server.deleted)
+    }
+
+    @Test
+    fun the_legacy_sweep_reseals_a_row_readable_only_through_an_account_key() = runBlocking {
+        val account_kek = ByteArray(32) { (it + 150).toByte() }
+        val store = SessionKeyStore(null)
+        assertTrue(store.put_account_keks(listOf(encode_b64(account_kek)), store.account_kek_generation()))
+        val server = EscrowServer(listOf(escrow_row("account", account_kek, "account copy")))
+
+        val extra = reseal_extra_keks(store)
+        sweep_with(server, { emptyList() }, extra)
+
+        assertEquals(listOf("account"), server.upserts)
+        assertTrue(server.deleted.isEmpty())
+    }
+
+    @Test
+    fun the_legacy_sweep_reseals_a_row_readable_only_through_a_local_legacy_key() = runBlocking {
+        val local_kek = ByteArray(32) { (it + 120).toByte() }
+        val store = SessionKeyStore(null)
+        store.put_legacy_keks(listOf(encode_b64(local_kek)))
+        val server = EscrowServer(listOf(escrow_row("local", local_kek, "local copy")))
+
+        val extra = reseal_extra_keks(store)
+        sweep_with(server, { emptyList() }, extra)
+
+        assertEquals(listOf("local"), server.upserts)
+        assertTrue(server.deleted.isEmpty())
+    }
+
+    @Test
+    fun reseal_extra_keks_drops_keys_of_the_wrong_size() {
+        val good = ByteArray(32) { (it + 90).toByte() }
+        val store = SessionKeyStore(null)
+        store.put_legacy_keks(listOf(encode_b64(ByteArray(16) { 7 }), encode_b64(good)))
+
+        val extra = reseal_extra_keks(store)
+
+        assertEquals(1, extra.size)
+        assertTrue(extra[0].contentEquals(good))
+    }
+
+    @Test
+    fun a_pass_count_ahead_of_its_last_pass_keeps_the_row_blocking() = runBlocking {
+        val h = foreign_harness()
+        pass(h, start - 90 * day)
+        assertEquals(1L, ledger(h).pass)
+        plant_foreign(h, { EscrowHold(first_held_ms = start - 90 * day, passes = 2, last_pass = 0, fresh = true, digest = it) })
+
+        val result = pass(h, start)
+
+        assertEquals(1, result.blocked_total)
+        assertEquals(0, h.retired)
+        assertEquals(1, hold_of(h, "foreign")!!.passes)
     }
 }

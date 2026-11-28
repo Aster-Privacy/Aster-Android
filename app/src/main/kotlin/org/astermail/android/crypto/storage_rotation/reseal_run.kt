@@ -95,6 +95,7 @@ suspend fun run_legacy_key_sweep(
     gate: (suspend () -> RekeyGateDecision)? = null,
     refused_old_keys: List<ByteArray> = emptyList(),
     constant_materials: () -> List<String?> = { emptyList() },
+    extra_old_keys: List<ByteArray> = emptyList(),
 ): ResealRunResult {
     if (legacy_keys.isEmpty()) return ResealRunResult(ResealRunStatus.NOT_NEEDED, StepCounts())
     val result = run_storage_reseal(
@@ -106,7 +107,7 @@ suspend fun run_legacy_key_sweep(
         sleep = sleep,
         is_cancelled = is_cancelled,
         steps = steps,
-        extra_old_keys = legacy_keys,
+        extra_old_keys = legacy_keys + extra_old_keys,
         gate = gate,
         sweep = true,
         refused_old_keys = refused_old_keys,
