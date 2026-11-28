@@ -69,6 +69,7 @@ const val LEGACY_KEY_SWEEP_STEP = "legacy_key_sweep"
 const val LEGACY_KEY_HELD_STALE = "held_stale"
 const val LEGACY_KEY_SWEEP_BLOCKED = "legacy_key_sweep_blocked"
 const val HELD_MOVES_ID = "held_moves"
+const val HELD_MOVES_UNAVAILABLE = "held_moves_unavailable"
 const val PUBLIC_CONSTANT_SWEEP_STEP = "public_constant_sweep"
 const val PUBLIC_CONSTANT_VERIFY_STEP = "public_constant_verify"
 const val PUBLIC_CONSTANT_VERIFY_BLOCKED = "public_constant_verify_blocked"
@@ -101,7 +102,7 @@ suspend fun run_legacy_key_sweep(
     constant_materials: () -> List<String?> = { emptyList() },
     extra_old_keys: List<ByteArray> = emptyList(),
     held_old_keys: List<ByteArray> = emptyList(),
-    held_moves: ProgressStore? = null,
+    held_moves: ProgressStore,
 ): ResealRunResult {
     if (legacy_keys.isEmpty()) return ResealRunResult(ResealRunStatus.NOT_NEEDED, StepCounts())
     val result = run_storage_reseal(
@@ -192,7 +193,13 @@ suspend fun run_storage_reseal(
             prior_blocked = saturating_add(if (resumed) progress.blocked.coerceAtLeast(0) else 0, if (poisoned) 1 else 0)
             tally_progress = progress
         }
-        val held_list = held_moves?.let { runCatching { it.load()?.hash_moves }.getOrNull() ?: mutableListOf() }
+        var held_unavailable = false
+        val held_list = held_moves?.let { held_store ->
+            runCatching { held_store.load_checked()?.hash_moves ?: mutableListOf() }.getOrElse {
+                held_unavailable = true
+                mutableListOf()
+            }
+        }
         val ctx = ResealContext(
             keys = keys,
             api = api,
@@ -200,7 +207,7 @@ suspend fun run_storage_reseal(
             persist = {
                 if (tally) progress.blocked = saturating_add(prior_blocked, blocking(counts))
                 store.save(progress)
-                if (held_moves != null && held_list != null) save_held_moves(held_moves, held_list)
+                if (held_moves != null && held_list != null && !held_unavailable) save_held_moves(held_moves, held_list)
             },
             sleep = sleep,
             is_cancelled = is_cancelled,
@@ -211,8 +218,8 @@ suspend fun run_storage_reseal(
             held_moves = held_list,
         )
         val incomplete_steps = ArrayList<String>()
+        val carried = held_list?.toList().orEmpty()
         ctx.persist()
-        retry_held_moves(ctx)
         for (step in steps) {
             if (ctx.is_cancelled()) {
                 return ResealRunResult(ResealRunStatus.INTERRUPTED, counts, "cancelled")
@@ -223,11 +230,15 @@ suspend fun run_storage_reseal(
                 StepResult.INTERRUPTED -> return ResealRunResult(ResealRunStatus.INTERRUPTED, counts, step.name)
             }
         }
+        retry_held_moves(ctx, carried)
         if (progress.hash_moves.isNotEmpty()) {
             return ResealRunResult(ResealRunStatus.INTERRUPTED, counts, "hash_moves")
         }
         if (incomplete_steps.isNotEmpty()) {
             return ResealRunResult(ResealRunStatus.INTERRUPTED, counts, "incomplete", incomplete_steps)
+        }
+        if (held_unavailable) {
+            return ResealRunResult(ResealRunStatus.INTERRUPTED, counts, HELD_MOVES_UNAVAILABLE)
         }
         val finished = finish(data_kek)
         if (finished == StorageRekeyFinish.FAILED) {

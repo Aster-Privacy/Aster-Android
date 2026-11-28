@@ -246,6 +246,7 @@ class DomainAddressWebsitesResealTest {
             view = view(),
             api = server,
             store = MemoryProgressStore(),
+            held_moves = MemoryProgressStore(),
             legacy_keys = listOf(legacy_key),
             retire = {
                 retired = true
@@ -272,6 +273,7 @@ class DomainAddressWebsitesResealTest {
             view = view(),
             api = server,
             store = MemoryProgressStore(),
+            held_moves = MemoryProgressStore(),
             legacy_keys = listOf(legacy_key),
             retire = {
                 written_at_retire = rekey_entries(server).size

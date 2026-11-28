@@ -450,6 +450,7 @@ class PublicConstantVerifyTest {
             view = view(),
             api = server,
             store = MemoryProgressStore(),
+            held_moves = MemoryProgressStore(),
             legacy_keys = listOf(legacy.copyOf()),
             retire = { true },
             still_current = { true },

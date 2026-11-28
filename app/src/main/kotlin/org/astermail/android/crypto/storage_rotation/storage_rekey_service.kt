@@ -109,6 +109,13 @@ class PrefsProgressStore(
 
     override fun load(): ResealProgress? = decode_progress(prefs?.getString(key, null))
 
+    override fun load_checked(): ResealProgress? {
+        val store = prefs ?: throw IllegalStateException("prefs_unavailable")
+        val raw = store.getString(key, null)
+        if (raw.isNullOrBlank()) return null
+        return decode_progress(raw) ?: throw IllegalStateException("progress_unreadable")
+    }
+
     override fun save(progress: ResealProgress) {
         prefs?.edit()?.putString(key, encode_progress(progress))?.apply()
     }

@@ -101,11 +101,14 @@ class HeldFieldMixedRowTest {
 
     private fun alias_server(alias: JsonObject, reply: (String) -> ApiReply? = { null }) = alias_server_of({ alias }, reply)
 
-    private fun alias_server_of(alias: () -> JsonObject, reply: (String) -> ApiReply?) = RouteServer(reply) { path ->
-        if (path.startsWith("/addresses/v1/aliases?")) {
-            json_object("aliases" to JsonArray(listOf(alias())), "has_more" to false)
-        } else {
-            null
+    private fun alias_server_of(alias: () -> JsonObject?, reply: (String) -> ApiReply?) = RouteServer(reply) { path ->
+        when {
+            path.startsWith("/addresses/v1/aliases?") ->
+                json_object("aliases" to JsonArray(listOfNotNull(alias())), "has_more" to false)
+            path.startsWith("/addresses/v1/aliases/deleted") || path.startsWith("/addresses/v1/aliases/ghost") ->
+                json_object("aliases" to JsonArray(emptyList()), "has_more" to false)
+            path == "/addresses/v1/domains" -> json_object("domains" to JsonArray(emptyList()))
+            else -> null
         }
     }
 
@@ -283,6 +286,7 @@ class HeldFieldMixedRowTest {
             sleep = {},
             steps = listOf(profile_notes_step),
             held_old_keys = listOf(account_key),
+            held_moves = MemoryProgressStore(),
         )
 
         assertFalse(retired)
@@ -296,11 +300,12 @@ class HeldFieldMixedRowTest {
         server: RouteServer,
         step: ResealStep,
         legacy_key: ByteArray,
-        held_moves: ProgressStore? = null,
+        held_moves: ProgressStore = MemoryProgressStore(),
+        sweep_view: VaultKeyView = view(),
     ): SweepOutcome = runBlocking {
         var retired = false
         val result = run_legacy_key_sweep(
-            view = view(),
+            view = sweep_view,
             api = server,
             store = MemoryProgressStore(),
             legacy_keys = listOf(legacy_key),
@@ -399,6 +404,130 @@ class HeldFieldMixedRowTest {
         assertEquals(ResealRunStatus.DONE, second.result.status)
         assertEquals(1, server.posts.count { it.first == MAIL_TOKENS_PATH })
         assertNull(held.snapshot())
+    }
+
+    private fun hash_of(key: ByteArray): String = sign_with(derive_hmac_key(key, ALIAS_HMAC_INFO), "jane@aster.cx")
+
+    private fun rotated_view(rotated_key: ByteArray): VaultKeyView = VaultKeyView(
+        data_kek = encode_b64(rotated_key),
+        data_kek_random = true,
+        storage_rekey_state = STORAGE_REKEY_PENDING,
+        prior_keys = listOf(encode_b64(fresh_key), encode_b64(old_key)),
+        legacy_keks = emptyList(),
+    )
+
+    private val reject_moves = { path: String -> if (path == MAIL_TOKENS_PATH) ApiReply(400) else null }
+
+    private fun hold_a_rejected_move(legacy_key: ByteArray, held: ProgressStore) {
+        val row = alias_row(legacy_key, legacy_key, emptyMap())
+        assertFalse(legacy_sweep(alias_server_of({ row }, reject_moves), aliases_step, legacy_key, held).retired)
+    }
+
+    private fun owned_server(row: () -> JsonObject?, on_rekey: () -> Unit = {}): RouteServer {
+        lateinit var server: RouteServer
+        server = alias_server_of(row) { path ->
+            when (path) {
+                USER_REKEY_PATH -> {
+                    on_rekey()
+                    null
+                }
+                MAIL_TOKENS_PATH -> {
+                    val wanted = server.posts.last().second.text("to_hash")
+                    if (wanted != null && wanted == row()?.text("alias_address_hash")) null else ApiReply(400)
+                }
+                else -> null
+            }
+        }
+        return server
+    }
+
+    @Test
+    fun a_held_mail_token_move_follows_the_row_to_its_rotated_hash() {
+        val legacy_key = key(50)
+        val rotated_key = key(200)
+        val held = MemoryProgressStore()
+        hold_a_rejected_move(legacy_key, held)
+
+        val row = alias_row(rotated_key, rotated_key, emptyMap())
+        val server = owned_server({ row })
+        val second = legacy_sweep(server, aliases_step, legacy_key, held, rotated_view(rotated_key))
+
+        assertTrue(second.retired)
+        assertEquals(ResealRunStatus.DONE, second.result.status)
+        val move = server.posts.single { it.first == MAIL_TOKENS_PATH }.second
+        assertEquals(hash_of(legacy_key), move.text("from_hash"))
+        assertEquals(hash_of(rotated_key), move.text("to_hash"))
+        assertNull(held.snapshot())
+    }
+
+    @Test
+    fun a_held_mail_token_move_for_a_deleted_address_is_dropped_and_the_key_retires() {
+        val legacy_key = key(50)
+        val held = MemoryProgressStore()
+        hold_a_rejected_move(legacy_key, held)
+
+        val server = alias_server_of({ null }, reject_moves)
+        val second = legacy_sweep(server, aliases_step, legacy_key, held)
+
+        assertTrue(second.retired)
+        assertEquals(ResealRunStatus.DONE, second.result.status)
+        assertEquals(1, second.result.counts.unreadable)
+        assertTrue(server.posts.none { it.first == MAIL_TOKENS_PATH })
+        assertNull(held.snapshot())
+    }
+
+    @Test
+    fun a_held_mail_token_move_the_step_makes_owned_again_retires_in_the_same_pass() {
+        val legacy_key = key(50)
+        val held = MemoryProgressStore()
+        hold_a_rejected_move(legacy_key, held)
+
+        val fresh_row = alias_row(fresh_key, fresh_key, emptyMap())
+        var row = alias_row(legacy_key, legacy_key, emptyMap())
+        val server = owned_server({ row }) { row = fresh_row }
+        val second = legacy_sweep(server, aliases_step, legacy_key, held)
+
+        assertTrue(second.retired)
+        assertEquals(ResealRunStatus.DONE, second.result.status)
+        assertEquals(0, second.result.counts.rejected)
+        assertNull(held.snapshot())
+    }
+
+    private class FlakyStore(val inner: MemoryProgressStore) : ProgressStore {
+        var broken = false
+        override fun load(): ResealProgress? = if (broken) throw IllegalStateException("unreadable") else inner.load()
+        override fun save(progress: ResealProgress) = inner.save(progress)
+        override fun clear() = inner.clear()
+    }
+
+    @Test
+    fun an_unreadable_held_move_store_keeps_the_legacy_key() {
+        val legacy_key = key(50)
+        val store = FlakyStore(MemoryProgressStore())
+        hold_a_rejected_move(legacy_key, store)
+        store.broken = true
+
+        val row = alias_row(fresh_key, fresh_key, emptyMap())
+        val second = legacy_sweep(alias_server_of({ row }) { null }, aliases_step, legacy_key, store)
+
+        assertFalse(second.retired)
+        assertEquals(ResealRunStatus.INTERRUPTED, second.result.status)
+        assertEquals(HELD_MOVES_UNAVAILABLE, second.result.reason)
+        assertNotNull(store.inner.snapshot())
+    }
+
+    @Test
+    fun a_held_move_store_without_prefs_keeps_the_legacy_key() {
+        val legacy_key = key(50)
+        val store = PrefsProgressStore(null, "user1")
+        hold_a_rejected_move(legacy_key, store)
+
+        val row = alias_row(fresh_key, fresh_key, emptyMap())
+        val second = legacy_sweep(alias_server_of({ row }) { null }, aliases_step, legacy_key, store)
+
+        assertFalse(second.retired)
+        assertEquals(ResealRunStatus.INTERRUPTED, second.result.status)
+        assertEquals(HELD_MOVES_UNAVAILABLE, second.result.reason)
     }
 
     @Test

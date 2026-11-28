@@ -209,7 +209,7 @@ private fun build_alias_entry(
     }
 
     val move = if (hash_changed && old_hash != null && new_hash != null) {
-        HashMove(from_hash = old_hash, to_hash = new_hash, cursor = null)
+        HashMove(from_hash = old_hash, to_hash = new_hash, cursor = null, row_id = alias.str("id"))
     } else {
         null
     }
@@ -271,7 +271,7 @@ private fun build_domain_address_entry(
     }
 
     val move = if (hash_changed && !old_hash.isNullOrEmpty() && new_hash != null) {
-        HashMove(from_hash = old_hash, to_hash = new_hash, cursor = null)
+        HashMove(from_hash = old_hash, to_hash = new_hash, cursor = null, row_id = address.str("id"))
     } else {
         null
     }
@@ -322,9 +322,40 @@ suspend fun drain_hash_moves(ctx: ResealContext) {
     }
 }
 
-suspend fun retry_held_moves(ctx: ResealContext) {
+private suspend fun live_address_hashes(ctx: ResealContext): Map<String, String?> {
+    val live = HashMap<String, String?>()
+    val alias_rows = list_all_aliases(ctx) +
+        collect_id_pages(ctx, DELETED_LIST_PATH, "aliases", "deleted_aliases_list") +
+        collect_id_pages(ctx, GHOST_LIST_PATH, "aliases", "ghost_aliases_list")
+    for (alias in alias_rows) alias.str("id")?.let { live[it] = alias.str("alias_address_hash") }
+    for (address in list_domain_addresses(ctx)) address.str("id")?.let { live[it] = address.str("local_part_hash") }
+    return live
+}
+
+private fun retarget_move(move: HashMove, live: Map<String, String?>): HashMove? {
+    val row_id = move.row_id ?: return move
+    if (!live.containsKey(row_id)) return null
+    val current = live[row_id]
+    if (current.isNullOrEmpty() || same_hash(current, move.to_hash) || same_hash(current, move.from_hash)) return move
+    return move.copy(to_hash = current, cursor = null)
+}
+
+suspend fun retry_held_moves(ctx: ResealContext, carried: List<HashMove>) {
     val held = ctx.held_moves ?: return
-    for (move in held.toList()) {
+    if (carried.isEmpty()) return
+    val live = live_address_hashes(ctx)
+    for (kept in carried) {
+        val index = held.indexOfFirst { same_move(it, kept) }
+        if (index < 0) continue
+        val move = retarget_move(kept, live)
+        if (move == null) {
+            held.removeAt(index)
+            ctx.counts.unreadable += 1
+            ctx.persist()
+            continue
+        }
+        held[index] = move
+        ctx.persist()
         if (send_move(ctx, move)) {
             held.removeAll { same_move(it, move) }
             ctx.persist()
@@ -410,6 +441,20 @@ val aliases_step: ResealStep = object : ResealStep {
         progress.done = true
         ctx.persist()
         return StepResult.DONE
+    }
+}
+
+private suspend fun list_domain_addresses(ctx: ResealContext): List<JsonObject> {
+    val domains = require_ok(
+        request_with_backoff(ctx) { ctx.api.get("/addresses/v1/domains") },
+        "domains_list",
+    ).as_object()
+    return domains.objects("domains").flatMap { domain ->
+        val path = "/addresses/v1/domains/${addr_uri_component(addr_template(domain["id"]))}/addresses"
+        require_ok(
+            request_with_backoff(ctx) { ctx.api.get(path) },
+            "domain_addresses_list",
+        ).as_object().objects("addresses")
     }
 }
 

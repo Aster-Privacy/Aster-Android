@@ -54,6 +54,7 @@ data class HashMove(
     val from_hash: String,
     val to_hash: String,
     var cursor: String? = null,
+    val row_id: String? = null,
 )
 
 @Serializable
@@ -73,6 +74,7 @@ data class ResealProgress(
 
 interface ProgressStore {
     fun load(): ResealProgress?
+    fun load_checked(): ResealProgress? = load()
     fun save(progress: ResealProgress)
     fun clear()
 }
