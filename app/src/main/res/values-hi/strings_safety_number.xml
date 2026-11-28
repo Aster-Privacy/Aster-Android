@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="safety_number_section_title">एन्क्रिप्शन</string>
+    <string name="safety_number">सुरक्षा नंबर</string>
+    <string name="safety_number_not_verified">सत्यापित नहीं</string>
+    <string name="safety_number_verified">सत्यापित</string>
+    <string name="safety_number_status_changed">बदला गया</string>
+    <string name="safety_number_changed">सुरक्षा नंबर बदल गया</string>
+    <string name="safety_number_description">यह पक्का करने के लिए कि आपका एन्क्रिप्ट किया गया मेल सिर्फ़ %1$s पढ़ सकें, इन अंकों की तुलना %1$s के डिवाइस पर दिखने वाले अंकों से आमने-सामने या कॉल पर करें।</string>
+    <string name="safety_number_changed_description">%1$s की खाता कुंजी बदल गई है। आपका मेल अब भी एन्क्रिप्ट किया गया है। यह पक्का करने के लिए कि %1$s की कुंजियाँ किसी और के पास नहीं हैं, सुरक्षा नंबरों की फिर से तुलना करें।</string>
+    <string name="safety_number_unavailable">सुरक्षा नंबर अभी उपलब्ध नहीं है। बाद में फिर से कोशिश करें।</string>
+    <string name="safety_number_copy">नंबर कॉपी करें</string>
+    <string name="safety_number_mark_verified">सत्यापित के रूप में चिह्नित करें</string>
+    <string name="safety_number_clear">सत्यापन हटाएँ</string>
+    <string name="safety_number_save_failed">सत्यापन सहेजा नहीं गया। फिर से कोशिश करें।</string>
+    <string name="safety_number_compare">सुरक्षा नंबरों की तुलना करें</string>
+</resources>

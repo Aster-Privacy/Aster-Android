@@ -47,6 +47,9 @@ private fun sanitize_alert_field(raw: String): String {
     }
 }
 
+internal fun push_received_at(payload: JSONObject): String? =
+    payload.optString("created_at", "").trim().takeIf { it.isNotEmpty() }
+
 private fun signal_mail_refresh(context: Context) {
     runCatching {
         EntryPointAccessors.fromApplication(
@@ -243,6 +246,7 @@ fun handle_push_payload(context: Context, payload: String): PushResult {
         allow_external_pgp = org.astermail.android.crypto.ExternalPgpKeyCodec.allows_item_type(
             obj.optString("item_type", "").ifBlank { null },
         ),
+        received_at = push_received_at(obj),
     )
         ?: return PushResult.NeedsFetch
     if (envelope.is_undecryptable) return PushResult.NeedsFetch

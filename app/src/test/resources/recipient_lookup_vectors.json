@@ -1,0 +1,19 @@
+{
+  "cases": [
+    { "input": "+tag@d", "address": "+tag@d", "username": null, "hosted": null },
+    { "input": "Amy@d", "address": "amy@d", "username": "amy", "hosted": null },
+    { "input": " a+t@D ", "address": "a@d", "username": "a", "hosted": null },
+    { "input": "\"a@b\"@d", "address": "\"a@b\"@d", "username": "\"a@b\"", "hosted": null },
+    { "input": "\"a@b\"+t@d", "address": "\"a@b\"@d", "username": "\"a@b\"", "hosted": null },
+    { "input": "nodomain", "address": "nodomain", "username": null, "hosted": null },
+    { "input": "", "address": "", "username": null, "hosted": null },
+    { "input": "@d", "address": "@d", "username": null, "hosted": null },
+    { "input": "Kchaos+News@Aster.cx", "address": "kchaos@aster.cx", "username": "kchaos", "hosted": "kchaos" },
+    { "input": "x+y+z@d.org", "address": "x@d.org", "username": "x", "hosted": "x" },
+    { "input": "first.last+t@custom.example", "address": "first.last@custom.example", "username": "first.last", "hosted": "first.last" },
+    { "input": "Abc123+x@Realiased.me", "address": "abc123@realiased.me", "username": "abc123", "hosted": "abc123" },
+    { "input": "\u0085Amy@Custom.Example\u00a0", "address": "amy@custom.example", "username": "amy", "hosted": "amy" },
+    { "input": "\u000bcat@custom.example\t", "address": "cat@custom.example", "username": "cat", "hosted": "cat" },
+    { "input": "\u001fbob@custom.example", "address": "\u001fbob@custom.example", "username": "\u001fbob", "hosted": null }
+  ]
+}

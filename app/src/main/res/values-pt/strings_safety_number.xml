@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="safety_number_section_title">Encriptação</string>
+    <string name="safety_number">Número de segurança</string>
+    <string name="safety_number_not_verified">Não verificado</string>
+    <string name="safety_number_verified">Verificado</string>
+    <string name="safety_number_status_changed">Alterado</string>
+    <string name="safety_number_changed">O número de segurança mudou</string>
+    <string name="safety_number_description">Para garantir que só %1$s consegue ler o seu correio encriptado, compare estes números com os que aparecem no dispositivo de %1$s, pessoalmente ou numa chamada.</string>
+    <string name="safety_number_changed_description">A chave da conta de %1$s mudou. O seu correio continua encriptado. Para garantir que mais ninguém tem as chaves de %1$s, compare novamente os números de segurança.</string>
+    <string name="safety_number_unavailable">O número de segurança não está disponível de momento. Tente novamente mais tarde.</string>
+    <string name="safety_number_copy">Copiar número</string>
+    <string name="safety_number_mark_verified">Marcar como verificado</string>
+    <string name="safety_number_clear">Remover verificação</string>
+    <string name="safety_number_save_failed">A verificação não foi guardada. Tente novamente.</string>
+    <string name="safety_number_compare">Comparar números de segurança</string>
+</resources>

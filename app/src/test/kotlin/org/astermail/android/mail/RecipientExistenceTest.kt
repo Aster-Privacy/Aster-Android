@@ -71,6 +71,15 @@ class RecipientExistenceTest {
     }
 
     @Test
+    fun a_tagged_address_is_looked_up_by_its_primary_address() = runBlocking {
+        assertFalse(is_unregistered_aster_address("Lucas+News@astermail.org", directory))
+        assertEquals(listOf("lucas" to "lucas@astermail.org"), lookups)
+        lookups.clear()
+        assertFalse(is_unregistered_aster_address("lucas@astermail.org", directory))
+        assertEquals(listOf("lucas" to "lucas@astermail.org"), lookups)
+    }
+
+    @Test
     fun only_not_found_counts_as_missing() = runBlocking {
         val failures = listOf(
             ApiError.ServerError(500),
@@ -176,5 +185,13 @@ class RecipientExistenceTest {
         assertEquals(SendFailureReason.RECIPIENT_NOT_FOUND, send_failure_reason_for(error))
         assertTrue(is_permanent_send_failure_cause(error))
         assertEquals(SendFailureReason.RECIPIENT_NOT_FOUND, SendFailureReason.from_code("recipient_not_found"))
+    }
+
+    @Test
+    fun a_control_padded_address_is_not_looked_up_as_the_plain_address() = runBlocking {
+        assertFalse(is_unregistered_aster_address("nobody@astermail.org\u001c", directory))
+        assertTrue(lookups.isEmpty())
+        assertTrue(is_unregistered_aster_address("\u0085nobody@astermail.org", directory))
+        assertEquals(listOf("nobody" to "nobody@astermail.org"), lookups)
     }
 }

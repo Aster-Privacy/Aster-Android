@@ -120,14 +120,34 @@ class X3dhSenderRoundTripTest {
     }
 
     @Test
-    fun negotiation_never_drops_below_a_remembered_transcript_binding() {
+    fun negotiation_never_drops_below_a_remembered_version() {
         assertEquals(X3dh.VERSION_TRANSCRIPT_BOUND, X3dh.negotiated_sender_version(null, 2))
         assertEquals(X3dh.VERSION_TRANSCRIPT_BOUND, X3dh.negotiated_sender_version(1, 2))
-        assertEquals(X3dh.VERSION_TRANSCRIPT_BOUND, X3dh.negotiated_sender_version(1, 3))
-        assertEquals(X3dh.VERSION_TRANSCRIPT_BOUND, X3dh.negotiated_sender_version(2, 3))
+        assertEquals(X3dh.VERSION_KEY_BOUND, X3dh.negotiated_sender_version(1, 3))
+        assertEquals(X3dh.VERSION_KEY_BOUND, X3dh.negotiated_sender_version(2, 3))
+        assertEquals(X3dh.VERSION_KEY_BOUND, X3dh.negotiated_sender_version(null, 3))
+        assertEquals(X3dh.VERSION_KEY_BOUND, X3dh.negotiated_sender_version(3, 4))
+        assertEquals(X3dh.VERSION_KEY_BOUND, X3dh.negotiated_sender_version(1, 5))
         assertEquals(X3dh.VERSION_KEY_BOUND, X3dh.negotiated_sender_version(3, 2))
         assertEquals(X3dh.VERSION_LEGACY, X3dh.negotiated_sender_version(1, 0))
         assertEquals(X3dh.VERSION_LEGACY, X3dh.negotiated_sender_version(1, 1))
+    }
+
+    @Test
+    fun the_signed_key_policy_raises_the_minimum_version() {
+        try {
+            assertEquals(X3dh.VERSION_LEGACY, X3dh.minimum_sender_version())
+            assertEquals(false, X3dh.session_below_minimum(null))
+            X3dh.require_signed_ratchet_keys = true
+            assertEquals(X3dh.VERSION_KEY_BOUND, X3dh.negotiated_sender_version(null, 1))
+            assertEquals(X3dh.VERSION_KEY_BOUND, X3dh.negotiated_sender_version(1, 0))
+            assertEquals(true, X3dh.session_below_minimum(null))
+            assertEquals(true, X3dh.session_below_minimum(X3dh.VERSION_TRANSCRIPT_BOUND))
+            assertEquals(false, X3dh.session_below_minimum(X3dh.VERSION_KEY_BOUND))
+            assertEquals(false, X3dh.session_below_minimum(HandshakeV5.VERSION))
+        } finally {
+            X3dh.require_signed_ratchet_keys = false
+        }
     }
 
     @Test

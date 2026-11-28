@@ -182,7 +182,10 @@ class RatchetEncryptor @Inject constructor(
         for (recipient_email in recipients) {
             val status = runCatching {
                 val conversation_id = X3dh.derive_conversation_id(sender_email, recipient_email)
-                val username = recipient_email.substringBefore('@')
+                val lookup_email = recipient_lookup_address(recipient_email)
+                val username = recipient_lookup_username(lookup_email).ifEmpty {
+                    throw RatchetEncryptionException(recipient_email, "recipient address has no username to look up")
+                }
                 val bootstrap = state_store.load(conversation_id)?.bootstrap
                 if (bootstrap != null) {
                     val sender_identity_public = runCatching { address_directory.resolve_sender_identity(sender_email) }
@@ -191,14 +194,20 @@ class RatchetEncryptor @Inject constructor(
                         ?: session_key_store.get_ratchet_identity_public_b64()
                     val sender_changed = bootstrap.sender_identity_key != sender_identity_public
                     val entry = if (sender_changed) {
-                        address_directory.resolve_recipient_bundle(username, recipient_email, conversation_id)
+                        address_directory.resolve_recipient_bundle(
+                            username,
+                            lookup_email,
+                            conversation_id,
+                            pin_email = recipient_email,
+                        )
                     } else {
                         try {
                             address_directory.resolve_recipient_bundle(
                                 username,
-                                recipient_email,
+                                lookup_email,
                                 conversation_id,
                                 bootstrap.recipient_identity_key,
+                                pin_email = recipient_email,
                             )
                         } catch (c: kotlinx.coroutines.CancellationException) {
                             throw c
@@ -208,22 +217,25 @@ class RatchetEncryptor @Inject constructor(
                     }
                     if (entry == null) return@runCatching PostQuantumRecipientStatus.UNSUPPORTED
                     val bundle = entry.bundle
-                    val covers = pq_binding_covered(conversation_id, username, recipient_email, entry)
+                    val covers = pq_binding_covered(conversation_id, recipient_email, entry)
                     val renews = !session_reused_for_send(bootstrap, sender_identity_public, bundle) ||
                         RecoveryLanePolicy.session_lacks_advertised_pq_key(bootstrap, bundle.pq_kem_public_key) ||
                         session_restarts_for_signed_pq_key(bootstrap, bundle.pq_kem_public_key, covers)
                     if (renews) {
-                        classify_prekey_bundle(bundle, covers)
+                        floored_status(classify_prekey_bundle(bundle, covers), recipient_email, conversation_id, bundle, covers)
                     } else {
                         session_post_quantum_status(bootstrap, bundle.pq_kem_public_key, covers)
                     }
                 } else {
-                    val entry = address_directory.resolve_recipient_bundle(username, recipient_email, conversation_id)
-                        ?: return@runCatching PostQuantumRecipientStatus.UNSUPPORTED
-                    classify_prekey_bundle(
-                        entry.bundle,
-                        pq_binding_covered(conversation_id, username, recipient_email, entry),
+                    val entry = address_directory.resolve_recipient_bundle(
+                        username,
+                        lookup_email,
+                        conversation_id,
+                        pin_email = recipient_email,
                     )
+                        ?: return@runCatching PostQuantumRecipientStatus.UNSUPPORTED
+                    val covers = pq_binding_covered(conversation_id, recipient_email, entry)
+                    floored_status(classify_prekey_bundle(entry.bundle, covers), recipient_email, conversation_id, entry.bundle, covers)
                 }
             }.getOrElse {
                 if (it is CancellationException) throw it
@@ -234,6 +246,23 @@ class RatchetEncryptor @Inject constructor(
             if (status == PostQuantumRecipientStatus.DOWNGRADED) downgraded.add(recipient_email)
         }
         return PostQuantumCoverage(missing = missing, downgraded = downgraded)
+    }
+
+    private fun floored_status(
+        status: PostQuantumRecipientStatus,
+        recipient_email: String,
+        conversation_id: String,
+        bundle: PrekeyBundleResponse,
+        covers: Boolean,
+    ): PostQuantumRecipientStatus {
+        val pq_identity_raw = bundle.pq_kem_public_key
+            ?.takeIf { it.isNotBlank() }
+            ?.let { runCatching { RatchetCrypto.b64_decode(it) }.getOrNull() }
+        val dropped = signed_pq_identity_dropped(
+            runCatching { identity_pins.is_pq_signature_seen(recipient_email, conversation_id) }.getOrDefault(true),
+            bundle_signs_pq_identity(covers, pq_identity_raw),
+        )
+        return post_quantum_status_with_floor(status, dropped)
     }
 
     suspend fun encrypt_envelope(
@@ -303,11 +332,10 @@ class RatchetEncryptor @Inject constructor(
 
     private suspend fun pq_binding_signed(
         conversation_id: String,
-        username: String,
         recipient_email: String,
         bundle: PrekeyBundleResponse,
     ): Boolean = try {
-        verify_prekey_binding(conversation_id, username, recipient_email, bundle)
+        verify_prekey_binding(conversation_id, recipient_email, bundle)
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (t: Throwable) {
@@ -316,19 +344,17 @@ class RatchetEncryptor @Inject constructor(
 
     private suspend fun pq_binding_covered(
         conversation_id: String,
-        username: String,
         recipient_email: String,
         resolved: ResolvedRecipientBundle,
     ): Boolean = when (resolved.trust) {
         DirectoryTrust.ENTRY, DirectoryTrust.ENDORSED -> true
         DirectoryTrust.REPLACED, DirectoryTrust.INVALID -> false
         DirectoryTrust.ACCOUNT, DirectoryTrust.DOWNGRADED ->
-            pq_binding_signed(conversation_id, username, recipient_email, resolved.bundle)
+            pq_binding_signed(conversation_id, recipient_email, resolved.bundle)
     }
 
     private suspend fun verify_prekey_binding(
         conversation_id: String,
-        username: String,
         recipient_email: String,
         bundle: PrekeyBundleResponse,
     ): Boolean {
@@ -351,7 +377,7 @@ class RatchetEncryptor @Inject constructor(
             return false
         }
 
-        val verifying_key = fetch_verifying_key(username, recipient_email)
+        val verifying_key = fetch_verifying_key(recipient_email)
         val verdict = when {
             !signed -> PrekeyBindingVerdict(PrekeyBindingResult.UNSIGNED_LEGACY, false)
             verifying_key == null -> PrekeyBindingVerdict(PrekeyBindingResult.UNVERIFIABLE, false)
@@ -390,7 +416,7 @@ class RatchetEncryptor @Inject constructor(
                 "recipient owner key unavailable",
             )
             OwnerKeyDecision.UNTRUSTED -> {
-                verifying_key_cache.remove(recipient_email.lowercase(java.util.Locale.ROOT))
+                verifying_key_cache.remove(recipient_lookup_address(recipient_email).lowercase(java.util.Locale.ROOT))
                 if (pinned_owner != null && served_owner != null &&
                     !served_owner.equals(pinned_owner, ignoreCase = true)
                 ) {
@@ -446,12 +472,14 @@ class RatchetEncryptor @Inject constructor(
         }
     }
 
-    private suspend fun fetch_verifying_key(username: String, recipient_email: String): String? {
-        val cache_key = recipient_email.lowercase(java.util.Locale.ROOT)
+    private suspend fun fetch_verifying_key(recipient_email: String): String? {
+        val lookup_email = recipient_lookup_address(recipient_email)
+        val cache_key = lookup_email.lowercase(java.util.Locale.ROOT)
         verifying_key_cache[cache_key]?.let { return it }
+        val username = recipient_lookup_username(lookup_email).ifEmpty { return null }
         repeat(2) {
             val key = runCatching {
-                keys_api.get_recipient_public_key(username, recipient_email).public_key
+                keys_api.get_recipient_public_key(username, lookup_email).public_key
             }.getOrNull()
             if (!key.isNullOrBlank()) {
                 verifying_key_cache[cache_key] = key
@@ -471,7 +499,9 @@ class RatchetEncryptor @Inject constructor(
         without_one_time: Boolean = false,
     ): RecipientEncryption? {
         val conversation_id = X3dh.derive_conversation_id(sender_email, recipient_email)
-        val username = recipient_email.substringBefore('@')
+        val username = recipient_lookup_username(recipient_lookup_address(recipient_email)).ifEmpty {
+            throw RatchetEncryptionException(recipient_email, "recipient address has no username to look up")
+        }
 
         val heal_sender_jwk: suspend () -> String? = {
             healed_sender_jwk(sender_email, sender_identity_public, sender_identity_jwk)
@@ -488,8 +518,62 @@ class RatchetEncryptor @Inject constructor(
                 required_identity,
                 heal_sender_jwk,
                 without_one_time,
+                sender_email,
             )
         }
+    }
+
+    private val own_owner_fingerprints = OwnerFingerprintCache()
+
+    private suspend fun own_owner_fingerprint(sender_email: String): ByteArray? {
+        if (sender_email.isBlank()) return null
+        val identity_key = runCatching { session_key_store.get_identity_key() }.getOrNull()
+        val previous_keys = runCatching { session_key_store.get_previous_keys() }.getOrNull()
+        if (PublishedSigningKey.candidates(identity_key, previous_keys).isEmpty()) return null
+        val published = own_owner_fingerprints.get(sender_email) { normalized ->
+            val username = recipient_lookup_username(normalized).ifEmpty { return@get null }
+            runCatching {
+                keys_api.get_recipient_public_key(username, normalized).public_key
+            }.getOrNull()
+                ?.takeIf { it.isNotBlank() }
+                ?.let { HandshakeV5.fingerprint_bytes(PrekeyBindingVerifier.owner_fingerprint(it)) }
+        }
+        return local_owner_fingerprint(identity_key, previous_keys, published)
+    }
+
+    private suspend fun account_handshake_binding(
+        sender_email: String,
+        recipient_email: String,
+        entry: ResolvedRecipientBundle,
+    ): HandshakeV5.Binding? {
+        val bundle = entry.bundle
+        if (entry.scoped || bundle.address_scoped == true) return null
+        if (!account_binding_trusted(entry.trust)) return null
+        if ((bundle.x3dh_max_version ?: 0) < HandshakeV5.VERSION) return null
+        val signing_public_key = bundle.signing_public_key?.takeIf { it.isNotBlank() } ?: return null
+        val pinned_owner = identity_pins.owner_key_pin(recipient_email)?.takeIf { it.isNotBlank() }
+        var verifying_key = fetch_verifying_key(recipient_email) ?: return null
+        var served_owner = HandshakeV5.fingerprint_bytes(PrekeyBindingVerifier.owner_fingerprint(verifying_key))
+            ?: return null
+        if (pinned_owner != null && HandshakeV5.fingerprint_bytes(pinned_owner)?.contentEquals(served_owner) != true) {
+            verifying_key_cache.remove(recipient_lookup_address(recipient_email).lowercase(java.util.Locale.ROOT))
+            verifying_key = fetch_verifying_key(recipient_email) ?: return null
+            served_owner = HandshakeV5.fingerprint_bytes(PrekeyBindingVerifier.owner_fingerprint(verifying_key))
+                ?: return null
+            if (HandshakeV5.fingerprint_bytes(pinned_owner)?.contentEquals(served_owner) != true) return null
+        }
+        val verdict = PrekeyBindingVerifier.verify_account_binding(
+            account_signature = bundle.account_signature,
+            recipient_public_key_armored = verifying_key,
+            kem_identity_key_b64 = bundle.kem_identity_key,
+            signed_prekey_b64 = bundle.signed_prekey,
+            pq_identity_key_b64 = bundle.pq_kem_public_key?.takeIf { it.isNotBlank() },
+            signing_public_key_b64 = signing_public_key,
+            x3dh_max_version = bundle.x3dh_max_version,
+        )
+        if (verdict != PrekeyBindingResult.VERIFIED) return null
+        val initiator = own_owner_fingerprint(sender_email) ?: return null
+        return HandshakeV5.Binding(initiator_fingerprint = initiator, responder_fingerprint = served_owner)
     }
 
     private suspend fun resolve_own_address_bundle(
@@ -499,11 +583,11 @@ class RatchetEncryptor @Inject constructor(
         candidate: ResolvedRecipientBundle?,
     ): PrekeyBundleResponse? {
         val bundle = candidate?.bundle?.takeIf { candidate.scoped && it.kem_identity_key == required_identity }
-            ?: ratchet_api.fetch_address_prekey_bundle(username, recipient_email)
+            ?: ratchet_api.fetch_address_prekey_bundle(username, recipient_lookup_address(recipient_email))
                 ?.takeIf { it.address_scoped == true && it.kem_identity_key == required_identity }
             ?: return null
         val verification = AddressIdentity.verify_entry(
-            AddressIdentity.normalize(recipient_email),
+            AddressIdentity.normalize(recipient_lookup_address(recipient_email)),
             bundle.kem_identity_key,
             bundle.signed_prekey,
             bundle.signed_prekey_signature,
@@ -514,14 +598,13 @@ class RatchetEncryptor @Inject constructor(
 
     private suspend fun verify_directory_bundle(
         conversation_id: String,
-        username: String,
         recipient_email: String,
         resolved: ResolvedRecipientBundle,
     ): Boolean {
         val bundle = resolved.bundle
         return when (resolved.trust) {
             DirectoryTrust.ACCOUNT -> {
-                val covers = verify_prekey_binding(conversation_id, username, recipient_email, bundle)
+                val covers = verify_prekey_binding(conversation_id, recipient_email, bundle)
                 verify_identity_pin(conversation_id, recipient_email, bundle)
                 covers
             }
@@ -536,7 +619,10 @@ class RatchetEncryptor @Inject constructor(
                 if (pinned == null || pinned != identity_pins.fingerprint_of(bundle.kem_identity_key)) {
                     reject_directory_bundle(conversation_id, recipient_email, bundle)
                 }
-                val covers = verify_prekey_binding(conversation_id, username, recipient_email, bundle)
+                if (downgraded_bundle_refused(identity_pins.highest_advertised_x3dh_version(recipient_email, conversation_id))) {
+                    throw RecipientKeyUntrustedException(recipient_email, "recipient key is not trusted")
+                }
+                val covers = verify_prekey_binding(conversation_id, recipient_email, bundle)
                 verify_identity_pin(conversation_id, recipient_email, bundle)
                 covers
             }
@@ -581,6 +667,7 @@ class RatchetEncryptor @Inject constructor(
         required_identity: String? = null,
         heal_sender_jwk: suspend () -> String? = { null },
         without_one_time: Boolean = false,
+        sender_email: String = "",
     ): RecipientEncryption? {
         var state = state_store.load(conversation_id)
         if (state != null && state.bootstrap == null) {
@@ -604,9 +691,10 @@ class RatchetEncryptor @Inject constructor(
                 resolved = try {
                     address_directory.resolve_recipient_bundle(
                         username,
-                        recipient_email,
+                        recipient_lookup_address(recipient_email),
                         conversation_id,
                         boot.recipient_identity_key,
+                        pin_email = recipient_email,
                     )
                 } catch (c: kotlinx.coroutines.CancellationException) {
                     throw c
@@ -624,12 +712,15 @@ class RatchetEncryptor @Inject constructor(
                         boot.pq_ciphertext != null &&
                         !advertised.pq_kem_public_key.isNullOrBlank()
                     ) {
-                        val covers = pq_binding_covered(conversation_id, username, recipient_email, advertised_entry)
+                        val covers = pq_binding_covered(conversation_id, recipient_email, advertised_entry)
                         recipient_changed = session_restarts_for_signed_pq_key(boot, advertised.pq_kem_public_key, covers)
                         session_pq_signed = session_post_quantum_status(boot, advertised.pq_kem_public_key, covers) ==
                             PostQuantumRecipientStatus.SUPPORTED
                     }
                 }
+            }
+            if (!sender_changed && !recipient_changed && X3dh.require_signed_ratchet_keys) {
+                recipient_changed = X3dh.session_below_minimum(boot.x3dh_version) || !session_pq_signed
             }
             if (sender_changed || recipient_changed) {
                 state = null
@@ -642,12 +733,18 @@ class RatchetEncryptor @Inject constructor(
         var x3dh_version: Int? = null
         var one_time_prekey_id: Int? = null
         var signed_prekey_id: String? = null
+        var initiator_fingerprint: String? = null
         var post_quantum_signed = false
 
         if (state == null) {
             val local_bundle = required_identity?.let { address_directory.local_address_bundle(recipient_email, it) }
             val directory_entry = if (local_bundle != null) null else try {
-                address_directory.resolve_recipient_bundle(username, recipient_email, conversation_id)
+                address_directory.resolve_recipient_bundle(
+                    username,
+                    recipient_lookup_address(recipient_email),
+                    conversation_id,
+                    pin_email = recipient_email,
+                )
             } catch (c: kotlinx.coroutines.CancellationException) {
                 throw c
             } catch (t: Throwable) {
@@ -657,6 +754,7 @@ class RatchetEncryptor @Inject constructor(
 
             val resolved_bundle: PrekeyBundleResponse
             val signature_covers_pq_identity: Boolean
+            var account_binding: HandshakeV5.Binding? = null
             if (required_identity != null) {
                 resolved_bundle = local_bundle ?: try {
                     resolve_own_address_bundle(username, recipient_email, required_identity, directory_entry)
@@ -674,31 +772,78 @@ class RatchetEncryptor @Inject constructor(
                     return null
                 }
                 resolved_bundle = entry.bundle
-                signature_covers_pq_identity = verify_directory_bundle(conversation_id, username, recipient_email, entry)
+                signature_covers_pq_identity = verify_directory_bundle(conversation_id, recipient_email, entry)
+                account_binding = account_handshake_binding(sender_email, recipient_email, entry)
+            }
+
+            try {
+                HandshakeV5.require_no_downgrade(
+                    account_binding != null,
+                    identity_pins.highest_advertised_x3dh_version(recipient_email, conversation_id),
+                )
+            } catch (_: HandshakeDowngradeException) {
+                throw UnverifiedPrekeyBundleException(recipient_email)
             }
 
             bundle = resolved_bundle
 
             val recipient_identity_raw = RatchetCrypto.b64_decode(resolved_bundle.kem_identity_key)
             val recipient_spk_raw = RatchetCrypto.b64_decode(resolved_bundle.signed_prekey)
-            val pq_prekey_pair = resolved_bundle.pq_prekey?.let {
-                runCatching { it.key_id to RatchetCrypto.b64_decode(it.public_key) }.getOrNull()
-            }
+            val pq_prekey_pair = resolved_bundle.pq_prekey
+                ?.takeIf { pq ->
+                    account_binding == null || HandshakeV5.verify_one_time_prekey(
+                        resolved_bundle.signing_public_key,
+                        HandshakeV5.KIND_PQ,
+                        pq.key_id,
+                        pq.public_key,
+                        pq.signature,
+                    )
+                }
+                ?.let {
+                    runCatching { it.key_id to RatchetCrypto.b64_decode(it.public_key) }.getOrNull()
+                }
             val pq_identity_raw = resolved_bundle.pq_kem_public_key
                 ?.takeIf { it.isNotBlank() }
                 ?.let { runCatching { RatchetCrypto.b64_decode(it) }.getOrNull() }
 
+            val signs_pq = bundle_signs_pq_identity(
+                signature_covers_pq_identity || account_binding != null,
+                pq_identity_raw,
+            )
+            if (required_identity == null && (
+                    signed_pq_identity_dropped(identity_pins.is_pq_signature_seen(recipient_email, conversation_id), signs_pq) ||
+                        bundle_below_signed_key_policy(X3dh.require_signed_ratchet_keys, signs_pq)
+                    )
+            ) {
+                throw UnverifiedPrekeyBundleException(recipient_email)
+            }
+            if (signs_pq) runCatching { identity_pins.record_pq_signature_seen(recipient_email, conversation_id) }
+
             val negotiated_x3dh_version = X3dh.negotiated_sender_version(
                 resolved_bundle.x3dh_max_version,
-                identity_pins.highest_advertised_x3dh_version(conversation_id),
+                identity_pins.highest_advertised_x3dh_version(recipient_email, conversation_id),
             )
             runCatching {
-                identity_pins.record_advertised_x3dh_version(conversation_id, negotiated_x3dh_version)
+                identity_pins.record_advertised_x3dh_version(
+                    recipient_email,
+                    conversation_id,
+                    if (account_binding != null) HandshakeV5.VERSION else negotiated_x3dh_version,
+                )
             }
 
-            val one_time_prekey_pair = resolved_bundle.ec_one_time_prekey?.let {
-                runCatching { it.key_id to RatchetCrypto.b64_decode(it.public_key) }.getOrNull()
-            }
+            val one_time_prekey_pair = resolved_bundle.ec_one_time_prekey
+                ?.takeIf { opk ->
+                    account_binding == null || HandshakeV5.verify_one_time_prekey(
+                        resolved_bundle.signing_public_key,
+                        HandshakeV5.KIND_EC,
+                        opk.key_id,
+                        opk.public_key,
+                        opk.signature,
+                    )
+                }
+                ?.let {
+                    runCatching { it.key_id to RatchetCrypto.b64_decode(it.public_key) }.getOrNull()
+                }
 
             if (local_bundle == null && negotiated_x3dh_version >= X3dh.VERSION_TRANSCRIPT_BOUND) {
                 val offered = (resolved_bundle.x3dh_max_version ?: 0) >= X3dh.VERSION_ONE_TIME_BOUND &&
@@ -724,6 +869,7 @@ class RatchetEncryptor @Inject constructor(
                 x3dh_version = negotiated_x3dh_version,
                 recipient_one_time_prekey = one_time_prekey_pair,
                 advertised_x3dh_version = resolved_bundle.x3dh_max_version,
+                account_binding = account_binding,
             )
 
             try {
@@ -742,9 +888,17 @@ class RatchetEncryptor @Inject constructor(
                     one_time_prekey_id = x3dh_result.one_time_prekey_id
                     signed_prekey_id = x3dh_result.signed_prekey_id
                 }
-                post_quantum_signed = signature_covers_pq_identity &&
-                    pq_ciphertext_b64 != null &&
-                    x3dh_result.pq_mode == X3dh.PqMode.IDENTITY
+                post_quantum_signed = if (account_binding != null) {
+                    pq_ciphertext_b64 != null && x3dh_result.pq_mode != X3dh.PqMode.NONE
+                } else {
+                    signature_covers_pq_identity &&
+                        pq_ciphertext_b64 != null &&
+                        x3dh_result.pq_mode == X3dh.PqMode.IDENTITY
+                }
+                if (account_binding != null && x3dh_result.session_binding != null) {
+                    initiator_fingerprint = HandshakeV5.fingerprint_to_hex(account_binding.initiator_fingerprint)
+                    state.session_binding = RatchetCrypto.b64_encode(x3dh_result.session_binding)
+                }
                 state.bootstrap = BootstrapData(
                     ephemeral_key = ephemeral_b64!!,
                     pq_ciphertext = pq_ciphertext_b64,
@@ -755,6 +909,7 @@ class RatchetEncryptor @Inject constructor(
                     x3dh_version = x3dh_version,
                     one_time_prekey_id = one_time_prekey_id,
                     signed_prekey_id = signed_prekey_id,
+                    initiator_fingerprint = initiator_fingerprint,
                 )
             } finally {
                 x3dh_result.shared_secret.fill(0)
@@ -768,6 +923,9 @@ class RatchetEncryptor @Inject constructor(
             if ((boot.x3dh_version ?: X3dh.VERSION_LEGACY) >= X3dh.VERSION_ONE_TIME_BOUND) {
                 one_time_prekey_id = boot.one_time_prekey_id
                 signed_prekey_id = boot.signed_prekey_id
+            }
+            if ((boot.x3dh_version ?: X3dh.VERSION_LEGACY) >= HandshakeV5.VERSION) {
+                initiator_fingerprint = boot.initiator_fingerprint
             }
             post_quantum_signed = session_pq_signed
         }
@@ -817,6 +975,7 @@ class RatchetEncryptor @Inject constructor(
             x3dh_v = x3dh_version,
             opk_id = one_time_prekey_id,
             spk_id = signed_prekey_id,
+            ifp = initiator_fingerprint.takeIf { (x3dh_version ?: X3dh.VERSION_LEGACY) >= HandshakeV5.VERSION },
             recovery = recovery?.let {
                 RecoveryLaneData(
                     v = it.v,

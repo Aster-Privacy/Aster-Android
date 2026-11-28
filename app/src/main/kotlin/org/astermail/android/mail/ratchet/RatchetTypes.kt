@@ -29,6 +29,7 @@ data class MessageHeader(
     val previous_chain_length: Int,
     val message_number: Int,
     val v: Int? = null,
+    val sb: String? = null,
 )
 
 @Serializable
@@ -56,6 +57,7 @@ data class RatchetRecipientData(
     val recovery: RecoveryLaneData? = null,
     val opk_id: Int? = null,
     val spk_id: String? = null,
+    val ifp: String? = null,
 )
 
 @Serializable
@@ -96,6 +98,7 @@ data class BootstrapData(
     val x3dh_version: Int? = null,
     val one_time_prekey_id: Int? = null,
     val signed_prekey_id: String? = null,
+    val initiator_fingerprint: String? = null,
 )
 
 @Serializable
@@ -118,6 +121,8 @@ data class RatchetState(
     var remote_identity_key: String? = null,
     var header_bound: Boolean = false,
     val consumed_message_keys: MutableList<ConsumedMessageKey> = mutableListOf(),
+    var session_binding: String? = null,
+    var account_unbound: Boolean = false,
 )
 
 data class RatchetIdentity(

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="safety_number_section_title">Versleuteling</string>
+    <string name="safety_number">Veiligheidsnummer</string>
+    <string name="safety_number_not_verified">Niet geverifieerd</string>
+    <string name="safety_number_verified">Geverifieerd</string>
+    <string name="safety_number_status_changed">Gewijzigd</string>
+    <string name="safety_number_changed">Veiligheidsnummer gewijzigd</string>
+    <string name="safety_number_description">Om zeker te weten dat alleen %1$s je versleutelde mail kan lezen, vergelijk je deze cijfers met die op het apparaat van %1$s, persoonlijk of tijdens een gesprek.</string>
+    <string name="safety_number_changed_description">De accountsleutel van %1$s is gewijzigd. Je mail is nog steeds versleuteld. Om zeker te weten dat niemand anders de sleutels van %1$s heeft, vergelijk je de veiligheidsnummers opnieuw.</string>
+    <string name="safety_number_unavailable">Het veiligheidsnummer is nu niet beschikbaar. Probeer het later opnieuw.</string>
+    <string name="safety_number_copy">Nummer kopiëren</string>
+    <string name="safety_number_mark_verified">Markeren als geverifieerd</string>
+    <string name="safety_number_clear">Verificatie verwijderen</string>
+    <string name="safety_number_save_failed">De verificatie is niet opgeslagen. Probeer het opnieuw.</string>
+    <string name="safety_number_compare">Veiligheidsnummers vergelijken</string>
+</resources>

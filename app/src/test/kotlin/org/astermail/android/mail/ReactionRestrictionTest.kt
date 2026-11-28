@@ -22,7 +22,9 @@
 package org.astermail.android.mail
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReactionRestrictionTest {
@@ -111,6 +113,22 @@ class ReactionRestrictionTest {
             reaction_recipient("alias@aster.cx", listOf(" ", "friend@astermail.org"), me) { it == "alias@aster.cx" },
         )
         assertNull(reaction_recipient(me, emptyList(), me))
+    }
+
+    @Test
+    fun reaction_recipient_hands_over_the_address_untrimmed() {
+        assertEquals("friend@astermail.org\u001c", reaction_recipient("friend@astermail.org\u001c", listOf(me), me))
+        assertEquals(" friend@astermail.org\t", reaction_recipient(" friend@astermail.org\t", listOf(me), me))
+        assertNull(reaction_recipient(" \t", listOf(me), me))
+    }
+
+    @Test
+    fun blocks_a_sender_that_trims_differently_across_lookups() {
+        for (sender in listOf("friend@astermail.org\u001c", "friend@astermail.org\u0085", "\u001ffriend@astermail.org")) {
+            assertEquals(ReactionRestriction.no_recipient, restriction(sender_email = sender))
+            assertEquals(ReactionRestriction.no_recipient, restriction(sender_email = sender, require_encryption = true))
+        }
+        assertNull(restriction(sender_email = " friend@astermail.org\t", require_encryption = true))
     }
 
     @Test
@@ -321,5 +339,81 @@ class ReactionRestrictionTest {
         ReactionRestriction.values().forEach { value ->
             assert(reaction_restriction_string(value) != 0)
         }
+    }
+
+    @Test
+    fun own_spellings_follow_the_server_routing_rules() {
+        assertTrue(same_own_address("a.lias@astermail.org", "alias@astermail.org"))
+        assertTrue(same_own_address("A.Lias@aster.cx", "alias@aster.cx"))
+        assertTrue(same_own_address("alias+news@astermail.org", "alias@astermail.org"))
+        assertTrue(same_own_address("a.lias+news@astermail.org", "alias@astermail.org"))
+        assertTrue(same_own_address("a.b@corp.example", "ab@corp.example"))
+        assertTrue(same_own_address("a.b+tag@corp.example", "ab@corp.example"))
+        assertTrue(same_own_address("Ab@corp.example", "ab@corp.example"))
+        assertFalse(same_own_address("a.b@astermail.org", "ab@corp.example"))
+        assertFalse(same_own_address("ab@corp.example", "ab@corp.example.net"))
+        assertFalse(same_own_address("alias@aster.cx", "alias@astermail.org"))
+        assertFalse(same_own_address("other@corp.example", "ab@corp.example"))
+        assertFalse(same_own_address(null, "ab@corp.example"))
+    }
+
+    @Test
+    fun allows_a_custom_domain_dotted_variant_of_the_sending_alias() {
+        assertNull(
+            restriction(
+                to_addresses = listOf("a.b@corp.example"),
+                is_own_address = reaction_own_address_check(emptySet(), "ab@corp.example"),
+            ),
+        )
+    }
+
+    @Test
+    fun allows_a_plus_tagged_aster_spelling_of_the_sending_alias() {
+        assertNull(
+            restriction(
+                to_addresses = listOf("alias+news@astermail.org"),
+                is_own_address = reaction_own_address_check(emptySet(), "alias@astermail.org"),
+            ),
+        )
+    }
+
+    @Test
+    fun blocks_the_same_mailbox_on_another_domain_as_bcc() {
+        assertEquals(
+            ReactionRestriction.bcc,
+            restriction(
+                to_addresses = listOf("ab@corp.example.net"),
+                is_own_address = reaction_own_address_check(emptySet(), "ab@corp.example"),
+            ),
+        )
+    }
+
+    @Test
+    fun allows_an_aster_domain_dotted_variant_of_the_sending_alias() {
+        assertNull(
+            restriction(
+                to_addresses = listOf("a.lias@astermail.org"),
+                is_own_address = reaction_own_address_check(emptySet(), "alias@astermail.org"),
+            ),
+        )
+    }
+
+    @Test
+    fun own_address_check_accepts_listed_addresses_and_the_sending_alias() {
+        val check = reaction_own_address_check(setOf("listed@corp.example"), "ab@corp.example")
+        assertTrue(check("listed@corp.example"))
+        assertTrue(check("ab@corp.example"))
+        assertTrue(check("a.b@corp.example"))
+        assertFalse(check("ab@other.example"))
+        assertFalse(check("other@corp.example"))
+        assertFalse(reaction_own_address_check(emptySet(), null)("ab@corp.example"))
+        assertFalse(reaction_own_address_check(emptySet(), " ")("ab@corp.example"))
+    }
+
+    @Test
+    fun a_sender_routing_to_the_user_is_treated_as_the_user() {
+        assertEquals("friend@example.com", reaction_recipient("a.b@corp.example", listOf("friend@example.com"), "ab@corp.example"))
+        assertEquals("a.b@corp.example.net", reaction_recipient("a.b@corp.example.net", listOf("friend@example.com"), "ab@corp.example"))
+        assertEquals("friend@example.com", reaction_recipient("a.lias@astermail.org", listOf("friend@example.com"), "alias@astermail.org"))
     }
 }

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="safety_number_section_title">Crittografia</string>
+    <string name="safety_number">Numero di sicurezza</string>
+    <string name="safety_number_not_verified">Non verificato</string>
+    <string name="safety_number_verified">Verificato</string>
+    <string name="safety_number_status_changed">Cambiato</string>
+    <string name="safety_number_changed">Il numero di sicurezza è cambiato</string>
+    <string name="safety_number_description">Per assicurarti che solo %1$s possa leggere la tua posta crittografata, confronta questi numeri con quelli sul dispositivo di %1$s, di persona o durante una chiamata.</string>
+    <string name="safety_number_changed_description">La chiave dell’account di %1$s è cambiata. La tua posta è ancora crittografata. Per assicurarti che nessun altro abbia le chiavi di %1$s, confronta di nuovo i numeri di sicurezza.</string>
+    <string name="safety_number_unavailable">Il numero di sicurezza non è disponibile al momento. Riprova più tardi.</string>
+    <string name="safety_number_copy">Copia numero</string>
+    <string name="safety_number_mark_verified">Segna come verificato</string>
+    <string name="safety_number_clear">Rimuovi verifica</string>
+    <string name="safety_number_save_failed">La verifica non è stata salvata. Riprova.</string>
+    <string name="safety_number_compare">Confronta i numeri di sicurezza</string>
+</resources>

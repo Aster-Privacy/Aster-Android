@@ -21,6 +21,7 @@
 package org.astermail.android.settings
 
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -30,11 +31,15 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.astermail.android.api.ApiError
+import org.astermail.android.api.totp.TotpApi
+import org.astermail.android.api.totp.TotpStatusResponse
 import org.astermail.android.auth.AuthRepository
 import org.astermail.android.guard.guard_hold_kind
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
@@ -56,9 +61,16 @@ class ChangePasswordHeldTest {
     @Test
     fun `a held password change keeps the form and shows the hold`() = runTest(dispatcher) {
         val auth = mockk<AuthRepository>(relaxed = true)
-        coEvery { auth.change_password(any(), any()) } returns
+        coEvery { auth.change_password(any(), any(), any(), any()) } returns
             Result.failure(ApiError.GuardHeld("c1", "password_change", "2026-11-14T11:00:00Z"))
-        val vm = ChangePasswordViewModel(auth, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true))
+        val vm = ChangePasswordViewModel(
+            auth,
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+        )
         vm.set_current("old-password-123")
         vm.set_new("new-password-456")
         vm.set_confirm("new-password-456")
@@ -72,5 +84,54 @@ class ChangePasswordHeldTest {
         assertFalse(s.success)
         assertFalse(s.is_submitting)
         assertEquals("new-password-456", s.new_password)
+    }
+
+    private fun two_factor_view_model(auth: AuthRepository): ChangePasswordViewModel {
+        val totp = mockk<TotpApi>(relaxed = true)
+        coEvery { totp.status() } returns TotpStatusResponse(enabled = true)
+        return ChangePasswordViewModel(
+            auth,
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            totp,
+            mockk(relaxed = true),
+        ).apply {
+            set_current("old-password-123")
+            set_new("new-password-456")
+            set_confirm("new-password-456")
+        }
+    }
+
+    @Test
+    fun `a password change with two factor on is not sent without a code`() = runTest(dispatcher) {
+        val auth = mockk<AuthRepository>(relaxed = true)
+        val vm = two_factor_view_model(auth)
+        advanceUntilIdle()
+
+        vm.submit()
+        advanceUntilIdle()
+
+        assertTrue(vm.state.value.totp_enabled)
+        assertNotNull(vm.state.value.error)
+        assertFalse(vm.state.value.is_submitting)
+        coVerify(exactly = 0) { auth.change_password(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `a password change with two factor on sends the entered code`() = runTest(dispatcher) {
+        val auth = mockk<AuthRepository>(relaxed = true)
+        coEvery { auth.change_password(any(), any(), any(), any()) } returns
+            Result.failure(ApiError.GuardHeld("c1", "password_change", "2026-11-14T11:00:00Z"))
+        val vm = two_factor_view_model(auth)
+        advanceUntilIdle()
+        vm.set_totp_code("123456")
+
+        vm.submit()
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) {
+            auth.change_password("old-password-123", "new-password-456", "123456", any())
+        }
     }
 }

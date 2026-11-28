@@ -92,4 +92,17 @@ class PinIdentityTest {
         assertEquals(2, PinIdentity.dotted_spellings("abcdef@astermail.org", 2).size)
         assertTrue(PinIdentity.dotted_spellings("a@astermail.org", 5).isEmpty())
     }
+
+    @Test
+    fun `ids trim the same whitespace as key lookups`() {
+        assertEquals("bob@astermail.org", PinIdentity.canonical_id("Bob@astermail.org "))
+        assertEquals("bob@custom.example", PinIdentity.canonical_id(" bob@custom.example　"))
+        assertEquals("bob@example.com", PinIdentity.canonical_id("Bob@example.com"))
+        assertEquals(
+            listOf("bob@astermail.org"),
+            PinIdentity.describe("bob@astermail.org").spellings,
+        )
+        assertEquals(listOf("bob@example.com"), PinIdentity.describe("bob@example.com").spellings)
+        assertTrue(PinIdentity.describe(" bob@astermail.org").spellings.contains(" bob@astermail.org"))
+    }
 }

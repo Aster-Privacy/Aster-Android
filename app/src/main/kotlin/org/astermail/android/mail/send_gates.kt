@@ -21,6 +21,7 @@
 
 package org.astermail.android.mail
 
+import org.astermail.android.mail.ratchet.PinIdentity
 import java.util.Locale
 
 const val MAX_SEALED_SCHEDULE_DAYS = 28L
@@ -74,8 +75,8 @@ fun replay_blocked_by_key_change(recipients: List<String>, changes: List<Recipie
 }
 
 fun identity_change_pending_for(recipients: List<String>, changed_senders: List<String>): Boolean {
-    val wanted = recipients.filter { it.isNotBlank() }.map { address_key(it) }.toSet()
-    return changed_senders.any { it.isNotBlank() && address_key(it) in wanted }
+    val wanted = recipients.filter { it.isNotBlank() }.map { PinIdentity.canonical_id(it) }.toSet()
+    return changed_senders.any { it.isNotBlank() && PinIdentity.canonical_id(it) in wanted }
 }
 
 const val MIN_MESSAGE_PASSWORD_LENGTH = 12

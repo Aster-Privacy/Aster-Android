@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="safety_number_section_title">Encryption</string>
+    <string name="safety_number">Safety number</string>
+    <string name="safety_number_not_verified">Not verified</string>
+    <string name="safety_number_verified">Verified</string>
+    <string name="safety_number_status_changed">Changed</string>
+    <string name="safety_number_changed">Safety number changed</string>
+    <string name="safety_number_description">To make sure only %1$s can read your encrypted mail, compare these numbers with the ones on %1$s’s device, in person or on a call.</string>
+    <string name="safety_number_changed_description">%1$s’s account key changed. Your mail is still encrypted. To make sure no one else holds %1$s’s keys, compare safety numbers again.</string>
+    <string name="safety_number_unavailable">The safety number isn’t available right now. Try again later.</string>
+    <string name="safety_number_copy">Copy number</string>
+    <string name="safety_number_mark_verified">Mark as verified</string>
+    <string name="safety_number_clear">Remove verification</string>
+    <string name="safety_number_save_failed">The verification wasn’t saved. Try again.</string>
+    <string name="safety_number_compare">Compare safety numbers</string>
+</resources>
