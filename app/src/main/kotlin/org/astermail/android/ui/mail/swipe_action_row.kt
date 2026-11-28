@@ -287,14 +287,21 @@ fun swipe_action_row(
                             continue
                         }
                         val action = if (travelled > 0f) current_start_action else current_end_action
+                        val commit = if (travelled > 0f) current_on_swipe_start else current_on_swipe_end
                         if (current_removes_row(action)) {
                             is_dismissed = true
-                            scope.launch { offset_x.animateTo(sign(travelled) * limit, settle_spec, initialVelocity = velocity_x) }
+                            scope.launch {
+                                try {
+                                    offset_x.animateTo(sign(travelled) * limit, settle_spec, initialVelocity = velocity_x)
+                                } finally {
+                                    commit()
+                                }
+                            }
                         } else {
                             armed = false
                             scope.launch { offset_x.animateTo(0f, settle_spec, initialVelocity = velocity_x) }
+                            commit()
                         }
-                        if (travelled > 0f) current_on_swipe_start() else current_on_swipe_end()
                     }
                 }
             },

@@ -3049,7 +3049,7 @@ fun InboxScreen(
                                 val row_on_swipe_end = remember(thread, end_action) { { row_swipe_handler.value(thread, end_action) } }
                                 swipeable_thread_row(
                                     modifier = Modifier
-                                        .animateItem(fadeInSpec = row_fade_in_spec)
+                                        .animateItem(fadeInSpec = row_fade_in_spec, fadeOutSpec = null)
                                         .onSizeChanged { record_row_height(row_index, it.height) },
                                     list_scrolling = row_list_scrolling,
                                     refresh_engaged = row_refresh_engaged,
