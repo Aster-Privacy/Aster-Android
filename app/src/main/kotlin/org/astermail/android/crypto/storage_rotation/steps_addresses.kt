@@ -43,7 +43,13 @@ private data class AddressEntry(val item: JsonObject, val move: HashMove?)
 
 private data class FieldPlan(val send: SealedValue?, val changed: Boolean, val held: Boolean = false)
 
-private data class OpenedLocalPart(val local_part: String, val ciphertext: Any?, val nonce: Any?, val changed: Boolean)
+private data class OpenedLocalPart(
+    val local_part: String,
+    val ciphertext: Any?,
+    val nonce: Any?,
+    val changed: Boolean,
+    val held: Boolean = false,
+)
 
 private fun addr_decode_text(bytes: ByteArray): String {
     val text = decode_text(bytes)
@@ -100,6 +106,9 @@ private fun same_hash(a: String?, b: String?): Boolean {
     return diff == 0
 }
 
+private fun hash_rests_on_old_key(ctx: ResealContext, info: String, value: String, hash: String?): Boolean =
+    ctx.keys.old_hmacs(info).any { same_hash(hash, sign_with(it, value)) }
+
 private fun open_local_part(ctx: ResealContext, ciphertext: String?, nonce: String?): OpenedLocalPart? {
     val ct = decode_b64(ciphertext)
     val iv = decode_b64(nonce)
@@ -113,8 +122,16 @@ private fun open_local_part(ctx: ResealContext, ciphertext: String?, nonce: Stri
     }
     val sealed = classify_sealed(ctx.keys, ciphertext, nonce)
     if (sealed is SealedState.Held) {
-        ctx.counts.current += 1
-        return null
+        val held_plain = open_under_readable(ctx.keys, ciphertext, nonce)
+        if (held_plain == null) {
+            ctx.counts.unreadable += 1
+            return null
+        }
+        try {
+            return OpenedLocalPart(addr_decode_text(held_plain), ciphertext, nonce, false, held = true)
+        } finally {
+            held_plain.fill(0)
+        }
     }
     if (sealed !is SealedState.Stale) {
         ctx.counts.unreadable += 1
@@ -153,19 +170,14 @@ private fun build_alias_entry(
     val display = plan_optional_field(ctx, alias.str("encrypted_display_name"), alias.str("display_name_nonce"))
     val note = plan_optional_field(ctx, alias.str("encrypted_note"), alias.str("note_nonce"))
     val websites = plan_optional_field(ctx, alias.str("encrypted_websites"), alias.str("websites_nonce"))
-    if (display.held || note.held || websites.held) {
-        ctx.counts.current += 1
-        return null
-    }
     val old_hash = alias.str("alias_address_hash")
-    val new_hash = if (is_retained_primary) {
+    val alias_value = "${normalize_address(opened.local_part)}@${addr_template(alias["domain"])}"
+    val keep_hash = is_retained_primary ||
+        (opened.held && !hash_rests_on_old_key(ctx, ALIAS_HMAC_INFO, alias_value, old_hash))
+    val new_hash = if (keep_hash) {
         old_hash
     } else {
-        sign_under_new(
-            ctx.keys,
-            ALIAS_HMAC_INFO,
-            "${normalize_address(opened.local_part)}@${addr_template(alias["domain"])}",
-        )
+        sign_under_new(ctx.keys, ALIAS_HMAC_INFO, alias_value)
     }
     val hash_changed = !same_hash(old_hash, new_hash)
 
@@ -214,16 +226,10 @@ private fun build_domain_address_entry(
     val display = plan_optional_field(ctx, address.str("encrypted_display_name"), address.str("display_name_nonce"))
     val note = plan_optional_field(ctx, address.str("encrypted_note"), address.str("note_nonce"))
     val websites = plan_optional_field(ctx, address.str("encrypted_websites"), address.str("websites_nonce"))
-    if (display.held || note.held || websites.held) {
-        ctx.counts.current += 1
-        return null
-    }
-    val new_hash = sign_under_new(
-        ctx.keys,
-        DOMAIN_ADDRESS_HMAC_INFO,
-        "${normalize_address(opened.local_part)}@${domain_name.lowercase()}",
-    )
     val old_hash = address.str("local_part_hash")
+    val address_value = "${normalize_address(opened.local_part)}@${domain_name.lowercase()}"
+    val keep_hash = opened.held && !hash_rests_on_old_key(ctx, DOMAIN_ADDRESS_HMAC_INFO, address_value, old_hash)
+    val new_hash = if (keep_hash) old_hash else sign_under_new(ctx.keys, DOMAIN_ADDRESS_HMAC_INFO, address_value)
     val hash_changed = !same_hash(old_hash, new_hash)
 
     if (!opened.changed && !display.changed && !note.changed && !websites.changed && !hash_changed) {
@@ -253,7 +259,7 @@ private fun build_domain_address_entry(
         pairs.add("websites_nonce" to websites_send.nonce)
     }
 
-    val move = if (hash_changed && !old_hash.isNullOrEmpty()) {
+    val move = if (hash_changed && !old_hash.isNullOrEmpty() && new_hash != null) {
         HashMove(from_hash = old_hash, to_hash = new_hash, cursor = null)
     } else {
         null

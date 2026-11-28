@@ -68,6 +68,7 @@ data class ResealProgress(
     val steps: MutableMap<String, StepProgress> = mutableMapOf(),
     val hash_moves: MutableList<HashMove> = mutableListOf(),
     var blocked: Int = 0,
+    var held_stale: Int = 0,
 )
 
 interface ProgressStore {

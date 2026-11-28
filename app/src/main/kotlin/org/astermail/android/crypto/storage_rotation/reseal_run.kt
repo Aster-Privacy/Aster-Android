@@ -62,9 +62,11 @@ data class ResealRunResult(
     val retry_after_secs: Long? = null,
     val full_pass: Boolean = false,
     val blocked_total: Int = 0,
+    val held_stale: Int = 0,
 )
 
 const val LEGACY_KEY_SWEEP_STEP = "legacy_key_sweep"
+const val LEGACY_KEY_HELD_STALE = "held_stale"
 const val PUBLIC_CONSTANT_SWEEP_STEP = "public_constant_sweep"
 const val PUBLIC_CONSTANT_VERIFY_STEP = "public_constant_verify"
 const val PUBLIC_CONSTANT_VERIFY_BLOCKED = "public_constant_verify_blocked"
@@ -116,6 +118,7 @@ suspend fun run_legacy_key_sweep(
         held_old_keys = held_old_keys,
     )
     if (result.status != ResealRunStatus.DONE) return result
+    if (result.held_stale > 0) return result.copy(status = ResealRunStatus.INTERRUPTED, reason = LEGACY_KEY_HELD_STALE)
     if (runCatching { retire() }.getOrDefault(false)) return result
     return ResealRunResult(ResealRunStatus.INTERRUPTED, result.counts, LEGACY_KEY_RETIRE_PENDING)
 }
@@ -215,6 +218,7 @@ suspend fun run_storage_reseal(
             return ResealRunResult(ResealRunStatus.FAILED, counts, "finish")
         }
         tally_progress = null
+        val held_stale = progress.held_stale
         store.clear()
         val status = if (finished == StorageRekeyFinish.SUPERSEDED) ResealRunStatus.SUPERSEDED else ResealRunStatus.DONE
         return ResealRunResult(
@@ -222,6 +226,7 @@ suspend fun run_storage_reseal(
             counts,
             full_pass = !resumed || pass_seq != null,
             blocked_total = saturating_add(prior_blocked, blocked_rows(counts)),
+            held_stale = held_stale,
         )
     } catch (deferred: ResealDeferred) {
         return ResealRunResult(ResealRunStatus.DEFERRED, counts, deferred.reason, retry_after_secs = deferred.retry_after_secs)

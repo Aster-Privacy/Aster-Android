@@ -423,6 +423,11 @@ private fun build_profile_note_item(ctx: ResealContext, row: JsonObject, tokens:
         ctx.counts.unreadable += 1
         return null
     }
+    if (body == ResealResult.Held && token_changed) {
+        ctx.counts.unreadable += 1
+        ctx.progress.held_stale = saturating_add(ctx.progress.held_stale, 1)
+        return null
+    }
     if (body == ResealResult.Held || (body == ResealResult.Current && !token_changed)) {
         ctx.counts.current += 1
         return null
@@ -678,12 +683,6 @@ private suspend fun reseal_contact_attachments(ctx: ResealContext, contact_id: S
     val list = get_optional(ctx, base, "contact_attachments_list").as_object()
     val items = ArrayList<JsonObject>()
     for (entry in list.objects("items")) {
-        val meta_state = classify_sealed(ctx.keys, entry.str("encrypted_meta"), entry.str("meta_nonce"))
-        if (meta_state is SealedState.Current || meta_state is SealedState.Held) {
-            ctx.counts.current += 1
-            continue
-        }
-        if (meta_state is SealedState.Stale) meta_state.plaintext.fill(0)
         val entry_target = "$base/${url_component(entry.str("id") ?: "undefined")}"
         val raw = get_optional(ctx, entry_target, "contact_attachment_get") ?: continue
         val row = raw.as_object() ?: EMPTY_OBJECT

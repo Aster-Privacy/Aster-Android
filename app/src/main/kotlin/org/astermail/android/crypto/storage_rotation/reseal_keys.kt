@@ -186,18 +186,20 @@ class ResealKeys(
     private val held_raws: List<ByteArray> = emptyList(),
     val hold_unreadable: Boolean = false,
     private val readable_raws: List<ByteArray> = emptyList(),
+    derive_step: (ByteArray) -> Unit = {},
 ) {
     val key_id: String = storage_key_id(new_raw)
+    private val derived = derive_reseal_material(new_raw, old_raws, held_raws, readable_raws, derive_step)
     val new_aes: ByteArray = new_raw
-    val new_escrow: ByteArray = derive_escrow_key(new_raw)
-    val new_ratchet: ByteArray = derive_ratchet_key(new_raw)
+    val new_escrow: ByteArray = derived.new_escrow
+    val new_ratchet: ByteArray = derived.new_ratchet
     val old_aes: MutableList<ByteArray> = old_raws.toMutableList()
-    val old_escrow: MutableList<ByteArray> = old_raws.map(::derive_escrow_key).toMutableList()
-    val old_ratchet: MutableList<ByteArray> = old_raws.map(::derive_ratchet_key).toMutableList()
-    val held_escrow: List<ByteArray> = held_raws.map(::derive_escrow_key)
+    val old_escrow: MutableList<ByteArray> = derived.old_escrow
+    val old_ratchet: MutableList<ByteArray> = derived.old_ratchet
+    val held_escrow: List<ByteArray> = derived.held_escrow
     val readable_aes: List<ByteArray> = readable_raws
-    val readable_escrow: List<ByteArray> = readable_raws.map(::derive_escrow_key)
-    val readable_ratchet: List<ByteArray> = readable_raws.map(::derive_ratchet_key)
+    val readable_escrow: List<ByteArray> = derived.readable_escrow
+    val readable_ratchet: List<ByteArray> = derived.readable_ratchet
     private val readable_metadata_cache = HashMap<String, List<ByteArray>>()
     private val hmac_cache = HashMap<String, ByteArray>()
     private val old_hmac_cache = HashMap<String, List<ByteArray>>()
@@ -246,6 +248,45 @@ class ResealKeys(
     }
 }
 
+private class ResealMaterial(
+    val new_escrow: ByteArray,
+    val new_ratchet: ByteArray,
+    val old_escrow: MutableList<ByteArray>,
+    val old_ratchet: MutableList<ByteArray>,
+    val held_escrow: List<ByteArray>,
+    val readable_escrow: List<ByteArray>,
+    val readable_ratchet: List<ByteArray>,
+)
+
+private fun derive_reseal_material(
+    new_raw: ByteArray,
+    old_raws: List<ByteArray>,
+    held_raws: List<ByteArray>,
+    readable_raws: List<ByteArray>,
+    derive_step: (ByteArray) -> Unit,
+): ResealMaterial {
+    val made = ArrayList<ByteArray>()
+    fun track(key: ByteArray): ByteArray {
+        made.add(key)
+        derive_step(key)
+        return key
+    }
+    try {
+        return ResealMaterial(
+            new_escrow = track(derive_escrow_key(new_raw)),
+            new_ratchet = track(derive_ratchet_key(new_raw)),
+            old_escrow = old_raws.map { track(derive_escrow_key(it)) }.toMutableList(),
+            old_ratchet = old_raws.map { track(derive_ratchet_key(it)) }.toMutableList(),
+            held_escrow = held_raws.map { track(derive_escrow_key(it)) },
+            readable_escrow = readable_raws.map { track(derive_escrow_key(it)) },
+            readable_ratchet = readable_raws.map { track(derive_ratchet_key(it)) },
+        )
+    } catch (failure: Throwable) {
+        made.forEach { it.fill(0) }
+        throw failure
+    }
+}
+
 fun opens_under_any(keys: List<ByteArray>, ciphertext: ByteArray, nonce: ByteArray, aads: List<ByteArray?> = listOf(null)): Boolean =
     aads.any { aad -> keys.any { key -> gcm_open(key, ciphertext, nonce, aad)?.also { it.fill(0) } != null } }
 
@@ -262,7 +303,7 @@ fun build_reseal_keys(
     include_constants: Boolean = false,
     constant_materials: List<String?> = emptyList(),
     held_old: List<ByteArray> = emptyList(),
-): ResealKeys? = assemble_reseal_keys(view, extra_old, refused_old, include_constants, constant_materials, held_old, ::ResealKeys)
+): ResealKeys? = assemble_reseal_keys(view, extra_old, refused_old, include_constants, constant_materials, held_old) { a, b, c, d, e -> ResealKeys(a, b, c, d, e) }
 
 internal fun assemble_reseal_keys(
     view: VaultKeyView,
@@ -313,6 +354,12 @@ fun opens_under_new(keys: ResealKeys, ciphertext_b64: String?, nonce_b64: String
     val opened = gcm_open(keys.new_aes, ciphertext, nonce) ?: return false
     opened.fill(0)
     return true
+}
+
+fun open_under_readable(keys: ResealKeys, ciphertext_b64: String?, nonce_b64: String?): ByteArray? {
+    val ciphertext = decode_b64(ciphertext_b64) ?: return null
+    val nonce = decode_b64(nonce_b64) ?: return null
+    return open_with_any(keys.readable_aes.toMutableList(), ciphertext, nonce)
 }
 
 fun open_under_old(keys: ResealKeys, ciphertext_b64: String?, nonce_b64: String?): ByteArray? {

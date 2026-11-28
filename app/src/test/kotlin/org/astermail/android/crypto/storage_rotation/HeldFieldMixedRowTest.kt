@@ -1,0 +1,344 @@
+//
+// Aster Communications Inc.
+//
+// Copyright (c) 2026 Aster Communications Inc.
+//
+// This file is part of this project.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+
+package org.astermail.android.crypto.storage_rotation
+
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import org.astermail.android.auth.STORAGE_REKEY_PENDING
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class HeldFieldMixedRowTest {
+
+    private fun key(seed: Int): ByteArray = ByteArray(32) { (seed + it).toByte() }
+
+    private val old_key = key(10)
+    private val fresh_key = key(130)
+    private val account_key = key(170)
+
+    private fun view(): VaultKeyView = VaultKeyView(
+        data_kek = encode_b64(fresh_key),
+        data_kek_random = true,
+        storage_rekey_state = STORAGE_REKEY_PENDING,
+        prior_keys = listOf(encode_b64(old_key)),
+        legacy_keks = emptyList(),
+    )
+
+    private val empty_page: JsonObject = json_object("items" to JsonArray(emptyList()), "has_more" to false)
+
+    private class RouteServer(private val route: (String) -> JsonElement?) : ResealApi {
+        val posts = mutableListOf<Pair<String, JsonObject>>()
+
+        override suspend fun get(path: String): ApiReply {
+            val data = route(path) ?: return ApiReply(404)
+            return ApiReply(200, data)
+        }
+
+        override suspend fun post(path: String, body: JsonElement): ApiReply {
+            posts.add(path to (body as JsonObject))
+            return ApiReply(200, json_object("ok" to true))
+        }
+
+        override suspend fun put(path: String, body: JsonElement): ApiReply = ApiReply(200, json_object("ok" to true))
+
+        fun items(path: String, field: String): List<JsonObject> = posts
+            .filter { it.first == path }
+            .flatMap { (it.second[field] as? JsonArray)?.map { e -> e as JsonObject } ?: emptyList() }
+    }
+
+    private fun JsonObject.text(name: String): String? = (this[name] as? JsonPrimitive)?.contentOrNull
+
+    private fun sealed(key: ByteArray, text: String): SealedValue = gcm_seal(key, text.toByteArray(Charsets.UTF_8))
+
+    private fun opens_to(entry: JsonObject, ct: String, nonce: String, key: ByteArray, expected: String) {
+        val opened = gcm_open(key, decode_b64(entry.text(ct))!!, decode_b64(entry.text(nonce))!!)
+        assertNotNull(opened)
+        assertEquals(expected, String(opened!!, Charsets.UTF_8))
+    }
+
+    private fun reseal(server: RouteServer, step: ResealStep) = runBlocking {
+        run_storage_reseal(
+            view = view(),
+            api = server,
+            store = MemoryProgressStore(),
+            finish = { StorageRekeyFinish.DONE },
+            still_current = { true },
+            sleep = {},
+            steps = listOf(step),
+            held_old_keys = listOf(account_key),
+        )
+    }
+
+    private fun alias_server(alias: JsonObject) = RouteServer { path ->
+        if (path.startsWith("/addresses/v1/aliases?")) {
+            json_object("aliases" to JsonArray(listOf(alias)), "has_more" to false)
+        } else {
+            null
+        }
+    }
+
+    private fun alias_row(local_key: ByteArray, hash_key: ByteArray, extra: Map<String, SealedValue>): JsonObject {
+        val local = sealed(local_key, "jane")
+        val pairs = mutableListOf<Pair<String, Any?>>(
+            "id" to "al1",
+            "domain" to "aster.cx",
+            "encrypted_local_part" to local.ciphertext,
+            "local_part_nonce" to local.nonce,
+            "alias_address_hash" to sign_with(derive_hmac_key(hash_key, ALIAS_HMAC_INFO), "jane@aster.cx"),
+        )
+        for ((name, value) in extra) {
+            pairs.add("encrypted_$name" to value.ciphertext)
+            pairs.add("${name}_nonce" to value.nonce)
+        }
+        return json_object(*pairs.toTypedArray())
+    }
+
+    private fun alias_entries(server: RouteServer) = server.items(USER_REKEY_PATH, "re_encrypted_aliases")
+
+    @Test
+    fun an_alias_with_a_held_display_name_still_reseals_its_stale_local_part() {
+        val alias = alias_row(old_key, fresh_key, mapOf("display_name" to sealed(account_key, "Jane")))
+        val server = alias_server(alias)
+        reseal(server, aliases_step)
+
+        val entry = alias_entries(server).single()
+        opens_to(entry, "encrypted_local_part", "local_part_nonce", fresh_key, "jane")
+        assertEquals(alias.text("alias_address_hash"), entry.text("alias_address_hash"))
+        assertNull(entry["encrypted_display_name"])
+        assertNull(entry["display_name_nonce"])
+    }
+
+    @Test
+    fun an_alias_with_a_held_local_part_keeps_its_bytes_while_stale_websites_reseal() {
+        val alias = alias_row(account_key, account_key, mapOf("websites" to sealed(old_key, "[]")))
+        val server = alias_server(alias)
+        val result = reseal(server, aliases_step)
+
+        val entry = alias_entries(server).single()
+        assertEquals(alias.text("encrypted_local_part"), entry.text("encrypted_local_part"))
+        assertEquals(alias.text("local_part_nonce"), entry.text("local_part_nonce"))
+        assertEquals(alias.text("alias_address_hash"), entry.text("alias_address_hash"))
+        opens_to(entry, "encrypted_websites", "websites_nonce", fresh_key, "[]")
+        assertEquals(0, result.counts.unreadable)
+    }
+
+    @Test
+    fun an_alias_with_a_held_local_part_and_an_old_key_hash_is_resigned_under_the_new_key() {
+        val alias = alias_row(account_key, old_key, emptyMap())
+        val server = alias_server(alias)
+        reseal(server, aliases_step)
+
+        val entry = alias_entries(server).single()
+        assertEquals(alias.text("encrypted_local_part"), entry.text("encrypted_local_part"))
+        assertEquals(
+            sign_with(derive_hmac_key(fresh_key, ALIAS_HMAC_INFO), "jane@aster.cx"),
+            entry.text("alias_address_hash"),
+        )
+    }
+
+    private fun attachment_server(attachment: JsonObject) = RouteServer { path ->
+        when {
+            path.startsWith("/contacts/v1?") ->
+                json_object("items" to JsonArray(listOf(json_object("id" to "c1"))), "has_more" to false)
+            path == "/contacts/v1/c1/attachments" ->
+                json_object("items" to JsonArray(listOf(attachment)))
+            path == "/contacts/v1/c1/attachments/t1" -> attachment
+            else -> null
+        }
+    }
+
+    private fun attachment_row(data_key: ByteArray, meta_key: ByteArray): JsonObject {
+        val data = sealed(data_key, "attachment-bytes")
+        val meta = sealed(meta_key, "{\"name\":\"card.pdf\"}")
+        return json_object(
+            "id" to "t1",
+            "encrypted_data" to data.ciphertext,
+            "data_nonce" to data.nonce,
+            "encrypted_meta" to meta.ciphertext,
+            "meta_nonce" to meta.nonce,
+        )
+    }
+
+    private fun attachment_entries(server: RouteServer) = server.items(STORAGE_REKEY_PATH, "contact_attachments")
+
+    @Test
+    fun an_attachment_with_held_metadata_still_reseals_its_stale_data() {
+        val row = attachment_row(old_key, account_key)
+        val server = attachment_server(row)
+        reseal(server, contact_extras_step)
+
+        val entry = attachment_entries(server).single()
+        opens_to(entry, "encrypted_data", "data_nonce", fresh_key, "attachment-bytes")
+        assertEquals(row.text("encrypted_meta"), entry.text("encrypted_meta"))
+        assertEquals(row.text("meta_nonce"), entry.text("meta_nonce"))
+    }
+
+    @Test
+    fun an_attachment_with_current_metadata_still_reseals_its_stale_data() {
+        val row = attachment_row(old_key, fresh_key)
+        val server = attachment_server(row)
+        reseal(server, contact_extras_step)
+
+        val entry = attachment_entries(server).single()
+        opens_to(entry, "encrypted_data", "data_nonce", fresh_key, "attachment-bytes")
+        assertEquals(row.text("encrypted_meta"), entry.text("encrypted_meta"))
+        assertEquals(row.text("meta_nonce"), entry.text("meta_nonce"))
+    }
+
+    private val note_email = "bob@example.com"
+
+    private fun note_server(note: JsonObject) = RouteServer { path ->
+        when {
+            path.startsWith(PROFILE_NOTES_PATH) -> json_object("notes" to JsonArray(listOf(note)), "has_more" to false)
+            path.startsWith("/contacts/v1?") -> {
+                val record = sealed(fresh_key, "{\"emails\":[\"$note_email\"]}")
+                json_object(
+                    "items" to JsonArray(
+                        listOf(json_object("id" to "c1", "encrypted_data" to record.ciphertext, "data_nonce" to record.nonce)),
+                    ),
+                    "has_more" to false,
+                )
+            }
+            else -> empty_page
+        }
+    }
+
+    private fun note_row(token_key: ByteArray): JsonObject {
+        val body = sealed(account_key, "remember the birthday")
+        return json_object(
+            "id" to "n1",
+            "email_token" to sign_with(derive_hmac_key(token_key, PROFILE_NOTES_HMAC_INFO), note_email),
+            "encrypted_note" to body.ciphertext,
+            "note_nonce" to body.nonce,
+        )
+    }
+
+    @Test
+    fun a_held_profile_note_with_an_old_key_token_counts_as_unreadable_and_is_not_written() {
+        val server = note_server(note_row(old_key))
+        val result = reseal(server, profile_notes_step)
+
+        assertTrue(server.posts.none { it.first == STORAGE_REKEY_PATH })
+        assertEquals(1, result.counts.unreadable)
+        assertEquals(0, result.counts.current)
+    }
+
+    @Test
+    fun a_held_profile_note_with_a_current_token_counts_as_current() {
+        val server = note_server(note_row(fresh_key))
+        val result = reseal(server, profile_notes_step)
+
+        assertTrue(server.posts.none { it.first == STORAGE_REKEY_PATH })
+        assertEquals(0, result.counts.unreadable)
+        assertEquals(1, result.counts.current)
+    }
+
+    @Test
+    fun the_legacy_sweep_does_not_retire_while_a_held_note_still_needs_the_old_token_key() = runBlocking {
+        val legacy_key = key(50)
+        val server = note_server(note_row(legacy_key))
+        var retired = false
+        val result = run_legacy_key_sweep(
+            view = view(),
+            api = server,
+            store = MemoryProgressStore(),
+            legacy_keys = listOf(legacy_key),
+            retire = {
+                retired = true
+                true
+            },
+            still_current = { true },
+            sleep = {},
+            steps = listOf(profile_notes_step),
+            held_old_keys = listOf(account_key),
+        )
+
+        assertFalse(retired)
+        assertEquals(ResealRunStatus.INTERRUPTED, result.status)
+        assertEquals(LEGACY_KEY_HELD_STALE, result.reason)
+    }
+
+    @Test
+    fun the_legacy_sweep_retires_once_every_held_note_token_is_current() = runBlocking {
+        val legacy_key = key(50)
+        val server = note_server(note_row(fresh_key))
+        var retired = false
+        val result = run_legacy_key_sweep(
+            view = view(),
+            api = server,
+            store = MemoryProgressStore(),
+            legacy_keys = listOf(legacy_key),
+            retire = {
+                retired = true
+                true
+            },
+            still_current = { true },
+            sleep = {},
+            steps = listOf(profile_notes_step),
+            held_old_keys = listOf(account_key),
+        )
+
+        assertTrue(retired)
+        assertEquals(ResealRunStatus.DONE, result.status)
+    }
+
+    @Test
+    fun key_construction_zeroes_every_derived_key_when_a_derivation_throws() {
+        val captured = mutableListOf<ByteArray>()
+        var calls = 0
+        val failure = runCatching {
+            ResealKeys(
+                key(1),
+                listOf(key(2), key(3)),
+                listOf(key(4)),
+                false,
+                listOf(key(5)),
+            ) { derived ->
+                captured.add(derived)
+                calls += 1
+                if (calls == 6) throw IllegalStateException("derive")
+            }
+        }.exceptionOrNull()
+
+        assertTrue(failure is IllegalStateException)
+        assertEquals(6, captured.size)
+        for (derived in captured) assertTrue(derived.all { it == 0.toByte() })
+    }
+
+    @Test
+    fun key_construction_keeps_every_derived_key_when_it_succeeds() {
+        val captured = mutableListOf<ByteArray>()
+        val keys = ResealKeys(key(1), listOf(key(2)), listOf(key(4)), false, listOf(key(5))) { captured.add(it) }
+
+        assertEquals(7, captured.size)
+        assertTrue(captured.all { derived -> derived.any { it != 0.toByte() } })
+        keys.dispose()
+    }
+}

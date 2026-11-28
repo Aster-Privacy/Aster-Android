@@ -138,9 +138,28 @@ class DomainAddressWebsitesResealTest {
         assertTrue(rekey_entries(server).isEmpty())
     }
 
-    @Test
-    fun a_row_with_an_account_key_field_is_not_rewritten_or_resigned() = runBlocking {
-        val server = DomainServer(with_local(current_address(account_key), old_key))
+    private fun fresh_hash(): String = sign_with(derive_hmac_key(fresh_key, DOMAIN_ADDRESS_HMAC_INFO), "shop@example.com")
+
+    private fun opens_to(entry: JsonObject, ct: String, nonce: String, key: ByteArray, expected: String) {
+        val opened = gcm_open(key, decode_b64(entry.text(ct))!!, decode_b64(entry.text(nonce))!!)
+        assertNotNull(opened)
+        assertEquals(expected, String(opened!!, Charsets.UTF_8))
+    }
+
+    private fun with_display(base: JsonObject, display_key: ByteArray): JsonObject {
+        val display = gcm_seal(display_key, "Shop".toByteArray(Charsets.UTF_8))
+        return JsonObject(
+            base + mapOf(
+                "encrypted_display_name" to JsonPrimitive(display.ciphertext),
+                "display_name_nonce" to JsonPrimitive(display.nonce),
+            ),
+        )
+    }
+
+    private fun with_hash(base: JsonObject, hash: String): JsonObject =
+        JsonObject(base + mapOf("local_part_hash" to JsonPrimitive(hash)))
+
+    private fun held_run(server: DomainServer) = runBlocking {
         run_storage_reseal(
             view = view(),
             api = server,
@@ -151,12 +170,88 @@ class DomainAddressWebsitesResealTest {
             steps = listOf(domain_addresses_step),
             held_old_keys = listOf(account_key),
         )
-
-        assertTrue(rekey_entries(server).isEmpty())
     }
 
     @Test
-    fun a_local_part_readable_only_through_an_account_key_is_not_rewritten() = runBlocking {
+    fun a_row_with_an_account_key_field_reseals_its_stale_local_part_and_keeps_the_held_field() {
+        val server = DomainServer(with_local(current_address(account_key), old_key))
+        held_run(server)
+
+        val entry = rekey_entries(server).single() as JsonObject
+        opens_to(entry, "encrypted_local_part", "local_part_nonce", fresh_key, "shop")
+        assertEquals(fresh_hash(), entry.text("local_part_hash"))
+        assertNull(entry["encrypted_websites"])
+        assertNull(entry["websites_nonce"])
+    }
+
+    @Test
+    fun a_held_display_name_is_sent_back_byte_identical_beside_a_resealed_local_part() {
+        val address = with_display(with_local(current_address(null), old_key), account_key)
+        val server = DomainServer(address)
+        held_run(server)
+
+        val entry = rekey_entries(server).single() as JsonObject
+        opens_to(entry, "encrypted_local_part", "local_part_nonce", fresh_key, "shop")
+        assertEquals(address.text("encrypted_display_name"), entry.text("encrypted_display_name"))
+        assertEquals(address.text("display_name_nonce"), entry.text("display_name_nonce"))
+    }
+
+    @Test
+    fun a_held_local_part_keeps_its_bytes_and_hash_while_stale_websites_reseal() {
+        val address = with_local(current_address(old_key), account_key)
+        val server = DomainServer(address)
+        val result = held_run(server)
+
+        val entry = rekey_entries(server).single() as JsonObject
+        assertEquals(address.text("encrypted_local_part"), entry.text("encrypted_local_part"))
+        assertEquals(address.text("local_part_nonce"), entry.text("local_part_nonce"))
+        assertEquals(address.text("local_part_hash"), entry.text("local_part_hash"))
+        opens_to(entry, "encrypted_websites", "websites_nonce", fresh_key, websites_json)
+        assertEquals(0, result.counts.unreadable)
+    }
+
+    @Test
+    fun a_held_local_part_whose_hash_rests_on_an_old_key_is_resigned_without_touching_its_bytes() {
+        val old_hash = sign_with(derive_hmac_key(old_key, DOMAIN_ADDRESS_HMAC_INFO), "shop@example.com")
+        val address = with_hash(with_local(current_address(null), account_key), old_hash)
+        val server = DomainServer(address)
+        held_run(server)
+
+        val entry = rekey_entries(server).single() as JsonObject
+        assertEquals(address.text("encrypted_local_part"), entry.text("encrypted_local_part"))
+        assertEquals(address.text("local_part_nonce"), entry.text("local_part_nonce"))
+        assertEquals(fresh_hash(), entry.text("local_part_hash"))
+    }
+
+    @Test
+    fun the_legacy_sweep_reseals_a_mixed_row_before_it_retires_the_key() = runBlocking {
+        val legacy_key = key(50)
+        val server = DomainServer(with_local(current_address(account_key), legacy_key))
+        var written_at_retire = -1
+        val result = run_legacy_key_sweep(
+            view = view(),
+            api = server,
+            store = MemoryProgressStore(),
+            legacy_keys = listOf(legacy_key),
+            retire = {
+                written_at_retire = rekey_entries(server).size
+                true
+            },
+            still_current = { true },
+            sleep = {},
+            steps = listOf(domain_addresses_step),
+            held_old_keys = listOf(account_key),
+        )
+
+        assertEquals(ResealRunStatus.DONE, result.status)
+        assertEquals(1, written_at_retire)
+        val entry = rekey_entries(server).single() as JsonObject
+        opens_to(entry, "encrypted_local_part", "local_part_nonce", fresh_key, "shop")
+        assertNull(entry["encrypted_websites"])
+    }
+
+    @Test
+    fun a_local_part_readable_only_through_an_account_key_with_current_fields_is_not_rewritten() = runBlocking {
         val server = DomainServer(with_local(current_address(null), account_key))
         val result = run_storage_reseal(
             view = view(),
