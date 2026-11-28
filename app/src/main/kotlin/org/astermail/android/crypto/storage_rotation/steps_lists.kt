@@ -110,7 +110,7 @@ private fun lists_form_encode(value: String): String = URLEncoder.encode(value, 
 private fun lists_open_stale(ctx: ResealContext, ciphertext: String?, nonce: String?): ByteArray? =
     when (val sealed = classify_sealed(ctx.keys, ciphertext, nonce)) {
         is SealedState.Stale -> sealed.plaintext
-        SealedState.Current -> {
+        SealedState.Current, SealedState.Held -> {
             ctx.counts.current += 1
             null
         }
@@ -431,11 +431,13 @@ fun open_external_account(keys: ResealKeys, ciphertext_b64: String?, nonce_b64: 
         }
         val stale = open_with_any(keys.old_aes, ciphertext, nonce)
         if (stale != null) return SealedState.Stale(stale)
+        if (opens_under_any(keys.readable_aes, ciphertext, nonce)) return SealedState.Held
     }
     val combined = split_combined(ciphertext, nonce) ?: return SealedState.Unreadable
     val opened = gcm_open(keys.new_aes, combined.first, combined.second)
         ?: open_with_any(keys.old_aes, combined.first, combined.second)
-    return if (opened != null) SealedState.Stale(opened) else SealedState.Unreadable
+    if (opened != null) return SealedState.Stale(opened)
+    return if (opens_under_any(keys.readable_aes, combined.first, combined.second)) SealedState.Held else SealedState.Unreadable
 }
 
 val external_accounts_step: ResealStep = object : ResealStep {
@@ -453,7 +455,7 @@ val external_accounts_step: ResealStep = object : ResealStep {
             val opened = open_external_account(ctx.keys, row.str("encrypted_account_data"), row.str("account_data_nonce"))
             val plaintext = when (opened) {
                 is SealedState.Stale -> opened.plaintext
-                SealedState.Current -> {
+                SealedState.Current, SealedState.Held -> {
                     ctx.counts.current += 1
                     continue
                 }

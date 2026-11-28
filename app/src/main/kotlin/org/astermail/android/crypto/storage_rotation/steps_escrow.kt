@@ -48,6 +48,7 @@ sealed class EscrowOpen {
     object Current : EscrowOpen()
     object Unreadable : EscrowOpen()
     object Held : EscrowOpen()
+    object Readable : EscrowOpen()
     class Stale(val plaintext: ByteArray, val aad: ByteArray?) : EscrowOpen()
 }
 
@@ -66,6 +67,7 @@ fun open_escrow_row(keys: ResealKeys, message_id: String, ciphertext_b64: String
         val stale = open_with_any(keys.old_escrow, ciphertext, nonce, aad)
         if (stale != null) return EscrowOpen.Stale(stale, aad)
     }
+    if (opens_under_any(keys.readable_escrow, ciphertext, nonce, modes)) return EscrowOpen.Readable
     for (aad in modes) {
         for (key in keys.held_escrow) {
             val held = gcm_open(key, ciphertext, nonce, aad) ?: continue
@@ -121,6 +123,11 @@ val escrow_step: ResealStep = object : ResealStep {
                     }
                     EscrowOpen.Held -> {
                         ctx.counts.unreadable += 1
+                        continue
+                    }
+                    EscrowOpen.Readable -> {
+                        ctx.counts.current += 1
+                        ctx.escrow_holds?.observe_readable(message_id)
                         continue
                     }
                     is EscrowOpen.Stale -> try {

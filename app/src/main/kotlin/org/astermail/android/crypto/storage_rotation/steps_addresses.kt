@@ -41,7 +41,7 @@ private const val DELETED_LIST_PATH = "/addresses/v1/aliases/deleted"
 
 private data class AddressEntry(val item: JsonObject, val move: HashMove?)
 
-private data class FieldPlan(val send: SealedValue?, val changed: Boolean)
+private data class FieldPlan(val send: SealedValue?, val changed: Boolean, val held: Boolean = false)
 
 private data class OpenedLocalPart(val local_part: String, val ciphertext: Any?, val nonce: Any?, val changed: Boolean)
 
@@ -82,6 +82,7 @@ private fun plan_optional_field(ctx: ResealContext, ciphertext: String?, nonce: 
     return when (val result = reseal_field(ctx.keys, ciphertext, nonce)) {
         ResealResult.Absent -> FieldPlan(null, false)
         ResealResult.Current -> FieldPlan(SealedValue(ciphertext, nonce), false)
+        ResealResult.Held -> FieldPlan(SealedValue(ciphertext, nonce), false, held = true)
         ResealResult.Unreadable -> {
             ctx.counts.unreadable += 1
             FieldPlan(SealedValue(ciphertext, nonce), false)
@@ -111,6 +112,10 @@ private fun open_local_part(ctx: ResealContext, ciphertext: String?, nonce: Stri
         }
     }
     val sealed = classify_sealed(ctx.keys, ciphertext, nonce)
+    if (sealed is SealedState.Held) {
+        ctx.counts.current += 1
+        return null
+    }
     if (sealed !is SealedState.Stale) {
         ctx.counts.unreadable += 1
         return null
@@ -148,6 +153,10 @@ private fun build_alias_entry(
     val display = plan_optional_field(ctx, alias.str("encrypted_display_name"), alias.str("display_name_nonce"))
     val note = plan_optional_field(ctx, alias.str("encrypted_note"), alias.str("note_nonce"))
     val websites = plan_optional_field(ctx, alias.str("encrypted_websites"), alias.str("websites_nonce"))
+    if (display.held || note.held || websites.held) {
+        ctx.counts.current += 1
+        return null
+    }
     val old_hash = alias.str("alias_address_hash")
     val new_hash = if (is_retained_primary) {
         old_hash
@@ -205,6 +214,10 @@ private fun build_domain_address_entry(
     val display = plan_optional_field(ctx, address.str("encrypted_display_name"), address.str("display_name_nonce"))
     val note = plan_optional_field(ctx, address.str("encrypted_note"), address.str("note_nonce"))
     val websites = plan_optional_field(ctx, address.str("encrypted_websites"), address.str("websites_nonce"))
+    if (display.held || note.held || websites.held) {
+        ctx.counts.current += 1
+        return null
+    }
     val new_hash = sign_under_new(
         ctx.keys,
         DOMAIN_ADDRESS_HMAC_INFO,

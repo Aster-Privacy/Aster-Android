@@ -866,6 +866,64 @@ class EscrowHoldLedgerTest {
     }
 
     @Test
+    fun verify_counts_an_account_key_escrow_row_as_readable_and_never_holds_it() = runBlocking {
+        val (store, server) = account_kek_store()
+        val h = Harness(server)
+        val before = server.rows["account"]
+        h.clock = start
+        val result = run_public_constant_verify(
+            view = view(),
+            api = server,
+            store = MemoryProgressStore(),
+            use_pending = { false },
+            use_seq = { 0L },
+            clear_use = {},
+            retire = { h.retired += 1; true },
+            still_current = { true },
+            sleep = {},
+            steps = listOf(escrow_step),
+            escrow_holds = EscrowHoldTracker(h.holds, vault_fresh = true, now = { h.clock }),
+            extra_old_keys = reseal_extra_keks(store),
+            held_old_keys = reseal_held_keks(store),
+        )
+
+        assertEquals(ResealRunStatus.DONE, result.status)
+        assertEquals(0, result.blocked_total)
+        assertEquals(1, h.retired)
+        assertNull(hold_of(h, "account"))
+        assertTrue(server.upserts.isEmpty())
+        assertTrue(server.deleted.isEmpty())
+        assertEquals(before, server.rows["account"])
+    }
+
+    @Test
+    fun key_assembly_zeroes_every_copy_when_construction_throws() {
+        val held = ByteArray(32) { (it + 150).toByte() }
+        val seen = ArrayList<ByteArray>()
+        val failed = runCatching {
+            assemble_reseal_keys(
+                view(),
+                emptyList(),
+                emptyList(),
+                false,
+                emptyList(),
+                listOf(held),
+            ) { raw, old, probe, _, readable ->
+                seen.add(raw)
+                seen.addAll(old)
+                seen.addAll(probe)
+                seen.addAll(readable)
+                throw IllegalStateException("boom")
+            }
+        }
+
+        assertTrue(failed.isFailure)
+        assertTrue(seen.size >= 3)
+        assertTrue(seen.all { copy -> copy.all { it == 0.toByte() } })
+        assertTrue(held.any { it != 0.toByte() })
+    }
+
+    @Test
     fun a_throwing_identity_source_fails_the_pass_with_keys_unavailable() = runBlocking {
         val server = EscrowServer(listOf(escrow_row("row", old_key, "copy")))
 

@@ -101,6 +101,78 @@ class DomainAddressWebsitesResealTest {
 
     private fun JsonObject.text(name: String): String? = (this[name] as? JsonPrimitive)?.contentOrNull
 
+    private val account_key = key(170)
+
+    private fun with_local(base: JsonObject, local_key: ByteArray): JsonObject {
+        val local = gcm_seal(local_key, "shop".toByteArray(Charsets.UTF_8))
+        return JsonObject(
+            base + mapOf(
+                "encrypted_local_part" to JsonPrimitive(local.ciphertext),
+                "local_part_nonce" to JsonPrimitive(local.nonce),
+            ),
+        )
+    }
+
+    private fun rekey_entries(server: DomainServer): List<JsonElement> =
+        server.rekey_bodies.flatMap { (it["re_encrypted_domain_addresses"] as JsonArray).toList() }
+
+    @Test
+    fun verify_counts_an_account_key_field_as_readable_and_leaves_the_row_alone() = runBlocking {
+        val server = DomainServer(current_address(account_key))
+        val result = run_public_constant_verify(
+            view = view(),
+            api = server,
+            store = MemoryProgressStore(),
+            use_pending = { false },
+            use_seq = { 0L },
+            clear_use = {},
+            retire = { true },
+            still_current = { true },
+            sleep = {},
+            steps = listOf(domain_addresses_step),
+            held_old_keys = listOf(account_key),
+        )
+
+        assertEquals(ResealRunStatus.DONE, result.status)
+        assertEquals(0, result.blocked_total)
+        assertTrue(rekey_entries(server).isEmpty())
+    }
+
+    @Test
+    fun a_row_with_an_account_key_field_is_not_rewritten_or_resigned() = runBlocking {
+        val server = DomainServer(with_local(current_address(account_key), old_key))
+        run_storage_reseal(
+            view = view(),
+            api = server,
+            store = MemoryProgressStore(),
+            finish = { StorageRekeyFinish.DONE },
+            still_current = { true },
+            sleep = {},
+            steps = listOf(domain_addresses_step),
+            held_old_keys = listOf(account_key),
+        )
+
+        assertTrue(rekey_entries(server).isEmpty())
+    }
+
+    @Test
+    fun a_local_part_readable_only_through_an_account_key_is_not_rewritten() = runBlocking {
+        val server = DomainServer(with_local(current_address(null), account_key))
+        val result = run_storage_reseal(
+            view = view(),
+            api = server,
+            store = MemoryProgressStore(),
+            finish = { StorageRekeyFinish.DONE },
+            still_current = { true },
+            sleep = {},
+            steps = listOf(domain_addresses_step),
+            held_old_keys = listOf(account_key),
+        )
+
+        assertTrue(rekey_entries(server).isEmpty())
+        assertEquals(0, result.counts.unreadable)
+    }
+
     @Test
     fun stale_websites_are_resealed_under_the_new_key() {
         val server = DomainServer(current_address(old_key))

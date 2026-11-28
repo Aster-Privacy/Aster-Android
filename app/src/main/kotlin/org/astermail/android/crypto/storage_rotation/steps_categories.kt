@@ -200,7 +200,9 @@ private fun build_ratchet_item(ctx: ResealContext, row: JsonObject): JsonObject?
     }
     val opened = open_ratchet_under_old(ctx.keys, ciphertext, nonce, bound_aad)
     if (opened == null) {
-        ctx.counts.unreadable += 1
+        val held = opens_under_any(ctx.keys.readable_ratchet, ciphertext, nonce, listOf(bound_aad, null)) ||
+            opens_under_any(ctx.keys.readable_aes, ciphertext, nonce)
+        if (held) ctx.counts.current += 1 else ctx.counts.unreadable += 1
         return null
     }
     try {
@@ -421,7 +423,7 @@ private fun build_profile_note_item(ctx: ResealContext, row: JsonObject, tokens:
         ctx.counts.unreadable += 1
         return null
     }
-    if (body == ResealResult.Current && !token_changed) {
+    if (body == ResealResult.Held || (body == ResealResult.Current && !token_changed)) {
         ctx.counts.current += 1
         return null
     }
@@ -677,7 +679,7 @@ private suspend fun reseal_contact_attachments(ctx: ResealContext, contact_id: S
     val items = ArrayList<JsonObject>()
     for (entry in list.objects("items")) {
         val meta_state = classify_sealed(ctx.keys, entry.str("encrypted_meta"), entry.str("meta_nonce"))
-        if (meta_state is SealedState.Current) {
+        if (meta_state is SealedState.Current || meta_state is SealedState.Held) {
             ctx.counts.current += 1
             continue
         }

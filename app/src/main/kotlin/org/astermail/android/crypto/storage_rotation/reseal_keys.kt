@@ -185,6 +185,7 @@ class ResealKeys(
     private val old_raws: List<ByteArray>,
     private val held_raws: List<ByteArray> = emptyList(),
     val hold_unreadable: Boolean = false,
+    private val readable_raws: List<ByteArray> = emptyList(),
 ) {
     val key_id: String = storage_key_id(new_raw)
     val new_aes: ByteArray = new_raw
@@ -194,6 +195,10 @@ class ResealKeys(
     val old_escrow: MutableList<ByteArray> = old_raws.map(::derive_escrow_key).toMutableList()
     val old_ratchet: MutableList<ByteArray> = old_raws.map(::derive_ratchet_key).toMutableList()
     val held_escrow: List<ByteArray> = held_raws.map(::derive_escrow_key)
+    val readable_aes: List<ByteArray> = readable_raws
+    val readable_escrow: List<ByteArray> = readable_raws.map(::derive_escrow_key)
+    val readable_ratchet: List<ByteArray> = readable_raws.map(::derive_ratchet_key)
+    private val readable_metadata_cache = HashMap<String, List<ByteArray>>()
     private val hmac_cache = HashMap<String, ByteArray>()
     private val old_hmac_cache = HashMap<String, List<ByteArray>>()
     private val metadata_cache = HashMap<String, ByteArray>()
@@ -215,6 +220,10 @@ class ResealKeys(
         old_raws.map { derive_metadata_key(it, context) }.toMutableList()
     }
 
+    fun readable_metadata_keys(context: String): List<ByteArray> = readable_metadata_cache.getOrPut(context) {
+        readable_raws.map { derive_metadata_key(it, context) }
+    }
+
     fun dispose() {
         if (disposed) return
         disposed = true
@@ -230,7 +239,20 @@ class ResealKeys(
         new_raw.fill(0)
         old_raws.forEach { it.fill(0) }
         held_raws.forEach { it.fill(0) }
+        readable_escrow.forEach { it.fill(0) }
+        readable_ratchet.forEach { it.fill(0) }
+        readable_metadata_cache.values.forEach { list -> list.forEach { it.fill(0) } }
+        readable_raws.forEach { it.fill(0) }
     }
+}
+
+fun opens_under_any(keys: List<ByteArray>, ciphertext: ByteArray, nonce: ByteArray, aads: List<ByteArray?> = listOf(null)): Boolean =
+    aads.any { aad -> keys.any { key -> gcm_open(key, ciphertext, nonce, aad)?.also { it.fill(0) } != null } }
+
+fun opens_under_readable(keys: ResealKeys, ciphertext_b64: String?, nonce_b64: String?): Boolean {
+    val ciphertext = decode_b64(ciphertext_b64) ?: return false
+    val nonce = decode_b64(nonce_b64) ?: return false
+    return opens_under_any(keys.readable_aes, ciphertext, nonce)
 }
 
 fun build_reseal_keys(
@@ -240,6 +262,16 @@ fun build_reseal_keys(
     include_constants: Boolean = false,
     constant_materials: List<String?> = emptyList(),
     held_old: List<ByteArray> = emptyList(),
+): ResealKeys? = assemble_reseal_keys(view, extra_old, refused_old, include_constants, constant_materials, held_old, ::ResealKeys)
+
+internal fun assemble_reseal_keys(
+    view: VaultKeyView,
+    extra_old: List<ByteArray>,
+    refused_old: List<ByteArray>,
+    include_constants: Boolean,
+    constant_materials: List<String?>,
+    held_old: List<ByteArray>,
+    make: (ByteArray, List<ByteArray>, List<ByteArray>, Boolean, List<ByteArray>) -> ResealKeys,
 ): ResealKeys? {
     if (!view.data_kek_random) return null
     val raw = decode_b64(view.data_kek) ?: return null
@@ -247,18 +279,32 @@ fun build_reseal_keys(
         raw.fill(0)
         return null
     }
-    val old = collect_old_storage_raws(view, extra_old, refused_old, constant_materials)
-    val probe = StorageWriteKey.placeholder_probe_keys(constant_materials)
-    if (include_constants) {
-        old.addAll(probe)
-        return ResealKeys(raw, old, hold_unreadable = true)
+    var old: MutableList<ByteArray> = mutableListOf()
+    var probe: List<ByteArray> = emptyList()
+    var readable: List<ByteArray> = emptyList()
+    try {
+        old = collect_old_storage_raws(view, extra_old, refused_old, constant_materials)
+        probe = StorageWriteKey.placeholder_probe_keys(constant_materials)
+        val kept = old
+        val probed = probe
+        readable = held_old.filter { key ->
+            key.size == RESEAL_KEY_LENGTH &&
+                !MessageDigest.isEqual(key, raw) &&
+                kept.none { MessageDigest.isEqual(it, key) } &&
+                probed.none { MessageDigest.isEqual(it, key) }
+        }.map { it.copyOf() }
+        if (include_constants) {
+            old.addAll(probe)
+            return make(raw, old, emptyList(), true, readable)
+        }
+        return make(raw, old, probe, false, readable)
+    } catch (failure: Throwable) {
+        raw.fill(0)
+        old.forEach { it.fill(0) }
+        probe.forEach { it.fill(0) }
+        readable.forEach { it.fill(0) }
+        throw failure
     }
-    val held = probe + held_old.filter { key ->
-        key.size == RESEAL_KEY_LENGTH &&
-            !MessageDigest.isEqual(key, raw) &&
-            old.none { MessageDigest.isEqual(it, key) }
-    }.map { it.copyOf() }
-    return ResealKeys(raw, old, held)
 }
 
 fun opens_under_new(keys: ResealKeys, ciphertext_b64: String?, nonce_b64: String?): Boolean {

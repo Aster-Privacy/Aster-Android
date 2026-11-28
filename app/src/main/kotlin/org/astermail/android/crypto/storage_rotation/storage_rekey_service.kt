@@ -805,8 +805,10 @@ class StorageRekeyService @Inject constructor(
         val verify_refused = listOfNotNull(session_key_store.get())
         val verify = try {
             var verify_extra_old: List<ByteArray> = emptyList()
+            var verify_held_old: List<ByteArray> = emptyList()
             try {
                 verify_extra_old = reseal_extra_keks(session_key_store)
+                verify_held_old = reseal_held_keks(session_key_store)
                 run_public_constant_verify(
                     view = view,
                     api = GatedResealApi(api, sleep = { delay(it) }, is_cancelled = is_cancelled),
@@ -825,9 +827,11 @@ class StorageRekeyService @Inject constructor(
                         vault_fresh = true,
                     ),
                     extra_old_keys = verify_extra_old,
+                    held_old_keys = verify_held_old,
                 )
             } finally {
                 verify_extra_old.forEach { it.fill(0) }
+                verify_held_old.forEach { it.fill(0) }
             }
         } finally {
             verify_refused.forEach { it.fill(0) }
