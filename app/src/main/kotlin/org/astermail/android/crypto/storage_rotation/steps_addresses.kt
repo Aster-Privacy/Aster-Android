@@ -221,6 +221,10 @@ private fun build_domain_address_entry(
     address: JsonObject,
     domain_name: String,
 ): AddressEntry? {
+    if (!address.str("encrypted_display_name").isNullOrEmpty() && address.str("display_name_nonce").isNullOrEmpty()) {
+        ctx.counts.skipped += 1
+        return null
+    }
     val opened = open_local_part(ctx, address.str("encrypted_local_part"), address.str("local_part_nonce"))
         ?: return null
     val display = plan_optional_field(ctx, address.str("encrypted_display_name"), address.str("display_name_nonce"))
@@ -291,6 +295,7 @@ suspend fun drain_hash_moves(ctx: ResealContext) {
             val response = request_with_backoff(ctx) { ctx.api.post(MAIL_TOKENS_PATH, body) }
             if (response.error) {
                 if (is_permanent_rejection(response.status)) {
+                    ctx.counts.rejected += 1
                     finished = true
                     break
                 }

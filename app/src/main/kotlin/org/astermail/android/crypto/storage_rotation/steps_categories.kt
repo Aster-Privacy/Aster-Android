@@ -397,27 +397,36 @@ private suspend fun collect_candidate_emails(ctx: ResealContext): Set<String> {
     return emails
 }
 
-private suspend fun profile_note_tokens(ctx: ResealContext): Map<String, String> {
+private class NoteTokens(val moves: Map<String, String>, val swept: Set<String>)
+
+private suspend fun profile_note_tokens(ctx: ResealContext): NoteTokens {
     val tokens = HashMap<String, String>()
+    val swept = HashSet<String>()
     val new_key = ctx.keys.hmac(PROFILE_NOTES_HMAC_INFO)
     val old_keys = ctx.keys.old_hmacs(PROFILE_NOTES_HMAC_INFO)
-    for (email in collect_candidate_emails(ctx)) {
-        val new_token = sign_with(new_key, email)
-        tokens[new_token] = new_token
-        for (old_key in old_keys) {
-            val old_token = sign_with(old_key, email)
-            if (!tokens.containsKey(old_token)) tokens[old_token] = new_token
+    val swept_keys = ctx.swept_old_keys.map { derive_hmac_key(it, PROFILE_NOTES_HMAC_INFO) }
+    try {
+        for (email in collect_candidate_emails(ctx)) {
+            val new_token = sign_with(new_key, email)
+            tokens[new_token] = new_token
+            for (old_key in old_keys) {
+                val old_token = sign_with(old_key, email)
+                if (!tokens.containsKey(old_token)) tokens[old_token] = new_token
+            }
+            for (swept_key in swept_keys) swept.add(sign_with(swept_key, email))
         }
+    } finally {
+        swept_keys.forEach { it.fill(0) }
     }
-    return tokens
+    return NoteTokens(tokens, swept)
 }
 
-private fun build_profile_note_item(ctx: ResealContext, row: JsonObject, tokens: Map<String, String>): JsonObject? {
+private fun build_profile_note_item(ctx: ResealContext, row: JsonObject, tokens: NoteTokens): JsonObject? {
     val encrypted_note = row.str("encrypted_note")
     val note_nonce = row.str("note_nonce")
     val body = reseal_field(ctx.keys, encrypted_note, note_nonce)
     val row_token = row.str("email_token")
-    val email_token = row_token?.let { tokens[it] ?: it }
+    val email_token = row_token?.let { tokens.moves[it] ?: it }
     val token_changed = email_token != row_token
     if (body == ResealResult.Unreadable || body == ResealResult.Absent) {
         ctx.counts.unreadable += 1
@@ -425,7 +434,7 @@ private fun build_profile_note_item(ctx: ResealContext, row: JsonObject, tokens:
     }
     if (body == ResealResult.Held && token_changed) {
         ctx.counts.unreadable += 1
-        ctx.progress.held_stale = saturating_add(ctx.progress.held_stale, 1)
+        if (row_token in tokens.swept) ctx.progress.held_stale = saturating_add(ctx.progress.held_stale, 1)
         return null
     }
     if (body == ResealResult.Held || (body == ResealResult.Current && !token_changed)) {

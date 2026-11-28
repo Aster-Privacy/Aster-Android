@@ -224,6 +224,17 @@ class DomainAddressWebsitesResealTest {
     }
 
     @Test
+    fun a_display_name_without_a_nonce_skips_the_row_instead_of_clearing_it() {
+        val base = with_local(current_address(null), old_key)
+        val address = JsonObject(base + mapOf("encrypted_display_name" to JsonPrimitive(encode_b64(ByteArray(24) { 3 }))))
+        val server = DomainServer(address)
+        val result = held_run(server)
+
+        assertTrue(rekey_entries(server).isEmpty())
+        assertEquals(1, result.counts.skipped)
+    }
+
+    @Test
     fun the_legacy_sweep_reseals_a_mixed_row_before_it_retires_the_key() = runBlocking {
         val legacy_key = key(50)
         val server = DomainServer(with_local(current_address(account_key), legacy_key))

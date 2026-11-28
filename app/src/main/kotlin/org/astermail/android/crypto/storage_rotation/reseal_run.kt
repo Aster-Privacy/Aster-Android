@@ -67,6 +67,7 @@ data class ResealRunResult(
 
 const val LEGACY_KEY_SWEEP_STEP = "legacy_key_sweep"
 const val LEGACY_KEY_HELD_STALE = "held_stale"
+const val LEGACY_KEY_SWEEP_BLOCKED = "legacy_key_sweep_blocked"
 const val PUBLIC_CONSTANT_SWEEP_STEP = "public_constant_sweep"
 const val PUBLIC_CONSTANT_VERIFY_STEP = "public_constant_verify"
 const val PUBLIC_CONSTANT_VERIFY_BLOCKED = "public_constant_verify_blocked"
@@ -116,9 +117,13 @@ suspend fun run_legacy_key_sweep(
         refused_old_keys = refused_old_keys,
         constant_materials = constant_materials,
         held_old_keys = held_old_keys,
+        tally = true,
+        swept_old_keys = legacy_keys,
+        blocking = ::sweep_blocked_rows,
     )
     if (result.status != ResealRunStatus.DONE) return result
     if (result.held_stale > 0) return result.copy(status = ResealRunStatus.INTERRUPTED, reason = LEGACY_KEY_HELD_STALE)
+    if (result.blocked_total > 0) return result.copy(status = ResealRunStatus.INTERRUPTED, reason = LEGACY_KEY_SWEEP_BLOCKED)
     if (runCatching { retire() }.getOrDefault(false)) return result
     return ResealRunResult(ResealRunStatus.INTERRUPTED, result.counts, LEGACY_KEY_RETIRE_PENDING)
 }
@@ -143,6 +148,8 @@ suspend fun run_storage_reseal(
     pass_seq: Long? = null,
     escrow_holds: EscrowHoldTracker? = null,
     held_old_keys: List<ByteArray> = emptyList(),
+    swept_old_keys: List<ByteArray> = emptyList(),
+    blocking: (StepCounts) -> Int = ::blocked_rows,
 ): ResealRunResult {
     val counts = StepCounts()
     val data_kek = view.data_kek
@@ -186,7 +193,7 @@ suspend fun run_storage_reseal(
             api = api,
             progress = progress,
             persist = {
-                if (tally) progress.blocked = saturating_add(prior_blocked, blocked_rows(counts))
+                if (tally) progress.blocked = saturating_add(prior_blocked, blocking(counts))
                 store.save(progress)
             },
             sleep = sleep,
@@ -194,6 +201,7 @@ suspend fun run_storage_reseal(
             still_current = still_current,
             counts = counts,
             escrow_holds = escrow_holds?.also { it.open(keys.key_id) },
+            swept_old_keys = swept_old_keys,
         )
         val incomplete_steps = ArrayList<String>()
         ctx.persist()
@@ -225,7 +233,7 @@ suspend fun run_storage_reseal(
             status,
             counts,
             full_pass = !resumed || pass_seq != null,
-            blocked_total = saturating_add(prior_blocked, blocked_rows(counts)),
+            blocked_total = saturating_add(prior_blocked, blocking(counts)),
             held_stale = held_stale,
         )
     } catch (deferred: ResealDeferred) {
@@ -238,7 +246,7 @@ suspend fun run_storage_reseal(
         return ResealRunResult(ResealRunStatus.FAILED, counts, caught::class.simpleName ?: "error")
     } finally {
         tally_progress?.let { progress ->
-            progress.blocked = saturating_add(prior_blocked, blocked_rows(counts))
+            progress.blocked = saturating_add(prior_blocked, blocking(counts))
             runCatching { store.save(progress) }
         }
         keys.dispose()
@@ -247,6 +255,9 @@ suspend fun run_storage_reseal(
 
 fun blocked_rows(counts: StepCounts): Int =
     saturating_add(saturating_add(counts.unreadable, counts.skipped), saturating_add(counts.conflicts, counts.rejected))
+
+fun sweep_blocked_rows(counts: StepCounts): Int =
+    saturating_add(counts.skipped, saturating_add(counts.conflicts, counts.rejected))
 
 internal fun saturating_add(a: Int, b: Int): Int {
     val sum = a.toLong() + b.toLong()
