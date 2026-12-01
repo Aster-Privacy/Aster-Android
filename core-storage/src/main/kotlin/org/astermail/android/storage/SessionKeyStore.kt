@@ -85,11 +85,17 @@ class SessionKeyStore(context: Context? = null) {
 
     private val storage_legacy_retired_pins = HashMap<String, List<String>>()
 
+    private val public_constants_retired_file = KeyPinFile(pin_context, public_constants_retired_prefs_name)
+
+    private val public_constants_retired_owners = HashSet<String>()
+
     private val vault_generation_floor_file = KeyPinFile(pin_context, vault_generation_floor_prefs_name)
 
     private val vault_generation_floors = HashMap<String, Long>()
 
     private val scheduled_untagged_snapshots = HashMap<String, ScheduledUntaggedSnapshot>()
+
+    private val scheduled_vouchers = HashMap<String, MutableList<Pair<String, String>>>()
 
     private val legacy_folder_kdf_pin_prefs: SharedPreferences? =
         context?.getSharedPreferences(legacy_folder_kdf_pins_prefs_name, Context.MODE_PRIVATE)
@@ -146,6 +152,9 @@ class SessionKeyStore(context: Context? = null) {
 
     @Volatile
     private var account_kek_generation: Long = 0
+
+    @Volatile
+    private var account_session_epoch: Long = 0
 
     private val account_write_keks = HashMap<String, ByteArray>()
 
@@ -254,7 +263,9 @@ class SessionKeyStore(context: Context? = null) {
                     p.getInt(key_vault_kdf_iterations, default_vault_kdf_iterations),
                 )
                 password_salt = decode_b64_field(p, key_password_salt)
-                user_id = p.getString(key_user_id, null)
+                val loaded_user_id = p.getString(key_user_id, null)
+                if (loaded_user_id != user_id) account_session_epoch += 1
+                user_id = loaded_user_id
                 user_email = p.getString(key_user_email, null)
                 val saved_codes = p.getString(key_recovery_codes, null)
                 if (saved_codes != null && saved_codes.isNotBlank()) {
@@ -552,6 +563,8 @@ class SessionKeyStore(context: Context? = null) {
         }
     }
 
+    fun mail_legacy_retirement_readable(): Boolean = synchronized(lock) { mail_legacy_retired_file.readable() }
+
     private fun any_mail_legacy_retired(): Boolean {
         if (mail_legacy_retired_owners.isNotEmpty()) return true
         return runCatching { mail_legacy_retired_prefs?.all?.values?.any { it == true } == true }
@@ -661,6 +674,112 @@ class SessionKeyStore(context: Context? = null) {
         if (!saved) android.util.Log.w("SessionKeyStore", "scheduled snapshot kept in memory only")
     }
 
+    fun vouch_scheduled_write(id: String, digest: ByteArray) {
+        vouch_scheduled_write(synchronized(lock) { user_id }, id, digest)
+    }
+
+    fun vouch_scheduled_write(owner: String?, id: String, digest: ByteArray) {
+        if (id.isBlank() || digest.isEmpty()) return
+        synchronized(lock) {
+            val owner_id = owner?.takeIf { it.isNotBlank() }
+            if (owner_id == null) {
+                android.util.Log.w("SessionKeyStore", "scheduled voucher skipped without an account")
+                return
+            }
+            if (!scheduled_untagged_file.readable()) {
+                android.util.Log.w("SessionKeyStore", "scheduled voucher skipped, pin file unreadable")
+                return
+            }
+            val entries = recorded_scheduled_vouchers(owner_id) ?: return
+            entries.removeAll { it.first == id }
+            entries.add(id to hex_of(digest))
+            while (entries.size > max_scheduled_vouchers) entries.removeAt(0)
+            store_scheduled_vouchers(owner_id, entries)
+        }
+    }
+
+    fun scheduled_write_vouched(id: String, digest: ByteArray): Boolean {
+        if (id.isBlank() || digest.isEmpty()) return false
+        synchronized(lock) {
+            val owner_id = user_id?.takeIf { it.isNotBlank() } ?: return false
+            if (!scheduled_untagged_file.readable()) return false
+            val recorded = recorded_scheduled_vouchers(owner_id)?.firstOrNull { it.first == id } ?: return false
+            return java.security.MessageDigest.isEqual(
+                recorded.second.toByteArray(Charsets.US_ASCII),
+                hex_of(digest).toByteArray(Charsets.US_ASCII),
+            )
+        }
+    }
+
+    fun drop_scheduled_voucher(id: String) {
+        synchronized(lock) {
+            val owner_id = user_id?.takeIf { it.isNotBlank() } ?: return
+            if (!scheduled_untagged_file.readable()) return
+            val entries = recorded_scheduled_vouchers(owner_id) ?: return
+            if (entries.removeAll { it.first == id }) store_scheduled_vouchers(owner_id, entries)
+        }
+    }
+
+    fun scheduled_voucher_ids(owner: String?): Set<String>? {
+        synchronized(lock) {
+            val owner_id = owner?.takeIf { it.isNotBlank() } ?: return null
+            if (!scheduled_untagged_file.readable()) return null
+            return recorded_scheduled_vouchers(owner_id)?.mapTo(HashSet()) { it.first }
+        }
+    }
+
+    fun drop_scheduled_vouchers(owner: String?, ids: Collection<String>) {
+        if (ids.isEmpty()) return
+        synchronized(lock) {
+            val owner_id = owner?.takeIf { it.isNotBlank() } ?: return
+            if (!scheduled_untagged_file.readable()) return
+            val entries = recorded_scheduled_vouchers(owner_id) ?: return
+            val doomed = ids.toHashSet()
+            if (entries.removeAll { it.first in doomed }) store_scheduled_vouchers(owner_id, entries)
+        }
+    }
+
+    private fun recorded_scheduled_vouchers(owner_id: String): MutableList<Pair<String, String>>? {
+        scheduled_vouchers[owner_id]?.let { return it }
+        val raw = try {
+            scheduled_untagged_file.prefs?.getString(voucher_key_prefix + owner_id, null)
+        } catch (t: Throwable) {
+            android.util.Log.w("SessionKeyStore", "scheduled vouchers unreadable", t)
+            return null
+        }
+        val parsed = ArrayList<Pair<String, String>>()
+        if (raw != null) {
+            val array = runCatching { org.json.JSONArray(raw) }.getOrElse {
+                android.util.Log.w("SessionKeyStore", "scheduled vouchers unparsable")
+                return null
+            }
+            for (index in 0 until array.length()) {
+                val entry = array.optJSONObject(index) ?: continue
+                val id = entry.optString("id")
+                val digest = entry.optString("d")
+                if (id.isNotBlank() && digest.isNotBlank()) parsed.add(id to digest)
+            }
+        }
+        while (parsed.size > max_scheduled_vouchers) parsed.removeAt(0)
+        scheduled_vouchers[owner_id] = parsed
+        return parsed
+    }
+
+    private fun store_scheduled_vouchers(owner_id: String, entries: MutableList<Pair<String, String>>) {
+        scheduled_vouchers[owner_id] = entries
+        if (pin_context == null) return
+        val array = org.json.JSONArray()
+        for ((id, digest) in entries) array.put(org.json.JSONObject().put("id", id).put("d", digest))
+        val saved = runCatching {
+            scheduled_untagged_file.prefs?.edit()
+                ?.putString(voucher_key_prefix + owner_id, array.toString())
+                ?.commit() == true
+        }.getOrDefault(false)
+        if (!saved) android.util.Log.w("SessionKeyStore", "scheduled voucher kept in memory only")
+    }
+
+    private fun hex_of(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it) }
+
     fun get_retired_password_salts(): List<ByteArray> {
         synchronized(lock) {
             val owner_id = user_id ?: return emptyList()
@@ -692,6 +811,7 @@ class SessionKeyStore(context: Context? = null) {
 
     fun put_user_id(id: String) {
         synchronized(lock) {
+            if (user_id != id) account_session_epoch += 1
             user_id = id
             prefs?.edit()?.putString(key_user_id, id)?.apply()
         }
@@ -999,6 +1119,35 @@ class SessionKeyStore(context: Context? = null) {
 
     fun retired_storage_key_hashes(): List<String> = synchronized(lock) { retired_hashes_locked() }
 
+    fun retire_public_constants(): Boolean {
+        synchronized(lock) {
+            val owner_id = user_id?.takeIf { it.isNotBlank() } ?: return false
+            if (!legacy_storage_keys_retired() || public_constant_use_pending()) return false
+            public_constants_retired_file.readable()
+            val saved = runCatching {
+                public_constants_retired_file.prefs?.edit()?.putBoolean(owner_id, true)?.commit() == true
+            }.getOrDefault(false)
+            if (!saved && pin_context != null) {
+                android.util.Log.w("SessionKeyStore", "public constant retirement not saved")
+                return false
+            }
+            public_constants_retired_owners.add(owner_id)
+            return true
+        }
+    }
+
+    fun public_constants_retired(): Boolean {
+        synchronized(lock) {
+            val owner_id = user_id?.takeIf { it.isNotBlank() } ?: return false
+            if (owner_id in public_constants_retired_owners) return true
+            if (!public_constants_retired_file.readable()) return false
+            val pinned = runCatching { public_constants_retired_file.prefs?.getBoolean(owner_id, false) == true }
+                .getOrDefault(false)
+            if (pinned) public_constants_retired_owners.add(owner_id)
+            return pinned
+        }
+    }
+
     private fun retired_hashes_locked(): List<String> {
         val pinned = pinned_storage_retirement_locked() ?: return retired_storage_key_hashes
         return (retired_storage_key_hashes + pinned).distinct()
@@ -1124,6 +1273,12 @@ class SessionKeyStore(context: Context? = null) {
         }
     }
 
+    fun account_session_epoch(): Long {
+        synchronized(lock) {
+            return account_session_epoch
+        }
+    }
+
     fun get_user_email(): String? {
         synchronized(lock) {
             return user_email
@@ -1155,6 +1310,7 @@ class SessionKeyStore(context: Context? = null) {
             password_salt?.fill(0)
             password_salt = null
             user_id = null
+            account_session_epoch += 1
             user_email = null
             recovery_codes = null
             previous_keys = null
@@ -1213,9 +1369,12 @@ class SessionKeyStore(context: Context? = null) {
         const val folder_key_pins_prefs_name = "aster_folder_key_pins_secure"
         const val scheduled_untagged_prefs_name = "aster_scheduled_untagged_secure"
         const val storage_legacy_retired_prefs_name = "aster_storage_legacy_retired_secure"
+        const val public_constants_retired_prefs_name = "aster_public_constants_retired_secure"
         const val vault_generation_floor_prefs_name = "aster_vault_generation_floor_secure"
         private const val legacy_folder_kdf_pins_prefs_name = "folder_kdf_pins"
         const val max_folder_key_pin = 2
+        const val max_scheduled_vouchers = 512
+        private const val voucher_key_prefix = "vouchers:"
         private const val key_session_key = "session_key"
         private const val key_passphrase = "passphrase"
         private const val key_identity = "identity_key"

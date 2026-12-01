@@ -28,6 +28,7 @@ import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import org.astermail.android.crypto.StorageWriteKey
 import org.astermail.android.mail.AccountDataConversion
 import org.astermail.android.mail.LevelTwoEnvelope
 import org.astermail.android.mail.SentMailResealCrypto
@@ -100,14 +101,47 @@ interface EnvelopeV2Crypto {
     fun is_v2(sealed_b64: String): Boolean
     fun open_v1(sealed_b64: String): ByteArray?
     fun seal_v2(plaintext: ByteArray): String?
+    fun open_constant_v2(sealed_b64: String): ByteArray? = null
 }
 
 class SessionEnvelopeV2Crypto(private val store: SessionKeyStore) : EnvelopeV2Crypto {
 
     override fun is_v2(sealed_b64: String): Boolean {
-        val opened = LevelTwoEnvelope.open_with_store(sealed_b64, store) ?: return false
-        opened.fill(0)
-        return true
+        LevelTwoEnvelope.open_with_store(sealed_b64, store)?.let {
+            it.fill(0)
+            return true
+        }
+        val variants = StorageWriteKey.placeholder_variant_keys(StorageWriteKey.stored_identity_materials(store))
+        if (variants.isEmpty()) return false
+        try {
+            val opened = LevelTwoEnvelope.open_b64(sealed_b64, variants) ?: return false
+            opened.fill(0)
+            return true
+        } finally {
+            variants.forEach { it.fill(0) }
+        }
+    }
+
+    override fun open_constant_v2(sealed_b64: String): ByteArray? {
+        val constants = StorageWriteKey.placeholder_probe_keys(StorageWriteKey.stored_identity_materials(store))
+        try {
+            val keys = LevelTwoEnvelope.read_keys(store)
+            try {
+                val real = keys.filterNot { key ->
+                    StorageWriteKey.is_public_mail_kek(key) ||
+                        constants.any { java.security.MessageDigest.isEqual(it, key) }
+                }
+                LevelTwoEnvelope.open_b64(sealed_b64, real)?.let {
+                    it.fill(0)
+                    return null
+                }
+            } finally {
+                keys.forEach { it.fill(0) }
+            }
+            return LevelTwoEnvelope.open_b64(sealed_b64, constants)
+        } finally {
+            constants.forEach { it.fill(0) }
+        }
     }
 
     override fun open_v1(sealed_b64: String): ByteArray? {
@@ -231,11 +265,21 @@ class EnvelopeV2Step(
             return
         }
         if (may_have_attachments(item)) convert_metas(ctx, id, budget)
+        val sealed = item.str("encrypted_envelope")
         if (is_v2) {
-            ctx.counts.current += 1
+            val constant_plaintext = sealed?.takeIf { it.isNotEmpty() }?.let(crypto::open_constant_v2)
+            if (constant_plaintext == null) {
+                ctx.counts.current += 1
+                return
+            }
+            try {
+                convert_envelope(ctx, id, sealed, budget) { constant_plaintext }
+            } finally {
+                constant_plaintext.fill(0)
+            }
             return
         }
-        convert_envelope(ctx, id, item.str("encrypted_envelope"), budget)
+        convert_envelope(ctx, id, sealed, budget, crypto::open_v1)
     }
 
     private suspend fun convert_envelope(
@@ -243,6 +287,7 @@ class EnvelopeV2Step(
         id: String,
         sealed: String?,
         budget: WorkBudget,
+        open: (String) -> ByteArray?,
     ) {
         if (sealed.isNullOrEmpty()) return
         val expected_sha256 = LevelTwoEnvelope.stored_sha256_hex(sealed)
@@ -251,7 +296,7 @@ class EnvelopeV2Step(
             return
         }
         budget.spend()
-        val replacement = rewrap(ctx, sealed) ?: return
+        val replacement = rewrap(ctx, sealed, open) ?: return
         val reply = ctx.api.put(
             "$SENT_MESSAGES_PATH/${url_component(id)}",
             json_object(
@@ -262,8 +307,11 @@ class EnvelopeV2Step(
         )
         refuse_if_unavailable(reply)
         val status = reply.status
+        if (!reply.error) {
+            ctx.counts.resealed += 1
+            return
+        }
         when {
-            !reply.error -> ctx.counts.resealed += 1
             status == 409 -> {
                 ctx.counts.conflicts += 1
                 mark_incomplete(ctx, "$name:envelope")
@@ -283,12 +331,18 @@ class EnvelopeV2Step(
             if (sealed.isNullOrEmpty()) continue
             if (SentMailResealCrypto.is_pgp_armored_b64(sealed)) continue
             if (AccountDataConversion.is_legacy_meta_nonce(meta_nonce)) continue
-            if (crypto.is_v2(sealed)) {
+            val constant_plaintext = if (crypto.is_v2(sealed)) crypto.open_constant_v2(sealed) else null
+            if (crypto.is_v2(sealed) && constant_plaintext == null) {
                 ctx.counts.current += 1
                 continue
             }
-            budget.spend()
-            val replacement = rewrap(ctx, sealed) ?: continue
+            val open: (String) -> ByteArray? = if (constant_plaintext != null) { _ -> constant_plaintext } else crypto::open_v1
+            val replacement = try {
+                budget.spend()
+                rewrap(ctx, sealed, open)
+            } finally {
+                constant_plaintext?.fill(0)
+            } ?: continue
             val expected = digest_of(sealed, meta_nonce)
             val outcome = write_if_unchanged(
                 ctx,
@@ -315,8 +369,8 @@ class EnvelopeV2Step(
         true
     }
 
-    private fun rewrap(ctx: ResealContext, sealed: String): String? {
-        val plaintext = crypto.open_v1(sealed)
+    private fun rewrap(ctx: ResealContext, sealed: String, open: (String) -> ByteArray?): String? {
+        val plaintext = open(sealed)
         if (plaintext == null) {
             ctx.counts.unreadable += 1
             return null
@@ -369,12 +423,17 @@ suspend fun run_envelope_v2_sweep(
     try {
         val stored = runCatching { store.load() }.getOrNull()
         val progress = if (stored != null && stored.key_id == keys.key_id) stored else ResealProgress(keys.key_id)
+        var prior_blocked = if (progress === stored) progress.blocked.coerceAtLeast(0) else 0
         val rescan = read_envelope_v2_rescan(progress)
         if (rescan != null && rescan.next_at_ms >= 0) {
             if (now_ms() < rescan.next_at_ms) {
                 return ResealRunResult(ResealRunStatus.DONE, counts, ENVELOPE_V2_NOT_DUE_REASON)
             }
-            if (rescan.retry_delay_ms == 0L) progress.steps.clear()
+            if (rescan.retry_delay_ms == 0L) {
+                progress.steps.clear()
+                prior_blocked = 0
+            }
+            progress.blocked = prior_blocked
             progress.steps[ENVELOPE_V2_RESCAN] = StepProgress(cursor = "-1:${rescan.retry_delay_ms}")
             runCatching { store.save(progress) }
         }
@@ -382,7 +441,10 @@ suspend fun run_envelope_v2_sweep(
             keys = keys,
             api = api,
             progress = progress,
-            persist = { store.save(progress) },
+            persist = {
+                progress.blocked = saturating_add(prior_blocked, blocked_rows(counts))
+                store.save(progress)
+            },
             sleep = sleep,
             is_cancelled = is_cancelled,
             counts = counts,
@@ -396,15 +458,25 @@ suspend fun run_envelope_v2_sweep(
         )
         for (step in steps) {
             if (step.run(ctx) == StepResult.INTERRUPTED) {
+                progress.blocked = saturating_add(prior_blocked, blocked_rows(counts))
+                runCatching { store.save(progress) }
                 return ResealRunResult(ResealRunStatus.INTERRUPTED, counts, step.name)
             }
         }
         val pass_complete = ctx.incomplete.isEmpty() && steps.all { progress.steps[it.name]?.done == true }
+        val pass_blocked = saturating_add(prior_blocked, blocked_rows(counts))
+        progress.blocked = if (pass_complete) 0 else pass_blocked
         val retry_delay = if (pass_complete) 0L else next_envelope_v2_retry_delay(rescan)
         val wait = if (pass_complete) ENVELOPE_V2_RESCAN_AFTER_MS else retry_delay
         progress.steps[ENVELOPE_V2_RESCAN] = StepProgress(cursor = "${now_ms() + wait}:$retry_delay")
         runCatching { store.save(progress) }
-        return ResealRunResult(ResealRunStatus.DONE, counts, incomplete = ctx.incomplete.toList())
+        return ResealRunResult(
+            ResealRunStatus.DONE,
+            counts,
+            incomplete = ctx.incomplete.toList(),
+            full_pass = pass_complete,
+            blocked_total = pass_blocked,
+        )
     } catch (deferred: ResealDeferred) {
         if (deferred.reason == ENVELOPE_V2_NOT_ADMITTED_REASON) runCatching(on_not_admitted)
         return ResealRunResult(

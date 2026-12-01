@@ -21,6 +21,7 @@
 
 package org.astermail.android.mail
 
+import org.astermail.android.crypto.StorageWriteKey
 import org.json.JSONObject
 
 const val MAIL_LEGACY_RETIRED_FIELD = "mail_legacy_retired"
@@ -55,7 +56,14 @@ fun merge_mail_legacy_retired_marker(vararg markers: Any?): JSONObject? {
     return best
 }
 
-private val public_identity_placeholders = setOf("", "undefined", "null")
-
 fun is_secret_identity_key(identity_key: String): Boolean =
-    identity_key.trim().lowercase() !in public_identity_placeholders
+    !StorageWriteKey.is_unset_identity_material(identity_key)
+
+fun readable_identity_keys(identity_keys: List<String>, constants_retired: Boolean): List<String> =
+    if (constants_retired) identity_keys.filter(::is_secret_identity_key) else identity_keys
+
+fun is_placeholder_identity_open(material: String, key: ByteArray): Boolean =
+    !is_secret_identity_key(material) || StorageWriteKey.is_public_mail_kek(key)
+
+fun identity_open_allowed(material: String, key: ByteArray, constants_retired: Boolean): Boolean =
+    !constants_retired || !is_placeholder_identity_open(material, key)

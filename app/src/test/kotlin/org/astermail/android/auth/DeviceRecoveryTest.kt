@@ -55,7 +55,9 @@ import org.astermail.android.api.recovery.SaveRecoveryBackupRequest
 import org.astermail.android.api.recovery.SaveRecoveryBackupResponse
 import org.astermail.android.api.recovery.VerifyCodesStepUpRequest
 import org.astermail.android.api.recovery.VerifyCodesStepUpResponse
+import org.astermail.android.crypto.AES_GCM_NONCE_BYTES
 import org.astermail.android.crypto.AesGcm
+import org.astermail.android.crypto.hkdf_sha256
 import org.astermail.android.crypto.PgpDecryptor
 import org.astermail.android.crypto.PgpEncryptor
 import org.astermail.android.crypto.PgpKeyGenerator
@@ -68,6 +70,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
 import org.junit.Before
 import org.junit.Test
 
@@ -102,6 +105,28 @@ private class FakeKeyProvider(var key: DeviceRecoveryKey?) : DeviceRecoveryKeyPr
 private class InMemoryStateStore : DeviceRecoveryStateStore {
     val attempts = mutableMapOf<String, Map<String, DeviceRecoveryAttempt>>()
     val not_before = mutableMapOf<String, Long>()
+    val forget_wait = mutableMapOf<String, Long>()
+    val legacy_retired = mutableSetOf<String>()
+    val unbound_retired = mutableSetOf<String>()
+    val refused = mutableMapOf<String, Map<String, Long>>()
+    val pending = mutableMapOf<String, Set<String>>()
+    var pending_write_fails = false
+
+    override fun pending_forgets(user_id: String): Set<String> =
+        decode_device_recovery_pending_forgets(pending[user_id]?.let { encode_device_recovery_pending_forgets(it) })
+
+    override fun put_pending_forgets(user_id: String, snapshot_ids: Set<String>): Boolean {
+        if (pending_write_fails) return false
+        if (snapshot_ids.isEmpty()) pending.remove(user_id) else pending[user_id] = snapshot_ids.toSet()
+        return true
+    }
+
+    override fun refused_forgets(user_id: String): Map<String, Long> =
+        decode_device_recovery_refused_forgets(refused[user_id]?.let { encode_device_recovery_refused_forgets(it) })
+
+    override fun put_refused_forgets(user_id: String, refused: Map<String, Long>) {
+        if (refused.isEmpty()) this.refused.remove(user_id) else this.refused[user_id] = refused.toMap()
+    }
 
     override fun attempts(user_id: String): Map<String, DeviceRecoveryAttempt> =
         decode_device_recovery_attempts(attempts[user_id]?.let { encode_device_recovery_attempts(it) })
@@ -116,23 +141,49 @@ private class InMemoryStateStore : DeviceRecoveryStateStore {
         if (at_ms <= 0L) not_before.remove(user_id) else not_before[user_id] = at_ms
     }
 
+    override fun forget_not_before(user_id: String): Long = forget_wait[user_id] ?: 0L
+
+    override fun put_forget_not_before(user_id: String, at_ms: Long) {
+        if (at_ms <= 0L) forget_wait.remove(user_id) else forget_wait[user_id] = at_ms
+    }
+
+    override fun legacy_snapshots_retired(user_id: String): Boolean = user_id in legacy_retired
+
+    override fun retire_legacy_snapshots(user_id: String) {
+        legacy_retired.add(user_id)
+    }
+
+    override fun unbound_snapshots_retired(user_id: String): Boolean = user_id in unbound_retired
+
+    override fun retire_unbound_snapshots(user_id: String) {
+        unbound_retired.add(user_id)
+    }
+
     override fun forget_user(user_id: String) {
         attempts.remove(user_id)
         not_before.remove(user_id)
+        forget_wait.remove(user_id)
+        legacy_retired.remove(user_id)
+        unbound_retired.remove(user_id)
+        refused.remove(user_id)
+        pending.remove(user_id)
     }
 }
 
 private class InMemorySnapshotStore : DeviceSnapshotStore {
     val records = mutableListOf<DeviceSnapshotRecord>()
     var save_fails = false
+    var list_oldest_first = false
 
     override fun list(user_id: String): List<DeviceSnapshotRecord> =
         records.filter { it.user_id == user_id }.sortedByDescending { it.created_at }
+            .let { if (list_oldest_first) it.reversed() else it }
 
     override fun list_all(): List<DeviceSnapshotRecord> = records.sortedByDescending { it.created_at }
 
     override fun save(record: DeviceSnapshotRecord): Boolean {
         if (save_fails) return false
+        records.removeAll { it.user_id == record.user_id && it.snapshot_id == record.snapshot_id }
         records.add(record)
         return true
     }
@@ -173,7 +224,9 @@ private class FakeRecoveryApi : RecoveryApi {
     var inactive_sets: List<InactiveKeySetInfo> = emptyList()
     var inactive_vaults = mutableMapOf<String, String>()
     var put_succeeds = true
+    var delete_succeeds = true
     var put_rate_limited = false
+    var delete_error: ((List<String>) -> Throwable?)? = null
     var list_fails = false
 
     override suspend fun put_device_recovery_secret(request: PutDeviceSecretRequest): PutDeviceSecretResponse {
@@ -202,6 +255,8 @@ private class FakeRecoveryApi : RecoveryApi {
     ): PutDeviceSecretResponse {
         calls.add("delete")
         deletes.add(request.snapshot_ids)
+        delete_error?.invoke(request.snapshot_ids)?.let { throw it }
+        if (!delete_succeeds) return PutDeviceSecretResponse(false)
         for (id in request.snapshot_ids) secrets.remove(id)
         return PutDeviceSecretResponse(true)
     }
@@ -284,6 +339,8 @@ class DeviceRecoveryTest {
     private var passphrase = current_password
     private var clock = 1_800_000_000_000L
     private var snapshot_counter = 0
+    private var device_id: String? = "device-1"
+    private var binding_id: String? = "binding-1"
 
     companion object {
         private val current_key: PgpKeyPairResult by lazy {
@@ -339,6 +396,8 @@ class DeviceRecoveryTest {
             },
             now_ms = { clock },
             new_snapshot_id = { "snapshot-${++snapshot_counter}" },
+            device_id = { device_id },
+            binding_id = { binding_id },
         )
     }
 
@@ -352,9 +411,51 @@ class DeviceRecoveryTest {
             ratchet_keys = listOf(JSONObject().put("ratchet_identity_public", "pub")),
         )
 
-    private fun record(sealed: DeviceSealedBytes, source_hash: String = "hash-1") =
+    private val legacy_open = setOf(DEVICE_SNAPSHOT_FORMAT_V1, DEVICE_SNAPSHOT_FORMAT_V2)
+
+    private fun bound(binding: String? = "binding-1", device: String? = "device-1") =
+        DeviceSnapshotBinding(binding, device)
+
+    private fun record(
+        sealed: DeviceSealedBytes,
+        source_hash: String = "hash-1",
+        binding: String = "binding-1",
+        snapshot_id: String = "snapshot-1",
+        owner: String = user_id,
+    ) =
         DeviceSnapshotRecord(
-            snapshot_id = "snapshot-1",
+            snapshot_id = snapshot_id,
+            user_id = owner,
+            source_hash = source_hash,
+            created_at = clock,
+            iv = sealed.iv,
+            sealed = sealed.ciphertext,
+            format = DEVICE_SNAPSHOT_FORMAT_V3,
+            inner_format = DEVICE_SNAPSHOT_FORMAT_V3,
+            binding_id = binding,
+        )
+
+    private fun legacy_seal(
+        secret: ByteArray,
+        key: DeviceRecoveryKey,
+        snapshot_id: String,
+        source_hash: String,
+    ): DeviceSealedBytes {
+        val aad = device_snapshot_aad(user_id, snapshot_id, source_hash)
+        val inner_key = hkdf_sha256(
+            secret,
+            snapshot_id.toByteArray(Charsets.UTF_8),
+            DEVICE_RECOVERY_INFO.toByteArray(Charsets.UTF_8),
+            32,
+        )
+        val nonce = ByteArray(AES_GCM_NONCE_BYTES) { 7 }
+        val inner = AesGcm.encrypt(inner_key, nonce, encode_device_snapshot_payload(payload()), aad)
+        return key.seal(nonce + inner, aad)
+    }
+
+    private fun legacy_record(snapshot_id: String, source_hash: String, sealed: DeviceSealedBytes) =
+        DeviceSnapshotRecord(
+            snapshot_id = snapshot_id,
             user_id = user_id,
             source_hash = source_hash,
             created_at = clock,
@@ -362,14 +463,44 @@ class DeviceRecoveryTest {
             sealed = sealed.ciphertext,
         )
 
+    private fun v2_record(
+        secret: ByteArray,
+        key: DeviceRecoveryKey,
+        snapshot_id: String,
+        source_hash: String,
+        device: String = "device-1",
+    ): DeviceSnapshotRecord {
+        val aad = device_snapshot_aad_v2(user_id, device, snapshot_id, source_hash, DEVICE_SNAPSHOT_FORMAT_V2)
+        val inner_key = hkdf_sha256(
+            secret,
+            snapshot_id.toByteArray(Charsets.UTF_8),
+            DEVICE_RECOVERY_INFO_V2.toByteArray(Charsets.UTF_8),
+            32,
+        )
+        val nonce = ByteArray(AES_GCM_NONCE_BYTES) { 9 }
+        val inner = AesGcm.encrypt(inner_key, nonce, encode_device_snapshot_payload(payload()), aad)
+        val sealed = key.seal(nonce + inner, aad)
+        return DeviceSnapshotRecord(
+            snapshot_id = snapshot_id,
+            user_id = user_id,
+            source_hash = source_hash,
+            created_at = clock,
+            iv = sealed.iv,
+            sealed = sealed.ciphertext,
+            format = DEVICE_SNAPSHOT_FORMAT_V2,
+            device_id = device,
+            inner_format = DEVICE_SNAPSHOT_FORMAT_V2,
+        )
+    }
+
     @Test
     fun a_sealed_snapshot_opens_with_its_secret_and_device_key() {
         val key = SoftwareDeviceRecoveryKey(ByteArray(32) { 5 })
         val secret = random_device_secret()
-        val meta = DeviceSnapshotMeta(user_id, "snapshot-1", "hash-1")
+        val meta = DeviceSnapshotMeta(user_id, "binding-1", "snapshot-1", "hash-1")
         val sealed = seal_device_snapshot(payload(), secret, key, meta)
 
-        val opened = open_device_snapshot(record(sealed), secret, key)
+        val opened = open_device_snapshot(record(sealed), secret, key, bound(), emptySet())
 
         assertNotNull(opened)
         assertEquals("identity", opened!!.identity_key)
@@ -390,40 +521,553 @@ class DeviceRecoveryTest {
             payload(),
             secret,
             key,
-            DeviceSnapshotMeta(user_id, "snapshot-1", "hash-1"),
+            DeviceSnapshotMeta(user_id, "binding-1", "snapshot-1", "hash-1"),
         )
 
-        assertNull(open_device_snapshot(record(sealed), other_secret, key))
-        assertNull(open_device_snapshot(record(sealed), secret, other_key))
-        assertNull(open_device_snapshot(record(sealed, source_hash = "hash-2"), secret, key))
+        assertNull(open_device_snapshot(record(sealed), other_secret, key, bound(), legacy_open))
+        assertNull(open_device_snapshot(record(sealed), secret, other_key, bound(), legacy_open))
+        assertNull(open_device_snapshot(record(sealed, source_hash = "hash-2"), secret, key, bound(), legacy_open))
+        assertNull(open_device_snapshot(record(sealed), secret, key, bound(binding = "binding-2"), legacy_open))
         assertNull(
-            open_device_snapshot(
-                DeviceSnapshotRecord(
-                    snapshot_id = "snapshot-2",
-                    user_id = user_id,
-                    source_hash = "hash-1",
-                    created_at = clock,
-                    iv = sealed.iv,
-                    sealed = sealed.ciphertext,
-                ),
-                secret,
-                key,
+            open_device_snapshot(record(sealed, binding = "binding-2"), secret, key, bound(binding = "binding-2"), legacy_open),
+        )
+        assertNull(open_device_snapshot(record(sealed), secret, key, bound(binding = null), legacy_open))
+        assertNull(open_device_snapshot(record(sealed, snapshot_id = "snapshot-2"), secret, key, bound(), legacy_open))
+        assertNull(open_device_snapshot(record(sealed, owner = "user-2"), secret, key, bound(), legacy_open))
+    }
+
+    @Test
+    fun new_snapshots_are_bound_to_the_install_and_not_the_device_id() {
+        val key = SoftwareDeviceRecoveryKey(ByteArray(32) { 5 })
+        val secret = random_device_secret()
+        val sealed = seal_device_snapshot(payload(), secret, key, DeviceSnapshotMeta(user_id, "binding-1", "snapshot-1", "hash-1"))
+        val as_v2 = DeviceSnapshotRecord(
+            snapshot_id = "snapshot-1",
+            user_id = user_id,
+            source_hash = "hash-1",
+            created_at = clock,
+            iv = sealed.iv,
+            sealed = sealed.ciphertext,
+            format = DEVICE_SNAPSHOT_FORMAT_V2,
+            device_id = "binding-1",
+            inner_format = DEVICE_SNAPSHOT_FORMAT_V2,
+        )
+
+        assertNull(open_device_snapshot(as_v2, secret, key, bound(device = "binding-1"), legacy_open))
+        assertNull(open_device_snapshot(record(sealed), secret, key, bound(binding = "device-1"), legacy_open))
+        assertNotNull(open_device_snapshot(record(sealed), secret, key, bound(device = null), emptySet()))
+    }
+
+    @Test
+    fun the_bound_aad_keeps_field_boundaries() {
+        val a = device_snapshot_aad_v3("user|1", "binding", "snap", "hash", DEVICE_SNAPSHOT_FORMAT_V3, "")
+        val b = device_snapshot_aad_v3("user", "1|binding", "snap", "hash", DEVICE_SNAPSHOT_FORMAT_V3, "")
+        val c = device_snapshot_aad_v3("user", "binding", "snap", "hash", DEVICE_SNAPSHOT_FORMAT_V3, "")
+        val d = device_snapshot_aad_v3("user", "binding", "snap", "hash3", DEVICE_SNAPSHOT_FORMAT_V3, "")
+
+        assertFalse(a.contentEquals(b))
+        assertFalse(c.contentEquals(d))
+        assertEquals(DEVICE_RECOVERY_INFO_V3.length, java.nio.ByteBuffer.wrap(c, 0, 4).int)
+    }
+
+    @Test
+    fun the_server_secret_alone_never_opens_a_snapshot() {
+        val key = SoftwareDeviceRecoveryKey(ByteArray(32) { 5 })
+        val secret = random_device_secret()
+        val sealed = seal_device_snapshot(payload(), secret, key, DeviceSnapshotMeta(user_id, "binding-1", "snapshot-1", "hash-1"))
+        val outer_aad = device_snapshot_aad_v3(user_id, "binding-1", "snapshot-1", "hash-1", DEVICE_SNAPSHOT_FORMAT_V3, "")
+        val inner_key = hkdf_sha256(
+            secret,
+            "snapshot-1".toByteArray(Charsets.UTF_8),
+            DEVICE_RECOVERY_INFO_V3.toByteArray(Charsets.UTF_8),
+            32,
+        )
+
+        assertNull(runCatching { AesGcm.decrypt(inner_key, sealed.iv, sealed.ciphertext, outer_aad) }.getOrNull())
+        assertNull(
+            open_device_snapshot(record(sealed), secret, SoftwareDeviceRecoveryKey(ByteArray(32) { 1 }), bound(), legacy_open),
+        )
+    }
+
+    @Test
+    fun a_v1_snapshot_with_a_newer_label_never_opens() {
+        val key = SoftwareDeviceRecoveryKey(ByteArray(32) { 5 })
+        val secret = random_device_secret()
+        val sealed = legacy_seal(secret, key, "snapshot-1", "hash-1")
+        val as_v2 = DeviceSnapshotRecord(
+            snapshot_id = "snapshot-1",
+            user_id = user_id,
+            source_hash = "hash-1",
+            created_at = clock,
+            iv = sealed.iv,
+            sealed = sealed.ciphertext,
+            format = DEVICE_SNAPSHOT_FORMAT_V2,
+            device_id = "device-1",
+            inner_format = DEVICE_SNAPSHOT_FORMAT_V1,
+        )
+        val as_v3 = DeviceSnapshotRecord(
+            snapshot_id = "snapshot-1",
+            user_id = user_id,
+            source_hash = "hash-1",
+            created_at = clock,
+            iv = sealed.iv,
+            sealed = sealed.ciphertext,
+            format = DEVICE_SNAPSHOT_FORMAT_V3,
+            inner_format = DEVICE_SNAPSHOT_FORMAT_V1,
+            binding_id = "binding-1",
+        )
+
+        assertNull(open_device_snapshot(as_v2, secret, key, bound(), legacy_open))
+        assertNull(open_device_snapshot(as_v3, secret, key, bound(), emptySet()))
+    }
+
+    @Test
+    fun a_v1_snapshot_opens_until_it_is_rewritten_and_then_opens_bound() {
+        val key = SoftwareDeviceRecoveryKey(ByteArray(32) { 5 })
+        val secret = random_device_secret()
+        val legacy = legacy_record("snapshot-1", "hash-1", legacy_seal(secret, key, "snapshot-1", "hash-1"))
+
+        assertNotNull(open_device_snapshot(legacy, secret, key, bound(), legacy_open))
+        assertNull(open_device_snapshot(legacy, secret, key, bound(), setOf(DEVICE_SNAPSHOT_FORMAT_V2)))
+
+        val rewrapped = rewrap_legacy_device_snapshot(legacy, key, "binding-1", null)!!
+
+        assertEquals(DEVICE_SNAPSHOT_FORMAT_V3, rewrapped.format)
+        assertEquals("binding-1", rewrapped.binding_id)
+        assertEquals(DEVICE_SNAPSHOT_FORMAT_V1, rewrapped.inner_format)
+        val opened = open_device_snapshot(rewrapped, secret, key, bound(device = null), emptySet())
+        assertEquals("identity", opened!!.identity_key)
+        assertNull(open_device_snapshot(rewrapped, secret, key, bound(binding = "binding-2"), emptySet()))
+        assertNull(rewrap_legacy_device_snapshot(legacy, SoftwareDeviceRecoveryKey(ByteArray(32) { 6 }), "binding-1", null))
+        assertNull(rewrap_legacy_device_snapshot(rewrapped, key, "binding-1", "device-1"))
+    }
+
+    @Test
+    fun a_v2_snapshot_opens_until_it_is_rewritten_under_the_install_binding() {
+        val key = SoftwareDeviceRecoveryKey(ByteArray(32) { 5 })
+        val secret = random_device_secret()
+        val v2 = v2_record(secret, key, "snapshot-1", "hash-1")
+
+        assertNotNull(open_device_snapshot(v2, secret, key, bound(), legacy_open))
+        assertNull(open_device_snapshot(v2, secret, key, bound(), emptySet()))
+        assertNull(open_device_snapshot(v2, secret, key, bound(device = "device-2"), legacy_open))
+        assertNull(rewrap_legacy_device_snapshot(v2, key, "binding-1", "device-2"))
+        assertNull(rewrap_legacy_device_snapshot(v2, key, "binding-1", null))
+
+        val rewrapped = rewrap_legacy_device_snapshot(v2, key, "binding-1", "device-1")!!
+
+        assertEquals(DEVICE_SNAPSHOT_FORMAT_V3, rewrapped.format)
+        assertEquals(DEVICE_SNAPSHOT_FORMAT_V2, rewrapped.inner_format)
+        assertEquals("binding-1", rewrapped.binding_id)
+        val opened = open_device_snapshot(rewrapped, secret, key, bound(device = null), emptySet())
+        assertEquals("identity", opened!!.identity_key)
+        assertNull(open_device_snapshot(rewrapped, secret, key, bound(binding = "binding-2"), legacy_open))
+    }
+
+    @Test
+    fun a_bound_record_survives_the_store_codec() {
+        val original = DeviceSnapshotRecord(
+            snapshot_id = "snapshot-1",
+            user_id = user_id,
+            source_hash = "hash-1",
+            created_at = clock,
+            iv = ByteArray(12) { 1 },
+            sealed = ByteArray(40) { 2 },
+            format = DEVICE_SNAPSHOT_FORMAT_V3,
+            device_id = "device-1",
+            inner_format = DEVICE_SNAPSHOT_FORMAT_V2,
+            binding_id = "binding-1",
+        )
+
+        val decoded = decode_device_snapshot_record(encode_device_snapshot_record(original))!!
+
+        assertEquals(DEVICE_SNAPSHOT_FORMAT_V3, decoded.format)
+        assertEquals(DEVICE_SNAPSHOT_FORMAT_V2, decoded.inner_format)
+        assertEquals("binding-1", decoded.binding_id)
+        assertEquals("device-1", decoded.device_id)
+        assertTrue(original.sealed.contentEquals(decoded.sealed))
+        val unbound = JSONObject(encode_device_snapshot_record(original)).put("binding_id", "").toString()
+        assertNull(decode_device_snapshot_record(unbound))
+    }
+
+    @Test
+    fun the_install_binding_replaces_a_damaged_file_and_leaves_no_staging_file() {
+        val dir = java.nio.file.Files.createTempDirectory("binding").toFile()
+        try {
+            val file = java.io.File(dir, "binding")
+            file.writeText("not a binding", Charsets.UTF_8)
+            java.io.File(dir, "binding.tmp").writeText("stale", Charsets.UTF_8)
+
+            val created = FileDeviceRecoveryBinding(file).load_or_create()
+
+            assertNotNull(created)
+            assertEquals(created, file.readText(Charsets.UTF_8))
+            assertFalse(java.io.File(dir, "binding.tmp").exists())
+            assertEquals(created, FileDeviceRecoveryBinding(file).load_or_create())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun the_install_binding_is_created_once_and_kept() {
+        val dir = java.nio.file.Files.createTempDirectory("binding").toFile()
+        try {
+            val file = java.io.File(dir, "binding")
+            val first = FileDeviceRecoveryBinding(file).load_or_create()!!
+            val second = FileDeviceRecoveryBinding(file).load_or_create()
+
+            assertEquals(64, first.length)
+            assertEquals(first, second)
+            assertEquals(listOf("binding"), dir.list()!!.toList())
+
+            file.writeText("not a binding")
+            val replaced = FileDeviceRecoveryBinding(file).load_or_create()!!
+            assertEquals(64, replaced.length)
+            assertFalse(replaced == first)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun a_run_rewrites_v1_snapshots_and_marks_the_account() = runTest {
+        val key = key_provider.key!!
+        val secret = random_device_secret()
+        snapshot_store.records.add(legacy_record("old-1", "hash-old", legacy_seal(secret, key, "old-1", "hash-old")))
+
+        device_recovery.run(user_id)
+
+        val rewritten = snapshot_store.records.single { it.snapshot_id == "old-1" }
+        assertEquals(DEVICE_SNAPSHOT_FORMAT_V3, rewritten.format)
+        assertEquals("binding-1", rewritten.binding_id)
+        assertTrue(state_store.legacy_snapshots_retired(user_id))
+        assertTrue(state_store.unbound_snapshots_retired(user_id))
+        assertNotNull(open_device_snapshot(rewritten, secret, key, bound(), emptySet()))
+        assertTrue(snapshot_store.records.all { it.format == DEVICE_SNAPSHOT_FORMAT_V3 })
+    }
+
+    @Test
+    fun a_run_rewrites_v2_snapshots_even_after_the_v1_marker() = runTest {
+        val key = key_provider.key!!
+        val secret = random_device_secret()
+        state_store.retire_legacy_snapshots(user_id)
+        snapshot_store.records.add(v2_record(secret, key, "old-2", "hash-old"))
+
+        device_recovery.upgrade_legacy_snapshots(user_id)
+
+        val rewritten = snapshot_store.records.single { it.snapshot_id == "old-2" }
+        assertEquals(DEVICE_SNAPSHOT_FORMAT_V3, rewritten.format)
+        assertEquals(DEVICE_SNAPSHOT_FORMAT_V2, rewritten.inner_format)
+        assertTrue(state_store.unbound_snapshots_retired(user_id))
+        assertNotNull(open_device_snapshot(rewritten, secret, key, bound(device = null), emptySet()))
+    }
+
+    @Test
+    fun a_rewrite_that_is_not_saved_keeps_the_legacy_snapshot_and_both_markers_off() = runTest {
+        val key = key_provider.key!!
+        val secret = random_device_secret()
+        val legacy = legacy_record("old-1", "hash-old", legacy_seal(secret, key, "old-1", "hash-old"))
+        snapshot_store.records.add(legacy)
+        snapshot_store.save_fails = true
+
+        device_recovery.upgrade_legacy_snapshots(user_id)
+        device_recovery.upgrade_legacy_snapshots(user_id)
+
+        assertEquals(listOf(legacy), snapshot_store.records)
+        assertFalse(state_store.legacy_snapshots_retired(user_id))
+        assertFalse(state_store.unbound_snapshots_retired(user_id))
+
+        snapshot_store.save_fails = false
+        device_recovery.upgrade_legacy_snapshots(user_id)
+
+        val rewritten = snapshot_store.records.single()
+        assertEquals(DEVICE_SNAPSHOT_FORMAT_V3, rewritten.format)
+        assertTrue(state_store.legacy_snapshots_retired(user_id))
+        assertNotNull(open_device_snapshot(rewritten, secret, key, bound(), emptySet()))
+    }
+
+    @Test
+    fun a_second_upgrade_leaves_rewritten_snapshots_untouched() = runTest {
+        val key = key_provider.key!!
+        val secret = random_device_secret()
+        snapshot_store.records.add(legacy_record("old-1", "hash-old", legacy_seal(secret, key, "old-1", "hash-old")))
+        snapshot_store.records.add(v2_record(secret, key, "old-2", "hash-old-2"))
+        device_recovery.upgrade_legacy_snapshots(user_id)
+        val first = snapshot_store.records.toList()
+
+        device_recovery.upgrade_legacy_snapshots(user_id)
+
+        assertEquals(first, snapshot_store.records)
+        assertEquals(setOf("old-1", "old-2"), snapshot_store.records.map { it.snapshot_id }.toSet())
+        assertTrue(snapshot_store.records.all { it.format == DEVICE_SNAPSHOT_FORMAT_V3 })
+    }
+
+    @Test
+    fun a_v2_snapshot_for_another_device_id_keeps_the_marker_off() = runTest {
+        val key = key_provider.key!!
+        snapshot_store.records.add(v2_record(random_device_secret(), key, "old-2", "hash-old", device = "device-9"))
+
+        device_recovery.upgrade_legacy_snapshots(user_id)
+
+        assertEquals(DEVICE_SNAPSHOT_FORMAT_V2, snapshot_store.records.single().format)
+        assertFalse(state_store.unbound_snapshots_retired(user_id))
+    }
+
+    @Test
+    fun a_v1_snapshot_that_cannot_be_rewritten_keeps_the_marker_off() = runTest {
+        snapshot_store.records.add(
+            DeviceSnapshotRecord(
+                snapshot_id = "old-1",
+                user_id = user_id,
+                source_hash = "hash-old",
+                created_at = clock,
+                iv = ByteArray(12),
+                sealed = ByteArray(48),
             ),
         )
-        assertNull(
-            open_device_snapshot(
-                DeviceSnapshotRecord(
-                    snapshot_id = "snapshot-1",
-                    user_id = "user-2",
-                    source_hash = "hash-1",
-                    created_at = clock,
-                    iv = sealed.iv,
-                    sealed = sealed.ciphertext,
-                ),
-                secret,
-                key,
+
+        device_recovery.upgrade_legacy_snapshots(user_id)
+
+        assertFalse(state_store.legacy_snapshots_retired(user_id))
+        assertFalse(state_store.unbound_snapshots_retired(user_id))
+        assertEquals(DEVICE_SNAPSHOT_FORMAT_V1, snapshot_store.records.single().format)
+    }
+
+    @Test
+    fun an_expired_legacy_snapshot_no_longer_holds_the_legacy_formats_open() = runTest {
+        key_provider.key = null
+        snapshot_store.records.add(
+            DeviceSnapshotRecord(
+                snapshot_id = "old-1",
+                user_id = user_id,
+                source_hash = "hash-old",
+                created_at = clock - DEVICE_RECOVERY_SNAPSHOT_TTL_MS - 1,
+                iv = ByteArray(12),
+                sealed = ByteArray(48),
             ),
         )
+
+        device_recovery.upgrade_legacy_snapshots(user_id)
+
+        assertTrue(state_store.legacy_snapshots_retired(user_id))
+        assertTrue(state_store.unbound_snapshots_retired(user_id))
+        assertEquals(0, key_provider.generated)
+    }
+
+    @Test
+    fun a_legacy_snapshot_is_rewritten_once_the_device_key_returns() = runTest {
+        val key = key_provider.key!!
+        val secret = random_device_secret()
+        snapshot_store.records.add(legacy_record("old-1", "hash-old", legacy_seal(secret, key, "old-1", "hash-old")))
+        key_provider.unavailable = true
+
+        device_recovery.upgrade_legacy_snapshots(user_id)
+
+        assertEquals(DEVICE_SNAPSHOT_FORMAT_V1, snapshot_store.records.single().format)
+        assertFalse(state_store.legacy_snapshots_retired(user_id))
+        assertFalse(state_store.unbound_snapshots_retired(user_id))
+
+        key_provider.unavailable = false
+        device_recovery.upgrade_legacy_snapshots(user_id)
+
+        val rewritten = snapshot_store.records.single { it.snapshot_id == "old-1" }
+        assertEquals(DEVICE_SNAPSHOT_FORMAT_V3, rewritten.format)
+        assertTrue(state_store.legacy_snapshots_retired(user_id))
+        assertTrue(state_store.unbound_snapshots_retired(user_id))
+        assertNotNull(open_device_snapshot(rewritten, secret, key, bound(), emptySet()))
+    }
+
+    @Test
+    fun a_missing_device_key_keeps_the_legacy_snapshot_and_the_marker_off() = runTest {
+        val key = key_provider.key!!
+        val secret = random_device_secret()
+        snapshot_store.records.add(legacy_record("old-1", "hash-old", legacy_seal(secret, key, "old-1", "hash-old")))
+        recovery_api.secrets["old-1"] = Base64.getEncoder().encodeToString(secret)
+        key_provider.key = null
+
+        device_recovery.upgrade_legacy_snapshots(user_id)
+
+        assertEquals(listOf("old-1"), snapshot_store.records.map { it.snapshot_id })
+        assertFalse(state_store.legacy_snapshots_retired(user_id))
+        assertTrue(recovery_api.deletes.isEmpty())
+
+        device_recovery.run(user_id)
+
+        assertEquals(1, key_provider.generated)
+        assertTrue(snapshot_store.records.none { it.snapshot_id == "old-1" })
+        assertTrue(recovery_api.deletes.any { "old-1" in it })
+        assertTrue("old-1" !in recovery_api.secrets)
+        assertTrue(state_store.pending_forgets(user_id).isEmpty())
+
+        device_recovery.upgrade_legacy_snapshots(user_id)
+
+        assertTrue(state_store.legacy_snapshots_retired(user_id))
+    }
+
+    @Test
+    fun the_install_binding_is_written_even_when_a_fixed_staging_name_is_taken() {
+        val dir = java.nio.file.Files.createTempDirectory("binding").toFile()
+        try {
+            val file = java.io.File(dir, "binding")
+            java.io.File(dir, "binding.tmp").mkdirs()
+
+            val created = FileDeviceRecoveryBinding(file).load_or_create()
+
+            assertNotNull(created)
+            assertEquals(created, file.readText(Charsets.UTF_8))
+            assertTrue(dir.list()!!.none { it.startsWith("binding.") && it != "binding.tmp" })
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun a_snapshot_is_saved_even_when_a_fixed_staging_name_is_taken() {
+        val dir = java.nio.file.Files.createTempDirectory("snapshots").toFile()
+        try {
+            val context = mockk<android.content.Context>()
+            every { context.applicationContext } returns context
+            every { context.noBackupFilesDir } returns dir
+            val store = FileDeviceSnapshotStore(context)
+            val digest = java.security.MessageDigest.getInstance("SHA-256").digest(user_id.toByteArray(Charsets.UTF_8))
+            val account_dir = java.io.File(java.io.File(dir, "device_recovery"), digest.joinToString("") { "%02x".format(it) })
+            java.io.File(account_dir, "snapshot-1.json.tmp").mkdirs()
+            val original = record(DeviceSealedBytes(ByteArray(12) { 1 }, ByteArray(40) { 2 }))
+
+            assertTrue(store.save(original))
+
+            val listed = store.list(user_id).single()
+            assertEquals("snapshot-1", listed.snapshot_id)
+            assertTrue(original.sealed.contentEquals(listed.sealed))
+            assertTrue(account_dir.list()!!.none { it.endsWith(".tmp") && it != "snapshot-1.json.tmp" })
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun no_install_binding_writes_no_snapshot_and_rewrites_nothing() = runTest {
+        binding_id = null
+        val key = key_provider.key!!
+        val secret = random_device_secret()
+        snapshot_store.records.add(legacy_record("old-1", "hash-old", legacy_seal(secret, key, "old-1", "hash-old")))
+
+        assertFalse(device_recovery.refresh_snapshot(user_id))
+        device_recovery.upgrade_legacy_snapshots(user_id)
+
+        assertTrue(recovery_api.puts.isEmpty())
+        assertEquals(DEVICE_SNAPSHOT_FORMAT_V1, snapshot_store.records.single().format)
+        assertFalse(state_store.legacy_snapshots_retired(user_id))
+    }
+
+    @Test
+    fun after_the_marker_a_v1_snapshot_is_dropped_and_never_recovers() = runTest {
+        vault_json = vault(archived_key.armored_private_key)
+        val archived_hash = vault_ciphertext_hash(encoded_vault())
+        val key = key_provider.key!!
+        val secret = random_device_secret()
+        state_store.retire_legacy_snapshots(user_id)
+        snapshot_store.records.add(
+            legacy_record("planted-1", archived_hash, legacy_seal(secret, key, "planted-1", archived_hash)),
+        )
+        recovery_api.secrets["planted-1"] = Base64.getEncoder().encodeToString(secret)
+        arm_reset()
+
+        assertEquals(0, device_recovery.run(user_id))
+
+        assertTrue(commits.isEmpty())
+        assertTrue(recovery_api.consumed.isEmpty())
+        assertTrue(snapshot_store.records.none { it.snapshot_id == "planted-1" })
+        assertTrue(recovery_api.fetched_secret_ids.flatten().none { it == "planted-1" })
+    }
+
+    @Test
+    fun after_the_unbound_marker_a_v2_snapshot_is_dropped_and_never_recovers() = runTest {
+        vault_json = vault(archived_key.armored_private_key)
+        val archived_hash = vault_ciphertext_hash(encoded_vault())
+        val key = key_provider.key!!
+        val secret = random_device_secret()
+        state_store.retire_legacy_snapshots(user_id)
+        state_store.retire_unbound_snapshots(user_id)
+        snapshot_store.records.add(v2_record(secret, key, "planted-2", archived_hash))
+        recovery_api.secrets["planted-2"] = Base64.getEncoder().encodeToString(secret)
+        arm_reset()
+
+        assertEquals(0, device_recovery.run(user_id))
+
+        assertTrue(commits.isEmpty())
+        assertTrue(recovery_api.consumed.isEmpty())
+        assertTrue(snapshot_store.records.none { it.snapshot_id == "planted-2" })
+        assertTrue(recovery_api.fetched_secret_ids.flatten().none { it == "planted-2" })
+    }
+
+    @Test
+    fun a_retired_snapshot_leaves_the_server_before_the_device() = runTest {
+        val key = key_provider.key!!
+        val secret = random_device_secret()
+        state_store.retire_legacy_snapshots(user_id)
+        state_store.retire_unbound_snapshots(user_id)
+        snapshot_store.records.add(legacy_record("old-1", "hash-old", legacy_seal(secret, key, "old-1", "hash-old")))
+        snapshot_store.records.add(v2_record(secret, key, "old-2", "hash-old"))
+        recovery_api.secrets["old-1"] = Base64.getEncoder().encodeToString(secret)
+        recovery_api.secrets["old-2"] = Base64.getEncoder().encodeToString(secret)
+        recovery_api.delete_succeeds = false
+
+        device_recovery.upgrade_legacy_snapshots(user_id)
+
+        assertEquals(setOf("old-1", "old-2"), recovery_api.deletes.flatten().toSet())
+        assertEquals(setOf("old-1", "old-2"), snapshot_store.records.map { it.snapshot_id }.toSet())
+        assertTrue("old-1" in recovery_api.secrets)
+
+        recovery_api.delete_succeeds = true
+        device_recovery.upgrade_legacy_snapshots(user_id)
+
+        assertTrue(snapshot_store.records.isEmpty())
+        assertTrue(recovery_api.secrets.isEmpty())
+    }
+
+    @Test
+    fun a_v1_snapshot_still_recovers_after_it_is_rewritten() = runTest {
+        vault_json = vault(archived_key.armored_private_key)
+        passphrase = old_password
+        val archived_hash = vault_ciphertext_hash(encoded_vault())
+        assertTrue(device_recovery.refresh_snapshot(user_id))
+        val fresh = snapshot_store.records.single()
+        val secret = Base64.getDecoder().decode(recovery_api.secrets.getValue(fresh.snapshot_id))
+        val opened = open_device_snapshot(fresh, secret, key_provider.key!!, bound(), emptySet())!!
+        snapshot_store.records.clear()
+        val inner_key = hkdf_sha256(
+            secret,
+            "old-1".toByteArray(Charsets.UTF_8),
+            DEVICE_RECOVERY_INFO.toByteArray(Charsets.UTF_8),
+            32,
+        )
+        val aad = device_snapshot_aad(user_id, "old-1", archived_hash)
+        val nonce = ByteArray(AES_GCM_NONCE_BYTES) { 3 }
+        val inner = AesGcm.encrypt(inner_key, nonce, encode_device_snapshot_payload(opened), aad)
+        val sealed = key_provider.key!!.seal(nonce + inner, aad)
+        snapshot_store.records.add(legacy_record("old-1", archived_hash, sealed))
+        recovery_api.secrets.clear()
+        recovery_api.secrets["old-1"] = Base64.getEncoder().encodeToString(secret)
+        arm_reset()
+
+        assertEquals(1, device_recovery.run(user_id))
+
+        assertTrue(state_store.legacy_snapshots_retired(user_id))
+        assertEquals(listOf("set-1"), recovery_api.consumed)
+        assertEquals(listOf(true), commits.single().identity_keys.absorbed)
+    }
+
+    @Test
+    fun new_snapshots_are_bound_to_the_install() = runTest {
+        assertTrue(device_recovery.refresh_snapshot(user_id))
+
+        val record = snapshot_store.records.single()
+        assertEquals(DEVICE_SNAPSHOT_FORMAT_V3, record.format)
+        assertEquals(DEVICE_SNAPSHOT_FORMAT_V3, record.inner_format)
+        assertEquals("binding-1", record.binding_id)
+        assertEquals("", record.device_id)
     }
 
     @Test
@@ -491,7 +1135,7 @@ class DeviceRecoveryTest {
     }
 
     @Test
-    fun a_missing_device_key_drops_only_the_local_snapshots() = runTest {
+    fun a_missing_device_key_drops_the_snapshots_and_forgets_them_on_the_server() = runTest {
         snapshot_the_old_vault()
         arm_reset()
         key_provider.key = null
@@ -500,8 +1144,142 @@ class DeviceRecoveryTest {
         assertTrue(commits.isEmpty())
         assertTrue(recovery_api.consumed.isEmpty())
         assertTrue(snapshot_store.records.none { it.snapshot_id == "snapshot-1" })
-        assertTrue(recovery_api.deletes.none { "snapshot-1" in it })
+        assertTrue(recovery_api.deletes.any { "snapshot-1" in it })
+        assertTrue("snapshot-1" !in recovery_api.secrets)
+        assertTrue(state_store.pending_forgets(user_id).isEmpty())
         assertEquals(1, key_provider.generated)
+    }
+
+    @Test
+    fun a_dropped_snapshot_the_server_keeps_is_forgotten_on_a_later_tick() = runTest {
+        snapshot_the_old_vault()
+        arm_reset()
+        key_provider.key = null
+        recovery_api.delete_succeeds = false
+
+        device_recovery.tick(user_id)
+
+        assertEquals(1, key_provider.generated)
+        assertTrue(snapshot_store.records.none { it.snapshot_id == "snapshot-1" })
+        assertEquals(setOf("snapshot-1"), state_store.pending_forgets(user_id))
+        assertTrue("snapshot-1" in recovery_api.secrets)
+
+        recovery_api.delete_succeeds = true
+        device_recovery.tick(user_id)
+
+        assertTrue("snapshot-1" !in recovery_api.secrets)
+        assertTrue(state_store.pending_forgets(user_id).isEmpty())
+    }
+
+    @Test
+    fun a_dropped_snapshot_whose_forget_cannot_be_queued_is_kept_until_it_can() = runTest {
+        snapshot_the_old_vault()
+        arm_reset()
+        key_provider.key = null
+        state_store.pending_write_fails = true
+
+        device_recovery.tick(user_id)
+
+        assertTrue(snapshot_store.records.any { it.snapshot_id == "snapshot-1" })
+        assertTrue(state_store.pending_forgets(user_id).isEmpty())
+        assertTrue("snapshot-1" in recovery_api.secrets)
+
+        state_store.pending_write_fails = false
+        device_recovery.tick(user_id)
+
+        assertTrue(snapshot_store.records.none { it.snapshot_id == "snapshot-1" })
+        assertTrue("snapshot-1" !in recovery_api.secrets)
+        assertTrue(state_store.pending_forgets(user_id).isEmpty())
+    }
+
+    @Test
+    fun an_ownerless_dropped_snapshot_is_forgotten_for_the_signed_in_user() = runTest {
+        snapshot_the_old_vault()
+        add_ownerless_copy()
+        arm_reset()
+        key_provider.key = null
+        recovery_api.delete_succeeds = false
+
+        device_recovery.tick(user_id)
+
+        assertTrue(snapshot_store.records.none { it.snapshot_id == "orphan-1" })
+        assertEquals(setOf("snapshot-1", "orphan-1"), state_store.pending_forgets(user_id))
+    }
+
+    @Test
+    fun an_ownerless_dropped_snapshot_is_kept_while_nobody_is_signed_in() = runTest {
+        snapshot_the_old_vault()
+        add_ownerless_copy()
+        arm_reset()
+        key_provider.key = null
+        recovery_api.delete_succeeds = false
+        state_store.pending_write_fails = true
+
+        device_recovery.tick(user_id)
+
+        state_store.pending_write_fails = false
+        session_user = null
+        device_recovery.tick("")
+
+        assertTrue(snapshot_store.records.any { it.snapshot_id == "orphan-1" })
+        assertTrue(snapshot_store.records.none { it.snapshot_id == "snapshot-1" })
+        assertEquals(setOf("snapshot-1"), state_store.pending_forgets(user_id))
+
+        session_user = user_id
+        device_recovery.tick(user_id)
+
+        assertTrue(snapshot_store.records.none { it.snapshot_id == "orphan-1" })
+        assertTrue("orphan-1" in state_store.pending_forgets(user_id))
+    }
+
+    private fun add_ownerless_copy() {
+        val original = snapshot_store.records.single { it.snapshot_id == "snapshot-1" }
+        snapshot_store.records.add(
+            DeviceSnapshotRecord(
+                snapshot_id = "orphan-1",
+                user_id = "",
+                source_hash = original.source_hash,
+                created_at = original.created_at,
+                iv = original.iv,
+                sealed = original.sealed,
+                format = original.format,
+                device_id = original.device_id,
+                inner_format = original.inner_format,
+                binding_id = original.binding_id,
+            ),
+        )
+    }
+
+    @Test
+    fun a_snapshot_dropped_for_a_new_device_key_is_retried_without_touching_the_new_snapshot() = runTest {
+        snapshot_the_old_vault()
+        vault_json = vault(current_key.armored_private_key)
+        passphrase = current_password
+        key_provider.key = null
+        state_store.pending_write_fails = true
+
+        assertTrue(device_recovery.refresh_snapshot(user_id))
+
+        assertEquals(1, key_provider.generated)
+        assertTrue(snapshot_store.records.any { it.snapshot_id == "snapshot-1" })
+        val fresh = snapshot_store.records.map { it.snapshot_id }.filter { it != "snapshot-1" }
+        assertEquals(1, fresh.size)
+
+        state_store.pending_write_fails = false
+        device_recovery.tick(user_id)
+
+        assertTrue(snapshot_store.records.none { it.snapshot_id == "snapshot-1" })
+        assertTrue("snapshot-1" !in recovery_api.secrets)
+        assertTrue(snapshot_store.records.any { it.snapshot_id == fresh.single() })
+    }
+
+    @Test
+    fun pending_forgets_round_trip_through_their_stored_form() {
+        val ids = setOf("snapshot-2", "snapshot-1")
+
+        assertEquals(ids, decode_device_recovery_pending_forgets(encode_device_recovery_pending_forgets(ids)))
+        assertTrue(decode_device_recovery_pending_forgets("not json").isEmpty())
+        assertTrue(decode_device_recovery_pending_forgets(null).isEmpty())
     }
 
     @Test
@@ -622,6 +1400,31 @@ class DeviceRecoveryTest {
     }
 
     @Test
+    fun pruning_keeps_the_two_newest_whatever_order_the_store_lists_them_in() = runTest {
+        snapshot_the_old_vault()
+        val archived_snapshot = snapshot_store.records.single()
+        arm_reset()
+        commit_result = false
+
+        snapshot_store.list_oldest_first = true
+        val made_at = mutableListOf<Long>()
+
+        repeat(4) { index ->
+            vault_json = vault(current_key.armored_private_key, listOf("filler-$index"))
+            assertTrue(device_recovery.refresh_snapshot(user_id))
+            made_at.add(snapshot_store.records.maxOf { it.created_at })
+            clock += 1_000
+        }
+
+        assertEquals(0, device_recovery.run(user_id))
+
+        assertEquals(4, made_at.distinct().size)
+        val kept = snapshot_store.records.map { it.created_at }.toSet()
+        assertEquals(made_at.takeLast(DEVICE_RECOVERY_SNAPSHOTS_KEPT).toSet() + archived_snapshot.created_at, kept)
+        assertTrue(snapshot_store.records.any { it.snapshot_id == archived_snapshot.snapshot_id })
+    }
+
+    @Test
     fun expired_snapshots_leave_the_device_and_only_the_signed_in_secrets_leave_the_server() = runTest {
         assertTrue(device_recovery.refresh_snapshot(user_id))
         snapshot_store.records.add(
@@ -643,6 +1446,355 @@ class DeviceRecoveryTest {
         assertTrue(snapshot_store.records.none { it.snapshot_id == "other-1" })
         assertTrue(recovery_api.deletes.any { "snapshot-1" in it })
         assertTrue(recovery_api.deletes.none { "other-1" in it })
+    }
+
+    @Test
+    fun a_regenerated_binding_keeps_the_old_snapshot_until_it_expires_and_refreshes_at_once() = runTest {
+        assertTrue(device_recovery.refresh_snapshot(user_id))
+        assertEquals("binding-1", snapshot_store.records.single().binding_id)
+        binding_id = "binding-2"
+        recovery_api.calls.clear()
+
+        device_recovery.run(user_id)
+
+        assertTrue(snapshot_store.records.any { it.snapshot_id == "snapshot-1" && it.binding_id == "binding-1" })
+        assertTrue(recovery_api.deletes.none { "snapshot-1" in it })
+        assertTrue("snapshot-1" in recovery_api.secrets)
+        assertTrue(snapshot_store.records.any { it.binding_id == "binding-2" })
+        assertTrue("put" in recovery_api.calls)
+
+        clock += DEVICE_RECOVERY_SNAPSHOT_TTL_MS + 1
+        device_recovery.tick(user_id)
+
+        assertTrue(snapshot_store.records.none { it.snapshot_id == "snapshot-1" })
+        assertTrue(recovery_api.deletes.any { "snapshot-1" in it })
+        assertTrue("snapshot-1" !in recovery_api.secrets)
+    }
+
+    @Test
+    fun a_regenerated_binding_sends_no_delete_for_the_old_snapshot() = runTest {
+        assertTrue(device_recovery.refresh_snapshot(user_id))
+        binding_id = "binding-2"
+        recovery_api.delete_succeeds = false
+
+        device_recovery.run(user_id)
+
+        assertTrue(snapshot_store.records.any { it.snapshot_id == "snapshot-1" && it.binding_id == "binding-1" })
+        assertTrue(snapshot_store.records.any { it.binding_id == "binding-2" })
+        assertTrue(recovery_api.deletes.none { "snapshot-1" in it })
+    }
+
+    @Test
+    fun a_damaged_binding_file_never_deletes_the_older_snapshots() = runTest {
+        val dir = java.nio.file.Files.createTempDirectory("binding").toFile()
+        try {
+            val file = java.io.File(dir, "binding")
+            val original = FileDeviceRecoveryBinding(file).load_or_create()!!
+            binding_id = original
+            assertTrue(device_recovery.refresh_snapshot(user_id))
+            val older = (0 until 3).map { index ->
+                DeviceSnapshotRecord(
+                    snapshot_id = "older-$index",
+                    user_id = user_id,
+                    source_hash = "hash-older-$index",
+                    created_at = clock - 10_000L - index,
+                    iv = ByteArray(12),
+                    sealed = ByteArray(32),
+                    format = DEVICE_SNAPSHOT_FORMAT_V3,
+                    inner_format = DEVICE_SNAPSHOT_FORMAT_V3,
+                    binding_id = original,
+                )
+            }
+            snapshot_store.records.addAll(older)
+            for (record in older) recovery_api.secrets[record.snapshot_id] = "c2VjcmV0"
+            file.writeText("damaged", Charsets.UTF_8)
+
+            val regenerated = FileDeviceRecoveryBinding(file).load_or_create()!!
+            assertFalse(regenerated == original)
+            binding_id = regenerated
+            clock += DEVICE_RECOVERY_SNAPSHOT_REFRESH_MS + 1
+            device_recovery.run(user_id)
+            clock += DEVICE_RECOVERY_REFRESH_INTERVAL_MS
+            device_recovery.tick(user_id)
+
+            val kept = snapshot_store.records.map { it.snapshot_id }.toSet()
+            assertTrue("snapshot-1" in kept)
+            assertTrue(older.all { it.snapshot_id in kept })
+            assertTrue(recovery_api.deletes.flatten().none { it == "snapshot-1" || it.startsWith("older-") })
+            assertTrue(snapshot_store.records.any { it.binding_id == regenerated })
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun an_expired_snapshot_stays_on_the_device_while_the_server_delete_fails() = runTest {
+        assertTrue(device_recovery.refresh_snapshot(user_id))
+        clock += DEVICE_RECOVERY_SNAPSHOT_TTL_MS + 1
+        recovery_api.delete_succeeds = false
+
+        device_recovery.tick(user_id)
+        device_recovery.tick(user_id)
+
+        assertTrue(snapshot_store.records.any { it.snapshot_id == "snapshot-1" })
+        assertTrue("snapshot-1" in recovery_api.secrets)
+        assertTrue(recovery_api.deletes.any { "snapshot-1" in it })
+    }
+
+    @Test
+    fun a_snapshot_the_server_no_longer_knows_is_forgotten() = runTest {
+        val ids = listOf("stale-0", "stale-1", "stale-2")
+        ids.forEachIndexed { index, id ->
+            snapshot_store.records.add(
+                DeviceSnapshotRecord(
+                    snapshot_id = id,
+                    user_id = user_id,
+                    source_hash = "hash-stale-$index",
+                    created_at = clock - 1_000L - index,
+                    iv = ByteArray(12),
+                    sealed = ByteArray(32),
+                    format = DEVICE_SNAPSHOT_FORMAT_V3,
+                    inner_format = DEVICE_SNAPSHOT_FORMAT_V3,
+                    binding_id = "binding-1",
+                ),
+            )
+        }
+        recovery_api.delete_error = { chunk -> if ("stale-2" in chunk) ApiError.NotFoundError else null }
+
+        device_recovery.run(user_id)
+
+        val kept = snapshot_store.records.map { it.snapshot_id }.toSet()
+        assertTrue("stale-0" in kept)
+        assertTrue("stale-1" !in kept)
+        assertTrue("stale-2" !in kept)
+    }
+
+    @Test
+    fun an_id_the_server_refuses_is_kept_without_holding_back_its_chunk() = runTest {
+        val ids = listOf("stale-0", "stale-1", "not a snapshot id", "stale-3")
+        ids.forEachIndexed { index, id ->
+            snapshot_store.records.add(
+                DeviceSnapshotRecord(
+                    snapshot_id = id,
+                    user_id = user_id,
+                    source_hash = "hash-stale-$index",
+                    created_at = clock - 1_000L - index,
+                    iv = ByteArray(12),
+                    sealed = ByteArray(32),
+                    format = DEVICE_SNAPSHOT_FORMAT_V3,
+                    inner_format = DEVICE_SNAPSHOT_FORMAT_V3,
+                    binding_id = "binding-1",
+                ),
+            )
+            recovery_api.secrets[id] = "c2VjcmV0"
+        }
+        recovery_api.delete_error = { chunk ->
+            if ("not a snapshot id" in chunk) ApiError.ValidationError(listOf("Invalid snapshot_ids")) else null
+        }
+
+        device_recovery.run(user_id)
+
+        val kept = snapshot_store.records.map { it.snapshot_id }.toSet()
+        assertTrue("stale-0" in kept)
+        assertTrue("stale-1" !in kept)
+        assertTrue("stale-3" !in kept)
+        assertTrue("not a snapshot id" in kept)
+        assertTrue("stale-1" !in recovery_api.secrets)
+        assertTrue("stale-3" !in recovery_api.secrets)
+    }
+
+    @Test
+    fun a_refused_id_waits_out_the_backoff_before_another_delete() = runTest {
+        val ids = listOf("stale-0", "stale-1", "not a snapshot id", "stale-3")
+        ids.forEachIndexed { index, id ->
+            snapshot_store.records.add(stale_record(id, index))
+            recovery_api.secrets[id] = "c2VjcmV0"
+        }
+        recovery_api.delete_error = { chunk ->
+            if ("not a snapshot id" in chunk) ApiError.ValidationError(listOf("Invalid snapshot_ids")) else null
+        }
+
+        device_recovery.run(user_id)
+        val first = recovery_api.deletes.count { "not a snapshot id" in it }
+        clock += DEVICE_RECOVERY_REFRESH_INTERVAL_MS
+        device_recovery.tick(user_id)
+
+        assertTrue(first >= 1)
+        assertEquals(first, recovery_api.deletes.count { "not a snapshot id" in it })
+        assertTrue(snapshot_store.records.any { it.snapshot_id == "not a snapshot id" })
+    }
+
+    private fun stale_record(id: String, index: Int, created_at: Long = clock - 10_000L - index) =
+        DeviceSnapshotRecord(
+            snapshot_id = id,
+            user_id = user_id,
+            source_hash = "hash-stale-$index",
+            created_at = created_at,
+            iv = ByteArray(12),
+            sealed = ByteArray(32),
+            format = DEVICE_SNAPSHOT_FORMAT_V3,
+            inner_format = DEVICE_SNAPSHOT_FORMAT_V3,
+            binding_id = "binding-1",
+        )
+
+    @Test
+    fun a_rate_limited_delete_backs_off_for_six_hours_across_a_restart() = runTest {
+        val ids = (0 until 5).map { "stale-$it" }
+        ids.forEachIndexed { index, id -> snapshot_store.records.add(stale_record(id, index)) }
+        recovery_api.delete_error = { ApiError.RateLimited() }
+
+        device_recovery.run(user_id)
+
+        val limited_calls = recovery_api.deletes.size
+        assertEquals(1, limited_calls)
+        assertEquals(clock + DEVICE_RECOVERY_PUT_RATE_LIMITED_BACKOFF_MS, state_store.forget_wait[user_id])
+        recovery_api.delete_error = null
+        clock += DEVICE_RECOVERY_REFRESH_INTERVAL_MS
+        device_recovery.tick(user_id)
+        assertEquals(limited_calls, recovery_api.deletes.size)
+
+        clock += DEVICE_RECOVERY_PUT_RATE_LIMITED_BACKOFF_MS
+        device_recovery.tick(user_id)
+        assertTrue(recovery_api.deletes.size > limited_calls)
+        assertTrue(snapshot_store.records.none { it.snapshot_id == "stale-4" })
+    }
+
+    @Test
+    fun a_refused_chunk_retries_a_bounded_number_of_ids_per_tick() = runTest {
+        val ids = (0 until 18).map { "stale-$it" }
+        ids.forEachIndexed { index, id -> snapshot_store.records.add(stale_record(id, index)) }
+        recovery_api.delete_error = { ApiError.ValidationError(listOf("Invalid snapshot_ids")) }
+
+        device_recovery.run(user_id)
+
+        assertTrue(recovery_api.deletes.size <= 2 + DEVICE_RECOVERY_FORGET_SINGLE_RETRIES)
+        assertTrue(ids.all { id -> snapshot_store.records.any { it.snapshot_id == id } })
+    }
+
+    @Test
+    fun refused_forget_ids_never_hold_back_later_ids() = runTest {
+        val refused_ids = (0 until 16).map { "refused-$it" }
+        val good_ids = (0 until 4).map { "good-$it" }
+        val ids = listOf("keep-0") + refused_ids + good_ids
+        ids.forEachIndexed { index, id ->
+            snapshot_store.records.add(stale_record(id, index))
+            recovery_api.secrets[id] = "c2VjcmV0"
+        }
+        recovery_api.delete_error = { chunk ->
+            if (chunk.any { it.startsWith("refused-") }) ApiError.ValidationError(listOf("Invalid snapshot_ids")) else null
+        }
+
+        device_recovery.run(user_id)
+
+        assertEquals(1, snapshot_store.records.count { it.snapshot_id !in ids })
+        assertTrue(snapshot_store.records.any { it.snapshot_id == "keep-0" })
+        val first_refused = state_store.refused_forgets(user_id).keys
+        assertTrue(first_refused.size in 1..DEVICE_RECOVERY_FORGET_SINGLE_RETRIES)
+        assertTrue(good_ids.none { id -> snapshot_store.records.any { it.snapshot_id == id } })
+        assertTrue(good_ids.none { it in recovery_api.secrets })
+        assertTrue(refused_ids.all { id -> snapshot_store.records.any { it.snapshot_id == id } })
+        assertNull(state_store.forget_wait[user_id])
+
+        val sent_before = recovery_api.deletes.size
+        device_recovery.tick(user_id)
+
+        val sent_after = recovery_api.deletes.drop(sent_before).flatten()
+        assertTrue(sent_after.isNotEmpty())
+        assertTrue(sent_after.none { it in first_refused })
+        assertTrue(refused_ids.all { id -> snapshot_store.records.any { it.snapshot_id == id } })
+    }
+
+    @Test
+    fun an_expired_snapshot_the_server_always_refuses_leaves_the_device_after_the_grace_period() = runTest {
+        snapshot_store.records.add(stale_record("not a snapshot id", 0, created_at = clock))
+        recovery_api.delete_error = { chunk ->
+            if ("not a snapshot id" in chunk) ApiError.ValidationError(listOf("Invalid snapshot_ids")) else null
+        }
+        clock += DEVICE_RECOVERY_SNAPSHOT_TTL_MS + 1
+
+        device_recovery.tick(user_id)
+
+        assertTrue(snapshot_store.records.any { it.snapshot_id == "not a snapshot id" })
+        assertTrue("not a snapshot id" in state_store.refused_forgets(user_id))
+
+        clock += DEVICE_RECOVERY_REFUSED_EXPIRY_GRACE_MS
+        device_recovery.tick(user_id)
+
+        assertTrue(snapshot_store.records.none { it.snapshot_id == "not a snapshot id" })
+        assertTrue(state_store.refused_forgets(user_id).isEmpty())
+    }
+
+    @Test
+    fun the_directory_is_synced_after_the_rename() {
+        val dir = java.nio.file.Files.createTempDirectory("durable").toFile()
+        try {
+            val target = java.io.File(dir, "record")
+            var synced: java.io.File? = null
+            var renamed_first = false
+
+            val written = write_durably(dir, target, "value".toByteArray(Charsets.UTF_8), SecureRandom()) {
+                synced = it
+                renamed_first = target.isFile
+            }
+
+            assertTrue(written)
+            assertEquals(dir, synced)
+            assertTrue(renamed_first)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun the_directory_sync_opens_a_posix_directory() {
+        assumeFalse(System.getProperty("os.name").orEmpty().startsWith("Windows"))
+        val dir = java.nio.file.Files.createTempDirectory("durable").toFile()
+        try {
+            sync_directory(dir)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun a_failed_directory_sync_still_counts_the_write() {
+        val dir = java.nio.file.Files.createTempDirectory("durable").toFile()
+        try {
+            val target = java.io.File(dir, "record")
+
+            val written = write_durably(dir, target, "value".toByteArray(Charsets.UTF_8), SecureRandom()) {
+                throw java.io.IOException("no directory sync")
+            }
+
+            assertTrue(written)
+            assertEquals("value", target.readText(Charsets.UTF_8))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun refused_forget_ids_round_trip_through_their_stored_form() {
+        val refused = mapOf("snapshot-1" to 10L, "snapshot-2" to 0L)
+
+        assertEquals(refused, decode_device_recovery_refused_forgets(encode_device_recovery_refused_forgets(refused)))
+        assertTrue(decode_device_recovery_refused_forgets("not json").isEmpty())
+        assertTrue(decode_device_recovery_refused_forgets(null).isEmpty())
+    }
+
+    @Test
+    fun an_expired_snapshot_kept_after_a_failed_delete_never_opens() = runTest {
+        snapshot_the_old_vault()
+        arm_reset()
+        clock += DEVICE_RECOVERY_SNAPSHOT_TTL_MS + 1
+        recovery_api.delete_succeeds = false
+
+        assertEquals(0, device_recovery.run(user_id))
+
+        assertTrue(snapshot_store.records.any { it.snapshot_id == "snapshot-1" })
+        assertTrue(commits.isEmpty())
+        assertTrue(recovery_api.consumed.isEmpty())
+        assertTrue(recovery_api.fetched_secret_ids.none { "snapshot-1" in it })
     }
 
     @Test

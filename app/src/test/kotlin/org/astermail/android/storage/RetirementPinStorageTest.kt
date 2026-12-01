@@ -140,4 +140,20 @@ class RetirementPinStorageTest {
 
         assertTrue(store.mail_legacy_retired())
     }
+
+    @Test
+    fun a_constant_retirement_that_cannot_be_saved_reports_it() {
+        every { SecurePrefs.open(any(), any()) } answers {
+            val name = secondArg<String>()
+            secure.getOrPut(name) { fake_prefs(commit_result = name != "aster_public_constants_retired_secure") }
+        }
+        val store = SessionKeyStore(context)
+        store.put_user_id("user-a")
+        assertTrue(store.retire_legacy_storage_keys(listOf("hash-1")))
+
+        val saved = store.retire_public_constants()
+
+        assertFalse(saved)
+        assertFalse(store.public_constants_retired())
+    }
 }

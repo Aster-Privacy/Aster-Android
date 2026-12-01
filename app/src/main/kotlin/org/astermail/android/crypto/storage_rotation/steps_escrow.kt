@@ -48,6 +48,7 @@ sealed class EscrowOpen {
     object Current : EscrowOpen()
     object Unreadable : EscrowOpen()
     object Held : EscrowOpen()
+    object Readable : EscrowOpen()
     class Stale(val plaintext: ByteArray, val aad: ByteArray?) : EscrowOpen()
 }
 
@@ -66,6 +67,7 @@ fun open_escrow_row(keys: ResealKeys, message_id: String, ciphertext_b64: String
         val stale = open_with_any(keys.old_escrow, ciphertext, nonce, aad)
         if (stale != null) return EscrowOpen.Stale(stale, aad)
     }
+    if (opens_under_any(keys.readable_escrow, ciphertext, nonce, modes)) return EscrowOpen.Readable
     for (aad in modes) {
         for (key in keys.held_escrow) {
             val held = gcm_open(key, ciphertext, nonce, aad) ?: continue
@@ -107,18 +109,29 @@ val escrow_step: ResealStep = object : ResealStep {
                 when (val opened = open_escrow_row(ctx.keys, message_id, row.str("encrypted_plaintext"), row.str("plaintext_nonce"))) {
                     EscrowOpen.Current -> {
                         ctx.counts.current += 1
+                        ctx.escrow_holds?.observe_readable(message_id)
                         continue
                     }
                     EscrowOpen.Unreadable -> {
-                        ctx.counts.unreadable += 1
-                        unreadable.add(message_id)
+                        if (!ctx.keys.hold_unreadable) {
+                            ctx.counts.unreadable += 1
+                            unreadable.add(message_id)
+                        } else if (ctx.escrow_holds?.observe_unreadable(message_id, row.str("encrypted_plaintext"), row.str("plaintext_nonce")) != true) {
+                            ctx.counts.unreadable += 1
+                        }
                         continue
                     }
                     EscrowOpen.Held -> {
                         ctx.counts.unreadable += 1
                         continue
                     }
+                    EscrowOpen.Readable -> {
+                        ctx.counts.current += 1
+                        ctx.escrow_holds?.observe_readable(message_id)
+                        continue
+                    }
                     is EscrowOpen.Stale -> try {
+                        ctx.escrow_holds?.observe_readable(message_id)
                         val sealed = seal_under_new(ctx.keys, opened.plaintext, opened.aad, ctx.keys.new_escrow)
                         val body = json_object(
                             "message_id" to message_id,
@@ -135,6 +148,7 @@ val escrow_step: ResealStep = object : ResealStep {
                 if (writes % ESCROW_WRITES_PER_PAUSE == 0) pause_between_batches(ctx)
             }
             delete_unreadable_escrow(ctx, unreadable)
+            ctx.escrow_holds?.save()
             cursor = data.str("next_cursor")
             if (cursor.isNullOrEmpty()) {
                 return mark_step_done(ctx, progress)

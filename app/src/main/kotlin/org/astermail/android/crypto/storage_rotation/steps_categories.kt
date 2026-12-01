@@ -200,7 +200,9 @@ private fun build_ratchet_item(ctx: ResealContext, row: JsonObject): JsonObject?
     }
     val opened = open_ratchet_under_old(ctx.keys, ciphertext, nonce, bound_aad)
     if (opened == null) {
-        ctx.counts.unreadable += 1
+        val held = opens_under_any(ctx.keys.readable_ratchet, ciphertext, nonce, listOf(bound_aad, null)) ||
+            opens_under_any(ctx.keys.readable_aes, ciphertext, nonce)
+        if (held) ctx.counts.current += 1 else ctx.counts.unreadable += 1
         return null
     }
     try {
@@ -395,33 +397,47 @@ private suspend fun collect_candidate_emails(ctx: ResealContext): Set<String> {
     return emails
 }
 
-private suspend fun profile_note_tokens(ctx: ResealContext): Map<String, String> {
+private class NoteTokens(val moves: Map<String, String>, val swept: Set<String>)
+
+private suspend fun profile_note_tokens(ctx: ResealContext): NoteTokens {
     val tokens = HashMap<String, String>()
+    val swept = HashSet<String>()
     val new_key = ctx.keys.hmac(PROFILE_NOTES_HMAC_INFO)
     val old_keys = ctx.keys.old_hmacs(PROFILE_NOTES_HMAC_INFO)
-    for (email in collect_candidate_emails(ctx)) {
-        val new_token = sign_with(new_key, email)
-        tokens[new_token] = new_token
-        for (old_key in old_keys) {
-            val old_token = sign_with(old_key, email)
-            if (!tokens.containsKey(old_token)) tokens[old_token] = new_token
+    val swept_keys = ctx.swept_old_keys.map { derive_hmac_key(it, PROFILE_NOTES_HMAC_INFO) }
+    try {
+        for (email in collect_candidate_emails(ctx)) {
+            val new_token = sign_with(new_key, email)
+            tokens[new_token] = new_token
+            for (old_key in old_keys) {
+                val old_token = sign_with(old_key, email)
+                if (!tokens.containsKey(old_token)) tokens[old_token] = new_token
+            }
+            for (swept_key in swept_keys) swept.add(sign_with(swept_key, email))
         }
+    } finally {
+        swept_keys.forEach { it.fill(0) }
     }
-    return tokens
+    return NoteTokens(tokens, swept)
 }
 
-private fun build_profile_note_item(ctx: ResealContext, row: JsonObject, tokens: Map<String, String>): JsonObject? {
+private fun build_profile_note_item(ctx: ResealContext, row: JsonObject, tokens: NoteTokens): JsonObject? {
     val encrypted_note = row.str("encrypted_note")
     val note_nonce = row.str("note_nonce")
     val body = reseal_field(ctx.keys, encrypted_note, note_nonce)
     val row_token = row.str("email_token")
-    val email_token = row_token?.let { tokens[it] ?: it }
+    val email_token = row_token?.let { tokens.moves[it] ?: it }
     val token_changed = email_token != row_token
     if (body == ResealResult.Unreadable || body == ResealResult.Absent) {
         ctx.counts.unreadable += 1
         return null
     }
-    if (body == ResealResult.Current && !token_changed) {
+    if (body == ResealResult.Held && token_changed) {
+        ctx.counts.unreadable += 1
+        if (row_token in tokens.swept) ctx.progress.held_stale = saturating_add(ctx.progress.held_stale, 1)
+        return null
+    }
+    if (body == ResealResult.Held || (body == ResealResult.Current && !token_changed)) {
         ctx.counts.current += 1
         return null
     }
@@ -676,12 +692,6 @@ private suspend fun reseal_contact_attachments(ctx: ResealContext, contact_id: S
     val list = get_optional(ctx, base, "contact_attachments_list").as_object()
     val items = ArrayList<JsonObject>()
     for (entry in list.objects("items")) {
-        val meta_state = classify_sealed(ctx.keys, entry.str("encrypted_meta"), entry.str("meta_nonce"))
-        if (meta_state is SealedState.Current) {
-            ctx.counts.current += 1
-            continue
-        }
-        if (meta_state is SealedState.Stale) meta_state.plaintext.fill(0)
         val entry_target = "$base/${url_component(entry.str("id") ?: "undefined")}"
         val raw = get_optional(ctx, entry_target, "contact_attachment_get") ?: continue
         val row = raw.as_object() ?: EMPTY_OBJECT

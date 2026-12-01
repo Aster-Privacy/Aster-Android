@@ -39,6 +39,7 @@ class EnvelopeV2MetaMarkerTest {
 
     private val v1_tag: Byte = 1
     private val v2_tag: Byte = 2
+    private val v2_constant_tag: Byte = 3
 
     private fun b64(bytes: ByteArray): String = Base64.getEncoder().encodeToString(bytes)
 
@@ -47,7 +48,13 @@ class EnvelopeV2MetaMarkerTest {
     private fun sealed(tag: Byte, text: String): String = b64(byteArrayOf(tag) + text.toByteArray(Charsets.UTF_8))
 
     private inner class TaggedCrypto : EnvelopeV2Crypto {
-        override fun is_v2(sealed_b64: String): Boolean = unb64(sealed_b64).firstOrNull() == v2_tag
+        override fun is_v2(sealed_b64: String): Boolean = unb64(sealed_b64).firstOrNull().let { it == v2_tag || it == v2_constant_tag }
+
+        override fun open_constant_v2(sealed_b64: String): ByteArray? {
+            val raw = unb64(sealed_b64)
+            if (raw.firstOrNull() != v2_constant_tag) return null
+            return raw.copyOfRange(1, raw.size)
+        }
 
         override fun open_v1(sealed_b64: String): ByteArray? {
             val raw = unb64(sealed_b64)
@@ -148,6 +155,46 @@ class EnvelopeV2MetaMarkerTest {
             now_ms = { 0L },
             on_not_admitted = on_not_admitted,
         )
+    }
+
+    @Test
+    fun a_constant_sealed_level_two_meta_is_resealed_under_the_write_key() {
+        val server = MetaServer()
+        server.metas["a_constant"] = MetaRow(sealed(v2_constant_tag, "meta old"), LevelTwoEnvelope.meta_marker_b64())
+        server.metas["a_current"] = MetaRow(sealed(v2_tag, "meta done"), LevelTwoEnvelope.meta_marker_b64())
+
+        val result = sweep(server)
+
+        assertEquals(listOf("a_constant"), server.meta_puts.map { it.first })
+        assertEquals(sealed(v2_tag, "meta old"), server.metas.getValue("a_constant").encrypted_meta)
+        assertEquals(0, result.counts.unreadable)
+        assertEquals(0, result.blocked_total)
+    }
+
+    @Test
+    fun a_constant_sealed_level_two_meta_that_cannot_be_rewritten_blocks_the_pass() {
+        val server = MetaServer()
+        server.metas["a_constant"] = MetaRow(sealed(v2_constant_tag, "meta old"), LevelTwoEnvelope.meta_marker_b64())
+        server.put_reply = ApiReply(400, code = "VALIDATION_ERROR")
+
+        val result = sweep(server)
+
+        assertEquals(1, result.counts.rejected)
+        assertEquals(0, result.counts.unreadable)
+        assertEquals(1, result.blocked_total)
+    }
+
+    @Test
+    fun a_constant_sealed_level_two_meta_changed_elsewhere_is_counted_once() {
+        val server = MetaServer()
+        server.metas["a_constant"] = MetaRow(sealed(v2_constant_tag, "meta old"), LevelTwoEnvelope.meta_marker_b64())
+        server.put_reply = ApiReply(409, code = "CONFLICT")
+
+        val result = sweep(server)
+
+        assertEquals(1, result.counts.conflicts)
+        assertEquals(0, result.counts.unreadable)
+        assertEquals(1, result.blocked_total)
     }
 
     @Test

@@ -5172,7 +5172,11 @@ class SettingsViewModel @Inject constructor(
     }
 
     private fun open_recovery_email_noting(enc: String, nonce: String, identity_key: String): String? {
-        val identity_keys = listOf(identity_key) + session_key_store.get_previous_keys().orEmpty()
+        val constants_retired = session_key_store.public_constants_retired()
+        val identity_keys = org.astermail.android.mail.readable_identity_keys(
+            listOf(identity_key) + session_key_store.get_previous_keys().orEmpty(),
+            constants_retired,
+        )
         val decrypt_keks = session_key_store.get_decrypt_keks()
         open_recovery_email(
             enc,
@@ -5180,11 +5184,12 @@ class SettingsViewModel @Inject constructor(
             identity_keys,
             StorageWriteKey.real_decrypt_keks(decrypt_keks),
         )?.let { return it }
+        if (constants_retired) return null
         val opened = open_recovery_email(
             enc,
             nonce,
             identity_keys,
-            StorageWriteKey.with_public_fallback(decrypt_keks),
+            StorageWriteKey.with_public_fallback(decrypt_keks, constants_retired),
         )
         if (opened != null) session_key_store.note_public_constant_use()
         return opened
@@ -8279,7 +8284,7 @@ class SettingsViewModel @Inject constructor(
     ): String? {
         val ciphertext = android.util.Base64.decode(ciphertext_b64, android.util.Base64.DEFAULT)
         val nonce = android.util.Base64.decode(nonce_b64, android.util.Base64.DEFAULT)
-        for (key in identity_keys) {
+        for (key in org.astermail.android.mail.readable_identity_keys(identity_keys, session_key_store.public_constants_retired())) {
             try {
                 val derived = derive_field_key(key, TAG_VERSION_CURRENT)
                 try {
@@ -8294,6 +8299,7 @@ class SettingsViewModel @Inject constructor(
         }
         val opened_legacy = StorageWriteKey.open_with_decrypt_keks(
             session_key_store.get_decrypt_keks(),
+            session_key_store.public_constants_retired(),
             on_constant = {
                 session_key_store.note_public_constant_use()
                 on_constant()
@@ -8313,7 +8319,7 @@ class SettingsViewModel @Inject constructor(
     ): String? {
         val ciphertext = android.util.Base64.decode(ciphertext_b64, android.util.Base64.DEFAULT)
         val nonce = android.util.Base64.decode(nonce_b64, android.util.Base64.DEFAULT)
-        for (key in identity_keys) {
+        for (key in org.astermail.android.mail.readable_identity_keys(identity_keys, session_key_store.public_constants_retired())) {
             for (version in FOLDER_VERSIONS) {
                 try {
                     val derived = derive_field_key(key, version)
@@ -8330,6 +8336,7 @@ class SettingsViewModel @Inject constructor(
         }
         val opened_legacy = StorageWriteKey.open_with_decrypt_keks(
             session_key_store.get_decrypt_keks(),
+            session_key_store.public_constants_retired(),
             on_constant = {
                 session_key_store.note_public_constant_use()
                 on_constant()
@@ -8584,7 +8591,9 @@ class SettingsViewModel @Inject constructor(
 
         open_with_storage_keys(ciphertext, nonce)?.let { return String(it, Charsets.UTF_8) }
 
-        val identity_key = session_key_store.get_identity_key()
+        val identity_key = session_key_store.get_identity_key()?.takeIf {
+            org.astermail.android.mail.readable_identity_keys(listOf(it), session_key_store.public_constants_retired()).isNotEmpty()
+        }
         if (identity_key != null) {
             for (version in ALIAS_VERSIONS) {
                 try {
@@ -8801,8 +8810,10 @@ class SettingsViewModel @Inject constructor(
         val (secret_sources, placeholder_sources) =
             sources.partition { org.astermail.android.mail.is_secret_identity_key(it) }
         open_preferences_with_sources(ciphertext, nonce, secret_sources)?.let { return it }
+        val constants_retired = session_key_store.public_constants_retired()
         StorageWriteKey.open_with_decrypt_keks(
             session_key_store.get_decrypt_keks(),
+            constants_retired,
             on_constant = {
                 session_key_store.note_public_constant_use()
                 on_constant()
@@ -8810,6 +8821,7 @@ class SettingsViewModel @Inject constructor(
         ) { key ->
             runCatching { aes_gcm_decrypt(ciphertext, key, nonce) }.getOrNull()
         }?.let { return it }
+        if (constants_retired) return null
         val opened = open_preferences_with_sources(ciphertext, nonce, placeholder_sources) ?: return null
         session_key_store.note_public_constant_use()
         on_constant()

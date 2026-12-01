@@ -59,6 +59,8 @@ const val DEVICE_RECOVERY_ATTEMPT_SPACING_MS = 24L * 60 * 60 * 1000
 const val DEVICE_RECOVERY_MAX_ATTEMPTS = 3
 const val DEVICE_RECOVERY_PUT_BACKOFF_MS = 60L * 60 * 1000
 const val DEVICE_RECOVERY_PUT_RATE_LIMITED_BACKOFF_MS = 6L * 60 * 60 * 1000
+const val DEVICE_RECOVERY_FORGET_SINGLE_RETRIES = 4
+const val DEVICE_RECOVERY_REFUSED_EXPIRY_GRACE_MS = 7L * 24 * 60 * 60 * 1000
 
 interface DeviceRecoveryVaultCodec {
     fun decrypt_vault(encrypted_vault: String, vault_nonce: String, passphrase: ByteArray): ByteArray?
@@ -122,6 +124,8 @@ class DeviceRecovery internal constructor(
     private val commit: DeviceRecoveryCommit,
     private val now_ms: () -> Long,
     private val new_snapshot_id: () -> String,
+    private val device_id: () -> String?,
+    private val binding_id: () -> String?,
 ) {
     @Inject
     constructor(
@@ -154,6 +158,8 @@ class DeviceRecovery internal constructor(
         },
         System::currentTimeMillis,
         { UUID.randomUUID().toString() },
+        { runCatching { org.astermail.android.api.DeviceIdStore.get(context) }.getOrNull() },
+        FileDeviceRecoveryBinding(context)::load_or_create,
     )
 
     private val lock = Mutex()
@@ -161,6 +167,7 @@ class DeviceRecovery internal constructor(
     private var last_run_user: String? = null
     private var last_run_vault: String? = null
     private val archived_hashes = mutableMapOf<String, Set<String>>()
+    private val owed_drops = mutableMapOf<String, Set<String>>()
 
     internal var foreground_check: () -> Boolean = {
         runCatching {
@@ -199,6 +206,7 @@ class DeviceRecovery internal constructor(
     }
 
     internal suspend fun tick(user_id: String) {
+        retry_owed_drops()
         if (user_id.isEmpty()) {
             last_run_user = null
             last_run_vault = null
@@ -215,7 +223,9 @@ class DeviceRecovery internal constructor(
         }
         expire_snapshots(user_id)
         if (!enabled()) return
+        upgrade_legacy_snapshots(user_id)
         refresh_snapshot(user_id)
+        forget_dropped_snapshots(user_id)
         archived_hashes[user_id]?.let { prune_snapshots(user_id, it) }
     }
 
@@ -223,11 +233,13 @@ class DeviceRecovery internal constructor(
         runCatching { keys_api.get_account_key_capabilities().device_recovery }.getOrDefault(false)
 
     suspend fun run(user_id: String): Int {
+        retry_owed_drops()
         expire_snapshots(user_id)
         if (user_id.isEmpty()) return 0
         if (!enabled()) return 0
         if (session_key_store.get_user_id() != user_id) return 0
 
+        upgrade_legacy_snapshots(user_id)
         val inactive = inactive_key_set_hashes()
         var consumed = 0
 
@@ -255,6 +267,7 @@ class DeviceRecovery internal constructor(
         }
 
         refresh_snapshot(user_id)
+        forget_dropped_snapshots(user_id)
 
         if (inactive != null) {
             val hashes = inactive.values.toSet()
@@ -269,6 +282,7 @@ class DeviceRecovery internal constructor(
     suspend fun refresh_snapshot(user_id: String): Boolean {
         if (user_id.isEmpty()) return false
         if (session_key_store.get_user_id() != user_id) return false
+        val binding = binding_id()?.takeIf { it.isNotEmpty() } ?: return false
         val stored = session_key_store.get_encrypted_vault() ?: return false
         val passphrase = session_key_store.get_passphrase() ?: return false
 
@@ -278,7 +292,8 @@ class DeviceRecovery internal constructor(
 
             val source_hash = runCatching { vault_ciphertext_hash(stored.first) }.getOrNull() ?: return false
             val superseded = snapshot_store.list(user_id).filter { it.source_hash == source_hash }
-            if (superseded.any { now_ms() - it.created_at < DEVICE_RECOVERY_SNAPSHOT_REFRESH_MS }) return false
+            val current = superseded.filter { it.format != DEVICE_SNAPSHOT_FORMAT_V3 || it.binding_id == binding }
+            if (current.any { now_ms() - it.created_at < DEVICE_RECOVERY_SNAPSHOT_REFRESH_MS }) return false
             if (now_ms() < state_store.refresh_not_before(user_id)) return false
 
             val key = when (val loaded = key_provider.load(true)) {
@@ -317,7 +332,7 @@ class DeviceRecovery internal constructor(
                         payload,
                         secret,
                         key,
-                        DeviceSnapshotMeta(user_id, snapshot_id, source_hash),
+                        DeviceSnapshotMeta(user_id, binding, snapshot_id, source_hash),
                     )
                 }.getOrNull()
 
@@ -331,19 +346,20 @@ class DeviceRecovery internal constructor(
                             created_at = now_ms(),
                             iv = sealed.iv,
                             sealed = sealed.ciphertext,
+                            format = DEVICE_SNAPSHOT_FORMAT_V3,
+                            inner_format = DEVICE_SNAPSHOT_FORMAT_V3,
+                            binding_id = binding,
                         ),
                     )
 
                 if (!saved) {
-                    runCatching {
-                        recovery_api.delete_device_recovery_secrets(
-                            DeleteDeviceSecretsRequest(listOf(snapshot_id)),
-                        )
+                    if (server_forget(listOf(snapshot_id)) == ServerForget.LIMITED) {
+                        state_store.put_forget_not_before(user_id, now_ms() + DEVICE_RECOVERY_PUT_RATE_LIMITED_BACKOFF_MS)
                     }
                     return false
                 }
 
-                forget_snapshots(user_id, superseded.map { it.snapshot_id })
+                forget_snapshots(user_id, current.map { it.snapshot_id })
                 return true
             } finally {
                 secret.fill(0)
@@ -351,6 +367,47 @@ class DeviceRecovery internal constructor(
         } finally {
             passphrase.fill(0)
         }
+    }
+
+    private fun legacy_formats(user_id: String): Set<Int> {
+        val formats = mutableSetOf<Int>()
+        if (state_store.unbound_snapshots_retired(user_id)) return formats
+        formats.add(DEVICE_SNAPSHOT_FORMAT_V2)
+        if (!state_store.legacy_snapshots_retired(user_id)) formats.add(DEVICE_SNAPSHOT_FORMAT_V1)
+        return formats
+    }
+
+    private fun mark_retired_formats(user_id: String, records: List<DeviceSnapshotRecord>) {
+        if (records.none { it.format == DEVICE_SNAPSHOT_FORMAT_V1 }) state_store.retire_legacy_snapshots(user_id)
+        if (records.all { it.format == DEVICE_SNAPSHOT_FORMAT_V3 }) state_store.retire_unbound_snapshots(user_id)
+    }
+
+    internal suspend fun upgrade_legacy_snapshots(user_id: String) {
+        if (user_id.isEmpty()) return
+        val allowed = legacy_formats(user_id)
+        val records = snapshot_store.list(user_id)
+        val refused = records.filter { it.format != DEVICE_SNAPSHOT_FORMAT_V3 && it.format !in allowed }
+        forget_snapshots(user_id, refused.map { it.snapshot_id })
+        val cutoff = now_ms() - DEVICE_RECOVERY_SNAPSHOT_TTL_MS
+        val pending = records.filter {
+            it.format != DEVICE_SNAPSHOT_FORMAT_V3 && it.format in allowed && it.created_at > cutoff
+        }
+        if (pending.isEmpty()) {
+            mark_retired_formats(user_id, emptyList())
+            return
+        }
+        val binding = binding_id()?.takeIf { it.isNotEmpty() } ?: return
+        val key = when (val loaded = key_provider.load(false)) {
+            is DeviceRecoveryKeyLoad.Ready -> loaded.key
+            DeviceRecoveryKeyLoad.Missing -> return
+            DeviceRecoveryKeyLoad.Unavailable -> return
+        }
+        val legacy_device = device_id()?.takeIf { it.isNotEmpty() }
+        for (record in pending) {
+            val rewrapped = rewrap_legacy_device_snapshot(record, key, binding, legacy_device) ?: continue
+            snapshot_store.save(rewrapped)
+        }
+        mark_retired_formats(user_id, snapshot_store.list(user_id).filter { it.created_at > cutoff })
     }
 
     private fun load_vault(encrypted_vault: String, vault_nonce: String, passphrase: ByteArray): JSONObject? {
@@ -492,8 +549,14 @@ class DeviceRecovery internal constructor(
 
         val opened = mutableListOf<OpenedSnapshot>()
         val attempted = mutableListOf<String>()
+        val binding = DeviceSnapshotBinding(
+            binding_id()?.takeIf { it.isNotEmpty() },
+            device_id()?.takeIf { it.isNotEmpty() },
+        )
 
-        for (chunk in records.chunked(MAX_DEVICE_SECRETS_PER_REQUEST)) {
+        val cutoff = now_ms() - DEVICE_RECOVERY_SNAPSHOT_TTL_MS
+        val live = records.filter { it.created_at > cutoff }
+        for (chunk in live.chunked(MAX_DEVICE_SECRETS_PER_REQUEST)) {
             val response = runCatching {
                 recovery_api.fetch_device_recovery_secrets(
                     FetchDeviceSecretsRequest(chunk.map { it.snapshot_id }),
@@ -510,7 +573,13 @@ class DeviceRecovery internal constructor(
                     secret.fill(0)
                     continue
                 }
-                val payload = open_device_snapshot(record, secret, key)
+                val payload = open_device_snapshot(
+                    record,
+                    secret,
+                    key,
+                    binding,
+                    legacy_formats(record.user_id),
+                )
                 secret.fill(0)
                 if (payload != null) opened.add(OpenedSnapshot(record, payload))
             }
@@ -531,25 +600,90 @@ class DeviceRecovery internal constructor(
 
     private fun drop_attempts(user_id: String, snapshot_ids: Collection<String>) {
         if (snapshot_ids.isEmpty()) return
+        val dropped = snapshot_ids.toSet()
+        val refused = state_store.refused_forgets(user_id)
+        if (dropped.any { it in refused }) state_store.put_refused_forgets(user_id, refused - dropped)
         val attempts = state_store.attempts(user_id)
-        if (snapshot_ids.none { it in attempts }) return
-        state_store.put_attempts(user_id, attempts - snapshot_ids.toSet())
+        if (dropped.none { it in attempts }) return
+        state_store.put_attempts(user_id, attempts - dropped)
     }
 
     private fun forget_orphaned_attempts(user_id: String) {
+        val present = snapshot_store.list(user_id).map { it.snapshot_id }.toSet()
+        val refused = state_store.refused_forgets(user_id)
+        val refused_kept = refused.filterKeys { it in present }
+        if (refused_kept.size != refused.size) state_store.put_refused_forgets(user_id, refused_kept)
         val attempts = state_store.attempts(user_id)
         if (attempts.isEmpty()) return
-        val present = snapshot_store.list(user_id).map { it.snapshot_id }.toSet()
         val kept = attempts.filterKeys { it in present }
         if (kept.size != attempts.size) state_store.put_attempts(user_id, kept)
     }
 
     private fun drop_unopenable_snapshots() {
         for ((owner, records) in snapshot_store.list_all().groupBy { it.user_id }) {
-            val ids = records.map { it.snapshot_id }
-            snapshot_store.delete(owner, ids)
-            drop_attempts(owner, ids)
+            drop_snapshots(owner, records.map { it.snapshot_id })
         }
+    }
+
+    private fun retry_owed_drops() {
+        if (owed_drops.isEmpty()) return
+        val owed = owed_drops.toMap()
+        owed_drops.clear()
+        val present = snapshot_store.list_all().groupBy({ it.user_id }, { it.snapshot_id })
+        for ((owner, ids) in owed) {
+            val still_held = present[owner].orEmpty().filter { it in ids }
+            if (still_held.isNotEmpty()) drop_snapshots(owner, still_held)
+        }
+    }
+
+    private fun drop_snapshots(owner: String, ids: List<String>) {
+        val forget_owner = owner.ifEmpty { session_key_store.get_user_id().orEmpty() }
+        val queued = forget_owner.isNotEmpty() &&
+            state_store.put_pending_forgets(forget_owner, state_store.pending_forgets(forget_owner) + ids)
+        if (!queued) {
+            owed_drops[owner] = owed_drops[owner].orEmpty() + ids
+            return
+        }
+        snapshot_store.delete(owner, ids)
+        drop_attempts(owner, ids)
+    }
+
+    private suspend fun forget_dropped_snapshots(user_id: String) {
+        if (user_id.isEmpty() || session_key_store.get_user_id() != user_id) return
+        val pending = state_store.pending_forgets(user_id)
+        if (pending.isEmpty()) return
+        if (now_ms() < state_store.forget_not_before(user_id)) return
+        val left = pending.toMutableSet()
+        var single_retries = DEVICE_RECOVERY_FORGET_SINGLE_RETRIES
+        var limited = false
+        for (chunk in pending.sorted().chunked(MAX_DEVICE_SECRETS_PER_REQUEST)) {
+            when (server_forget(chunk)) {
+                ServerForget.GONE -> left.removeAll(chunk.toSet())
+                ServerForget.KEPT -> Unit
+                ServerForget.LIMITED -> limited = true
+                ServerForget.REJECTED -> {
+                    if (chunk.size == 1) {
+                        left.remove(chunk[0])
+                    } else {
+                        for (id in chunk) {
+                            if (single_retries <= 0) break
+                            single_retries -= 1
+                            when (server_forget(listOf(id))) {
+                                ServerForget.GONE, ServerForget.REJECTED -> left.remove(id)
+                                ServerForget.KEPT -> Unit
+                                ServerForget.LIMITED -> {
+                                    limited = true
+                                    break
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (limited) break
+        }
+        if (left != pending) state_store.put_pending_forgets(user_id, left)
+        if (limited) state_store.put_forget_not_before(user_id, now_ms() + DEVICE_RECOVERY_PUT_RATE_LIMITED_BACKOFF_MS)
     }
 
     private suspend fun expire_snapshots(signed_in_user: String) {
@@ -563,36 +697,100 @@ class DeviceRecovery internal constructor(
                 owner == signed_in_user &&
                 session_key_store.get_user_id() == owner
             if (owner_signed_in) {
-                for (chunk in ids.chunked(MAX_DEVICE_SECRETS_PER_REQUEST)) {
-                    runCatching {
-                        recovery_api.delete_device_recovery_secrets(DeleteDeviceSecretsRequest(chunk))
-                    }
-                }
+                forget_snapshots(owner, ids)
+                abandon_refused_snapshots(owner, records)
+                continue
             }
             snapshot_store.delete(owner, ids)
             drop_attempts(owner, ids)
         }
     }
 
+    private fun abandon_refused_snapshots(user_id: String, expired: List<DeviceSnapshotRecord>) {
+        val refused = state_store.refused_forgets(user_id)
+        if (refused.isEmpty()) return
+        val cutoff = now_ms() - DEVICE_RECOVERY_SNAPSHOT_TTL_MS - DEVICE_RECOVERY_REFUSED_EXPIRY_GRACE_MS
+        val abandoned = expired.filter { it.created_at <= cutoff && it.snapshot_id in refused }.map { it.snapshot_id }
+        if (abandoned.isEmpty()) return
+        snapshot_store.delete(user_id, abandoned)
+        drop_attempts(user_id, abandoned)
+    }
+
+    private enum class ServerForget { GONE, REJECTED, LIMITED, KEPT }
+
+    private suspend fun server_forget(snapshot_ids: List<String>): ServerForget =
+        try {
+            val ok = recovery_api.delete_device_recovery_secrets(DeleteDeviceSecretsRequest(snapshot_ids)).success
+            if (ok) ServerForget.GONE else ServerForget.KEPT
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: ApiError.NotFoundError) {
+            ServerForget.GONE
+        } catch (_: ApiError.ValidationError) {
+            ServerForget.REJECTED
+        } catch (_: ApiError.RateLimited) {
+            ServerForget.LIMITED
+        } catch (_: Throwable) {
+            ServerForget.KEPT
+        }
+
     private suspend fun forget_snapshots(user_id: String, snapshot_ids: List<String>) {
         if (snapshot_ids.isEmpty()) return
-        for (chunk in snapshot_ids.chunked(MAX_DEVICE_SECRETS_PER_REQUEST)) {
-            val deleted = runCatching {
-                recovery_api.delete_device_recovery_secrets(DeleteDeviceSecretsRequest(chunk)).success
-            }.getOrDefault(false)
-            if (deleted) {
-                snapshot_store.delete(user_id, chunk)
-                drop_attempts(user_id, chunk)
-            }
+        val started_at = now_ms()
+        if (started_at < state_store.forget_not_before(user_id)) return
+        val known = state_store.refused_forgets(user_id)
+        val refusals = known.toMutableMap()
+        val ids = snapshot_ids.distinct().filter { id ->
+            val refused_at = known[id]
+            refused_at == null || started_at - refused_at >= DEVICE_RECOVERY_ATTEMPT_SPACING_MS
         }
+        var single_retries = DEVICE_RECOVERY_FORGET_SINGLE_RETRIES
+        var limited = false
+        for (chunk in ids.chunked(MAX_DEVICE_SECRETS_PER_REQUEST)) {
+            val gone = mutableListOf<String>()
+            when (server_forget(chunk)) {
+                ServerForget.GONE -> gone.addAll(chunk)
+                ServerForget.LIMITED -> limited = true
+                ServerForget.KEPT -> Unit
+                ServerForget.REJECTED -> {
+                    if (chunk.size == 1) {
+                        refusals[chunk[0]] = started_at
+                    } else {
+                        for (id in chunk) {
+                            if (single_retries <= 0) break
+                            single_retries -= 1
+                            when (server_forget(listOf(id))) {
+                                ServerForget.LIMITED -> {
+                                    limited = true
+                                    break
+                                }
+                                ServerForget.GONE -> gone.add(id)
+                                ServerForget.REJECTED -> refusals[id] = started_at
+                                ServerForget.KEPT -> Unit
+                            }
+                        }
+                    }
+                }
+            }
+            if (gone.isNotEmpty()) {
+                snapshot_store.delete(user_id, gone)
+                refusals.keys.removeAll(gone.toSet())
+                drop_attempts(user_id, gone)
+            }
+            if (limited) break
+        }
+        if (refusals != state_store.refused_forgets(user_id)) state_store.put_refused_forgets(user_id, refusals)
+        if (limited) state_store.put_forget_not_before(user_id, now_ms() + DEVICE_RECOVERY_PUT_RATE_LIMITED_BACKOFF_MS)
     }
 
     private suspend fun prune_snapshots(user_id: String, protected_hashes: Set<String>) {
         val stale = mutableListOf<String>()
         var recent_kept = 0
 
-        for (record in snapshot_store.list(user_id)) {
+        val binding = binding_id()?.takeIf { it.isNotEmpty() }
+        for (record in snapshot_store.list(user_id).sortedByDescending { it.created_at }) {
             if (record.source_hash in protected_hashes) continue
+            if (record.format == DEVICE_SNAPSHOT_FORMAT_V3 && record.binding_id != binding) continue
             if (recent_kept < DEVICE_RECOVERY_SNAPSHOTS_KEPT) {
                 recent_kept += 1
                 continue
