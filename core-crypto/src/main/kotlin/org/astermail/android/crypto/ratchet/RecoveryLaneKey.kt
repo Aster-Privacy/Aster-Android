@@ -27,6 +27,7 @@ import java.nio.ByteBuffer
 import java.security.SecureRandom
 import org.bouncycastle.asn1.x9.ECNamedCurveTable
 import org.bouncycastle.crypto.digests.SHA256Digest
+import org.bouncycastle.crypto.digests.SHA3Digest
 import org.bouncycastle.crypto.params.ECDomainParameters
 import org.bouncycastle.crypto.params.ECPrivateKeyParameters
 import org.bouncycastle.crypto.params.ECPublicKeyParameters
@@ -45,6 +46,7 @@ object RecoveryLaneKey {
     private const val SCALAR_LEN = 32
     private const val PQ_PUBLIC_LEN = 1184
     private const val PQ_SECRET_LEN = 2400
+    private const val PQ_DK_PKE_LEN = 1152
     private const val SIGNATURE_LEN = 64
     private const val NONCE_LEN = 12
     private const val MAX_U32 = 0xffffffffL
@@ -136,20 +138,45 @@ object RecoveryLaneKey {
     }
 
     fun verify_record(record: String, identity_public: String, now_seconds: Long): Public? {
+        val key = verify_signature(record, identity_public) ?: return null
+        if (key.not_after <= now_seconds) return null
+        if (key.not_after > now_seconds + MAX_AHEAD_SECONDS) return null
+        return key
+    }
+
+    fun verify_signature(record: String, identity_public: String): Public? {
         val parsed = parse_record(record) ?: return null
         if (parsed.key.identity_public != identity_public) return null
-        if (parsed.key.not_after <= now_seconds) return null
-        if (parsed.key.not_after > now_seconds + MAX_AHEAD_SECONDS) return null
         return try {
             val point = curve.curve.decodePoint(RatchetCrypto.b64_decode(identity_public))
-            val signer = ECDSASigner()
-            signer.init(false, ECPublicKeyParameters(point, curve))
             val r = BigInteger(1, parsed.signature.copyOfRange(0, 32))
             val s = BigInteger(1, parsed.signature.copyOfRange(32, 64))
+            if (r.signum() <= 0 || r >= curve.n) return null
+            if (s.signum() <= 0 || s > curve.n.shiftRight(1)) return null
+            val signer = ECDSASigner()
+            signer.init(false, ECPublicKeyParameters(point, curve))
             if (signer.verifySignature(RatchetCrypto.sha256(parsed.message), r, s)) parsed.key else null
         } catch (_: Throwable) {
             null
         }
+    }
+
+    private fun pq_secret_matches(pq_secret: ByteArray, pq_public_b64: String): Boolean {
+        if (pq_secret.size != PQ_SECRET_LEN) return false
+        val pq_public = try {
+            RatchetCrypto.b64_decode(pq_public_b64)
+        } catch (_: Throwable) {
+            return false
+        }
+        if (pq_public.size != PQ_PUBLIC_LEN) return false
+        val embedded = pq_secret.copyOfRange(PQ_DK_PKE_LEN, PQ_DK_PKE_LEN + PQ_PUBLIC_LEN)
+        val embedded_hash = pq_secret.copyOfRange(PQ_DK_PKE_LEN + PQ_PUBLIC_LEN, PQ_DK_PKE_LEN + PQ_PUBLIC_LEN + 32)
+        val digest = SHA3Digest(256)
+        digest.update(pq_public, 0, pq_public.size)
+        val hash = ByteArray(32)
+        digest.doFinal(hash, 0)
+        return java.security.MessageDigest.isEqual(embedded, pq_public) &&
+            java.security.MessageDigest.isEqual(embedded_hash, hash)
     }
 
     private fun identity_scalar(identity_jwk: String): ByteArray {
@@ -216,7 +243,7 @@ object RecoveryLaneKey {
             } catch (_: Throwable) {
                 null
             }
-            if (derived != parsed.key.ec_public) {
+            if (derived != parsed.key.ec_public || !pq_secret_matches(pq_secret, parsed.key.pq_public)) {
                 ec_private.fill(0)
                 pq_secret.fill(0)
                 return null

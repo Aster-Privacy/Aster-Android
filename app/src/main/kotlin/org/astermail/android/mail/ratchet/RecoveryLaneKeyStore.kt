@@ -73,9 +73,23 @@ class RecoveryLaneKeyStore @Inject constructor(
 
     private fun find_row(rows: List<OwnLaneKeyRow>, identity_public: String, lane_key_id: Long): OwnLaneKeyRow? =
         rows.firstOrNull { row ->
-            val key = RecoveryLaneKey.parse_record(row.record)?.key
-            key != null && key.lane_key_id == lane_key_id && key.identity_public == identity_public
+            RecoveryLaneKey.verify_signature(row.record, identity_public)?.lane_key_id == lane_key_id
         }
+
+    private fun usable_own_keys(
+        rows: List<OwnLaneKeyRow>,
+        identity_jwk: String,
+        identity_public: String,
+    ): List<RecoveryLaneKey.Public> = rows.mapNotNull { row ->
+        val key = RecoveryLaneKey.verify_signature(row.record, identity_public) ?: return@mapNotNull null
+        val secret = try {
+            RecoveryLaneKey.open_private(identity_jwk, row.record, row.sealed_private)
+        } catch (_: Throwable) {
+            null
+        } ?: return@mapNotNull null
+        secret.wipe()
+        key
+    }
 
     suspend fun own_lane_key_secret(
         identity_jwk: String,
@@ -104,9 +118,7 @@ class RecoveryLaneKeyStore @Inject constructor(
 
     suspend fun ensure_lane_key_current(identity_jwk: String, identity_public: String): Boolean {
         val now = now_seconds()
-        val newest = load_own_rows(identity_public, true)
-            .mapNotNull { RecoveryLaneKey.parse_record(it.record)?.key }
-            .filter { it.identity_public == identity_public }
+        val newest = usable_own_keys(load_own_rows(identity_public, true), identity_jwk, identity_public)
             .maxOfOrNull { it.not_after } ?: 0L
         if (newest - RecoveryLaneKey.LIFETIME_SECONDS + RecoveryLaneKey.ROTATE_AFTER_SECONDS > now) return false
         val built = RecoveryLaneKey.generate(identity_jwk, identity_public, now)
@@ -120,11 +132,10 @@ class RecoveryLaneKeyStore @Inject constructor(
         }
     }
 
-    suspend fun has_current_lane_key(identity_public: String): Boolean {
+    suspend fun has_current_lane_key(identity_jwk: String, identity_public: String): Boolean {
         val now = now_seconds()
-        return load_own_rows(identity_public, false)
-            .mapNotNull { RecoveryLaneKey.parse_record(it.record)?.key }
-            .any { it.identity_public == identity_public && it.not_after > now }
+        return usable_own_keys(load_own_rows(identity_public, false), identity_jwk, identity_public)
+            .any { it.not_after > now }
     }
 
     companion object {

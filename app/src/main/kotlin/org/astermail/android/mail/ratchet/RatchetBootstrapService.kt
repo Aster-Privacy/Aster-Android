@@ -292,7 +292,7 @@ class RatchetBootstrapService @Inject constructor(
             val own_public = RatchetCrypto.b64_encode(RatchetCrypto.p256_public_raw_from_private_jwk(identity_jwk))
             if (own_public != identity_public_b64) return false
             store.ensure_lane_key_current(identity_jwk, identity_public_b64)
-            store.has_current_lane_key(identity_public_b64)
+            store.has_current_lane_key(identity_jwk, identity_public_b64)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Throwable) {
