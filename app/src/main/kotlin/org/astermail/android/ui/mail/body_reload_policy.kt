@@ -58,6 +58,9 @@ internal class body_reload_policy(
         return true
     }
 
+    fun should_rebuild_after_resume(view_present: Boolean, frame_answered: Boolean, content_height: Int): Boolean =
+        !view_present || !frame_answered || content_height <= 0
+
     fun on_renderer_gone(): renderer_gone_action {
         if (regenerations < max_regenerations) {
             regenerations++

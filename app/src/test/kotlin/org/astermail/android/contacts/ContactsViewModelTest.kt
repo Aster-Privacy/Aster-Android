@@ -983,6 +983,31 @@ class ContactsViewModelTest {
     }
 
     @Test
+    fun `a stale load in flight does not restore merged contacts`() = runTest {
+        val primary = fake_contact("c_1", "Alice Smith", "alice@astermail.org")
+        val secondary = fake_contact("c_2", "Alice S", "alice@astermail.org")
+        var calls = 0
+        coEvery { repository.fetch_contacts() } coAnswers {
+            calls += 1
+            if (calls == 1) {
+                kotlinx.coroutines.delay(5000)
+                Result.success(listOf(primary, secondary))
+            } else {
+                Result.success(listOf(primary))
+            }
+        }
+        coEvery { repository.update_contact("c_1", any()) } returns Result.success(Unit)
+        coEvery { repository.bulk_delete_contacts(listOf("c_2")) } returns
+            Result.success(DeleteContactResponse(success = true, deleted_count = 1))
+
+        vm.load_contacts(quiet = true)
+        vm.merge_duplicates(listOf(primary, secondary))
+        advanceUntilIdle()
+
+        assertEquals(listOf("c_1"), vm.state.value.contacts.map { it.id })
+    }
+
+    @Test
     fun `merge_duplicates needs at least two contacts`() = runTest {
         var merged = true
         vm.merge_duplicates(listOf(fake_contact())) { ok -> merged = ok }
