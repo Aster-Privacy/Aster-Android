@@ -25,6 +25,10 @@ object PrekeyBundlePolicy {
     const val require_verified_prekey_bundle: Boolean = true
 }
 
+class RecipientEntryMissingException(
+    recipient: String?,
+) : RatchetEncryptionException(recipient, "no prekey bundle available for recipient")
+
 class UnverifiedPrekeyBundleException(
     recipient: String?,
 ) : RatchetEncryptionException(recipient, "recipient prekey bundle is not verified")
@@ -83,6 +87,7 @@ suspend fun seal_internal_body(
     } catch (e: RatchetEncryptionException) {
         if (
             e !is UnverifiedPrekeyBundleException &&
+            e !is RecipientEntryMissingException &&
             e !is RecoveryLaneDowngradeException
         ) {
             throw e

@@ -111,6 +111,17 @@ class PrekeyBundlePolicyTest {
     }
 
     @Test
+    fun `missing address entry falls back to pgp`() = runTest {
+        val sealed = seal_internal_body(
+            recipients = listOf(recipient_email),
+            allow_non_post_quantum = true,
+            seal_ratchet = { throw RecipientEntryMissingException(recipient_email) },
+            seal_pgp = { "pgp" },
+        )
+        assertEquals("pgp", sealed)
+    }
+
+    @Test
     fun `unverified bundle asks for the post quantum confirmation first`() = runTest {
         var pgp_calls = 0
         val thrown = runCatching {

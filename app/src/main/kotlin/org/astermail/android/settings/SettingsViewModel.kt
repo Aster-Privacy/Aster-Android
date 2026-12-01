@@ -435,6 +435,7 @@ class SettingsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val external_pgp_key_store_provider: dagger.Lazy<org.astermail.android.crypto.ExternalPgpKeyStore>? = null,
     private val contacts_repository_provider: dagger.Lazy<org.astermail.android.contacts.ContactsRepository>? = null,
+    private val address_directory_provider: dagger.Lazy<org.astermail.android.mail.ratchet.AddressIdentityDirectory>? = null,
 ) : ViewModel() {
 
     internal var default_dispatcher: CoroutineDispatcher = Dispatchers.Default
@@ -8461,6 +8462,19 @@ class SettingsViewModel @Inject constructor(
             listOfNotNull(account?.email),
         )
         org.astermail.android.security.SenderTrustStore.set_own_addresses(source.name, published.map { it.first })
+        publish_own_address_entries(source.name, published.map { it.first })
+    }
+
+    private fun publish_own_address_entries(source: String, addresses: List<String>) {
+        val directory = address_directory_provider?.get() ?: return
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                directory.publish_own_addresses(source, addresses)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+            }
+        }
     }
 
     private fun decrypt_alias(alias: AliasInfo): AliasInfo {

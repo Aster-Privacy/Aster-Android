@@ -331,7 +331,14 @@ class RatchetEncryptor @Inject constructor(
         username: String,
         recipient_email: String,
         bundle: PrekeyBundleResponse,
-    ): Boolean {
+    ): Boolean = checked_prekey_binding(conversation_id, username, recipient_email, bundle).first
+
+    private suspend fun checked_prekey_binding(
+        conversation_id: String,
+        username: String,
+        recipient_email: String,
+        bundle: PrekeyBundleResponse,
+    ): Pair<Boolean, Long?> {
         val pinned_owner = identity_pins.owner_key_pin(recipient_email)?.takeIf { it.isNotBlank() }
         val signature = bundle.signed_prekey_signature
         val signed = PrekeyBindingVerifier.is_pgp_signature(signature)
@@ -348,7 +355,7 @@ class RatchetEncryptor @Inject constructor(
             if (BuildConfig.DEBUG) {
                 android.util.Log.w("AsterRatchet", "prekey bundle carries a legacy unsigned binding")
             }
-            return false
+            return false to null
         }
 
         val verifying_key = fetch_verifying_key(username, recipient_email)
@@ -411,7 +418,24 @@ class RatchetEncryptor @Inject constructor(
                 )
             }
         }
-        return verdict.covers_pq_identity
+        return verdict.covers_pq_identity to verdict.signed_at
+    }
+
+    private suspend fun require_current_bundle_keys(
+        conversation_id: String,
+        recipient_email: String,
+        bundle: PrekeyBundleResponse,
+        signed_at: Long?,
+    ) {
+        if (signed_at == null) return
+        val accepted = identity_pins.accept_bundle_keys(
+            conversation_id = conversation_id,
+            identity_key_b64 = bundle.kem_identity_key,
+            signed_prekey_b64 = bundle.signed_prekey,
+            pq_kem_public_key_b64 = bundle.pq_kem_public_key,
+            signed_at = signed_at,
+        )
+        if (!accepted) reject_directory_bundle(conversation_id, recipient_email, bundle)
     }
 
     private suspend fun verify_identity_pin(
@@ -521,8 +545,9 @@ class RatchetEncryptor @Inject constructor(
         val bundle = resolved.bundle
         return when (resolved.trust) {
             DirectoryTrust.ACCOUNT -> {
-                val covers = verify_prekey_binding(conversation_id, username, recipient_email, bundle)
+                val (covers, signed_at) = checked_prekey_binding(conversation_id, username, recipient_email, bundle)
                 verify_identity_pin(conversation_id, recipient_email, bundle)
+                require_current_bundle_keys(conversation_id, recipient_email, bundle, signed_at)
                 covers
             }
             DirectoryTrust.DOWNGRADED -> {
@@ -536,8 +561,9 @@ class RatchetEncryptor @Inject constructor(
                 if (pinned == null || pinned != identity_pins.fingerprint_of(bundle.kem_identity_key)) {
                     reject_directory_bundle(conversation_id, recipient_email, bundle)
                 }
-                val covers = verify_prekey_binding(conversation_id, username, recipient_email, bundle)
+                val (covers, signed_at) = checked_prekey_binding(conversation_id, username, recipient_email, bundle)
                 verify_identity_pin(conversation_id, recipient_email, bundle)
+                require_current_bundle_keys(conversation_id, recipient_email, bundle, signed_at)
                 covers
             }
             DirectoryTrust.REPLACED, DirectoryTrust.INVALID ->
@@ -548,7 +574,12 @@ class RatchetEncryptor @Inject constructor(
                 true
             }
             DirectoryTrust.ENDORSED -> {
-                identity_pins.replace_pin(conversation_id, bundle.kem_identity_key)
+                identity_pins.adopt_endorsed_identity(
+                    conversation_id = conversation_id,
+                    peer_email = recipient_email,
+                    identity_key_b64 = bundle.kem_identity_key,
+                    observed_at = System.currentTimeMillis(),
+                )
                 runCatching { identity_pins.mark_address_rooted(conversation_id) }
                 true
             }
@@ -671,7 +702,7 @@ class RatchetEncryptor @Inject constructor(
             } else {
                 val entry = directory_entry ?: run {
                     if (BuildConfig.DEBUG) android.util.Log.w("AsterRatchet", "no prekey bundle for recipient")
-                    return null
+                    throw RecipientEntryMissingException(recipient_email)
                 }
                 resolved_bundle = entry.bundle
                 signature_covers_pq_identity = verify_directory_bundle(conversation_id, username, recipient_email, entry)

@@ -125,6 +125,7 @@ class RatchetEncryptorIdentityPinTest {
         syncer = mockk(relaxed = true)
         keys_api = mockk(relaxed = true)
         identity_pins = mockk(relaxed = true)
+        coEvery { identity_pins.accept_bundle_keys(any(), any(), any(), any(), any()) } returns true
         sender_key_heal = mockk(relaxed = true)
 
         coEvery { state_store.load(any()) } returns null

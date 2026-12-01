@@ -75,6 +75,7 @@ object AddressIdentity {
     private val pq_identity_salt = "aster/ratchet/address-pq-identity/v1".toByteArray(Charsets.UTF_8)
     private const val ENTRY_LABEL = "aster/ratchet/address-entry/v1"
     private const val ENDORSEMENT_LABEL = "aster/ratchet/address-endorsement/v1"
+    const val OWNER_LABEL = "aster/ratchet/address-owner/v1"
     private const val SCALAR_LEN = 32
     private const val SCALAR_SEED_LEN = 48
     private const val PQ_SEED_LEN = 64
@@ -313,6 +314,16 @@ object AddressIdentity {
             }
         }
         return false
+    }
+
+    fun owner_binding_text(
+        form: String,
+        kem_identity_key: String,
+        signed_prekey: String,
+        pq_kem_public_key: String?,
+    ): String {
+        val digest = entry_digest(OWNER_LABEL, form, kem_identity_key, signed_prekey, pq_kem_public_key)
+        return OWNER_LABEL + "\n" + digest.joinToString("") { "%02x".format(it.toInt() and 0xff) }
     }
 
     private fun length_prefixed_digest(parts: List<ByteArray>): ByteArray {

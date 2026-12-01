@@ -84,6 +84,7 @@ data class PrekeyBundleResponse(
     val pq_capable: Boolean? = null,
     val address_scoped: Boolean? = null,
     val ec_one_time_prekey: EcOneTimePrekeyInfo? = null,
+    val owner_signature: String? = null,
 )
 
 @Serializable
@@ -201,6 +202,7 @@ data class UploadAddressBundleRequest(
     val signed_prekey: String,
     val signed_prekey_signature: String,
     val pq_kem_public_key: String? = null,
+    val owner_signature: String? = null,
 )
 
 @Serializable

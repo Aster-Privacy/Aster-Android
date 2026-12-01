@@ -62,6 +62,7 @@ class RatchetBootstrapService @Inject constructor(
     private val vault_updates: VaultUpdates,
     private val state_store: RatchetStateStore,
     private val token_store: TokenStore,
+    private val address_directory: javax.inject.Provider<AddressIdentityDirectory>? = null,
 ) {
 
     private val in_flight = AtomicBoolean(false)
@@ -229,6 +230,7 @@ class RatchetBootstrapService @Inject constructor(
             confirmed_user_ids.add(user_id)
             report_capability(user_id, keys.identity_public_b64, pq_public, force = uploaded)
             replenish_ec_one_time_prekeys()
+            publish_address_entries()
             return if (uploaded) RatchetBootstrapOutcome.Published else RatchetBootstrapOutcome.AlreadyPublished
         } finally {
             in_flight.set(false)
@@ -271,6 +273,15 @@ class RatchetBootstrapService @Inject constructor(
         }
         debug_log("upload_prekey_bundle result=$uploaded")
         return if (uploaded) null else RatchetBootstrapOutcome.Failed("upload_prekey_bundle rejected")
+    }
+
+    private suspend fun publish_address_entries() {
+        try {
+            address_directory?.get()?.publish_known_addresses()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+        }
     }
 
     private suspend fun report_capability(
@@ -781,7 +792,23 @@ class RatchetBootstrapService @Inject constructor(
         identity_public_b64: String,
         signed_prekey_public_b64: String,
         pq_identity_public_b64: String?,
-    ): String? {
+    ): String? = signed_text_b64(
+        signing_key,
+        PrekeyBindingSigner.binding_for_bundle(
+            identity_public_b64,
+            signed_prekey_public_b64,
+            pq_identity_public_b64,
+        ),
+    )
+
+    suspend fun sign_owner_text(text: String): String? {
+        val signing_key = published_signing_key()
+            ?: session_key_store.get_identity_key()?.takeIf { it.isNotBlank() }
+            ?: return null
+        return signed_text_b64(signing_key, text)
+    }
+
+    private fun signed_text_b64(signing_key: String, text: String): String? {
         val passphrase_bytes = session_key_store.get_passphrase() ?: return null
         val passphrase = org.astermail.android.util.passphrase_chars(passphrase_bytes)
         passphrase_bytes.fill(0)
@@ -789,11 +816,7 @@ class RatchetBootstrapService @Inject constructor(
             val armored = PrekeyBindingSigner.sign_cleartext(
                 armored_secret_key = signing_key,
                 passphrase = passphrase,
-                text = PrekeyBindingSigner.binding_for_bundle(
-                    identity_public_b64,
-                    signed_prekey_public_b64,
-                    pq_identity_public_b64,
-                ),
+                text = text,
             )
             base64_encode(armored.toByteArray(Charsets.UTF_8))
         }

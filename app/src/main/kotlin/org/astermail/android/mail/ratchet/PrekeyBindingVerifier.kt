@@ -44,6 +44,7 @@ enum class PrekeyBindingResult {
 data class PrekeyBindingVerdict(
     val result: PrekeyBindingResult,
     val covers_pq_identity: Boolean,
+    val signed_at: Long? = null,
 )
 
 object PrekeyBindingVerifier {
@@ -71,31 +72,10 @@ object PrekeyBindingVerifier {
         signed_prekey_b64: String,
         pq_identity_key_b64: String? = null,
     ): PrekeyBindingResult {
-        val armored = decode_signature_field(signature_block)
-            ?: return PrekeyBindingResult.UNSIGNED_LEGACY
-        if (recipient_public_key_armored.isNullOrBlank()) return PrekeyBindingResult.UNVERIFIABLE
-
-        val signed_text = runCatching { extract_signed_text(armored) }.getOrNull()
-            ?: return PrekeyBindingResult.UNVERIFIABLE
-        val signature = runCatching { extract_signature(armored) }.getOrNull()
-            ?: return PrekeyBindingResult.UNVERIFIABLE
-        val public_key = runCatching {
-            find_verifying_key(recipient_public_key_armored, signature.keyID)
-        }.getOrNull() ?: return PrekeyBindingResult.UNVERIFIABLE
-
-        val signature_valid = runCatching {
-            signature.init(BcPGPContentVerifierBuilderProvider(), public_key)
-            signature.update(canonical_text_bytes(signed_text))
-            signature.verify()
-        }.getOrNull() ?: return PrekeyBindingResult.UNVERIFIABLE
-        if (!signature_valid) return PrekeyBindingResult.INVALID
-
-        val primary = runCatching { owner_ring(recipient_public_key_armored).publicKey }.getOrNull()
-            ?: return PrekeyBindingResult.UNVERIFIABLE
-        val signed_in_time = runCatching {
-            signed_while_valid(signature, public_key, primary, System.currentTimeMillis())
-        }.getOrDefault(false)
-        if (!signed_in_time) return PrekeyBindingResult.UNVERIFIABLE
+        val signed_text = when (val checked = checked_signed_text(signature_block, recipient_public_key_armored)) {
+            is SignedText.Valid -> checked.text
+            is SignedText.Refused -> return checked.result
+        }
 
         val parts = when {
             signed_text.startsWith(canonical_prefix_v2) ->
@@ -116,6 +96,55 @@ object PrekeyBindingVerifier {
         return PrekeyBindingResult.VERIFIED
     }
 
+    fun verify_text(
+        signature_block: String,
+        public_key_armored: String?,
+        expected_text: String,
+    ): PrekeyBindingResult =
+        when (val checked = checked_signed_text(signature_block, public_key_armored)) {
+            is SignedText.Refused -> checked.result
+            is SignedText.Valid ->
+                if (checked.text.replace("\r\n", "\n").trimEnd('\n') == expected_text) {
+                    PrekeyBindingResult.VERIFIED
+                } else {
+                    PrekeyBindingResult.INVALID
+                }
+        }
+
+    private sealed class SignedText {
+        data class Valid(val text: String) : SignedText()
+        data class Refused(val result: PrekeyBindingResult) : SignedText()
+    }
+
+    private fun checked_signed_text(signature_block: String, public_key_armored: String?): SignedText {
+        val armored = decode_signature_field(signature_block)
+            ?: return SignedText.Refused(PrekeyBindingResult.UNSIGNED_LEGACY)
+        if (public_key_armored.isNullOrBlank()) return SignedText.Refused(PrekeyBindingResult.UNVERIFIABLE)
+
+        val signed_text = runCatching { extract_signed_text(armored) }.getOrNull()
+            ?: return SignedText.Refused(PrekeyBindingResult.UNVERIFIABLE)
+        val signature = runCatching { extract_signature(armored) }.getOrNull()
+            ?: return SignedText.Refused(PrekeyBindingResult.UNVERIFIABLE)
+        val public_key = runCatching {
+            find_verifying_key(public_key_armored, signature.keyID)
+        }.getOrNull() ?: return SignedText.Refused(PrekeyBindingResult.UNVERIFIABLE)
+
+        val signature_valid = runCatching {
+            signature.init(BcPGPContentVerifierBuilderProvider(), public_key)
+            signature.update(canonical_text_bytes(signed_text))
+            signature.verify()
+        }.getOrNull() ?: return SignedText.Refused(PrekeyBindingResult.UNVERIFIABLE)
+        if (!signature_valid) return SignedText.Refused(PrekeyBindingResult.INVALID)
+
+        val primary = runCatching { owner_ring(public_key_armored).publicKey }.getOrNull()
+            ?: return SignedText.Refused(PrekeyBindingResult.UNVERIFIABLE)
+        val signed_in_time = runCatching {
+            signed_while_valid(signature, public_key, primary, System.currentTimeMillis())
+        }.getOrDefault(false)
+        if (!signed_in_time) return SignedText.Refused(PrekeyBindingResult.UNVERIFIABLE)
+        return SignedText.Valid(signed_text)
+    }
+
     fun verify_binding(
         signature_block: String,
         recipient_public_key_armored: String?,
@@ -134,7 +163,14 @@ object PrekeyBindingVerifier {
             runCatching { decode_signature_field(signature_block)?.let { extract_signed_text(it) } }
                 .getOrNull()
                 ?.startsWith(canonical_prefix_v2) == true
-        return PrekeyBindingVerdict(result, covers_pq_identity)
+        val signed_at = if (result == PrekeyBindingResult.VERIFIED) {
+            runCatching {
+                decode_signature_field(signature_block)?.let { extract_signature(it)?.creationTime?.time }
+            }.getOrNull()?.takeIf { it > 0 }
+        } else {
+            null
+        }
+        return PrekeyBindingVerdict(result, covers_pq_identity, signed_at)
     }
 
     fun owner_fingerprint(armored_public_key: String?): String? {

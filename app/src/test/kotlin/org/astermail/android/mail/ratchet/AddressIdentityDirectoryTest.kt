@@ -320,10 +320,35 @@ class AddressIdentityDirectoryTest {
     }
 
     @Test
-    fun `unpinned scoped entry is trusted as an entry`() = runTest {
+    fun `unpinned entry without an owner signature uses the account key`() = runTest {
         coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } returns peer_entry()
+        coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } returns peer_account()
         val resolved = new_directory().resolve_recipient_bundle("peer", peer_alias, conversation_id)
+        assertEquals(DirectoryTrust.ACCOUNT, resolved?.trust)
+        assertFalse(resolved!!.scoped)
+    }
+
+    @Test
+    fun `unpinned entry bound by the owner key is trusted as an entry`() = runTest {
+        val owner_passphrase = "owner-binding-fixture"
+        val owner = org.astermail.android.crypto.PgpKeyGenerator.generate("Peer", peer_alias, owner_passphrase.toCharArray())
+        val entry = peer_entry()
+        val text = AddressIdentity.owner_binding_text(
+            peer_alias,
+            entry.kem_identity_key,
+            entry.signed_prekey,
+            entry.pq_kem_public_key,
+        )
+        val armored = PrekeyBindingSigner.sign_cleartext(owner.armored_private_key, owner_passphrase.toCharArray(), text)
+        val signed = entry.copy(owner_signature = java.util.Base64.getEncoder().encodeToString(armored.toByteArray(Charsets.UTF_8)))
+        coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } returns signed
+        val owner_keys = mockk<AddressOwnerKeys>()
+        coEvery { owner_keys.account_public_key(any(), any()) } returns owner.armored_public_key
+        coEvery { identity_pins.pin_owner_key_if_absent(any(), any()) } returns true
+        val directory = AddressIdentityDirectory(session_key_store, ratchet_api, identity_pins, owner_keys).also { it.now_ms = { clock } }
+        val resolved = directory.resolve_recipient_bundle("peer", peer_alias, conversation_id)
         assertEquals(DirectoryTrust.ENTRY, resolved?.trust)
+        assertEquals(OwnerPinStatus.FIRST, resolved?.owner_pin)
         assertTrue(resolved!!.scoped)
     }
 
