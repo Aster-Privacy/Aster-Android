@@ -1622,6 +1622,7 @@
     <string name="domain_record_required">Requis</string>
     <string name="domain_record_recommended">Recommandé</string>
     <string name="domain_add_invalid">Saisissez un nom de domaine comme example.com.</string>
+    <string name="domain_add_www_prefix">Saisissez votre domaine sans www.</string>
     <string name="domain_add_conflict">Ce domaine est déjà enregistré. Consultez votre liste de domaines ou contactez l\'assistance si un autre compte l\'utilise.</string>
     <string name="domain_add_plan_limit">Votre forfait a atteint sa limite de domaines personnalisés. Passez à un forfait supérieur pour ajouter un autre domaine.</string>
     <string name="domain_verify_success">Votre domaine est vérifié et prêt à l\'emploi.</string>

@@ -2181,6 +2181,7 @@
     <string name="domain_record_required">Obrigatório</string>
     <string name="domain_record_recommended">Recomendado</string>
     <string name="domain_add_invalid">Digite um nome de domínio como example.com.</string>
+    <string name="domain_add_www_prefix">Insira seu domínio sem www.</string>
     <string name="domain_add_conflict">Este domínio já está registrado. Confira sua lista de domínios ou entre em contato com o suporte se outra conta estiver usando o domínio.</string>
     <string name="domain_add_plan_limit">Seu plano atingiu o limite de domínios personalizados. Faça upgrade do plano para adicionar outro domínio.</string>
     <string name="domain_verify_success">Seu domínio está verificado e pronto para uso.</string>

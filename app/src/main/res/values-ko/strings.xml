@@ -2172,6 +2172,7 @@
     <string name="domain_record_required">필수</string>
     <string name="domain_record_recommended">권장</string>
     <string name="domain_add_invalid">example.com과 같은 도메인 이름을 입력하세요.</string>
+    <string name="domain_add_www_prefix">www 없이 도메인을 입력하세요.</string>
     <string name="domain_add_conflict">이 도메인은 이미 등록되어 있습니다. 도메인 목록을 확인하거나, 다른 계정에서 사용 중이라면 고객 지원에 문의하세요.</string>
     <string name="domain_add_plan_limit">현재 요금제의 사용자 지정 도메인 한도에 도달했습니다. 도메인을 더 추가하려면 요금제를 업그레이드하세요.</string>
     <string name="domain_verify_success">도메인이 확인되어 사용할 준비가 되었습니다.</string>

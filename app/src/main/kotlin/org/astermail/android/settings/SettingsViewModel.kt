@@ -3990,8 +3990,12 @@ class SettingsViewModel @Inject constructor(
 
     private fun add_domain_error(t: Throwable): String = when (t) {
         is ApiError.Conflict -> context.getString(R.string.domain_add_conflict)
-        is ApiError.ValidationError -> t.messages.firstOrNull { it.isNotBlank() }
-            ?: context.getString(R.string.domain_add_invalid)
+        is ApiError.ValidationError -> if (t.code == "DOMAIN_WWW_PREFIX") {
+            context.getString(R.string.domain_add_www_prefix)
+        } else {
+            t.messages.firstOrNull { it.isNotBlank() }
+                ?: context.getString(R.string.domain_add_invalid)
+        }
         is ApiError.PlanLimitExceeded -> context.getString(R.string.domain_add_plan_limit)
         is ApiError.RateLimited -> rate_limit_message(t)
         else -> user_facing_error(t)

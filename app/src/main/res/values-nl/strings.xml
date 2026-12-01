@@ -2178,6 +2178,7 @@
     <string name="domain_record_required">Vereist</string>
     <string name="domain_record_recommended">Aanbevolen</string>
     <string name="domain_add_invalid">Voer een domeinnaam in zoals example.com.</string>
+    <string name="domain_add_www_prefix">Voer je domein in zonder www.</string>
     <string name="domain_add_conflict">Dit domein is al geregistreerd. Controleer je domeinlijst of neem contact op met support als een ander account het gebruikt.</string>
     <string name="domain_add_plan_limit">Je abonnement heeft de limiet voor eigen domeinen bereikt. Upgrade je abonnement om nog een domein toe te voegen.</string>
     <string name="domain_verify_success">Je domein is geverifieerd en klaar voor gebruik.</string>
