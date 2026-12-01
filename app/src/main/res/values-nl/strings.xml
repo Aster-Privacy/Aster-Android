@@ -1380,6 +1380,8 @@
     <string name="post_quantum_unavailable_message">%1$s heeft nog geen post-quantumsleutels gepubliceerd, dus dit bericht kan alleen standaard end-to-endversleuteling gebruiken. Vraag of diegene Aster opent of de app bijwerkt om post-quantumbeveiliging weer aan te zetten.</string>
     <string name="post_quantum_downgrade_title">Verzenden zonder de verwachte post-quantumsleutels?</string>
     <string name="post_quantum_downgrade_message">%1$s publiceert post-quantumsleutels, maar de sleutelset die voor dit bericht is opgehaald bevat er geen. Dit kan door een serverprobleem komen of door manipulatie van de sleutelopvraging. Annuleer en probeer het later opnieuw om de post-quantumbescherming te behouden.</string>
+    <string name="post_quantum_unverified_title">Verzenden zonder post-kwantumversleuteling?</string>
+    <string name="post_quantum_unverified_message">%1$s heeft post-kwantumsleutels, maar Aster kon niet bevestigen dat ze echt zijn. Dit bericht kan daarom alleen de standaard end-to-end-versleuteling gebruiken. Probeer het zo opnieuw of vraag de ontvanger om Aster te openen om de sleutels opnieuw te publiceren.</string>
     <string name="key_trust_change_title">Versleutelingssleutel gewijzigd</string>
     <string name="key_trust_change_message">De versleutelingssleutel van %1$s is sinds de vorige opvraging gewijzigd. Controleer de nieuwe vingerafdruk via een ander kanaal bij de ontvanger voordat je verzendt.</string>
     <string name="key_trust_change_detail">%1$s: was %2$s, nu %3$s.</string>

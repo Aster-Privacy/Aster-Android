@@ -1383,6 +1383,8 @@
     <string name="post_quantum_unavailable_message">%1$s ainda não publicou chaves pós-quânticas, por isso esta mensagem só pode usar a encriptação de ponta a ponta padrão. Peça a essa pessoa que abra o Aster ou atualize a aplicação para reativar a proteção pós-quântica.</string>
     <string name="post_quantum_downgrade_title">Enviar sem as chaves pós-quânticas esperadas?</string>
     <string name="post_quantum_downgrade_message">%1$s publica chaves pós-quânticas, mas o conjunto de chaves entregue para esta mensagem não tem nenhuma. Isto pode dever-se a um problema do servidor ou a uma adulteração da pesquisa de chaves. Para manter a proteção pós-quântica, cancele e tente novamente mais tarde.</string>
+    <string name="post_quantum_unverified_title">Enviar sem encriptação pós-quântica?</string>
+    <string name="post_quantum_unverified_message">%1$s tem chaves pós-quânticas, mas o Aster não conseguiu confirmar que são autênticas, por isso esta mensagem só pode usar a encriptação padrão de ponta a ponta. Tente novamente daqui a pouco ou peça à pessoa que abra o Aster para voltar a publicar as chaves.</string>
     <string name="key_trust_change_title">A chave de encriptação mudou</string>
     <string name="key_trust_change_message">A chave de encriptação de %1$s mudou desde a última consulta. Confirme a nova impressão digital com o destinatário por outro canal antes de enviar.</string>
     <string name="key_trust_change_detail">%1$s: antes %2$s, agora %3$s.</string>

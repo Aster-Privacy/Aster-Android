@@ -1288,6 +1288,7 @@ fun MailDetailScreen(
         org.astermail.android.ui.common.post_quantum_consent_dialog(
             missing = pending.coverage.missing,
             downgraded = pending.coverage.downgraded,
+            unverified = pending.coverage.unverified,
             on_cancel = { pending_post_quantum_reaction = null },
             on_send_anyway = {
                 pending_post_quantum_reaction = null

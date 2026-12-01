@@ -55,11 +55,12 @@ class PostQuantumUnavailableException(
     val recipients: List<String>,
 ) : Exception("post-quantum key agreement unavailable for ${recipients.joinToString(", ")}")
 
-enum class PostQuantumRecipientStatus { SUPPORTED, UNSUPPORTED, DOWNGRADED }
+enum class PostQuantumRecipientStatus { SUPPORTED, UNSUPPORTED, DOWNGRADED, UNVERIFIED }
 
 data class PostQuantumCoverage(
     val missing: List<String> = emptyList(),
     val downgraded: List<String> = emptyList(),
+    val unverified: List<String> = emptyList(),
 )
 
 internal fun classify_post_quantum_bundle(
@@ -70,6 +71,7 @@ internal fun classify_post_quantum_bundle(
 ): PostQuantumRecipientStatus = when {
     signature_covers_pq_identity && pq_identity_raw?.size == X3dh.ML_KEM_768_EK_LEN ->
         PostQuantumRecipientStatus.SUPPORTED
+    pq_identity_raw?.size == X3dh.ML_KEM_768_EK_LEN -> PostQuantumRecipientStatus.UNVERIFIED
     X3dh.supports_pq(pq_prekey_pair, pq_identity_raw) -> PostQuantumRecipientStatus.UNSUPPORTED
     pq_capable == true -> PostQuantumRecipientStatus.DOWNGRADED
     else -> PostQuantumRecipientStatus.UNSUPPORTED
@@ -126,6 +128,8 @@ internal fun session_post_quantum_status(
         advertised_pq_identity == bootstrap.recipient_pq_identity_key
     ) {
         PostQuantumRecipientStatus.SUPPORTED
+    } else if (!signature_covers_pq_identity && !advertised_pq_identity.isNullOrBlank()) {
+        PostQuantumRecipientStatus.UNVERIFIED
     } else {
         PostQuantumRecipientStatus.UNSUPPORTED
     }
@@ -179,6 +183,7 @@ class RatchetEncryptor @Inject constructor(
 
         val missing = mutableListOf<String>()
         val downgraded = mutableListOf<String>()
+        val unverified = mutableListOf<String>()
         for (recipient_email in recipients) {
             val status = runCatching {
                 val conversation_id = X3dh.derive_conversation_id(sender_email, recipient_email)
@@ -232,8 +237,9 @@ class RatchetEncryptor @Inject constructor(
             if (status == PostQuantumRecipientStatus.SUPPORTED) continue
             missing.add(recipient_email)
             if (status == PostQuantumRecipientStatus.DOWNGRADED) downgraded.add(recipient_email)
+            if (status == PostQuantumRecipientStatus.UNVERIFIED) unverified.add(recipient_email)
         }
-        return PostQuantumCoverage(missing = missing, downgraded = downgraded)
+        return PostQuantumCoverage(missing = missing, downgraded = downgraded, unverified = unverified)
     }
 
     suspend fun encrypt_envelope(

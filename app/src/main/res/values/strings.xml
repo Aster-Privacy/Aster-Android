@@ -2615,6 +2615,8 @@
     <string name="post_quantum_unavailable_message">%1$s has not published post-quantum keys yet, so this message can only use standard end-to-end encryption. Ask them to open Aster or update their app to turn post-quantum protection back on.</string>
     <string name="post_quantum_downgrade_title">Send without the expected post-quantum keys?</string>
     <string name="post_quantum_downgrade_message">%1$s publishes post-quantum keys, but the key bundle delivered for this message has none. A server problem can cause this, and so can tampering with the key lookup. To keep post-quantum protection, cancel and try again later.</string>
+    <string name="post_quantum_unverified_title">Send without post-quantum encryption?</string>
+    <string name="post_quantum_unverified_message">%1$s has post-quantum keys, but Aster could not confirm that they are authentic, so this message can only use standard end-to-end encryption. Try again in a moment, or ask them to open Aster to republish their keys.</string>
     <string name="key_trust_change_title">Encryption key changed</string>
     <string name="key_trust_change_message">The encryption key for %1$s changed since the last lookup. Check the new fingerprint with the recipient over another channel before you send.</string>
     <string name="key_trust_change_detail">%1$s: was %2$s, now %3$s.</string>

@@ -54,7 +54,8 @@ class SessionPostQuantumStatusTest {
     @Test
     fun a_session_counts_as_post_quantum_only_on_the_signed_identity_key() {
         assertEquals(PostQuantumRecipientStatus.SUPPORTED, session_post_quantum_status(bootstrap(), "pq", true))
-        assertEquals(PostQuantumRecipientStatus.UNSUPPORTED, session_post_quantum_status(bootstrap(), "pq", false))
+        assertEquals(PostQuantumRecipientStatus.UNVERIFIED, session_post_quantum_status(bootstrap(), "pq", false))
+        assertEquals(PostQuantumRecipientStatus.UNVERIFIED, session_post_quantum_status(bootstrap(pq_ciphertext = null), "pq", false))
         assertEquals(PostQuantumRecipientStatus.UNSUPPORTED, session_post_quantum_status(bootstrap(pq_key_id = 3), "pq", true))
         assertEquals(PostQuantumRecipientStatus.UNSUPPORTED, session_post_quantum_status(bootstrap(pq_key_id = null), "pq", true))
         assertEquals(PostQuantumRecipientStatus.UNSUPPORTED, session_post_quantum_status(bootstrap(pq_ciphertext = null), "pq", true))
