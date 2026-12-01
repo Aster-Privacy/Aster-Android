@@ -442,6 +442,14 @@ open class AddressIdentityDirectory @Inject constructor(
         }
     }
 
+    private inline fun <T> read_pin_state(email: String, read: () -> T): T = try {
+        read()
+    } catch (c: CancellationException) {
+        throw c
+    } catch (t: Throwable) {
+        throw RecipientLookupUnavailableException(email, t)
+    }
+
     private suspend fun classify_scoped(
         username: String,
         conversation_id: String,
@@ -449,14 +457,8 @@ open class AddressIdentityDirectory @Inject constructor(
         bundle: PrekeyBundleResponse,
         session_identity: String?,
     ): Classification {
-        val pinned = try {
-            identity_pins.pinned_fingerprint(conversation_id)
-        } catch (c: CancellationException) {
-            throw c
-        } catch (_: Throwable) {
-            return Classification.Fallback
-        }
-        val rooted = runCatching { identity_pins.is_address_rooted(conversation_id) }.getOrDefault(false)
+        val pinned = read_pin_state(email) { identity_pins.pinned_fingerprint(conversation_id) }
+        val rooted = read_pin_state(email) { identity_pins.is_address_rooted(conversation_id) }
         val verification = AddressIdentity.verify_entry(
             email,
             bundle.kem_identity_key,
@@ -513,7 +515,7 @@ open class AddressIdentityDirectory @Inject constructor(
             ?: ratchet_api.fetch_prekey_bundle(username, email)
             ?: return null
         if (first.address_scoped != true) {
-            val rooted = runCatching { identity_pins.is_address_rooted(conversation_id) }.getOrDefault(false)
+            val rooted = read_pin_state(email) { identity_pins.is_address_rooted(conversation_id) }
             return ResolvedRecipientBundle(
                 first,
                 scoped = false,

@@ -539,10 +539,16 @@ class RatchetEncryptor @Inject constructor(
     }
 
     private fun recipient_is_known(conversation_id: String, recipient_email: String): Boolean {
-        val rooted = runCatching { identity_pins.is_address_rooted(conversation_id) }.getOrDefault(true)
-        val pinned = runCatching { !identity_pins.pinned_fingerprint(conversation_id).isNullOrBlank() }.getOrDefault(true)
-        val owner = runCatching { !identity_pins.owner_key_pin(recipient_email).isNullOrBlank() }.getOrDefault(true)
-        return rooted || pinned || owner
+        val reads = listOf(
+            runCatching { identity_pins.is_address_rooted(conversation_id) },
+            runCatching { !identity_pins.pinned_fingerprint(conversation_id).isNullOrBlank() },
+            runCatching { !identity_pins.owner_key_pin(recipient_email).isNullOrBlank() },
+        )
+        if (reads.any { it.getOrNull() == true }) return true
+        reads.firstNotNullOfOrNull { it.exceptionOrNull() }?.let {
+            throw RecipientLookupUnavailableException(recipient_email, it)
+        }
+        return false
     }
 
     private suspend fun verify_directory_bundle(
@@ -698,7 +704,7 @@ class RatchetEncryptor @Inject constructor(
                 throw c
             } catch (t: Throwable) {
                 if (BuildConfig.DEBUG) android.util.Log.w("AsterRatchet", "prekey bundle fetch threw: ${t.javaClass.simpleName}")
-                throw RatchetEncryptionException(recipient_email, "prekey bundle fetch failed", t)
+                throw RecipientLookupUnavailableException(recipient_email, t)
             }
 
             val resolved_bundle: PrekeyBundleResponse

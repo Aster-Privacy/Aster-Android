@@ -9945,6 +9945,7 @@ internal fun client_send_id_for(pending_id: String): String? =
 
 internal fun is_permanent_send_failure_cause(err: Throwable?): Boolean {
     if (has_cause(err) { it is ExternalKeyPinUnavailableException }) return false
+    if (has_cause(err) { it is org.astermail.android.mail.ratchet.RecipientLookupUnavailableException }) return false
     if (has_cause(err) { it is ExternalKeyChangedException }) return true
     if (has_cause(err) { it is WeakMessagePasswordException || it is EncryptionRequiredException }) return true
     if (server_rejection_cause(err) != null) return true

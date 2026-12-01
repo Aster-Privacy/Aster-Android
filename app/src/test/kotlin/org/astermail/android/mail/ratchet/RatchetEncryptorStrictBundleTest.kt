@@ -29,6 +29,7 @@ import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
 import kotlinx.coroutines.test.runTest
+import org.astermail.android.api.ApiError
 import org.astermail.android.api.keys.KeysApi
 import org.astermail.android.api.keys.PublicKeyResponse
 import org.bouncycastle.bcpg.ArmoredOutputStream
@@ -51,6 +52,7 @@ import org.astermail.android.crypto.PgpDecryptor
 import org.astermail.android.crypto.PgpEncryptor
 import org.astermail.android.crypto.PgpKeyGenerator
 import org.astermail.android.crypto.ratchet.RatchetCrypto
+import org.astermail.android.mail.is_permanent_send_failure_cause
 import org.astermail.android.storage.SessionKeyStore
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -529,5 +531,72 @@ class RatchetEncryptorStrictBundleTest {
 
         assertTrue(thrown is RecipientEntryWithheldException)
         assertFalse(sealed_with_pgp)
+    }
+
+    @Test
+    fun `an unreadable pin store with no entry asks for a retry instead of sealing with pgp`() = runTest {
+        withhold_entry()
+        every { identity_pins.pinned_fingerprint(conversation_id) } throws IllegalStateException("store")
+        var sealed_with_pgp = false
+
+        val thrown = seal_with_fallback { sealed_with_pgp = true }.exceptionOrNull()
+
+        assertTrue(thrown is RecipientLookupUnavailableException)
+        assertFalse(is_permanent_send_failure_cause(thrown))
+        assertFalse(sealed_with_pgp)
+    }
+
+    @Test
+    fun `an unreadable owner pin next to a stored identity pin is still refused`() = runTest {
+        withhold_entry()
+        every { identity_pins.pinned_fingerprint(conversation_id) } returns "pinned"
+        every { identity_pins.owner_key_pin(recipient_email) } throws IllegalStateException("store")
+        var sealed_with_pgp = false
+
+        val thrown = seal_with_fallback { sealed_with_pgp = true }.exceptionOrNull()
+
+        assertTrue(thrown is RecipientEntryWithheldException)
+        assertFalse(sealed_with_pgp)
+    }
+
+    @Test
+    fun `a failed entry lookup for a pinned recipient is retried and never sealed with pgp`() = runTest {
+        withhold_entry()
+        every { identity_pins.pinned_fingerprint(conversation_id) } returns "pinned"
+        coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } throws ApiError.ServerError(503)
+        var sealed_with_pgp = false
+
+        val thrown = seal_with_fallback { sealed_with_pgp = true }.exceptionOrNull()
+
+        assertTrue(thrown is RecipientLookupUnavailableException)
+        assertFalse(is_permanent_send_failure_cause(thrown))
+        assertFalse(sealed_with_pgp)
+    }
+
+    @Test
+    fun `an unreadable pin store while classifying an entry is not read as an unknown recipient`() = runTest {
+        coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } returns bundle.copy(address_scoped = true)
+        coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } returns bundle.copy(address_scoped = true)
+        every { identity_pins.pinned_fingerprint(conversation_id) } throws IllegalStateException("store")
+        val directory = AddressIdentityDirectory(session_key_store, ratchet_api, identity_pins)
+
+        val thrown = runCatching {
+            directory.resolve_recipient_bundle("kchaos", recipient_email, conversation_id)
+        }.exceptionOrNull()
+
+        assertTrue(thrown is RecipientLookupUnavailableException)
+    }
+
+    @Test
+    fun `an unreadable root flag for an account bundle is not read as unrooted`() = runTest {
+        coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } returns bundle
+        every { identity_pins.is_address_rooted(conversation_id) } throws IllegalStateException("store")
+        val directory = AddressIdentityDirectory(session_key_store, ratchet_api, identity_pins)
+
+        val thrown = runCatching {
+            directory.resolve_recipient_bundle("kchaos", recipient_email, conversation_id)
+        }.exceptionOrNull()
+
+        assertTrue(thrown is RecipientLookupUnavailableException)
     }
 }

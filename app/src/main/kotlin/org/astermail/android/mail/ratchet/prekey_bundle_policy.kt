@@ -33,6 +33,11 @@ class RecipientEntryWithheldException(
     recipient: String?,
 ) : RatchetEncryptionException(recipient, "no prekey bundle available for a known recipient")
 
+class RecipientLookupUnavailableException(
+    recipient: String?,
+    cause: Throwable? = null,
+) : RatchetEncryptionException(recipient, "recipient lookup unavailable", cause)
+
 class UnverifiedPrekeyBundleException(
     recipient: String?,
 ) : RatchetEncryptionException(recipient, "recipient prekey bundle is not verified")
