@@ -538,6 +538,13 @@ class RatchetEncryptor @Inject constructor(
         return bundle.takeIf { verification.valid }
     }
 
+    private fun recipient_is_known(conversation_id: String, recipient_email: String): Boolean {
+        val rooted = runCatching { identity_pins.is_address_rooted(conversation_id) }.getOrDefault(true)
+        val pinned = runCatching { !identity_pins.pinned_fingerprint(conversation_id).isNullOrBlank() }.getOrDefault(true)
+        val owner = runCatching { !identity_pins.owner_key_pin(recipient_email).isNullOrBlank() }.getOrDefault(true)
+        return rooted || pinned || owner
+    }
+
     private suspend fun verify_directory_bundle(
         conversation_id: String,
         username: String,
@@ -704,6 +711,9 @@ class RatchetEncryptor @Inject constructor(
             } else {
                 val entry = directory_entry ?: run {
                     if (BuildConfig.DEBUG) android.util.Log.w("AsterRatchet", "no prekey bundle for recipient")
+                    if (recipient_is_known(conversation_id, recipient_email)) {
+                        throw RecipientEntryWithheldException(recipient_email)
+                    }
                     throw RecipientEntryMissingException(recipient_email)
                 }
                 resolved_bundle = entry.bundle

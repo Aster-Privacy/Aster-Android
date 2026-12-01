@@ -29,6 +29,10 @@ class RecipientEntryMissingException(
     recipient: String?,
 ) : RatchetEncryptionException(recipient, "no prekey bundle available for recipient")
 
+class RecipientEntryWithheldException(
+    recipient: String?,
+) : RatchetEncryptionException(recipient, "no prekey bundle available for a known recipient")
+
 class UnverifiedPrekeyBundleException(
     recipient: String?,
 ) : RatchetEncryptionException(recipient, "recipient prekey bundle is not verified")

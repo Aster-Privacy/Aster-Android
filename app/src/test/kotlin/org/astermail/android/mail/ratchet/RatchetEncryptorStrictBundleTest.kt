@@ -54,6 +54,7 @@ import org.astermail.android.crypto.ratchet.RatchetCrypto
 import org.astermail.android.storage.SessionKeyStore
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -455,5 +456,78 @@ class RatchetEncryptorStrictBundleTest {
 
         assertTrue(encryptor.owner_key_matches_pin(recipient_email, pinned.armored_public_key))
         assertTrue(!encryptor.owner_key_matches_pin(recipient_email, other.armored_public_key))
+    }
+
+    private fun withhold_entry() {
+        coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } returns null
+        every { identity_pins.is_address_rooted(any()) } returns false
+        every { identity_pins.pinned_fingerprint(any()) } returns null
+    }
+
+    private suspend fun seal_with_fallback(on_pgp: () -> Unit): Result<String?> = runCatching {
+        seal_internal_body(
+            recipients = listOf(recipient_email),
+            allow_non_post_quantum = true,
+            seal_ratchet = { without_one_time ->
+                new_encryptor().encrypt_envelope(
+                    sender_email,
+                    listOf(recipient_email),
+                    "hello",
+                    true,
+                    without_one_time,
+                )
+            },
+            seal_pgp = {
+                on_pgp()
+                "pgp"
+            },
+        )
+    }
+
+    @Test
+    fun `a recipient seen for the first time with no entry is sealed with pgp`() = runTest {
+        withhold_entry()
+        var sealed_with_pgp = false
+
+        val result = seal_with_fallback { sealed_with_pgp = true }
+
+        assertEquals("pgp", result.getOrThrow())
+        assertTrue(sealed_with_pgp)
+    }
+
+    @Test
+    fun `a recipient with an identity pin and no entry is refused instead of sealed with pgp`() = runTest {
+        withhold_entry()
+        every { identity_pins.pinned_fingerprint(conversation_id) } returns "pinned"
+        var sealed_with_pgp = false
+
+        val thrown = seal_with_fallback { sealed_with_pgp = true }.exceptionOrNull()
+
+        assertTrue(thrown is RecipientEntryWithheldException)
+        assertFalse(sealed_with_pgp)
+    }
+
+    @Test
+    fun `an address rooted recipient with no entry is refused instead of sealed with pgp`() = runTest {
+        withhold_entry()
+        every { identity_pins.is_address_rooted(conversation_id) } returns true
+        var sealed_with_pgp = false
+
+        val thrown = seal_with_fallback { sealed_with_pgp = true }.exceptionOrNull()
+
+        assertTrue(thrown is RecipientEntryWithheldException)
+        assertFalse(sealed_with_pgp)
+    }
+
+    @Test
+    fun `a recipient with an owner pin and no entry is refused instead of sealed with pgp`() = runTest {
+        withhold_entry()
+        every { identity_pins.owner_key_pin(recipient_email) } returns "owner"
+        var sealed_with_pgp = false
+
+        val thrown = seal_with_fallback { sealed_with_pgp = true }.exceptionOrNull()
+
+        assertTrue(thrown is RecipientEntryWithheldException)
+        assertFalse(sealed_with_pgp)
     }
 }
