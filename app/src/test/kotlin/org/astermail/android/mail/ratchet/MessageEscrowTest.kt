@@ -30,6 +30,7 @@ import io.mockk.mockkStatic
 import io.mockk.slot
 import io.mockk.unmockkStatic
 import kotlinx.coroutines.test.runTest
+import org.astermail.android.api.ratchet.EscrowUpload
 import org.astermail.android.api.ratchet.PlaintextEscrowEntry
 import org.astermail.android.api.ratchet.RatchetApi
 import org.astermail.android.crypto.StorageWriteKey
@@ -196,12 +197,12 @@ class MessageEscrowTest {
         every { state_store.master_key_candidates() } answers { listOf(b64(base_key_b64)) }
         every { state_store.write_master_key() } answers { b64(base_key_b64) }
         val api = mockk<RatchetApi>()
-        coEvery { api.upload_plaintext_escrow(any()) } returns true
+        coEvery { api.upload_plaintext_escrow_durable(any()) } returns EscrowUpload.Stored(true)
 
         val oversized = "a".repeat(MessageEscrow.max_plaintext_bytes + 1)
         val escrow = MessageEscrow(state_store, api)
         assertFalse(escrow.upload_bound(dedupe_key, oversized, "peer@astermail.org", "conv_1", false))
-        coVerify(exactly = 0) { api.upload_plaintext_escrow(any()) }
+        coVerify(exactly = 0) { api.upload_plaintext_escrow_durable(any()) }
     }
 
     @Test
@@ -310,7 +311,7 @@ class MessageEscrowTest {
         every { state_store.write_master_key() } answers { b64(base_key_b64) }
         val api = mockk<RatchetApi>()
         val uploaded = mutableListOf<PlaintextEscrowEntry>()
-        coEvery { api.upload_plaintext_escrow(capture(uploaded)) } returns true
+        coEvery { api.upload_plaintext_escrow_durable(capture(uploaded)) } returns EscrowUpload.Stored(true)
 
         assertTrue(MessageEscrow(state_store, api).upload_bound(dedupe_key, "body", "peer@astermail.org", "conv_1", true))
 
@@ -338,7 +339,7 @@ class MessageEscrowTest {
         every { state_store.write_master_key() } answers { b64(base_key_b64) }
         val api = mockk<RatchetApi>()
         val uploaded = mutableListOf<PlaintextEscrowEntry>()
-        coEvery { api.upload_plaintext_escrow(capture(uploaded)) } returns true
+        coEvery { api.upload_plaintext_escrow_durable(capture(uploaded)) } returns EscrowUpload.Stored(true)
 
         assertTrue(MessageEscrow(state_store, api).upload_bound(dedupe_key, "body", "peer@astermail.org", "conv_1", true))
 
@@ -354,5 +355,65 @@ class MessageEscrowTest {
             BoundEscrowPayload("peer@astermail.org", "conv_1", "body", true),
             MessageEscrow.decode_bound_payload(opened),
         )
+    }
+
+    private fun durable_store(results: List<EscrowUpload>, uploaded: MutableList<PlaintextEscrowEntry>): MessageEscrow {
+        val state_store = mockk<RatchetStateStore>()
+        every { state_store.note_master_key_use(any()) } returns Unit
+        every { state_store.master_key_candidates() } answers { listOf(b64(base_key_b64)) }
+        every { state_store.write_master_key() } answers { b64(base_key_b64) }
+        val api = mockk<RatchetApi>()
+        coEvery { api.upload_plaintext_escrow_durable(capture(uploaded)) } returnsMany results
+        return MessageEscrow(state_store, api)
+    }
+
+    @Test
+    fun `every escrow write asks for a durable row`() = runTest {
+        org.astermail.android.api.keys.BoundWriteSwitches.record("{\"bound_escrow_writes\":false}")
+        val uploaded = mutableListOf<PlaintextEscrowEntry>()
+        val escrow = durable_store(listOf(EscrowUpload.Stored(true), EscrowUpload.Stored(true)), uploaded)
+
+        val result = escrow.store_bound(dedupe_key, "body", "peer@astermail.org", "conv_1", true)
+
+        assertTrue(result.stored)
+        assertTrue(result.durable)
+        assertEquals(listOf(true, true), uploaded.map { it.durable })
+    }
+
+    @Test
+    fun `a non durable unbound row leaves the write non durable`() = runTest {
+        org.astermail.android.api.keys.BoundWriteSwitches.record("{\"bound_escrow_writes\":false}")
+        val uploaded = mutableListOf<PlaintextEscrowEntry>()
+        val escrow = durable_store(listOf(EscrowUpload.Stored(true), EscrowUpload.Stored(false)), uploaded)
+
+        val result = escrow.store_bound(dedupe_key, "body", "peer@astermail.org", "conv_1", true)
+
+        assertTrue(result.stored)
+        assertFalse(result.durable)
+    }
+
+    @Test
+    fun `once unbound writes are retired only the bound row decides durability`() = runTest {
+        org.astermail.android.api.keys.BoundWriteSwitches.record("{\"bound_escrow_writes\":true}")
+        val uploaded = mutableListOf<PlaintextEscrowEntry>()
+        val escrow = durable_store(listOf(EscrowUpload.Stored(true)), uploaded)
+
+        val result = escrow.store_bound(dedupe_key, "body", "peer@astermail.org", "conv_1", true)
+
+        assertTrue(result.durable)
+        assertEquals(1, uploaded.size)
+    }
+
+    @Test
+    fun `a failed bound write is neither stored nor durable`() = runTest {
+        org.astermail.android.api.keys.BoundWriteSwitches.record("{\"bound_escrow_writes\":false}")
+        val uploaded = mutableListOf<PlaintextEscrowEntry>()
+        val escrow = durable_store(listOf(EscrowUpload.Failed), uploaded)
+
+        val result = escrow.store_bound(dedupe_key, "body", "peer@astermail.org", "conv_1", true)
+
+        assertFalse(result.stored)
+        assertFalse(result.durable)
+        assertEquals(1, uploaded.size)
     }
 }

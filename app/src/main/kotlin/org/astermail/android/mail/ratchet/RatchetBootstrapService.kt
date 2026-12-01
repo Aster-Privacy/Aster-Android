@@ -63,6 +63,7 @@ class RatchetBootstrapService @Inject constructor(
     private val state_store: RatchetStateStore,
     private val token_store: TokenStore,
     private val address_directory: javax.inject.Provider<AddressIdentityDirectory>? = null,
+    private val lane_key_store: javax.inject.Provider<RecoveryLaneKeyStore>? = null,
 ) {
 
     private val in_flight = AtomicBoolean(false)
@@ -284,12 +285,32 @@ class RatchetBootstrapService @Inject constructor(
         }
     }
 
+    private suspend fun ensure_lane_key(identity_public_b64: String): Boolean {
+        val store = lane_key_store?.get() ?: return false
+        val identity_jwk = session_key_store.get_ratchet_identity_jwk() ?: return false
+        return try {
+            val own_public = RatchetCrypto.b64_encode(RatchetCrypto.p256_public_raw_from_private_jwk(identity_jwk))
+            if (own_public != identity_public_b64) return false
+            store.ensure_lane_key_current(identity_jwk, identity_public_b64)
+            store.has_current_lane_key(identity_public_b64)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     private suspend fun report_capability(
         user_id: String,
         identity_public_b64: String,
         pq_public: String,
         force: Boolean,
     ) {
+        val lane_version = if (ensure_lane_key(identity_public_b64)) {
+            EnvelopeCapabilityReporter.RECOVERY_LANE_VERSION
+        } else {
+            0
+        }
         val capability = try {
             capability_reporter.report_if_due(
                 user_id,
@@ -299,6 +320,7 @@ class RatchetBootstrapService @Inject constructor(
                 force,
                 ec_one_time_prekey_store.storage_available(),
                 jwt_session_id(token_store.refresh_token) ?: jwt_session_id(token_store.access_token),
+                lane_version,
             )
         } catch (cancelled: CancellationException) {
             throw cancelled

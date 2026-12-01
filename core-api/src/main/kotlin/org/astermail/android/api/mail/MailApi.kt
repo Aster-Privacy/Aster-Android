@@ -136,6 +136,8 @@ interface MailApi {
 
     suspend fun update_envelope(item_id: String, request: UpdateMailItemEnvelopeRequest)
 
+    suspend fun rewrap_envelope(item_id: String, request: UpdateMailItemEnvelopeRequest): Boolean = false
+
     suspend fun list_attachments(mail_item_id: String): AttachmentListResponse
 
     suspend fun list_encrypted_items(
@@ -601,6 +603,15 @@ class MailApiImpl(private val client: ApiClient) : MailApi {
             setBody(request)
         }
         throw_if_error(response)
+    }
+
+    override suspend fun rewrap_envelope(item_id: String, request: UpdateMailItemEnvelopeRequest): Boolean {
+        val response = client.http.put("${client.base_url}$base/messages/${url_encode_path(item_id)}/envelope-rewrap") {
+            contentType(ContentType.Application.Json)
+            client.get_csrf()?.let { header("X-CSRF-Token", it) }
+            setBody(request)
+        }
+        return response.status.value in 200..299
     }
 
     override suspend fun update_attachment_meta(attachment_id: String, request: UpdateAttachmentMetaRequest) {

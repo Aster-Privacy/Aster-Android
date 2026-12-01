@@ -1759,6 +1759,7 @@ class MailRepository @Inject constructor(
 
     init {
         LocalDraftActivity.attach { draft_id -> is_draft_in_use(draft_id) }
+        ratchet_decryptor.use_lane_stripper { item_id -> strip_recovery_lanes(item_id) }
         app_scope.launch { runCatching { reconcile_pending_sends() } }
         app_scope.launch { runCatching { sweep_sent_drafts() } }
         org.astermail.android.storage.LockKeyHolder.add_open_listener {
@@ -6084,6 +6085,66 @@ class MailRepository @Inject constructor(
         } catch (_: Exception) {
             null
         }
+
+    private fun open_for_lane_strip(encrypted: String, nonce_b64: String): ByteArray? {
+        if (LevelTwoEnvelope.is_marker_b64(nonce_b64)) {
+            val keys = LevelTwoEnvelope.read_keys(session_key_store)
+            try {
+                return keys.filterNot(StorageWriteKey::is_public_mail_kek)
+                    .firstNotNullOfOrNull { LevelTwoEnvelope.open_b64(encrypted, listOf(it)) }
+            } finally {
+                keys.forEach { it.fill(0) }
+            }
+        }
+        val nonce = runCatching { android.util.Base64.decode(nonce_b64, android.util.Base64.DEFAULT) }.getOrNull()
+            ?: return null
+        if (nonce.size != LEGACY_KEY_MATERIAL_NONCE_LENGTH) return null
+        return runCatching { decrypt_envelope_identity_key(encrypted, nonce, allow_legacy = false) }.getOrNull()
+    }
+
+    suspend fun strip_recovery_lanes(item_id: String): Boolean {
+        val item = try {
+            mail_api.get_message(item_id)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            return false
+        }
+        val encrypted = item.encrypted_envelope?.takeIf { it.isNotBlank() } ?: return false
+        val nonce = item.envelope_nonce?.takeIf { it.isNotBlank() } ?: return false
+        val opened = open_for_lane_strip(encrypted, nonce) ?: return false
+        val stripped = try {
+            val parsed = runCatching {
+                Json.parseToJsonElement(String(opened, Charsets.UTF_8)) as? kotlinx.serialization.json.JsonObject
+            }.getOrNull() ?: return false
+            org.astermail.android.mail.ratchet.RecoveryLaneStrip.without_recovery_lanes(parsed) ?: return false
+        } finally {
+            opened.fill(0)
+        }
+        val crypto = mail_legacy_crypto()
+        val expected = crypto.stored_sha256_hex(encrypted) ?: return false
+        val plaintext = stripped.toString().toByteArray(Charsets.UTF_8)
+        val sealed = try {
+            crypto.reseal_envelope(plaintext) ?: return false
+        } finally {
+            plaintext.fill(0)
+        }
+        if (!is_rewrap_nonce(sealed.nonce)) return false
+        return try {
+            mail_api.rewrap_envelope(
+                item_id,
+                org.astermail.android.api.mail.UpdateMailItemEnvelopeRequest(
+                    encrypted_envelope = sealed.encrypted,
+                    envelope_nonce = sealed.nonce,
+                    expected_envelope_sha256 = expected,
+                ),
+            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            false
+        }
+    }
 
     private fun decrypt_envelope_v2(encrypted_b64: String): ByteArray? {
         val keys = LevelTwoEnvelope.read_keys(session_key_store)

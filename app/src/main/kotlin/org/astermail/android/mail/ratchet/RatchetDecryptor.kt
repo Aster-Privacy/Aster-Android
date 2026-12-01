@@ -36,6 +36,7 @@ import org.astermail.android.api.ratchet.PrekeyBundleResponse
 import org.astermail.android.api.ratchet.RatchetApi
 import org.astermail.android.crypto.ratchet.RatchetCrypto
 import org.astermail.android.crypto.ratchet.RecoveryLane
+import org.astermail.android.crypto.ratchet.RecoveryLaneKeyed
 import org.astermail.android.mail.strip_body_framing
 import org.astermail.android.storage.SessionKeyStore
 
@@ -60,6 +61,7 @@ class RatchetDecryptor @Inject constructor(
     private val address_directory: AddressIdentityDirectory,
     private val keys_api: KeysApi,
     private val lane_replay_vault: LaneReplayVault,
+    private val lane_key_store: RecoveryLaneKeyStore = RecoveryLaneKeyStore(ratchet_api),
 ) {
 
     private data class ReceiverKeySet(
@@ -281,8 +283,13 @@ class RatchetDecryptor @Inject constructor(
                 sender_email,
                 conversation_id,
                 unconfirmed_sender,
+                message_id,
             )
         }
+    }
+
+    fun use_lane_stripper(stripper: RecoveryLaneStripper) {
+        escrow.lane_stripper = stripper
     }
 
     private fun parse_envelope(body: String): RatchetEnvelope? {
@@ -1018,7 +1025,7 @@ class RatchetDecryptor @Inject constructor(
         return secrets.distinct()
     }
 
-    private fun try_recovery_lane(
+    private suspend fun try_recovery_lane(
         recipient: RatchetRecipientData,
         conversation_id: String,
         sender_identity_key: String,
@@ -1047,7 +1054,7 @@ class RatchetDecryptor @Inject constructor(
         }
     }
 
-    private fun open_recovery_lane_message_key(
+    private suspend fun open_recovery_lane_message_key(
         recipient: RatchetRecipientData,
         conversation_id: String,
         sender_identity_key: String,
@@ -1071,6 +1078,7 @@ class RatchetDecryptor @Inject constructor(
             sct = lane.sct,
             snonce = lane.snonce,
             t = lane.t,
+            lk = lane.lk,
         )
 
         val sent_at = data.sent_at
@@ -1090,6 +1098,10 @@ class RatchetDecryptor @Inject constructor(
         }
         val ordered = recovery_lane_candidates(own_address)
             .sortedByDescending { it.own_keys.identity_public == lane.rid }
+
+        if (lane.v == RecoveryLaneKeyed.VERSION) {
+            return open_keyed_lane(data, conversation_id, sender_identity_key, transcript, ordered)
+        }
 
         for (binding in bindings) {
             for (candidate in ordered) {
@@ -1122,6 +1134,35 @@ class RatchetDecryptor @Inject constructor(
             }
         }
 
+        return null
+    }
+
+    private suspend fun open_keyed_lane(
+        data: RecoveryLane.Data,
+        conversation_id: String,
+        sender_identity_key: String,
+        transcript: RecoveryLane.Transcript?,
+        candidates: List<RecoveryLaneCandidate>,
+    ): OpenedRecoveryLane? {
+        val lane_key_id = data.lk ?: return null
+        val sent_at = data.sent_at ?: return null
+        if (transcript == null) return null
+        val tried = mutableSetOf<String>()
+        for (candidate in candidates) {
+            val keys = candidate.own_keys
+            if (keys.identity_public != data.rid || !tried.add(keys.identity_jwk)) continue
+            val secret = lane_key_store.own_lane_key_secret(keys.identity_jwk, keys.identity_public, lane_key_id)
+                ?: continue
+            val opened = RecoveryLaneKeyed.open(
+                data,
+                conversation_id,
+                sender_identity_key,
+                keys.identity_jwk,
+                secret,
+                transcript,
+            ) ?: continue
+            return OpenedRecoveryLane(opened, RecoveryLaneBinding.TRANSCRIPT, data.snonce.orEmpty(), sent_at)
+        }
         return null
     }
 

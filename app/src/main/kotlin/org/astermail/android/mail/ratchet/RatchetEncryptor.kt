@@ -33,6 +33,7 @@ import org.astermail.android.api.ratchet.RatchetApi
 import org.astermail.android.crypto.ratchet.AddressIdentity
 import org.astermail.android.crypto.ratchet.RatchetCrypto
 import org.astermail.android.crypto.ratchet.RecoveryLane
+import org.astermail.android.crypto.ratchet.RecoveryLaneKeyed
 import org.astermail.android.storage.SessionKeyStore
 
 open class RatchetEncryptionException(
@@ -146,6 +147,7 @@ class RatchetEncryptor @Inject constructor(
     private val identity_pins: RatchetIdentityPinStore,
     private val address_directory: AddressIdentityDirectory,
     private val sender_key_heal: RatchetSenderKeyHeal,
+    private val lane_key_store: RecoveryLaneKeyStore = RecoveryLaneKeyStore(ratchet_api),
 ) {
     private val json = Json {
         ignoreUnknownKeys = true
@@ -816,6 +818,7 @@ class RatchetEncryptor @Inject constructor(
                 RatchetCrypto.b64_encode(encrypted.message_key),
                 conversation_id,
                 sender_identity_public,
+                recipient_email,
                 recovery_keys,
                 sender_identity_jwk,
                 RecoveryLane.Transcript(
@@ -859,6 +862,7 @@ class RatchetEncryptor @Inject constructor(
                     sct = it.sct,
                     snonce = it.snonce,
                     t = it.t,
+                    lk = it.lk,
                 )
             },
         )
@@ -869,13 +873,24 @@ class RatchetEncryptor @Inject constructor(
         message_key: String,
         conversation_id: String,
         sender_identity_public: String,
+        recipient_email: String,
         recipient: RecoveryLane.RecipientKeys,
         sender_identity_jwk: String,
         transcript: RecoveryLane.Transcript,
         heal_sender_jwk: suspend () -> String?,
     ): RecoveryLane.Data? {
+        val lane_key = lane_key_store.fetch_recipient_lane_key(recipient.identity_public)
+        if (lane_key != null) {
+            identity_pins.pin_lane_key(recipient_email)
+        } else if (identity_pins.lane_key_pin(recipient_email) != LaneSenderPin.UNPINNED) {
+            return null
+        }
         val seal = { identity_jwk: String ->
-            RecoveryLane.seal(message_key, conversation_id, sender_identity_public, recipient, identity_jwk, transcript)
+            if (lane_key != null) {
+                RecoveryLaneKeyed.seal(message_key, conversation_id, sender_identity_public, identity_jwk, lane_key, transcript)
+            } else {
+                RecoveryLane.seal(message_key, conversation_id, sender_identity_public, recipient, identity_jwk, transcript)
+            }
         }
         try {
             return seal(sender_identity_jwk)

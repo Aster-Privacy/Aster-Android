@@ -34,6 +34,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.put
+import org.astermail.android.api.ratchet.EscrowUpload
 import org.astermail.android.api.ratchet.PlaintextEscrowEntry
 import org.astermail.android.api.ratchet.RatchetApi
 import org.astermail.android.crypto.StorageWriteKey
@@ -60,16 +61,26 @@ class MessageEscrow @Inject constructor(
 
     private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    @Volatile
+    var lane_stripper: RecoveryLaneStripper? = null
+
+    class Stored(val stored: Boolean, val durable: Boolean)
+
     fun upload_bound_in_background(
         dedupe_key: String,
         plaintext: String,
         sender: String,
         conversation_id: String,
         unconfirmed_sender: Boolean,
+        item_id: String? = null,
     ) {
         if (dedupe_key.isBlank() || plaintext.isEmpty()) return
         background.launch {
-            runCatching { upload_bound(dedupe_key, plaintext, sender, conversation_id, unconfirmed_sender) }
+            runCatching {
+                val result = store_bound(dedupe_key, plaintext, sender, conversation_id, unconfirmed_sender)
+                val stripper = lane_stripper
+                if (result.durable && !item_id.isNullOrBlank() && stripper != null) stripper.strip(item_id)
+            }
         }
     }
 
@@ -79,17 +90,28 @@ class MessageEscrow @Inject constructor(
         sender: String,
         conversation_id: String,
         unconfirmed_sender: Boolean,
-    ): Boolean {
-        if (dedupe_key.isBlank() || plaintext.isEmpty()) return false
-        if (plaintext.toByteArray(Charsets.UTF_8).size > max_plaintext_bytes) return false
+    ): Boolean = store_bound(dedupe_key, plaintext, sender, conversation_id, unconfirmed_sender).stored
+
+    suspend fun store_bound(
+        dedupe_key: String,
+        plaintext: String,
+        sender: String,
+        conversation_id: String,
+        unconfirmed_sender: Boolean,
+    ): Stored {
+        if (dedupe_key.isBlank() || plaintext.isEmpty()) return Stored(false, false)
+        if (plaintext.toByteArray(Charsets.UTF_8).size > max_plaintext_bytes) return Stored(false, false)
         val payload = encode_bound_payload(sender, conversation_id, plaintext, unconfirmed_sender)
         val bound = post_sealed(bound_key(dedupe_key), payload, bound_aad_for(dedupe_key))
-        if (!bound || org.astermail.android.api.keys.BoundWriteSwitches.escrow()) return bound
-        post_sealed(dedupe_key, plaintext.toByteArray(Charsets.UTF_8), aad_for(dedupe_key))
-        return true
+        val bound_durable = bound is EscrowUpload.Stored && bound.durable
+        if (bound !is EscrowUpload.Stored) return Stored(false, false)
+        if (org.astermail.android.api.keys.BoundWriteSwitches.escrow()) return Stored(true, bound_durable)
+        val unbound = post_sealed(dedupe_key, plaintext.toByteArray(Charsets.UTF_8), aad_for(dedupe_key))
+        val unbound_durable = unbound is EscrowUpload.Stored && unbound.durable
+        return Stored(true, bound_durable && unbound_durable)
     }
 
-    private suspend fun post_sealed(row_key: String, payload: ByteArray, aad: ByteArray): Boolean {
+    private suspend fun post_sealed(row_key: String, payload: ByteArray, aad: ByteArray): EscrowUpload {
         val base = state_store.write_master_key()
         val escrow_key = try {
             base?.let { derive_escrow_key(it) }
@@ -98,7 +120,7 @@ class MessageEscrow @Inject constructor(
         }
         if (escrow_key == null) {
             payload.fill(0)
-            return false
+            return EscrowUpload.Failed
         }
         val nonce = RatchetCrypto.random_bytes(nonce_length)
         val sealed = try {
@@ -107,11 +129,12 @@ class MessageEscrow @Inject constructor(
             escrow_key.fill(0)
             payload.fill(0)
         }
-        return ratchet_api.upload_plaintext_escrow(
+        return ratchet_api.upload_plaintext_escrow_durable(
             PlaintextEscrowEntry(
                 message_id = row_key,
                 encrypted_plaintext = RatchetCrypto.b64_encode(sealed),
                 plaintext_nonce = RatchetCrypto.b64_encode(nonce),
+                durable = true,
             ),
         )
     }

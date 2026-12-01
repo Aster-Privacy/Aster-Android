@@ -113,6 +113,7 @@ class RatchetRecoveryLanePqTest {
         syncer = mockk(relaxed = true)
         keys_api = mockk(relaxed = true)
         identity_pins = mockk(relaxed = true)
+        every { identity_pins.lane_key_pin(any()) } returns LaneSenderPin.UNPINNED
         coEvery { identity_pins.accept_bundle_keys(any(), any(), any(), any(), any()) } returns true
 
         coEvery { state_store.load(any()) } answers { states[firstArg()] }

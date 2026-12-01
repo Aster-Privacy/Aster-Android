@@ -925,7 +925,7 @@ class RatchetDecryptorTest {
         assertEquals("third message from escrow", result)
         coVerify(exactly = 1) { plaintext_cache.put("msg_lane", "third message from escrow", false, false, any()) }
         coVerify(exactly = 0) { plaintext_cache.put(any(), any(), true, any(), any()) }
-        verify(exactly = 0) { escrow.upload_bound_in_background(any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { escrow.upload_bound_in_background(any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -943,7 +943,7 @@ class RatchetDecryptorTest {
         coVerify(atLeast = 1) {
             escrow.fetch_bound(match { it.startsWith("msg_lane:") }, sender_email, fixture.conversation_id)
         }
-        verify(exactly = 0) { escrow.upload_bound_in_background(any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { escrow.upload_bound_in_background(any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -974,7 +974,7 @@ class RatchetDecryptorTest {
         assertEquals("hello kchaos", result)
         val expected_key = "msg_chain:${enc0.header.dh_public}:${enc0.header.message_number}"
         verify(exactly = 1) {
-            escrow.upload_bound_in_background(expected_key, "hello kchaos", sender_email, fixture.conversation_id, true)
+            escrow.upload_bound_in_background(expected_key, "hello kchaos", sender_email, fixture.conversation_id, true, any())
         }
     }
 
@@ -1046,7 +1046,7 @@ class RatchetDecryptorTest {
         assertNull(second)
         coVerify(exactly = 1) { plaintext_cache.put("msg_lane", "third message", false, false, any()) }
         coVerify(exactly = 1) { escrow.fetch_bound(any(), sender_email, fixture.conversation_id) }
-        verify(exactly = 0) { escrow.upload_bound_in_background(any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { escrow.upload_bound_in_background(any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -1558,10 +1558,10 @@ class RatchetDecryptorTest {
         val first_key = "msg_first:${enc0.header.dh_public}:${enc0.header.message_number}"
         val second_key = "msg_second:${enc1.header.dh_public}:${enc1.header.message_number}"
         verify(exactly = 1) {
-            escrow.upload_bound_in_background(first_key, "first message", sender_email, fixture.conversation_id, true)
+            escrow.upload_bound_in_background(first_key, "first message", sender_email, fixture.conversation_id, true, any())
         }
         verify(exactly = 1) {
-            escrow.upload_bound_in_background(second_key, "second message", sender_email, fixture.conversation_id, false)
+            escrow.upload_bound_in_background(second_key, "second message", sender_email, fixture.conversation_id, false, any())
         }
     }
 
@@ -1579,7 +1579,7 @@ class RatchetDecryptorTest {
 
         coVerify(exactly = 1) { plaintext_cache.put("msg_new", "hello kchaos", false, true, any()) }
         verify(exactly = 1) {
-            escrow.upload_bound_in_background(any(), "hello kchaos", sender_email, fixture.conversation_id, true)
+            escrow.upload_bound_in_background(any(), "hello kchaos", sender_email, fixture.conversation_id, true, any())
         }
         assertTrue(identity_pins.unacknowledged_changes.value.isEmpty())
     }
@@ -1703,7 +1703,7 @@ class RatchetDecryptorTest {
 
         coVerify(exactly = 1) { plaintext_cache.put("msg_changed", "hello kchaos", false, true, any()) }
         verify(exactly = 1) {
-            escrow.upload_bound_in_background(any(), "hello kchaos", sender_email, fixture.conversation_id, true)
+            escrow.upload_bound_in_background(any(), "hello kchaos", sender_email, fixture.conversation_id, true, any())
         }
         val change = identity_pins.unacknowledged_changes.value.single()
         assertEquals(fixture.conversation_id, change.conversation_id)
@@ -1745,7 +1745,7 @@ class RatchetDecryptorTest {
 
         coVerify(exactly = 1) { plaintext_cache.put("msg_self", "note to self", false, false, any()) }
         verify(exactly = 1) {
-            escrow.upload_bound_in_background(any(), "note to self", sender_email, fixture.conversation_id, false)
+            escrow.upload_bound_in_background(any(), "note to self", sender_email, fixture.conversation_id, false, any())
         }
     }
 
@@ -1762,7 +1762,7 @@ class RatchetDecryptorTest {
 
         assertEquals("third message", upgraded)
         coVerify(exactly = 1) { plaintext_cache.put("msg_lane", "third message", false, true, any()) }
-        verify(exactly = 0) { escrow.upload_bound_in_background(any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { escrow.upload_bound_in_background(any(), any(), any(), any(), any(), any()) }
     }
 
     @Test

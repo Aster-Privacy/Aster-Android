@@ -509,6 +509,22 @@ class RatchetIdentityPinStore @Inject constructor(
         prefs.edit().putString(scoped(refresh_scope(), lane_sender_key(contact.id)), lane_pinned_value).commit()
     }
 
+    fun lane_key_pin(recipient_email: String): LaneSenderPin {
+        val contact = contact_of(recipient_email) ?: return LaneSenderPin.UNREADABLE
+        return runCatching {
+            if (prefs.getString(scoped(refresh_scope(), lane_key_pin_key(contact.id)), null) == lane_pinned_value) {
+                LaneSenderPin.PINNED
+            } else {
+                LaneSenderPin.UNPINNED
+            }
+        }.getOrDefault(LaneSenderPin.UNREADABLE)
+    }
+
+    suspend fun pin_lane_key(recipient_email: String): Unit = mutex.withLock {
+        val contact = contact_of(recipient_email) ?: return@withLock
+        prefs.edit().putString(scoped(refresh_scope(), lane_key_pin_key(contact.id)), lane_pinned_value).commit()
+    }
+
     suspend fun claim_lane_nonce(
         sender_email: String,
         conversation_id: String,
@@ -889,6 +905,8 @@ class RatchetIdentityPinStore @Inject constructor(
     private fun lane_sender_key(contact_id: String): String = "lanepin_$contact_id"
 
     private fun lane_replay_key(contact_id: String): String = "lanereplay_$contact_id"
+
+    private fun lane_key_pin_key(contact_id: String): String = "lanekeypin_$contact_id"
 
     private fun bootstrap_seen_key(contact_id: String): String = "bootseen_$contact_id"
 

@@ -2241,6 +2241,7 @@ class AuthRepository @Inject constructor(
             org.astermail.android.mail.AsterProfileResolverHolder.shared?.clear()
             org.astermail.android.mail.OwnAddressAvatars.clear()
             org.astermail.android.security.SenderTrustStore.clear()
+            org.astermail.android.mail.ratchet.RecoveryLaneKeyStore.clear()
             org.astermail.android.contacts.ContactPhotoDirectory.clear()
             org.astermail.android.notifications.NotificationAvatars.clear()
         }
@@ -3023,6 +3024,7 @@ class AuthRepository @Inject constructor(
                 org.astermail.android.mail.AsterProfileResolverHolder.shared?.clear()
                 org.astermail.android.mail.OwnAddressAvatars.clear()
                 org.astermail.android.security.SenderTrustStore.clear()
+                org.astermail.android.mail.ratchet.RecoveryLaneKeyStore.clear()
                 org.astermail.android.contacts.ContactPhotoDirectory.clear()
                 org.astermail.android.notifications.NotificationAvatars.clear()
             }
