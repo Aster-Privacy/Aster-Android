@@ -168,6 +168,7 @@ data class UserPreferences(
     val translate_languages: List<String> = emptyList(),
     val translate_never_languages: List<String> = emptyList(),
     val muted_folder_tokens: List<String> = emptyList(),
+    val kept_unsubscribe_senders: List<String> = emptyList(),
     val muted_notification_categories: List<String> = emptyList(),
     val notification_actions_android: List<String> = listOf("archive", "trash", "mark_read"),
     val inbox_page_size: Int = 50,
