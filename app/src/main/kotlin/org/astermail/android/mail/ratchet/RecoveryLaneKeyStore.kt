@@ -24,6 +24,8 @@ package org.astermail.android.mail.ratchet
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.astermail.android.api.ratchet.OwnLaneKeyRow
 import org.astermail.android.api.ratchet.RatchetApi
 import org.astermail.android.api.ratchet.UploadLaneKeyRequest
@@ -100,18 +102,17 @@ class RecoveryLaneKeyStore @Inject constructor(
         lane_key_id: Long,
     ): RecoveryLaneKey.Secret? {
         val cache_key = "$identity_public:$lane_key_id"
-        synchronized(lock) { own_secrets[cache_key] }?.let { return it }
+        synchronized(lock) { own_secrets[cache_key]?.let { copy_of(it) } }?.let { return it }
         return try {
             val row = find_row(load_own_rows(identity_public, false), identity_public, lane_key_id)
                 ?: find_row(load_own_rows(identity_public, true), identity_public, lane_key_id)
                 ?: return null
-            val secret = RecoveryLaneKey.open_private(identity_jwk, row.record, row.sealed_private)
-            if (secret != null) {
-                synchronized(lock) { own_secrets.put(cache_key, secret) }?.let { previous ->
-                    if (previous !== secret) previous.wipe()
-                }
+            val secret = RecoveryLaneKey.open_private(identity_jwk, row.record, row.sealed_private) ?: return null
+            val handed_out = copy_of(secret)
+            synchronized(lock) { own_secrets.put(cache_key, secret) }?.let { previous ->
+                if (previous !== secret) previous.wipe()
             }
-            secret
+            handed_out
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Throwable) {
@@ -119,7 +120,10 @@ class RecoveryLaneKeyStore @Inject constructor(
         }
     }
 
-    suspend fun ensure_lane_key_current(identity_jwk: String, identity_public: String): Boolean {
+    suspend fun ensure_lane_key_current(identity_jwk: String, identity_public: String): Boolean =
+        rotation_lock.withLock { rotate_if_due(identity_jwk, identity_public) }
+
+    private suspend fun rotate_if_due(identity_jwk: String, identity_public: String): Boolean {
         val now = now_seconds()
         val newest = usable_own_keys(load_own_rows(identity_public, true), identity_jwk, identity_public)
             .maxOfOrNull { it.not_after } ?: 0L
@@ -145,9 +149,13 @@ class RecoveryLaneKeyStore @Inject constructor(
         private const val recipient_cache_ms = 10L * 60 * 1000
         private const val own_refresh_ms = 60L * 1000
         private val lock = Any()
+        private val rotation_lock = Mutex()
         private val recipient_cache = HashMap<String, CachedRecipient>()
         private val own_rows = HashMap<String, CachedRows>()
         private val own_secrets = HashMap<String, RecoveryLaneKey.Secret>()
+
+        private fun copy_of(secret: RecoveryLaneKey.Secret): RecoveryLaneKey.Secret =
+            RecoveryLaneKey.Secret(secret.key, secret.ec_private.copyOf(), secret.pq_secret.copyOf())
 
         fun clear() {
             synchronized(lock) {

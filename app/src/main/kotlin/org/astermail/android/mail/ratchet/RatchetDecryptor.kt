@@ -1174,14 +1174,18 @@ class RatchetDecryptor @Inject constructor(
             if (keys.identity_public != data.rid || !tried.add(keys.identity_jwk)) continue
             val secret = lane_key_store.own_lane_key_secret(keys.identity_jwk, keys.identity_public, lane_key_id)
                 ?: continue
-            val opened = RecoveryLaneKeyed.open(
-                data,
-                conversation_id,
-                sender_identity_key,
-                keys.identity_jwk,
-                secret,
-                transcript,
-            ) ?: continue
+            val opened = try {
+                RecoveryLaneKeyed.open(
+                    data,
+                    conversation_id,
+                    sender_identity_key,
+                    keys.identity_jwk,
+                    secret,
+                    transcript,
+                )
+            } finally {
+                secret.wipe()
+            } ?: continue
             return OpenedRecoveryLane(opened, RecoveryLaneBinding.TRANSCRIPT, data.snonce.orEmpty(), sent_at)
         }
         return null

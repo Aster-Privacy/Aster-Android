@@ -182,4 +182,46 @@ class RecoveryLaneKeyStoreOwnRowsTest {
         assertNull(store.fetch_recipient_lane_key(public))
         coVerify(exactly = 1) { api.fetch_lane_key(public) }
     }
+
+    @Test
+    fun `a lane secret already handed out survives a cache clear`() = runTest {
+        val (jwk, public) = identity()
+        val api = mockk<RatchetApi>()
+        val genuine = row(jwk, public)
+        val store = store_with(listOf(genuine), api)
+        val id = RecoveryLaneKey.parse_record(genuine.record)!!.key.lane_key_id
+
+        val first = store.own_lane_key_secret(jwk, public, id)!!
+        val second = store.own_lane_key_secret(jwk, public, id)!!
+        RecoveryLaneKeyStore.clear()
+
+        assertTrue(first.ec_private.any { it != 0.toByte() })
+        assertTrue(second.ec_private.any { it != 0.toByte() })
+        first.wipe()
+        assertTrue(second.pq_secret.any { it != 0.toByte() })
+    }
+
+    @Test
+    fun `concurrent lane key rotations upload a single key`() = runTest {
+        val (jwk, public) = identity()
+        val api = mockk<RatchetApi>()
+        var rows = emptyList<OwnLaneKeyRow>()
+        val gate = CompletableDeferred<Unit>()
+        coEvery { api.fetch_own_lane_keys(any()) } answers { rows }
+        coEvery { api.put_lane_key(any()) } coAnswers {
+            gate.await()
+            val request = firstArg<org.astermail.android.api.ratchet.UploadLaneKeyRequest>()
+            rows = rows + OwnLaneKeyRow(request.record, request.sealed_private)
+            true
+        }
+        val store = RecoveryLaneKeyStore(api).also { it.use_clock { now_ms } }
+
+        val first = async { store.ensure_lane_key_current(jwk, public) }
+        val second = async { store.ensure_lane_key_current(jwk, public) }
+        testScheduler.runCurrent()
+        gate.complete(Unit)
+
+        assertEquals(listOf(true, false), listOf(first.await(), second.await()))
+        coVerify(exactly = 1) { api.put_lane_key(any()) }
+    }
 }
