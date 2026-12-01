@@ -78,6 +78,8 @@ class OneTimePqReplyTest {
     private val server_states = mutableMapOf<String, RatchetState>()
     private val pin_values = mutableMapOf<String, Any?>()
     private val pq_secrets = mutableMapOf<Int, ByteArray>()
+    private var refuse_use_log = false
+    private var refused_write = false
 
     private lateinit var session_key_store: SessionKeyStore
     private lateinit var ratchet_api: RatchetApi
@@ -313,6 +315,19 @@ class OneTimePqReplyTest {
         assertNull(pq_secrets[onetime_key_id])
     }
 
+    @Test
+    fun `an opening whose one-time prekey use cannot be saved does not open and drops the secret`() = runTest {
+        val reply = one_time_reply("thanks, see you then")
+        refuse_use_log = true
+
+        val opened = runCatching { open(reply, "ios-reply-7") }.getOrDefault(RATCHET_UNDECRYPTABLE_SENTINEL)
+
+        assertTrue(opened != "thanks, see you then")
+        assertNull(pq_secrets[onetime_key_id])
+        coVerify(atLeast = 1) { ratchet_api.delete_pq_secret(onetime_key_id) }
+        assertTrue(local_states.isEmpty())
+    }
+
     private val pgp_passphrase = "one-time-reply-fixture"
 
     private fun generate_pgp_key(): PGPSecretKey {
@@ -355,13 +370,20 @@ class OneTimePqReplyTest {
 
     private fun fake_prefs(): SharedPreferences {
         val editor = mockk<SharedPreferences.Editor>()
-        every { editor.putString(any(), any()) } answers { pin_values[firstArg()] = secondArg<String?>(); editor }
+        every { editor.putString(any(), any()) } answers {
+            if (refuse_use_log && firstArg<String>().contains("pqused_")) {
+                refused_write = true
+            } else {
+                pin_values[firstArg()] = secondArg<String?>()
+            }
+            editor
+        }
         every { editor.putBoolean(any(), any()) } answers { pin_values[firstArg()] = secondArg<Boolean>(); editor }
         every { editor.putInt(any(), any()) } answers { pin_values[firstArg()] = secondArg<Int>(); editor }
         every { editor.putLong(any(), any()) } answers { pin_values[firstArg()] = secondArg<Long>(); editor }
         every { editor.remove(any()) } answers { pin_values.remove(firstArg<String>()); editor }
         every { editor.clear() } answers { pin_values.clear(); editor }
-        every { editor.commit() } returns true
+        every { editor.commit() } answers { val ok = !refused_write; refused_write = false; ok }
         every { editor.apply() } returns Unit
         val prefs = mockk<SharedPreferences>()
         every { prefs.edit() } returns editor

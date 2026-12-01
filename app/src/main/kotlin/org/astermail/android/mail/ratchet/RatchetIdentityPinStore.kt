@@ -719,10 +719,11 @@ class RatchetIdentityPinStore @Inject constructor(
         editor.commit()
     }
 
-    suspend fun record_pq_prekey_consumed(key_id: Int, ephemeral_key_b64: String): Unit = mutex.withLock {
-        if (ephemeral_key_b64.isBlank()) return@withLock
+    suspend fun record_pq_prekey_consumed(key_id: Int, ephemeral_key_b64: String): Boolean = mutex.withLock {
+        if (ephemeral_key_b64.isBlank()) return@withLock false
         val key = scoped(refresh_scope(), pq_consumed_key(key_id))
-        if (!prefs.getString(key, null).isNullOrBlank()) return@withLock
+        val existing = prefs.getString(key, null)
+        if (!existing.isNullOrBlank()) return@withLock existing == ephemeral_key_b64
         prefs.edit().putString(key, ephemeral_key_b64).commit()
     }
 

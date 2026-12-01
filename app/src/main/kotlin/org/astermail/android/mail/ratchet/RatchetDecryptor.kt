@@ -465,6 +465,11 @@ class RatchetDecryptor @Inject constructor(
             val bootstrapped = bootstrap_claim != null
 
             suspend fun settle(resolved: String, unconfirmed: Boolean, saved_state: RatchetState?) {
+                if (bootstrapped && !withContext(NonCancellable) { record_one_time_prekey_use(recipient) }) {
+                    withContext(NonCancellable) { consume_pq_prekey(recipient) }
+                    consume_ec_one_time_prekey(recipient)
+                    throw OneTimePrekeyUseUnrecordedException()
+                }
                 withContext(NonCancellable) {
                     cache_plaintext(message_id, resolved, unconfirmed_sender = unconfirmed, binding = binding)
                     saved_state?.let { state_store.save(it) }
@@ -881,11 +886,26 @@ class RatchetDecryptor @Inject constructor(
         }
     }
 
+    private suspend fun record_one_time_prekey_use(recipient: RatchetRecipientData): Boolean {
+        val ephemeral = recipient.ephemeral_key
+        val pq_key_id = recipient.pq_key_id
+        if (pq_key_id != null && recipient.pq_ciphertext != null && pq_key_id != X3dh.PQ_IDENTITY_KEY_ID) {
+            if (ephemeral.isNullOrBlank()) return false
+            val saved = runCatching { identity_pins.record_pq_prekey_consumed(pq_key_id, ephemeral) }.getOrDefault(false)
+            if (!saved) return false
+        }
+        val ec_key_id = recipient.opk_id
+        if (recipient.x3dh_v == X3dh.VERSION_ONE_TIME_BOUND && ec_key_id != null) {
+            if (ephemeral.isNullOrBlank()) return false
+            val saved = runCatching { identity_pins.record_ec_prekey_consumed(ec_key_id, ephemeral) }.getOrDefault(false)
+            if (!saved) return false
+        }
+        return true
+    }
+
     private suspend fun consume_pq_prekey(recipient: RatchetRecipientData) {
         val key_id = recipient.pq_key_id ?: return
-        val ephemeral = recipient.ephemeral_key ?: return
         if (recipient.pq_ciphertext == null || key_id == X3dh.PQ_IDENTITY_KEY_ID) return
-        runCatching { identity_pins.record_pq_prekey_consumed(key_id, ephemeral) }
         runCatching { session_key_store.remove_pq_secret(key_id) }
         drop_server_pq_secret(key_id)
     }
@@ -901,11 +921,6 @@ class RatchetDecryptor @Inject constructor(
 
     private suspend fun consume_ec_one_time_prekey(recipient: RatchetRecipientData) {
         if (recipient.x3dh_v != X3dh.VERSION_ONE_TIME_BOUND) return
-        val key_id = recipient.opk_id
-        val ephemeral = recipient.ephemeral_key
-        if (key_id != null && ephemeral != null) {
-            runCatching { identity_pins.record_ec_prekey_consumed(key_id, ephemeral) }
-        }
         try {
             ec_one_time_prekeys.consume(recipient.opk_id)
         } catch (cancelled: CancellationException) {
@@ -1477,3 +1492,5 @@ class RatchetDecryptor @Inject constructor(
 }
 
 private class ReplayedOpeningException : IllegalStateException("opening message was already used")
+
+private class OneTimePrekeyUseUnrecordedException : IllegalStateException("one-time prekey use not recorded")
