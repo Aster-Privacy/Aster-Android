@@ -2172,6 +2172,7 @@
     <string name="domain_record_required">必需</string>
     <string name="domain_record_recommended">建议</string>
     <string name="domain_add_invalid">请输入域名，例如 example.com。</string>
+    <string name="domain_add_www_prefix">请输入不带 www 的域名。</string>
     <string name="domain_add_conflict">该域名已注册。请查看您的域名列表；如果被其他账户使用，请联系支持团队。</string>
     <string name="domain_add_plan_limit">您的套餐已达到自定义域名上限。升级套餐即可添加更多域名。</string>
     <string name="domain_verify_success">您的域名已验证，可以使用了。</string>

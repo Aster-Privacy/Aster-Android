@@ -2190,6 +2190,7 @@
     <string name="domain_record_required">Обязательно</string>
     <string name="domain_record_recommended">Рекомендуется</string>
     <string name="domain_add_invalid">Введите доменное имя, например example.com.</string>
+    <string name="domain_add_www_prefix">Введите домен без www.</string>
     <string name="domain_add_conflict">Этот домен уже зарегистрирован. Проверьте список своих доменов или обратитесь в службу поддержки, если его использует другой аккаунт.</string>
     <string name="domain_add_plan_limit">В вашем тарифе достигнут лимит собственных доменов. Перейдите на более высокий тариф, чтобы добавить ещё один домен.</string>
     <string name="domain_verify_success">Ваш домен проверен и готов к работе.</string>

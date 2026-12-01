@@ -2190,6 +2190,7 @@
     <string name="domain_record_required">Wymagane</string>
     <string name="domain_record_recommended">Zalecane</string>
     <string name="domain_add_invalid">Wpisz nazwę domeny, na przykład example.com.</string>
+    <string name="domain_add_www_prefix">Wpisz swoją domenę bez www.</string>
     <string name="domain_add_conflict">Ta domena jest już zarejestrowana. Sprawdź swoją listę domen lub skontaktuj się z pomocą techniczną, jeśli korzysta z niej inne konto.</string>
     <string name="domain_add_plan_limit">Twój plan osiągnął limit domen własnych. Przejdź na wyższy plan, aby dodać kolejną domenę.</string>
     <string name="domain_verify_success">Twoja domena jest zweryfikowana i gotowa do użycia.</string>

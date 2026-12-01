@@ -2202,6 +2202,7 @@
     <string name="domain_record_required">مطلوب</string>
     <string name="domain_record_recommended">موصى به</string>
     <string name="domain_add_invalid">أدخل اسم نطاق مثل example.com.</string>
+    <string name="domain_add_www_prefix">أدخل نطاقك بدون www.</string>
     <string name="domain_add_conflict">هذا النطاق مسجّل بالفعل. راجع قائمة نطاقاتك أو تواصل مع الدعم إذا كان حساب آخر يستخدمه.</string>
     <string name="domain_add_plan_limit">وصلت خطتك إلى حد النطاقات المخصصة. قم بترقية خطتك لإضافة نطاق آخر.</string>
     <string name="domain_verify_success">تم التحقق من نطاقك وهو جاهز للاستخدام.</string>

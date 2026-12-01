@@ -2172,6 +2172,7 @@
     <string name="domain_record_required">必須</string>
     <string name="domain_record_recommended">推奨</string>
     <string name="domain_add_invalid">example.com のようなドメイン名を入力してください。</string>
+    <string name="domain_add_www_prefix">wwwなしでドメインを入力してください。</string>
     <string name="domain_add_conflict">このドメインはすでに登録されています。ドメイン一覧を確認するか、別のアカウントで使用されている場合はサポートにお問い合わせください。</string>
     <string name="domain_add_plan_limit">ご利用のプランはカスタムドメインの上限に達しています。プランをアップグレードすると、ドメインをさらに追加できます。</string>
     <string name="domain_verify_success">ドメインの確認が完了し、使用できる状態になりました。</string>

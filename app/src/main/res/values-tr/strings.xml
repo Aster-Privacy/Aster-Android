@@ -2178,6 +2178,7 @@
     <string name="domain_record_required">Gerekli</string>
     <string name="domain_record_recommended">Önerilir</string>
     <string name="domain_add_invalid">example.com gibi bir alan adı girin.</string>
+    <string name="domain_add_www_prefix">Alan adınızı www olmadan girin.</string>
     <string name="domain_add_conflict">Bu alan adı zaten kayıtlı. Alan adı listenizi kontrol edin veya başka bir hesap kullanıyorsa destek ekibiyle iletişime geçin.</string>
     <string name="domain_add_plan_limit">Planınız özel alan adı sınırına ulaştı. Başka bir alan adı eklemek için planınızı yükseltin.</string>
     <string name="domain_verify_success">Alan adınız doğrulandı ve kullanıma hazır.</string>

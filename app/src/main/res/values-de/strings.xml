@@ -2179,6 +2179,7 @@
     <string name="domain_record_required">Erforderlich</string>
     <string name="domain_record_recommended">Empfohlen</string>
     <string name="domain_add_invalid">Geben Sie einen Domainnamen wie example.com ein.</string>
+    <string name="domain_add_www_prefix">Geben Sie Ihre Domain ohne www ein.</string>
     <string name="domain_add_conflict">Diese Domain ist bereits registriert. Prüfen Sie Ihre Domainliste, oder wenden Sie sich an den Support, falls ein anderes Konto sie verwendet.</string>
     <string name="domain_add_plan_limit">Ihr Tarif hat die Grenze für eigene Domains erreicht. Führen Sie ein Upgrade durch, um eine weitere Domain hinzuzufügen.</string>
     <string name="domain_verify_success">Ihre Domain ist überprüft und einsatzbereit.</string>

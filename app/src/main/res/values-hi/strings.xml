@@ -2092,6 +2092,7 @@
     <string name="domain_record_required">ज़रूरी</string>
     <string name="domain_record_recommended">अनुशंसित</string>
     <string name="domain_add_invalid">example.com जैसा कोई डोमेन नाम डालें।</string>
+    <string name="domain_add_www_prefix">अपना डोमेन www के बिना दर्ज करें।</string>
     <string name="domain_add_conflict">यह डोमेन पहले से पंजीकृत है। अपनी डोमेन सूची देखें, या अगर इसे कोई दूसरा खाता इस्तेमाल कर रहा है तो सहायता से संपर्क करें।</string>
     <string name="domain_add_plan_limit">आपका प्लान कस्टम डोमेन की सीमा तक पहुंच गया है। एक और डोमेन जोड़ने के लिए अपना प्लान बढ़ाएं।</string>
     <string name="domain_verify_success">आपका डोमेन जांचा जा चुका है और इस्तेमाल के लिए तैयार है।</string>

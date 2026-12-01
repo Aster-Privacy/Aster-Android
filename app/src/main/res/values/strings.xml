@@ -2365,6 +2365,7 @@
     <string name="domain_record_required">Required</string>
     <string name="domain_record_recommended">Recommended</string>
     <string name="domain_add_invalid">Enter a domain name like example.com.</string>
+    <string name="domain_add_www_prefix">Enter your domain without www.</string>
     <string name="domain_add_conflict">This domain is already registered. Check your domain list, or contact support if another account is using it.</string>
     <string name="domain_add_plan_limit">Your plan is at its custom domain limit. Upgrade your plan to add another domain.</string>
     <string name="domain_verify_success">Your domain is verified and ready to use.</string>
