@@ -114,7 +114,7 @@ class AttachmentStatusLabelTest {
     fun a_failed_signature_keeps_the_label() {
         val msg = message(is_external = true, pgp_encrypted = true, pgp_signature = PgpSignatureStatus.INVALID)
 
-        assertFalse(msg.is_e2e_encrypted)
+        assertTrue(msg.is_e2e_encrypted)
         assertTrue(msg.expects_verified_attachments)
         assertTrue(attachment_shows_unverified(msg, attachment()))
     }

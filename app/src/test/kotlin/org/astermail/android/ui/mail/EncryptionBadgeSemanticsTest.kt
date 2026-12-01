@@ -199,7 +199,7 @@ class EncryptionBadgeSemanticsTest {
     }
 
     @Test
-    fun external_pgp_message_without_a_valid_sender_signature_is_not_end_to_end_encrypted() {
+    fun external_pgp_message_decrypted_with_our_key_is_end_to_end_encrypted_whatever_the_signature() {
         for (status in listOf(
             org.astermail.android.crypto.PgpSignatureStatus.NONE,
             org.astermail.android.crypto.PgpSignatureStatus.UNVERIFIED,
@@ -207,8 +207,8 @@ class EncryptionBadgeSemanticsTest {
         )) {
             val received = message(is_external = true, has_recipient_key = null, pgp_encrypted = true, pgp_signature = status)
 
-            assertFalse(status.name, received.is_e2e_encrypted)
-            assertFalse(status.name, received.shows_pgp_label)
+            assertTrue(status.name, received.is_e2e_encrypted)
+            assertTrue(status.name, received.shows_pgp_label)
         }
     }
 
