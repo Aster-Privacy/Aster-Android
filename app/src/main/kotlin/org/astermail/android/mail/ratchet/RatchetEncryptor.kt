@@ -579,6 +579,9 @@ class RatchetEncryptor @Inject constructor(
                 reject_directory_bundle(conversation_id, recipient_email, bundle)
             DirectoryTrust.ENTRY -> {
                 verify_identity_pin(conversation_id, recipient_email, bundle)
+                if (!address_directory.commit_owner_pin(recipient_email, resolved)) {
+                    throw RatchetEncryptionException(recipient_email, "recipient owner key pin unavailable")
+                }
                 runCatching { identity_pins.mark_address_rooted(conversation_id) }
                 true
             }
@@ -589,6 +592,9 @@ class RatchetEncryptor @Inject constructor(
                     identity_key_b64 = bundle.kem_identity_key,
                     observed_at = System.currentTimeMillis(),
                 )
+                if (!address_directory.commit_owner_pin(recipient_email, resolved)) {
+                    throw RatchetEncryptionException(recipient_email, "recipient owner key pin unavailable")
+                }
                 runCatching { identity_pins.mark_address_rooted(conversation_id) }
                 true
             }

@@ -45,6 +45,7 @@ data class ResolvedRecipientBundle(
     val scoped: Boolean,
     val trust: DirectoryTrust,
     val owner_pin: OwnerPinStatus? = null,
+    val owner_fingerprint: String? = null,
 )
 
 enum class OwnerPinStatus { FIRST, OK, CHANGED }
@@ -373,15 +374,35 @@ open class AddressIdentityDirectory @Inject constructor(
     }
 
     private sealed class Classification {
-        data class Trusted(val trust: DirectoryTrust, val owner_pin: OwnerPinStatus? = null) : Classification()
+        data class Trusted(
+            val trust: DirectoryTrust,
+            val owner_pin: OwnerPinStatus? = null,
+            val owner_fingerprint: String? = null,
+        ) : Classification()
         object Fallback : Classification()
+    }
+
+    private data class OwnerCheck(val status: OwnerPinStatus, val fingerprint: String)
+
+    suspend fun commit_owner_pin(email: String, resolved: ResolvedRecipientBundle): Boolean {
+        if (resolved.owner_pin != OwnerPinStatus.FIRST) return true
+        val fingerprint = resolved.owner_fingerprint?.takeIf { it.isNotBlank() } ?: return false
+        if (email.isBlank()) return false
+        return try {
+            identity_pins.pin_owner_key_if_absent(email, fingerprint)
+        } catch (c: CancellationException) {
+            throw c
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     private suspend fun verify_entry_owner(
         username: String,
         email: String,
         bundle: PrekeyBundleResponse,
-    ): OwnerPinStatus? {
+        identity_pin: String?,
+    ): OwnerCheck? {
         val signature = bundle.owner_signature?.takeIf { it.isNotBlank() } ?: return null
         val keys = owner_keys ?: return null
         val owner_key = keys.account_public_key(username, email) ?: return null
@@ -403,11 +424,15 @@ open class AddressIdentityDirectory @Inject constructor(
             val pinned = identity_pins.owner_key_pin(email)?.takeIf { it.isNotBlank() }
             when {
                 pinned == null ->
-                    if (identity_pins.pin_owner_key_if_absent(email, served)) OwnerPinStatus.FIRST else null
-                pinned.equals(served, ignoreCase = true) -> OwnerPinStatus.OK
+                    if (identity_pin != null && identity_pin != identity_pins.fingerprint_of(bundle.kem_identity_key)) {
+                        null
+                    } else {
+                        OwnerCheck(OwnerPinStatus.FIRST, served)
+                    }
+                pinned.equals(served, ignoreCase = true) -> OwnerCheck(OwnerPinStatus.OK, served)
                 else -> {
                     runCatching { identity_pins.flag_owner_key_change(email, served, now_ms()) }
-                    OwnerPinStatus.CHANGED
+                    OwnerCheck(OwnerPinStatus.CHANGED, served)
                 }
             }
         } catch (c: CancellationException) {
@@ -442,10 +467,15 @@ open class AddressIdentityDirectory @Inject constructor(
         if (!verification.valid) {
             return if (rooted) Classification.Trusted(DirectoryTrust.INVALID) else Classification.Fallback
         }
-        val owner_pin = verify_entry_owner(username, email, bundle)
+        val owner = verify_entry_owner(username, email, bundle, pinned?.takeIf { it.isNotBlank() })
+        val owner_pin = owner?.status
         val bound = owner_pin == OwnerPinStatus.OK || owner_pin == OwnerPinStatus.FIRST
         val trusted = { trust: DirectoryTrust ->
-            Classification.Trusted(trust, if (bound) owner_pin else null)
+            if (bound) {
+                Classification.Trusted(trust, owner_pin, owner?.fingerprint)
+            } else {
+                Classification.Trusted(trust)
+            }
         }
         if (pinned == null) {
             if (!session_identity.isNullOrBlank()) {
@@ -496,6 +526,7 @@ open class AddressIdentityDirectory @Inject constructor(
                 scoped = true,
                 trust = classification.trust,
                 owner_pin = classification.owner_pin,
+                owner_fingerprint = classification.owner_fingerprint,
             )
             Classification.Fallback -> {
                 val account = ratchet_api.fetch_prekey_bundle(username, email) ?: return null

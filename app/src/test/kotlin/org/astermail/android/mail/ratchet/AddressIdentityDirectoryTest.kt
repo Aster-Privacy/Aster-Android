@@ -405,6 +405,79 @@ class AddressIdentityDirectoryTest {
         assertTrue(resolved!!.scoped)
     }
 
+    private fun owner_signed_entry(
+        source: AddressKeySource,
+        owner: org.astermail.android.crypto.PgpKeyPairResult,
+        passphrase: String,
+    ): PrekeyBundleResponse {
+        val entry = checkNotNull(AddressIdentity.sign_entry(source, emptyList(), peer_alias))
+        val text = AddressIdentity.owner_binding_text(
+            peer_alias,
+            entry.kem_identity_key,
+            entry.signed_prekey,
+            entry.pq_kem_public_key,
+        )
+        val armored = PrekeyBindingSigner.sign_cleartext(owner.armored_private_key, passphrase.toCharArray(), text)
+        return PrekeyBundleResponse(
+            user_id = "u_peer",
+            kem_identity_key = entry.kem_identity_key,
+            signed_prekey = entry.signed_prekey,
+            signed_prekey_signature = entry.signed_prekey_signature,
+            pq_kem_public_key = entry.pq_kem_public_key,
+            address_scoped = true,
+            owner_signature = java.util.Base64.getEncoder().encodeToString(armored.toByteArray(Charsets.UTF_8)),
+        )
+    }
+
+    @Test
+    fun `owner key served with a different identity than the pinned one is never pinned`() = runTest {
+        val passphrase = "owner-binding-fixture"
+        val real_owner = org.astermail.android.crypto.PgpKeyGenerator.generate("Peer", peer_alias, passphrase.toCharArray())
+        val served_owner = org.astermail.android.crypto.PgpKeyGenerator.generate("Peer", peer_alias, passphrase.toCharArray())
+        val other_source = new_source()
+        pinned = "fp:" + peer_source.identity_public
+        coEvery { identity_pins.pin_owner_key_if_absent(any(), any()) } answers {
+            if (owner_pin == null) owner_pin = secondArg()
+            true
+        }
+        coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } returns peer_account()
+        val owner_keys = mockk<AddressOwnerKeys>()
+        var current_owner = served_owner
+        coEvery { owner_keys.account_public_key(any(), any()) } answers { current_owner.armored_public_key }
+        val directory = AddressIdentityDirectory(session_key_store, ratchet_api, identity_pins, owner_keys).also { it.now_ms = { clock } }
+
+        coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } returns
+            owner_signed_entry(other_source, served_owner, passphrase)
+        val substituted = directory.resolve_recipient_bundle("peer", peer_alias, conversation_id)
+        assertNotEquals(DirectoryTrust.ENTRY, substituted?.trust)
+        assertNull(substituted?.owner_pin)
+        coVerify(exactly = 0) { identity_pins.pin_owner_key_if_absent(any(), any()) }
+        assertNull(owner_pin)
+
+        current_owner = real_owner
+        coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } returns
+            owner_signed_entry(peer_source, real_owner, passphrase)
+        val genuine = checkNotNull(directory.resolve_recipient_bundle("peer", peer_alias, conversation_id))
+        assertEquals(DirectoryTrust.ENTRY, genuine.trust)
+        assertEquals(OwnerPinStatus.FIRST, genuine.owner_pin)
+        assertTrue(directory.commit_owner_pin(peer_alias, genuine))
+        assertEquals(PrekeyBindingVerifier.owner_fingerprint(real_owner.armored_public_key), owner_pin)
+        coVerify(exactly = 0) { identity_pins.flag_owner_key_change(any(), any(), any()) }
+    }
+
+    @Test
+    fun `resolving an owner bound entry does not store the owner pin by itself`() = runTest {
+        val passphrase = "owner-binding-fixture"
+        val owner = org.astermail.android.crypto.PgpKeyGenerator.generate("Peer", peer_alias, passphrase.toCharArray())
+        coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } returns owner_signed_entry(peer_source, owner, passphrase)
+        val owner_keys = mockk<AddressOwnerKeys>()
+        coEvery { owner_keys.account_public_key(any(), any()) } returns owner.armored_public_key
+        val directory = AddressIdentityDirectory(session_key_store, ratchet_api, identity_pins, owner_keys).also { it.now_ms = { clock } }
+        val resolved = checkNotNull(directory.resolve_recipient_bundle("peer", peer_alias, conversation_id))
+        assertEquals(OwnerPinStatus.FIRST, resolved.owner_pin)
+        coVerify(exactly = 0) { identity_pins.pin_owner_key_if_absent(any(), any()) }
+    }
+
     @Test
     fun `entry endorsed by the pinned earlier key is accepted as a rotation`() = runTest {
         val earlier = checkNotNull(AddressIdentity.derive_sender_identity(peer_previous_jwk, peer_alias))
