@@ -3890,4 +3890,8 @@
     <string name="table_delete_row">Удалить строку</string>
     <string name="table_delete_column">Удалить столбец</string>
     <string name="table_delete">Удалить таблицу</string>
+    <string name="show_reply_buttons">Показывать кнопки ответа</string>
+    <string name="show_reply_buttons_subtitle">Показывать «Ответить» и «Переслать» внизу письма</string>
+    <string name="show_detail_action_bar">Показывать панель действий</string>
+    <string name="show_detail_action_bar_subtitle">Показывать «Архивировать», «Удалить» и другие действия внизу письма. Скрытые действия остаются в меню вверху.</string>
 </resources>

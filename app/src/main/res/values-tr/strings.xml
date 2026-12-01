@@ -3822,4 +3822,8 @@
     <string name="table_delete_row">Satırı sil</string>
     <string name="table_delete_column">Sütunu sil</string>
     <string name="table_delete">Tabloyu sil</string>
+    <string name="show_reply_buttons">Yanıt düğmelerini göster</string>
+    <string name="show_reply_buttons_subtitle">Bir iletinin altında Yanıtla ve İlet düğmelerini göster</string>
+    <string name="show_detail_action_bar">İşlem çubuğunu göster</string>
+    <string name="show_detail_action_bar_subtitle">Bir iletinin altında Arşivle, Sil ve diğer işlemleri göster. Gizlendiğinde üstteki menüde kalırlar.</string>
 </resources>

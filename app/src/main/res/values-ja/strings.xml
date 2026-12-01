@@ -3797,4 +3797,8 @@
     <string name="table_delete_row">行を削除</string>
     <string name="table_delete_column">列を削除</string>
     <string name="table_delete">表を削除</string>
+    <string name="show_reply_buttons">返信ボタンを表示</string>
+    <string name="show_reply_buttons_subtitle">メッセージの下部に「返信」と「転送」を表示</string>
+    <string name="show_detail_action_bar">アクションバーを表示</string>
+    <string name="show_detail_action_bar_subtitle">メッセージの下部に「アーカイブ」「削除」などのアクションを表示します。非表示にしても上部のメニューから使えます。</string>
 </resources>

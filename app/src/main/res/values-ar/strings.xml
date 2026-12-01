@@ -3957,4 +3957,8 @@
     <string name="table_delete_row">حذف الصف</string>
     <string name="table_delete_column">حذف العمود</string>
     <string name="table_delete">حذف الجدول</string>
+    <string name="show_reply_buttons">إظهار أزرار الرد</string>
+    <string name="show_reply_buttons_subtitle">إظهار الرد وإعادة التوجيه أسفل الرسالة</string>
+    <string name="show_detail_action_bar">إظهار شريط الإجراءات</string>
+    <string name="show_detail_action_bar_subtitle">إظهار الأرشفة والحذف والإجراءات الأخرى أسفل الرسالة. عند إخفائها تجدها في القائمة بالأعلى.</string>
 </resources>
