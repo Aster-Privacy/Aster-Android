@@ -283,7 +283,11 @@ class RatchetEncryptor @Inject constructor(
                 throw c
             } catch (e: Throwable) {
                 throw RatchetEncryptionException(recipient_email, "ratchet encryption failed for recipient", e)
-            } ?: throw RatchetEncryptionException(recipient_email, "no prekey bundle available for recipient")
+            }
+            if (encryption == null) {
+                if (required_identity != null && recipients.any { AddressIdentity.normalize(it) != own_address }) continue
+                throw RatchetEncryptionException(recipient_email, "no prekey bundle available for recipient")
+            }
             val key = recipient_email.lowercase(java.util.Locale.ROOT)
             per_recipient[key] = encryption.data
             if (!encryption.post_quantum_signed) unsigned_recipients.add(key)

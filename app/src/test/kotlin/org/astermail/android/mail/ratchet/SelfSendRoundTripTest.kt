@@ -28,6 +28,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.mockkStatic
+import io.mockk.spyk
 import io.mockk.unmockkObject
 import io.mockk.unmockkStatic
 import kotlinx.coroutines.test.runTest
@@ -57,6 +58,7 @@ import org.astermail.android.storage.SecurePrefs
 import org.astermail.android.storage.SessionKeyStore
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -104,7 +106,12 @@ class SelfSendRoundTripTest {
         every { SecurePrefs.open(any(), any()) } returns fake_prefs()
     }
 
-    private fun build(signed_pq: Boolean, cover_pq: Boolean = signed_pq, onetime_key_id: Int? = null) {
+    private fun build(
+        signed_pq: Boolean,
+        cover_pq: Boolean = signed_pq,
+        onetime_key_id: Int? = null,
+        without_local_address_keys: Boolean = false,
+    ) {
         val identity = RatchetCrypto.generate_p256_keypair()
         val spk = RatchetCrypto.generate_p256_keypair()
         session_key_store = SessionKeyStore(null)
@@ -177,7 +184,13 @@ class SelfSendRoundTripTest {
             ratchet_api.fetch_prekey_bundle(firstArg(), secondArg())
         }
         coEvery { ratchet_api.upload_address_bundle(any()) } returns AddressBundleUpload.Unsupported
-        val address_directory = AddressIdentityDirectory(session_key_store, ratchet_api, pins)
+        val address_directory = AddressIdentityDirectory(session_key_store, ratchet_api, pins).let { real ->
+            if (!without_local_address_keys) {
+                real
+            } else {
+                spyk(real).also { every { it.local_address_bundle(any(), any()) } returns null }
+            }
+        }
         encryptor = RatchetEncryptor(
             state_store,
             session_key_store,
@@ -356,6 +369,32 @@ class SelfSendRoundTripTest {
         val second = encryptor.encrypt_envelope(alias, listOf(alias), "two", allow_non_post_quantum = true)!!
         assertEquals("one", decryptor.try_decrypt(first, listOf(alias), alias, "m1"))
         assertEquals("two", decryptor.try_decrypt(second, listOf(alias), alias, "m2"))
+    }
+
+    @Test
+    fun `a missing self copy bundle still delivers to the other recipients`() = runTest {
+        build(signed_pq = false, without_local_address_keys = true)
+        val alias = "new.user.alias@aster.cx"
+        session_key_store.put_user_email(me)
+        coEvery { ratchet_api.upload_address_bundle(any()) } returns AddressBundleUpload.Accepted(active = true)
+        coEvery { ratchet_api.fetch_address_prekey_bundle(any(), alias) } returns null
+        val sealed = encryptor.encrypt_envelope(alias, listOf(alias, me), "one", allow_non_post_quantum = true)!!
+        val sealed_recipients = JSONObject(sealed).getJSONObject("recipients")
+        assertTrue(sealed_recipients.has(me))
+        assertFalse(sealed_recipients.has(alias))
+        assertEquals("one", decryptor.try_decrypt(sealed, listOf(me), me, "m1"))
+    }
+
+    @Test
+    fun `a missing bundle for a send only to self still fails`() = runTest {
+        build(signed_pq = false, without_local_address_keys = true)
+        val alias = "new.user.alias@aster.cx"
+        session_key_store.put_user_email(me)
+        coEvery { ratchet_api.upload_address_bundle(any()) } returns AddressBundleUpload.Accepted(active = true)
+        coEvery { ratchet_api.fetch_address_prekey_bundle(any(), alias) } returns null
+        val failure = runCatching { encryptor.encrypt_envelope(alias, listOf(alias), "one", allow_non_post_quantum = true) }
+            .exceptionOrNull()
+        assertTrue(failure is RatchetEncryptionException)
     }
 
     @Test
