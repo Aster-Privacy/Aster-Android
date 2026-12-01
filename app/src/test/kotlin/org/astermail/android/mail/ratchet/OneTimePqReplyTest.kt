@@ -36,6 +36,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.astermail.android.api.keys.KeysApi
 import org.astermail.android.api.keys.PublicKeyResponse
 import org.astermail.android.api.ratchet.AddressBundleUpload
@@ -294,6 +295,11 @@ class OneTimePqReplyTest {
         )
         coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } returns bound_bundle
         coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } returns bound_bundle
+        val retired = mutableListOf<Int>()
+        coEvery { ratchet_api.delete_ec_prekey(any()) } coAnswers {
+            yield()
+            retired.add(firstArg())
+        }
         val sealed = JSONObject(encryptor.encrypt_envelope(replier, listOf(me), "see you soon", allow_non_post_quantum = true)!!)
         val recipient = sealed.getJSONObject("recipients").getJSONObject(me)
         assertEquals(X3dh.VERSION_ONE_TIME_BOUND, recipient.getInt("x3dh_v"))
@@ -311,7 +317,7 @@ class OneTimePqReplyTest {
         gate.complete(Unit)
         opening.join()
 
-        coVerify(exactly = 1) { ratchet_api.delete_ec_prekey(ec_key_id) }
+        assertEquals(listOf(ec_key_id), retired)
         assertNull(ec_secrets[ec_key_id])
     }
 
