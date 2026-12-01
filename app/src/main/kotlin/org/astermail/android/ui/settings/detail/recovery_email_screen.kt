@@ -219,6 +219,15 @@ fun RecoveryEmailScreen(on_back: () -> Unit) {
                                 fontSize = 13.sp,
                                 lineHeight = 18.sp,
                             )
+                            if (state.recovery_email_needs_server_copy) {
+                                Spacer(Modifier.height(AsterSpacing.xs))
+                                Text(
+                                    text = stringResource(R.string.recovery_email_delivery_description),
+                                    color = colors.text_tertiary,
+                                    fontSize = 13.sp,
+                                    lineHeight = 18.sp,
+                                )
+                            }
                         }
                     }
                     Spacer(Modifier.height(AsterSpacing.md))
@@ -229,6 +238,15 @@ fun RecoveryEmailScreen(on_back: () -> Unit) {
                         horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        if (state.recovery_email_needs_server_copy) {
+                            recovery_action_button(
+                                label = stringResource(R.string.recovery_email_delivery_allow),
+                                tint = colors.accent_blue,
+                                enabled = !state.allowing_recovery_email_delivery,
+                                onClick = { vm.allow_recovery_email_delivery() },
+                            )
+                            Spacer(Modifier.width(AsterSpacing.xs))
+                        }
                         if (!state.recovery_email_verified) {
                             recovery_action_button(
                                 label = stringResource(R.string.recovery_email_action_resend),
@@ -298,6 +316,13 @@ fun RecoveryEmailScreen(on_back: () -> Unit) {
             leading_icon = {
                 Icon(TablerIcons.Mail, null, tint = colors.text_muted)
             },
+        )
+        Spacer(Modifier.height(AsterSpacing.xs))
+        Text(
+            text = stringResource(R.string.recovery_email_readable_notice),
+            color = colors.text_tertiary,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
         )
         v_gap(AsterSpacing.lg)
 

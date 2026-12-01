@@ -379,8 +379,6 @@ class AuthRepository @Inject constructor(
         java.util.Collections.synchronizedSet(mutableSetOf<String>())
     private val pgp_address_heal_attempted =
         java.util.Collections.synchronizedSet(mutableSetOf<String>())
-    private val recovery_email_backfill_attempted_user_ids =
-        java.util.Collections.synchronizedSet(mutableSetOf<String>())
     private val system_folder_heal_attempted_user_ids =
         java.util.Collections.synchronizedSet(mutableSetOf<String>())
     fun trigger_system_folder_bootstrap() {
@@ -535,7 +533,6 @@ class AuthRepository @Inject constructor(
         val outcome = session_refresher.refresh()
         if (outcome == RefreshOutcome.Success) {
             runCatching { refresh_session_snapshot() }
-            background_scope.launch { runCatching { backfill_server_recovery_email() } }
         }
         return outcome
     }
@@ -853,28 +850,6 @@ class AuthRepository @Inject constructor(
         start_login_v3_enrollment(outcome.response.user_id, challenge.user_hash, enroll_input, enroll_proof)
     }
 
-    private suspend fun backfill_server_recovery_email() {
-        val user_id = session_key_store.get_user_id() ?: return
-        if (secrets_locked()) return
-        if (!recovery_email_backfill_attempted_user_ids.add(user_id)) return
-        val state = recovery_email_api.get_state()
-        if (state.has_server_enc || !state.verified) return
-        val ciphertext = state.encrypted_email ?: return
-        val nonce = state.email_nonce ?: return
-        val identity_key = session_key_store.get_identity_key()?.takeIf { it.isNotBlank() } ?: return
-        val plaintext = org.astermail.android.recovery.open_recovery_email_for_backfill(
-            ciphertext,
-            nonce,
-            listOf(identity_key) + session_key_store.get_previous_keys().orEmpty(),
-        ) ?: return
-        recovery_email_api.backfill_server_enc(
-            org.astermail.android.api.recovery_email.BackfillServerEncRequest(
-                plaintext_email = plaintext,
-                email_hash = org.astermail.android.recovery.hash_recovery_email(plaintext),
-            ),
-        )
-    }
-
     private suspend fun complete_login(
         login_resp: LoginResponse,
         password_bytes: ByteArray,
@@ -1075,7 +1050,6 @@ class AuthRepository @Inject constructor(
         runCatching { org.astermail.android.notifications.PersistentPushService.start_if_enabled(context) }
         background_scope.launch { runCatching { ensure_pgp_key_published() } }
         background_scope.launch { runCatching { system_folder_bootstrap.ensure_system_folders() } }
-        background_scope.launch { runCatching { backfill_server_recovery_email() } }
         schedule_ratchet_bootstrap(bypass_debounce = true)
         load_account_keks()
     }

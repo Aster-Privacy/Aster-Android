@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recovery_email_delivery_description">이 주소로 비밀번호 재설정 및 계정 메시지를 받으려면 Aster Mail이 서버에 이 주소의 읽을 수 있는 사본을 보관해야 합니다.</string>
+    <string name="recovery_email_delivery_allow">복구 메일 허용</string>
+    <string name="recovery_email_delivery_allowed">이 주소에 복구 메일이 켜져 있습니다.</string>
+    <string name="recovery_email_delivery_failed">복구 메일을 켤 수 없습니다. 다시 시도하세요.</string>
+    <string name="recovery_email_readable_notice">이 주소로 인증 메시지와 비밀번호 재설정 메시지를 보내기 위해 Aster Mail은 서버에 이 주소의 읽을 수 있는 사본을 보관합니다.</string>
+</resources>
