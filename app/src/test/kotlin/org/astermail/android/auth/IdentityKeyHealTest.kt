@@ -264,6 +264,29 @@ class IdentityKeyHealTest {
     }
 
     @Test
+    fun renewing_with_a_long_legacy_list_keeps_every_older_key() {
+        val legacy = (1..40).map { "legacy-$it" }
+        val vault = JSONObject()
+            .put("identity_key", "old-armor")
+            .put("legacy_identity_keys", JSONArray(legacy))
+        prepend_renewed_identity_key(vault, "renewed-armor")
+        assertEquals("renewed-armor", vault.getString("identity_key"))
+        assertEquals(listOf("old-armor") + legacy, json_strings(vault.getJSONArray("legacy_identity_keys")))
+    }
+
+    @Test
+    fun adding_a_new_key_to_a_full_history_keeps_every_older_key() {
+        val previous = (1..MAX_PREVIOUS_IDENTITY_KEYS).map { "prev-$it" }
+        val vault = JSONObject()
+            .put("identity_key", "old-armor")
+            .put("previous_keys", JSONArray(previous))
+        prepend_new_identity_key(vault, "new-armor")
+        assertEquals("old-armor", vault.getString("identity_key"))
+        assertEquals(listOf("new-armor") + previous.dropLast(1), json_strings(vault.getJSONArray("previous_keys")))
+        assertTrue(vault_identity_key_materials(vault).containsAll(previous + "new-armor" + "old-armor"))
+    }
+
+    @Test
     fun new_key_goes_first_in_previous_keys_and_the_identity_key_stays() {
         val vault = JSONObject()
             .put("identity_key", "old-armor")

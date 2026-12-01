@@ -195,7 +195,7 @@ class IdentityKeyMaterialsTest {
 
         assertEquals(existing, merged.previous_keys)
         assertEquals(listOf(false), merged.absorbed)
-        assertEquals(listOf("archived"), merged.legacy_identity_keys)
+        assertEquals(listOf("archived", "re_archived"), merged.legacy_identity_keys)
     }
 
     @Test
@@ -213,7 +213,7 @@ class IdentityKeyMaterialsTest {
     }
 
     @Test
-    fun legacy_identity_keys_keep_existing_entries_first_unique_and_capped() {
+    fun legacy_identity_keys_keep_existing_entries_first_unique_and_never_dropped() {
         val existing = (1..30).map { "legacy_$it" }
         val merged = merge_recovered_identity_keys(
             vault("live", legacy = existing),
@@ -225,8 +225,7 @@ class IdentityKeyMaterialsTest {
             ::fake_reprotect,
         )
 
-        assertEquals(MAX_LEGACY_IDENTITY_KEYS, merged.legacy_identity_keys.size)
-        assertEquals(existing + listOf("archived_a", "archived_b"), merged.legacy_identity_keys)
+        assertEquals(existing + listOf("archived_a", "archived_b", "archived_c", "archived_d"), merged.legacy_identity_keys)
     }
 
     @Test
@@ -273,15 +272,41 @@ class IdentityKeyMaterialsTest {
     }
 
     @Test
-    fun replacing_the_identity_key_caps_legacy_identity_keys() {
-        val existing = (1..MAX_LEGACY_IDENTITY_KEYS).map { "legacy_$it" }
+    fun replacing_the_identity_key_keeps_every_legacy_identity_key() {
+        val existing = (1..40).map { "legacy_$it" }
         val live = vault("key_a", legacy = existing)
 
         replace_vault_identity_key(live, "key_b")
 
-        val legacy = json_strings(live.optJSONArray("legacy_identity_keys"))
-        assertEquals(MAX_LEGACY_IDENTITY_KEYS, legacy.size)
-        assertEquals(listOf("key_a") + existing.dropLast(1), legacy)
+        assertEquals(listOf("key_a") + existing, json_strings(live.optJSONArray("legacy_identity_keys")))
+    }
+
+    @Test
+    fun repairing_more_previous_keys_than_the_limit_keeps_every_relocked_key() {
+        val existing = (1..MAX_PREVIOUS_IDENTITY_KEYS + 1).map { "prev_$it" }
+        val live = vault("identity", existing)
+
+        reprotect_vault_pgp_keys(live, old_password, current_password, ::fake_reprotect) { false }
+
+        val materials = vault_identity_key_materials(live)
+        assertTrue(materials.containsAll(existing.map { "re_$it" }))
+        assertEquals(MAX_PREVIOUS_IDENTITY_KEYS, json_strings(live.optJSONArray("previous_keys")).size)
+    }
+
+    @Test
+    fun merging_past_the_previous_key_limit_keeps_every_recovered_key() {
+        val existing = (1..MAX_PREVIOUS_IDENTITY_KEYS).map { "prev_$it" }
+
+        val merged = merge_recovered_identity_keys(
+            vault("live", existing),
+            listOf(vault("archived", listOf("archived_prev"))),
+            old_password,
+            current_password,
+            ::fake_reprotect,
+        )
+
+        assertEquals(existing, merged.previous_keys)
+        assertTrue(merged.legacy_identity_keys.containsAll(listOf("re_archived", "re_archived_prev")))
     }
 
     @Test

@@ -292,14 +292,9 @@ private fun renew_identity_key(armored_private_key: String, passphrase: CharArra
 fun prepend_renewed_identity_key(vault: org.json.JSONObject, renewed_identity_key: String) {
     val old_identity_key = vault_identity_key(vault)
     if (old_identity_key.isEmpty() || old_identity_key == renewed_identity_key) return
-    val legacy = listOf(old_identity_key) +
-        json_strings(vault.optJSONArray("legacy_identity_keys")).filter { it != old_identity_key }
-    vault.put("legacy_identity_keys", org.json.JSONArray(legacy.distinct().take(MAX_LEGACY_IDENTITY_KEYS)))
-    vault.put("identity_key", renewed_identity_key)
+    replace_vault_identity_key(vault, renewed_identity_key)
 }
 
 fun prepend_new_identity_key(vault: org.json.JSONObject, new_identity_key: String) {
-    val previous = listOf(new_identity_key) +
-        json_strings(vault.optJSONArray("previous_keys")).filter { it != new_identity_key }
-    vault.put("previous_keys", org.json.JSONArray(previous.distinct().take(MAX_PREVIOUS_IDENTITY_KEYS)))
+    retire_identity_key_into_history(vault, new_identity_key)
 }
