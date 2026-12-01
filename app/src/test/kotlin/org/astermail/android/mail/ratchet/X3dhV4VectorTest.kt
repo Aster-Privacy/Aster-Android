@@ -238,9 +238,9 @@ class X3dhV4VectorTest {
     }
 
     @Test
-    fun an_unknown_version_above_four_is_treated_as_legacy() {
-        assertEquals(vectors.getString("classical_v1"), derive(5, null, false))
-        assertEquals(vectors.getString("classical_v1"), derive(99, null, false, null, null))
+    fun an_unknown_version_above_four_is_refused() {
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) { derive(5, null, false) }
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) { derive(99, null, false, null, null) }
     }
 
     @Test

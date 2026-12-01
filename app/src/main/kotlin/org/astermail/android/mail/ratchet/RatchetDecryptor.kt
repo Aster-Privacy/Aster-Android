@@ -696,7 +696,16 @@ class RatchetDecryptor @Inject constructor(
         } catch (_: Throwable) {
             false
         }
-        if (endorsed) runCatching { identity_pins.replace_pin(conversation_id, sender_identity_key) }
+        if (endorsed) {
+            runCatching {
+                identity_pins.adopt_endorsed_identity(
+                    conversation_id = conversation_id,
+                    peer_email = sender_email,
+                    identity_key_b64 = sender_identity_key,
+                    observed_at = System.currentTimeMillis(),
+                )
+            }
+        }
         return endorsed
     }
 
@@ -879,6 +888,11 @@ class RatchetDecryptor @Inject constructor(
 
     private suspend fun consume_ec_one_time_prekey(recipient: RatchetRecipientData) {
         if (recipient.x3dh_v != X3dh.VERSION_ONE_TIME_BOUND) return
+        val key_id = recipient.opk_id
+        val ephemeral = recipient.ephemeral_key
+        if (key_id != null && ephemeral != null) {
+            runCatching { identity_pins.record_ec_prekey_consumed(key_id, ephemeral) }
+        }
         try {
             ec_one_time_prekeys.consume(recipient.opk_id)
         } catch (cancelled: CancellationException) {
@@ -1224,6 +1238,12 @@ class RatchetDecryptor @Inject constructor(
         keys: ReceiverKeySet,
     ): List<RatchetState> {
         val ephemeral_b64 = recipient.ephemeral_key ?: return emptyList()
+        if (!X3dh.is_readable_version(recipient.x3dh_v)) {
+            if (org.astermail.android.BuildConfig.DEBUG) {
+                android.util.Log.w("AsterRatchet", "refusing an unsupported x3dh version")
+            }
+            return emptyList()
+        }
         val offered_x3dh_version = recipient.x3dh_v ?: 1
         if (offered_x3dh_version < X3dh.receive_floor(identity_pins.highest_x3dh_version(conversation_id))) {
             if (org.astermail.android.BuildConfig.DEBUG) {
@@ -1279,6 +1299,14 @@ class RatchetDecryptor @Inject constructor(
         val one_time_prekey_id = recipient.opk_id.takeIf { one_time_bound }
         val one_time_prekey_jwk = if (one_time_bound) {
             if (!X3dh.is_valid_one_time_prekey_id(one_time_prekey_id)) {
+                pq_secrets.forEach { it.fill(0) }
+                return emptyList()
+            }
+            val ec_consumer = runCatching { identity_pins.ec_prekey_consumer(one_time_prekey_id!!) }.getOrNull()
+            if (!RatchetIdentityPinRules.ec_prekey_accepts(ec_consumer, ephemeral_b64)) {
+                if (org.astermail.android.BuildConfig.DEBUG) {
+                    android.util.Log.w("AsterRatchet", "refusing a reused one-time prekey")
+                }
                 pq_secrets.forEach { it.fill(0) }
                 return emptyList()
             }
