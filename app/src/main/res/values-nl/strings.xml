@@ -2964,6 +2964,7 @@
     <string name="scheduled_send_time">Gepland voor %1$s</string>
     <string name="scheduled_sending_now">Wordt nu verzonden</string>
     <string name="scheduled_to">Aan: %1$s</string>
+    <string name="sent_row_recipients">Aan: %1$s</string>
     <string name="send_refusal_attachments_too_large">Deze bijlagen zijn samen groter dan %1$s, het maximum voor één bericht in je abonnement. Verwijder of verklein een bestand om het bericht te versturen. Je concept is opgeslagen.</string>
     <string name="send_refusal_recipient_concentration">Je hebt naar zoveel adressen bij %1$s gestuurd als we per uur toestaan. Zoveel tegelijk naar één provider sturen zorgt ervoor dat onze mailservers worden geblokkeerd. Probeer het later opnieuw. Je concept is bewaard.</string>
     <string name="send_refusal_that_provider">die provider</string>

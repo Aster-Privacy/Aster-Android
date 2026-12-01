@@ -246,6 +246,34 @@ fun import_shared_attachment(context: Context, uri: Uri): AttachmentImport {
     )
 }
 
+fun store_forwarded_attachment(
+    context: Context,
+    name: String,
+    mime_type: String,
+    bytes: ByteArray,
+): SharedAttachment? {
+    val safe_name = ensure_extension(sanitize_file_name(name), mime_type)
+    val target = share_import_target(context.cacheDir, safe_name) ?: return null
+    val written = runCatching { target.writeBytes(bytes) }.isSuccess
+    if (!written) {
+        discard_share_import(target)
+        return null
+    }
+    val provider_uri = runCatching {
+        FileProvider.getUriForFile(context, context.packageName + ".fileprovider", target)
+    }.getOrNull()
+    if (provider_uri == null) {
+        discard_share_import(target)
+        return null
+    }
+    return SharedAttachment(
+        uri = provider_uri,
+        name = target.name,
+        size = bytes.size.toLong(),
+        mime_type = mime_type,
+    )
+}
+
 private fun is_private_app_file(context: Context, uri: Uri): Boolean {
     if (uri.scheme.equals("content", ignoreCase = true)) {
         return is_own_share_authority(uri.authority, context.packageName)

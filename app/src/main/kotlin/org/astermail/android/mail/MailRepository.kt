@@ -502,6 +502,7 @@ data class InboxItem(
     val display_sender_name: String? = null,
     val display_sender_email: String? = null,
     val to_addresses: List<String> = emptyList(),
+    val recipient_names: List<String> = emptyList(),
     val routing_token: String? = null,
     val is_undecryptable: Boolean = false,
     val raw_item: MailItem,
@@ -5145,6 +5146,9 @@ class MailRepository @Inject constructor(
             display_sender_email = forwarding?.display_sender_email,
             to_addresses = envelope?.let {
                 org.astermail.android.ui.mail.collect_recipient_addresses(it.to, it.cc, it.raw_headers)
+            } ?: emptyList(),
+            recipient_names = envelope?.let {
+                org.astermail.android.ui.mail.envelope_recipient_names(it.to, get_user_email())
             } ?: emptyList(),
             routing_token = if (item.item_type == "received") {
                 item.routing_token?.takeIf { it.isNotBlank() }

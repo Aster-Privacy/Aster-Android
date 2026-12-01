@@ -2914,6 +2914,7 @@
     <string name="scheduled_send_time">%1$s के लिए तय</string>
     <string name="scheduled_sending_now">अभी भेजा जा रहा है</string>
     <string name="scheduled_to">प्रति: %1$s</string>
+    <string name="sent_row_recipients">प्रति: %1$s</string>
     <string name="send_refusal_attachments_too_large">ये अटैचमेंट मिलकर %1$s से ज़्यादा हो जाते हैं, जो आपके प्लान पर एक संदेश में ले जाई जा सकने वाली सबसे बड़ी मात्रा है। इसे भेजने के लिए कोई फ़ाइल हटाएं या छोटी करें। आपका ड्राफ़्ट सहेज लिया गया है।</string>
     <string name="send_refusal_recipient_concentration">आप %1$s पर उतने पतों को भेज चुके हैं जितने हम एक घंटे में भेजने देते हैं। एक ही प्रदाता को एक साथ इतने संदेश भेजने से हमारे मेल सर्वर रोक दिए जाते हैं। बाद में फिर से कोशिश करें। आपका ड्राफ़्ट सहेज लिया गया है।</string>
     <string name="send_refusal_that_provider">वह प्रदाता</string>

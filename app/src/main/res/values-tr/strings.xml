@@ -2964,6 +2964,7 @@
     <string name="scheduled_send_time">%1$s için planlandı</string>
     <string name="scheduled_sending_now">Şimdi gönderiliyor</string>
     <string name="scheduled_to">Kime: %1$s</string>
+    <string name="sent_row_recipients">Kime: %1$s</string>
     <string name="send_refusal_attachments_too_large">Bu ekler toplamda %1$s boyutunu aşıyor ve bu, planınızda tek bir iletinin taşıyabileceği en fazla boyut. Göndermek için bir dosyayı kaldırın veya küçültün. Taslağınız kaydedildi.</string>
     <string name="send_refusal_recipient_concentration">%1$s üzerindeki adreslere bir saat içinde izin verdiğimiz kadar ileti gönderdiniz. Tek bir sağlayıcıya bir anda bu kadar çok göndermek posta sunucularımızın engellenmesine yol açar. Daha sonra tekrar deneyin. Taslağınız kaydedildi.</string>
     <string name="send_refusal_that_provider">bu sağlayıcı</string>

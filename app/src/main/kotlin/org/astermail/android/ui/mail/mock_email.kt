@@ -73,6 +73,7 @@ data class Email(
     val trust_message: SenderTrustMessage? = null,
     val has_unseen_reaction: Boolean = false,
     val is_trashed: Boolean = false,
+    val outgoing_recipients: List<String> = emptyList(),
 )
 
 @Immutable
@@ -468,6 +469,12 @@ fun inbox_item_to_email(
         trust_message = inbox_item_trust_message(item),
         has_unseen_reaction = item.has_unseen_reaction,
         is_trashed = item.is_trashed,
+        outgoing_recipients = outgoing_row_recipients(
+            item.raw_item.item_type ?: item.raw_item.metadata?.item_type,
+            item.recipient_names,
+            item.to_addresses,
+            null,
+        ),
     )
 }
 

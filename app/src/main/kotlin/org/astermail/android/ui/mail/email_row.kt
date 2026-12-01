@@ -377,6 +377,10 @@ fun EmailRow(
         displayed_sender_name(email.display_sender_name, email.sender_name),
         stringResource(R.string.unknown),
     )
+    val outgoing_title = email.outgoing_recipients.takeIf { it.isNotEmpty() }?.let { names ->
+        stringResource(R.string.sent_row_recipients, names.joinToString(", "))
+    }
+    val row_title = outgoing_title ?: shown_sender_name
     val marks_hidden = trust?.show_identity_marks == false
     val shows_official_badge = remember(email) { is_official_sender(email) }
     val read_fade_scale = local_read_fade_scale.current
@@ -405,7 +409,7 @@ fun EmailRow(
     )
     val row_subject = email.subject.ifBlank { stringResource(R.string.inbox_no_subject) }
     val row_summary = inbox_row_summary(
-        sender = shown_sender_name,
+        sender = row_title,
         subject = row_subject,
         preview = if (show_email_preview) email.preview else null,
         time = relative_time,
@@ -488,8 +492,8 @@ fun EmailRow(
         Column(modifier = Modifier.weight(1f)) {
             val via_label = custom_forward_via_label(email.display_sender_email, email.sender_email)
             val via_color = colors.text_tertiary
-            val sender_text = remember(shown_sender_name, via_label, via_color) {
-                with_via_suffix(shown_sender_name, via_label, via_color)
+            val sender_text = remember(row_title, via_label, via_color, outgoing_title) {
+                with_via_suffix(row_title, via_label.takeIf { outgoing_title == null }, via_color)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
@@ -804,13 +808,17 @@ fun ThreadInboxRow(
     )
     val others_count = (thread.participants.size - 1).coerceAtLeast(1)
     val others_template = pluralStringResource(R.plurals.participants_and_others, others_count)
+    val outgoing_title = email.outgoing_recipients.takeIf { it.isNotEmpty() }?.let { names ->
+        stringResource(R.string.sent_row_recipients, names.joinToString(", "))
+    }
     val participants_text = remember(
         thread.thread_id,
         shown_participants,
         newest_sender_name,
         others_template,
+        outgoing_title,
     ) {
-        format_participants(
+        outgoing_title ?: format_participants(
             shown_participants,
             newest_sender_name,
             others_template = others_template,

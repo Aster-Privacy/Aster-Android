@@ -2944,6 +2944,7 @@
     <string name="scheduled_send_time">定于 %1$s 发送</string>
     <string name="scheduled_sending_now">正在发送</string>
     <string name="scheduled_to">收件人：%1$s</string>
+    <string name="sent_row_recipients">收件人：%1$s</string>
     <string name="send_refusal_attachments_too_large">这些附件合计超过 %1$s，这是您当前套餐下一封邮件能携带的上限。要发送此邮件，请删除或压缩一个文件。草稿已保存。</string>
     <string name="send_refusal_recipient_concentration">您在一小时内发往 %1$s 地址的邮件已达上限。一次性向单个服务商发送这么多邮件会导致我们的邮件服务器被封禁。请稍后再试，草稿已保存。</string>
     <string name="send_refusal_that_provider">该服务商</string>

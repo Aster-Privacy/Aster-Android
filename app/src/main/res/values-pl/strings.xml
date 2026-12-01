@@ -3008,6 +3008,7 @@
     <string name="scheduled_send_time">Zaplanowano na %1$s</string>
     <string name="scheduled_sending_now">Trwa wysyłanie</string>
     <string name="scheduled_to">Do: %1$s</string>
+    <string name="sent_row_recipients">Do: %1$s</string>
     <string name="send_refusal_attachments_too_large">Te załączniki ważą razem więcej niż %1$s, a to maksimum dla jednej wiadomości w Twoim planie. Aby ją wysłać, usuń lub zmniejsz plik. Wersja robocza jest zapisana.</string>
     <string name="send_refusal_recipient_concentration">Z Twojego konta wysłano już tyle wiadomości na adresy w %1$s, ile dopuszczamy w ciągu godziny. Wysyłanie tylu wiadomości naraz do jednego dostawcy powoduje blokowanie naszych serwerów pocztowych. Spróbuj później. Wersja robocza jest zapisana.</string>
     <string name="send_refusal_that_provider">tej domenie</string>

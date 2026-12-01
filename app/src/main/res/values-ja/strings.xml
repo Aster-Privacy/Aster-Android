@@ -2946,6 +2946,7 @@
     <string name="scheduled_send_time">%1$s に送信予定</string>
     <string name="scheduled_sending_now">送信しています</string>
     <string name="scheduled_to">宛先：%1$s</string>
+    <string name="sent_row_recipients">宛先：%1$s</string>
     <string name="send_refusal_attachments_too_large">添付ファイルの合計が %1$s を超えています。これがご利用のプランで 1 通に付けられる上限です。送信するには、ファイルを削除するか小さくしてください。下書きは保存されています。</string>
     <string name="send_refusal_recipient_concentration">%1$s のアドレスへ 1 時間に送信できる上限に達しました。1 つのプロバイダへ一度に大量に送信すると、当社のメールサーバーがブロックされます。しばらくしてからもう一度お試しください。下書きは保存されています。</string>
     <string name="send_refusal_that_provider">そのプロバイダ</string>

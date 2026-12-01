@@ -3013,6 +3013,7 @@
     <string name="scheduled_send_time">Programmé pour le %1$s</string>
     <string name="scheduled_sending_now">Envoi en cours</string>
     <string name="scheduled_to">À : %1$s</string>
+    <string name="sent_row_recipients">À : %1$s</string>
     <string name="send_refusal_attachments_too_large">Ces pièces jointes dépassent %1$s au total, soit le maximum qu\'un message peut porter avec votre forfait. Pour l\'envoyer, retirez ou réduisez un fichier. Votre brouillon est enregistré.</string>
     <string name="send_refusal_recipient_concentration">Vous avez écrit à autant d\'adresses chez %1$s que nous l\'autorisons en une heure. En envoyer autant d\'un coup à un seul fournisseur fait bloquer nos serveurs de messagerie. Réessayez plus tard. Votre brouillon est enregistré.</string>
     <string name="send_refusal_that_provider">ce fournisseur</string>

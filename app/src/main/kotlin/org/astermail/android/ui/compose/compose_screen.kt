@@ -1518,6 +1518,62 @@ private fun compose_screen_content(
         attach_uris(share_payload?.stream_uris.orEmpty())
     }
 
+    val forward_source = remember(effective_mode, reply_to, thread_state.messages) {
+        if (effective_mode != "forward") {
+            null
+        } else {
+            thread_state.messages.firstOrNull { it.id == reply_to } ?: thread_state.messages.lastOrNull()
+        }
+    }
+    val forward_listed = forward_source?.let { thread_state.attachments[it.id] }.orEmpty()
+    var forward_loaded_for by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(forward_source?.id, forward_listed.size) {
+        val source = forward_source ?: return@LaunchedEffect
+        if (forward_listed.isEmpty() || forward_loaded_for == source.id) return@LaunchedEffect
+        forward_loaded_for = source.id
+        val plan = plan_forward_attachments(
+            listed = forward_listed,
+            inline_references = org.astermail.android.ui.mail.inline_cid_references(quoted_html.orEmpty()),
+            existing_count = attachments.size + inline_images.size,
+            existing_bytes = attachments.sumOf { it.size } + inline_images.sumOf { it.size },
+            max_count = max_attachments_per_send,
+            max_file_bytes = AttachmentLimits.max_bytes(),
+            max_total_bytes = AttachmentLimits.total_max_bytes(),
+        )
+        var failed_name: String? = null
+        for (listed in plan.carried) {
+            val downloaded = kotlinx.coroutines.suspendCancellableCoroutine<Result<Pair<org.astermail.android.ui.mail.MessageAttachment, ByteArray>>> { continuation ->
+                mail_vm.download_attachment(listed) { result ->
+                    if (continuation.isActive) continuation.resumeWith(Result.success(result))
+                }
+            }
+            val bytes = downloaded.getOrNull()?.second
+            val stored = bytes?.let {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    org.astermail.android.share.store_forwarded_attachment(
+                        context,
+                        listed.filename,
+                        listed.content_type,
+                        it,
+                    )
+                }
+            }
+            if (stored == null) {
+                failed_name = listed.filename
+                continue
+            }
+            attachments = attachments + AttachmentItem(stored.uri, stored.name, stored.size, stored.mime_type)
+        }
+        if (failed_name != null) {
+            send_error = context.getString(R.string.attachment_read_failed, failed_name)
+        } else if (plan.dropped.isNotEmpty()) {
+            send_error = context.getString(
+                R.string.attachment_total_too_large,
+                format_file_size(AttachmentLimits.total_max_bytes()),
+            )
+        }
+    }
+
     val file_picker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments(),
     ) { uris ->
