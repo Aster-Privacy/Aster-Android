@@ -53,7 +53,7 @@ object PinIdentity {
         if (is_aster_domain_recipient(raw)) PeerKind.BUILTIN else PeerKind.EXTERNAL
 
     fun canonical_id(raw: String, kind: PeerKind): String {
-        val lowered = raw.trim().lowercase(Locale.ROOT)
+        val lowered = trim_lookup_address(raw).lowercase(Locale.ROOT)
         val parts = split_address(lowered)
         if (parts == null || kind == PeerKind.EXTERNAL) return lowered
         val base = base_local_part(parts.first)
@@ -64,10 +64,16 @@ object PinIdentity {
 
     fun canonical_id(raw: String): String = canonical_id(raw, peer_kind(raw))
 
+    fun trims_alike(raw: String): Boolean = raw.trim() == trim_lookup_address(raw)
+
+    fun stored_name_id(name: String): String =
+        if (name.trim() == name || trims_alike(name)) canonical_id(name) else name.lowercase(Locale.ROOT)
+
     private fun stored_spellings(raw: String, canonical: String): List<String> {
         val untrimmed = raw.lowercase(Locale.ROOT)
-        val lowered = untrimmed.trim()
-        val variants = mutableListOf(canonical, lowered, untrimmed)
+        val lowered = trim_lookup_address(untrimmed)
+        val variants = mutableListOf(canonical, lowered)
+        if (trims_alike(untrimmed)) variants.add(untrimmed)
         val parts = split_address(lowered)
         if (parts != null) {
             val base = base_local_part(parts.first)
@@ -84,7 +90,7 @@ object PinIdentity {
     fun describe(raw: String, kind: PeerKind): PinContact {
         val id = canonical_id(raw, kind)
         val spellings = if (kind == PeerKind.EXTERNAL) {
-            listOf(id, raw.lowercase(Locale.ROOT)).distinct().filter { it.isNotEmpty() }
+            listOfNotNull(id, raw.lowercase(Locale.ROOT).takeIf(::trims_alike)).distinct().filter { it.isNotEmpty() }
         } else {
             stored_spellings(raw, id)
         }

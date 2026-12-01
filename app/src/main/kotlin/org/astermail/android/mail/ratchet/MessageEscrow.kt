@@ -43,6 +43,8 @@ data class EscrowedPlaintext(
     val plaintext: String,
     val verified: Boolean,
     val unconfirmed_sender: Boolean,
+    val flagged: Boolean = false,
+    val account_bound: Boolean = false,
 )
 
 data class BoundEscrowPayload(
@@ -50,6 +52,8 @@ data class BoundEscrowPayload(
     val conversation_id: String,
     val plaintext: String,
     val unconfirmed_sender: Boolean,
+    val flagged: Boolean = false,
+    val account_bound: Boolean = false,
 )
 
 @Singleton
@@ -66,10 +70,14 @@ class MessageEscrow @Inject constructor(
         sender: String,
         conversation_id: String,
         unconfirmed_sender: Boolean,
+        flagged: Boolean = false,
+        account_bound: Boolean = false,
     ) {
         if (dedupe_key.isBlank() || plaintext.isEmpty()) return
         background.launch {
-            runCatching { upload_bound(dedupe_key, plaintext, sender, conversation_id, unconfirmed_sender) }
+            runCatching {
+                upload_bound(dedupe_key, plaintext, sender, conversation_id, unconfirmed_sender, flagged, account_bound)
+            }
         }
     }
 
@@ -79,10 +87,12 @@ class MessageEscrow @Inject constructor(
         sender: String,
         conversation_id: String,
         unconfirmed_sender: Boolean,
+        flagged: Boolean = false,
+        account_bound: Boolean = false,
     ): Boolean {
         if (dedupe_key.isBlank() || plaintext.isEmpty()) return false
         if (plaintext.toByteArray(Charsets.UTF_8).size > max_plaintext_bytes) return false
-        val payload = encode_bound_payload(sender, conversation_id, plaintext, unconfirmed_sender)
+        val payload = encode_bound_payload(sender, conversation_id, plaintext, unconfirmed_sender, flagged, account_bound)
         val bound = post_sealed(bound_key(dedupe_key), payload, bound_aad_for(dedupe_key))
         if (!bound || org.astermail.android.api.keys.BoundWriteSwitches.escrow()) return bound
         post_sealed(dedupe_key, plaintext.toByteArray(Charsets.UTF_8), aad_for(dedupe_key))
@@ -141,7 +151,9 @@ class MessageEscrow @Inject constructor(
             return EscrowedPlaintext(
                 plaintext = bound.plaintext,
                 verified = true,
-                unconfirmed_sender = bound.unconfirmed_sender,
+                unconfirmed_sender = bound.unconfirmed_sender || bound.flagged,
+                flagged = bound.flagged,
+                account_bound = bound.account_bound && !bound.unconfirmed_sender && !bound.flagged,
             )
         }
         val legacy = fetch(dedupe_key) ?: return null
@@ -221,11 +233,15 @@ class MessageEscrow @Inject constructor(
             conversation_id: String,
             plaintext: String,
             unconfirmed_sender: Boolean,
+            flagged: Boolean = false,
+            account_bound: Boolean = false,
         ): ByteArray {
             val header = buildJsonObject {
                 put("s", normalize_sender(sender))
                 put("c", conversation_id)
-                if (unconfirmed_sender) put("u", 1)
+                if (unconfirmed_sender || flagged) put("u", 1)
+                if (flagged) put("m", 1)
+                if (account_bound && !unconfirmed_sender && !flagged) put("b", 1)
             }
             return "$header\n$plaintext".toByteArray(Charsets.UTF_8)
         }
@@ -242,13 +258,31 @@ class MessageEscrow @Inject constructor(
             val sender = (header["s"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
             val conversation_id = (header["c"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
             val flag = (header["u"] as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull
+            val mark = (header["m"] as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull
+            val bound_bit = (header["b"] as? JsonPrimitive)?.takeIf { !it.isString }?.content
             return BoundEscrowPayload(
                 sender = sender,
                 conversation_id = conversation_id,
                 plaintext = text.substring(split + 1),
                 unconfirmed_sender = flag == 1.0,
+                flagged = mark == 1.0,
+                account_bound = bound_bit == "1",
             )
         }
+
+        fun writes_bound_bit(
+            session_bound: Boolean,
+            unconfirmed_sender: Boolean,
+            downgraded: Boolean,
+            standing: SenderKeyStanding?,
+            continuity: SenderIdentityContinuity,
+        ): Boolean =
+            session_bound &&
+                !unconfirmed_sender &&
+                !downgraded &&
+                !SenderKeyRetirement.is_retired(standing) &&
+                (standing == null || SenderKeyRetirement.confirms(standing)) &&
+                continuity == SenderIdentityContinuity.KNOWN
 
         fun payload_matches_binding(payload: BoundEscrowPayload, sender: String, conversation_id: String): Boolean =
             payload.sender == normalize_sender(sender) && payload.conversation_id == conversation_id

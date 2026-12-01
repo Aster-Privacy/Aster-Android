@@ -997,7 +997,10 @@ fun MailDetailScreen(
                 is_spam = is_spam,
                 is_trashed = is_trashed,
                 reactions_enabled = reactions_enabled,
-                is_own_address = { address -> address in reaction_own_addresses },
+                is_own_address = org.astermail.android.mail.reaction_own_address_check(
+                    reaction_own_addresses,
+                    reaction_identity_for(msg.id)?.email,
+                ),
                 sender_resolved = reaction_identity_for(msg.id) != null,
                 require_encryption = require_encryption,
             )
@@ -3642,6 +3645,12 @@ internal fun expanded_message(
                             unverified = trust?.auth_state == org.astermail.android.security.SenderAuthState.unverified,
                             unverified_domain = trust?.domain,
                         )
+                        if (!is_own_message) {
+                            org.astermail.android.ui.safety.SafetyNumberNotice(
+                                email = shown_sender_email,
+                                name = shown_sender_name,
+                            )
+                        }
                         priority_badge(raw_headers = msg.raw_headers)
                     }
                     Spacer(Modifier.width(AsterSpacing.sm))

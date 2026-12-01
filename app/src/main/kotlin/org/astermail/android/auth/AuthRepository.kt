@@ -1812,6 +1812,8 @@ class AuthRepository @Inject constructor(
     suspend fun change_password(
         current_password: String,
         new_password: String,
+        totp_code: String? = null,
+        key_assertion: (suspend () -> org.astermail.android.api.security.StepUpKeyAssertion)? = null,
     ): Result<org.astermail.android.mail.SentMailResealSummary> = runCatching {
         require(new_password.length >= 12) { "new password must be at least 12 characters" }
         require(new_password.length <= 128) { "new password must be at most 128 characters" }
@@ -1960,6 +1962,22 @@ class AuthRepository @Inject constructor(
             )
             val new_password_hash_v2 = LoginProof.derive_v2(new_password_hash)
 
+            val second_factor_code = totp_code?.trim()?.takeIf { it.isNotEmpty() }
+            var key_proof: org.astermail.android.api.security.StepUpKeyAssertion? = null
+            suspend fun send_change(body: ChangePasswordRequest): org.astermail.android.api.settings.ChangePasswordResponse {
+                val attempt = body.copy(totp_code = second_factor_code, hardware_key_assertion = key_proof)
+                return try {
+                    settings_api.change_password(attempt)
+                } catch (error: Throwable) {
+                    if (error is kotlinx.coroutines.CancellationException) throw error
+                    val wants_key = org.astermail.android.settings.reauth_demand_of(error) ==
+                        org.astermail.android.settings.ReauthDemand.security_key
+                    if (!wants_key || second_factor_code != null || key_proof != null || key_assertion == null) throw error
+                    val proof = withContext(Dispatchers.Main) { key_assertion() }
+                    key_proof = proof
+                    settings_api.change_password(attempt.copy(hardware_key_assertion = proof))
+                }
+            }
             withContext(NonCancellable) {
                 val request = ChangePasswordRequest(
                     current_password_hash = base64_encode(current_password_hash),
@@ -1974,7 +1992,7 @@ class AuthRepository @Inject constructor(
                     expected_vault_sha256 = expected_vault_sha256(server_vault),
                 )
                 val response = try {
-                    settings_api.change_password(request)
+                    send_change(request)
                 } catch (error: ApiError.Conflict) {
                     if (!org.astermail.android.crypto.storage_rotation.is_level2_not_admitted(error)) throw error
                     if (opened_iterations == VaultKdf.LEVEL2_ITERATIONS) throw error
@@ -1990,7 +2008,7 @@ class AuthRepository @Inject constructor(
                     } finally {
                         fallback_bytes.fill(0)
                     }
-                    settings_api.change_password(
+                    send_change(
                         request.copy(
                             new_encrypted_vault = base64_encode(new_envelope.encrypted_vault),
                             new_vault_nonce = base64_encode(new_envelope.vault_nonce),

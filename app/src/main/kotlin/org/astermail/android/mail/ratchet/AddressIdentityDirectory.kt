@@ -282,8 +282,10 @@ open class AddressIdentityDirectory @Inject constructor(
             set.pq_identity_public.orEmpty() == entry.pq_kem_public_key.orEmpty()
 
     private suspend fun confirm_sender_identity(sender_email: String): DerivedAddressKey? {
+        val username = recipient_lookup_username(sender_email)
+            .ifEmpty { throw SenderIdentityLookupException("sender address lookup failed") }
         val published = try {
-            ratchet_api.fetch_address_prekey_bundle(sender_email.substringBefore('@'), sender_email)
+            ratchet_api.fetch_address_prekey_bundle(username, sender_email)
         } catch (c: CancellationException) {
             throw c
         } catch (t: Throwable) {
@@ -337,6 +339,7 @@ open class AddressIdentityDirectory @Inject constructor(
         email: String,
         bundle: PrekeyBundleResponse,
         session_identity: String?,
+        pin_email: String,
     ): Classification {
         val pinned = try {
             identity_pins.pinned_fingerprint(conversation_id)
@@ -365,7 +368,7 @@ open class AddressIdentityDirectory @Inject constructor(
                 }
             }
             val owner_pin = try {
-                identity_pins.owner_key_pin(email)
+                identity_pins.owner_key_pin(pin_email)
             } catch (c: CancellationException) {
                 throw c
             } catch (_: Throwable) {
@@ -387,6 +390,7 @@ open class AddressIdentityDirectory @Inject constructor(
         email: String,
         conversation_id: String,
         session_identity: String? = null,
+        pin_email: String = email,
     ): ResolvedRecipientBundle? {
         val normalized = AddressIdentity.normalize(email)
         if (normalized.isEmpty()) {
@@ -404,7 +408,7 @@ open class AddressIdentityDirectory @Inject constructor(
                 trust = if (rooted) DirectoryTrust.DOWNGRADED else DirectoryTrust.ACCOUNT,
             )
         }
-        return when (val classification = classify_scoped(conversation_id, normalized, first, session_identity)) {
+        return when (val classification = classify_scoped(conversation_id, normalized, first, session_identity, pin_email)) {
             is Classification.Trusted -> ResolvedRecipientBundle(first, scoped = true, trust = classification.trust)
             Classification.Fallback -> {
                 val account = ratchet_api.fetch_prekey_bundle(username, email) ?: return null

@@ -36,6 +36,8 @@ class MemoryLaneReplayVault(
     override suspend fun record(sender_email: String): LaneReplayRecord =
         records[sender_email] ?: LaneReplay.EMPTY
 
+    override suspend fun stored_senders(): List<String> = records.keys.toList()
+
     override fun queue(sender_email: String, record: LaneReplayRecord) {
         queued += sender_email to record
         records[sender_email] = LaneReplay.merge(record, records[sender_email])

@@ -68,6 +68,19 @@ class RatchetStateMergeTest {
     )
 
     @Test
+    fun keeps_an_unbound_mark_from_either_side_until_a_binding_is_known() {
+        val marked = state().copy(account_unbound = true)
+        val unmarked = state()
+        val bound = state().copy(session_binding = "binding")
+
+        assertEquals(true, RatchetStateMerge.merge(marked, unmarked).account_unbound)
+        assertEquals(true, RatchetStateMerge.merge(unmarked, marked).account_unbound)
+        assertEquals(false, RatchetStateMerge.merge(marked, bound).account_unbound)
+        assertEquals(false, RatchetStateMerge.merge(bound, marked).account_unbound)
+        assertEquals(false, RatchetStateMerge.merge(unmarked, unmarked.copy()).account_unbound)
+    }
+
+    @Test
     fun keeps_a_bound_header_pin_from_either_side() {
         val pinned = state().copy(header_bound = true)
         val unpinned = state()

@@ -58,6 +58,32 @@ open class LaneReplayVault @Inject constructor(
         return synchronized(map) { LaneReplay.sender_record(map, sender_email) }
     }
 
+    open suspend fun stored_senders(): List<String> {
+        val user = session_key_store.get_user_id() ?: return emptyList()
+        val map = load_lock.withLock { loaded[user] ?: load(user) } ?: return emptyList()
+        return synchronized(map) {
+            map.keys().asSequence().filter { it.isNotEmpty() && it != LaneReplay.GLOBAL_FLOOR_KEY }.toList()
+        }
+    }
+
+    suspend fun record_with_legacy_spelling(sender_email: String): LaneReplayRecord? {
+        val sender = trim_lookup_address(sender_email).lowercase(java.util.Locale.ROOT)
+        var merged = record(sender) ?: return null
+        val legacy = sender_email.trim().lowercase(java.util.Locale.ROOT)
+        val ids = setOfNotNull(
+            PinIdentity.canonical_id(sender_email),
+            legacy.takeIf { it.isNotEmpty() }?.let { PinIdentity.canonical_id(it) },
+        )
+        val spellings = LinkedHashSet<String>()
+        if (legacy.isNotEmpty()) spellings.add(legacy)
+        stored_senders().filterTo(spellings) { PinIdentity.stored_name_id(it) in ids }
+        spellings.remove(sender)
+        for (spelling in spellings) {
+            merged = LaneReplay.merge(merged, record(spelling) ?: return null)
+        }
+        return merged
+    }
+
     private suspend fun load(user: String): JSONObject? {
         val last = failed_at[user]
         if (last != null && System.currentTimeMillis() - last < RETRY_AFTER_MS) return null
@@ -76,6 +102,9 @@ open class LaneReplayVault @Inject constructor(
         loaded[user] = map
         return map
     }
+
+    fun queue_for_sender(sender_email: String, record: LaneReplayRecord) =
+        queue(PinIdentity.canonical_id(sender_email), record)
 
     open fun queue(sender_email: String, record: LaneReplayRecord) {
         val user = session_key_store.get_user_id() ?: return

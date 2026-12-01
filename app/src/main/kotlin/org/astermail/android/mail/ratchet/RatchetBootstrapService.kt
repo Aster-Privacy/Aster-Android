@@ -87,6 +87,9 @@ class RatchetBootstrapService @Inject constructor(
             store = ec_one_time_prekey_store,
             ratchet_api = ratchet_api,
             prekey_seal = { PrekeySeal.from_store(session_key_store) },
+            bundle_signing_key = {
+                HandshakeV5.derive_bundle_signing_key(session_key_store.get_ratchet_identity_jwk())
+            },
         )
     }
 
@@ -253,6 +256,13 @@ class RatchetBootstrapService @Inject constructor(
             pq_identity_public_b64 = pq_public,
         ) ?: return RatchetBootstrapOutcome.Deferred("no pgp signature available for the prekey bundle")
 
+        val account_fields = if (ADVERTISE_HANDSHAKE_V5) {
+            account_binding_fields(keys, pq_public)
+                ?: return RatchetBootstrapOutcome.Deferred("no account signature available for the prekey bundle")
+        } else {
+            null
+        }
+
         val uploaded = try {
             ratchet_api.upload_prekey_bundle(
                 UploadPrekeyBundleRequest(
@@ -262,6 +272,9 @@ class RatchetBootstrapService @Inject constructor(
                     one_time_prekeys = emptyList(),
                     expected_version = null,
                     pq_kem_public_key = pq_public,
+                    signing_public_key = account_fields?.signing_public_key,
+                    account_signature = account_fields?.account_signature,
+                    x3dh_max_version = account_fields?.let { HandshakeV5.VERSION },
                 ),
             )
         } catch (cancelled: CancellationException) {
@@ -313,8 +326,9 @@ class RatchetBootstrapService @Inject constructor(
     private suspend fun lookup_own_published_bundle(): OwnBundleRead {
         val email = session_key_store.get_user_email()?.takeIf { it.contains('@') }
             ?: return OwnBundleRead.Unavailable
+        val username = recipient_lookup_username(email).ifEmpty { return OwnBundleRead.Unavailable }
         val lookup = try {
-            ratchet_api.fetch_own_ratchet_identity(email.substringBefore('@'), email)
+            ratchet_api.fetch_own_ratchet_identity(username, email)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Throwable) {
@@ -722,6 +736,40 @@ class RatchetBootstrapService @Inject constructor(
             signed_prekey_public_b64,
             pq_identity_public_b64,
         )
+    }
+
+    private data class AccountBindingFields(
+        val signing_public_key: String,
+        val account_signature: String,
+    )
+
+    private suspend fun account_binding_fields(keys: LocalRatchetKeys, pq_public: String): AccountBindingFields? {
+        val bundle_key = HandshakeV5.derive_bundle_signing_key(session_key_store.get_ratchet_identity_jwk())
+            ?: return null
+        val signing_key = published_signing_key() ?: return null
+        val passphrase_bytes = session_key_store.get_passphrase() ?: return null
+        val passphrase = org.astermail.android.util.passphrase_chars(passphrase_bytes)
+        passphrase_bytes.fill(0)
+        return runCatching {
+            val armored = PrekeyBindingSigner.sign_cleartext(
+                armored_secret_key = signing_key,
+                passphrase = passphrase,
+                text = PrekeyBindingSigner.canonical_binding_v3(
+                    kem_identity_key_b64 = keys.identity_public_b64,
+                    signed_prekey_b64 = keys.signed_prekey_public_b64,
+                    pq_identity_key_b64 = pq_public,
+                    signing_public_key_b64 = bundle_key.identity_public,
+                    x3dh_max_version = HandshakeV5.VERSION,
+                ),
+            )
+            AccountBindingFields(
+                signing_public_key = bundle_key.identity_public,
+                account_signature = base64_encode(armored.toByteArray(Charsets.UTF_8)),
+            )
+        }
+            .onFailure { debug_log("account binding signature threw: ${it.javaClass.simpleName}") }
+            .also { passphrase.fill('\u0000') }
+            .getOrNull()
     }
 
     private suspend fun published_signing_key(): String? {

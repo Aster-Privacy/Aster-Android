@@ -233,6 +233,84 @@ class RatchetPlaintextCacheBoundTest {
     }
 
     @Test
+    fun `a downgraded message stays unconfirmed after a confirm and a reopen`() = runTest {
+        cache.put("downgraded", "body", unconfirmed_sender = true)
+        cache.mark_downgraded("downgraded")
+
+        cache.confirm_sender("downgraded")
+
+        assertTrue(cache.is_sender_unconfirmed("downgraded"))
+        val reopened = RatchetPlaintextCache(mockk(relaxed = true), state_store)
+        assertTrue(reopened.is_downgraded("downgraded"))
+        reopened.confirm_sender("downgraded")
+        assertTrue(reopened.is_sender_unconfirmed("downgraded"))
+        assertFalse(reopened.is_downgraded("other"))
+    }
+
+    @Test
+    fun `a held sender stays unconfirmed after a confirm, a rewrite, and a reopen`() = runTest {
+        cache.put("held", "body", unconfirmed_sender = true)
+        cache.mark_sender_held("held")
+
+        cache.confirm_sender("held")
+        cache.put("held", "body")
+
+        assertTrue(cache.is_sender_unconfirmed("held"))
+        val reopened = RatchetPlaintextCache(mockk(relaxed = true), state_store)
+        assertTrue(reopened.is_sender_held("held"))
+        reopened.confirm_sender("held")
+        assertTrue(reopened.is_sender_unconfirmed("held"))
+        assertFalse(reopened.is_sender_held("other"))
+    }
+
+    @Test
+    fun `a pending floor keeps the sender unconfirmed until it is released`() = runTest {
+        cache.put("pending", "body")
+        cache.mark_floor_pending("pending")
+
+        cache.confirm_sender("pending")
+        cache.put("pending", "body")
+
+        assertTrue(cache.is_sender_unconfirmed("pending"))
+        val reopened = RatchetPlaintextCache(mockk(relaxed = true), state_store)
+        assertTrue(reopened.is_floor_pending("pending"))
+        reopened.release_floor_pending("pending")
+        assertFalse(reopened.is_floor_pending("pending"))
+        assertTrue(reopened.is_sender_unconfirmed("pending"))
+        reopened.confirm_sender("pending")
+        assertFalse(reopened.is_sender_unconfirmed("pending"))
+    }
+
+    @Test
+    fun `a pending floor survives a write without a storage key`() = runTest {
+        every { state_store.derive_state_encryption_key() } returns null
+        cache.mark_floor_pending("pending")
+
+        cache.put("pending", "body")
+
+        assertTrue(cache.is_sender_unconfirmed("pending"))
+    }
+
+    @Test
+    fun `evicting or clearing drops the held and pending flags`() = runTest {
+        cache.put("message_0", "body")
+        cache.mark_sender_held("message_0")
+        cache.put("message_1", "body")
+        cache.mark_floor_pending("message_1")
+        repeat(RatchetPlaintextCache.max_entries) { index -> cache.put("filler_$index", "body") }
+
+        assertFalse(cache.is_sender_held("message_0"))
+        assertFalse(cache.is_floor_pending("message_1"))
+
+        cache.put("again", "body")
+        cache.mark_sender_held("again")
+        cache.mark_floor_pending("again")
+        cache.clear()
+        assertFalse(cache.is_sender_held("again"))
+        assertFalse(cache.is_floor_pending("again"))
+    }
+
+    @Test
     fun `the unconfirmed flag is kept when the plaintext cannot be stored`() = runTest {
         every { state_store.derive_state_encryption_key() } returns null
 
@@ -295,5 +373,26 @@ class RatchetPlaintextCacheBoundTest {
 
         cache.put("legacy", "new body", binding = alice)
         assertEquals("new body", cache.get("legacy", "alice@astermail.org"))
+    }
+
+    @Test
+    fun `evicting a downgraded message drops its downgraded flag`() = runTest {
+        cache.put("message_0", "body")
+        cache.mark_downgraded("message_0")
+        repeat(RatchetPlaintextCache.max_entries) { index -> cache.put("filler_$index", "body") }
+
+        assertFalse(cache.is_downgraded("message_0"))
+        assertFalse(stored["aster_plaintext_downgraded_v1"].orEmpty().contains("message_0"))
+    }
+
+    @Test
+    fun `a full flag set drops flags for uncached messages before cached ones`() = runTest {
+        cache.put("kept", "body")
+        cache.mark_downgraded("kept")
+        repeat(RatchetPlaintextCache.max_entries) { index -> cache.mark_downgraded("ghost_$index") }
+
+        assertTrue(cache.is_downgraded("kept"))
+        assertTrue(cache.is_sender_unconfirmed("kept"))
+        assertTrue(cache.is_downgraded("ghost_${RatchetPlaintextCache.max_entries - 1}"))
     }
 }
