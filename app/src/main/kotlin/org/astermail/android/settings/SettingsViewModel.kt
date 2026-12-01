@@ -130,6 +130,7 @@ import org.astermail.android.api.recovery_email.RecoveryEmailApi
 import org.astermail.android.api.recovery_email.RecoveryEmailApiImpl
 import org.astermail.android.api.recovery_email.RecoveryEmailError
 import org.astermail.android.api.recovery_email.SaveRecoveryEmailRequest
+import org.astermail.android.api.recovery_email.BackfillServerEncRequest
 import org.astermail.android.api.security.AuditEvent
 import org.astermail.android.api.security.HardwareKey
 import org.astermail.android.api.security.SecurityApi
@@ -293,6 +294,8 @@ data class SettingsUiState(
     val recovery_email_set: Boolean = false,
     val recovery_email_known: Boolean = false,
     val recovery_email_verified: Boolean = false,
+    val recovery_email_needs_server_copy: Boolean = false,
+    val allowing_recovery_email_delivery: Boolean = false,
     val recovery_email_step_up_required: Boolean = false,
     val recovery_email_totp_required: Boolean = false,
     val login_alerts_enabled: Boolean? = null,
@@ -5147,6 +5150,9 @@ class SettingsViewModel @Inject constructor(
                     recovery_email_set = is_set,
                     recovery_email_known = true,
                     recovery_email_verified = response.verified,
+                    recovery_email_needs_server_copy =
+                        org.astermail.android.recovery.is_valid_recovery_email(address) &&
+                            response.verified && !response.has_server_enc,
                     recovery_email_step_up_required =
                         response.step_up_required ?: response.verified,
                     security_status = _state.value.security_status?.copy(
@@ -5270,6 +5276,39 @@ class SettingsViewModel @Inject constructor(
                         needs_totp || _state.value.recovery_email_totp_required,
                     error = if (needs_step_up || is_key_check_cancelled(t)) null else recovery_email_error_message(t),
                 )
+            }
+        }
+    }
+
+    fun allow_recovery_email_delivery() {
+        val current = _state.value
+        val address = current.recovery_email_address
+            ?.takeIf { org.astermail.android.recovery.is_valid_recovery_email(it) } ?: return
+        if (!current.recovery_email_needs_server_copy || current.allowing_recovery_email_delivery) return
+        _state.update { it.copy(allowing_recovery_email_delivery = true) }
+        viewModelScope.launch {
+            try {
+                recovery_email_api.backfill_server_enc(
+                    BackfillServerEncRequest(
+                        plaintext_email = org.astermail.android.recovery.normalize_recovery_email(address),
+                        email_hash = hash_recovery_email(address),
+                    ),
+                )
+                _state.update {
+                    it.copy(
+                        allowing_recovery_email_delivery = false,
+                        recovery_email_needs_server_copy = false,
+                        action_result = context.getString(R.string.recovery_email_delivery_allowed),
+                    )
+                }
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                _state.update {
+                    it.copy(
+                        allowing_recovery_email_delivery = false,
+                        action_result = context.getString(R.string.recovery_email_delivery_failed),
+                    )
+                }
             }
         }
     }

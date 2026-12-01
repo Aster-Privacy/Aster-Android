@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recovery_email_delivery_description">要在此地址接收密码重置和帐户邮件，Aster Mail 需要在服务器上保存该地址的可读副本。</string>
+    <string name="recovery_email_delivery_allow">允许恢复邮件</string>
+    <string name="recovery_email_delivery_allowed">此地址的恢复邮件已开启。</string>
+    <string name="recovery_email_delivery_failed">无法开启恢复邮件。请重试。</string>
+    <string name="recovery_email_readable_notice">为了向此地址发送验证邮件和密码重置邮件，Aster Mail 会在服务器上保存该地址的可读副本。</string>
+</resources>
