@@ -104,4 +104,26 @@ class BodyReloadPolicyTest {
         assertEquals(renderer_gone_action.stop, policy.on_renderer_gone())
         assertFalse(run_watchdog_cycle(policy, painted = false, visual_ready = false, content_height = 0).second)
     }
+
+    @Test
+    fun live_page_after_resume_is_kept() {
+        val policy = body_reload_policy()
+        assertFalse(policy.should_rebuild_after_resume(view_present = true, frame_answered = true, content_height = 640))
+    }
+
+    @Test
+    fun blank_or_dead_page_after_resume_is_rebuilt() {
+        val policy = body_reload_policy()
+        assertTrue(policy.should_rebuild_after_resume(view_present = false, frame_answered = false, content_height = 0))
+        assertTrue(policy.should_rebuild_after_resume(view_present = true, frame_answered = false, content_height = 640))
+        assertTrue(policy.should_rebuild_after_resume(view_present = true, frame_answered = true, content_height = 0))
+    }
+
+    @Test
+    fun resume_check_does_not_spend_regeneration_budget() {
+        val policy = body_reload_policy()
+        repeat(5) { policy.should_rebuild_after_resume(view_present = true, frame_answered = false, content_height = 0) }
+        assertEquals(renderer_gone_action.regenerate, policy.on_renderer_gone())
+        assertEquals(renderer_gone_action.regenerate, policy.on_renderer_gone())
+    }
 }

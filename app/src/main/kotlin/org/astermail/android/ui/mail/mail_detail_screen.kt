@@ -309,6 +309,8 @@ internal fun plain_text_fallback_document(raw: String, bg_hex: String, fg_hex: S
         "<div id=\"m\">" + plain_text_fallback_body(raw) + "</div></body></html>"
 
 private const val BODY_REPAINT_STEP_DP = 24f
+private const val BODY_RESUME_PROBE_DELAY_MS = 400L
+private const val BODY_RESUME_FRAME_TIMEOUT_MS = 1500L
 private const val BODY_PENDING_TIMEOUT_MS = 12_000L
 private const val SLOW_LINK_BODY_PENDING_TIMEOUT_MS = 65_000L
 
@@ -1886,9 +1888,20 @@ fun MailDetailScreen(
                                 }
                             },
                             show_unsub = msg.id !in dismissed_unsub_ids &&
+                                !is_sender_kept(settings_state.preferences?.kept_unsubscribe_senders, msg.sender_email) &&
                                 remember(msg.sender_email) { subscriptions_vm.sender_token(msg.sender_email) } !in unsubscribed_tokens,
                             on_dismiss_unsub = {
                                 dismissed_unsub_ids = dismissed_unsub_ids + msg.id
+                                settings_state.preferences?.let { base ->
+                                    settings_vm.save_preferences(
+                                        base.copy(
+                                            kept_unsubscribe_senders = add_kept_sender(
+                                                base.kept_unsubscribe_senders,
+                                                msg.sender_email,
+                                            ),
+                                        ),
+                                    )
+                                }
                             },
                             on_body_ready = { ready_body_ids.value = ready_body_ids.value + msg.id },
                             on_track = { _, _, _ -> },
@@ -2620,13 +2633,17 @@ private fun detail_bottom_bar(
                 },
             )
         }
+        val shows_reply_buttons = settings_state.preferences?.show_reply_buttons != false
+        val shows_action_bar = settings_state.preferences?.show_detail_action_bar != false
+        val shows_react = latest_restriction != org.astermail.android.mail.ReactionRestriction.disabled
         Column(
             modifier = Modifier.fillMaxWidth(),
         ) {
-            reply_action_row(
+            if (shows_reply_buttons || shows_react) reply_action_row(
+                show_reply_buttons = shows_reply_buttons,
                 on_reply = { on_reply(latest_msg.id, thread_ghost_email) },
                 on_forward = { on_forward(latest_msg.id, thread_ghost_email) },
-                show_react = latest_restriction != org.astermail.android.mail.ReactionRestriction.disabled,
+                show_react = shows_react,
                 react_enabled = latest_restriction == null,
                 on_react = {
                     val blocked = reaction_restriction_for(react_target)
@@ -2646,7 +2663,7 @@ private fun detail_bottom_bar(
                 thread_token = thread_state.item?.thread_token,
                 mail_vm = mail_vm,
             )
-            Row(
+            if (shows_action_bar) Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = AsterSpacing.md)
@@ -4261,6 +4278,7 @@ internal fun expanded_message(
 @Composable
 private fun reply_action_row(
     on_reply: () -> Unit,
+    show_reply_buttons: Boolean = true,
     on_forward: () -> Unit,
     show_react: Boolean = false,
     react_enabled: Boolean = true,
@@ -4281,7 +4299,7 @@ private fun reply_action_row(
         horizontalArrangement = Arrangement.spacedBy(AsterSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        reply_action_button(
+        if (show_reply_buttons) reply_action_button(
             icon = TablerIcons.ArrowBackUp.auto_mirrored(),
             label = stringResource(R.string.reply),
             bg = colors.accent_blue,
@@ -4291,16 +4309,20 @@ private fun reply_action_row(
             on_click = on_reply,
             modifier = Modifier.weight(1f),
         )
-        reply_action_button(
-            icon = TablerIcons.MailForward,
-            label = stringResource(R.string.forward),
-            bg = field_surface_color(colors),
-            fg = colors.text_primary,
-            label_size = label_size,
-            on_label_overflow = on_label_overflow,
-            on_click = on_forward,
-            modifier = Modifier.weight(1f),
-        )
+        if (show_reply_buttons) {
+            reply_action_button(
+                icon = TablerIcons.MailForward,
+                label = stringResource(R.string.forward),
+                bg = field_surface_color(colors),
+                fg = colors.text_primary,
+                label_size = label_size,
+                on_label_overflow = on_label_overflow,
+                on_click = on_forward,
+                modifier = Modifier.weight(1f),
+            )
+        } else {
+            Spacer(modifier = Modifier.weight(1f))
+        }
         if (show_react) {
             Box(
                 modifier = Modifier
@@ -8378,6 +8400,64 @@ internal fun email_html_view(
         visual_ready.value = false
         measure.loaded_built = null
         web_generation++
+    }
+
+    val body_lifecycle_owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val resume_probe_token = remember { mutableStateOf(0) }
+    DisposableEffect(body_lifecycle_owner) {
+        var was_stopped = false
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> was_stopped = true
+                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> if (was_stopped) {
+                    was_stopped = false
+                    resume_probe_token.value += 1
+                }
+                else -> Unit
+            }
+        }
+        body_lifecycle_owner.lifecycle.addObserver(observer)
+        onDispose { body_lifecycle_owner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(resume_probe_token.value) {
+        if (resume_probe_token.value == 0) return@LaunchedEffect
+        delay(BODY_RESUME_PROBE_DELAY_MS)
+        if (renderer_gone.value || renderer_exhausted.value || measure.loaded_built == null) return@LaunchedEffect
+        val web = web_ref[0] as? mail_body_web_view
+        val usable = web != null && !web.destroyed
+        val on_screen = usable && web!!.isAttachedToWindow &&
+            web.getGlobalVisibleRect(android.graphics.Rect())
+        val frame_answered = if (on_screen) {
+            web!!.invalidate()
+            withTimeoutOrNull(BODY_RESUME_FRAME_TIMEOUT_MS) {
+                kotlinx.coroutines.suspendCancellableCoroutine<Boolean> { cont ->
+                    web.postVisualStateCallback(
+                        0L,
+                        object : android.webkit.WebView.VisualStateCallback() {
+                            override fun onComplete(requestId: Long) {
+                                if (cont.isActive) cont.resumeWith(Result.success(true))
+                            }
+                        },
+                    )
+                }
+            } ?: false
+        } else {
+            usable
+        }
+        if (!alive[0] || renderer_gone.value) return@LaunchedEffect
+        val rebuild = reload_policy.should_rebuild_after_resume(
+            view_present = usable && web === web_ref[0],
+            frame_answered = frame_answered,
+            content_height = if (usable) web!!.contentHeight else 0,
+        )
+        if (rebuild) {
+            measure.discard_view = true
+            visual_ready.value = false
+            measure.loaded_built = null
+            web_ref[0] = null
+            web_generation++
+        }
     }
 
     LaunchedEffect(load_tick.value, web_generation) {
