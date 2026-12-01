@@ -53,6 +53,7 @@ class RecipientKeyUntrustedException(
 
 class PostQuantumUnavailableException(
     val recipients: List<String>,
+    val keys_unverified: Boolean = false,
 ) : Exception("post-quantum key agreement unavailable for ${recipients.joinToString(", ")}")
 
 enum class PostQuantumRecipientStatus { SUPPORTED, UNSUPPORTED, DOWNGRADED, UNVERIFIED }
@@ -232,7 +233,7 @@ class RatchetEncryptor @Inject constructor(
                 }
             }.getOrElse {
                 if (it is CancellationException) throw it
-                PostQuantumRecipientStatus.UNSUPPORTED
+                PostQuantumRecipientStatus.UNVERIFIED
             }
             if (status == PostQuantumRecipientStatus.SUPPORTED) continue
             missing.add(recipient_email)

@@ -87,7 +87,7 @@ suspend fun seal_internal_body(
         ) {
             throw e
         }
-        if (!allow_non_post_quantum) throw PostQuantumUnavailableException(recipients)
+        if (!allow_non_post_quantum) throw PostQuantumUnavailableException(recipients, keys_unverified = true)
         seal_pgp()
     }
 }
