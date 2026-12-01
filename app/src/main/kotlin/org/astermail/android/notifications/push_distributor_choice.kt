@@ -52,3 +52,6 @@ internal fun selected_push_distributor(
     acked: String?,
     installed: List<String>,
 ): String = resolve_push_distributor(own_package, choice, acked, installed).target ?: own_package
+
+internal fun acked_distributor_stale(acked: String?, installed: List<String>): Boolean =
+    acked != null && installed.isNotEmpty() && acked !in installed
