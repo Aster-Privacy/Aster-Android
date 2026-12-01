@@ -33,6 +33,10 @@ const val RECOVERY_CODES_CHANGED_CODE = "RECOVERY_CODES_CHANGED"
 const val BACKUP_DROPS_PUBLISHED_KEY_CODE = "backup_drops_published_key"
 const val RECOVERY_CODES_STATUS_PATH = "/core/v1/recovery/codes/status"
 const val BACKUP_COVERS_PUBLISHED_KEYS_FIELD = "backup_covers_published_keys"
+const val BACKUP_GENERATION_FIELD = "backup_generation"
+const val BACKUP_UPDATED_AT_FIELD = "backup_updated_at"
+const val RECOVERY_BACKUP_OUTDATED_CODE = "RECOVERY_BACKUP_OUTDATED"
+const val RECOVERY_BACKUP_GENERATION_TOO_FAR_CODE = "RECOVERY_BACKUP_GENERATION_TOO_FAR"
 private const val UPGRADE_REQUIRED_CODE = "CLIENT_UPGRADE_REQUIRED"
 private val REFRESH_FORBIDDEN_FIELDS = setOf(
     "encrypted_vault",
@@ -96,6 +100,10 @@ fun interface RecoveryBackupBuilder {
     fun build(vault: JSONObject): JsonObject?
 
     fun saved(built: JsonObject) = Unit
+
+    fun note_server_generation(generation: Long) = Unit
+
+    fun reaches_server_floor(vault: JSONObject, generation: Long): Boolean = true
 }
 
 fun vault_recovery_codes(vault: JSONObject): List<String> {
@@ -120,6 +128,21 @@ fun stamp_refreshed_backup(vault: JSONObject, built: JsonObject): VaultEdit {
     RecoveryBackupVaultFields.stamp(vault, binding, format_v2 = true)
     return VaultEdit.CHANGED
 }
+
+fun is_backup_generation_refusal(code: String?): Boolean =
+    code == RECOVERY_BACKUP_OUTDATED_CODE || code == RECOVERY_BACKUP_GENERATION_TOO_FAR_CODE
+
+suspend fun <T> retry_once_after_backup_refusal(
+    write: suspend () -> T,
+    rebase: suspend (org.astermail.android.api.ApiError.Conflict) -> Unit,
+): T =
+    try {
+        write()
+    } catch (refused: org.astermail.android.api.ApiError.Conflict) {
+        if (!is_backup_generation_refusal(refused.code)) throw refused
+        rebase(refused)
+        write()
+    }
 
 private inline fun <T> attempt(block: () -> T): T? =
     try {
@@ -150,6 +173,14 @@ suspend fun refresh_recovery_backup(
             reply.code == RECOVERY_CODES_CHANGED_CODE -> return BackupRefresh.CODES_CHANGED
             reply.status == 426 || reply.code == UPGRADE_REQUIRED_CODE -> return BackupRefresh.UPGRADE_REQUIRED
             reply.code == BACKUP_DROPS_PUBLISHED_KEY_CODE -> return BackupRefresh.DROPS_PUBLISHED_KEY
+            is_backup_generation_refusal(reply.code) -> {
+                val generation = refused_backup_floor(reply) ?: run {
+                    val status = attempt { api.get(RECOVERY_CODES_STATUS_PATH) } ?: return BackupRefresh.FAILED
+                    server_backup_generation(status) ?: return BackupRefresh.FAILED
+                }
+                builder.note_server_generation(generation)
+                if (!builder.reaches_server_floor(draft.vault, generation)) return BackupRefresh.FAILED
+            }
             reply.code == VAULT_CHANGED_CODE -> Unit
             reply.status == 409 && reply.code == null -> Unit
             else -> return BackupRefresh.FAILED

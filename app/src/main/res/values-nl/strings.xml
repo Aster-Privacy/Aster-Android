@@ -3826,4 +3826,5 @@
     <string name="show_reply_buttons_subtitle">Beantwoorden en Doorsturen onderaan een bericht tonen</string>
     <string name="show_detail_action_bar">Actiebalk tonen</string>
     <string name="show_detail_action_bar_subtitle">Archiveren, Verwijderen en andere acties onderaan een bericht tonen. Verborgen vind je ze in het menu bovenaan.</string>
+    <string name="recovery_codes_backup_ahead">Je herstelcodes konden niet worden opgeslagen, omdat dit apparaat een nieuwere herstelback-up heeft dan de server. Neem contact op met support.</string>
 </resources>

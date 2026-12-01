@@ -3826,4 +3826,5 @@
     <string name="show_reply_buttons_subtitle">Bir iletinin altında Yanıtla ve İlet düğmelerini göster</string>
     <string name="show_detail_action_bar">İşlem çubuğunu göster</string>
     <string name="show_detail_action_bar_subtitle">Bir iletinin altında Arşivle, Sil ve diğer işlemleri göster. Gizlendiğinde üstteki menüde kalırlar.</string>
+    <string name="recovery_codes_backup_ahead">Bu cihazda sunucudakinden daha yeni bir kurtarma yedeği olduğu için kurtarma kodlarınız kaydedilemedi. Yardım için destek ekibiyle iletişime geçin.</string>
 </resources>

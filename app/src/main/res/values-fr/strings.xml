@@ -3881,4 +3881,5 @@
     <string name="show_reply_buttons_subtitle">Afficher Répondre et Transférer en bas d’un message</string>
     <string name="show_detail_action_bar">Afficher la barre d’actions</string>
     <string name="show_detail_action_bar_subtitle">Afficher Archiver, Supprimer et d’autres actions en bas d’un message. Masquées, elles restent dans le menu en haut.</string>
+    <string name="recovery_codes_backup_ahead">Vos codes de récupération n\'ont pas pu être enregistrés, car cet appareil possède une sauvegarde de récupération plus récente que celle du serveur. Contactez l\'assistance.</string>
 </resources>

@@ -3718,4 +3718,5 @@
     <string name="show_reply_buttons_subtitle">संदेश के नीचे जवाब दें और आगे भेजें दिखाएं</string>
     <string name="show_detail_action_bar">कार्रवाई बार दिखाएं</string>
     <string name="show_detail_action_bar_subtitle">संदेश के नीचे संग्रहित करें, हटाएं और अन्य कार्रवाइयां दिखाएं। छिपाने पर वे ऊपर के मेनू में रहती हैं।</string>
+    <string name="recovery_codes_backup_ahead">आपके रिकवरी कोड सहेजे नहीं जा सके, क्योंकि इस डिवाइस पर सर्वर से नया रिकवरी बैकअप है। मदद के लिए सहायता टीम से संपर्क करें।</string>
 </resources>
