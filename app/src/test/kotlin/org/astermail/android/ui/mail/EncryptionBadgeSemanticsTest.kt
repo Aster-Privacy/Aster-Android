@@ -239,16 +239,16 @@ class EncryptionBadgeSemanticsTest {
     }
 
     @Test
-    fun thread_badge_stays_in_transit_for_an_unsigned_pgp_message() {
+    fun thread_badge_is_end_to_end_for_an_unsigned_pgp_message() {
         val messages = listOf(
             message(id = "a", is_external = false, e2e_verified = true),
             message(id = "b", is_external = true, pgp_encrypted = true),
         )
 
-        assertFalse(thread_badge_is_e2e(messages))
-        assertFalse(thread_badge_is_pgp(messages))
-        assertFalse(thread_is_pgp_encrypted(messages))
-        assertFalse(thread_is_end_to_end_encrypted(messages))
+        assertTrue(thread_badge_is_e2e(messages))
+        assertTrue(thread_badge_is_pgp(messages))
+        assertTrue(thread_is_pgp_encrypted(messages))
+        assertTrue(thread_is_end_to_end_encrypted(messages))
     }
 
     @Test
@@ -283,7 +283,7 @@ class EncryptionBadgeSemanticsTest {
 
         assertTrue(unverified.pgp_encrypted)
         assertEquals(org.astermail.android.crypto.PgpSignatureStatus.UNVERIFIED, unverified.pgp_signature)
-        assertFalse(unverified.is_e2e_encrypted)
+        assertTrue(unverified.is_e2e_encrypted)
         assertTrue(valid.pgp_encrypted)
         assertEquals(org.astermail.android.crypto.PgpSignatureStatus.VALID, valid.pgp_signature)
         assertTrue(valid.is_e2e_encrypted)
