@@ -538,6 +538,17 @@ class RatchetEncryptor @Inject constructor(
         return bundle.takeIf { verification.valid }
     }
 
+    private fun post_quantum_expected(conversation_id: String, recipient_email: String): Boolean {
+        val established = try {
+            identity_pins.is_post_quantum_established(conversation_id)
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            throw c
+        } catch (t: Throwable) {
+            throw RecipientLookupUnavailableException(recipient_email, t)
+        }
+        return established && recipient_is_known(conversation_id, recipient_email)
+    }
+
     private fun recipient_is_known(conversation_id: String, recipient_email: String): Boolean {
         val reads = listOf(
             runCatching { identity_pins.is_address_rooted(conversation_id) },
@@ -825,6 +836,10 @@ class RatchetEncryptor @Inject constructor(
                 signed_prekey_id = boot.signed_prekey_id
             }
             post_quantum_signed = session_pq_signed
+        }
+
+        if (pq_ciphertext_b64 == null && post_quantum_expected(conversation_id, recipient_email)) {
+            throw PostQuantumDowngradeException(recipient_email)
         }
 
         val recovery_keys = resolve_recovery_lane_keys(bundle, state.bootstrap)

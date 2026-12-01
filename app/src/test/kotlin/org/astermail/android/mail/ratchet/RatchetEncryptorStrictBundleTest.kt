@@ -460,6 +460,38 @@ class RatchetEncryptorStrictBundleTest {
         assertTrue(!encryptor.owner_key_matches_pin(recipient_email, other.armored_public_key))
     }
 
+    @Test
+    fun `a bundle without a post quantum key for a pinned peer that used one is refused`() = runTest {
+        serve_bundle("")
+        every { identity_pins.pinned_fingerprint(conversation_id) } returns "pinned"
+        every { identity_pins.is_post_quantum_established(conversation_id) } returns true
+
+        val failure = send(strict = false).exceptionOrNull()
+
+        assertTrue(failure is PostQuantumDowngradeException)
+        assertTrue(is_permanent_send_failure_cause(failure!!))
+    }
+
+    @Test
+    fun `a bundle without a post quantum key for a rooted peer that used one is refused`() = runTest {
+        serve_bundle("")
+        every { identity_pins.is_address_rooted(conversation_id) } returns true
+        every { identity_pins.is_post_quantum_established(conversation_id) } returns true
+
+        val failure = send(strict = false).exceptionOrNull()
+
+        assertTrue(failure is PostQuantumDowngradeException)
+    }
+
+    @Test
+    fun `a pinned peer that never used a post quantum key still gets the ratchet`() = runTest {
+        serve_bundle("")
+        every { identity_pins.pinned_fingerprint(conversation_id) } returns "pinned"
+        every { identity_pins.is_post_quantum_established(conversation_id) } returns false
+
+        assertTrue(is_ratchet_envelope(send(strict = false).getOrThrow()))
+    }
+
     private fun withhold_entry() {
         coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } returns null
         every { identity_pins.is_address_rooted(any()) } returns false
