@@ -435,7 +435,7 @@ class AddressIdentityDirectoryTest {
         val real_owner = org.astermail.android.crypto.PgpKeyGenerator.generate("Peer", peer_alias, passphrase.toCharArray())
         val served_owner = org.astermail.android.crypto.PgpKeyGenerator.generate("Peer", peer_alias, passphrase.toCharArray())
         val other_source = new_source()
-        pinned = "fp:" + peer_source.identity_public
+        pinned = "fp:" + checkNotNull(AddressIdentity.sign_entry(peer_source, emptyList(), peer_alias)).kem_identity_key
         coEvery { identity_pins.pin_owner_key_if_absent(any(), any()) } answers {
             if (owner_pin == null) owner_pin = secondArg()
             true
