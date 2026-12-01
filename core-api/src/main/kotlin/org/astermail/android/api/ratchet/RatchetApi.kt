@@ -525,8 +525,9 @@ class RatchetApiImpl(private val client: ApiClient) : RatchetApi {
     override suspend fun fetch_lane_key(identity_public: String): String? {
         val encoded = java.net.URLEncoder.encode(identity_public, "UTF-8").replace("+", "%20")
         val response = client.http.get("${client.base_url}$lane_keys?identity=$encoded")
-        if (response.status.value !in 200..299) return null
-        return try { response.body<LaneKeyRecordResponse>().record } catch (_: Throwable) { null }
+        if (response.status.value == 404) return null
+        if (response.status.value !in 200..299) throw java.io.IOException("lane key lookup failed")
+        return response.body<LaneKeyRecordResponse>().record
     }
 
     override suspend fun fetch_own_lane_keys(identity_public: String): List<OwnLaneKeyRow>? {

@@ -51,13 +51,16 @@ class RecoveryLaneKeyStore @Inject constructor(
         if (cached != null && clock() - cached.fetched_at < recipient_cache_ms) {
             return cached.key?.takeIf { it.not_after > now_seconds() }
         }
-        val key = try {
+        val record = try {
             ratchet_api.fetch_lane_key(identity_public)
-                ?.let { RecoveryLaneKey.verify_record(it, identity_public, now_seconds()) }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Throwable) {
-            null
+            return null
+        }
+        val key = record?.let {
+            runCatching { RecoveryLaneKey.verify_record(it, identity_public, now_seconds()) }.getOrNull()
+                ?: return null
         }
         synchronized(lock) { recipient_cache[identity_public] = CachedRecipient(key, clock()) }
         return key

@@ -132,4 +132,54 @@ class RecoveryLaneKeyStoreOwnRowsTest {
         val id = RecoveryLaneKey.parse_record(genuine.record)!!.key.lane_key_id
         assertNotNull(store.own_lane_key_secret(jwk, public, id))
     }
+
+    @Test
+    fun `a failed recipient lane key lookup is retried on the next send`() = runTest {
+        val (jwk, public) = identity()
+        val built = RecoveryLaneKey.generate(jwk, public, now_ms / 1000)
+        built.secret.wipe()
+        val api = mockk<RatchetApi>()
+        var calls = 0
+        coEvery { api.fetch_lane_key(public) } answers {
+            calls += 1
+            if (calls == 1) throw java.io.IOException("unavailable") else built.record
+        }
+        val store = RecoveryLaneKeyStore(api).also { it.use_clock { now_ms } }
+
+        assertNull(store.fetch_recipient_lane_key(public))
+        assertNotNull(store.fetch_recipient_lane_key(public))
+        coVerify(exactly = 2) { api.fetch_lane_key(public) }
+    }
+
+    @Test
+    fun `a record that fails verification is not remembered as absent`() = runTest {
+        val (jwk, public) = identity()
+        val (other_jwk, _) = identity()
+        val forged = RecoveryLaneKey.generate(other_jwk, public, now_ms / 1000)
+        forged.secret.wipe()
+        val genuine = RecoveryLaneKey.generate(jwk, public, now_ms / 1000)
+        genuine.secret.wipe()
+        val api = mockk<RatchetApi>()
+        var calls = 0
+        coEvery { api.fetch_lane_key(public) } answers {
+            calls += 1
+            if (calls == 1) forged.record else genuine.record
+        }
+        val store = RecoveryLaneKeyStore(api).also { it.use_clock { now_ms } }
+
+        assertNull(store.fetch_recipient_lane_key(public))
+        assertNotNull(store.fetch_recipient_lane_key(public))
+    }
+
+    @Test
+    fun `a confirmed absent recipient lane key is cached`() = runTest {
+        val (_, public) = identity()
+        val api = mockk<RatchetApi>()
+        coEvery { api.fetch_lane_key(public) } returns null
+        val store = RecoveryLaneKeyStore(api).also { it.use_clock { now_ms } }
+
+        assertNull(store.fetch_recipient_lane_key(public))
+        assertNull(store.fetch_recipient_lane_key(public))
+        coVerify(exactly = 1) { api.fetch_lane_key(public) }
+    }
 }
