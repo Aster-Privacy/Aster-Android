@@ -21,7 +21,9 @@
 package org.astermail.android.notifications
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PushDistributorChoiceTest {
@@ -75,5 +77,25 @@ class PushDistributorChoiceTest {
     @Test
     fun picker_lists_only_external_distributors_once() {
         assertEquals(listOf(ntfy, other), external_push_distributors(own, listOf(own, ntfy, "", ntfy, other)))
+    }
+
+    @Test
+    fun system_distributor_is_picked_without_a_built_in_one() {
+        val eos = "foundation.e.ntfy"
+        assertEquals(eos, resolve_push_distributor(own, null, null, listOf(eos)).target)
+    }
+
+    @Test
+    fun removed_saved_distributor_is_replaced_by_the_system_one() {
+        val eos = "foundation.e.ntfy"
+        assertEquals(eos, resolve_push_distributor(own, null, ntfy, listOf(eos)).target)
+        assertTrue(acked_distributor_stale(ntfy, listOf(eos)))
+    }
+
+    @Test
+    fun saved_distributor_is_not_stale_when_present_or_nothing_is_installed() {
+        assertFalse(acked_distributor_stale(ntfy, listOf(ntfy)))
+        assertFalse(acked_distributor_stale(ntfy, emptyList()))
+        assertFalse(acked_distributor_stale(null, listOf(ntfy)))
     }
 }

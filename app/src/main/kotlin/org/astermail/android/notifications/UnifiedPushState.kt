@@ -203,6 +203,7 @@ object UnifiedPushState {
             fall_back_to_built_in(context)
             return
         }
+        if (saved_distributor_stale(context)) clear_endpoint(context)
         val prefs = push_prefs(context)
         val endpoint = prefs.getString(KEY_ENDPOINT, null)
         val p256dh = prefs.getString(KEY_PENDING_P256DH, null)
@@ -239,22 +240,23 @@ object UnifiedPushState {
                 if (cooldown_active(context, KEY_LAST_REGISTER_ATTEMPT_AT, REGISTER_COOLDOWN_MS)) {
                     return@launch
                 }
-                if (distributor_choice_supported()) {
-                    val acked = UnifiedPush.getAckDistributor(context)
-                    val target = resolve_push_distributor(
-                        own_package = context.packageName,
-                        choice = distributor_choice(context),
-                        acked = acked,
-                        installed = distributors,
-                    ).target ?: return@launch
-                    if (acked != target) UnifiedPush.saveDistributor(context, target)
-                } else if (UnifiedPush.getAckDistributor(context) == null) {
-                    UnifiedPush.saveDistributor(context, distributors.first())
-                }
+                val acked = UnifiedPush.getAckDistributor(context)
+                val target = resolve_push_distributor(
+                    own_package = context.packageName,
+                    choice = if (distributor_choice_supported()) distributor_choice(context) else null,
+                    acked = acked,
+                    installed = distributors,
+                ).target ?: return@launch
+                if (acked != target) UnifiedPush.saveDistributor(context, target)
                 UnifiedPush.register(context, vapid = get_vapid_public_key(context))
             }
         }
     }
+
+    private fun saved_distributor_stale(context: Context): Boolean = acked_distributor_stale(
+        acked = runCatching { UnifiedPush.getAckDistributor(context) }.getOrNull(),
+        installed = installed_distributors(context),
+    )
 
     fun distributor_choice_supported(): Boolean = BuildConfig.FLAVOR == "full"
 
