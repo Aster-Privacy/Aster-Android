@@ -494,7 +494,18 @@ open class AddressIdentityDirectory @Inject constructor(
             return trusted(DirectoryTrust.ENTRY)
         }
         if (verification.endorsers.any { identity_pins.fingerprint_of(it) == pinned }) {
-            return trusted(DirectoryTrust.ENDORSED)
+            val accepted = owner ?: verify_entry_owner(
+                username,
+                email,
+                bundle,
+                identity_pins.fingerprint_of(bundle.kem_identity_key),
+            )
+            val accepted_bound = accepted?.status == OwnerPinStatus.OK || accepted?.status == OwnerPinStatus.FIRST
+            return if (accepted_bound) {
+                Classification.Trusted(DirectoryTrust.ENDORSED, accepted?.status, accepted?.fingerprint)
+            } else {
+                Classification.Trusted(DirectoryTrust.ENDORSED)
+            }
         }
         if (bound) return trusted(DirectoryTrust.ENTRY)
         return if (rooted) Classification.Trusted(DirectoryTrust.REPLACED) else Classification.Fallback

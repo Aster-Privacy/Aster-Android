@@ -409,8 +409,9 @@ class AddressIdentityDirectoryTest {
         source: AddressKeySource,
         owner: org.astermail.android.crypto.PgpKeyPairResult,
         passphrase: String,
+        previous: List<String> = emptyList(),
     ): PrekeyBundleResponse {
-        val entry = checkNotNull(AddressIdentity.sign_entry(source, emptyList(), peer_alias))
+        val entry = checkNotNull(AddressIdentity.sign_entry(source, previous, peer_alias))
         val text = AddressIdentity.owner_binding_text(
             peer_alias,
             entry.kem_identity_key,
@@ -476,6 +477,32 @@ class AddressIdentityDirectoryTest {
         val resolved = checkNotNull(directory.resolve_recipient_bundle("peer", peer_alias, conversation_id))
         assertEquals(OwnerPinStatus.FIRST, resolved.owner_pin)
         coVerify(exactly = 0) { identity_pins.pin_owner_key_if_absent(any(), any()) }
+    }
+
+    @Test
+    fun `a peer pinned before owner pins gets one once an endorsed key change is accepted`() = runTest {
+        val passphrase = "owner-binding-fixture"
+        val owner = org.astermail.android.crypto.PgpKeyGenerator.generate("Peer", peer_alias, passphrase.toCharArray())
+        val earlier = checkNotNull(AddressIdentity.derive_sender_identity(peer_previous_jwk, peer_alias))
+        pinned = "fp:" + earlier.identity_public
+        rooted = true
+        coEvery { identity_pins.pin_owner_key_if_absent(any(), any()) } answers {
+            if (owner_pin == null) owner_pin = secondArg()
+            true
+        }
+        coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } returns
+            owner_signed_entry(peer_source, owner, passphrase, listOf(peer_previous_jwk))
+        val owner_keys = mockk<AddressOwnerKeys>()
+        coEvery { owner_keys.account_public_key(any(), any()) } returns owner.armored_public_key
+        val directory = AddressIdentityDirectory(session_key_store, ratchet_api, identity_pins, owner_keys).also { it.now_ms = { clock } }
+
+        val resolved = checkNotNull(directory.resolve_recipient_bundle("peer", peer_alias, conversation_id))
+
+        assertEquals(DirectoryTrust.ENDORSED, resolved.trust)
+        assertEquals(OwnerPinStatus.FIRST, resolved.owner_pin)
+        coVerify(exactly = 0) { identity_pins.pin_owner_key_if_absent(any(), any()) }
+        assertTrue(directory.commit_owner_pin(peer_alias, resolved))
+        assertEquals(PrekeyBindingVerifier.owner_fingerprint(owner.armored_public_key), owner_pin)
     }
 
     @Test
