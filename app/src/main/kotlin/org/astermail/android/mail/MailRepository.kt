@@ -207,7 +207,6 @@ private const val SENDING_CLAIM_STALE_MS = 5 * 60 * 1000L
 private const val MAX_ATTACHMENT_META_BATCH_SIZE = 50
 private const val MAX_ATTACHMENT_META_CACHE_SIZE = 200
 
-private const val RATCHET_UNDECRYPTABLE_TTL_MS = 10L * 60L * 1000L
 internal const val RATCHET_PENDING_MARKER = "\u0000aster_ratchet_pending"
 private val thread_decrypt_dispatcher = Dispatchers.IO.limitedParallelism(
     Runtime.getRuntime().availableProcessors().coerceIn(4, 8),
@@ -1291,9 +1290,7 @@ class MailRepository @Inject constructor(
         session_key_store,
         account_key_capabilities,
     )
-    private data class RatchetFailureMark(val at_ms: Long, val key_epoch: Long)
-
-    private val ratchet_undecryptable_at = java.util.concurrent.ConcurrentHashMap<String, RatchetFailureMark>()
+    private val ratchet_undecryptable_at = RatchetFailureMemo()
     private val envelope_heal_mutex = kotlinx.coroutines.sync.Mutex()
     @Volatile private var last_envelope_heal_at = 0L
     @Volatile private var last_envelope_heal_changed = false
@@ -2906,13 +2903,8 @@ class MailRepository @Inject constructor(
         return healed
     }
 
-    private fun ratchet_recently_undecryptable(message_id: String): Boolean {
-        val mark = ratchet_undecryptable_at[message_id] ?: return false
-        val fresh = System.currentTimeMillis() - mark.at_ms < RATCHET_UNDECRYPTABLE_TTL_MS
-        if (fresh && mark.key_epoch == session_key_store.key_readiness_epoch()) return true
-        ratchet_undecryptable_at.remove(message_id)
-        return false
-    }
+    private fun ratchet_recently_undecryptable(message_id: String): Boolean =
+        ratchet_undecryptable_at.is_recent(message_id, session_key_store.key_readiness_epoch())
 
     fun clear_caches() {
         HostedRecipientDirectory.clear()
@@ -7083,10 +7075,16 @@ class MailRepository @Inject constructor(
         if (!message_id.isNullOrBlank()) {
             when (settled) {
                 org.astermail.android.mail.ratchet.RATCHET_UNDECRYPTABLE_SENTINEL ->
-                    ratchet_undecryptable_at[message_id] =
-                        RatchetFailureMark(System.currentTimeMillis(), readiness.key_epoch)
-                null -> Unit
-                else -> ratchet_undecryptable_at.remove(message_id)
+                    ratchet_undecryptable_at.record(
+                        message_id,
+                        ratchet_decryptor.take_authentication_failure(message_id),
+                        readiness.key_epoch,
+                    )
+                null -> ratchet_decryptor.take_authentication_failure(message_id)
+                else -> {
+                    ratchet_decryptor.take_authentication_failure(message_id)
+                    ratchet_undecryptable_at.forget(message_id)
+                }
             }
         }
         return settled

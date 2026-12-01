@@ -90,6 +90,7 @@ class RatchetDecryptor @Inject constructor(
     }
 
     private val escrow_upgrade_attempted = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val authentication_failed_ids = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     private val background = kotlinx.coroutines.CoroutineScope(
         kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO,
@@ -124,6 +125,7 @@ class RatchetDecryptor @Inject constructor(
         message_id: String? = null,
     ): String {
         if (!looks_like_ratchet_envelope(body)) return body
+        if (!message_id.isNullOrBlank()) authentication_failed_ids.remove(message_id)
         val envelope = parse_envelope(body)
         if (envelope == null) {
             return RATCHET_UNDECRYPTABLE_SENTINEL
@@ -145,6 +147,8 @@ class RatchetDecryptor @Inject constructor(
             if (org.astermail.android.BuildConfig.DEBUG) android.util.Log.e("AsterRatchet", "decrypt threw")
             if (org.astermail.android.mail.is_transient_decrypt_error(t)) {
                 org.astermail.android.api.network.TransientFailureSignal.note()
+            } else if (!message_id.isNullOrBlank() && org.astermail.android.mail.is_authentication_failure(t)) {
+                authentication_failed_ids.add(message_id)
             }
             null
         }
@@ -152,6 +156,8 @@ class RatchetDecryptor @Inject constructor(
         return open_from_escrow(envelope, our_addresses, sender_email, message_id)
             ?: RATCHET_UNDECRYPTABLE_SENTINEL
     }
+
+    fun take_authentication_failure(message_id: String): Boolean = authentication_failed_ids.remove(message_id)
 
     private suspend fun open_from_escrow(
         envelope: RatchetEnvelope,
