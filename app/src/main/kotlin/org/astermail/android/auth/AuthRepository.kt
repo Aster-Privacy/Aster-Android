@@ -90,6 +90,8 @@ import org.astermail.android.storage.SessionSnapshotStore
 import org.astermail.android.storage.StoredAccount
 import org.astermail.android.notifications.UnifiedPushState
 import org.astermail.android.security.LockdownStore
+import org.astermail.android.crypto.storage_rotation.VaultEdit
+import org.astermail.android.crypto.storage_rotation.VaultUpdateOutcome
 import org.astermail.android.storage.ThemeStore
 import org.astermail.android.storage.TokenStore
 import org.astermail.android.storage.TrustedDeviceStore
@@ -3147,14 +3149,21 @@ class AuthRepository @Inject constructor(
         val passphrase_bytes = session_key_store.get_passphrase() ?: return
 
         try {
-            val published = published_pgp_key_state()
-            if (published == PublishedPgpKey.Absent) {
-                val passphrase = passphrase_chars(passphrase_bytes)
-                try {
-                    republish_pgp_key_with_password(identity_key, passphrase, published)
-                } finally {
-                    passphrase.fill(' ')
+            when (val lookup = published_pgp_key_lookup()) {
+                PublishedPgpKeyLookup.Absent -> {
+                    val passphrase = passphrase_chars(passphrase_bytes)
+                    try {
+                        republish_pgp_key_with_password(identity_key, passphrase, PublishedPgpKey.Absent)
+                    } finally {
+                        passphrase.fill(' ')
+                    }
                 }
+                is PublishedPgpKeyLookup.Found ->
+                    if (pgp_key_role_is_internal(lookup.info.role)) {
+                        runCatching { heal_published_identity_key(user_id, identity_key, passphrase_bytes, lookup.info) }
+                            .onFailure { if (it is CancellationException) throw it }
+                    }
+                PublishedPgpKeyLookup.Failed -> Unit
             }
         } finally {
             passphrase_bytes.fill(0)
@@ -3332,6 +3341,173 @@ class AuthRepository @Inject constructor(
 
         log_pgp_republish_skipped(PgpRepublishDecision.SKIP_PUBLISHED_KEY_DIFFERS)
         return null
+    }
+
+    private sealed interface PublishedPgpKeyLookup {
+        data class Found(val info: org.astermail.android.api.encryption.PgpKeyInfo) : PublishedPgpKeyLookup
+        data object Absent : PublishedPgpKeyLookup
+        data object Failed : PublishedPgpKeyLookup
+    }
+
+    private suspend fun published_pgp_key_lookup(): PublishedPgpKeyLookup {
+        repeat(PUBLISHED_PGP_KEY_LOOKUP_ATTEMPTS) { attempt ->
+            try {
+                return PublishedPgpKeyLookup.Found(encryption_api.get_pgp_key_info())
+            } catch (_: org.astermail.android.api.ApiError.NotFoundError) {
+                return PublishedPgpKeyLookup.Absent
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                if (!published_pgp_key_lookup_is_transient(error)) return PublishedPgpKeyLookup.Failed
+                if (attempt < PUBLISHED_PGP_KEY_LOOKUP_ATTEMPTS - 1) {
+                    delay(PUBLISHED_PGP_KEY_LOOKUP_BACKOFF_MS * (attempt + 1))
+                }
+            }
+        }
+        return PublishedPgpKeyLookup.Failed
+    }
+
+    private suspend fun heal_published_identity_key(
+        user_id: String,
+        identity_key: String,
+        passphrase_bytes: ByteArray,
+        info: org.astermail.android.api.encryption.PgpKeyInfo,
+    ) {
+        val identity_fingerprint = pgp_key_fingerprint(identity_key)
+        val published_fingerprint = public_key_fingerprint(info.public_key_armored)
+        val holder = published_key_holder(
+            published_fingerprint = published_fingerprint.orEmpty(),
+            published_has_armor = published_fingerprint != null,
+            identity_fingerprint = identity_fingerprint,
+            previous_fingerprints = session_key_store.get_previous_keys().orEmpty().map { pgp_key_fingerprint(it) },
+        )
+        val state = classify_identity_key(identity_key, System.currentTimeMillis())
+        val server_identity_matches = holder == PublishedKeyHolder.PREVIOUS_KEY &&
+            server_identity_matches_vault(identity_fingerprint)
+        when (decide_identity_key_heal(holder, state, info.sealable_at_rest, server_identity_matches)) {
+            IdentityKeyHeal.NONE -> Unit
+            IdentityKeyHeal.REPUBLISH -> publish_identity_key_replacing(identity_key, passphrase_bytes)
+            IdentityKeyHeal.RENEW ->
+                if (!renew_and_publish_identity_key(user_id, passphrase_bytes)) {
+                    publish_new_identity_key(user_id, passphrase_bytes)
+                }
+            IdentityKeyHeal.NEW_KEY -> publish_new_identity_key(user_id, passphrase_bytes)
+        }
+    }
+
+    private suspend fun publish_identity_key_replacing(armored_private_key: String, passphrase_bytes: ByteArray): Boolean {
+        val fingerprint = pgp_key_fingerprint(armored_private_key) ?: return false
+        val password = passphrase_chars(passphrase_bytes)
+        return try {
+            runCatching {
+                republish_pgp_key_with_password(armored_private_key, password, PublishedPgpKey.Present(fingerprint))
+            }.onFailure { if (it is CancellationException) throw it }.isSuccess
+        } finally {
+            password.fill(' ')
+        }
+    }
+
+    private suspend fun renew_and_publish_identity_key(user_id: String, passphrase_bytes: ByteArray): Boolean {
+        var renewed: String? = null
+        val outcome = try {
+            vault_updates.update_identity(vault_updates.with_passphrase(passphrase_bytes)) { draft ->
+                renewed = null
+                val current = vault_identity_key(draft.vault)
+                val now = System.currentTimeMillis()
+                when (classify_identity_key(current, now)) {
+                    IdentityKeyState.PUBLISHABLE -> {
+                        renewed = current
+                        VaultEdit.UNCHANGED
+                    }
+                    IdentityKeyState.EXPIRED -> {
+                        val password = passphrase_chars(passphrase_bytes)
+                        val result = try {
+                            renew_identity_key_in_place(current, password, now)
+                        } finally {
+                            password.fill(' ')
+                        }
+                        if (result == null) {
+                            VaultEdit.ABORT
+                        } else {
+                            prepend_renewed_identity_key(draft.vault, result)
+                            renewed = result
+                            VaultEdit.CHANGED
+                        }
+                    }
+                    else -> VaultEdit.ABORT
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            return false
+        }
+        val vault_obj = when (outcome) {
+            is VaultUpdateOutcome.Written -> outcome.vault
+            is VaultUpdateOutcome.Unchanged -> outcome.vault
+            else -> return false
+        }
+        if (session_key_store.get_user_id() != user_id) return false
+        val current = vault_identity_key(vault_obj)
+        val published_key = renewed?.takeIf { it == current } ?: return false
+        session_key_store.put_identity_key(published_key)
+        absorb_previous_keys_and_keks(vault_obj)
+        return publish_identity_key_replacing(published_key, passphrase_bytes)
+    }
+
+    private suspend fun publish_new_identity_key(user_id: String, passphrase_bytes: ByteArray) {
+        val profile = withTimeoutOrNull(8_000L) { auth_api.me() } ?: return
+        if (!profile_matches_session(profile)) return
+        val account_email = profile.email?.trim()?.takeIf { it.isNotBlank() } ?: return
+        val display_name = profile.display_name?.trim()?.takeIf { it.isNotBlank() } ?: account_email
+        val generated = generate_missing_identity_key(passphrase_bytes, display_name, account_email) ?: return
+        val outcome = try {
+            vault_updates.update_identity(vault_updates.with_passphrase(passphrase_bytes)) { draft ->
+                prepend_new_identity_key(draft.vault, generated)
+                VaultEdit.CHANGED
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            return
+        }
+        val vault_obj = (outcome as? VaultUpdateOutcome.Written)?.vault ?: return
+        if (session_key_store.get_user_id() != user_id) return
+        absorb_previous_keys_and_keks(vault_obj)
+        publish_identity_key_replacing(generated, passphrase_bytes)
+    }
+
+    private suspend fun server_identity_matches_vault(identity_fingerprint: String?): Boolean {
+        if (identity_fingerprint == null) return false
+        val encoded = try {
+            encryption_api.get_identity_key_status()?.current_public_key
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            null
+        }?.takeIf { it.isNotBlank() } ?: return false
+        val armored = try {
+            java.nio.charset.StandardCharsets.UTF_8.newDecoder()
+                .decode(java.nio.ByteBuffer.wrap(android.util.Base64.decode(encoded, android.util.Base64.DEFAULT)))
+                .toString()
+        } catch (_: Throwable) {
+            return false
+        }
+        return public_key_fingerprint(armored)?.equals(identity_fingerprint, ignoreCase = true) == true
+    }
+
+    private fun public_key_fingerprint(armored_public_key: String?): String? = try {
+        if (armored_public_key.isNullOrBlank()) {
+            null
+        } else {
+            val public_ring = org.bouncycastle.openpgp.PGPPublicKeyRing(
+                org.bouncycastle.openpgp.PGPUtil.getDecoderStream(armored_public_key.byteInputStream()),
+                org.bouncycastle.openpgp.operator.bc.BcKeyFingerprintCalculator(),
+            )
+            String.format(Locale.US, "%040X", BigInteger(1, public_ring.publicKey.fingerprint))
+        }
+    } catch (_: Throwable) {
+        null
     }
 
     private suspend fun published_pgp_key_state(): PublishedPgpKey {
