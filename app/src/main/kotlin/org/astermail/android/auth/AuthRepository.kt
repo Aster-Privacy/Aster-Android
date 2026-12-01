@@ -2662,6 +2662,12 @@ class AuthRepository @Inject constructor(
         if (vault_obj.has("previous_keys") || vault_obj.has("legacy_identity_keys")) {
             session_key_store.put_previous_keys(vault_older_identity_keys(vault_obj))
         }
+        vault_obj.optJSONArray("legacy_identity_keys")?.let { array ->
+            val keys = (0 until array.length()).mapNotNull { i ->
+                array.optString(i, "").takeIf { it.isNotBlank() }
+            }
+            if (keys.isNotEmpty()) session_key_store.put_legacy_identity_keys(keys)
+        }
         vault_obj.optJSONArray("legacy_keks")?.let { array ->
             val keks = (0 until array.length()).mapNotNull { i ->
                 array.optJSONObject(i)?.optString("k", "")?.takeIf { it.isNotBlank() }

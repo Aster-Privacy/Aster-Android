@@ -5649,6 +5649,23 @@ class MailRepository @Inject constructor(
             }
         }
 
+        val legacy_identity_keys = session_key_store.get_legacy_identity_keys()
+        if (!legacy_identity_keys.isNullOrEmpty()) {
+            for (legacy_key in legacy_identity_keys) {
+                for (version in ENVELOPE_VERSIONS) {
+                    try {
+                        val cache_key = "legacy_${legacy_key.hashCode()}_$version"
+                        val key = identity_key_cache.get_or_put(cache_key) {
+                            val material = (legacy_key + version).toByteArray(Charsets.UTF_8)
+                            MessageDigest.getInstance("SHA-256").digest(material)
+                        }
+                        return aes_gcm_decrypt(ciphertext, key, nonce)
+                    } catch (_: Throwable) {
+                    }
+                }
+            }
+        }
+
         val data_kek = session_key_store.get_data_kek()
         if (data_kek != null && data_kek.size == 32) {
             try {
