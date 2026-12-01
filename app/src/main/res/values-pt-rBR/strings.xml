@@ -3848,4 +3848,8 @@
     <string name="table_delete_row">Excluir linha</string>
     <string name="table_delete_column">Excluir coluna</string>
     <string name="table_delete">Excluir tabela</string>
+    <string name="show_reply_buttons">Mostrar botões de resposta</string>
+    <string name="show_reply_buttons_subtitle">Mostrar Responder e Encaminhar na parte inferior de uma mensagem</string>
+    <string name="show_detail_action_bar">Mostrar barra de ações</string>
+    <string name="show_detail_action_bar_subtitle">Mostrar Arquivar, Excluir e outras ações na parte inferior de uma mensagem. Quando ocultas, ficam no menu no topo.</string>
 </resources>

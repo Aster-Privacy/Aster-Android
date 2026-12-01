@@ -219,6 +219,8 @@ fun BehaviorScreen(
     var show_profile_pictures by remember(prefs_loaded) { mutableStateOf(prefs?.show_profile_pictures ?: true) }
     var show_email_preview by remember(prefs_loaded) { mutableStateOf(prefs?.show_email_preview != false) }
     var force_dark_emails by remember(prefs_loaded) { mutableStateOf(prefs?.force_dark_emails ?: false) }
+    var show_reply_buttons by remember(prefs_loaded) { mutableStateOf(prefs?.show_reply_buttons != false) }
+    var show_detail_action_bar by remember(prefs_loaded) { mutableStateOf(prefs?.show_detail_action_bar != false) }
     var default_reply by remember(prefs_loaded) { mutableStateOf(prefs?.default_reply_behavior ?: "reply") }
     var auto_save_recipients by remember(prefs_loaded) { mutableStateOf(prefs?.auto_save_recent_recipients ?: true) }
     var reply_include_quoted by remember(prefs_loaded) { mutableStateOf(prefs?.reply_include_quoted != false) }
@@ -304,6 +306,8 @@ fun BehaviorScreen(
                 show_profile_pictures = prefs.show_profile_pictures
                 show_email_preview = prefs.show_email_preview
                 force_dark_emails = prefs.force_dark_emails
+                show_reply_buttons = prefs.show_reply_buttons
+                show_detail_action_bar = prefs.show_detail_action_bar
                 default_reply = prefs.default_reply_behavior
                 auto_save_recipients = prefs.auto_save_recent_recipients
                 reply_include_quoted = prefs.reply_include_quoted
@@ -378,6 +382,8 @@ fun BehaviorScreen(
                 show_profile_pictures = show_profile_pictures,
                 show_email_preview = show_email_preview,
                 force_dark_emails = force_dark_emails,
+                show_reply_buttons = show_reply_buttons,
+                show_detail_action_bar = show_detail_action_bar,
                 default_reply_behavior = default_reply,
                 auto_save_recent_recipients = auto_save_recipients,
                 reply_include_quoted = reply_include_quoted,
@@ -540,6 +546,20 @@ fun BehaviorScreen(
                     subtitle = stringResource(R.string.force_dark_emails_subtitle),
                     checked = force_dark_emails,
                     on_change = { force_dark_emails = it; save_trigger++ },
+                )
+                settings_row_gap(modifier = Modifier)
+                behavior_toggle(
+                    title = stringResource(R.string.show_reply_buttons),
+                    subtitle = stringResource(R.string.show_reply_buttons_subtitle),
+                    checked = show_reply_buttons,
+                    on_change = { show_reply_buttons = it; save_trigger++ },
+                )
+                settings_row_gap(modifier = Modifier)
+                behavior_toggle(
+                    title = stringResource(R.string.show_detail_action_bar),
+                    subtitle = stringResource(R.string.show_detail_action_bar_subtitle),
+                    checked = show_detail_action_bar,
+                    on_change = { show_detail_action_bar = it; save_trigger++ },
                 )
                 settings_row_gap(modifier = Modifier)
                 val exit_pref_context = LocalContext.current

@@ -3790,4 +3790,8 @@
     <string name="table_delete_row">删除行</string>
     <string name="table_delete_column">删除列</string>
     <string name="table_delete">删除表格</string>
+    <string name="show_reply_buttons">显示回复按钮</string>
+    <string name="show_reply_buttons_subtitle">在邮件底部显示“回复”和“转发”</string>
+    <string name="show_detail_action_bar">显示操作栏</string>
+    <string name="show_detail_action_bar_subtitle">在邮件底部显示“归档”“删除”等操作。隐藏后仍可在顶部菜单中找到。</string>
 </resources>

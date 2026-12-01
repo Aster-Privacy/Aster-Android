@@ -172,6 +172,8 @@ data class UserPreferences(
     val notification_actions_android: List<String> = listOf("archive", "trash", "mark_read"),
     val inbox_page_size: Int = 50,
     val reactions_enabled: Boolean = true,
+    val show_reply_buttons: Boolean = true,
+    val show_detail_action_bar: Boolean = true,
     val email_font_choice: String = "match_app",
     val mail_list_density: String = "compact",
     val compose_font_size: String = "normal",

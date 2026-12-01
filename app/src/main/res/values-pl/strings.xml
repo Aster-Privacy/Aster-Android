@@ -3890,4 +3890,8 @@
     <string name="table_delete_row">Usuń wiersz</string>
     <string name="table_delete_column">Usuń kolumnę</string>
     <string name="table_delete">Usuń tabelę</string>
+    <string name="show_reply_buttons">Pokaż przyciski odpowiedzi</string>
+    <string name="show_reply_buttons_subtitle">Pokaż Odpowiedz i Przekaż na dole wiadomości</string>
+    <string name="show_detail_action_bar">Pokaż pasek akcji</string>
+    <string name="show_detail_action_bar_subtitle">Pokaż Archiwizuj, Usuń i inne akcje na dole wiadomości. Po ukryciu znajdziesz je w menu u góry.</string>
 </resources>

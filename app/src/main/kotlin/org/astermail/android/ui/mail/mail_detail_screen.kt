@@ -2619,13 +2619,17 @@ private fun detail_bottom_bar(
                 },
             )
         }
+        val shows_reply_buttons = settings_state.preferences?.show_reply_buttons != false
+        val shows_action_bar = settings_state.preferences?.show_detail_action_bar != false
+        val shows_react = latest_restriction != org.astermail.android.mail.ReactionRestriction.disabled
         Column(
             modifier = Modifier.fillMaxWidth(),
         ) {
-            reply_action_row(
+            if (shows_reply_buttons || shows_react) reply_action_row(
+                show_reply_buttons = shows_reply_buttons,
                 on_reply = { on_reply(latest_msg.id, thread_ghost_email) },
                 on_forward = { on_forward(latest_msg.id, thread_ghost_email) },
-                show_react = latest_restriction != org.astermail.android.mail.ReactionRestriction.disabled,
+                show_react = shows_react,
                 react_enabled = latest_restriction == null,
                 on_react = {
                     val blocked = reaction_restriction_for(react_target)
@@ -2645,7 +2649,7 @@ private fun detail_bottom_bar(
                 thread_token = thread_state.item?.thread_token,
                 mail_vm = mail_vm,
             )
-            Row(
+            if (shows_action_bar) Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = AsterSpacing.md)
@@ -4260,6 +4264,7 @@ internal fun expanded_message(
 @Composable
 private fun reply_action_row(
     on_reply: () -> Unit,
+    show_reply_buttons: Boolean = true,
     on_forward: () -> Unit,
     show_react: Boolean = false,
     react_enabled: Boolean = true,
@@ -4280,7 +4285,7 @@ private fun reply_action_row(
         horizontalArrangement = Arrangement.spacedBy(AsterSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        reply_action_button(
+        if (show_reply_buttons) reply_action_button(
             icon = TablerIcons.ArrowBackUp.auto_mirrored(),
             label = stringResource(R.string.reply),
             bg = colors.accent_blue,
@@ -4290,16 +4295,20 @@ private fun reply_action_row(
             on_click = on_reply,
             modifier = Modifier.weight(1f),
         )
-        reply_action_button(
-            icon = TablerIcons.MailForward,
-            label = stringResource(R.string.forward),
-            bg = field_surface_color(colors),
-            fg = colors.text_primary,
-            label_size = label_size,
-            on_label_overflow = on_label_overflow,
-            on_click = on_forward,
-            modifier = Modifier.weight(1f),
-        )
+        if (show_reply_buttons) {
+            reply_action_button(
+                icon = TablerIcons.MailForward,
+                label = stringResource(R.string.forward),
+                bg = field_surface_color(colors),
+                fg = colors.text_primary,
+                label_size = label_size,
+                on_label_overflow = on_label_overflow,
+                on_click = on_forward,
+                modifier = Modifier.weight(1f),
+            )
+        } else {
+            Spacer(modifier = Modifier.weight(1f))
+        }
         if (show_react) {
             Box(
                 modifier = Modifier

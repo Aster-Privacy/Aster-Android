@@ -3875,4 +3875,8 @@
     <string name="table_delete_row">Delete row</string>
     <string name="table_delete_column">Delete column</string>
     <string name="table_delete">Delete table</string>
+    <string name="show_reply_buttons">Show reply buttons</string>
+    <string name="show_reply_buttons_subtitle">Show Reply and Forward at the bottom of a message</string>
+    <string name="show_detail_action_bar">Show action bar</string>
+    <string name="show_detail_action_bar_subtitle">Show Archive, Delete, and other actions at the bottom of a message. When hidden, you can find them in the menu at the top.</string>
 </resources>

@@ -3714,4 +3714,8 @@
     <string name="table_delete_row">पंक्ति हटाएं</string>
     <string name="table_delete_column">कॉलम हटाएं</string>
     <string name="table_delete">तालिका हटाएं</string>
+    <string name="show_reply_buttons">जवाब बटन दिखाएं</string>
+    <string name="show_reply_buttons_subtitle">संदेश के नीचे जवाब दें और आगे भेजें दिखाएं</string>
+    <string name="show_detail_action_bar">कार्रवाई बार दिखाएं</string>
+    <string name="show_detail_action_bar_subtitle">संदेश के नीचे संग्रहित करें, हटाएं और अन्य कार्रवाइयां दिखाएं। छिपाने पर वे ऊपर के मेनू में रहती हैं।</string>
 </resources>

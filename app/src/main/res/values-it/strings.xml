@@ -3848,4 +3848,8 @@
     <string name="table_delete_row">Elimina riga</string>
     <string name="table_delete_column">Elimina colonna</string>
     <string name="table_delete">Elimina tabella</string>
+    <string name="show_reply_buttons">Mostra pulsanti di risposta</string>
+    <string name="show_reply_buttons_subtitle">Mostra Rispondi e Inoltra in fondo a un messaggio</string>
+    <string name="show_detail_action_bar">Mostra barra delle azioni</string>
+    <string name="show_detail_action_bar_subtitle">Mostra Archivia, Elimina e altre azioni in fondo a un messaggio. Se nascoste, le trovi nel menu in alto.</string>
 </resources>

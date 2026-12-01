@@ -3822,4 +3822,8 @@
     <string name="table_delete_row">Rij verwijderen</string>
     <string name="table_delete_column">Kolom verwijderen</string>
     <string name="table_delete">Tabel verwijderen</string>
+    <string name="show_reply_buttons">Antwoordknoppen tonen</string>
+    <string name="show_reply_buttons_subtitle">Beantwoorden en Doorsturen onderaan een bericht tonen</string>
+    <string name="show_detail_action_bar">Actiebalk tonen</string>
+    <string name="show_detail_action_bar_subtitle">Archiveren, Verwijderen en andere acties onderaan een bericht tonen. Verborgen vind je ze in het menu bovenaan.</string>
 </resources>
