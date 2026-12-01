@@ -199,7 +199,7 @@ class EncryptionBadgeSemanticsTest {
     }
 
     @Test
-    fun external_pgp_message_without_a_valid_sender_signature_is_not_end_to_end_encrypted() {
+    fun external_pgp_message_decrypted_with_our_key_is_end_to_end_encrypted_whatever_the_signature() {
         for (status in listOf(
             org.astermail.android.crypto.PgpSignatureStatus.NONE,
             org.astermail.android.crypto.PgpSignatureStatus.UNVERIFIED,
@@ -207,8 +207,8 @@ class EncryptionBadgeSemanticsTest {
         )) {
             val received = message(is_external = true, has_recipient_key = null, pgp_encrypted = true, pgp_signature = status)
 
-            assertFalse(status.name, received.is_e2e_encrypted)
-            assertFalse(status.name, received.shows_pgp_label)
+            assertTrue(status.name, received.is_e2e_encrypted)
+            assertTrue(status.name, received.shows_pgp_label)
         }
     }
 
@@ -239,16 +239,16 @@ class EncryptionBadgeSemanticsTest {
     }
 
     @Test
-    fun thread_badge_stays_in_transit_for_an_unsigned_pgp_message() {
+    fun thread_badge_is_end_to_end_for_an_unsigned_pgp_message() {
         val messages = listOf(
             message(id = "a", is_external = false, e2e_verified = true),
             message(id = "b", is_external = true, pgp_encrypted = true),
         )
 
-        assertFalse(thread_badge_is_e2e(messages))
-        assertFalse(thread_badge_is_pgp(messages))
-        assertFalse(thread_is_pgp_encrypted(messages))
-        assertFalse(thread_is_end_to_end_encrypted(messages))
+        assertTrue(thread_badge_is_e2e(messages))
+        assertTrue(thread_badge_is_pgp(messages))
+        assertTrue(thread_is_pgp_encrypted(messages))
+        assertTrue(thread_is_end_to_end_encrypted(messages))
     }
 
     @Test
@@ -283,7 +283,7 @@ class EncryptionBadgeSemanticsTest {
 
         assertTrue(unverified.pgp_encrypted)
         assertEquals(org.astermail.android.crypto.PgpSignatureStatus.UNVERIFIED, unverified.pgp_signature)
-        assertFalse(unverified.is_e2e_encrypted)
+        assertTrue(unverified.is_e2e_encrypted)
         assertTrue(valid.pgp_encrypted)
         assertEquals(org.astermail.android.crypto.PgpSignatureStatus.VALID, valid.pgp_signature)
         assertTrue(valid.is_e2e_encrypted)

@@ -311,8 +311,7 @@ fun message_report_target(message: ThreadMessage?): ReportTarget? =
     message?.takeIf { it.can_report_phishing }?.let { ReportTarget(it.sender_email) }
 
 val ThreadMessage.has_end_to_end_pgp: Boolean
-    get() = pgp_encrypted &&
-        (is_own_copy || pgp_signature == org.astermail.android.crypto.PgpSignatureStatus.VALID)
+    get() = pgp_encrypted
 
 val ThreadMessage.is_e2e_encrypted: Boolean
     get() {
