@@ -1885,9 +1885,20 @@ fun MailDetailScreen(
                                 }
                             },
                             show_unsub = msg.id !in dismissed_unsub_ids &&
+                                !is_sender_kept(settings_state.preferences?.kept_unsubscribe_senders, msg.sender_email) &&
                                 remember(msg.sender_email) { subscriptions_vm.sender_token(msg.sender_email) } !in unsubscribed_tokens,
                             on_dismiss_unsub = {
                                 dismissed_unsub_ids = dismissed_unsub_ids + msg.id
+                                settings_state.preferences?.let { base ->
+                                    settings_vm.save_preferences(
+                                        base.copy(
+                                            kept_unsubscribe_senders = add_kept_sender(
+                                                base.kept_unsubscribe_senders,
+                                                msg.sender_email,
+                                            ),
+                                        ),
+                                    )
+                                }
                             },
                             on_body_ready = { ready_body_ids.value = ready_body_ids.value + msg.id },
                             on_track = { _, _, _ -> },
