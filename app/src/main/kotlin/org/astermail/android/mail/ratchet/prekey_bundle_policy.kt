@@ -33,10 +33,6 @@ class RecipientEntryWithheldException(
     recipient: String?,
 ) : RatchetEncryptionException(recipient, "no prekey bundle available for a known recipient")
 
-class PostQuantumDowngradeException(
-    recipient: String?,
-) : RatchetEncryptionException(recipient, "post-quantum key missing for an established recipient")
-
 class RecipientLookupUnavailableException(
     recipient: String?,
     cause: Throwable? = null,

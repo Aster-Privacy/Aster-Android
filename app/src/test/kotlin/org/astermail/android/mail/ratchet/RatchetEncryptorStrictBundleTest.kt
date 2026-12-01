@@ -226,6 +226,15 @@ class RatchetEncryptorStrictBundleTest {
         )
     }
 
+    private suspend fun send_without_consent(strict: Boolean = true): Result<String?> = runCatching {
+        new_encryptor(strict).encrypt_envelope(
+            sender_email,
+            listOf(recipient_email),
+            "hello",
+            allow_non_post_quantum = false,
+        )
+    }
+
     private fun pin_owner(key: PGPSecretKey) {
         every { identity_pins.owner_key_pin(recipient_email) } returns
             PrekeyBindingVerifier.owner_fingerprint(public_armor(key))
@@ -461,26 +470,40 @@ class RatchetEncryptorStrictBundleTest {
     }
 
     @Test
-    fun `a bundle without a post quantum key for a pinned peer that used one is refused`() = runTest {
+    fun `a pinned peer that used a post quantum key needs consent before a bundle without one is used`() = runTest {
         serve_bundle("")
         every { identity_pins.pinned_fingerprint(conversation_id) } returns "pinned"
         every { identity_pins.is_post_quantum_established(conversation_id) } returns true
 
-        val failure = send(strict = false).exceptionOrNull()
+        val failure = send_without_consent(strict = false).exceptionOrNull()
 
-        assertTrue(failure is PostQuantumDowngradeException)
-        assertTrue(is_permanent_send_failure_cause(failure!!))
+        assertTrue(failure is PostQuantumUnavailableException)
+        assertEquals(listOf(recipient_email), (failure as PostQuantumUnavailableException).recipients)
+        assertEquals(
+            listOf(recipient_email),
+            new_encryptor(false).check_post_quantum_coverage(sender_email, listOf(recipient_email)).downgraded,
+        )
     }
 
     @Test
-    fun `a bundle without a post quantum key for a rooted peer that used one is refused`() = runTest {
+    fun `a pinned peer that used a post quantum key is reachable once the downgrade is confirmed`() = runTest {
+        serve_bundle("")
+        every { identity_pins.pinned_fingerprint(conversation_id) } returns "pinned"
+        every { identity_pins.is_post_quantum_established(conversation_id) } returns true
+
+        assertTrue(is_ratchet_envelope(send(strict = false).getOrThrow()))
+    }
+
+    @Test
+    fun `a rooted peer that used a post quantum key needs consent before a bundle without one is used`() = runTest {
         serve_bundle("")
         every { identity_pins.is_address_rooted(conversation_id) } returns true
         every { identity_pins.is_post_quantum_established(conversation_id) } returns true
 
-        val failure = send(strict = false).exceptionOrNull()
+        val failure = send_without_consent(strict = false).exceptionOrNull()
 
-        assertTrue(failure is PostQuantumDowngradeException)
+        assertTrue(failure is PostQuantumUnavailableException)
+        assertTrue(is_ratchet_envelope(send(strict = false).getOrThrow()))
     }
 
     @Test

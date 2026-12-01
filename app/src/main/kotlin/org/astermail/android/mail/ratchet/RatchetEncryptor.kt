@@ -233,7 +233,10 @@ class RatchetEncryptor @Inject constructor(
             }
             if (status == PostQuantumRecipientStatus.SUPPORTED) continue
             missing.add(recipient_email)
-            if (status == PostQuantumRecipientStatus.DOWNGRADED) downgraded.add(recipient_email)
+            val established = runCatching {
+                post_quantum_expected(X3dh.derive_conversation_id(sender_email, recipient_email), recipient_email)
+            }.getOrDefault(false)
+            if (status == PostQuantumRecipientStatus.DOWNGRADED || established) downgraded.add(recipient_email)
         }
         return PostQuantumCoverage(missing = missing, downgraded = downgraded)
     }
@@ -843,7 +846,7 @@ class RatchetEncryptor @Inject constructor(
         }
 
         if (pq_ciphertext_b64 == null && post_quantum_expected(conversation_id, recipient_email)) {
-            throw PostQuantumDowngradeException(recipient_email)
+            post_quantum_signed = false
         }
 
         val recovery_keys = resolve_recovery_lane_keys(bundle, state.bootstrap)
