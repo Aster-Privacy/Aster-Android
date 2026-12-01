@@ -30,11 +30,14 @@ import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
 import kotlinx.coroutines.test.runTest
 import org.astermail.android.api.ratchet.AddressBundleUpload
+import org.astermail.android.api.ratchet.OwnLaneKeyRow
+import org.astermail.android.api.ratchet.UploadLaneKeyRequest
 import org.astermail.android.api.ratchet.PrekeyBundleResponse
 import org.astermail.android.api.ratchet.RatchetApi
 import org.astermail.android.crypto.ratchet.AddressIdentity
 import org.astermail.android.crypto.ratchet.AddressKeySource
 import org.astermail.android.crypto.ratchet.RatchetCrypto
+import org.astermail.android.crypto.ratchet.RecoveryLaneKey
 import org.astermail.android.storage.SessionKeyStore
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -181,6 +184,56 @@ class AddressIdentityDirectoryTest {
         assertEquals(identity?.identity_public, directory.own_address_identity(alias, identity!!))
         directory.resolve_sender_identity(alias)
         coVerify(exactly = 2) { ratchet_api.upload_address_bundle(any()) }
+    }
+
+    @Test
+    fun `active alias publishes its own lane key for each derived identity`() = runTest {
+        RecoveryLaneKeyStore.clear()
+        val uploads = mutableListOf<UploadLaneKeyRequest>()
+        val own_queries = mutableListOf<String>()
+        coEvery { ratchet_api.fetch_own_lane_keys(any()) } answers {
+            own_queries.add(firstArg())
+            emptyList<OwnLaneKeyRow>()
+        }
+        coEvery { ratchet_api.put_lane_key(any()) } answers {
+            uploads.add(firstArg())
+            true
+        }
+        val directory = AddressIdentityDirectory(
+            session_key_store,
+            ratchet_api,
+            identity_pins,
+            lane_keys = RecoveryLaneKeyStore(ratchet_api),
+        ).also { it.now_ms = { clock } }
+        val identity = directory.resolve_sender_identity(alias)
+        val forms = AddressIdentity.entry_forms(alias)
+        val derived = forms.mapNotNull { AddressIdentity.derive_key_set(own_source, it) }
+        assertEquals(forms.size, uploads.size)
+        assertEquals(derived.map { it.identity_public }, own_queries)
+        assertFalse(own_queries.contains(own_source.identity_public))
+        val now = System.currentTimeMillis() / 1000
+        val first = uploads.first()
+        assertNotNull(RecoveryLaneKey.verify_record(first.record, derived.first().identity_public, now))
+        assertNull(RecoveryLaneKey.verify_record(first.record, own_source.identity_public, now))
+        assertNotNull(RecoveryLaneKey.open_private(derived.first().identity_jwk, first.record, first.sealed_private))
+        assertNull(RecoveryLaneKey.open_private(own_source.identity_jwk, first.record, first.sealed_private))
+        assertEquals(derived.first().identity_public, identity?.identity_public)
+        RecoveryLaneKeyStore.clear()
+    }
+
+    @Test
+    fun `inactive alias publishes no lane key`() = runTest {
+        RecoveryLaneKeyStore.clear()
+        coEvery { ratchet_api.upload_address_bundle(any()) } returns AddressBundleUpload.Accepted(active = false)
+        val directory = AddressIdentityDirectory(
+            session_key_store,
+            ratchet_api,
+            identity_pins,
+            lane_keys = RecoveryLaneKeyStore(ratchet_api),
+        ).also { it.now_ms = { clock } }
+        directory.resolve_sender_identity(alias)
+        coVerify(exactly = 0) { ratchet_api.put_lane_key(any()) }
+        coVerify(exactly = 0) { ratchet_api.fetch_own_lane_keys(any()) }
     }
 
     @Test

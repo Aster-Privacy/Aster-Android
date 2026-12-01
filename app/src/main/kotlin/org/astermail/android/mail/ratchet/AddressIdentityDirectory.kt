@@ -63,6 +63,7 @@ open class AddressIdentityDirectory @Inject constructor(
     private val ratchet_api: RatchetApi,
     private val identity_pins: RatchetIdentityPinStore,
     private val owner_keys: AddressOwnerKeys? = null,
+    private val lane_keys: RecoveryLaneKeyStore? = null,
 ) {
     private data class PublishedState(
         val fingerprint: String,
@@ -222,10 +223,29 @@ open class AddressIdentityDirectory @Inject constructor(
         } catch (_: Throwable) {
             UploadOutcome(AddressEntryState.FAILED, 0L)
         }
+        if (result.state == AddressEntryState.ACTIVE) ensure_address_lane_keys(forms)
         synchronized(published_states) {
             published_states[exact] = PublishedState(fingerprint, result.state, now_ms() + result.retry_ms)
         }
         return result.state
+    }
+
+    private suspend fun ensure_address_lane_keys(forms: List<String>) {
+        val store = lane_keys ?: return
+        val source = current_source() ?: return
+        for (form in forms) {
+            val derived = try {
+                AddressIdentity.derive_key_set(source, form)
+            } catch (_: Throwable) {
+                null
+            } ?: continue
+            try {
+                store.ensure_lane_key_current(derived.identity_jwk, derived.identity_public)
+            } catch (c: CancellationException) {
+                throw c
+            } catch (_: Throwable) {
+            }
+        }
     }
 
     suspend fun address_entry_state(address: String): AddressEntryState {

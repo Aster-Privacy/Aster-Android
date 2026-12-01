@@ -23,6 +23,7 @@ package org.astermail.android.mail.ratchet
 
 import android.util.Base64
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
@@ -34,6 +35,7 @@ import org.astermail.android.api.keys.PublicKeyResponse
 import org.astermail.android.api.ratchet.PrekeyBundleResponse
 import org.astermail.android.api.ratchet.RatchetApi
 import org.astermail.android.crypto.ratchet.RatchetCrypto
+import org.astermail.android.crypto.ratchet.RecoveryLaneKey
 import org.astermail.android.storage.SessionKeyStore
 import org.bouncycastle.bcpg.ArmoredOutputStream
 import org.bouncycastle.bcpg.HashAlgorithmTags
@@ -75,6 +77,7 @@ class RatchetRecoveryLanePqTest {
     private val states = mutableMapOf<String, RatchetState>()
     private lateinit var conversation_id: String
     private lateinit var identity_b64: String
+    private lateinit var recipient_identity_jwk: String
     private lateinit var spk_b64: String
     private lateinit var pq_identity_b64: String
     private lateinit var owner_key: PGPSecretKey
@@ -101,7 +104,10 @@ class RatchetRecoveryLanePqTest {
         }
 
         val sender_identity = RatchetCrypto.generate_p256_keypair()
-        identity_b64 = RatchetCrypto.b64_encode(RatchetCrypto.generate_p256_keypair().public_raw)
+        val recipient_identity = RatchetCrypto.generate_p256_keypair()
+        recipient_identity_jwk = to_private_jwk(recipient_identity)
+        identity_b64 = RatchetCrypto.b64_encode(recipient_identity.public_raw)
+        RecoveryLaneKeyStore.clear()
         spk_b64 = RatchetCrypto.b64_encode(RatchetCrypto.generate_p256_keypair().public_raw)
         pq_identity_b64 = RatchetCrypto.b64_encode(RatchetCrypto.ml_kem_768_generate_keypair().public_key)
         conversation_id = X3dh.derive_conversation_id(sender_email, recipient_email)
@@ -134,6 +140,7 @@ class RatchetRecoveryLanePqTest {
 
     @After
     fun teardown() {
+        RecoveryLaneKeyStore.clear()
         unmockkStatic(Base64::class)
     }
 
@@ -265,5 +272,56 @@ class RatchetRecoveryLanePqTest {
         assertNotEquals(first.ephemeral_key, second.ephemeral_key)
         assertEquals(second.ephemeral_key, third.ephemeral_key)
         assertFalse(claims_post_quantum_with_classical_lane(third))
+    }
+
+    private fun serve_lane_key() {
+        val built = RecoveryLaneKey.generate(recipient_identity_jwk, identity_b64, System.currentTimeMillis() / 1000)
+        built.secret.wipe()
+        coEvery { ratchet_api.fetch_lane_key(identity_b64) } returns built.record
+    }
+
+    @Test
+    fun `published lane key seals a keyed lane and pins the address`() = runTest {
+        serve_bundle(post_quantum = true)
+        serve_lane_key()
+
+        val first = send()
+
+        assertEquals(2, first.recovery?.v)
+        assertNotNull(first.recovery?.lk)
+        assertNull(first.recovery?.ciphertext)
+        coVerify { identity_pins.pin_lane_key(recipient_email) }
+    }
+
+    @Test
+    fun `pinned address without a lane key omits the lane instead of sealing v1`() = runTest {
+        serve_bundle(post_quantum = true)
+        coEvery { ratchet_api.fetch_lane_key(any()) } returns null
+        every { identity_pins.lane_key_pin(recipient_email) } returns LaneSenderPin.PINNED
+
+        val first = send()
+
+        assertNotNull(first.pq_ciphertext)
+        assertNull(first.recovery)
+    }
+
+    @Test
+    fun `unreadable pin omits the lane`() = runTest {
+        serve_bundle(post_quantum = true)
+        coEvery { ratchet_api.fetch_lane_key(any()) } returns null
+        every { identity_pins.lane_key_pin(recipient_email) } returns LaneSenderPin.UNREADABLE
+
+        assertNull(send().recovery)
+    }
+
+    @Test
+    fun `unpinned address without a lane key keeps the v1 lane`() = runTest {
+        serve_bundle(post_quantum = true)
+        coEvery { ratchet_api.fetch_lane_key(any()) } returns null
+
+        val first = send()
+
+        assertEquals(1, first.recovery?.v)
+        coVerify(exactly = 0) { identity_pins.pin_lane_key(any()) }
     }
 }

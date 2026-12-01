@@ -302,7 +302,7 @@ interface RatchetApi {
     suspend fun upload_plaintext_escrow_durable(entry: PlaintextEscrowEntry): EscrowUpload =
         if (upload_plaintext_escrow(entry)) EscrowUpload.Stored(false) else EscrowUpload.Failed
     suspend fun fetch_lane_key(identity_public: String): String? = null
-    suspend fun fetch_own_lane_keys(): List<OwnLaneKeyRow>? = null
+    suspend fun fetch_own_lane_keys(identity_public: String): List<OwnLaneKeyRow>? = null
     suspend fun put_lane_key(request: UploadLaneKeyRequest): Boolean = false
     suspend fun fetch_plaintext_escrow(message_id: String): PlaintextEscrowEntry? = null
     suspend fun fetch_ec_prekey_status(): EcPrekeyStatusResponse? = null
@@ -529,8 +529,9 @@ class RatchetApiImpl(private val client: ApiClient) : RatchetApi {
         return try { response.body<LaneKeyRecordResponse>().record } catch (_: Throwable) { null }
     }
 
-    override suspend fun fetch_own_lane_keys(): List<OwnLaneKeyRow>? {
-        val response = client.http.get("${client.base_url}$lane_keys/own")
+    override suspend fun fetch_own_lane_keys(identity_public: String): List<OwnLaneKeyRow>? {
+        val encoded = java.net.URLEncoder.encode(identity_public, "UTF-8").replace("+", "%20")
+        val response = client.http.get("${client.base_url}$lane_keys/own?identity=$encoded")
         if (response.status.value !in 200..299) return null
         return try { response.body<OwnLaneKeysResponse>().keys } catch (_: Throwable) { null }
     }

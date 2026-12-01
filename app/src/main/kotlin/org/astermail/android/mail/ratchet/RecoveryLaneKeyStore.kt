@@ -66,7 +66,7 @@ class RecoveryLaneKeyStore @Inject constructor(
     private suspend fun load_own_rows(identity_public: String, force: Boolean): List<OwnLaneKeyRow> {
         val cached = synchronized(lock) { own_rows[identity_public] }
         if (cached != null && (!force || clock() - cached.fetched_at < own_refresh_ms)) return cached.rows
-        val rows = ratchet_api.fetch_own_lane_keys() ?: throw IllegalStateException("lane keys unavailable")
+        val rows = ratchet_api.fetch_own_lane_keys(identity_public) ?: throw IllegalStateException("lane keys unavailable")
         synchronized(lock) { own_rows[identity_public] = CachedRows(rows, clock()) }
         return rows
     }
