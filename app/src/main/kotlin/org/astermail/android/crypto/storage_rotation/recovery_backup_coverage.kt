@@ -20,15 +20,20 @@
 //
 package org.astermail.android.crypto.storage_rotation
 
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.longOrNull
 import org.astermail.android.api.ApiError
+import org.astermail.android.auth.server_side_backup_generation
 import org.astermail.android.mail.ratchet.collect_vault_key_fingerprints
 import org.astermail.android.mail.ratchet.max_retained_ratchet_key_sets
 import org.json.JSONObject
 
 const val BACKUP_RETRY_DELAY_MS = 15L * 60L * 1000L
+const val BACKUP_BOUND_FIELD = "backup_bound"
+private const val REFUSAL_DETAILS_FIELD = "details"
 
 private const val BACKUP_KEYS_SEPARATOR = "\n"
 
@@ -90,6 +95,35 @@ fun server_backup_coverage(reply: ApiReply): Boolean? {
     return field?.booleanOrNull
 }
 
+fun server_backup_generation(reply: ApiReply): Long? {
+    if (reply.error) return null
+    val field = (reply.data as? JsonObject)?.get(BACKUP_GENERATION_FIELD) as? JsonPrimitive ?: return null
+    if (field is JsonNull) return null
+    return field.longOrNull?.takeIf { it >= 0 }?.let(::server_side_backup_generation)
+}
+
+fun refused_backup_floor(reply: ApiReply): Long? {
+    val data = reply.data as? JsonObject ?: return null
+    val details = data[REFUSAL_DETAILS_FIELD] as? JsonObject
+    val floor = listOf(data[BACKUP_GENERATION_FIELD], details?.get(BACKUP_GENERATION_FIELD))
+        .mapNotNull { field -> (field as? JsonPrimitive)?.takeIf { it !is JsonNull }?.longOrNull }
+        .maxOfOrNull(::server_side_backup_generation) ?: return null
+    return floor.takeIf { it > 0 }
+}
+
+fun server_backup_unbound(reply: ApiReply): Boolean {
+    if (reply.error) return false
+    val data = reply.data as? JsonObject ?: return false
+    val bound = (data[BACKUP_BOUND_FIELD] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.booleanOrNull
+    if (bound != null) return !bound
+    if (data[BACKUP_GENERATION_FIELD] !is JsonNull) return false
+    val updated_at = data[BACKUP_UPDATED_AT_FIELD]
+    return updated_at is JsonPrimitive && updated_at !is JsonNull && updated_at.content.isNotBlank()
+}
+
+fun status_requests_reseal(reply: ApiReply, writes_bound: Boolean): Boolean =
+    server_backup_coverage(reply) == false || (writes_bound && server_backup_unbound(reply))
+
 class CoverageBackupBuilder(
     private val inner: RecoveryBackupBuilder,
     private val vault_keys: (JSONObject) -> Set<String>,
@@ -124,4 +158,8 @@ class CoverageBackupBuilder(
         pending?.let(record)
         pending = null
     }
+
+    override fun note_server_generation(generation: Long) = inner.note_server_generation(generation)
+
+    override fun reaches_server_floor(vault: JSONObject, generation: Long) = inner.reaches_server_floor(vault, generation)
 }

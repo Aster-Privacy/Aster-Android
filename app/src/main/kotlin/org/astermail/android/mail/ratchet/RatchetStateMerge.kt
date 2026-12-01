@@ -169,6 +169,9 @@ object RatchetStateMerge {
             updated_at = updated_at,
             header_bound = local.header_bound || remote.header_bound,
             consumed_message_keys = consumed,
+            session_binding = local.session_binding ?: remote.session_binding,
+            account_unbound = (local.session_binding ?: remote.session_binding) == null &&
+                (local.account_unbound || remote.account_unbound),
         )
     }
 

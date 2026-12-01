@@ -83,6 +83,18 @@ class ApiErrorMappingTest {
     }
 
     @Test
+    fun a_refused_backup_409_keeps_the_body_details() {
+        val err = client.map_http_status(
+            409,
+            """{"error":"refused","code":"RECOVERY_BACKUP_OUTDATED","details":{"backup_generation":4096}}""",
+        )
+        assertTrue(err is ApiError.Conflict)
+        val conflict = err as ApiError.Conflict
+        assertEquals("RECOVERY_BACKUP_OUTDATED", conflict.code)
+        assertEquals(mapOf("backup_generation" to "4096"), conflict.details)
+    }
+
+    @Test
     fun plain_409_still_conflict() {
         assertTrue(client.map_http_status(409, """{"code":"X"}""") is ApiError.Conflict)
     }

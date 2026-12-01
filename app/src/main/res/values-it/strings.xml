@@ -3852,4 +3852,5 @@
     <string name="show_reply_buttons_subtitle">Mostra Rispondi e Inoltra in fondo a un messaggio</string>
     <string name="show_detail_action_bar">Mostra barra delle azioni</string>
     <string name="show_detail_action_bar_subtitle">Mostra Archivia, Elimina e altre azioni in fondo a un messaggio. Se nascoste, le trovi nel menu in alto.</string>
+    <string name="recovery_codes_backup_ahead">Non è stato possibile salvare i suoi codici di recupero perché questo dispositivo ha un backup di recupero più recente di quello sul server. Contatti l\'assistenza.</string>
 </resources>

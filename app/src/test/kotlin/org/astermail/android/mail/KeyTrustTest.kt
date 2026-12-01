@@ -192,4 +192,16 @@ class KeyTrustTest {
         )
         assertEquals(setOf("keyed@example.com"), keyed)
     }
+
+    @Test
+    fun a_recipient_that_trims_differently_never_reaches_an_external_key_check() {
+        assertEquals(emptyList<String>(), external_key_trust_candidates(listOf("bob@astermail.org\u001c")))
+        assertEquals(emptyList<String>(), external_key_trust_candidates(listOf("\u0085bob@astermail.org")))
+        assertEquals(emptyList<String>(), external_key_trust_candidates(listOf("\u001fbob@astermail.org")))
+        assertEquals(emptyList<String>(), external_key_trust_candidates(listOf("carol@example.com\u001c")))
+        assertEquals(
+            listOf("carol@example.com"),
+            external_key_trust_candidates(listOf(" Carol@Example.com\t", "bob@astermail.org\u001c")),
+        )
+    }
 }

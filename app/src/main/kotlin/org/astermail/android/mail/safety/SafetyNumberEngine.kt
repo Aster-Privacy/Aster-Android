@@ -1,0 +1,187 @@
+//
+// Aster Communications Inc.
+//
+// Copyright (c) 2026 Aster Communications Inc.
+//
+// This file is part of this project.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+
+package org.astermail.android.mail.safety
+
+import java.util.Locale
+import kotlin.coroutines.cancellation.CancellationException
+import org.astermail.android.mail.ratchet.trim_lookup_address
+
+enum class SafetyNumberState {
+    UNVERIFIED,
+    VERIFIED,
+    CHANGED,
+}
+
+data class SafetyNumberRecord(
+    val own_fingerprint: String,
+    val contact_fingerprint: String,
+    val verified_at: Long,
+)
+
+sealed interface SafetyNumberRecordRead {
+    data object Absent : SafetyNumberRecordRead
+    data class Found(val record: SafetyNumberRecord) : SafetyNumberRecordRead
+    data object Unreadable : SafetyNumberRecordRead
+}
+
+sealed interface SafetyNumberContactPin {
+    data object Absent : SafetyNumberContactPin
+    data class Found(val fingerprint: String) : SafetyNumberContactPin
+    data object Unreadable : SafetyNumberContactPin
+}
+
+data class SafetyNumberPublishedKey(
+    val armored_public_key: String,
+    val internal: Boolean,
+)
+
+data class SafetyNumberView(
+    val email: String,
+    val groups: List<String>,
+    val state: SafetyNumberState,
+    val own_fingerprint: String,
+    val contact_fingerprint: String,
+    val unpinned_key: String?,
+)
+
+interface SafetyNumberSource {
+    fun contact_pin(email: String): SafetyNumberContactPin
+    suspend fun pin_contact_key_if_absent(email: String, fingerprint: String): Boolean
+    fun read_record(email: String): SafetyNumberRecordRead
+    suspend fun write_record(email: String, record: SafetyNumberRecord): Boolean
+    suspend fun delete_record(email: String): Boolean
+    suspend fun own_fingerprint(): String?
+    fun cached_own_fingerprint(): String?
+    suspend fun published_key(email: String): SafetyNumberPublishedKey?
+    fun fingerprint_of(armored_public_key: String): String?
+    fun now(): Long
+}
+
+class SafetyNumberEngine(private val source: SafetyNumberSource) {
+
+    fun read_state(raw_email: String): SafetyNumberState? {
+        val email = normalize_email(raw_email) ?: return null
+        return try {
+            val record = when (val read = source.read_record(email)) {
+                SafetyNumberRecordRead.Absent -> return SafetyNumberState.UNVERIFIED
+                SafetyNumberRecordRead.Unreadable -> return null
+                is SafetyNumberRecordRead.Found -> read.record
+            }
+            val pinned = when (val pin = source.contact_pin(email)) {
+                SafetyNumberContactPin.Absent -> return SafetyNumberState.UNVERIFIED
+                SafetyNumberContactPin.Unreadable -> return null
+                is SafetyNumberContactPin.Found -> normalize_fingerprint(pin.fingerprint) ?: return null
+            }
+            val own = source.cached_own_fingerprint()?.let { normalize_fingerprint(it) }
+                ?: normalize_fingerprint(record.own_fingerprint)
+                ?: return null
+            state_of(record, own, pinned)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    suspend fun load(raw_email: String): SafetyNumberView? {
+        val email = normalize_email(raw_email) ?: return null
+        return guarded {
+            val published = source.published_key(email) ?: return@guarded null
+            if (published.armored_public_key.isBlank() || !published.internal) return@guarded null
+            val own = source.own_fingerprint()?.let { normalize_fingerprint(it) } ?: return@guarded null
+            val pinned = when (val pin = source.contact_pin(email)) {
+                SafetyNumberContactPin.Absent -> null
+                SafetyNumberContactPin.Unreadable -> return@guarded null
+                is SafetyNumberContactPin.Found -> normalize_fingerprint(pin.fingerprint) ?: return@guarded null
+            }
+            val contact = pinned
+                ?: source.fingerprint_of(published.armored_public_key)?.let { normalize_fingerprint(it) }
+                ?: return@guarded null
+            val own_bytes = SafetyNumber.hex_fingerprint_bytes(own) ?: return@guarded null
+            val contact_bytes = SafetyNumber.hex_fingerprint_bytes(contact) ?: return@guarded null
+            val record = when (val read = source.read_record(email)) {
+                SafetyNumberRecordRead.Absent -> null
+                SafetyNumberRecordRead.Unreadable -> return@guarded null
+                is SafetyNumberRecordRead.Found -> read.record
+            }
+            SafetyNumberView(
+                email = email,
+                groups = SafetyNumber.compute(own_bytes, contact_bytes),
+                state = state_of(record, own, contact),
+                own_fingerprint = own,
+                contact_fingerprint = contact,
+                unpinned_key = if (pinned == null) published.armored_public_key else null,
+            )
+        }
+    }
+
+    suspend fun mark_verified(view: SafetyNumberView): Boolean = guarded {
+        if (view.unpinned_key != null) {
+            val served = source.fingerprint_of(view.unpinned_key)?.let { normalize_fingerprint(it) }
+            if (served != view.contact_fingerprint) return@guarded false
+            if (!source.pin_contact_key_if_absent(view.email, served)) return@guarded false
+        }
+        val pinned = when (val pin = source.contact_pin(view.email)) {
+            is SafetyNumberContactPin.Found -> normalize_fingerprint(pin.fingerprint)
+            else -> null
+        }
+        if (pinned == null || pinned != view.contact_fingerprint) return@guarded false
+        val own = source.own_fingerprint()?.let { normalize_fingerprint(it) }
+        if (own == null || own != view.own_fingerprint) return@guarded false
+        source.write_record(
+            view.email,
+            SafetyNumberRecord(
+                own_fingerprint = view.own_fingerprint,
+                contact_fingerprint = view.contact_fingerprint,
+                verified_at = source.now(),
+            ),
+        )
+    } ?: false
+
+    suspend fun clear(raw_email: String): Boolean {
+        val email = normalize_email(raw_email) ?: return false
+        return guarded { source.delete_record(email) } ?: false
+    }
+
+    private fun state_of(record: SafetyNumberRecord?, own: String, contact: String): SafetyNumberState {
+        if (record == null) return SafetyNumberState.UNVERIFIED
+        val same = normalize_fingerprint(record.own_fingerprint) == own &&
+            normalize_fingerprint(record.contact_fingerprint) == contact
+        return if (same) SafetyNumberState.VERIFIED else SafetyNumberState.CHANGED
+    }
+
+    private suspend fun <T> guarded(block: suspend () -> T?): T? = try {
+        block()
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (_: Throwable) {
+        null
+    }
+
+    companion object {
+        fun normalize_email(email: String): String? =
+            trim_lookup_address(email).lowercase(Locale.ROOT).takeIf { it.isNotEmpty() && it.contains('@') }
+
+        fun normalize_fingerprint(fingerprint: String): String? =
+            fingerprint.filterNot { it.isWhitespace() || it == ':' }
+                .uppercase(Locale.ROOT)
+                .takeIf { it.isNotEmpty() }
+    }
+}

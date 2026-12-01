@@ -3961,4 +3961,5 @@
     <string name="show_reply_buttons_subtitle">إظهار الرد وإعادة التوجيه أسفل الرسالة</string>
     <string name="show_detail_action_bar">إظهار شريط الإجراءات</string>
     <string name="show_detail_action_bar_subtitle">إظهار الأرشفة والحذف والإجراءات الأخرى أسفل الرسالة. عند إخفائها تجدها في القائمة بالأعلى.</string>
+    <string name="recovery_codes_backup_ahead">تعذر حفظ رموز الاسترداد لأن لدى هذا الجهاز نسخة احتياطية للاسترداد أحدث من تلك الموجودة على الخادم. تواصل مع الدعم للمساعدة.</string>
 </resources>

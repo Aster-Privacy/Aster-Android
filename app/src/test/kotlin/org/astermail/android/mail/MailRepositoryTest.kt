@@ -4198,6 +4198,32 @@ class MailRepositoryTest {
     }
 
     @Test
+    fun `a send to a tagged recipient looks up the primary address key`() = runTest {
+        coEvery { keys_api.get_recipient_public_key(any(), any()) } returns
+            org.astermail.android.api.keys.PublicKeyResponse(username = "amy", public_key = "amy_key")
+
+        val found = repo.fetch_internal_public_keys(listOf("Amy+News@astermail.org"), "me@astermail.org")
+
+        assertEquals(listOf("amy_key"), found)
+        coVerify(exactly = 1) { keys_api.get_recipient_public_key("amy", "amy@astermail.org") }
+        coVerify(exactly = 0) { keys_api.get_recipient_public_key(any(), "Amy+News@astermail.org") }
+    }
+
+    @Test
+    fun `a send to a recipient with no username fails instead of leaving it out`() = runTest {
+        coEvery { keys_api.get_recipient_public_key(any(), any()) } returns
+            org.astermail.android.api.keys.PublicKeyResponse(username = "amy", public_key = "amy_key")
+
+        val result = runCatching {
+            repo.fetch_internal_public_keys(listOf("amy@astermail.org", "+news@astermail.org"), "me@astermail.org")
+        }
+
+        assertTrue(result.exceptionOrNull() is E2eEncryptionException)
+        coVerify(exactly = 0) { keys_api.get_recipient_public_key("", any()) }
+        coVerify(exactly = 0) { keys_api.get_recipient_public_key("+news", any()) }
+    }
+
+    @Test
     fun `a send to someone else with no key still fails permanently`() = runTest {
         val keys = org.astermail.android.crypto.PgpKeyGenerator.generate("Me", "me@astermail.org", "pw".toCharArray())
         every { session_key_store.get_identity_key() } returns keys.armored_private_key
@@ -6095,5 +6121,44 @@ class MailRepositoryTest {
 
         assertEquals(org.astermail.android.crypto.PgpSignatureStatus.VALID, envelope.pgp_signature)
         coVerify(exactly = 0) { keys_api.discover_external_key(any()) }
+    }
+
+    @Test
+    fun `reaction to a padded Aster address is sealed for the trimmed address only`() = runTest {
+        every { session_key_store.has_ratchet_keys() } returns true
+        coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any(), any()) } returns "sealed_reaction"
+        coEvery { send_api.react(any()) } returns
+            org.astermail.android.api.send.ReactResponse(success = true, own_reaction_mail_item_id = "r1")
+
+        val result = repo.send_reaction("msg_1", "group_1", null, " friend@astermail.org\t", "x")
+
+        assertEquals("r1", result.getOrNull())
+        val sealed_for = slot<List<String>>()
+        coVerify(exactly = 1) { ratchet_encryptor.encrypt_envelope(any(), capture(sealed_for), any(), any()) }
+        assertEquals(listOf("friend@astermail.org"), sealed_for.captured)
+        val request = slot<org.astermail.android.api.send.ReactRequest>()
+        coVerify(exactly = 1) { send_api.react(capture(request)) }
+        assertEquals("sealed_reaction", request.captured.body)
+        assertTrue(request.captured.is_e2e_encrypted)
+        assertEquals(listOf("friend@astermail.org"), request.captured.to)
+    }
+
+    @Test
+    fun `reaction to an address that trims differently across lookups is refused`() = runTest {
+        every { session_key_store.has_ratchet_keys() } returns true
+        coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any(), any()) } returns "sealed_reaction"
+        coEvery { send_api.react(any()) } returns
+            org.astermail.android.api.send.ReactResponse(success = true, own_reaction_mail_item_id = "r1")
+
+        every { context.getString(org.astermail.android.R.string.reaction_failed) } returns "reaction refused"
+
+        for (address in listOf("friend@astermail.org\u001c", "friend@astermail.org\u0085", "\u001ffriend@astermail.org")) {
+            val err = repo.send_reaction("msg_1", "group_1", null, address, "x").exceptionOrNull()
+
+            assertTrue(err.toString(), err is IllegalStateException)
+            assertEquals("reaction refused", err?.message)
+        }
+        coVerify(exactly = 0) { ratchet_encryptor.encrypt_envelope(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { send_api.react(any()) }
     }
 }

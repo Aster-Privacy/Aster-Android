@@ -3827,4 +3827,5 @@
     <string name="show_reply_buttons_subtitle">„Antworten“ und „Weiterleiten“ unten in einer Nachricht anzeigen</string>
     <string name="show_detail_action_bar">Aktionsleiste anzeigen</string>
     <string name="show_detail_action_bar_subtitle">Archivieren, Löschen und weitere Aktionen unten in einer Nachricht anzeigen. Ausgeblendet findest du sie im Menü oben.</string>
+    <string name="recovery_codes_backup_ahead">Ihre Wiederherstellungscodes konnten nicht gespeichert werden, weil dieses Gerät eine neuere Wiederherstellungssicherung hat als der Server. Wenden Sie sich an den Support.</string>
 </resources>

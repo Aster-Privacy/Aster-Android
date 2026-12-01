@@ -23,7 +23,8 @@ package org.astermail.android.mail
 
 import org.astermail.android.R
 import org.astermail.android.api.ApiError
-import org.astermail.android.crypto.same_address_ignoring_dots
+import org.astermail.android.mail.ratchet.PinIdentity
+import org.astermail.android.mail.ratchet.trim_lookup_address
 
 const val MAX_REACTION_RECIPIENTS = 20
 const val MAX_REACTION_EMOJIS = 20
@@ -62,6 +63,29 @@ fun is_reaction_limit_error(t: Throwable?): Boolean =
     t is ApiError.Conflict && t.code == REACTION_LIMIT_REACHED_CODE
 
 private fun normalize(value: String?): String = value?.trim()?.lowercase(java.util.Locale.ROOT).orEmpty()
+
+fun own_routing_address(address: String): String {
+    val lowered = trim_lookup_address(address).lowercase(java.util.Locale.ROOT)
+    val at = lowered.lastIndexOf('@')
+    if (at == -1) return lowered
+    val domain = lowered.substring(at + 1)
+    val local = lowered.substring(0, at).substringBefore('+').replace(".", "")
+    if (local.isEmpty() || domain.isEmpty()) return lowered
+    return "$local@$domain"
+}
+
+fun same_own_address(left: String?, right: String?): Boolean {
+    if (left.isNullOrBlank() || right.isNullOrBlank()) return false
+    val first = own_routing_address(left)
+    val second = own_routing_address(right)
+    if (first.isEmpty() || second.isEmpty()) return false
+    return first == second
+}
+
+fun reaction_own_address_check(own_addresses: Set<String>, from_email: String?): (String) -> Boolean {
+    val from = from_email?.takeIf { it.isNotBlank() }
+    return { address -> address in own_addresses || (from != null && same_own_address(address, from)) }
+}
 
 private val ANGLED_ADDRESS = Regex("<([^>]+)>")
 
@@ -111,9 +135,9 @@ fun reaction_recipient(
 ): String? {
     val sender = normalize(sender_email)
     val sender_is_self = sender.isNotEmpty() &&
-        (same_address_ignoring_dots(sender, user_email) || is_own_address(sender))
+        (same_own_address(sender, user_email) || is_own_address(sender))
     val recipient = if (sender_is_self) to_addresses.firstOrNull { it.isNotBlank() } else sender_email
-    return recipient?.trim()?.takeIf { it.isNotEmpty() }
+    return recipient?.takeIf { it.isNotBlank() }
 }
 
 fun reaction_restriction(
@@ -149,11 +173,10 @@ fun reaction_restriction(
         return ReactionRestriction.reaction_limit
     }
     if (normalize(sender_email).isEmpty()) return ReactionRestriction.no_recipient
-    if (require_encryption) {
-        val recipient = reaction_recipient(sender_email, to_addresses, user_email, is_own_address)
-        if (recipient != null && !is_aster_domain_recipient(recipient)) {
-            return ReactionRestriction.require_encryption
-        }
+    val recipient = reaction_recipient(sender_email, to_addresses, user_email, is_own_address)
+    if (recipient != null && !PinIdentity.trims_alike(recipient)) return ReactionRestriction.no_recipient
+    if (require_encryption && recipient != null && !is_aster_domain_recipient(recipient)) {
+        return ReactionRestriction.require_encryption
     }
     return null
 }

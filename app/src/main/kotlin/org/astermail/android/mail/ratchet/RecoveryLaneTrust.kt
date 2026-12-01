@@ -29,6 +29,7 @@ internal data class OpenedRecoveryLane(
     val binding: RecoveryLaneBinding,
     val snonce: String,
     val sent_at: Long,
+    val account_keys: Boolean = true,
 )
 
 internal data class RecoveredLanePlaintext(
@@ -36,6 +37,7 @@ internal data class RecoveredLanePlaintext(
     val binding: RecoveryLaneBinding,
     val snonce: String,
     val sent_at: Long,
+    val account_keys: Boolean = true,
 )
 
 enum class LaneSenderPin { PINNED, UNPINNED, UNREADABLE }

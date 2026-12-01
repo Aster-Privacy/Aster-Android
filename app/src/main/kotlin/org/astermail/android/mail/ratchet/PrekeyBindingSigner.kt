@@ -39,6 +39,7 @@ import org.bouncycastle.openpgp.operator.bc.BcPGPDigestCalculatorProvider
 object PrekeyBindingSigner {
     private const val canonical_prefix = "aster-ratchet-prekey-v1:"
     private const val canonical_prefix_v2 = "aster-ratchet-prekey-v2:"
+    private const val canonical_prefix_v3 = "aster-ratchet-prekey-v3:"
     private const val armored_private_key_header = "-----BEGIN PGP PRIVATE KEY"
 
     fun canonical_binding(kem_identity_key_b64: String, signed_prekey_b64: String): String =
@@ -49,6 +50,20 @@ object PrekeyBindingSigner {
         signed_prekey_b64: String,
         pq_identity_key_b64: String,
     ): String = "$canonical_prefix_v2$kem_identity_key_b64.$signed_prekey_b64.$pq_identity_key_b64"
+
+    fun canonical_binding_v3(
+        kem_identity_key_b64: String,
+        signed_prekey_b64: String,
+        pq_identity_key_b64: String?,
+        signing_public_key_b64: String,
+        x3dh_max_version: Int,
+    ): String = canonical_prefix_v3 + listOf(
+        kem_identity_key_b64,
+        signed_prekey_b64,
+        pq_identity_key_b64.orEmpty(),
+        signing_public_key_b64,
+        x3dh_max_version.toString(),
+    ).joinToString(".")
 
     fun binding_for_bundle(
         kem_identity_key_b64: String,

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="safety_number_section_title">암호화</string>
+    <string name="safety_number">안전 번호</string>
+    <string name="safety_number_not_verified">확인되지 않음</string>
+    <string name="safety_number_verified">확인됨</string>
+    <string name="safety_number_status_changed">변경됨</string>
+    <string name="safety_number_changed">안전 번호가 변경됨</string>
+    <string name="safety_number_description">%1$s님만 암호화된 메일을 읽을 수 있는지 확인하려면 직접 만나거나 통화하면서 이 숫자를 %1$s님의 기기에 표시된 숫자와 비교하세요.</string>
+    <string name="safety_number_changed_description">%1$s님의 계정 키가 변경되었습니다. 메일은 계속 암호화됩니다. 다른 사람이 %1$s님의 키를 갖고 있지 않은지 확인하려면 안전 번호를 다시 비교하세요.</string>
+    <string name="safety_number_unavailable">지금은 안전 번호를 사용할 수 없습니다. 나중에 다시 시도하세요.</string>
+    <string name="safety_number_copy">번호 복사</string>
+    <string name="safety_number_mark_verified">확인됨으로 표시</string>
+    <string name="safety_number_clear">확인 해제</string>
+    <string name="safety_number_save_failed">확인 상태가 저장되지 않았습니다. 다시 시도하세요.</string>
+    <string name="safety_number_compare">안전 번호 비교</string>
+</resources>

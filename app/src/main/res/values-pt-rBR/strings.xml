@@ -3852,4 +3852,5 @@
     <string name="show_reply_buttons_subtitle">Mostrar Responder e Encaminhar na parte inferior de uma mensagem</string>
     <string name="show_detail_action_bar">Mostrar barra de ações</string>
     <string name="show_detail_action_bar_subtitle">Mostrar Arquivar, Excluir e outras ações na parte inferior de uma mensagem. Quando ocultas, ficam no menu no topo.</string>
+    <string name="recovery_codes_backup_ahead">Não foi possível salvar seus códigos de recuperação porque este dispositivo tem um backup de recuperação mais recente que o do servidor. Entre em contato com o suporte.</string>
 </resources>

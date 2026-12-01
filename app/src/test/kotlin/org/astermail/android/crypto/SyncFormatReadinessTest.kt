@@ -28,6 +28,8 @@ import org.astermail.android.api.ratchet.RatchetApi
 import org.astermail.android.api.ratchet.SyncFormatReadinessResponse
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 
@@ -55,6 +57,37 @@ class SyncFormatReadinessTest {
         sync_format_readiness.install_api_if_absent { api(ratchet = false, backup = true) }
 
         assertEquals(SyncFormatReadiness(false, true), sync_format_readiness.current("user-1"))
+    }
+
+    @Test
+    fun `a failed fetch is unknown rather than not ready`() = runBlocking {
+        sync_format_readiness.install { null }
+
+        val readiness = sync_format_readiness.current("user-1")
+
+        assertFalse(readiness.known)
+        assertNull(readiness.recovery_backup_v2_or_unknown)
+        assertNull(sync_format_readiness.peek("user-1").recovery_backup_v2_or_unknown)
+    }
+
+    @Test
+    fun `a thrown fetch is unknown`() = runBlocking {
+        sync_format_readiness.install { throw IllegalStateException("offline") }
+
+        assertNull(sync_format_readiness.current("user-1").recovery_backup_v2_or_unknown)
+    }
+
+    @Test
+    fun `nothing fetched yet is unknown`() {
+        assertNull(sync_format_readiness.peek("user-1").recovery_backup_v2_or_unknown)
+    }
+
+    @Test
+    fun `a known answer reports its value`() = runBlocking {
+        sync_format_readiness.install_api(api(ratchet = false, backup = false))
+
+        assertEquals(false, sync_format_readiness.current("user-1").recovery_backup_v2_or_unknown)
+        assertEquals(false, sync_format_readiness.peek("user-1").recovery_backup_v2_or_unknown)
     }
 
     @Test

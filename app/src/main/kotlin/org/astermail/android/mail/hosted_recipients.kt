@@ -23,6 +23,7 @@ package org.astermail.android.mail
 
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import org.astermail.android.mail.ratchet.trim_lookup_address
 
 object HostedRecipientDirectory {
     private const val MAX_ADDRESS_LENGTH = 254
@@ -31,13 +32,16 @@ object HostedRecipientDirectory {
     private val entries = ConcurrentHashMap<String, Boolean>()
 
     fun normalize(email: String): String =
-        email.trim().lowercase(Locale.ROOT).trimEnd('.')
+        trim_lookup_address(email).lowercase(Locale.ROOT).trimEnd('.')
 
     fun lookup_username(address: String): String? {
-        val at = address.lastIndexOf('@')
-        if (at <= 0) return null
-        val local = address.substring(0, at).substringBefore('+')
-        return local.takeIf { lookup_username_shape.matches(it) }
+        val trimmed = trim_lookup_address(address)
+        val at = trimmed.lastIndexOf('@')
+        if (at < 0) return null
+        val domain = trimmed.substring(at + 1)
+        if (domain.isEmpty() || !domain.contains('.')) return null
+        val local = trimmed.substring(0, at).substringBefore('+')
+        return local.takeIf { lookup_username_shape.matches(it) }?.lowercase(Locale.ROOT)
     }
 
     fun needs_lookup(email: String): Boolean {
@@ -69,7 +73,7 @@ object HostedRecipientDirectory {
 }
 
 fun is_aster_domain_recipient(email: String): Boolean {
-    val normalized = email.trim().lowercase(Locale.ROOT)
+    val normalized = trim_lookup_address(email).lowercase(Locale.ROOT)
     return ASTER_INTERNAL_DOMAINS.any { normalized.endsWith("@$it") }
 }
 

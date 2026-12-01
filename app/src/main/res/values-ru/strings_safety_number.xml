@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="safety_number_section_title">Шифрование</string>
+    <string name="safety_number">Код безопасности</string>
+    <string name="safety_number_not_verified">Не подтверждён</string>
+    <string name="safety_number_verified">Подтверждён</string>
+    <string name="safety_number_status_changed">Изменён</string>
+    <string name="safety_number_changed">Код безопасности изменился</string>
+    <string name="safety_number_description">Чтобы убедиться, что ваши зашифрованные письма может прочитать только %1$s, сравните эти цифры с цифрами на устройстве %1$s при личной встрече или во время звонка.</string>
+    <string name="safety_number_changed_description">Ключ аккаунта %1$s изменился. Ваши письма по-прежнему зашифрованы. Чтобы убедиться, что ключей %1$s нет ни у кого другого, сравните коды безопасности ещё раз.</string>
+    <string name="safety_number_unavailable">Код безопасности сейчас недоступен. Повторите попытку позже.</string>
+    <string name="safety_number_copy">Копировать код</string>
+    <string name="safety_number_mark_verified">Отметить как подтверждённый</string>
+    <string name="safety_number_clear">Снять подтверждение</string>
+    <string name="safety_number_save_failed">Подтверждение не сохранено. Повторите попытку.</string>
+    <string name="safety_number_compare">Сравнить коды безопасности</string>
+</resources>

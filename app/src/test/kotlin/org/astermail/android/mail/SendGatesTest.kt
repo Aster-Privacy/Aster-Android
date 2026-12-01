@@ -244,4 +244,10 @@ class SendGatesTest {
         assertFalse(identity_change_pending_for(listOf("bob@astermail.org"), emptyList()))
         assertFalse(identity_change_pending_for(listOf(""), listOf("")))
     }
+
+    @Test
+    fun `pending identity change matches the contact the pin store uses`() {
+        assertTrue(identity_change_pending_for(listOf("b.ob@astermail.org\u0085"), listOf("bob@astermail.org")))
+        assertFalse(identity_change_pending_for(listOf("\u001cbob@astermail.org"), listOf("bob@astermail.org")))
+    }
 }

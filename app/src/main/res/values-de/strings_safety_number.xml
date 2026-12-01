@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="safety_number_section_title">Verschlüsselung</string>
+    <string name="safety_number">Sicherheitsnummer</string>
+    <string name="safety_number_not_verified">Nicht verifiziert</string>
+    <string name="safety_number_verified">Verifiziert</string>
+    <string name="safety_number_status_changed">Geändert</string>
+    <string name="safety_number_changed">Sicherheitsnummer geändert</string>
+    <string name="safety_number_description">Um sicherzustellen, dass nur %1$s Ihre verschlüsselten E-Mails lesen kann, vergleichen Sie diese Zahlen mit denen auf dem Gerät von %1$s, persönlich oder in einem Anruf.</string>
+    <string name="safety_number_changed_description">Der Kontoschlüssel von %1$s hat sich geändert. Ihre E-Mails bleiben verschlüsselt. Um sicherzustellen, dass niemand sonst die Schlüssel von %1$s besitzt, vergleichen Sie die Sicherheitsnummern erneut.</string>
+    <string name="safety_number_unavailable">Die Sicherheitsnummer ist gerade nicht verfügbar. Versuchen Sie es später erneut.</string>
+    <string name="safety_number_copy">Nummer kopieren</string>
+    <string name="safety_number_mark_verified">Als verifiziert markieren</string>
+    <string name="safety_number_clear">Verifizierung entfernen</string>
+    <string name="safety_number_save_failed">Die Verifizierung wurde nicht gespeichert. Versuchen Sie es erneut.</string>
+    <string name="safety_number_compare">Sicherheitsnummern vergleichen</string>
+</resources>

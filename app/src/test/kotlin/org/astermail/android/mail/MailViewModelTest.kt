@@ -1664,6 +1664,156 @@ class MailViewModelTest {
     }
 
     @Test
+    fun `reaction to a sender that trims differently across lookups is refused before sending`() = runTest {
+        every { context.getString(org.astermail.android.R.string.cannot_react_no_recipient) } returns "no recipient"
+        every { repository.get_user_email() } returns "me@astermail.org"
+        coEvery {
+            repository.send_reaction(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+        } returns Result.success("r1")
+        val inbox_item = fake_inbox_page(1).items[0]
+        val message = ThreadMessageDecrypted(
+            id = "id_1",
+            sender_name = "Friend",
+            sender_email = "friend@astermail.org\u001c",
+            to_label = "me",
+            timestamp = "2026-04-26T10:00:00Z",
+            body_text = "Hello",
+            body_html = "<p>Hello</p>",
+            is_encrypted = true,
+            is_read = true,
+            raw_item = mockk(relaxed = true),
+            to_addresses = listOf("me@astermail.org"),
+        )
+        coEvery { repository.fetch_single_message("id_1") } returns Result.success(inbox_item)
+        coEvery { repository.fetch_thread(any()) } returns Result.success(listOf(message))
+        coEvery { repository.decrypt_single_thread_message(any()) } returns message
+        vm.load_thread("id_1")
+        advanceUntilIdle()
+        assertEquals("id_1", vm.thread_state.value.messages.single().id)
+
+        var outcome: String? = null
+        vm.send_reaction(
+            message_id = "id_1",
+            emoji = "x",
+            sender_email = "me@astermail.org",
+            sender_resolved = true,
+        ) { outcome = it }
+        advanceUntilIdle()
+
+        assertEquals("no recipient", outcome)
+        io.mockk.unmockkStatic(Dispatchers::class)
+        coVerify(exactly = 0) {
+            repository.send_reaction(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+        }
+    }
+
+    @Test
+    fun `reaction from a dotted spelling of the sending alias uses the same recipient check`() = runTest {
+        every { context.getString(org.astermail.android.R.string.cannot_react_no_recipient) } returns "no recipient"
+        every { repository.get_user_email() } returns "me@astermail.org"
+        coEvery {
+            repository.send_reaction(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+        } returns Result.success("r1")
+        val inbox_item = fake_inbox_page(1).items[0]
+        val message = ThreadMessageDecrypted(
+            id = "id_1",
+            sender_name = "Alias",
+            sender_email = "a.lias@astermail.org",
+            to_label = "friend",
+            timestamp = "2026-04-26T10:00:00Z",
+            body_text = "Hello",
+            body_html = "<p>Hello</p>",
+            is_encrypted = true,
+            is_read = true,
+            raw_item = mockk(relaxed = true),
+            to_addresses = listOf("friend@astermail.org\u001c", "me@astermail.org"),
+        )
+        coEvery { repository.fetch_single_message("id_1") } returns Result.success(inbox_item)
+        coEvery { repository.fetch_thread(any()) } returns Result.success(listOf(message))
+        coEvery { repository.decrypt_single_thread_message(any()) } returns message
+        vm.load_thread("id_1")
+        advanceUntilIdle()
+        assertEquals("id_1", vm.thread_state.value.messages.single().id)
+
+        var outcome: String? = null
+        vm.send_reaction(
+            message_id = "id_1",
+            emoji = "x",
+            sender_email = "alias@astermail.org",
+            sender_resolved = true,
+        ) { outcome = it }
+        advanceUntilIdle()
+
+        assertEquals("no recipient", outcome)
+        io.mockk.unmockkStatic(Dispatchers::class)
+        coVerify(exactly = 0) {
+            repository.send_reaction(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+        }
+    }
+
+    private suspend fun kotlinx.coroutines.test.TestScope.reaction_outcome(
+        sender: String,
+        to_addresses: List<String>,
+        from_alias: String,
+    ): String? {
+        every { context.getString(org.astermail.android.R.string.cannot_react_no_recipient) } returns "no recipient"
+        every { context.getString(org.astermail.android.R.string.cannot_react_bcc) } returns "bcc"
+        every { repository.get_user_email() } returns "me@astermail.org"
+        coEvery {
+            repository.send_reaction(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+        } returns Result.success("r1")
+        val inbox_item = fake_inbox_page(1).items[0]
+        val message = ThreadMessageDecrypted(
+            id = "id_1",
+            sender_name = "Friend",
+            sender_email = sender,
+            to_label = "me",
+            timestamp = "2026-04-26T10:00:00Z",
+            body_text = "Hello",
+            body_html = "<p>Hello</p>",
+            is_encrypted = true,
+            is_read = true,
+            raw_item = mockk(relaxed = true),
+            to_addresses = to_addresses,
+        )
+        coEvery { repository.fetch_single_message("id_1") } returns Result.success(inbox_item)
+        coEvery { repository.fetch_thread(any()) } returns Result.success(listOf(message))
+        coEvery { repository.decrypt_single_thread_message(any()) } returns message
+        vm.load_thread("id_1")
+        advanceUntilIdle()
+        assertEquals("id_1", vm.thread_state.value.messages.single().id)
+
+        var outcome: String? = null
+        vm.send_reaction(
+            message_id = "id_1",
+            emoji = "x",
+            sender_email = from_alias,
+            sender_resolved = true,
+        ) { outcome = it }
+        advanceUntilIdle()
+        io.mockk.unmockkStatic(Dispatchers::class)
+        coVerify(exactly = 0) {
+            repository.send_reaction(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+        }
+        return outcome
+    }
+
+    @Test
+    fun `reaction to mail addressed to a dotted custom domain spelling of the alias passes the bcc check`() = runTest {
+        assertEquals("no recipient", reaction_outcome("friend@example.com\u001c", listOf("a.b@corp.example"), "ab@corp.example"))
+    }
+
+    @Test
+    fun `reaction to mail addressed to the alias name on another domain is refused as bcc`() = runTest {
+        assertEquals("bcc", reaction_outcome("friend@example.com\u001c", listOf("ab@corp.example.net"), "ab@corp.example"))
+    }
+
+    @Test
+    fun `reaction to mail addressed to a dotted aster spelling of the alias passes the bcc check`() = runTest {
+        assertEquals("no recipient", reaction_outcome("friend@astermail.org\u001c", listOf("a.lias@astermail.org"), "alias@astermail.org"))
+    }
+
+    @Test
     fun `load_thread failure when fetch_single_message fails sets error`() = runTest {
         coEvery { repository.fetch_single_message("bad_id") } returns
             Result.failure(RuntimeException("not found"))

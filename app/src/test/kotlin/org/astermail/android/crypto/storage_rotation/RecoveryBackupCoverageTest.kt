@@ -373,4 +373,244 @@ class RecoveryBackupCoverageTest {
         assertNull(backup_key_fingerprints(JSONObject()) { error("underivable") })
         assertEquals(listOf("a"), backup_key_fingerprints(JSONObject()) { listOf("a") })
     }
+
+    private class OutdatedApi(private val status: ApiReply, vararg replies: ApiReply) : ResealApi {
+        val queue = ArrayDeque(replies.toList())
+        val posts = ArrayList<String>()
+        val gets = ArrayList<String>()
+
+        override suspend fun get(path: String): ApiReply {
+            gets.add(path)
+            return status
+        }
+        override suspend fun post(path: String, body: JsonElement): ApiReply {
+            posts.add(path)
+            return queue.removeFirstOrNull() ?: ApiReply(200)
+        }
+        override suspend fun put(path: String, body: JsonElement): ApiReply = ApiReply(200)
+    }
+
+    private class GenerationBuilder(private val built: JsonObject, private val local_floor: Long = 0L) : RecoveryBackupBuilder {
+        val generations = ArrayList<Long>()
+        override fun build(vault: JSONObject): JsonObject = built
+        override fun note_server_generation(generation: Long) {
+            generations.add(generation)
+        }
+        override fun reaches_server_floor(vault: JSONObject, generation: Long) =
+            org.astermail.android.auth.backup_floor_within_reach(
+                maxOf(local_floor, org.astermail.android.auth.RecoveryBackupVaultFields.generation(vault)),
+                generation,
+            )
+    }
+
+    @Test
+    fun an_outdated_backup_is_rebuilt_above_the_server_generation() = runBlocking {
+        val status = ApiReply(200, json_object(BACKUP_GENERATION_FIELD to 9L, BACKUP_UPDATED_AT_FIELD to "2026-11-01T00:00:00Z"))
+        val api = OutdatedApi(status, ApiReply(409, null, RECOVERY_BACKUP_OUTDATED_CODE))
+        val inner = GenerationBuilder(built_backup)
+        val result = refresh_recovery_backup(api, { draft(vault("identity")) }, builder = builder(Record(), inner = inner))
+
+        assertEquals(BackupRefresh.REFRESHED, result)
+        assertEquals(2, api.posts.size)
+        assertEquals(listOf(RECOVERY_CODES_STATUS_PATH), api.gets)
+        assertEquals(listOf(9L), inner.generations)
+    }
+
+    @Test
+    fun an_outdated_backup_without_a_server_generation_fails() = runBlocking {
+        val api = OutdatedApi(ApiReply(500), ApiReply(409, null, RECOVERY_BACKUP_OUTDATED_CODE))
+        val inner = GenerationBuilder(built_backup)
+        val result = refresh_recovery_backup(api, { draft(vault("identity")) }, builder = builder(Record(), inner = inner))
+
+        assertEquals(BackupRefresh.FAILED, result)
+        assertEquals(1, api.posts.size)
+        assertTrue(inner.generations.isEmpty())
+    }
+
+    @Test
+    fun the_server_generation_and_unbound_state_are_read_from_the_status() {
+        val unbound = kotlinx.serialization.json.buildJsonObject {
+            put(BACKUP_GENERATION_FIELD, kotlinx.serialization.json.JsonNull)
+            put(BACKUP_UPDATED_AT_FIELD, kotlinx.serialization.json.JsonPrimitive("2026-11-01T00:00:00Z"))
+        }
+        val no_backup = kotlinx.serialization.json.buildJsonObject {
+            put(BACKUP_GENERATION_FIELD, kotlinx.serialization.json.JsonNull)
+            put(BACKUP_UPDATED_AT_FIELD, kotlinx.serialization.json.JsonNull)
+        }
+        val bound = json_object(BACKUP_GENERATION_FIELD to 4L, BACKUP_UPDATED_AT_FIELD to "2026-11-01T00:00:00Z")
+        val old_server = json_object(BACKUP_UPDATED_AT_FIELD to "2026-11-01T00:00:00Z")
+
+        assertEquals(4L, server_backup_generation(ApiReply(200, bound)))
+        assertNull(server_backup_generation(ApiReply(200, unbound)))
+        assertNull(server_backup_generation(ApiReply(200, old_server)))
+        assertNull(server_backup_generation(ApiReply(500, bound)))
+        val too_large = json_object(BACKUP_GENERATION_FIELD to (1L shl 60), BACKUP_UPDATED_AT_FIELD to "2026-11-01T00:00:00Z")
+        assertEquals(0L, server_backup_generation(ApiReply(200, too_large)))
+        assertTrue(server_backup_unbound(ApiReply(200, unbound)))
+        assertFalse(server_backup_unbound(ApiReply(200, no_backup)))
+        assertFalse(server_backup_unbound(ApiReply(200, bound)))
+        assertFalse(server_backup_unbound(ApiReply(200, old_server)))
+        assertFalse(server_backup_unbound(ApiReply(500, unbound)))
+    }
+
+    @Test
+    fun the_server_generation_reaches_the_wrapped_builder() {
+        val inner = GenerationBuilder(built_backup)
+        builder(Record(), inner = inner).note_server_generation(12L)
+        assertEquals(listOf(12L), inner.generations)
+    }
+
+    private fun refusal(code: String, floor: Long?) = ApiReply(
+        409,
+        kotlinx.serialization.json.buildJsonObject {
+            put("code", kotlinx.serialization.json.JsonPrimitive(code))
+            if (floor != null) {
+                put(BACKUP_GENERATION_FIELD, kotlinx.serialization.json.JsonPrimitive(floor))
+                put("details", json_object(BACKUP_GENERATION_FIELD to floor))
+            }
+        },
+        code,
+    )
+
+    @Test
+    fun a_step_limit_refusal_rebases_on_the_floor_in_its_body() = runBlocking {
+        val lagging = ApiReply(200, json_object(BACKUP_GENERATION_FIELD to 1L, BACKUP_UPDATED_AT_FIELD to "2026-11-01T00:00:00Z"))
+        val api = OutdatedApi(lagging, refusal(RECOVERY_BACKUP_GENERATION_TOO_FAR_CODE, 2000L))
+        val inner = GenerationBuilder(built_backup)
+        val result = refresh_recovery_backup(api, { draft(vault("identity")) }, builder = builder(Record(), inner = inner))
+
+        assertEquals(BackupRefresh.REFRESHED, result)
+        assertEquals(2, api.posts.size)
+        assertTrue(api.gets.isEmpty())
+        assertEquals(listOf(2000L), inner.generations)
+    }
+
+    @Test
+    fun a_device_far_ahead_of_the_server_floor_stops_after_one_write() = runBlocking {
+        val lagging = ApiReply(200, json_object(BACKUP_GENERATION_FIELD to 1L, BACKUP_UPDATED_AT_FIELD to "2026-11-01T00:00:00Z"))
+        val api = OutdatedApi(lagging, refusal(RECOVERY_BACKUP_GENERATION_TOO_FAR_CODE, 5L))
+        val inner = GenerationBuilder(built_backup, local_floor = 3000L)
+        val result = refresh_recovery_backup(api, { draft(vault("identity")) }, builder = builder(Record(), inner = inner))
+
+        assertEquals(BackupRefresh.FAILED, result)
+        assertEquals(1, api.posts.size)
+        assertEquals(listOf(5L), inner.generations)
+    }
+
+    @Test
+    fun a_vault_far_ahead_of_the_server_floor_stops_after_one_write() = runBlocking {
+        val lagging = ApiReply(200, json_object(BACKUP_GENERATION_FIELD to 1L, BACKUP_UPDATED_AT_FIELD to "2026-11-01T00:00:00Z"))
+        val api = OutdatedApi(lagging, refusal(RECOVERY_BACKUP_GENERATION_TOO_FAR_CODE, 5L))
+        val inner = GenerationBuilder(built_backup)
+        val ahead = vault("identity").put(org.astermail.android.auth.RecoveryBackupVaultFields.GENERATION, 3000L)
+        val result = refresh_recovery_backup(api, { draft(ahead) }, builder = builder(Record(), inner = inner))
+
+        assertEquals(BackupRefresh.FAILED, result)
+        assertEquals(1, api.posts.size)
+    }
+
+    @Test
+    fun an_unbound_server_backup_asks_for_a_reseal_once_this_device_writes_bound_backups() {
+        val unbound = json_object(
+            BACKUP_GENERATION_FIELD to 7L,
+            BACKUP_BOUND_FIELD to false,
+            BACKUP_UPDATED_AT_FIELD to "2026-11-01T00:00:00Z",
+        )
+        val bound = json_object(
+            BACKUP_GENERATION_FIELD to 7L,
+            BACKUP_BOUND_FIELD to true,
+            BACKUP_UPDATED_AT_FIELD to "2026-11-01T00:00:00Z",
+        )
+        assertTrue(status_requests_reseal(ApiReply(200, unbound), writes_bound = true))
+        assertFalse(status_requests_reseal(ApiReply(200, unbound), writes_bound = false))
+        assertFalse(status_requests_reseal(ApiReply(200, bound), writes_bound = true))
+        assertFalse(status_requests_reseal(ApiReply(500, unbound), writes_bound = true))
+    }
+
+    @Test
+    fun a_device_within_one_step_of_the_server_floor_still_rebases() = runBlocking {
+        val lagging = ApiReply(200, json_object(BACKUP_GENERATION_FIELD to 1L, BACKUP_UPDATED_AT_FIELD to "2026-11-01T00:00:00Z"))
+        val api = OutdatedApi(lagging, refusal(RECOVERY_BACKUP_GENERATION_TOO_FAR_CODE, 2000L))
+        val inner = GenerationBuilder(built_backup, local_floor = 2500L)
+        val result = refresh_recovery_backup(api, { draft(vault("identity")) }, builder = builder(Record(), inner = inner))
+
+        assertEquals(BackupRefresh.REFRESHED, result)
+        assertEquals(2, api.posts.size)
+    }
+
+    @Test
+    fun the_reach_check_reaches_the_wrapped_builder() {
+        val inner = GenerationBuilder(built_backup, local_floor = 3000L)
+        assertFalse(builder(Record(), inner = inner).reaches_server_floor(vault("identity"), 5L))
+        assertTrue(builder(Record(), inner = inner).reaches_server_floor(vault("identity"), 2000L))
+    }
+
+    @Test
+    fun an_outdated_refusal_prefers_its_own_floor_over_a_lagging_status() = runBlocking {
+        val lagging = ApiReply(200, json_object(BACKUP_GENERATION_FIELD to 1L, BACKUP_UPDATED_AT_FIELD to "2026-11-01T00:00:00Z"))
+        val api = OutdatedApi(lagging, refusal(RECOVERY_BACKUP_OUTDATED_CODE, 2000L))
+        val inner = GenerationBuilder(built_backup)
+        val result = refresh_recovery_backup(api, { draft(vault("identity")) }, builder = builder(Record(), inner = inner))
+
+        assertEquals(BackupRefresh.REFRESHED, result)
+        assertTrue(api.gets.isEmpty())
+        assertEquals(listOf(2000L), inner.generations)
+    }
+
+    @Test
+    fun a_refusal_with_no_generation_anywhere_stops_after_one_write() = runBlocking {
+        val no_generation = ApiReply(
+            200,
+            kotlinx.serialization.json.buildJsonObject {
+                put(BACKUP_GENERATION_FIELD, kotlinx.serialization.json.JsonNull)
+                put(BACKUP_UPDATED_AT_FIELD, kotlinx.serialization.json.JsonPrimitive("2026-11-01T00:00:00Z"))
+            },
+        )
+        val api = OutdatedApi(no_generation, refusal(RECOVERY_BACKUP_OUTDATED_CODE, null))
+        val inner = GenerationBuilder(built_backup)
+        val result = refresh_recovery_backup(api, { draft(vault("identity")) }, builder = builder(Record(), inner = inner))
+
+        assertEquals(BackupRefresh.FAILED, result)
+        assertEquals(1, api.posts.size)
+        assertEquals(listOf(RECOVERY_CODES_STATUS_PATH), api.gets)
+        assertTrue(inner.generations.isEmpty())
+    }
+
+    @Test
+    fun a_refresh_against_a_server_that_reports_no_generation_still_writes() = runBlocking {
+        val api = OutdatedApi(ApiReply(200, json_object(BACKUP_UPDATED_AT_FIELD to "2026-11-01T00:00:00Z")))
+        val inner = GenerationBuilder(built_backup)
+        val result = refresh_recovery_backup(api, { draft(vault("identity")) }, builder = builder(Record(), inner = inner))
+
+        assertEquals(BackupRefresh.REFRESHED, result)
+        assertEquals(1, api.posts.size)
+        assertTrue(inner.generations.isEmpty())
+    }
+
+    @Test
+    fun the_refusal_floor_is_read_from_the_body_or_its_details() {
+        assertEquals(2000L, refused_backup_floor(refusal(RECOVERY_BACKUP_OUTDATED_CODE, 2000L)))
+        assertNull(refused_backup_floor(refusal(RECOVERY_BACKUP_OUTDATED_CODE, null)))
+        assertNull(refused_backup_floor(refusal(RECOVERY_BACKUP_OUTDATED_CODE, 0L)))
+        val details_only = ApiReply(409, json_object("details" to json_object(BACKUP_GENERATION_FIELD to 77L)), RECOVERY_BACKUP_OUTDATED_CODE)
+        assertEquals(77L, refused_backup_floor(details_only))
+        assertNull(refused_backup_floor(ApiReply(409, null, RECOVERY_BACKUP_OUTDATED_CODE)))
+    }
+
+    @Test
+    fun the_bound_flag_in_the_status_wins_over_the_generation() {
+        val unbound_with_floor = json_object(
+            BACKUP_GENERATION_FIELD to 7L,
+            BACKUP_BOUND_FIELD to false,
+            BACKUP_UPDATED_AT_FIELD to "2026-11-01T00:00:00Z",
+        )
+        val bound = json_object(
+            BACKUP_GENERATION_FIELD to 7L,
+            BACKUP_BOUND_FIELD to true,
+            BACKUP_UPDATED_AT_FIELD to "2026-11-01T00:00:00Z",
+        )
+        assertTrue(server_backup_unbound(ApiReply(200, unbound_with_floor)))
+        assertFalse(server_backup_unbound(ApiReply(200, bound)))
+        assertFalse(server_backup_unbound(ApiReply(500, unbound_with_floor)))
+    }
 }

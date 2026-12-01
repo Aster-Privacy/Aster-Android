@@ -3879,4 +3879,5 @@
     <string name="show_reply_buttons_subtitle">Show Reply and Forward at the bottom of a message</string>
     <string name="show_detail_action_bar">Show action bar</string>
     <string name="show_detail_action_bar_subtitle">Show Archive, Delete, and other actions at the bottom of a message. When hidden, you can find them in the menu at the top.</string>
+    <string name="recovery_codes_backup_ahead">Your recovery codes could not be saved because this device has a newer recovery backup than the server. Contact support for help.</string>
 </resources>

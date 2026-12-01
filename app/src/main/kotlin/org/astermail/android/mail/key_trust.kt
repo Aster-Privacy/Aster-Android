@@ -24,6 +24,7 @@ package org.astermail.android.mail
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import org.astermail.android.api.keys.ExternalKeyInfo
+import org.astermail.android.mail.ratchet.PinIdentity
 
 const val EXTERNAL_KEY_TRUST_CACHE_TTL_MS = 5 * 60_000L
 
@@ -90,6 +91,7 @@ data class RecipientKeyChange(
 
 fun external_key_trust_candidates(recipients: List<String>): List<String> =
     recipients
+        .filter { PinIdentity.trims_alike(it) }
         .map { it.trim().lowercase(Locale.ROOT) }
         .filter { it.contains('@') && !is_internal_recipient(it) }
         .distinct()

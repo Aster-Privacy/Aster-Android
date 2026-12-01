@@ -136,6 +136,9 @@ class SessionKeyStore(context: Context? = null) {
     private var previous_keys: List<String>? = null
 
     @Volatile
+    private var legacy_identity_keys: List<String>? = null
+
+    @Volatile
     private var legacy_keks: List<String>? = null
 
     @Volatile
@@ -275,6 +278,16 @@ class SessionKeyStore(context: Context? = null) {
                         (0 until arr.length()).map { arr.getString(it) }.filter { it.isNotBlank() }
                     } catch (_: Throwable) {
                         p.edit()?.remove(key_previous_keys)?.apply()
+                        emptyList()
+                    }
+                }
+                val saved_legacy_identity = p.getString(key_legacy_identity_keys, null)
+                if (!saved_legacy_identity.isNullOrBlank()) {
+                    legacy_identity_keys = try {
+                        val arr = org.json.JSONArray(saved_legacy_identity)
+                        (0 until arr.length()).map { arr.getString(it) }.filter { it.isNotBlank() }
+                    } catch (_: Throwable) {
+                        p.edit()?.remove(key_legacy_identity_keys)?.apply()
                         emptyList()
                     }
                 }
@@ -838,6 +851,23 @@ class SessionKeyStore(context: Context? = null) {
         }
     }
 
+    fun put_legacy_identity_keys(keys: List<String>) {
+        synchronized(lock) {
+            legacy_identity_keys = keys.toList()
+            val json_arr = org.json.JSONArray()
+            keys.forEach { json_arr.put(it) }
+            prefs?.edit()
+                ?.putString(key_legacy_identity_keys, json_arr.toString())
+                ?.commit()
+        }
+    }
+
+    fun get_legacy_identity_keys(): List<String>? {
+        synchronized(lock) {
+            return legacy_identity_keys?.toList()
+        }
+    }
+
     fun put_legacy_keks(keys: List<String>) {
         synchronized(lock) {
             legacy_keks = keys.toList()
@@ -1284,6 +1314,7 @@ class SessionKeyStore(context: Context? = null) {
             user_email = null
             recovery_codes = null
             previous_keys = null
+            legacy_identity_keys = null
             legacy_keks = null
             account_keks = null
             account_key_serial_floor = 0L
@@ -1361,6 +1392,7 @@ class SessionKeyStore(context: Context? = null) {
         private const val key_recovery_codes = "recovery_codes"
         private const val key_previous_keys = "previous_keys"
         private const val key_legacy_keks = "legacy_keks"
+        private const val key_legacy_identity_keys = "legacy_identity_keys"
         private const val key_account_keks = "account_keks"
         private const val key_account_key_serial_floor = "account_key_serial_floor"
         private const val key_data_kek = "data_kek"

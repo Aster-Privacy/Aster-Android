@@ -3894,4 +3894,5 @@
     <string name="show_reply_buttons_subtitle">Pokaż Odpowiedz i Przekaż na dole wiadomości</string>
     <string name="show_detail_action_bar">Pokaż pasek akcji</string>
     <string name="show_detail_action_bar_subtitle">Pokaż Archiwizuj, Usuń i inne akcje na dole wiadomości. Po ukryciu znajdziesz je w menu u góry.</string>
+    <string name="recovery_codes_backup_ahead">Nie udało się zapisać kodów odzyskiwania, ponieważ to urządzenie ma nowszą kopię zapasową odzyskiwania niż serwer. Skontaktuj się z pomocą techniczną.</string>
 </resources>

@@ -313,6 +313,71 @@ class OneTimePqReplyTest {
         assertNull(pq_secrets[onetime_key_id])
     }
 
+    private fun handed_out_secrets(): MutableList<ByteArray> {
+        val handed_out = java.util.Collections.synchronizedList(mutableListOf<ByteArray>())
+        every { session_key_store.get_pq_secret(any()) } answers {
+            pq_secrets[firstArg()]?.copyOf()?.also { handed_out.add(it) }
+        }
+        return handed_out
+    }
+
+    private fun with_pq_ciphertext(envelope: String, pq_ciphertext: String): String {
+        val sealed = JSONObject(envelope)
+        sealed.getJSONObject("recipients").getJSONObject(me).put("pq_ciphertext", pq_ciphertext)
+        return sealed.toString()
+    }
+
+    @Test
+    fun `a malformed post-quantum ciphertext leaves every secret copy zeroed`() = runTest {
+        for (pq_ciphertext in listOf("not base64 at all", RatchetCrypto.b64_encode(ByteArray(12) { 9 }))) {
+            val reply = with_pq_ciphertext(one_time_reply("thanks, see you then"), pq_ciphertext)
+            val handed_out = handed_out_secrets()
+
+            val opened = runCatching { open(reply, "ios-reply-ct") }.getOrDefault(RATCHET_UNDECRYPTABLE_SENTINEL)
+
+            assertTrue(opened != "thanks, see you then")
+            assertTrue(handed_out.isNotEmpty())
+            assertTrue(handed_out.all { copy -> copy.all { it == 0.toByte() } })
+        }
+    }
+
+    @Test
+    fun `a malformed post-quantum secret leaves every secret copy zeroed`() = runTest {
+        val reply = one_time_reply("thanks, see you then")
+        pq_secrets[onetime_key_id] = ByteArray(40) { 7 }
+        val handed_out = handed_out_secrets()
+
+        val opened = runCatching { open(reply, "ios-reply-secret") }.getOrDefault(RATCHET_UNDECRYPTABLE_SENTINEL)
+
+        assertTrue(opened != "thanks, see you then")
+        assertTrue(handed_out.isNotEmpty())
+        assertTrue(handed_out.all { copy -> copy.all { it == 0.toByte() } })
+    }
+
+    @Test
+    fun `deriving the identity post-quantum public key zeroes the decoded secret`() = runTest {
+        val decoded = java.util.Collections.synchronizedList(mutableListOf<ByteArray>())
+        mockkObject(RatchetCrypto)
+        try {
+            every { RatchetCrypto.b64_decode(any()) } answers { (callOriginal() as ByteArray).also { decoded.add(it) } }
+            val valid = RatchetCrypto.ml_kem_768_generate_keypair()
+            val valid_b64 = java.util.Base64.getEncoder().encodeToString(valid.secret_key)
+            val short_b64 = java.util.Base64.getEncoder().encodeToString(ByteArray(12) { 5 })
+
+            assertEquals(
+                RatchetCrypto.b64_encode(valid.public_key),
+                decryptor.pq_identity_public_of(valid_b64)?.let { RatchetCrypto.b64_encode(it) },
+            )
+            assertNull(decryptor.pq_identity_public_of(short_b64))
+            assertNull(decryptor.pq_identity_public_of("not base64 at all"))
+
+            assertEquals(2, decoded.size)
+            assertTrue(decoded.all { raw -> raw.isNotEmpty() && raw.all { it == 0.toByte() } })
+        } finally {
+            unmockkObject(RatchetCrypto)
+        }
+    }
+
     private val pgp_passphrase = "one-time-reply-fixture"
 
     private fun generate_pgp_key(): PGPSecretKey {

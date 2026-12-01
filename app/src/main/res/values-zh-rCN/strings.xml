@@ -3794,4 +3794,5 @@
     <string name="show_reply_buttons_subtitle">在邮件底部显示“回复”和“转发”</string>
     <string name="show_detail_action_bar">显示操作栏</string>
     <string name="show_detail_action_bar_subtitle">在邮件底部显示“归档”“删除”等操作。隐藏后仍可在顶部菜单中找到。</string>
+    <string name="recovery_codes_backup_ahead">由于此设备上的恢复备份比服务器上的更新，无法保存您的恢复代码。请联系支持团队获取帮助。</string>
 </resources>

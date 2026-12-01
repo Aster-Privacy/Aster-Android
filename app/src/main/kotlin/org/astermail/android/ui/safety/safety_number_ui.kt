@@ -1,0 +1,516 @@
+//
+// Aster Communications Inc.
+//
+// Copyright (c) 2026 Aster Communications Inc.
+//
+// This file is part of this project.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+
+package org.astermail.android.ui.safety
+
+import android.content.ClipData
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import compose.icons.TablerIcons
+import compose.icons.tablericons.ChevronRight
+import compose.icons.tablericons.Copy
+import compose.icons.tablericons.InfoCircle
+import compose.icons.tablericons.Lock
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.astermail.android.R
+import org.astermail.android.design.AsterMaterial
+import org.astermail.android.design.AsterRadius
+import org.astermail.android.design.AsterSpacing
+import org.astermail.android.design.SquircleShape
+import org.astermail.android.design.acrylic
+import org.astermail.android.design.components.AsterDialog
+import org.astermail.android.design.components.AsterDialogOutlineButton
+import org.astermail.android.design.components.AsterDialogPrimaryButton
+import org.astermail.android.design.components.aster_menu
+import org.astermail.android.mail.is_aster_domain_recipient
+import org.astermail.android.mail.ratchet.trim_lookup_address
+import org.astermail.android.mail.safety.SafetyNumberRepository
+import org.astermail.android.mail.safety.SafetyNumberState
+import org.astermail.android.mail.safety.SafetyNumberView
+import org.astermail.android.ui.common.show_copy_failed_toast
+import org.astermail.android.ui.contacts.ContactAvatar
+
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+interface SafetyNumberDeps {
+    fun safety_number_repository(): SafetyNumberRepository
+}
+
+@Composable
+fun remember_safety_number_repository(): SafetyNumberRepository {
+    val context = LocalContext.current
+    return remember(context) {
+        EntryPointAccessors.fromApplication(context.applicationContext, SafetyNumberDeps::class.java)
+            .safety_number_repository()
+    }
+}
+
+fun safety_number_target(emails: List<String>): String? =
+    emails.map { trim_lookup_address(it) }.firstOrNull { it.isNotEmpty() && is_aster_domain_recipient(it) }
+
+@Composable
+fun remember_safety_number_state(email: String?): SafetyNumberState? {
+    val repository = remember_safety_number_repository()
+    val revision by repository.revision.collectAsStateWithLifecycle()
+    var state by remember(email) { mutableStateOf<SafetyNumberState?>(null) }
+    LaunchedEffect(email, revision) {
+        val target = email?.let { trim_lookup_address(it).lowercase() }?.takeIf { it.isNotEmpty() }
+        state = if (target == null) {
+            null
+        } else {
+            withContext(Dispatchers.IO) { repository.read_state(target) }
+        }
+    }
+    return state
+}
+
+private sealed interface SafetyNumberLoad {
+    data object Loading : SafetyNumberLoad
+    data object Unavailable : SafetyNumberLoad
+    data class Ready(val view: SafetyNumberView) : SafetyNumberLoad
+}
+
+@Composable
+fun SafetyNumberDialog(email: String, name: String, on_dismiss: () -> Unit) {
+    val colors = AsterMaterial.colors
+    val context = LocalContext.current
+    val clipboard = LocalClipboard.current
+    val repository = remember_safety_number_repository()
+    val scope = rememberCoroutineScope()
+    var loaded by remember(email) { mutableStateOf<SafetyNumberLoad>(SafetyNumberLoad.Loading) }
+    var is_saving by remember { mutableStateOf(false) }
+    val label = name.trim().ifEmpty { email }
+    val copied_message = stringResource(R.string.copied)
+    val save_failed_message = stringResource(R.string.safety_number_save_failed)
+    val number_label = stringResource(R.string.safety_number)
+
+    LaunchedEffect(email) {
+        loaded = SafetyNumberLoad.Loading
+        loaded = repository.load(email)?.let { SafetyNumberLoad.Ready(it) } ?: SafetyNumberLoad.Unavailable
+    }
+
+    val view = (loaded as? SafetyNumberLoad.Ready)?.view
+
+    AsterDialog(
+        on_dismiss = on_dismiss,
+        title = number_label,
+        is_busy = is_saving,
+        body = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = stringResource(R.string.safety_number_description, label),
+                    color = colors.text_secondary,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                )
+                Spacer(Modifier.height(AsterSpacing.lg))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ContactAvatar(avatar_url = "", email = email, name = name, size = 40.dp)
+                    Spacer(Modifier.width(AsterSpacing.md))
+                    Column {
+                        Text(
+                            text = label,
+                            color = colors.text_primary,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        when (view?.state) {
+                            SafetyNumberState.VERIFIED -> Text(
+                                text = stringResource(R.string.safety_number_verified),
+                                color = colors.text_muted,
+                                fontSize = 13.sp,
+                            )
+                            SafetyNumberState.CHANGED -> Text(
+                                text = stringResource(R.string.safety_number_changed),
+                                color = colors.text_muted,
+                                fontSize = 13.sp,
+                            )
+                            else -> Unit
+                        }
+                    }
+                }
+                when (val current = loaded) {
+                    SafetyNumberLoad.Loading -> Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = AsterSpacing.xl),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(24.dp),
+                            color = colors.accent_blue,
+                            strokeWidth = 2.dp,
+                        )
+                    }
+                    SafetyNumberLoad.Unavailable -> {
+                        Spacer(Modifier.height(AsterSpacing.lg))
+                        Text(
+                            text = stringResource(R.string.safety_number_unavailable),
+                            color = colors.text_secondary,
+                            fontSize = 14.sp,
+                            modifier = Modifier.testTag("safety_number_unavailable"),
+                        )
+                    }
+                    is SafetyNumberLoad.Ready -> {
+                        Spacer(Modifier.height(AsterSpacing.lg))
+                        safety_number_grid(current.view.groups, number_label)
+                        Spacer(Modifier.height(AsterSpacing.sm))
+                        TextButton(
+                            onClick = {
+                                scope.launch {
+                                    val copied = runCatching {
+                                        clipboard.setClipEntry(
+                                            ClipEntry(ClipData.newPlainText("", current.view.groups.joinToString(" "))),
+                                        )
+                                    }.isSuccess
+                                    if (copied) {
+                                        Toast.makeText(context, copied_message, Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        show_copy_failed_toast(context)
+                                    }
+                                }
+                            },
+                        ) {
+                            Icon(
+                                imageVector = TablerIcons.Copy,
+                                contentDescription = null,
+                                tint = colors.text_secondary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.safety_number_copy),
+                                color = colors.text_secondary,
+                                fontSize = 14.sp,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        footer = {
+            AsterDialogOutlineButton(
+                label = stringResource(R.string.cancel),
+                onClick = on_dismiss,
+                modifier = Modifier.weight(1f),
+            )
+            if (view != null) {
+                AsterDialogPrimaryButton(
+                    label = stringResource(
+                        if (view.state == SafetyNumberState.VERIFIED) {
+                            R.string.safety_number_clear
+                        } else {
+                            R.string.safety_number_mark_verified
+                        },
+                    ),
+                    onClick = {
+                        if (is_saving) return@AsterDialogPrimaryButton
+                        is_saving = true
+                        scope.launch {
+                            val done = if (view.state == SafetyNumberState.VERIFIED) {
+                                repository.clear(view.email)
+                            } else {
+                                repository.mark_verified(view)
+                            }
+                            is_saving = false
+                            if (done) {
+                                on_dismiss()
+                            } else {
+                                Toast.makeText(context, save_failed_message, Toast.LENGTH_SHORT).show()
+                                loaded = SafetyNumberLoad.Loading
+                                loaded = repository.load(email)?.let { SafetyNumberLoad.Ready(it) }
+                                    ?: SafetyNumberLoad.Unavailable
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("safety_number_confirm"),
+                    is_loading = is_saving,
+                )
+            }
+        },
+    )
+}
+
+@Composable
+private fun safety_number_grid(groups: List<String>, label: String) {
+    val colors = AsterMaterial.colors
+    val shape = SquircleShape(AsterRadius.xl)
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        SelectionContainer {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .background(colors.bg_secondary)
+                    .padding(horizontal = AsterSpacing.lg, vertical = AsterSpacing.md)
+                    .semantics { contentDescription = label }
+                    .testTag("safety_number_groups"),
+                verticalArrangement = Arrangement.spacedBy(AsterSpacing.sm),
+            ) {
+                groups.chunked(4).forEach { row ->
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        row.forEach { group ->
+                            Text(
+                                text = group,
+                                color = colors.text_primary,
+                                fontSize = 17.sp,
+                                fontFamily = FontFamily.Monospace,
+                                letterSpacing = 0.5.sp,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SafetyNumberChangedInfo(
+    name: String,
+    on_compare: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val colors = AsterMaterial.colors
+    var expanded by remember { mutableStateOf(false) }
+    val title = stringResource(R.string.safety_number_changed)
+    Box(modifier = modifier) {
+        Box(
+            modifier = Modifier
+                .size(24.dp)
+                .clip(CircleShape)
+                .clickable(onClickLabel = title) { expanded = true }
+                .semantics { contentDescription = title }
+                .testTag("safety_number_notice"),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = TablerIcons.InfoCircle,
+                contentDescription = null,
+                tint = colors.text_muted,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+        aster_menu(
+            expanded = expanded,
+            on_dismiss = { expanded = false },
+            min_width = 240.dp,
+            max_width = 300.dp,
+        ) {
+            Column(modifier = Modifier.padding(horizontal = AsterSpacing.md, vertical = AsterSpacing.sm)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = TablerIcons.InfoCircle,
+                        contentDescription = null,
+                        tint = colors.text_primary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = title,
+                        color = colors.text_primary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = stringResource(R.string.safety_number_changed_description, name),
+                    color = colors.text_secondary,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                )
+                if (on_compare != null) {
+                    Spacer(Modifier.height(AsterSpacing.sm))
+                    Text(
+                        text = stringResource(R.string.safety_number_compare),
+                        color = colors.accent_blue,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier
+                            .clip(SquircleShape(AsterRadius.sm))
+                            .clickable {
+                                expanded = false
+                                on_compare()
+                            }
+                            .padding(vertical = 4.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SafetyNumberNotice(email: String?, name: String?, modifier: Modifier = Modifier) {
+    val target = email?.let { trim_lookup_address(it) }?.takeIf { it.isNotEmpty() && is_aster_domain_recipient(it) }
+    val state = remember_safety_number_state(target)
+    var show_dialog by remember(target) { mutableStateOf(false) }
+    if (target == null || state != SafetyNumberState.CHANGED) return
+    val display_name = name?.trim()?.ifEmpty { null } ?: target
+    SafetyNumberChangedInfo(
+        name = display_name,
+        on_compare = { show_dialog = true },
+        modifier = modifier,
+    )
+    if (show_dialog) {
+        SafetyNumberDialog(
+            email = target,
+            name = name?.trim().orEmpty(),
+            on_dismiss = { show_dialog = false },
+        )
+    }
+}
+
+@Composable
+fun SafetyNumberSection(emails: List<String>, name: String) {
+    val target = remember(emails) { safety_number_target(emails) }
+    val state = remember_safety_number_state(target)
+    var show_dialog by remember(target) { mutableStateOf(false) }
+    if (target == null || state == null) return
+    val colors = AsterMaterial.colors
+    val shape = SquircleShape(AsterRadius.xl)
+    val display_name = name.trim().ifEmpty { target }
+    val status_text = stringResource(
+        when (state) {
+            SafetyNumberState.VERIFIED -> R.string.safety_number_verified
+            SafetyNumberState.CHANGED -> R.string.safety_number_status_changed
+            SafetyNumberState.UNVERIFIED -> R.string.safety_number_not_verified
+        },
+    )
+    val row_label = stringResource(R.string.safety_number)
+    val is_rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = AsterSpacing.lg, vertical = AsterSpacing.sm),
+    ) {
+        Text(
+            text = stringResource(R.string.safety_number_section_title),
+            color = colors.text_tertiary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(start = AsterSpacing.md, bottom = 6.dp),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .acrylic(colors, shape, colors.bg_secondary)
+                .clickable(onClickLabel = row_label) { show_dialog = true }
+                .padding(horizontal = AsterSpacing.lg, vertical = AsterSpacing.md)
+                .testTag("safety_number_row"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = TablerIcons.Lock,
+                contentDescription = null,
+                tint = colors.text_secondary,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(AsterSpacing.md))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = row_label,
+                    color = colors.text_primary,
+                    fontSize = 15.sp,
+                )
+                Text(
+                    text = status_text,
+                    color = colors.text_tertiary,
+                    fontSize = 12.sp,
+                )
+            }
+            if (state == SafetyNumberState.CHANGED) {
+                SafetyNumberChangedInfo(name = display_name, on_compare = { show_dialog = true })
+                Spacer(Modifier.width(AsterSpacing.xs))
+            }
+            Icon(
+                imageVector = TablerIcons.ChevronRight,
+                contentDescription = null,
+                tint = colors.text_muted,
+                modifier = Modifier
+                    .size(16.dp)
+                    .graphicsLayer { if (is_rtl) scaleX = -1f },
+            )
+        }
+    }
+    if (show_dialog) {
+        SafetyNumberDialog(email = target, name = name, on_dismiss = { show_dialog = false })
+    }
+}

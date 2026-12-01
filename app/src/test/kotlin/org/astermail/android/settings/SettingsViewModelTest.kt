@@ -5321,6 +5321,28 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun `recovery code rotation asks for the password only when the server needs a step up`() = runTest {
+        every { session_key_store.get_recovery_codes() } returns old_recovery_codes
+        coEvery { auth_repository.sync_recovery_codes() } returns old_recovery_codes
+        listOf(
+            ApiError.ForbiddenError("forbidden", "FORBIDDEN"),
+            ApiError.ValidationError(listOf("bad input"), "INVALID_INPUT"),
+            ApiError.NetworkError,
+        ).forEach { failure ->
+            coEvery { auth_repository.rotate_recovery_codes(any()) } throws failure
+
+            vm.start_recovery_codes_rotation("token-1")
+            advanceUntilIdle()
+
+            val rotation = vm.state.value.recovery_rotation
+            assertEquals(failure.toString(), RecoveryRotationPhase.failed, rotation.phase)
+            assertFalse(failure.toString(), rotation.needs_step_up)
+            assertNotNull(failure.toString(), rotation.error)
+            vm.acknowledge_recovery_rotation()
+        }
+    }
+
+    @Test
     fun `recovery code rotation keeps codes the server already saved`() = runTest {
         every { session_key_store.get_recovery_codes() } returns old_recovery_codes
         coEvery { auth_repository.rotate_recovery_codes(any()) } throws
