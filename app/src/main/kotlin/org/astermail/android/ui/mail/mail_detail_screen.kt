@@ -5580,12 +5580,11 @@ private fun message_details_dialog(
                 )
                 message_detail_row(
                     stringResource(R.string.encryption),
-                    if (message.is_e2e_encrypted && message.shows_pgp_label) {
-                        stringResource(R.string.encrypted_pgp)
-                    } else if (message.is_e2e_encrypted) {
-                        stringResource(R.string.encrypted_e2e)
-                    } else {
-                        stringResource(R.string.encrypted_in_transit)
+                    when (message.encryption_display) {
+                        MessageEncryptionDisplay.END_TO_END_PGP -> stringResource(R.string.encrypted_pgp)
+                        MessageEncryptionDisplay.END_TO_END -> stringResource(R.string.encrypted_e2e)
+                        MessageEncryptionDisplay.UNSIGNED_INTERNAL -> stringResource(R.string.encrypted_in_transit)
+                        MessageEncryptionDisplay.IN_TRANSIT -> stringResource(R.string.encrypted_in_transit)
                     },
                 )
                 if (message.pgp_encrypted) {
