@@ -14,4 +14,7 @@
     <string name="inbox_a11y_state_unread">Unread</string>
     <string name="copy_code">Copy code</string>
     <string name="code_copied">Code copied</string>
+    <string name="code_card_title">Your code</string>
+    <string name="code_card_caption">Aster found this code on your device.</string>
+    <string name="copy_code_value">Copy code %1$s</string>
 </resources>

@@ -1822,6 +1822,8 @@ fun MailDetailScreen(
                             is_last = is_last,
                             message_index = idx,
                             allow_auto_translate = !is_spam,
+                            show_code_card = !is_spam,
+                            code_card_subject = email?.subject,
                             translation_subject = if (msg.id == subject_translation_owner) email?.subject else null,
                             on_subject_translated = { translated ->
                                 if (msg.id == subject_translation_owner) translated_thread_subject = translated
@@ -3421,6 +3423,8 @@ internal fun expanded_message(
     allow_auto_translate: Boolean = true,
     translation_subject: String? = null,
     on_subject_translated: (String?) -> Unit = {},
+    show_code_card: Boolean = false,
+    code_card_subject: String? = null,
 ) {
     val colors = AsterMaterial.colors
     val banner_reduce_motion = aster_reduce_motion()
@@ -3941,6 +3945,24 @@ internal fun expanded_message(
                 sender = displayed_sender_email(msg.display_sender_email, msg.sender_email),
                 on_acknowledge = on_acknowledge_identity,
             )
+        }
+
+        val card_code = remember(
+            msg.id, msg.body, msg.sender_email, msg.item_type, msg.send_status,
+            code_card_subject, show_code_card, is_own_message, is_pending_send,
+            phishing_snapshot?.level, auth_status, sender_unauthenticated, identity_changed,
+        ) {
+            code_card_value(
+                subject = code_card_subject,
+                msg = msg,
+                enabled = show_code_card && !is_system && !is_pending_send && !identity_changed,
+                is_own_message = is_own_message,
+                phishing_level = phishing_snapshot?.level,
+                sender_failed_auth = auth_status == SenderAuthStatus.failed || sender_unauthenticated,
+            )
+        }
+        AsterExpandVisibility(visible = card_code != null) {
+            if (card_code != null) verification_code_card(code = card_code)
         }
 
         val inline_images_seed = remember(msg.id) { inline_images_memo.get(msg.id, msg.body_html.orEmpty()) }
