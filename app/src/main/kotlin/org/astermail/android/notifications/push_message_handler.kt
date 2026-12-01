@@ -153,6 +153,7 @@ fun handle_push_payload(context: Context, payload: String): PushResult {
         val event_key = NotificationDedupe.event_key(NotificationDedupe.LOGIN_ALERT_EVENT, session_id)
         if (!NotificationDedupe.claim_event(context, event_key)) return PushResult.Ignore
         NotificationDedupe.note_sign_in_alert(context, session_id, alert_time)
+        replace_guard_notice_mail(context)
         LoginAlertNotifier.enqueue(
             context = context,
             session_id = session_id,
