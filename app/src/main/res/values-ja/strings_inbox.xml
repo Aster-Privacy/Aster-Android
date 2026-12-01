@@ -14,4 +14,6 @@
     <string name="inbox_a11y_state_unread">未読</string>
     <string name="copy_code">コードをコピー</string>
     <string name="code_copied">コードをコピーしました</string>
+    <string name="code_card_title">コード</string>
+    <string name="copy_code_value">コード %1$s をコピー</string>
 </resources>

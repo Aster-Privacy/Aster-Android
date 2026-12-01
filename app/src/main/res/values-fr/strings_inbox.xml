@@ -14,4 +14,6 @@
     <string name="inbox_a11y_state_unread">Non lu</string>
     <string name="copy_code">Copier le code</string>
     <string name="code_copied">Code copié</string>
+    <string name="code_card_title">Votre code</string>
+    <string name="copy_code_value">Copier le code %1$s</string>
 </resources>

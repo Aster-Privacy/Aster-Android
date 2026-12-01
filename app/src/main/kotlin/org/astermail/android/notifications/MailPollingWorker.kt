@@ -1346,7 +1346,7 @@ class MailPollingWorker(
             val one_line_subject = org.astermail.android.mail.safe_display_text(subject, SUBJECT_MAX_LENGTH)
                 .ifBlank { localized(context).getString(R.string.notif_new_message) }
             val one_line_preview = org.astermail.android.mail.safe_display_text(preview)
-            val code = org.astermail.android.mail.detect_verification_code(one_line_subject, one_line_preview, sender_email)
+            val code = org.astermail.android.mail.detect_verification_code_for_display(one_line_subject, one_line_preview, sender_email)
                 ?.takeIf { org.astermail.android.security.AppLockNotificationPolicy.offers_copy_code(app_lock_on, true) }
             val builder = base_builder(context, quiet)
                 .setWhen(System.currentTimeMillis())

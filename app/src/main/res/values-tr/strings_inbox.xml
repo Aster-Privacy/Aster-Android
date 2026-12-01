@@ -14,4 +14,6 @@
     <string name="inbox_a11y_state_unread">Okunmamış</string>
     <string name="copy_code">Kodu kopyala</string>
     <string name="code_copied">Kod kopyalandı</string>
+    <string name="code_card_title">Kodunuz</string>
+    <string name="copy_code_value">%1$s kodunu kopyala</string>
 </resources>
