@@ -622,3 +622,16 @@ fun detect_verification_code(subject: String?, body: String? = null, sender: Str
     }
     return best_value
 }
+
+private fun subject_states_intent(subject: String?): Boolean {
+    val clean = strip_segments(REPLY_PREFIX.replaceFirst((subject ?: "").take(MAX_SCAN_LENGTH), "")).trim()
+    if (clean.isEmpty()) return false
+    return listOf(STRONG_PATTERN, WEAK_PATTERN).any { pattern ->
+        find_spans(clean, pattern).any { !is_qualified(clean, it) }
+    }
+}
+
+fun detect_verification_code_for_display(subject: String?, body: String?, sender: String?): String? {
+    if (!sender_is_automated(sender) && !subject_states_intent(subject)) return null
+    return detect_verification_code(subject, body, sender)
+}

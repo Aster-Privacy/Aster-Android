@@ -15,6 +15,5 @@
     <string name="copy_code">Kodu kopyala</string>
     <string name="code_copied">Kod kopyalandı</string>
     <string name="code_card_title">Kodunuz</string>
-    <string name="code_card_caption">Aster bu kodu cihazınızda buldu.</string>
     <string name="copy_code_value">%1$s kodunu kopyala</string>
 </resources>

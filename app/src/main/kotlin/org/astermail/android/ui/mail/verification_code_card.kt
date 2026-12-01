@@ -20,7 +20,7 @@
 //
 package org.astermail.android.ui.mail
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -34,7 +34,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -51,8 +50,7 @@ import org.astermail.android.design.AsterMaterial
 import org.astermail.android.design.AsterShapes
 import org.astermail.android.design.AsterSpacing
 import org.astermail.android.design.components.AsterCompactButton
-import org.astermail.android.design.island_surface_color
-import org.astermail.android.mail.detect_verification_code
+import org.astermail.android.mail.detect_verification_code_for_display
 import org.astermail.android.security.PhishingLevel
 import org.astermail.android.ui.common.show_copy_failed_toast
 import org.astermail.android.ui.common.system_confirms_copy
@@ -73,7 +71,7 @@ internal fun code_card_value(
     if (msg.item_type != "received" || msg.send_status != null) return null
     if (msg.is_undecryptable || msg.is_body_pending) return null
     if (phishing_level != PhishingLevel.safe) return null
-    val code = detect_verification_code(subject, msg.body, msg.sender_email) ?: return null
+    val code = detect_verification_code_for_display(subject, msg.body, msg.sender_email) ?: return null
     return code.takeIf { CODE_PATTERN.matches(it) }
 }
 
@@ -89,19 +87,18 @@ internal fun verification_code_card(code: String) {
             .fillMaxWidth()
             .padding(horizontal = AsterSpacing.md)
             .padding(bottom = AsterSpacing.sm)
-            .clip(AsterShapes.island)
-            .background(island_surface_color(colors), AsterShapes.island)
-            .padding(AsterSpacing.md)
+            .border(1.dp, colors.border_secondary, AsterShapes.island)
+            .padding(horizontal = AsterSpacing.md, vertical = 12.dp)
             .testTag("verification_code_card"),
     ) {
         Text(
             text = title,
-            color = colors.text_primary,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
+            color = colors.text_muted,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
             modifier = Modifier.semantics { heading() },
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(2.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -111,11 +108,11 @@ internal fun verification_code_card(code: String) {
                 Text(
                     text = code,
                     color = colors.text_primary,
-                    fontSize = 28.sp,
-                    lineHeight = 32.sp,
+                    fontSize = 24.sp,
+                    lineHeight = 28.sp,
                     fontWeight = FontWeight.SemiBold,
                     fontFamily = FontFamily.Monospace,
-                    letterSpacing = 4.sp,
+                    letterSpacing = 3.sp,
                     style = androidx.compose.ui.text.TextStyle(textDirection = TextDirection.Ltr),
                     modifier = Modifier.testTag("verification_code_value"),
                 )
@@ -136,12 +133,5 @@ internal fun verification_code_card(code: String) {
                     .testTag("verification_code_copy"),
             )
         }
-        Spacer(Modifier.height(10.dp))
-        Text(
-            text = stringResource(R.string.code_card_caption),
-            color = colors.text_muted,
-            fontSize = 12.sp,
-            lineHeight = 16.sp,
-        )
     }
 }

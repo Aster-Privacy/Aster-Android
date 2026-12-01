@@ -15,6 +15,5 @@
     <string name="copy_code">Copier le code</string>
     <string name="code_copied">Code copié</string>
     <string name="code_card_title">Votre code</string>
-    <string name="code_card_caption">Aster a trouvé ce code sur votre appareil.</string>
     <string name="copy_code_value">Copier le code %1$s</string>
 </resources>

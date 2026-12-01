@@ -23,10 +23,9 @@ import org.junit.Test
 
 class VerificationCodeCardTest {
 
-    private val subject = "Your sign-in code"
-
     private fun message(
         body: String = "Use 482913 to finish signing in. It expires in 10 minutes.",
+        sender_email: String = "no-reply@service.example",
         item_type: String = "received",
         send_status: String? = null,
         is_undecryptable: Boolean = false,
@@ -34,7 +33,7 @@ class VerificationCodeCardTest {
     ) = ThreadMessage(
         id = "m1",
         sender_name = "Service",
-        sender_email = "no-reply@service.example",
+        sender_email = sender_email,
         to_label = "me@aster.cx",
         timestamp = 0L,
         body = body,
@@ -46,6 +45,7 @@ class VerificationCodeCardTest {
 
     private fun value(
         msg: ThreadMessage = message(),
+        subject: String = "Your sign-in code",
         enabled: Boolean = true,
         is_own_message: Boolean = false,
         phishing_level: PhishingLevel? = PhishingLevel.safe,
@@ -98,5 +98,33 @@ class VerificationCodeCardTest {
     @Test
     fun `mail without a code shows nothing`() {
         assertNull(value(msg = message(body = "See you at lunch on Friday.")))
+    }
+
+    @Test
+    fun `a code a person mentions in everyday mail shows nothing`() {
+        val personal = message(
+            body = "Hi! The gate code is 4821 and your code for the lockbox is 7390. See you soon.",
+            sender_email = "sam@example.com",
+        )
+        assertNull(value(msg = personal, subject = "Friday visit"))
+        assertNull(value(msg = personal, subject = ""))
+    }
+
+    @Test
+    fun `a person sending a code with a code subject is shown`() {
+        val msg = message(body = "Your verification code is 482913.", sender_email = "sam@example.com")
+        assertEquals("482913", value(msg = msg, subject = "Your verification code"))
+    }
+
+    @Test
+    fun `an automated sender is shown without a code subject`() {
+        val msg = message(body = "Your verification code is 482913.")
+        assertEquals("482913", value(msg = msg, subject = "Welcome"))
+    }
+
+    @Test
+    fun `a promo code subject is not intent`() {
+        val msg = message(body = "Your code is 4821.", sender_email = "hello@shop.example")
+        assertNull(value(msg = msg, subject = "Your promo code inside"))
     }
 }
