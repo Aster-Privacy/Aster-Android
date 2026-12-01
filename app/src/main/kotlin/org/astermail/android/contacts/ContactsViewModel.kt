@@ -134,6 +134,7 @@ class ContactsViewModel @Inject constructor(
     val state: StateFlow<ContactsUiState> = _state.asStateFlow()
 
     private var list_in_flight = false
+    private var load_generation = 0
     private var mutation_in_flight = false
     private var groups_in_flight = false
     private var groups_reload_pending = false
@@ -166,9 +167,10 @@ class ContactsViewModel @Inject constructor(
         }
     }
 
-    fun load_contacts(quiet: Boolean = false) {
-        if (list_in_flight) return
+    fun load_contacts(quiet: Boolean = false, force: Boolean = false) {
+        if (list_in_flight && !force) return
         list_in_flight = true
+        val generation = ++load_generation
         val needs_first_paint = _state.value.contacts.isEmpty() && !_state.value.contacts_loaded
         if (!quiet) {
             _state.value = _state.value.copy(is_loading = _state.value.contacts.isEmpty(), error = null)
@@ -182,6 +184,7 @@ class ContactsViewModel @Inject constructor(
                 }
             }
             val outcome = repository.fetch_contacts()
+            if (generation != load_generation) return@launch
             list_in_flight = false
             outcome.fold(
                 onSuccess = { contacts ->
@@ -1371,7 +1374,7 @@ class ContactsViewModel @Inject constructor(
                         is_bulk_working = false,
                     )
                     on_complete?.invoke(true)
-                    load_contacts()
+                    load_contacts(force = true)
                 },
                 onFailure = { t ->
                     _state.value = _state.value.copy(
