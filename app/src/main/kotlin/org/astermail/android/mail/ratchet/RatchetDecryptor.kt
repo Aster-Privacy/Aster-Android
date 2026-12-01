@@ -466,16 +466,20 @@ class RatchetDecryptor @Inject constructor(
 
             suspend fun settle(resolved: String, unconfirmed: Boolean, saved_state: RatchetState?) {
                 if (bootstrapped && !withContext(NonCancellable) { record_one_time_prekey_use(recipient) }) {
-                    withContext(NonCancellable) { consume_pq_prekey(recipient) }
-                    consume_ec_one_time_prekey(recipient)
+                    withContext(NonCancellable) {
+                        consume_pq_prekey(recipient)
+                        consume_ec_one_time_prekey(recipient)
+                    }
                     throw OneTimePrekeyUseUnrecordedException()
                 }
                 withContext(NonCancellable) {
                     cache_plaintext(message_id, resolved, unconfirmed_sender = unconfirmed, binding = binding)
                     saved_state?.let { state_store.save(it) }
-                    if (bootstrapped) consume_pq_prekey(recipient)
+                    if (bootstrapped) {
+                        consume_pq_prekey(recipient)
+                        consume_ec_one_time_prekey(recipient)
+                    }
                 }
-                if (bootstrapped) consume_ec_one_time_prekey(recipient)
             }
 
             if (plaintext == null) {
