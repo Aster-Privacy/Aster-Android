@@ -44,6 +44,39 @@ fun published_bundle_needs_signature(published: PublishedRatchetBundleView?): Bo
     return !PrekeyBindingVerifier.is_pgp_signature(signature)
 }
 
+fun published_binding_covers_keys(
+    signature: String?,
+    identity_public_b64: String,
+    signed_prekey_public_b64: String,
+    pq_identity_public_b64: String,
+): Boolean {
+    if (signature.isNullOrBlank()) return false
+    val armored = PrekeyBindingVerifier.decode_signature_field(signature) ?: return false
+    val expected = PrekeyBindingSigner.canonical_binding_v2(
+        identity_public_b64,
+        signed_prekey_public_b64,
+        pq_identity_public_b64,
+    )
+    return armored.lineSequence().any { it.trimEnd('\r') == expected }
+}
+
+fun published_bundle_needs_resign(
+    published: PublishedRatchetBundleView?,
+    identity_public_b64: String,
+    signed_prekey_public_b64: String,
+    pq_identity_public_b64: String,
+    resign_already_attempted: Boolean,
+): Boolean {
+    if (published_bundle_needs_signature(published)) return true
+    if (resign_already_attempted) return false
+    return !published_binding_covers_keys(
+        published?.signed_prekey_signature,
+        identity_public_b64,
+        signed_prekey_public_b64,
+        pq_identity_public_b64,
+    )
+}
+
 fun published_bundle_matches_local(
     published: PublishedRatchetBundleView?,
     identity_public_b64: String,

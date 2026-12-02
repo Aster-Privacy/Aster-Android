@@ -254,6 +254,7 @@ class AuthRepository @Inject constructor(
     private fun resume_after_unlock() {
         if (_is_signed_in.value) {
             background_scope.launch { runCatching { ensure_pgp_key_published() } }
+            schedule_ratchet_bootstrap(bypass_debounce = true)
             return
         }
         if (!restore_deferred_by_lock) return
@@ -2078,6 +2079,7 @@ class AuthRepository @Inject constructor(
                 database.message_body_index_dao().clear_all()
                 database.thread_snapshot_dao().clear_all()
                 session_key_store.get_user_email()?.let { trusted_device_store.clear(it) }
+                schedule_ratchet_bootstrap(bypass_debounce = true)
 
                 current_password_hash.fill(0)
                 new_password_hash.fill(0)

@@ -447,7 +447,12 @@ class AppLockStore @Inject constructor(
         mark_session_unlocked()
     }
 
-    fun verify_pin(pin: String, unlock_session: Boolean = true): Boolean {
+    private val pin_check_gate = PinCheckGate()
+
+    fun verify_pin(pin: String, unlock_session: Boolean = true): Boolean =
+        pin_check_gate.run { verify_pin_once(pin, unlock_session) }
+
+    private fun verify_pin_once(pin: String, unlock_session: Boolean): Boolean {
         if (is_locked_out()) return false
         val raw_hash = prefs.getString(KEY_PIN_HASH, null) ?: return false
         val raw_salt = prefs.getString(KEY_PIN_SALT, null) ?: return false

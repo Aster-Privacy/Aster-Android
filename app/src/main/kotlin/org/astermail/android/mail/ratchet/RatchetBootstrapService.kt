@@ -124,6 +124,9 @@ class RatchetBootstrapService @Inject constructor(
     private val confirmed_user_ids = java.util.Collections.newSetFromMap(
         java.util.concurrent.ConcurrentHashMap<String, Boolean>(),
     )
+    private val resign_attempted_user_ids = java.util.Collections.newSetFromMap(
+        java.util.concurrent.ConcurrentHashMap<String, Boolean>(),
+    )
     private val retry_job_lock = Any()
     private var retry_job: Job? = null
     private var retry_user_id: String? = null
@@ -215,10 +218,17 @@ class RatchetBootstrapService @Inject constructor(
             val keys_current = server_matches &&
                 !published_keys_changed &&
                 uploaded_generation(user_id) >= BUNDLE_UPLOAD_GENERATION
-            val needs_upload = !keys_current || published_bundle_needs_signature(published)
+            val needs_upload = !keys_current || published_bundle_needs_resign(
+                published,
+                keys.identity_public_b64,
+                keys.signed_prekey_public_b64,
+                pq_public,
+                resign_already_attempted = resign_attempted_user_ids.contains(user_id),
+            )
 
             var uploaded = false
             if (needs_upload) {
+                if (keys_current) resign_attempted_user_ids.add(user_id)
                 val blocked = upload_bundle(keys, pq_public)
                 if (blocked != null && !keys_current) return blocked
                 if (blocked == null) {
