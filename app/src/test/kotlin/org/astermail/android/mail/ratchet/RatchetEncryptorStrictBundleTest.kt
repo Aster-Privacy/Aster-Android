@@ -276,6 +276,37 @@ class RatchetEncryptorStrictBundleTest {
     }
 
     @Test
+    fun `a coverage check on a first signed bundle writes no pins`() = runTest {
+        val key = generate_pgp_key()
+        serve_bundle(sign_binding(key, bundle.kem_identity_key, bundle.signed_prekey))
+        coEvery { keys_api.get_recipient_public_key(any(), any()) } returns
+            PublicKeyResponse("kchaos", public_armor(key))
+
+        val coverage = new_encryptor().check_post_quantum_coverage(sender_email, listOf(recipient_email))
+
+        assertTrue(coverage.unavailable.isEmpty())
+        coVerify(exactly = 0) { identity_pins.pin_owner_key_if_absent(any(), any()) }
+        coVerify(exactly = 0) { identity_pins.record_prekey_binding_verified(any()) }
+        coVerify(exactly = 0) { identity_pins.pin_if_absent(any(), any(), any()) }
+        coVerify(exactly = 0) { identity_pins.replace_pin(any(), any()) }
+        coVerify(exactly = 0) { identity_pins.mark_address_rooted(any(), any()) }
+    }
+
+    @Test
+    fun `a send after a coverage check still pins the owner key`() = runTest {
+        val key = generate_pgp_key()
+        serve_bundle(sign_binding(key, bundle.kem_identity_key, bundle.signed_prekey))
+        coEvery { keys_api.get_recipient_public_key(any(), any()) } returns
+            PublicKeyResponse("kchaos", public_armor(key))
+        val encryptor = new_encryptor()
+
+        encryptor.check_post_quantum_coverage(sender_email, listOf(recipient_email))
+        runCatching { encryptor.encrypt_envelope(sender_email, listOf(recipient_email), "hello") }
+
+        coVerify(exactly = 1) { identity_pins.pin_owner_key_if_absent(recipient_email, any()) }
+    }
+
+    @Test
     fun `unsigned bundle is refused in strict mode before any state changes`() = runTest {
         serve_bundle("")
 
@@ -381,7 +412,7 @@ class RatchetEncryptorStrictBundleTest {
         val sender_key = PgpKeyGenerator.generate("Sender", sender_email, fallback_passphrase.toCharArray())
         val encryptor = new_encryptor()
 
-        val sealed = seal_internal_body(
+        val sealed = seal_internal_body_granted(
             recipients = listOf(recipient_email),
             allow_non_post_quantum = true,
             seal_ratchet = {
@@ -422,7 +453,7 @@ class RatchetEncryptorStrictBundleTest {
         val encryptor = new_encryptor()
 
         val thrown = runCatching {
-            seal_internal_body(
+            seal_internal_body_granted(
                 recipients = listOf(recipient_email),
                 allow_non_post_quantum = true,
                 seal_ratchet = {
@@ -521,11 +552,30 @@ class RatchetEncryptorStrictBundleTest {
     fun `consent given for the identity shown in the prompt lets the send through`() = runTest {
         serve_bundle("")
         val encryptor = new_encryptor(false)
-        encryptor.check_post_quantum_coverage(sender_email, listOf(recipient_email))
-        val granted = encryptor.post_quantum_consent_for(sender_email, listOf(recipient_email))
+        val granted = encryptor.check_post_quantum_coverage(sender_email, listOf(recipient_email)).consent()
 
         assertEquals(mapOf(recipient_email to recipient_identity_b64), granted)
         assertTrue(is_ratchet_envelope(send_with_consent(encryptor, PostQuantumConsent(granted)).getOrThrow()))
+    }
+
+    @Test
+    fun `a refused send reports the identity it would have used so the prompt can bind to it`() = runTest {
+        serve_bundle("")
+
+        val failure = runCatching {
+            new_encryptor(false).encrypt_envelope(
+                sender_email,
+                listOf(recipient_email),
+                "hello",
+                allow_non_post_quantum = true,
+            )
+        }.exceptionOrNull()
+
+        assertTrue(failure is PostQuantumUnavailableException)
+        assertEquals(
+            mapOf(recipient_email to recipient_identity_b64),
+            (failure as PostQuantumUnavailableException).identities,
+        )
     }
 
     @Test
@@ -584,7 +634,7 @@ class RatchetEncryptorStrictBundleTest {
     }
 
     private suspend fun seal_with_fallback(on_pgp: () -> Unit): Result<String?> = runCatching {
-        seal_internal_body(
+        seal_internal_body_granted(
             recipients = listOf(recipient_email),
             allow_non_post_quantum = true,
             seal_ratchet = { without_one_time ->

@@ -37,7 +37,7 @@ class KnownRecipientFallbackTest {
         recipients: List<String> = listOf(known, stranger),
         on_pgp: () -> Unit,
     ): Result<String?> = runCatching {
-        seal_internal_body(
+        seal_internal_body_granted(
             recipients = recipients,
             allow_non_post_quantum = true,
             seal_ratchet = { throw failure },

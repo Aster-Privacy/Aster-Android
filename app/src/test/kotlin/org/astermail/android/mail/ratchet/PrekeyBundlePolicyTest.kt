@@ -86,7 +86,7 @@ class PrekeyBundlePolicyTest {
     @Test
     fun `ratchet result is used when the bundle is accepted`() = runTest {
         var pgp_calls = 0
-        val sealed = seal_internal_body(
+        val sealed = seal_internal_body_granted(
             recipients = listOf(recipient_email),
             allow_non_post_quantum = false,
             seal_ratchet = { "ratchet" },
@@ -101,7 +101,7 @@ class PrekeyBundlePolicyTest {
 
     @Test
     fun `unverified bundle seals with pgp when non post quantum is allowed`() = runTest {
-        val sealed = seal_internal_body(
+        val sealed = seal_internal_body_granted(
             recipients = listOf(recipient_email),
             allow_non_post_quantum = true,
             seal_ratchet = { throw UnverifiedPrekeyBundleException(recipient_email) },
@@ -112,7 +112,7 @@ class PrekeyBundlePolicyTest {
 
     @Test
     fun `missing address entry falls back to pgp`() = runTest {
-        val sealed = seal_internal_body(
+        val sealed = seal_internal_body_granted(
             recipients = listOf(recipient_email),
             allow_non_post_quantum = true,
             seal_ratchet = { throw RecipientEntryMissingException(recipient_email) },
@@ -125,7 +125,7 @@ class PrekeyBundlePolicyTest {
     fun `unverified bundle asks for the post quantum confirmation first`() = runTest {
         var pgp_calls = 0
         val thrown = runCatching {
-            seal_internal_body(
+            seal_internal_body_granted(
                 recipients = listOf(recipient_email),
                 allow_non_post_quantum = false,
                 seal_ratchet = { throw UnverifiedPrekeyBundleException(recipient_email) },
@@ -141,6 +141,47 @@ class PrekeyBundlePolicyTest {
     }
 
     @Test
+    fun `a send allowed without consent in scope is never sealed with pgp`() = runTest {
+        var pgp_calls = 0
+        val thrown = runCatching {
+            seal_internal_body(
+                recipients = listOf(recipient_email),
+                allow_non_post_quantum = true,
+                seal_ratchet = { throw RecipientEntryMissingException(recipient_email) },
+                seal_pgp = {
+                    pgp_calls++
+                    "pgp"
+                },
+            )
+        }.exceptionOrNull()
+        assertTrue(thrown is PostQuantumUnavailableException)
+        assertEquals(listOf(recipient_email), (thrown as PostQuantumUnavailableException).recipients)
+        assertEquals(0, pgp_calls)
+    }
+
+    @Test
+    fun `a group fallback to pgp needs consent for every co-recipient`() = runTest {
+        val co_recipient = "friend@aster.cx"
+        var pgp_calls = 0
+        val thrown = runCatching {
+            kotlinx.coroutines.withContext(PostQuantumConsent(mapOf(recipient_email to NO_BUNDLE_IDENTITY))) {
+                seal_internal_body(
+                    recipients = listOf(recipient_email, co_recipient),
+                    allow_non_post_quantum = true,
+                    seal_ratchet = { throw RecipientEntryMissingException(recipient_email) },
+                    seal_pgp = {
+                        pgp_calls++
+                        "pgp"
+                    },
+                )
+            }
+        }.exceptionOrNull()
+        assertTrue(thrown is PostQuantumUnavailableException)
+        assertEquals(listOf(co_recipient), (thrown as PostQuantumUnavailableException).recipients)
+        assertEquals(0, pgp_calls)
+    }
+
+    @Test
     fun `other ratchet failures are not turned into pgp`() = runTest {
         var pgp_calls = 0
         val failures = listOf(
@@ -150,7 +191,7 @@ class PrekeyBundlePolicyTest {
         )
         for (failure in failures) {
             val thrown = runCatching {
-                seal_internal_body(
+                seal_internal_body_granted(
                     recipients = listOf(recipient_email),
                     allow_non_post_quantum = true,
                     seal_ratchet = { throw failure },

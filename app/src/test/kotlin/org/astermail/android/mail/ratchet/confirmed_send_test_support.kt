@@ -35,12 +35,20 @@ suspend fun RatchetEncryptor.encrypt_confirmed(
         return encrypt_envelope(sender_email, recipients, body, false, without_one_time)
     }
     val consent = PostQuantumConsent(
-        granted_identities ?: run {
-            check_post_quantum_coverage(sender_email, recipients)
-            post_quantum_consent_for(sender_email, recipients)
-        },
+        granted_identities ?: check_post_quantum_coverage(sender_email, recipients).consent(),
     )
     return withContext(consent) {
         encrypt_envelope(sender_email, recipients, body, true, without_one_time)
     }
+}
+
+suspend fun seal_internal_body_granted(
+    recipients: List<String>,
+    allow_non_post_quantum: Boolean,
+    seal_ratchet: suspend (without_one_time: Boolean) -> String?,
+    seal_pgp: suspend () -> String,
+    warn: (String) -> Unit = {},
+    is_known_recipient: (String) -> Boolean = { false },
+): String? = withContext(PostQuantumConsent(recipients.associateWith { NO_BUNDLE_IDENTITY })) {
+    seal_internal_body(recipients, allow_non_post_quantum, seal_ratchet, seal_pgp, warn, is_known_recipient)
 }

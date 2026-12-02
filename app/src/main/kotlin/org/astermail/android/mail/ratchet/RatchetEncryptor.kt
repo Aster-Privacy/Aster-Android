@@ -54,6 +54,7 @@ class RecipientKeyUntrustedException(
 
 class PostQuantumUnavailableException(
     val recipients: List<String>,
+    val identities: Map<String, String> = emptyMap(),
 ) : Exception("post-quantum key agreement unavailable for ${recipients.joinToString(", ")}")
 
 enum class PostQuantumRecipientStatus { SUPPORTED, UNSUPPORTED, DOWNGRADED }
@@ -62,7 +63,13 @@ data class PostQuantumCoverage(
     val missing: List<String> = emptyList(),
     val downgraded: List<String> = emptyList(),
     val unavailable: List<String> = emptyList(),
-)
+    val identities: Map<String, String> = emptyMap(),
+) {
+    fun consent(): Map<String, String> = missing.associate { recipient ->
+        val key = consent_recipient_key(recipient)
+        key to (identities[key]?.takeIf { it.isNotBlank() } ?: NO_BUNDLE_IDENTITY)
+    }
+}
 
 internal fun is_lookup_unavailable(error: Throwable): Boolean =
     generateSequence(error) { it.cause }.take(8).any {
@@ -170,22 +177,6 @@ class RatchetEncryptor @Inject constructor(
 
     private val owner_keys_pinned_at = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
-    private val evaluated_identities = java.util.concurrent.ConcurrentHashMap<String, String>()
-
-    private fun evaluated_identity_key(sender_email: String, recipient_email: String): String =
-        consent_recipient_key(sender_email) + "|" + consent_recipient_key(recipient_email)
-
-    private fun note_evaluated_identity(sender_email: String, recipient_email: String, identity_key: String?) {
-        val key = evaluated_identity_key(sender_email, recipient_email)
-        if (identity_key.isNullOrBlank()) evaluated_identities.remove(key) else evaluated_identities[key] = identity_key
-    }
-
-    fun post_quantum_consent_for(sender_email: String, recipients: List<String>): Map<String, String> =
-        recipients.mapNotNull { recipient ->
-            evaluated_identities[evaluated_identity_key(sender_email, recipient)]
-                ?.let { consent_recipient_key(recipient) to it }
-        }.toMap()
-
     fun owner_key_matches_pin(recipient_email: String, armored_public_key: String): Boolean {
         val pinned_at = owner_keys_pinned_at[recipient_email.lowercase(java.util.Locale.ROOT)]
         if (owner_key_pinned_during_send(pinned_at, now_ms())) {
@@ -207,6 +198,12 @@ class RatchetEncryptor @Inject constructor(
         val missing = mutableListOf<String>()
         val downgraded = mutableListOf<String>()
         val unavailable = mutableListOf<String>()
+        val identities = linkedMapOf<String, String>()
+        val without_bundle = mutableListOf<String>()
+        val note_evaluated_identity = { recipient_email: String, identity_key: String? ->
+            val key = consent_recipient_key(recipient_email)
+            if (identity_key.isNullOrBlank()) identities.remove(key) else identities[key] = identity_key
+        }
         for (recipient_email in recipients) {
             val status = runCatching {
                 val conversation_id = X3dh.derive_conversation_id(sender_email, recipient_email)
@@ -238,16 +235,15 @@ class RatchetEncryptor @Inject constructor(
                         }
                     }
                     if (entry == null) {
-                        note_evaluated_identity(sender_email, recipient_email, session_identity)
+                        note_evaluated_identity(recipient_email, session_identity)
                         return@runCatching PostQuantumRecipientStatus.UNSUPPORTED
                     }
                     val bundle = entry.bundle
-                    val covers = pq_binding_covered(conversation_id, username, recipient_email, entry)
+                    val covers = pq_binding_covered(conversation_id, username, recipient_email, entry, commit = false)
                     val renews = !session_reused_for_send(bootstrap, sender_identity_public, bundle) ||
                         RecoveryLanePolicy.session_lacks_advertised_pq_key(bootstrap, bundle.pq_kem_public_key) ||
                         session_restarts_for_signed_pq_key(bootstrap, bundle.pq_kem_public_key, covers)
                     note_evaluated_identity(
-                        sender_email,
                         recipient_email,
                         if (renews) bundle.kem_identity_key else session_identity,
                     )
@@ -258,11 +254,14 @@ class RatchetEncryptor @Inject constructor(
                     }
                 } else {
                     val entry = address_directory.resolve_recipient_bundle(username, recipient_email, conversation_id)
-                    note_evaluated_identity(sender_email, recipient_email, entry?.bundle?.kem_identity_key)
-                    if (entry == null) return@runCatching PostQuantumRecipientStatus.UNSUPPORTED
+                    note_evaluated_identity(recipient_email, entry?.bundle?.kem_identity_key)
+                    if (entry == null) {
+                        without_bundle.add(recipient_email)
+                        return@runCatching PostQuantumRecipientStatus.UNSUPPORTED
+                    }
                     classify_prekey_bundle(
                         entry.bundle,
-                        pq_binding_covered(conversation_id, username, recipient_email, entry),
+                        pq_binding_covered(conversation_id, username, recipient_email, entry, commit = false),
                     )
                 }
             }.getOrElse {
@@ -280,7 +279,17 @@ class RatchetEncryptor @Inject constructor(
             }.getOrDefault(false)
             if (status == PostQuantumRecipientStatus.DOWNGRADED || established) downgraded.add(recipient_email)
         }
-        return PostQuantumCoverage(missing = missing, downgraded = downgraded, unavailable = unavailable)
+        if (without_bundle.isNotEmpty()) {
+            for (recipient_email in recipients) {
+                if (recipient_email !in missing && recipient_email !in unavailable) missing.add(recipient_email)
+            }
+        }
+        return PostQuantumCoverage(
+            missing = missing,
+            downgraded = downgraded,
+            unavailable = unavailable,
+            identities = identities,
+        )
     }
 
     suspend fun encrypt_envelope(
@@ -338,13 +347,15 @@ class RatchetEncryptor @Inject constructor(
             }
             val key = recipient_email.lowercase(java.util.Locale.ROOT)
             per_recipient[key] = encryption.data
-            note_evaluated_identity(sender_email, recipient_email, encryption.identity_key)
             if (!encryption.post_quantum_signed) unsigned_recipients[key] = encryption.identity_key
         }
 
         val refused = post_quantum_refusals(unsigned_recipients, allow_non_post_quantum, current_post_quantum_consent())
         if (refused.isNotEmpty()) {
-            throw PostQuantumUnavailableException(refused)
+            throw PostQuantumUnavailableException(
+                refused,
+                refused.mapNotNull { key -> unsigned_recipients[key]?.let { consent_recipient_key(key) to it } }.toMap(),
+            )
         }
 
         val envelope = RatchetEnvelope(
@@ -362,8 +373,9 @@ class RatchetEncryptor @Inject constructor(
         username: String,
         recipient_email: String,
         bundle: PrekeyBundleResponse,
+        commit: Boolean,
     ): Boolean = try {
-        verify_prekey_binding(conversation_id, username, recipient_email, bundle)
+        verify_prekey_binding(conversation_id, username, recipient_email, bundle, commit)
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (t: Throwable) {
@@ -375,11 +387,12 @@ class RatchetEncryptor @Inject constructor(
         username: String,
         recipient_email: String,
         resolved: ResolvedRecipientBundle,
+        commit: Boolean = true,
     ): Boolean = when (resolved.trust) {
         DirectoryTrust.ENTRY, DirectoryTrust.ENDORSED -> true
         DirectoryTrust.REPLACED, DirectoryTrust.INVALID -> false
         DirectoryTrust.ACCOUNT, DirectoryTrust.DOWNGRADED ->
-            pq_binding_signed(conversation_id, username, recipient_email, resolved.bundle)
+            pq_binding_signed(conversation_id, username, recipient_email, resolved.bundle, commit)
     }
 
     private suspend fun verify_prekey_binding(
@@ -387,13 +400,15 @@ class RatchetEncryptor @Inject constructor(
         username: String,
         recipient_email: String,
         bundle: PrekeyBundleResponse,
-    ): Boolean = checked_prekey_binding(conversation_id, username, recipient_email, bundle).first
+        commit: Boolean,
+    ): Boolean = checked_prekey_binding(conversation_id, username, recipient_email, bundle, commit).first
 
     private suspend fun checked_prekey_binding(
         conversation_id: String,
         username: String,
         recipient_email: String,
         bundle: PrekeyBundleResponse,
+        commit: Boolean = true,
     ): Pair<Boolean, Long?> {
         val pinned_owner = identity_pins.owner_key_pin(recipient_email)?.takeIf { it.isNotBlank() }
         val signature = bundle.signed_prekey_signature
@@ -436,12 +451,12 @@ class RatchetEncryptor @Inject constructor(
         when (RatchetIdentityPinRules.decide_owner_key(pinned_owner, served_owner, result)) {
             OwnerKeyDecision.ACCEPT -> {
                 if (result == PrekeyBindingResult.VERIFIED) {
-                    runCatching { identity_pins.record_prekey_binding_verified(recipient_email) }
+                    if (commit) runCatching { identity_pins.record_prekey_binding_verified(recipient_email) }
                 } else if (BuildConfig.DEBUG) {
                     android.util.Log.w("AsterRatchet", "prekey bundle signature could not be checked: $result")
                 }
             }
-            OwnerKeyDecision.PIN_FIRST -> {
+            OwnerKeyDecision.PIN_FIRST -> if (commit) {
                 if (!identity_pins.pin_owner_key_if_absent(recipient_email, served_owner.orEmpty())) {
                     throw RatchetEncryptionException(recipient_email, "recipient owner key pin unavailable")
                 }

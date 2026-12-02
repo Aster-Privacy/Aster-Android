@@ -106,7 +106,14 @@ suspend fun seal_internal_body(
             throw e
         }
         if (recipients.any { is_known_recipient(it) }) throw e
-        if (!allow_non_post_quantum) throw PostQuantumUnavailableException(recipients)
+        val consent = if (allow_non_post_quantum) current_post_quantum_consent() else null
+        val uncovered = recipients.filterNot { consent?.grants(it) == true }
+        if (uncovered.isNotEmpty()) {
+            throw PostQuantumUnavailableException(
+                uncovered,
+                uncovered.associate { consent_recipient_key(it) to NO_BUNDLE_IDENTITY },
+            )
+        }
         seal_pgp()
     }
 }

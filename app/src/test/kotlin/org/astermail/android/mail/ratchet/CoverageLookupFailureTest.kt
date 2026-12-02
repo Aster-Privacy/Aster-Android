@@ -118,4 +118,52 @@ class CoverageLookupFailureTest {
         assertEquals(listOf(recipient_email), result.missing)
         assertEquals(emptyList<String>(), result.unavailable)
     }
+
+    @Test
+    fun `a recipient without a bundle puts every co-recipient in the consent list`() = runTest {
+        val co_recipient = "friend@aster.cx"
+        val co_conversation = X3dh.derive_conversation_id(sender_email, co_recipient)
+        coEvery { directory.resolve_recipient_bundle(any(), recipient_email, conversation_id, any()) } returns null
+        coEvery { directory.resolve_recipient_bundle(any(), co_recipient, co_conversation, any()) } returns
+            ResolvedRecipientBundle(
+                bundle = org.astermail.android.api.ratchet.PrekeyBundleResponse(
+                    user_id = "u_2",
+                    kem_identity_key = "friend-identity",
+                    signed_prekey = "friend-spk",
+                    signed_prekey_signature = "friend-signature",
+                    pq_kem_public_key = RatchetCrypto.b64_encode(ByteArray(X3dh.ML_KEM_768_EK_LEN)),
+                ),
+                scoped = true,
+                trust = DirectoryTrust.ENTRY,
+            )
+
+        val result = encryptor().check_post_quantum_coverage(sender_email, listOf(recipient_email, co_recipient))
+
+        assertEquals(listOf(recipient_email, co_recipient), result.missing)
+        assertEquals(
+            mapOf(recipient_email to NO_BUNDLE_IDENTITY, co_recipient to "friend-identity"),
+            result.consent(),
+        )
+    }
+
+    @Test
+    fun `a co-recipient with post quantum keys is not listed when every recipient has a bundle`() = runTest {
+        val co_recipient = "friend@aster.cx"
+        coEvery { directory.resolve_recipient_bundle(any(), any(), any(), any()) } returns
+            ResolvedRecipientBundle(
+                bundle = org.astermail.android.api.ratchet.PrekeyBundleResponse(
+                    user_id = "u_2",
+                    kem_identity_key = "friend-identity",
+                    signed_prekey = "friend-spk",
+                    signed_prekey_signature = "friend-signature",
+                    pq_kem_public_key = RatchetCrypto.b64_encode(ByteArray(X3dh.ML_KEM_768_EK_LEN)),
+                ),
+                scoped = true,
+                trust = DirectoryTrust.ENTRY,
+            )
+
+        val result = encryptor().check_post_quantum_coverage(sender_email, listOf(recipient_email, co_recipient))
+
+        assertEquals(emptyList<String>(), result.missing)
+    }
 }

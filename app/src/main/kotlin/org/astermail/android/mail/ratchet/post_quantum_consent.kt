@@ -39,7 +39,12 @@ class PostQuantumConsent(
 
     fun covers(recipient_email: String, identity_key: String?): Boolean =
         !identity_key.isNullOrBlank() && granted_identities[consent_recipient_key(recipient_email)] == identity_key
+
+    fun grants(recipient_email: String): Boolean =
+        granted_identities.containsKey(consent_recipient_key(recipient_email))
 }
+
+const val NO_BUNDLE_IDENTITY: String = "none"
 
 internal fun consent_recipient_key(recipient_email: String): String =
     recipient_email.trim().lowercase(java.util.Locale.ROOT)

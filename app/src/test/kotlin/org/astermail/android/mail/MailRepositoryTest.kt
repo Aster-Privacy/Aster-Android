@@ -395,35 +395,39 @@ class MailRepositoryTest {
     }
 
     @Test
-    fun `reaction sent after consent is bound to the identity shown in the prompt`() = runTest {
+    fun `reaction sent after consent is sealed with the identity shown in the prompt`() = runTest {
         every { session_key_store.has_ratchet_keys() } returns true
-        every {
-            ratchet_encryptor.post_quantum_consent_for("me@astermail.org", listOf("friend@astermail.org"))
-        } returns mapOf("friend@astermail.org" to "identity_seen")
-        coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any(), true, any()) } returns "sealed_reaction"
+        val sealed_with = mutableListOf<Map<String, String>?>()
+        coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any(), true, any()) } coAnswers {
+            sealed_with += kotlinx.coroutines.currentCoroutineContext()[org.astermail.android.mail.ratchet.PostQuantumConsent]?.granted_identities
+            "sealed_reaction"
+        }
         coEvery { send_api.react(any()) } returns
             org.astermail.android.api.send.ReactResponse(success = true, own_reaction_mail_item_id = "r1")
 
         repo.send_reaction(
             "msg_1", "group_1", null, "friend@astermail.org", "x",
             allow_non_post_quantum = true,
+            post_quantum_consent = mapOf("friend@astermail.org" to "identity_seen"),
         )
 
-        verify(exactly = 1) {
-            ratchet_encryptor.post_quantum_consent_for("me@astermail.org", listOf("friend@astermail.org"))
-        }
+        assertEquals(listOf(mapOf("friend@astermail.org" to "identity_seen")), sealed_with)
     }
 
     @Test
-    fun `reaction without consent records no identity`() = runTest {
+    fun `reaction without consent is sealed with no grant in scope`() = runTest {
         every { session_key_store.has_ratchet_keys() } returns true
-        coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any(), false, any()) } returns "sealed_reaction"
+        val sealed_with = mutableListOf<Map<String, String>?>()
+        coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any(), false, any()) } coAnswers {
+            sealed_with += kotlinx.coroutines.currentCoroutineContext()[org.astermail.android.mail.ratchet.PostQuantumConsent]?.granted_identities
+            "sealed_reaction"
+        }
         coEvery { send_api.react(any()) } returns
             org.astermail.android.api.send.ReactResponse(success = true, own_reaction_mail_item_id = "r1")
 
         repo.send_reaction("msg_1", "group_1", null, "friend@astermail.org", "x")
 
-        verify(exactly = 0) { ratchet_encryptor.post_quantum_consent_for(any(), any()) }
+        assertEquals(listOf<Map<String, String>?>(null), sealed_with)
     }
 
     @Test
@@ -4338,11 +4342,33 @@ class MailRepositoryTest {
     }
 
     @Test
-    fun `retry_failed_send with send anyway records the identity the user confirmed`() = runTest {
-        every {
-            ratchet_encryptor.post_quantum_consent_for("me@astermail.org", listOf("friend@astermail.org"))
-        } returns mapOf("friend@astermail.org" to "identity_seen")
-        pending_send_dao.rows["p_pq"] = pending_row("p_pq", status = "failed")
+    fun `a refused queued send keeps the identity it showed and grants nothing`() = runTest {
+        pending_send_dao.upsert(pending_row("pend_refused"))
+        every { session_key_store.has_ratchet_keys() } returns true
+        coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any(), any(), any()) } throws
+            org.astermail.android.mail.ratchet.PostQuantumUnavailableException(
+                listOf("friend@astermail.org"),
+                mapOf("friend@astermail.org" to "identity_seen"),
+            )
+
+        repo.run_pending_send("pend_refused")
+
+        val row = pending_send_dao.rows["pend_refused"]
+        assertFalse(row?.allow_non_post_quantum == true)
+        assertNull(org.astermail.android.mail.ratchet.post_quantum_consent_from_row(row?.allow_non_post_quantum == true, row?.non_post_quantum_consent_json))
+        assertEquals(
+            mapOf("friend@astermail.org" to "identity_seen"),
+            org.astermail.android.mail.ratchet.post_quantum_consent_from_row(true, row?.non_post_quantum_consent_json)?.granted_identities,
+        )
+    }
+
+    @Test
+    fun `retry_failed_send with send anyway grants only the identity the refused send showed`() = runTest {
+        pending_send_dao.rows["p_pq"] = pending_row("p_pq", status = "failed").copy(
+            non_post_quantum_consent_json = org.astermail.android.mail.ratchet.encode_post_quantum_consent(
+                mapOf("friend@astermail.org" to "identity_seen"),
+            ),
+        )
         repo.reconcile_pending_sends()
 
         repo.retry_failed_send("p_pq", allow_non_post_quantum = true)
@@ -4365,8 +4391,6 @@ class MailRepositoryTest {
             ),
         )
         every { session_key_store.has_ratchet_keys() } returns true
-        every { ratchet_encryptor.post_quantum_consent_for(any(), any()) } returns
-            mapOf("friend@astermail.org" to "identity_current")
         val sealed_with = mutableListOf<Map<String, String>?>()
         coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any(), any(), any()) } coAnswers {
             sealed_with += kotlinx.coroutines.currentCoroutineContext()[
@@ -4380,8 +4404,33 @@ class MailRepositoryTest {
         assertEquals(PendingSendOutcome.SENT, repo.run_pending_send("pend_consent"))
 
         assertEquals(listOf(mapOf("friend@astermail.org" to "identity_seen")), sealed_with)
+    }
 
-        verify(exactly = 0) { ratchet_encryptor.post_quantum_consent_for(any(), any()) }
+    @Test
+    fun `an undo send stores only the consent given for that send`() = runTest {
+        coEvery { mail_api.create_message(any()) } returns CreateMailItemResponse(id = "safety_draft_pq", success = true)
+
+        repo.schedule_send_with_undo(
+            to = listOf("friend@astermail.org"),
+            cc = emptyList(),
+            bcc = emptyList(),
+            subject = "Hi",
+            body_html = "<p>hello</p>",
+            sender_email = "me@astermail.org",
+            sender_display_name = null,
+            undo_seconds = 10,
+            draft_id = null,
+            allow_non_post_quantum = true,
+            post_quantum_consent = mapOf("friend@astermail.org" to "identity_seen"),
+        )
+
+        val row = pending_send_dao.rows.values.single()
+        assertEquals(
+            mapOf("friend@astermail.org" to "identity_seen"),
+            org.astermail.android.mail.ratchet.post_quantum_consent_from_row(row.allow_non_post_quantum, row.non_post_quantum_consent_json)
+                ?.granted_identities,
+        )
+        repo.pending_undo_send.value?.undo()
     }
 
     @Test

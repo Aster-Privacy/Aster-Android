@@ -1791,6 +1791,7 @@ class MailRepository @Inject constructor(
         pgp_recipients: List<String> = emptyList(),
         ack_scope: String? = null,
         priority: String? = null,
+        post_quantum_consent: Map<String, String> = emptyMap(),
     ): Result<String> {
         val delay_ms = clamp_undo_send_seconds(undo_seconds) * 1000L
         val pending_id = java.util.UUID.randomUUID().toString()
@@ -1835,6 +1836,7 @@ class MailRepository @Inject constructor(
                     force_pgp = force_pgp,
                     pgp_recipients = pgp_recipients,
                     priority = priority,
+                    post_quantum_consent = post_quantum_consent,
                 )
             }
         }
@@ -1894,6 +1896,7 @@ class MailRepository @Inject constructor(
         force_pgp: Boolean? = null,
         pgp_recipients: List<String> = emptyList(),
         priority: String? = null,
+        post_quantum_consent: Map<String, String> = emptyMap(),
     ): String {
         val already_queued = draft_id?.takeIf { it.isNotBlank() }?.let { existing_draft_id ->
             pending_rows_for_current_account()?.firstOrNull { queued ->
@@ -1926,9 +1929,7 @@ class MailRepository @Inject constructor(
             account_id = session_key_store.get_user_id(),
             allow_non_post_quantum = allow_non_post_quantum,
             non_post_quantum_consent_json = if (allow_non_post_quantum) {
-                org.astermail.android.mail.ratchet.encode_post_quantum_consent(
-                    post_quantum_consent_snapshot(sender_email, to + cc + bcc),
-                )
+                org.astermail.android.mail.ratchet.encode_post_quantum_consent(post_quantum_consent)
             } else {
                 null
             },
@@ -2455,6 +2456,7 @@ class MailRepository @Inject constructor(
                 _send_result_events.tryEmit(
                     Result.failure(server_rejection_cause(err) ?: err ?: IllegalStateException("send rejected")),
                 )
+                note_post_quantum_refusal(pending_id, err)
                 mark_send_failed(pending_id, send_failure_reason_for(err))
                 refresh_failed_send_count()
                 preserve_failed_send_draft(pending_id, row, recipients, attachments)
@@ -2718,15 +2720,11 @@ class MailRepository @Inject constructor(
         }
         if (readable != null) {
             runCatching {
-                val recipients = listOf(readable.to_json, readable.cc_json, readable.bcc_json)
-                    .flatMap { raw -> runCatching { outbox_json.decodeFromString<List<String>>(raw) }.getOrDefault(emptyList()) }
                 pending_send_dao.upsert(
                     readable.copy(
                         status = STATUS_PENDING,
                         allow_non_post_quantum = true,
-                        non_post_quantum_consent_json = org.astermail.android.mail.ratchet.encode_post_quantum_consent(
-                            post_quantum_consent_snapshot(readable.sender_email, recipients),
-                        ),
+                        non_post_quantum_consent_json = readable.non_post_quantum_consent_json,
                     ),
                 )
             }
@@ -2739,21 +2737,40 @@ class MailRepository @Inject constructor(
         settle_send_problem()
     }
 
-    private fun post_quantum_consent_snapshot(sender_email: String?, recipients: List<String>): Map<String, String> {
-        val from_addr = sender_email?.takeIf { it.isNotBlank() } ?: session_key_store.get_user_email().orEmpty()
-        if (from_addr.isBlank()) return emptyMap()
-        return runCatching { ratchet_encryptor.post_quantum_consent_for(from_addr, recipients) }
-            .getOrNull()
-            .orEmpty()
+    private suspend fun note_post_quantum_refusal(pending_id: String, err: Throwable?) {
+        val refusal = generateSequence(err) { it.cause }.take(8)
+            .filterIsInstance<org.astermail.android.mail.ratchet.PostQuantumUnavailableException>()
+            .firstOrNull() ?: return
+        runCatching {
+            val readable = pending_send_dao.get_readable(pending_id) ?: return@runCatching
+            pending_send_dao.upsert(
+                readable.copy(
+                    allow_non_post_quantum = false,
+                    non_post_quantum_consent_json = org.astermail.android.mail.ratchet.encode_post_quantum_consent(
+                        refusal.identities,
+                    ),
+                ),
+            )
+        }
     }
-
-    private suspend fun current_post_quantum_consent(): org.astermail.android.mail.ratchet.PostQuantumConsent? =
-        kotlinx.coroutines.currentCoroutineContext()[org.astermail.android.mail.ratchet.PostQuantumConsent]
 
     private suspend fun <T> with_post_quantum_consent(
         consent: org.astermail.android.mail.ratchet.PostQuantumConsent?,
         block: suspend () -> T,
     ): T = if (consent == null) block() else withContext(consent) { block() }
+
+    private suspend fun <T> with_granted_post_quantum_consent(
+        allow_non_post_quantum: Boolean,
+        granted: Map<String, String>,
+        block: suspend () -> T,
+    ): T = with_post_quantum_consent(
+        if (allow_non_post_quantum && granted.isNotEmpty()) {
+            org.astermail.android.mail.ratchet.PostQuantumConsent(granted)
+        } else {
+            null
+        },
+        block,
+    )
 
     suspend fun discard_failed_send(pending_id: String) {
         val row = runCatching { pending_send_dao.get_by_id(pending_id) }.getOrNull()
@@ -7688,14 +7705,17 @@ class MailRepository @Inject constructor(
         pgp_recipients: List<String> = emptyList(),
         ack_scope: String? = null,
         priority: String? = null,
+        post_quantum_consent: Map<String, String> = emptyMap(),
     ): Result<SimpleSendResponse> {
         val used_acknowledgments = java.util.Collections.synchronizedList(mutableListOf<ExternalKeyAcknowledgmentUse>())
-        return send_email_inner(
-            to, cc, bcc, subject, body_html, sender_email, sender_display_name, thread_token, expires_at,
-            expiry_password, attachments, sender_alias_hash, suppress_branding, allow_non_post_quantum,
-            client_send_id, force_pgp, pgp_recipients, ack_scope, used_acknowledgments,
-            MailPriorityRules.outgoing(MailPriorityRules.from_wire(priority)),
-        ).also { result ->
+        return with_granted_post_quantum_consent(allow_non_post_quantum, post_quantum_consent) {
+            send_email_inner(
+                to, cc, bcc, subject, body_html, sender_email, sender_display_name, thread_token, expires_at,
+                expiry_password, attachments, sender_alias_hash, suppress_branding, allow_non_post_quantum,
+                client_send_id, force_pgp, pgp_recipients, ack_scope, used_acknowledgments,
+                MailPriorityRules.outgoing(MailPriorityRules.from_wire(priority)),
+            )
+        }.also { result ->
             if (result.getOrNull()?.success == true) {
                 consume_unpinned_acknowledgments(ack_scope, used_acknowledgments.toList())
             }
@@ -8106,13 +8126,8 @@ class MailRepository @Inject constructor(
         wrapped: String,
         allow_non_post_quantum: Boolean,
     ): String {
-        val consent = if (allow_non_post_quantum && current_post_quantum_consent() == null) {
-            org.astermail.android.mail.ratchet.PostQuantumConsent(post_quantum_consent_snapshot(from_addr, recipients))
-        } else {
-            null
-        }
         val encrypted = try {
-            with_post_quantum_consent(consent) {
+            run {
                 org.astermail.android.mail.ratchet.seal_internal_body(
                     recipients = recipients,
                     allow_non_post_quantum = allow_non_post_quantum,
@@ -8228,6 +8243,25 @@ class MailRepository @Inject constructor(
         reply_subject: String? = null,
         in_reply_to: String? = null,
         allow_non_post_quantum: Boolean = false,
+        post_quantum_consent: Map<String, String> = emptyMap(),
+    ): Result<String?> = with_granted_post_quantum_consent(allow_non_post_quantum, post_quantum_consent) {
+        send_reaction_sealed(
+            target_message_id, message_group_id, thread_token, recipient, emoji, sender_email,
+            sender_alias_hash, reply_subject, in_reply_to, allow_non_post_quantum,
+        )
+    }
+
+    private suspend fun send_reaction_sealed(
+        target_message_id: String,
+        message_group_id: String?,
+        thread_token: String?,
+        recipient: String,
+        emoji: String,
+        sender_email: String?,
+        sender_alias_hash: String?,
+        reply_subject: String?,
+        in_reply_to: String?,
+        allow_non_post_quantum: Boolean,
     ): Result<String?> = runCatching {
         if (!is_aster_domain_recipient(recipient) && require_encryption_enabled()) {
             throw EncryptionRequiredException(context.getString(R.string.send_requires_encryption))
@@ -8985,6 +9019,25 @@ class MailRepository @Inject constructor(
         scheduled_at: String,
         sender_alias_hash: String? = null,
         allow_non_post_quantum: Boolean = false,
+        post_quantum_consent: Map<String, String> = emptyMap(),
+    ): Result<String> = with_granted_post_quantum_consent(allow_non_post_quantum, post_quantum_consent) {
+        schedule_email_sealed(
+            subject, body_html, sender_email, sender_display_name, to, cc, bcc, scheduled_at,
+            sender_alias_hash, allow_non_post_quantum,
+        )
+    }
+
+    private suspend fun schedule_email_sealed(
+        subject: String,
+        body_html: String,
+        sender_email: String?,
+        sender_display_name: String?,
+        to: List<String>,
+        cc: List<String>,
+        bcc: List<String>,
+        scheduled_at: String,
+        sender_alias_hash: String?,
+        allow_non_post_quantum: Boolean,
     ): Result<String> = runCatching {
         val all_recipients = to + cc + bcc
         classify_recipients(all_recipients)
