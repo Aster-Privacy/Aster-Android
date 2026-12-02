@@ -672,8 +672,9 @@ class RatchetIdentityPinStore @Inject constructor(
         val contact = contact_of(recipient_email) ?: return@withLock false
         if (fingerprint.isBlank()) return@withLock false
         val scope = refresh_scope()
-        when (read_owner_entry(scope, contact).state) {
-            SavedKeyState.FOUND -> true
+        val entry = read_owner_entry(scope, contact)
+        when (entry.state) {
+            SavedKeyState.FOUND -> entry.values.first().equals(fingerprint, ignoreCase = true)
             SavedKeyState.CONFLICT, SavedKeyState.UNREADABLE -> false
             SavedKeyState.ABSENT -> runCatching {
                 prefs.edit().putString(scoped(scope, owner_key(contact.id)), fingerprint).commit()
