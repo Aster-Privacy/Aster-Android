@@ -348,6 +348,7 @@ fun SearchScreen(
     val context_for_prefs = androidx.compose.ui.platform.LocalContext.current
     val search_state by mail_vm.search_state.collectAsStateWithLifecycle()
     org.astermail.android.ui.mail.mail_toast_events(mail_vm)
+    org.astermail.android.ui.mail.batch_action_toast(mail_vm)
     val initial_parsed = remember(initial_query) { parse_query(initial_query.trim()) }
     var operator_chips by rememberSaveable(initial_query, stateSaver = operator_chips_saver) {
         mutableStateOf(initial_parsed.operators)
