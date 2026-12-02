@@ -35,6 +35,7 @@ import org.astermail.android.crypto.ratchet.RecoveryLaneKey
 class RecoveryLaneKeyStore @Inject constructor(
     private val ratchet_api: RatchetApi,
 ) {
+    private val publish_api = OwnerBoundRatchetApi(ratchet_api)
 
     private class CachedRecipient(val key: RecoveryLaneKey.Public?, val fetched_at: Long)
 
@@ -134,7 +135,7 @@ class RecoveryLaneKeyStore @Inject constructor(
         val built = RecoveryLaneKey.generate(identity_jwk, identity_public, now)
         return try {
             val sealed_private = RecoveryLaneKey.seal_private(identity_jwk, built.record, built.secret)
-            val stored = ratchet_api.put_lane_key(UploadLaneKeyRequest(built.record, sealed_private))
+            val stored = publish_api.put_lane_key(UploadLaneKeyRequest(built.record, sealed_private))
             synchronized(lock) { own_rows.remove(identity_public) }
             stored
         } finally {

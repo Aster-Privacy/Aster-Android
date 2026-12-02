@@ -66,6 +66,10 @@ open class AddressIdentityDirectory @Inject constructor(
     private val owner_keys: AddressOwnerKeys? = null,
     private val lane_keys: RecoveryLaneKeyStore? = null,
 ) {
+    private val publish_api = OwnerBoundRatchetApi(ratchet_api)
+
+    private val owner_source = PublishOwnerSource(session_key_store, null)
+
     private data class PublishedState(
         val fingerprint: String,
         val state: AddressEntryState,
@@ -172,7 +176,7 @@ open class AddressIdentityDirectory @Inject constructor(
     private suspend fun upload_entry(form: String): UploadOutcome {
         val entry = AddressIdentity.sign_entry(current_source(), previous_identity_jwks(), form)
             ?: return UploadOutcome(AddressEntryState.FAILED, 0L)
-        val result = ratchet_api.upload_address_bundle(
+        val result = publish_api.upload_address_bundle(
             UploadAddressBundleRequest(
                 address = entry.address,
                 kem_identity_key = entry.kem_identity_key,
@@ -249,7 +253,10 @@ open class AddressIdentityDirectory @Inject constructor(
         }
     }
 
-    suspend fun address_entry_state(address: String): AddressEntryState {
+    suspend fun address_entry_state(address: String): AddressEntryState =
+        with_publish_owner(owner_source) { owned_entry_state(address) }
+
+    private suspend fun owned_entry_state(address: String): AddressEntryState {
         val exact = AddressIdentity.normalize(address)
         if (exact.isEmpty() || session_key_store.get_ratchet_identity_jwk().isNullOrBlank()) {
             return AddressEntryState.FAILED
@@ -269,7 +276,10 @@ open class AddressIdentityDirectory @Inject constructor(
         return if (known.fingerprint == fingerprint && now_ms() < known.retry_at) known.state else null
     }
 
-    suspend fun publish_address_entries(addresses: List<String>) {
+    suspend fun publish_address_entries(addresses: List<String>) =
+        with_publish_owner(owner_source) { publish_entries(addresses) }
+
+    private suspend fun publish_entries(addresses: List<String>) {
         val unique = addresses
             .map { AddressIdentity.normalize(it) }
             .filter { it.isNotEmpty() && !is_primary_address(it) }

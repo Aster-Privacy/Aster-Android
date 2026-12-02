@@ -27,6 +27,7 @@ sealed class RatchetBootstrapOutcome {
     data class Deferred(val reason: String) : RatchetBootstrapOutcome()
     data class Failed(val reason: String) : RatchetBootstrapOutcome()
     object InFlight : RatchetBootstrapOutcome()
+    object OwnerChanged : RatchetBootstrapOutcome()
 
     val bundle_confirmed: Boolean
         get() = this == Published || this == AlreadyPublished
