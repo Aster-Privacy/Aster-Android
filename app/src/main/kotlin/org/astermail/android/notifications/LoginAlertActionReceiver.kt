@@ -39,8 +39,11 @@ class LoginAlertActionReceiver : BroadcastReceiver() {
             ACTION_REVOKE -> {
                 val session_id = intent.getStringExtra(LoginAlertNotifier.KEY_SESSION_ID).orEmpty()
                 if (session_id.isBlank()) return
-                LoginAlertNotifier.show_revoking(context, notification_id)
-                LoginAlertRevokeWorker.enqueue(context, session_id, notification_id)
+                val app = context.applicationContext
+                run_async {
+                    LoginAlertNotifier.show_revoking(app, notification_id)
+                    LoginAlertRevokeWorker.enqueue(app, session_id, notification_id)
+                }
             }
         }
     }
