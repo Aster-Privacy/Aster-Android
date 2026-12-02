@@ -139,6 +139,7 @@ class RatchetOwnerKeyPinTest {
         assertTrue(store.pin_owner_key_if_absent("peer@astermail.org", "AAAA"))
         commit_result = false
 
-        assertTrue(store.pin_owner_key_if_absent("peer@astermail.org", "BBBB"))
+        assertTrue(store.pin_owner_key_if_absent("peer@astermail.org", "AAAA"))
+        assertFalse(store.pin_owner_key_if_absent("peer@astermail.org", "BBBB"))
     }
 }
