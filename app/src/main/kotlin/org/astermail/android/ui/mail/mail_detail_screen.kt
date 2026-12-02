@@ -4069,7 +4069,7 @@ internal fun expanded_message(
             val html = msg.body_html
             when {
                 html.isNullOrBlank() -> renderable_part_memo.Resolved(null)
-                msg.body.isBlank() || msg.body == html -> renderable_part_memo.Resolved(html)
+                msg.body == html -> renderable_part_memo.Resolved(html)
                 else -> renderable_part_memo.get(html_part_key)
             }
         }

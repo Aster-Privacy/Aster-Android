@@ -22,6 +22,7 @@
 package org.astermail.android.ui.mail
 
 import org.jsoup.Jsoup
+import org.jsoup.nodes.DataNode
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.Node
@@ -242,8 +243,82 @@ internal fun html_has_renderable_content(html: String): Boolean = try {
 
 internal fun renderable_html_part(body_html: String?, body: String): String? {
     if (body_html.isNullOrBlank()) return null
-    if (body.isBlank() || body == body_html) return body_html
-    return if (html_has_renderable_content(body_html)) body_html else null
+    if (body == body_html) return body_html
+    val camouflaged = html_text_is_camouflaged(body_html)
+    if (body.isBlank()) return if (camouflaged) null else body_html
+    return if (!camouflaged && html_has_renderable_content(body_html)) body_html else null
+}
+
+private val COLOR_DECLARATION = Regex("""(?<![a-z-])color\s*:\s*([^;!]+)""", RegexOption.IGNORE_CASE)
+
+private val BACKGROUND_DECLARATION =
+    Regex("""(?<![a-z-])background(?:-color)?\s*:\s*([^;!]+)""", RegexOption.IGNORE_CASE)
+
+private val PAINT_RGB = Regex("""rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})""", RegexOption.IGNORE_CASE)
+
+private fun normalize_paint(raw: String): String? {
+    val value = raw.trim().lowercase()
+    val hex = Regex("""#([0-9a-f]{3}|[0-9a-f]{6})(?![0-9a-f])""").find(value)?.groupValues?.get(1)
+    if (hex != null) return "#" + if (hex.length == 3) hex.map { "$it$it" }.joinToString("") else hex
+    val rgb = PAINT_RGB.find(value)
+    if (rgb != null) return "#" + rgb.groupValues.drop(1).joinToString("") { "%02x".format(it.toInt().coerceIn(0, 255)) }
+    return when (value.substringBefore(' ')) {
+        "white" -> "#ffffff"
+        "black" -> "#000000"
+        "transparent" -> "transparent"
+        else -> null
+    }
+}
+
+private fun stylesheet_paint(root: Element, property: Regex): Map<Element, String> {
+    val painted: MutableMap<Element, String> = java.util.IdentityHashMap()
+    val css = root.select("style").joinToString(" ") { it.data() }
+    if (css.isBlank()) return painted
+    val flat = strip_nested_blocks(strip_css_block_comments(css))
+    for (rule in CSS_RULE.findAll(flat)) {
+        val paint = property.find(rule.groupValues[2])?.groupValues?.get(1)?.let(::normalize_paint) ?: continue
+        for (selector in mail_selectors(sequenceOf(rule.groupValues[1]))) {
+            val matches = runCatching { root.select(selector).toList() }.getOrDefault(emptyList())
+            for (element in matches) painted[element] = paint
+        }
+    }
+    return painted
+}
+
+private fun html_text_is_camouflaged(html: String): Boolean = try {
+    if (html.length > RENDERABLE_SCAN_LIMIT) {
+        false
+    } else {
+        val root = Jsoup.parseBodyFragment(html).body()
+        val colors = stylesheet_paint(root, COLOR_DECLARATION)
+        val backgrounds = stylesheet_paint(root, BACKGROUND_DECLARATION)
+        root.select("script, style, template, head, title, noscript").remove()
+        val texts = collect_text_nodes(root).filter { it.wholeText.replace(INVISIBLE_CHARACTERS, "").isNotBlank() }
+        val has_media = root.selectFirst("svg, video, canvas, picture") != null ||
+            root.select("img").any { !is_tracking_pixel(it) }
+        texts.isNotEmpty() && !has_media && texts.all { node ->
+            var color: String? = null
+            var background: String? = null
+            var current: Node? = node.parentNode()
+            while (current != null) {
+                if (current is Element) {
+                    if (color == null) {
+                        color = COLOR_DECLARATION.find(current.attr("style"))?.groupValues?.get(1)?.let(::normalize_paint)
+                            ?: colors[current]
+                    }
+                    if (background == null) {
+                        background = BACKGROUND_DECLARATION.find(current.attr("style"))?.groupValues?.get(1)?.let(::normalize_paint)
+                            ?: backgrounds[current]
+                            ?: normalize_paint(current.attr("bgcolor"))
+                    }
+                }
+                current = current.parentNode()
+            }
+            color == "transparent" || (color != null && color == background)
+        }
+    }
+} catch (_: Throwable) {
+    false
 }
 
 private val HIDING_DECLARATION = Regex(
@@ -263,6 +338,45 @@ private val SUBTREE_HIDING_DECLARATION = Regex(
 
 private val ZERO_FONT_SIZE =
     Regex("""(?<![a-z-])font-size\s*:\s*0(?:\.0+)?(?:px|pt|em|rem|%)?(?![.\d])""", RegexOption.IGNORE_CASE)
+
+private val ZERO_HEIGHT =
+    Regex("""(?<![a-z-])height\s*:\s*0(?:\.0+)?(?:px|pt|em|rem|%)?(?![.\d])\s*(?:!important)?\s*;?""", RegexOption.IGNORE_CASE)
+
+private val CLIPPED_OVERFLOW =
+    Regex("""(?<![a-z-])overflow(?:-y)?\s*:\s*(?:hidden|clip)\s*(?:!important)?\s*;?""", RegexOption.IGNORE_CASE)
+
+private val ROOT_SELECTORS = setOf("html", "body", ":root")
+
+private fun clips_to_zero_height(style: String): Boolean =
+    ZERO_HEIGHT.containsMatchIn(style) && CLIPPED_OVERFLOW.containsMatchIn(style)
+
+private fun root_hiding_rules_present(root: Element): Boolean {
+    val css = root.select("style").joinToString(" ") { it.data() }
+    if (css.isBlank()) return false
+    val flat = strip_nested_blocks(strip_css_block_comments(css))
+    return CSS_RULE.findAll(flat).any { rule ->
+        HIDING_DECLARATION.containsMatchIn(rule.groupValues[2]) &&
+            rule.groupValues[1].split(',').any { it.trim().lowercase() in ROOT_SELECTORS }
+    }
+}
+
+private fun strip_root_hiding_rules(root: Element) {
+    for (sheet in root.select("style")) {
+        val css = sheet.data()
+        val rewritten = CSS_RULE.replace(css) { rule ->
+            val selectors = rule.groupValues[1].split(',').map { it.trim().lowercase() }
+            if (selectors.any { it in ROOT_SELECTORS }) {
+                rule.value.replace(rule.groupValues[2], HIDING_DECLARATION.replace(rule.groupValues[2], ""))
+            } else {
+                rule.value
+            }
+        }
+        if (rewritten != css) {
+            sheet.empty()
+            sheet.appendChild(DataNode(rewritten))
+        }
+    }
+}
 
 private val FONT_SIZE_DECLARATION = Regex("""(?<![a-z-])font-size\s*:""", RegexOption.IGNORE_CASE)
 
@@ -319,14 +433,16 @@ private fun stylesheet_hidden_elements(root: Element): Set<Element> {
     return hidden
 }
 
-private fun is_hidden(node: Node, sheet_hidden: Set<Element>, is_text: Boolean): Boolean {
+private fun is_hidden(node: Node, sheet_hidden: Set<Element>, is_text: Boolean, root_hidden: Boolean = false): Boolean {
+    if (root_hidden) return true
     var sized = false
     var current: Node? = node
     while (current != null) {
         if (current is Element) {
             if (current in sheet_hidden) return true
+            if (current.hasAttr("hidden")) return true
             val style = current.attr("style")
-            if (SUBTREE_HIDING_DECLARATION.containsMatchIn(style)) return true
+            if (SUBTREE_HIDING_DECLARATION.containsMatchIn(style) || clips_to_zero_height(style)) return true
             if (ZERO_FONT_SIZE.containsMatchIn(style)) {
                 if (is_text && !sized) return true
             } else if (FONT_SIZE_DECLARATION.containsMatchIn(style)) {
@@ -339,18 +455,31 @@ private fun is_hidden(node: Node, sheet_hidden: Set<Element>, is_text: Boolean):
 }
 
 private fun reveal_fully_hidden_content(root: Element) {
-    val inline_hidden = root.select("[style]").filter { HIDING_DECLARATION.containsMatchIn(it.attr("style")) }
+    val inline_hidden = root.select("[style]").filter {
+        val style = it.attr("style")
+        HIDING_DECLARATION.containsMatchIn(style) || clips_to_zero_height(style)
+    }
+    val attribute_hidden = root.select("[hidden]").toList()
+    val root_hidden = root_hiding_rules_present(root)
     val sheet_hidden = stylesheet_hidden_elements(root)
-    val hidden = (inline_hidden + sheet_hidden).distinct()
-    if (hidden.isEmpty()) return
+    val hidden = (inline_hidden + attribute_hidden + sheet_hidden).distinct()
+    if (hidden.isEmpty() && !root_hidden) return
     val texts = collect_text_nodes(root).filter { it.wholeText.replace(INVISIBLE_CHARACTERS, "").isNotBlank() }
     if (texts.isEmpty()) return
-    if (texts.any { !is_hidden(it, sheet_hidden, is_text = true) }) return
-    val visible_media = root.select("img, video, picture, svg, canvas")
-        .any { !is_hidden(it, sheet_hidden, is_text = false) && !(it.tagName().lowercase() == "img" && is_tracking_pixel(it)) }
+    if (texts.any { !is_hidden(it, sheet_hidden, is_text = true, root_hidden = root_hidden) }) return
+    val visible_media = root.select("img, video, picture, svg, canvas").any {
+        !is_hidden(it, sheet_hidden, is_text = false, root_hidden = root_hidden) &&
+            !(it.tagName().lowercase() == "img" && is_tracking_pixel(it))
+    }
     if (visible_media) return
+    if (root_hidden) strip_root_hiding_rules(root)
+    for (element in attribute_hidden) element.removeAttr("hidden")
     for (element in inline_hidden) {
-        val style = HIDING_DECLARATION.replace(element.attr("style"), "").trim()
+        var style = HIDING_DECLARATION.replace(element.attr("style"), "")
+        if (clips_to_zero_height(style)) {
+            style = CLIPPED_OVERFLOW.replace(ZERO_HEIGHT.replace(style, ""), "")
+        }
+        style = style.trim()
         if (style.isEmpty()) element.removeAttr("style") else element.attr("style", style)
     }
     for (element in sheet_hidden) {
