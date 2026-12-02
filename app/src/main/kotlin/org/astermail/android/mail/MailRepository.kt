@@ -1674,8 +1674,33 @@ class MailRepository @Inject constructor(
         }
     }
 
+    private val learned_own_by_account = java.util.concurrent.ConcurrentHashMap<String, Set<String>>()
+
+    private fun learned_account_key(): String =
+        session_key_store.get_user_email()?.trim()?.lowercase().orEmpty()
+
+    private fun learned_own_addresses(): Set<String> =
+        learned_own_by_account[learned_account_key()] ?: emptySet()
+
+    internal fun learn_own_addresses(candidates: Collection<String>, sender_email: String?): Boolean {
+        val account = learned_account_key()
+        if (account.isEmpty()) return false
+        val known = ArrayList<String?>(registered_own_addresses)
+        known.addAll(learned_own_addresses())
+        known.add(sender_email)
+        known.add(session_key_store.get_user_email())
+        val accepted = org.astermail.android.mail.ratchet.accept_learned_own_addresses(candidates, known)
+            .map { org.astermail.android.mail.ratchet.canonical_own_address_form(it) }
+        val before = learned_own_addresses()
+        val after = before + accepted
+        if (after == before) return false
+        learned_own_by_account[account] = after
+        return true
+    }
+
     internal fun is_own_address(address: String, sender_email: String?): Boolean {
         val known = ArrayList<String?>(registered_own_addresses)
+        known.addAll(learned_own_addresses())
         known.add(sender_email)
         known.add(session_key_store.get_user_email())
         return org.astermail.android.mail.ratchet.matches_own_address(address, known)
@@ -3004,6 +3029,8 @@ class MailRepository @Inject constructor(
         clear_caches()
         ratchet_plaintext_cache.clear()
         sender_pgp_key_cache.clear()
+        learned_own_by_account.clear()
+        registered_own_addresses = emptySet()
         address_directory_provider?.get()?.clear()
     }
 
@@ -7976,14 +8003,12 @@ class MailRepository @Inject constructor(
         val learned = if (failure is ApiError.ValidationError &&
             failure.code == org.astermail.android.mail.ratchet.SELF_COPY_REQUIRED_CODE
         ) {
-            org.astermail.android.mail.ratchet.parse_self_copy_addresses(failure.messages.joinToString(" "))
+            org.astermail.android.mail.ratchet.read_self_addresses(failure.details, failure.messages.joinToString(" "))
         } else {
             emptyList()
         }
         if (learned.isEmpty()) return first
-        val before = registered_own_addresses
-        registered_own_addresses = before + learned.map { normalize_own_address(it) }
-        if (registered_own_addresses == before) return first
+        if (!learn_own_addresses(learned, sender_email)) return first
         return attempt()
     }
 
@@ -8488,6 +8513,7 @@ class MailRepository @Inject constructor(
         own_key: String?,
     ): String? {
         val own = is_own_address(recipient, from_addr)
+        if (own) return own_key?.takeIf { it.isNotBlank() }
         val lookup = recipient_lookup_address(recipient)
         val username = recipient_lookup_username(lookup)
         val server_key = if (username.isEmpty()) {
@@ -8680,13 +8706,21 @@ class MailRepository @Inject constructor(
         val keys = ArrayList<String>()
         val seen = HashSet<String>()
         for (recipient in recipients.filter { is_internal_recipient(it) }) {
-            if (!seen.add(normalize_own_address(recipient))) continue
+            if (!seen.add(org.astermail.android.mail.ratchet.canonical_own_address_form(recipient).ifEmpty { normalize_own_address(recipient) })) continue
             val lookup = recipient_lookup_address(recipient)
             val username = recipient_lookup_username(lookup)
             if (username.isEmpty()) {
                 throw E2eEncryptionException(context.getString(R.string.e2e_encryption_failed))
             }
             val own = is_own_address(recipient, sender_email)
+            if (own) {
+                val own_key = own_public_key()
+                if (own_key.isNullOrBlank()) {
+                    throw E2eEncryptionException(context.getString(R.string.e2e_encryption_failed))
+                }
+                keys.add(own_key)
+                continue
+            }
             var lookup_error: Throwable? = null
             val server_key = try {
                 keys_api.get_recipient_public_key(username, lookup).public_key
@@ -8774,7 +8808,7 @@ class MailRepository @Inject constructor(
         attachment_plan: SealedAttachmentPlan?,
     ): List<SendAttachmentPayload> {
         val seen = HashSet<String>()
-        val unique = internal_recipients.filter { seen.add(normalize_own_address(it)) }
+        val unique = internal_recipients.filter { seen.add(org.astermail.android.mail.ratchet.canonical_own_address_form(it).ifEmpty { normalize_own_address(it) }) }
         if (unique.isEmpty()) {
             throw E2eEncryptionException(context.getString(R.string.e2e_encryption_failed))
         }

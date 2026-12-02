@@ -99,3 +99,30 @@ fun parse_self_copy_addresses(message: String): List<String> =
             at > 0 && at < candidate.length - 1 && candidate.indexOf('@', at + 1) < 0
         }
         .distinct()
+
+fun read_self_addresses(details: Map<String, String>, message: String): List<String> {
+    val structured = details["self_addresses"]
+        ?.split('\n')
+        ?.map { it.trim() }
+        ?.filter { it.contains('@') }
+        .orEmpty()
+    return if (structured.isNotEmpty()) structured.distinct() else parse_self_copy_addresses(message)
+}
+
+fun accept_learned_own_addresses(
+    candidates: Collection<String>,
+    known_own: Collection<String?>,
+): List<String> {
+    val known_forms = known_own.filterNotNull().map(::canonical_own_address_form).filter { it.isNotEmpty() }
+    val own_domains = known_forms.map { it.substringAfter('@') }.toSet()
+    return candidates.filter { candidate ->
+        val form = canonical_own_address_form(candidate)
+        if (form.isEmpty()) return@filter false
+        val domain = form.substringAfter('@')
+        when {
+            form in known_forms -> true
+            domain in dot_insensitive_domains -> false
+            else -> domain in own_domains
+        }
+    }.distinct()
+}

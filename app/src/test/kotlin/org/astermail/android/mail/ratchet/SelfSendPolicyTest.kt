@@ -195,4 +195,44 @@ class SelfSendPolicyTest {
         }
         assertNull(null)
     }
+
+    @Test
+    fun `structured self addresses win over message text`() {
+        val details = mapOf("self_addresses" to "a@astermail.org\nb@custom.example")
+        assertEquals(
+            listOf("a@astermail.org", "b@custom.example"),
+            read_self_addresses(details, "ignored c@x.example"),
+        )
+        assertEquals(listOf("c@x.example"), read_self_addresses(emptyMap(), "c@x.example"))
+    }
+
+    @Test
+    fun `a hostile server naming a contact is not learned`() {
+        val known = listOf("me@astermail.org", "side@custom.example")
+        assertTrue(accept_learned_own_addresses(listOf("friend@gmail.com"), known).isEmpty())
+        assertTrue(accept_learned_own_addresses(listOf("other@astermail.org"), known).isEmpty())
+        assertTrue(accept_learned_own_addresses(listOf("other@realiased.me"), known).isEmpty())
+    }
+
+    @Test
+    fun `an address in an own custom domain or an exact own form is learned`() {
+        val known = listOf("me@astermail.org", "side@custom.example")
+        assertEquals(
+            listOf("catchall@custom.example"),
+            accept_learned_own_addresses(listOf("catchall@custom.example"), known),
+        )
+        assertEquals(
+            listOf("m.e+x@astermail.org"),
+            accept_learned_own_addresses(listOf("m.e+x@astermail.org"), known),
+        )
+    }
+
+    @Test
+    fun `canonical form parity with the server on shared and custom domains`() {
+        assertEquals("me@astermail.org", canonical_own_address_form("M.e+tag@AsterMail.org"))
+        assertEquals("a.b@custom.example", canonical_own_address_form("a.b@custom.example"))
+        assertFalse(matches_own_address("ab@custom.example", listOf("a.b@custom.example")))
+        assertTrue(matches_own_address("a.b@realiased.me", listOf("ab@realiased.me")))
+        assertEquals("", canonical_own_address_form("@x.example"))
+    }
 }
