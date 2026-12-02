@@ -125,7 +125,7 @@ fun guard_rescue_group_matches(code: String, input: String): Boolean {
 
 fun guard_is_disabled(t: Throwable): Boolean = t is ApiError.NotFoundError || api_error_code(t) == GUARD_DISABLED_CODE
 
-fun guard_is_on(status: GuardStatus): Boolean = status.enrolled_at != null || status.switches != 0
+fun guard_is_on(status: GuardStatus): Boolean = status.switches != 0
 
 enum class guard_setup_step {
     loading,
