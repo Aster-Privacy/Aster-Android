@@ -3511,7 +3511,7 @@ class MailRepository @Inject constructor(
                     include_draft_attachments = true,
                     own_authored_only = true,
                     on_refused = { refused = true },
-                ).also { if (refused) throw DraftDecryptionException() }
+                ).also { if (refused || (it == null && !found.encrypted_content.isNullOrBlank())) throw DraftDecryptionException() }
             }
         }
         val item = withContext(Dispatchers.IO) { decrypt_draft_item(found) }

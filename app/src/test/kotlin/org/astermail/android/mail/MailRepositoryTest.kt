@@ -4005,6 +4005,15 @@ class MailRepositoryTest {
     }
 
     @Test
+    fun `an unreadable draft fails to open instead of opening empty`() = runTest {
+        serve_draft("draft_junk_open", "@@@", "@@@")
+
+        val result = repo.fetch_draft_for_compose("draft_junk_open")
+
+        assertTrue(result.exceptionOrNull() is DraftDecryptionException)
+    }
+
+    @Test
     fun `a level two draft under the data key still opens`() = runTest {
         val key = ByteArray(32) { (it + 21).toByte() }
         every { session_key_store.get_data_kek() } answers { key.copyOf() }
