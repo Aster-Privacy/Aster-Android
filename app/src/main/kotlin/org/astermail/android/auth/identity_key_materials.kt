@@ -272,7 +272,9 @@ fun merge_identity_keys_with(
         old_materials.addAll(vault_identity_key_materials(old_vault))
 
         for (armored in unique_non_empty(listOf(identity) + json_strings(old_vault.optJSONArray("previous_keys")))) {
-            val next = runCatching { relock(armored) }.getOrNull() ?: continue
+            val next = runCatching { relock(armored) }
+                .onFailure { if (it is VaultKeyRelockFailed) throw it }
+                .getOrNull() ?: continue
             reprotected.add(next)
             if (armored == identity) identity_ok = true
         }
