@@ -613,15 +613,15 @@ class RatchetEncryptor @Inject constructor(
                 true
             }
             DirectoryTrust.ENDORSED -> {
+                if (!address_directory.commit_owner_pin(recipient_email, resolved)) {
+                    throw RatchetEncryptionException(recipient_email, "recipient owner key pin unavailable")
+                }
                 identity_pins.adopt_endorsed_identity(
                     conversation_id = conversation_id,
                     peer_email = recipient_email,
                     identity_key_b64 = bundle.kem_identity_key,
                     observed_at = System.currentTimeMillis(),
                 )
-                if (!address_directory.commit_owner_pin(recipient_email, resolved)) {
-                    throw RatchetEncryptionException(recipient_email, "recipient owner key pin unavailable")
-                }
                 runCatching { identity_pins.mark_address_rooted(conversation_id) }
                 true
             }

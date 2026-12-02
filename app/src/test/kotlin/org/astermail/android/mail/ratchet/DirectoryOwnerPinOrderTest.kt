@@ -1,0 +1,94 @@
+//
+// Aster Communications Inc.
+//
+// Copyright (c) 2026 Aster Communications Inc.
+//
+// This file is part of this project.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+
+package org.astermail.android.mail.ratchet
+
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.test.runTest
+import org.astermail.android.api.keys.KeysApi
+import org.astermail.android.api.ratchet.PrekeyBundleResponse
+import org.astermail.android.api.ratchet.RatchetApi
+import org.astermail.android.crypto.ratchet.DerivedAddressKey
+import org.astermail.android.storage.SessionKeyStore
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Test
+
+class DirectoryOwnerPinOrderTest {
+
+    private val sender_email = "hello@astermail.org"
+    private val recipient_email = "kchaos@aster.cx"
+    private val conversation_id = X3dh.derive_conversation_id(sender_email, recipient_email)
+
+    private val state_store = mockk<RatchetStateStore>(relaxed = true)
+    private val session_key_store = mockk<SessionKeyStore>(relaxed = true)
+    private val identity_pins = mockk<RatchetIdentityPinStore>(relaxed = true)
+    private val directory = mockk<AddressIdentityDirectory>(relaxed = true)
+
+    private val bundle = PrekeyBundleResponse(
+        user_id = "u_1",
+        kem_identity_key = "peer-identity",
+        signed_prekey = "peer-prekey",
+        signed_prekey_signature = "",
+    )
+
+    @Before
+    fun setup() {
+        every { session_key_store.get_ratchet_identity_public_b64() } returns "sender-identity"
+        every { session_key_store.get_ratchet_identity_jwk() } returns "sender-jwk"
+        coEvery { directory.resolve_sender_identity(sender_email) } returns
+            DerivedAddressKey("sender-jwk", "sender-identity")
+        every { directory.own_address_identity(any(), any()) } returns null
+        coEvery { directory.commit_owner_pin(any(), any()) } returns false
+        coEvery { state_store.load(any()) } returns null
+    }
+
+    private fun encryptor(): RatchetEncryptor = RatchetEncryptor(
+        state_store,
+        session_key_store,
+        mockk<RatchetApi>(relaxed = true),
+        mockk<RatchetStateSyncer>(relaxed = true),
+        ConversationLocks(),
+        mockk<KeysApi>(relaxed = true),
+        identity_pins,
+        directory,
+        mockk<RatchetSenderKeyHeal>(relaxed = true),
+    )
+
+    private suspend fun send(): Throwable? = runCatching {
+        encryptor().encrypt_envelope(sender_email, listOf(recipient_email), "hello", allow_non_post_quantum = true)
+    }.exceptionOrNull()
+
+    @Test
+    fun `an endorsed key change is not adopted when the owner pin cannot be saved`() = runTest {
+        val resolved = ResolvedRecipientBundle(bundle, true, DirectoryTrust.ENDORSED, OwnerPinStatus.FIRST, "owner")
+        coEvery { directory.resolve_recipient_bundle(any(), recipient_email, conversation_id, any()) } returns resolved
+
+        val thrown = send()
+
+        assertEquals("recipient owner key pin unavailable", thrown?.message)
+        coVerify(exactly = 1) { directory.commit_owner_pin(recipient_email, resolved) }
+        coVerify(exactly = 0) { identity_pins.adopt_endorsed_identity(any(), any(), any(), any()) }
+    }
+}
