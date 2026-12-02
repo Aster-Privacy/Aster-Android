@@ -327,6 +327,16 @@ class RatchetRecoveryLanePqTest {
     }
 
     @Test
+    fun `an unreadable post quantum history does not block a confirmed classical send`() = runTest {
+        serve_bundle(post_quantum = false)
+        every { identity_pins.is_post_quantum_established(any()) } throws IllegalStateException("unreadable")
+
+        val sent = send()
+
+        assertNull(sent.pq_ciphertext)
+    }
+
+    @Test
     fun `a failed lane key lookup stops the send instead of sealing v1`() = runTest {
         serve_bundle(post_quantum = true)
         coEvery { ratchet_api.fetch_lane_key(any()) } throws java.io.IOException("offline")

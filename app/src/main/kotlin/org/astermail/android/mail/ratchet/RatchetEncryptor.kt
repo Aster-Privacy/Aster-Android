@@ -872,10 +872,6 @@ class RatchetEncryptor @Inject constructor(
             post_quantum_signed = session_pq_signed
         }
 
-        if (pq_ciphertext_b64 == null && post_quantum_expected(conversation_id, recipient_email)) {
-            post_quantum_signed = false
-        }
-
         val recovery_keys = resolve_recovery_lane_keys(bundle, state.bootstrap)
             ?: return null
         if (!RecoveryLanePolicy.lane_matches_body(pq_ciphertext_b64 != null, recovery_keys)) {
