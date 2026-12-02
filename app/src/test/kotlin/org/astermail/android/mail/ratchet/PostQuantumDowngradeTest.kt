@@ -41,7 +41,7 @@ class PostQuantumDowngradeTest {
     }
 
     @Test
-    fun an_identity_key_the_owner_did_not_sign_is_unsupported() {
+    fun an_identity_key_the_owner_did_not_sign_is_unverified_not_missing() {
         val status = classify_post_quantum_bundle(
             pq_capable = true,
             pq_prekey_pair = 4 to kem_key(),
@@ -49,7 +49,7 @@ class PostQuantumDowngradeTest {
             signature_covers_pq_identity = false,
         )
 
-        assertEquals(PostQuantumRecipientStatus.UNSUPPORTED, status)
+        assertEquals(PostQuantumRecipientStatus.UNVERIFIED, status)
     }
 
     @Test

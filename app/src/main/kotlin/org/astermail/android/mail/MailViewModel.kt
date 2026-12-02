@@ -609,7 +609,10 @@ class MailViewModel @Inject constructor(
                                 repository.check_post_quantum_coverage(listOf(recipient), from_email.ifBlank { null })
                             }.getOrNull()
                                 ?.takeIf { it.missing.isNotEmpty() }
-                                ?: org.astermail.android.mail.ratchet.PostQuantumCoverage(missing = missing_pq.recipients)
+                                ?: org.astermail.android.mail.ratchet.PostQuantumCoverage(
+                                    missing = missing_pq.recipients,
+                                    unverified = if (missing_pq.keys_unverified) missing_pq.recipients else emptyList(),
+                                )
                             kotlinx.coroutines.withContext(Dispatchers.Main) { on_post_quantum_missing(coverage) }
                         }
                     } else {

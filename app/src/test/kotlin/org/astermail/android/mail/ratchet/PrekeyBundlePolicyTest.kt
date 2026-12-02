@@ -126,6 +126,7 @@ class PrekeyBundlePolicyTest {
         }.exceptionOrNull()
         assertTrue(thrown is PostQuantumUnavailableException)
         assertEquals(listOf(recipient_email), (thrown as PostQuantumUnavailableException).recipients)
+        assertTrue(thrown.keys_unverified)
         assertEquals(0, pgp_calls)
     }
 

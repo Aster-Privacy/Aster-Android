@@ -2069,6 +2069,8 @@
     <string name="post_quantum_unavailable_message">%1$s n’a pas encore publié de clés post-quantiques : ce message ne peut utiliser que le chiffrement de bout en bout standard. Demandez à cette personne d’ouvrir Aster ou de mettre à jour son app pour réactiver la protection post-quantique.</string>
     <string name="post_quantum_downgrade_title">Envoyer sans les clés post-quantiques attendues ?</string>
     <string name="post_quantum_downgrade_message">%1$s publie des clés post-quantiques, mais le jeu de clés fourni pour ce message n’en contient aucune. Cela peut venir d’un problème de serveur ou d’une altération de la recherche de clés. Pour conserver la protection post-quantique, annulez et réessayez plus tard.</string>
+    <string name="post_quantum_unverified_title">Envoyer sans chiffrement post-quantique ?</string>
+    <string name="post_quantum_unverified_message">%1$s dispose de clés post-quantiques, mais Aster n\'a pas pu confirmer leur authenticité. Ce message ne peut donc utiliser que le chiffrement de bout en bout standard. Réessayez dans un instant ou demandez à cette personne d\'ouvrir Aster pour republier ses clés.</string>
     <string name="key_trust_change_title">La clé de chiffrement a changé</string>
     <string name="key_trust_change_message">La clé de chiffrement de %1$s a changé depuis la dernière recherche. Vérifiez la nouvelle empreinte avec le destinataire par un autre canal avant d’envoyer.</string>
     <string name="key_trust_change_detail">%1$s : avant %2$s, maintenant %3$s.</string>

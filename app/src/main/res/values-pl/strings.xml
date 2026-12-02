@@ -1390,6 +1390,8 @@
     <string name="post_quantum_unavailable_message">%1$s nie opublikował jeszcze kluczy postkwantowych, więc ta wiadomość może użyć tylko standardowego szyfrowania end-to-end. Poproś tę osobę o otwarcie Aster lub zaktualizowanie aplikacji.</string>
     <string name="post_quantum_downgrade_title">Wysłać bez oczekiwanych kluczy postkwantowych?</string>
     <string name="post_quantum_downgrade_message">%1$s publikuje klucze postkwantowe, ale zestaw kluczy pobrany dla tej wiadomości nie zawiera żadnego z nich. Przyczyną może być problem serwera albo manipulacja przy pobieraniu kluczy. Aby zachować ochronę postkwantową, anuluj i spróbuj ponownie później.</string>
+    <string name="post_quantum_unverified_title">Wysłać bez szyfrowania postkwantowego?</string>
+    <string name="post_quantum_unverified_message">%1$s ma klucze postkwantowe, ale Aster nie mógł potwierdzić ich autentyczności, więc ta wiadomość może używać tylko standardowego szyfrowania end-to-end. Spróbuj ponownie za chwilę albo poproś odbiorcę o otwarcie Aster, aby ponownie opublikować klucze.</string>
     <string name="key_trust_change_title">Klucz szyfrowania się zmienił</string>
     <string name="key_trust_change_message">Klucz szyfrowania dla %1$s zmienił się od ostatniego sprawdzenia. Przed wysłaniem potwierdź nowy odcisk klucza z odbiorcą innym kanałem.</string>
     <string name="key_trust_change_detail">%1$s: było %2$s, jest %3$s.</string>

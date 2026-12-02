@@ -1384,6 +1384,8 @@
     <string name="post_quantum_unavailable_message">%1$s todavía no ha publicado claves poscuánticas, así que este mensaje solo puede usar el cifrado de extremo a extremo estándar. Pídele que abra Aster o actualice su app para volver a activar la protección poscuántica.</string>
     <string name="post_quantum_downgrade_title">¿Enviar sin las claves poscuánticas esperadas?</string>
     <string name="post_quantum_downgrade_message">%1$s publica claves poscuánticas, pero el conjunto de claves entregado para este mensaje no incluye ninguna. Puede deberse a un problema del servidor o a una manipulación de la búsqueda de claves. Para mantener la protección poscuántica, cancela e inténtalo de nuevo más tarde.</string>
+    <string name="post_quantum_unverified_title">¿Enviar sin cifrado poscuántico?</string>
+    <string name="post_quantum_unverified_message">%1$s tiene claves poscuánticas, pero Aster no pudo confirmar que sean auténticas, así que este mensaje solo puede usar el cifrado estándar de extremo a extremo. Inténtalo de nuevo en un momento o pídele que abra Aster para volver a publicar sus claves.</string>
     <string name="key_trust_change_title">La clave de cifrado cambió</string>
     <string name="key_trust_change_message">La clave de cifrado de %1$s cambió desde la última consulta. Comprueba la nueva huella con el destinatario por otro canal antes de enviar.</string>
     <string name="key_trust_change_detail">%1$s: antes %2$s, ahora %3$s.</string>

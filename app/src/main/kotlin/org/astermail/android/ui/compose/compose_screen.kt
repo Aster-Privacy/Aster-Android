@@ -1062,6 +1062,7 @@ private fun compose_screen_content(
     var send_queued_at by remember { mutableStateOf<Long?>(null) }
     var post_quantum_missing by remember { mutableStateOf<List<String>>(emptyList()) }
     var post_quantum_downgraded by remember { mutableStateOf<List<String>>(emptyList()) }
+    var post_quantum_unverified by remember { mutableStateOf<List<String>>(emptyList()) }
     var key_trust_changes by remember {
         mutableStateOf<List<org.astermail.android.mail.RecipientKeyChange>>(emptyList())
     }
@@ -2521,6 +2522,7 @@ private fun compose_screen_content(
                         is_sending = false
                         send_lock.set(false)
                         post_quantum_downgraded = gate.coverage.downgraded
+                        post_quantum_unverified = gate.coverage.unverified
                         post_quantum_missing = gate.coverage.missing
                         return@launch
                     }
@@ -3815,12 +3817,15 @@ private fun compose_screen_content(
         org.astermail.android.ui.common.post_quantum_consent_dialog(
             missing = post_quantum_missing,
             downgraded = post_quantum_downgraded,
+            unverified = post_quantum_unverified,
             on_cancel = {
                 post_quantum_downgraded = emptyList()
+                post_quantum_unverified = emptyList()
                 post_quantum_missing = emptyList()
             },
             on_send_anyway = {
                 post_quantum_downgraded = emptyList()
+                post_quantum_unverified = emptyList()
                 post_quantum_missing = emptyList()
                 do_send(
                     skip_from_guard = true,
