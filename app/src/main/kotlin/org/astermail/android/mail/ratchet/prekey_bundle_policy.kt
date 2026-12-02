@@ -97,6 +97,7 @@ suspend fun seal_internal_body(
     seal_pgp: suspend () -> String,
     warn: (String) -> Unit = {},
     is_known_recipient: (String) -> Boolean = { false },
+    current_identities: suspend () -> Map<String, String> = { emptyMap() },
 ): String? {
     return try {
         try {
@@ -119,14 +120,34 @@ suspend fun seal_internal_body(
         }
         if (recipients.any { is_known_recipient(it) }) throw e
         val consent = if (allow_non_post_quantum) current_post_quantum_consent() else null
-        val uncovered = recipients.filterNot { consent?.grants(it) == true }
+        val shown = if (consent == null) {
+            recipients.associate { consent_recipient_key(it) to NO_BUNDLE_IDENTITY }
+        } else {
+            fallback_identities(recipients, current_identities())
+        }
+        val uncovered = recipients.filterNot { recipient ->
+            consent?.covers(recipient, shown[consent_recipient_key(recipient)]) == true
+        }
         if (uncovered.isNotEmpty()) {
             throw PostQuantumUnavailableException(
                 uncovered,
-                uncovered.associate { consent_recipient_key(it) to NO_BUNDLE_IDENTITY },
+                uncovered.associate { consent_recipient_key(it) to (shown[consent_recipient_key(it)] ?: NO_BUNDLE_IDENTITY) },
             )
         }
         seal_pgp()
+    }
+}
+
+internal fun fallback_identities(
+    recipients: List<String>,
+    evaluated: Map<String, String>,
+): Map<String, String> {
+    val normalized = evaluated.entries
+        .filter { it.value.isNotBlank() }
+        .associate { consent_recipient_key(it.key) to it.value }
+    return recipients.associate { recipient ->
+        val key = consent_recipient_key(recipient)
+        key to (normalized[key] ?: NO_BUNDLE_IDENTITY)
     }
 }
 
