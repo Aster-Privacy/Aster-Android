@@ -190,6 +190,7 @@ class RatchetEncryptorIdentityPinTest {
                 listOf(recipient_email),
                 "hello",
                 allow_non_post_quantum = true,
+                granted_identities = mapOf(recipient_email to recipient_identity_b64),
             )
         } catch (t: Throwable) {
             thrown = t
@@ -213,6 +214,7 @@ class RatchetEncryptorIdentityPinTest {
             listOf(recipient_email),
             "hello",
             allow_non_post_quantum = true,
+            granted_identities = mapOf(recipient_email to recipient_identity_b64),
         )
 
         assertNotNull(envelope)
@@ -229,6 +231,7 @@ class RatchetEncryptorIdentityPinTest {
             listOf(recipient_email),
             "hello",
             allow_non_post_quantum = true,
+            granted_identities = mapOf(recipient_email to recipient_identity_b64),
         )
 
         assertNotNull(envelope)
@@ -291,6 +294,7 @@ class RatchetEncryptorIdentityPinTest {
             listOf(recipient_email),
             "hello",
             allow_non_post_quantum = true,
+            granted_identities = mapOf(recipient_email to recipient_identity_b64),
         )
     }
 

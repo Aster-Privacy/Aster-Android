@@ -365,8 +365,12 @@ class SelfSendRoundTripTest {
         coEvery { ratchet_api.upload_address_bundle(any()) } returns AddressBundleUpload.Accepted(active = true)
         coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } throws java.io.IOException("offline")
         coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } throws java.io.IOException("offline")
-        val first = encryptor.encrypt_confirmed(alias, listOf(alias), "one", allow_non_post_quantum = true)!!
-        val second = encryptor.encrypt_confirmed(alias, listOf(alias), "two", allow_non_post_quantum = true)!!
+        val alias_identity = AddressIdentityDirectory(session_key_store, ratchet_api, mockk(relaxed = true))
+            .resolve_sender_identity(alias)!!
+            .identity_public
+        val granted = mapOf(alias to alias_identity)
+        val first = encryptor.encrypt_confirmed(alias, listOf(alias), "one", allow_non_post_quantum = true, granted_identities = granted)!!
+        val second = encryptor.encrypt_confirmed(alias, listOf(alias), "two", allow_non_post_quantum = true, granted_identities = granted)!!
         assertEquals("one", decryptor.try_decrypt(first, listOf(alias), alias, "m1"))
         assertEquals("two", decryptor.try_decrypt(second, listOf(alias), alias, "m2"))
     }

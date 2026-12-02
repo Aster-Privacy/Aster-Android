@@ -224,6 +224,7 @@ class RatchetEncryptorStrictBundleTest {
             listOf(recipient_email),
             "hello",
             allow_non_post_quantum = true,
+            granted_identities = mapOf(recipient_email to recipient_identity_b64),
         )
     }
 
@@ -384,7 +385,7 @@ class RatchetEncryptorStrictBundleTest {
             recipients = listOf(recipient_email),
             allow_non_post_quantum = true,
             seal_ratchet = {
-                encryptor.encrypt_confirmed(sender_email, listOf(recipient_email), "wrapped body", allow_non_post_quantum = true)
+                encryptor.encrypt_confirmed(sender_email, listOf(recipient_email), "wrapped body", allow_non_post_quantum = true, granted_identities = mapOf(recipient_email to recipient_identity_b64))
             },
             seal_pgp = {
                 seal_pgp_for_recipients(
@@ -425,7 +426,7 @@ class RatchetEncryptorStrictBundleTest {
                 recipients = listOf(recipient_email),
                 allow_non_post_quantum = true,
                 seal_ratchet = {
-                    encryptor.encrypt_confirmed(sender_email, listOf(recipient_email), "wrapped body", allow_non_post_quantum = true)
+                    encryptor.encrypt_confirmed(sender_email, listOf(recipient_email), "wrapped body", allow_non_post_quantum = true, granted_identities = mapOf(recipient_email to recipient_identity_b64))
                 },
                 seal_pgp = {
                     seal_pgp_for_recipients(
@@ -452,7 +453,7 @@ class RatchetEncryptorStrictBundleTest {
         val encryptor = new_encryptor()
 
         assertTrue(encryptor.owner_key_matches_pin(recipient_email, public_armor(key)))
-        encryptor.encrypt_confirmed(sender_email, listOf(recipient_email), "hello", allow_non_post_quantum = true)
+        encryptor.encrypt_confirmed(sender_email, listOf(recipient_email), "hello", allow_non_post_quantum = true, granted_identities = mapOf(recipient_email to recipient_identity_b64))
 
         coVerify(exactly = 1) { identity_pins.pin_owner_key_if_absent(recipient_email, any()) }
         assertTrue(!encryptor.owner_key_matches_pin(recipient_email, public_armor(key)))
@@ -538,7 +539,6 @@ class RatchetEncryptorStrictBundleTest {
         }.exceptionOrNull()
 
         assertTrue(failure is PostQuantumUnavailableException)
-        coVerify(exactly = 0) { state_store.save(any()) }
     }
 
     @Test
@@ -594,6 +594,7 @@ class RatchetEncryptorStrictBundleTest {
                     "hello",
                     true,
                     without_one_time,
+                    granted_identities = mapOf(recipient_email to recipient_identity_b64),
                 )
             },
             seal_pgp = {

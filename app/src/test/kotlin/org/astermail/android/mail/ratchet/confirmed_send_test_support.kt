@@ -29,12 +29,17 @@ suspend fun RatchetEncryptor.encrypt_confirmed(
     body: String,
     allow_non_post_quantum: Boolean = false,
     without_one_time: Boolean = false,
+    granted_identities: Map<String, String>? = null,
 ): String? {
     if (!allow_non_post_quantum) {
         return encrypt_envelope(sender_email, recipients, body, false, without_one_time)
     }
-    check_post_quantum_coverage(sender_email, recipients)
-    val consent = PostQuantumConsent(post_quantum_consent_for(sender_email, recipients))
+    val consent = PostQuantumConsent(
+        granted_identities ?: run {
+            check_post_quantum_coverage(sender_email, recipients)
+            post_quantum_consent_for(sender_email, recipients)
+        },
+    )
     return withContext(consent) {
         encrypt_envelope(sender_email, recipients, body, true, without_one_time)
     }
