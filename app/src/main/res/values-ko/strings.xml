@@ -2944,6 +2944,7 @@
     <string name="scheduled_send_time">%1$s 발송 예정</string>
     <string name="scheduled_sending_now">지금 보내는 중</string>
     <string name="scheduled_to">받는 사람: %1$s</string>
+    <string name="sent_row_recipients">받는 사람: %1$s</string>
     <string name="send_refusal_attachments_too_large">첨부 파일 용량이 현재 요금제에서 한 통에 담을 수 있는 최대 용량인 %1$s을(를) 넘었습니다. 보내려면 파일을 삭제하거나 크기를 줄이세요. 초안은 저장되었습니다.</string>
     <string name="send_refusal_recipient_concentration">%1$s 주소로 한 시간에 보낼 수 있는 한도에 도달했습니다. 한 제공업체로 한 번에 너무 많이 보내면 메일 서버가 차단됩니다. 나중에 다시 시도하세요. 초안은 저장되었습니다.</string>
     <string name="send_refusal_that_provider">해당 제공업체</string>

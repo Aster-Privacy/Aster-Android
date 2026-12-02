@@ -3215,6 +3215,7 @@
     <string name="scheduled_send_failed">This message couldn\'t be sent. Choose a new send time to try again.</string>
     <string name="scheduled_send_time">Scheduled for %1$s</string>
     <string name="scheduled_to">To: %1$s</string>
+    <string name="sent_row_recipients">To: %1$s</string>
     <string name="send_refusal_attachments_too_large">These attachments add up to more than %1$s, which is the most one message can carry on your plan. To send it, remove or shrink a file. Your draft is saved.</string>
     <string name="send_refusal_recipient_concentration">You have sent to as many addresses at %1$s as we allow in one hour. Sending this many at once to a single provider gets our mail servers blocked. Try again later. Your draft is saved.</string>
     <string name="send_refusal_that_provider">that provider</string>

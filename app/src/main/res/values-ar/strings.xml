@@ -3052,6 +3052,7 @@
     <string name="scheduled_send_time">مجدولة في %1$s</string>
     <string name="scheduled_sending_now">جارٍ الإرسال الآن</string>
     <string name="scheduled_to">إلى: %1$s</string>
+    <string name="sent_row_recipients">إلى: %1$s</string>
     <string name="send_refusal_attachments_too_large">يتجاوز مجموع هذه المرفقات %1$s، وهو أقصى ما يمكن لرسالة واحدة حمله في خطتك. لإرسالها، أزل ملفًا أو صغّر حجمه. تم حفظ مسودتك.</string>
     <string name="send_refusal_recipient_concentration">لقد أرسلت إلى العدد الذي نسمح به من عناوين %1$s خلال ساعة واحدة. إرسال هذا العدد دفعة واحدة إلى مزوّد واحد يؤدي إلى حظر خوادم البريد لدينا. حاول مرة أخرى لاحقًا. تم حفظ مسودتك.</string>
     <string name="send_refusal_that_provider">هذا المزوّد</string>

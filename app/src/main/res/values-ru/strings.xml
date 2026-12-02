@@ -3008,6 +3008,7 @@
     <string name="scheduled_send_time">Запланировано на %1$s</string>
     <string name="scheduled_sending_now">Отправляется</string>
     <string name="scheduled_to">Кому: %1$s</string>
+    <string name="sent_row_recipients">Кому: %1$s</string>
     <string name="send_refusal_attachments_too_large">Общий размер вложений превышает %1$s, а это максимум для одного письма в вашем тарифе. Удалите или уменьшите файл, чтобы отправить письмо. Черновик сохранён.</string>
     <string name="send_refusal_recipient_concentration">Вы уже отправили письма на максимально допустимое за час число адресов на %1$s. Массовая отправка одному провайдеру приводит к блокировке наших почтовых серверов. Попробуйте позже. Черновик сохранён.</string>
     <string name="send_refusal_that_provider">этого провайдера</string>

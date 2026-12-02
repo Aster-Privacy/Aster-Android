@@ -2985,6 +2985,7 @@
     <string name="scheduled_send_time">Programado para el %1$s</string>
     <string name="scheduled_sending_now">Enviando ahora</string>
     <string name="scheduled_to">Para: %1$s</string>
+    <string name="sent_row_recipients">Para: %1$s</string>
     <string name="send_refusal_attachments_too_large">Estos archivos adjuntos suman más de %1$s, que es el máximo que puede llevar un mensaje en tu plan. Para enviarlo, quita o reduce un archivo. Tu borrador está guardado.</string>
     <string name="send_refusal_recipient_concentration">Has enviado a tantas direcciones de %1$s como permitimos en una hora. Enviar tantas a la vez a un solo proveedor hace que bloqueen nuestros servidores de correo. Inténtalo de nuevo más tarde. Tu borrador está guardado.</string>
     <string name="send_refusal_that_provider">ese proveedor</string>

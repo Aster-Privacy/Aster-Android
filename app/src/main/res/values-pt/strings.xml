@@ -2984,6 +2984,7 @@
     <string name="scheduled_send_time">Agendada para %1$s</string>
     <string name="scheduled_sending_now">A enviar agora</string>
     <string name="scheduled_to">Para: %1$s</string>
+    <string name="sent_row_recipients">Para: %1$s</string>
     <string name="send_refusal_attachments_too_large">Estes anexos somam mais de %1$s, o máximo que uma mensagem pode ter no seu plano. Para a enviar, remova ou reduza um ficheiro. O seu rascunho está guardado.</string>
     <string name="send_refusal_recipient_concentration">Enviou mensagens para o número máximo de endereços em %1$s permitido numa hora. Enviar tantas mensagens de uma só vez para um único fornecedor faz com que os nossos servidores de correio sejam bloqueados. Tente novamente mais tarde. O seu rascunho está guardado.</string>
     <string name="send_refusal_that_provider">esse fornecedor</string>

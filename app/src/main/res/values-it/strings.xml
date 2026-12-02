@@ -2984,6 +2984,7 @@
     <string name="scheduled_send_time">Programmato per il %1$s</string>
     <string name="scheduled_sending_now">Invio in corso</string>
     <string name="scheduled_to">A: %1$s</string>
+    <string name="sent_row_recipients">A: %1$s</string>
     <string name="send_refusal_attachments_too_large">Questi allegati superano %1$s in totale, il massimo che un messaggio può contenere con il tuo piano. Per inviarlo, rimuovi o riduci un file. La bozza è salvata.</string>
     <string name="send_refusal_recipient_concentration">Hai già scritto al numero massimo di indirizzi %1$s consentito in un\'ora. Inviare così tanti messaggi a un solo provider fa bloccare i nostri server di posta. Riprova più tardi. La bozza è salvata.</string>
     <string name="send_refusal_that_provider">quel provider</string>

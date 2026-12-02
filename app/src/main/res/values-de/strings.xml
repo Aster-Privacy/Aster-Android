@@ -2965,6 +2965,7 @@
     <string name="scheduled_send_time">Geplant für %1$s</string>
     <string name="scheduled_sending_now">Wird jetzt gesendet</string>
     <string name="scheduled_to">An: %1$s</string>
+    <string name="sent_row_recipients">An: %1$s</string>
     <string name="send_refusal_attachments_too_large">Diese Anhänge ergeben zusammen mehr als %1$s, mehr kann eine Nachricht in Ihrem Tarif nicht enthalten. Um sie zu senden, entfernen oder verkleinern Sie eine Datei. Ihr Entwurf ist gespeichert.</string>
     <string name="send_refusal_recipient_concentration">Sie haben an so viele Adressen bei %1$s geschrieben, wie wir pro Stunde zulassen. So viele Nachrichten auf einmal an einen einzelnen Anbieter führen zur Sperrung unserer Mailserver. Versuchen Sie es später erneut. Ihr Entwurf ist gespeichert.</string>
     <string name="send_refusal_that_provider">diesem Anbieter</string>
