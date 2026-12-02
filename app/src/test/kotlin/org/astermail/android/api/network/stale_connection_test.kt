@@ -30,11 +30,15 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
 import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.astermail.android.api.ApiClient
@@ -105,7 +109,11 @@ class stale_connection_test {
         origin = MockWebServer()
         origin.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
             override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): MockResponse =
-                MockResponse().setResponseCode(200).setBody("ok")
+                if (request.path == "/ws") {
+                    MockResponse().withWebSocketUpgrade(object : WebSocketListener() {})
+                } else {
+                    MockResponse().setResponseCode(200).setBody("ok")
+                }
         }
         origin.start()
         proxy = silent_link_proxy(origin.port)
@@ -206,5 +214,55 @@ class stale_connection_test {
         } finally {
             client.close()
         }
+    }
+
+    @Test
+    fun a_live_socket_on_a_dead_link_is_dropped_on_return_so_it_reconnects() {
+        val opened = CountDownLatch(1)
+        val failed = CountDownLatch(1)
+        val client = OkHttpClient.Builder().readTimeout(0, TimeUnit.SECONDS).build()
+        val socket = client.newWebSocket(
+            Request.Builder().url(url("/ws")).build(),
+            object : WebSocketListener() {
+                override fun onOpen(webSocket: WebSocket, response: Response) {
+                    opened.countDown()
+                }
+
+                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                    failed.countDown()
+                }
+            },
+        )
+        idle_connections.track_socket(socket)
+        assertTrue(opened.await(5, TimeUnit.SECONDS))
+        proxy.silence_existing_links()
+        idle_connections.note_background(now_elapsed_ms = 1_000L)
+        assertTrue(idle_connections.note_foreground(now_elapsed_ms = 1_000L + 30 * 60_000L))
+        assertTrue("live socket was not dropped", failed.await(1, TimeUnit.SECONDS))
+    }
+
+    @Test
+    fun a_released_socket_is_left_alone() {
+        val opened = CountDownLatch(1)
+        val failed = CountDownLatch(1)
+        val client = OkHttpClient.Builder().readTimeout(0, TimeUnit.SECONDS).build()
+        val socket = client.newWebSocket(
+            Request.Builder().url(url("/ws")).build(),
+            object : WebSocketListener() {
+                override fun onOpen(webSocket: WebSocket, response: Response) {
+                    opened.countDown()
+                }
+
+                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                    failed.countDown()
+                }
+            },
+        )
+        idle_connections.track_socket(socket)
+        assertTrue(opened.await(5, TimeUnit.SECONDS))
+        idle_connections.release_socket(socket)
+        idle_connections.drop_all()
+        assertFalse(failed.await(500, TimeUnit.MILLISECONDS))
+        socket.cancel()
     }
 }

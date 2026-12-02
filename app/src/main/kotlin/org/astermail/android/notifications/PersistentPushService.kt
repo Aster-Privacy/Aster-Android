@@ -295,6 +295,7 @@ class PersistentPushService : Service() {
         val request = Request.Builder().url(websocket_url()).build()
         socket = runCatching {
             ws_client.newWebSocket(request, AsterSocketListener(marker, token))
+                .also { org.astermail.android.api.network.idle_connections.track_socket(it) }
         }.getOrElse {
             schedule_reconnect()
             null
@@ -307,6 +308,7 @@ class PersistentPushService : Service() {
         authenticated = false
         heartbeat_job?.cancel()
         heartbeat_job = null
+        org.astermail.android.api.network.idle_connections.release_socket(current)
         runCatching { current?.close(NORMAL_CLOSURE, null) }
         runCatching { current?.cancel() }
     }

@@ -25,12 +25,14 @@ import java.lang.ref.WeakReference
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
 import okhttp3.ConnectionPool
+import okhttp3.WebSocket
 
 const val STALE_CONNECTION_BACKGROUND_MS = 30_000L
 
 object idle_connections {
 
     private val pools = CopyOnWriteArrayList<WeakReference<ConnectionPool>>()
+    private val sockets = CopyOnWriteArrayList<WeakReference<WebSocket>>()
     private val backgrounded_at_ms = AtomicLong(0L)
 
     fun track(pool: ConnectionPool): ConnectionPool {
@@ -39,9 +41,22 @@ object idle_connections {
         return pool
     }
 
+    fun track_socket(socket: WebSocket): WebSocket {
+        sockets.removeAll { it.get() == null }
+        sockets.add(WeakReference(socket))
+        return socket
+    }
+
+    fun release_socket(socket: WebSocket?) {
+        sockets.removeAll { it.get() == null || it.get() === socket }
+    }
+
     fun drop_all() {
         pools.forEach { ref -> ref.get()?.let { runCatching { it.evictAll() } } }
         pools.removeAll { it.get() == null }
+        val dropped = sockets.toList()
+        sockets.removeAll(dropped.toSet())
+        dropped.forEach { ref -> ref.get()?.let { runCatching { it.cancel() } } }
     }
 
     fun note_background(now_elapsed_ms: Long) {

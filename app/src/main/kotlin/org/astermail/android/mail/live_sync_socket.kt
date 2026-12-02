@@ -254,7 +254,7 @@ class LiveSyncSocket @Inject constructor(
                         frames.close()
                     }
                 },
-            )
+            ).also { org.astermail.android.api.network.idle_connections.track_socket(it) }
         }.getOrNull() ?: return SessionEnd.closed
         try {
             for (text in frames) {
@@ -281,6 +281,7 @@ class LiveSyncSocket @Inject constructor(
             return if (refused_as_suspended) SessionEnd.suspended else SessionEnd.closed
         } finally {
             _connected.value = false
+            org.astermail.android.api.network.idle_connections.release_socket(socket)
             runCatching { socket.close(NORMAL_CLOSURE, null) }
             runCatching { socket.cancel() }
         }
