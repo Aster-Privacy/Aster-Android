@@ -27,7 +27,7 @@ import org.astermail.android.crypto.PasswordKdf
 import org.json.JSONArray
 import org.json.JSONObject
 
-const val MAX_BACKUP_UNLOCKED_KEYS = 16
+const val MAX_BACKUP_UNLOCKED_KEYS = 512
 const val BACKUP_UNLOCKED_KEYS_FIELD = "unlocked_keys"
 
 private const val RECOVERY_CODE_PBKDF2_ITERATIONS = 310000
@@ -62,7 +62,11 @@ fun read_unlocked_keys(vault: JSONObject): Map<String, String> {
 
 private fun backup_key_materials(vault: JSONObject): List<String> {
     val seen = mutableSetOf<String>()
-    return (listOf(vault_identity_key(vault)) + json_strings(vault.optJSONArray("previous_keys")))
+    return (
+        listOf(vault_identity_key(vault)) +
+            json_strings(vault.optJSONArray("previous_keys")) +
+            json_strings(vault.optJSONArray("legacy_identity_keys"))
+        )
         .filter { it.isNotEmpty() && seen.add(it) }
 }
 
@@ -128,9 +132,9 @@ fun relock_vault_keys(
         }
     }
 
-    val previous = json_strings(vault.optJSONArray("previous_keys"))
-    if (previous.isNotEmpty()) {
-        vault.put("previous_keys", JSONArray(previous.map(::relock)))
+    for (field in listOf("previous_keys", "legacy_identity_keys")) {
+        val keys = json_strings(vault.optJSONArray(field))
+        if (keys.isNotEmpty()) vault.put(field, JSONArray(keys.map(::relock)))
     }
 
     return relocked

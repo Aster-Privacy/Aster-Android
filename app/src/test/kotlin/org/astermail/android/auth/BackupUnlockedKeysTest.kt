@@ -183,17 +183,33 @@ class BackupUnlockedKeysTest {
     }
 
     @Test
-    fun relock_vault_keys_past_the_backup_cap_keeps_every_key() {
+    fun relock_vault_keys_relocks_every_previous_and_legacy_key() {
         val previous = (0 until 40).map { "locked-$it" }
-        val source = vault(previous = previous).put("legacy_identity_keys", JSONArray(listOf("legacy-a", "legacy-b")))
-        val unlocked = (listOf("locked-current") + previous).take(MAX_BACKUP_UNLOCKED_KEYS).associateWith { "open-$it" }
+        val legacy = listOf("legacy-a", "legacy-b")
+        val source = vault(previous = previous).put("legacy_identity_keys", JSONArray(legacy))
+        val unlocked = (listOf("locked-current") + previous + legacy).associateWith { "open-$it" }
 
         relock_vault_keys(source, unlocked, passphrase) { open, _ -> "relocked-$open" }
 
-        val kept = json_strings(source.getJSONArray("previous_keys"))
-        assertEquals(previous.size, kept.size)
-        assertEquals(previous.drop(MAX_BACKUP_UNLOCKED_KEYS - 1), kept.drop(MAX_BACKUP_UNLOCKED_KEYS - 1))
-        assertEquals(listOf("legacy-a", "legacy-b"), json_strings(source.getJSONArray("legacy_identity_keys")))
+        assertEquals(
+            previous.map { "relocked-open-$it" },
+            json_strings(source.getJSONArray("previous_keys")),
+        )
+        assertEquals(
+            legacy.map { "relocked-open-$it" },
+            json_strings(source.getJSONArray("legacy_identity_keys")),
+        )
+    }
+
+    @Test
+    fun build_pairs_every_previous_and_legacy_key() {
+        val previous = (0 until 40).map { "locked-$it" }
+        val legacy = listOf("legacy-a", "legacy-b")
+        val source = vault(previous = previous).put("legacy_identity_keys", JSONArray(legacy))
+
+        val built = pairs(build_backup_vault(source, passphrase) { armored, _ -> "open-$armored" })
+
+        assertEquals(listOf("locked-current") + previous + legacy, built.map { it.first })
     }
 
     @Test
