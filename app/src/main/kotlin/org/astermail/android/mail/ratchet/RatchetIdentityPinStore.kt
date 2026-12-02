@@ -183,11 +183,29 @@ class RatchetIdentityPinStore @Inject constructor(
         return read_boolean(refresh_scope(), rooted_key(conversation_id))
     }
 
-    suspend fun mark_address_rooted(conversation_id: String): Unit = mutex.withLock {
+    fun is_peer_pinned(recipient_email: String): Boolean {
+        val contact = contact_of(recipient_email) ?: return false
+        val scope = refresh_scope()
+        val history = read_history(scope, contact)
+            ?: throw IllegalStateException("saved contact history unavailable")
+        return history.isNotEmpty() || read_boolean(scope, peer_rooted_key(contact.id))
+    }
+
+    suspend fun mark_address_rooted(conversation_id: String, peer_email: String? = null): Unit = mutex.withLock {
         if (conversation_id.isBlank()) return@withLock
         val scope = refresh_scope()
-        if (read_boolean(scope, rooted_key(conversation_id))) return@withLock
-        prefs.edit().putBoolean(scoped(scope, rooted_key(conversation_id)), true).commit()
+        val contact = peer_email?.let { contact_of(it) }
+        val editor = prefs.edit()
+        var changed = false
+        if (!read_boolean(scope, rooted_key(conversation_id))) {
+            editor.putBoolean(scoped(scope, rooted_key(conversation_id)), true)
+            changed = true
+        }
+        if (contact != null && !read_boolean(scope, peer_rooted_key(contact.id))) {
+            editor.putBoolean(scoped(scope, peer_rooted_key(contact.id)), true)
+            changed = true
+        }
+        if (changed) editor.commit()
     }
 
     suspend fun replace_pin(conversation_id: String, identity_key_b64: String): Unit = mutex.withLock {
@@ -901,6 +919,8 @@ class RatchetIdentityPinStore @Inject constructor(
     private fun pin_key(conversation_id: String): String = "pin_$conversation_id"
 
     private fun rooted_key(conversation_id: String): String = "rooted_$conversation_id"
+
+    private fun peer_rooted_key(normalized_email: String): String = "peerrooted_$normalized_email"
 
     private fun bootstrap_key(conversation_id: String): String = "boot_$conversation_id"
 

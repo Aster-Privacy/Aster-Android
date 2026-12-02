@@ -105,8 +105,7 @@ suspend fun seal_internal_body(
         ) {
             throw e
         }
-        val failed = e.recipient?.let { listOf(it) } ?: recipients
-        if (failed.any { is_known_recipient(it) }) throw e
+        if (recipients.any { is_known_recipient(it) }) throw e
         if (!allow_non_post_quantum) throw PostQuantumUnavailableException(recipients)
         seal_pgp()
     }

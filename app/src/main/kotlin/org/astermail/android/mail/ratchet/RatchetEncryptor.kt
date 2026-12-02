@@ -611,6 +611,7 @@ class RatchetEncryptor @Inject constructor(
             runCatching { identity_pins.is_address_rooted(conversation_id) },
             runCatching { !identity_pins.pinned_fingerprint(conversation_id).isNullOrBlank() },
             runCatching { !identity_pins.owner_key_pin(recipient_email).isNullOrBlank() },
+            runCatching { identity_pins.is_peer_pinned(recipient_email) },
         )
         if (reads.any { it.getOrNull() == true }) return true
         reads.firstNotNullOfOrNull { it.exceptionOrNull() }?.let {
@@ -656,7 +657,7 @@ class RatchetEncryptor @Inject constructor(
                 if (!address_directory.commit_owner_pin(recipient_email, resolved)) {
                     throw RatchetEncryptionException(recipient_email, "recipient owner key pin unavailable")
                 }
-                runCatching { identity_pins.mark_address_rooted(conversation_id) }
+                runCatching { identity_pins.mark_address_rooted(conversation_id, recipient_email) }
                 true
             }
             DirectoryTrust.ENDORSED -> {
@@ -669,7 +670,7 @@ class RatchetEncryptor @Inject constructor(
                     identity_key_b64 = bundle.kem_identity_key,
                     observed_at = System.currentTimeMillis(),
                 )
-                runCatching { identity_pins.mark_address_rooted(conversation_id) }
+                runCatching { identity_pins.mark_address_rooted(conversation_id, recipient_email) }
                 true
             }
         }
@@ -794,7 +795,7 @@ class RatchetEncryptor @Inject constructor(
                     throw RatchetEncryptionException(recipient_email, "prekey bundle fetch failed", t)
                 } ?: return null
                 identity_pins.replace_pin(conversation_id, resolved_bundle.kem_identity_key)
-                runCatching { identity_pins.mark_address_rooted(conversation_id) }
+                runCatching { identity_pins.mark_address_rooted(conversation_id, recipient_email) }
                 signature_covers_pq_identity = true
             } else {
                 val entry = directory_entry ?: run {

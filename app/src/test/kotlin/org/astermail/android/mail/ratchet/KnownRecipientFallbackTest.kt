@@ -32,9 +32,13 @@ class KnownRecipientFallbackTest {
     private val known = "kchaos@aster.cx"
     private val stranger = "new@aster.cx"
 
-    private suspend fun seal(failure: RatchetEncryptionException, on_pgp: () -> Unit): Result<String?> = runCatching {
+    private suspend fun seal(
+        failure: RatchetEncryptionException,
+        recipients: List<String> = listOf(known, stranger),
+        on_pgp: () -> Unit,
+    ): Result<String?> = runCatching {
         seal_internal_body(
-            recipients = listOf(known, stranger),
+            recipients = recipients,
             allow_non_post_quantum = true,
             seal_ratchet = { throw failure },
             seal_pgp = {
@@ -70,9 +74,25 @@ class KnownRecipientFallbackTest {
     }
 
     @Test
-    fun `an unverified bundle for a first contact still falls back to pgp`() = runTest {
+    fun `a first contact failure is refused when a known recipient shares the envelope`() = runTest {
         var sealed_with_pgp = false
         val result = seal(UnverifiedPrekeyBundleException(stranger)) { sealed_with_pgp = true }
+        assertTrue(result.exceptionOrNull() is UnverifiedPrekeyBundleException)
+        assertFalse(sealed_with_pgp)
+    }
+
+    @Test
+    fun `an entry missing for a first contact is refused when a known recipient shares the envelope`() = runTest {
+        var sealed_with_pgp = false
+        val result = seal(RecipientEntryMissingException(stranger)) { sealed_with_pgp = true }
+        assertTrue(result.exceptionOrNull() is RecipientEntryMissingException)
+        assertFalse(sealed_with_pgp)
+    }
+
+    @Test
+    fun `an unverified bundle for a first contact still falls back to pgp`() = runTest {
+        var sealed_with_pgp = false
+        val result = seal(UnverifiedPrekeyBundleException(stranger), listOf(stranger)) { sealed_with_pgp = true }
         assertEquals("pgp", result.getOrThrow())
         assertTrue(sealed_with_pgp)
     }

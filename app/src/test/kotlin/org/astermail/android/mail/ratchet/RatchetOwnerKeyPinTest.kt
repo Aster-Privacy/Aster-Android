@@ -142,4 +142,23 @@ class RatchetOwnerKeyPinTest {
         assertTrue(store.pin_owner_key_if_absent("peer@astermail.org", "AAAA"))
         assertFalse(store.pin_owner_key_if_absent("peer@astermail.org", "BBBB"))
     }
+
+    @Test
+    fun `a rooted address counts as pinned from any sending alias`() = runTest {
+        assertFalse(store.is_peer_pinned("peer@astermail.org"))
+
+        store.mark_address_rooted("alias_one:peer@astermail.org", "Peer@astermail.org")
+
+        assertTrue(store.is_peer_pinned("peer@astermail.org"))
+        assertTrue(store.is_peer_pinned("PEER@astermail.org"))
+        assertFalse(store.is_address_rooted("alias_two:peer@astermail.org"))
+    }
+
+    @Test
+    fun `rooting a conversation without an address keeps other peers unpinned`() = runTest {
+        store.mark_address_rooted("alias_one:peer@astermail.org")
+
+        assertFalse(store.is_peer_pinned("peer@astermail.org"))
+        assertTrue(store.is_address_rooted("alias_one:peer@astermail.org"))
+    }
 }

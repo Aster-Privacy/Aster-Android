@@ -666,6 +666,18 @@ class RatchetEncryptorStrictBundleTest {
     }
 
     @Test
+    fun `a recipient pinned while writing from another alias with no entry is refused`() = runTest {
+        withhold_entry()
+        every { identity_pins.is_peer_pinned(recipient_email) } returns true
+        var sealed_with_pgp = false
+
+        val thrown = seal_with_fallback { sealed_with_pgp = true }.exceptionOrNull()
+
+        assertTrue(thrown is RecipientEntryWithheldException)
+        assertFalse(sealed_with_pgp)
+    }
+
+    @Test
     fun `a recipient with an owner pin and no entry is refused instead of sealed with pgp`() = runTest {
         withhold_entry()
         every { identity_pins.owner_key_pin(recipient_email) } returns "owner"
