@@ -662,6 +662,90 @@ class SettingsViewModelTest {
         assertTrue(vm.state.value.recovery_email_totp_required)
     }
 
+    private fun readable_recovery_state(verified: Boolean = true, has_server_enc: Boolean = false) {
+        val key = MessageDigest.getInstance("SHA-256")
+            .digest(("identity-key" + "astermail-recovery-email-v1").toByteArray(Charsets.UTF_8))
+        val nonce = ByteArray(12).also { SecureRandom().nextBytes(it) }
+        val sealed = org.astermail.android.crypto.AesGcm.encrypt(
+            key,
+            nonce,
+            "Backup.Person@example.org".toByteArray(Charsets.UTF_8),
+        )
+        every { session_key_store.get_identity_key() } returns "identity-key"
+        every { session_key_store.get_previous_keys() } returns null
+        every { session_key_store.get_decrypt_keks() } returns emptyList()
+        coEvery { recovery_email_api.get_state() } returns RecoveryEmailStateResponse(
+            encrypted_email = Base64.getEncoder().encodeToString(sealed),
+            email_nonce = Base64.getEncoder().encodeToString(nonce),
+            verified = verified,
+            has_server_enc = has_server_enc,
+            exists = true,
+        )
+    }
+
+    @Test
+    fun `opening the recovery email never sends a readable copy`() = runTest {
+        readable_recovery_state()
+
+        vm.load_recovery_email()
+        advanceUntilIdle()
+
+        assertEquals("Backup.Person@example.org", vm.state.value.recovery_email_address)
+        assertTrue(vm.state.value.recovery_email_needs_server_copy)
+        coVerify(exactly = 0) { recovery_email_api.backfill_server_enc(any()) }
+    }
+
+    @Test
+    fun `the readable copy is sent only when the account owner allows it`() = runTest {
+        readable_recovery_state()
+        val request = slot<org.astermail.android.api.recovery_email.BackfillServerEncRequest>()
+        coEvery { recovery_email_api.backfill_server_enc(capture(request)) } returns
+            org.astermail.android.api.recovery_email.RecoveryEmailSuccessResponse()
+        vm.load_recovery_email()
+        advanceUntilIdle()
+
+        vm.allow_recovery_email_delivery()
+        advanceUntilIdle()
+        vm.allow_recovery_email_delivery()
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { recovery_email_api.backfill_server_enc(any()) }
+        assertEquals("backup.person@example.org", request.captured.plaintext_email)
+        assertFalse(vm.state.value.recovery_email_needs_server_copy)
+        assertFalse(vm.state.value.allowing_recovery_email_delivery)
+    }
+
+    @Test
+    fun `a failed allow keeps the option available`() = runTest {
+        readable_recovery_state()
+        coEvery { recovery_email_api.backfill_server_enc(any()) } throws IOException("offline")
+        vm.load_recovery_email()
+        advanceUntilIdle()
+
+        vm.allow_recovery_email_delivery()
+        advanceUntilIdle()
+
+        assertTrue(vm.state.value.recovery_email_needs_server_copy)
+        assertFalse(vm.state.value.allowing_recovery_email_delivery)
+    }
+
+    @Test
+    fun `no readable copy is offered when the server holds one or the address is unverified`() = runTest {
+        readable_recovery_state(has_server_enc = true)
+        vm.load_recovery_email()
+        advanceUntilIdle()
+        assertFalse(vm.state.value.recovery_email_needs_server_copy)
+
+        readable_recovery_state(verified = false)
+        vm.load_recovery_email()
+        advanceUntilIdle()
+        assertFalse(vm.state.value.recovery_email_needs_server_copy)
+
+        vm.allow_recovery_email_delivery()
+        advanceUntilIdle()
+        coVerify(exactly = 0) { recovery_email_api.backfill_server_enc(any()) }
+    }
+
     @Test
     fun `failed recovery email check leaves presence unknown`() = runTest {
         coEvery { recovery_email_api.get_state() } throws IOException("offline")
@@ -5318,6 +5402,28 @@ class SettingsViewModelTest {
         assertEquals(RecoveryRotationPhase.failed, rotation.phase)
         assertNotNull(rotation.error)
         assertFalse(rotation.needs_step_up)
+    }
+
+    @Test
+    fun `recovery code rotation asks for the password only when the server needs a step up`() = runTest {
+        every { session_key_store.get_recovery_codes() } returns old_recovery_codes
+        coEvery { auth_repository.sync_recovery_codes() } returns old_recovery_codes
+        listOf(
+            ApiError.ForbiddenError("forbidden", "FORBIDDEN"),
+            ApiError.ValidationError(listOf("bad input"), "INVALID_INPUT"),
+            ApiError.NetworkError,
+        ).forEach { failure ->
+            coEvery { auth_repository.rotate_recovery_codes(any()) } throws failure
+
+            vm.start_recovery_codes_rotation("token-1")
+            advanceUntilIdle()
+
+            val rotation = vm.state.value.recovery_rotation
+            assertEquals(failure.toString(), RecoveryRotationPhase.failed, rotation.phase)
+            assertFalse(failure.toString(), rotation.needs_step_up)
+            assertNotNull(failure.toString(), rotation.error)
+            vm.acknowledge_recovery_rotation()
+        }
     }
 
     @Test

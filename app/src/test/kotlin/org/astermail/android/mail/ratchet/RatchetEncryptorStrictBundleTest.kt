@@ -307,6 +307,61 @@ class RatchetEncryptorStrictBundleTest {
     }
 
     @Test
+    fun `verified bundle without a signed post quantum key is refused once one was seen`() = runTest {
+        val key = generate_pgp_key()
+        serve_bundle(sign_binding(key, bundle.kem_identity_key, bundle.signed_prekey))
+        coEvery { keys_api.get_recipient_public_key(any(), any()) } returns
+            PublicKeyResponse("kchaos", public_armor(key))
+        every { identity_pins.is_pq_signature_seen(recipient_email, conversation_id) } returns true
+
+        assertTrue(send().exceptionOrNull() is UnverifiedPrekeyBundleException)
+        coVerify(exactly = 0) { state_store.save(any()) }
+    }
+
+    @Test
+    fun `coverage reports a downgrade when a signed post quantum key was seen and is now missing`() = runTest {
+        val key = generate_pgp_key()
+        serve_bundle(sign_binding(key, bundle.kem_identity_key, bundle.signed_prekey))
+        coEvery { keys_api.get_recipient_public_key(any(), any()) } returns
+            PublicKeyResponse("kchaos", public_armor(key))
+        every { identity_pins.is_pq_signature_seen(recipient_email, conversation_id) } returns true
+
+        val coverage = new_encryptor(true).check_post_quantum_coverage(sender_email, listOf(recipient_email))
+
+        assertEquals(listOf(recipient_email), coverage.missing)
+        assertEquals(listOf(recipient_email), coverage.downgraded)
+    }
+
+    @Test
+    fun `coverage reports a downgrade when the seen signature record cannot be read`() = runTest {
+        val key = generate_pgp_key()
+        serve_bundle(sign_binding(key, bundle.kem_identity_key, bundle.signed_prekey))
+        coEvery { keys_api.get_recipient_public_key(any(), any()) } returns
+            PublicKeyResponse("kchaos", public_armor(key))
+        every { identity_pins.is_pq_signature_seen(recipient_email, conversation_id) } throws SecurityException("unreadable")
+
+        val coverage = new_encryptor(true).check_post_quantum_coverage(sender_email, listOf(recipient_email))
+
+        assertEquals(listOf(recipient_email), coverage.missing)
+        assertEquals(listOf(recipient_email), coverage.downgraded)
+    }
+
+    @Test
+    fun `signed key policy refuses a verified bundle without a signed post quantum key`() = runTest {
+        val key = generate_pgp_key()
+        serve_bundle(sign_binding(key, bundle.kem_identity_key, bundle.signed_prekey))
+        coEvery { keys_api.get_recipient_public_key(any(), any()) } returns
+            PublicKeyResponse("kchaos", public_armor(key))
+        X3dh.require_signed_ratchet_keys = true
+        try {
+            assertTrue(send().exceptionOrNull() is UnverifiedPrekeyBundleException)
+        } finally {
+            X3dh.require_signed_ratchet_keys = false
+        }
+        coVerify(exactly = 0) { state_store.save(any()) }
+    }
+
+    @Test
     fun `unsigned bundle is refused in strict mode before any state changes`() = runTest {
         serve_bundle("")
 

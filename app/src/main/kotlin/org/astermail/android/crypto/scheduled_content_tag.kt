@@ -34,7 +34,6 @@ object ScheduledContentTag {
 
     const val FIELD = "content_tag"
     private const val DOMAIN = "astermail-scheduled-tag-v1"
-    private const val PUBLIC_PLACEHOLDER_KEY = "undefined"
 
     fun compute(identity_key: String, envelope: JSONObject): String {
         require(is_usable_key(identity_key))
@@ -70,7 +69,7 @@ object ScheduledContentTag {
     }
 
     fun is_usable_key(identity_key: String?): Boolean =
-        !identity_key.isNullOrBlank() && identity_key != PUBLIC_PLACEHOLDER_KEY
+        !StorageWriteKey.is_unset_identity_material(identity_key)
 
     private fun message_of(envelope: JSONObject): ByteArray {
         val out = ByteArrayOutputStream()

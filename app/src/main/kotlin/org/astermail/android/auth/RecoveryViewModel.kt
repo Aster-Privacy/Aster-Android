@@ -115,6 +115,7 @@ class RecoveryViewModel @Inject constructor(
     internal var compute_dispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.Default
     internal var recovery_backup_floors: RecoveryBackupFloors = RecoveryBackupFloors.of(application)
     private var is_code_hash_optional = false
+    private var opened_backup_generation = 0L
 
     private var recovery_token: String? = null
     private var decrypted_vault: ByteArray? = null
@@ -323,6 +324,7 @@ class RecoveryViewModel @Inject constructor(
                     decrypted_vault = opened.plain
                     backup_user_id = plan.user_id
                     backup_format_v2 = plan.format_v2
+                    opened_backup_generation = opened.generation
                 }
                 val needs_previous = withContext(compute_dispatcher) {
                     decrypted_vault?.let { bytes ->
@@ -406,12 +408,13 @@ class RecoveryViewModel @Inject constructor(
                 val new_codes = generate_recovery_codes()
                 val new_recovery_key = ByteArray(32).also { SecureRandom().nextBytes(it) }
                 val recovered_vault = runCatching { org.json.JSONObject(String(vault_bytes, Charsets.UTF_8)) }.getOrNull()
-                val format_v2 = backup_format_v2
                 val backup_binding = recovery_backup_floors.next_binding(
                     backup_user_id,
                     user_email,
                     RecoveryBackupVaultFields.generation(recovered_vault),
+                    opened_backup_generation,
                 )
+                val format_v2 = choose_backup_format(backup_format_v2, false, backup_binding)
                 val password_chars = password.toCharArray()
                 val previous_chars = if (asks_previous) previous_password.toCharArray() else null
                 val updated_vault = try {
@@ -585,6 +588,7 @@ class RecoveryViewModel @Inject constructor(
         decrypted_vault?.fill(0)
         decrypted_vault = null
         backup_user_id = ""
+        opened_backup_generation = 0L
         vault_write_count = null
     }
 

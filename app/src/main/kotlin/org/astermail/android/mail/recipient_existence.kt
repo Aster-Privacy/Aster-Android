@@ -32,6 +32,9 @@ import org.astermail.android.mail.ratchet.PostQuantumUnavailableException
 import org.astermail.android.mail.ratchet.RatchetEncryptionException
 import org.astermail.android.mail.ratchet.RatchetIdentityPinException
 import org.astermail.android.mail.ratchet.RecipientPublicKeyMissingException
+import org.astermail.android.mail.ratchet.recipient_lookup_address
+import org.astermail.android.mail.ratchet.recipient_lookup_username
+import org.astermail.android.mail.ratchet.trim_lookup_address
 
 typealias RecipientKeyLookup = suspend (username: String, email: String) -> Unit
 
@@ -48,7 +51,7 @@ sealed interface PostQuantumSendGate {
 }
 
 fun is_existence_checkable(email: String): Boolean {
-    val normalized = email.trim().lowercase(Locale.ROOT)
+    val normalized = trim_lookup_address(email).lowercase(Locale.ROOT)
     return is_aster_domain_recipient(normalized) && !normalized.endsWith("@$ASTER_GHOST_ALIAS_DOMAIN")
 }
 
@@ -57,8 +60,8 @@ fun post_quantum_candidates(recipients: List<String>): List<String> =
 
 suspend fun is_unregistered_aster_address(email: String, lookup: RecipientKeyLookup): Boolean {
     if (!is_existence_checkable(email)) return false
-    val address = email.trim()
-    val username = address.substringBefore('@').trim()
+    val address = recipient_lookup_address(email)
+    val username = recipient_lookup_username(address)
     if (username.isEmpty()) return false
     return try {
         lookup(username, address)

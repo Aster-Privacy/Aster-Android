@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="safety_number_section_title">Szyfrowanie</string>
+    <string name="safety_number">Numer bezpieczeństwa</string>
+    <string name="safety_number_not_verified">Niezweryfikowany</string>
+    <string name="safety_number_verified">Zweryfikowany</string>
+    <string name="safety_number_status_changed">Zmieniony</string>
+    <string name="safety_number_changed">Numer bezpieczeństwa się zmienił</string>
+    <string name="safety_number_description">Aby mieć pewność, że tylko %1$s może czytać Twoją zaszyfrowaną pocztę, porównaj te cyfry z cyframi na urządzeniu %1$s, osobiście lub podczas rozmowy.</string>
+    <string name="safety_number_changed_description">Klucz konta %1$s się zmienił. Twoja poczta nadal jest zaszyfrowana. Aby mieć pewność, że nikt inny nie ma kluczy %1$s, ponownie porównaj numery bezpieczeństwa.</string>
+    <string name="safety_number_unavailable">Numer bezpieczeństwa jest teraz niedostępny. Spróbuj ponownie później.</string>
+    <string name="safety_number_copy">Kopiuj numer</string>
+    <string name="safety_number_mark_verified">Oznacz jako zweryfikowany</string>
+    <string name="safety_number_clear">Usuń weryfikację</string>
+    <string name="safety_number_save_failed">Weryfikacja nie została zapisana. Spróbuj ponownie.</string>
+    <string name="safety_number_compare">Porównaj numery bezpieczeństwa</string>
+</resources>

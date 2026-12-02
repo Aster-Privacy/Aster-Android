@@ -1383,6 +1383,8 @@
     <string name="post_quantum_unavailable_message">%1$s non ha ancora pubblicato chiavi post-quantistiche, quindi questo messaggio può usare solo la cifratura end-to-end standard. Chiedigli di aprire Aster o di aggiornare l’app per riattivare la protezione post-quantistica.</string>
     <string name="post_quantum_downgrade_title">Inviare senza le chiavi post-quantistiche previste?</string>
     <string name="post_quantum_downgrade_message">%1$s pubblica chiavi post-quantistiche, ma il set di chiavi fornito per questo messaggio non ne contiene nessuna. Può dipendere da un problema del server oppure da una manomissione della ricerca delle chiavi. Per mantenere la protezione post-quantistica, annulla e riprova più tardi.</string>
+    <string name="post_quantum_unverified_title">Inviare senza crittografia post-quantistica?</string>
+    <string name="post_quantum_unverified_message">%1$s ha chiavi post-quantistiche, ma Aster non ha potuto confermarne l\'autenticità, quindi questo messaggio può usare solo la crittografia end-to-end standard. Riprova tra poco oppure chiedi di aprire Aster per ripubblicare le chiavi.</string>
     <string name="key_trust_change_title">La chiave di crittografia è cambiata</string>
     <string name="key_trust_change_message">La chiave di crittografia di %1$s è cambiata dall’ultima ricerca. Verifica la nuova impronta con il destinatario su un altro canale prima di inviare.</string>
     <string name="key_trust_change_detail">%1$s: prima %2$s, ora %3$s.</string>
@@ -2182,6 +2184,7 @@
     <string name="domain_record_required">Obbligatorio</string>
     <string name="domain_record_recommended">Consigliato</string>
     <string name="domain_add_invalid">Inserisci un nome di dominio come example.com.</string>
+    <string name="domain_add_www_prefix">Inserisci il tuo dominio senza www.</string>
     <string name="domain_add_conflict">Questo dominio è già registrato. Controlla il tuo elenco di domini oppure contatta l\'assistenza se è in uso su un altro account.</string>
     <string name="domain_add_plan_limit">Il tuo piano ha raggiunto il limite di domini personalizzati. Passa a un piano superiore per aggiungere un altro dominio.</string>
     <string name="domain_verify_success">Il tuo dominio è verificato e pronto all\'uso.</string>
@@ -2983,6 +2986,7 @@
     <string name="scheduled_send_time">Programmato per il %1$s</string>
     <string name="scheduled_sending_now">Invio in corso</string>
     <string name="scheduled_to">A: %1$s</string>
+    <string name="sent_row_recipients">A: %1$s</string>
     <string name="send_refusal_attachments_too_large">Questi allegati superano %1$s in totale, il massimo che un messaggio può contenere con il tuo piano. Per inviarlo, rimuovi o riduci un file. La bozza è salvata.</string>
     <string name="send_refusal_recipient_concentration">Hai già scritto al numero massimo di indirizzi %1$s consentito in un\'ora. Inviare così tanti messaggi a un solo provider fa bloccare i nostri server di posta. Riprova più tardi. La bozza è salvata.</string>
     <string name="send_refusal_that_provider">quel provider</string>
@@ -3852,4 +3856,21 @@
     <string name="show_reply_buttons_subtitle">Mostra Rispondi e Inoltra in fondo a un messaggio</string>
     <string name="show_detail_action_bar">Mostra barra delle azioni</string>
     <string name="show_detail_action_bar_subtitle">Mostra Archivia, Elimina e altre azioni in fondo a un messaggio. Se nascoste, le trovi nel menu in alto.</string>
+    <string name="recovery_codes_backup_ahead">Non è stato possibile salvare i suoi codici di recupero perché questo dispositivo ha un backup di recupero più recente di quello sul server. Contatti l\'assistenza.</string>
+    <string name="trust_banner_phishing_title">Questo messaggio potrebbe essere un tentativo di phishing</string>
+    <string name="trust_banner_suspicious_title">Fai attenzione a questo messaggio</string>
+    <string name="trust_banner_phishing_body">I link in questo messaggio sono disattivati. Non rispondere con informazioni personali o password.</string>
+    <string name="trust_banner_suspicious_body">Controlla il mittente prima di aprire i link o rispondere.</string>
+    <string name="trust_banner_enable_links">Attiva i link</string>
+    <string name="trust_banner_report">Segnala phishing</string>
+    <string name="trust_banner_not_phishing">Non è phishing</string>
+    <string name="trust_reason_impersonation">Questo messaggio finge di provenire da un servizio che non l\'ha inviato.</string>
+    <string name="trust_reason_self_name">Il nome del mittente è impostato sul tuo nome o indirizzo.</string>
+    <string name="trust_reason_address_in_name">Il nome del mittente mostra un indirizzo diverso da quello da cui è stato inviato.</string>
+    <string name="trust_reason_lookalike_sender">L\'indirizzo del mittente sembra un indirizzo noto, ma è diverso.</string>
+    <string name="trust_reason_unverified_sender">Non è stato possibile verificare che questo messaggio provenga dal dominio del mittente.</string>
+    <string name="trust_reason_deceptive_link">Un link mostra un indirizzo ma ne apre un altro.</string>
+    <string name="trust_reason_reported_link">I link in questo messaggio portano a siti che altre persone hanno segnalato come phishing.</string>
+    <string name="trust_reason_form">Questo messaggio ti chiede di inserire informazioni direttamente nell\'email.</string>
+    <string name="send_error_inline_image_rejected">Impossibile inviare il messaggio perché un\'immagine incorporata non è valida. Rimuovi l\'immagine e riprova.</string>
 </resources>

@@ -58,7 +58,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import org.astermail.android.R
 import org.astermail.android.api.mail.MailUserStatsResponse
-import org.astermail.android.crypto.same_address_ignoring_dots
 import org.astermail.android.labels.as_conversation_member
 import org.astermail.android.mail.ratchet.PostQuantumCoverage
 import org.astermail.android.notifications.MailPollingWorker
@@ -483,6 +482,8 @@ class MailViewModel @Inject constructor(
         val state = _thread_state.value
         val message = state.messages.find { it.id == message_id } ?: return
         val our_email = repository.get_user_email().orEmpty()
+        val from_email = sender_email?.takeIf { it.isNotBlank() }
+        val is_own_address = reaction_own_address_check(own_addresses, from_email)
         val restriction = reaction_restriction(
             item_type = message.raw_item.item_type ?: "received",
             sender_email = message.sender_email,
@@ -494,7 +495,7 @@ class MailViewModel @Inject constructor(
             is_spam = state.item?.is_spam == true,
             is_trashed = state.item?.is_trashed == true,
             reactions_enabled = true,
-            is_own_address = { address -> address in own_addresses },
+            is_own_address = is_own_address,
             sender_resolved = sender_resolved,
             require_encryption = require_encryption,
         )
@@ -502,7 +503,6 @@ class MailViewModel @Inject constructor(
             on_result(context.getString(reaction_restriction_string(restriction)))
             return
         }
-        val from_email = sender_email?.takeIf { it.isNotBlank() }
         if (from_email == null) {
             on_result(context.getString(R.string.cannot_react_bcc))
             return
@@ -511,7 +511,7 @@ class MailViewModel @Inject constructor(
             sender_email = message.sender_email,
             to_addresses = message.to_addresses,
             user_email = our_email,
-            is_own_address = { address -> address in own_addresses || same_address_ignoring_dots(address, from_email) },
+            is_own_address = is_own_address,
         )
         if (recipient.isNullOrBlank()) {
             on_result(context.getString(R.string.reaction_failed))
@@ -614,6 +614,7 @@ class MailViewModel @Inject constructor(
                                 ?: org.astermail.android.mail.ratchet.PostQuantumCoverage(
                                     missing = missing_pq.recipients,
                                     identities = missing_pq.identities,
+                                    unverified = if (missing_pq.keys_unverified) missing_pq.recipients else emptyList(),
                                 )
                             kotlinx.coroutines.withContext(Dispatchers.Main) { on_post_quantum_missing(coverage) }
                         }
@@ -1162,6 +1163,10 @@ class MailViewModel @Inject constructor(
     private val _toast_events = MutableSharedFlow<ToastEvent>(extraBufferCapacity = 32)
     private val _reported_phishing_ids = MutableStateFlow<Set<String>>(emptySet())
     val reported_phishing_ids: StateFlow<Set<String>> = _reported_phishing_ids.asStateFlow()
+    private val _trust_links_enabled_ids = MutableStateFlow<Set<String>>(emptySet())
+    val trust_links_enabled_ids: StateFlow<Set<String>> = _trust_links_enabled_ids.asStateFlow()
+    private val _trust_dismissed_ids = MutableStateFlow<Set<String>>(emptySet())
+    val trust_dismissed_ids: StateFlow<Set<String>> = _trust_dismissed_ids.asStateFlow()
     val toast_events: SharedFlow<ToastEvent> = _toast_events.asSharedFlow()
 
     private val _batch_action_state = kotlinx.coroutines.flow.MutableStateFlow<BatchActionState?>(null)
@@ -5569,6 +5574,20 @@ class MailViewModel @Inject constructor(
             if (item.id in wanted && item.id !in found) found[item.id] = item
         }
         return found
+    }
+
+    fun enable_trust_links(item_id: String) {
+        _trust_links_enabled_ids.update { it + item_id }
+    }
+
+    fun mark_not_phishing(item_id: String, sender_email: String, body_html: String?) {
+        _trust_dismissed_ids.update { it + item_id }
+        send_phishing_verdict("not_phishing", sender_email, body_html)
+    }
+
+    fun send_phishing_verdict(verdict: String, sender_email: String, body_html: String?) {
+        val hosts = phishing_report_hosts(body_html)
+        viewModelScope.launch { repository.send_phishing_verdict(verdict, hosts, sender_email) }
     }
 
     fun unmark_spam(item_ids: List<String>, sender_emails_hint: List<String> = emptyList()) {

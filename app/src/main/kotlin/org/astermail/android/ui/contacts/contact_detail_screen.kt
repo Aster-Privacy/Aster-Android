@@ -629,6 +629,11 @@ fun ContactDetailScreen(
                 }
             }
 
+            org.astermail.android.ui.safety.SafetyNumberSection(
+                emails = email_entries.map { it.value },
+                name = contact.name,
+            )
+
             Spacer(Modifier.height(AsterSpacing.xl))
             Box(modifier = Modifier.padding(horizontal = AsterSpacing.lg)) {
                 AsterDestructiveButton(

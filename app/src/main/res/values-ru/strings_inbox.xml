@@ -14,4 +14,6 @@
     <string name="inbox_a11y_state_unread">Не прочитано</string>
     <string name="copy_code">Копировать код</string>
     <string name="code_copied">Код скопирован</string>
+    <string name="code_card_title">Ваш код</string>
+    <string name="copy_code_value">Копировать код %1$s</string>
 </resources>

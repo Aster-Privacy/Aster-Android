@@ -1380,6 +1380,14 @@ fun InboxScreen(
         }
         last_scroll_reset_key = reset_key
     }
+    var animated_scope_key by remember { mutableStateOf(scroll_scope_key) }
+    val list_items_animate = inbox_list_items_animate(scroll_scope_key, animated_scope_key, pending_scroll_reset)
+    LaunchedEffect(scroll_scope_key, pending_scroll_reset) {
+        if (pending_scroll_reset) return@LaunchedEffect
+        androidx.compose.runtime.withFrameNanos { }
+        androidx.compose.runtime.withFrameNanos { }
+        animated_scope_key = scroll_scope_key
+    }
     LaunchedEffect(pending_scroll_reset, threads.firstOrNull()?.thread_id, threads.size) {
         if (pending_scroll_reset && threads.isNotEmpty() && !scroll_restore_active) {
             list_state.scrollToItem(0)
@@ -1621,8 +1629,9 @@ fun InboxScreen(
         snapshotFlow {
             val layout_info = list_state.layoutInfo
             val total = layout_info.totalItemsCount
+            val first_visible = layout_info.visibleItemsInfo.firstOrNull()?.index ?: 0
             val last_visible = layout_info.visibleItemsInfo.lastOrNull()?.index ?: 0
-            val near_end = total > 0 && (total - last_visible) <= 3
+            val near_end = is_near_list_end(total, first_visible, last_visible)
             val s = inbox_state
             near_end &&
                 !fast_scroll_drag.dragging &&
@@ -2900,7 +2909,7 @@ fun InboxScreen(
                     ) {
                         if (show_storage_nudge && storage_nudge_level != null && !select_mode) {
                             item(key = "_storage_nudge", contentType = "storage_nudge") {
-                                Box(modifier = Modifier.fillMaxWidth().animateItem(fadeInSpec = row_fade_in_spec)) {
+                                Box(modifier = Modifier.fillMaxWidth().then(if (list_items_animate) Modifier.animateItem(fadeInSpec = row_fade_in_spec) else Modifier)) {
                                     storage_nudge_banner(
                                         tier = storage_nudge_level,
                                         percent = storage_nudge_pct,
@@ -2921,7 +2930,7 @@ fun InboxScreen(
                         }
                         if (show_locked_data_banner && !select_mode) {
                             item(key = "_locked_data_banner", contentType = "locked_data_banner") {
-                                Box(modifier = Modifier.fillMaxWidth().animateItem(fadeInSpec = row_fade_in_spec)) {
+                                Box(modifier = Modifier.fillMaxWidth().then(if (list_items_animate) Modifier.animateItem(fadeInSpec = row_fade_in_spec) else Modifier)) {
                                     locked_data_banner(
                                         on_recover = { show_recover_data_dialog = true },
                                         on_dismiss = {
@@ -2940,7 +2949,7 @@ fun InboxScreen(
                         }
                         if (show_external_account_banner && !select_mode) {
                             item(key = "_external_account_banner", contentType = "external_account_banner") {
-                                Box(modifier = Modifier.fillMaxWidth().animateItem(fadeInSpec = row_fade_in_spec)) {
+                                Box(modifier = Modifier.fillMaxWidth().then(if (list_items_animate) Modifier.animateItem(fadeInSpec = row_fade_in_spec) else Modifier)) {
                                     external_account_health_banner(
                                         alerts = external_account_alerts,
                                         on_review = on_open_external_accounts,
@@ -2960,7 +2969,7 @@ fun InboxScreen(
                         }
                         if (show_onboarding_checklist && !select_mode) {
                             item(key = "_onboarding_checklist", contentType = "onboarding_checklist") {
-                                Box(modifier = Modifier.fillMaxWidth().animateItem(fadeInSpec = row_fade_in_spec)) {
+                                Box(modifier = Modifier.fillMaxWidth().then(if (list_items_animate) Modifier.animateItem(fadeInSpec = row_fade_in_spec) else Modifier)) {
                                     org.astermail.android.ui.common.onboarding_checklist_card(
                                         tasks = onboarding_tasks,
                                         on_task = on_onboarding_task,
@@ -2984,7 +2993,7 @@ fun InboxScreen(
                         }
                         if (show_payment_failed_banner && !select_mode) {
                             item(key = "_payment_failed_banner", contentType = "payment_failed_banner") {
-                                Box(modifier = Modifier.fillMaxWidth().animateItem(fadeInSpec = row_fade_in_spec)) {
+                                Box(modifier = Modifier.fillMaxWidth().then(if (list_items_animate) Modifier.animateItem(fadeInSpec = row_fade_in_spec) else Modifier)) {
                                     org.astermail.android.ui.common.payment_failed_banner(
                                         plan_name = settings_state.subscription?.effective_plan_name.orEmpty(),
                                         due_date = payment_failed_due.orEmpty(),
@@ -3014,7 +3023,7 @@ fun InboxScreen(
                         }
                         if (found_us.is_banner_visible && !select_mode) {
                             item(key = "_found_us_banner", contentType = "found_us_banner") {
-                                Box(modifier = Modifier.fillMaxWidth().animateItem(fadeInSpec = row_fade_in_spec)) {
+                                Box(modifier = Modifier.fillMaxWidth().then(if (list_items_animate) Modifier.animateItem(fadeInSpec = row_fade_in_spec) else Modifier)) {
                                     org.astermail.android.ui.survey.found_us_banner(
                                         host = found_us,
                                         modifier = Modifier.padding(horizontal = AsterSpacing.md, vertical = AsterSpacing.xs),
@@ -3024,7 +3033,7 @@ fun InboxScreen(
                         }
                         if (!select_mode && low_network_on) {
                             item(key = "_low_network_notice", contentType = "low_network_notice") {
-                                Box(modifier = Modifier.fillMaxWidth().animateItem(fadeInSpec = row_fade_in_spec)) {
+                                Box(modifier = Modifier.fillMaxWidth().then(if (list_items_animate) Modifier.animateItem(fadeInSpec = row_fade_in_spec) else Modifier)) {
                                     low_network_banner(on_open_settings = on_open_low_network)
                                 }
                             }
@@ -3040,7 +3049,7 @@ fun InboxScreen(
                         }
                         if (!select_mode && retention_notice_days > 0) {
                             item(key = "_retention_notice", contentType = "retention_notice") {
-                                Box(modifier = Modifier.fillMaxWidth().animateItem(fadeInSpec = row_fade_in_spec)) {
+                                Box(modifier = Modifier.fillMaxWidth().then(if (list_items_animate) Modifier.animateItem(fadeInSpec = row_fade_in_spec) else Modifier)) {
                                     folder_retention_banner(
                                         days = retention_notice_days,
                                         trash = current_folder == "trash",
@@ -3073,7 +3082,7 @@ fun InboxScreen(
                                 val row_on_swipe_end = remember(thread, end_action) { { row_swipe_handler.value(thread, end_action) } }
                                 swipeable_thread_row(
                                     modifier = Modifier
-                                        .animateItem(fadeInSpec = row_fade_in_spec, fadeOutSpec = null)
+                                        .then(if (list_items_animate) Modifier.animateItem(fadeInSpec = row_fade_in_spec, fadeOutSpec = null) else Modifier)
                                         .onSizeChanged { record_row_height(row_index, it.height) },
                                     list_scrolling = row_list_scrolling,
                                     refresh_engaged = row_refresh_engaged,
@@ -3114,7 +3123,7 @@ fun InboxScreen(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .animateItem()
+                                        .then(if (list_items_animate) Modifier.animateItem() else Modifier)
                                         .padding(horizontal = AsterSpacing.md, vertical = AsterSpacing.sm),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                 ) {
@@ -3136,7 +3145,7 @@ fun InboxScreen(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .animateItem(),
+                                        .then(if (list_items_animate) Modifier.animateItem() else Modifier),
                                 ) {
                                     inbox_skeleton_row(
                                         list_density = settings_state.preferences?.mail_list_density,
@@ -3157,7 +3166,7 @@ fun InboxScreen(
                         ) {
                             item(key = "_filtered_load_more", contentType = "filtered_load_more") {
                                 Column(
-                                    modifier = Modifier.fillMaxWidth().animateItem(),
+                                    modifier = Modifier.fillMaxWidth().then(if (list_items_animate) Modifier.animateItem() else Modifier),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                 ) {
                                     Spacer(Modifier.height(AsterSpacing.sm))
@@ -3183,7 +3192,7 @@ fun InboxScreen(
                         ) {
                             item(key = "_no_more", contentType = "no_more") {
                                 Column(
-                                    modifier = Modifier.fillMaxWidth().animateItem(),
+                                    modifier = Modifier.fillMaxWidth().then(if (list_items_animate) Modifier.animateItem() else Modifier),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                 ) {
                                     Spacer(Modifier.height(AsterSpacing.md))

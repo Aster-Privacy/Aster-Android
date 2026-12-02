@@ -130,6 +130,7 @@ import org.astermail.android.api.recovery_email.RecoveryEmailApi
 import org.astermail.android.api.recovery_email.RecoveryEmailApiImpl
 import org.astermail.android.api.recovery_email.RecoveryEmailError
 import org.astermail.android.api.recovery_email.SaveRecoveryEmailRequest
+import org.astermail.android.api.recovery_email.BackfillServerEncRequest
 import org.astermail.android.api.security.AuditEvent
 import org.astermail.android.api.security.HardwareKey
 import org.astermail.android.api.security.SecurityApi
@@ -293,6 +294,8 @@ data class SettingsUiState(
     val recovery_email_set: Boolean = false,
     val recovery_email_known: Boolean = false,
     val recovery_email_verified: Boolean = false,
+    val recovery_email_needs_server_copy: Boolean = false,
+    val allowing_recovery_email_delivery: Boolean = false,
     val recovery_email_step_up_required: Boolean = false,
     val recovery_email_totp_required: Boolean = false,
     val login_alerts_enabled: Boolean? = null,
@@ -3988,8 +3991,12 @@ class SettingsViewModel @Inject constructor(
 
     private fun add_domain_error(t: Throwable): String = when (t) {
         is ApiError.Conflict -> context.getString(R.string.domain_add_conflict)
-        is ApiError.ValidationError -> t.messages.firstOrNull { it.isNotBlank() }
-            ?: context.getString(R.string.domain_add_invalid)
+        is ApiError.ValidationError -> if (t.code == "DOMAIN_WWW_PREFIX") {
+            context.getString(R.string.domain_add_www_prefix)
+        } else {
+            t.messages.firstOrNull { it.isNotBlank() }
+                ?: context.getString(R.string.domain_add_invalid)
+        }
         is ApiError.PlanLimitExceeded -> context.getString(R.string.domain_add_plan_limit)
         is ApiError.RateLimited -> rate_limit_message(t)
         else -> user_facing_error(t)
@@ -5148,6 +5155,9 @@ class SettingsViewModel @Inject constructor(
                     recovery_email_set = is_set,
                     recovery_email_known = true,
                     recovery_email_verified = response.verified,
+                    recovery_email_needs_server_copy =
+                        org.astermail.android.recovery.is_valid_recovery_email(address) &&
+                            response.verified && !response.has_server_enc,
                     recovery_email_step_up_required =
                         response.step_up_required ?: response.verified,
                     security_status = _state.value.security_status?.copy(
@@ -5167,7 +5177,11 @@ class SettingsViewModel @Inject constructor(
     }
 
     private fun open_recovery_email_noting(enc: String, nonce: String, identity_key: String): String? {
-        val identity_keys = listOf(identity_key) + session_key_store.get_previous_keys().orEmpty()
+        val constants_retired = session_key_store.public_constants_retired()
+        val identity_keys = org.astermail.android.mail.readable_identity_keys(
+            listOf(identity_key) + session_key_store.get_previous_keys().orEmpty(),
+            constants_retired,
+        )
         val decrypt_keks = session_key_store.get_decrypt_keks()
         open_recovery_email(
             enc,
@@ -5175,11 +5189,12 @@ class SettingsViewModel @Inject constructor(
             identity_keys,
             StorageWriteKey.real_decrypt_keks(decrypt_keks),
         )?.let { return it }
+        if (constants_retired) return null
         val opened = open_recovery_email(
             enc,
             nonce,
             identity_keys,
-            StorageWriteKey.with_public_fallback(decrypt_keks),
+            StorageWriteKey.with_public_fallback(decrypt_keks, constants_retired),
         )
         if (opened != null) session_key_store.note_public_constant_use()
         return opened
@@ -5266,6 +5281,39 @@ class SettingsViewModel @Inject constructor(
                         needs_totp || _state.value.recovery_email_totp_required,
                     error = if (needs_step_up || is_key_check_cancelled(t)) null else recovery_email_error_message(t),
                 )
+            }
+        }
+    }
+
+    fun allow_recovery_email_delivery() {
+        val current = _state.value
+        val address = current.recovery_email_address
+            ?.takeIf { org.astermail.android.recovery.is_valid_recovery_email(it) } ?: return
+        if (!current.recovery_email_needs_server_copy || current.allowing_recovery_email_delivery) return
+        _state.update { it.copy(allowing_recovery_email_delivery = true) }
+        viewModelScope.launch {
+            try {
+                recovery_email_api.backfill_server_enc(
+                    BackfillServerEncRequest(
+                        plaintext_email = org.astermail.android.recovery.normalize_recovery_email(address),
+                        email_hash = hash_recovery_email(address),
+                    ),
+                )
+                _state.update {
+                    it.copy(
+                        allowing_recovery_email_delivery = false,
+                        recovery_email_needs_server_copy = false,
+                        action_result = context.getString(R.string.recovery_email_delivery_allowed),
+                    )
+                }
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                _state.update {
+                    it.copy(
+                        allowing_recovery_email_delivery = false,
+                        action_result = context.getString(R.string.recovery_email_delivery_failed),
+                    )
+                }
             }
         }
     }
@@ -8241,7 +8289,7 @@ class SettingsViewModel @Inject constructor(
     ): String? {
         val ciphertext = android.util.Base64.decode(ciphertext_b64, android.util.Base64.DEFAULT)
         val nonce = android.util.Base64.decode(nonce_b64, android.util.Base64.DEFAULT)
-        for (key in identity_keys) {
+        for (key in org.astermail.android.mail.readable_identity_keys(identity_keys, session_key_store.public_constants_retired())) {
             try {
                 val derived = derive_field_key(key, TAG_VERSION_CURRENT)
                 try {
@@ -8256,6 +8304,7 @@ class SettingsViewModel @Inject constructor(
         }
         val opened_legacy = StorageWriteKey.open_with_decrypt_keks(
             session_key_store.get_decrypt_keks(),
+            session_key_store.public_constants_retired(),
             on_constant = {
                 session_key_store.note_public_constant_use()
                 on_constant()
@@ -8275,7 +8324,7 @@ class SettingsViewModel @Inject constructor(
     ): String? {
         val ciphertext = android.util.Base64.decode(ciphertext_b64, android.util.Base64.DEFAULT)
         val nonce = android.util.Base64.decode(nonce_b64, android.util.Base64.DEFAULT)
-        for (key in identity_keys) {
+        for (key in org.astermail.android.mail.readable_identity_keys(identity_keys, session_key_store.public_constants_retired())) {
             for (version in FOLDER_VERSIONS) {
                 try {
                     val derived = derive_field_key(key, version)
@@ -8292,6 +8341,7 @@ class SettingsViewModel @Inject constructor(
         }
         val opened_legacy = StorageWriteKey.open_with_decrypt_keks(
             session_key_store.get_decrypt_keks(),
+            session_key_store.public_constants_retired(),
             on_constant = {
                 session_key_store.note_public_constant_use()
                 on_constant()
@@ -8559,7 +8609,9 @@ class SettingsViewModel @Inject constructor(
 
         open_with_storage_keys(ciphertext, nonce)?.let { return String(it, Charsets.UTF_8) }
 
-        val identity_key = session_key_store.get_identity_key()
+        val identity_key = session_key_store.get_identity_key()?.takeIf {
+            org.astermail.android.mail.readable_identity_keys(listOf(it), session_key_store.public_constants_retired()).isNotEmpty()
+        }
         if (identity_key != null) {
             for (version in ALIAS_VERSIONS) {
                 try {
@@ -8776,8 +8828,10 @@ class SettingsViewModel @Inject constructor(
         val (secret_sources, placeholder_sources) =
             sources.partition { org.astermail.android.mail.is_secret_identity_key(it) }
         open_preferences_with_sources(ciphertext, nonce, secret_sources)?.let { return it }
+        val constants_retired = session_key_store.public_constants_retired()
         StorageWriteKey.open_with_decrypt_keks(
             session_key_store.get_decrypt_keks(),
+            constants_retired,
             on_constant = {
                 session_key_store.note_public_constant_use()
                 on_constant()
@@ -8785,6 +8839,7 @@ class SettingsViewModel @Inject constructor(
         ) { key ->
             runCatching { aes_gcm_decrypt(ciphertext, key, nonce) }.getOrNull()
         }?.let { return it }
+        if (constants_retired) return null
         val opened = open_preferences_with_sources(ciphertext, nonce, placeholder_sources) ?: return null
         session_key_store.note_public_constant_use()
         on_constant()

@@ -85,12 +85,15 @@ data class PrekeyBundleResponse(
     val address_scoped: Boolean? = null,
     val ec_one_time_prekey: EcOneTimePrekeyInfo? = null,
     val owner_signature: String? = null,
+    val signing_public_key: String? = null,
+    val account_signature: String? = null,
 )
 
 @Serializable
 data class EcOneTimePrekeyInfo(
     val key_id: Int,
     val public_key: String,
+    val signature: String? = null,
 )
 
 @Serializable
@@ -113,6 +116,7 @@ data class EcPrekeyUpload(
     val public_key: String,
     val encrypted_secret: String,
     val secret_nonce: String,
+    val signature: String? = null,
 )
 
 @Serializable
@@ -146,6 +150,8 @@ data class RatchetIdentityResponse(
 @Serializable
 data class RatchetIdentityHistoryEntry(
     val kem_identity_key: String? = null,
+    val first_published_at: String? = null,
+    val last_published_at: String? = null,
 )
 
 @Serializable
@@ -163,6 +169,7 @@ sealed class OwnRatchetIdentityLookup {
 data class PqPrekeyInfo(
     val key_id: Int,
     val public_key: String,
+    val signature: String? = null,
 )
 
 @Serializable
@@ -173,6 +180,9 @@ data class UploadPrekeyBundleRequest(
     val one_time_prekeys: List<String> = emptyList(),
     val expected_version: Int? = null,
     val pq_kem_public_key: String? = null,
+    val signing_public_key: String? = null,
+    val account_signature: String? = null,
+    val x3dh_max_version: Int? = null,
 )
 
 @Serializable
@@ -297,7 +307,7 @@ interface RatchetApi {
     suspend fun upload_prekey_bundle(request: UploadPrekeyBundleRequest): Boolean
     suspend fun fetch_own_ratchet_identity(username: String, email: String): OwnRatchetIdentityLookup =
         OwnRatchetIdentityLookup.Unavailable
-    suspend fun fetch_identity_history(username: String, email: String): List<String>? = null
+    suspend fun fetch_identity_history(username: String, email: String): List<RatchetIdentityHistoryEntry>? = null
     suspend fun report_envelope_capability(request: ReportEnvelopeCapabilityRequest): EnvelopeCapabilityResponse?
     suspend fun upload_plaintext_escrow(entry: PlaintextEscrowEntry): Boolean = false
     suspend fun upload_plaintext_escrow_durable(entry: PlaintextEscrowEntry): EscrowUpload =
@@ -463,14 +473,14 @@ class RatchetApiImpl(private val client: ApiClient) : RatchetApi {
         }
     }
 
-    override suspend fun fetch_identity_history(username: String, email: String): List<String>? {
+    override suspend fun fetch_identity_history(username: String, email: String): List<RatchetIdentityHistoryEntry>? {
         val username_enc = java.net.URLEncoder.encode(username, "UTF-8").replace("+", "%20")
         val email_enc = java.net.URLEncoder.encode(email, "UTF-8").replace("+", "%20")
         val response = client.http.get("${client.base_url}/api/crypto/v1/ratchet/prekey-bundle/$username_enc/history?email=$email_enc")
         if (response.status.value !in 200..299) return null
         return try {
             response.body<RatchetIdentityHistoryResponse>().entries
-                .mapNotNull { entry -> entry.kem_identity_key?.takeIf { it.isNotBlank() } }
+                .filter { entry -> !entry.kem_identity_key.isNullOrBlank() }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (_: Throwable) {
@@ -605,6 +615,7 @@ class RatchetApiImpl(private val client: ApiClient) : RatchetApi {
 
     override suspend fun fetch_sync_format_readiness(): SyncFormatReadinessResponse? {
         val response = client.http.get("${client.base_url}/api/crypto/v1/ratchet/sync-format-readiness")
+        if (response.status.value == 404) return SyncFormatReadinessResponse()
         if (response.status.value !in 200..299) return null
         return try { response.body<SyncFormatReadinessResponse>() } catch (_: Throwable) { null }
     }

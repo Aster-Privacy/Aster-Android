@@ -1380,6 +1380,8 @@
     <string name="post_quantum_unavailable_message">%1$s heeft nog geen post-quantumsleutels gepubliceerd, dus dit bericht kan alleen standaard end-to-endversleuteling gebruiken. Vraag of diegene Aster opent of de app bijwerkt om post-quantumbeveiliging weer aan te zetten.</string>
     <string name="post_quantum_downgrade_title">Verzenden zonder de verwachte post-quantumsleutels?</string>
     <string name="post_quantum_downgrade_message">%1$s publiceert post-quantumsleutels, maar de sleutelset die voor dit bericht is opgehaald bevat er geen. Dit kan door een serverprobleem komen of door manipulatie van de sleutelopvraging. Annuleer en probeer het later opnieuw om de post-quantumbescherming te behouden.</string>
+    <string name="post_quantum_unverified_title">Verzenden zonder post-kwantumversleuteling?</string>
+    <string name="post_quantum_unverified_message">%1$s heeft post-kwantumsleutels, maar Aster kon niet bevestigen dat ze echt zijn. Dit bericht kan daarom alleen de standaard end-to-end-versleuteling gebruiken. Probeer het zo opnieuw of vraag de ontvanger om Aster te openen om de sleutels opnieuw te publiceren.</string>
     <string name="key_trust_change_title">Versleutelingssleutel gewijzigd</string>
     <string name="key_trust_change_message">De versleutelingssleutel van %1$s is sinds de vorige opvraging gewijzigd. Controleer de nieuwe vingerafdruk via een ander kanaal bij de ontvanger voordat je verzendt.</string>
     <string name="key_trust_change_detail">%1$s: was %2$s, nu %3$s.</string>
@@ -2178,6 +2180,7 @@
     <string name="domain_record_required">Vereist</string>
     <string name="domain_record_recommended">Aanbevolen</string>
     <string name="domain_add_invalid">Voer een domeinnaam in zoals example.com.</string>
+    <string name="domain_add_www_prefix">Voer je domein in zonder www.</string>
     <string name="domain_add_conflict">Dit domein is al geregistreerd. Controleer je domeinlijst of neem contact op met support als een ander account het gebruikt.</string>
     <string name="domain_add_plan_limit">Je abonnement heeft de limiet voor eigen domeinen bereikt. Upgrade je abonnement om nog een domein toe te voegen.</string>
     <string name="domain_verify_success">Je domein is geverifieerd en klaar voor gebruik.</string>
@@ -2963,6 +2966,7 @@
     <string name="scheduled_send_time">Gepland voor %1$s</string>
     <string name="scheduled_sending_now">Wordt nu verzonden</string>
     <string name="scheduled_to">Aan: %1$s</string>
+    <string name="sent_row_recipients">Aan: %1$s</string>
     <string name="send_refusal_attachments_too_large">Deze bijlagen zijn samen groter dan %1$s, het maximum voor één bericht in je abonnement. Verwijder of verklein een bestand om het bericht te versturen. Je concept is opgeslagen.</string>
     <string name="send_refusal_recipient_concentration">Je hebt naar zoveel adressen bij %1$s gestuurd als we per uur toestaan. Zoveel tegelijk naar één provider sturen zorgt ervoor dat onze mailservers worden geblokkeerd. Probeer het later opnieuw. Je concept is bewaard.</string>
     <string name="send_refusal_that_provider">die provider</string>
@@ -3826,4 +3830,21 @@
     <string name="show_reply_buttons_subtitle">Beantwoorden en Doorsturen onderaan een bericht tonen</string>
     <string name="show_detail_action_bar">Actiebalk tonen</string>
     <string name="show_detail_action_bar_subtitle">Archiveren, Verwijderen en andere acties onderaan een bericht tonen. Verborgen vind je ze in het menu bovenaan.</string>
+    <string name="recovery_codes_backup_ahead">Je herstelcodes konden niet worden opgeslagen, omdat dit apparaat een nieuwere herstelback-up heeft dan de server. Neem contact op met support.</string>
+    <string name="trust_banner_phishing_title">Dit bericht is mogelijk een phishingpoging</string>
+    <string name="trust_banner_suspicious_title">Wees voorzichtig met dit bericht</string>
+    <string name="trust_banner_phishing_body">Links in dit bericht zijn uitgeschakeld. Antwoord niet met persoonlijke gegevens of wachtwoorden.</string>
+    <string name="trust_banner_suspicious_body">Controleer de afzender voordat je links opent of antwoordt.</string>
+    <string name="trust_banner_enable_links">Links inschakelen</string>
+    <string name="trust_banner_report">Phishing melden</string>
+    <string name="trust_banner_not_phishing">Geen phishing</string>
+    <string name="trust_reason_impersonation">Dit bericht doet alsof het van een dienst komt die het niet heeft verstuurd.</string>
+    <string name="trust_reason_self_name">De naam van de afzender is ingesteld op je eigen naam of adres.</string>
+    <string name="trust_reason_address_in_name">De naam van de afzender toont een ander adres dan het adres waarvandaan het is verstuurd.</string>
+    <string name="trust_reason_lookalike_sender">Het adres van de afzender lijkt op een bekend adres, maar is anders.</string>
+    <string name="trust_reason_unverified_sender">Er kon niet worden bevestigd dat dit bericht van het domein van de afzender komt.</string>
+    <string name="trust_reason_deceptive_link">Een link toont het ene adres maar opent een ander.</string>
+    <string name="trust_reason_reported_link">Links in dit bericht gaan naar sites die anderen als phishing hebben gemeld.</string>
+    <string name="trust_reason_form">Dit bericht vraagt je om direct in de e-mail gegevens in te vullen.</string>
+    <string name="send_error_inline_image_rejected">Het bericht kon niet worden verzonden omdat een ingesloten afbeelding ongeldig is. Verwijder de afbeelding en probeer het opnieuw.</string>
 </resources>

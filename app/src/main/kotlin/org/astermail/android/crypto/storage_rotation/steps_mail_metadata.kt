@@ -47,7 +47,8 @@ private fun build_metadata_item(ctx: ResealContext, row: JsonObject): JsonObject
     val candidates = (ctx.keys.old_metadata_keys(MAIL_METADATA_CONTEXT) + ctx.keys.old_aes).toMutableList()
     val plaintext = open_with_any(candidates, ciphertext, nonce)
     if (plaintext == null) {
-        ctx.counts.unreadable += 1
+        val held = opens_under_any(ctx.keys.readable_metadata_keys(MAIL_METADATA_CONTEXT) + ctx.keys.readable_aes, ciphertext, nonce)
+        if (held) ctx.counts.current += 1 else ctx.counts.unreadable += 1
         return null
     }
     try {

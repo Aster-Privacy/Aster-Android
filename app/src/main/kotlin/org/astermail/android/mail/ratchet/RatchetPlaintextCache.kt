@@ -48,6 +48,9 @@ class RatchetPlaintextCache @Inject constructor(
     private val flag_lock = Any()
     private val unauthenticated = MutableStateFlow(read_flagged(unauthenticated_key))
     private val unconfirmed = MutableStateFlow(read_flagged(unconfirmed_key))
+    private val downgraded = MutableStateFlow(read_flagged(downgraded_key))
+    private val held = MutableStateFlow(read_flagged(held_key))
+    private val floor_pending = MutableStateFlow(read_flagged(floor_pending_key))
 
     val unauthenticated_ids: StateFlow<Set<String>> = unauthenticated.asStateFlow()
 
@@ -58,6 +61,43 @@ class RatchetPlaintextCache @Inject constructor(
 
     fun is_sender_unconfirmed(message_id: String?): Boolean =
         !message_id.isNullOrBlank() && message_id in unconfirmed.value
+
+    fun is_downgraded(message_id: String?): Boolean =
+        !message_id.isNullOrBlank() && message_id in downgraded.value
+
+    fun is_sender_held(message_id: String?): Boolean =
+        !message_id.isNullOrBlank() && message_id in held.value
+
+    fun is_floor_pending(message_id: String?): Boolean =
+        !message_id.isNullOrBlank() && message_id in floor_pending.value
+
+    fun mark_sender_held(message_id: String) {
+        if (message_id.isBlank()) return
+        set_flag(held, held_key, message_id, true)
+        set_flag(unconfirmed, unconfirmed_key, message_id, true)
+    }
+
+    fun mark_floor_pending(message_id: String) {
+        if (message_id.isBlank()) return
+        set_flag(floor_pending, floor_pending_key, message_id, true)
+        set_flag(unconfirmed, unconfirmed_key, message_id, true)
+    }
+
+    fun release_floor_pending(message_id: String) {
+        if (message_id.isBlank()) return
+        set_flag(floor_pending, floor_pending_key, message_id, false)
+    }
+
+    fun mark_unconfirmed(message_id: String) {
+        if (message_id.isBlank()) return
+        set_flag(unconfirmed, unconfirmed_key, message_id, true)
+    }
+
+    fun mark_downgraded(message_id: String) {
+        if (message_id.isBlank()) return
+        set_flag(downgraded, downgraded_key, message_id, true)
+        set_flag(unconfirmed, unconfirmed_key, message_id, true)
+    }
 
     suspend fun get(message_id: String, sender: String? = null): String? {
         if (message_id.isBlank()) return null
@@ -86,7 +126,7 @@ class RatchetPlaintextCache @Inject constructor(
         if (key == null) {
             mutex.withLock {
                 if (sender_unauthenticated) flag_unauthenticated(message_id)
-                set_flag(unconfirmed, unconfirmed_key, message_id, unconfirmed_sender)
+                set_flag(unconfirmed, unconfirmed_key, message_id, unconfirmed_sender || holds_unconfirmed(message_id))
             }
             return
         }
@@ -111,6 +151,32 @@ class RatchetPlaintextCache @Inject constructor(
         } finally {
             key.fill(0)
         }
+    }
+
+    fun opening_key(message_id: String?): String? {
+        if (message_id.isNullOrBlank()) return null
+        return prefs.getString(opening_prefix + message_id, null)
+    }
+
+    suspend fun record_opening_key(message_id: String, binding: PlaintextBinding?, fingerprint: String?) {
+        if (message_id.isBlank()) return
+        val entry = read_entry(message_id) ?: return
+        if (entry.is_foreign(binding)) return
+        synchronized(flag_lock) {
+            if (message_id !in current_index()) return
+            val editor = prefs.edit()
+            val key = opening_prefix + message_id
+            if (fingerprint == null) editor.remove(key) else editor.putString(key, fingerprint)
+            editor.commit()
+        }
+    }
+
+    suspend fun get_bound(message_id: String): Pair<String, PlaintextBinding>? {
+        if (message_id.isBlank()) return null
+        val entry = read_entry(message_id) ?: return null
+        val sender = entry.sender ?: return null
+        val conversation_id = entry.conversation_id ?: return null
+        return entry.plaintext to PlaintextBinding(sender, conversation_id)
     }
 
     private suspend fun read_entry(message_id: String): CachedEntry? {
@@ -172,18 +238,37 @@ class RatchetPlaintextCache @Inject constructor(
 
         val flagged = unauthenticated.value - evicted.toSet() - message_id
         val next_flagged = if (sender_unauthenticated) flagged + message_id else flagged
-        val retained_unconfirmed = unconfirmed.value - evicted.toSet() - message_id
-        val next_unconfirmed = if (unconfirmed_sender) retained_unconfirmed + message_id else retained_unconfirmed
+        val evicted_ids = evicted.toSet()
+        val retained_unconfirmed = unconfirmed.value - evicted_ids - message_id
+        val next_unconfirmed = if (unconfirmed_sender || holds_unconfirmed(message_id)) {
+            retained_unconfirmed + message_id
+        } else {
+            retained_unconfirmed
+        }
+        val next_held = held.value - evicted_ids
+        val next_pending = floor_pending.value - evicted_ids
+        val next_downgraded = downgraded.value - evicted_ids
 
         val editor = prefs.edit()
-        evicted.forEach { editor.remove(key_for(it)) }
+        evicted.forEach {
+            editor.remove(key_for(it))
+            editor.remove(opening_prefix + it)
+        }
         editor.putString(key_for(message_id), encoded)
         editor.putString(index_key, retained.joinToString(index_separator))
         editor.putString(unauthenticated_key, next_flagged.joinToString(index_separator))
         editor.putString(unconfirmed_key, next_unconfirmed.joinToString(index_separator))
+        if (next_held != held.value) editor.putString(held_key, next_held.joinToString(index_separator))
+        if (next_pending != floor_pending.value) editor.putString(floor_pending_key, next_pending.joinToString(index_separator))
+        if (next_downgraded != downgraded.value) {
+            editor.putString(downgraded_key, next_downgraded.joinToString(index_separator))
+        }
         editor.commit()
         unauthenticated.value = next_flagged
         unconfirmed.value = next_unconfirmed
+        held.value = next_held
+        floor_pending.value = next_pending
+        downgraded.value = next_downgraded
     }
 
     private fun flag_unauthenticated(message_id: String) = synchronized(flag_lock) {
@@ -195,11 +280,20 @@ class RatchetPlaintextCache @Inject constructor(
     private fun set_flag(flow: MutableStateFlow<Set<String>>, pref_key: String, message_id: String, flagged: Boolean) {
         synchronized(flag_lock) {
             val without = flow.value - message_id
-            val next = if (flagged) (without + message_id).toList().takeLast(max_entries).toSet() else without
+            val next = if (flagged) bounded_flags(without, message_id) else without
             if (next == flow.value) return
             prefs.edit().putString(pref_key, next.joinToString(index_separator)).commit()
             flow.value = next
         }
+    }
+
+    private fun bounded_flags(without: Set<String>, message_id: String): Set<String> {
+        val joined = without.toList() + message_id
+        val overflow = joined.size - max_entries
+        if (overflow <= 0) return joined.toSet()
+        val cached = current_index().toHashSet()
+        val stale = joined.filter { it != message_id && it !in cached }.take(overflow).toHashSet()
+        return joined.filter { it !in stale }.takeLast(max_entries).toSet()
     }
 
     private fun read_flagged(pref_key: String): Set<String> =
@@ -210,8 +304,12 @@ class RatchetPlaintextCache @Inject constructor(
             .orEmpty()
 
     fun confirm_sender(message_id: String) {
+        if (holds_unconfirmed(message_id)) return
         set_flag(unconfirmed, unconfirmed_key, message_id, false)
     }
+
+    private fun holds_unconfirmed(message_id: String): Boolean =
+        message_id in downgraded.value || message_id in held.value || message_id in floor_pending.value
 
     private fun current_index(): List<String> {
         val stored = prefs.getString(index_key, null)
@@ -227,6 +325,9 @@ class RatchetPlaintextCache @Inject constructor(
         prefs.edit().clear().commit()
         unauthenticated.value = emptySet()
         unconfirmed.value = emptySet()
+        downgraded.value = emptySet()
+        held.value = emptySet()
+        floor_pending.value = emptySet()
     }
 
     private fun key_for(message_id: String): String = entry_prefix + message_id
@@ -234,9 +335,13 @@ class RatchetPlaintextCache @Inject constructor(
     companion object {
         private const val prefs_name = "aster_ratchet_plaintext_v1"
         private const val entry_prefix = "ratchet_plaintext_"
+        private const val opening_prefix = "ratchet_opener_"
         private const val index_key = "aster_plaintext_index_v1"
         private const val unauthenticated_key = "aster_plaintext_unauthenticated_v1"
         private const val unconfirmed_key = "aster_plaintext_unconfirmed_sender_v1"
+        private const val downgraded_key = "aster_plaintext_downgraded_v1"
+        private const val held_key = "aster_plaintext_sender_held_v1"
+        private const val floor_pending_key = "aster_plaintext_floor_pending_v1"
         private const val index_separator = "\u001F"
         private const val bound_marker = "b1|"
         internal const val max_entries = 2000

@@ -54,6 +54,7 @@ data class HashMove(
     val from_hash: String,
     val to_hash: String,
     var cursor: String? = null,
+    val row_id: String? = null,
 )
 
 @Serializable
@@ -67,10 +68,13 @@ data class ResealProgress(
     val key_id: String,
     val steps: MutableMap<String, StepProgress> = mutableMapOf(),
     val hash_moves: MutableList<HashMove> = mutableListOf(),
+    var blocked: Int = 0,
+    var held_stale: Int = 0,
 )
 
 interface ProgressStore {
     fun load(): ResealProgress?
+    fun load_checked(): ResealProgress? = load()
     fun save(progress: ResealProgress)
     fun clear()
 }
@@ -131,6 +135,9 @@ class ResealContext(
     val still_current: (suspend () -> Boolean)? = null,
     val counts: StepCounts = StepCounts(),
     val incomplete: MutableList<String> = mutableListOf(),
+    val escrow_holds: EscrowHoldTracker? = null,
+    val swept_old_keys: List<ByteArray> = emptyList(),
+    val held_moves: MutableList<HashMove>? = null,
 )
 
 fun mark_incomplete(ctx: ResealContext, what: String) {

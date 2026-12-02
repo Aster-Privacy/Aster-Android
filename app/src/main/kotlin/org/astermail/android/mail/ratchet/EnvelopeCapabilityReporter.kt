@@ -219,7 +219,7 @@ class EnvelopeCapabilityReporter(
     companion object {
         const val MAX_ENVELOPE_MARKER: Int = 4
         const val X3DH_MAX_VERSION: Int = X3dh.VERSION_MAX
-        const val X3DH_ONE_TIME_READ_VERSION: Int = X3dh.READ_VERSION_MAX
+        const val X3DH_ONE_TIME_READ_VERSION: Int = X3dh.VERSION_ONE_TIME_BOUND
         const val PGP_EXTERNAL_VERSION: Int = 1
         const val BOUND_ENVELOPE_VERSION: Int = 1
         const val RATCHET_SYNC_VERSION: Int = 3
@@ -236,6 +236,10 @@ class EnvelopeCapabilityReporter(
         private const val SESSION_TAG_CONTEXT: String = "aster-capability-session:"
 
         fun reported_x3dh_max_version(one_time_prekeys_readable: Boolean): Int =
-            if (one_time_prekeys_readable) X3DH_ONE_TIME_READ_VERSION else X3DH_MAX_VERSION
+            when {
+                !one_time_prekeys_readable -> X3DH_MAX_VERSION
+                ADVERTISE_HANDSHAKE_V5 -> HandshakeV5.VERSION
+                else -> X3DH_ONE_TIME_READ_VERSION
+            }
     }
 }

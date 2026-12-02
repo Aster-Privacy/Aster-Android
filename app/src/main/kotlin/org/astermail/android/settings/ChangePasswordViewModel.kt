@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.astermail.android.R
+import org.astermail.android.api.totp.TotpApi
 import org.astermail.android.auth.AuthRepository
 import org.astermail.android.mail.LockedSentMailStore
 import org.astermail.android.storage.SessionKeyStore
@@ -40,6 +41,8 @@ data class ChangePasswordUiState(
     val current_password: String = "",
     val new_password: String = "",
     val confirm_password: String = "",
+    val totp_code: String = "",
+    val totp_enabled: Boolean = false,
     val show_current: Boolean = false,
     val show_new: Boolean = false,
     val show_confirm: Boolean = false,
@@ -56,10 +59,28 @@ class ChangePasswordViewModel @Inject constructor(
     private val session_key_store: SessionKeyStore,
     private val locked_sent_mail_store: LockedSentMailStore,
     @ApplicationContext private val context: Context,
+    private val totp_api: TotpApi,
+    private val security_api: org.astermail.android.api.security.SecurityApi,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ChangePasswordUiState())
     val state: StateFlow<ChangePasswordUiState> = _state.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            runCatching { totp_api.status() }.onSuccess { status ->
+                if (status.enabled) _state.value = _state.value.copy(totp_enabled = true)
+            }
+        }
+    }
+
+    fun set_totp_code(value: String) {
+        _state.value = _state.value.copy(
+            totp_code = value.uppercase(java.util.Locale.ROOT).filter { it.isLetterOrDigit() || it == '-' }.take(14),
+            error = null,
+            success = false,
+        )
+    }
 
     fun set_current(value: String) {
         _state.value = _state.value.copy(current_password = value, error = null, success = false)
@@ -85,7 +106,7 @@ class ChangePasswordViewModel @Inject constructor(
         _state.value = _state.value.copy(show_confirm = !_state.value.show_confirm)
     }
 
-    fun submit() {
+    fun submit(get_credential: (suspend (String) -> String)? = null) {
         val s = _state.value
         if (s.is_submitting) return
 
@@ -110,9 +131,22 @@ class ChangePasswordViewModel @Inject constructor(
             return
         }
 
+        val code = s.totp_code.trim()
+        if (s.totp_enabled && !is_valid_totp_or_backup_code(code)) {
+            _state.value = s.copy(error = context.getString(R.string.totp_code_required_error))
+            return
+        }
+
         _state.value = s.copy(is_submitting = true, error = null, success = false, held = null)
         viewModelScope.launch {
-            val result = auth_repository.change_password(s.current_password, s.new_password)
+            val result = auth_repository.change_password(
+                s.current_password,
+                s.new_password,
+                code.takeIf { s.totp_enabled && it.isNotEmpty() },
+                get_credential?.let { credential ->
+                    { collect_step_up_assertion({ security_api.step_up_assertion_options() }, credential) }
+                },
+            )
             result.onSuccess { summary ->
                 session_key_store.get_user_id()?.let { locked_sent_mail_store.write(it, summary.locked_after_reseal()) }
                 val notice = when {
@@ -131,12 +165,16 @@ class ChangePasswordViewModel @Inject constructor(
                     _state.value = _state.value.copy(is_submitting = false, held = held, error = null)
                     return@onFailure
                 }
+                val needs_code = reauth_demand_of(t) == ReauthDemand.totp_code
                 _state.value = _state.value.copy(
+                    totp_enabled = _state.value.totp_enabled || needs_code,
+                    totp_code = "",
                     is_submitting = false,
                     error = if (t is org.astermail.android.api.ApiError.Conflict && t.code == "VAULT_CHANGED") {
                         context.getString(R.string.error_key_continuity_required)
                     } else {
-                        org.astermail.android.localized_api_error(context, t, context.getString(R.string.failed_change_password))
+                        key_check_error_text(context, t)
+                            ?: org.astermail.android.localized_api_error(context, t, context.getString(R.string.failed_change_password))
                     },
                 )
             }

@@ -73,6 +73,8 @@ object AddressIdentity {
     private val identity_salt = "aster/ratchet/address-sender-identity/v1".toByteArray(Charsets.UTF_8)
     private val signed_prekey_salt = "aster/ratchet/address-signed-prekey/v1".toByteArray(Charsets.UTF_8)
     private val pq_identity_salt = "aster/ratchet/address-pq-identity/v1".toByteArray(Charsets.UTF_8)
+    private val bundle_signing_salt = "aster/handshake/bundle-signing/v5".toByteArray(Charsets.UTF_8)
+    private const val BUNDLE_SIGNING_PURPOSE = "bundle-signing"
     private const val ENTRY_LABEL = "aster/ratchet/address-entry/v1"
     private const val ENDORSEMENT_LABEL = "aster/ratchet/address-endorsement/v1"
     const val OWNER_LABEL = "aster/ratchet/address-owner/v1"
@@ -161,6 +163,14 @@ object AddressIdentity {
 
     fun derive_sender_identity(account_identity_jwk: String?, address: String): DerivedAddressKey? =
         derive_key(account_identity_jwk, address, identity_salt)
+
+    fun derive_bundle_signing_key(account_identity_jwk: String?): DerivedAddressKey? =
+        derive_key(account_identity_jwk, BUNDLE_SIGNING_PURPOSE, bundle_signing_salt)
+
+    fun sign_prehashed(digest: ByteArray, signing_jwk: String): ByteArray = sign_digest(digest, signing_jwk)
+
+    fun verify_prehashed(digest: ByteArray, signature: ByteArray, public_key: ByteArray): Boolean =
+        verify_digest(digest, signature, public_key)
 
     private fun derive_key(account_jwk: String?, address: String, salt: ByteArray): DerivedAddressKey? {
         val normalized = normalize(address)

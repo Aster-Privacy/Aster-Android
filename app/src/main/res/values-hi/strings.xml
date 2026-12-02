@@ -2092,6 +2092,7 @@
     <string name="domain_record_required">ज़रूरी</string>
     <string name="domain_record_recommended">अनुशंसित</string>
     <string name="domain_add_invalid">example.com जैसा कोई डोमेन नाम डालें।</string>
+    <string name="domain_add_www_prefix">अपना डोमेन www के बिना दर्ज करें।</string>
     <string name="domain_add_conflict">यह डोमेन पहले से पंजीकृत है। अपनी डोमेन सूची देखें, या अगर इसे कोई दूसरा खाता इस्तेमाल कर रहा है तो सहायता से संपर्क करें।</string>
     <string name="domain_add_plan_limit">आपका प्लान कस्टम डोमेन की सीमा तक पहुंच गया है। एक और डोमेन जोड़ने के लिए अपना प्लान बढ़ाएं।</string>
     <string name="domain_verify_success">आपका डोमेन जांचा जा चुका है और इस्तेमाल के लिए तैयार है।</string>
@@ -2317,6 +2318,8 @@
     <string name="post_quantum_unavailable_message">%1$s ने अभी तक पोस्ट-क्वांटम कुंजियां प्रकाशित नहीं की हैं, इसलिए यह संदेश सिर्फ़ मानक एंड-टू-एंड एन्क्रिप्शन का इस्तेमाल कर सकता है। पोस्ट-क्वांटम सुरक्षा फिर से चालू करने के लिए उनसे Aster खोलने या अपना ऐप अपडेट करने को कहें।</string>
     <string name="post_quantum_downgrade_title">अपेक्षित पोस्ट-क्वांटम कुंजियों के बिना भेजें?</string>
     <string name="post_quantum_downgrade_message">%1$s पोस्ट-क्वांटम कुंजियाँ प्रकाशित करता है, लेकिन इस संदेश के लिए मिले कुंजी बंडल में एक भी नहीं है। इसका कारण सर्वर की कोई समस्या हो सकती है या कुंजी खोज में छेड़छाड़ भी हो सकती है। पोस्ट-क्वांटम सुरक्षा बनाए रखने के लिए, रद्द करें और बाद में फिर कोशिश करें।</string>
+    <string name="post_quantum_unverified_title">क्वांटम-सुरक्षित एन्क्रिप्शन के बिना भेजें?</string>
+    <string name="post_quantum_unverified_message">%1$s के पास क्वांटम-सुरक्षित कुंजियां हैं, लेकिन Aster उनकी प्रामाणिकता की पुष्टि नहीं कर सका, इसलिए यह संदेश केवल मानक एंड-टू-एंड एन्क्रिप्शन का उपयोग कर सकता है। थोड़ी देर बाद फिर कोशिश करें, या उनसे Aster खोलकर अपनी कुंजियां दोबारा प्रकाशित करने को कहें।</string>
     <string name="key_trust_change_title">एन्क्रिप्शन कुंजी बदल गई</string>
     <string name="key_trust_change_message">पिछली खोज के बाद %1$s की एन्क्रिप्शन कुंजी बदल गई है। भेजने से पहले नई फिंगरप्रिंट की पुष्टि प्रापतकर्ता से किसी दूसरे माध्यम से करें।</string>
     <string name="key_trust_change_detail">%1$s: पहले %2$s, अब %3$s।</string>
@@ -2913,6 +2916,7 @@
     <string name="scheduled_send_time">%1$s के लिए तय</string>
     <string name="scheduled_sending_now">अभी भेजा जा रहा है</string>
     <string name="scheduled_to">प्रति: %1$s</string>
+    <string name="sent_row_recipients">प्रति: %1$s</string>
     <string name="send_refusal_attachments_too_large">ये अटैचमेंट मिलकर %1$s से ज़्यादा हो जाते हैं, जो आपके प्लान पर एक संदेश में ले जाई जा सकने वाली सबसे बड़ी मात्रा है। इसे भेजने के लिए कोई फ़ाइल हटाएं या छोटी करें। आपका ड्राफ़्ट सहेज लिया गया है।</string>
     <string name="send_refusal_recipient_concentration">आप %1$s पर उतने पतों को भेज चुके हैं जितने हम एक घंटे में भेजने देते हैं। एक ही प्रदाता को एक साथ इतने संदेश भेजने से हमारे मेल सर्वर रोक दिए जाते हैं। बाद में फिर से कोशिश करें। आपका ड्राफ़्ट सहेज लिया गया है।</string>
     <string name="send_refusal_that_provider">वह प्रदाता</string>
@@ -3718,4 +3722,21 @@
     <string name="show_reply_buttons_subtitle">संदेश के नीचे जवाब दें और आगे भेजें दिखाएं</string>
     <string name="show_detail_action_bar">कार्रवाई बार दिखाएं</string>
     <string name="show_detail_action_bar_subtitle">संदेश के नीचे संग्रहित करें, हटाएं और अन्य कार्रवाइयां दिखाएं। छिपाने पर वे ऊपर के मेनू में रहती हैं।</string>
+    <string name="recovery_codes_backup_ahead">आपके रिकवरी कोड सहेजे नहीं जा सके, क्योंकि इस डिवाइस पर सर्वर से नया रिकवरी बैकअप है। मदद के लिए सहायता टीम से संपर्क करें।</string>
+    <string name="trust_banner_phishing_title">यह संदेश फ़िशिंग का प्रयास हो सकता है</string>
+    <string name="trust_banner_suspicious_title">इस संदेश के साथ सावधान रहें</string>
+    <string name="trust_banner_phishing_body">इस संदेश के लिंक बंद हैं। निजी जानकारी या पासवर्ड के साथ जवाब न दें।</string>
+    <string name="trust_banner_suspicious_body">लिंक खोलने या जवाब देने से पहले भेजने वाले की जांच करें।</string>
+    <string name="trust_banner_enable_links">लिंक चालू करें</string>
+    <string name="trust_banner_report">फ़िशिंग की शिकायत करें</string>
+    <string name="trust_banner_not_phishing">फ़िशिंग नहीं है</string>
+    <string name="trust_reason_impersonation">यह संदेश ऐसी सेवा से होने का दावा करता है जिसने इसे नहीं भेजा।</string>
+    <string name="trust_reason_self_name">भेजने वाले का नाम आपके अपने नाम या पते पर सेट है।</string>
+    <string name="trust_reason_address_in_name">भेजने वाले के नाम में एक ऐसा पता दिखता है जो भेजने वाले पते से अलग है।</string>
+    <string name="trust_reason_lookalike_sender">भेजने वाले का पता किसी जाने-माने पते जैसा दिखता है, लेकिन अलग है।</string>
+    <string name="trust_reason_unverified_sender">इस संदेश की पुष्टि भेजने वाले के डोमेन से आने के रूप में नहीं हो सकी।</string>
+    <string name="trust_reason_deceptive_link">एक लिंक एक पता दिखाता है लेकिन दूसरा खोलता है।</string>
+    <string name="trust_reason_reported_link">इस संदेश के लिंक उन साइटों पर ले जाते हैं जिनकी दूसरों ने फ़िशिंग के रूप में शिकायत की है।</string>
+    <string name="trust_reason_form">यह संदेश आपसे सीधे ईमेल में जानकारी दर्ज करने के लिए कहता है।</string>
+    <string name="send_error_inline_image_rejected">संदेश नहीं भेजा जा सका क्योंकि एक इनलाइन छवि मान्य नहीं है। छवि हटाएं और फिर से प्रयास करें।</string>
 </resources>

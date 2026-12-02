@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recovery_email_delivery_description">To get password reset and account messages at this address, Aster Mail needs to keep a readable copy of it on the server.</string>
+    <string name="recovery_email_delivery_allow">Allow recovery mail</string>
+    <string name="recovery_email_delivery_allowed">Recovery mail is on for this address.</string>
+    <string name="recovery_email_delivery_failed">Couldn\'t turn on recovery mail. Try again.</string>
+    <string name="recovery_email_readable_notice">To send verification and password reset messages to this address, Aster Mail keeps a readable copy of it on the server.</string>
+</resources>

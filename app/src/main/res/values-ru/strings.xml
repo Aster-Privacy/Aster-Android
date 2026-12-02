@@ -1390,6 +1390,8 @@
     <string name="post_quantum_unavailable_message">%1$s ещё не опубликовал постквантовые ключи, поэтому письмо может использовать только обычное сквозное шифрование. Попросите его открыть Aster или обновить приложение.</string>
     <string name="post_quantum_downgrade_title">Отправить без ожидаемых постквантовых ключей?</string>
     <string name="post_quantum_downgrade_message">%1$s публикует постквантовые ключи, но в наборе ключей, полученном для этого сообщения, их нет. Причиной может быть сбой сервера или подмена при запросе ключей. Чтобы сохранить постквантовую защиту, отмените отправку и повторите попытку позже.</string>
+    <string name="post_quantum_unverified_title">Отправить без постквантового шифрования?</string>
+    <string name="post_quantum_unverified_message">У %1$s есть постквантовые ключи, но Aster не смог подтвердить их подлинность, поэтому это сообщение можно защитить только стандартным сквозным шифрованием. Повторите попытку чуть позже или попросите получателя открыть Aster, чтобы заново опубликовать ключи.</string>
     <string name="key_trust_change_title">Ключ шифрования изменился</string>
     <string name="key_trust_change_message">Ключ шифрования для %1$s изменился со времени последнего запроса. Перед отправкой сверьте новый отпечаток с получателем по другому каналу.</string>
     <string name="key_trust_change_detail">%1$s: было %2$s, стало %3$s.</string>
@@ -2190,6 +2192,7 @@
     <string name="domain_record_required">Обязательно</string>
     <string name="domain_record_recommended">Рекомендуется</string>
     <string name="domain_add_invalid">Введите доменное имя, например example.com.</string>
+    <string name="domain_add_www_prefix">Введите домен без www.</string>
     <string name="domain_add_conflict">Этот домен уже зарегистрирован. Проверьте список своих доменов или обратитесь в службу поддержки, если его использует другой аккаунт.</string>
     <string name="domain_add_plan_limit">В вашем тарифе достигнут лимит собственных доменов. Перейдите на более высокий тариф, чтобы добавить ещё один домен.</string>
     <string name="domain_verify_success">Ваш домен проверен и готов к работе.</string>
@@ -3007,6 +3010,7 @@
     <string name="scheduled_send_time">Запланировано на %1$s</string>
     <string name="scheduled_sending_now">Отправляется</string>
     <string name="scheduled_to">Кому: %1$s</string>
+    <string name="sent_row_recipients">Кому: %1$s</string>
     <string name="send_refusal_attachments_too_large">Общий размер вложений превышает %1$s, а это максимум для одного письма в вашем тарифе. Удалите или уменьшите файл, чтобы отправить письмо. Черновик сохранён.</string>
     <string name="send_refusal_recipient_concentration">Вы уже отправили письма на максимально допустимое за час число адресов на %1$s. Массовая отправка одному провайдеру приводит к блокировке наших почтовых серверов. Попробуйте позже. Черновик сохранён.</string>
     <string name="send_refusal_that_provider">этого провайдера</string>
@@ -3894,4 +3898,21 @@
     <string name="show_reply_buttons_subtitle">Показывать «Ответить» и «Переслать» внизу письма</string>
     <string name="show_detail_action_bar">Показывать панель действий</string>
     <string name="show_detail_action_bar_subtitle">Показывать «Архивировать», «Удалить» и другие действия внизу письма. Скрытые действия остаются в меню вверху.</string>
+    <string name="recovery_codes_backup_ahead">Не удалось сохранить коды восстановления, так как на этом устройстве более новая резервная копия для восстановления, чем на сервере. Обратитесь в поддержку.</string>
+    <string name="trust_banner_phishing_title">Это сообщение может быть попыткой фишинга</string>
+    <string name="trust_banner_suspicious_title">Будьте осторожны с этим сообщением</string>
+    <string name="trust_banner_phishing_body">Ссылки в этом сообщении отключены. Не отвечайте, указывая личные данные или пароли.</string>
+    <string name="trust_banner_suspicious_body">Проверьте отправителя, прежде чем открывать ссылки или отвечать.</string>
+    <string name="trust_banner_enable_links">Включить ссылки</string>
+    <string name="trust_banner_report">Сообщить о фишинге</string>
+    <string name="trust_banner_not_phishing">Не фишинг</string>
+    <string name="trust_reason_impersonation">Это сообщение выдает себя за письмо от сервиса, который его не отправлял.</string>
+    <string name="trust_reason_self_name">В качестве имени отправителя указано ваше имя или адрес.</string>
+    <string name="trust_reason_address_in_name">В имени отправителя указан адрес, отличный от адреса, с которого отправлено сообщение.</string>
+    <string name="trust_reason_lookalike_sender">Адрес отправителя похож на известный адрес, но отличается от него.</string>
+    <string name="trust_reason_unverified_sender">Не удалось подтвердить, что это сообщение отправлено с домена отправителя.</string>
+    <string name="trust_reason_deceptive_link">Ссылка показывает один адрес, а открывает другой.</string>
+    <string name="trust_reason_reported_link">Ссылки в этом сообщении ведут на сайты, которые другие пользователи отметили как фишинг.</string>
+    <string name="trust_reason_form">Это сообщение просит ввести данные прямо в письме.</string>
+    <string name="send_error_inline_image_rejected">Не удалось отправить сообщение, потому что встроенное изображение недопустимо. Удалите изображение и повторите попытку.</string>
 </resources>

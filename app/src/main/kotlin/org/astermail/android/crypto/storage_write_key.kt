@@ -33,6 +33,9 @@ object StorageWriteKey {
 
     val UNSET_IDENTITY_MATERIALS: List<String> = listOf("undefined", "", "null")
 
+    fun is_unset_identity_material(material: String?): Boolean =
+        material == null || material.trim().lowercase() in UNSET_IDENTITY_MATERIALS
+
     val PUBLIC_CONSTANT_CONTEXTS: List<String> = AccountKey.DATA_CONTEXTS +
         listOf("astermail-calendar-v2", "astermail-envelope-v1", "astermail-import-v1")
 
@@ -54,21 +57,41 @@ object StorageWriteKey {
 
     fun public_mail_kek_raws(): List<ByteArray> = public_mail_keks.mapNotNull { decode_key(it) }
 
+    fun placeholder_variant_keys(materials: List<String?>): List<ByteArray> = materials
+        .filterNotNull()
+        .filter { is_unset_identity_material(it) && it !in UNSET_IDENTITY_MATERIALS }
+        .distinct()
+        .flatMap { material ->
+            PUBLIC_CONSTANT_CONTEXTS.map { context ->
+                MessageDigest.getInstance("SHA-256").digest((material + context).toByteArray(Charsets.UTF_8))
+            }
+        }
+
+    fun placeholder_probe_keys(materials: List<String?>): List<ByteArray> =
+        public_mail_kek_raws() + placeholder_variant_keys(materials)
+
+    fun stored_identity_materials(store: SessionKeyStore): List<String?> =
+        listOf(store.get_identity_key()) + store.get_previous_keys().orEmpty()
+
+    fun constant_read_keys(store: SessionKeyStore): List<ByteArray> =
+        if (store.public_constants_retired()) emptyList() else public_mail_kek_raws()
+
     fun real_decrypt_keks(encoded: List<String>): List<String> = encoded.filter { entry ->
         val key = decode_legacy_key(entry)
         key?.fill(0)
         key != null
     }
 
-    fun with_public_fallback(encoded: List<String>): List<String> =
-        real_decrypt_keks(encoded) + public_mail_keks.sorted()
+    fun with_public_fallback(encoded: List<String>, constants_retired: Boolean): List<String> =
+        if (constants_retired) real_decrypt_keks(encoded) else real_decrypt_keks(encoded) + public_mail_keks.sorted()
 
     fun open_with_decrypt_keks(
         encoded: List<String>,
+        constants_retired: Boolean,
         on_constant: () -> Unit = {},
         attempt: (ByteArray) -> ByteArray?,
     ): ByteArray? {
-        for (entry in with_public_fallback(encoded)) {
+        for (entry in with_public_fallback(encoded, constants_retired)) {
             val key = decode_key(entry) ?: continue
             try {
                 val opened = attempt(key) ?: continue
@@ -157,9 +180,11 @@ object StorageWriteKey {
     fun lookup_keys(
         write_key: ByteArray?,
         legacy_keks: List<String>,
+        constants_retired: Boolean,
         password_keys: List<ByteArray> = emptyList(),
     ): List<ByteArray> = dedupe(
-        listOfNotNull(write_key) + legacy_keks.mapNotNull(::decode_legacy_key) + password_keys + public_mail_kek_raws(),
+        listOfNotNull(write_key) + legacy_keks.mapNotNull(::decode_legacy_key) + password_keys +
+            if (constants_retired) emptyList() else public_mail_kek_raws(),
     )
 
     fun lookup_keys(store: SessionKeyStore): List<ByteArray> =
@@ -167,7 +192,7 @@ object StorageWriteKey {
             store,
             dedupe(
                 listOfNotNull(write_key(store)) + kept_decrypt_keks(store) + legacy_password_keys(store) +
-                    public_mail_kek_raws(),
+                    constant_read_keys(store),
             ),
         )
 
@@ -181,7 +206,7 @@ object StorageWriteKey {
         on_constant: () -> Unit = {},
         attempt: (List<ByteArray>) -> T?,
     ): T? {
-        val constants = keys.filter(::is_public_mail_kek)
+        val constants = if (store.public_constants_retired()) emptyList() else keys.filter(::is_public_mail_kek)
         val real = keys.filterNot(::is_public_mail_kek)
         attempt(real)?.let { return it }
         if (constants.isEmpty()) return null
@@ -193,14 +218,23 @@ object StorageWriteKey {
         return opened
     }
 
+    private fun kept_data_kek(store: SessionKeyStore): ByteArray? {
+        val key = store.get_data_kek() ?: return null
+        if (is_public_mail_kek(key)) {
+            key.fill(0)
+            return null
+        }
+        return key
+    }
+
     fun read_keys(store: SessionKeyStore): List<ByteArray> =
         without_login_proof(
             store,
             dedupe(
-                listOfNotNull(write_key(store), store.get_data_kek()) +
+                listOfNotNull(write_key(store), kept_data_kek(store)) +
                     kept_decrypt_keks(store) +
                     legacy_read_keys(store) +
-                    public_mail_kek_raws(),
+                    constant_read_keys(store),
             ),
         )
 

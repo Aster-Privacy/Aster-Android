@@ -24,6 +24,7 @@ package org.astermail.android.mail.ratchet
 import io.mockk.every
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
+import kotlinx.coroutines.test.runTest
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -317,5 +318,78 @@ class LaneReplayTest {
         assertTrue(base != LaneReplay.bootstrap_key("id", "eph", "ct", "dh", 0))
         assertTrue(base != LaneReplay.bootstrap_key("id", "eph", null, "other", 0))
         assertTrue(base != LaneReplay.bootstrap_key("id", "eph", null, "dh", 1))
+    }
+
+    @Test
+    fun vault_record_includes_the_padded_spelling_an_older_build_wrote() = runTest {
+        val legacy = LaneReplay.claim(LaneReplay.EMPTY, "k-old", "m-old", 100L).record
+        val current = LaneReplay.claim(LaneReplay.EMPTY, "k-new", "m-new", 200L).record
+        val vault = MemoryLaneReplayVault(
+            linkedMapOf("bob@astermail.org\u0085" to legacy, "bob@astermail.org" to current),
+        )
+
+        val merged = vault.record_with_legacy_spelling("Bob@astermail.org\u0085")
+        assertEquals(setOf("k-old", "k-new"), merged?.e?.map { it.k }?.toSet())
+        assertEquals(
+            setOf("k-old", "k-new"),
+            vault.record_with_legacy_spelling("bob@astermail.org")?.e?.map { it.k }?.toSet(),
+        )
+        assertEquals(
+            LaneFreshness.REPLAYED,
+            LaneReplay.claim(merged, "k-old", "m-other", 300L).freshness,
+        )
+    }
+
+    @Test
+    fun vault_record_for_a_plain_sender_includes_a_padded_spelling_only_an_older_build_wrote() = runTest {
+        val legacy = LaneReplay.claim(LaneReplay.EMPTY, "k-old", "m-old", 100L).record
+        val control = LaneReplay.claim(LaneReplay.EMPTY, "k-control", "m-control", 100L).record
+        val vault = MemoryLaneReplayVault(
+            linkedMapOf("\u0085bob@astermail.org" to legacy, "\u001cbob@astermail.org" to control),
+        )
+
+        val merged = vault.record_with_legacy_spelling("bob@astermail.org")
+        assertEquals(setOf("k-old"), merged?.e?.map { it.k }?.toSet())
+        assertEquals(
+            LaneFreshness.REPLAYED,
+            LaneReplay.claim(merged, "k-old", "m-other", 300L).freshness,
+        )
+        assertEquals(
+            setOf("k-control", "k-old"),
+            vault.record_with_legacy_spelling("\u001cbob@astermail.org")?.e?.map { it.k }?.toSet(),
+        )
+    }
+
+    @Test
+    fun vault_writes_for_a_builtin_sender_land_on_the_canonical_id() = runTest {
+        val record = LaneReplay.claim(LaneReplay.EMPTY, "k-new", "m-new", 100L).record
+        val vault = MemoryLaneReplayVault()
+
+        vault.queue_for_sender("\u0085A.Lias+news@astermail.org", record)
+        vault.queue_for_sender("ab@corp.example", record)
+
+        assertEquals(listOf("alias@astermail.org", "ab@corp.example"), vault.queued.map { it.first })
+    }
+
+    @Test
+    fun vault_reads_merge_a_canonical_write_with_the_spelling_an_older_build_wrote() = runTest {
+        val legacy = LaneReplay.claim(LaneReplay.EMPTY, "k-old", "m-old", 100L).record
+        val vault = MemoryLaneReplayVault(linkedMapOf("a.lias@astermail.org" to legacy))
+        vault.queue_for_sender("a.lias@astermail.org", LaneReplay.claim(LaneReplay.EMPTY, "k-new", "m-new", 200L).record)
+
+        assertEquals(listOf("alias@astermail.org"), vault.queued.map { it.first })
+        for (spelling in listOf("a.lias@astermail.org", "alias@astermail.org", "\u0085a.lias@astermail.org")) {
+            assertEquals(spelling, setOf("k-old", "k-new"), vault.record_with_legacy_spelling(spelling)?.e?.map { it.k }?.toSet())
+        }
+    }
+
+    @Test
+    fun vault_reads_keep_dotted_custom_domain_mailboxes_apart() = runTest {
+        val record = LaneReplay.claim(LaneReplay.EMPTY, "k-dotted", "m-dotted", 100L).record
+        val vault = MemoryLaneReplayVault()
+        vault.queue_for_sender("a.b@corp.example", record)
+
+        assertEquals(setOf("k-dotted"), vault.record_with_legacy_spelling("a.b@corp.example")?.e?.map { it.k }?.toSet())
+        assertEquals(emptySet<String>(), vault.record_with_legacy_spelling("ab@corp.example")?.e?.map { it.k }?.toSet())
     }
 }

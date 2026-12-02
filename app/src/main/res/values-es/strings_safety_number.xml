@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="safety_number_section_title">Cifrado</string>
+    <string name="safety_number">Número de seguridad</string>
+    <string name="safety_number_not_verified">Sin verificar</string>
+    <string name="safety_number_verified">Verificado</string>
+    <string name="safety_number_status_changed">Cambiado</string>
+    <string name="safety_number_changed">El número de seguridad cambió</string>
+    <string name="safety_number_description">Para asegurarte de que solo %1$s pueda leer tu correo cifrado, compara estos números con los que ve %1$s en su dispositivo, en persona o en una llamada.</string>
+    <string name="safety_number_changed_description">La clave de cuenta de %1$s cambió. Tu correo sigue cifrado. Para asegurarte de que nadie más tenga las claves de %1$s, vuelve a comparar los números de seguridad.</string>
+    <string name="safety_number_unavailable">El número de seguridad no está disponible ahora. Inténtalo más tarde.</string>
+    <string name="safety_number_copy">Copiar número</string>
+    <string name="safety_number_mark_verified">Marcar como verificado</string>
+    <string name="safety_number_clear">Quitar verificación</string>
+    <string name="safety_number_save_failed">No se guardó la verificación. Inténtalo de nuevo.</string>
+    <string name="safety_number_compare">Comparar números de seguridad</string>
+</resources>

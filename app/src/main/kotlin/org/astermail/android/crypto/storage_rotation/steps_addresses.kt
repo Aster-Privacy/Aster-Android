@@ -41,9 +41,15 @@ private const val DELETED_LIST_PATH = "/addresses/v1/aliases/deleted"
 
 private data class AddressEntry(val item: JsonObject, val move: HashMove?)
 
-private data class FieldPlan(val send: SealedValue?, val changed: Boolean)
+private data class FieldPlan(val send: SealedValue?, val changed: Boolean, val held: Boolean = false)
 
-private data class OpenedLocalPart(val local_part: String, val ciphertext: Any?, val nonce: Any?, val changed: Boolean)
+private data class OpenedLocalPart(
+    val local_part: String,
+    val ciphertext: Any?,
+    val nonce: Any?,
+    val changed: Boolean,
+    val held: Boolean = false,
+)
 
 private fun addr_decode_text(bytes: ByteArray): String {
     val text = decode_text(bytes)
@@ -82,6 +88,7 @@ private fun plan_optional_field(ctx: ResealContext, ciphertext: String?, nonce: 
     return when (val result = reseal_field(ctx.keys, ciphertext, nonce)) {
         ResealResult.Absent -> FieldPlan(null, false)
         ResealResult.Current -> FieldPlan(SealedValue(ciphertext, nonce), false)
+        ResealResult.Held -> FieldPlan(SealedValue(ciphertext, nonce), false, held = true)
         ResealResult.Unreadable -> {
             ctx.counts.unreadable += 1
             FieldPlan(SealedValue(ciphertext, nonce), false)
@@ -99,6 +106,9 @@ private fun same_hash(a: String?, b: String?): Boolean {
     return diff == 0
 }
 
+private fun hash_rests_on_old_key(ctx: ResealContext, info: String, value: String, hash: String?): Boolean =
+    ctx.keys.old_hmacs(info).any { same_hash(hash, sign_with(it, value)) }
+
 private fun open_local_part(ctx: ResealContext, ciphertext: String?, nonce: String?): OpenedLocalPart? {
     val ct = decode_b64(ciphertext)
     val iv = decode_b64(nonce)
@@ -111,6 +121,18 @@ private fun open_local_part(ctx: ResealContext, ciphertext: String?, nonce: Stri
         }
     }
     val sealed = classify_sealed(ctx.keys, ciphertext, nonce)
+    if (sealed is SealedState.Held) {
+        val held_plain = open_under_readable(ctx.keys, ciphertext, nonce)
+        if (held_plain == null) {
+            ctx.counts.unreadable += 1
+            return null
+        }
+        try {
+            return OpenedLocalPart(addr_decode_text(held_plain), ciphertext, nonce, false, held = true)
+        } finally {
+            held_plain.fill(0)
+        }
+    }
     if (sealed !is SealedState.Stale) {
         ctx.counts.unreadable += 1
         return null
@@ -149,14 +171,13 @@ private fun build_alias_entry(
     val note = plan_optional_field(ctx, alias.str("encrypted_note"), alias.str("note_nonce"))
     val websites = plan_optional_field(ctx, alias.str("encrypted_websites"), alias.str("websites_nonce"))
     val old_hash = alias.str("alias_address_hash")
-    val new_hash = if (is_retained_primary) {
+    val alias_value = "${normalize_address(opened.local_part)}@${addr_template(alias["domain"])}"
+    val keep_hash = is_retained_primary ||
+        (opened.held && !hash_rests_on_old_key(ctx, ALIAS_HMAC_INFO, alias_value, old_hash))
+    val new_hash = if (keep_hash) {
         old_hash
     } else {
-        sign_under_new(
-            ctx.keys,
-            ALIAS_HMAC_INFO,
-            "${normalize_address(opened.local_part)}@${addr_template(alias["domain"])}",
-        )
+        sign_under_new(ctx.keys, ALIAS_HMAC_INFO, alias_value)
     }
     val hash_changed = !same_hash(old_hash, new_hash)
 
@@ -188,7 +209,7 @@ private fun build_alias_entry(
     }
 
     val move = if (hash_changed && old_hash != null && new_hash != null) {
-        HashMove(from_hash = old_hash, to_hash = new_hash, cursor = null)
+        HashMove(from_hash = old_hash, to_hash = new_hash, cursor = null, row_id = alias.str("id"))
     } else {
         null
     }
@@ -200,18 +221,27 @@ private fun build_domain_address_entry(
     address: JsonObject,
     domain_name: String,
 ): AddressEntry? {
+    val display_unsealable = !address.str("encrypted_display_name").isNullOrEmpty() &&
+        address.str("display_name_nonce").isNullOrEmpty()
     val opened = open_local_part(ctx, address.str("encrypted_local_part"), address.str("local_part_nonce"))
         ?: return null
     val display = plan_optional_field(ctx, address.str("encrypted_display_name"), address.str("display_name_nonce"))
     val note = plan_optional_field(ctx, address.str("encrypted_note"), address.str("note_nonce"))
     val websites = plan_optional_field(ctx, address.str("encrypted_websites"), address.str("websites_nonce"))
-    val new_hash = sign_under_new(
-        ctx.keys,
-        DOMAIN_ADDRESS_HMAC_INFO,
-        "${normalize_address(opened.local_part)}@${domain_name.lowercase()}",
-    )
     val old_hash = address.str("local_part_hash")
+    val address_value = "${normalize_address(opened.local_part)}@${domain_name.lowercase()}"
+    val keep_hash = opened.held && !hash_rests_on_old_key(ctx, DOMAIN_ADDRESS_HMAC_INFO, address_value, old_hash)
+    val new_hash = if (keep_hash) old_hash else sign_under_new(ctx.keys, DOMAIN_ADDRESS_HMAC_INFO, address_value)
     val hash_changed = !same_hash(old_hash, new_hash)
+
+    if (display_unsealable) {
+        if (opened.changed || note.changed || websites.changed || hash_changed) {
+            ctx.counts.skipped += 1
+        } else {
+            ctx.counts.unreadable += 1
+        }
+        return null
+    }
 
     if (!opened.changed && !display.changed && !note.changed && !websites.changed && !hash_changed) {
         ctx.counts.current += 1
@@ -240,8 +270,8 @@ private fun build_domain_address_entry(
         pairs.add("websites_nonce" to websites_send.nonce)
     }
 
-    val move = if (hash_changed && !old_hash.isNullOrEmpty()) {
-        HashMove(from_hash = old_hash, to_hash = new_hash, cursor = null)
+    val move = if (hash_changed && !old_hash.isNullOrEmpty() && new_hash != null) {
+        HashMove(from_hash = old_hash, to_hash = new_hash, cursor = null, row_id = address.str("id"))
     } else {
         null
     }
@@ -258,38 +288,96 @@ private fun drop_move(ctx: ResealContext, move: HashMove) {
 private fun is_permanent_rejection(status: Int?): Boolean =
     status != null && status >= 400 && status < 500 && status != 401 && status != 403 && status != 429
 
+private suspend fun send_move(ctx: ResealContext, move: HashMove): Boolean {
+    for (page in 0 until MAX_MAIL_TOKEN_PAGES) {
+        val move_cursor = move.cursor
+        val body = json_object(
+            "from_hash" to move.from_hash,
+            "to_hash" to move.to_hash,
+            "cursor" to if (move_cursor.isNullOrEmpty()) null else move_cursor,
+        )
+        val response = request_with_backoff(ctx) { ctx.api.post(MAIL_TOKENS_PATH, body) }
+        if (response.error) {
+            if (is_permanent_rejection(response.status)) return false
+            throw ResealInterrupted("mail_tokens:${response.status ?: "network"}")
+        }
+        val data = response.data.as_object()
+        val next_cursor = data.str("next_cursor")
+        if (addr_truthy(data?.get("done")) || next_cursor.isNullOrEmpty()) return true
+        move.cursor = next_cursor
+        ctx.persist()
+        pause_between_batches(ctx)
+    }
+    throw ResealInterrupted("mail_tokens:page_limit")
+}
+
 suspend fun drain_hash_moves(ctx: ResealContext) {
     while (ctx.progress.hash_moves.isNotEmpty()) {
         val move = ctx.progress.hash_moves[0]
-        var finished = false
-        for (page in 0 until MAX_MAIL_TOKEN_PAGES) {
-            val move_cursor = move.cursor
-            val body = json_object(
-                "from_hash" to move.from_hash,
-                "to_hash" to move.to_hash,
-                "cursor" to if (move_cursor.isNullOrEmpty()) null else move_cursor,
-            )
-            val response = request_with_backoff(ctx) { ctx.api.post(MAIL_TOKENS_PATH, body) }
-            if (response.error) {
-                if (is_permanent_rejection(response.status)) {
-                    finished = true
-                    break
-                }
-                throw ResealInterrupted("mail_tokens:${response.status ?: "network"}")
-            }
-            val data = response.data.as_object()
-            val next_cursor = data.str("next_cursor")
-            if (addr_truthy(data?.get("done")) || next_cursor.isNullOrEmpty()) {
-                finished = true
-                break
-            }
-            move.cursor = next_cursor
-            ctx.persist()
-            pause_between_batches(ctx)
+        if (!send_move(ctx, move)) {
+            ctx.counts.rejected += 1
+            ctx.held_moves?.let { held -> if (held.none { same_move(it, move) }) held.add(move.copy(cursor = null)) }
         }
-        if (!finished) throw ResealInterrupted("mail_tokens:page_limit")
         drop_move(ctx, move)
     }
+}
+
+private class LiveHashes(
+    val by_id: Map<String, String?>,
+    val by_original: Map<String, Set<String?>>,
+)
+
+private suspend fun live_address_hashes(ctx: ResealContext): LiveHashes {
+    val marks = incomplete_count(ctx)
+    val by_id = HashMap<String, String?>()
+    val by_original = HashMap<String, MutableSet<String?>>()
+    val deleted = collect_id_pages(ctx, DELETED_LIST_PATH, "aliases", "deleted_aliases_list")
+    val alias_rows = list_all_aliases(ctx, strict = true) +
+        collect_id_pages(ctx, GHOST_LIST_PATH, "aliases", "ghost_aliases_list") + deleted
+    for (alias in alias_rows) alias.str("id")?.let { by_id[it] = alias.str("alias_address_hash") }
+    for (alias in deleted) {
+        alias.str("original_alias_id")?.let { by_original.getOrPut(it) { HashSet() }.add(alias.str("alias_address_hash")) }
+    }
+    for (address in list_domain_addresses(ctx)) address.str("id")?.let { by_id[it] = address.str("local_part_hash") }
+    if (incomplete_count(ctx) > marks) throw ResealInterrupted("held_moves_listing_incomplete")
+    return LiveHashes(by_id, by_original)
+}
+
+private fun retarget_move(move: HashMove, live: LiveHashes): HashMove? {
+    val row_id = move.row_id ?: return move
+    val current = when {
+        live.by_id.containsKey(row_id) -> live.by_id[row_id]
+        live.by_original[row_id]?.size == 1 -> live.by_original.getValue(row_id).single()
+        else -> return null
+    }
+    if (current.isNullOrEmpty() || same_hash(current, move.to_hash) || same_hash(current, move.from_hash)) return move
+    return move.copy(to_hash = current, cursor = null)
+}
+
+suspend fun retry_held_moves(ctx: ResealContext, carried: List<HashMove>): Int {
+    val held = ctx.held_moves ?: return 0
+    if (carried.isEmpty()) return 0
+    val live = live_address_hashes(ctx)
+    var unmatched = 0
+    for (kept in carried) {
+        val index = held.indexOfFirst { same_move(it, kept) }
+        if (index < 0) continue
+        val move = retarget_move(kept, live)
+        if (move == null) {
+            unmatched += 1
+            ctx.counts.skipped += 1
+            continue
+        }
+        held[index] = move
+        ctx.persist()
+        if (send_move(ctx, move)) {
+            held.removeAll { same_move(it, move) }
+            ctx.persist()
+        } else {
+            ctx.counts.rejected += 1
+        }
+    }
+    return unmatched
 }
 
 private suspend fun send_address_entries(ctx: ResealContext, entries: List<AddressEntry>, field: String) {
@@ -332,7 +420,7 @@ private suspend fun send_address_entries_with(
     }
 }
 
-suspend fun list_all_aliases(ctx: ResealContext): List<JsonObject> {
+suspend fun list_all_aliases(ctx: ResealContext, strict: Boolean = false): List<JsonObject> {
     val seen = LinkedHashMap<String?, JsonObject>()
     for (page in 0 until ALIAS_MAX_PAGES) {
         val path = "/addresses/v1/aliases?limit=$ALIAS_PAGE_SIZE&offset=${page * ALIAS_PAGE_SIZE}"
@@ -342,8 +430,9 @@ suspend fun list_all_aliases(ctx: ResealContext): List<JsonObject> {
             val record = row as? JsonObject ?: continue
             seen[record.str("id")] = record
         }
-        if (!addr_truthy(data?.get("has_more")) || raw_rows.size < ALIAS_PAGE_SIZE) break
+        if (!addr_truthy(data?.get("has_more")) || raw_rows.size < ALIAS_PAGE_SIZE) return seen.values.toList()
     }
+    if (strict) throw ResealInterrupted("aliases_list:page_limit")
     return seen.values.toList()
 }
 
@@ -368,6 +457,20 @@ val aliases_step: ResealStep = object : ResealStep {
         progress.done = true
         ctx.persist()
         return StepResult.DONE
+    }
+}
+
+private suspend fun list_domain_addresses(ctx: ResealContext): List<JsonObject> {
+    val domains = require_ok(
+        request_with_backoff(ctx) { ctx.api.get("/addresses/v1/domains") },
+        "domains_list",
+    ).as_object()
+    return domains.objects("domains").flatMap { domain ->
+        val path = "/addresses/v1/domains/${addr_uri_component(addr_template(domain["id"]))}/addresses"
+        require_ok(
+            request_with_backoff(ctx) { ctx.api.get(path) },
+            "domain_addresses_list",
+        ).as_object().objects("addresses")
     }
 }
 

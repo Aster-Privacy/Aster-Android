@@ -110,6 +110,7 @@ class ScheduledDeliveryKeyTest {
         ephemeral_key: String?,
         plaintext: String = envelope(),
         id: String = "s1",
+        updated_at: String? = "2026-11-01T00:00:00.000000+00:00",
     ): ScheduledDetailResponse {
         val nonce = ByteArray(12).also { SecureRandom().nextBytes(it) }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -120,7 +121,7 @@ class ScheduledDeliveryKeyTest {
             envelope_nonce = b64(nonce),
             recipient_count = 1,
             scheduled_at = "2026-11-20T10:00:00Z",
-            updated_at = "2026-11-01T00:00:00.000000+00:00",
+            updated_at = updated_at,
             is_external = true,
             ephemeral_key = ephemeral_key,
         )
@@ -164,16 +165,152 @@ class ScheduledDeliveryKeyTest {
         assertEquals("Planted by the server", items.getValue("s0").subject)
     }
 
-    @Test
-    fun a_placeholder_identity_key_never_opens_scheduled_mail() {
-        session_key_store.put_identity_key("undefined")
-        val placeholder_key = MessageDigest.getInstance("SHA-256")
-            .digest(("undefined" + "astermail-scheduled-v1").toByteArray(Charsets.UTF_8))
+    private fun placeholder_key(): ByteArray = MessageDigest.getInstance("SHA-256")
+        .digest(("undefined" + "astermail-scheduled-v1").toByteArray(Charsets.UTF_8))
 
-        val item = read(detail(placeholder_key, null))
+    private fun retire_constants() {
+        assertTrue(session_key_store.retire_legacy_storage_keys(listOf("legacy-hash")))
+        assertTrue(session_key_store.retire_public_constants())
+    }
+
+    @Test
+    fun a_placeholder_identity_key_opens_scheduled_mail_and_notes_the_use_before_retirement() {
+        session_key_store.put_identity_key("undefined")
+
+        val item = read(detail(placeholder_key(), null))
+
+        assertFalse(item.is_undecryptable)
+        assertTrue(session_key_store.public_constant_use_pending())
+    }
+
+    @Test
+    fun after_retirement_a_placeholder_sealed_item_from_the_first_listing_still_opens() {
+        session_key_store.put_identity_key("undefined")
+        retire_constants()
+
+        val item = read(detail(placeholder_key(), null))
+
+        assertFalse(item.is_undecryptable)
+        assertFalse(session_key_store.public_constant_use_pending())
+    }
+
+    @Test
+    fun after_retirement_a_placeholder_sealed_item_changed_after_the_snapshot_does_not_open() {
+        session_key_store.put_identity_key("undefined")
+        retire_constants()
+
+        val item = read(detail(placeholder_key(), null, updated_at = "2099-01-01T00:00:00.000000+00:00"))
 
         assertTrue(item.is_undecryptable)
         assertFalse(item.subject.contains("Planted"))
+    }
+
+    @Test
+    fun after_retirement_a_placeholder_sealed_item_with_no_readable_change_time_does_not_open() {
+        session_key_store.put_identity_key("undefined")
+        retire_constants()
+
+        for (stamp in listOf(null, "", "yesterday", "2026-11-01", "2026-11-01T00:00:00Z ")) {
+            val item = read(detail(placeholder_key(), null, updated_at = stamp))
+
+            assertTrue("$stamp", item.is_undecryptable)
+        }
+    }
+
+    @Test
+    fun after_retirement_an_edit_to_a_snapshot_item_closes_its_placeholder_window() {
+        session_key_store.put_identity_key("undefined")
+        retire_constants()
+        assertFalse(read(detail(placeholder_key(), null)).is_undecryptable)
+
+        val edited = read(detail(placeholder_key(), null, updated_at = "2099-01-01T00:00:00.000000+00:00"))
+
+        assertTrue(edited.is_undecryptable)
+    }
+
+    @Test
+    fun after_retirement_a_placeholder_sealed_item_that_appears_later_does_not_open() {
+        session_key_store.put_identity_key("undefined")
+        retire_constants()
+        val real_key = ByteArray(32).also { SecureRandom().nextBytes(it) }
+        read_all(listOf(detail(real_key, b64(real_key), id = "s0")))
+
+        val items = read_all(listOf(detail(real_key, b64(real_key), id = "s0"), detail(placeholder_key(), null))).associateBy { it.id }
+
+        assertTrue(items.getValue("s1").is_undecryptable)
+        assertFalse(items.getValue("s1").subject.contains("Planted"))
+    }
+
+    @Test
+    fun before_retirement_a_placeholder_sealed_item_that_appears_later_does_not_open_or_note_a_use() {
+        session_key_store.put_identity_key("undefined")
+        val real_key = ByteArray(32).also { SecureRandom().nextBytes(it) }
+        read_all(listOf(detail(real_key, b64(real_key), id = "s0")))
+
+        val items = read_all(listOf(detail(real_key, b64(real_key), id = "s0"), detail(placeholder_key(), null))).associateBy { it.id }
+
+        assertTrue(items.getValue("s1").is_undecryptable)
+        assertFalse(items.getValue("s1").subject.contains("Planted"))
+        assertFalse(session_key_store.public_constant_use_pending())
+    }
+
+    @Test
+    fun before_retirement_a_placeholder_sealed_item_changed_after_the_snapshot_does_not_open_or_note_a_use() {
+        session_key_store.put_identity_key("undefined")
+
+        val item = read(detail(placeholder_key(), null, updated_at = "2099-01-01T00:00:00.000000+00:00"))
+
+        assertTrue(item.is_undecryptable)
+        assertFalse(session_key_store.public_constant_use_pending())
+    }
+
+    @Test
+    fun before_retirement_a_placeholder_sealed_item_with_no_snapshot_does_not_open() {
+        session_key_store.put_identity_key("undefined")
+        coEvery { scheduled_api.list_scheduled(any(), any()) } returns ListScheduledResponse(
+            items = listOf(ScheduledSummary(id = "s1", recipient_count = 1, scheduled_at = "2026-11-20T10:00:00Z")),
+            total = 2,
+            limit = 50,
+            offset = 0,
+        ) andThenThrows IllegalStateException("offline")
+        coEvery { scheduled_api.get_scheduled("s1") } returns detail(placeholder_key(), null)
+
+        val item = runBlocking { repo.fetch_scheduled().getOrThrow().items.single() }
+
+        assertTrue(item.is_undecryptable)
+        assertFalse(session_key_store.public_constant_use_pending())
+    }
+
+    @Test
+    fun a_tagged_placeholder_sealed_item_opens_without_the_snapshot() {
+        session_key_store.put_identity_key("undefined")
+        session_key_store.put_previous_keys(listOf(identity_key))
+        val real_key = ByteArray(32).also { SecureRandom().nextBytes(it) }
+        read_all(listOf(detail(real_key, b64(real_key), id = "s0")))
+        val tagged = org.astermail.android.crypto.ScheduledContentTag.tagged(identity_key, envelope_object()).toString()
+
+        val items = read_all(
+            listOf(
+                detail(real_key, b64(real_key), id = "s0"),
+                detail(placeholder_key(), null, plaintext = tagged, updated_at = "2099-01-01T00:00:00.000000+00:00"),
+            ),
+        ).associateBy { it.id }
+
+        assertFalse(items.getValue("s1").is_undecryptable)
+        assertEquals("Planted by the server", items.getValue("s1").subject)
+        assertTrue(session_key_store.public_constant_use_pending())
+    }
+
+    @Test
+    fun a_placeholder_sealed_item_tagged_under_another_identity_does_not_open() {
+        session_key_store.put_identity_key("undefined")
+        session_key_store.put_previous_keys(listOf(identity_key))
+        val forged = org.astermail.android.crypto.ScheduledContentTag.tagged("identity-of-someone-else", envelope_object()).toString()
+
+        val item = read(detail(placeholder_key(), null, plaintext = forged))
+
+        assertTrue(item.is_undecryptable)
+        assertFalse(session_key_store.public_constant_use_pending())
     }
 
     @Test

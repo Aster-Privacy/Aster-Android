@@ -1380,6 +1380,8 @@
     <string name="post_quantum_unavailable_message">%1$s henüz kuantum sonrası anahtar yayımlamadı, bu yüzden bu ileti yalnızca standart uçtan uca şifreleme kullanabilir. Kuantum sonrası korumayı geri açmak için Aster’ı açmasını veya uygulamasını güncellemesini isteyin.</string>
     <string name="post_quantum_downgrade_title">Beklenen post-kuantum anahtarları olmadan gönderilsin mi?</string>
     <string name="post_quantum_downgrade_message">%1$s post-kuantum anahtarları yayımlıyor, ancak bu ileti için alınan anahtar paketinde hiç yok. Bunun nedeni bir sunucu sorunu olabileceği gibi anahtar sorgusunun değiştirilmesi de olabilir. Post-kuantum korumasını sürdürmek için işlemi iptal edin ve daha sonra yeniden deneyin.</string>
+    <string name="post_quantum_unverified_title">Kuantum sonrası şifreleme olmadan gönderilsin mi?</string>
+    <string name="post_quantum_unverified_message">%1$s kullanıcısının kuantum sonrası anahtarları var, ancak Aster bunların gerçekliğini doğrulayamadı. Bu nedenle bu ileti yalnızca standart uçtan uca şifrelemeyi kullanabilir. Biraz sonra tekrar deneyin veya anahtarlarını yeniden yayımlaması için Aster\'i açmasını isteyin.</string>
     <string name="key_trust_change_title">Şifreleme anahtarı değişti</string>
     <string name="key_trust_change_message">%1$s için şifreleme anahtarı son sorgudan bu yana değişti. Göndermeden önce yeni parmak izini alıcıyla başka bir kanaldan doğrulayın.</string>
     <string name="key_trust_change_detail">%1$s: önce %2$s, şimdi %3$s.</string>
@@ -2178,6 +2180,7 @@
     <string name="domain_record_required">Gerekli</string>
     <string name="domain_record_recommended">Önerilir</string>
     <string name="domain_add_invalid">example.com gibi bir alan adı girin.</string>
+    <string name="domain_add_www_prefix">Alan adınızı www olmadan girin.</string>
     <string name="domain_add_conflict">Bu alan adı zaten kayıtlı. Alan adı listenizi kontrol edin veya başka bir hesap kullanıyorsa destek ekibiyle iletişime geçin.</string>
     <string name="domain_add_plan_limit">Planınız özel alan adı sınırına ulaştı. Başka bir alan adı eklemek için planınızı yükseltin.</string>
     <string name="domain_verify_success">Alan adınız doğrulandı ve kullanıma hazır.</string>
@@ -2963,6 +2966,7 @@
     <string name="scheduled_send_time">%1$s için planlandı</string>
     <string name="scheduled_sending_now">Şimdi gönderiliyor</string>
     <string name="scheduled_to">Kime: %1$s</string>
+    <string name="sent_row_recipients">Kime: %1$s</string>
     <string name="send_refusal_attachments_too_large">Bu ekler toplamda %1$s boyutunu aşıyor ve bu, planınızda tek bir iletinin taşıyabileceği en fazla boyut. Göndermek için bir dosyayı kaldırın veya küçültün. Taslağınız kaydedildi.</string>
     <string name="send_refusal_recipient_concentration">%1$s üzerindeki adreslere bir saat içinde izin verdiğimiz kadar ileti gönderdiniz. Tek bir sağlayıcıya bir anda bu kadar çok göndermek posta sunucularımızın engellenmesine yol açar. Daha sonra tekrar deneyin. Taslağınız kaydedildi.</string>
     <string name="send_refusal_that_provider">bu sağlayıcı</string>
@@ -3826,4 +3830,21 @@
     <string name="show_reply_buttons_subtitle">Bir iletinin altında Yanıtla ve İlet düğmelerini göster</string>
     <string name="show_detail_action_bar">İşlem çubuğunu göster</string>
     <string name="show_detail_action_bar_subtitle">Bir iletinin altında Arşivle, Sil ve diğer işlemleri göster. Gizlendiğinde üstteki menüde kalırlar.</string>
+    <string name="recovery_codes_backup_ahead">Bu cihazda sunucudakinden daha yeni bir kurtarma yedeği olduğu için kurtarma kodlarınız kaydedilemedi. Yardım için destek ekibiyle iletişime geçin.</string>
+    <string name="trust_banner_phishing_title">Bu ileti bir kimlik avı girişimi olabilir</string>
+    <string name="trust_banner_suspicious_title">Bu iletiye dikkat edin</string>
+    <string name="trust_banner_phishing_body">Bu iletideki bağlantılar kapatıldı. Kişisel bilgi veya parola içeren bir yanıt göndermeyin.</string>
+    <string name="trust_banner_suspicious_body">Bağlantıları açmadan veya yanıtlamadan önce göndereni kontrol edin.</string>
+    <string name="trust_banner_enable_links">Bağlantıları aç</string>
+    <string name="trust_banner_report">Kimlik avını bildir</string>
+    <string name="trust_banner_not_phishing">Kimlik avı değil</string>
+    <string name="trust_reason_impersonation">Bu ileti, onu göndermeyen bir hizmetten geliyormuş gibi davranıyor.</string>
+    <string name="trust_reason_self_name">Gönderen adı sizin adınız veya adresiniz olarak ayarlanmış.</string>
+    <string name="trust_reason_address_in_name">Gönderen adı, iletinin gönderildiği adresten farklı bir adres gösteriyor.</string>
+    <string name="trust_reason_lookalike_sender">Gönderen adresi tanınmış bir adrese benziyor ama farklı.</string>
+    <string name="trust_reason_unverified_sender">Bu iletinin gönderenin alan adından geldiği doğrulanamadı.</string>
+    <string name="trust_reason_deceptive_link">Bir bağlantı bir adres gösteriyor ama farklı bir adres açıyor.</string>
+    <string name="trust_reason_reported_link">Bu iletideki bağlantılar, başkalarının kimlik avı olarak bildirdiği sitelere gidiyor.</string>
+    <string name="trust_reason_form">Bu ileti, bilgileri doğrudan e-postaya girmenizi istiyor.</string>
+    <string name="send_error_inline_image_rejected">Satır içi bir görsel geçerli olmadığı için ileti gönderilemedi. Görseli kaldırıp tekrar deneyin.</string>
 </resources>

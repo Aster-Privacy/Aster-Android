@@ -1400,6 +1400,8 @@
     <string name="post_quantum_unavailable_message">لم ينشر %1$s مفاتيح ما بعد الكم بعد، لذا يمكن لهذه الرسالة استخدام التشفير القياسي من طرف إلى طرف فقط. اطلب منه فتح Aster أو تحديث التطبيق لإعادة تفعيل حماية ما بعد الكم.</string>
     <string name="post_quantum_downgrade_title">هل تريد الإرسال بدون مفاتيح ما بعد الكم المتوقعة؟</string>
     <string name="post_quantum_downgrade_message">ينشر %1$s مفاتيح ما بعد الكم، لكن حزمة المفاتيح التي وصلت لهذه الرسالة لا تتضمن أيًا منها. قد يكون السبب مشكلة في الخادم أو تلاعبًا بعملية جلب المفاتيح. للحفاظ على حماية ما بعد الكم، ألغِ الإرسال وحاول مرة أخرى لاحقًا.</string>
+    <string name="post_quantum_unverified_title">إرسال بدون تشفير مقاوم للحوسبة الكمية؟</string>
+    <string name="post_quantum_unverified_message">%1$s لديه مفاتيح مقاومة للحوسبة الكمية، لكن Aster لم يتمكن من التأكد من صحتها، لذا يمكن لهذه الرسالة استخدام التشفير القياسي من طرف إلى طرف فقط. حاول مرة أخرى بعد قليل، أو اطلب منه فتح Aster لإعادة نشر مفاتيحه.</string>
     <string name="key_trust_change_title">تغيّر مفتاح التشفير</string>
     <string name="key_trust_change_message">تغيّر مفتاح التشفير الخاص بـ %1$s منذ آخر عملية بحث. تحقق من البصمة الجديدة مع المُستلِم عبر قناة أخرى قبل الإرسال.</string>
     <string name="key_trust_change_detail">%1$s: كانت %2$s، وأصبحت %3$s.</string>
@@ -2202,6 +2204,7 @@
     <string name="domain_record_required">مطلوب</string>
     <string name="domain_record_recommended">موصى به</string>
     <string name="domain_add_invalid">أدخل اسم نطاق مثل example.com.</string>
+    <string name="domain_add_www_prefix">أدخل نطاقك بدون www.</string>
     <string name="domain_add_conflict">هذا النطاق مسجّل بالفعل. راجع قائمة نطاقاتك أو تواصل مع الدعم إذا كان حساب آخر يستخدمه.</string>
     <string name="domain_add_plan_limit">وصلت خطتك إلى حد النطاقات المخصصة. قم بترقية خطتك لإضافة نطاق آخر.</string>
     <string name="domain_verify_success">تم التحقق من نطاقك وهو جاهز للاستخدام.</string>
@@ -3051,6 +3054,7 @@
     <string name="scheduled_send_time">مجدولة في %1$s</string>
     <string name="scheduled_sending_now">جارٍ الإرسال الآن</string>
     <string name="scheduled_to">إلى: %1$s</string>
+    <string name="sent_row_recipients">إلى: %1$s</string>
     <string name="send_refusal_attachments_too_large">يتجاوز مجموع هذه المرفقات %1$s، وهو أقصى ما يمكن لرسالة واحدة حمله في خطتك. لإرسالها، أزل ملفًا أو صغّر حجمه. تم حفظ مسودتك.</string>
     <string name="send_refusal_recipient_concentration">لقد أرسلت إلى العدد الذي نسمح به من عناوين %1$s خلال ساعة واحدة. إرسال هذا العدد دفعة واحدة إلى مزوّد واحد يؤدي إلى حظر خوادم البريد لدينا. حاول مرة أخرى لاحقًا. تم حفظ مسودتك.</string>
     <string name="send_refusal_that_provider">هذا المزوّد</string>
@@ -3961,4 +3965,21 @@
     <string name="show_reply_buttons_subtitle">إظهار الرد وإعادة التوجيه أسفل الرسالة</string>
     <string name="show_detail_action_bar">إظهار شريط الإجراءات</string>
     <string name="show_detail_action_bar_subtitle">إظهار الأرشفة والحذف والإجراءات الأخرى أسفل الرسالة. عند إخفائها تجدها في القائمة بالأعلى.</string>
+    <string name="recovery_codes_backup_ahead">تعذر حفظ رموز الاسترداد لأن لدى هذا الجهاز نسخة احتياطية للاسترداد أحدث من تلك الموجودة على الخادم. تواصل مع الدعم للمساعدة.</string>
+    <string name="trust_banner_phishing_title">قد تكون هذه الرسالة محاولة تصيد احتيالي</string>
+    <string name="trust_banner_suspicious_title">توخَّ الحذر مع هذه الرسالة</string>
+    <string name="trust_banner_phishing_body">تم إيقاف الروابط في هذه الرسالة. لا ترد بمعلومات شخصية أو كلمات مرور.</string>
+    <string name="trust_banner_suspicious_body">تحقق من المرسل قبل فتح الروابط أو الرد.</string>
+    <string name="trust_banner_enable_links">تشغيل الروابط</string>
+    <string name="trust_banner_report">الإبلاغ عن تصيد احتيالي</string>
+    <string name="trust_banner_not_phishing">ليست تصيدًا احتياليًا</string>
+    <string name="trust_reason_impersonation">تدّعي هذه الرسالة أنها من خدمة لم ترسلها.</string>
+    <string name="trust_reason_self_name">تم تعيين اسم المرسل إلى اسمك أو عنوانك.</string>
+    <string name="trust_reason_address_in_name">يعرض اسم المرسل عنوانًا مختلفًا عن العنوان الذي أُرسلت منه الرسالة.</string>
+    <string name="trust_reason_lookalike_sender">يبدو عنوان المرسل مثل عنوان معروف، لكنه مختلف.</string>
+    <string name="trust_reason_unverified_sender">تعذّر التحقق من أن هذه الرسالة مرسلة من نطاق المرسل.</string>
+    <string name="trust_reason_deceptive_link">يعرض رابط عنوانًا ويفتح عنوانًا مختلفًا.</string>
+    <string name="trust_reason_reported_link">تؤدي الروابط في هذه الرسالة إلى مواقع أبلغ عنها آخرون كمواقع تصيد احتيالي.</string>
+    <string name="trust_reason_form">تطلب هذه الرسالة إدخال معلومات مباشرة في البريد الإلكتروني.</string>
+    <string name="send_error_inline_image_rejected">تعذر إرسال الرسالة لأن صورة مضمنة غير صالحة. أزل الصورة وحاول مرة أخرى.</string>
 </resources>

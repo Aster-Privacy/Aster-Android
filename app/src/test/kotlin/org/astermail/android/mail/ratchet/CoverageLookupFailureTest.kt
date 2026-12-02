@@ -80,7 +80,7 @@ class CoverageLookupFailureTest {
 
     @Test
     fun `a failed lookup for a new contact is reported as retryable`() = runTest {
-        coEvery { directory.resolve_recipient_bundle(any(), recipient_email, conversation_id, any()) } throws
+        coEvery { directory.resolve_recipient_bundle(any(), recipient_email, conversation_id, any(), any()) } throws
             RecipientLookupUnavailableException(recipient_email)
 
         val result = coverage()
@@ -101,7 +101,7 @@ class CoverageLookupFailureTest {
                 recipient_identity_key = "peer-identity",
             ),
         )
-        coEvery { directory.resolve_recipient_bundle(any(), recipient_email, conversation_id, any()) } throws
+        coEvery { directory.resolve_recipient_bundle(any(), recipient_email, conversation_id, any(), any()) } throws
             java.io.IOException("offline")
 
         val result = coverage()
@@ -112,7 +112,7 @@ class CoverageLookupFailureTest {
 
     @Test
     fun `a recipient without a bundle is still reported as missing`() = runTest {
-        coEvery { directory.resolve_recipient_bundle(any(), recipient_email, conversation_id, any()) } returns null
+        coEvery { directory.resolve_recipient_bundle(any(), recipient_email, conversation_id, any(), any()) } returns null
 
         val result = coverage()
 
@@ -124,8 +124,8 @@ class CoverageLookupFailureTest {
     fun `a recipient without a bundle puts every co-recipient in the consent list`() = runTest {
         val co_recipient = "friend@aster.cx"
         val co_conversation = X3dh.derive_conversation_id(sender_email, co_recipient)
-        coEvery { directory.resolve_recipient_bundle(any(), recipient_email, conversation_id, any()) } returns null
-        coEvery { directory.resolve_recipient_bundle(any(), co_recipient, co_conversation, any()) } returns
+        coEvery { directory.resolve_recipient_bundle(any(), recipient_email, conversation_id, any(), any()) } returns null
+        coEvery { directory.resolve_recipient_bundle(any(), co_recipient, co_conversation, any(), any()) } returns
             ResolvedRecipientBundle(
                 bundle = org.astermail.android.api.ratchet.PrekeyBundleResponse(
                     user_id = "u_2",
@@ -150,7 +150,7 @@ class CoverageLookupFailureTest {
     @Test
     fun `a co-recipient with post quantum keys is not listed when every recipient has a bundle`() = runTest {
         val co_recipient = "friend@aster.cx"
-        coEvery { directory.resolve_recipient_bundle(any(), any(), any(), any()) } returns
+        coEvery { directory.resolve_recipient_bundle(any(), any(), any(), any(), any()) } returns
             ResolvedRecipientBundle(
                 bundle = org.astermail.android.api.ratchet.PrekeyBundleResponse(
                     user_id = "u_2",

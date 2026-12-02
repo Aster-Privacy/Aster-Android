@@ -51,6 +51,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import org.astermail.android.api.ApiError
 import org.astermail.android.api.mail.BulkLabelRequest
+import org.astermail.android.api.mail.PhishingReportRequest
 import org.astermail.android.api.mail.BulkPatchMetadataItem
 import org.astermail.android.api.mail.BulkPatchMetadataRequest
 import org.astermail.android.api.mail.BulkScopeFilter
@@ -69,8 +70,12 @@ import org.astermail.android.api.mail.ThreadMessageItem
 import org.astermail.android.api.mail.ThreadWithMessages
 import org.astermail.android.api.labels.LabelsApi
 import org.astermail.android.crypto.ratchet.RatchetCrypto
+import org.astermail.android.mail.ratchet.PinIdentity
 import org.astermail.android.mail.ratchet.PostQuantumCoverage
 import org.astermail.android.mail.ratchet.expand_pq_identity_secret
+import org.astermail.android.mail.ratchet.recipient_lookup_address
+import org.astermail.android.mail.ratchet.recipient_lookup_username
+import org.astermail.android.mail.ratchet.trim_lookup_address
 import org.astermail.android.api.preferences.UserPreferences
 import org.astermail.android.api.scheduled.CreateScheduledRequest
 import org.astermail.android.api.scheduled.ScheduledApi
@@ -497,6 +502,7 @@ data class InboxItem(
     val display_sender_name: String? = null,
     val display_sender_email: String? = null,
     val to_addresses: List<String> = emptyList(),
+    val recipient_names: List<String> = emptyList(),
     val routing_token: String? = null,
     val is_undecryptable: Boolean = false,
     val raw_item: MailItem,
@@ -3101,7 +3107,7 @@ class MailRepository @Inject constructor(
         val items = withContext(Dispatchers.IO) {
             response.items
                 .filterNot { hidden.contains(it.id) }
-                .map { draft -> decrypt_draft_item(draft) }
+                .map { draft -> decrypt_draft_item_isolated(draft) }
         }
         InboxPage(
             items = items,
@@ -3138,8 +3144,24 @@ class MailRepository @Inject constructor(
 
     suspend fun fetch_scheduled(limit: Int = 50, cursor: String? = null, @Suppress("UNUSED_PARAMETER") order: String? = null): Result<InboxPage> = runCatching {
         val offset = cursor?.toIntOrNull() ?: 0
+        val voucher_owner = session_key_store.get_user_id()
+        val voucher_epoch = session_key_store.account_session_epoch()
+        val vouched_before = if (offset == 0 && voucher_owner != null) {
+            withContext(Dispatchers.IO) { session_key_store.scheduled_voucher_ids(voucher_owner) }
+        } else {
+            null
+        }
         val response = scheduled_api.list_scheduled(limit = limit, offset = offset)
         val active = response.items.filter { it.status in ACTIVE_SCHEDULED_STATUSES }
+        if (voucher_owner != null && !vouched_before.isNullOrEmpty()) {
+            scheduled_voucher_scope.launch {
+                try {
+                    prune_scheduled_vouchers(voucher_owner, voucher_epoch, vouched_before, response, offset)
+                } catch (t: Throwable) {
+                    if (t is kotlinx.coroutines.CancellationException) throw t
+                }
+            }
+        }
         val untagged_snapshot = scheduled_untagged_snapshot(response, offset)
         val items = coroutineScope {
             active.map { summary ->
@@ -3156,6 +3178,94 @@ class MailRepository @Inject constructor(
             response.total.toInt(),
             ordered.map { it.id }.toSet(),
         )
+    }
+
+    private val scheduled_voucher_sweeps = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val scheduled_voucher_locks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
+    internal var scheduled_voucher_scope = kotlinx.coroutines.CoroutineScope(
+        kotlinx.coroutines.SupervisorJob() + Dispatchers.IO,
+    )
+    private val scheduled_voucher_absent = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Set<String>>>()
+    internal var scheduled_voucher_clock: () -> Long = System::currentTimeMillis
+
+    private fun same_voucher_session(owner: String, epoch: Long): Boolean =
+        session_key_store.get_user_id() == owner && session_key_store.account_session_epoch() == epoch
+
+    private suspend fun prune_scheduled_vouchers(
+        owner: String,
+        epoch: Long,
+        vouched_before: Set<String>,
+        page: org.astermail.android.api.scheduled.ListScheduledResponse,
+        offset: Int,
+    ) {
+        if (offset != 0 || vouched_before.isEmpty()) return
+        if (page.items.isEmpty() || page.total <= 0) return
+        scheduled_voucher_locks.computeIfAbsent(owner) { Mutex() }.withLock {
+            prune_scheduled_vouchers_locked(owner, epoch, vouched_before, page)
+        }
+    }
+
+    private suspend fun prune_scheduled_vouchers_locked(
+        owner: String,
+        epoch: Long,
+        vouched_before: Set<String>,
+        page: org.astermail.android.api.scheduled.ListScheduledResponse,
+    ) {
+        if (!same_voucher_session(owner, epoch)) return
+        val first_ids = page.items.mapTo(HashSet()) { it.id }
+        if (first_ids.size != page.items.size) return
+        if (page.items.size.toLong() == page.total) {
+            val active = page.items.filter { it.status in ACTIVE_SCHEDULED_STATUSES }.mapTo(HashSet()) { it.id }
+            scheduled_voucher_absent.remove(owner)
+            session_key_store.drop_scheduled_vouchers(owner, vouched_before.filterNot { it in active })
+            return
+        }
+        val first_active = page.items.filter { it.status in ACTIVE_SCHEDULED_STATUSES }.mapTo(HashSet()) { it.id }
+        scheduled_voucher_absent.computeIfPresent(owner) { _, record ->
+            val remaining = record.second - first_active
+            if (remaining.isEmpty()) null else record.first to remaining
+        }
+        val finished = vouched_before.filter { it in first_ids && it !in first_active }
+        if (finished.isNotEmpty()) session_key_store.drop_scheduled_vouchers(owner, finished)
+        val unseen = vouched_before.filterNotTo(HashSet()) { it in first_ids }
+        if (unseen.isEmpty()) return
+        if (page.total > SCHEDULED_VOUCHER_SWEEP_MAX_ITEMS) return
+        val last = scheduled_voucher_sweeps[owner]
+        val now = scheduled_voucher_clock()
+        if (last != null && now >= last && now - last < SCHEDULED_VOUCHER_SWEEP_INTERVAL_MS) return
+        scheduled_voucher_sweeps[owner] = now
+        val listing = sweep_scheduled_listing(page) { same_voucher_session(owner, epoch) } ?: return
+        if (!same_voucher_session(owner, epoch)) return
+        val active = listing.filter { it.status in ACTIVE_SCHEDULED_STATUSES }.mapTo(HashSet()) { it.id }
+        val absent = unseen.filterNotTo(HashSet()) { it in active }
+        val prior = scheduled_voucher_absent.put(owner, epoch to absent)
+        if (prior == null || prior.first != epoch) return
+        session_key_store.drop_scheduled_vouchers(owner, absent.filter { it in prior.second })
+    }
+
+    private suspend fun sweep_scheduled_listing(
+        first: org.astermail.android.api.scheduled.ListScheduledResponse,
+        still_current: () -> Boolean,
+    ): List<org.astermail.android.api.scheduled.ScheduledSummary>? {
+        val items = ArrayList(first.items)
+        val ids = first.items.mapTo(HashSet()) { it.id }
+        repeat(SCHEDULED_VOUCHER_SWEEP_MAX_PAGES) {
+            if (items.size.toLong() == first.total) return items
+            if (!still_current()) return null
+            val listed = try {
+                scheduled_api.list_scheduled(limit = SCHEDULED_SNAPSHOT_PAGE_SIZE, offset = items.size)
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                return null
+            }
+            if (listed.total != first.total || listed.items.isEmpty()) return null
+            for (item in listed.items) {
+                if (!ids.add(item.id)) return null
+                items.add(item)
+            }
+            if (items.size.toLong() > first.total) return null
+        }
+        return if (items.size.toLong() == first.total) items else null
     }
 
     private suspend fun scheduled_untagged_snapshot(
@@ -3312,11 +3422,7 @@ class MailRepository @Inject constructor(
                     key.fill(0)
                 }
                 if (plaintext != null) return parse_scheduled_envelope(plaintext)?.takeIf { envelope ->
-                    if (ScheduledContentTag.is_tagged(envelope)) {
-                        ScheduledContentTag.verifies(envelope, scheduled_tag_keys())
-                    } else {
-                        untagged_snapshot.allows(detail.id, detail.updated_at)
-                    }
+                    scheduled_envelope_vouched(envelope, detail, untagged_snapshot)
                 }
             }
         }
@@ -3325,16 +3431,23 @@ class MailRepository @Inject constructor(
         val candidates = buildList {
             if (identity_key != null) add(identity_key)
             session_key_store.get_previous_keys()?.let { addAll(it) }
-        }.filter(::is_secret_identity_key)
+        }.filter { it.isNotBlank() }.distinct()
+        val constants_retired = session_key_store.public_constants_retired()
         for (candidate in candidates) {
             val key = MessageDigest.getInstance("SHA-256")
                 .digest((candidate + SCHEDULED_KEY_VERSION).toByteArray(Charsets.UTF_8))
-            val plaintext = try {
-                runCatching { AesGcm.decrypt(key, nonce, ciphertext) }.getOrNull()
+            try {
+                val placeholder = is_placeholder_identity_open(candidate, key)
+                val plaintext = runCatching { AesGcm.decrypt(key, nonce, ciphertext) }.getOrNull() ?: continue
+                val envelope = parse_scheduled_envelope(plaintext)
+                if (placeholder) {
+                    if (envelope == null || !scheduled_envelope_vouched(envelope, detail, untagged_snapshot)) continue
+                    if (!constants_retired) session_key_store.note_public_constant_use()
+                }
+                return envelope
             } finally {
                 key.fill(0)
             }
-            if (plaintext != null) return parse_scheduled_envelope(plaintext)
         }
 
         if (session_key_store.mail_legacy_retired()) return null
@@ -3347,6 +3460,18 @@ class MailRepository @Inject constructor(
         }
 
         return null
+    }
+
+    private fun scheduled_envelope_vouched(
+        envelope: org.json.JSONObject,
+        detail: org.astermail.android.api.scheduled.ScheduledDetailResponse,
+        untagged_snapshot: org.astermail.android.storage.ScheduledUntaggedSnapshot,
+    ): Boolean = if (ScheduledContentTag.is_tagged(envelope)) {
+        ScheduledContentTag.verifies(envelope, scheduled_tag_keys())
+    } else {
+        untagged_snapshot.allows(detail.id, detail.updated_at) ||
+            scheduled_envelope_digest(detail.encrypted_envelope)
+                ?.let { session_key_store.scheduled_write_vouched(detail.id, it) } == true
     }
 
     private fun scheduled_tag_keys(): List<String> = buildList {
@@ -3364,11 +3489,13 @@ class MailRepository @Inject constructor(
 
     suspend fun cancel_scheduled(id: String): Result<Unit> = runCatching {
         scheduled_api.cancel_scheduled(id)
+        session_key_store.drop_scheduled_voucher(id)
         Unit
     }
 
     suspend fun delete_scheduled(id: String): Result<Unit> = runCatching {
         scheduled_api.delete_scheduled(id)
+        session_key_store.drop_scheduled_voucher(id)
     }
 
     suspend fun reschedule_scheduled(id: String, scheduled_at: String): Result<Unit> = runCatching {
@@ -4372,6 +4499,19 @@ class MailRepository @Inject constructor(
         }
     }
 
+    suspend fun send_phishing_verdict(verdict: String, link_hosts: List<String>, sender_email: String) {
+        val domain = sender_email.trim().lowercase().substringAfterLast('@', "")
+        runCatching {
+            mail_api.report_phishing(
+                PhishingReportRequest(
+                    verdict = verdict,
+                    domain_hashes = link_hosts.take(50).map { sha256_hex(it) },
+                    sender_domain_hash = if (domain.isNotEmpty()) sha256_hex(domain) else null,
+                ),
+            )
+        }
+    }
+
     suspend fun remove_spam_senders(sender_emails: List<String>) {
         val emails = normalize_sender_emails(sender_emails)
         if (emails.isEmpty()) return
@@ -4782,6 +4922,51 @@ class MailRepository @Inject constructor(
         deleted
     }
 
+    private fun decrypt_draft_item_isolated(draft: org.astermail.android.api.mail.DraftItem): InboxItem =
+        try {
+            decrypt_draft_item(draft)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            draft_placeholder_item(draft)
+        }
+
+    private fun draft_placeholder_item(draft: org.astermail.android.api.mail.DraftItem): InboxItem =
+        draft_row(draft, subject = context.getString(R.string.decrypt_failed_title), preview = "", undecryptable = true)
+
+    private fun draft_row(
+        draft: org.astermail.android.api.mail.DraftItem,
+        subject: String,
+        preview: String,
+        undecryptable: Boolean,
+    ): InboxItem = InboxItem(
+        id = draft.id,
+        thread_token = draft.thread_token?.takeIf { it.isNotBlank() } ?: draft.id,
+        thread_message_count = 1,
+        sender_name = context.getString(R.string.sender_draft),
+        sender_email = get_user_email() ?: "",
+        subject = subject,
+        preview = preview,
+        timestamp = draft.updated_at ?: draft.created_at ?: "",
+        is_read = true,
+        is_starred = false,
+        is_encrypted = true,
+        has_attachments = draft.has_attachments || draft.attachment_count > 0,
+        is_trashed = false,
+        is_archived = false,
+        is_spam = false,
+        labels = emptyList(),
+        is_undecryptable = undecryptable,
+        raw_item = MailItem(
+            id = draft.id,
+            item_type = "draft",
+            encrypted_envelope = draft.encrypted_content,
+            envelope_nonce = draft.content_nonce,
+            thread_token = draft.thread_token,
+            created_at = draft.created_at,
+        ),
+    )
+
     private fun decrypt_draft_item(draft: org.astermail.android.api.mail.DraftItem): InboxItem {
         val envelope = try_decrypt_envelope(
             draft.encrypted_content,
@@ -4789,32 +4974,14 @@ class MailRepository @Inject constructor(
             draft.id,
             own_authored_only = true,
         )
-        val user_email = get_user_email() ?: ""
-        return InboxItem(
-            id = draft.id,
-            thread_token = draft.thread_token?.takeIf { it.isNotBlank() } ?: draft.id,
-            thread_message_count = 1,
-            sender_name = context.getString(R.string.sender_draft),
-            sender_email = user_email,
+        if (envelope == null && !draft.encrypted_content.isNullOrBlank()) {
+            return draft_placeholder_item(draft)
+        }
+        return draft_row(
+            draft,
             subject = envelope?.subject?.takeIf { it.isNotBlank() } ?: context.getString(R.string.no_subject),
             preview = envelope?.let { clean_preview(it.body_text, it.body_html) } ?: "",
-            timestamp = draft.updated_at ?: draft.created_at ?: "",
-            is_read = true,
-            is_starred = false,
-            is_encrypted = true,
-            has_attachments = draft.has_attachments || draft.attachment_count > 0,
-            is_trashed = false,
-            is_archived = false,
-            is_spam = false,
-            labels = emptyList(),
-            raw_item = MailItem(
-                id = draft.id,
-                item_type = "draft",
-                encrypted_envelope = draft.encrypted_content,
-                envelope_nonce = draft.content_nonce,
-                thread_token = draft.thread_token,
-                created_at = draft.created_at,
-            ),
+            undecryptable = false,
         )
     }
 
@@ -5070,6 +5237,9 @@ class MailRepository @Inject constructor(
             to_addresses = envelope?.let {
                 org.astermail.android.ui.mail.collect_recipient_addresses(it.to, it.cc, it.raw_headers)
             } ?: emptyList(),
+            recipient_names = envelope?.let {
+                org.astermail.android.ui.mail.envelope_recipient_names(it.to, get_user_email())
+            } ?: emptyList(),
             routing_token = if (item.item_type == "received") {
                 item.routing_token?.takeIf { it.isNotBlank() }
             } else {
@@ -5210,11 +5380,13 @@ class MailRepository @Inject constructor(
         envelope_nonce: String?,
         message_id: String? = null,
         allow_external_pgp: Boolean = false,
+        received_at: String? = null,
     ): DecryptedEnvelope? = try_decrypt_envelope(
         encrypted_envelope,
         envelope_nonce,
         message_id,
         allow_external_pgp = allow_external_pgp,
+        received_at = received_at,
     )
 
     fun notification_preview(envelope: DecryptedEnvelope): String =
@@ -5254,7 +5426,7 @@ class MailRepository @Inject constructor(
         return try {
             if (base_envelope != null) {
                 return if (decrypt_body_fields) {
-                    decrypt_pgp_body_fields(base_envelope, message_id, ratchet_override, allow_external_pgp)
+                    decrypt_pgp_body_fields(base_envelope, message_id, ratchet_override, allow_external_pgp, received_at)
                 } else {
                     base_envelope
                 }
@@ -5395,7 +5567,7 @@ class MailRepository @Inject constructor(
             when {
                 envelope == null -> null
                 !decrypt_body_fields -> envelope
-                else -> decrypt_pgp_body_fields(envelope, message_id, ratchet_override, allow_external_pgp)
+                else -> decrypt_pgp_body_fields(envelope, message_id, ratchet_override, allow_external_pgp, received_at)
             }
         } catch (t: Throwable) {
             if (org.astermail.android.BuildConfig.DEBUG) {
@@ -5469,7 +5641,7 @@ class MailRepository @Inject constructor(
         }
 
     private fun kek_candidates(): List<ByteArray> {
-        val raw = StorageWriteKey.with_public_fallback(session_key_store.get_decrypt_keks())
+        val raw = StorageWriteKey.with_public_fallback(session_key_store.get_decrypt_keks(), session_key_store.public_constants_retired())
         val cached = cached_kek_candidates
         if (cached != null && cached_kek_source == raw) return cached
         val decoded = raw.mapNotNull { kek_b64 ->
@@ -5661,39 +5833,20 @@ class MailRepository @Inject constructor(
         val identity_key = session_key_store.get_identity_key()
             ?: throw IllegalStateException("no identity key")
 
+        val constants_retired = session_key_store.public_constants_retired()
         val identity_tag = identity_key_cache_tag(identity_key)
         for (version in ENVELOPE_VERSIONS) {
-            try {
-                val key = identity_key_cache.get_or_put("cur_${identity_tag}_$version") {
-                    val material = (identity_key + version).toByteArray(Charsets.UTF_8)
-                    MessageDigest.getInstance("SHA-256").digest(material)
-                }
-                try {
-                    return settle_public_open(aes_gcm_decrypt(ciphertext, key, nonce), key, identity_key)
-                } finally {
-                    key.fill(0)
-                }
-            } catch (_: Throwable) {
-            }
+            open_identity_derived(ciphertext, nonce, identity_key, "cur_${identity_tag}_$version", version, constants_retired)
+                ?.let { return it }
         }
 
         val previous_keys = session_key_store.get_previous_keys()
         if (!previous_keys.isNullOrEmpty()) {
             for (prev_key in previous_keys) {
                 for (version in ENVELOPE_VERSIONS) {
-                    try {
-                        val cache_key = "prev_${identity_key_cache_tag(prev_key)}_$version"
-                        val key = identity_key_cache.get_or_put(cache_key) {
-                            val material = (prev_key + version).toByteArray(Charsets.UTF_8)
-                            MessageDigest.getInstance("SHA-256").digest(material)
-                        }
-                        try {
-                            return settle_public_open(aes_gcm_decrypt(ciphertext, key, nonce), key, prev_key)
-                        } finally {
-                            key.fill(0)
-                        }
-                    } catch (_: Throwable) {
-                    }
+                    val cache_key = "prev_${identity_key_cache_tag(prev_key)}_$version"
+                    open_identity_derived(ciphertext, nonce, prev_key, cache_key, version, constants_retired)
+                        ?.let { return it }
                 }
             }
         }
@@ -5718,8 +5871,15 @@ class MailRepository @Inject constructor(
         val data_kek = session_key_store.get_data_kek()
         if (data_kek != null && data_kek.size == 32) {
             try {
-                return aes_gcm_decrypt(ciphertext, data_kek, nonce)
-            } catch (_: Throwable) {
+                val public = StorageWriteKey.is_public_mail_kek(data_kek)
+                if (!public || !constants_retired) {
+                    val plaintext = runCatching { aes_gcm_decrypt(ciphertext, data_kek, nonce) }.getOrNull()
+                    if (plaintext != null) {
+                        if (!public) return plaintext
+                        session_key_store.note_public_constant_use()
+                        return mark_server_derivable_open(plaintext)
+                    }
+                }
             } finally {
                 data_kek.fill(0)
             }
@@ -5727,12 +5887,35 @@ class MailRepository @Inject constructor(
 
         for (raw_key in kek_candidates()) {
             if (raw_key.size != 32) continue
+            if (constants_retired && StorageWriteKey.is_public_mail_kek(raw_key)) continue
             val plaintext = runCatching { aes_gcm_decrypt(ciphertext, raw_key, nonce) }.getOrNull() ?: continue
+            if (StorageWriteKey.is_public_mail_kek(raw_key)) session_key_store.note_public_constant_use()
             promote_kek(raw_key)
             return settle_fallback_open(plaintext, raw_key)
         }
 
         throw IllegalStateException("all identity key versions failed")
+    }
+
+    private fun open_identity_derived(
+        ciphertext: ByteArray,
+        nonce: ByteArray,
+        material: String,
+        cache_key: String,
+        version: String,
+        constants_retired: Boolean,
+    ): ByteArray? {
+        val key = identity_key_cache.get_or_put(cache_key) {
+            MessageDigest.getInstance("SHA-256").digest((material + version).toByteArray(Charsets.UTF_8))
+        }
+        try {
+            if (!identity_open_allowed(material, key, constants_retired)) return null
+            val plaintext = runCatching { aes_gcm_decrypt(ciphertext, key, nonce) }.getOrNull() ?: return null
+            if (is_placeholder_identity_open(material, key)) session_key_store.note_public_constant_use()
+            return settle_public_open(plaintext, key, material)
+        } finally {
+            key.fill(0)
+        }
     }
 
     private fun decrypt_envelope_current_keys(ciphertext: ByteArray, nonce: ByteArray): ByteArray {
@@ -5849,8 +6032,9 @@ class MailRepository @Inject constructor(
         val encoded = data_kek?.let { android.util.Base64.encodeToString(it, android.util.Base64.NO_WRAP) }.orEmpty()
         data_kek?.fill(0)
         return encoded + "|" + session_key_store.get_storage_kdf_version() + "|" +
-            StorageWriteKey.with_public_fallback(session_key_store.get_decrypt_keks()).joinToString(",") + "|" +
-            session_key_store.mail_legacy_retired() + "|" + session_key_store.legacy_storage_keys_retired()
+            StorageWriteKey.with_public_fallback(session_key_store.get_decrypt_keks(), session_key_store.public_constants_retired()).joinToString(",") + "|" +
+            session_key_store.mail_legacy_retired() + "|" + session_key_store.legacy_storage_keys_retired() + "|" +
+            session_key_store.public_constants_retired()
     }
 
     private fun metadata_key_set(): MetadataKeySet {
@@ -6695,7 +6879,7 @@ class MailRepository @Inject constructor(
             from = from,
             to = to,
             cc = cc,
-            attachments = attachments.map {
+            attachments = with_valid_content_ids(attachments).map {
                 ProtectedMimeAttachment(
                     filename = it.filename,
                     content_type = it.content_type,
@@ -7037,12 +7221,12 @@ class MailRepository @Inject constructor(
     }
 
     private fun normalized_sender(sender_email: String?): String? =
-        sender_email?.trim()?.lowercase(java.util.Locale.ROOT)?.takeIf { it.isNotBlank() && it.contains('@') }
+        sender_email?.let { trim_lookup_address(it) }?.lowercase(java.util.Locale.ROOT)?.takeIf { it.isNotBlank() && it.contains('@') }
 
     private fun sender_verification_key(sender_email: String?): String? {
         val normalized = normalized_sender(sender_email) ?: return null
         if (!is_internal_recipient(normalized)) return null
-        val username = normalized.substringBefore('@').trim()
+        val username = recipient_lookup_username(normalized)
         if (username.isEmpty()) return null
         return cached_sender_key(normalized) {
             keys_api.get_recipient_public_key(username, normalized).public_key
@@ -7103,6 +7287,7 @@ class MailRepository @Inject constructor(
         envelope: DecryptedEnvelope,
         candidate: String,
         message_id: String?,
+        received_at: String? = null,
     ): String? {
         val delivered_to = org.astermail.android.ui.mail.extract_delivered_to(envelope.raw_headers)
         val our_addresses = buildList {
@@ -7111,15 +7296,22 @@ class MailRepository @Inject constructor(
         }
         val cached = if (!message_id.isNullOrBlank()) ratchet_plaintext_cache.get(message_id, envelope.from_email) else null
         if (cached != null) {
-            ratchet_decryptor.settle_cached_sender(candidate, our_addresses, envelope.from_email, message_id)
-            ratchet_decryptor.schedule_escrow_upgrade(candidate, our_addresses, envelope.from_email, message_id)
+            val received_at_us = received_at?.let { parse_server_time_us(it) }
+            ratchet_decryptor.settle_cached_sender(candidate, our_addresses, envelope.from_email, message_id, received_at_us)
+            ratchet_decryptor.schedule_escrow_upgrade(candidate, our_addresses, envelope.from_email, message_id, received_at_us)
             return cached
         }
         if (!message_id.isNullOrBlank() && ratchet_recently_undecryptable(message_id)) {
             return org.astermail.android.mail.ratchet.RATCHET_UNDECRYPTABLE_SENTINEL
         }
         val readiness = capture_decrypt_readiness(session_key_store)
-        val attempted = ratchet_decryptor.try_decrypt(candidate, our_addresses, envelope.from_email, message_id)
+        val attempted = ratchet_decryptor.try_decrypt(
+            candidate,
+            our_addresses,
+            envelope.from_email,
+            message_id,
+            received_at?.let { parse_server_time_us(it) },
+        )
         val result = if (
             attempted == org.astermail.android.mail.ratchet.RATCHET_UNDECRYPTABLE_SENTINEL && !message_id.isNullOrBlank()
         ) {
@@ -7164,7 +7356,7 @@ class MailRepository @Inject constructor(
         val candidate = ratchet_body_candidate(envelope) ?: return null
         val our_email = session_key_store.get_user_email()
         if (our_email.isNullOrBlank() || envelope.from_email.isBlank()) return null
-        return resolve_ratchet_body(envelope, candidate, item.id) ?: RATCHET_PENDING_MARKER
+        return resolve_ratchet_body(envelope, candidate, item.id, item.created_at) ?: RATCHET_PENDING_MARKER
     }
 
     private val ratchet_backfill_running = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -7239,6 +7431,7 @@ class MailRepository @Inject constructor(
         message_id: String? = null,
         ratchet_override: String? = null,
         allow_external_pgp: Boolean = false,
+        received_at: String? = null,
     ): DecryptedEnvelope {
         var body_text = envelope.body_text
         var body_html = envelope.body_html
@@ -7258,7 +7451,7 @@ class MailRepository @Inject constructor(
                     null -> kotlinx.coroutines.runBlocking {
                         try {
                             kotlinx.coroutines.withTimeoutOrNull(RATCHET_INLINE_TIMEOUT_MS) {
-                                resolve_ratchet_body(envelope, ratchet_candidate, message_id)
+                                resolve_ratchet_body(envelope, ratchet_candidate, message_id, received_at)
                             }
                         } catch (_: Throwable) {
                             null
@@ -7516,7 +7709,7 @@ class MailRepository @Inject constructor(
                 async {
                     val username = HostedRecipientDirectory.lookup_username(address) ?: return@async
                     val internal = try {
-                        keys_api.get_recipient_public_key(username, address).internal
+                        keys_api.get_recipient_public_key(username, recipient_lookup_address(address)).internal
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: org.astermail.android.api.ApiError.NotFoundError) {
@@ -7784,7 +7977,7 @@ class MailRepository @Inject constructor(
             )
             return encrypt_sent_envelope(envelope)
         }
-        val recipient_body_html = with_cid_image_references(body_html, attachments)
+        val recipient_body_html = with_cid_image_references(body_html, with_valid_content_ids(attachments))
 
         val sent_folder_token = resolve_sent_folder_token()
 
@@ -8200,12 +8393,13 @@ class MailRepository @Inject constructor(
         own_key: String?,
     ): String? {
         val own = is_own_address(recipient, from_addr)
-        val username = recipient.substringBefore('@').trim()
+        val lookup = recipient_lookup_address(recipient)
+        val username = recipient_lookup_username(lookup)
         val server_key = if (username.isEmpty()) {
             null
         } else {
             try {
-                keys_api.get_recipient_public_key(username, recipient).public_key
+                keys_api.get_recipient_public_key(username, lookup).public_key
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ApiError) {
@@ -8266,7 +8460,12 @@ class MailRepository @Inject constructor(
         in_reply_to: String?,
         allow_non_post_quantum: Boolean,
     ): Result<String?> = runCatching {
-        if (!is_aster_domain_recipient(recipient) && require_encryption_enabled()) {
+        val target = recipient.trim()
+        if (target.isEmpty() || !PinIdentity.trims_alike(recipient)) {
+            throw IllegalStateException(context.getString(R.string.reaction_failed))
+        }
+        val internal = is_aster_domain_recipient(target)
+        if (!internal && require_encryption_enabled()) {
             throw EncryptionRequiredException(context.getString(R.string.send_requires_encryption))
         }
         val from_addr = sender_email ?: session_key_store.get_user_email() ?: ""
@@ -8279,7 +8478,7 @@ class MailRepository @Inject constructor(
             body_html = payload,
             from_email = from_addr,
             from_name = "",
-            to = listOf(recipient),
+            to = listOf(target),
             cc = emptyList(),
         )
         val (encrypted_envelope, envelope_nonce) = encrypt_sent_envelope(envelope)
@@ -8290,7 +8489,6 @@ class MailRepository @Inject constructor(
             throw IllegalStateException(context.getString(R.string.send_sent_folder_unavailable))
         }
 
-        val internal = is_aster_domain_recipient(recipient)
         val resolved_group_id = message_group_id
             ?: if (internal) {
                 runCatching { mail_api.get_message(target_message_id).message_group_id }.getOrNull()
@@ -8302,7 +8500,7 @@ class MailRepository @Inject constructor(
             if (from_addr.isBlank() || !ensure_ratchet_keys_ready()) {
                 throw IllegalStateException(context.getString(R.string.e2e_keys_not_ready))
             }
-            seal_internal_envelope(from_addr, listOf(recipient), payload, allow_non_post_quantum)
+            seal_internal_envelope(from_addr, listOf(target), payload, allow_non_post_quantum)
         } else {
             payload
         }
@@ -8312,7 +8510,7 @@ class MailRepository @Inject constructor(
                 target_message_id = target_message_id,
                 message_group_id = resolved_group_id,
                 thread_token = thread_token,
-                to = listOf(recipient),
+                to = listOf(target),
                 body = body,
                 is_e2e_encrypted = internal,
                 encrypted_envelope = encrypted_envelope,
@@ -8387,12 +8585,15 @@ class MailRepository @Inject constructor(
         val seen = HashSet<String>()
         for (recipient in recipients.filter { is_internal_recipient(it) }) {
             if (!seen.add(normalize_own_address(recipient))) continue
-            val username = recipient.substringBefore('@').trim()
-            if (username.isEmpty()) continue
+            val lookup = recipient_lookup_address(recipient)
+            val username = recipient_lookup_username(lookup)
+            if (username.isEmpty()) {
+                throw E2eEncryptionException(context.getString(R.string.e2e_encryption_failed))
+            }
             val own = is_own_address(recipient, sender_email)
             var lookup_error: Throwable? = null
             val server_key = try {
-                keys_api.get_recipient_public_key(username, recipient).public_key
+                keys_api.get_recipient_public_key(username, lookup).public_key
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
@@ -9075,6 +9276,7 @@ class MailRepository @Inject constructor(
             throw IllegalStateException(context.getString(R.string.send_sent_folder_unavailable))
         }
 
+        var vouched_envelope: String? = null
         val request = if (is_external) {
             val external_request = build_external_scheduled_request(
                 envelope_json,
@@ -9105,13 +9307,15 @@ class MailRepository @Inject constructor(
                 scheduled_at,
                 sender_alias_hash,
             )
-            val key = scheduled_local_key()
+            val (key, placeholder) = scheduled_local_key()
                 ?: throw IllegalStateException(context.getString(R.string.e2e_keys_not_ready))
             try {
                 val envelope_nonce = ByteArray(12).also { SecureRandom().nextBytes(it) }
                 val recipients_nonce = ByteArray(12).also { SecureRandom().nextBytes(it) }
+                val sealed_envelope = seal_scheduled_field(key, envelope_nonce, envelope_json)
+                if (placeholder) vouched_envelope = sealed_envelope
                 CreateScheduledRequest(
-                    encrypted_envelope = seal_scheduled_field(key, envelope_nonce, envelope_json),
+                    encrypted_envelope = sealed_envelope,
                     envelope_nonce = scheduled_b64(envelope_nonce),
                     encrypted_recipients = seal_scheduled_field(key, recipients_nonce, recipients_json),
                     recipients_nonce = scheduled_b64(recipients_nonce),
@@ -9127,8 +9331,12 @@ class MailRepository @Inject constructor(
             }
         }
 
+        val voucher_owner = session_key_store.get_user_id()
+        val voucher_digest = vouched_envelope?.let(::scheduled_envelope_digest)
         val response = scheduled_api.create_scheduled(request)
-        response.id ?: throw IllegalStateException("no scheduled item id returned")
+        val id = response.id ?: throw IllegalStateException("no scheduled item id returned")
+        if (voucher_digest != null) session_key_store.vouch_scheduled_write(voucher_owner, id, voucher_digest)
+        id
     }
 
     private suspend fun build_scheduled_delivery(
@@ -9184,12 +9392,25 @@ class MailRepository @Inject constructor(
     private fun seal_scheduled_field(key: ByteArray, nonce: ByteArray, plaintext: String): String =
         scheduled_b64(AesGcm.encrypt(key, nonce, plaintext.toByteArray(Charsets.UTF_8)))
 
-    private suspend fun scheduled_local_key(): ByteArray? {
+    private suspend fun scheduled_local_key(): Pair<ByteArray, Boolean>? {
         account_data_writer.write_key(org.astermail.android.crypto.AccountDataWriter.SCHEDULED_CONTEXT)
-            ?.let { return it }
+            ?.let { return it to StorageWriteKey.is_public_mail_kek(it) }
         val identity_key = session_key_store.get_identity_key()?.takeIf { it.isNotBlank() } ?: return null
-        return MessageDigest.getInstance("SHA-256")
+        if (!is_secret_identity_key(identity_key)) {
+            if (session_key_store.public_constants_retired()) return null
+            session_key_store.note_public_constant_use()
+        }
+        val key = MessageDigest.getInstance("SHA-256")
             .digest((identity_key + SCHEDULED_KEY_VERSION).toByteArray(Charsets.UTF_8))
+        return key to is_placeholder_identity_open(identity_key, key)
+    }
+
+    private fun scheduled_envelope_digest(encrypted_envelope: String): ByteArray? {
+        val bytes = runCatching {
+            android.util.Base64.decode(encrypted_envelope, android.util.Base64.DEFAULT)
+        }.getOrNull() ?: return null
+        if (bytes.isEmpty()) return null
+        return MessageDigest.getInstance("SHA-256").digest(bytes)
     }
 
     private fun build_external_scheduled_request(
@@ -9664,6 +9885,9 @@ class MailRepository @Inject constructor(
         private val ACTIVE_SCHEDULED_STATUSES = setOf("pending", "sending", "failed")
         private const val SCHEDULED_SNAPSHOT_MAX_PAGES = 50
         private const val SCHEDULED_SNAPSHOT_PAGE_SIZE = 100
+        private const val SCHEDULED_VOUCHER_SWEEP_MAX_ITEMS = 600L
+        private const val SCHEDULED_VOUCHER_SWEEP_MAX_PAGES = 6
+        private const val SCHEDULED_VOUCHER_SWEEP_INTERVAL_MS = 30L * 60 * 1000
 
         fun aes_gcm_decrypt_bytes(
             ciphertext: ByteArray,

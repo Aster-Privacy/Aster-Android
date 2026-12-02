@@ -340,8 +340,10 @@ open class AddressIdentityDirectory @Inject constructor(
             set.pq_identity_public.orEmpty() == entry.pq_kem_public_key.orEmpty()
 
     private suspend fun confirm_sender_identity(sender_email: String): DerivedAddressKey? {
+        val username = recipient_lookup_username(sender_email)
+            .ifEmpty { throw SenderIdentityLookupException("sender address lookup failed") }
         val published = try {
-            ratchet_api.fetch_address_prekey_bundle(sender_email.substringBefore('@'), sender_email)
+            ratchet_api.fetch_address_prekey_bundle(username, sender_email)
         } catch (c: CancellationException) {
             throw c
         } catch (t: Throwable) {
@@ -414,6 +416,7 @@ open class AddressIdentityDirectory @Inject constructor(
         email: String,
         bundle: PrekeyBundleResponse,
         identity_pin: String?,
+        pin_email: String,
     ): OwnerCheck? {
         val signature = bundle.owner_signature?.takeIf { it.isNotBlank() } ?: return null
         val keys = owner_keys ?: return null
@@ -433,7 +436,7 @@ open class AddressIdentityDirectory @Inject constructor(
         if (!bound) return null
         val served = PrekeyBindingVerifier.owner_fingerprint(owner_key) ?: return null
         return try {
-            val pinned = identity_pins.owner_key_pin(email)?.takeIf { it.isNotBlank() }
+            val pinned = identity_pins.owner_key_pin(pin_email)?.takeIf { it.isNotBlank() }
             when {
                 pinned == null ->
                     if (identity_pin != null && identity_pin != identity_pins.fingerprint_of(bundle.kem_identity_key)) {
@@ -443,7 +446,7 @@ open class AddressIdentityDirectory @Inject constructor(
                     }
                 pinned.equals(served, ignoreCase = true) -> OwnerCheck(OwnerPinStatus.OK, served)
                 else -> {
-                    runCatching { identity_pins.flag_owner_key_change(email, served, now_ms()) }
+                    runCatching { identity_pins.flag_owner_key_change(pin_email, served, now_ms()) }
                     OwnerCheck(OwnerPinStatus.CHANGED, served)
                 }
             }
@@ -468,6 +471,7 @@ open class AddressIdentityDirectory @Inject constructor(
         email: String,
         bundle: PrekeyBundleResponse,
         session_identity: String?,
+        pin_email: String,
     ): Classification {
         val pinned = read_pin_state(email) { identity_pins.pinned_fingerprint(conversation_id) }
         val rooted = read_pin_state(email) { identity_pins.is_address_rooted(conversation_id) }
@@ -481,7 +485,7 @@ open class AddressIdentityDirectory @Inject constructor(
         if (!verification.valid) {
             return if (rooted) Classification.Trusted(DirectoryTrust.INVALID) else Classification.Fallback
         }
-        val owner = verify_entry_owner(username, email, bundle, pinned?.takeIf { it.isNotBlank() })
+        val owner = verify_entry_owner(username, email, bundle, pinned?.takeIf { it.isNotBlank() }, pin_email)
         val owner_pin = owner?.status
         val bound = owner_pin == OwnerPinStatus.OK || owner_pin == OwnerPinStatus.FIRST
         val trusted = { trust: DirectoryTrust ->
@@ -511,6 +515,7 @@ open class AddressIdentityDirectory @Inject constructor(
                 email,
                 bundle,
                 identity_pins.fingerprint_of(bundle.kem_identity_key),
+                pin_email,
             )
             val accepted_bound = accepted?.status == OwnerPinStatus.OK || accepted?.status == OwnerPinStatus.FIRST
             return if (accepted_bound) {
@@ -528,6 +533,7 @@ open class AddressIdentityDirectory @Inject constructor(
         email: String,
         conversation_id: String,
         session_identity: String? = null,
+        pin_email: String = email,
     ): ResolvedRecipientBundle? {
         val normalized = AddressIdentity.normalize(email)
         if (normalized.isEmpty()) {
@@ -545,7 +551,7 @@ open class AddressIdentityDirectory @Inject constructor(
                 trust = if (rooted) DirectoryTrust.DOWNGRADED else DirectoryTrust.ACCOUNT,
             )
         }
-        return when (val classification = classify_scoped(username, conversation_id, normalized, first, session_identity)) {
+        return when (val classification = classify_scoped(username, conversation_id, normalized, first, session_identity, pin_email)) {
             is Classification.Trusted -> ResolvedRecipientBundle(
                 first,
                 scoped = true,

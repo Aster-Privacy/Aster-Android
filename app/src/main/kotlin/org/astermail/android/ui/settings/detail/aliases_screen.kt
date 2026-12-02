@@ -3915,7 +3915,10 @@ internal fun add_domain_dialog(
     var submitting by remember { mutableStateOf(false) }
     var error_message by remember { mutableStateOf<String?>(null) }
     val colors = AsterMaterial.colors
-    val name_valid = remember(domain_name) { is_valid_domain_name(domain_name) }
+    val has_www_prefix = remember(domain_name) { domain_has_www_prefix(domain_name) }
+    val name_valid = remember(domain_name) {
+        is_valid_domain_name(domain_name) && !domain_has_www_prefix(domain_name)
+    }
 
     org.astermail.android.design.components.AsterDialog(
         on_dismiss = { if (!submitting) on_dismiss() },
@@ -3935,7 +3938,9 @@ internal fun add_domain_dialog(
                 )
                 if (domain_name.isNotBlank() && !name_valid) {
                     Text(
-                        text = stringResource(R.string.domain_add_invalid),
+                        text = stringResource(
+                            if (has_www_prefix) R.string.domain_add_www_prefix else R.string.domain_add_invalid,
+                        ),
                         color = colors.warning,
                         fontSize = 12.sp,
                     )
@@ -3978,6 +3983,11 @@ internal fun add_domain_dialog(
             )
         },
     )
+}
+
+internal fun domain_has_www_prefix(value: String): Boolean {
+    val labels = value.trim().lowercase().removeSuffix(".").split('.')
+    return labels.size >= 3 && labels.first() == "www"
 }
 
 internal fun is_valid_domain_name(value: String): Boolean {

@@ -36,6 +36,15 @@ object DoubleRatchet {
     const val max_consumed_message_keys = 2000
     const val max_header_version = 255
     const val max_header_counter = Int.MAX_VALUE
+    const val message_nonce_len = 12
+    const val p256_public_len = 65
+    const val malformed_header_error = "malformed ratchet header"
+    const val unbound_refused_error = "refusing an unbound ratchet message"
+
+    enum class UnboundPolicy { ACCEPT, REFUSE }
+
+    @Volatile
+    var unbound_policy: UnboundPolicy = UnboundPolicy.ACCEPT
 
     fun is_well_formed(state: RatchetState): Boolean =
         state.send_message_number >= 0 &&
@@ -48,7 +57,7 @@ object DoubleRatchet {
 
     fun header_version(header: MessageHeader): Int {
         val version = header.v ?: 1
-        if (version < 0 || version > max_header_version) {
+        if (version < 1 || version > max_header_version) {
             throw IllegalStateException("invalid header version")
         }
         return version
@@ -56,6 +65,7 @@ object DoubleRatchet {
 
     fun serialize_header_for_ad(header: MessageHeader): ByteArray {
         val version = header_version(header)
+        if (version >= HandshakeV5.HEADER_VERSION_BOUND) return HandshakeV5.header_ad_v3(header)
         val dh_public = RatchetCrypto.b64_decode(header.dh_public)
         val total = ad_prefix.size + 1 + dh_public.size + 8
         val buf = ByteBuffer.allocate(total).order(ByteOrder.BIG_ENDIAN)
@@ -69,27 +79,88 @@ object DoubleRatchet {
 
     fun kdf_root(root_key: ByteArray, dh_output: ByteArray): Pair<ByteArray, ByteArray> {
         val out = RatchetCrypto.hkdf_sha256(dh_output, root_key, kdf_info_root, 64)
-        return out.copyOfRange(0, 32) to out.copyOfRange(32, 64)
+        val result = out.copyOfRange(0, 32) to out.copyOfRange(32, 64)
+        out.fill(0)
+        return result
     }
 
     fun kdf_chain(chain_key: ByteArray): Pair<ByteArray, ByteArray> {
         val out = RatchetCrypto.hkdf_sha256(chain_key, ByteArray(32), kdf_info_chain, 64)
-        return out.copyOfRange(0, 32) to out.copyOfRange(32, 64)
+        val result = out.copyOfRange(0, 32) to out.copyOfRange(32, 64)
+        out.fill(0)
+        return result
     }
+
+    fun is_canonical_dh_public(value: String): Boolean {
+        val bytes = try {
+            RatchetCrypto.b64_decode(value)
+        } catch (_: IllegalArgumentException) {
+            return false
+        }
+        return bytes.size == p256_public_len && bytes[0] == 0x04.toByte() && RatchetCrypto.b64_encode(bytes) == value
+    }
+
+    fun decode_message_nonce(value: String): ByteArray {
+        if (value.length > 24) throw IllegalStateException(malformed_header_error)
+        val bytes = try {
+            RatchetCrypto.b64_decode(value)
+        } catch (_: IllegalArgumentException) {
+            throw IllegalStateException(malformed_header_error)
+        }
+        if (bytes.size != message_nonce_len) throw IllegalStateException(malformed_header_error)
+        return bytes
+    }
+
+    fun assert_well_formed_header(header: MessageHeader) {
+        header_version(header)
+        if (header.previous_chain_length < 0 || header.message_number < 0) {
+            throw IllegalStateException(malformed_header_error)
+        }
+        if (!is_canonical_dh_public(header.dh_public)) throw IllegalStateException(malformed_header_error)
+    }
+
+    fun header_skip_total(state: RatchetState, header: MessageHeader): Long {
+        val recv = state.recv_message_number.toLong()
+        return if (state.dh_remote_public == null || header.dh_public != state.dh_remote_public) {
+            val previous = if (state.chain_key_recv != null) {
+                maxOf(0L, header.previous_chain_length.toLong() - recv)
+            } else {
+                0L
+            }
+            previous + header.message_number.toLong()
+        } else {
+            maxOf(0L, header.message_number.toLong() - recv)
+        }
+    }
+
+    private fun is_bound_session(state: RatchetState, header: MessageHeader): Boolean =
+        state.header_bound ||
+            state.session_binding != null ||
+            header_version(header) >= HandshakeV5.HEADER_VERSION_BOUND
 
     fun decrypt(state: RatchetState, recipient: RatchetRecipientData): String {
         val header = recipient.header
+        assert_well_formed_header(header)
         val header_bound = header_version(header) >= 2
+        HandshakeV5.check_bound_header(header, state.session_binding)
         if (state.header_bound && !header_bound) {
             throw IllegalStateException("unbound header on a bound session")
         }
-        if (header.message_number >= max_header_counter) {
-            throw IllegalStateException("malformed ratchet header")
+        if (!header_bound && (is_bound_session(state, header) || unbound_policy == UnboundPolicy.REFUSE)) {
+            throw IllegalStateException(unbound_refused_error)
         }
-        try_skipped(state, recipient)?.let {
+        if (header.message_number >= max_header_counter) {
+            throw IllegalStateException(malformed_header_error)
+        }
+        val nonce = decode_message_nonce(recipient.nonce)
+        try_skipped(state, recipient, nonce)?.let {
             state.updated_at = System.currentTimeMillis()
             if (header_bound) state.header_bound = true
             return it
+        }
+        val skip_total = header_skip_total(state, header)
+        if (skip_total > max_skip) {
+            throw IllegalStateException("too many skipped messages ($skip_total)")
         }
 
         val work = clone_state(state)
@@ -101,14 +172,23 @@ object DoubleRatchet {
 
         val chain_key = RatchetCrypto.b64_decode(work.chain_key_recv ?: throw IllegalStateException("no chain_key_recv"))
         val (new_chain_key, message_key) = kdf_chain(chain_key)
+        chain_key.fill(0)
 
-        val ad = if ((header.v ?: 1) >= 2) serialize_header_for_ad(header) else null
+        val ad = if (header_bound) serialize_header_for_ad(header) else null
         val ciphertext = RatchetCrypto.b64_decode(recipient.ciphertext)
-        val nonce = RatchetCrypto.b64_decode(recipient.nonce)
         val message_key_aes = message_key.copyOfRange(0, 32)
-        val plaintext = RatchetCrypto.aes_gcm_decrypt(ciphertext, message_key_aes, nonce, ad)
+        message_key.fill(0)
+        val plaintext = try {
+            RatchetCrypto.aes_gcm_decrypt(ciphertext, message_key_aes, nonce, ad)
+        } catch (error: Exception) {
+            new_chain_key.fill(0)
+            throw error
+        } finally {
+            message_key_aes.fill(0)
+        }
 
         work.chain_key_recv = RatchetCrypto.b64_encode(new_chain_key)
+        new_chain_key.fill(0)
         record_consumed(work, header.dh_public, header.message_number)
         work.recv_message_number += 1
         work.updated_at = System.currentTimeMillis()
@@ -121,14 +201,20 @@ object DoubleRatchet {
 
     fun decrypt_with_message_key(recipient: RatchetRecipientData, message_key: ByteArray): String {
         val header = recipient.header
+        assert_well_formed_header(header)
+        val nonce = decode_message_nonce(recipient.nonce)
         val ad = if (header_version(header) >= 2) serialize_header_for_ad(header) else null
         val ciphertext = RatchetCrypto.b64_decode(recipient.ciphertext)
-        val nonce = RatchetCrypto.b64_decode(recipient.nonce)
-        val plaintext = RatchetCrypto.aes_gcm_decrypt(ciphertext, message_key.copyOfRange(0, 32), nonce, ad)
-        return String(plaintext, Charsets.UTF_8)
+        val key = message_key.copyOfRange(0, 32)
+        try {
+            val plaintext = RatchetCrypto.aes_gcm_decrypt(ciphertext, key, nonce, ad)
+            return String(plaintext, Charsets.UTF_8)
+        } finally {
+            key.fill(0)
+        }
     }
 
-    private fun try_skipped(state: RatchetState, recipient: RatchetRecipientData): String? {
+    private fun try_skipped(state: RatchetState, recipient: RatchetRecipientData, nonce: ByteArray): String? {
         val header = recipient.header
         val idx = state.skipped_message_keys.indexOfFirst {
             it.dh_public == header.dh_public && it.message_number == header.message_number
@@ -136,10 +222,17 @@ object DoubleRatchet {
         if (idx == -1) return null
         val skipped = state.skipped_message_keys[idx]
         val message_key = RatchetCrypto.b64_decode(skipped.message_key)
-        val ad = if ((header.v ?: 1) >= 2) serialize_header_for_ad(header) else null
+        val ad = if (header_version(header) >= 2) serialize_header_for_ad(header) else null
         val ciphertext = RatchetCrypto.b64_decode(recipient.ciphertext)
-        val nonce = RatchetCrypto.b64_decode(recipient.nonce)
-        val plaintext = RatchetCrypto.aes_gcm_decrypt(ciphertext, message_key.copyOfRange(0, 32), nonce, ad)
+        val key = message_key.copyOfRange(0, 32)
+        message_key.fill(0)
+        val plaintext = try {
+            RatchetCrypto.aes_gcm_decrypt(ciphertext, key, nonce, ad)
+        } catch (_: Exception) {
+            return null
+        } finally {
+            key.fill(0)
+        }
         state.skipped_message_keys.removeAt(idx)
         record_consumed(state, header.dh_public, header.message_number)
         return String(plaintext, Charsets.UTF_8)
@@ -162,11 +255,13 @@ object DoubleRatchet {
                     timestamp = System.currentTimeMillis(),
                 ),
             )
+            message_key.fill(0)
             chain_key.fill(0)
             chain_key = next_chain_key
             state.recv_message_number += 1
         }
         state.chain_key_recv = RatchetCrypto.b64_encode(chain_key)
+        chain_key.fill(0)
         cleanup_old_skipped(state)
     }
 
@@ -179,6 +274,7 @@ object DoubleRatchet {
         val sending_kp = RatchetCrypto.generate_p256_keypair()
         val dh_output = RatchetCrypto.ecdh(sending_kp.private_key, remote_pub)
         val (root_after, chain_send) = kdf_root(shared_secret, dh_output)
+        dh_output.fill(0)
         val now = System.currentTimeMillis()
         return RatchetState(
             conversation_id = conversation_id,
@@ -236,14 +332,17 @@ object DoubleRatchet {
             dh_public = state.dh_keypair.public_key,
             previous_chain_length = state.previous_chain_length,
             message_number = state.send_message_number,
-            v = 2,
+            v = if (state.session_binding != null) HandshakeV5.HEADER_VERSION_BOUND else 2,
+            sb = state.session_binding,
         )
         val nonce = RatchetCrypto.random_bytes(12)
         val message_key_aes = message_key.copyOfRange(0, 32)
         val ad = serialize_header_for_ad(header)
         val ciphertext = RatchetCrypto.aes_gcm_encrypt(plaintext.toByteArray(Charsets.UTF_8), message_key_aes, nonce, ad)
+        message_key.fill(0)
 
         state.chain_key_send = RatchetCrypto.b64_encode(next_chain_key)
+        next_chain_key.fill(0)
         state.send_message_number += 1
         state.updated_at = System.currentTimeMillis()
         chain_key.fill(0)
@@ -271,8 +370,11 @@ object DoubleRatchet {
         val dh_output_recv = RatchetCrypto.ecdh(current_secret, remote_pub)
         val root_in = RatchetCrypto.b64_decode(state.root_key)
         val (root_after_recv, chain_recv) = kdf_root(root_in, dh_output_recv)
+        dh_output_recv.fill(0)
+        root_in.fill(0)
         state.root_key = RatchetCrypto.b64_encode(root_after_recv)
         state.chain_key_recv = RatchetCrypto.b64_encode(chain_recv)
+        chain_recv.fill(0)
 
         val new_kp = RatchetCrypto.generate_p256_keypair()
         state.dh_keypair = RatchetDhKeyPair(
@@ -282,8 +384,12 @@ object DoubleRatchet {
 
         val dh_output_send = RatchetCrypto.ecdh(new_kp.private_key, remote_pub)
         val (root_after_send, chain_send) = kdf_root(root_after_recv, dh_output_send)
+        dh_output_send.fill(0)
+        root_after_recv.fill(0)
         state.root_key = RatchetCrypto.b64_encode(root_after_send)
         state.chain_key_send = RatchetCrypto.b64_encode(chain_send)
+        root_after_send.fill(0)
+        chain_send.fill(0)
     }
 
     fun record_consumed(state: RatchetState, dh_public: String, message_number: Int) {
@@ -328,5 +434,7 @@ object DoubleRatchet {
         target.consumed_message_keys.addAll(source.consumed_message_keys)
         target.updated_at = source.updated_at
         target.header_bound = source.header_bound
+        target.session_binding = source.session_binding
+        target.account_unbound = source.account_unbound
     }
 }

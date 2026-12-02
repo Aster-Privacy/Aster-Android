@@ -34,6 +34,7 @@ import org.astermail.android.api.keys.KeysApi
 import org.astermail.android.api.ratchet.OwnRatchetIdentityLookup
 import org.astermail.android.api.ratchet.PrekeyBundleResponse
 import org.astermail.android.api.ratchet.RatchetApi
+import org.astermail.android.crypto.ratchet.AddressIdentity
 import org.astermail.android.crypto.ratchet.RatchetCrypto
 import org.astermail.android.crypto.ratchet.RecoveryLane
 import org.astermail.android.crypto.ratchet.RecoveryLaneKeyed
@@ -75,6 +76,13 @@ class RatchetDecryptor @Inject constructor(
         val signed_prekey_jwk: String,
         val signed_prekey_public_b64: String,
         val pq_identity_secret: String? = null,
+        val account_keys: Boolean = true,
+    )
+
+    private data class BootstrapOpening(
+        val state: RatchetState,
+        val plaintext: String,
+        val account_keys: Boolean,
     )
 
     @Volatile
@@ -96,6 +104,7 @@ class RatchetDecryptor @Inject constructor(
 
     private val escrow_upgrade_attempted = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val authentication_failed_ids = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val unbound_sweep_done = java.util.concurrent.atomic.AtomicBoolean(false)
 
     private val background = kotlinx.coroutines.CoroutineScope(
         kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO,
@@ -128,25 +137,38 @@ class RatchetDecryptor @Inject constructor(
         our_addresses: List<String>,
         sender_email: String,
         message_id: String? = null,
+        received_at_us: Long? = null,
     ): String {
         if (!looks_like_ratchet_envelope(body)) return body
         if (!message_id.isNullOrBlank()) authentication_failed_ids.remove(message_id)
         val envelope = parse_envelope(body)
-        if (envelope == null) {
+        if (envelope == null || has_case_duplicate_recipients(envelope)) {
             return RATCHET_UNDECRYPTABLE_SENTINEL
         }
+        val sender_checks = HashMap<RatchetRecipientData, ByteArray?>()
+        for ((_, recipient) in attempted_entries(envelope, our_addresses, sender_email)) {
+            if (!claims_account_bound(recipient) || !is_bootstrap_entry(recipient) || sender_checks.containsKey(recipient)) {
+                continue
+            }
+            val fingerprint = account_sender_fingerprint(sender_email, recipient)
+                ?: return RATCHET_UNDECRYPTABLE_SENTINEL
+            sender_checks[recipient] = fingerprint
+        }
+        sweep_account_unbound_openings()
         if (!session_key_store.has_ratchet_keys()) {
             refresh_vault_keys()
             if (!session_key_store.has_ratchet_keys()) {
-                return open_from_escrow(envelope, our_addresses, sender_email, message_id)
+                return open_from_escrow(envelope, our_addresses, sender_email, message_id, received_at_us)
                     ?: RATCHET_UNDECRYPTABLE_SENTINEL
             }
         }
         val result = try {
-            decrypt(envelope, our_addresses, sender_email, message_id)
+            decrypt(envelope, our_addresses, sender_email, message_id, received_at_us, sender_checks)
         } catch (c: kotlinx.coroutines.CancellationException) {
             throw c
         } catch (_: ReplayedOpeningException) {
+            return RATCHET_UNDECRYPTABLE_SENTINEL
+        } catch (_: SenderIdentityUnverifiedException) {
             return RATCHET_UNDECRYPTABLE_SENTINEL
         } catch (t: Throwable) {
             if (org.astermail.android.BuildConfig.DEBUG) android.util.Log.e("AsterRatchet", "decrypt threw")
@@ -158,7 +180,7 @@ class RatchetDecryptor @Inject constructor(
             null
         }
         if (result != null) return result
-        return open_from_escrow(envelope, our_addresses, sender_email, message_id)
+        return open_from_escrow(envelope, our_addresses, sender_email, message_id, received_at_us)
             ?: RATCHET_UNDECRYPTABLE_SENTINEL
     }
 
@@ -169,21 +191,74 @@ class RatchetDecryptor @Inject constructor(
         our_addresses: List<String>,
         sender_email: String,
         message_id: String?,
+        received_at_us: Long?,
     ): String? {
         if (message_id.isNullOrBlank()) return null
-        for ((address, recipient) in escrow_candidates(envelope, our_addresses, sender_email)) {
+        val candidates = escrow_candidates(envelope, our_addresses, sender_email)
+        if (any_sender_refused(sender_email, candidates)) return null
+        for ((address, recipient) in candidates) {
             val conversation_id = X3dh.derive_conversation_id(address, sender_email)
             val escrowed = fetch_escrow(message_id, recipient, sender_email, conversation_id) ?: continue
-            cache_plaintext(
+            cache_escrowed(
                 message_id,
-                escrowed.plaintext,
+                recipient,
+                escrowed,
+                sender_email,
+                PlaintextBinding(sender_email, conversation_id),
+                received_at_us,
                 sender_unauthenticated = !escrowed.verified,
-                unconfirmed_sender = escrowed.unconfirmed_sender,
-                binding = PlaintextBinding(sender_email, conversation_id),
             )
             return escrowed.plaintext
         }
         return null
+    }
+
+    private suspend fun any_sender_refused(
+        sender_email: String,
+        candidates: List<Pair<String, RatchetRecipientData>>,
+    ): Boolean = candidates.any { (_, recipient) -> account_bound_sender_refused(sender_email, recipient) }
+
+    private suspend fun cache_escrowed(
+        message_id: String?,
+        recipient: RatchetRecipientData,
+        escrowed: EscrowedPlaintext,
+        sender_email: String,
+        binding: PlaintextBinding,
+        received_at_us: Long?,
+        sender_unauthenticated: Boolean = false,
+    ) {
+        val judged = !escrowed.account_bound
+        val initial_floor = if (judged) {
+            account_bound_floor_verdict(sender_email, received_at_us)
+        } else {
+            AccountBoundFloorVerdict.CLEAN
+        }
+        val noted = if (judged && initial_floor == AccountBoundFloorVerdict.CLEAN) {
+            note_account_unbound_opening(
+                sender_email,
+                message_id,
+                received_at_us,
+                binding.conversation_id,
+                recipient,
+            )
+        } else {
+            UnboundNoteResult.NONE
+        }
+        val floor = effective_floor(initial_floor, noted)
+        val dropped_at_cap = noted == UnboundNoteResult.DROPPED
+        cache_plaintext(
+            message_id,
+            escrowed.plaintext,
+            sender_unauthenticated = sender_unauthenticated,
+            unconfirmed_sender = escrowed.unconfirmed_sender || dropped_at_cap,
+            binding = binding,
+            downgraded = escrowed.flagged || floor == AccountBoundFloorVerdict.AFTER_FLOOR,
+            floor_pending = floor == AccountBoundFloorVerdict.UNKNOWN,
+            held = dropped_at_cap || (escrowed.verified && escrowed.unconfirmed_sender && !escrowed.flagged),
+        )
+        if (dropped_at_cap && !escrowed.unconfirmed_sender) {
+            upload_escrow(message_id, recipient, escrowed.plaintext, sender_email, binding.conversation_id, true, false)
+        }
     }
 
     suspend fun settle_cached_sender(
@@ -191,16 +266,33 @@ class RatchetDecryptor @Inject constructor(
         our_addresses: List<String>,
         sender_email: String,
         message_id: String?,
+        received_at_us: Long? = null,
     ) {
+        sweep_account_unbound_openings()
         if (message_id.isNullOrBlank()) return
         if (!plaintext_cache.is_sender_unconfirmed(message_id)) return
         if (plaintext_cache.is_sender_unauthenticated(message_id)) return
+        if (plaintext_cache.is_downgraded(message_id)) return
+        if (plaintext_cache.is_sender_held(message_id)) return
+        if (plaintext_cache.is_floor_pending(message_id)) {
+            when (account_bound_floor_verdict(sender_email, received_at_us)) {
+                AccountBoundFloorVerdict.UNKNOWN -> return
+                AccountBoundFloorVerdict.AFTER_FLOOR -> {
+                    runCatching { plaintext_cache.mark_downgraded(message_id) }
+                    return
+                }
+                AccountBoundFloorVerdict.CLEAN -> runCatching { plaintext_cache.release_floor_pending(message_id) }
+            }
+        }
         val envelope = parse_envelope(body) ?: return
+        if (has_case_duplicate_recipients(envelope)) return
         val address = our_addresses.firstOrNull { address ->
             envelope.recipients.keys.any { it.equals(address, ignoreCase = true) }
         } ?: our_addresses.firstOrNull() ?: return
         val conversation_id = X3dh.derive_conversation_id(address, sender_email)
         val bound_key = runCatching { state_store.load(conversation_id)?.remote_identity_key }.getOrNull() ?: return
+        val opened_by = runCatching { plaintext_cache.opening_key(message_id) }.getOrNull() ?: return
+        if (opened_by != opening_fingerprint(bound_key)) return
         val continuity = sender_continuity(conversation_id, sender_email, bound_key, session_bound = true, address)
         if (continuity != SenderIdentityContinuity.KNOWN) return
         runCatching { plaintext_cache.confirm_sender(message_id) }
@@ -211,12 +303,13 @@ class RatchetDecryptor @Inject constructor(
         our_addresses: List<String>,
         sender_email: String,
         message_id: String?,
+        received_at_us: Long? = null,
     ) {
         if (message_id.isNullOrBlank()) return
         if (!plaintext_cache.is_sender_unauthenticated(message_id)) return
         if (message_id in escrow_upgrade_attempted) return
         background.launch {
-            runCatching { upgrade_from_escrow(body, our_addresses, sender_email, message_id) }
+            runCatching { upgrade_from_escrow(body, our_addresses, sender_email, message_id, received_at_us) }
         }
     }
 
@@ -225,25 +318,42 @@ class RatchetDecryptor @Inject constructor(
         our_addresses: List<String>,
         sender_email: String,
         message_id: String?,
+        received_at_us: Long? = null,
     ): String? {
         if (message_id.isNullOrBlank()) return null
         if (!plaintext_cache.is_sender_unauthenticated(message_id)) return null
         if (!escrow_upgrade_attempted.add(message_id)) return null
         if (!looks_like_ratchet_envelope(body)) return null
         val envelope = parse_envelope(body) ?: return null
-        for ((address, recipient) in escrow_candidates(envelope, our_addresses, sender_email)) {
+        if (has_case_duplicate_recipients(envelope)) return null
+        val candidates = escrow_candidates(envelope, our_addresses, sender_email)
+        if (any_sender_refused(sender_email, candidates)) return null
+        for ((address, recipient) in candidates) {
             val conversation_id = X3dh.derive_conversation_id(address, sender_email)
             val escrowed = fetch_escrow(message_id, recipient, sender_email, conversation_id) ?: continue
             if (!escrowed.verified) continue
-            cache_plaintext(
+            cache_escrowed(
                 message_id,
-                escrowed.plaintext,
-                unconfirmed_sender = escrowed.unconfirmed_sender,
-                binding = PlaintextBinding(sender_email, conversation_id),
+                recipient,
+                escrowed,
+                sender_email,
+                PlaintextBinding(sender_email, conversation_id),
+                received_at_us,
             )
             return escrowed.plaintext
         }
         return null
+    }
+
+    private fun attempted_entries(
+        envelope: RatchetEnvelope,
+        our_addresses: List<String>,
+        sender_email: String,
+    ): List<Pair<String, RatchetRecipientData>> {
+        val owned_lower = our_addresses.map { it.trim().lowercase(java.util.Locale.ROOT) }.filter { it.isNotBlank() }.toSet()
+        val owned = envelope.recipients.entries.filter { it.key.trim().lowercase(java.util.Locale.ROOT) in owned_lower }
+        if (owned.isNotEmpty()) return owned.map { it.key to it.value }
+        return escrow_candidates(envelope, our_addresses, sender_email)
     }
 
     private fun escrow_candidates(
@@ -285,6 +395,8 @@ class RatchetDecryptor @Inject constructor(
         sender_email: String,
         conversation_id: String,
         unconfirmed_sender: Boolean,
+        flagged: Boolean,
+        account_bound: Boolean = false,
     ) {
         if (message_id.isNullOrBlank()) return
         runCatching {
@@ -295,12 +407,19 @@ class RatchetDecryptor @Inject constructor(
                 conversation_id,
                 unconfirmed_sender,
                 message_id,
+                flagged,
+                account_bound,
             )
         }
     }
 
     fun use_lane_stripper(stripper: RecoveryLaneStripper) {
         escrow.lane_stripper = stripper
+    }
+
+    private fun has_case_duplicate_recipients(envelope: RatchetEnvelope): Boolean {
+        val seen = HashSet<String>()
+        return envelope.recipients.keys.any { !seen.add(it.trim().lowercase(java.util.Locale.ROOT)) }
     }
 
     private fun parse_envelope(body: String): RatchetEnvelope? {
@@ -320,11 +439,21 @@ class RatchetDecryptor @Inject constructor(
         our_addresses: List<String>,
         sender_email: String,
         message_id: String?,
+        received_at_us: Long?,
+        sender_checks: Map<RatchetRecipientData, ByteArray?> = emptyMap(),
     ): String? {
         val owned_lower = our_addresses.map { it.trim().lowercase(java.util.Locale.ROOT) }.filter { it.isNotBlank() }.toSet()
         val matched = envelope.recipients.entries.firstOrNull { it.key.trim().lowercase(java.util.Locale.ROOT) in owned_lower }
         if (matched != null) {
-            return decrypt_entry(envelope, matched.key, matched.value, sender_email, message_id)
+            return decrypt_entry(
+                envelope,
+                matched.key,
+                matched.value,
+                sender_email,
+                message_id,
+                received_at_us,
+                sender_checks,
+            )
         }
 
         val sender_lower = sender_email.trim().lowercase(java.util.Locale.ROOT)
@@ -335,12 +464,14 @@ class RatchetDecryptor @Inject constructor(
         var replayed: ReplayedOpeningException? = null
         for (entry in fallback) {
             val plaintext = try {
-                decrypt_entry(envelope, entry.key, entry.value, sender_email, message_id)
+                decrypt_entry(envelope, entry.key, entry.value, sender_email, message_id, received_at_us, sender_checks)
             } catch (c: kotlinx.coroutines.CancellationException) {
                 throw c
             } catch (r: ReplayedOpeningException) {
                 replayed = r
                 null
+            } catch (u: SenderIdentityUnverifiedException) {
+                throw u
             } catch (_: Throwable) {
                 null
             }
@@ -357,6 +488,8 @@ class RatchetDecryptor @Inject constructor(
         recipient: RatchetRecipientData,
         sender_email: String,
         message_id: String?,
+        received_at_us: Long?,
+        sender_checks: Map<RatchetRecipientData, ByteArray?>,
     ): String? {
         val conversation_id = X3dh.derive_conversation_id(matched_address, sender_email)
         val binding = PlaintextBinding(sender_email, conversation_id)
@@ -426,14 +559,28 @@ class RatchetDecryptor @Inject constructor(
                 }
             }
 
-            if (plaintext == null && can_bootstrap) {
+            var opened_with_account_keys = false
+            val claims_account_bound = claims_account_bound(recipient)
+            val verified_sender_fingerprint = if (plaintext == null && claims_account_bound) {
+                if (sender_checks.containsKey(recipient)) {
+                    sender_checks[recipient]
+                } else {
+                    account_sender_fingerprint(sender_email, recipient)
+                }
+            } else {
+                null
+            }
+            val unverified_sender = plaintext == null && claims_account_bound && verified_sender_fingerprint == null
+            if (plaintext == null && can_bootstrap && !unverified_sender) {
                 val tried = mutableSetOf<String>()
+                val account_binding = verified_sender_fingerprint?.let { account_binding_for(it, matched_address) }
                 var recovered = decrypt_with_key_sets(
                     conversation_id,
                     envelope.sender_identity_key,
                     recipient,
                     tried,
                     matched_address,
+                    account_binding,
                 )
                 if (recovered == null) {
                     refresh_vault_keys()
@@ -443,15 +590,16 @@ class RatchetDecryptor @Inject constructor(
                         recipient,
                         tried,
                         matched_address,
+                        account_binding,
                     )
                 }
                 if (recovered != null) {
-                    val claim_identity = recovered.first.remote_identity_key ?: envelope.sender_identity_key
+                    val claim_identity = recovered.state.remote_identity_key ?: envelope.sender_identity_key
                     val claim_continuity = sender_continuity(
                         conversation_id,
                         sender_email,
                         claim_identity,
-                        session_bound = recovered.first.remote_identity_key != null,
+                        session_bound = recovered.state.remote_identity_key != null,
                         matched_address,
                     )
                     val claim = identity_pins.claim_bootstrap(
@@ -463,13 +611,22 @@ class RatchetDecryptor @Inject constructor(
                     )
                     if (claim == BootstrapClaim.REPLAYED) throw ReplayedOpeningException()
                     bootstrap_claim = claim
-                    state = recovered.first
-                    plaintext = recovered.second
+                    state = recovered.state
+                    plaintext = recovered.plaintext
+                    opened_with_account_keys = recovered.account_keys
                 }
             }
             val bootstrapped = bootstrap_claim != null
+            var floor_unknown = false
+            var opened_by: String? = null
 
-            suspend fun settle(resolved: String, unconfirmed: Boolean, saved_state: RatchetState?) {
+            suspend fun settle(
+                resolved: String,
+                unconfirmed: Boolean,
+                saved_state: RatchetState?,
+                downgraded: Boolean = false,
+                held: Boolean = false,
+            ) {
                 if (bootstrapped && !withContext(NonCancellable) { record_one_time_prekey_use(recipient) }) {
                     withContext(NonCancellable) {
                         consume_pq_prekey(recipient)
@@ -478,7 +635,16 @@ class RatchetDecryptor @Inject constructor(
                     throw OneTimePrekeyUseUnrecordedException()
                 }
                 withContext(NonCancellable) {
-                    cache_plaintext(message_id, resolved, unconfirmed_sender = unconfirmed, binding = binding)
+                    cache_plaintext(
+                        message_id,
+                        resolved,
+                        unconfirmed_sender = unconfirmed,
+                        binding = binding,
+                        downgraded = downgraded,
+                        floor_pending = floor_unknown,
+                        held = held,
+                        opening_key = opened_by,
+                    )
                     saved_state?.let { state_store.save(it) }
                     if (bootstrapped) {
                         consume_pq_prekey(recipient)
@@ -488,14 +654,17 @@ class RatchetDecryptor @Inject constructor(
             }
 
             if (plaintext == null) {
+                if (unverified_sender) throw SenderIdentityUnverifiedException()
                 val escrowed = fetch_escrow(message_id, recipient, sender_email, conversation_id)
                 if (escrowed != null) {
-                    cache_plaintext(
+                    cache_escrowed(
                         message_id,
-                        escrowed.plaintext,
+                        recipient,
+                        escrowed,
+                        sender_email,
+                        binding,
+                        received_at_us,
                         sender_unauthenticated = !escrowed.verified,
-                        unconfirmed_sender = escrowed.unconfirmed_sender,
-                        binding = binding,
                     )
                     return@with_lock escrowed.plaintext
                 }
@@ -515,33 +684,60 @@ class RatchetDecryptor @Inject constructor(
                     matched_address,
                 )
                 if (final_recovery != null) {
-                    val continuity = sender_continuity(
-                        conversation_id,
-                        sender_email,
-                        envelope.sender_identity_key,
-                        session_bound = false,
-                        matched_address,
+                    val lane_standing = sender_key_standing(sender_email, envelope.sender_identity_key, received_at_us)
+                    val continuity = demote_retired(
+                        sender_continuity(
+                            conversation_id,
+                            sender_email,
+                            envelope.sender_identity_key,
+                            session_bound = false,
+                            matched_address,
+                        ),
+                        lane_standing,
                     )
-                    if (continuity != SenderIdentityContinuity.CHANGED &&
-                        RatchetIdentityPinRules.records_identity(IdentitySighting.RECOVERY_LANE, bootstrap_already_accepted)
-                    ) {
-                        record_identity_pin(conversation_id, sender_email, envelope.sender_identity_key)
-                    }
+                    val lane_unconfirmed = continuity == SenderIdentityContinuity.KNOWN &&
+                        !SenderKeyRetirement.confirms(lane_standing) &&
+                        !(final_recovery.binding != RecoveryLaneBinding.NONE &&
+                            is_own_identity_key(envelope.sender_identity_key, listOf(sender_email, matched_address)))
+                    val lane_continuity = if (lane_unconfirmed) SenderIdentityContinuity.NEW else continuity
                     if (continuity == SenderIdentityContinuity.CHANGED) {
                         flag_sender_rotation(conversation_id, sender_email, envelope.sender_identity_key)
                     }
                     val verdict = recovery_lane_verdict(
                         final_recovery,
-                        continuity,
+                        lane_continuity,
                         conversation_id,
                         sender_email,
                         lane_message_identity(message_id, recipient.header),
                     )
+                    val lane_initial_floor = if (final_recovery.account_keys) {
+                        account_bound_floor_verdict(sender_email, received_at_us)
+                    } else {
+                        AccountBoundFloorVerdict.CLEAN
+                    }
+                    val lane_noted = if (final_recovery.account_keys && lane_initial_floor == AccountBoundFloorVerdict.CLEAN) {
+                        note_account_unbound_opening(
+                            sender_email,
+                            message_id,
+                            received_at_us,
+                            conversation_id,
+                            recipient,
+                        )
+                    } else {
+                        UnboundNoteResult.NONE
+                    }
+                    val lane_floor = effective_floor(lane_initial_floor, lane_noted)
+                    val lane_dropped_at_cap = lane_noted == UnboundNoteResult.DROPPED
                     cache_plaintext(
                         message_id,
                         final_recovery.plaintext,
                         sender_unauthenticated = verdict != RecoveryLaneVerdict.CONFIRMED,
+                        unconfirmed_sender = lane_floor == AccountBoundFloorVerdict.UNKNOWN || lane_dropped_at_cap,
                         binding = binding,
+                        downgraded = lane_floor == AccountBoundFloorVerdict.AFTER_FLOOR,
+                        floor_pending = lane_floor == AccountBoundFloorVerdict.UNKNOWN,
+                        held = lane_dropped_at_cap,
+                        opening_key = envelope.sender_identity_key,
                     )
                     return@with_lock final_recovery.plaintext
                 }
@@ -552,22 +748,75 @@ class RatchetDecryptor @Inject constructor(
             val final_state = state ?: return@with_lock null
             val resolved = plaintext ?: return@with_lock null
             val identity_key = final_state.remote_identity_key ?: envelope.sender_identity_key
-            val continuity = sender_continuity(
+            opened_by = identity_key
+            val stored_continuity = sender_continuity(
                 conversation_id,
                 sender_email,
                 identity_key,
                 session_bound = final_state.remote_identity_key != null,
                 matched_address,
             )
+            val standing = if (stored_continuity != SenderIdentityContinuity.KNOWN || bootstrapped) {
+                sender_key_standing(sender_email, identity_key, received_at_us)
+            } else {
+                null
+            }
+            val retired_sender_key = SenderKeyRetirement.is_retired(standing)
+            val continuity = demote_retired(stored_continuity, standing)
+            val bootstrap_unconfirmed = bootstrapped &&
+                continuity == SenderIdentityContinuity.KNOWN &&
+                !SenderKeyRetirement.confirms(standing) &&
+                !(final_state.remote_identity_key != null && is_own_identity_key(identity_key, listOf(sender_email, matched_address)))
             val directory_confirmed = continuity != SenderIdentityContinuity.KNOWN &&
-                directory_confirms_identity(sender_email, identity_key)
-            val trusted_sighting = continuity == SenderIdentityContinuity.KNOWN ||
-                (continuity == SenderIdentityContinuity.NEW && directory_confirmed)
-            val unconfirmed_sender = continuity != SenderIdentityContinuity.KNOWN
+                SenderKeyRetirement.confirms(standing)
+            if (bootstrapped) {
+                final_state.account_unbound = final_state.session_binding == null && opened_with_account_keys
+            }
+            val account_bound_opening = bootstrapped && final_state.session_binding != null && opened_with_account_keys
+            val trusted_bound_opening = account_bound_opening &&
+                !retired_sender_key &&
+                !bootstrap_unconfirmed &&
+                SenderKeyRetirement.confirms(standing) &&
+                (continuity == SenderIdentityContinuity.KNOWN ||
+                    (continuity == SenderIdentityContinuity.NEW && directory_confirmed))
+            if (trusted_bound_opening) record_account_bound(sender_email, recipient, received_at_us)
+            val initial_floor = if (!account_bound_opening && final_state.account_unbound) {
+                account_bound_floor_verdict(sender_email, received_at_us)
+            } else {
+                AccountBoundFloorVerdict.CLEAN
+            }
+            val noted = if (final_state.account_unbound && initial_floor == AccountBoundFloorVerdict.CLEAN) {
+                note_account_unbound_opening(
+                    sender_email,
+                    message_id,
+                    received_at_us,
+                    conversation_id,
+                    recipient,
+                    bootstrapped,
+                )
+            } else {
+                UnboundNoteResult.NONE
+            }
+            val floor_verdict = effective_floor(initial_floor, noted)
+            val downgraded_from_account_bound = floor_verdict == AccountBoundFloorVerdict.AFTER_FLOOR
+            floor_unknown = floor_verdict == AccountBoundFloorVerdict.UNKNOWN
+            val dropped_at_cap = noted == UnboundNoteResult.DROPPED
+            val trusted_sighting = floor_verdict == AccountBoundFloorVerdict.CLEAN && !bootstrap_unconfirmed && (
+                continuity == SenderIdentityContinuity.KNOWN ||
+                    (continuity == SenderIdentityContinuity.NEW && directory_confirmed)
+                )
+            val unconfirmed_sender = continuity != SenderIdentityContinuity.KNOWN ||
+                floor_verdict != AccountBoundFloorVerdict.CLEAN ||
+                bootstrap_unconfirmed ||
+                dropped_at_cap
+            val sender_held = retired_sender_key ||
+                bootstrap_unconfirmed ||
+                dropped_at_cap ||
+                (continuity != SenderIdentityContinuity.KNOWN && !directory_confirmed)
             if (!chained && state_loaded_locally &&
                 (bootstrap_claim != BootstrapClaim.FIRST || recipient.header.dh_public in loaded_dh_chains)
             ) {
-                settle(resolved, unconfirmed_sender, null)
+                settle(resolved, unconfirmed_sender, null, downgraded_from_account_bound, sender_held)
                 return@with_lock resolved
             }
             if (!chained && state_loaded_locally &&
@@ -581,7 +830,7 @@ class RatchetDecryptor @Inject constructor(
                 )
             ) {
                 flag_sender_rotation(conversation_id, sender_email, identity_key)
-                settle(resolved, true, null)
+                settle(resolved, true, null, downgraded_from_account_bound, held = true)
                 return@with_lock resolved
             }
             if (chained && final_state.remote_identity_key == null && continuity == SenderIdentityContinuity.KNOWN) {
@@ -601,8 +850,10 @@ class RatchetDecryptor @Inject constructor(
             if (recipient.pq_ciphertext != null || recipient.recovery?.kem_ct != null) {
                 runCatching { identity_pins.record_post_quantum(conversation_id) }
             }
-            recipient.x3dh_v?.let { version ->
-                runCatching { identity_pins.record_x3dh_version(conversation_id, version) }
+            if (bootstrapped) {
+                recipient.x3dh_v?.let { version ->
+                    runCatching { identity_pins.record_x3dh_version(conversation_id, version) }
+                }
             }
 
             if (continuity == SenderIdentityContinuity.CHANGED) {
@@ -610,8 +861,23 @@ class RatchetDecryptor @Inject constructor(
             } else if (trusted_sighting) {
                 remember_sender_identity(sender_email, identity_key)
             }
-            settle(resolved, unconfirmed_sender, final_state)
-            upload_escrow(message_id, recipient, resolved, sender_email, conversation_id, unconfirmed_sender)
+            settle(resolved, unconfirmed_sender, final_state, downgraded_from_account_bound, sender_held)
+            upload_escrow(
+                message_id,
+                recipient,
+                resolved,
+                sender_email,
+                conversation_id,
+                unconfirmed_sender,
+                downgraded_from_account_bound,
+                MessageEscrow.writes_bound_bit(
+                    session_bound = final_state.session_binding != null,
+                    unconfirmed_sender = unconfirmed_sender,
+                    downgraded = downgraded_from_account_bound,
+                    standing = standing,
+                    continuity = continuity,
+                ),
+            )
             syncer.sync(conversation_id, final_state)
             resolved
         }
@@ -646,17 +912,18 @@ class RatchetDecryptor @Inject constructor(
         recovered: RecoveredLanePlaintext,
         message_identity: String,
     ): LaneFreshness {
-        val sender = sender_email.trim().lowercase(java.util.Locale.ROOT)
+        val sender = trim_lookup_address(sender_email).lowercase(java.util.Locale.ROOT)
         return try {
+            val vault_record = lane_replay_vault.record_with_legacy_spelling(sender_email)
             val claim = identity_pins.claim_lane_nonce(
                 sender,
                 conversation_id,
                 recovered.snonce,
                 message_identity,
                 recovered.sent_at,
-                lane_replay_vault.record(sender),
+                vault_record,
             ) ?: return LaneFreshness.UNKNOWN
-            if (claim.changed) lane_replay_vault.queue(sender, claim.record)
+            if (claim.changed) lane_replay_vault.queue_for_sender(sender_email, claim.record)
             claim.freshness
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
@@ -671,9 +938,166 @@ class RatchetDecryptor @Inject constructor(
         sender_unauthenticated: Boolean = false,
         unconfirmed_sender: Boolean = false,
         binding: PlaintextBinding? = null,
+        downgraded: Boolean = false,
+        floor_pending: Boolean = false,
+        held: Boolean = false,
+        opening_key: String? = null,
     ) {
         if (message_id.isNullOrBlank()) return
-        runCatching { plaintext_cache.put(message_id, plaintext, sender_unauthenticated, unconfirmed_sender, binding) }
+        if (downgraded) runCatching { plaintext_cache.mark_downgraded(message_id) }
+        if (floor_pending && !downgraded) runCatching { plaintext_cache.mark_floor_pending(message_id) }
+        if (held) runCatching { plaintext_cache.mark_sender_held(message_id) }
+        val unconfirmed = unconfirmed_sender || downgraded || floor_pending || held ||
+            runCatching { plaintext_cache.is_downgraded(message_id) }.getOrDefault(true)
+        runCatching { plaintext_cache.put(message_id, plaintext, sender_unauthenticated, unconfirmed, binding) }
+        runCatching { plaintext_cache.record_opening_key(message_id, binding, opening_fingerprint(opening_key)) }
+    }
+
+    private fun opening_fingerprint(identity_key: String?): String? {
+        val key = identity_key?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return java.security.MessageDigest.getInstance("SHA-256")
+            .digest(key.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+    }
+
+    private fun claims_account_bound(recipient: RatchetRecipientData): Boolean =
+        (recipient.x3dh_v ?: X3dh.VERSION_LEGACY) >= HandshakeV5.VERSION
+
+    private fun is_bootstrap_entry(recipient: RatchetRecipientData): Boolean =
+        recipient.ephemeral_key != null && recipient.header.message_number == 0
+
+    private suspend fun record_account_bound(
+        sender_email: String,
+        recipient: RatchetRecipientData,
+        received_at_us: Long?,
+    ) {
+        val opening_tag = recipient.ephemeral_key?.takeIf { it.isNotBlank() } ?: return
+        val primary = primary_address() ?: return
+        val remarked = withContext(NonCancellable) {
+            runCatching { identity_pins.record_account_bound_opening(sender_email, primary, opening_tag, received_at_us) }
+                .getOrNull()
+                .orEmpty()
+        }
+        settle_account_unbound_openings(sender_email, remarked)
+    }
+
+    private suspend fun sweep_account_unbound_openings() {
+        if (!unbound_sweep_done.compareAndSet(false, true)) return
+        val pending = withContext(NonCancellable) {
+            runCatching { identity_pins.account_unbound_openings_past_floor() }.getOrNull()
+        }
+        if (pending == null) {
+            unbound_sweep_done.set(false)
+            return
+        }
+        settle_account_unbound_openings(null, pending)
+    }
+
+    private suspend fun settle_account_unbound_openings(
+        sender_email: String?,
+        remarked: List<RatchetIdentityPinStore.AccountUnboundOpening>,
+    ) {
+        val settled = remarked.filter { opening ->
+            runCatching {
+                if (opening.received_at_us == null) {
+                    plaintext_cache.mark_floor_pending(opening.message_id)
+                } else {
+                    plaintext_cache.mark_downgraded(opening.message_id)
+                }
+            }.isSuccess
+        }.map { it.message_id }
+        if (settled.isEmpty()) return
+        withContext(NonCancellable) {
+            runCatching { identity_pins.forget_account_unbound_openings(sender_email, settled) }
+        }
+    }
+
+    private suspend fun note_account_unbound_opening(
+        sender_email: String,
+        message_id: String?,
+        received_at_us: Long?,
+        conversation_id: String,
+        recipient: RatchetRecipientData,
+        bootstrap: Boolean = is_bootstrap_entry(recipient),
+    ): UnboundNoteResult {
+        if (message_id.isNullOrBlank()) return UnboundNoteResult.NONE
+        val primary = primary_address() ?: return UnboundNoteResult.NONE
+        val queue = bootstrap || sender_shows_account_bound(sender_email, primary, conversation_id)
+        val escrow_key = MessageEscrow.dedupe_key(message_id, recipient.header)
+        val note = withContext(NonCancellable) {
+            runCatching {
+                identity_pins.note_account_unbound_opening(
+                    sender_email,
+                    primary,
+                    message_id,
+                    received_at_us,
+                    escrow_key,
+                    queue,
+                )
+            }.getOrNull()
+        } ?: return if (queue) UnboundNoteResult.DROPPED else UnboundNoteResult.FLOOR_PENDING
+        var dropped_self = false
+        note.evicted.forEach { opening ->
+            if (opening.message_id == message_id) {
+                dropped_self = true
+            } else {
+                hold_evicted_opening(opening)
+            }
+        }
+        return when {
+            dropped_self -> UnboundNoteResult.DROPPED
+            note.after_floor -> UnboundNoteResult.AFTER_FLOOR
+            note.floor_pending -> UnboundNoteResult.FLOOR_PENDING
+            else -> UnboundNoteResult.NONE
+        }
+    }
+
+    private enum class UnboundNoteResult { NONE, DROPPED, AFTER_FLOOR, FLOOR_PENDING }
+
+    private fun effective_floor(verdict: AccountBoundFloorVerdict, note: UnboundNoteResult): AccountBoundFloorVerdict =
+        when (note) {
+            UnboundNoteResult.AFTER_FLOOR -> AccountBoundFloorVerdict.AFTER_FLOOR
+            UnboundNoteResult.FLOOR_PENDING -> AccountBoundFloorVerdict.UNKNOWN
+            else -> verdict
+        }
+
+    private suspend fun hold_evicted_opening(opening: RatchetIdentityPinStore.AccountUnboundOpening) {
+        runCatching { plaintext_cache.mark_sender_held(opening.message_id) }
+        val escrow_key = opening.escrow_key ?: return
+        val (plaintext, binding) = runCatching { plaintext_cache.get_bound(opening.message_id) }.getOrNull() ?: return
+        runCatching {
+            escrow.upload_bound_in_background(escrow_key, plaintext, binding.sender, binding.conversation_id, true)
+        }
+    }
+
+    private fun sender_shows_account_bound(sender_email: String, primary: String, conversation_id: String): Boolean {
+        val version = runCatching { identity_pins.highest_x3dh_version(conversation_id) }.getOrDefault(0)
+        if (version >= HandshakeV5.VERSION) return true
+        val floor_at = runCatching { identity_pins.account_bound_floor_at(sender_email, primary) }.getOrNull()
+        return floor_at == null || floor_at > 0L
+    }
+
+    private enum class AccountBoundFloorVerdict { CLEAN, AFTER_FLOOR, UNKNOWN }
+
+    private fun account_bound_floor_verdict(sender_email: String, received_at_us: Long?): AccountBoundFloorVerdict {
+        val primary = primary_address() ?: return AccountBoundFloorVerdict.UNKNOWN
+        val floor_at = runCatching { identity_pins.account_bound_floor_at(sender_email, primary) }.getOrNull()
+            ?: return AccountBoundFloorVerdict.UNKNOWN
+        if (floor_at <= 0L) return AccountBoundFloorVerdict.CLEAN
+        if (received_at_us == null) return AccountBoundFloorVerdict.UNKNOWN
+        return if (received_at_us > floor_at) {
+            AccountBoundFloorVerdict.AFTER_FLOOR
+        } else {
+            AccountBoundFloorVerdict.CLEAN
+        }
+    }
+
+    private fun primary_address(): String? =
+        runCatching { session_key_store.get_user_email() }.getOrNull()?.takeIf { it.isNotBlank() }
+
+    private fun is_primary_entry(address: String?): Boolean {
+        val primary = primary_address() ?: return false
+        return !address.isNullOrBlank() && AddressIdentity.same_canonical_address(address, primary)
     }
 
     private suspend fun sender_continuity(
@@ -711,9 +1135,10 @@ class RatchetDecryptor @Inject constructor(
             return false
         }
         if (known.isEmpty()) return false
+        val username = recipient_lookup_username(sender_email).ifEmpty { return false }
         val endorsed = try {
             address_directory.is_sender_entry_endorsed(
-                sender_email.substringBefore("@"),
+                username,
                 sender_email,
                 sender_identity_key,
                 known,
@@ -792,9 +1217,9 @@ class RatchetDecryptor @Inject constructor(
         sender_email: String,
         identity_key: String,
     ): Boolean {
-        val email = sender_email.trim().lowercase()
+        val email = trim_lookup_address(sender_email).lowercase(java.util.Locale.ROOT)
         if (!email.contains('@') || identity_key.isBlank()) return false
-        val username = email.substringBefore('@')
+        val username = recipient_lookup_username(email).ifEmpty { return false }
         val saved_owner = try {
             identity_pins.owner_key_pin(sender_email)
         } catch (_: Throwable) {
@@ -854,10 +1279,14 @@ class RatchetDecryptor @Inject constructor(
         return listOfNotNull(resolved, account?.takeIf { it.address_scoped != true })
     }
 
-    private suspend fun directory_confirms_identity(sender_email: String, identity_key: String): Boolean {
-        val email = sender_email.trim().lowercase()
-        if (!email.contains('@') || identity_key.isBlank()) return false
-        val username = email.substringBefore('@')
+    private suspend fun sender_key_standing(
+        sender_email: String,
+        identity_key: String,
+        received_at_us: Long?,
+    ): SenderKeyStanding {
+        val email = trim_lookup_address(sender_email).lowercase(java.util.Locale.ROOT)
+        if (!email.contains('@') || identity_key.isBlank()) return SenderKeyStanding.UNAVAILABLE
+        val username = recipient_lookup_username(email).ifEmpty { return SenderKeyStanding.UNAVAILABLE }
         val current = try {
             ratchet_api.fetch_own_ratchet_identity(username, email)
         } catch (cancelled: CancellationException) {
@@ -865,16 +1294,36 @@ class RatchetDecryptor @Inject constructor(
         } catch (_: Throwable) {
             null
         }
-        if (current is OwnRatchetIdentityLookup.Found && current.identity.kem_identity_key == identity_key) return true
+        if (current is OwnRatchetIdentityLookup.Found && current.identity.kem_identity_key == identity_key) {
+            if (received_at_us == null) return SenderKeyStanding.CURRENT
+            val current_history = try {
+                ratchet_api.fetch_identity_history(username, email)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                null
+            } ?: return SenderKeyStanding.CURRENT
+            return SenderKeyRetirement.current_standing(identity_key, current_history, received_at_us)
+        }
         val history = try {
             ratchet_api.fetch_identity_history(username, email)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Throwable) {
             null
-        }
-        return history?.contains(identity_key) == true
+        } ?: return SenderKeyStanding.UNAVAILABLE
+        return SenderKeyRetirement.history_standing(identity_key, history, received_at_us)
     }
+
+    private fun demote_retired(
+        continuity: SenderIdentityContinuity,
+        standing: SenderKeyStanding?,
+    ): SenderIdentityContinuity =
+        if (continuity == SenderIdentityContinuity.KNOWN && SenderKeyRetirement.is_retired(standing)) {
+            SenderIdentityContinuity.NEW
+        } else {
+            continuity
+        }
 
     private suspend fun remember_sender_identity(sender_email: String, sender_identity_key: String) {
         runCatching { identity_pins.remember_sender_identity(sender_email, sender_identity_key) }
@@ -895,6 +1344,10 @@ class RatchetDecryptor @Inject constructor(
         }
     }
 
+    private fun one_time_prekey_bound(recipient: RatchetRecipientData): Boolean =
+        recipient.x3dh_v == X3dh.VERSION_ONE_TIME_BOUND ||
+            ((recipient.x3dh_v ?: X3dh.VERSION_LEGACY) >= HandshakeV5.VERSION && recipient.opk_id != null)
+
     private suspend fun record_one_time_prekey_use(recipient: RatchetRecipientData): Boolean {
         val ephemeral = recipient.ephemeral_key
         val pq_key_id = recipient.pq_key_id
@@ -904,7 +1357,7 @@ class RatchetDecryptor @Inject constructor(
             if (!saved) return false
         }
         val ec_key_id = recipient.opk_id
-        if (recipient.x3dh_v == X3dh.VERSION_ONE_TIME_BOUND && ec_key_id != null) {
+        if (one_time_prekey_bound(recipient) && ec_key_id != null) {
             if (ephemeral.isNullOrBlank()) return false
             val saved = runCatching { identity_pins.record_ec_prekey_consumed(ec_key_id, ephemeral) }.getOrDefault(false)
             if (!saved) return false
@@ -928,8 +1381,65 @@ class RatchetDecryptor @Inject constructor(
         }
     }
 
+    private val owner_fingerprints = OwnerFingerprintCache()
+
+    private suspend fun published_owner_fingerprint(email: String, fresh: Boolean = false): ByteArray? =
+        owner_fingerprints.get(email, fresh) { normalized ->
+            val username = recipient_lookup_username(normalized).ifEmpty { return@get null }
+            val armored = try {
+                keys_api.get_recipient_public_key(username, normalized).public_key
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                null
+            }
+            if (armored.isNullOrBlank()) null else HandshakeV5.fingerprint_bytes(PrekeyBindingVerifier.owner_fingerprint(armored))
+        }
+
+    private suspend fun own_owner_fingerprint(own_address: String): ByteArray? {
+        val identity_key = runCatching { session_key_store.get_identity_key() }.getOrNull()
+        val previous_keys = runCatching { session_key_store.get_previous_keys() }.getOrNull()
+        if (PublishedSigningKey.candidates(identity_key, previous_keys).isEmpty()) return null
+        return local_owner_fingerprint(identity_key, previous_keys, published_owner_fingerprint(own_address))
+    }
+
+    private suspend fun account_bound_sender_refused(sender_email: String, recipient: RatchetRecipientData): Boolean =
+        (recipient.x3dh_v ?: X3dh.VERSION_LEGACY) >= HandshakeV5.VERSION &&
+            account_sender_fingerprint(sender_email, recipient) == null
+
+    private suspend fun account_binding_for(initiator: ByteArray, own_address: String): HandshakeV5.Binding? {
+        val responder = own_owner_fingerprint(own_address) ?: return null
+        return HandshakeV5.Binding(initiator_fingerprint = initiator, responder_fingerprint = responder)
+    }
+
+    private suspend fun account_sender_fingerprint(sender_email: String, recipient: RatchetRecipientData): ByteArray? {
+        val initiator = HandshakeV5.fingerprint_from_hex(recipient.ifp) ?: return null
+        val pinned_owner = try {
+            identity_pins.owner_key_pin(sender_email)?.takeIf { it.isNotBlank() }
+        } catch (_: Throwable) {
+            return null
+        }
+        if (owner_pin_conflicted(pinned_owner)) return null
+        var expected = if (pinned_owner != null) {
+            HandshakeV5.fingerprint_bytes(pinned_owner)
+        } else {
+            published_owner_fingerprint(sender_email)
+        } ?: return null
+        if (pinned_owner == null && !expected.contentEquals(initiator)) {
+            expected = published_owner_fingerprint(sender_email, fresh = true) ?: return null
+        }
+        if (!expected.contentEquals(initiator)) {
+            if (org.astermail.android.BuildConfig.DEBUG) {
+                android.util.Log.w("AsterRatchet", "account bound handshake names an unexpected sender key")
+            }
+            return null
+        }
+        return initiator
+    }
+
     private suspend fun consume_ec_one_time_prekey(recipient: RatchetRecipientData) {
-        if (recipient.x3dh_v != X3dh.VERSION_ONE_TIME_BOUND) return
+        if ((recipient.x3dh_v ?: X3dh.VERSION_LEGACY) < X3dh.VERSION_ONE_TIME_BOUND) return
+        if ((recipient.x3dh_v ?: X3dh.VERSION_LEGACY) >= HandshakeV5.VERSION && recipient.opk_id == null) return
         try {
             ec_one_time_prekeys.consume(recipient.opk_id)
         } catch (cancelled: CancellationException) {
@@ -959,6 +1469,7 @@ class RatchetDecryptor @Inject constructor(
     private data class RecoveryLaneCandidate(
         val own_keys: RecoveryLane.OwnKeys,
         val pq_identity_public: String,
+        val account_keys: Boolean = true,
     )
 
     private fun recovery_lane_candidates(own_address: String? = null): List<RecoveryLaneCandidate> {
@@ -972,6 +1483,7 @@ class RatchetDecryptor @Inject constructor(
                         pq_identity_secret = set.pq_identity_secret,
                     ),
                     pq_identity_public = set.pq_identity_public.orEmpty(),
+                    account_keys = is_primary_entry(own_address),
                 ),
             )
         }
@@ -1076,6 +1588,7 @@ class RatchetDecryptor @Inject constructor(
                 opened.binding,
                 opened.snonce,
                 opened.sent_at,
+                opened.account_keys,
             )
         } catch (t: Throwable) {
             null
@@ -1159,6 +1672,7 @@ class RatchetDecryptor @Inject constructor(
                         binding,
                         if (binding == RecoveryLaneBinding.NONE) "" else lane.snonce.orEmpty(),
                         if (binding == RecoveryLaneBinding.TRANSCRIPT) sent_at ?: 0L else 0L,
+                        candidate.account_keys,
                     )
                 }
             }
@@ -1234,6 +1748,7 @@ class RatchetDecryptor @Inject constructor(
                     signed_prekey_jwk = set.signed_prekey_jwk,
                     signed_prekey_public_b64 = set.signed_prekey_public,
                     pq_identity_secret = set.pq_identity_secret,
+                    account_keys = is_primary_entry(own_address),
                 ),
             )
         }
@@ -1246,7 +1761,8 @@ class RatchetDecryptor @Inject constructor(
         recipient: RatchetRecipientData,
         tried: MutableSet<String>,
         own_address: String? = null,
-    ): Pair<RatchetState, String>? {
+        account_binding: HandshakeV5.Binding? = null,
+    ): BootstrapOpening? {
         val key_sets = order_receiver_key_sets(receiver_key_sets(own_address), recipient)
         if (org.astermail.android.BuildConfig.DEBUG) {
             android.util.Log.i("AsterRatchet", "bootstrap over ${key_sets.size} receiver key sets")
@@ -1255,7 +1771,7 @@ class RatchetDecryptor @Inject constructor(
             val tag = receiver_key_set_tag(keys.identity_public_b64, keys.identity_jwk, keys.signed_prekey_public_b64)
             if (!tried.add(tag)) continue
             val candidates = try {
-                bootstrap(conversation_id, sender_identity_key_b64, recipient, keys)
+                bootstrap(conversation_id, sender_identity_key_b64, recipient, keys, account_binding)
             } catch (c: kotlinx.coroutines.CancellationException) {
                 throw c
             } catch (t: Throwable) {
@@ -1266,7 +1782,7 @@ class RatchetDecryptor @Inject constructor(
             }
             for (candidate in candidates) {
                 try {
-                    return candidate to DoubleRatchet.decrypt(candidate, recipient)
+                    return BootstrapOpening(candidate, DoubleRatchet.decrypt(candidate, recipient), keys.account_keys)
                 } catch (c: kotlinx.coroutines.CancellationException) {
                     throw c
                 } catch (t: Throwable) {
@@ -1283,7 +1799,9 @@ class RatchetDecryptor @Inject constructor(
         key_sets: List<ReceiverKeySet>,
         recipient: RatchetRecipientData,
     ): List<ReceiverKeySet> {
-        val hint = recipient.spk_id?.takeIf { recipient.x3dh_v == X3dh.VERSION_ONE_TIME_BOUND && it.isNotBlank() }
+        val hint = recipient.spk_id?.takeIf {
+            (recipient.x3dh_v ?: X3dh.VERSION_LEGACY) >= X3dh.VERSION_ONE_TIME_BOUND && it.isNotBlank()
+        }
             ?: return key_sets
         val (matching, others) = key_sets.partition { keys ->
             runCatching {
@@ -1311,6 +1829,7 @@ class RatchetDecryptor @Inject constructor(
         sender_identity_key_b64: String,
         recipient: RatchetRecipientData,
         keys: ReceiverKeySet,
+        account_binding: HandshakeV5.Binding? = null,
     ): List<RatchetState> {
         val ephemeral_b64 = recipient.ephemeral_key ?: return emptyList()
         if (!X3dh.is_readable_version(recipient.x3dh_v)) {
@@ -1319,6 +1838,8 @@ class RatchetDecryptor @Inject constructor(
             }
             return emptyList()
         }
+        val account_bound = (recipient.x3dh_v ?: X3dh.VERSION_LEGACY) >= HandshakeV5.VERSION
+        if (account_bound && account_binding == null) return emptyList()
         val offered_x3dh_version = recipient.x3dh_v ?: 1
         if (offered_x3dh_version < X3dh.receive_floor(identity_pins.highest_x3dh_version(conversation_id))) {
             if (org.astermail.android.BuildConfig.DEBUG) {
@@ -1370,79 +1891,142 @@ class RatchetDecryptor @Inject constructor(
             return emptyList()
         }
 
-        val one_time_bound = recipient.x3dh_v == X3dh.VERSION_ONE_TIME_BOUND
-        val one_time_prekey_id = recipient.opk_id.takeIf { one_time_bound }
-        val one_time_prekey_jwk = if (one_time_bound) {
-            if (!X3dh.is_valid_one_time_prekey_id(one_time_prekey_id)) {
-                pq_secrets.forEach { it.fill(0) }
-                return emptyList()
-            }
-            val ec_consumer = runCatching { identity_pins.ec_prekey_consumer(one_time_prekey_id!!) }.getOrNull()
-            if (!RatchetIdentityPinRules.ec_prekey_accepts(ec_consumer, ephemeral_b64)) {
-                if (org.astermail.android.BuildConfig.DEBUG) {
-                    android.util.Log.w("AsterRatchet", "refusing a reused one-time prekey")
+        try {
+            val one_time_bound = recipient.x3dh_v == X3dh.VERSION_ONE_TIME_BOUND ||
+                (account_bound && recipient.opk_id != null)
+            val one_time_prekey_id = recipient.opk_id.takeIf { one_time_bound }
+            val one_time_prekey_jwk = if (one_time_bound) {
+                if (!X3dh.is_valid_one_time_prekey_id(one_time_prekey_id)) {
+                    return emptyList()
                 }
-                pq_secrets.forEach { it.fill(0) }
-                return emptyList()
-            }
-            ec_one_time_prekeys.load_private_jwk(one_time_prekey_id) ?: run {
-                if (org.astermail.android.BuildConfig.DEBUG) {
-                    android.util.Log.w("AsterRatchet", "bootstrap aborted: one-time prekey unavailable")
+                val ec_consumer = runCatching { identity_pins.ec_prekey_consumer(one_time_prekey_id!!) }.getOrNull()
+                if (!RatchetIdentityPinRules.ec_prekey_accepts(ec_consumer, ephemeral_b64)) {
+                    if (org.astermail.android.BuildConfig.DEBUG) {
+                        android.util.Log.w("AsterRatchet", "refusing a reused one-time prekey")
+                    }
+                    return emptyList()
                 }
-                pq_secrets.forEach { it.fill(0) }
-                return emptyList()
+                ec_one_time_prekeys.load_private_jwk(one_time_prekey_id) ?: run {
+                    if (org.astermail.android.BuildConfig.DEBUG) {
+                        android.util.Log.w("AsterRatchet", "bootstrap aborted: one-time prekey unavailable")
+                    }
+                    return emptyList()
+                }
+            } else {
+                null
             }
-        } else {
+
+            val pq_ciphertext_raw = pq_ciphertext?.let {
+                try {
+                    RatchetCrypto.b64_decode(it)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Throwable) {
+                    null
+                }
+            }
+
+            val pq_identity_publics: List<ByteArray?> = if (account_bound) {
+                (keys.pq_identity_secret?.let { listOf(it) } ?: pq_identity_secret_candidates())
+                    .mapNotNull(::pq_identity_public_of)
+                    .distinctBy { RatchetCrypto.b64_encode(it) }
+                    .let(::responder_pq_identity_targets)
+            } else {
+                listOf(null)
+            }
+
+            fun derive(
+                pq_shared: ByteArray?,
+                pq_public: ByteArray?,
+                responder_pq_identity: ByteArray?,
+            ): RatchetState {
+                val secret = X3dh.receive_handshake(
+                    receiver_identity_jwk = identity_jwk,
+                    receiver_signed_prekey_jwk = spk_jwk,
+                    sender_identity_raw = sender_identity_raw,
+                    sender_ephemeral_raw = sender_ephemeral_raw,
+                    pq_shared_secret = pq_shared,
+                    pq_from_identity = from_identity,
+                    x3dh_version = recipient.x3dh_v,
+                    pq_ciphertext = pq_ciphertext_raw,
+                    one_time_prekey_jwk = one_time_prekey_jwk,
+                    one_time_prekey_id = one_time_prekey_id,
+                    account_binding = account_binding?.copy(responder_pq_identity = responder_pq_identity),
+                    pq_public = pq_public,
+                    pq_key_id = pq_key_id,
+                )
+                val shared_secret = secret.shared_secret
+                return X3dh.init_receiver_state(
+                    conversation_id = conversation_id,
+                    shared_secret = shared_secret,
+                    own_signed_prekey_jwk = spk_jwk,
+                    own_signed_prekey_public_b64 = spk_pub_b64,
+                ).also {
+                    it.remote_identity_key = sender_identity_key_b64
+                    it.session_binding = secret.session_binding?.let { binding -> RatchetCrypto.b64_encode(binding) }
+                    shared_secret.fill(0)
+                }
+            }
+
+            fun derive_all(pq_shared: ByteArray?, pq_public: ByteArray?, identity_public: ByteArray?): List<RatchetState> {
+                val targets = if (identity_public != null) listOf(identity_public) else pq_identity_publics
+                return targets.mapNotNull { target ->
+                    try {
+                        derive(pq_shared, pq_public, target)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Throwable) {
+                        null
+                    }
+                }
+            }
+
+            if (pq_ciphertext == null || pq_key_id == null) return derive_all(null, null, null)
+
+            val pq_ct = pq_ciphertext_raw ?: return emptyList()
+
+            return pq_secrets.flatMap { pq_secret ->
+                try {
+                    val pq_public = if (account_bound) HandshakeV5.pq_public_from_secret(pq_secret) else null
+                    val pq_shared = try {
+                        RatchetCrypto.ml_kem_768_decapsulate(pq_ct, pq_secret)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Throwable) {
+                        null
+                    }
+                    pq_shared?.let {
+                        try {
+                            derive_all(it, pq_public, pq_public.takeIf { from_identity })
+                        } finally {
+                            pq_shared.fill(0)
+                        }
+                    }.orEmpty()
+                } finally {
+                    pq_secret.fill(0)
+                }
+            }
+        } finally {
+            pq_secrets.forEach { it.fill(0) }
+        }
+    }
+
+    internal fun pq_identity_public_of(secret_b64: String): ByteArray? {
+        val raw = try {
+            RatchetCrypto.b64_decode(secret_b64)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            return null
+        }
+        return try {
+            HandshakeV5.pq_public_from_secret(raw)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
             null
-        }
-
-        val pq_ciphertext_raw = pq_ciphertext?.let {
-            try {
-                RatchetCrypto.b64_decode(it)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Throwable) {
-                null
-            }
-        }
-
-        fun derive(pq_shared: ByteArray?): RatchetState {
-            val shared_secret = X3dh.perform_receiver(
-                receiver_identity_jwk = identity_jwk,
-                receiver_signed_prekey_jwk = spk_jwk,
-                sender_identity_raw = sender_identity_raw,
-                sender_ephemeral_raw = sender_ephemeral_raw,
-                pq_shared_secret = pq_shared,
-                pq_from_identity = from_identity,
-                x3dh_version = recipient.x3dh_v,
-                pq_ciphertext = pq_ciphertext_raw,
-                one_time_prekey_jwk = one_time_prekey_jwk,
-                one_time_prekey_id = one_time_prekey_id,
-            )
-            return X3dh.init_receiver_state(
-                conversation_id = conversation_id,
-                shared_secret = shared_secret,
-                own_signed_prekey_jwk = spk_jwk,
-                own_signed_prekey_public_b64 = spk_pub_b64,
-            ).also {
-                it.remote_identity_key = sender_identity_key_b64
-                shared_secret.fill(0)
-            }
-        }
-
-        if (pq_ciphertext == null || pq_key_id == null) return listOf(derive(null))
-
-        val pq_ct = RatchetCrypto.b64_decode(pq_ciphertext)
-
-        return pq_secrets.mapNotNull { pq_secret ->
-            val pq_shared = try {
-                RatchetCrypto.ml_kem_768_decapsulate(pq_ct, pq_secret)
-            } catch (_: Throwable) {
-                null
-            } finally {
-                pq_secret.fill(0)
-            }
-            pq_shared?.let { derive(it).also { _ -> pq_shared.fill(0) } }
+        } finally {
+            raw.fill(0)
         }
     }
 
@@ -1507,3 +2091,5 @@ class RatchetDecryptor @Inject constructor(
 private class ReplayedOpeningException : IllegalStateException("opening message was already used")
 
 private class OneTimePrekeyUseUnrecordedException : IllegalStateException("one-time prekey use not recorded")
+
+class SenderIdentityUnverifiedException : IllegalStateException("sender account key could not be verified")

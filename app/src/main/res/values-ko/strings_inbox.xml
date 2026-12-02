@@ -14,4 +14,6 @@
     <string name="inbox_a11y_state_unread">읽지 않음</string>
     <string name="copy_code">코드 복사</string>
     <string name="code_copied">코드를 복사했습니다</string>
+    <string name="code_card_title">코드</string>
+    <string name="copy_code_value">코드 %1$s 복사</string>
 </resources>

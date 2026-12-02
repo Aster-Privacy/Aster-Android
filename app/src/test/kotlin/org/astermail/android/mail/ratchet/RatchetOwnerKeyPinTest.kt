@@ -24,7 +24,9 @@ import android.content.SharedPreferences
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
+import io.mockk.mockkStatic
 import io.mockk.unmockkObject
+import io.mockk.unmockkStatic
 import kotlinx.coroutines.test.runTest
 import org.astermail.android.storage.SecurePrefs
 import org.astermail.android.storage.SessionKeyStore
@@ -89,9 +91,14 @@ class RatchetOwnerKeyPinTest {
         store = RatchetIdentityPinStore(mockk(relaxed = true), SessionKeyStore(null))
     }
 
+    private fun reopen_store() {
+        store = RatchetIdentityPinStore(mockk(relaxed = true), SessionKeyStore(null))
+    }
+
     @After
     fun teardown() {
         unmockkObject(SecurePrefs)
+        unmockkStatic(android.util.Base64::class)
     }
 
     @Test
@@ -160,5 +167,258 @@ class RatchetOwnerKeyPinTest {
 
         assertFalse(store.is_peer_pinned("peer@astermail.org"))
         assertTrue(store.is_address_rooted("alias_one:peer@astermail.org"))
+    }
+
+    @Test
+    fun `a signed post quantum floor holds across every address pair of a contact`() = runTest {
+        val first_pair = "pair-me-peer"
+        val second_pair = "pair-alias-peer"
+
+        store.record_pq_signature_seen("peer@astermail.org", first_pair)
+
+        assertTrue(store.is_pq_signature_seen("Peer@astermail.org", second_pair))
+        assertFalse(store.is_pq_signature_seen("other@astermail.org", second_pair))
+    }
+
+    @Test
+    fun `an advertised handshake floor holds across every address pair of a contact`() = runTest {
+        val first_pair = "pair-me-peer"
+        val second_pair = "pair-alias-peer"
+
+        store.record_advertised_x3dh_version("peer@astermail.org", first_pair, HandshakeV5.VERSION)
+
+        assertEquals(HandshakeV5.VERSION, store.highest_advertised_x3dh_version("peer@astermail.org", second_pair))
+        assertEquals(0, store.highest_advertised_x3dh_version("other@astermail.org", second_pair))
+    }
+
+    @Test
+    fun `floors saved for one address pair still apply`() = runTest {
+        val pair = "pair-me-peer"
+        values["pqsig_$pair"] = true
+        values["x3dhadv_$pair"] = HandshakeV5.VERSION
+
+        assertTrue(store.is_pq_signature_seen("peer@astermail.org", pair))
+        assertEquals(HandshakeV5.VERSION, store.highest_advertised_x3dh_version("peer@astermail.org", pair))
+    }
+
+    @Test
+    fun `a sender padded with lookup whitespace reads the same owner pin`() = runTest {
+        store.pin_owner_key_if_absent("bob@astermail.org", "AAAA")
+        store.pin_owner_key_if_absent("bob@custom.example", "CCCC")
+
+        assertEquals("AAAA", store.owner_key_pin("bob@astermail.org"))
+        assertEquals("AAAA", store.owner_key_pin("Bob@astermail.org "))
+        assertEquals("CCCC", store.owner_key_pin("bob@custom.example "))
+        assertFalse(store.pin_owner_key_if_absent("bob@astermail.org", "BBBB"))
+        assertEquals("AAAA", store.owner_key_pin("bob@astermail.org"))
+    }
+
+    @Test
+    fun `an owner pin saved under a padded spelling conflicts with a different plain pin`() = runTest {
+        values["owner_bob@astermail.org"] = "AAAA"
+        values["owner_\u0085bob@astermail.org"] = "BBBB"
+
+        assertEquals(SavedKeyState.CONFLICT, store.sender_key_state("bob@astermail.org"))
+        assertEquals(SavedKeyState.CONFLICT, store.sender_key_state("\u0085bob@astermail.org"))
+        assertFalse(store.pin_owner_key_if_absent("bob@astermail.org", "CCCC"))
+        assertEquals(SavedKeyCheck.CHANGED, store.check_sender_key("bob@astermail.org", "AAAA", 1L))
+        assertEquals(1, store.unacknowledged_changes.value.size)
+    }
+
+    @Test
+    fun `a legacy pin under a padded spelling stays reachable and never re-pins on first use`() = runTest {
+        values["owner_\u0085bob@astermail.org"] = "BBBB"
+
+        assertEquals("BBBB", store.owner_key_pin("bob@astermail.org"))
+        assertEquals("BBBB", store.owner_key_pin("\u0085bob@astermail.org"))
+        assertFalse(store.pin_owner_key_if_absent("bob@astermail.org", "CCCC"))
+        assertEquals("BBBB", store.owner_key_pin("bob@astermail.org"))
+        assertEquals(SavedKeyCheck.CHANGED, store.check_sender_key("bob@astermail.org", "CCCC", 1L))
+        assertEquals("BBBB", store.owner_key_pin("bob@astermail.org"))
+        assertEquals(1, store.unacknowledged_changes.value.size)
+        assertEquals(SavedKeyCheck.MATCH, store.check_sender_key("bob@astermail.org", "BBBB", 2L))
+    }
+
+    @Test
+    fun `a control padded pin is not read for the plain contact`() = runTest {
+        values["owner_\u001cbob@astermail.org"] = "BBBB"
+
+        assertNull(store.owner_key_pin("bob@astermail.org"))
+        assertEquals(SavedKeyCheck.FIRST, store.check_sender_key("bob@astermail.org", "AAAA", 1L))
+        assertEquals("AAAA", store.owner_key_pin("bob@astermail.org"))
+    }
+
+    @Test
+    fun `a pending change saved under an old padded id still waits for acceptance`() = runTest {
+        values["owner_\u0085bob@astermail.org"] = "AAAA"
+        values["pending_identity_changes"] = org.json.JSONArray().put(
+            org.json.JSONObject()
+                .put("c", "owner:\u0085bob@astermail.org")
+                .put("s", "\u0085bob@astermail.org")
+                .put("p", "AAAA")
+                .put("n", "BBBB")
+                .put("t", 1L),
+        ).toString()
+        reopen_store()
+
+        assertEquals(1, store.unacknowledged_changes.value.size)
+        assertEquals(SavedKeyCheck.CHANGED, store.check_sender_key("bob@astermail.org", "BBBB", 2L))
+        assertEquals("AAAA", store.owner_key_pin("bob@astermail.org"))
+        assertEquals(SavedKeyCheck.CHANGED, store.check_sender_key("bob@astermail.org", "BBBB", 3L))
+        assertEquals("AAAA", store.owner_key_pin("bob@astermail.org"))
+        val pending = store.unacknowledged_changes.value.single()
+        assertEquals("BBBB", pending.current_fingerprint)
+        assertEquals("bob@astermail.org", pending.sender_email)
+
+        store.acknowledge_sender("bob@astermail.org")
+
+        assertEquals("BBBB", store.owner_key_pin("bob@astermail.org"))
+        assertTrue(store.unacknowledged_changes.value.isEmpty())
+    }
+
+    @Test
+    fun `a stale pending change under an old id is replaced by the key now served`() = runTest {
+        values["owner_\u0085bob@astermail.org"] = "AAAA"
+        values["pending_identity_changes"] = org.json.JSONArray().put(
+            org.json.JSONObject()
+                .put("c", "owner:\u0085bob@astermail.org")
+                .put("s", "\u0085bob@astermail.org")
+                .put("p", "AAAA")
+                .put("n", "BBBB")
+                .put("t", 1L),
+        ).toString()
+        reopen_store()
+
+        assertEquals(SavedKeyCheck.CHANGED, store.check_sender_key("bob@astermail.org", "CCCC", 2L))
+        assertEquals("CCCC", store.unacknowledged_changes.value.single().current_fingerprint)
+
+        store.acknowledge_sender("bob@astermail.org")
+
+        assertEquals("CCCC", store.owner_key_pin("bob@astermail.org"))
+    }
+
+    @Test
+    fun `accepting two different pending keys for one contact pins neither`() = runTest {
+        values["owner_bob@astermail.org"] = "AAAA"
+        values["pending_identity_changes"] = org.json.JSONArray()
+            .put(
+                org.json.JSONObject().put("c", "owner:\u0085bob@astermail.org").put("s", "\u0085bob@astermail.org")
+                    .put("p", "AAAA").put("n", "BBBB").put("t", 1L),
+            )
+            .put(
+                org.json.JSONObject().put("c", "owner:bob@astermail.org").put("s", "bob@astermail.org")
+                    .put("p", "AAAA").put("n", "CCCC").put("t", 2L),
+            ).toString()
+        reopen_store()
+
+        assertEquals(2, store.unacknowledged_changes.value.size)
+        store.acknowledge_sender("bob@astermail.org")
+
+        assertEquals("AAAA", store.owner_key_pin("bob@astermail.org"))
+        assertTrue(store.unacknowledged_changes.value.isEmpty())
+        assertEquals(SavedKeyCheck.CHANGED, store.check_sender_key("bob@astermail.org", "CCCC", 3L))
+    }
+
+    @Test
+    fun `an owner pin saved under a space padded spelling is still found`() = runTest {
+        values["owner_ bob@astermail.org"] = "AAAA"
+
+        assertEquals("AAAA", store.owner_key_pin("bob@astermail.org"))
+        assertEquals("AAAA", store.owner_key_pin(" Bob@astermail.org "))
+    }
+
+    @Test
+    fun `a lane pin saved under a padded spelling still applies`() {
+        values["lanepin_\u0085bob@astermail.org"] = "1"
+
+        assertEquals(LaneSenderPin.PINNED, store.lane_sender_pin("bob@astermail.org"))
+        assertEquals(LaneSenderPin.PINNED, store.lane_sender_pin("\u0085bob@astermail.org"))
+    }
+
+    @Test
+    fun `a control padded lane pin is not read for the plain contact`() {
+        values["lanepin_\u001cbob@astermail.org"] = "1"
+
+        assertEquals(LaneSenderPin.UNPINNED, store.lane_sender_pin("bob@astermail.org"))
+    }
+
+    @Test
+    fun `a control padded sender still reads lane records an older build saved under the trimmed spelling`() = runTest {
+        mockkStatic(android.util.Base64::class)
+        every { android.util.Base64.encodeToString(any(), any()) } answers {
+            java.util.Base64.getEncoder().encodeToString(firstArg())
+        }
+        values["lanepin_bob@astermail.org"] = "1"
+        values["lanereplay_bob@astermail.org"] = LaneReplay.claim(
+            LaneReplay.EMPTY,
+            LaneReplay.key("conv", "n1"),
+            LaneReplay.message("m1"),
+            100L,
+        ).record.to_json().toString()
+        val recipient = RatchetRecipientData(
+            ephemeral_key = "EPH",
+            header = MessageHeader(dh_public = "DH", previous_chain_length = 0, message_number = 0),
+            ciphertext = "c",
+            nonce = "n",
+        )
+        val key = LaneReplay.bootstrap_key("IK", "EPH", null, "DH", 0)
+        values["bootseen_bob@astermail.org"] =
+            LaneReplay.claim_bootstrap(LaneReplay.EMPTY, key, LaneReplay.message("m1"), 10L).record.to_json().toString()
+        val sender = "\u001cbob@astermail.org"
+
+        assertEquals(LaneSenderPin.PINNED, store.lane_sender_pin(sender))
+        assertEquals(
+            LaneFreshness.REPLAYED,
+            store.claim_lane_nonce(sender, "conv", "n1", "m2", 200L, vault_record = null)?.freshness,
+        )
+        assertEquals(BootstrapClaim.REPLAYED, store.claim_bootstrap(sender, "IK", recipient, "m2"))
+        assertEquals(LaneSenderPin.UNPINNED, store.lane_sender_pin("\u001calice@astermail.org"))
+    }
+
+    @Test
+    fun `a lane nonce seen under a padded spelling is still a replay`() = runTest {
+        mockkStatic(android.util.Base64::class)
+        every { android.util.Base64.encodeToString(any(), any()) } answers {
+            java.util.Base64.getEncoder().encodeToString(firstArg())
+        }
+        values["lanereplay_\u0085bob@astermail.org"] = LaneReplay.claim(
+            LaneReplay.EMPTY,
+            LaneReplay.key("conv", "n1"),
+            LaneReplay.message("m1"),
+            100L,
+        ).record.to_json().toString()
+
+        assertEquals(
+            LaneFreshness.REPLAYED,
+            store.claim_lane_nonce("bob@astermail.org", "conv", "n1", "m2", 200L)?.freshness,
+        )
+        assertEquals(
+            LaneFreshness.FRESH,
+            store.claim_lane_nonce("bob@astermail.org", "conv", "n1", "m1", 200L)?.freshness,
+        )
+        assertEquals(
+            LaneFreshness.REPLAYED,
+            store.claim_lane_nonce("bob@astermail.org", "conv", "n1", "m3", 300L, vault_record = null)?.freshness,
+        )
+    }
+
+    @Test
+    fun `an opening seen under a padded spelling is still a replay`() = runTest {
+        mockkStatic(android.util.Base64::class)
+        every { android.util.Base64.encodeToString(any(), any()) } answers {
+            java.util.Base64.getEncoder().encodeToString(firstArg())
+        }
+        val recipient = RatchetRecipientData(
+            ephemeral_key = "EPH",
+            header = MessageHeader(dh_public = "DH", previous_chain_length = 0, message_number = 0),
+            ciphertext = "c",
+            nonce = "n",
+        )
+        val key = LaneReplay.bootstrap_key("IK", "EPH", null, "DH", 0)
+        values["bootseen_\u0085bob@astermail.org"] =
+            LaneReplay.claim_bootstrap(LaneReplay.EMPTY, key, LaneReplay.message("m1"), 10L).record.to_json().toString()
+
+        assertEquals(BootstrapClaim.REPLAYED, store.claim_bootstrap("bob@astermail.org", "IK", recipient, "m2"))
+        assertEquals(BootstrapClaim.SAME_MESSAGE, store.claim_bootstrap("bob@astermail.org", "IK", recipient, "m1"))
     }
 }

@@ -433,6 +433,11 @@ object UnifiedPushState {
                     contentType(ContentType.Application.Json)
                     setBody(request)
                 }
+                if (!response.status.isSuccess()) {
+                    prefs.edit()
+                        .putLong(KEY_LAST_SUBSCRIBE_ATTEMPT_AT, attempt_stamp_after(false, 0L))
+                        .apply()
+                }
                 if (response.status.isSuccess()) {
                     prefs.edit()
                         .putString(KEY_REGISTERED_ENDPOINT, endpoint_url)
@@ -449,6 +454,10 @@ object UnifiedPushState {
                         }
                     }
                 }
+            }.onFailure {
+                prefs.edit()
+                    .putLong(KEY_LAST_SUBSCRIBE_ATTEMPT_AT, attempt_stamp_after(false, 0L))
+                    .apply()
             }
         }
     }

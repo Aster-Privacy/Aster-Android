@@ -28,6 +28,7 @@ import org.astermail.android.api.ratchet.EcPrekeyStatusResponse
 import org.astermail.android.api.ratchet.EcPrekeyUpload
 import org.astermail.android.api.ratchet.RatchetApi
 import org.astermail.android.api.ratchet.UploadEcPrekeysRequest
+import org.astermail.android.crypto.ratchet.DerivedAddressKey
 import org.astermail.android.crypto.ratchet.RatchetCrypto
 
 const val EC_PREKEY_BATCH_MAX = 50
@@ -60,6 +61,8 @@ class EcOneTimePrekeyService(
     private val now_ms: () -> Long = { System.currentTimeMillis() },
     private val random_key_id: () -> Int = { ec_one_time_key_id_from_bytes(RatchetCrypto.random_bytes(4)) },
     private val rotate_identity: (suspend () -> Boolean)? = null,
+    private val bundle_signing_key: () -> DerivedAddressKey? = { null },
+    private val advertise_handshake_v5: Boolean = ADVERTISE_HANDSHAKE_V5,
 ) {
 
     private val in_progress = AtomicBoolean(false)
@@ -96,7 +99,7 @@ class EcOneTimePrekeyService(
         return null
     }
 
-    private fun generate(key_id: Int, seal: PrekeySeal): EcPrekeyUpload? {
+    private fun generate(key_id: Int, seal: PrekeySeal, signing_key: DerivedAddressKey?): EcPrekeyUpload? {
         val pair = RatchetCrypto.generate_p256_keypair()
         val scalar = RatchetCrypto.private_to_raw_d(pair.private_key)
         return try {
@@ -105,12 +108,17 @@ class EcOneTimePrekeyService(
             } else {
                 store.wrap_for_older_apps(scalar)
             } ?: return null
+            val public_b64 = RatchetCrypto.b64_encode(pair.public_raw)
+            val signature = signing_key?.let {
+                HandshakeV5.sign_one_time_prekey(it, HandshakeV5.KIND_EC, key_id, public_b64)
+            }
             if (!store.save(key_id, scalar)) return null
             EcPrekeyUpload(
                 key_id = key_id,
-                public_key = RatchetCrypto.b64_encode(pair.public_raw),
+                public_key = public_b64,
                 encrypted_secret = wrapped.encrypted_secret,
                 secret_nonce = wrapped.secret_nonce,
+                signature = signature,
             )
         } finally {
             scalar.fill(0)
@@ -137,11 +145,12 @@ class EcOneTimePrekeyService(
             val current = prekey_seal()
             seal = current
             if (!current.has_key()) return 0
+            val signing_key = if (advertise_handshake_v5) bundle_signing_key() ?: return 0 else null
             val taken = mutableSetOf<Int>()
             val prekeys = mutableListOf<EcPrekeyUpload>()
             for (index in 0 until wanted) {
                 val key_id = allocate_key_id(taken) ?: break
-                val prekey = generate(key_id, current) ?: break
+                val prekey = generate(key_id, current, signing_key) ?: break
                 saved_ids.add(key_id)
                 prekeys.add(prekey)
             }

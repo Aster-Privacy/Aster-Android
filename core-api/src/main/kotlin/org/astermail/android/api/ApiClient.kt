@@ -101,6 +101,8 @@ sealed class ApiError(message: String) : Exception(message) {
     data class Conflict(
         val detail: String,
         val code: String? = null,
+        val details: Map<String, String> = emptyMap(),
+        val fields: Map<String, String> = emptyMap(),
     ) : ApiError(detail)
     data class RateLimited(
         val detail: String = "rate limited",
@@ -667,7 +669,12 @@ class ApiClient(
                 server_code,
                 parse_error_details(body),
             )
-            409 -> ApiError.Conflict(detail.ifBlank { "conflict" }, server_code)
+            409 -> ApiError.Conflict(
+                detail.ifBlank { "conflict" },
+                server_code,
+                parse_error_details(body),
+                parse_error_fields(body),
+            )
             426 -> ApiError.UpgradeRequired(detail.ifBlank { "upgrade required" }, server_code).also { ClientUpdateNotice.note(it) }
             428 -> ApiError.PreconditionRequired(
                 detail.ifBlank { "precondition required" },
@@ -785,6 +792,20 @@ class ApiClient(
             val details = obj["details"] as? JsonObject ?: return emptyMap()
             details.mapNotNull { (key, value) ->
                 val primitive = value as? kotlinx.serialization.json.JsonPrimitive ?: return@mapNotNull null
+                key to primitive.content
+            }.toMap()
+        } catch (_: Throwable) {
+            emptyMap()
+        }
+    }
+
+    private fun parse_error_fields(body: String): Map<String, String> {
+        if (body.isBlank()) return emptyMap()
+        return try {
+            val obj = json.parseToJsonElement(body) as? JsonObject ?: return emptyMap()
+            obj.mapNotNull { (key, value) ->
+                val primitive = value as? kotlinx.serialization.json.JsonPrimitive ?: return@mapNotNull null
+                if (primitive is kotlinx.serialization.json.JsonNull) return@mapNotNull null
                 key to primitive.content
             }.toMap()
         } catch (_: Throwable) {

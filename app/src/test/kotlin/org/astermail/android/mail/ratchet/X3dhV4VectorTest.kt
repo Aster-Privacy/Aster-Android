@@ -238,15 +238,15 @@ class X3dhV4VectorTest {
     }
 
     @Test
-    fun an_unknown_version_above_four_is_refused() {
-        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) { derive(5, null, false) }
+    fun an_unknown_version_above_five_is_refused() {
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) { derive(6, null, false) }
         org.junit.Assert.assertThrows(IllegalArgumentException::class.java) { derive(99, null, false, null, null) }
     }
 
     @Test
     fun the_write_ceiling_stays_below_the_one_time_bound_version() {
         assertEquals(3, X3dh.VERSION_MAX)
-        assertEquals(4, X3dh.READ_VERSION_MAX)
+        assertEquals(5, X3dh.READ_VERSION_MAX)
         assertEquals(X3dh.VERSION_KEY_BOUND, X3dh.negotiated_sender_version(4))
         assertEquals(X3dh.VERSION_KEY_BOUND, X3dh.negotiated_sender_version(99))
         assertEquals(2, X3dh.receive_floor(4))

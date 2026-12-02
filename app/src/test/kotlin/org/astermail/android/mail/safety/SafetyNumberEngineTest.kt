@@ -1,0 +1,286 @@
+//
+// Aster Communications Inc.
+//
+// Copyright (c) 2026 Aster Communications Inc.
+//
+// This file is part of this project.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+
+package org.astermail.android.mail.safety
+
+import kotlinx.coroutines.runBlocking
+import org.astermail.android.ui.safety.safety_number_target
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SafetyNumberEngineTest {
+
+    private val contact = "bob@astermail.org"
+    private val own_fp = "11".repeat(20)
+    private val bob_fp = "33".repeat(20)
+    private val bob_new_fp = "44".repeat(20)
+
+    private class FakeSource : SafetyNumberSource {
+        var pin: SafetyNumberContactPin = SafetyNumberContactPin.Absent
+        var record_read_fails = false
+        val records = mutableMapOf<String, SafetyNumberRecord>()
+        var own: String? = null
+        var cached_own: String? = null
+        var published: SafetyNumberPublishedKey? = null
+        val fingerprints = mutableMapOf<String, String>()
+        var pin_calls = 0
+
+        override fun contact_pin(email: String): SafetyNumberContactPin = pin
+
+        override suspend fun pin_contact_key_if_absent(email: String, fingerprint: String): Boolean {
+            pin_calls++
+            if (pin is SafetyNumberContactPin.Absent) pin = SafetyNumberContactPin.Found(fingerprint)
+            return true
+        }
+
+        override fun read_record(email: String): SafetyNumberRecordRead = when {
+            record_read_fails -> SafetyNumberRecordRead.Unreadable
+            else -> records[email]?.let { SafetyNumberRecordRead.Found(it) } ?: SafetyNumberRecordRead.Absent
+        }
+
+        override suspend fun write_record(email: String, record: SafetyNumberRecord): Boolean {
+            records[email] = record
+            return true
+        }
+
+        override suspend fun delete_record(email: String): Boolean {
+            records.remove(email)
+            return true
+        }
+
+        override suspend fun own_fingerprint(): String? = own
+        override fun cached_own_fingerprint(): String? = cached_own
+        override suspend fun published_key(email: String): SafetyNumberPublishedKey? = published
+        override fun fingerprint_of(armored_public_key: String): String? = fingerprints[armored_public_key]
+        override fun now(): Long = 1000L
+    }
+
+    private fun ready_source(): FakeSource = FakeSource().apply {
+        own = own_fp
+        cached_own = own_fp
+        published = SafetyNumberPublishedKey("bob_key", internal = true)
+        fingerprints["bob_key"] = bob_fp
+    }
+
+    @Test
+    fun starts_unverified_and_pins_only_on_verify() = runBlocking {
+        val source = ready_source()
+        val engine = SafetyNumberEngine(source)
+        assertEquals(SafetyNumberState.UNVERIFIED, engine.read_state(contact))
+        val view = engine.load(contact)
+        assertNotNull(view)
+        assertEquals(SafetyNumberState.UNVERIFIED, view!!.state)
+        assertEquals(bob_fp, view.contact_fingerprint)
+        assertEquals("bob_key", view.unpinned_key)
+        assertEquals(0, source.pin_calls)
+        assertTrue(engine.mark_verified(view))
+        assertEquals(1, source.pin_calls)
+        assertEquals(SafetyNumberContactPin.Found(bob_fp), source.pin)
+        assertEquals(SafetyNumberState.VERIFIED, engine.read_state(contact))
+        assertEquals(SafetyNumberState.VERIFIED, engine.load(contact)!!.state)
+    }
+
+    @Test
+    fun number_uses_own_and_contact_fingerprints() = runBlocking {
+        val view = SafetyNumberEngine(ready_source()).load(contact)!!
+        assertEquals(
+            SafetyNumber.compute(
+                SafetyNumber.hex_fingerprint_bytes(own_fp)!!,
+                SafetyNumber.hex_fingerprint_bytes(bob_fp)!!,
+            ),
+            view.groups,
+        )
+    }
+
+    @Test
+    fun pinned_key_wins_over_served_key() = runBlocking {
+        val source = ready_source()
+        source.pin = SafetyNumberContactPin.Found(bob_new_fp)
+        val view = SafetyNumberEngine(source).load(contact)!!
+        assertEquals(bob_new_fp, view.contact_fingerprint)
+        assertNull(view.unpinned_key)
+    }
+
+    @Test
+    fun stays_verified_through_sign_ins() = runBlocking {
+        val source = ready_source()
+        source.pin = SafetyNumberContactPin.Found(bob_fp)
+        val engine = SafetyNumberEngine(source)
+        assertTrue(engine.mark_verified(engine.load(contact)!!))
+        source.cached_own = null
+        assertEquals(SafetyNumberState.VERIFIED, engine.read_state(contact))
+        source.cached_own = own_fp.lowercase()
+        assertEquals(SafetyNumberState.VERIFIED, engine.read_state(contact))
+        assertEquals(SafetyNumberState.VERIFIED, engine.load(contact.uppercase())!!.state)
+    }
+
+    @Test
+    fun changed_only_for_verified_contact_whose_pin_changed() = runBlocking {
+        val source = ready_source()
+        source.pin = SafetyNumberContactPin.Found(bob_fp)
+        val engine = SafetyNumberEngine(source)
+        assertTrue(engine.mark_verified(engine.load(contact)!!))
+        source.pin = SafetyNumberContactPin.Found(bob_new_fp)
+        assertEquals(SafetyNumberState.CHANGED, engine.read_state(contact))
+        assertEquals(SafetyNumberState.CHANGED, engine.load(contact)!!.state)
+    }
+
+    @Test
+    fun changed_when_own_key_changed() = runBlocking {
+        val source = ready_source()
+        source.pin = SafetyNumberContactPin.Found(bob_fp)
+        val engine = SafetyNumberEngine(source)
+        assertTrue(engine.mark_verified(engine.load(contact)!!))
+        source.cached_own = "22".repeat(20)
+        assertEquals(SafetyNumberState.CHANGED, engine.read_state(contact))
+    }
+
+    @Test
+    fun never_warns_unverified_contact() = runBlocking {
+        val source = ready_source()
+        source.pin = SafetyNumberContactPin.Found(bob_new_fp)
+        val engine = SafetyNumberEngine(source)
+        assertEquals(SafetyNumberState.UNVERIFIED, engine.read_state(contact))
+        assertEquals(SafetyNumberState.UNVERIFIED, engine.load(contact)!!.state)
+    }
+
+    @Test
+    fun unreadable_pin_hides_state() = runBlocking {
+        val source = ready_source()
+        source.records[contact] = SafetyNumberRecord(own_fp, bob_fp, 1L)
+        source.pin = SafetyNumberContactPin.Unreadable
+        val engine = SafetyNumberEngine(source)
+        assertNull(engine.read_state(contact))
+        assertNull(engine.load(contact))
+    }
+
+    @Test
+    fun unreadable_record_hides_state() = runBlocking {
+        val source = ready_source()
+        source.record_read_fails = true
+        val engine = SafetyNumberEngine(source)
+        assertNull(engine.read_state(contact))
+        assertNull(engine.load(contact))
+    }
+
+    @Test
+    fun own_key_not_held_hides_number() = runBlocking {
+        val source = ready_source()
+        source.own = null
+        assertNull(SafetyNumberEngine(source).load(contact))
+    }
+
+    @Test
+    fun external_contact_has_no_number() = runBlocking {
+        val source = ready_source()
+        source.published = SafetyNumberPublishedKey("bob_key", internal = false)
+        assertNull(SafetyNumberEngine(source).load(contact))
+    }
+
+    @Test
+    fun errors_never_show_changed() = runBlocking {
+        val base = ready_source()
+        val source = object : SafetyNumberSource by base {
+            override fun contact_pin(email: String): SafetyNumberContactPin = throw IllegalStateException()
+            override suspend fun published_key(email: String): SafetyNumberPublishedKey? =
+                throw IllegalStateException()
+            override fun read_record(email: String): SafetyNumberRecordRead =
+                SafetyNumberRecordRead.Found(SafetyNumberRecord("AA", "BB", 1L))
+        }
+        val engine = SafetyNumberEngine(source)
+        assertNull(engine.read_state(contact))
+        assertNull(engine.load(contact))
+    }
+
+    @Test
+    fun refuses_verify_when_pin_changed_while_open() = runBlocking {
+        val source = ready_source()
+        source.pin = SafetyNumberContactPin.Found(bob_fp)
+        val engine = SafetyNumberEngine(source)
+        val view = engine.load(contact)!!
+        source.pin = SafetyNumberContactPin.Found(bob_new_fp)
+        assertFalse(engine.mark_verified(view))
+        assertTrue(source.records.isEmpty())
+    }
+
+    @Test
+    fun refuses_verify_when_another_key_was_pinned_while_open() = runBlocking {
+        val source = ready_source()
+        val engine = SafetyNumberEngine(source)
+        val view = engine.load(contact)!!
+        source.pin = SafetyNumberContactPin.Found(bob_new_fp)
+        assertFalse(engine.mark_verified(view))
+        assertTrue(source.records.isEmpty())
+        assertEquals(SafetyNumberContactPin.Found(bob_new_fp), source.pin)
+    }
+
+    @Test
+    fun refuses_verify_when_own_key_changed_while_open() = runBlocking {
+        val source = ready_source()
+        source.pin = SafetyNumberContactPin.Found(bob_fp)
+        val engine = SafetyNumberEngine(source)
+        val view = engine.load(contact)!!
+        source.own = "22".repeat(20)
+        assertFalse(engine.mark_verified(view))
+        assertTrue(source.records.isEmpty())
+    }
+
+    @Test
+    fun clear_removes_verification_and_keeps_pin() = runBlocking {
+        val source = ready_source()
+        source.pin = SafetyNumberContactPin.Found(bob_fp)
+        val engine = SafetyNumberEngine(source)
+        assertTrue(engine.mark_verified(engine.load(contact)!!))
+        assertTrue(engine.clear(contact))
+        assertEquals(SafetyNumberState.UNVERIFIED, engine.read_state(contact))
+        assertEquals(SafetyNumberContactPin.Found(bob_fp), source.pin)
+    }
+
+    @Test
+    fun invalid_email_has_no_state() = runBlocking {
+        val engine = SafetyNumberEngine(ready_source())
+        assertNull(engine.read_state("not-an-email"))
+        assertNull(engine.load(" "))
+    }
+
+    @Test
+    fun control_padded_address_is_a_separate_contact() = runBlocking {
+        assertEquals("\u001cbob@astermail.org", SafetyNumberEngine.normalize_email("\u001cBob@astermail.org"))
+        assertEquals("bob@astermail.org", SafetyNumberEngine.normalize_email("\u0085Bob@astermail.org "))
+        val source = ready_source()
+        source.pin = SafetyNumberContactPin.Found(bob_fp)
+        val engine = SafetyNumberEngine(source)
+        assertTrue(engine.mark_verified(engine.load(contact)!!))
+        assertEquals(SafetyNumberState.VERIFIED, engine.read_state("\u0085bob@astermail.org"))
+        assertEquals(SafetyNumberState.UNVERIFIED, engine.read_state("\u001cbob@astermail.org"))
+    }
+
+    @Test
+    fun safety_number_target_trims_like_lookups() {
+        assertEquals("\u001cbob@astermail.org", safety_number_target(listOf("\u001cbob@astermail.org")))
+        assertNull(safety_number_target(listOf("bob@astermail.org\u001c")))
+        assertEquals("bob@astermail.org", safety_number_target(listOf("\u0085bob@astermail.org")))
+    }
+}

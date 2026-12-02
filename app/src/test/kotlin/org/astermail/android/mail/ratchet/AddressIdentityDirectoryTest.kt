@@ -28,6 +28,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
+import io.mockk.verify
 import kotlinx.coroutines.test.runTest
 import org.astermail.android.api.ratchet.AddressBundleUpload
 import org.astermail.android.api.ratchet.OwnLaneKeyRow
@@ -36,6 +37,7 @@ import org.astermail.android.api.ratchet.PrekeyBundleResponse
 import org.astermail.android.api.ratchet.RatchetApi
 import org.astermail.android.crypto.ratchet.AddressIdentity
 import org.astermail.android.crypto.ratchet.AddressKeySource
+import org.astermail.android.crypto.ratchet.DerivedAddressKey
 import org.astermail.android.crypto.ratchet.RatchetCrypto
 import org.astermail.android.crypto.ratchet.RecoveryLaneKey
 import org.astermail.android.storage.SessionKeyStore
@@ -507,6 +509,44 @@ class AddressIdentityDirectoryTest {
     }
 
     @Test
+    fun `the untagged address accepts its scoped entry under a tagged conversation`() = runTest {
+        val tagged = "Peer.Side+News@aster.cx"
+        val tagged_conversation = X3dh.derive_conversation_id(primary, tagged)
+        val passphrase = "owner-binding-fixture"
+        val owner = org.astermail.android.crypto.PgpKeyGenerator.generate("Peer", peer_alias, passphrase.toCharArray())
+        coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } returns owner_signed_entry(peer_source, owner, passphrase)
+        val owner_keys = mockk<AddressOwnerKeys>()
+        coEvery { owner_keys.account_public_key(any(), any()) } returns owner.armored_public_key
+        val directory = AddressIdentityDirectory(session_key_store, ratchet_api, identity_pins, owner_keys).also { it.now_ms = { clock } }
+
+        val resolved = directory.resolve_recipient_bundle(
+            "peer",
+            peer_alias,
+            tagged_conversation,
+        )
+
+        assertEquals(DirectoryTrust.ENTRY, resolved?.trust)
+        assertTrue(resolved!!.scoped)
+        coVerify(exactly = 1) { ratchet_api.fetch_address_prekey_bundle("peer", peer_alias) }
+        coVerify(exactly = 0) { ratchet_api.fetch_prekey_bundle(any(), any()) }
+        verify { identity_pins.pinned_fingerprint(tagged_conversation) }
+        verify { identity_pins.owner_key_pin(peer_alias) }
+        verify(exactly = 0) { identity_pins.owner_key_pin(tagged.lowercase()) }
+    }
+
+    @Test
+    fun `a raw tagged address falls back to the account bundle instead of the untagged scoped entry`() = runTest {
+        val tagged = "peer.side+news@aster.cx"
+        coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } returns peer_entry()
+        coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } returns peer_account()
+
+        val resolved = new_directory().resolve_recipient_bundle("peer", tagged, conversation_id)
+
+        assertEquals(DirectoryTrust.ACCOUNT, resolved?.trust)
+        assertFalse(resolved!!.scoped)
+    }
+
+    @Test
     fun `entry endorsed by the pinned earlier key is accepted as a rotation`() = runTest {
         val earlier = checkNotNull(AddressIdentity.derive_sender_identity(peer_previous_jwk, peer_alias))
         pinned = "fp:" + earlier.identity_public
@@ -658,5 +698,19 @@ class AddressIdentityDirectoryTest {
         ).also { it.now_ms = { clock } }
         directory.publish_address_entries(listOf(alias))
         coVerify(atLeast = 1) { ratchet_api.upload_address_bundle(any()) }
+    }
+
+    @Test
+    fun `a sender address with no lookup username fails before any request`() = runTest {
+        coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } returns own_account()
+        val directory = new_directory()
+
+        val failure = runCatching { call_private_suspend(directory, "confirm_sender_identity", "+tag@aster.cx") }
+            .exceptionOrNull()
+
+        assertTrue(failure is SenderIdentityLookupException)
+        coVerify(exactly = 0) { ratchet_api.fetch_address_prekey_bundle(any(), any()) }
+        val control = call_private_suspend(directory, "confirm_sender_identity", alias) as DerivedAddressKey?
+        assertEquals(own_source.identity_public, control?.identity_public)
     }
 }

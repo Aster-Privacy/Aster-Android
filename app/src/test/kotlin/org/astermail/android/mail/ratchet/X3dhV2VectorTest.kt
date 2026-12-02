@@ -180,7 +180,7 @@ class X3dhV2VectorTest {
 
     @Test
     fun an_unknown_version_is_refused() {
-        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) { derive(5, null, false) }
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) { derive(6, null, false) }
         org.junit.Assert.assertThrows(IllegalArgumentException::class.java) { derive(0, null, false) }
     }
 

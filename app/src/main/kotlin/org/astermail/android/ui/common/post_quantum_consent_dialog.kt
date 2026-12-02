@@ -43,19 +43,33 @@ import org.astermail.android.design.components.AsterDialog
 fun post_quantum_consent_dialog(
     missing: List<String>,
     downgraded: List<String>,
+    unverified: List<String> = emptyList(),
     on_cancel: () -> Unit,
     on_send_anyway: () -> Unit,
 ) {
     val colors = AsterMaterial.colors
     val is_downgrade = downgraded.isNotEmpty()
-    val missing_list = (if (is_downgrade) downgraded else missing).joinToString(", ")
+    val is_unverified = !is_downgrade && unverified.isNotEmpty()
+    val missing_list = when {
+        is_downgrade -> downgraded
+        is_unverified -> unverified
+        else -> missing
+    }.joinToString(", ")
     AsterDialog(
         on_dismiss = on_cancel,
         title = stringResource(
-            if (is_downgrade) R.string.post_quantum_downgrade_title else R.string.post_quantum_unavailable_title,
+            when {
+                is_downgrade -> R.string.post_quantum_downgrade_title
+                is_unverified -> R.string.post_quantum_unverified_title
+                else -> R.string.post_quantum_unavailable_title
+            },
         ),
         message = stringResource(
-            if (is_downgrade) R.string.post_quantum_downgrade_message else R.string.post_quantum_unavailable_message,
+            when {
+                is_downgrade -> R.string.post_quantum_downgrade_message
+                is_unverified -> R.string.post_quantum_unverified_message
+                else -> R.string.post_quantum_unavailable_message
+            },
             missing_list,
         ),
         footer = {

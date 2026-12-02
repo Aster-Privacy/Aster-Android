@@ -1375,6 +1375,8 @@
     <string name="post_quantum_unavailable_message">%1$s님이 아직 양자 내성 키를 게시하지 않아 이 메일은 표준 종단 간 암호화만 사용할 수 있습니다. 상대방에게 Aster를 열거나 앱을 업데이트해 달라고 요청하세요.</string>
     <string name="post_quantum_downgrade_title">예상된 양자 내성 키 없이 보낼까요?</string>
     <string name="post_quantum_downgrade_message">%1$s 계정은 양자 내성 키를 게시하지만, 이 메시지에 전달된 키 번들에는 양자 내성 키가 없습니다. 서버 문제일 수도 있고 키 조회가 조작되었을 수도 있습니다. 양자 내성 보호를 유지하려면 취소하고 나중에 다시 시도하세요.</string>
+    <string name="post_quantum_unverified_title">양자 내성 암호화 없이 보낼까요?</string>
+    <string name="post_quantum_unverified_message">%1$s에게 양자 내성 키가 있지만 Aster가 해당 키의 진위를 확인하지 못해 이 메시지에는 표준 종단 간 암호화만 사용할 수 있습니다. 잠시 후 다시 시도하거나 상대방에게 Aster를 열어 키를 다시 게시해 달라고 요청하세요.</string>
     <string name="key_trust_change_title">암호화 키가 변경됨</string>
     <string name="key_trust_change_message">마지막 조회 이후 %1$s의 암호화 키가 바뀌었습니다. 보내기 전에 다른 경로로 수신자와 새 지문을 확인하세요.</string>
     <string name="key_trust_change_detail">%1$s: 이전 %2$s, 현재 %3$s.</string>
@@ -2172,6 +2174,7 @@
     <string name="domain_record_required">필수</string>
     <string name="domain_record_recommended">권장</string>
     <string name="domain_add_invalid">example.com과 같은 도메인 이름을 입력하세요.</string>
+    <string name="domain_add_www_prefix">www 없이 도메인을 입력하세요.</string>
     <string name="domain_add_conflict">이 도메인은 이미 등록되어 있습니다. 도메인 목록을 확인하거나, 다른 계정에서 사용 중이라면 고객 지원에 문의하세요.</string>
     <string name="domain_add_plan_limit">현재 요금제의 사용자 지정 도메인 한도에 도달했습니다. 도메인을 더 추가하려면 요금제를 업그레이드하세요.</string>
     <string name="domain_verify_success">도메인이 확인되어 사용할 준비가 되었습니다.</string>
@@ -2943,6 +2946,7 @@
     <string name="scheduled_send_time">%1$s 발송 예정</string>
     <string name="scheduled_sending_now">지금 보내는 중</string>
     <string name="scheduled_to">받는 사람: %1$s</string>
+    <string name="sent_row_recipients">받는 사람: %1$s</string>
     <string name="send_refusal_attachments_too_large">첨부 파일 용량이 현재 요금제에서 한 통에 담을 수 있는 최대 용량인 %1$s을(를) 넘었습니다. 보내려면 파일을 삭제하거나 크기를 줄이세요. 초안은 저장되었습니다.</string>
     <string name="send_refusal_recipient_concentration">%1$s 주소로 한 시간에 보낼 수 있는 한도에 도달했습니다. 한 제공업체로 한 번에 너무 많이 보내면 메일 서버가 차단됩니다. 나중에 다시 시도하세요. 초안은 저장되었습니다.</string>
     <string name="send_refusal_that_provider">해당 제공업체</string>
@@ -3794,4 +3798,21 @@
     <string name="show_reply_buttons_subtitle">메시지 하단에 답장 및 전달 표시</string>
     <string name="show_detail_action_bar">작업 막대 표시</string>
     <string name="show_detail_action_bar_subtitle">메시지 하단에 보관, 삭제 및 기타 작업을 표시합니다. 숨겨도 상단 메뉴에서 사용할 수 있습니다.</string>
+    <string name="recovery_codes_backup_ahead">이 기기에 서버보다 최신 복구 백업이 있어 복구 코드를 저장하지 못했습니다. 지원팀에 문의하세요.</string>
+    <string name="trust_banner_phishing_title">이 메시지는 피싱 시도일 수 있습니다</string>
+    <string name="trust_banner_suspicious_title">이 메시지에 주의하세요</string>
+    <string name="trust_banner_phishing_body">이 메시지의 링크가 꺼져 있습니다. 개인 정보나 암호를 회신하지 마세요.</string>
+    <string name="trust_banner_suspicious_body">링크를 열거나 회신하기 전에 보낸 사람을 확인하세요.</string>
+    <string name="trust_banner_enable_links">링크 켜기</string>
+    <string name="trust_banner_report">피싱 신고</string>
+    <string name="trust_banner_not_phishing">피싱 아님</string>
+    <string name="trust_reason_impersonation">이 메시지는 실제로 보내지 않은 서비스에서 온 것처럼 가장합니다.</string>
+    <string name="trust_reason_self_name">보낸 사람 이름이 내 이름이나 주소로 설정되어 있습니다.</string>
+    <string name="trust_reason_address_in_name">보낸 사람 이름에 실제 발신 주소와 다른 주소가 표시됩니다.</string>
+    <string name="trust_reason_lookalike_sender">보낸 사람 주소가 잘 알려진 주소처럼 보이지만 다릅니다.</string>
+    <string name="trust_reason_unverified_sender">이 메시지가 보낸 사람의 도메인에서 왔는지 확인할 수 없습니다.</string>
+    <string name="trust_reason_deceptive_link">링크에 표시된 주소와 실제로 열리는 주소가 다릅니다.</string>
+    <string name="trust_reason_reported_link">이 메시지의 링크는 다른 사람들이 피싱으로 신고한 사이트로 연결됩니다.</string>
+    <string name="trust_reason_form">이 메시지는 이메일 안에 직접 정보를 입력하라고 요청합니다.</string>
+    <string name="send_error_inline_image_rejected">본문에 삽입된 이미지가 올바르지 않아 메시지를 보내지 못했습니다. 이미지를 삭제하고 다시 시도하세요.</string>
 </resources>

@@ -79,6 +79,28 @@ fun prekey_bundle_needs_pgp_fallback(
     }
 }
 
+fun bundle_signs_pq_identity(signature_covers_pq_identity: Boolean, pq_identity_raw: ByteArray?): Boolean =
+    signature_covers_pq_identity && pq_identity_raw?.size == X3dh.ML_KEM_768_EK_LEN
+
+fun signed_pq_identity_dropped(pq_signed_seen: Boolean, signs_pq: Boolean): Boolean = pq_signed_seen && !signs_pq
+
+fun bundle_below_signed_key_policy(require_signed_keys: Boolean, signs_pq: Boolean): Boolean =
+    require_signed_keys && !signs_pq
+
+const val OWNER_PIN_SEPARATOR = '|'
+
+fun owner_pin_conflicted(pin: String?): Boolean = pin?.contains(OWNER_PIN_SEPARATOR) == true
+
+fun account_binding_trusted(trust: DirectoryTrust): Boolean = trust == DirectoryTrust.ACCOUNT
+
+fun post_quantum_status_with_floor(
+    status: PostQuantumRecipientStatus,
+    pq_signed_seen: Boolean,
+): PostQuantumRecipientStatus = if (pq_signed_seen) PostQuantumRecipientStatus.DOWNGRADED else status
+
+fun responder_pq_identity_targets(published: List<ByteArray>): List<ByteArray?> =
+    if (published.isEmpty()) listOf(null) else published
+
 fun owner_key_trusted(pinned_owner: String?, served_owner: String?): Boolean {
     if (pinned_owner.isNullOrBlank()) return true
     return !served_owner.isNullOrBlank() && served_owner.equals(pinned_owner, ignoreCase = true)
@@ -132,6 +154,7 @@ suspend fun seal_internal_body(
             throw PostQuantumUnavailableException(
                 uncovered,
                 uncovered.associate { consent_recipient_key(it) to (shown[consent_recipient_key(it)] ?: NO_BUNDLE_IDENTITY) },
+                keys_unverified = true,
             )
         }
         seal_pgp()
@@ -163,7 +186,7 @@ suspend fun seal_pgp_for_recipients(
     val missing = ArrayList<String>()
     val seen = HashSet<String>()
     for (recipient in recipients) {
-        if (!seen.add(recipient.trim().lowercase(java.util.Locale.ROOT))) continue
+        if (!seen.add(trim_lookup_address(recipient).lowercase(java.util.Locale.ROOT))) continue
         val key = fetch_public_key(recipient)?.takeIf { it.isNotBlank() && can_encrypt_to(it) }
         if (key == null) {
             missing.add(recipient)
@@ -181,3 +204,29 @@ suspend fun seal_pgp_for_recipients(
     if (own !in keys) keys.add(own)
     return encrypt_and_sign(keys) ?: throw PgpFallbackSealException("pgp encryption failed")
 }
+
+private fun is_lookup_space(c: Char): Boolean = when (c.code) {
+    in 0x09..0x0D, 0x20, 0x85, 0xA0, 0x1680, in 0x2000..0x200A, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000 -> true
+    else -> false
+}
+
+fun trim_lookup_address(address: String): String = address.trim(::is_lookup_space)
+
+fun recipient_lookup_address(email: String): String {
+    val normalized = trim_lookup_address(email).lowercase(java.util.Locale.ROOT)
+    val at = normalized.lastIndexOf('@')
+    if (at < 0) return normalized
+    val base = normalized.substring(0, at).substringBefore('+')
+    if (base.isEmpty()) return normalized
+    return base + normalized.substring(at)
+}
+
+fun recipient_lookup_username(address: String): String {
+    val normalized = trim_lookup_address(address).lowercase(java.util.Locale.ROOT)
+    val at = normalized.lastIndexOf('@')
+    if (at < 0) return ""
+    return normalized.substring(0, at).substringBefore('+')
+}
+
+fun downgraded_bundle_refused(remembered_x3dh_version: Int): Boolean =
+    remembered_x3dh_version >= HandshakeV5.VERSION

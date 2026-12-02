@@ -1375,6 +1375,8 @@
     <string name="post_quantum_unavailable_message">%1$s 尚未发布后量子密钥，因此这封邮件只能使用标准端到端加密。请对方打开 Aster 或更新 App 以恢复后量子保护。</string>
     <string name="post_quantum_downgrade_title">要在缺少预期的后量子密钥的情况下发送吗？</string>
     <string name="post_quantum_downgrade_message">%1$s 已发布后量子密钥，但本次发送获取到的密钥包中没有任何后量子密钥。这可能是服务器故障，也可能是密钥查询遭到篡改。若要保留后量子保护，请取消并稍后重试。</string>
+    <string name="post_quantum_unverified_title">要在没有后量子加密的情况下发送吗？</string>
+    <string name="post_quantum_unverified_message">%1$s 拥有后量子密钥，但 Aster 无法确认这些密钥的真实性，因此此邮件只能使用标准端到端加密。请稍后重试，或请对方打开 Aster 重新发布密钥。</string>
     <string name="key_trust_change_title">加密密钥已变更</string>
     <string name="key_trust_change_message">自上次查询以来，%1$s 的加密密钥已变更。发送前请通过其他渠道与收件人核对新的指纹。</string>
     <string name="key_trust_change_detail">%1$s：原为 %2$s，现为 %3$s。</string>
@@ -2172,6 +2174,7 @@
     <string name="domain_record_required">必需</string>
     <string name="domain_record_recommended">建议</string>
     <string name="domain_add_invalid">请输入域名，例如 example.com。</string>
+    <string name="domain_add_www_prefix">请输入不带 www 的域名。</string>
     <string name="domain_add_conflict">该域名已注册。请查看您的域名列表；如果被其他账户使用，请联系支持团队。</string>
     <string name="domain_add_plan_limit">您的套餐已达到自定义域名上限。升级套餐即可添加更多域名。</string>
     <string name="domain_verify_success">您的域名已验证，可以使用了。</string>
@@ -2943,6 +2946,7 @@
     <string name="scheduled_send_time">定于 %1$s 发送</string>
     <string name="scheduled_sending_now">正在发送</string>
     <string name="scheduled_to">收件人：%1$s</string>
+    <string name="sent_row_recipients">收件人：%1$s</string>
     <string name="send_refusal_attachments_too_large">这些附件合计超过 %1$s，这是您当前套餐下一封邮件能携带的上限。要发送此邮件，请删除或压缩一个文件。草稿已保存。</string>
     <string name="send_refusal_recipient_concentration">您在一小时内发往 %1$s 地址的邮件已达上限。一次性向单个服务商发送这么多邮件会导致我们的邮件服务器被封禁。请稍后再试，草稿已保存。</string>
     <string name="send_refusal_that_provider">该服务商</string>
@@ -3794,4 +3798,21 @@
     <string name="show_reply_buttons_subtitle">在邮件底部显示“回复”和“转发”</string>
     <string name="show_detail_action_bar">显示操作栏</string>
     <string name="show_detail_action_bar_subtitle">在邮件底部显示“归档”“删除”等操作。隐藏后仍可在顶部菜单中找到。</string>
+    <string name="recovery_codes_backup_ahead">由于此设备上的恢复备份比服务器上的更新，无法保存您的恢复代码。请联系支持团队获取帮助。</string>
+    <string name="trust_banner_phishing_title">此邮件可能是钓鱼邮件</string>
+    <string name="trust_banner_suspicious_title">请小心处理此邮件</string>
+    <string name="trust_banner_phishing_body">此邮件中的链接已关闭。请勿回复个人信息或密码。</string>
+    <string name="trust_banner_suspicious_body">打开链接或回复前，请先核实发件人。</string>
+    <string name="trust_banner_enable_links">开启链接</string>
+    <string name="trust_banner_report">举报钓鱼邮件</string>
+    <string name="trust_banner_not_phishing">不是钓鱼邮件</string>
+    <string name="trust_reason_impersonation">此邮件冒充一项并未发送它的服务。</string>
+    <string name="trust_reason_self_name">发件人名称被设置为你自己的姓名或地址。</string>
+    <string name="trust_reason_address_in_name">发件人名称中显示的地址与实际发件地址不同。</string>
+    <string name="trust_reason_lookalike_sender">发件人地址看起来像一个知名地址，但实际不同。</string>
+    <string name="trust_reason_unverified_sender">无法验证此邮件来自发件人的域名。</string>
+    <string name="trust_reason_deceptive_link">某个链接显示的是一个地址，打开的却是另一个地址。</string>
+    <string name="trust_reason_reported_link">此邮件中的链接指向其他人举报为钓鱼的网站。</string>
+    <string name="trust_reason_form">此邮件要求你直接在邮件中输入信息。</string>
+    <string name="send_error_inline_image_rejected">由于内嵌图片无效，无法发送邮件。请删除该图片后重试。</string>
 </resources>

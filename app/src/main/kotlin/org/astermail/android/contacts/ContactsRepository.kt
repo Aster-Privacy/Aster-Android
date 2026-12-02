@@ -1373,6 +1373,7 @@ class ContactsRepository @Inject constructor(
             }
         }
         StorageWriteKey.read_keys(session_key_store).forEach { yield(it to false) }
+        if (session_key_store.public_constants_retired()) return@sequence
         for (identity_key in placeholder_keys) {
             for (version in ENVELOPE_VERSIONS) {
                 val material = (identity_key + version).toByteArray(Charsets.UTF_8)

@@ -35,7 +35,7 @@ private const val max_alert_field_length = 96
 
 private const val PUSH_AVATAR_GRACE_MS = 500L
 
-private fun sanitize_alert_field(raw: String): String {
+internal fun sanitize_alert_field(raw: String): String {
     val collapsed = raw
         .filter { it.code in 0x20..0x7e || it.code > 0xa0 }
         .replace(Regex("\\s+"), " ")
@@ -46,6 +46,9 @@ private fun sanitize_alert_field(raw: String): String {
         collapsed
     }
 }
+
+internal fun push_received_at(payload: JSONObject): String? =
+    payload.optString("created_at", "").trim().takeIf { it.isNotEmpty() }
 
 private fun signal_mail_refresh(context: Context) {
     runCatching {
@@ -153,6 +156,7 @@ fun handle_push_payload(context: Context, payload: String): PushResult {
         val event_key = NotificationDedupe.event_key(NotificationDedupe.LOGIN_ALERT_EVENT, session_id)
         if (!NotificationDedupe.claim_event(context, event_key)) return PushResult.Ignore
         NotificationDedupe.note_sign_in_alert(context, session_id, alert_time)
+        replace_guard_notice_mail(context)
         LoginAlertNotifier.enqueue(
             context = context,
             session_id = session_id,
@@ -243,6 +247,7 @@ fun handle_push_payload(context: Context, payload: String): PushResult {
         allow_external_pgp = org.astermail.android.crypto.ExternalPgpKeyCodec.allows_item_type(
             obj.optString("item_type", "").ifBlank { null },
         ),
+        received_at = push_received_at(obj),
     )
         ?: return PushResult.NeedsFetch
     if (envelope.is_undecryptable) return PushResult.NeedsFetch

@@ -112,6 +112,8 @@ interface MailApi {
 
     suspend fun report_spam_sender(request: SpamSenderRequest): SpamSenderResponse
 
+    suspend fun report_phishing(request: PhishingReportRequest): PhishingReportResponse
+
     suspend fun remove_spam_sender(sender_hash: String, sender_domain_hash: String?): SpamSenderResponse
 
     suspend fun delete_message(item_id: String): DeleteResponse
@@ -518,10 +520,27 @@ class MailApiImpl(private val client: ApiClient) : MailApi {
         return decode_or_throw(response)
     }
 
+    override suspend fun report_phishing(request: PhishingReportRequest): PhishingReportResponse {
+        val response = client.http.post("${client.base_url}/api/phishing/v1/report") {
+            contentType(ContentType.Application.Json)
+            client.get_csrf()?.let { header("X-CSRF-Token", it) }
+            setBody(request)
+        }
+        return decode_or_throw(response)
+    }
+
     override suspend fun remove_spam_sender(
         sender_hash: String,
         sender_domain_hash: String?,
     ): SpamSenderResponse {
+        val body_response = client.http.post("${client.base_url}$base/spam_senders/remove") {
+            contentType(ContentType.Application.Json)
+            client.get_csrf()?.let { header("X-CSRF-Token", it) }
+            setBody(SpamSenderRequest(sender_hash = sender_hash, sender_domain_hash = sender_domain_hash))
+        }
+        if (!spam_sender_remove_needs_fallback(body_response.status.value)) {
+            return decode_or_throw(body_response)
+        }
         val response = client.http.delete("${client.base_url}$base/spam_senders") {
             parameter("sender_hash", sender_hash)
             sender_domain_hash?.let { parameter("sender_domain_hash", it) }
@@ -774,3 +793,5 @@ class MailApiImpl(private val client: ApiClient) : MailApi {
         }
     }
 }
+
+internal fun spam_sender_remove_needs_fallback(status: Int): Boolean = status == 404 || status == 405

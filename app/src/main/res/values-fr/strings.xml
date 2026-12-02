@@ -1622,6 +1622,7 @@
     <string name="domain_record_required">Requis</string>
     <string name="domain_record_recommended">Recommandé</string>
     <string name="domain_add_invalid">Saisissez un nom de domaine comme example.com.</string>
+    <string name="domain_add_www_prefix">Saisissez votre domaine sans www.</string>
     <string name="domain_add_conflict">Ce domaine est déjà enregistré. Consultez votre liste de domaines ou contactez l\'assistance si un autre compte l\'utilise.</string>
     <string name="domain_add_plan_limit">Votre forfait a atteint sa limite de domaines personnalisés. Passez à un forfait supérieur pour ajouter un autre domaine.</string>
     <string name="domain_verify_success">Votre domaine est vérifié et prêt à l\'emploi.</string>
@@ -2068,6 +2069,8 @@
     <string name="post_quantum_unavailable_message">%1$s n’a pas encore publié de clés post-quantiques : ce message ne peut utiliser que le chiffrement de bout en bout standard. Demandez à cette personne d’ouvrir Aster ou de mettre à jour son app pour réactiver la protection post-quantique.</string>
     <string name="post_quantum_downgrade_title">Envoyer sans les clés post-quantiques attendues ?</string>
     <string name="post_quantum_downgrade_message">%1$s publie des clés post-quantiques, mais le jeu de clés fourni pour ce message n’en contient aucune. Cela peut venir d’un problème de serveur ou d’une altération de la recherche de clés. Pour conserver la protection post-quantique, annulez et réessayez plus tard.</string>
+    <string name="post_quantum_unverified_title">Envoyer sans chiffrement post-quantique ?</string>
+    <string name="post_quantum_unverified_message">%1$s dispose de clés post-quantiques, mais Aster n\'a pas pu confirmer leur authenticité. Ce message ne peut donc utiliser que le chiffrement de bout en bout standard. Réessayez dans un instant ou demandez à cette personne d\'ouvrir Aster pour republier ses clés.</string>
     <string name="key_trust_change_title">La clé de chiffrement a changé</string>
     <string name="key_trust_change_message">La clé de chiffrement de %1$s a changé depuis la dernière recherche. Vérifiez la nouvelle empreinte avec le destinataire par un autre canal avant d’envoyer.</string>
     <string name="key_trust_change_detail">%1$s : avant %2$s, maintenant %3$s.</string>
@@ -3012,6 +3015,7 @@
     <string name="scheduled_send_time">Programmé pour le %1$s</string>
     <string name="scheduled_sending_now">Envoi en cours</string>
     <string name="scheduled_to">À : %1$s</string>
+    <string name="sent_row_recipients">À : %1$s</string>
     <string name="send_refusal_attachments_too_large">Ces pièces jointes dépassent %1$s au total, soit le maximum qu\'un message peut porter avec votre forfait. Pour l\'envoyer, retirez ou réduisez un fichier. Votre brouillon est enregistré.</string>
     <string name="send_refusal_recipient_concentration">Vous avez écrit à autant d\'adresses chez %1$s que nous l\'autorisons en une heure. En envoyer autant d\'un coup à un seul fournisseur fait bloquer nos serveurs de messagerie. Réessayez plus tard. Votre brouillon est enregistré.</string>
     <string name="send_refusal_that_provider">ce fournisseur</string>
@@ -3881,4 +3885,21 @@
     <string name="show_reply_buttons_subtitle">Afficher Répondre et Transférer en bas d’un message</string>
     <string name="show_detail_action_bar">Afficher la barre d’actions</string>
     <string name="show_detail_action_bar_subtitle">Afficher Archiver, Supprimer et d’autres actions en bas d’un message. Masquées, elles restent dans le menu en haut.</string>
+    <string name="recovery_codes_backup_ahead">Vos codes de récupération n\'ont pas pu être enregistrés, car cet appareil possède une sauvegarde de récupération plus récente que celle du serveur. Contactez l\'assistance.</string>
+    <string name="trust_banner_phishing_title">Ce message pourrait être une tentative d\'hameçonnage</string>
+    <string name="trust_banner_suspicious_title">Soyez prudent avec ce message</string>
+    <string name="trust_banner_phishing_body">Les liens de ce message sont désactivés. Ne répondez pas avec des informations personnelles ou des mots de passe.</string>
+    <string name="trust_banner_suspicious_body">Vérifiez l\'expéditeur avant d\'ouvrir des liens ou de répondre.</string>
+    <string name="trust_banner_enable_links">Activer les liens</string>
+    <string name="trust_banner_report">Signaler l\'hameçonnage</string>
+    <string name="trust_banner_not_phishing">Ce n\'est pas de l\'hameçonnage</string>
+    <string name="trust_reason_impersonation">Ce message prétend venir d\'un service qui ne l\'a pas envoyé.</string>
+    <string name="trust_reason_self_name">Le nom de l\'expéditeur correspond à votre propre nom ou adresse.</string>
+    <string name="trust_reason_address_in_name">Le nom de l\'expéditeur affiche une adresse différente de celle qui a envoyé le message.</string>
+    <string name="trust_reason_lookalike_sender">L\'adresse de l\'expéditeur ressemble à une adresse connue, mais elle est différente.</string>
+    <string name="trust_reason_unverified_sender">Impossible de vérifier que ce message provient du domaine de l\'expéditeur.</string>
+    <string name="trust_reason_deceptive_link">Un lien affiche une adresse mais en ouvre une autre.</string>
+    <string name="trust_reason_reported_link">Les liens de ce message mènent à des sites que d\'autres personnes ont signalés comme hameçonnage.</string>
+    <string name="trust_reason_form">Ce message vous demande de saisir des informations directement dans l\'e-mail.</string>
+    <string name="send_error_inline_image_rejected">Le message n\'a pas pu être envoyé, car une image intégrée n\'est pas valide. Supprimez l\'image et réessayez.</string>
 </resources>

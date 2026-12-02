@@ -71,9 +71,9 @@ open class KeystoreTokenGate(
         return store.getKey(key_alias, null) as? SecretKey
     }
 
-    private fun create_key(context: Context): SecretKey =
+    private fun create_key(context: Context, allow_strongbox: Boolean): SecretKey =
         StrongBoxKeys.create(
-            available = StrongBoxKeys.available(context),
+            available = allow_strongbox && StrongBoxKeys.available(context),
             probe = { key -> StrongBoxKeys.starts_operation(key) },
             discard = { delete_key() },
         ) { strongbox -> create_key_with(strongbox) }
@@ -178,10 +178,12 @@ open class KeystoreTokenGate(
         BiometricGatePreparation.Unavailable
     }
 
-    fun prepare_enroll(context: Context): BiometricGatePreparation = try {
+    fun uses_strongbox(context: Context): Boolean = StrongBoxKeys.available(context)
+
+    fun prepare_enroll(context: Context, allow_strongbox: Boolean = true): BiometricGatePreparation = try {
         drop_binding(context, rebind_pending = false)
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, create_key(context))
+        cipher.init(Cipher.ENCRYPT_MODE, create_key(context, allow_strongbox))
         BiometricGatePreparation.Enroll(cipher)
     } catch (t: Throwable) {
         delete_key()

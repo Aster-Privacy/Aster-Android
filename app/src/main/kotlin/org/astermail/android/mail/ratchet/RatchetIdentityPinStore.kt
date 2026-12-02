@@ -30,6 +30,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.astermail.android.crypto.ratchet.RatchetCrypto
+import org.astermail.android.mail.safety.SafetyNumberRecord
+import org.astermail.android.mail.safety.SafetyNumberRecordRead
 import org.astermail.android.storage.SecurePrefs
 import org.astermail.android.storage.SessionKeyStore
 
@@ -62,6 +64,15 @@ class RatchetIdentityPinStore @Inject constructor(
 
     @Volatile
     private var indexed_names: Pair<String, Map<String, Set<String>>>? = null
+
+    private val account_index_lock = Any()
+    private var account_index: AccountBoundIndex? = null
+
+    private class AccountBoundIndex(
+        val scope: String,
+        val floors: HashMap<String, Long>,
+        val unbound: java.util.TreeSet<String>,
+    )
 
     private val pending = MutableStateFlow<List<IdentityChange>>(emptyList())
     val unacknowledged_changes: StateFlow<List<IdentityChange>> = pending.asStateFlow()
@@ -390,12 +401,31 @@ class RatchetIdentityPinStore @Inject constructor(
                 val prefix = contact_prefixes.firstOrNull { legacy.startsWith(it) } ?: continue
                 val name = legacy.removePrefix(prefix)
                 if (name.isBlank()) continue
-                out.getOrPut(prefix + PinIdentity.canonical_id(name)) { mutableSetOf() }.add(name)
+                out.getOrPut(prefix + PinIdentity.stored_name_id(name)) { mutableSetOf() }.add(name)
             }
             out
         }.getOrNull() ?: return null
         indexed_names = scope to built
         return built
+    }
+
+    private fun lane_contacts(sender_email: String, contact: PinContact): List<PinContact> {
+        if (PinIdentity.trims_alike(sender_email)) return listOf(contact)
+        val legacy = contact_of(sender_email.trim()) ?: return listOf(contact)
+        return listOf(contact, legacy).distinctBy { it.id }
+    }
+
+    private fun lane_names(scope: String, prefix: String, contacts: List<PinContact>): List<String>? {
+        val names = ArrayList<String>()
+        for (contact in contacts) names += contact_names(scope, prefix, contact) ?: return null
+        return names.distinct()
+    }
+
+    private fun stored_lane_records(scope: String, prefix: String, contacts: List<PinContact>): LaneRecordRead? {
+        val names = lane_names(scope, prefix, contacts) ?: return null
+        val records = names.mapNotNull { prefs.getString(scoped(scope, prefix + it), null) }
+        if (records.isEmpty()) return LaneRecordRead(null)
+        return LaneRecordRead(records.fold(LaneReplay.EMPTY) { merged, record -> LaneReplay.merge(merged, record) })
     }
 
     private fun contact_names(scope: String, prefix: String, contact: PinContact): List<String>? {
@@ -413,6 +443,8 @@ class RatchetIdentityPinStore @Inject constructor(
             read_string(scope, prefix + name)?.takeIf { it.isNotBlank() }?.let { name to it }
         }
     }.getOrNull()
+
+    private data class LaneRecordRead(val record: LaneReplayRecord?)
 
     private data class SavedKeyEntry(val state: SavedKeyState, val values: List<String>)
 
@@ -480,9 +512,12 @@ class RatchetIdentityPinStore @Inject constructor(
         val stored = entry.values.firstOrNull { !it.equals(served_fingerprint, ignoreCase = true) } ?: return
         val marker = owner_change_marker(contact.id)
         synchronized(pending_guard) {
-            val known = pending.value.firstOrNull { it.conversation_id == marker }
-            if (known != null && known.current_fingerprint.equals(served_fingerprint, ignoreCase = true)) return
-            val updated = pending.value.filterNot { it.conversation_id == marker } +
+            val same_owner = pending.value.filter { owner_change_contact_id(it.conversation_id) == contact.id }
+            val known = same_owner.singleOrNull()
+            if (known != null && known.conversation_id == marker &&
+                known.current_fingerprint.equals(served_fingerprint, ignoreCase = true)
+            ) return
+            val updated = pending.value.filterNot { owner_change_contact_id(it.conversation_id) == contact.id } +
                 IdentityChange(
                     conversation_id = marker,
                     sender_email = contact.id,
@@ -514,7 +549,10 @@ class RatchetIdentityPinStore @Inject constructor(
     fun lane_sender_pin(sender_email: String): LaneSenderPin {
         val contact = contact_of(sender_email) ?: return LaneSenderPin.UNREADABLE
         return runCatching {
-            if (prefs.getString(scoped(refresh_scope(), lane_sender_key(contact.id)), null) == lane_pinned_value) {
+            val scope = refresh_scope()
+            val names = lane_names(scope, lane_sender_prefix, lane_contacts(sender_email, contact))
+                ?: return LaneSenderPin.UNREADABLE
+            if (names.any { prefs.getString(scoped(scope, lane_sender_key(it)), null) == lane_pinned_value }) {
                 LaneSenderPin.PINNED
             } else {
                 LaneSenderPin.UNPINNED
@@ -557,7 +595,10 @@ class RatchetIdentityPinStore @Inject constructor(
         val message = LaneReplay.message(message_id)
         return mutex.withLock {
             val scope = refresh_scope()
-            val stored = prefs.getString(scoped(scope, lane_replay_key(contact.id)), null)
+            val stored = (
+                stored_lane_records(scope, lane_replay_prefix, lane_contacts(sender_email, contact))
+                    ?: return@withLock null
+                ).record
             if (vault_record == null && stored == null) return@withLock null
             val claim = LaneReplay.claim(LaneReplay.merge(stored, vault_record ?: LaneReplay.EMPTY), key, message, sent_at)
             prefs.edit().putString(scoped(scope, lane_replay_key(contact.id)), claim.record.to_json().toString()).commit()
@@ -591,8 +632,12 @@ class RatchetIdentityPinStore @Inject constructor(
             try {
                 val scope = refresh_scope()
                 val slot = scoped(scope, bootstrap_seen_key(contact.id))
+                val stored = (
+                    stored_lane_records(scope, bootstrap_seen_prefix, lane_contacts(sender_email, contact))
+                        ?: return@withLock BootstrapClaim.UNKNOWN
+                    ).record
                 val outcome = LaneReplay.claim_bootstrap(
-                    prefs.getString(slot, null),
+                    stored ?: LaneReplay.EMPTY,
                     key,
                     message,
                     System.currentTimeMillis(),
@@ -626,16 +671,296 @@ class RatchetIdentityPinStore @Inject constructor(
         prefs.edit().putInt(scoped(scope, x3dh_key(conversation_id)), version).commit()
     }
 
-    fun highest_advertised_x3dh_version(conversation_id: String): Int {
-        if (conversation_id.isBlank()) return 0
-        return read_int(refresh_scope(), x3dh_advertised_key(conversation_id))
+    fun account_bound_floor_at(sender_email: String, our_address: String): Long? {
+        val key = account_bound_key(sender_email, our_address) ?: return null
+        val scope = refresh_scope()
+        val own = runCatching { parse_account_bound_floor(read_string(scope, key)) }.getOrNull() ?: return null
+        val earliest = (listOf(own) + account_bound_floors_elsewhere(scope, sender_email, key))
+            .filter { it > 0L }
+            .minOrNull()
+        return earliest ?: 0L
     }
 
-    suspend fun record_advertised_x3dh_version(conversation_id: String, version: Int): Unit = mutex.withLock {
-        if (conversation_id.isBlank() || version <= 0) return@withLock
+    private fun account_bound_floors_elsewhere(scope: String, sender_email: String, own_key: String): List<Long> {
+        val contact = contact_of(sender_email) ?: return emptyList()
+        val legacy_prefix = "$pair_prefix${contact.id}$separator"
+        val index = account_bound_index(scope) ?: return emptyList()
+        return synchronized(account_index_lock) {
+            index.floors.mapNotNull { (key, floor_at) ->
+                floor_at.takeIf { key != own_key && key.startsWith(legacy_prefix) && it > 0L }
+            }
+        }
+    }
+
+    private fun account_bound_index(scope: String): AccountBoundIndex? = synchronized(account_index_lock) {
+        account_index?.takeIf { it.scope == scope } ?: build_account_bound_index(scope)?.also { account_index = it }
+    }
+
+    private fun build_account_bound_index(scope: String): AccountBoundIndex? {
+        val built = runCatching {
+            val own_prefix = if (scope.isEmpty()) null else RatchetIdentityPinRules.account_key_prefix(scope)
+            val floors = HashMap<String, Long>()
+            val unbound = java.util.TreeSet<String>()
+            for ((stored_key, value) in prefs.all) {
+                val legacy = when {
+                    own_prefix != null && stored_key.startsWith(own_prefix) -> stored_key.removePrefix(own_prefix)
+                    RatchetIdentityPinRules.is_account_scoped(stored_key) -> continue
+                    else -> stored_key
+                }
+                when {
+                    legacy.startsWith(pair_prefix) -> {
+                        val floor_at = (value as? String)?.toLongOrNull()?.takeIf { it > 0L } ?: continue
+                        floors[legacy] = floors[legacy]?.let { minOf(it, floor_at) } ?: floor_at
+                    }
+                    legacy.startsWith(unbound_prefix) -> unbound.add(legacy)
+                }
+            }
+            AccountBoundIndex(scope, floors, unbound)
+        }.getOrNull()
+        return built
+    }
+
+    private fun index_floor(scope: String, key: String, floor_at: Long) {
+        synchronized(account_index_lock) {
+            account_index?.takeIf { it.scope == scope }?.floors?.put(key, floor_at)
+        }
+    }
+
+    private fun index_unbound(scope: String, key: String, present: Boolean) {
+        synchronized(account_index_lock) {
+            val index = account_index?.takeIf { it.scope == scope } ?: return
+            if (present) index.unbound.add(key) else index.unbound.remove(key)
+        }
+    }
+
+    suspend fun record_account_bound_opening(
+        sender_email: String,
+        our_address: String,
+        opening_tag: String,
+        received_at_us: Long?,
+    ): List<AccountUnboundOpening> = mutex.withLock {
+        if (opening_tag.isBlank() || received_at_us == null || received_at_us <= 0L) return@withLock emptyList()
+        val key = account_bound_key(sender_email, our_address) ?: return@withLock emptyList()
         val scope = refresh_scope()
-        if (read_int(scope, x3dh_advertised_key(conversation_id)) >= version) return@withLock
-        prefs.edit().putInt(scoped(scope, x3dh_advertised_key(conversation_id)), version).commit()
+        val current = parse_account_bound_floor(read_string(scope, key)) ?: 0L
+        val floor_at = if (current > 0L) minOf(current, received_at_us) else received_at_us
+        val editor = prefs.edit()
+        if (floor_at != current) editor.putString(scoped(scope, key), floor_at.toString())
+        editor.commit()
+        index_floor(scope, key, floor_at)
+        val contact = contact_of(sender_email) ?: return@withLock emptyList()
+        val earliest = (listOf(floor_at) + account_bound_floors_elsewhere(scope, sender_email, key)).min()
+        val own_openings = account_unbound_openings_key(sender_email, our_address)
+        val opening_keys = if (account_bound_index(scope) == null) listOfNotNull(own_openings)
+        else account_unbound_opening_keys(scope, contact.id)
+        opening_keys
+            .sortedBy { if (it == own_openings) 0 else 1 }
+            .flatMap { read_account_unbound_openings(scope, it) }
+            .filter { it.received_at_us == null || it.received_at_us > earliest }
+            .distinctBy { it.message_id }
+    }
+
+    suspend fun account_unbound_openings_past_floor(): List<AccountUnboundOpening> = mutex.withLock {
+        val scope = refresh_scope()
+        val index = account_bound_index(scope) ?: error("account index unavailable")
+        val floored = synchronized(account_index_lock) { index.floors.isNotEmpty() }
+        if (!floored) return@withLock emptyList()
+        account_unbound_opening_keys(scope, null).flatMap { key ->
+            val contact_id = key.removePrefix(unbound_prefix).substringBefore(separator)
+            val floor_at = earliest_contact_floor(scope, contact_id) ?: return@flatMap emptyList()
+            read_account_unbound_openings(scope, key)
+                .filter { it.received_at_us == null || it.received_at_us > floor_at }
+        }.distinctBy { it.message_id }
+    }
+
+    suspend fun forget_account_unbound_openings(
+        sender_email: String?,
+        message_ids: Collection<String>,
+    ): Unit = mutex.withLock {
+        if (message_ids.isEmpty()) return@withLock
+        val contact_id = if (sender_email == null) null else contact_of(sender_email)?.id ?: return@withLock
+        val scope = refresh_scope()
+        val editor = prefs.edit()
+        var changed = false
+        account_unbound_opening_keys(scope, contact_id).forEach { key ->
+            val openings = read_account_unbound_openings(scope, key)
+            val kept = openings.filter { it.message_id !in message_ids }
+            if (kept.size != openings.size) {
+                write_account_unbound_openings(editor, scope, key, kept)
+                changed = true
+            }
+        }
+        if (changed) editor.commit()
+    }
+
+    private fun write_account_unbound_openings(
+        editor: android.content.SharedPreferences.Editor,
+        scope: String,
+        key: String,
+        openings: List<AccountUnboundOpening>,
+    ) {
+        if (openings.isEmpty()) {
+            editor.remove(scoped(scope, key))
+            if (scope.isNotEmpty()) editor.remove(key)
+            index_unbound(scope, key, false)
+        } else {
+            editor.putString(scoped(scope, key), encode_account_unbound_openings(openings))
+            index_unbound(scope, key, true)
+        }
+    }
+
+    private fun account_unbound_opening_keys(scope: String, contact_id: String?): List<String> {
+        val legacy_prefix = if (contact_id == null) unbound_prefix else "$unbound_prefix$contact_id$separator"
+        val index = account_bound_index(scope) ?: return emptyList()
+        return synchronized(account_index_lock) { index.unbound.filter { it.startsWith(legacy_prefix) } }
+    }
+
+    private fun earliest_contact_floor(scope: String, contact_id: String): Long? {
+        val legacy_prefix = "$pair_prefix$contact_id$separator"
+        val index = account_bound_index(scope) ?: return null
+        return synchronized(account_index_lock) {
+            index.floors.mapNotNull { (key, floor_at) -> floor_at.takeIf { key.startsWith(legacy_prefix) && it > 0L } }
+                .minOrNull()
+        }
+    }
+
+    suspend fun note_account_unbound_opening(
+        sender_email: String,
+        our_address: String,
+        message_id: String,
+        received_at_us: Long?,
+        escrow_key: String? = null,
+        queue: Boolean = true,
+    ): UnboundNote = mutex.withLock {
+        if (message_id.isBlank()) return@withLock UnboundNote()
+        val key = account_unbound_openings_key(sender_email, our_address) ?: return@withLock UnboundNote()
+        val scope = refresh_scope()
+        val opening = AccountUnboundOpening(message_id, received_at_us, escrow_key)
+        val index = account_bound_index(scope)
+            ?: return@withLock if (queue) UnboundNote(evicted = listOf(opening)) else UnboundNote(floor_pending = true)
+        when (val floor_at = account_bound_floor_at(sender_email, our_address)) {
+            null -> return@withLock UnboundNote(floor_pending = true)
+            0L -> Unit
+            else -> when {
+                received_at_us == null -> return@withLock UnboundNote(floor_pending = true)
+                received_at_us > floor_at -> return@withLock UnboundNote(after_floor = true)
+            }
+        }
+        if (!queue) return@withLock UnboundNote()
+        val known_key = synchronized(account_index_lock) { key in index.unbound }
+        val existing = if (known_key) read_account_unbound_openings(scope, key) else emptyList()
+        if (opening in existing) return@withLock UnboundNote()
+        val merged = existing.filter { it.message_id != message_id } + opening
+        val (kept, evicted) = if (merged.size <= max_account_unbound_openings) {
+            merged to emptyList()
+        } else {
+            val survivors = merged
+                .sortedByDescending { it.received_at_us ?: Long.MAX_VALUE }
+                .take(max_account_unbound_openings)
+                .mapTo(HashSet()) { it.message_id }
+            merged.partition { it.message_id in survivors }
+        }
+        val editor = prefs.edit()
+        val displaced = if (!known_key) evict_account_unbound_sender(editor, scope, key) else emptyList()
+        write_account_unbound_openings(editor, scope, key, kept)
+        editor.commit()
+        UnboundNote(evicted = evicted + displaced)
+    }
+
+    data class UnboundNote(
+        val evicted: List<AccountUnboundOpening> = emptyList(),
+        val after_floor: Boolean = false,
+        val floor_pending: Boolean = false,
+    )
+
+    private fun evict_account_unbound_sender(
+        editor: android.content.SharedPreferences.Editor,
+        scope: String,
+        incoming: String,
+    ): List<AccountUnboundOpening> {
+        val keys = account_unbound_opening_keys(scope, null).filter { it != incoming }
+        if (keys.size < max_account_unbound_senders) return emptyList()
+        val victim = keys.minByOrNull { key ->
+            read_account_unbound_openings(scope, key).maxOfOrNull { it.received_at_us ?: Long.MAX_VALUE } ?: Long.MIN_VALUE
+        } ?: return emptyList()
+        val displaced = read_account_unbound_openings(scope, victim)
+        write_account_unbound_openings(editor, scope, victim, emptyList())
+        return displaced
+    }
+
+    data class AccountUnboundOpening(
+        val message_id: String,
+        val received_at_us: Long?,
+        val escrow_key: String? = null,
+    )
+
+    private fun parse_account_bound_floor(raw: String?): Long? {
+        if (raw == null) return 0L
+        return raw.toLongOrNull()?.takeIf { it > 0L }
+    }
+
+    private fun read_account_unbound_openings(scope: String, key: String): List<AccountUnboundOpening> =
+        runCatching {
+            val entries = org.json.JSONArray(read_string(scope, key) ?: return@runCatching emptyList())
+            (0 until entries.length()).mapNotNull { index ->
+                val entry = entries.optJSONObject(index) ?: return@mapNotNull null
+                val message_id = entry.optString("id", "").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                AccountUnboundOpening(
+                    message_id,
+                    if (entry.has("t")) entry.optLong("t") else null,
+                    entry.optString("k", "").takeIf { it.isNotBlank() },
+                )
+            }
+        }.getOrDefault(emptyList())
+
+    private fun encode_account_unbound_openings(openings: List<AccountUnboundOpening>): String {
+        val entries = org.json.JSONArray()
+        openings.forEach { opening ->
+            val entry = org.json.JSONObject().put("id", opening.message_id)
+            opening.received_at_us?.let { entry.put("t", it) }
+            opening.escrow_key?.let { entry.put("k", it) }
+            entries.put(entry)
+        }
+        return entries.toString()
+    }
+
+    private fun account_unbound_openings_key(sender_email: String, our_address: String): String? =
+        account_bound_key(sender_email, our_address)?.let { "$unbound_prefix${it.removePrefix(pair_prefix)}" }
+
+    private fun account_bound_key(sender_email: String, our_address: String): String? {
+        val contact = contact_of(sender_email) ?: return null
+        val ours = normalize_email(our_address)?.let { PinIdentity.canonical_id(it) } ?: return null
+        return "$pair_prefix${contact.id}$separator$ours"
+    }
+
+    fun highest_advertised_x3dh_version(recipient_email: String, conversation_id: String): Int {
+        val scope = refresh_scope()
+        val legacy = if (conversation_id.isBlank()) 0 else read_int(scope, x3dh_advertised_key(conversation_id))
+        val contact = contact_of(recipient_email) ?: return legacy
+        val names = contact_names(scope, contact_advertised_prefix, contact) ?: listOf(contact.id)
+        return maxOf(legacy, names.maxOf { read_int(scope, contact_advertised_key(it)) })
+    }
+
+    suspend fun record_advertised_x3dh_version(
+        recipient_email: String,
+        conversation_id: String,
+        version: Int,
+    ): Unit = mutex.withLock {
+        if (version <= 0) return@withLock
+        val scope = refresh_scope()
+        val editor = prefs.edit()
+        var changed = false
+        if (conversation_id.isNotBlank() && read_int(scope, x3dh_advertised_key(conversation_id)) < version) {
+            editor.putInt(scoped(scope, x3dh_advertised_key(conversation_id)), version)
+            changed = true
+        }
+        contact_of(recipient_email)?.id?.let { contact ->
+            if (read_int(scope, contact_advertised_key(contact)) < version) {
+                editor.putInt(scoped(scope, contact_advertised_key(contact)), version)
+                changed = true
+            }
+        }
+        if (changed) editor.commit()
     }
 
     override suspend fun one_time_prekey_grace_at(peer_tag: String): Long? = mutex.withLock {
@@ -659,6 +984,31 @@ class RatchetIdentityPinStore @Inject constructor(
         val scope = refresh_scope()
         if (read_boolean(scope, post_quantum_key(conversation_id))) return@withLock
         prefs.edit().putBoolean(scoped(scope, post_quantum_key(conversation_id)), true).commit()
+    }
+
+    fun is_pq_signature_seen(recipient_email: String, conversation_id: String): Boolean {
+        val scope = refresh_scope()
+        if (conversation_id.isNotBlank() && read_boolean(scope, pq_signed_key(conversation_id))) return true
+        val contact = contact_of(recipient_email) ?: return false
+        val names = contact_names(scope, contact_pq_signed_prefix, contact) ?: listOf(contact.id)
+        return names.any { read_boolean(scope, contact_pq_signed_key(it)) }
+    }
+
+    suspend fun record_pq_signature_seen(recipient_email: String, conversation_id: String): Unit = mutex.withLock {
+        val scope = refresh_scope()
+        val editor = prefs.edit()
+        var changed = false
+        if (conversation_id.isNotBlank() && !read_boolean(scope, pq_signed_key(conversation_id))) {
+            editor.putBoolean(scoped(scope, pq_signed_key(conversation_id)), true)
+            changed = true
+        }
+        contact_of(recipient_email)?.id?.let { contact ->
+            if (!read_boolean(scope, contact_pq_signed_key(contact))) {
+                editor.putBoolean(scoped(scope, contact_pq_signed_key(contact)), true)
+                changed = true
+            }
+        }
+        if (changed) editor.commit()
     }
 
     fun is_prekey_binding_verified(recipient_email: String): Boolean {
@@ -699,6 +1049,60 @@ class RatchetIdentityPinStore @Inject constructor(
             }.getOrDefault(false)
         }
     }
+
+    fun safety_number_record(recipient_email: String): SafetyNumberRecordRead {
+        val contact = contact_of(recipient_email) ?: return SafetyNumberRecordRead.Unreadable
+        val stored = read_contact_strings(refresh_scope(), safety_number_prefix, contact)
+            ?: return SafetyNumberRecordRead.Unreadable
+        if (stored.isEmpty()) return SafetyNumberRecordRead.Absent
+        val records = stored.map { decode_safety_number_record(it.second) ?: return SafetyNumberRecordRead.Unreadable }
+        val distinct = records.distinctBy {
+            it.own_fingerprint.uppercase(java.util.Locale.ROOT) to it.contact_fingerprint.uppercase(java.util.Locale.ROOT)
+        }
+        return if (distinct.size == 1) SafetyNumberRecordRead.Found(distinct.first()) else SafetyNumberRecordRead.Unreadable
+    }
+
+    suspend fun save_safety_number_record(recipient_email: String, record: SafetyNumberRecord): Boolean =
+        mutex.withLock {
+            val contact = contact_of(recipient_email) ?: return@withLock false
+            val scope = refresh_scope()
+            val names = contact_names(scope, safety_number_prefix, contact) ?: return@withLock false
+            runCatching {
+                val editor = prefs.edit()
+                names.filter { it != contact.id }.forEach { editor.remove(scoped(scope, safety_number_key(it))) }
+                editor.putString(scoped(scope, safety_number_key(contact.id)), encode_safety_number_record(record))
+                editor.commit()
+            }.getOrDefault(false)
+        }
+
+    suspend fun delete_safety_number_record(recipient_email: String): Boolean = mutex.withLock {
+        val contact = contact_of(recipient_email) ?: return@withLock false
+        val scope = refresh_scope()
+        val names = contact_names(scope, safety_number_prefix, contact) ?: return@withLock false
+        runCatching {
+            val editor = prefs.edit()
+            names.forEach {
+                editor.remove(scoped(scope, safety_number_key(it)))
+                editor.remove(safety_number_key(it))
+            }
+            editor.commit()
+        }.getOrDefault(false)
+    }
+
+    private fun encode_safety_number_record(record: SafetyNumberRecord): String =
+        org.json.JSONObject()
+            .put("own_fingerprint", record.own_fingerprint)
+            .put("contact_fingerprint", record.contact_fingerprint)
+            .put("verified_at", record.verified_at)
+            .toString()
+
+    private fun decode_safety_number_record(raw: String): SafetyNumberRecord? = runCatching {
+        val json = org.json.JSONObject(raw)
+        val own = json.getString("own_fingerprint")
+        val contact = json.getString("contact_fingerprint")
+        if (own.isBlank() || contact.isBlank()) return@runCatching null
+        SafetyNumberRecord(own, contact, json.optLong("verified_at"))
+    }.getOrNull()
 
     suspend fun flag_owner_key_change(
         recipient_email: String,
@@ -752,17 +1156,6 @@ class RatchetIdentityPinStore @Inject constructor(
             ?.filter { it.isNotBlank() }
             .orEmpty()
 
-    fun acknowledge(conversation_id: String) {
-        val scope = refresh_scope()
-        synchronized(pending_guard) {
-            val accepted = pending.value.filter { it.conversation_id == conversation_id }
-            if (accepted.isEmpty()) return
-            val updated = pending.value.filterNot { it.conversation_id == conversation_id }
-            pending.value = updated
-            adopt(scope, accepted, updated)
-        }
-    }
-
     fun acknowledge_sender(sender_email: String) {
         val normalized = normalize_email(sender_email)?.let { PinIdentity.canonical_id(it) } ?: return
         val scope = refresh_scope()
@@ -793,7 +1186,14 @@ class RatchetIdentityPinStore @Inject constructor(
             } else {
                 editor.putString(scoped(scope, pending_key), encode_pending(remaining))
             }
+            val disputed_owners = accepted
+                .mapNotNull { change -> owner_change_contact_id(change.conversation_id)?.let { it to change } }
+                .groupBy({ it.first }, { it.second.current_fingerprint.lowercase(java.util.Locale.ROOT) })
+                .filterValues { it.distinct().size > 1 }
+                .keys
             accepted.forEach { change ->
+                val owner_id = owner_change_contact_id(change.conversation_id)
+                if (owner_id != null && owner_id in disputed_owners) return@forEach
                 if (change.conversation_id.isNotBlank() && change.current_fingerprint.isNotBlank()) {
                     val pinned_keys = if (change.conversation_id.startsWith(owner_change_prefix)) {
                         val contact = PinIdentity.describe(change.conversation_id.removePrefix(owner_change_prefix))
@@ -815,6 +1215,7 @@ class RatchetIdentityPinStore @Inject constructor(
         keys.filter { RatchetIdentityPinRules.belongs_to_account(it, account_id) }.forEach { editor.remove(it) }
         editor.commit()
         indexed_names = null
+        synchronized(account_index_lock) { account_index = null }
         synchronized(pending_guard) {
             if (loaded_scope == account_id.trim()) {
                 pending.value = emptyList()
@@ -826,6 +1227,7 @@ class RatchetIdentityPinStore @Inject constructor(
     suspend fun clear(): Unit = mutex.withLock {
         prefs.edit().clear().commit()
         indexed_names = null
+        synchronized(account_index_lock) { account_index = null }
         synchronized(pending_guard) {
             pending.value = emptyList()
             loaded_scope = null
@@ -924,21 +1326,27 @@ class RatchetIdentityPinStore @Inject constructor(
 
     private fun bootstrap_key(conversation_id: String): String = "boot_$conversation_id"
 
-    private fun lane_sender_key(contact_id: String): String = "lanepin_$contact_id"
+    private fun lane_sender_key(contact_id: String): String = "$lane_sender_prefix$contact_id"
 
-    private fun lane_replay_key(contact_id: String): String = "lanereplay_$contact_id"
+    private fun lane_replay_key(contact_id: String): String = "$lane_replay_prefix$contact_id"
 
     private fun lane_key_pin_key(contact_id: String): String = "lanekeypin_$contact_id"
 
-    private fun bootstrap_seen_key(contact_id: String): String = "bootseen_$contact_id"
+    private fun bootstrap_seen_key(contact_id: String): String = "$bootstrap_seen_prefix$contact_id"
 
     private fun history_key(normalized_email: String): String = "$history_prefix$normalized_email"
 
     private fun post_quantum_key(conversation_id: String): String = "pq_$conversation_id"
 
+    private fun pq_signed_key(conversation_id: String): String = "pqsig_$conversation_id"
+
     private fun x3dh_key(conversation_id: String): String = "x3dh_$conversation_id"
 
     private fun x3dh_advertised_key(conversation_id: String): String = "x3dhadv_$conversation_id"
+
+    private fun contact_advertised_key(contact: String): String = "$contact_advertised_prefix$contact"
+
+    private fun contact_pq_signed_key(contact: String): String = "$contact_pq_signed_prefix$contact"
     private fun one_time_prekey_key(peer_tag: String): String = "opk_$peer_tag"
 
     private fun binding_key(recipient_email: String): String = "$binding_prefix$recipient_email"
@@ -951,14 +1359,24 @@ class RatchetIdentityPinStore @Inject constructor(
 
     private fun owner_key(recipient_email: String): String = "$owner_prefix$recipient_email"
 
+    private fun safety_number_key(recipient_email: String): String = "$safety_number_prefix$recipient_email"
+
     private fun owner_change_marker(recipient_email: String): String = "$owner_change_prefix$recipient_email"
 
+    private fun owner_change_contact_id(conversation_id: String): String? =
+        conversation_id.takeIf { it.startsWith(owner_change_prefix) }
+            ?.let { PinIdentity.describe(it.removePrefix(owner_change_prefix)).id }
+
     private fun normalize_email(email: String): String? =
-        email.trim().lowercase(java.util.Locale.ROOT).takeIf { it.isNotBlank() }
+        trim_lookup_address(email).lowercase(java.util.Locale.ROOT).takeIf { it.isNotBlank() }
 
     companion object {
         private const val prefs_name = "aster_ratchet_identity_pins"
         private const val separator = "|"
+        private const val max_account_unbound_openings = 256
+        private const val max_account_unbound_senders = 512
+        private const val unbound_prefix = "x3dhunbound_"
+        private const val pair_prefix = "x3dhpair_"
         private const val max_tracked_bootstraps = 64
         private const val lane_pinned_value = "1"
         private const val max_remembered_identities = 16
@@ -970,6 +1388,22 @@ class RatchetIdentityPinStore @Inject constructor(
         private const val owner_prefix = "owner_"
         private const val history_prefix = "hist_"
         private const val binding_prefix = "binding_"
-        private val contact_prefixes = listOf(owner_prefix, history_prefix, binding_prefix)
+        private const val safety_number_prefix = "safetynum_"
+        private const val contact_advertised_prefix = "x3dhadvc_"
+        private const val contact_pq_signed_prefix = "pqsigc_"
+        private const val lane_sender_prefix = "lanepin_"
+        private const val lane_replay_prefix = "lanereplay_"
+        private const val bootstrap_seen_prefix = "bootseen_"
+        private val contact_prefixes = listOf(
+            owner_prefix,
+            history_prefix,
+            binding_prefix,
+            safety_number_prefix,
+            contact_advertised_prefix,
+            contact_pq_signed_prefix,
+            lane_sender_prefix,
+            lane_replay_prefix,
+            bootstrap_seen_prefix,
+        )
     }
 }

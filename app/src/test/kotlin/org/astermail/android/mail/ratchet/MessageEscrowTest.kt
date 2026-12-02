@@ -240,10 +240,12 @@ class MessageEscrowTest {
         conversation_id: String,
         body: String,
         unconfirmed_sender: Boolean,
+        flagged: Boolean = false,
+        account_bound: Boolean = false,
     ): PlaintextEscrowEntry {
         val nonce = ByteArray(12) { 7 }
         val sealed = org.astermail.android.crypto.ratchet.RatchetCrypto.aes_gcm_encrypt(
-            MessageEscrow.encode_bound_payload(sender, conversation_id, body, unconfirmed_sender),
+            MessageEscrow.encode_bound_payload(sender, conversation_id, body, unconfirmed_sender, flagged, account_bound),
             b64(escrow_key_b64),
             nonce,
             MessageEscrow.bound_aad_for(dedupe_key),
@@ -268,6 +270,45 @@ class MessageEscrowTest {
         val fetched = MessageEscrow(state_store, api).fetch_bound(dedupe_key, "Peer@astermail.org", "conv_1")
 
         assertEquals(EscrowedPlaintext("bound body", verified = true, unconfirmed_sender = true), fetched)
+    }
+
+    @Test
+    fun `fetch_bound returns the account-bound mark as unconfirmed`() = runTest {
+        val state_store = mockk<RatchetStateStore>()
+        every { state_store.note_master_key_use(any()) } returns Unit
+        every { state_store.master_key_candidates() } answers { listOf(b64(base_key_b64)) }
+        every { state_store.write_master_key() } answers { b64(base_key_b64) }
+        val api = mockk<RatchetApi>()
+        coEvery { api.fetch_plaintext_escrow(MessageEscrow.bound_key(dedupe_key)) } returns
+            bound_entry("peer@astermail.org", "conv_1", "bound body", false, flagged = true)
+
+        val fetched = MessageEscrow(state_store, api).fetch_bound(dedupe_key, "peer@astermail.org", "conv_1")
+
+        assertEquals(
+            EscrowedPlaintext("bound body", verified = true, unconfirmed_sender = true, flagged = true),
+            fetched,
+        )
+    }
+
+    @Test
+    fun `a marked bound copy also carries the unconfirmed flag for older readers`() {
+        val bytes = MessageEscrow.encode_bound_payload("peer@astermail.org", "conv_1", "body", false, flagged = true)
+        val header = String(bytes, Charsets.UTF_8).substringBefore('\n')
+
+        assertTrue(header.contains("\"u\":1"))
+        assertTrue(header.contains("\"m\":1"))
+        assertEquals(
+            BoundEscrowPayload("peer@astermail.org", "conv_1", "body", unconfirmed_sender = true, flagged = true),
+            MessageEscrow.decode_bound_payload(bytes),
+        )
+    }
+
+    @Test
+    fun `a bound copy without the mark reads as unmarked`() {
+        val bytes = MessageEscrow.encode_bound_payload("peer@astermail.org", "conv_1", "body", true)
+
+        assertFalse(String(bytes, Charsets.UTF_8).substringBefore('\n').contains("\"m\""))
+        assertEquals(false, MessageEscrow.decode_bound_payload(bytes)?.flagged)
     }
 
     @Test
@@ -415,5 +456,178 @@ class MessageEscrowTest {
         assertFalse(result.stored)
         assertFalse(result.durable)
         assertEquals(1, uploaded.size)
+    }
+
+    private fun bound_state_store(): RatchetStateStore {
+        val state_store = mockk<RatchetStateStore>()
+        every { state_store.note_master_key_use(any()) } returns Unit
+        every { state_store.master_key_candidates() } answers { listOf(b64(base_key_b64)) }
+        every { state_store.write_master_key() } answers { b64(base_key_b64) }
+        return state_store
+    }
+
+    @Test
+    fun `a bound copy carries b only when it is confirmed and unmarked`() {
+        fun header(unconfirmed: Boolean, flagged: Boolean, account_bound: Boolean) = String(
+            MessageEscrow.encode_bound_payload("peer@astermail.org", "conv_1", "body", unconfirmed, flagged, account_bound),
+            Charsets.UTF_8,
+        ).substringBefore('\n')
+
+        assertEquals("{\"s\":\"peer@astermail.org\",\"c\":\"conv_1\",\"b\":1}", header(false, false, true))
+        assertFalse(header(true, false, true).contains("\"b\""))
+        assertFalse(header(false, true, true).contains("\"b\""))
+        assertFalse(header(false, false, false).contains("\"b\""))
+    }
+
+    @Test
+    fun `only a numeric b of one reads as account bound`() {
+        fun decode(header: String) =
+            MessageEscrow.decode_bound_payload("$header\nbody".toByteArray(Charsets.UTF_8))?.account_bound
+        assertEquals(true, decode("{\"s\":\"a\",\"c\":\"b\",\"b\":1}"))
+        assertEquals(false, decode("{\"s\":\"a\",\"c\":\"b\",\"b\":\"1\"}"))
+        assertEquals(false, decode("{\"s\":\"a\",\"c\":\"b\",\"b\":0}"))
+        assertEquals(false, decode("{\"s\":\"a\",\"c\":\"b\",\"b\":true}"))
+        assertEquals(false, decode("{\"s\":\"a\",\"c\":\"b\"}"))
+    }
+
+    @Test
+    fun `a b of one point zero or a boolean does not read as account bound`() {
+        fun decode(header: String) =
+            MessageEscrow.decode_bound_payload("$header\nbody".toByteArray(Charsets.UTF_8))?.account_bound
+        assertEquals(false, decode("{\"s\":\"a\",\"c\":\"b\",\"b\":1.0}"))
+        assertEquals(false, decode("{\"s\":\"a\",\"c\":\"b\",\"b\":1e0}"))
+        assertEquals(false, decode("{\"s\":\"a\",\"c\":\"b\",\"b\":true}"))
+        assertEquals(true, decode("{\"s\":\"a\",\"c\":\"b\",\"b\":1}"))
+    }
+
+    @Test
+    fun `fetch_bound returns the bound bit when the header carries it`() = runTest {
+        val api = mockk<RatchetApi>()
+        coEvery { api.fetch_plaintext_escrow(MessageEscrow.bound_key(dedupe_key)) } returns
+            bound_entry("peer@astermail.org", "conv_1", "bound body", false, account_bound = true)
+
+        val fetched = MessageEscrow(bound_state_store(), api).fetch_bound(dedupe_key, "peer@astermail.org", "conv_1")
+
+        assertEquals(
+            EscrowedPlaintext("bound body", verified = true, unconfirmed_sender = false, account_bound = true),
+            fetched,
+        )
+    }
+
+    @Test
+    fun `fetch_bound ignores the bound bit on an unconfirmed copy`() = runTest {
+        val api = mockk<RatchetApi>()
+        val nonce = ByteArray(12) { 7 }
+        val sealed = org.astermail.android.crypto.ratchet.RatchetCrypto.aes_gcm_encrypt(
+            "{\"s\":\"peer@astermail.org\",\"c\":\"conv_1\",\"u\":1,\"b\":1}\nbody".toByteArray(Charsets.UTF_8),
+            b64(escrow_key_b64),
+            nonce,
+            MessageEscrow.bound_aad_for(dedupe_key),
+        )
+        coEvery { api.fetch_plaintext_escrow(MessageEscrow.bound_key(dedupe_key)) } returns PlaintextEscrowEntry(
+            message_id = MessageEscrow.bound_key(dedupe_key),
+            encrypted_plaintext = java.util.Base64.getEncoder().encodeToString(sealed),
+            plaintext_nonce = java.util.Base64.getEncoder().encodeToString(nonce),
+        )
+
+        val fetched = MessageEscrow(bound_state_store(), api).fetch_bound(dedupe_key, "peer@astermail.org", "conv_1")
+
+        assertEquals(false, fetched?.account_bound)
+        assertEquals(true, fetched?.unconfirmed_sender)
+    }
+
+    @Test
+    fun `a bound copy whose header is changed in transit fails to open`() = runTest {
+        val original = bound_entry("peer@astermail.org", "conv_1", "bound body", true)
+        val header = "{\"s\":\"peer@astermail.org\",\"c\":\"conv_1\",\"u\":1}"
+        val position = header.indexOf("\"u\"") + 1
+        val ciphertext = b64(original.encrypted_plaintext)
+        ciphertext[position] = (ciphertext[position].toInt() xor ('u'.code xor 'b'.code)).toByte()
+        val tampered = original.copy(encrypted_plaintext = java.util.Base64.getEncoder().encodeToString(ciphertext))
+        val api = mockk<RatchetApi>()
+        coEvery { api.fetch_plaintext_escrow(MessageEscrow.bound_key(dedupe_key)) } returns tampered
+        coEvery { api.fetch_plaintext_escrow(dedupe_key) } returns null
+
+        assertNull(MessageEscrow(bound_state_store(), api).fetch_bound(dedupe_key, "peer@astermail.org", "conv_1"))
+    }
+
+    @Test
+    fun `a bound copy with any changed ciphertext byte fails to open`() = runTest {
+        val original = bound_entry("peer@astermail.org", "conv_1", "bound body", false)
+        val ciphertext = b64(original.encrypted_plaintext)
+        ciphertext[0] = (ciphertext[0].toInt() xor 1).toByte()
+        val api = mockk<RatchetApi>()
+        coEvery { api.fetch_plaintext_escrow(MessageEscrow.bound_key(dedupe_key)) } returns
+            original.copy(encrypted_plaintext = java.util.Base64.getEncoder().encodeToString(ciphertext))
+        coEvery { api.fetch_plaintext_escrow(dedupe_key) } returns null
+
+        assertNull(MessageEscrow(bound_state_store(), api).fetch_bound(dedupe_key, "peer@astermail.org", "conv_1"))
+    }
+
+    @Test
+    fun `a legacy copy never reads as account bound`() = runTest {
+        val api = mockk<RatchetApi>()
+        coEvery { api.fetch_plaintext_escrow(MessageEscrow.bound_key(dedupe_key)) } returns null
+        coEvery { api.fetch_plaintext_escrow(dedupe_key) } returns PlaintextEscrowEntry(
+            message_id = dedupe_key,
+            encrypted_plaintext = ciphertext_b64,
+            plaintext_nonce = nonce_b64,
+        )
+
+        val fetched = MessageEscrow(bound_state_store(), api).fetch_bound(dedupe_key, "peer@astermail.org", "conv_1")
+
+        assertEquals(false, fetched?.account_bound)
+        assertEquals(false, fetched?.verified)
+    }
+
+    @Test
+    fun `upload_bound seals the bound bit inside the authenticated header`() = runTest {
+        org.astermail.android.api.keys.BoundWriteSwitches.record("{\"bound_escrow_writes\":true}")
+        val api = mockk<RatchetApi>()
+        val uploaded = mutableListOf<PlaintextEscrowEntry>()
+        coEvery { api.upload_plaintext_escrow_durable(capture(uploaded)) } returns EscrowUpload.Stored(true)
+
+        assertTrue(
+            MessageEscrow(bound_state_store(), api).upload_bound(
+                dedupe_key,
+                "body",
+                "peer@astermail.org",
+                "conv_1",
+                false,
+                account_bound = true,
+            ),
+        )
+
+        val opened = org.astermail.android.crypto.ratchet.RatchetCrypto.aes_gcm_decrypt(
+            b64(uploaded.first().encrypted_plaintext),
+            b64(escrow_key_b64),
+            b64(uploaded.first().plaintext_nonce),
+            MessageEscrow.bound_aad_for(dedupe_key),
+        )
+        assertEquals(true, MessageEscrow.decode_bound_payload(opened)?.account_bound)
+    }
+
+    @Test
+    fun `the bound bit is written only for a confirmed opening on a bound session`() {
+        fun writes(
+            session_bound: Boolean = true,
+            unconfirmed: Boolean = false,
+            downgraded: Boolean = false,
+            standing: SenderKeyStanding? = null,
+            continuity: SenderIdentityContinuity = SenderIdentityContinuity.KNOWN,
+        ) = MessageEscrow.writes_bound_bit(session_bound, unconfirmed, downgraded, standing, continuity)
+
+        assertTrue(writes())
+        assertTrue(writes(standing = SenderKeyStanding.CURRENT))
+        assertTrue(writes(standing = SenderKeyStanding.IN_WINDOW))
+        assertFalse(writes(session_bound = false))
+        assertFalse(writes(unconfirmed = true))
+        assertFalse(writes(downgraded = true))
+        assertFalse(writes(standing = SenderKeyStanding.RETIRED))
+        assertFalse(writes(standing = SenderKeyStanding.UNDATED))
+        assertFalse(writes(standing = SenderKeyStanding.UNLISTED))
+        assertFalse(writes(standing = SenderKeyStanding.UNAVAILABLE))
+        assertFalse(writes(continuity = SenderIdentityContinuity.NEW))
+        assertFalse(writes(continuity = SenderIdentityContinuity.CHANGED))
     }
 }

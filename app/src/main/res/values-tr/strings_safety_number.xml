@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="safety_number_section_title">Şifreleme</string>
+    <string name="safety_number">Güvenlik numarası</string>
+    <string name="safety_number_not_verified">Doğrulanmadı</string>
+    <string name="safety_number_verified">Doğrulandı</string>
+    <string name="safety_number_status_changed">Değişti</string>
+    <string name="safety_number_changed">Güvenlik numarası değişti</string>
+    <string name="safety_number_description">Şifreli e-postalarınızı yalnızca %1$s kişisinin okuyabildiğinden emin olmak için bu rakamları yüz yüze veya bir arama sırasında %1$s kişisinin cihazındaki rakamlarla karşılaştırın.</string>
+    <string name="safety_number_changed_description">%1$s kişisinin hesap anahtarı değişti. E-postalarınız hâlâ şifreli. %1$s kişisinin anahtarlarının başka kimsede olmadığından emin olmak için güvenlik numaralarını yeniden karşılaştırın.</string>
+    <string name="safety_number_unavailable">Güvenlik numarası şu anda kullanılamıyor. Daha sonra yeniden deneyin.</string>
+    <string name="safety_number_copy">Numarayı kopyala</string>
+    <string name="safety_number_mark_verified">Doğrulandı olarak işaretle</string>
+    <string name="safety_number_clear">Doğrulamayı kaldır</string>
+    <string name="safety_number_save_failed">Doğrulama kaydedilmedi. Yeniden deneyin.</string>
+    <string name="safety_number_compare">Güvenlik numaralarını karşılaştır</string>
+</resources>

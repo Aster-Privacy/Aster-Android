@@ -195,11 +195,13 @@ class RatchetMessageKeyOnlyTest {
     fun `a header version outside one byte is refused before serializing`() {
         val header = genuine_header()
 
-        for (version in listOf(-1, 256, 258, Int.MAX_VALUE, Int.MIN_VALUE)) {
+        for (version in listOf(-1, 0, 256, 258, Int.MAX_VALUE, Int.MIN_VALUE)) {
             assertTrue(runCatching { DoubleRatchet.serialize_header_for_ad(header.copy(v = version)) }.isFailure)
         }
-        assertTrue(runCatching { DoubleRatchet.serialize_header_for_ad(header.copy(v = 255)) }.isSuccess)
-        assertTrue(runCatching { DoubleRatchet.serialize_header_for_ad(header.copy(v = 0)) }.isSuccess)
+        assertTrue(runCatching { DoubleRatchet.serialize_header_for_ad(header.copy(v = 255)) }.isFailure)
+        val bound = header.copy(sb = RatchetCrypto.b64_encode(ByteArray(32)))
+        assertTrue(runCatching { DoubleRatchet.serialize_header_for_ad(bound.copy(v = 255)) }.isSuccess)
+        assertTrue(runCatching { DoubleRatchet.serialize_header_for_ad(header.copy(v = 1)) }.isSuccess)
     }
 
     @Test

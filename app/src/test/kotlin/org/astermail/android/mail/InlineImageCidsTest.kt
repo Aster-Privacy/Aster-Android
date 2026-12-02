@@ -76,4 +76,23 @@ class InlineImageCidsTest {
         assertTrue(first.startsWith("img_") && first.endsWith("@astermail.org"))
         assertFalse(first == second)
     }
+
+    @Test
+    fun outgoing_content_ids_always_carry_a_clean_domain_part() {
+        assertEquals("ii_f1x2@astermail.org", valid_outgoing_content_id("ii_f1x2"))
+        assertEquals("a_b@mail.example.com", valid_outgoing_content_id("<a b@mail.example.com>"))
+        assertEquals("img_1@astermail.org", valid_outgoing_content_id("img_1@astermail.org"))
+        assertEquals("x@astermail.org", valid_outgoing_content_id("x@"))
+        assertEquals(null, valid_outgoing_content_id("  "))
+        assertEquals(null, valid_outgoing_content_id(null))
+    }
+
+    @Test
+    fun with_valid_content_ids_leaves_regular_files_alone() {
+        val regular = image("QUJD", null)
+        val inline = image("REVG", "ii_x")
+        val result = with_valid_content_ids(listOf(regular, inline))
+        assertEquals(regular, result[0])
+        assertEquals("ii_x@astermail.org", result[1].content_id)
+    }
 }

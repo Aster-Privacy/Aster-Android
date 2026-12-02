@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="safety_number_section_title">التشفير</string>
+    <string name="safety_number">رقم الأمان</string>
+    <string name="safety_number_not_verified">لم يتم التحقق</string>
+    <string name="safety_number_verified">تم التحقق</string>
+    <string name="safety_number_status_changed">تغيّر</string>
+    <string name="safety_number_changed">تغيّر رقم الأمان</string>
+    <string name="safety_number_description">للتأكد من أن %1$s وحده يمكنه قراءة بريدك المشفّر، قارن هذه الأرقام بالأرقام الظاهرة على جهاز %1$s، وجهًا لوجه أو خلال مكالمة.</string>
+    <string name="safety_number_changed_description">تغيّر مفتاح حساب %1$s. لا يزال بريدك مشفّرًا. للتأكد من أن لا أحد غيره يملك مفاتيح %1$s، قارن أرقام الأمان مرة أخرى.</string>
+    <string name="safety_number_unavailable">رقم الأمان غير متاح الآن. حاول مرة أخرى لاحقًا.</string>
+    <string name="safety_number_copy">نسخ الرقم</string>
+    <string name="safety_number_mark_verified">وضع علامة تم التحقق</string>
+    <string name="safety_number_clear">إزالة التحقق</string>
+    <string name="safety_number_save_failed">لم يتم حفظ التحقق. حاول مرة أخرى.</string>
+    <string name="safety_number_compare">مقارنة أرقام الأمان</string>
+</resources>

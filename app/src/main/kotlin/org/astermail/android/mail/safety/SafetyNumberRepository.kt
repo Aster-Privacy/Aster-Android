@@ -1,0 +1,163 @@
+//
+// Aster Communications Inc.
+//
+// Copyright (c) 2026 Aster Communications Inc.
+//
+// This file is part of this project.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+
+package org.astermail.android.mail.safety
+
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
+import org.astermail.android.api.encryption.EncryptionApi
+import org.astermail.android.api.keys.KeysApi
+import org.astermail.android.crypto.CryptoNative
+import org.astermail.android.mail.ratchet.PrekeyBindingVerifier
+import org.astermail.android.mail.ratchet.PublishedSigningKey
+import org.astermail.android.mail.ratchet.RatchetIdentityPinStore
+import org.astermail.android.mail.ratchet.recipient_lookup_address
+import org.astermail.android.mail.ratchet.recipient_lookup_username
+import org.astermail.android.storage.SessionKeyStore
+
+@Singleton
+class SafetyNumberRepository @Inject constructor(
+    private val pins: RatchetIdentityPinStore,
+    private val keys_api: KeysApi,
+    private val encryption_api: EncryptionApi,
+    private val session_key_store: SessionKeyStore,
+) : SafetyNumberSource {
+
+    private val engine = SafetyNumberEngine(this)
+
+    @Volatile
+    private var own_cache: Pair<String, String>? = null
+
+    private val revision_flow = MutableStateFlow(0L)
+    val revision: StateFlow<Long> = revision_flow.asStateFlow()
+
+    fun read_state(email: String): SafetyNumberState? = engine.read_state(email)
+
+    suspend fun load(email: String): SafetyNumberView? = withContext(Dispatchers.IO) { engine.load(email) }
+
+    suspend fun mark_verified(view: SafetyNumberView): Boolean =
+        withContext(Dispatchers.IO) { engine.mark_verified(view) }.also { if (it) bump() }
+
+    suspend fun clear(email: String): Boolean =
+        withContext(Dispatchers.IO) { engine.clear(email) }.also { if (it) bump() }
+
+    private fun bump() {
+        revision_flow.value = revision_flow.value + 1
+    }
+
+    override fun contact_pin(email: String): SafetyNumberContactPin {
+        val pinned = try {
+            pins.owner_key_pin(email)
+        } catch (_: Throwable) {
+            return SafetyNumberContactPin.Unreadable
+        }
+        return when {
+            pinned.isNullOrBlank() -> SafetyNumberContactPin.Absent
+            pinned.contains('|') -> SafetyNumberContactPin.Unreadable
+            else -> SafetyNumberContactPin.Found(pinned)
+        }
+    }
+
+    override suspend fun pin_contact_key_if_absent(email: String, fingerprint: String): Boolean =
+        pins.pin_owner_key_if_absent(email, fingerprint)
+
+    override fun read_record(email: String): SafetyNumberRecordRead = pins.safety_number_record(email)
+
+    override suspend fun write_record(email: String, record: SafetyNumberRecord): Boolean =
+        pins.save_safety_number_record(email, record)
+
+    override suspend fun delete_record(email: String): Boolean = pins.delete_safety_number_record(email)
+
+    override suspend fun own_fingerprint(): String? {
+        val source = session_key_store.get_identity_key()?.takeIf { it.isNotBlank() } ?: return null
+        own_cache?.takeIf { it.first == source }?.let { return it.second }
+        val armored = encryption_api.get_pgp_key_info().public_key_armored.takeIf { it.isNotBlank() }
+            ?: return null
+        val fingerprint = PrekeyBindingVerifier.owner_fingerprint(armored)
+            ?.let { SafetyNumberEngine.normalize_fingerprint(it) }
+            ?: return null
+        if (!held_by_vault(source, fingerprint)) return null
+        own_cache = source to fingerprint
+        return fingerprint
+    }
+
+    override fun cached_own_fingerprint(): String? {
+        val source = session_key_store.get_identity_key()?.takeIf { it.isNotBlank() } ?: return null
+        return own_cache?.takeIf { it.first == source }?.second
+    }
+
+    override suspend fun published_key(email: String): SafetyNumberPublishedKey? {
+        val lookup = recipient_lookup_address(email)
+        val username = recipient_lookup_username(lookup).takeIf { it.isNotBlank() && lookup.contains('@') } ?: return null
+        val response = keys_api.get_recipient_public_key(username, lookup)
+        val armored = response.public_key.takeIf { it.isNotBlank() } ?: return null
+        return SafetyNumberPublishedKey(armored, response.internal)
+    }
+
+    override fun fingerprint_of(armored_public_key: String): String? =
+        PrekeyBindingVerifier.owner_fingerprint(armored_public_key)
+
+    override fun now(): Long = System.currentTimeMillis()
+
+    private fun held_by_vault(identity_key: String, fingerprint: String): Boolean {
+        val session_held = PublishedSigningKey.candidates(identity_key, session_key_store.get_previous_keys())
+            .any { PublishedSigningKey.fingerprint_of(it) == fingerprint }
+        if (session_held) return true
+        return PublishedSigningKey.candidates(null, vault_keys())
+            .any { PublishedSigningKey.fingerprint_of(it) == fingerprint }
+    }
+
+    private fun vault_keys(): List<String> {
+        val (encrypted_vault_b64, vault_nonce_b64) = session_key_store.get_encrypted_vault() ?: return emptyList()
+        val passphrase = session_key_store.get_passphrase() ?: return emptyList()
+        return try {
+            val plain = CryptoNative.unwrap_vault(
+                android.util.Base64.decode(encrypted_vault_b64, android.util.Base64.NO_WRAP),
+                android.util.Base64.decode(vault_nonce_b64, android.util.Base64.NO_WRAP),
+                passphrase,
+                session_key_store.get_vault_kdf_iterations(),
+            ).plaintext
+            val json = try {
+                org.json.JSONObject(String(plain, Charsets.UTF_8))
+            } finally {
+                plain.fill(0)
+            }
+            buildList {
+                json.optString("identity_key").takeIf { it.isNotBlank() }?.let { add(it) }
+                val previous = json.optJSONArray("previous_keys")
+                if (previous != null) {
+                    for (index in 0 until previous.length()) {
+                        previous.optString(index).takeIf { it.isNotBlank() }?.let { add(it) }
+                    }
+                }
+            }
+        } catch (_: Throwable) {
+            emptyList()
+        } finally {
+            passphrase.fill(0)
+        }
+    }
+}

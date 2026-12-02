@@ -892,6 +892,9 @@ fun MailDetailScreen(
     val is_starred = star_override ?: (api_item?.is_starred == true)
     val is_spam_override_state = remember(email_id) { mutableStateOf<Boolean?>(null) }
     val is_spam_override by is_spam_override_state
+    val trust_reported_ids by mail_vm.reported_phishing_ids.collectAsStateWithLifecycle()
+    val trust_links_enabled_ids by mail_vm.trust_links_enabled_ids.collectAsStateWithLifecycle()
+    val trust_dismissed_ids by mail_vm.trust_dismissed_ids.collectAsStateWithLifecycle()
     val inbox_state_for_folder by mail_vm.inbox_state.collectAsStateWithLifecycle()
     val is_in_spam_folder = inbox_state_for_folder.current_folder == "spam"
     val is_spam = is_spam_override ?: ((api_item?.is_spam == true) || is_in_spam_folder)
@@ -997,7 +1000,10 @@ fun MailDetailScreen(
                 is_spam = is_spam,
                 is_trashed = is_trashed,
                 reactions_enabled = reactions_enabled,
-                is_own_address = { address -> address in reaction_own_addresses },
+                is_own_address = org.astermail.android.mail.reaction_own_address_check(
+                    reaction_own_addresses,
+                    reaction_identity_for(msg.id)?.email,
+                ),
                 sender_resolved = reaction_identity_for(msg.id) != null,
                 require_encryption = require_encryption,
             )
@@ -1296,6 +1302,7 @@ fun MailDetailScreen(
         org.astermail.android.ui.common.post_quantum_consent_dialog(
             missing = pending.coverage.missing,
             downgraded = pending.coverage.downgraded,
+            unverified = pending.coverage.unverified,
             on_cancel = { pending_post_quantum_reaction = null },
             on_send_anyway = {
                 pending_post_quantum_reaction = null
@@ -1833,6 +1840,8 @@ fun MailDetailScreen(
                             is_last = is_last,
                             message_index = idx,
                             allow_auto_translate = !is_spam,
+                            show_code_card = !is_spam,
+                            code_card_subject = email?.subject,
                             translation_subject = if (msg.id == subject_translation_owner) email?.subject else null,
                             on_subject_translated = { translated ->
                                 if (msg.id == subject_translation_owner) translated_thread_subject = translated
@@ -1872,6 +1881,25 @@ fun MailDetailScreen(
                                 org.astermail.android.mail.ratchet.PinIdentity.canonical_id(msg.sender_email),
                             ),
                             sender_unauthenticated = msg.id in unauthenticated_message_ids,
+                            trust_links_enabled = msg.id in trust_links_enabled_ids,
+                            trust_dismissed = msg.id in trust_dismissed_ids,
+                            trust_reported = msg.id in trust_reported_ids || email_id in trust_reported_ids,
+                            on_trust_enable_links = { mail_vm.enable_trust_links(msg.id) },
+                            on_trust_report = {
+                                mail_vm.report_phishing(
+                                    listOf(msg.id),
+                                    sender_emails_hint = listOf(msg.sender_email),
+                                    in_spam = is_spam,
+                                )
+                                mail_vm.send_phishing_verdict("phishing", msg.sender_email, msg.body_html)
+                                if (!is_spam) {
+                                    is_spam_override_state.value = true
+                                    on_back()
+                                }
+                            },
+                            on_trust_not_phishing = {
+                                mail_vm.mark_not_phishing(msg.id, msg.sender_email, msg.body_html)
+                            },
                             on_acknowledge_identity = {
                                 mail_vm.acknowledge_identity_change(msg.sender_email)
                             },
@@ -3432,6 +3460,14 @@ internal fun expanded_message(
     allow_auto_translate: Boolean = true,
     translation_subject: String? = null,
     on_subject_translated: (String?) -> Unit = {},
+    show_code_card: Boolean = false,
+    code_card_subject: String? = null,
+    trust_links_enabled: Boolean = false,
+    trust_dismissed: Boolean = false,
+    trust_reported: Boolean = false,
+    on_trust_enable_links: () -> Unit = {},
+    on_trust_report: () -> Unit = {},
+    on_trust_not_phishing: () -> Unit = {},
 ) {
     val colors = AsterMaterial.colors
     val banner_reduce_motion = aster_reduce_motion()
@@ -3449,6 +3485,18 @@ internal fun expanded_message(
         msg.sender_email.trim().lowercase() == my_email &&
         !msg.is_external
     val trust = remember_sender_trust(if (is_own_message) null else msg.trust_message)
+    val message_trust = remember(msg.id, msg.raw_headers, is_own_message, is_system) {
+        if (is_own_message || is_system || !msg.can_report_phishing) null
+        else org.astermail.android.mail.parse_message_trust(msg.raw_headers)
+    }
+    val links_blocked_state = rememberUpdatedState(
+        message_trust?.verdict == org.astermail.android.mail.TrustVerdict.phishing &&
+            !trust_links_enabled && !trust_dismissed,
+    )
+    val link_handler = rememberUpdatedState(on_link_click)
+    val guarded_link_click: (String) -> Unit = remember {
+        { url -> if (!links_blocked_state.value) link_handler.value(url) }
+    }
     val marks_hidden = trust?.show_identity_marks == false
     val shows_official_badge = !is_own_message && is_official_sender(msg)
     val shows_verified_check = !shows_official_badge && trust?.show_verified_badge == true && msg.sender_verified_domain != null
@@ -3653,6 +3701,12 @@ internal fun expanded_message(
                             unverified = trust?.auth_state == org.astermail.android.security.SenderAuthState.unverified,
                             unverified_domain = trust?.domain,
                         )
+                        if (!is_own_message) {
+                            org.astermail.android.ui.safety.SafetyNumberNotice(
+                                email = shown_sender_email,
+                                name = shown_sender_name,
+                            )
+                        }
                         priority_badge(raw_headers = msg.raw_headers)
                     }
                     Spacer(Modifier.width(AsterSpacing.sm))
@@ -3896,6 +3950,16 @@ internal fun expanded_message(
             }
         }
 
+        if (message_trust != null && !trust_dismissed) {
+            message_trust_banner(
+                trust = message_trust,
+                links_enabled = trust_links_enabled,
+                reported = trust_reported,
+                on_enable_links = on_trust_enable_links,
+                on_report = on_trust_report,
+                on_not_phishing = on_trust_not_phishing,
+            )
+        }
         sender_trust_banner(trust)
 
         val phishing_key = remember(msg.id, msg.body_html, msg.body, msg.sender_email, is_system, auth_status) {
@@ -3931,7 +3995,8 @@ internal fun expanded_message(
         }
         val phishing_snapshot = phishing_result
         AnimatedVisibility(
-            visible = phishing_snapshot != null && phishing_snapshot.level != org.astermail.android.security.PhishingLevel.safe,
+            visible = message_trust == null && phishing_snapshot != null &&
+                phishing_snapshot.level != org.astermail.android.security.PhishingLevel.safe,
             enter = aster_expand_in(banner_reduce_motion),
             exit = aster_collapse_out(banner_reduce_motion),
         ) {
@@ -3952,6 +4017,24 @@ internal fun expanded_message(
                 sender = displayed_sender_email(msg.display_sender_email, msg.sender_email),
                 on_acknowledge = on_acknowledge_identity,
             )
+        }
+
+        val card_code = remember(
+            msg.id, msg.body, msg.sender_email, msg.item_type, msg.send_status,
+            code_card_subject, show_code_card, is_own_message, is_pending_send,
+            phishing_snapshot?.level, auth_status, sender_unauthenticated, identity_changed,
+        ) {
+            code_card_value(
+                subject = code_card_subject,
+                msg = msg,
+                enabled = show_code_card && !is_system && !is_pending_send && !identity_changed,
+                is_own_message = is_own_message,
+                phishing_level = phishing_snapshot?.level,
+                sender_failed_auth = auth_status == SenderAuthStatus.failed || sender_unauthenticated,
+            )
+        }
+        AsterExpandVisibility(visible = card_code != null) {
+            if (card_code != null) verification_code_card(code = card_code)
         }
 
         val inline_images_seed = remember(msg.id) { inline_images_memo.get(msg.id, msg.body_html.orEmpty()) }
@@ -4059,7 +4142,7 @@ internal fun expanded_message(
                 inline_images = inline_images,
                 access_token = access_token,
                 on_ready = on_body_ready,
-                on_link_click = on_link_click,
+                on_link_click = guarded_link_click,
                 on_image_click = on_image_click,
                 translation_enabled = translation_enabled && !is_pending_send,
                 allow_auto_translate = allow_auto_translate &&
@@ -4230,7 +4313,7 @@ internal fun expanded_message(
                 allow_external = false,
                 access_token = access_token,
                 on_ready = on_body_ready,
-                on_link_click = on_link_click,
+                on_link_click = guarded_link_click,
                 on_image_click = on_image_click,
                 translation_enabled = translation_enabled && !is_pending_send,
                 allow_auto_translate = allow_auto_translate &&
@@ -8432,7 +8515,7 @@ internal fun email_html_view(
     LaunchedEffect(resume_probe_token.value) {
         if (resume_probe_token.value == 0) return@LaunchedEffect
         delay(BODY_RESUME_PROBE_DELAY_MS)
-        if (renderer_gone.value || renderer_exhausted.value || measure.loaded_built == null) return@LaunchedEffect
+        if (renderer_gone.value || renderer_exhausted.value || prebuilt_html == null) return@LaunchedEffect
         val web = web_ref[0] as? mail_body_web_view
         val usable = web != null && !web.destroyed
         val on_screen = usable && web!!.isAttachedToWindow &&
@@ -8455,13 +8538,18 @@ internal fun email_html_view(
             usable
         }
         if (!alive[0] || renderer_gone.value) return@LaunchedEffect
-        val rebuild = reload_policy.should_rebuild_after_resume(
-            view_present = usable && web === web_ref[0],
+        val rebuild = reload_policy.on_resume_probe(
+            view_present = usable && web === web_ref[0] && measure.loaded_built != null,
             frame_answered = frame_answered,
             content_height = if (usable) web!!.contentHeight else 0,
         )
-        if (rebuild) {
+        if (rebuild != resume_rebuild_action.keep) {
+            if (rebuild == resume_rebuild_action.rebuild_plain_text) {
+                prebuilt_html = runCatching { build_html(plain_text_fallback_body(html)) }
+                    .getOrElse { plain_text_fallback_document(html, bg_hex, fg_hex) }
+            }
             measure.discard_view = true
+            measure.painted = false
             visual_ready.value = false
             measure.loaded_built = null
             web_ref[0] = null
@@ -8470,21 +8558,34 @@ internal fun email_html_view(
     }
 
     LaunchedEffect(load_tick.value, web_generation) {
-        if (load_tick.value == 0) return@LaunchedEffect
+        if (load_tick.value == 0 && prebuilt_html == null) return@LaunchedEffect
         reload_policy.begin_load()
         while (reload_policy.reloads_remaining()) {
             delay(2200)
-            val web = web_ref[0] as? mail_body_web_view ?: return@LaunchedEffect
-            if (web.destroyed) return@LaunchedEffect
-            if (!reload_policy.should_reload(measure.painted, visual_ready.value, web.contentHeight)) return@LaunchedEffect
-            val built = measure.loaded_built ?: return@LaunchedEffect
-            load_body(web, built, notify = false)
+            if (!alive[0] || renderer_exhausted.value) return@LaunchedEffect
+            val web = web_ref[0] as? mail_body_web_view
+            if (web != null && web.destroyed) return@LaunchedEffect
+            if (!reload_policy.should_reload(measure.painted, visual_ready.value, web?.contentHeight ?: 0)) return@LaunchedEffect
+            val built = measure.loaded_built
+            if (web != null && built != null) load_body(web, built, notify = false)
         }
         delay(2600)
-        val regen_web = web_ref[0] as? mail_body_web_view ?: return@LaunchedEffect
-        if (regen_web.destroyed) return@LaunchedEffect
-        if (reload_policy.should_regenerate(measure.painted, visual_ready.value, regen_web.contentHeight)) {
+        if (!alive[0] || renderer_exhausted.value) return@LaunchedEffect
+        val regen_web = web_ref[0] as? mail_body_web_view
+        if (regen_web != null && regen_web.destroyed) return@LaunchedEffect
+        val regen_height = regen_web?.contentHeight ?: 0
+        if (reload_policy.should_regenerate(measure.painted, visual_ready.value, regen_height)) {
             measure.discard_view = true
+            measure.painted = false
+            visual_ready.value = false
+            measure.loaded_built = null
+            web_ref[0] = null
+            web_generation++
+        } else if (reload_policy.on_watchdog_exhausted(measure.painted, visual_ready.value, regen_height)) {
+            prebuilt_html = runCatching { build_html(plain_text_fallback_body(html)) }
+                .getOrElse { plain_text_fallback_document(html, bg_hex, fg_hex) }
+            measure.discard_view = true
+            measure.painted = false
             visual_ready.value = false
             measure.loaded_built = null
             web_ref[0] = null

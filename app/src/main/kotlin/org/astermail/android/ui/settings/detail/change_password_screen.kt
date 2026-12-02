@@ -50,6 +50,10 @@ import org.astermail.android.design.components.AsterCard
 import org.astermail.android.design.components.AsterSecondaryButton
 import org.astermail.android.design.components.AsterTextField
 import org.astermail.android.settings.ChangePasswordViewModel
+import org.astermail.android.settings.host_activity
+import org.astermail.android.settings.is_valid_totp_or_backup_code
+import org.astermail.android.auth.request_passkey_json
+import androidx.compose.ui.platform.LocalContext
 
 @Composable
 fun ChangePasswordScreen(
@@ -60,6 +64,7 @@ fun ChangePasswordScreen(
     org.astermail.android.ui.common.secure_screen()
     val colors = AsterMaterial.colors
     val state by view_model.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
 
     LaunchedEffect(state.success) {
         if (state.success) {
@@ -105,6 +110,20 @@ fun ChangePasswordScreen(
             enabled = !state.is_submitting,
             content_type = ContentType.NewPassword,
         )
+        if (state.totp_enabled) {
+            v_gap(AsterSpacing.md)
+            AsterTextField(
+                label = stringResource(R.string.totp_code_required_label),
+                value = state.totp_code,
+                onValueChange = view_model::set_totp_code,
+                enabled = !state.is_submitting,
+                singleLine = true,
+                keyboard_options = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Characters,
+                    autoCorrectEnabled = false,
+                ),
+            )
+        }
 
         state.held?.let { notice ->
             org.astermail.android.guard.GuardHeldBanner(notice)
@@ -122,11 +141,15 @@ fun ChangePasswordScreen(
         v_gap(AsterSpacing.lg)
         AsterButton(
             label = if (state.is_submitting) stringResource(R.string.updating) else stringResource(R.string.update_password),
-            onClick = { view_model.submit() },
+            onClick = {
+                val host = context.host_activity() ?: context
+                view_model.submit(get_credential = { json -> request_passkey_json(host, json) })
+            },
             enabled = !state.is_submitting &&
                 state.current_password.isNotBlank() &&
                 state.new_password.length >= 12 &&
-                state.new_password == state.confirm_password,
+                state.new_password == state.confirm_password &&
+                (!state.totp_enabled || is_valid_totp_or_backup_code(state.totp_code.trim())),
         )
         v_gap(AsterSpacing.lg)
         Text(

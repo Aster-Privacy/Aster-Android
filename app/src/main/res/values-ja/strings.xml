@@ -1375,6 +1375,8 @@
     <string name="post_quantum_unavailable_message">%1$s はまだ耐量子鍵を公開していないため、このメールは標準のエンドツーエンド暗号化しか使えません。相手に Aster を開くかアプリを更新してもらうと、耐量子保護が戻ります。</string>
     <string name="post_quantum_downgrade_title">想定される耐量子鍵がない状態で送信しますか。</string>
     <string name="post_quantum_downgrade_message">%1$s は耐量子鍵を公開していますが、このメッセージ用に取得した鍵バンドルには耐量子鍵が含まれていません。サーバーの問題のほか、鍵の取得が改ざんされた可能性もあります。耐量子保護を維持するには、キャンセルして後でもう一度お試しください。</string>
+    <string name="post_quantum_unverified_title">耐量子暗号なしで送信しますか？</string>
+    <string name="post_quantum_unverified_message">%1$s は耐量子鍵を持っていますが、Aster が真正性を確認できなかったため、このメッセージには標準のエンドツーエンド暗号化のみを使用できます。しばらくしてからもう一度お試しいただくか、相手に Aster を開いて鍵を再公開するよう依頼してください。</string>
     <string name="key_trust_change_title">暗号化鍵が変更されました</string>
     <string name="key_trust_change_message">前回の取得以降に %1$s の暗号化鍵が変更されました。送信する前に、別の手段で受信者と新しいフィンガープリントを確認してください。</string>
     <string name="key_trust_change_detail">%1$s：以前は %2$s、現在は %3$s。</string>
@@ -2172,6 +2174,7 @@
     <string name="domain_record_required">必須</string>
     <string name="domain_record_recommended">推奨</string>
     <string name="domain_add_invalid">example.com のようなドメイン名を入力してください。</string>
+    <string name="domain_add_www_prefix">wwwなしでドメインを入力してください。</string>
     <string name="domain_add_conflict">このドメインはすでに登録されています。ドメイン一覧を確認するか、別のアカウントで使用されている場合はサポートにお問い合わせください。</string>
     <string name="domain_add_plan_limit">ご利用のプランはカスタムドメインの上限に達しています。プランをアップグレードすると、ドメインをさらに追加できます。</string>
     <string name="domain_verify_success">ドメインの確認が完了し、使用できる状態になりました。</string>
@@ -2945,6 +2948,7 @@
     <string name="scheduled_send_time">%1$s に送信予定</string>
     <string name="scheduled_sending_now">送信しています</string>
     <string name="scheduled_to">宛先：%1$s</string>
+    <string name="sent_row_recipients">宛先：%1$s</string>
     <string name="send_refusal_attachments_too_large">添付ファイルの合計が %1$s を超えています。これがご利用のプランで 1 通に付けられる上限です。送信するには、ファイルを削除するか小さくしてください。下書きは保存されています。</string>
     <string name="send_refusal_recipient_concentration">%1$s のアドレスへ 1 時間に送信できる上限に達しました。1 つのプロバイダへ一度に大量に送信すると、当社のメールサーバーがブロックされます。しばらくしてからもう一度お試しください。下書きは保存されています。</string>
     <string name="send_refusal_that_provider">そのプロバイダ</string>
@@ -3801,4 +3805,21 @@
     <string name="show_reply_buttons_subtitle">メッセージの下部に「返信」と「転送」を表示</string>
     <string name="show_detail_action_bar">アクションバーを表示</string>
     <string name="show_detail_action_bar_subtitle">メッセージの下部に「アーカイブ」「削除」などのアクションを表示します。非表示にしても上部のメニューから使えます。</string>
+    <string name="recovery_codes_backup_ahead">このデバイスにはサーバーより新しいリカバリーバックアップがあるため、リカバリーコードを保存できませんでした。サポートにお問い合わせください。</string>
+    <string name="trust_banner_phishing_title">このメッセージはフィッシングの可能性があります</string>
+    <string name="trust_banner_suspicious_title">このメッセージには注意してください</string>
+    <string name="trust_banner_phishing_body">このメッセージのリンクはオフになっています。個人情報やパスワードを返信しないでください。</string>
+    <string name="trust_banner_suspicious_body">リンクを開いたり返信したりする前に、送信者を確認してください。</string>
+    <string name="trust_banner_enable_links">リンクをオンにする</string>
+    <string name="trust_banner_report">フィッシングを報告</string>
+    <string name="trust_banner_not_phishing">フィッシングではない</string>
+    <string name="trust_reason_impersonation">このメッセージは、実際には送信していないサービスからのものを装っています。</string>
+    <string name="trust_reason_self_name">送信者名があなた自身の名前またはアドレスに設定されています。</string>
+    <string name="trust_reason_address_in_name">送信者名に、送信元とは異なるアドレスが表示されています。</string>
+    <string name="trust_reason_lookalike_sender">送信者のアドレスはよく知られたアドレスに似ていますが、異なります。</string>
+    <string name="trust_reason_unverified_sender">このメッセージが送信者のドメインから送られたことを確認できませんでした。</string>
+    <string name="trust_reason_deceptive_link">リンクの表示先と実際に開く先が異なります。</string>
+    <string name="trust_reason_reported_link">このメッセージのリンクは、他のユーザーがフィッシングとして報告したサイトにつながります。</string>
+    <string name="trust_reason_form">このメッセージは、メール内に直接情報を入力するよう求めています。</string>
+    <string name="send_error_inline_image_rejected">埋め込み画像が無効なため、メッセージを送信できませんでした。画像を削除してもう一度お試しください。</string>
 </resources>

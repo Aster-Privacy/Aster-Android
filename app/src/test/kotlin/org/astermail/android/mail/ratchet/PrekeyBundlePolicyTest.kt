@@ -137,6 +137,7 @@ class PrekeyBundlePolicyTest {
         }.exceptionOrNull()
         assertTrue(thrown is PostQuantumUnavailableException)
         assertEquals(listOf(recipient_email), (thrown as PostQuantumUnavailableException).recipients)
+        assertTrue(thrown.keys_unverified)
         assertEquals(0, pgp_calls)
     }
 
@@ -292,5 +293,44 @@ class PrekeyBundlePolicyTest {
             )
         }.exceptionOrNull()
         assertTrue(thrown is PgpFallbackSealException)
+    }
+    @Test
+    fun `a bundle signs its post quantum key only with a full size key under the signature`() {
+        val full = ByteArray(X3dh.ML_KEM_768_EK_LEN)
+        assertTrue(bundle_signs_pq_identity(true, full))
+        assertFalse(bundle_signs_pq_identity(false, full))
+        assertFalse(bundle_signs_pq_identity(true, null))
+        assertFalse(bundle_signs_pq_identity(true, ByteArray(32)))
+    }
+
+    @Test
+    fun `a contact that once signed its post quantum key cannot drop the signature`() {
+        assertTrue(signed_pq_identity_dropped(pq_signed_seen = true, signs_pq = false))
+        assertFalse(signed_pq_identity_dropped(pq_signed_seen = true, signs_pq = true))
+        assertFalse(signed_pq_identity_dropped(pq_signed_seen = false, signs_pq = false))
+    }
+
+    @Test
+    fun `the signed key policy refuses only bundles without a signed post quantum key`() {
+        assertTrue(bundle_below_signed_key_policy(require_signed_keys = true, signs_pq = false))
+        assertFalse(bundle_below_signed_key_policy(require_signed_keys = true, signs_pq = true))
+        assertFalse(bundle_below_signed_key_policy(require_signed_keys = false, signs_pq = false))
+    }
+
+    @Test
+    fun `recipients that trim alike are fetched once`() = runTest {
+        val fetched = mutableListOf<String>()
+        seal_pgp_for_recipients(
+            recipients = listOf(recipient_email, "$recipient_email\u0085"),
+            own_public_key = "own key",
+            fetch_public_key = {
+                fetched.add(it)
+                "recipient key"
+            },
+            is_owner_key_trusted = { _, _ -> true },
+            can_encrypt_to = { true },
+            encrypt_and_sign = { "sealed" },
+        )
+        assertEquals(listOf(recipient_email), fetched)
     }
 }

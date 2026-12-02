@@ -82,11 +82,15 @@ object LevelTwoEnvelope {
     fun read_keys(store: SessionKeyStore): List<ByteArray> {
         val seen = mutableSetOf<String>()
         val out = mutableListOf<ByteArray>()
+        val retired = store.public_constants_retired()
         val candidates = listOfNotNull(store.get_data_kek()) +
             store.get_decrypt_keks().mapNotNull(StorageWriteKey::decode_legacy_key) +
-            StorageWriteKey.public_mail_kek_raws()
+            StorageWriteKey.constant_read_keys(store)
         for (key in candidates) {
-            if (key.size != StorageWriteKey.KEY_LENGTH || !seen.add(StorageWriteKey.encode_key(key))) {
+            if (key.size != StorageWriteKey.KEY_LENGTH ||
+                (retired && StorageWriteKey.is_public_mail_kek(key)) ||
+                !seen.add(StorageWriteKey.encode_key(key))
+            ) {
                 key.fill(0)
                 continue
             }

@@ -30,17 +30,12 @@ class BootReceiver : BroadcastReceiver() {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED ||
             intent.action == Intent.ACTION_MY_PACKAGE_REPLACED
         ) {
-            MailPollingWorker.enqueue(context)
-            PersistentPushService.start_if_enabled(context)
             val app = context.applicationContext
-            val pending = goAsync()
-            Thread {
-                try {
-                    runCatching { UnifiedPushState.sync_registration(app) }
-                } finally {
-                    pending.finish()
-                }
-            }.apply { name = "aster-boot-sync" }.start()
+            run_async {
+                runCatching { MailPollingWorker.enqueue(app) }
+                runCatching { PersistentPushService.start_if_enabled(app) }
+                runCatching { UnifiedPushState.sync_registration(app) }
+            }
         }
     }
 }

@@ -1390,6 +1390,8 @@
     <string name="post_quantum_unavailable_message">%1$s nie opublikował jeszcze kluczy postkwantowych, więc ta wiadomość może użyć tylko standardowego szyfrowania end-to-end. Poproś tę osobę o otwarcie Aster lub zaktualizowanie aplikacji.</string>
     <string name="post_quantum_downgrade_title">Wysłać bez oczekiwanych kluczy postkwantowych?</string>
     <string name="post_quantum_downgrade_message">%1$s publikuje klucze postkwantowe, ale zestaw kluczy pobrany dla tej wiadomości nie zawiera żadnego z nich. Przyczyną może być problem serwera albo manipulacja przy pobieraniu kluczy. Aby zachować ochronę postkwantową, anuluj i spróbuj ponownie później.</string>
+    <string name="post_quantum_unverified_title">Wysłać bez szyfrowania postkwantowego?</string>
+    <string name="post_quantum_unverified_message">%1$s ma klucze postkwantowe, ale Aster nie mógł potwierdzić ich autentyczności, więc ta wiadomość może używać tylko standardowego szyfrowania end-to-end. Spróbuj ponownie za chwilę albo poproś odbiorcę o otwarcie Aster, aby ponownie opublikować klucze.</string>
     <string name="key_trust_change_title">Klucz szyfrowania się zmienił</string>
     <string name="key_trust_change_message">Klucz szyfrowania dla %1$s zmienił się od ostatniego sprawdzenia. Przed wysłaniem potwierdź nowy odcisk klucza z odbiorcą innym kanałem.</string>
     <string name="key_trust_change_detail">%1$s: było %2$s, jest %3$s.</string>
@@ -2190,6 +2192,7 @@
     <string name="domain_record_required">Wymagane</string>
     <string name="domain_record_recommended">Zalecane</string>
     <string name="domain_add_invalid">Wpisz nazwę domeny, na przykład example.com.</string>
+    <string name="domain_add_www_prefix">Wpisz swoją domenę bez www.</string>
     <string name="domain_add_conflict">Ta domena jest już zarejestrowana. Sprawdź swoją listę domen lub skontaktuj się z pomocą techniczną, jeśli korzysta z niej inne konto.</string>
     <string name="domain_add_plan_limit">Twój plan osiągnął limit domen własnych. Przejdź na wyższy plan, aby dodać kolejną domenę.</string>
     <string name="domain_verify_success">Twoja domena jest zweryfikowana i gotowa do użycia.</string>
@@ -3007,6 +3010,7 @@
     <string name="scheduled_send_time">Zaplanowano na %1$s</string>
     <string name="scheduled_sending_now">Trwa wysyłanie</string>
     <string name="scheduled_to">Do: %1$s</string>
+    <string name="sent_row_recipients">Do: %1$s</string>
     <string name="send_refusal_attachments_too_large">Te załączniki ważą razem więcej niż %1$s, a to maksimum dla jednej wiadomości w Twoim planie. Aby ją wysłać, usuń lub zmniejsz plik. Wersja robocza jest zapisana.</string>
     <string name="send_refusal_recipient_concentration">Z Twojego konta wysłano już tyle wiadomości na adresy w %1$s, ile dopuszczamy w ciągu godziny. Wysyłanie tylu wiadomości naraz do jednego dostawcy powoduje blokowanie naszych serwerów pocztowych. Spróbuj później. Wersja robocza jest zapisana.</string>
     <string name="send_refusal_that_provider">tej domenie</string>
@@ -3894,4 +3898,21 @@
     <string name="show_reply_buttons_subtitle">Pokaż Odpowiedz i Przekaż na dole wiadomości</string>
     <string name="show_detail_action_bar">Pokaż pasek akcji</string>
     <string name="show_detail_action_bar_subtitle">Pokaż Archiwizuj, Usuń i inne akcje na dole wiadomości. Po ukryciu znajdziesz je w menu u góry.</string>
+    <string name="recovery_codes_backup_ahead">Nie udało się zapisać kodów odzyskiwania, ponieważ to urządzenie ma nowszą kopię zapasową odzyskiwania niż serwer. Skontaktuj się z pomocą techniczną.</string>
+    <string name="trust_banner_phishing_title">Ta wiadomość może być próbą phishingu</string>
+    <string name="trust_banner_suspicious_title">Zachowaj ostrożność w przypadku tej wiadomości</string>
+    <string name="trust_banner_phishing_body">Linki w tej wiadomości są wyłączone. Nie odpowiadaj, podając dane osobowe ani hasła.</string>
+    <string name="trust_banner_suspicious_body">Sprawdź nadawcę, zanim otworzysz linki lub odpowiesz.</string>
+    <string name="trust_banner_enable_links">Włącz linki</string>
+    <string name="trust_banner_report">Zgłoś phishing</string>
+    <string name="trust_banner_not_phishing">To nie phishing</string>
+    <string name="trust_reason_impersonation">Ta wiadomość udaje, że pochodzi z usługi, która jej nie wysłała.</string>
+    <string name="trust_reason_self_name">Nazwa nadawcy jest ustawiona na Twoje imię lub adres.</string>
+    <string name="trust_reason_address_in_name">Nazwa nadawcy pokazuje adres inny niż ten, z którego wysłano wiadomość.</string>
+    <string name="trust_reason_lookalike_sender">Adres nadawcy wygląda jak znany adres, ale jest inny.</string>
+    <string name="trust_reason_unverified_sender">Nie udało się potwierdzić, że ta wiadomość pochodzi z domeny nadawcy.</string>
+    <string name="trust_reason_deceptive_link">Link pokazuje jeden adres, ale otwiera inny.</string>
+    <string name="trust_reason_reported_link">Linki w tej wiadomości prowadzą do witryn zgłoszonych przez innych jako phishing.</string>
+    <string name="trust_reason_form">Ta wiadomość prosi o wpisanie informacji bezpośrednio w e-mailu.</string>
+    <string name="send_error_inline_image_rejected">Nie udało się wysłać wiadomości, ponieważ obraz wstawiony w treści jest nieprawidłowy. Usuń obraz i spróbuj ponownie.</string>
 </resources>

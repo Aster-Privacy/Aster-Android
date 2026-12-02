@@ -129,12 +129,12 @@ class HandshakeLegacyVectorTest {
     @Test
     fun unknown_versions_are_refused() {
         val rejected = vectors.getJSONArray("rejected_versions")
-        val versions = (0 until rejected.length()).map { rejected.getInt(it) } + listOf(5, Int.MAX_VALUE)
+        val versions = (0 until rejected.length()).map { rejected.getInt(it) } + listOf(X3dh.READ_VERSION_MAX + 1, Int.MAX_VALUE)
         for (version in versions) {
             assertFalse(X3dh.is_readable_version(version))
             assertThrows(IllegalArgumentException::class.java) { derive(version, "none") }
         }
         assertTrue(X3dh.is_readable_version(null))
-        for (version in 1..4) assertTrue(X3dh.is_readable_version(version))
+        for (version in 1..X3dh.READ_VERSION_MAX) assertTrue(X3dh.is_readable_version(version))
     }
 }

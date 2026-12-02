@@ -129,4 +129,22 @@ class VaultWriterSourceTest {
         val body = text.substring(start, text.indexOf("private fun backup_vault_bytes(", start))
         assertTrue(body.indexOf("generate_recovery_share(") < body.indexOf("replace_through("))
     }
+
+    @Test
+    fun `new recovery shares leave the code hash out only once the server allows it`() {
+        mapOf(
+            "auth/AuthRepository.kt" to "code_hash = if (include_code_hash) code_hash else \"\",",
+            "auth/RecoveryViewModel.kt" to "code_hash = if (is_code_hash_optional) \"\" else code_hash,",
+        ).forEach { (name, expected) ->
+            val text = File(app_root, name).readText()
+            val start = text.indexOf("private fun generate_recovery_share(")
+            assertTrue(name, start >= 0)
+            val body = text.substring(start, text.indexOf("code_verifier = ", start) + 16)
+            assertTrue(name, body.contains(expected))
+            assertTrue(name, body.contains("code_verifier = "))
+        }
+        val repository = File(app_root, "auth/AuthRepository.kt").readText()
+        assertTrue(repository.contains("val include_code_hash = status?.code_hash_optional != true"))
+        assertTrue(repository.contains("generate_recovery_share(code, recovery_key, verifier_salt, include_code_hash)"))
+    }
 }
