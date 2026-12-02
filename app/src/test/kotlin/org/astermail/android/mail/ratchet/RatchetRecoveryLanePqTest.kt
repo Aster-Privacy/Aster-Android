@@ -57,6 +57,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -322,6 +323,17 @@ class RatchetRecoveryLanePqTest {
         val first = send()
 
         assertEquals(1, first.recovery?.v)
+        coVerify(exactly = 0) { identity_pins.pin_lane_key(any()) }
+    }
+
+    @Test
+    fun `a failed lane key lookup stops the send instead of sealing v1`() = runTest {
+        serve_bundle(post_quantum = true)
+        coEvery { ratchet_api.fetch_lane_key(any()) } throws java.io.IOException("offline")
+
+        val failure = runCatching { send() }.exceptionOrNull()
+
+        assertTrue(failure is RecipientLookupUnavailableException)
         coVerify(exactly = 0) { identity_pins.pin_lane_key(any()) }
     }
 }

@@ -887,6 +887,8 @@ class RatchetEncryptor @Inject constructor(
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (unavailable: RecipientLookupUnavailableException) {
+            throw unavailable
         } catch (t: Throwable) {
             throw RatchetEncryptionException(recipient_email, "recovery lane unavailable", t)
         } finally {
@@ -934,7 +936,7 @@ class RatchetEncryptor @Inject constructor(
         transcript: RecoveryLane.Transcript,
         heal_sender_jwk: suspend () -> String?,
     ): RecoveryLane.Data? {
-        val lane_key = lane_key_store.fetch_recipient_lane_key(recipient.identity_public)
+        val lane_key = lane_key_store.fetch_recipient_lane_key(recipient.identity_public, recipient_email)
         if (lane_key != null) {
             identity_pins.pin_lane_key(recipient_email)
         } else if (identity_pins.lane_key_pin(recipient_email) != LaneSenderPin.UNPINNED) {

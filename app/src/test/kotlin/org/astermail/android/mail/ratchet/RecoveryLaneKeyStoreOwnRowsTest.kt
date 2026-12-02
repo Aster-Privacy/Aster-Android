@@ -150,7 +150,9 @@ class RecoveryLaneKeyStoreOwnRowsTest {
         }
         val store = RecoveryLaneKeyStore(api).also { it.use_clock { now_ms } }
 
-        assertNull(store.fetch_recipient_lane_key(public))
+        val failure = runCatching { store.fetch_recipient_lane_key(public, "bob@example.com") }.exceptionOrNull()
+        assertTrue(failure is RecipientLookupUnavailableException)
+        assertEquals("bob@example.com", (failure as RecipientLookupUnavailableException).recipient)
         assertNotNull(store.fetch_recipient_lane_key(public))
         coVerify(exactly = 2) { api.fetch_lane_key(public) }
     }
@@ -171,7 +173,8 @@ class RecoveryLaneKeyStoreOwnRowsTest {
         }
         val store = RecoveryLaneKeyStore(api).also { it.use_clock { now_ms } }
 
-        assertNull(store.fetch_recipient_lane_key(public))
+        val failure = runCatching { store.fetch_recipient_lane_key(public) }.exceptionOrNull()
+        assertTrue(failure is RecipientLookupUnavailableException)
         assertNotNull(store.fetch_recipient_lane_key(public))
     }
 
