@@ -1,0 +1,7 @@
+Guard now shows Off when every protection is off.
+The swipe-back gesture now matches the back arrow.
+Message bodies stay visible when an email's styles hide them.
+Draft lists show every draft, even when one can't be opened.
+You can hide reply buttons and the action bar in reading options.
+Mail shows a trust banner and a verification code card.
+Inbox pages load sooner as you scroll.
