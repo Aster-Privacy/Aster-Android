@@ -23,7 +23,9 @@ package org.astermail.android.mail.ratchet
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 
 class SelfSendPolicyTest {
@@ -119,5 +121,78 @@ class SelfSendPolicyTest {
         val sealed = seal(emptyList(), listOf(hidden))
         assertEquals(listOf(listOf(me), listOf(hidden)), ratchet_calls)
         assertEquals("ratchet:$hidden", sealed.recipient_bodies[hidden])
+    }
+
+    @Test
+    fun `plus tagged and dotted forms match the own address on the hosted domain`() {
+        val known = listOf("windy.cat@astermail.org")
+        assertTrue(matches_own_address("windycat@astermail.org", known))
+        assertTrue(matches_own_address("Windy.Cat+news@AsterMail.org", known))
+        assertTrue(matches_own_address("w.i.n.d.y.c.a.t@astermail.org", known))
+    }
+
+    @Test
+    fun `dots stay significant on a custom domain and plus tags are stripped`() {
+        val known = listOf("windy.cat@custom.example")
+        assertTrue(matches_own_address("windy.cat+x@custom.example", known))
+        assertFalse(matches_own_address("windycat@custom.example", known))
+    }
+
+    @Test
+    fun `look alike addresses do not match`() {
+        val known = listOf("windy@astermail.org")
+        assertFalse(matches_own_address("windy@astermail.org.evil.example", known))
+        assertFalse(matches_own_address("windy@aster.cx", known))
+        assertFalse(matches_own_address("windyy@astermail.org", known))
+        assertFalse(matches_own_address("", known))
+        assertFalse(matches_own_address("+tag@astermail.org", listOf("+tag@astermail.org")))
+        assertFalse(matches_own_address("windy@astermail.org", listOf(null, "")))
+    }
+
+    @Test
+    fun `a registered alias matches and another users alias does not`() {
+        val known = listOf("windy@astermail.org", "side.alias@astermail.org")
+        assertTrue(matches_own_address("sidealias+a@astermail.org", known))
+        assertFalse(matches_own_address("other@astermail.org", known))
+    }
+
+    @Test
+    fun `self copy addresses are parsed from the server message`() {
+        assertEquals(
+            listOf("a@astermail.org", "b@custom.example"),
+            parse_self_copy_addresses("a@astermail.org,b@custom.example,a@astermail.org"),
+        )
+        assertTrue(parse_self_copy_addresses("not an address @@ x@").isEmpty())
+    }
+
+    @Test
+    fun `the own copy is sealed only to the local own key`() {
+        val seen = ArrayList<List<String>>()
+        val sealed = seal_to_own_key_only(
+            own_public_key = "OWN_KEY",
+            can_encrypt_to = { it == "OWN_KEY" },
+            encrypt_and_sign = { keys -> seen.add(keys); "sealed" },
+        )
+        assertEquals("sealed", sealed)
+        assertEquals(listOf(listOf("OWN_KEY")), seen)
+    }
+
+    @Test
+    fun `a missing or unusable own key fails closed without sealing`() {
+        var called = false
+        for (key in listOf<String?>(null, "", "  ", "BAD")) {
+            try {
+                seal_to_own_key_only(key, { it == "OWN_KEY" }, { called = true; "x" })
+                fail("expected failure for $key")
+            } catch (_: PgpFallbackSealException) {
+            }
+        }
+        assertFalse(called)
+        try {
+            seal_to_own_key_only("OWN_KEY", { true }, { null })
+            fail("expected failure")
+        } catch (_: PgpFallbackSealException) {
+        }
+        assertNull(null)
     }
 }
