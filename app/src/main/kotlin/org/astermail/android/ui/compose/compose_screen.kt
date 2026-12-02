@@ -2468,6 +2468,12 @@ private fun compose_screen_content(
                         post_quantum_missing = gate.coverage.missing
                         return@launch
                     }
+                    is org.astermail.android.mail.PostQuantumSendGate.Unavailable -> {
+                        is_sending = false
+                        send_lock.set(false)
+                        send_error = context.getString(R.string.send_problem_failed_message)
+                        return@launch
+                    }
                     org.astermail.android.mail.PostQuantumSendGate.Proceed -> Unit
                 }
             }

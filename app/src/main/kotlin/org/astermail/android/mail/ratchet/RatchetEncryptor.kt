@@ -61,7 +61,13 @@ enum class PostQuantumRecipientStatus { SUPPORTED, UNSUPPORTED, DOWNGRADED }
 data class PostQuantumCoverage(
     val missing: List<String> = emptyList(),
     val downgraded: List<String> = emptyList(),
+    val unavailable: List<String> = emptyList(),
 )
+
+internal fun is_lookup_unavailable(error: Throwable): Boolean =
+    generateSequence(error) { it.cause }.take(8).any {
+        it is RecipientLookupUnavailableException || it is java.io.IOException
+    }
 
 internal fun classify_post_quantum_bundle(
     pq_capable: Boolean?,
@@ -181,6 +187,7 @@ class RatchetEncryptor @Inject constructor(
 
         val missing = mutableListOf<String>()
         val downgraded = mutableListOf<String>()
+        val unavailable = mutableListOf<String>()
         for (recipient_email in recipients) {
             val status = runCatching {
                 val conversation_id = X3dh.derive_conversation_id(sender_email, recipient_email)
@@ -205,6 +212,7 @@ class RatchetEncryptor @Inject constructor(
                         } catch (c: kotlinx.coroutines.CancellationException) {
                             throw c
                         } catch (t: Throwable) {
+                            if (is_lookup_unavailable(t)) throw t
                             null
                         }
                     }
@@ -229,7 +237,11 @@ class RatchetEncryptor @Inject constructor(
                 }
             }.getOrElse {
                 if (it is CancellationException) throw it
-                PostQuantumRecipientStatus.UNSUPPORTED
+                if (is_lookup_unavailable(it)) null else PostQuantumRecipientStatus.UNSUPPORTED
+            }
+            if (status == null) {
+                unavailable.add(recipient_email)
+                continue
             }
             if (status == PostQuantumRecipientStatus.SUPPORTED) continue
             missing.add(recipient_email)
@@ -238,7 +250,7 @@ class RatchetEncryptor @Inject constructor(
             }.getOrDefault(false)
             if (status == PostQuantumRecipientStatus.DOWNGRADED || established) downgraded.add(recipient_email)
         }
-        return PostQuantumCoverage(missing = missing, downgraded = downgraded)
+        return PostQuantumCoverage(missing = missing, downgraded = downgraded, unavailable = unavailable)
     }
 
     suspend fun encrypt_envelope(

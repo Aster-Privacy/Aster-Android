@@ -124,6 +124,12 @@ class RecipientExistenceTest {
     }
 
     @Test
+    fun a_failed_key_lookup_stops_the_send_instead_of_prompting() = runBlocking {
+        val coverage = PostQuantumCoverage(missing = listOf("a@aster.cx"), unavailable = listOf("b@aster.cx"))
+        assertEquals(PostQuantumSendGate.Unavailable(listOf("b@aster.cx")), post_quantum_send_gate(coverage, find))
+    }
+
+    @Test
     fun real_account_without_post_quantum_keys_still_prompts() = runBlocking {
         val coverage = PostQuantumCoverage(missing = listOf("nopq@aster.cx"), downgraded = listOf("nopq@aster.cx"))
         assertEquals(PostQuantumSendGate.Prompt(coverage), post_quantum_send_gate(coverage, find))
