@@ -7561,6 +7561,7 @@ private fun email_image_client(context: android.content.Context): okhttp3.OkHttp
             .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
             .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
             .followRedirects(false)
+            .connectionPool(org.astermail.android.api.network.idle_connections.track(okhttp3.ConnectionPool()))
             .build()
             .apply {
                 dispatcher.maxRequests = 64
