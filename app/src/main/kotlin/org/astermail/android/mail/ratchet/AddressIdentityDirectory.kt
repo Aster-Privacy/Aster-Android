@@ -35,6 +35,7 @@ import org.astermail.android.crypto.ratchet.AddressKeySet
 import org.astermail.android.crypto.ratchet.AddressKeySource
 import org.astermail.android.crypto.ratchet.DerivedAddressKey
 import org.astermail.android.storage.SessionKeyStore
+import org.astermail.android.storage.TokenStore
 
 enum class AddressEntryState { ACTIVE, INACTIVE, FAILED }
 
@@ -65,10 +66,11 @@ open class AddressIdentityDirectory @Inject constructor(
     private val identity_pins: RatchetIdentityPinStore,
     private val owner_keys: AddressOwnerKeys? = null,
     private val lane_keys: RecoveryLaneKeyStore? = null,
+    private val token_store: TokenStore? = null,
 ) {
     private val publish_api = OwnerBoundRatchetApi(ratchet_api)
 
-    private val owner_source = PublishOwnerSource(session_key_store, null)
+    private val owner_source = PublishOwnerSource(session_key_store, token_store)
 
     private data class PublishedState(
         val fingerprint: String,

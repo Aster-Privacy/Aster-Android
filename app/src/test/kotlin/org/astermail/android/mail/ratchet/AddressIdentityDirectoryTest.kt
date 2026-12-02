@@ -39,6 +39,7 @@ import org.astermail.android.crypto.ratchet.AddressKeySource
 import org.astermail.android.crypto.ratchet.RatchetCrypto
 import org.astermail.android.crypto.ratchet.RecoveryLaneKey
 import org.astermail.android.storage.SessionKeyStore
+import org.astermail.android.storage.TokenStore
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -620,5 +621,42 @@ class AddressIdentityDirectoryTest {
         assertFalse(directory.is_own_address_identity_key(listOf(alias), peer_source.identity_public))
         val sets = directory.receiver_key_sets(alias)
         assertTrue(sets.any { it.identity_public == derived.identity_public })
+    }
+
+    private fun token_store_for(subject: String): TokenStore {
+        val payload = java.util.Base64.getUrlEncoder().withoutPadding()
+            .encodeToString("{\"sub\":\"$subject\"}".toByteArray(Charsets.UTF_8))
+        val token = "header.$payload.signature"
+        return mockk<TokenStore>(relaxed = true).also {
+            every { it.refresh_token } returns token
+            every { it.access_token } returns token
+        }
+    }
+
+    @Test
+    fun `address entries are not published when the session token belongs to another account`() = runTest {
+        every { session_key_store.get_user_id() } returns "user-a"
+        val directory = AddressIdentityDirectory(
+            session_key_store,
+            ratchet_api,
+            identity_pins,
+            token_store = token_store_for("user-b"),
+        ).also { it.now_ms = { clock } }
+        directory.publish_address_entries(listOf(alias))
+        runCatching { directory.address_entry_state(alias) }
+        coVerify(exactly = 0) { ratchet_api.upload_address_bundle(any()) }
+    }
+
+    @Test
+    fun `address entries are published when the session token matches the vault owner`() = runTest {
+        every { session_key_store.get_user_id() } returns "user-a"
+        val directory = AddressIdentityDirectory(
+            session_key_store,
+            ratchet_api,
+            identity_pins,
+            token_store = token_store_for("USER-A"),
+        ).also { it.now_ms = { clock } }
+        directory.publish_address_entries(listOf(alias))
+        coVerify(atLeast = 1) { ratchet_api.upload_address_bundle(any()) }
     }
 }

@@ -225,7 +225,7 @@ class AuthRepository @Inject constructor(
     private val dead_session_mutex = kotlinx.coroutines.sync.Mutex()
     private val vault_commit_mutex = org.astermail.android.crypto.storage_rotation.VaultWriteLock.mutex
     private val vault_updates by lazy {
-        org.astermail.android.crypto.storage_rotation.VaultUpdates(api_client, session_key_store)
+        org.astermail.android.crypto.storage_rotation.VaultUpdates(api_client, session_key_store, token_store)
     }
     private val storage_rekey_service by lazy {
         org.astermail.android.crypto.storage_rotation.StorageRekeyService(context, api_client, session_key_store)
