@@ -62,7 +62,12 @@ class RatchetDecryptor @Inject constructor(
     private val keys_api: KeysApi,
     private val lane_replay_vault: LaneReplayVault,
     private val lane_key_store: RecoveryLaneKeyStore = RecoveryLaneKeyStore(ratchet_api),
+    private val token_store: org.astermail.android.storage.TokenStore? = null,
 ) {
+
+    internal val reseal_api: RatchetApi by lazy {
+        OwnerBoundRatchetApi(ratchet_api, PublishOwnerSource(session_key_store, token_store))
+    }
 
     private data class ReceiverKeySet(
         val identity_jwk: String,
@@ -1472,7 +1477,7 @@ class RatchetDecryptor @Inject constructor(
         val seal = PrekeySeal.from_store(session_key_store)
         val pt = try {
             open_and_reseal_pq_secret(
-                ratchet_api,
+                reseal_api,
                 seal,
                 key_id,
                 resp,

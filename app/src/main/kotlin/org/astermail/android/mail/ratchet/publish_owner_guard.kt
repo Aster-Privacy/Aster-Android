@@ -81,41 +81,52 @@ suspend fun require_publish_owner() {
     if (!owner.holds()) throw PublishOwnerChangedException()
 }
 
-class OwnerBoundRatchetApi(private val delegate: RatchetApi) : RatchetApi by delegate {
+suspend fun require_publish_owner(fallback: PublishOwnerSource?) {
+    if (currentCoroutineContext()[PublishOwner] != null || fallback == null) return require_publish_owner()
+    if (fallback.vault_owner().isNullOrBlank()) return
+    if (fallback.current() == null) throw PublishOwnerChangedException()
+}
+
+class OwnerBoundRatchetApi(
+    private val delegate: RatchetApi,
+    private val fallback: PublishOwnerSource? = null,
+) : RatchetApi by delegate {
+    private suspend fun guard() = require_publish_owner(fallback)
+
     override suspend fun upload_prekey_bundle(request: UploadPrekeyBundleRequest): Boolean {
-        require_publish_owner()
+        guard()
         return delegate.upload_prekey_bundle(request)
     }
 
     override suspend fun upload_address_bundle(request: UploadAddressBundleRequest): AddressBundleUpload {
-        require_publish_owner()
+        guard()
         return delegate.upload_address_bundle(request)
     }
 
     override suspend fun put_lane_key(request: UploadLaneKeyRequest): Boolean {
-        require_publish_owner()
+        guard()
         return delegate.put_lane_key(request)
     }
 
     override suspend fun upload_ec_prekeys(request: UploadEcPrekeysRequest): Boolean {
-        require_publish_owner()
+        guard()
         return delegate.upload_ec_prekeys(request)
     }
 
     override suspend fun put_ec_prekey_secret(key_id: Int, request: ResealEcPrekeySecretRequest): Boolean {
-        require_publish_owner()
+        guard()
         return delegate.put_ec_prekey_secret(key_id, request)
     }
 
     override suspend fun store_pq_secret(request: StorePqSecretRequest): Boolean {
-        require_publish_owner()
+        guard()
         return delegate.store_pq_secret(request)
     }
 
     override suspend fun report_envelope_capability(
         request: ReportEnvelopeCapabilityRequest,
     ): EnvelopeCapabilityResponse? {
-        require_publish_owner()
+        guard()
         return delegate.report_envelope_capability(request)
     }
 }

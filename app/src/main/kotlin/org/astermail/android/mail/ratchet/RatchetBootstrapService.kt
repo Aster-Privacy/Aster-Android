@@ -71,7 +71,7 @@ class RatchetBootstrapService @Inject constructor(
 
     private val owner_source = PublishOwnerSource(session_key_store, token_store)
 
-    private val publish_api = OwnerBoundRatchetApi(ratchet_api)
+    private val publish_api = OwnerBoundRatchetApi(ratchet_api, owner_source)
 
     private val capability_reporter by lazy {
         EnvelopeCapabilityReporter(

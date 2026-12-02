@@ -281,4 +281,108 @@ class PublishOwnerGuardTest {
         assertTrue(dropped)
         coVerify(exactly = 0) { api.put_lane_key(any()) }
     }
+
+    private fun owner_source(vault: String, token: String): PublishOwnerSource {
+        val session_key_store = mockk<SessionKeyStore>()
+        val token_store = mockk<TokenStore>()
+        every { session_key_store.get_user_id() } returns vault
+        every { token_store.refresh_token } returns jwt(token)
+        every { token_store.access_token } returns jwt(token)
+        return PublishOwnerSource(session_key_store, token_store)
+    }
+
+    @Test
+    fun `a publish outside an owner job is dropped when the session belongs to another account`() = runTest {
+        for ((name, call) in publish_calls) {
+            val api = mockk<RatchetApi>(relaxed = true)
+            coEvery { api.upload_address_bundle(any()) } returns AddressBundleUpload.Failed
+            val guarded = OwnerBoundRatchetApi(api, owner_source("user-a", "user-b"))
+            val dropped = try {
+                call(guarded)
+                false
+            } catch (_: PublishOwnerChangedException) {
+                true
+            }
+            assertTrue("$name was not dropped", dropped)
+            verify_no_publish(api)
+        }
+    }
+
+    @Test
+    fun `a publish outside an owner job goes through when the session matches the vault`() = runTest {
+        for ((name, call) in publish_calls) {
+            val api = mockk<RatchetApi>(relaxed = true)
+            coEvery { api.upload_address_bundle(any()) } returns AddressBundleUpload.Failed
+            val guarded = OwnerBoundRatchetApi(api, owner_source("user-a", "USER-A"))
+            val dropped = try {
+                call(guarded)
+                false
+            } catch (_: PublishOwnerChangedException) {
+                true
+            }
+            assertFalse("$name was dropped", dropped)
+        }
+    }
+
+    @Test
+    fun `the decrypt path does not store a pq secret for another signed in account`() = runTest {
+        val api = mockk<RatchetApi>(relaxed = true)
+        val session_key_store = mockk<SessionKeyStore>(relaxed = true)
+        val token_store = mockk<TokenStore>()
+        every { session_key_store.get_user_id() } returns "user-a"
+        every { token_store.refresh_token } returns jwt("user-b")
+        every { token_store.access_token } returns jwt("user-b")
+        val decryptor = RatchetDecryptor(
+            state_store = mockk(relaxed = true),
+            session_key_store = session_key_store,
+            ratchet_api = api,
+            syncer = mockk(relaxed = true),
+            conversation_locks = ConversationLocks(),
+            auth_repository = dagger.Lazy { mockk(relaxed = true) },
+            identity_pins = mockk(relaxed = true),
+            plaintext_cache = mockk(relaxed = true),
+            escrow = mockk(relaxed = true),
+            address_directory = mockk(relaxed = true),
+            keys_api = mockk(relaxed = true),
+            lane_replay_vault = mockk(relaxed = true),
+            lane_key_store = RecoveryLaneKeyStore(api),
+            token_store = token_store,
+        )
+
+        val dropped = try {
+            decryptor.reseal_api.store_pq_secret(StorePqSecretRequest(9, "sealed", "nonce"))
+            false
+        } catch (_: PublishOwnerChangedException) {
+            true
+        }
+
+        assertTrue(dropped)
+        coVerify(exactly = 0) { api.store_pq_secret(any()) }
+    }
+
+    @Test
+    fun `a lane key rotation outside an owner job is not stored for another signed in account`() = runTest {
+        val pair = RatchetCrypto.generate_p256_keypair()
+        val jwk = RatchetCrypto.p256_private_to_jwk(pair.private_key)
+        val public = RatchetCrypto.b64_encode(pair.public_raw)
+        val api = mockk<RatchetApi>()
+        coEvery { api.fetch_own_lane_keys(any()) } returns emptyList()
+        coEvery { api.put_lane_key(any()) } returns true
+        val session_key_store = mockk<SessionKeyStore>()
+        val token_store = mockk<TokenStore>()
+        every { session_key_store.get_user_id() } returns "user-a"
+        every { token_store.refresh_token } returns jwt("user-b")
+        every { token_store.access_token } returns jwt("user-b")
+        val store = RecoveryLaneKeyStore(api, session_key_store, token_store)
+
+        val dropped = try {
+            store.ensure_lane_key_current(jwk, public)
+            false
+        } catch (_: PublishOwnerChangedException) {
+            true
+        }
+
+        assertTrue(dropped)
+        coVerify(exactly = 0) { api.put_lane_key(any()) }
+    }
 }

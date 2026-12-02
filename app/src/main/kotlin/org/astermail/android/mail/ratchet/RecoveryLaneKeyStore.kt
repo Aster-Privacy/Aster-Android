@@ -30,12 +30,19 @@ import org.astermail.android.api.ratchet.OwnLaneKeyRow
 import org.astermail.android.api.ratchet.RatchetApi
 import org.astermail.android.api.ratchet.UploadLaneKeyRequest
 import org.astermail.android.crypto.ratchet.RecoveryLaneKey
+import org.astermail.android.storage.SessionKeyStore
+import org.astermail.android.storage.TokenStore
 
 @Singleton
 class RecoveryLaneKeyStore @Inject constructor(
     private val ratchet_api: RatchetApi,
+    private val session_key_store: SessionKeyStore? = null,
+    private val token_store: TokenStore? = null,
 ) {
-    private val publish_api = OwnerBoundRatchetApi(ratchet_api)
+    private val publish_api = OwnerBoundRatchetApi(
+        ratchet_api,
+        session_key_store?.let { PublishOwnerSource(it, token_store) },
+    )
 
     private class CachedRecipient(val key: RecoveryLaneKey.Public?, val fetched_at: Long)
 

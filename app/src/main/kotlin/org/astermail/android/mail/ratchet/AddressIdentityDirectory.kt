@@ -68,9 +68,9 @@ open class AddressIdentityDirectory @Inject constructor(
     private val lane_keys: RecoveryLaneKeyStore? = null,
     private val token_store: TokenStore? = null,
 ) {
-    private val publish_api = OwnerBoundRatchetApi(ratchet_api)
-
     private val owner_source = PublishOwnerSource(session_key_store, token_store)
+
+    private val publish_api = OwnerBoundRatchetApi(ratchet_api, owner_source)
 
     private data class PublishedState(
         val fingerprint: String,
