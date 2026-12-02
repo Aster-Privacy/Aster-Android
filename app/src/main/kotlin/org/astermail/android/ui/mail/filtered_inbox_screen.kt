@@ -130,8 +130,9 @@ fun FilteredInboxScreen(
         snapshotFlow {
             val layout_info = list_state.layoutInfo
             val total = layout_info.totalItemsCount
+            val first_visible = layout_info.visibleItemsInfo.firstOrNull()?.index ?: 0
             val last_visible = layout_info.visibleItemsInfo.lastOrNull()?.index ?: 0
-            val near_end = total > 0 && (total - last_visible) <= 3
+            val near_end = is_near_list_end(total, first_visible, last_visible)
             val s = inbox_state
             near_end &&
                 !fast_scroll_drag.dragging &&
