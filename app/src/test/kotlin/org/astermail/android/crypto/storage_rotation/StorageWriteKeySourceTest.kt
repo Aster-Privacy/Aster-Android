@@ -53,8 +53,9 @@ class StorageWriteKeySourceTest {
     @Test
     fun `escrow uploads seal only under the data kek`() {
         val path = "mail/ratchet/MessageEscrow.kt"
-        assert_has(path, Regex("""private suspend fun post_sealed\([^)]*\): Boolean \{\s*val base = state_store\.write_master_key\(\)"""))
-        assert_has(path, Regex("""if \(escrow_key == null\) \{\s*payload\.fill\(0\)\s*return false"""))
+        assert_has(path, Regex("""private suspend fun post_sealed\([^)]*\): EscrowUpload \{\s*val base = state_store\.write_master_key\(\)"""))
+        assert_has(path, Regex("""if \(escrow_key == null\) \{\s*payload\.fill\(0\)\s*return EscrowUpload\.Failed"""))
+        assert_has(path, Regex("""if \(bound !is EscrowUpload\.Stored\) return Stored\(false, false\)"""))
     }
 
     @Test

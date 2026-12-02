@@ -91,6 +91,7 @@ data class PrekeyBundleResponse(
     val pq_capable: Boolean? = null,
     val address_scoped: Boolean? = null,
     val ec_one_time_prekey: EcOneTimePrekeyInfo? = null,
+    val owner_signature: String? = null,
     val signing_public_key: String? = null,
     val account_signature: String? = null,
 )
@@ -113,6 +114,7 @@ data class EcPrekeyStatusResponse(
     val available: Int? = null,
     val target: Int? = null,
     val max_upload: Int? = null,
+    val identity_must_rotate: Boolean? = null,
 )
 
 @Serializable
@@ -203,6 +205,7 @@ data class ReportEnvelopeCapabilityRequest(
     val address_identity_version: Int? = null,
     val ratchet_sync_version: Int? = null,
     val recovery_backup_version: Int? = null,
+    val recovery_lane_version: Int? = null,
 )
 
 @Serializable
@@ -218,6 +221,7 @@ data class UploadAddressBundleRequest(
     val signed_prekey: String,
     val signed_prekey_signature: String,
     val pq_kem_public_key: String? = null,
+    val owner_signature: String? = null,
 )
 
 @Serializable
@@ -247,6 +251,39 @@ data class PlaintextEscrowEntry(
     val message_id: String = "",
     val encrypted_plaintext: String,
     val plaintext_nonce: String,
+    val durable: Boolean? = null,
+)
+
+@Serializable
+data class StoredPlaintextEscrowResponse(
+    val durable: Boolean = false,
+)
+
+sealed class EscrowUpload {
+    data class Stored(val durable: Boolean) : EscrowUpload()
+    object Failed : EscrowUpload()
+}
+
+@Serializable
+data class LaneKeyRecordResponse(
+    val record: String,
+)
+
+@Serializable
+data class OwnLaneKeyRow(
+    val record: String,
+    val sealed_private: String,
+)
+
+@Serializable
+data class OwnLaneKeysResponse(
+    val keys: List<OwnLaneKeyRow>,
+)
+
+@Serializable
+data class UploadLaneKeyRequest(
+    val record: String,
+    val sealed_private: String,
 )
 
 sealed class PutStateOutcome {
@@ -280,6 +317,11 @@ interface RatchetApi {
     suspend fun fetch_identity_history(username: String, email: String): List<RatchetIdentityHistoryEntry>? = null
     suspend fun report_envelope_capability(request: ReportEnvelopeCapabilityRequest): EnvelopeCapabilityResponse?
     suspend fun upload_plaintext_escrow(entry: PlaintextEscrowEntry): Boolean = false
+    suspend fun upload_plaintext_escrow_durable(entry: PlaintextEscrowEntry): EscrowUpload =
+        if (upload_plaintext_escrow(entry)) EscrowUpload.Stored(false) else EscrowUpload.Failed
+    suspend fun fetch_lane_key(identity_public: String): String? = null
+    suspend fun fetch_own_lane_keys(identity_public: String): List<OwnLaneKeyRow>? = null
+    suspend fun put_lane_key(request: UploadLaneKeyRequest): Boolean = false
     suspend fun fetch_plaintext_escrow(message_id: String): PlaintextEscrowEntry? = null
     suspend fun fetch_ec_prekey_status(): EcPrekeyStatusResponse? = null
     suspend fun fetch_stored_key_readiness(): Boolean = false
@@ -294,6 +336,7 @@ interface RatchetApi {
 class RatchetApiImpl(private val client: ApiClient) : RatchetApi {
     private val base = "/api/crypto/v1/ratchet/state"
     private val ec_prekeys = "/api/crypto/v1/keys/ec-prekeys"
+    private val lane_keys = "/api/crypto/v1/ratchet/lane-key"
 
     override suspend fun fetch_state(conversation_id_b64: String): RatchetStateResponse? {
         val encoded = java.net.URLEncoder.encode(conversation_id_b64, "UTF-8").replace("+", "%20")
@@ -476,6 +519,50 @@ class RatchetApiImpl(private val client: ApiClient) : RatchetApi {
             contentType(ContentType.Application.Json)
             client.get_csrf()?.let { header("X-CSRF-Token", it) }
             setBody(entry)
+        }
+        return response.status.value in 200..299
+    }
+
+    override suspend fun upload_plaintext_escrow_durable(entry: PlaintextEscrowEntry): EscrowUpload {
+        val response = client.http.post("${client.base_url}/api/crypto/v1/ratchet/plaintext") {
+            contentType(ContentType.Application.Json)
+            client.get_csrf()?.let { header("X-CSRF-Token", it) }
+            setBody(entry)
+        }
+        if (response.status.value !in 200..299) return EscrowUpload.Failed
+        val durable = try {
+            response.body<StoredPlaintextEscrowResponse>().durable
+        } catch (_: Throwable) {
+            false
+        }
+        return EscrowUpload.Stored(durable)
+    }
+
+    override suspend fun fetch_lane_key(identity_public: String): String? {
+        val encoded = java.net.URLEncoder.encode(identity_public, "UTF-8").replace("+", "%20")
+        val response = client.http.get("${client.base_url}$lane_keys?identity=$encoded")
+        if (response.status.value == 404) return null
+        if (response.status.value !in 200..299) throw java.io.IOException("lane key lookup failed")
+        val body = response.body<kotlinx.serialization.json.JsonObject>()
+        val field = body["record"] ?: throw java.io.IOException("lane key lookup failed")
+        if (field is kotlinx.serialization.json.JsonNull) return null
+        val record = (field as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content
+            ?: throw java.io.IOException("lane key lookup failed")
+        return record.takeIf { it.isNotBlank() }
+    }
+
+    override suspend fun fetch_own_lane_keys(identity_public: String): List<OwnLaneKeyRow>? {
+        val encoded = java.net.URLEncoder.encode(identity_public, "UTF-8").replace("+", "%20")
+        val response = client.http.get("${client.base_url}$lane_keys/own?identity=$encoded")
+        if (response.status.value !in 200..299) return null
+        return try { response.body<OwnLaneKeysResponse>().keys } catch (_: Throwable) { null }
+    }
+
+    override suspend fun put_lane_key(request: UploadLaneKeyRequest): Boolean {
+        val response = client.http.put("${client.base_url}$lane_keys") {
+            contentType(ContentType.Application.Json)
+            client.get_csrf()?.let { header("X-CSRF-Token", it) }
+            setBody(request)
         }
         return response.status.value in 200..299
     }

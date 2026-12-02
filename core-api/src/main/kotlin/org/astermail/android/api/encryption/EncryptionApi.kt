@@ -49,6 +49,13 @@ data class PgpKeyInfo(
     val decrypt_count: Int = 0,
     val last_used_decrypt_at: String? = null,
     val role: String? = null,
+    val sealable_at_rest: Boolean? = null,
+)
+
+@Serializable
+data class IdentityKeyStatus(
+    val key_fingerprint: String? = null,
+    val current_public_key: String? = null,
 )
 
 @Serializable
@@ -176,6 +183,7 @@ interface EncryptionApi {
     suspend fun publish_to_keyserver(): PublishKeyResponse
     suspend fun republish_pgp_key(request: RepublishPgpKeyRequest): RepublishPgpKeyResponse
     suspend fun get_external_pgp_key(): ExternalPgpKeyInfo? = null
+    suspend fun get_identity_key_status(): IdentityKeyStatus? = null
     suspend fun set_external_pgp_key_published(publish: Boolean): ExternalPgpKeyInfo =
         throw ApiError.UnknownError("unsupported")
     suspend fun delete_external_pgp_key(purge: Boolean): Boolean = false
@@ -265,6 +273,9 @@ class EncryptionApiImpl(private val client: ApiClient) : EncryptionApi {
         }
         return decode_or_throw(response)
     }
+
+    override suspend fun get_identity_key_status(): IdentityKeyStatus =
+        decode_or_throw(client.http.get("${client.base_url}$crypto_base/keys/identity/status"))
 
     override suspend fun get_external_pgp_key(): ExternalPgpKeyInfo? =
         decode_or_throw<ExternalPgpKeyResponse>(

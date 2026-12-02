@@ -239,7 +239,17 @@ class SavedSenderKeyTest {
         assertEquals(SavedKeyCheck.CHANGED, store.check_sender_key("jane.doe@astermail.org", "BBBB", 2L))
         assertEquals("AAAA", values["owner_jane.doe@astermail.org"])
         assertEquals("AAAA", values["owner_janedoe@astermail.org"])
-        assertTrue(store.pin_owner_key_if_absent("janedoe@astermail.org", "BBBB"))
+        assertFalse(store.pin_owner_key_if_absent("janedoe@astermail.org", "BBBB"))
+        assertEquals("AAAA", store.owner_key_pin("janedoe@astermail.org"))
+    }
+
+    @Test
+    fun `pinning the owner key already saved reports success`() = runTest {
+        values["owner_janedoe@astermail.org"] = "AAAA"
+        val store = open_store()
+
+        assertTrue(store.pin_owner_key_if_absent("janedoe@astermail.org", "aaaa"))
+        assertFalse(store.pin_owner_key_if_absent("janedoe@astermail.org", "BBBB"))
         assertEquals("AAAA", store.owner_key_pin("janedoe@astermail.org"))
     }
 

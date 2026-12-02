@@ -35,6 +35,7 @@ import org.astermail.android.crypto.ratchet.AddressKeySet
 import org.astermail.android.crypto.ratchet.AddressKeySource
 import org.astermail.android.crypto.ratchet.DerivedAddressKey
 import org.astermail.android.storage.SessionKeyStore
+import org.astermail.android.storage.TokenStore
 
 enum class AddressEntryState { ACTIVE, INACTIVE, FAILED }
 
@@ -44,7 +45,11 @@ data class ResolvedRecipientBundle(
     val bundle: PrekeyBundleResponse,
     val scoped: Boolean,
     val trust: DirectoryTrust,
+    val owner_pin: OwnerPinStatus? = null,
+    val owner_fingerprint: String? = null,
 )
+
+enum class OwnerPinStatus { FIRST, OK, CHANGED }
 
 class SenderIdentityLookupException(message: String, cause: Throwable? = null) :
     java.io.IOException(message, cause)
@@ -59,7 +64,14 @@ open class AddressIdentityDirectory @Inject constructor(
     private val session_key_store: SessionKeyStore,
     private val ratchet_api: RatchetApi,
     private val identity_pins: RatchetIdentityPinStore,
+    private val owner_keys: AddressOwnerKeys? = null,
+    private val lane_keys: RecoveryLaneKeyStore? = null,
+    private val token_store: TokenStore? = null,
 ) {
+    private val owner_source = PublishOwnerSource(session_key_store, token_store)
+
+    private val publish_api = OwnerBoundRatchetApi(ratchet_api, owner_source)
+
     private data class PublishedState(
         val fingerprint: String,
         val state: AddressEntryState,
@@ -76,8 +88,11 @@ open class AddressIdentityDirectory @Inject constructor(
     @Volatile
     private var unsupported_until = 0L
 
+    private val known_addresses = HashMap<String, List<String>>()
+
     fun clear() {
         synchronized(published_states) { published_states.clear() }
+        synchronized(known_addresses) { known_addresses.clear() }
         unsupported_until = 0L
         AddressIdentity.clear_cache()
     }
@@ -163,13 +178,21 @@ open class AddressIdentityDirectory @Inject constructor(
     private suspend fun upload_entry(form: String): UploadOutcome {
         val entry = AddressIdentity.sign_entry(current_source(), previous_identity_jwks(), form)
             ?: return UploadOutcome(AddressEntryState.FAILED, 0L)
-        val result = ratchet_api.upload_address_bundle(
+        val result = publish_api.upload_address_bundle(
             UploadAddressBundleRequest(
                 address = entry.address,
                 kem_identity_key = entry.kem_identity_key,
                 signed_prekey = entry.signed_prekey,
                 signed_prekey_signature = entry.signed_prekey_signature,
                 pq_kem_public_key = entry.pq_kem_public_key,
+                owner_signature = owner_keys?.sign(
+                    AddressIdentity.owner_binding_text(
+                        entry.address,
+                        entry.kem_identity_key,
+                        entry.signed_prekey,
+                        entry.pq_kem_public_key,
+                    ),
+                ),
             ),
         )
         return when (result) {
@@ -207,13 +230,35 @@ open class AddressIdentityDirectory @Inject constructor(
         } catch (_: Throwable) {
             UploadOutcome(AddressEntryState.FAILED, 0L)
         }
+        if (result.state == AddressEntryState.ACTIVE) ensure_address_lane_keys(forms)
         synchronized(published_states) {
             published_states[exact] = PublishedState(fingerprint, result.state, now_ms() + result.retry_ms)
         }
         return result.state
     }
 
-    suspend fun address_entry_state(address: String): AddressEntryState {
+    private suspend fun ensure_address_lane_keys(forms: List<String>) {
+        val store = lane_keys ?: return
+        val source = current_source() ?: return
+        for (form in forms) {
+            val derived = try {
+                AddressIdentity.derive_key_set(source, form)
+            } catch (_: Throwable) {
+                null
+            } ?: continue
+            try {
+                store.ensure_lane_key_current(derived.identity_jwk, derived.identity_public)
+            } catch (c: CancellationException) {
+                throw c
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    suspend fun address_entry_state(address: String): AddressEntryState =
+        with_publish_owner(owner_source) { owned_entry_state(address) }
+
+    private suspend fun owned_entry_state(address: String): AddressEntryState {
         val exact = AddressIdentity.normalize(address)
         if (exact.isEmpty() || session_key_store.get_ratchet_identity_jwk().isNullOrBlank()) {
             return AddressEntryState.FAILED
@@ -233,7 +278,10 @@ open class AddressIdentityDirectory @Inject constructor(
         return if (known.fingerprint == fingerprint && now_ms() < known.retry_at) known.state else null
     }
 
-    suspend fun publish_address_entries(addresses: List<String>) {
+    suspend fun publish_address_entries(addresses: List<String>) =
+        with_publish_owner(owner_source) { publish_entries(addresses) }
+
+    private suspend fun publish_entries(addresses: List<String>) {
         val unique = addresses
             .map { AddressIdentity.normalize(it) }
             .filter { it.isNotEmpty() && !is_primary_address(it) }
@@ -247,6 +295,16 @@ open class AddressIdentityDirectory @Inject constructor(
             } catch (_: Throwable) {
             }
         }
+    }
+
+    suspend fun publish_own_addresses(source: String, addresses: List<String>) {
+        synchronized(known_addresses) { known_addresses[source] = addresses.toList() }
+        publish_address_entries(addresses)
+    }
+
+    suspend fun publish_known_addresses() {
+        val addresses = synchronized(known_addresses) { known_addresses.values.flatten() }
+        if (addresses.isNotEmpty()) publish_address_entries(addresses)
     }
 
     fun account_sender_identity(): DerivedAddressKey? {
@@ -330,25 +388,93 @@ open class AddressIdentityDirectory @Inject constructor(
     }
 
     private sealed class Classification {
-        data class Trusted(val trust: DirectoryTrust) : Classification()
+        data class Trusted(
+            val trust: DirectoryTrust,
+            val owner_pin: OwnerPinStatus? = null,
+            val owner_fingerprint: String? = null,
+        ) : Classification()
         object Fallback : Classification()
     }
 
-    private fun classify_scoped(
+    private data class OwnerCheck(val status: OwnerPinStatus, val fingerprint: String)
+
+    suspend fun commit_owner_pin(email: String, resolved: ResolvedRecipientBundle): Boolean {
+        if (resolved.owner_pin != OwnerPinStatus.FIRST) return true
+        val fingerprint = resolved.owner_fingerprint?.takeIf { it.isNotBlank() } ?: return false
+        if (email.isBlank()) return false
+        return try {
+            identity_pins.pin_owner_key_if_absent(email, fingerprint)
+        } catch (c: CancellationException) {
+            throw c
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private suspend fun verify_entry_owner(
+        username: String,
+        email: String,
+        bundle: PrekeyBundleResponse,
+        identity_pin: String?,
+        pin_email: String,
+    ): OwnerCheck? {
+        val signature = bundle.owner_signature?.takeIf { it.isNotBlank() } ?: return null
+        val keys = owner_keys ?: return null
+        val owner_key = keys.account_public_key(username, email) ?: return null
+        val bound = AddressIdentity.entry_forms(email).any { form ->
+            PrekeyBindingVerifier.verify_text(
+                signature,
+                owner_key,
+                AddressIdentity.owner_binding_text(
+                    form,
+                    bundle.kem_identity_key,
+                    bundle.signed_prekey,
+                    bundle.pq_kem_public_key,
+                ),
+            ) == PrekeyBindingResult.VERIFIED
+        }
+        if (!bound) return null
+        val served = PrekeyBindingVerifier.owner_fingerprint(owner_key) ?: return null
+        return try {
+            val pinned = identity_pins.owner_key_pin(pin_email)?.takeIf { it.isNotBlank() }
+            when {
+                pinned == null ->
+                    if (identity_pin != null && identity_pin != identity_pins.fingerprint_of(bundle.kem_identity_key)) {
+                        null
+                    } else {
+                        OwnerCheck(OwnerPinStatus.FIRST, served)
+                    }
+                pinned.equals(served, ignoreCase = true) -> OwnerCheck(OwnerPinStatus.OK, served)
+                else -> {
+                    runCatching { identity_pins.flag_owner_key_change(pin_email, served, now_ms()) }
+                    OwnerCheck(OwnerPinStatus.CHANGED, served)
+                }
+            }
+        } catch (c: CancellationException) {
+            throw c
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private inline fun <T> read_pin_state(email: String, read: () -> T): T = try {
+        read()
+    } catch (c: CancellationException) {
+        throw c
+    } catch (t: Throwable) {
+        throw RecipientLookupUnavailableException(email, t)
+    }
+
+    private suspend fun classify_scoped(
+        username: String,
         conversation_id: String,
         email: String,
         bundle: PrekeyBundleResponse,
         session_identity: String?,
         pin_email: String,
     ): Classification {
-        val pinned = try {
-            identity_pins.pinned_fingerprint(conversation_id)
-        } catch (c: CancellationException) {
-            throw c
-        } catch (_: Throwable) {
-            return Classification.Fallback
-        }
-        val rooted = runCatching { identity_pins.is_address_rooted(conversation_id) }.getOrDefault(false)
+        val pinned = read_pin_state(email) { identity_pins.pinned_fingerprint(conversation_id) }
+        val rooted = read_pin_state(email) { identity_pins.is_address_rooted(conversation_id) }
         val verification = AddressIdentity.verify_entry(
             email,
             bundle.kem_identity_key,
@@ -359,29 +485,46 @@ open class AddressIdentityDirectory @Inject constructor(
         if (!verification.valid) {
             return if (rooted) Classification.Trusted(DirectoryTrust.INVALID) else Classification.Fallback
         }
+        val owner = verify_entry_owner(username, email, bundle, pinned?.takeIf { it.isNotBlank() }, pin_email)
+        val owner_pin = owner?.status
+        val bound = owner_pin == OwnerPinStatus.OK || owner_pin == OwnerPinStatus.FIRST
+        val trusted = { trust: DirectoryTrust ->
+            if (bound) {
+                Classification.Trusted(trust, owner_pin, owner?.fingerprint)
+            } else {
+                Classification.Trusted(trust)
+            }
+        }
         if (pinned == null) {
             if (!session_identity.isNullOrBlank()) {
                 return if (session_identity == bundle.kem_identity_key) {
-                    Classification.Trusted(DirectoryTrust.ENTRY)
+                    trusted(DirectoryTrust.ENTRY)
                 } else {
                     Classification.Fallback
                 }
             }
-            val owner_pin = try {
-                identity_pins.owner_key_pin(pin_email)
-            } catch (c: CancellationException) {
-                throw c
-            } catch (_: Throwable) {
-                return Classification.Fallback
-            }
-            return if (owner_pin == null) Classification.Trusted(DirectoryTrust.ENTRY) else Classification.Fallback
+            return if (bound) trusted(DirectoryTrust.ENTRY) else Classification.Fallback
         }
+        if (owner_pin == OwnerPinStatus.CHANGED) return Classification.Trusted(DirectoryTrust.REPLACED)
         if (pinned == identity_pins.fingerprint_of(bundle.kem_identity_key)) {
-            return Classification.Trusted(DirectoryTrust.ENTRY)
+            return trusted(DirectoryTrust.ENTRY)
         }
         if (verification.endorsers.any { identity_pins.fingerprint_of(it) == pinned }) {
-            return Classification.Trusted(DirectoryTrust.ENDORSED)
+            val accepted = owner ?: verify_entry_owner(
+                username,
+                email,
+                bundle,
+                identity_pins.fingerprint_of(bundle.kem_identity_key),
+                pin_email,
+            )
+            val accepted_bound = accepted?.status == OwnerPinStatus.OK || accepted?.status == OwnerPinStatus.FIRST
+            return if (accepted_bound) {
+                Classification.Trusted(DirectoryTrust.ENDORSED, accepted?.status, accepted?.fingerprint)
+            } else {
+                Classification.Trusted(DirectoryTrust.ENDORSED)
+            }
         }
+        if (bound) return trusted(DirectoryTrust.ENTRY)
         return if (rooted) Classification.Trusted(DirectoryTrust.REPLACED) else Classification.Fallback
     }
 
@@ -401,15 +544,21 @@ open class AddressIdentityDirectory @Inject constructor(
             ?: ratchet_api.fetch_prekey_bundle(username, email)
             ?: return null
         if (first.address_scoped != true) {
-            val rooted = runCatching { identity_pins.is_address_rooted(conversation_id) }.getOrDefault(false)
+            val rooted = read_pin_state(email) { identity_pins.is_address_rooted(conversation_id) }
             return ResolvedRecipientBundle(
                 first,
                 scoped = false,
                 trust = if (rooted) DirectoryTrust.DOWNGRADED else DirectoryTrust.ACCOUNT,
             )
         }
-        return when (val classification = classify_scoped(conversation_id, normalized, first, session_identity, pin_email)) {
-            is Classification.Trusted -> ResolvedRecipientBundle(first, scoped = true, trust = classification.trust)
+        return when (val classification = classify_scoped(username, conversation_id, normalized, first, session_identity, pin_email)) {
+            is Classification.Trusted -> ResolvedRecipientBundle(
+                first,
+                scoped = true,
+                trust = classification.trust,
+                owner_pin = classification.owner_pin,
+                owner_fingerprint = classification.owner_fingerprint,
+            )
             Classification.Fallback -> {
                 val account = ratchet_api.fetch_prekey_bundle(username, email) ?: return null
                 if (account.address_scoped == true) return null

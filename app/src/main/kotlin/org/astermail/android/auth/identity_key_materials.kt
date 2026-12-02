@@ -37,7 +37,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 const val MAX_PREVIOUS_IDENTITY_KEYS = 32
-const val MAX_LEGACY_IDENTITY_KEYS = 32
 
 data class RecoveredIdentityKeys(
     val previous_keys: List<String>,
@@ -80,7 +79,7 @@ fun replace_vault_identity_key(vault: JSONObject, identity_key: String) {
     if (old_identity_key.isNotEmpty() && old_identity_key != identity_key) {
         val retained = listOf(old_identity_key) +
             json_strings(vault.optJSONArray("legacy_identity_keys")).filter { it != old_identity_key }
-        vault.put("legacy_identity_keys", JSONArray(unique_non_empty(retained).take(MAX_LEGACY_IDENTITY_KEYS)))
+        vault.put("legacy_identity_keys", JSONArray(unique_non_empty(retained)))
     }
     vault.put("identity_key", identity_key)
 }
@@ -93,7 +92,7 @@ fun retire_identity_key_into_history(vault: JSONObject, retired_identity_key: St
     vault.put("previous_keys", JSONArray(kept))
     if (overflow.isEmpty()) return
     val legacy = unique_non_empty(overflow + json_strings(vault.optJSONArray("legacy_identity_keys")))
-    vault.put("legacy_identity_keys", JSONArray(legacy.take(MAX_LEGACY_IDENTITY_KEYS)))
+    vault.put("legacy_identity_keys", JSONArray(legacy))
 }
 
 private fun read_secret_ring(armored: String): PGPSecretKeyRing =
@@ -195,15 +194,17 @@ fun reprotect_vault_pgp_keys(
     for ((field, value) in repaired_fields) {
         if (value.isNotEmpty()) vault.put(field, value)
     }
-    val previous_keys = unique_by_fingerprint(
+    val ordered_previous = unique_by_fingerprint(
         repaired_previous.filter { it in usable_materials } +
             recovered_legacy +
             repaired_previous.filter { it !in usable_materials },
-    ).take(MAX_PREVIOUS_IDENTITY_KEYS)
+    )
+    val previous_keys = ordered_previous.take(MAX_PREVIOUS_IDENTITY_KEYS)
+    val previous_overflow = ordered_previous.drop(previous_keys.size)
     vault.put("previous_keys", JSONArray(previous_keys))
     vault.put(
         "legacy_identity_keys",
-        JSONArray(unique_non_empty(replaced + legacy).take(MAX_LEGACY_IDENTITY_KEYS)),
+        JSONArray(unique_non_empty(previous_overflow + replaced + legacy)),
     )
     return replaced.size
 }
@@ -271,7 +272,9 @@ fun merge_identity_keys_with(
         old_materials.addAll(vault_identity_key_materials(old_vault))
 
         for (armored in unique_non_empty(listOf(identity) + json_strings(old_vault.optJSONArray("previous_keys")))) {
-            val next = runCatching { relock(armored) }.getOrNull() ?: continue
+            val next = runCatching { relock(armored) }
+                .onFailure { if (it is VaultKeyRelockFailed) throw it }
+                .getOrNull() ?: continue
             reprotected.add(next)
             if (armored == identity) identity_ok = true
         }
@@ -280,9 +283,11 @@ fun merge_identity_keys_with(
         identity_recovered.add(identity_ok)
     }
 
-    val previous_keys = unique_by_fingerprint(
+    val ordered_previous = unique_by_fingerprint(
         json_strings(vault.optJSONArray("previous_keys")) + recovered_per_vault.flatten(),
-    ).take(MAX_PREVIOUS_IDENTITY_KEYS)
+    )
+    val previous_keys = ordered_previous.take(MAX_PREVIOUS_IDENTITY_KEYS)
+    val previous_overflow = ordered_previous.drop(previous_keys.size)
 
     val kept = (listOf(vault_identity_key(vault)) + previous_keys)
         .filter { it.isNotEmpty() }
@@ -294,8 +299,8 @@ fun merge_identity_keys_with(
     }
 
     val legacy_identity_keys = unique_non_empty(
-        json_strings(vault.optJSONArray("legacy_identity_keys")) + old_materials,
-    ).take(MAX_LEGACY_IDENTITY_KEYS)
+        json_strings(vault.optJSONArray("legacy_identity_keys")) + old_materials + previous_overflow,
+    )
 
     return RecoveredIdentityKeys(previous_keys, legacy_identity_keys, absorbed)
 }

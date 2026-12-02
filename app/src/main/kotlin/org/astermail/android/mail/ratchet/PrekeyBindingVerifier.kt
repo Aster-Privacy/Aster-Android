@@ -44,6 +44,7 @@ enum class PrekeyBindingResult {
 data class PrekeyBindingVerdict(
     val result: PrekeyBindingResult,
     val covers_pq_identity: Boolean,
+    val signed_at: Long? = null,
 )
 
 object PrekeyBindingVerifier {
@@ -92,6 +93,20 @@ object PrekeyBindingVerifier {
             if (!same_key(parts[2], pq_identity_key_b64)) return PrekeyBindingResult.INVALID
         }
         return PrekeyBindingResult.VERIFIED
+    }
+
+    fun verify_text(
+        signature_block: String,
+        public_key_armored: String?,
+        expected_text: String,
+    ): PrekeyBindingResult {
+        val checked = checked_signed_text(signature_block, public_key_armored)
+        val signed_text = checked.signed_text ?: return checked.result
+        return if (signed_text.replace("\r\n", "\n").trimEnd('\n') == expected_text) {
+            PrekeyBindingResult.VERIFIED
+        } else {
+            PrekeyBindingResult.INVALID
+        }
     }
 
     fun verify_account_binding(
@@ -175,7 +190,14 @@ object PrekeyBindingVerifier {
             runCatching { decode_signature_field(signature_block)?.let { extract_signed_text(it) } }
                 .getOrNull()
                 ?.startsWith(canonical_prefix_v2) == true
-        return PrekeyBindingVerdict(result, covers_pq_identity)
+        val signed_at = if (result == PrekeyBindingResult.VERIFIED) {
+            runCatching {
+                decode_signature_field(signature_block)?.let { extract_signature(it)?.creationTime?.time }
+            }.getOrNull()?.takeIf { it > 0 }
+        } else {
+            null
+        }
+        return PrekeyBindingVerdict(result, covers_pq_identity, signed_at)
     }
 
     fun owner_fingerprint(armored_public_key: String?): String? {

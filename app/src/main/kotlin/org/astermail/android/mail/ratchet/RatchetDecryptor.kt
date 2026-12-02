@@ -37,6 +37,7 @@ import org.astermail.android.api.ratchet.RatchetApi
 import org.astermail.android.crypto.ratchet.AddressIdentity
 import org.astermail.android.crypto.ratchet.RatchetCrypto
 import org.astermail.android.crypto.ratchet.RecoveryLane
+import org.astermail.android.crypto.ratchet.RecoveryLaneKeyed
 import org.astermail.android.mail.strip_body_framing
 import org.astermail.android.storage.SessionKeyStore
 
@@ -61,7 +62,13 @@ class RatchetDecryptor @Inject constructor(
     private val address_directory: AddressIdentityDirectory,
     private val keys_api: KeysApi,
     private val lane_replay_vault: LaneReplayVault,
+    private val lane_key_store: RecoveryLaneKeyStore = RecoveryLaneKeyStore(ratchet_api),
+    private val token_store: org.astermail.android.storage.TokenStore? = null,
 ) {
+
+    internal val reseal_api: RatchetApi by lazy {
+        OwnerBoundRatchetApi(ratchet_api, PublishOwnerSource(session_key_store, token_store))
+    }
 
     private data class ReceiverKeySet(
         val identity_jwk: String,
@@ -96,6 +103,7 @@ class RatchetDecryptor @Inject constructor(
     }
 
     private val escrow_upgrade_attempted = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val authentication_failed_ids = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val unbound_sweep_done = java.util.concurrent.atomic.AtomicBoolean(false)
 
     private val background = kotlinx.coroutines.CoroutineScope(
@@ -132,6 +140,7 @@ class RatchetDecryptor @Inject constructor(
         received_at_us: Long? = null,
     ): String {
         if (!looks_like_ratchet_envelope(body)) return body
+        if (!message_id.isNullOrBlank()) authentication_failed_ids.remove(message_id)
         val envelope = parse_envelope(body)
         if (envelope == null || has_case_duplicate_recipients(envelope)) {
             return RATCHET_UNDECRYPTABLE_SENTINEL
@@ -165,6 +174,8 @@ class RatchetDecryptor @Inject constructor(
             if (org.astermail.android.BuildConfig.DEBUG) android.util.Log.e("AsterRatchet", "decrypt threw")
             if (org.astermail.android.mail.is_transient_decrypt_error(t)) {
                 org.astermail.android.api.network.TransientFailureSignal.note()
+            } else if (!message_id.isNullOrBlank() && org.astermail.android.mail.is_authentication_failure(t)) {
+                authentication_failed_ids.add(message_id)
             }
             null
         }
@@ -172,6 +183,8 @@ class RatchetDecryptor @Inject constructor(
         return open_from_escrow(envelope, our_addresses, sender_email, message_id, received_at_us)
             ?: RATCHET_UNDECRYPTABLE_SENTINEL
     }
+
+    fun take_authentication_failure(message_id: String): Boolean = authentication_failed_ids.remove(message_id)
 
     private suspend fun open_from_escrow(
         envelope: RatchetEnvelope,
@@ -393,10 +406,15 @@ class RatchetDecryptor @Inject constructor(
                 sender_email,
                 conversation_id,
                 unconfirmed_sender,
+                message_id,
                 flagged,
                 account_bound,
             )
         }
+    }
+
+    fun use_lane_stripper(stripper: RecoveryLaneStripper) {
+        escrow.lane_stripper = stripper
     }
 
     private fun has_case_duplicate_recipients(envelope: RatchetEnvelope): Boolean {
@@ -609,6 +627,13 @@ class RatchetDecryptor @Inject constructor(
                 downgraded: Boolean = false,
                 held: Boolean = false,
             ) {
+                if (bootstrapped && !withContext(NonCancellable) { record_one_time_prekey_use(recipient) }) {
+                    withContext(NonCancellable) {
+                        consume_pq_prekey(recipient)
+                        consume_ec_one_time_prekey(recipient)
+                    }
+                    throw OneTimePrekeyUseUnrecordedException()
+                }
                 withContext(NonCancellable) {
                     cache_plaintext(
                         message_id,
@@ -621,9 +646,11 @@ class RatchetDecryptor @Inject constructor(
                         opening_key = opened_by,
                     )
                     saved_state?.let { state_store.save(it) }
-                    if (bootstrapped) consume_pq_prekey(recipient)
+                    if (bootstrapped) {
+                        consume_pq_prekey(recipient)
+                        consume_ec_one_time_prekey(recipient)
+                    }
                 }
-                if (bootstrapped) consume_ec_one_time_prekey(recipient)
             }
 
             if (plaintext == null) {
@@ -1121,7 +1148,16 @@ class RatchetDecryptor @Inject constructor(
         } catch (_: Throwable) {
             false
         }
-        if (endorsed) runCatching { identity_pins.replace_pin(conversation_id, sender_identity_key) }
+        if (endorsed) {
+            runCatching {
+                identity_pins.adopt_endorsed_identity(
+                    conversation_id = conversation_id,
+                    peer_email = sender_email,
+                    identity_key_b64 = sender_identity_key,
+                    observed_at = System.currentTimeMillis(),
+                )
+            }
+        }
         return endorsed
     }
 
@@ -1308,11 +1344,30 @@ class RatchetDecryptor @Inject constructor(
         }
     }
 
+    private fun one_time_prekey_bound(recipient: RatchetRecipientData): Boolean =
+        recipient.x3dh_v == X3dh.VERSION_ONE_TIME_BOUND ||
+            ((recipient.x3dh_v ?: X3dh.VERSION_LEGACY) >= HandshakeV5.VERSION && recipient.opk_id != null)
+
+    private suspend fun record_one_time_prekey_use(recipient: RatchetRecipientData): Boolean {
+        val ephemeral = recipient.ephemeral_key
+        val pq_key_id = recipient.pq_key_id
+        if (pq_key_id != null && recipient.pq_ciphertext != null && pq_key_id != X3dh.PQ_IDENTITY_KEY_ID) {
+            if (ephemeral.isNullOrBlank()) return false
+            val saved = runCatching { identity_pins.record_pq_prekey_consumed(pq_key_id, ephemeral) }.getOrDefault(false)
+            if (!saved) return false
+        }
+        val ec_key_id = recipient.opk_id
+        if (one_time_prekey_bound(recipient) && ec_key_id != null) {
+            if (ephemeral.isNullOrBlank()) return false
+            val saved = runCatching { identity_pins.record_ec_prekey_consumed(ec_key_id, ephemeral) }.getOrDefault(false)
+            if (!saved) return false
+        }
+        return true
+    }
+
     private suspend fun consume_pq_prekey(recipient: RatchetRecipientData) {
         val key_id = recipient.pq_key_id ?: return
-        val ephemeral = recipient.ephemeral_key ?: return
         if (recipient.pq_ciphertext == null || key_id == X3dh.PQ_IDENTITY_KEY_ID) return
-        runCatching { identity_pins.record_pq_prekey_consumed(key_id, ephemeral) }
         runCatching { session_key_store.remove_pq_secret(key_id) }
         drop_server_pq_secret(key_id)
     }
@@ -1512,7 +1567,7 @@ class RatchetDecryptor @Inject constructor(
         return secrets.distinct()
     }
 
-    private fun try_recovery_lane(
+    private suspend fun try_recovery_lane(
         recipient: RatchetRecipientData,
         conversation_id: String,
         sender_identity_key: String,
@@ -1542,7 +1597,7 @@ class RatchetDecryptor @Inject constructor(
         }
     }
 
-    private fun open_recovery_lane_message_key(
+    private suspend fun open_recovery_lane_message_key(
         recipient: RatchetRecipientData,
         conversation_id: String,
         sender_identity_key: String,
@@ -1566,6 +1621,7 @@ class RatchetDecryptor @Inject constructor(
             sct = lane.sct,
             snonce = lane.snonce,
             t = lane.t,
+            lk = lane.lk,
         )
 
         val sent_at = data.sent_at
@@ -1585,6 +1641,10 @@ class RatchetDecryptor @Inject constructor(
         }
         val ordered = recovery_lane_candidates(own_address)
             .sortedByDescending { it.own_keys.identity_public == lane.rid }
+
+        if (lane.v == RecoveryLaneKeyed.VERSION) {
+            return open_keyed_lane(data, conversation_id, sender_identity_key, transcript, ordered)
+        }
 
         for (binding in bindings) {
             for (candidate in ordered) {
@@ -1618,6 +1678,39 @@ class RatchetDecryptor @Inject constructor(
             }
         }
 
+        return null
+    }
+
+    private suspend fun open_keyed_lane(
+        data: RecoveryLane.Data,
+        conversation_id: String,
+        sender_identity_key: String,
+        transcript: RecoveryLane.Transcript?,
+        candidates: List<RecoveryLaneCandidate>,
+    ): OpenedRecoveryLane? {
+        val lane_key_id = data.lk ?: return null
+        val sent_at = data.sent_at ?: return null
+        if (transcript == null) return null
+        val tried = mutableSetOf<String>()
+        for (candidate in candidates) {
+            val keys = candidate.own_keys
+            if (keys.identity_public != data.rid || !tried.add(keys.identity_jwk)) continue
+            val secret = lane_key_store.own_lane_key_secret(keys.identity_jwk, keys.identity_public, lane_key_id)
+                ?: continue
+            val opened = try {
+                RecoveryLaneKeyed.open(
+                    data,
+                    conversation_id,
+                    sender_identity_key,
+                    keys.identity_jwk,
+                    secret,
+                    transcript,
+                )
+            } finally {
+                secret.wipe()
+            } ?: continue
+            return OpenedRecoveryLane(opened, RecoveryLaneBinding.TRANSCRIPT, data.snonce.orEmpty(), sent_at)
+        }
         return null
     }
 
@@ -1739,6 +1832,12 @@ class RatchetDecryptor @Inject constructor(
         account_binding: HandshakeV5.Binding? = null,
     ): List<RatchetState> {
         val ephemeral_b64 = recipient.ephemeral_key ?: return emptyList()
+        if (!X3dh.is_readable_version(recipient.x3dh_v)) {
+            if (org.astermail.android.BuildConfig.DEBUG) {
+                android.util.Log.w("AsterRatchet", "refusing an unsupported x3dh version")
+            }
+            return emptyList()
+        }
         val account_bound = (recipient.x3dh_v ?: X3dh.VERSION_LEGACY) >= HandshakeV5.VERSION
         if (account_bound && account_binding == null) return emptyList()
         val offered_x3dh_version = recipient.x3dh_v ?: 1
@@ -1798,6 +1897,13 @@ class RatchetDecryptor @Inject constructor(
             val one_time_prekey_id = recipient.opk_id.takeIf { one_time_bound }
             val one_time_prekey_jwk = if (one_time_bound) {
                 if (!X3dh.is_valid_one_time_prekey_id(one_time_prekey_id)) {
+                    return emptyList()
+                }
+                val ec_consumer = runCatching { identity_pins.ec_prekey_consumer(one_time_prekey_id!!) }.getOrNull()
+                if (!RatchetIdentityPinRules.ec_prekey_accepts(ec_consumer, ephemeral_b64)) {
+                    if (org.astermail.android.BuildConfig.DEBUG) {
+                        android.util.Log.w("AsterRatchet", "refusing a reused one-time prekey")
+                    }
                     return emptyList()
                 }
                 ec_one_time_prekeys.load_private_jwk(one_time_prekey_id) ?: run {
@@ -1955,7 +2061,7 @@ class RatchetDecryptor @Inject constructor(
         val seal = PrekeySeal.from_store(session_key_store)
         val pt = try {
             open_and_reseal_pq_secret(
-                ratchet_api,
+                reseal_api,
                 seal,
                 key_id,
                 resp,
@@ -1983,5 +2089,7 @@ class RatchetDecryptor @Inject constructor(
 }
 
 private class ReplayedOpeningException : IllegalStateException("opening message was already used")
+
+private class OneTimePrekeyUseUnrecordedException : IllegalStateException("one-time prekey use not recorded")
 
 class SenderIdentityUnverifiedException : IllegalStateException("sender account key could not be verified")

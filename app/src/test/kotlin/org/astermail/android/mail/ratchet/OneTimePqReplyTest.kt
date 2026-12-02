@@ -36,9 +36,11 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.astermail.android.api.keys.KeysApi
 import org.astermail.android.api.keys.PublicKeyResponse
 import org.astermail.android.api.ratchet.AddressBundleUpload
+import org.astermail.android.api.ratchet.EcOneTimePrekeyInfo
 import org.astermail.android.api.ratchet.PqPrekeyInfo
 import org.astermail.android.api.ratchet.PrekeyBundleResponse
 import org.astermail.android.api.ratchet.RatchetApi
@@ -78,6 +80,13 @@ class OneTimePqReplyTest {
     private val server_states = mutableMapOf<String, RatchetState>()
     private val pin_values = mutableMapOf<String, Any?>()
     private val pq_secrets = mutableMapOf<Int, ByteArray>()
+    private var refuse_use_log = false
+    private var refused_write = false
+    private val ec_key_id = 91
+    private val ec_secrets = mutableMapOf<Int, ByteArray>()
+    private var save_reached: CompletableDeferred<Unit>? = null
+    private var save_gate: CompletableDeferred<Unit>? = null
+    private lateinit var bundle: PrekeyBundleResponse
 
     private lateinit var session_key_store: SessionKeyStore
     private lateinit var ratchet_api: RatchetApi
@@ -126,6 +135,13 @@ class OneTimePqReplyTest {
             pq_secrets[firstArg()] = secondArg<ByteArray>().copyOf()
         }
         every { session_key_store.remove_pq_secret(any()) } answers { pq_secrets.remove(firstArg<Int>()) }
+        every { session_key_store.ec_one_time_storage_available() } returns true
+        every { session_key_store.get_ec_one_time_secret(any()) } answers { ec_secrets[firstArg()]?.copyOf() }
+        every { session_key_store.put_ec_one_time_secret(any(), any()) } answers {
+            ec_secrets[firstArg()] = secondArg<ByteArray>().copyOf()
+            true
+        }
+        every { session_key_store.remove_ec_one_time_secret(any()) } answers { ec_secrets.remove(firstArg<Int>()) }
         session_key_store.put_ratchet_keys(
             to_private_jwk(identity),
             RatchetCrypto.b64_encode(identity.public_raw),
@@ -148,7 +164,7 @@ class OneTimePqReplyTest {
         val keys_api = mockk<KeysApi>(relaxed = true)
         coEvery { keys_api.get_recipient_public_key(any(), any()) } returns
             PublicKeyResponse(username = "reader", public_key = armor { pgp.publicKey.encode(it) })
-        val bundle = PrekeyBundleResponse(
+        bundle = PrekeyBundleResponse(
             user_id = "u_reader",
             kem_identity_key = ik_b64,
             signed_prekey = spk_b64,
@@ -165,7 +181,9 @@ class OneTimePqReplyTest {
 
         val state_store = mockk<RatchetStateStore>(relaxed = true)
         coEvery { state_store.load(any()) } answers { local_states[firstArg()]?.let { copy(it) } }
-        coEvery { state_store.save(any()) } answers {
+        coEvery { state_store.save(any()) } coAnswers {
+            save_reached?.complete(Unit)
+            save_gate?.await()
             val s = firstArg<RatchetState>()
             local_states[s.conversation_id] = copy(s)
         }
@@ -221,7 +239,7 @@ class OneTimePqReplyTest {
     }
 
     private suspend fun one_time_reply(body: String): String {
-        val sealed = JSONObject(encryptor.encrypt_envelope(replier, listOf(me), body, allow_non_post_quantum = true)!!)
+        val sealed = JSONObject(encryptor.encrypt_confirmed(replier, listOf(me), body, allow_non_post_quantum = true)!!)
         val recipient = sealed.getJSONObject("recipients").getJSONObject(me)
         recipient.remove("x3dh_v")
         recipient.remove("recovery")
@@ -268,6 +286,42 @@ class OneTimePqReplyTest {
     }
 
     @Test
+    fun `an opening canceled while it settles still retires the one-time ec prekey`() = runTest {
+        val ec_pair = RatchetCrypto.generate_p256_keypair()
+        ec_secrets[ec_key_id] = RatchetCrypto.private_to_raw_d(ec_pair.private_key)
+        val bound_bundle = bundle.copy(
+            x3dh_max_version = X3dh.VERSION_ONE_TIME_BOUND,
+            ec_one_time_prekey = EcOneTimePrekeyInfo(ec_key_id, RatchetCrypto.b64_encode(ec_pair.public_raw)),
+        )
+        coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } returns bound_bundle
+        coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } returns bound_bundle
+        val retired = mutableListOf<Int>()
+        coEvery { ratchet_api.delete_ec_prekey(any()) } coAnswers {
+            yield()
+            retired.add(firstArg())
+        }
+        val sealed = JSONObject(encryptor.encrypt_confirmed(replier, listOf(me), "see you soon", allow_non_post_quantum = true)!!)
+        val recipient = sealed.getJSONObject("recipients").getJSONObject(me)
+        assertEquals(X3dh.VERSION_ONE_TIME_BOUND, recipient.getInt("x3dh_v"))
+        assertEquals(ec_key_id, recipient.getInt("opk_id"))
+        local_states.clear()
+        server_states.clear()
+
+        val reached = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<Unit>()
+        save_reached = reached
+        save_gate = gate
+        val opening = launch { runCatching { open(sealed.toString(), "ec-opening-1") } }
+        reached.await()
+        opening.cancel()
+        gate.complete(Unit)
+        opening.join()
+
+        assertEquals(listOf(ec_key_id), retired)
+        assertNull(ec_secrets[ec_key_id])
+    }
+
+    @Test
     fun `a network error fetching the one-time secret does not block the next try`() = runTest {
         val reply = one_time_reply("thanks, see you then")
         val secret = pq_secrets.remove(onetime_key_id)!!
@@ -311,6 +365,19 @@ class OneTimePqReplyTest {
 
         assertTrue(opened != "a different body")
         assertNull(pq_secrets[onetime_key_id])
+    }
+
+    @Test
+    fun `an opening whose one-time prekey use cannot be saved does not open and drops the secret`() = runTest {
+        val reply = one_time_reply("thanks, see you then")
+        refuse_use_log = true
+
+        val opened = runCatching { open(reply, "ios-reply-7") }.getOrDefault(RATCHET_UNDECRYPTABLE_SENTINEL)
+
+        assertTrue(opened != "thanks, see you then")
+        assertNull(pq_secrets[onetime_key_id])
+        coVerify(atLeast = 1) { ratchet_api.delete_pq_secret(onetime_key_id) }
+        assertTrue(local_states.isEmpty())
     }
 
     private fun handed_out_secrets(): MutableList<ByteArray> {
@@ -420,13 +487,20 @@ class OneTimePqReplyTest {
 
     private fun fake_prefs(): SharedPreferences {
         val editor = mockk<SharedPreferences.Editor>()
-        every { editor.putString(any(), any()) } answers { pin_values[firstArg()] = secondArg<String?>(); editor }
+        every { editor.putString(any(), any()) } answers {
+            if (refuse_use_log && firstArg<String>().contains("pqused_")) {
+                refused_write = true
+            } else {
+                pin_values[firstArg()] = secondArg<String?>()
+            }
+            editor
+        }
         every { editor.putBoolean(any(), any()) } answers { pin_values[firstArg()] = secondArg<Boolean>(); editor }
         every { editor.putInt(any(), any()) } answers { pin_values[firstArg()] = secondArg<Int>(); editor }
         every { editor.putLong(any(), any()) } answers { pin_values[firstArg()] = secondArg<Long>(); editor }
         every { editor.remove(any()) } answers { pin_values.remove(firstArg<String>()); editor }
         every { editor.clear() } answers { pin_values.clear(); editor }
-        every { editor.commit() } returns true
+        every { editor.commit() } answers { val ok = !refused_write; refused_write = false; ok }
         every { editor.apply() } returns Unit
         val prefs = mockk<SharedPreferences>()
         every { prefs.edit() } returns editor

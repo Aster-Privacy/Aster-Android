@@ -125,6 +125,8 @@ class RatchetEncryptorIdentityPinTest {
         syncer = mockk(relaxed = true)
         keys_api = mockk(relaxed = true)
         identity_pins = mockk(relaxed = true)
+        every { identity_pins.lane_key_pin(any()) } returns LaneSenderPin.UNPINNED
+        coEvery { identity_pins.accept_bundle_keys(any(), any(), any(), any(), any()) } returns true
         sender_key_heal = mockk(relaxed = true)
 
         coEvery { state_store.load(any()) } returns null
@@ -183,11 +185,12 @@ class RatchetEncryptorIdentityPinTest {
 
         var thrown: Throwable? = null
         try {
-            new_encryptor().encrypt_envelope(
+            new_encryptor().encrypt_confirmed(
                 sender_email,
                 listOf(recipient_email),
                 "hello",
                 allow_non_post_quantum = true,
+                granted_identities = mapOf(recipient_email to recipient_identity_b64),
             )
         } catch (t: Throwable) {
             thrown = t
@@ -206,11 +209,12 @@ class RatchetEncryptorIdentityPinTest {
         every { identity_pins.evaluate(conversation_id, any(), recipient_identity_b64) } returns
             IdentityPinOutcome.FIRST_CONTACT
 
-        val envelope = new_encryptor().encrypt_envelope(
+        val envelope = new_encryptor().encrypt_confirmed(
             sender_email,
             listOf(recipient_email),
             "hello",
             allow_non_post_quantum = true,
+            granted_identities = mapOf(recipient_email to recipient_identity_b64),
         )
 
         assertNotNull(envelope)
@@ -222,11 +226,12 @@ class RatchetEncryptorIdentityPinTest {
         every { identity_pins.evaluate(conversation_id, any(), recipient_identity_b64) } returns
             IdentityPinOutcome.UNCHANGED
 
-        val envelope = new_encryptor().encrypt_envelope(
+        val envelope = new_encryptor().encrypt_confirmed(
             sender_email,
             listOf(recipient_email),
             "hello",
             allow_non_post_quantum = true,
+            granted_identities = mapOf(recipient_email to recipient_identity_b64),
         )
 
         assertNotNull(envelope)
@@ -284,11 +289,12 @@ class RatchetEncryptorIdentityPinTest {
     }
 
     private suspend fun send(): Result<String?> = runCatching {
-        new_encryptor().encrypt_envelope(
+        new_encryptor().encrypt_confirmed(
             sender_email,
             listOf(recipient_email),
             "hello",
             allow_non_post_quantum = true,
+            granted_identities = mapOf(recipient_email to recipient_identity_b64),
         )
     }
 

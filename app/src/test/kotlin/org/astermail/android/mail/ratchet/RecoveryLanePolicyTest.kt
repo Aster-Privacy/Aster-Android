@@ -76,7 +76,7 @@ class RecoveryLanePolicyTest {
 
     @Test
     fun `downgraded lane routes to pgp only when non post-quantum mail is allowed`() = runTest {
-        val sealed = seal_internal_body(
+        val sealed = seal_internal_body_granted(
             recipients = listOf("a@aster.cx"),
             allow_non_post_quantum = true,
             seal_ratchet = { throw RecoveryLaneDowngradeException("a@aster.cx") },
@@ -85,7 +85,7 @@ class RecoveryLanePolicyTest {
         assertEquals("pgp", sealed)
 
         val refused = runCatching {
-            seal_internal_body(
+            seal_internal_body_granted(
                 recipients = listOf("a@aster.cx"),
                 allow_non_post_quantum = false,
                 seal_ratchet = { throw RecoveryLaneDowngradeException("a@aster.cx") },
@@ -98,7 +98,7 @@ class RecoveryLanePolicyTest {
     @Test
     fun `other ratchet errors still propagate`() = runTest {
         val thrown = runCatching {
-            seal_internal_body(
+            seal_internal_body_granted(
                 recipients = listOf("a@aster.cx"),
                 allow_non_post_quantum = true,
                 seal_ratchet = { throw RatchetEncryptionException("a@aster.cx", "boom") },

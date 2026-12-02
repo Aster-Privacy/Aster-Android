@@ -29,6 +29,8 @@ import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import org.astermail.android.api.ApiError
 import org.astermail.android.api.keys.KeysApi
 import org.astermail.android.api.keys.PublicKeyResponse
 import org.bouncycastle.bcpg.ArmoredOutputStream
@@ -51,9 +53,11 @@ import org.astermail.android.crypto.PgpDecryptor
 import org.astermail.android.crypto.PgpEncryptor
 import org.astermail.android.crypto.PgpKeyGenerator
 import org.astermail.android.crypto.ratchet.RatchetCrypto
+import org.astermail.android.mail.is_permanent_send_failure_cause
 import org.astermail.android.storage.SessionKeyStore
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -120,6 +124,8 @@ class RatchetEncryptorStrictBundleTest {
         syncer = mockk(relaxed = true)
         keys_api = mockk(relaxed = true)
         identity_pins = mockk(relaxed = true)
+        every { identity_pins.lane_key_pin(any()) } returns LaneSenderPin.UNPINNED
+        coEvery { identity_pins.accept_bundle_keys(any(), any(), any(), any(), any()) } returns true
 
         coEvery { state_store.load(any()) } returns null
         every { session_key_store.get_ratchet_identity_public_b64() } returns
@@ -213,11 +219,21 @@ class RatchetEncryptorStrictBundleTest {
     }
 
     private suspend fun send(strict: Boolean = true): Result<String?> = runCatching {
-        new_encryptor(strict).encrypt_envelope(
+        new_encryptor(strict).encrypt_confirmed(
             sender_email,
             listOf(recipient_email),
             "hello",
             allow_non_post_quantum = true,
+            granted_identities = mapOf(recipient_email to recipient_identity_b64),
+        )
+    }
+
+    private suspend fun send_without_consent(strict: Boolean = true): Result<String?> = runCatching {
+        new_encryptor(strict).encrypt_confirmed(
+            sender_email,
+            listOf(recipient_email),
+            "hello",
+            allow_non_post_quantum = false,
         )
     }
 
@@ -257,6 +273,37 @@ class RatchetEncryptorStrictBundleTest {
 
         assertTrue(is_ratchet_envelope(send().getOrThrow()))
         coVerify(exactly = 1) { identity_pins.record_prekey_binding_verified(recipient_email) }
+    }
+
+    @Test
+    fun `a coverage check on a first signed bundle writes no pins`() = runTest {
+        val key = generate_pgp_key()
+        serve_bundle(sign_binding(key, bundle.kem_identity_key, bundle.signed_prekey))
+        coEvery { keys_api.get_recipient_public_key(any(), any()) } returns
+            PublicKeyResponse("kchaos", public_armor(key))
+
+        val coverage = new_encryptor().check_post_quantum_coverage(sender_email, listOf(recipient_email))
+
+        assertTrue(coverage.unavailable.isEmpty())
+        coVerify(exactly = 0) { identity_pins.pin_owner_key_if_absent(any(), any()) }
+        coVerify(exactly = 0) { identity_pins.record_prekey_binding_verified(any()) }
+        coVerify(exactly = 0) { identity_pins.pin_if_absent(any(), any(), any()) }
+        coVerify(exactly = 0) { identity_pins.replace_pin(any(), any()) }
+        coVerify(exactly = 0) { identity_pins.mark_address_rooted(any(), any()) }
+    }
+
+    @Test
+    fun `a send after a coverage check still pins the owner key`() = runTest {
+        val key = generate_pgp_key()
+        serve_bundle(sign_binding(key, bundle.kem_identity_key, bundle.signed_prekey))
+        coEvery { keys_api.get_recipient_public_key(any(), any()) } returns
+            PublicKeyResponse("kchaos", public_armor(key))
+        val encryptor = new_encryptor()
+
+        encryptor.check_post_quantum_coverage(sender_email, listOf(recipient_email))
+        runCatching { encryptor.encrypt_envelope(sender_email, listOf(recipient_email), "hello") }
+
+        coVerify(exactly = 1) { identity_pins.pin_owner_key_if_absent(recipient_email, any()) }
     }
 
     @Test
@@ -420,11 +467,11 @@ class RatchetEncryptorStrictBundleTest {
         val sender_key = PgpKeyGenerator.generate("Sender", sender_email, fallback_passphrase.toCharArray())
         val encryptor = new_encryptor()
 
-        val sealed = seal_internal_body(
+        val sealed = seal_internal_body_granted(
             recipients = listOf(recipient_email),
             allow_non_post_quantum = true,
             seal_ratchet = {
-                encryptor.encrypt_envelope(sender_email, listOf(recipient_email), "wrapped body", allow_non_post_quantum = true)
+                encryptor.encrypt_confirmed(sender_email, listOf(recipient_email), "wrapped body", allow_non_post_quantum = true, granted_identities = mapOf(recipient_email to recipient_identity_b64))
             },
             seal_pgp = {
                 seal_pgp_for_recipients(
@@ -461,11 +508,11 @@ class RatchetEncryptorStrictBundleTest {
         val encryptor = new_encryptor()
 
         val thrown = runCatching {
-            seal_internal_body(
+            seal_internal_body_granted(
                 recipients = listOf(recipient_email),
                 allow_non_post_quantum = true,
                 seal_ratchet = {
-                    encryptor.encrypt_envelope(sender_email, listOf(recipient_email), "wrapped body", allow_non_post_quantum = true)
+                    encryptor.encrypt_confirmed(sender_email, listOf(recipient_email), "wrapped body", allow_non_post_quantum = true, granted_identities = mapOf(recipient_email to recipient_identity_b64))
                 },
                 seal_pgp = {
                     seal_pgp_for_recipients(
@@ -492,7 +539,7 @@ class RatchetEncryptorStrictBundleTest {
         val encryptor = new_encryptor()
 
         assertTrue(encryptor.owner_key_matches_pin(recipient_email, public_armor(key)))
-        encryptor.encrypt_envelope(sender_email, listOf(recipient_email), "hello", allow_non_post_quantum = true)
+        encryptor.encrypt_confirmed(sender_email, listOf(recipient_email), "hello", allow_non_post_quantum = true, granted_identities = mapOf(recipient_email to recipient_identity_b64))
 
         coVerify(exactly = 1) { identity_pins.pin_owner_key_if_absent(recipient_email, any()) }
         assertTrue(!encryptor.owner_key_matches_pin(recipient_email, public_armor(key)))
@@ -508,5 +555,309 @@ class RatchetEncryptorStrictBundleTest {
 
         assertTrue(encryptor.owner_key_matches_pin(recipient_email, pinned.armored_public_key))
         assertTrue(!encryptor.owner_key_matches_pin(recipient_email, other.armored_public_key))
+    }
+
+    @Test
+    fun `a pinned peer that used a post quantum key needs consent before a bundle without one is used`() = runTest {
+        serve_bundle("")
+        every { identity_pins.pinned_fingerprint(conversation_id) } returns "pinned"
+        every { identity_pins.is_post_quantum_established(conversation_id) } returns true
+
+        val failure = send_without_consent(strict = false).exceptionOrNull()
+
+        assertTrue(failure is PostQuantumUnavailableException)
+        assertEquals(listOf(recipient_email), (failure as PostQuantumUnavailableException).recipients)
+        assertEquals(
+            listOf(recipient_email),
+            new_encryptor(false).check_post_quantum_coverage(sender_email, listOf(recipient_email)).downgraded,
+        )
+    }
+
+    @Test
+    fun `a pinned peer that used a post quantum key is reachable once the downgrade is confirmed`() = runTest {
+        serve_bundle("")
+        every { identity_pins.pinned_fingerprint(conversation_id) } returns "pinned"
+        every { identity_pins.is_post_quantum_established(conversation_id) } returns true
+
+        assertTrue(is_ratchet_envelope(send(strict = false).getOrThrow()))
+    }
+
+    @Test
+    fun `a rooted peer that used a post quantum key needs consent before a bundle without one is used`() = runTest {
+        serve_bundle("")
+        every { identity_pins.is_address_rooted(conversation_id) } returns true
+        every { identity_pins.is_post_quantum_established(conversation_id) } returns true
+
+        val failure = send_without_consent(strict = false).exceptionOrNull()
+
+        assertTrue(failure is PostQuantumUnavailableException)
+        assertTrue(is_ratchet_envelope(send(strict = false).getOrThrow()))
+    }
+
+    private suspend fun send_with_consent(
+        encryptor: RatchetEncryptor,
+        consent: PostQuantumConsent,
+    ): Result<String?> = runCatching {
+        withContext(consent) {
+            encryptor.encrypt_envelope(sender_email, listOf(recipient_email), "hello", allow_non_post_quantum = true)
+        }
+    }
+
+    @Test
+    fun `consent given for the identity shown in the prompt lets the send through`() = runTest {
+        serve_bundle("")
+        val encryptor = new_encryptor(false)
+        val granted = encryptor.check_post_quantum_coverage(sender_email, listOf(recipient_email)).consent()
+
+        assertEquals(mapOf(recipient_email to recipient_identity_b64), granted)
+        assertTrue(is_ratchet_envelope(send_with_consent(encryptor, PostQuantumConsent(granted)).getOrThrow()))
+    }
+
+    @Test
+    fun `a refused send reports the identity it would have used so the prompt can bind to it`() = runTest {
+        serve_bundle("")
+
+        val failure = runCatching {
+            new_encryptor(false).encrypt_envelope(
+                sender_email,
+                listOf(recipient_email),
+                "hello",
+                allow_non_post_quantum = true,
+            )
+        }.exceptionOrNull()
+
+        assertTrue(failure is PostQuantumUnavailableException)
+        assertEquals(
+            mapOf(recipient_email to recipient_identity_b64),
+            (failure as PostQuantumUnavailableException).identities,
+        )
+    }
+
+    @Test
+    fun `a confirmed send with no consent in scope is refused`() = runTest {
+        serve_bundle("")
+        val encryptor = new_encryptor(false)
+        encryptor.check_post_quantum_coverage(sender_email, listOf(recipient_email))
+
+        val failure = runCatching {
+            encryptor.encrypt_envelope(sender_email, listOf(recipient_email), "hello", allow_non_post_quantum = true)
+        }.exceptionOrNull()
+
+        assertTrue(failure is PostQuantumUnavailableException)
+    }
+
+    @Test
+    fun `consent given for a different identity is refused and asked again`() = runTest {
+        serve_bundle("")
+        val other_identity = RatchetCrypto.b64_encode(RatchetCrypto.generate_p256_keypair().public_raw)
+
+        val failure = send_with_consent(
+            new_encryptor(false),
+            PostQuantumConsent(mapOf(recipient_email to other_identity)),
+        ).exceptionOrNull()
+
+        assertTrue(failure is PostQuantumUnavailableException)
+        assertEquals(listOf(recipient_email), (failure as PostQuantumUnavailableException).recipients)
+    }
+
+    @Test
+    fun `a queued send saved before consent was recorded is refused and asked again`() = runTest {
+        serve_bundle("")
+
+        val failure = send_with_consent(
+            new_encryptor(false),
+            post_quantum_consent_from_row(allow_non_post_quantum = true, consent_json_value = null)!!,
+        ).exceptionOrNull()
+
+        assertTrue(failure is PostQuantumUnavailableException)
+        assertEquals(listOf(recipient_email), (failure as PostQuantumUnavailableException).recipients)
+    }
+
+    @Test
+    fun `a pinned peer that never used a post quantum key still gets the ratchet`() = runTest {
+        serve_bundle("")
+        every { identity_pins.pinned_fingerprint(conversation_id) } returns "pinned"
+        every { identity_pins.is_post_quantum_established(conversation_id) } returns false
+
+        assertTrue(is_ratchet_envelope(send(strict = false).getOrThrow()))
+    }
+
+    private fun withhold_entry() {
+        coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } returns null
+        every { identity_pins.is_address_rooted(any()) } returns false
+        every { identity_pins.pinned_fingerprint(any()) } returns null
+    }
+
+    private suspend fun seal_with_fallback(on_pgp: () -> Unit): Result<String?> = runCatching {
+        seal_internal_body_granted(
+            recipients = listOf(recipient_email),
+            allow_non_post_quantum = true,
+            seal_ratchet = { without_one_time ->
+                new_encryptor().encrypt_confirmed(
+                    sender_email,
+                    listOf(recipient_email),
+                    "hello",
+                    true,
+                    without_one_time,
+                    granted_identities = mapOf(recipient_email to recipient_identity_b64),
+                )
+            },
+            seal_pgp = {
+                on_pgp()
+                "pgp"
+            },
+            is_known_recipient = { new_encryptor().is_known_recipient(sender_email, it) },
+        )
+    }
+
+    @Test
+    fun `an unsigned bundle for a pinned recipient is refused instead of sealed with pgp`() = runTest {
+        serve_bundle("")
+        every { identity_pins.pinned_fingerprint(conversation_id) } returns "pinned"
+        var sealed_with_pgp = false
+
+        val result = seal_with_fallback { sealed_with_pgp = true }
+
+        assertTrue(result.exceptionOrNull() is UnverifiedPrekeyBundleException)
+        assertFalse(sealed_with_pgp)
+    }
+
+    @Test
+    fun `an unsigned bundle for a first contact is still sealed with pgp`() = runTest {
+        serve_bundle("")
+        every { identity_pins.is_address_rooted(any()) } returns false
+        every { identity_pins.pinned_fingerprint(any()) } returns null
+        var sealed_with_pgp = false
+
+        val result = seal_with_fallback { sealed_with_pgp = true }
+
+        assertEquals("pgp", result.getOrThrow())
+        assertTrue(sealed_with_pgp)
+    }
+
+    @Test
+    fun `a recipient seen for the first time with no entry is sealed with pgp`() = runTest {
+        withhold_entry()
+        var sealed_with_pgp = false
+
+        val result = seal_with_fallback { sealed_with_pgp = true }
+
+        assertEquals("pgp", result.getOrThrow())
+        assertTrue(sealed_with_pgp)
+    }
+
+    @Test
+    fun `a recipient with an identity pin and no entry is refused instead of sealed with pgp`() = runTest {
+        withhold_entry()
+        every { identity_pins.pinned_fingerprint(conversation_id) } returns "pinned"
+        var sealed_with_pgp = false
+
+        val thrown = seal_with_fallback { sealed_with_pgp = true }.exceptionOrNull()
+
+        assertTrue(thrown is RecipientEntryWithheldException)
+        assertFalse(sealed_with_pgp)
+    }
+
+    @Test
+    fun `an address rooted recipient with no entry is refused instead of sealed with pgp`() = runTest {
+        withhold_entry()
+        every { identity_pins.is_address_rooted(conversation_id) } returns true
+        var sealed_with_pgp = false
+
+        val thrown = seal_with_fallback { sealed_with_pgp = true }.exceptionOrNull()
+
+        assertTrue(thrown is RecipientEntryWithheldException)
+        assertFalse(sealed_with_pgp)
+    }
+
+    @Test
+    fun `a recipient pinned while writing from another alias with no entry is refused`() = runTest {
+        withhold_entry()
+        every { identity_pins.is_peer_pinned(recipient_email) } returns true
+        var sealed_with_pgp = false
+
+        val thrown = seal_with_fallback { sealed_with_pgp = true }.exceptionOrNull()
+
+        assertTrue(thrown is RecipientEntryWithheldException)
+        assertFalse(sealed_with_pgp)
+    }
+
+    @Test
+    fun `a recipient with an owner pin and no entry is refused instead of sealed with pgp`() = runTest {
+        withhold_entry()
+        every { identity_pins.owner_key_pin(recipient_email) } returns "owner"
+        var sealed_with_pgp = false
+
+        val thrown = seal_with_fallback { sealed_with_pgp = true }.exceptionOrNull()
+
+        assertTrue(thrown is RecipientEntryWithheldException)
+        assertFalse(sealed_with_pgp)
+    }
+
+    @Test
+    fun `an unreadable pin store with no entry asks for a retry instead of sealing with pgp`() = runTest {
+        withhold_entry()
+        every { identity_pins.pinned_fingerprint(conversation_id) } throws IllegalStateException("store")
+        var sealed_with_pgp = false
+
+        val thrown = seal_with_fallback { sealed_with_pgp = true }.exceptionOrNull()
+
+        assertTrue(thrown is RecipientLookupUnavailableException)
+        assertFalse(is_permanent_send_failure_cause(thrown))
+        assertFalse(sealed_with_pgp)
+    }
+
+    @Test
+    fun `an unreadable owner pin next to a stored identity pin is still refused`() = runTest {
+        withhold_entry()
+        every { identity_pins.pinned_fingerprint(conversation_id) } returns "pinned"
+        every { identity_pins.owner_key_pin(recipient_email) } throws IllegalStateException("store")
+        var sealed_with_pgp = false
+
+        val thrown = seal_with_fallback { sealed_with_pgp = true }.exceptionOrNull()
+
+        assertTrue(thrown is RecipientEntryWithheldException)
+        assertFalse(sealed_with_pgp)
+    }
+
+    @Test
+    fun `a failed entry lookup for a pinned recipient is retried and never sealed with pgp`() = runTest {
+        withhold_entry()
+        every { identity_pins.pinned_fingerprint(conversation_id) } returns "pinned"
+        coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } throws ApiError.ServerError(503)
+        var sealed_with_pgp = false
+
+        val thrown = seal_with_fallback { sealed_with_pgp = true }.exceptionOrNull()
+
+        assertTrue(thrown is RecipientLookupUnavailableException)
+        assertFalse(is_permanent_send_failure_cause(thrown))
+        assertFalse(sealed_with_pgp)
+    }
+
+    @Test
+    fun `an unreadable pin store while classifying an entry is not read as an unknown recipient`() = runTest {
+        coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } returns bundle.copy(address_scoped = true)
+        coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } returns bundle.copy(address_scoped = true)
+        every { identity_pins.pinned_fingerprint(conversation_id) } throws IllegalStateException("store")
+        val directory = AddressIdentityDirectory(session_key_store, ratchet_api, identity_pins)
+
+        val thrown = runCatching {
+            directory.resolve_recipient_bundle("kchaos", recipient_email, conversation_id)
+        }.exceptionOrNull()
+
+        assertTrue(thrown is RecipientLookupUnavailableException)
+    }
+
+    @Test
+    fun `an unreadable root flag for an account bundle is not read as unrooted`() = runTest {
+        coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } returns bundle
+        every { identity_pins.is_address_rooted(conversation_id) } throws IllegalStateException("store")
+        val directory = AddressIdentityDirectory(session_key_store, ratchet_api, identity_pins)
+
+        val thrown = runCatching {
+            directory.resolve_recipient_bundle("kchaos", recipient_email, conversation_id)
+        }.exceptionOrNull()
+
+        assertTrue(thrown is RecipientLookupUnavailableException)
     }
 }

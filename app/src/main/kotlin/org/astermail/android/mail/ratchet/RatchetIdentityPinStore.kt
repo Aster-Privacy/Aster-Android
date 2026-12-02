@@ -194,18 +194,39 @@ class RatchetIdentityPinStore @Inject constructor(
         return read_boolean(refresh_scope(), rooted_key(conversation_id))
     }
 
-    suspend fun mark_address_rooted(conversation_id: String): Unit = mutex.withLock {
+    fun is_peer_pinned(recipient_email: String): Boolean {
+        val contact = contact_of(recipient_email) ?: return false
+        val scope = refresh_scope()
+        val history = read_history(scope, contact)
+            ?: throw IllegalStateException("saved contact history unavailable")
+        return history.isNotEmpty() || read_boolean(scope, peer_rooted_key(contact.id))
+    }
+
+    suspend fun mark_address_rooted(conversation_id: String, peer_email: String? = null): Unit = mutex.withLock {
         if (conversation_id.isBlank()) return@withLock
         val scope = refresh_scope()
-        if (read_boolean(scope, rooted_key(conversation_id))) return@withLock
-        prefs.edit().putBoolean(scoped(scope, rooted_key(conversation_id)), true).commit()
+        val contact = peer_email?.let { contact_of(it) }
+        val editor = prefs.edit()
+        var changed = false
+        if (!read_boolean(scope, rooted_key(conversation_id))) {
+            editor.putBoolean(scoped(scope, rooted_key(conversation_id)), true)
+            changed = true
+        }
+        if (contact != null && !read_boolean(scope, peer_rooted_key(contact.id))) {
+            editor.putBoolean(scoped(scope, peer_rooted_key(contact.id)), true)
+            changed = true
+        }
+        if (changed) editor.commit()
     }
 
     suspend fun replace_pin(conversation_id: String, identity_key_b64: String): Unit = mutex.withLock {
         if (conversation_id.isBlank()) return@withLock
         val current = fingerprint(identity_key_b64) ?: return@withLock
         val scope = refresh_scope()
-        prefs.edit().putString(scoped(scope, pin_key(conversation_id)), current).commit()
+        prefs.edit()
+            .putString(scoped(scope, pin_key(conversation_id)), current)
+            .remove(scoped(scope, keys_key(conversation_id)))
+            .commit()
         synchronized(pending_guard) {
             val updated = pending.value.filterNot { it.conversation_id == conversation_id }
             if (updated.size != pending.value.size) {
@@ -214,6 +235,74 @@ class RatchetIdentityPinStore @Inject constructor(
             }
         }
     }
+
+    suspend fun adopt_endorsed_identity(
+        conversation_id: String,
+        peer_email: String,
+        identity_key_b64: String,
+        observed_at: Long,
+    ): Boolean = mutex.withLock {
+        if (conversation_id.isBlank()) return@withLock false
+        val current = fingerprint(identity_key_b64) ?: return@withLock false
+        val scope = refresh_scope()
+        val previous = read_string(scope, pin_key(conversation_id))
+        val editor = prefs.edit().putString(scoped(scope, pin_key(conversation_id)), current)
+        if (previous != current) editor.remove(scoped(scope, keys_key(conversation_id)))
+        editor.commit()
+        contact_of(peer_email)?.let { append_history(scope, it, current) }
+        if (previous.isNullOrBlank() || previous == current) return@withLock false
+        synchronized(pending_guard) {
+            val updated = pending.value.filterNot { it.conversation_id == conversation_id } +
+                IdentityChange(
+                    conversation_id = conversation_id,
+                    sender_email = peer_email,
+                    previous_fingerprint = previous,
+                    current_fingerprint = current,
+                    observed_at = observed_at,
+                )
+            prefs.edit().putString(scoped(scope, pending_key), encode_pending(updated)).commit()
+            pending.value = updated
+        }
+        true
+    }
+
+    suspend fun accept_bundle_keys(
+        conversation_id: String,
+        identity_key_b64: String,
+        signed_prekey_b64: String,
+        pq_kem_public_key_b64: String?,
+        signed_at: Long,
+    ): Boolean = mutex.withLock {
+        if (conversation_id.isBlank()) return@withLock true
+        val current = fingerprint(identity_key_b64) ?: return@withLock true
+        val scope = refresh_scope()
+        if (read_string(scope, pin_key(conversation_id)) != current) return@withLock true
+        val digest = keys_digest(signed_prekey_b64, pq_kem_public_key_b64)
+        val stored = read_string(scope, keys_key(conversation_id))?.split(separator)
+        val stored_digest = stored?.getOrNull(0)?.takeIf { it.isNotBlank() }
+        val stored_signed_at = stored?.getOrNull(1)?.toLongOrNull()
+        if (RatchetIdentityPinRules.is_rolled_back_bundle(
+                stored_digest,
+                stored_signed_at,
+                digest,
+                signed_at,
+                System.currentTimeMillis(),
+            )
+        ) {
+            return@withLock false
+        }
+        if (stored_digest == null || stored_signed_at == null || signed_at >= stored_signed_at) {
+            val latest = maxOf(signed_at, stored_signed_at ?: 0L)
+            if (stored_digest != digest || stored_signed_at != latest) {
+                prefs.edit().putString(scoped(scope, keys_key(conversation_id)), "$digest$separator$latest").commit()
+            }
+        }
+        true
+    }
+
+    private fun keys_digest(signed_prekey_b64: String, pq_kem_public_key_b64: String?): String =
+        RatchetCrypto.sha256("$signed_prekey_b64|${pq_kem_public_key_b64.orEmpty()}".toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
     fun sender_continuity(
         conversation_id: String,
@@ -474,6 +563,22 @@ class RatchetIdentityPinStore @Inject constructor(
     suspend fun pin_lane_sender(sender_email: String): Unit = mutex.withLock {
         val contact = contact_of(sender_email) ?: return@withLock
         prefs.edit().putString(scoped(refresh_scope(), lane_sender_key(contact.id)), lane_pinned_value).commit()
+    }
+
+    fun lane_key_pin(recipient_email: String): LaneSenderPin {
+        val contact = contact_of(recipient_email) ?: return LaneSenderPin.UNREADABLE
+        return runCatching {
+            if (prefs.getString(scoped(refresh_scope(), lane_key_pin_key(contact.id)), null) == lane_pinned_value) {
+                LaneSenderPin.PINNED
+            } else {
+                LaneSenderPin.UNPINNED
+            }
+        }.getOrDefault(LaneSenderPin.UNREADABLE)
+    }
+
+    suspend fun pin_lane_key(recipient_email: String): Unit = mutex.withLock {
+        val contact = contact_of(recipient_email) ?: return@withLock
+        prefs.edit().putString(scoped(refresh_scope(), lane_key_pin_key(contact.id)), lane_pinned_value).commit()
     }
 
     suspend fun claim_lane_nonce(
@@ -935,8 +1040,9 @@ class RatchetIdentityPinStore @Inject constructor(
         val contact = contact_of(recipient_email) ?: return@withLock false
         if (fingerprint.isBlank()) return@withLock false
         val scope = refresh_scope()
-        when (read_owner_entry(scope, contact).state) {
-            SavedKeyState.FOUND -> true
+        val entry = read_owner_entry(scope, contact)
+        when (entry.state) {
+            SavedKeyState.FOUND -> entry.values.first().equals(fingerprint, ignoreCase = true)
             SavedKeyState.CONFLICT, SavedKeyState.UNREADABLE -> false
             SavedKeyState.ABSENT -> runCatching {
                 prefs.edit().putString(scoped(scope, owner_key(contact.id)), fingerprint).commit()
@@ -1012,10 +1118,35 @@ class RatchetIdentityPinStore @Inject constructor(
     fun pq_prekey_consumer(key_id: Int): String? =
         prefs.getString(scoped(refresh_scope(), pq_consumed_key(key_id)), null)?.takeIf { it.isNotBlank() }
 
-    suspend fun record_pq_prekey_consumed(key_id: Int, ephemeral_key_b64: String): Unit = mutex.withLock {
-        if (ephemeral_key_b64.isBlank()) return@withLock
+    fun ec_prekey_consumer(key_id: Int): String? =
+        prefs.getString(scoped(refresh_scope(), ec_consumed_key(key_id)), null)?.takeIf { it.isNotBlank() }
+
+    suspend fun record_ec_prekey_consumed(key_id: Int, ephemeral_key_b64: String): Boolean = mutex.withLock {
+        if (ephemeral_key_b64.isBlank()) return@withLock false
+        val scope = refresh_scope()
+        val key = scoped(scope, ec_consumed_key(key_id))
+        val existing = prefs.getString(key, null)
+        if (!existing.isNullOrBlank()) return@withLock existing == ephemeral_key_b64
+        val order = read_string(scope, ec_consumed_order_key)
+            ?.split(separator)
+            ?.filter { it.isNotBlank() }
+            .orEmpty() + key_id.toString()
+        val editor = prefs.edit().putString(key, ephemeral_key_b64)
+        val overflow = order.size - max_ec_consumed
+        if (overflow > 0) {
+            order.take(overflow).mapNotNull { it.toIntOrNull() }.forEach {
+                editor.remove(scoped(scope, ec_consumed_key(it)))
+            }
+        }
+        editor.putString(scoped(scope, ec_consumed_order_key), order.takeLast(max_ec_consumed).joinToString(separator))
+        editor.commit()
+    }
+
+    suspend fun record_pq_prekey_consumed(key_id: Int, ephemeral_key_b64: String): Boolean = mutex.withLock {
+        if (ephemeral_key_b64.isBlank()) return@withLock false
         val key = scoped(refresh_scope(), pq_consumed_key(key_id))
-        if (!prefs.getString(key, null).isNullOrBlank()) return@withLock
+        val existing = prefs.getString(key, null)
+        if (!existing.isNullOrBlank()) return@withLock existing == ephemeral_key_b64
         prefs.edit().putString(key, ephemeral_key_b64).commit()
     }
 
@@ -1191,11 +1322,15 @@ class RatchetIdentityPinStore @Inject constructor(
 
     private fun rooted_key(conversation_id: String): String = "rooted_$conversation_id"
 
+    private fun peer_rooted_key(normalized_email: String): String = "peerrooted_$normalized_email"
+
     private fun bootstrap_key(conversation_id: String): String = "boot_$conversation_id"
 
     private fun lane_sender_key(contact_id: String): String = "$lane_sender_prefix$contact_id"
 
     private fun lane_replay_key(contact_id: String): String = "$lane_replay_prefix$contact_id"
+
+    private fun lane_key_pin_key(contact_id: String): String = "lanekeypin_$contact_id"
 
     private fun bootstrap_seen_key(contact_id: String): String = "$bootstrap_seen_prefix$contact_id"
 
@@ -1217,6 +1352,10 @@ class RatchetIdentityPinStore @Inject constructor(
     private fun binding_key(recipient_email: String): String = "$binding_prefix$recipient_email"
 
     private fun pq_consumed_key(key_id: Int): String = "pqused_$key_id"
+
+    private fun ec_consumed_key(key_id: Int): String = "ecused_$key_id"
+
+    private fun keys_key(conversation_id: String): String = "keys_$conversation_id"
 
     private fun owner_key(recipient_email: String): String = "$owner_prefix$recipient_email"
 
@@ -1243,6 +1382,8 @@ class RatchetIdentityPinStore @Inject constructor(
         private const val max_remembered_identities = 16
         private const val pending_key = "pending_identity_changes"
         private const val max_pending_changes = 50
+        private const val ec_consumed_order_key = "ecused_order"
+        private const val max_ec_consumed = 4096
         private const val owner_change_prefix = "owner:"
         private const val owner_prefix = "owner_"
         private const val history_prefix = "hist_"

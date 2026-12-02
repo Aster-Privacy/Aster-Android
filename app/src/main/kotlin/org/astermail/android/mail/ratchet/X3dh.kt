@@ -96,9 +96,12 @@ object X3dh {
         else -> VERSION_LEGACY
     }
 
-    private fun readable_version(version: Int?): Int = when (version) {
-        VERSION_TRANSCRIPT_BOUND, VERSION_KEY_BOUND, VERSION_ONE_TIME_BOUND, VERSION_ACCOUNT_BOUND -> version
-        else -> VERSION_LEGACY
+    fun is_readable_version(version: Int?): Boolean =
+        version == null || version in VERSION_LEGACY..READ_VERSION_MAX
+
+    private fun readable_version(version: Int?): Int {
+        require(is_readable_version(version)) { "unsupported handshake version" }
+        return version ?: VERSION_LEGACY
     }
 
     fun is_valid_one_time_prekey_id(key_id: Int?): Boolean =

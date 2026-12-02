@@ -244,4 +244,38 @@ class RatchetIdentityPinRulesTest {
             RatchetIdentityPinRules.outgoing_outcome(listOf("fp-a"), "fp-b", "fp-a"),
         )
     }
+
+    @Test
+    fun older_bundle_with_new_keys_is_rolled_back() {
+        val hour = RatchetIdentityPinRules.signed_at_skew_ms
+        val now = 100L * hour
+        val stored = 50L * hour
+        assertTrue(RatchetIdentityPinRules.is_rolled_back_bundle("d1", stored, "d2", stored - 2 * hour, now))
+        assertFalse(RatchetIdentityPinRules.is_rolled_back_bundle("d1", stored, "d2", stored - hour / 2, now))
+        assertFalse(RatchetIdentityPinRules.is_rolled_back_bundle("d1", stored, "d2", stored + hour, now))
+        assertFalse(RatchetIdentityPinRules.is_rolled_back_bundle("d1", stored, "d1", stored - 2 * hour, now))
+    }
+
+    @Test
+    fun first_bundle_is_never_rolled_back() {
+        assertFalse(RatchetIdentityPinRules.is_rolled_back_bundle(null, null, "d2", 0L, 1_000L))
+        assertFalse(RatchetIdentityPinRules.is_rolled_back_bundle("", 10L, "d2", 0L, 1_000L))
+        assertFalse(RatchetIdentityPinRules.is_rolled_back_bundle("d1", null, "d2", 0L, 1_000L))
+    }
+
+    @Test
+    fun future_stored_time_is_capped_at_now() {
+        val hour = RatchetIdentityPinRules.signed_at_skew_ms
+        val now = 10L * hour
+        assertFalse(RatchetIdentityPinRules.is_rolled_back_bundle("d1", 1000L * hour, "d2", now - hour / 2, now))
+        assertTrue(RatchetIdentityPinRules.is_rolled_back_bundle("d1", 1000L * hour, "d2", now - 2 * hour, now))
+    }
+
+    @Test
+    fun one_time_prekey_serves_only_its_first_handshake() {
+        assertTrue(RatchetIdentityPinRules.ec_prekey_accepts(null, "eph-a"))
+        assertTrue(RatchetIdentityPinRules.ec_prekey_accepts("", "eph-a"))
+        assertTrue(RatchetIdentityPinRules.ec_prekey_accepts("eph-a", "eph-a"))
+        assertFalse(RatchetIdentityPinRules.ec_prekey_accepts("eph-a", "eph-b"))
+    }
 }

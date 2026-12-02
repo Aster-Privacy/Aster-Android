@@ -25,6 +25,31 @@ object PrekeyBundlePolicy {
     const val require_verified_prekey_bundle: Boolean = true
 }
 
+class RecipientEntryMissingException(
+    recipient: String?,
+) : RatchetEncryptionException(recipient, "no prekey bundle available for recipient")
+
+class RecipientEntryWithheldException(
+    recipient: String?,
+) : RatchetEncryptionException(recipient, "no prekey bundle available for a known recipient")
+
+class RecipientLookupUnavailableException(
+    recipient: String?,
+    cause: Throwable? = null,
+) : RatchetEncryptionException(recipient, "recipient lookup unavailable", cause)
+
+class RecipientLaneKeyRejectedException(
+    recipient: String?,
+) : RatchetEncryptionException(recipient, "recipient lane key record refused")
+
+class OwnAddressBundleMissingException(
+    recipient: String?,
+) : RatchetEncryptionException(recipient, "no prekey bundle available for recipient")
+
+class OwnAddressBundleRefusedException(
+    recipient: String?,
+) : RatchetEncryptionException(recipient, "own address prekey bundle refused")
+
 class UnverifiedPrekeyBundleException(
     recipient: String?,
 ) : RatchetEncryptionException(recipient, "recipient prekey bundle is not verified")
@@ -81,6 +106,9 @@ fun owner_key_trusted(pinned_owner: String?, served_owner: String?): Boolean {
     return !served_owner.isNullOrBlank() && served_owner.equals(pinned_owner, ignoreCase = true)
 }
 
+const val OWN_ADDRESS_BUNDLE_MISSING_WARNING =
+    "the sending address has no published prekey bundle, so the copy for that address was left out of the message"
+
 const val ONE_TIME_PREKEY_WITHHELD_WARNING =
     "a recipient server sent no one-time prekey, so the message was sealed with the signed prekey alone and has downgraded forward secrecy for its first reply"
 
@@ -90,6 +118,8 @@ suspend fun seal_internal_body(
     seal_ratchet: suspend (without_one_time: Boolean) -> String?,
     seal_pgp: suspend () -> String,
     warn: (String) -> Unit = {},
+    is_known_recipient: (String) -> Boolean = { false },
+    current_identities: suspend () -> Map<String, String> = { emptyMap() },
 ): String? {
     return try {
         try {
@@ -105,12 +135,42 @@ suspend fun seal_internal_body(
     } catch (e: RatchetEncryptionException) {
         if (
             e !is UnverifiedPrekeyBundleException &&
+            e !is RecipientEntryMissingException &&
             e !is RecoveryLaneDowngradeException
         ) {
             throw e
         }
-        if (!allow_non_post_quantum) throw PostQuantumUnavailableException(recipients, keys_unverified = true)
+        if (recipients.any { is_known_recipient(it) }) throw e
+        val consent = if (allow_non_post_quantum) current_post_quantum_consent() else null
+        val shown = if (consent == null) {
+            recipients.associate { consent_recipient_key(it) to NO_BUNDLE_IDENTITY }
+        } else {
+            fallback_identities(recipients, current_identities())
+        }
+        val uncovered = recipients.filterNot { recipient ->
+            consent?.covers(recipient, shown[consent_recipient_key(recipient)]) == true
+        }
+        if (uncovered.isNotEmpty()) {
+            throw PostQuantumUnavailableException(
+                uncovered,
+                uncovered.associate { consent_recipient_key(it) to (shown[consent_recipient_key(it)] ?: NO_BUNDLE_IDENTITY) },
+                keys_unverified = true,
+            )
+        }
         seal_pgp()
+    }
+}
+
+internal fun fallback_identities(
+    recipients: List<String>,
+    evaluated: Map<String, String>,
+): Map<String, String> {
+    val normalized = evaluated.entries
+        .filter { it.value.isNotBlank() }
+        .associate { consent_recipient_key(it.key) to it.value }
+    return recipients.associate { recipient ->
+        val key = consent_recipient_key(recipient)
+        key to (normalized[key] ?: NO_BUNDLE_IDENTITY)
     }
 }
 

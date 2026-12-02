@@ -31,6 +31,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.astermail.android.api.ApiError
 import org.astermail.android.api.encryption.EncryptionApi
 import org.astermail.android.api.keys.CurrentVaultResult
@@ -62,21 +63,27 @@ class RatchetBootstrapService @Inject constructor(
     private val vault_updates: VaultUpdates,
     private val state_store: RatchetStateStore,
     private val token_store: TokenStore,
+    private val address_directory: javax.inject.Provider<AddressIdentityDirectory>? = null,
+    private val lane_key_store: javax.inject.Provider<RecoveryLaneKeyStore>? = null,
 ) {
 
     private val in_flight = AtomicBoolean(false)
 
+    private val owner_source = PublishOwnerSource(session_key_store, token_store)
+
+    private val publish_api = OwnerBoundRatchetApi(ratchet_api, owner_source)
+
     private val capability_reporter by lazy {
         EnvelopeCapabilityReporter(
             store = SharedPrefsEnvelopeCapabilityStore(context),
-            ratchet_api = ratchet_api,
+            ratchet_api = publish_api,
         )
     }
 
     private val ec_one_time_prekey_store by lazy {
         EcOneTimePrekeyStore(
             storage = SessionEcOneTimeSecretStorage(session_key_store),
-            ratchet_api = ratchet_api,
+            ratchet_api = publish_api,
             sync_key_candidates = { state_store.state_encryption_key_candidates() },
             prekey_seal = { PrekeySeal.from_store(session_key_store) },
         )
@@ -85,12 +92,37 @@ class RatchetBootstrapService @Inject constructor(
     private val ec_one_time_prekey_service by lazy {
         EcOneTimePrekeyService(
             store = ec_one_time_prekey_store,
-            ratchet_api = ratchet_api,
+            ratchet_api = publish_api,
             prekey_seal = { PrekeySeal.from_store(session_key_store) },
+            rotate_identity = { rotate_and_republish_identity() },
             bundle_signing_key = {
                 HandshakeV5.derive_bundle_signing_key(session_key_store.get_ratchet_identity_jwk())
             },
         )
+    }
+
+    private suspend fun rotate_and_republish_identity(): Boolean {
+        if (!has_passphrase()) return false
+        val user_id = session_key_store.get_user_id() ?: return false
+        val rotated = rotate_ratchet_identity(session_key_store) { edit ->
+            vault_updates.update_identity(vault_updates.session()) { draft ->
+                if (edit(draft.vault)) VaultEdit.CHANGED else VaultEdit.ABORT
+            } is VaultUpdateOutcome.Written
+        }
+        if (!rotated) return false
+        debug_log("rotated the ratchet identity for user $user_id")
+        val identity_public = session_key_store.get_ratchet_identity_public_b64()
+            ?.takeIf { it.isNotBlank() } ?: return false
+        val spk_public = session_key_store.get_ratchet_signed_prekey_public_b64()
+            ?.takeIf { it.isNotBlank() } ?: return false
+        val pq_public = session_key_store.get_ratchet_pq_identity_public()
+            ?.takeIf { local_pq_identity_ready(session_key_store.get_ratchet_pq_identity_secret(), it) }
+            ?: return false
+        val blocked = upload_bundle(LocalRatchetKeys(identity_public, spk_public), pq_public)
+        if (blocked != null) return false
+        mark_uploaded(user_id)
+        report_capability(user_id, identity_public, pq_public, force = true)
+        return true
     }
 
     private suspend fun adopt_vault_prekey_seal() {
@@ -170,6 +202,7 @@ class RatchetBootstrapService @Inject constructor(
                 RatchetBootstrapOutcome.Failed("bootstrap threw ${error.javaClass.simpleName}")
             }
             debug_log("bootstrap attempt $attempt outcome=$outcome")
+            if (outcome == RatchetBootstrapOutcome.OwnerChanged) return
             if (outcome.bundle_confirmed || !is_foreground()) return
             delay(ratchet_bootstrap_retry_delay_ms(attempt))
             attempt += 1
@@ -185,67 +218,78 @@ class RatchetBootstrapService @Inject constructor(
         try {
             val user_id = session_key_store.get_user_id()
                 ?: return RatchetBootstrapOutcome.Deferred("no user_id in session key store")
-            if (!sync_vault_with_server()) {
-                return RatchetBootstrapOutcome.Deferred("could not verify the server vault")
+            return try {
+                withContext(PublishOwner(user_id, owner_source::current)) { bootstrap_for(user_id) }
+            } catch (_: PublishOwnerChangedException) {
+                debug_log("dropped the publish because the account changed")
+                RatchetBootstrapOutcome.OwnerChanged
             }
-            reconcile_session_keys_with_vault()
-            val ensured_keys = ensure_local_ratchet_keys()
-                ?: return RatchetBootstrapOutcome.Deferred("local ratchet keys unavailable")
-            debug_log("local ratchet keys ready for user $user_id")
-            val published_keys_changed = persist_ratchet_identity_to_vault_if_needed()
-            val keys = ensured_keys.copy(
-                signed_prekey_public_b64 = session_key_store.get_ratchet_signed_prekey_public_b64()
-                    ?.takeIf { it.isNotBlank() }
-                    ?: ensured_keys.signed_prekey_public_b64,
-            )
-
-            val pq_public = session_key_store.get_ratchet_pq_identity_public()
-                ?.takeIf { local_pq_identity_ready(session_key_store.get_ratchet_pq_identity_secret(), it) }
-                ?: return RatchetBootstrapOutcome.Deferred("no local pq identity yet")
-
-            val published = when (val lookup = lookup_own_published_bundle()) {
-                is OwnBundleRead.Found -> lookup.view
-                OwnBundleRead.Missing -> null
-                OwnBundleRead.Unavailable ->
-                    return RatchetBootstrapOutcome.Deferred("could not read the published bundle")
-            }
-            val server_matches = published_bundle_matches_local(
-                published,
-                keys.identity_public_b64,
-                keys.signed_prekey_public_b64,
-                pq_public,
-            )
-            val keys_current = server_matches &&
-                !published_keys_changed &&
-                uploaded_generation(user_id) >= BUNDLE_UPLOAD_GENERATION
-            val needs_upload = !keys_current || published_bundle_needs_resign(
-                published,
-                keys.identity_public_b64,
-                keys.signed_prekey_public_b64,
-                pq_public,
-                resign_already_attempted = resign_attempted_user_ids.contains(user_id),
-            )
-
-            var uploaded = false
-            if (needs_upload) {
-                if (keys_current) resign_attempted_user_ids.add(user_id)
-                val blocked = upload_bundle(keys, pq_public)
-                if (blocked != null && !keys_current) return blocked
-                if (blocked == null) {
-                    mark_uploaded(user_id)
-                    uploaded = true
-                }
-            } else {
-                debug_log("server already holds a matching pq bundle for user $user_id")
-            }
-
-            confirmed_user_ids.add(user_id)
-            report_capability(user_id, keys.identity_public_b64, pq_public, force = uploaded)
-            replenish_ec_one_time_prekeys()
-            return if (uploaded) RatchetBootstrapOutcome.Published else RatchetBootstrapOutcome.AlreadyPublished
         } finally {
             in_flight.set(false)
         }
+    }
+
+    private suspend fun bootstrap_for(user_id: String): RatchetBootstrapOutcome {
+        require_publish_owner()
+        if (!sync_vault_with_server()) {
+            return RatchetBootstrapOutcome.Deferred("could not verify the server vault")
+        }
+        reconcile_session_keys_with_vault()
+        val ensured_keys = ensure_local_ratchet_keys()
+            ?: return RatchetBootstrapOutcome.Deferred("local ratchet keys unavailable")
+        debug_log("local ratchet keys ready for user $user_id")
+        val published_keys_changed = persist_ratchet_identity_to_vault_if_needed()
+        val keys = ensured_keys.copy(
+            signed_prekey_public_b64 = session_key_store.get_ratchet_signed_prekey_public_b64()
+                ?.takeIf { it.isNotBlank() }
+                ?: ensured_keys.signed_prekey_public_b64,
+        )
+
+        val pq_public = session_key_store.get_ratchet_pq_identity_public()
+            ?.takeIf { local_pq_identity_ready(session_key_store.get_ratchet_pq_identity_secret(), it) }
+            ?: return RatchetBootstrapOutcome.Deferred("no local pq identity yet")
+
+        val published = when (val lookup = lookup_own_published_bundle()) {
+            is OwnBundleRead.Found -> lookup.view
+            OwnBundleRead.Missing -> null
+            OwnBundleRead.Unavailable ->
+                return RatchetBootstrapOutcome.Deferred("could not read the published bundle")
+        }
+        val server_matches = published_bundle_matches_local(
+            published,
+            keys.identity_public_b64,
+            keys.signed_prekey_public_b64,
+            pq_public,
+        )
+        val keys_current = server_matches &&
+            !published_keys_changed &&
+            uploaded_generation(user_id) >= BUNDLE_UPLOAD_GENERATION
+        val needs_upload = !keys_current || published_bundle_needs_resign(
+            published,
+            keys.identity_public_b64,
+            keys.signed_prekey_public_b64,
+            pq_public,
+            resign_already_attempted = resign_attempted_user_ids.contains(user_id),
+        )
+
+        var uploaded = false
+        if (needs_upload) {
+            if (keys_current) resign_attempted_user_ids.add(user_id)
+            val blocked = upload_bundle(keys, pq_public)
+            if (blocked != null && !keys_current) return blocked
+            if (blocked == null) {
+                mark_uploaded(user_id)
+                uploaded = true
+            }
+        } else {
+            debug_log("server already holds a matching pq bundle for user $user_id")
+        }
+
+        confirmed_user_ids.add(user_id)
+        report_capability(user_id, keys.identity_public_b64, pq_public, force = uploaded)
+        replenish_ec_one_time_prekeys()
+        publish_address_entries()
+        return if (uploaded) RatchetBootstrapOutcome.Published else RatchetBootstrapOutcome.AlreadyPublished
     }
 
     private suspend fun upload_bundle(keys: LocalRatchetKeys, pq_public: String): RatchetBootstrapOutcome? {
@@ -260,12 +304,6 @@ class RatchetBootstrapService @Inject constructor(
         if (!vault_confirms_keys) {
             return RatchetBootstrapOutcome.Deferred("the key vault does not hold the keys to publish")
         }
-        val signature = signed_prekey_signature(
-            identity_public_b64 = keys.identity_public_b64,
-            signed_prekey_public_b64 = keys.signed_prekey_public_b64,
-            pq_identity_public_b64 = pq_public,
-        ) ?: return RatchetBootstrapOutcome.Deferred("no pgp signature available for the prekey bundle")
-
         val account_fields = if (ADVERTISE_HANDSHAKE_V5) {
             account_binding_fields(keys, pq_public)
                 ?: return RatchetBootstrapOutcome.Deferred("no account signature available for the prekey bundle")
@@ -273,8 +311,16 @@ class RatchetBootstrapService @Inject constructor(
             null
         }
 
-        val uploaded = try {
-            ratchet_api.upload_prekey_bundle(
+        return publish_signed_bundle(
+            api = publish_api,
+            sign = {
+                signed_prekey_signature(
+                    identity_public_b64 = keys.identity_public_b64,
+                    signed_prekey_public_b64 = keys.signed_prekey_public_b64,
+                    pq_identity_public_b64 = pq_public,
+                )
+            },
+            request = { signature ->
                 UploadPrekeyBundleRequest(
                     kem_identity_key = keys.identity_public_b64,
                     signed_prekey = keys.signed_prekey_public_b64,
@@ -285,15 +331,33 @@ class RatchetBootstrapService @Inject constructor(
                     signing_public_key = account_fields?.signing_public_key,
                     account_signature = account_fields?.account_signature,
                     x3dh_max_version = account_fields?.let { HandshakeV5.VERSION },
-                ),
-            )
+                )
+            },
+        )
+    }
+
+    private suspend fun publish_address_entries() {
+        try {
+            address_directory?.get()?.publish_known_addresses()
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (error: Throwable) {
-            return RatchetBootstrapOutcome.Failed("upload_prekey_bundle threw ${error.javaClass.simpleName}")
+        } catch (_: Throwable) {
         }
-        debug_log("upload_prekey_bundle result=$uploaded")
-        return if (uploaded) null else RatchetBootstrapOutcome.Failed("upload_prekey_bundle rejected")
+    }
+
+    private suspend fun ensure_lane_key(identity_public_b64: String): Boolean {
+        val store = lane_key_store?.get() ?: return false
+        val identity_jwk = session_key_store.get_ratchet_identity_jwk() ?: return false
+        return try {
+            val own_public = RatchetCrypto.b64_encode(RatchetCrypto.p256_public_raw_from_private_jwk(identity_jwk))
+            if (own_public != identity_public_b64) return false
+            store.ensure_lane_key_current(identity_jwk, identity_public_b64)
+            store.has_current_lane_key(identity_jwk, identity_public_b64)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     private suspend fun report_capability(
@@ -302,6 +366,11 @@ class RatchetBootstrapService @Inject constructor(
         pq_public: String,
         force: Boolean,
     ) {
+        val lane_version = if (ensure_lane_key(identity_public_b64)) {
+            EnvelopeCapabilityReporter.RECOVERY_LANE_VERSION
+        } else {
+            0
+        }
         val capability = try {
             capability_reporter.report_if_due(
                 user_id,
@@ -311,6 +380,7 @@ class RatchetBootstrapService @Inject constructor(
                 force,
                 ec_one_time_prekey_store.storage_available(),
                 jwt_session_id(token_store.refresh_token) ?: jwt_session_id(token_store.access_token),
+                lane_version,
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -839,7 +909,23 @@ class RatchetBootstrapService @Inject constructor(
         identity_public_b64: String,
         signed_prekey_public_b64: String,
         pq_identity_public_b64: String?,
-    ): String? {
+    ): String? = signed_text_b64(
+        signing_key,
+        PrekeyBindingSigner.binding_for_bundle(
+            identity_public_b64,
+            signed_prekey_public_b64,
+            pq_identity_public_b64,
+        ),
+    )
+
+    suspend fun sign_owner_text(text: String): String? {
+        val signing_key = published_signing_key()
+            ?: session_key_store.get_identity_key()?.takeIf { it.isNotBlank() }
+            ?: return null
+        return signed_text_b64(signing_key, text)
+    }
+
+    private fun signed_text_b64(signing_key: String, text: String): String? {
         val passphrase_bytes = session_key_store.get_passphrase() ?: return null
         val passphrase = org.astermail.android.util.passphrase_chars(passphrase_bytes)
         passphrase_bytes.fill(0)
@@ -847,11 +933,7 @@ class RatchetBootstrapService @Inject constructor(
             val armored = PrekeyBindingSigner.sign_cleartext(
                 armored_secret_key = signing_key,
                 passphrase = passphrase,
-                text = PrekeyBindingSigner.binding_for_bundle(
-                    identity_public_b64,
-                    signed_prekey_public_b64,
-                    pq_identity_public_b64,
-                ),
+                text = text,
             )
             base64_encode(armored.toByteArray(Charsets.UTF_8))
         }

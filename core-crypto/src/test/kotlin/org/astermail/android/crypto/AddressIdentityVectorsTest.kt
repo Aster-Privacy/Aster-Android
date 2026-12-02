@@ -296,4 +296,19 @@ class AddressIdentityVectorsTest {
         assertNotEquals(sets[0].identity_public, sets[2].identity_public)
         assertEquals(null, sets[2].pq_identity_public)
     }
+
+    @Test
+    fun owner_binding_text_matches_web_vectors() {
+        val kem = java.util.Base64.getEncoder().encodeToString(ByteArray(65) { 0x01 })
+        val spk = java.util.Base64.getEncoder().encodeToString(ByteArray(65) { 0x02 })
+        val pq = java.util.Base64.getEncoder().encodeToString(ByteArray(16) { 0x03 })
+        assertEquals(
+            "aster/ratchet/address-owner/v1\n5187a47eedf576834adfba9a5441753d39207c6cf23222be15c2eeefa24a1d1e",
+            AddressIdentity.owner_binding_text("shop@astermail.org", kem, spk, pq),
+        )
+        assertEquals(
+            "aster/ratchet/address-owner/v1\n048d60390195f76f3bc11fe5329908c6ad27da7e226756f9beeef2181cb152b6",
+            AddressIdentity.owner_binding_text("shop@astermail.org", kem, spk, null),
+        )
+    }
 }

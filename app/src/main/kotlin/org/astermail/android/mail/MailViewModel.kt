@@ -473,6 +473,7 @@ class MailViewModel @Inject constructor(
         hold_seconds: Int = 0,
         require_encryption: Boolean = false,
         allow_non_post_quantum: Boolean = false,
+        post_quantum_consent: Map<String, String> = emptyMap(),
         on_post_quantum_missing: ((org.astermail.android.mail.ratchet.PostQuantumCoverage) -> Unit)? = null,
         on_held: ((HeldReaction) -> Unit)? = null,
         on_result: (String?) -> Unit,
@@ -561,6 +562,7 @@ class MailViewModel @Inject constructor(
                         reply_subject = message.subject,
                         in_reply_to = in_reply_to,
                         allow_non_post_quantum = allow_non_post_quantum,
+                        post_quantum_consent = post_quantum_consent,
                     )
                 }
             },
@@ -611,6 +613,7 @@ class MailViewModel @Inject constructor(
                                 ?.takeIf { it.missing.isNotEmpty() }
                                 ?: org.astermail.android.mail.ratchet.PostQuantumCoverage(
                                     missing = missing_pq.recipients,
+                                    identities = missing_pq.identities,
                                     unverified = if (missing_pq.keys_unverified) missing_pq.recipients else emptyList(),
                                 )
                             kotlinx.coroutines.withContext(Dispatchers.Main) { on_post_quantum_missing(coverage) }
@@ -6986,6 +6989,7 @@ class MailViewModel @Inject constructor(
         ack_scope: String? = null,
         priority: String? = null,
         reply_to_id: String? = null,
+        post_quantum_consent: Map<String, String> = emptyMap(),
     ): Result<org.astermail.android.api.send.SimpleSendResponse> = repository.durable_async {
         val optimistic_id = repository.begin_direct_optimistic_send(
             thread_token = thread_token,
@@ -7006,7 +7010,7 @@ class MailViewModel @Inject constructor(
             val result = send_email_direct(
                 to, cc, bcc, subject, body_html, sender_email, sender_display_name, thread_token, expires_at,
                 expiry_password, attachments, sender_alias_hash, suppress_branding, allow_non_post_quantum,
-                force_pgp, pgp_recipients, ack_scope, priority,
+                force_pgp, pgp_recipients, ack_scope, priority, post_quantum_consent,
             )
             val response = result.getOrNull()
             delivered = result.isSuccess && response?.success == true
@@ -7036,6 +7040,7 @@ class MailViewModel @Inject constructor(
         pgp_recipients: List<String>,
         ack_scope: String?,
         priority: String?,
+        post_quantum_consent: Map<String, String>,
     ): Result<org.astermail.android.api.send.SimpleSendResponse> {
         val result = repository.send_email(
             to = to,
@@ -7056,6 +7061,7 @@ class MailViewModel @Inject constructor(
             pgp_recipients = pgp_recipients,
             ack_scope = ack_scope,
             priority = priority,
+            post_quantum_consent = post_quantum_consent,
         )
         if (result.isSuccess && result.getOrNull()?.success == true) {
             invalidate_caches(listOf("sent", "drafts"))
@@ -7213,6 +7219,7 @@ class MailViewModel @Inject constructor(
         pgp_recipients: List<String> = emptyList(),
         ack_scope: String? = null,
         priority: String? = null,
+        post_quantum_consent: Map<String, String> = emptyMap(),
     ): Result<String> {
         return repository.schedule_send_with_undo(
             to = to,
@@ -7236,6 +7243,7 @@ class MailViewModel @Inject constructor(
             pgp_recipients = pgp_recipients,
             ack_scope = ack_scope,
             priority = priority,
+            post_quantum_consent = post_quantum_consent,
         )
     }
 
@@ -7341,6 +7349,7 @@ class MailViewModel @Inject constructor(
         scheduled_at: String,
         sender_alias_hash: String? = null,
         allow_non_post_quantum: Boolean = false,
+        post_quantum_consent: Map<String, String> = emptyMap(),
     ): Result<String> {
         return repository.schedule_email(
             subject = subject,
@@ -7353,6 +7362,7 @@ class MailViewModel @Inject constructor(
             scheduled_at = scheduled_at,
             sender_alias_hash = sender_alias_hash,
             allow_non_post_quantum = allow_non_post_quantum,
+            post_quantum_consent = post_quantum_consent,
         )
     }
 

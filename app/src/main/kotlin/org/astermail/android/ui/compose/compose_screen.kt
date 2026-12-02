@@ -1062,7 +1062,23 @@ private fun compose_screen_content(
     var send_queued_at by remember { mutableStateOf<Long?>(null) }
     var post_quantum_missing by remember { mutableStateOf<List<String>>(emptyList()) }
     var post_quantum_downgraded by remember { mutableStateOf<List<String>>(emptyList()) }
+    var post_quantum_shown by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var post_quantum_unverified by remember { mutableStateOf<List<String>>(emptyList()) }
+    fun prompt_post_quantum_again(t: Throwable): Boolean {
+        val refusal = generateSequence(t) { it.cause }.take(8)
+            .filterIsInstance<org.astermail.android.mail.ratchet.PostQuantumUnavailableException>()
+            .firstOrNull() ?: return false
+        val coverage = org.astermail.android.mail.ratchet.PostQuantumCoverage(
+            missing = refusal.recipients,
+            unverified = if (refusal.keys_unverified) refusal.recipients else emptyList(),
+            identities = refusal.identities,
+        )
+        post_quantum_downgraded = emptyList()
+        post_quantum_unverified = coverage.unverified
+        post_quantum_shown = coverage.consent()
+        post_quantum_missing = coverage.missing
+        return true
+    }
     var key_trust_changes by remember {
         mutableStateOf<List<org.astermail.android.mail.RecipientKeyChange>>(emptyList())
     }
@@ -2157,6 +2173,7 @@ private fun compose_screen_content(
         snapshot_from: String = from_alias,
         suppress_branding: Boolean = false,
         allow_non_post_quantum: Boolean = false,
+        post_quantum_consent: Map<String, String> = emptyMap(),
         snapshot_force_pgp: Boolean? = pgp_override,
         snapshot_pgp_recipients: List<String> = pgp_recipients_for(snapshot_to + snapshot_cc + snapshot_bcc),
     ) {
@@ -2197,6 +2214,7 @@ private fun compose_screen_content(
                 ack_scope = draft_session_id,
                 priority = org.astermail.android.mail.MailPriorityRules.outgoing(priority),
                 reply_to_id = if (mode == "reply" || mode == "reply_all") reply_to?.takeIf { it.isNotBlank() } else null,
+                post_quantum_consent = post_quantum_consent,
             )
             result.fold(
                 onSuccess = { resp ->
@@ -2220,6 +2238,7 @@ private fun compose_screen_content(
                     is_sending = false
                     send_lock.set(false)
                     reopen_draft_after_failed_send()
+                    if (prompt_post_quantum_again(t)) return@fold
                     send_error = org.astermail.android.localized_api_error(context, t, context.getString(R.string.send_problem_failed_message))
                     send_error_upgrade = org.astermail.android.billing.is_upgrade_error(t, plan_state.limits?.plan_code)
                 },
@@ -2231,6 +2250,7 @@ private fun compose_screen_content(
         skip_from_guard: Boolean = false,
         allow_non_post_quantum: Boolean = false,
         allow_key_change: Boolean = false,
+        post_quantum_consent: Map<String, String> = emptyMap(),
     ) {
         when (
             send_gate(
@@ -2525,8 +2545,15 @@ private fun compose_screen_content(
                         is_sending = false
                         send_lock.set(false)
                         post_quantum_downgraded = gate.coverage.downgraded
+                        post_quantum_shown = gate.coverage.consent()
                         post_quantum_unverified = gate.coverage.unverified
                         post_quantum_missing = gate.coverage.missing
+                        return@launch
+                    }
+                    is org.astermail.android.mail.PostQuantumSendGate.Unavailable -> {
+                        is_sending = false
+                        send_lock.set(false)
+                        send_error = context.getString(R.string.send_problem_failed_message)
                         return@launch
                     }
                     org.astermail.android.mail.PostQuantumSendGate.Proceed -> Unit
@@ -2566,6 +2593,7 @@ private fun compose_screen_content(
                     scheduled_at = scheduled_at,
                     sender_alias_hash = if (snap_from != user_email) alias_hash_map[snap_from]?.takeIf { it.isNotBlank() } else null,
                     allow_non_post_quantum = allow_non_post_quantum,
+                    post_quantum_consent = post_quantum_consent,
                 )
                 is_sending = false
                 send_lock.set(false)
@@ -2578,6 +2606,7 @@ private fun compose_screen_content(
                     },
                     onFailure = { t ->
                         reopen_draft_after_failed_send()
+                        if (prompt_post_quantum_again(t)) return@fold
                         send_error = org.astermail.android.localized_api_error(context, t, context.getString(R.string.send_problem_failed_message))
                         send_error_upgrade = org.astermail.android.billing.is_upgrade_error(t, plan_state.limits?.plan_code)
                     },
@@ -2616,6 +2645,7 @@ private fun compose_screen_content(
                     pgp_recipients = snap_pgp_recipients,
                     ack_scope = draft_session_id,
                     priority = org.astermail.android.mail.MailPriorityRules.outgoing(priority),
+                    post_quantum_consent = post_quantum_consent,
                 )
                 is_sending = false
                 send_lock.set(false)
@@ -2627,6 +2657,7 @@ private fun compose_screen_content(
                     },
                     onFailure = { t ->
                         reopen_draft_after_failed_send()
+                        if (prompt_post_quantum_again(t)) return@fold
                         send_error = org.astermail.android.localized_api_error(context, t, context.getString(R.string.send_problem_failed_message))
                         send_error_upgrade = org.astermail.android.billing.is_upgrade_error(t, plan_state.limits?.plan_code)
                     },
@@ -2642,6 +2673,7 @@ private fun compose_screen_content(
                     snap_from,
                     suppress_branding,
                     allow_non_post_quantum,
+                    post_quantum_consent,
                     snap_force_pgp,
                     snap_pgp_recipients,
                 )
@@ -3825,15 +3857,19 @@ private fun compose_screen_content(
                 post_quantum_downgraded = emptyList()
                 post_quantum_unverified = emptyList()
                 post_quantum_missing = emptyList()
+                post_quantum_shown = emptyMap()
             },
             on_send_anyway = {
+                val granted = post_quantum_shown
                 post_quantum_downgraded = emptyList()
                 post_quantum_unverified = emptyList()
                 post_quantum_missing = emptyList()
+                post_quantum_shown = emptyMap()
                 do_send(
                     skip_from_guard = true,
                     allow_non_post_quantum = true,
                     allow_key_change = true,
+                    post_quantum_consent = granted,
                 )
             },
         )

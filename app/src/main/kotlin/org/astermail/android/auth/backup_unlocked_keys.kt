@@ -27,10 +27,14 @@ import org.astermail.android.crypto.PasswordKdf
 import org.json.JSONArray
 import org.json.JSONObject
 
-const val MAX_BACKUP_UNLOCKED_KEYS = 16
+const val MAX_BACKUP_UNLOCKED_KEYS = 512
 const val BACKUP_UNLOCKED_KEYS_FIELD = "unlocked_keys"
 
 private const val RECOVERY_CODE_PBKDF2_ITERATIONS = 310000
+
+class BackupKeyLimitReached : IllegalStateException("backup holds more keys than it can carry")
+
+class VaultKeyRelockFailed : IllegalStateException("a vault key could not be locked under the new password")
 
 data class CodeRestoreResult(
     val restored: Int = 0,
@@ -62,11 +66,16 @@ fun read_unlocked_keys(vault: JSONObject): Map<String, String> {
 
 private fun backup_key_materials(vault: JSONObject): List<String> {
     val seen = mutableSetOf<String>()
-    return (listOf(vault_identity_key(vault)) + json_strings(vault.optJSONArray("previous_keys")))
+    return (
+        listOf(vault_identity_key(vault)) +
+            json_strings(vault.optJSONArray("previous_keys")) +
+            json_strings(vault.optJSONArray("legacy_identity_keys"))
+        )
         .filter { it.isNotEmpty() && seen.add(it) }
 }
 
 private fun with_unlocked_keys(base: JSONObject, pairs: List<Pair<String, String>>): JSONObject {
+    if (pairs.size > MAX_BACKUP_UNLOCKED_KEYS) throw BackupKeyLimitReached()
     if (pairs.isEmpty()) return base
     val array = JSONArray()
     for ((locked, open) in pairs) array.put(JSONArray().put(locked).put(open))
@@ -83,7 +92,6 @@ fun build_backup_vault(
     val pairs = mutableListOf<Pair<String, String>>()
 
     for (armored in backup_key_materials(base)) {
-        if (pairs.size >= MAX_BACKUP_UNLOCKED_KEYS) break
         val open = runCatching { unlock(armored, passphrase) }.getOrNull() ?: continue
         pairs.add(armored to open)
     }
@@ -95,7 +103,6 @@ fun carry_backup_unlocked_keys(vault: JSONObject, unlocked: Map<String, String>)
     val base = strip_backup_fields(vault)
     val pairs = backup_key_materials(base)
         .mapNotNull { armored -> unlocked[armored]?.let { armored to it } }
-        .take(MAX_BACKUP_UNLOCKED_KEYS)
 
     return with_unlocked_keys(base, pairs)
 }
@@ -114,7 +121,11 @@ fun relock_vault_keys(
 
     fun relock(armored: String): String {
         val open = unlocked[armored] ?: return armored
-        val next = runCatching { lock(open, passphrase) }.getOrNull() ?: return armored
+        val next = try {
+            lock(open, passphrase)
+        } catch (e: Exception) {
+            throw VaultKeyRelockFailed().apply { initCause(e) }
+        }
         relocked[next] = open
         return next
     }
@@ -128,9 +139,9 @@ fun relock_vault_keys(
         }
     }
 
-    val previous = json_strings(vault.optJSONArray("previous_keys"))
-    if (previous.isNotEmpty()) {
-        vault.put("previous_keys", JSONArray(previous.map(::relock)))
+    for (field in listOf("previous_keys", "legacy_identity_keys")) {
+        val keys = json_strings(vault.optJSONArray(field))
+        if (keys.isNotEmpty()) vault.put(field, JSONArray(keys.map(::relock)))
     }
 
     return relocked
@@ -142,7 +153,11 @@ fun relock_with_unlocked_keys(
     lock: (String, CharArray) -> String = ::lock_unlocked_pgp_key,
 ): (String) -> String = { armored ->
     val open = unlocked[armored] ?: error("no unlocked copy for this key")
-    lock(open, passphrase)
+    try {
+        lock(open, passphrase)
+    } catch (e: Exception) {
+        throw VaultKeyRelockFailed().apply { initCause(e) }
+    }
 }
 
 fun open_recovery_vault_backup(

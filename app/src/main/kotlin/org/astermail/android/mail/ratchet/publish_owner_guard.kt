@@ -1,0 +1,151 @@
+//
+// Aster Communications Inc.
+//
+// Copyright (c) 2026 Aster Communications Inc.
+//
+// This file is part of this project.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+
+package org.astermail.android.mail.ratchet
+
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.withContext
+import org.astermail.android.api.ratchet.AddressBundleUpload
+import org.astermail.android.api.ratchet.EnvelopeCapabilityResponse
+import org.astermail.android.api.ratchet.RatchetApi
+import org.astermail.android.api.ratchet.ReportEnvelopeCapabilityRequest
+import org.astermail.android.api.ratchet.ResealEcPrekeySecretRequest
+import org.astermail.android.api.ratchet.StorePqSecretRequest
+import org.astermail.android.api.ratchet.UploadAddressBundleRequest
+import org.astermail.android.api.ratchet.UploadEcPrekeysRequest
+import org.astermail.android.api.ratchet.UploadLaneKeyRequest
+import org.astermail.android.api.ratchet.UploadPrekeyBundleRequest
+import org.astermail.android.auth.same_account
+import org.astermail.android.auth.session_token_owner
+import org.astermail.android.storage.SessionKeyStore
+import org.astermail.android.storage.TokenStore
+
+class PublishOwnerChangedException : IllegalStateException("account changed before publish")
+
+fun current_publish_owner(vault_owner: String?, token_owner: String?): String? {
+    val owner = vault_owner?.takeIf { it.isNotBlank() } ?: return null
+    if (token_owner != null && !same_account(token_owner, owner)) return null
+    return owner
+}
+
+class PublishOwnerSource(
+    private val session_key_store: SessionKeyStore,
+    private val token_store: TokenStore?,
+) {
+    fun vault_owner(): String? = runCatching { session_key_store.get_user_id() }.getOrNull()
+
+    fun current(): String? = current_publish_owner(
+        vault_owner(),
+        token_store?.let { runCatching { session_token_owner(it.refresh_token, it.access_token) }.getOrNull() },
+    )
+}
+
+class PublishOwner(
+    val user_id: String,
+    private val current_owner: () -> String?,
+) : AbstractCoroutineContextElement(PublishOwner) {
+    companion object Key : CoroutineContext.Key<PublishOwner>
+
+    fun holds(): Boolean = same_account(user_id, current_owner())
+}
+
+suspend fun <T> with_publish_owner(source: PublishOwnerSource, block: suspend () -> T): T {
+    if (currentCoroutineContext()[PublishOwner] != null) return block()
+    val user_id = source.vault_owner()?.takeIf { it.isNotBlank() } ?: return block()
+    return withContext(PublishOwner(user_id, source::current)) { block() }
+}
+
+suspend fun require_publish_owner() {
+    val owner = currentCoroutineContext()[PublishOwner] ?: return
+    if (!owner.holds()) throw PublishOwnerChangedException()
+}
+
+suspend fun require_publish_owner(fallback: PublishOwnerSource?) {
+    if (currentCoroutineContext()[PublishOwner] != null || fallback == null) return require_publish_owner()
+    if (fallback.vault_owner().isNullOrBlank()) return
+    if (fallback.current() == null) throw PublishOwnerChangedException()
+}
+
+class OwnerBoundRatchetApi(
+    private val delegate: RatchetApi,
+    private val fallback: PublishOwnerSource? = null,
+) : RatchetApi by delegate {
+    private suspend fun guard() = require_publish_owner(fallback)
+
+    override suspend fun upload_prekey_bundle(request: UploadPrekeyBundleRequest): Boolean {
+        guard()
+        return delegate.upload_prekey_bundle(request)
+    }
+
+    override suspend fun upload_address_bundle(request: UploadAddressBundleRequest): AddressBundleUpload {
+        guard()
+        return delegate.upload_address_bundle(request)
+    }
+
+    override suspend fun put_lane_key(request: UploadLaneKeyRequest): Boolean {
+        guard()
+        return delegate.put_lane_key(request)
+    }
+
+    override suspend fun upload_ec_prekeys(request: UploadEcPrekeysRequest): Boolean {
+        guard()
+        return delegate.upload_ec_prekeys(request)
+    }
+
+    override suspend fun put_ec_prekey_secret(key_id: Int, request: ResealEcPrekeySecretRequest): Boolean {
+        guard()
+        return delegate.put_ec_prekey_secret(key_id, request)
+    }
+
+    override suspend fun store_pq_secret(request: StorePqSecretRequest): Boolean {
+        guard()
+        return delegate.store_pq_secret(request)
+    }
+
+    override suspend fun report_envelope_capability(
+        request: ReportEnvelopeCapabilityRequest,
+    ): EnvelopeCapabilityResponse? {
+        guard()
+        return delegate.report_envelope_capability(request)
+    }
+}
+
+internal suspend fun publish_signed_bundle(
+    api: RatchetApi,
+    sign: suspend () -> String?,
+    request: (String) -> UploadPrekeyBundleRequest,
+): RatchetBootstrapOutcome? {
+    val signature = sign()
+        ?: return RatchetBootstrapOutcome.Deferred("no pgp signature available for the prekey bundle")
+    val uploaded = try {
+        api.upload_prekey_bundle(request(signature))
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (changed: PublishOwnerChangedException) {
+        throw changed
+    } catch (error: Throwable) {
+        return RatchetBootstrapOutcome.Failed("upload_prekey_bundle threw ${error.javaClass.simpleName}")
+    }
+    return if (uploaded) null else RatchetBootstrapOutcome.Failed("upload_prekey_bundle rejected")
+}

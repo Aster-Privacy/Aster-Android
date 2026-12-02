@@ -30,6 +30,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.astermail.android.api.ApiError
 import org.astermail.android.auth.MASTER_KEY_VAULT_FORMAT
+import org.astermail.android.auth.same_account
 import org.astermail.android.auth.stored_vault_format
 import org.astermail.android.crypto.VaultKdf
 import org.astermail.android.folders.FOLDER_KEY_PINS_FIELD
@@ -40,6 +41,7 @@ import org.astermail.android.mail.SCHEDULED_UNTAGGED_FIELD
 import org.astermail.android.mail.earliest_scheduled_untagged
 import org.astermail.android.mail.merge_mail_legacy_retired_marker
 import org.astermail.android.mail.ratchet.LaneReplay
+import org.astermail.android.mail.ratchet.require_publish_owner
 import org.astermail.android.storage.RetiredStorageKeys
 import org.json.JSONArray
 import org.json.JSONObject
@@ -252,6 +254,8 @@ class VaultUpdater(
                 JsonArray(list.map { JsonPrimitive(it) })
             },
         )
+        if (!same_account(user_id(), user)) return CasWrite.FAILED to null
+        require_publish_owner()
         val reply = api.put(VAULT_PATH, body)
         if (reply.code == CLIENT_UPGRADE_REQUIRED_CODE) return CasWrite.FAILED to null
         if (reply.code == VAULT_LEVEL2_NOT_ADMITTED_CODE) return CasWrite.NOT_ADMITTED to null
@@ -300,7 +304,7 @@ class VaultUpdater(
         edit: suspend (VaultDraft) -> VaultEdit,
         send: suspend (JSONObject, SealedVault, ServerVaultSnapshot) -> Boolean,
     ): VaultUpdateOutcome = lock.withLock {
-        if (user_id() == null) return@withLock VaultUpdateOutcome.Failed("no_account")
+        val user = user_id() ?: return@withLock VaultUpdateOutcome.Failed("no_account")
         val snapshot = fetch_snapshot() ?: return@withLock VaultUpdateOutcome.Failed("vault_unavailable")
         val server = decrypt_snapshot(snapshot) ?: return@withLock VaultUpdateOutcome.Failed("vault_unreadable")
         if (rolled_back(server)) return@withLock VaultUpdateOutcome.Failed(VAULT_ROLLED_BACK)
@@ -314,6 +318,8 @@ class VaultUpdater(
         stamp(next, server)
         val sealed = seal_for_send(next, snapshot.vault_kdf_iterations)
             ?: return@withLock VaultUpdateOutcome.Failed("roundtrip_failed")
+        if (!same_account(user_id(), user)) return@withLock VaultUpdateOutcome.Failed("write_failed")
+        require_publish_owner()
         if (!send(next, sealed, snapshot)) return@withLock VaultUpdateOutcome.Failed("write_failed")
         on_vault_changed(next, sealed)
         VaultUpdateOutcome.Written(next, sealed)

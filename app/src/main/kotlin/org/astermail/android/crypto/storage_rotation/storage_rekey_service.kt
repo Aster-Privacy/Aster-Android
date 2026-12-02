@@ -46,6 +46,7 @@ import org.astermail.android.crypto.VaultKdf
 import org.astermail.android.crypto.sync_format_readiness
 import org.astermail.android.folders.FOLDER_KEY_PINS_FIELD
 import org.astermail.android.folders.merge_folder_key_pins
+import org.astermail.android.mail.ratchet.PublishOwnerSource
 import org.astermail.android.mail.ratchet.collect_vault_key_fingerprints
 import org.astermail.android.mail.ratchet.fold_local_ratchet_keys_into_vault
 import org.astermail.android.mail.vault_has_shared_scheduled_snapshot
@@ -55,6 +56,7 @@ import org.astermail.android.mail.ratchet.vault_prekey_seal_key
 import org.astermail.android.mail.ratchet.vault_prekey_seal_migrated
 import org.astermail.android.storage.SecurePrefs
 import org.astermail.android.storage.SessionKeyStore
+import org.astermail.android.storage.TokenStore
 import kotlinx.serialization.json.JsonObject
 import org.json.JSONObject
 
@@ -309,10 +311,11 @@ fun session_vault_updater(
     api: ResealApi,
     store: SessionKeyStore,
     passphrase_source: () -> ByteArray? = { store.get_passphrase() },
+    token_store: TokenStore? = null,
 ): VaultUpdater = VaultUpdater(
     api = api,
     codec = SessionVaultCodec(store, passphrase_source),
-    user_id = { store.get_user_id() },
+    user_id = PublishOwnerSource(store, token_store)::current,
     lock = VaultWriteLock.mutex,
     on_vault_changed = { vault, sealed ->
         if (!sealed.from_server) note_vault_written(sealed)
@@ -327,11 +330,13 @@ fun session_vault_updater(
 class VaultUpdates @Inject constructor(
     private val api_client: ApiClient,
     private val session_key_store: SessionKeyStore,
+    private val token_store: TokenStore? = null,
 ) {
-    fun session(): VaultUpdater = session_vault_updater(KtorResealApi(api_client), session_key_store)
+    fun session(): VaultUpdater =
+        session_vault_updater(KtorResealApi(api_client), session_key_store, token_store = token_store)
 
     fun with_passphrase(passphrase: ByteArray): VaultUpdater =
-        session_vault_updater(KtorResealApi(api_client), session_key_store) { passphrase.copyOf() }
+        session_vault_updater(KtorResealApi(api_client), session_key_store, { passphrase.copyOf() }, token_store)
 
     suspend fun update_identity(
         updater: VaultUpdater,

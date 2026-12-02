@@ -179,4 +179,21 @@ object RatchetIdentityPinRules {
 
     fun belongs_to_account(key: String, account_id: String): Boolean =
         account_id.isNotBlank() && key.startsWith(account_key_prefix(account_id))
+
+    const val signed_at_skew_ms: Long = 60L * 60L * 1000L
+
+    fun is_rolled_back_bundle(
+        stored_digest: String?,
+        stored_signed_at: Long?,
+        keys_digest: String,
+        signed_at: Long,
+        now_ms: Long,
+    ): Boolean =
+        !stored_digest.isNullOrEmpty() &&
+            stored_signed_at != null &&
+            stored_digest != keys_digest &&
+            signed_at + signed_at_skew_ms < minOf(stored_signed_at, now_ms)
+
+    fun ec_prekey_accepts(consumer: String?, ephemeral_key_b64: String): Boolean =
+        consumer.isNullOrBlank() || consumer == ephemeral_key_b64
 }

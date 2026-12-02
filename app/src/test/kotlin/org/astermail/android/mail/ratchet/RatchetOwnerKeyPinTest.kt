@@ -146,7 +146,27 @@ class RatchetOwnerKeyPinTest {
         assertTrue(store.pin_owner_key_if_absent("peer@astermail.org", "AAAA"))
         commit_result = false
 
-        assertTrue(store.pin_owner_key_if_absent("peer@astermail.org", "BBBB"))
+        assertTrue(store.pin_owner_key_if_absent("peer@astermail.org", "AAAA"))
+        assertFalse(store.pin_owner_key_if_absent("peer@astermail.org", "BBBB"))
+    }
+
+    @Test
+    fun `a rooted address counts as pinned from any sending alias`() = runTest {
+        assertFalse(store.is_peer_pinned("peer@astermail.org"))
+
+        store.mark_address_rooted("alias_one:peer@astermail.org", "Peer@astermail.org")
+
+        assertTrue(store.is_peer_pinned("peer@astermail.org"))
+        assertTrue(store.is_peer_pinned("PEER@astermail.org"))
+        assertFalse(store.is_address_rooted("alias_two:peer@astermail.org"))
+    }
+
+    @Test
+    fun `rooting a conversation without an address keeps other peers unpinned`() = runTest {
+        store.mark_address_rooted("alias_one:peer@astermail.org")
+
+        assertFalse(store.is_peer_pinned("peer@astermail.org"))
+        assertTrue(store.is_address_rooted("alias_one:peer@astermail.org"))
     }
 
     @Test
@@ -189,7 +209,7 @@ class RatchetOwnerKeyPinTest {
         assertEquals("AAAA", store.owner_key_pin("bob@astermail.org"))
         assertEquals("AAAA", store.owner_key_pin("Bob@astermail.org "))
         assertEquals("CCCC", store.owner_key_pin("bob@custom.example "))
-        assertTrue(store.pin_owner_key_if_absent("bob@astermail.org", "BBBB"))
+        assertFalse(store.pin_owner_key_if_absent("bob@astermail.org", "BBBB"))
         assertEquals("AAAA", store.owner_key_pin("bob@astermail.org"))
     }
 
@@ -211,7 +231,7 @@ class RatchetOwnerKeyPinTest {
 
         assertEquals("BBBB", store.owner_key_pin("bob@astermail.org"))
         assertEquals("BBBB", store.owner_key_pin("\u0085bob@astermail.org"))
-        assertTrue(store.pin_owner_key_if_absent("bob@astermail.org", "CCCC"))
+        assertFalse(store.pin_owner_key_if_absent("bob@astermail.org", "CCCC"))
         assertEquals("BBBB", store.owner_key_pin("bob@astermail.org"))
         assertEquals(SavedKeyCheck.CHANGED, store.check_sender_key("bob@astermail.org", "CCCC", 1L))
         assertEquals("BBBB", store.owner_key_pin("bob@astermail.org"))

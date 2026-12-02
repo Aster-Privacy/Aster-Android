@@ -117,6 +117,16 @@ class AsterDatabaseMigrationCoverageTest {
     }
 
     @Test
+    fun the_send_consent_column_is_added_as_nullable_text_without_a_default() {
+        val added = migration_columns[27].orEmpty()
+            .filter { it.table == pending_send_table && it.name == "non_post_quantum_consent_json" }
+
+        assertEquals(listOf("TEXT"), added.map { it.definition })
+        assertTrue(AsterDatabase.all_migrations.any { it.startVersion == 26 && it.endVersion == 27 })
+        assertEquals(27, aster_database_version)
+    }
+
+    @Test
     fun the_outbox_claim_column_is_added_when_the_outbox_gains_it() {
         val added = migration_columns.getValue(5)
 

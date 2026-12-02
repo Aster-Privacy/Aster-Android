@@ -1267,7 +1267,12 @@ fun MailDetailScreen(
 
     var pending_post_quantum_reaction by remember { mutableStateOf<post_quantum_reaction?>(null) }
 
-    fun dispatch_reaction(message_id: String, emoji: String, allow_non_post_quantum: Boolean = false) {
+    fun dispatch_reaction(
+        message_id: String,
+        emoji: String,
+        allow_non_post_quantum: Boolean = false,
+        post_quantum_consent: Map<String, String> = emptyMap(),
+    ) {
         val identity = reaction_identity_for(message_id)
         if (identity == null) {
             show_toast(context.getString(R.string.cannot_react_bcc))
@@ -1283,6 +1288,7 @@ fun MailDetailScreen(
             hold_seconds = reaction_hold_seconds,
             require_encryption = require_encryption,
             allow_non_post_quantum = allow_non_post_quantum,
+            post_quantum_consent = post_quantum_consent,
             on_post_quantum_missing = { coverage ->
                 pending_post_quantum_reaction = post_quantum_reaction(message_id, emoji, coverage)
             },
@@ -1300,7 +1306,12 @@ fun MailDetailScreen(
             on_cancel = { pending_post_quantum_reaction = null },
             on_send_anyway = {
                 pending_post_quantum_reaction = null
-                dispatch_reaction(pending.message_id, pending.emoji, allow_non_post_quantum = true)
+                dispatch_reaction(
+                    pending.message_id,
+                    pending.emoji,
+                    allow_non_post_quantum = true,
+                    post_quantum_consent = pending.coverage.consent(),
+                )
             },
         )
     }
@@ -5663,12 +5674,11 @@ private fun message_details_dialog(
                 )
                 message_detail_row(
                     stringResource(R.string.encryption),
-                    if (message.is_e2e_encrypted && message.shows_pgp_label) {
-                        stringResource(R.string.encrypted_pgp)
-                    } else if (message.is_e2e_encrypted) {
-                        stringResource(R.string.encrypted_e2e)
-                    } else {
-                        stringResource(R.string.encrypted_in_transit)
+                    when (message.encryption_display) {
+                        MessageEncryptionDisplay.END_TO_END_PGP -> stringResource(R.string.encrypted_pgp)
+                        MessageEncryptionDisplay.END_TO_END -> stringResource(R.string.encrypted_e2e)
+                        MessageEncryptionDisplay.UNSIGNED_INTERNAL -> stringResource(R.string.encrypted_in_transit)
+                        MessageEncryptionDisplay.IN_TRANSIT -> stringResource(R.string.encrypted_in_transit)
                     },
                 )
                 if (message.pgp_encrypted) {

@@ -94,7 +94,7 @@ class OneTimePrekeyWatchTest {
         val attempts = ArrayList<Boolean>()
         var pgp_calls = 0
         val sealed = runCatching {
-            seal_internal_body(
+            seal_internal_body_granted(
                 recipients = listOf(recipient),
                 allow_non_post_quantum = true,
                 seal_ratchet = { without_one_time: Boolean ->
@@ -117,7 +117,7 @@ class OneTimePrekeyWatchTest {
     @Test
     fun a_withheld_one_time_prekey_never_asks_for_the_post_quantum_confirmation() = runTest {
         val sealed = runCatching {
-            seal_internal_body(
+            seal_internal_body_granted(
                 recipients = listOf(recipient),
                 allow_non_post_quantum = false,
                 seal_ratchet = { without_one_time: Boolean ->
@@ -134,7 +134,7 @@ class OneTimePrekeyWatchTest {
     @Test
     fun only_a_missing_signed_prekey_bundle_falls_back_to_pgp() = runTest {
         val sealed = runCatching {
-            seal_internal_body(
+            seal_internal_body_granted(
                 recipients = listOf(recipient),
                 allow_non_post_quantum = true,
                 seal_ratchet = { _: Boolean -> throw UnverifiedPrekeyBundleException(recipient) },
@@ -150,7 +150,7 @@ class OneTimePrekeyWatchTest {
         var ratchet_calls = 0
         var pgp_calls = 0
         val sealed = runCatching {
-            seal_internal_body(
+            seal_internal_body_granted(
                 recipients = listOf(recipient),
                 allow_non_post_quantum = true,
                 seal_ratchet = { _: Boolean ->
@@ -174,7 +174,7 @@ class OneTimePrekeyWatchTest {
     fun a_missing_signed_prekey_bundle_asks_for_the_post_quantum_confirmation_first() = runTest {
         var pgp_calls = 0
         val thrown = runCatching {
-            seal_internal_body(
+            seal_internal_body_granted(
                 recipients = listOf(recipient),
                 allow_non_post_quantum = false,
                 seal_ratchet = { _: Boolean -> throw UnverifiedPrekeyBundleException(recipient) },

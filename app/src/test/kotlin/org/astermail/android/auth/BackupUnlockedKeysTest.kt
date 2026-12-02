@@ -126,8 +126,8 @@ class BackupUnlockedKeysTest {
     }
 
     @Test
-    fun build_replaces_stale_pairs_and_respects_the_cap() {
-        val source = vault(previous = (1..MAX_BACKUP_UNLOCKED_KEYS + 4).map { "locked-$it" })
+    fun build_replaces_stale_pairs_at_the_cap() {
+        val source = vault(previous = (1 until MAX_BACKUP_UNLOCKED_KEYS).map { "locked-$it" })
             .put(BACKUP_UNLOCKED_KEYS_FIELD, JSONArray().put(JSONArray().put("stale").put("stale-open")))
 
         val backup = build_backup_vault(source, passphrase) { armored, _ -> "open:$armored" }
@@ -136,6 +136,24 @@ class BackupUnlockedKeysTest {
         assertEquals(MAX_BACKUP_UNLOCKED_KEYS, built.size)
         assertEquals("locked-current" to "open:locked-current", built.first())
         assertFalse(built.any { it.first == "stale" })
+    }
+
+    @Test
+    fun build_refuses_more_keys_than_the_cap_instead_of_dropping_some() {
+        val source = vault(previous = (1..MAX_BACKUP_UNLOCKED_KEYS + 4).map { "locked-$it" })
+
+        assertThrows(BackupKeyLimitReached::class.java) {
+            build_backup_vault(source, passphrase) { armored, _ -> "open:$armored" }
+        }
+    }
+
+    @Test
+    fun carry_refuses_more_keys_than_the_cap_instead_of_dropping_some() {
+        val previous = (1..MAX_BACKUP_UNLOCKED_KEYS + 4).map { "locked-$it" }
+        val source = vault(previous = previous)
+        val unlocked = (listOf("locked-current") + previous).associateWith { "open-$it" }
+
+        assertThrows(BackupKeyLimitReached::class.java) { carry_backup_unlocked_keys(source, unlocked) }
     }
 
     @Test
@@ -183,14 +201,83 @@ class BackupUnlockedKeysTest {
     }
 
     @Test
-    fun relock_vault_keys_keeps_a_key_whose_lock_fails() {
-        val source = vault(identity = "locked-current")
-        val unlocked = mapOf("locked-current" to "open-current")
+    fun relock_vault_keys_relocks_every_previous_and_legacy_key() {
+        val previous = (0 until 40).map { "locked-$it" }
+        val legacy = listOf("legacy-a", "legacy-b")
+        val source = vault(previous = previous).put("legacy_identity_keys", JSONArray(legacy))
+        val unlocked = (listOf("locked-current") + previous + legacy).associateWith { "open-$it" }
 
-        val relocked = relock_vault_keys(source, unlocked, passphrase) { _, _ -> error("boom") }
+        relock_vault_keys(source, unlocked, passphrase) { open, _ -> "relocked-$open" }
 
-        assertEquals("locked-current", source.getString("identity_key"))
-        assertTrue(relocked.isEmpty())
+        assertEquals(
+            previous.map { "relocked-open-$it" },
+            json_strings(source.getJSONArray("previous_keys")),
+        )
+        assertEquals(
+            legacy.map { "relocked-open-$it" },
+            json_strings(source.getJSONArray("legacy_identity_keys")),
+        )
+    }
+
+    @Test
+    fun build_pairs_every_previous_and_legacy_key() {
+        val previous = (0 until 40).map { "locked-$it" }
+        val legacy = listOf("legacy-a", "legacy-b")
+        val source = vault(previous = previous).put("legacy_identity_keys", JSONArray(legacy))
+
+        val built = pairs(build_backup_vault(source, passphrase) { armored, _ -> "open-$armored" })
+
+        assertEquals(listOf("locked-current") + previous + legacy, built.map { it.first })
+    }
+
+    @Test
+    fun relock_vault_keys_fails_when_a_key_cannot_be_locked() {
+        val source = vault(identity = "locked-current", previous = listOf("locked-old"))
+        val unlocked = mapOf("locked-current" to "open-current", "locked-old" to "open-old")
+
+        assertThrows(VaultKeyRelockFailed::class.java) {
+            relock_vault_keys(source, unlocked, passphrase) { open, _ ->
+                if (open == "open-old") error("boom") else "relocked-$open"
+            }
+        }
+    }
+
+    @Test
+    fun relock_with_unlocked_keys_reports_a_failed_lock() {
+        val relock = relock_with_unlocked_keys(mapOf("locked-old" to "open-old"), passphrase) { _, _ -> error("boom") }
+
+        assertThrows(VaultKeyRelockFailed::class.java) { relock("locked-old") }
+    }
+
+    @Test
+    fun merging_recovered_keys_stops_when_a_key_cannot_be_locked() {
+        val relock = relock_with_unlocked_keys(mapOf("locked-old" to "open-old"), passphrase) { _, _ -> error("boom") }
+
+        assertThrows(VaultKeyRelockFailed::class.java) {
+            merge_identity_keys_with(vault(identity = "locked-current"), listOf(vault(identity = "locked-old")), relock)
+        }
+    }
+
+    @Test
+    fun a_recovery_reseal_fails_whole_when_a_key_cannot_be_locked() {
+        val source = vault(identity = "locked-current", previous = listOf("locked-old"))
+            .put(
+                BACKUP_UNLOCKED_KEYS_FIELD,
+                JSONArray()
+                    .put(JSONArray().put("locked-current").put("open-current"))
+                    .put(JSONArray().put("locked-old").put("open-old")),
+            )
+
+        assertThrows(VaultKeyRelockFailed::class.java) {
+            reseal_recovery_vault(
+                source,
+                listOf("AAAA-BBBB"),
+                "new".toCharArray(),
+                null,
+                unlocks = { _, _ -> false },
+                lock = { open, _ -> if (open == "open-old") error("boom") else "relocked-$open" },
+            )
+        }
     }
 
     @Test

@@ -38,12 +38,13 @@ object RecoveryLane {
         val v: Int,
         val epk: String,
         val kem_ct: String?,
-        val ciphertext: String,
-        val nonce: String,
+        val ciphertext: String?,
+        val nonce: String?,
         val rid: String,
         val sct: String? = null,
         val snonce: String? = null,
         val t: Long? = null,
+        val lk: Long? = null,
     ) {
         val sent_at: Long?
             get() = t?.takeIf { it in 1..MAX_SAFE_INTEGER }
@@ -79,7 +80,7 @@ object RecoveryLane {
     fun is_post_quantum(recipient: RecipientKeys): Boolean =
         !recipient.pq_identity_public.isNullOrBlank()
 
-    private fun frame_and_digest(parts: List<String>): ByteArray {
+    internal fun frame_and_digest(parts: List<String>): ByteArray {
         val framed = ByteArrayOutputStream()
         for (part in parts) {
             val bytes = part.toByteArray(Charsets.UTF_8)
@@ -147,7 +148,7 @@ object RecoveryLane {
     private fun lane_salt(label: String): ByteArray =
         RatchetCrypto.sha256(label.toByteArray(Charsets.UTF_8))
 
-    private fun derive_lane_key(secrets: List<ByteArray>, info: ByteArray, label: String): ByteArray {
+    internal fun derive_lane_key(secrets: List<ByteArray>, info: ByteArray, label: String): ByteArray {
         val concatenated = ByteArray(secrets.sumOf { it.size })
         var offset = 0
         for (secret in secrets) {
@@ -161,13 +162,13 @@ object RecoveryLane {
         }
     }
 
-    private fun static_agreement(identity_jwk: String, peer_identity_public: String): ByteArray =
+    internal fun static_agreement(identity_jwk: String, peer_identity_public: String): ByteArray =
         RatchetCrypto.ecdh(
             RatchetCrypto.parse_p256_private_jwk(identity_jwk),
             RatchetCrypto.parse_p256_public_raw(RatchetCrypto.b64_decode(peer_identity_public)),
         )
 
-    private fun sender_static_agreement(identity_jwk: String, peer_identity_public: String): ByteArray {
+    internal fun sender_static_agreement(identity_jwk: String, peer_identity_public: String): ByteArray {
         val own_private = try {
             RatchetCrypto.parse_p256_private_jwk(identity_jwk)
         } catch (_: Throwable) {
@@ -384,6 +385,8 @@ object RecoveryLane {
         own_pq_identity_public: String,
     ): String? {
         if (data.v != VERSION) return null
+        val ciphertext = data.ciphertext ?: return null
+        val nonce = data.nonce ?: return null
 
         var secrets: LaneSecrets? = null
 
@@ -395,7 +398,7 @@ object RecoveryLane {
                 own_keys.identity_public,
                 own_pq_binding(data, own_pq_identity_public),
             )
-            open_with_key(data.ciphertext, data.nonce, secrets.with_static(null), info, LANE_LABEL)
+            open_with_key(ciphertext, nonce, secrets.with_static(null), info, LANE_LABEL)
         } catch (_: Throwable) {
             null
         } finally {

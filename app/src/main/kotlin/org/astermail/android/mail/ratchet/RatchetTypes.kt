@@ -37,12 +37,13 @@ data class RecoveryLaneData(
     val v: Int,
     val epk: String,
     val kem_ct: String? = null,
-    val ciphertext: String,
-    val nonce: String,
+    val ciphertext: String? = null,
+    val nonce: String? = null,
     val rid: String,
     val sct: String? = null,
     val snonce: String? = null,
     val t: Long? = null,
+    val lk: Long? = null,
 )
 
 @Serializable

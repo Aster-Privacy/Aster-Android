@@ -51,4 +51,5 @@ data class PendingSendEntity(
     val pgp_recipients_json: String? = null,
     val priority: String? = null,
     val reply_to_id: String? = null,
+    val non_post_quantum_consent_json: String? = null,
 )

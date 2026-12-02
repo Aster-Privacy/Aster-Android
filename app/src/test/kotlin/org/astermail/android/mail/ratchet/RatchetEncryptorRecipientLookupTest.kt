@@ -119,6 +119,7 @@ class RatchetEncryptorRecipientLookupTest {
         every { identity_pins.is_pq_signature_seen(any(), any()) } returns false
         every { identity_pins.evaluate(any(), any(), any()) } returns IdentityPinOutcome.UNCHANGED
         coEvery { identity_pins.pin_owner_key_if_absent(any(), any()) } returns true
+        coEvery { identity_pins.accept_bundle_keys(any(), any(), any(), any(), any()) } returns true
 
         coEvery { keys_api.get_recipient_public_key(any(), any()) } throws ApiError.NotFoundError
         coEvery { keys_api.get_recipient_public_key("kchaos", primary_email) } returns
@@ -193,7 +194,9 @@ class RatchetEncryptorRecipientLookupTest {
     ).also { it.require_verified_prekey_bundle = true }
 
     private suspend fun send(recipient: String): Result<String?> = runCatching {
-        new_encryptor().encrypt_envelope(sender_email, listOf(recipient), "hello", allow_non_post_quantum = true)
+        kotlinx.coroutines.withContext(PostQuantumConsent(mapOf(recipient to recipient_identity_b64))) {
+            new_encryptor().encrypt_envelope(sender_email, listOf(recipient), "hello", allow_non_post_quantum = true)
+        }
     }
 
     private fun recipient_data(sealed: String?, recipient: String): RatchetRecipientData {
