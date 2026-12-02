@@ -538,7 +538,33 @@ class RatchetEncryptorStrictBundleTest {
                 on_pgp()
                 "pgp"
             },
+            is_known_recipient = { new_encryptor().is_known_recipient(sender_email, it) },
         )
+    }
+
+    @Test
+    fun `an unsigned bundle for a pinned recipient is refused instead of sealed with pgp`() = runTest {
+        serve_bundle("")
+        every { identity_pins.pinned_fingerprint(conversation_id) } returns "pinned"
+        var sealed_with_pgp = false
+
+        val result = seal_with_fallback { sealed_with_pgp = true }
+
+        assertTrue(result.exceptionOrNull() is UnverifiedPrekeyBundleException)
+        assertFalse(sealed_with_pgp)
+    }
+
+    @Test
+    fun `an unsigned bundle for a first contact is still sealed with pgp`() = runTest {
+        serve_bundle("")
+        every { identity_pins.is_address_rooted(any()) } returns false
+        every { identity_pins.pinned_fingerprint(any()) } returns null
+        var sealed_with_pgp = false
+
+        val result = seal_with_fallback { sealed_with_pgp = true }
+
+        assertEquals("pgp", result.getOrThrow())
+        assertTrue(sealed_with_pgp)
     }
 
     @Test

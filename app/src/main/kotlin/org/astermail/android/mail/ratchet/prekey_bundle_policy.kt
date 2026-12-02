@@ -81,6 +81,7 @@ suspend fun seal_internal_body(
     seal_ratchet: suspend (without_one_time: Boolean) -> String?,
     seal_pgp: suspend () -> String,
     warn: (String) -> Unit = {},
+    is_known_recipient: (String) -> Boolean = { false },
 ): String? {
     return try {
         try {
@@ -101,6 +102,8 @@ suspend fun seal_internal_body(
         ) {
             throw e
         }
+        val failed = e.recipient?.let { listOf(it) } ?: recipients
+        if (failed.any { is_known_recipient(it) }) throw e
         if (!allow_non_post_quantum) throw PostQuantumUnavailableException(recipients)
         seal_pgp()
     }

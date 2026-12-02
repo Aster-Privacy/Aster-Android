@@ -556,6 +556,9 @@ class RatchetEncryptor @Inject constructor(
         return established && recipient_is_known(conversation_id, recipient_email)
     }
 
+    fun is_known_recipient(sender_email: String, recipient_email: String): Boolean =
+        recipient_is_known(X3dh.derive_conversation_id(sender_email, recipient_email), recipient_email)
+
     private fun recipient_is_known(conversation_id: String, recipient_email: String): Boolean {
         val reads = listOf(
             runCatching { identity_pins.is_address_rooted(conversation_id) },

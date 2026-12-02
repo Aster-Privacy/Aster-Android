@@ -8082,6 +8082,7 @@ class MailRepository @Inject constructor(
                 },
                 seal_pgp = { seal_internal_body_with_pgp(from_addr, recipients, wrapped) },
                 warn = { message -> android.util.Log.w("AsterRatchet", message) },
+                is_known_recipient = { recipient -> ratchet_encryptor.is_known_recipient(from_addr, recipient) },
             )
         } catch (t: org.astermail.android.mail.ratchet.PostQuantumUnavailableException) {
             throw not_on_aster_failure(t, recipients, from_addr) ?: t
