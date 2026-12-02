@@ -8078,6 +8078,7 @@ class MailRepository @Inject constructor(
                         wrapped,
                         allow_non_post_quantum,
                         without_one_time,
+                        warn = { message -> android.util.Log.w("AsterRatchet", message) },
                     )
                 },
                 seal_pgp = { seal_internal_body_with_pgp(from_addr, recipients, wrapped) },

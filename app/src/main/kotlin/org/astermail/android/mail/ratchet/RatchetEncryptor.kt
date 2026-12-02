@@ -259,6 +259,7 @@ class RatchetEncryptor @Inject constructor(
         body: String,
         allow_non_post_quantum: Boolean = false,
         without_one_time: Boolean = false,
+        warn: (String) -> Unit = {},
     ): String? {
         if (recipients.isEmpty()) return null
         session_key_store.get_ratchet_identity_public_b64()
@@ -300,7 +301,10 @@ class RatchetEncryptor @Inject constructor(
                 throw RatchetEncryptionException(recipient_email, "ratchet encryption failed for recipient", e)
             }
             if (encryption == null) {
-                if (required_identity != null && recipients.any { AddressIdentity.normalize(it) != own_address }) continue
+                if (required_identity != null && recipients.any { AddressIdentity.normalize(it) != own_address }) {
+                    warn(OWN_ADDRESS_BUNDLE_MISSING_WARNING)
+                    continue
+                }
                 throw RatchetEncryptionException(recipient_email, "no prekey bundle available for recipient")
             }
             val key = recipient_email.lowercase(java.util.Locale.ROOT)

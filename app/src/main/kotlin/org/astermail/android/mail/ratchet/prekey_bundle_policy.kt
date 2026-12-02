@@ -72,6 +72,9 @@ fun owner_key_trusted(pinned_owner: String?, served_owner: String?): Boolean {
     return !served_owner.isNullOrBlank() && served_owner.equals(pinned_owner, ignoreCase = true)
 }
 
+const val OWN_ADDRESS_BUNDLE_MISSING_WARNING =
+    "the sending address has no published prekey bundle, so the copy for that address was left out of the message"
+
 const val ONE_TIME_PREKEY_WITHHELD_WARNING =
     "a recipient server sent no one-time prekey, so the message was sealed with the signed prekey alone and has downgraded forward secrecy for its first reply"
 
