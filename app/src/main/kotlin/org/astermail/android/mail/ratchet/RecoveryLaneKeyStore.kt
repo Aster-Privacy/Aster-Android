@@ -63,7 +63,7 @@ class RecoveryLaneKeyStore @Inject constructor(
         } catch (t: Throwable) {
             throw RecipientLookupUnavailableException(recipient_email, t)
         }
-        val key = record?.let {
+        val key = record?.takeIf { it.isNotBlank() }?.let {
             runCatching { RecoveryLaneKey.verify_record(it, identity_public, now_seconds()) }.getOrNull()
                 ?: throw RecipientLookupUnavailableException(recipient_email)
         }
