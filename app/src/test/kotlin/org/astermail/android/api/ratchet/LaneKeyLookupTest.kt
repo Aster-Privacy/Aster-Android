@@ -33,6 +33,7 @@ import org.astermail.android.api.TokenProvider
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
@@ -100,6 +101,26 @@ class LaneKeyLookupTest {
             MockResponse().setResponseCode(200).setHeader("Content-Type", "application/json").setBody("{\"other\":1}")
         }
         assert_lookup_throws(api())
+    }
+
+    @Test
+    fun empty_record_is_reported_as_absent() = runBlocking {
+        serve {
+            MockResponse().setResponseCode(200).setHeader("Content-Type", "application/json").setBody("{\"record\":null}")
+        }
+        val outcome = runCatching { api().fetch_lane_key("identity") }
+        assertTrue(outcome.isSuccess)
+        assertNull(outcome.getOrNull())
+    }
+
+    @Test
+    fun blank_record_is_reported_as_absent() = runBlocking {
+        serve {
+            MockResponse().setResponseCode(200).setHeader("Content-Type", "application/json").setBody("{\"record\":\"\"}")
+        }
+        val outcome = runCatching { api().fetch_lane_key("identity") }
+        assertTrue(outcome.isSuccess)
+        assertNull(outcome.getOrNull())
     }
 
     @Test

@@ -65,7 +65,7 @@ class RecoveryLaneKeyStore @Inject constructor(
         }
         val key = record?.takeIf { it.isNotBlank() }?.let {
             runCatching { RecoveryLaneKey.verify_record(it, identity_public, now_seconds()) }.getOrNull()
-                ?: throw RecipientLookupUnavailableException(recipient_email)
+                ?: throw RecipientLaneKeyRejectedException(recipient_email)
         }
         synchronized(lock) { recipient_cache[identity_public] = CachedRecipient(key, clock()) }
         return key

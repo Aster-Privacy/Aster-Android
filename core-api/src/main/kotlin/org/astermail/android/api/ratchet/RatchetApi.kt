@@ -527,7 +527,12 @@ class RatchetApiImpl(private val client: ApiClient) : RatchetApi {
         val response = client.http.get("${client.base_url}$lane_keys?identity=$encoded")
         if (response.status.value == 404) return null
         if (response.status.value !in 200..299) throw java.io.IOException("lane key lookup failed")
-        return response.body<LaneKeyRecordResponse>().record
+        val body = response.body<kotlinx.serialization.json.JsonObject>()
+        val field = body["record"] ?: throw java.io.IOException("lane key lookup failed")
+        if (field is kotlinx.serialization.json.JsonNull) return null
+        val record = (field as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content
+            ?: throw java.io.IOException("lane key lookup failed")
+        return record.takeIf { it.isNotBlank() }
     }
 
     override suspend fun fetch_own_lane_keys(identity_public: String): List<OwnLaneKeyRow>? {

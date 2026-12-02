@@ -36,6 +36,7 @@ import org.astermail.android.api.ratchet.OwnLaneKeyRow
 import org.astermail.android.api.ratchet.RatchetApi
 import org.astermail.android.crypto.ratchet.RatchetCrypto
 import org.astermail.android.crypto.ratchet.RecoveryLaneKey
+import org.astermail.android.mail.is_permanent_send_failure_cause
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -158,7 +159,7 @@ class RecoveryLaneKeyStoreOwnRowsTest {
     }
 
     @Test
-    fun `a record that fails verification is not remembered as absent`() = runTest {
+    fun `a record that fails verification is refused and not retried as unavailable`() = runTest {
         val (jwk, public) = identity()
         val (other_jwk, _) = identity()
         val forged = RecoveryLaneKey.generate(other_jwk, public, now_ms / 1000)
@@ -173,8 +174,10 @@ class RecoveryLaneKeyStoreOwnRowsTest {
         }
         val store = RecoveryLaneKeyStore(api).also { it.use_clock { now_ms } }
 
-        val failure = runCatching { store.fetch_recipient_lane_key(public) }.exceptionOrNull()
-        assertTrue(failure is RecipientLookupUnavailableException)
+        val failure = runCatching { store.fetch_recipient_lane_key(public, "bob@example.com") }.exceptionOrNull()
+        assertTrue(failure is RecipientLaneKeyRejectedException)
+        assertFalse(is_lookup_unavailable(failure!!))
+        assertTrue(is_permanent_send_failure_cause(RatchetEncryptionException("bob@example.com", "recovery lane unavailable", failure)))
         assertNotNull(store.fetch_recipient_lane_key(public))
     }
 
