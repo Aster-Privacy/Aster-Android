@@ -21,6 +21,12 @@
 
 package org.astermail.android.ui.mail
 
+internal fun inbox_list_items_animate(
+    scope_key: String,
+    animated_scope_key: String,
+    scroll_reset_pending: Boolean,
+): Boolean = scope_key == animated_scope_key && !scroll_reset_pending
+
 internal fun email_ids_signature(emails: List<Email>): Int {
     val ids = emails.mapTo(HashSet(emails.size)) { it.id }
     return 31 * ids.size + ids.hashCode()
