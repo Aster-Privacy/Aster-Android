@@ -140,6 +140,7 @@ internal fun session_post_quantum_status(
 private class RecipientEncryption(
     val data: RatchetRecipientData,
     val post_quantum_signed: Boolean,
+    val identity_key: String?,
 )
 
 @Singleton
@@ -169,6 +170,22 @@ class RatchetEncryptor @Inject constructor(
 
     private val owner_keys_pinned_at = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
+    private val evaluated_identities = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    private fun evaluated_identity_key(sender_email: String, recipient_email: String): String =
+        consent_recipient_key(sender_email) + "|" + consent_recipient_key(recipient_email)
+
+    private fun note_evaluated_identity(sender_email: String, recipient_email: String, identity_key: String?) {
+        val key = evaluated_identity_key(sender_email, recipient_email)
+        if (identity_key.isNullOrBlank()) evaluated_identities.remove(key) else evaluated_identities[key] = identity_key
+    }
+
+    fun post_quantum_consent_for(sender_email: String, recipients: List<String>): Map<String, String> =
+        recipients.mapNotNull { recipient ->
+            evaluated_identities[evaluated_identity_key(sender_email, recipient)]
+                ?.let { consent_recipient_key(recipient) to it }
+        }.toMap()
+
     fun owner_key_matches_pin(recipient_email: String, armored_public_key: String): Boolean {
         val pinned_at = owner_keys_pinned_at[recipient_email.lowercase(java.util.Locale.ROOT)]
         if (owner_key_pinned_during_send(pinned_at, now_ms())) {
@@ -194,8 +211,10 @@ class RatchetEncryptor @Inject constructor(
             val status = runCatching {
                 val conversation_id = X3dh.derive_conversation_id(sender_email, recipient_email)
                 val username = recipient_email.substringBefore('@')
-                val bootstrap = state_store.load(conversation_id)?.bootstrap
+                val stored_state = state_store.load(conversation_id)
+                val bootstrap = stored_state?.bootstrap
                 if (bootstrap != null) {
+                    val session_identity = bootstrap.recipient_identity_key ?: stored_state?.remote_identity_key
                     val sender_identity_public = runCatching { address_directory.resolve_sender_identity(sender_email) }
                         .getOrNull()
                         ?.identity_public
@@ -218,12 +237,20 @@ class RatchetEncryptor @Inject constructor(
                             null
                         }
                     }
-                    if (entry == null) return@runCatching PostQuantumRecipientStatus.UNSUPPORTED
+                    if (entry == null) {
+                        note_evaluated_identity(sender_email, recipient_email, session_identity)
+                        return@runCatching PostQuantumRecipientStatus.UNSUPPORTED
+                    }
                     val bundle = entry.bundle
                     val covers = pq_binding_covered(conversation_id, username, recipient_email, entry)
                     val renews = !session_reused_for_send(bootstrap, sender_identity_public, bundle) ||
                         RecoveryLanePolicy.session_lacks_advertised_pq_key(bootstrap, bundle.pq_kem_public_key) ||
                         session_restarts_for_signed_pq_key(bootstrap, bundle.pq_kem_public_key, covers)
+                    note_evaluated_identity(
+                        sender_email,
+                        recipient_email,
+                        if (renews) bundle.kem_identity_key else session_identity,
+                    )
                     if (renews) {
                         classify_prekey_bundle(bundle, covers)
                     } else {
@@ -231,7 +258,8 @@ class RatchetEncryptor @Inject constructor(
                     }
                 } else {
                     val entry = address_directory.resolve_recipient_bundle(username, recipient_email, conversation_id)
-                        ?: return@runCatching PostQuantumRecipientStatus.UNSUPPORTED
+                    note_evaluated_identity(sender_email, recipient_email, entry?.bundle?.kem_identity_key)
+                    if (entry == null) return@runCatching PostQuantumRecipientStatus.UNSUPPORTED
                     classify_prekey_bundle(
                         entry.bundle,
                         pq_binding_covered(conversation_id, username, recipient_email, entry),
@@ -280,7 +308,7 @@ class RatchetEncryptor @Inject constructor(
         val own_address = AddressIdentity.normalize(sender_email)
 
         val per_recipient = mutableMapOf<String, RatchetRecipientData>()
-        val unsigned_recipients = mutableListOf<String>()
+        val unsigned_recipients = linkedMapOf<String, String?>()
         for (recipient_email in recipients) {
             val required_identity = own_address_identity
                 ?.takeIf { AddressIdentity.normalize(recipient_email) == own_address }
@@ -310,11 +338,13 @@ class RatchetEncryptor @Inject constructor(
             }
             val key = recipient_email.lowercase(java.util.Locale.ROOT)
             per_recipient[key] = encryption.data
-            if (!encryption.post_quantum_signed) unsigned_recipients.add(key)
+            note_evaluated_identity(sender_email, recipient_email, encryption.identity_key)
+            if (!encryption.post_quantum_signed) unsigned_recipients[key] = encryption.identity_key
         }
 
-        if (!allow_non_post_quantum && unsigned_recipients.isNotEmpty()) {
-            throw PostQuantumUnavailableException(unsigned_recipients)
+        val refused = post_quantum_refusals(unsigned_recipients, allow_non_post_quantum, current_post_quantum_consent())
+        if (refused.isNotEmpty()) {
+            throw PostQuantumUnavailableException(refused)
         }
 
         val envelope = RatchetEnvelope(
@@ -936,7 +966,11 @@ class RatchetEncryptor @Inject constructor(
                 )
             },
         )
-        return RecipientEncryption(data, post_quantum_signed)
+        return RecipientEncryption(
+            data,
+            post_quantum_signed,
+            state.bootstrap?.recipient_identity_key ?: state.remote_identity_key,
+        )
     }
 
     private suspend fun seal_lane_with_heal(
