@@ -1755,6 +1755,7 @@ class AuthRepository @Inject constructor(
                 if (!clear_decrypted_mail_cache_blocking()) return@withLock false
                 mail_repository.clear_account_data()
                 cancel_all_notifications()
+                runCatching { org.astermail.android.notifications.AccountSwitchNotifications.reset_for_new_account(context) }
                 token_store.save(snapshot.token_access, snapshot.token_refresh)
                 api_client.set_csrf(snapshot.csrf_token)
                 api_client.invalidate_bearer_cache()
@@ -1796,6 +1797,9 @@ class AuthRepository @Inject constructor(
         schedule_ratchet_bootstrap(bypass_debounce = true)
         load_account_keks()
         background_scope.launch { runCatching { system_folder_bootstrap.ensure_system_folders() } }
+        background_scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { org.astermail.android.notifications.AccountSwitchNotifications.resubscribe_for_new_account(context) }
+        }
         return true
     }
 
