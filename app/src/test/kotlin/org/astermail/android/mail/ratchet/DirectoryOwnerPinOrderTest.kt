@@ -32,6 +32,8 @@ import org.astermail.android.api.ratchet.RatchetApi
 import org.astermail.android.crypto.ratchet.DerivedAddressKey
 import org.astermail.android.storage.SessionKeyStore
 import org.junit.Assert.assertEquals
+import io.mockk.unmockkStatic
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 
@@ -39,7 +41,10 @@ class DirectoryOwnerPinOrderTest {
 
     private val sender_email = "hello@astermail.org"
     private val recipient_email = "kchaos@aster.cx"
-    private val conversation_id = X3dh.derive_conversation_id(sender_email, recipient_email)
+    private val conversation_id = run {
+        stub_android_base64()
+        X3dh.derive_conversation_id(sender_email, recipient_email)
+    }
 
     private val state_store = mockk<RatchetStateStore>(relaxed = true)
     private val session_key_store = mockk<SessionKeyStore>(relaxed = true)
@@ -53,8 +58,14 @@ class DirectoryOwnerPinOrderTest {
         signed_prekey_signature = "",
     )
 
+    @After
+    fun teardown() {
+        unmockkStatic(android.util.Base64::class)
+    }
+
     @Before
     fun setup() {
+        stub_android_base64()
         every { session_key_store.get_ratchet_identity_public_b64() } returns "sender-identity"
         every { session_key_store.get_ratchet_identity_jwk() } returns "sender-jwk"
         coEvery { directory.resolve_sender_identity(sender_email) } returns
