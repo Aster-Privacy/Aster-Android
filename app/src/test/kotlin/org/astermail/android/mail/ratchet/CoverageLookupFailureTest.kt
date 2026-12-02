@@ -28,6 +28,7 @@ import kotlinx.coroutines.test.runTest
 import org.astermail.android.api.keys.KeysApi
 import org.astermail.android.api.ratchet.RatchetApi
 import org.astermail.android.crypto.ratchet.DerivedAddressKey
+import org.astermail.android.crypto.ratchet.RatchetCrypto
 import org.astermail.android.storage.SessionKeyStore
 import org.junit.Assert.assertEquals
 import io.mockk.unmockkStatic
