@@ -331,6 +331,12 @@ class RatchetEncryptor @Inject constructor(
                     required_identity,
                     without_one_time,
                 )
+            } catch (e: OwnAddressBundleMissingException) {
+                if (required_identity != null && recipients.any { AddressIdentity.normalize(it) != own_address }) {
+                    warn(OWN_ADDRESS_BUNDLE_MISSING_WARNING)
+                    continue
+                }
+                throw e
             } catch (e: RatchetEncryptionException) {
                 throw e
             } catch (c: kotlinx.coroutines.CancellationException) {
@@ -339,10 +345,6 @@ class RatchetEncryptor @Inject constructor(
                 throw RatchetEncryptionException(recipient_email, "ratchet encryption failed for recipient", e)
             }
             if (encryption == null) {
-                if (required_identity != null && recipients.any { AddressIdentity.normalize(it) != own_address }) {
-                    warn(OWN_ADDRESS_BUNDLE_MISSING_WARNING)
-                    continue
-                }
                 throw RatchetEncryptionException(recipient_email, "no prekey bundle available for recipient")
             }
             val key = recipient_email.lowercase(java.util.Locale.ROOT)
@@ -592,19 +594,39 @@ class RatchetEncryptor @Inject constructor(
         recipient_email: String,
         required_identity: String,
         candidate: ResolvedRecipientBundle?,
-    ): PrekeyBundleResponse? {
+    ): PrekeyBundleResponse {
         val bundle = candidate?.bundle?.takeIf { candidate.scoped && it.kem_identity_key == required_identity }
-            ?: ratchet_api.fetch_address_prekey_bundle(username, recipient_email)
-                ?.takeIf { it.address_scoped == true && it.kem_identity_key == required_identity }
-            ?: return null
-        val verification = AddressIdentity.verify_entry(
-            AddressIdentity.normalize(recipient_email),
-            bundle.kem_identity_key,
-            bundle.signed_prekey,
-            bundle.signed_prekey_signature,
-            bundle.pq_kem_public_key,
-        )
-        return bundle.takeIf { verification.valid }
+            ?: run {
+                val fetched = try {
+                    ratchet_api.fetch_address_prekey_bundle(username, recipient_email)
+                } catch (c: kotlinx.coroutines.CancellationException) {
+                    throw c
+                } catch (t: Throwable) {
+                    throw RecipientLookupUnavailableException(recipient_email, t)
+                }
+                if (fetched == null || fetched.address_scoped != true) {
+                    throw OwnAddressBundleMissingException(recipient_email)
+                }
+                if (fetched.kem_identity_key != required_identity) {
+                    throw RecipientLookupUnavailableException(recipient_email)
+                }
+                fetched
+            }
+        val valid = try {
+            AddressIdentity.verify_entry(
+                AddressIdentity.normalize(recipient_email),
+                bundle.kem_identity_key,
+                bundle.signed_prekey,
+                bundle.signed_prekey_signature,
+                bundle.pq_kem_public_key,
+            ).valid
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            throw c
+        } catch (t: Throwable) {
+            false
+        }
+        if (!valid) throw OwnAddressBundleRefusedException(recipient_email)
+        return bundle
     }
 
     private fun post_quantum_expected(conversation_id: String, recipient_email: String): Boolean {
@@ -806,11 +828,19 @@ class RatchetEncryptor @Inject constructor(
                     resolve_own_address_bundle(username, recipient_email, required_identity, directory_entry)
                 } catch (c: kotlinx.coroutines.CancellationException) {
                     throw c
+                } catch (e: RatchetEncryptionException) {
+                    throw e
                 } catch (t: Throwable) {
-                    throw RatchetEncryptionException(recipient_email, "prekey bundle fetch failed", t)
-                } ?: return null
-                identity_pins.replace_pin(conversation_id, resolved_bundle.kem_identity_key)
-                runCatching { identity_pins.mark_address_rooted(conversation_id, recipient_email) }
+                    throw RecipientLookupUnavailableException(recipient_email, t)
+                }
+                try {
+                    identity_pins.replace_pin(conversation_id, resolved_bundle.kem_identity_key)
+                    identity_pins.mark_address_rooted(conversation_id, recipient_email)
+                } catch (c: kotlinx.coroutines.CancellationException) {
+                    throw c
+                } catch (t: Throwable) {
+                    throw RecipientLookupUnavailableException(recipient_email, t)
+                }
                 signature_covers_pq_identity = true
             } else {
                 val entry = directory_entry ?: run {

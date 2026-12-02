@@ -42,6 +42,14 @@ class RecipientLaneKeyRejectedException(
     recipient: String?,
 ) : RatchetEncryptionException(recipient, "recipient lane key record refused")
 
+class OwnAddressBundleMissingException(
+    recipient: String?,
+) : RatchetEncryptionException(recipient, "no prekey bundle available for recipient")
+
+class OwnAddressBundleRefusedException(
+    recipient: String?,
+) : RatchetEncryptionException(recipient, "own address prekey bundle refused")
+
 class UnverifiedPrekeyBundleException(
     recipient: String?,
 ) : RatchetEncryptionException(recipient, "recipient prekey bundle is not verified")
