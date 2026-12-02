@@ -395,6 +395,38 @@ class MailRepositoryTest {
     }
 
     @Test
+    fun `reaction sent after consent is bound to the identity shown in the prompt`() = runTest {
+        every { session_key_store.has_ratchet_keys() } returns true
+        every {
+            ratchet_encryptor.post_quantum_consent_for("me@astermail.org", listOf("friend@astermail.org"))
+        } returns mapOf("friend@astermail.org" to "identity_seen")
+        coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any(), true, any()) } returns "sealed_reaction"
+        coEvery { send_api.react(any()) } returns
+            org.astermail.android.api.send.ReactResponse(success = true, own_reaction_mail_item_id = "r1")
+
+        repo.send_reaction(
+            "msg_1", "group_1", null, "friend@astermail.org", "x",
+            allow_non_post_quantum = true,
+        )
+
+        verify(exactly = 1) {
+            ratchet_encryptor.post_quantum_consent_for("me@astermail.org", listOf("friend@astermail.org"))
+        }
+    }
+
+    @Test
+    fun `reaction without consent records no identity`() = runTest {
+        every { session_key_store.has_ratchet_keys() } returns true
+        coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any(), false, any()) } returns "sealed_reaction"
+        coEvery { send_api.react(any()) } returns
+            org.astermail.android.api.send.ReactResponse(success = true, own_reaction_mail_item_id = "r1")
+
+        repo.send_reaction("msg_1", "group_1", null, "friend@astermail.org", "x")
+
+        verify(exactly = 0) { ratchet_encryptor.post_quantum_consent_for(any(), any()) }
+    }
+
+    @Test
     fun `reaction to an Aster recipient is never sent unsealed`() = runTest {
         every { session_key_store.has_ratchet_keys() } returns true
         every { context.getString(org.astermail.android.R.string.e2e_identity_changed_blocked) } returns "identity changed"
