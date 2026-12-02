@@ -38,6 +38,7 @@ import org.astermail.android.security.DeviceCredentialPolicy
 import org.astermail.android.security.DeviceCredentialResult
 import org.astermail.android.security.DeviceCredentialRoute
 import org.astermail.android.security.DeviceCredentialUnlockGate
+import org.astermail.android.security.should_retry_enroll_without_strongbox
 
 private val confirm_request_counter = AtomicInteger(0)
 
@@ -167,6 +168,7 @@ fun launch_device_lock_setup(
     store: AppLockStore,
     title: String,
     subtitle: String?,
+    allow_strongbox: Boolean = true,
     on_result: (DeviceCredentialResult) -> Unit,
 ) {
     val app_context = activity.applicationContext
@@ -180,14 +182,20 @@ fun launch_device_lock_setup(
         store = store,
         title = title,
         subtitle = subtitle,
-        prepare = { (DeviceCredentialUnlockGate.prepare_enroll(app_context) as? BiometricGatePreparation.Enroll)?.cipher },
+        prepare = {
+            (DeviceCredentialUnlockGate.prepare_enroll(app_context, allow_strongbox) as? BiometricGatePreparation.Enroll)?.cipher
+        },
         complete = { cipher -> store.setup_device(cipher, lock_key.copyOf()) },
         on_result = { result ->
             lock_key.fill(0)
             if (result != DeviceCredentialResult.SUCCESS && !store.is_device_mode()) {
                 runCatching { DeviceCredentialUnlockGate.reset(app_context) }
             }
-            on_result(result)
+            if (should_retry_enroll_without_strongbox(allow_strongbox, DeviceCredentialUnlockGate.uses_strongbox(app_context), result)) {
+                launch_device_lock_setup(activity, store, title, subtitle, allow_strongbox = false, on_result = on_result)
+            } else {
+                on_result(result)
+            }
         },
     )
 }

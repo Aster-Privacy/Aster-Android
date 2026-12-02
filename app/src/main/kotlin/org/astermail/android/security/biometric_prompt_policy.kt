@@ -57,3 +57,19 @@ fun should_auto_prompt_biometric(
 ): Boolean = armed && resumed && biometric_available && biometric_enrolled
 
 fun should_rearm_auto_prompt(started: Boolean): Boolean = !started
+
+fun should_retry_enroll_without_strongbox(
+    allowed_strongbox: Boolean,
+    strongbox_available: Boolean,
+    result: DeviceCredentialResult,
+): Boolean = allowed_strongbox && strongbox_available && result == DeviceCredentialResult.FAILED
+
+fun should_retry_biometric_enroll_without_strongbox(
+    allowed_strongbox: Boolean,
+    strongbox_available: Boolean,
+    error_code: Int,
+): Boolean = allowed_strongbox && strongbox_available &&
+    biometric_error_outcome(error_code) == BiometricErrorOutcome.SHOW_MESSAGE &&
+    error_code != BiometricPrompt.ERROR_CANCELED &&
+    error_code != BiometricPrompt.ERROR_LOCKOUT &&
+    error_code != BiometricPrompt.ERROR_LOCKOUT_PERMANENT
