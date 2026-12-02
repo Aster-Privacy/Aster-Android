@@ -153,6 +153,11 @@ fun is_username_taken(t: Throwable): Boolean =
 private fun localized_server_code_string(context: Context, code: String): String? =
     server_code_string_res(code)?.let { context.getString(it) }
 
+internal fun is_inline_image_rejection(t: Throwable): Boolean {
+    val error = t as? ApiError.ValidationError ?: return false
+    return error.messages.any { it.contains("contentid", ignoreCase = true) || it.contains("content-id", ignoreCase = true) }
+}
+
 fun localized_api_error(context: Context, t: Throwable, fallback: String): String {
     if (t is CancellationException) throw t
     localized_server_code(context, t)?.let { return it }
@@ -169,6 +174,7 @@ fun localized_api_error(context: Context, t: Throwable, fallback: String): Strin
     }
     if (t is ApiError.PlanLimitExceeded) return context.getString(R.string.error_plan_limit_reached)
     if (t is ApiError.StorageQuotaExceeded) return context.getString(R.string.error_storage_full)
+    if (is_inline_image_rejection(t)) return context.getString(R.string.send_error_inline_image_rejected)
     server_supplied_detail(t)?.let { return it }
     return when (t) {
         is ApiError.NetworkError -> context.getString(R.string.error_no_connection)

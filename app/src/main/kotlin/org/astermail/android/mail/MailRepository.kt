@@ -6743,7 +6743,7 @@ class MailRepository @Inject constructor(
             from = from,
             to = to,
             cc = cc,
-            attachments = attachments.map {
+            attachments = with_valid_content_ids(attachments).map {
                 ProtectedMimeAttachment(
                     filename = it.filename,
                     content_type = it.content_type,
@@ -7832,7 +7832,7 @@ class MailRepository @Inject constructor(
             )
             return encrypt_sent_envelope(envelope)
         }
-        val recipient_body_html = with_cid_image_references(body_html, attachments)
+        val recipient_body_html = with_cid_image_references(body_html, with_valid_content_ids(attachments))
 
         val sent_folder_token = resolve_sent_folder_token()
 
