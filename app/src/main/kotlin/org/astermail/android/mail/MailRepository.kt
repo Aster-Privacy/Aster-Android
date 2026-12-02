@@ -8293,16 +8293,19 @@ class MailRepository @Inject constructor(
         wrapped: String,
         allow_non_post_quantum: Boolean,
     ): Pair<String, Map<String, String>> {
-        val shared = seal_internal_envelope(
-            from_addr,
-            shared_internal.ifEmpty { listOf(from_addr) },
-            wrapped,
-            allow_non_post_quantum,
+        val sealed = org.astermail.android.mail.ratchet.seal_with_self_policy(
+            from_addr = from_addr,
+            shared_internal = shared_internal,
+            hidden_bcc = hidden_bcc,
+            is_own_address = { is_own_address(it, from_addr) },
+            seal_ratchet = { targets ->
+                seal_internal_envelope(from_addr, targets, wrapped, allow_non_post_quantum)
+            },
+            seal_own_copy = { recipient ->
+                seal_internal_body_with_pgp(from_addr, listOf(recipient), wrapped)
+            },
         )
-        val private_bodies = hidden_bcc.associateWith { recipient ->
-            seal_internal_envelope(from_addr, listOf(recipient), wrapped, allow_non_post_quantum)
-        }
-        return shared to private_bodies
+        return sealed.shared_body to sealed.recipient_bodies
     }
 
     suspend fun send_reaction(
