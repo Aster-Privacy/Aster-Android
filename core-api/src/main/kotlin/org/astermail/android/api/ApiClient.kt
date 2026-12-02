@@ -309,7 +309,11 @@ class ApiClient(
                 retryOnConnectionFailure(true)
                 connectTimeout(java.time.Duration.ofMillis(4_000))
                 pingInterval(java.time.Duration.ofSeconds(20))
-                connectionPool(okhttp3.ConnectionPool(5, 90, java.util.concurrent.TimeUnit.SECONDS))
+                connectionPool(
+                    org.astermail.android.api.network.idle_connections.track(
+                        okhttp3.ConnectionPool(5, 90, java.util.concurrent.TimeUnit.SECONDS),
+                    ),
+                )
             }
             addInterceptor(okhttp3.Interceptor { chain ->
                 val sent = System.currentTimeMillis()
