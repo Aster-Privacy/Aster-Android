@@ -53,3 +53,49 @@ suspend fun seal_with_self_policy(
     }
     return SelfAwareSeal(shared_body, bodies)
 }
+
+private val dot_insensitive_domains = setOf(
+    "astermail.org",
+    "aster.cx",
+    "astermail.me",
+    "astermail.net",
+    "realiased.me",
+)
+
+fun canonical_own_address_form(address: String): String {
+    val normalized = trim_lookup_address(address).lowercase(java.util.Locale.ROOT)
+    val at = normalized.lastIndexOf('@')
+    if (at <= 0 || at == normalized.length - 1) return ""
+    val domain = normalized.substring(at + 1)
+    val base = normalized.substring(0, at).substringBefore('+')
+    val local = if (domain in dot_insensitive_domains) base.replace(".", "") else base
+    if (local.isEmpty()) return ""
+    return "$local@$domain"
+}
+
+fun matches_own_address(address: String, own_addresses: Collection<String?>): Boolean {
+    val target = canonical_own_address_form(address)
+    if (target.isEmpty()) return false
+    return own_addresses.any { own -> own != null && canonical_own_address_form(own) == target }
+}
+
+fun seal_to_own_key_only(
+    own_public_key: String?,
+    can_encrypt_to: (String) -> Boolean,
+    encrypt_and_sign: (List<String>) -> String?,
+): String {
+    val own = own_public_key?.takeIf { it.isNotBlank() && can_encrypt_to(it) }
+        ?: throw PgpFallbackSealException("sender public key unavailable")
+    return encrypt_and_sign(listOf(own)) ?: throw PgpFallbackSealException("pgp encryption failed")
+}
+
+const val SELF_COPY_REQUIRED_CODE = "SELF_COPY_REQUIRED"
+
+fun parse_self_copy_addresses(message: String): List<String> =
+    message.split(Regex("[\\s,;]+"))
+        .map { token -> token.trim().trim { char -> char in "\"'()[]" } }
+        .filter { candidate ->
+            val at = candidate.indexOf('@')
+            at > 0 && at < candidate.length - 1 && candidate.indexOf('@', at + 1) < 0
+        }
+        .distinct()
