@@ -30,12 +30,25 @@ import org.astermail.android.api.ratchet.RatchetApi
 import org.astermail.android.crypto.ratchet.DerivedAddressKey
 import org.astermail.android.storage.SessionKeyStore
 import org.junit.Assert.assertEquals
+import io.mockk.unmockkStatic
+import org.junit.After
+import org.junit.Before
 import org.junit.Test
 
 class OwnAddressCopyWarningTest {
 
     private val sender_email = "alias@aster.cx"
     private val other_email = "kchaos@aster.cx"
+
+    @Before
+    fun setup() {
+        stub_android_base64()
+    }
+
+    @After
+    fun teardown() {
+        unmockkStatic(android.util.Base64::class)
+    }
 
     @Test
     fun `leaving out the copy for the sending address raises a warning`() = runTest {
@@ -64,6 +77,7 @@ class OwnAddressCopyWarningTest {
             directory,
             mockk<RatchetSenderKeyHeal>(relaxed = true),
         )
+        encryptor.warn = { warnings.add(it) }
 
         runCatching {
             encryptor.encrypt_envelope(
@@ -71,7 +85,6 @@ class OwnAddressCopyWarningTest {
                 listOf(sender_email, other_email),
                 "hello",
                 allow_non_post_quantum = true,
-                warn = { warnings.add(it) },
             )
         }
 

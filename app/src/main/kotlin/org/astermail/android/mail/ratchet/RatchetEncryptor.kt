@@ -155,6 +155,8 @@ class RatchetEncryptor @Inject constructor(
     private val sender_key_heal: RatchetSenderKeyHeal,
     private val lane_key_store: RecoveryLaneKeyStore = RecoveryLaneKeyStore(ratchet_api),
 ) {
+    internal var warn: (String) -> Unit = { message -> android.util.Log.w("AsterRatchet", message) }
+
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
@@ -259,7 +261,6 @@ class RatchetEncryptor @Inject constructor(
         body: String,
         allow_non_post_quantum: Boolean = false,
         without_one_time: Boolean = false,
-        warn: (String) -> Unit = {},
     ): String? {
         if (recipients.isEmpty()) return null
         session_key_store.get_ratchet_identity_public_b64()
