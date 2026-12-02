@@ -552,9 +552,10 @@ class MainActivity :
         org.astermail.android.ui.mail.AsterTimePreferences.set_use_24h(
             android.text.format.DateFormat.is24HourFormat(this),
         )
-        runCatching {
-            org.astermail.android.notifications.MailPollingWorker.enqueue_reconcile(applicationContext)
-        }
+        val app = applicationContext
+        Thread {
+            runCatching { org.astermail.android.notifications.MailPollingWorker.enqueue_reconcile(app) }
+        }.apply { name = "aster-reconcile" }.start()
     }
 
     override fun onPause() {

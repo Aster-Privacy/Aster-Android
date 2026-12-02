@@ -35,6 +35,17 @@ import org.astermail.android.ui.common.write_sensitive_to_clipboard
 class MailNotificationActionReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
+        val app = context.applicationContext
+        run_async { handle(app, intent) }
+    }
+
+    private fun show_toast(context: Context, text: String) {
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            runCatching { Toast.makeText(context, text, Toast.LENGTH_SHORT).show() }
+        }
+    }
+
+    private fun handle(context: Context, intent: Intent) {
         if (intent.action == ACTION_DISMISSED) {
             val dismissed_id = intent.getIntExtra(EXTRA_NOTIFICATION_ID, 0)
             if (dismissed_id != 0) {
@@ -81,9 +92,7 @@ class MailNotificationActionReceiver : BroadcastReceiver() {
         }
         if (gate != NotificationActionGate.Apply) {
             val local = org.astermail.android.settings.app_language.wrap(context)
-            runCatching {
-                Toast.makeText(context, local.getString(R.string.notif_action_unlock_required), Toast.LENGTH_SHORT).show()
-            }
+            runCatching { show_toast(context, local.getString(R.string.notif_action_unlock_required)) }
         }
         return gate
     }
@@ -95,7 +104,7 @@ class MailNotificationActionReceiver : BroadcastReceiver() {
         if (!copied) {
             show_copy_failed_toast(local)
         } else if (!system_confirms_copy()) {
-            Toast.makeText(context, local.getString(R.string.code_copied), Toast.LENGTH_SHORT).show()
+            show_toast(context, local.getString(R.string.code_copied))
         }
     }
 
