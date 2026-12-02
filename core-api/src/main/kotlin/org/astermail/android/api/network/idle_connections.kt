@@ -1,0 +1,75 @@
+//
+// Aster Communications Inc.
+//
+// Copyright (c) 2026 Aster Communications Inc.
+//
+// This file is part of this project.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+
+package org.astermail.android.api.network
+
+import java.lang.ref.WeakReference
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicLong
+import okhttp3.ConnectionPool
+import okhttp3.WebSocket
+
+const val STALE_CONNECTION_BACKGROUND_MS = 30_000L
+
+object idle_connections {
+
+    private val pools = CopyOnWriteArrayList<WeakReference<ConnectionPool>>()
+    private val sockets = CopyOnWriteArrayList<WeakReference<WebSocket>>()
+    private val backgrounded_at_ms = AtomicLong(0L)
+
+    fun track(pool: ConnectionPool): ConnectionPool {
+        pools.removeAll { it.get() == null }
+        pools.add(WeakReference(pool))
+        return pool
+    }
+
+    fun track_socket(socket: WebSocket): WebSocket {
+        sockets.removeAll { it.get() == null }
+        sockets.add(WeakReference(socket))
+        return socket
+    }
+
+    fun release_socket(socket: WebSocket?) {
+        sockets.removeAll { it.get() == null || it.get() === socket }
+    }
+
+    fun drop_all() {
+        pools.forEach { ref -> ref.get()?.let { runCatching { it.evictAll() } } }
+        pools.removeAll { it.get() == null }
+        val dropped = sockets.toList()
+        sockets.removeAll(dropped.toSet())
+        dropped.forEach { ref -> ref.get()?.let { runCatching { it.cancel() } } }
+    }
+
+    fun note_background(now_elapsed_ms: Long) {
+        backgrounded_at_ms.set(now_elapsed_ms)
+    }
+
+    fun note_foreground(now_elapsed_ms: Long): Boolean {
+        val since = backgrounded_at_ms.getAndSet(0L)
+        if (!stale_after_background(since, now_elapsed_ms)) return false
+        drop_all()
+        return true
+    }
+}
+
+fun stale_after_background(backgrounded_at_ms: Long, now_elapsed_ms: Long): Boolean =
+    backgrounded_at_ms > 0L && now_elapsed_ms - backgrounded_at_ms >= STALE_CONNECTION_BACKGROUND_MS

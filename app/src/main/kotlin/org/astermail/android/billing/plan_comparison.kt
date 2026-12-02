@@ -193,6 +193,7 @@ object plan_comparison_store {
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
             .callTimeout(30, TimeUnit.SECONDS)
+            .connectionPool(org.astermail.android.api.network.idle_connections.track(okhttp3.ConnectionPool()))
             .build()
     }
 

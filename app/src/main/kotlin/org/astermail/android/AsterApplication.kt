@@ -42,6 +42,8 @@ import org.astermail.android.api.BuildConfig as ApiBuildConfig
 import org.astermail.android.security.LockdownStore
 import org.astermail.android.storage.TokenStore
 
+private const val stale_connection_reset_wait_ms = 250L
+
 private val secure_prefs_namespaces = listOf(
     "aster_tokens_v1",
     "aster_accounts_v1",
@@ -245,6 +247,7 @@ class AsterApplication : Application(), ImageLoaderFactory, androidx.work.Config
         runCatching { org.astermail.android.network.low_network_monitor.start(this) }
         runCatching { org.astermail.android.contacts.sync.ContactSyncAccounts.start(this) }
         register_app_lock_lifecycle()
+        register_stale_connection_reset()
         runCatching { register_folder_lock_hooks() }
         runCatching { seed_protected_folder_tokens() }
         start_deferred_startup()
@@ -343,6 +346,42 @@ class AsterApplication : Application(), ImageLoaderFactory, androidx.work.Config
                 profile_picture = acc.profile_picture,
                 profile_color = acc.profile_color,
             )
+        }
+    }
+
+    private fun register_stale_connection_reset() {
+        val connections = org.astermail.android.api.network.idle_connections
+        androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.addObserver(
+            androidx.lifecycle.LifecycleEventObserver { _, event ->
+                when (event) {
+                    androidx.lifecycle.Lifecycle.Event.ON_STOP ->
+                        connections.note_background(android.os.SystemClock.elapsedRealtime())
+                    androidx.lifecycle.Lifecycle.Event.ON_START -> {
+                        val reset = Thread { connections.note_foreground(android.os.SystemClock.elapsedRealtime()) }
+                        reset.start()
+                        runCatching { reset.join(stale_connection_reset_wait_ms) }
+                    }
+                    else -> {}
+                }
+            },
+        )
+        val connectivity = getSystemService(android.net.ConnectivityManager::class.java) ?: return
+        runCatching {
+            connectivity.registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
+                @Volatile
+                private var current: android.net.Network? = null
+
+                override fun onAvailable(network: android.net.Network) {
+                    val previous = current
+                    current = network
+                    if (previous != null && previous != network) connections.drop_all()
+                }
+
+                override fun onLost(network: android.net.Network) {
+                    if (current == network) current = null
+                    connections.drop_all()
+                }
+            })
         }
     }
 
@@ -459,6 +498,7 @@ class AsterApplication : Application(), ImageLoaderFactory, androidx.work.Config
             .connectTimeout(java.time.Duration.ofMillis(4_000))
             .readTimeout(java.time.Duration.ofSeconds(20))
             .callTimeout(java.time.Duration.ofSeconds(25))
+            .connectionPool(org.astermail.android.api.network.idle_connections.track(okhttp3.ConnectionPool()))
             .addInterceptor(bearer_interceptor(token_store, api_host))
             .addInterceptor(lockdown_interceptor(api_host))
             .build()
