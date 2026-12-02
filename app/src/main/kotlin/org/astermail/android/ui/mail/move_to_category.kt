@@ -37,6 +37,7 @@ import org.astermail.android.mail.InboxItem
 import org.astermail.android.mail.active_category_tabs
 import org.astermail.android.mail.category_entries
 import org.astermail.android.mail.category_for_tab
+import org.astermail.android.mail.is_category_movable
 import org.astermail.android.mail.sanitize_custom_categories
 import org.astermail.android.ui.common.category_icon_for
 import org.astermail.android.ui.settings.mail_rules.pickers.base_sheet
@@ -60,15 +61,32 @@ fun category_move_tabs(
     active_category_tabs(enabled_categories, sanitize_custom_categories(custom_categories), custom_category_limit)
 }
 
+fun is_inbox_category_target(item: InboxItem): Boolean =
+    item.labels.isEmpty() && is_category_movable(item)
+
+data class CategoryMoveSelection(
+    val ids: List<String>,
+    val shared_category: String?,
+)
+
+fun category_move_selection(items: Collection<InboxItem>, active_tabs: List<String>): CategoryMoveSelection {
+    val eligible = items.filter { is_inbox_category_target(it) }.distinctBy { it.id }
+    val shared = eligible.map { category_for_tab(it.category, active_tabs) }.distinct().singleOrNull()
+    return CategoryMoveSelection(eligible.map { it.id }, shared)
+}
+
+fun validated_category_pick(picked: String, active_tabs: List<String>): String? =
+    picked.takeIf { it.isNotBlank() && it in active_tabs }
+
 @Composable
 fun move_to_category_sheet(
-    current_category: String,
+    current_category: String?,
     active_tabs: List<String>,
     custom_categories: List<CustomCategoryRule>,
     on_pick: (String) -> Unit,
     on_close: () -> Unit,
 ) {
-    val selected = category_for_tab(current_category, active_tabs)
+    val selected = current_category?.let { category_for_tab(it, active_tabs) }
     val entries = category_entries(active_tabs, sanitize_custom_categories(custom_categories))
     base_sheet(on_dismiss = on_close, title = stringResource(R.string.move_to_category)) {
         Column(modifier = Modifier.heightIn(max = 480.dp).vertical_scroll_with_indicator()) {
@@ -78,7 +96,8 @@ fun move_to_category_sheet(
                     selected = entry.id == selected,
                     on_click = {
                         on_close()
-                        if (entry.id != selected) on_pick(entry.id)
+                        val picked = validated_category_pick(entry.id, active_tabs)
+                        if (picked != null && picked != selected) on_pick(picked)
                     },
                     test_tag = "category_${entry.id}",
                     icon = category_icon_for(entry.icon),

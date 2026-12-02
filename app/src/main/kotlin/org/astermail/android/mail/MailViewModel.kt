@@ -4078,11 +4078,19 @@ class MailViewModel @Inject constructor(
             ?: folder_cache.values.firstNotNullOfOrNull { cached ->
                 cached.items.find { it.id == item_id }
             }
+            ?: _search_state.value.all_items.find { it.id == item_id }
 
     private fun replace_category_items(ids: Set<String>, transform: (InboxItem) -> InboxItem) {
         if (ids.isEmpty()) return
         _inbox_state.update { state ->
             state.copy(items = state.items.map { if (it.id in ids) transform(it) else it })
+        }
+        _search_state.update { state ->
+            if (state.all_items.none { it.id in ids }) {
+                state
+            } else {
+                state.copy(all_items = state.all_items.map { if (it.id in ids) transform(it) else it })
+            }
         }
         _thread_state.update { thread ->
             val item = thread.item
