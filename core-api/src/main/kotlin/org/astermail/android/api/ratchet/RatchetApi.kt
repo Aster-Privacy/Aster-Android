@@ -104,6 +104,7 @@ data class EcPrekeyStatusResponse(
     val available: Int? = null,
     val target: Int? = null,
     val max_upload: Int? = null,
+    val identity_must_rotate: Boolean? = null,
 )
 
 @Serializable

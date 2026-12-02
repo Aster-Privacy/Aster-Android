@@ -23,6 +23,7 @@ package org.astermail.android.mail.ratchet
 
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import org.astermail.android.api.ratchet.EcPrekeyStatusResponse
 import org.astermail.android.api.ratchet.EcPrekeyUpload
 import org.astermail.android.api.ratchet.RatchetApi
@@ -58,9 +59,21 @@ class EcOneTimePrekeyService(
     private val prekey_seal: () -> PrekeySeal,
     private val now_ms: () -> Long = { System.currentTimeMillis() },
     private val random_key_id: () -> Int = { ec_one_time_key_id_from_bytes(RatchetCrypto.random_bytes(4)) },
+    private val rotate_identity: (suspend () -> Boolean)? = null,
 ) {
 
     private val in_progress = AtomicBoolean(false)
+
+    private val rotation_attempted = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    private suspend fun rotate_identity_once(status: EcPrekeyStatusResponse?) {
+        if (status?.identity_must_rotate != true) return
+        val rotate = rotate_identity ?: return
+        val owner = currentCoroutineContext()[PublishOwner]?.user_id.orEmpty()
+        if (!rotation_attempted.add(owner)) return
+        require_publish_owner()
+        rotate()
+    }
 
     @Volatile
     private var not_accepted_until = 0L
@@ -113,6 +126,7 @@ class EcOneTimePrekeyService(
             if (!store.storage_available()) return 0
 
             val status = ratchet_api.fetch_ec_prekey_status()
+            rotate_identity_once(status)
             val wanted = planned_ec_prekey_upload_count(status)
             if (status?.accepted != true) {
                 not_accepted_until = now_ms() + EC_PREKEY_RECHECK_MS

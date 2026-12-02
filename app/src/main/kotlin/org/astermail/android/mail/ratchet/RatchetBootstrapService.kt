@@ -94,7 +94,32 @@ class RatchetBootstrapService @Inject constructor(
             store = ec_one_time_prekey_store,
             ratchet_api = publish_api,
             prekey_seal = { PrekeySeal.from_store(session_key_store) },
+            rotate_identity = { rotate_and_republish_identity() },
         )
+    }
+
+    private suspend fun rotate_and_republish_identity(): Boolean {
+        if (!has_passphrase()) return false
+        val user_id = session_key_store.get_user_id() ?: return false
+        val rotated = rotate_ratchet_identity(session_key_store) { edit ->
+            vault_updates.update_identity(vault_updates.session()) { draft ->
+                if (edit(draft.vault)) VaultEdit.CHANGED else VaultEdit.ABORT
+            } is VaultUpdateOutcome.Written
+        }
+        if (!rotated) return false
+        debug_log("rotated the ratchet identity for user $user_id")
+        val identity_public = session_key_store.get_ratchet_identity_public_b64()
+            ?.takeIf { it.isNotBlank() } ?: return false
+        val spk_public = session_key_store.get_ratchet_signed_prekey_public_b64()
+            ?.takeIf { it.isNotBlank() } ?: return false
+        val pq_public = session_key_store.get_ratchet_pq_identity_public()
+            ?.takeIf { local_pq_identity_ready(session_key_store.get_ratchet_pq_identity_secret(), it) }
+            ?: return false
+        val blocked = upload_bundle(LocalRatchetKeys(identity_public, spk_public), pq_public)
+        if (blocked != null) return false
+        mark_uploaded(user_id)
+        report_capability(user_id, identity_public, pq_public, force = true)
+        return true
     }
 
     private suspend fun adopt_vault_prekey_seal() {
