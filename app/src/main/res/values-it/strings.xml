@@ -1384,7 +1384,7 @@
     <string name="post_quantum_downgrade_title">Inviare senza le chiavi post-quantistiche previste?</string>
     <string name="post_quantum_downgrade_message">%1$s pubblica chiavi post-quantistiche, ma il set di chiavi fornito per questo messaggio non ne contiene nessuna. Può dipendere da un problema del server oppure da una manomissione della ricerca delle chiavi. Per mantenere la protezione post-quantistica, annulla e riprova più tardi.</string>
     <string name="post_quantum_unverified_title">Inviare senza crittografia post-quantistica?</string>
-    <string name="post_quantum_unverified_message">%1$s ha chiavi post-quantistiche, ma Aster non ha potuto confermarne l'autenticità, quindi questo messaggio può usare solo la crittografia end-to-end standard. Riprova tra poco oppure chiedi di aprire Aster per ripubblicare le chiavi.</string>
+    <string name="post_quantum_unverified_message">%1$s ha chiavi post-quantistiche, ma Aster non ha potuto confermarne l\'autenticità, quindi questo messaggio può usare solo la crittografia end-to-end standard. Riprova tra poco oppure chiedi di aprire Aster per ripubblicare le chiavi.</string>
     <string name="key_trust_change_title">La chiave di crittografia è cambiata</string>
     <string name="key_trust_change_message">La chiave di crittografia di %1$s è cambiata dall’ultima ricerca. Verifica la nuova impronta con il destinatario su un altro canale prima di inviare.</string>
     <string name="key_trust_change_detail">%1$s: prima %2$s, ora %3$s.</string>
