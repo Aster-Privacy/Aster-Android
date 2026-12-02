@@ -4306,6 +4306,43 @@ class MailRepositoryTest {
     }
 
     @Test
+    fun `retry_failed_send with send anyway records the identity the user confirmed`() = runTest {
+        every {
+            ratchet_encryptor.post_quantum_consent_for("me@astermail.org", listOf("friend@astermail.org"))
+        } returns mapOf("friend@astermail.org" to "identity_seen")
+        pending_send_dao.rows["p_pq"] = pending_row("p_pq", status = "failed")
+        repo.reconcile_pending_sends()
+
+        repo.retry_failed_send("p_pq", allow_non_post_quantum = true)
+
+        val consent = org.astermail.android.mail.ratchet.post_quantum_consent_from_row(
+            true,
+            pending_send_dao.rows["p_pq"]?.non_post_quantum_consent_json,
+        )
+        assertEquals(mapOf("friend@astermail.org" to "identity_seen"), consent?.granted_identities)
+    }
+
+    @Test
+    fun `run_pending_send seals with the consent stored on the row`() = runTest {
+        pending_send_dao.upsert(
+            pending_row("pend_consent").copy(
+                allow_non_post_quantum = true,
+                non_post_quantum_consent_json = org.astermail.android.mail.ratchet.encode_post_quantum_consent(
+                    mapOf("friend@astermail.org" to "identity_seen"),
+                ),
+            ),
+        )
+        every { session_key_store.has_ratchet_keys() } returns true
+        coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any(), any(), any()) } returns "enc_ratchet_body"
+        coEvery { send_api.send_simple(any()) } returns
+            SimpleSendResponse(success = true, message = "ok", mail_item_id = "sent_consent")
+
+        assertEquals(PendingSendOutcome.SENT, repo.run_pending_send("pend_consent"))
+
+        verify(exactly = 0) { ratchet_encryptor.post_quantum_consent_for(any(), any()) }
+    }
+
+    @Test
     fun `discard_failed_send deletes only that message`() = runTest {
         pending_send_dao.rows["p_a"] = pending_row("p_a", status = "failed")
         pending_send_dao.rows["p_b"] = pending_row("p_b", status = "failed").copy(created_at_ms = 10L)

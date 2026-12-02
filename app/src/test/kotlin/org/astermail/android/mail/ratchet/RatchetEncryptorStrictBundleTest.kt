@@ -29,6 +29,7 @@ import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.astermail.android.api.ApiError
 import org.astermail.android.api.keys.KeysApi
 import org.astermail.android.api.keys.PublicKeyResponse
@@ -504,6 +505,53 @@ class RatchetEncryptorStrictBundleTest {
 
         assertTrue(failure is PostQuantumUnavailableException)
         assertTrue(is_ratchet_envelope(send(strict = false).getOrThrow()))
+    }
+
+    private suspend fun send_with_consent(
+        encryptor: RatchetEncryptor,
+        consent: PostQuantumConsent,
+    ): Result<String?> = runCatching {
+        withContext(consent) {
+            encryptor.encrypt_envelope(sender_email, listOf(recipient_email), "hello", allow_non_post_quantum = true)
+        }
+    }
+
+    @Test
+    fun `consent given for the identity shown in the prompt lets the send through`() = runTest {
+        serve_bundle("")
+        val encryptor = new_encryptor(false)
+        encryptor.check_post_quantum_coverage(sender_email, listOf(recipient_email))
+        val granted = encryptor.post_quantum_consent_for(sender_email, listOf(recipient_email))
+
+        assertEquals(mapOf(recipient_email to recipient_identity_b64), granted)
+        assertTrue(is_ratchet_envelope(send_with_consent(encryptor, PostQuantumConsent(granted)).getOrThrow()))
+    }
+
+    @Test
+    fun `consent given for a different identity is refused and asked again`() = runTest {
+        serve_bundle("")
+        val other_identity = RatchetCrypto.b64_encode(RatchetCrypto.generate_p256_keypair().public_raw)
+
+        val failure = send_with_consent(
+            new_encryptor(false),
+            PostQuantumConsent(mapOf(recipient_email to other_identity)),
+        ).exceptionOrNull()
+
+        assertTrue(failure is PostQuantumUnavailableException)
+        assertEquals(listOf(recipient_email), (failure as PostQuantumUnavailableException).recipients)
+    }
+
+    @Test
+    fun `a queued send saved before consent was recorded is refused and asked again`() = runTest {
+        serve_bundle("")
+
+        val failure = send_with_consent(
+            new_encryptor(false),
+            post_quantum_consent_from_row(allow_non_post_quantum = true, consent_json_value = null)!!,
+        ).exceptionOrNull()
+
+        assertTrue(failure is PostQuantumUnavailableException)
+        assertEquals(listOf(recipient_email), (failure as PostQuantumUnavailableException).recipients)
     }
 
     @Test
