@@ -707,6 +707,14 @@ class RatchetEncryptor @Inject constructor(
             if (sender_changed || recipient_changed) {
                 state = null
             }
+            val reused_entry = resolved
+            if (state != null && reused_entry != null &&
+                (reused_entry.trust == DirectoryTrust.ENTRY || reused_entry.trust == DirectoryTrust.ENDORSED) &&
+                reused_entry.bundle.kem_identity_key == boot.recipient_identity_key &&
+                !address_directory.commit_owner_pin(recipient_email, reused_entry)
+            ) {
+                throw RatchetEncryptionException(recipient_email, "recipient owner key pin unavailable")
+            }
         }
 
         var ephemeral_b64: String? = null

@@ -91,4 +91,46 @@ class DirectoryOwnerPinOrderTest {
         coVerify(exactly = 1) { directory.commit_owner_pin(recipient_email, resolved) }
         coVerify(exactly = 0) { identity_pins.adopt_endorsed_identity(any(), any(), any(), any()) }
     }
+
+    private fun stored_session(): RatchetState = RatchetState(
+        conversation_id = conversation_id,
+        dh_keypair = RatchetDhKeyPair("dh-public", "dh-secret"),
+        root_key = "root",
+        bootstrap = BootstrapData(
+            ephemeral_key = "ephemeral",
+            sender_identity_key = "sender-identity",
+            recipient_identity_key = "peer-identity",
+        ),
+    )
+
+    @Test
+    fun `an existing session saves the owner pin of a matching entry`() = runTest {
+        coEvery { state_store.load(conversation_id) } returns stored_session()
+        val resolved = ResolvedRecipientBundle(bundle, true, DirectoryTrust.ENTRY, OwnerPinStatus.FIRST, "owner")
+        coEvery {
+            directory.resolve_recipient_bundle(any(), recipient_email, conversation_id, "peer-identity")
+        } returns resolved
+
+        val thrown = send()
+
+        assertEquals("recipient owner key pin unavailable", thrown?.message)
+        coVerify(exactly = 1) { directory.commit_owner_pin(recipient_email, resolved) }
+    }
+
+    @Test
+    fun `an existing session leaves the owner pin alone for an entry with another identity`() = runTest {
+        coEvery { state_store.load(conversation_id) } returns stored_session()
+        val other = ResolvedRecipientBundle(
+            bundle.copy(kem_identity_key = "other-identity"),
+            true,
+            DirectoryTrust.ACCOUNT,
+            OwnerPinStatus.FIRST,
+            "owner",
+        )
+        coEvery { directory.resolve_recipient_bundle(any(), recipient_email, conversation_id, any()) } returns other
+
+        send()
+
+        coVerify(exactly = 0) { directory.commit_owner_pin(recipient_email, other) }
+    }
 }
