@@ -33,6 +33,71 @@ class RatchetBundlePublishPolicyTest {
     private val pq = "cHE="
 
     @Test
+    fun an_unreadable_or_missing_binding_is_not_current() {
+        assertFalse(published_binding_covers_keys(null, identity, spk, pq))
+        assertFalse(published_binding_covers_keys("", identity, spk, pq))
+        assertFalse(published_binding_covers_keys("not base64 !!", identity, spk, pq))
+        val hash_binding = java.util.Base64.getEncoder().encodeToString(ByteArray(32) { it.toByte() })
+        assertFalse(published_binding_covers_keys(hash_binding, identity, spk, pq))
+    }
+
+    @Test
+    fun a_binding_line_must_match_the_whole_canonical_text() {
+        val canonical = PrekeyBindingSigner.canonical_binding_v2(identity, spk, pq)
+        val wrap = { body: String ->
+            java.util.Base64.getEncoder().encodeToString(
+                "-----BEGIN PGP SIGNED MESSAGE-----\r\nHash: SHA256\r\n\r\n$body\r\n-----BEGIN PGP SIGNATURE-----\r\n".toByteArray(),
+            )
+        }
+        assertTrue(published_binding_covers_keys(wrap(canonical), identity, spk, pq))
+        assertFalse(published_binding_covers_keys(wrap(canonical + "x"), identity, spk, pq))
+        assertFalse(published_binding_covers_keys(wrap(PrekeyBindingSigner.canonical_binding(identity, spk)), identity, spk, pq))
+    }
+
+    @Test
+    fun a_raw_armored_binding_is_read_too() {
+        val raw = "-----BEGIN PGP SIGNED MESSAGE-----\nHash: SHA256\n\n" +
+            PrekeyBindingSigner.canonical_binding_v2(identity, spk, pq) + "\n-----BEGIN PGP SIGNATURE-----\n"
+        assertTrue(published_binding_covers_keys(raw, identity, spk, pq))
+    }
+
+    private fun signed_view(text: String): PublishedRatchetBundleView =
+        PublishedRatchetBundleView(
+            identity,
+            spk,
+            pq,
+            java.util.Base64.getEncoder().encodeToString(
+                "-----BEGIN PGP SIGNED MESSAGE-----\nHash: SHA256\n\n$text\n-----BEGIN PGP SIGNATURE-----\n"
+                    .toByteArray(Charsets.UTF_8),
+            ),
+        )
+
+    @Test
+    fun a_matching_bundle_with_a_current_binding_is_left_alone() {
+        val current = signed_view(PrekeyBindingSigner.canonical_binding_v2(identity, spk, pq))
+        assertFalse(published_bundle_needs_resign(current, identity, spk, pq, resign_already_attempted = false))
+        assertFalse(published_bundle_needs_resign(current, identity, spk, pq, resign_already_attempted = true))
+    }
+
+    @Test
+    fun a_matching_bundle_with_an_old_binding_is_resigned_once() {
+        val older = signed_view(PrekeyBindingSigner.canonical_binding(identity, spk))
+        assertTrue(published_bundle_needs_resign(older, identity, spk, pq, resign_already_attempted = false))
+        assertFalse(published_bundle_needs_resign(older, identity, spk, pq, resign_already_attempted = true))
+        val unsigned = PublishedRatchetBundleView(identity, spk, pq, null)
+        assertTrue(published_bundle_needs_resign(unsigned, identity, spk, pq, resign_already_attempted = false))
+        assertFalse(published_bundle_needs_resign(unsigned, identity, spk, pq, resign_already_attempted = true))
+    }
+
+    @Test
+    fun a_hash_binding_is_always_signed_again() {
+        val digest = java.util.Base64.getEncoder().encodeToString(ByteArray(32) { 7 })
+        val hashed = PublishedRatchetBundleView(identity, spk, pq, digest)
+        assertTrue(published_bundle_needs_resign(hashed, identity, spk, pq, resign_already_attempted = false))
+        assertTrue(published_bundle_needs_resign(hashed, identity, spk, pq, resign_already_attempted = true))
+    }
+
+    @Test
     fun missing_bundle_never_matches() {
         assertFalse(published_bundle_matches_local(null, identity, spk, pq))
     }

@@ -5133,7 +5133,7 @@ class MailViewModel @Inject constructor(
         }
         val previous = _inbox_state.value.items
         val keeps_archived = folder_keeps_archived(_inbox_state.value.current_folder)
-        val target_items = previous.filter { it.id in item_ids }
+        val target_items = previous.filter_in_ids(item_ids)
         val removed_items = if (keeps_archived) emptyList() else target_items
         val raw_items = lookup_raw_items(item_ids)
         val thread_tokens = if (message_scope) emptyList() else conversation_thread_tokens(item_ids)
@@ -5141,7 +5141,7 @@ class MailViewModel @Inject constructor(
             set_archived_in_view(item_ids, true)
         } else {
             _inbox_state.value = _inbox_state.value.copy(
-                items = previous.filter { it.id !in item_ids },
+                items = previous.filter_not_in_ids(item_ids),
             )
         }
         val stats_change = adjust_stats_for_removed(target_items)
@@ -5244,13 +5244,13 @@ class MailViewModel @Inject constructor(
             return
         }
         val previous = _inbox_state.value.items
-        val removed_items = previous.filter { it.id in item_ids }
+        val removed_items = previous.filter_in_ids(item_ids)
         val raw_items = lookup_raw_items(item_ids)
         val thread_targets = if (message_scope) emptyMap() else full_thread_targets(item_ids.toSet())
         val thread_tokens = thread_targets.keys.toList()
         val thread_covered_ids = thread_targets.values.flatten().toSet()
         _inbox_state.value = _inbox_state.value.copy(
-            items = previous.filter { it.id !in item_ids },
+            items = previous.filter_not_in_ids(item_ids),
         )
         val trashed_units = message_units(removed_items, message_scope)
         val stats_change = adjust_stats_for_removed(
@@ -5448,13 +5448,13 @@ class MailViewModel @Inject constructor(
             return
         }
         val previous = _inbox_state.value.items
-        val removed_items = previous.filter { it.id in item_ids }
+        val removed_items = previous.filter_in_ids(item_ids)
         val from_archive = _inbox_state.value.current_folder == "archive"
         val archived_ids = removed_items.filter { it.is_archived || from_archive }.map { it.id }
         val raw_items = lookup_raw_items(item_ids)
         val thread_tokens = conversation_thread_tokens(item_ids)
         _inbox_state.value = _inbox_state.value.copy(
-            items = previous.filter { it.id !in item_ids },
+            items = previous.filter_not_in_ids(item_ids),
         )
         val stats_change = adjust_stats_for_removed(
             removed_items,
@@ -5594,10 +5594,10 @@ class MailViewModel @Inject constructor(
         if (item_ids.isEmpty()) return
         _reported_phishing_ids.update { it - item_ids.toSet() }
         val previous = _inbox_state.value.items
-        val removed_items = previous.filter { it.id in item_ids }
+        val removed_items = previous.filter_in_ids(item_ids)
         val thread_tokens = conversation_thread_tokens(item_ids)
         _inbox_state.value = _inbox_state.value.copy(
-            items = previous.filter { it.id !in item_ids },
+            items = previous.filter_not_in_ids(item_ids),
         )
         val search_before = flag_search_items(item_ids) { it.copy(is_spam = false) }
         val stats_change = begin_stats_delta(
@@ -5794,10 +5794,10 @@ class MailViewModel @Inject constructor(
 
     private fun move_label_items_to_inbox(item_ids: List<String>, label_token: String) {
         val previous = _inbox_state.value.items
-        val removed_items = previous.filter { it.id in item_ids }
+        val removed_items = previous.filter_in_ids(item_ids)
         val raw_items = lookup_raw_items(item_ids)
         _inbox_state.value = _inbox_state.value.copy(
-            items = previous.filter { it.id !in item_ids },
+            items = previous.filter_not_in_ids(item_ids),
         )
         val label_unread_removed = removed_items.count { !it.is_read }
         val stats_change = begin_stats_delta(
@@ -5835,7 +5835,7 @@ class MailViewModel @Inject constructor(
         val previous = _inbox_state.value.items
         val keeps_unarchived = _inbox_state.value.current_folder != "archive" &&
             folder_keeps_archived(_inbox_state.value.current_folder)
-        val removed_items = if (keeps_unarchived) emptyList() else previous.filter { it.id in item_ids }
+        val removed_items = if (keeps_unarchived) emptyList() else previous.filter_in_ids(item_ids)
         val raw_items = lookup_raw_items(item_ids)
         val thread_tokens = conversation_thread_tokens(item_ids)
         val stats_change = begin_stats_delta(
@@ -5845,7 +5845,7 @@ class MailViewModel @Inject constructor(
             set_archived_in_view(item_ids, false)
         } else {
             _inbox_state.value = _inbox_state.value.copy(
-                items = previous.filter { it.id !in item_ids },
+                items = previous.filter_not_in_ids(item_ids),
             )
             pending_removed_ids.addAll(item_ids)
             protect_removed(item_ids)
@@ -5890,9 +5890,9 @@ class MailViewModel @Inject constructor(
     fun restore_trash(item_ids: List<String>) {
         if (item_ids.isEmpty()) return
         val previous = _inbox_state.value.items
-        val removed_items = previous.filter { it.id in item_ids }
+        val removed_items = previous.filter_in_ids(item_ids)
         _inbox_state.value = _inbox_state.value.copy(
-            items = previous.filter { it.id !in item_ids },
+            items = previous.filter_not_in_ids(item_ids),
         )
         val search_before = flag_search_items(item_ids) { it.copy(is_trashed = false) }
         val stats_change = begin_stats_delta(

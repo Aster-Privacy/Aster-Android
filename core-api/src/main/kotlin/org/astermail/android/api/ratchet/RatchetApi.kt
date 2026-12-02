@@ -39,6 +39,13 @@ class PrekeyBundleFetchException(val status: Int) :
 fun is_retryable_prekey_bundle_status(status: Int): Boolean =
     status >= 500 || status == 401 || status == 408 || status == 429
 
+const val CRYPTO_VERSION = 1
+
+fun prekey_bundle_url(base_url: String, username_enc: String, email_enc: String, address_scoped: Boolean): String {
+    val scope = if (address_scoped) "&scope=address" else ""
+    return "$base_url/api/crypto/v1/ratchet/prekey-bundle/$username_enc?email=$email_enc$scope&crypto_version=$CRYPTO_VERSION"
+}
+
 @Serializable
 data class RatchetStateResponse(
     val id: String,
@@ -413,7 +420,7 @@ class RatchetApiImpl(private val client: ApiClient) : RatchetApi {
     override suspend fun fetch_prekey_bundle(username: String, email: String): PrekeyBundleResponse? {
         val username_enc = java.net.URLEncoder.encode(username, "UTF-8").replace("+", "%20")
         val email_enc = java.net.URLEncoder.encode(email, "UTF-8").replace("+", "%20")
-        val response = client.http.get("${client.base_url}/api/crypto/v1/ratchet/prekey-bundle/$username_enc?email=$email_enc")
+        val response = client.http.get(prekey_bundle_url(client.base_url, username_enc, email_enc, address_scoped = false))
         if (response.status.value == 404) return null
         if (is_retryable_prekey_bundle_status(response.status.value)) {
             throw PrekeyBundleFetchException(response.status.value)
@@ -425,9 +432,7 @@ class RatchetApiImpl(private val client: ApiClient) : RatchetApi {
     override suspend fun fetch_address_prekey_bundle(username: String, email: String): PrekeyBundleResponse? {
         val username_enc = java.net.URLEncoder.encode(username, "UTF-8").replace("+", "%20")
         val email_enc = java.net.URLEncoder.encode(email, "UTF-8").replace("+", "%20")
-        val response = client.http.get(
-            "${client.base_url}/api/crypto/v1/ratchet/prekey-bundle/$username_enc?email=$email_enc&scope=address",
-        )
+        val response = client.http.get(prekey_bundle_url(client.base_url, username_enc, email_enc, address_scoped = true))
         if (response.status.value == 404) return null
         if (is_retryable_prekey_bundle_status(response.status.value)) {
             throw PrekeyBundleFetchException(response.status.value)

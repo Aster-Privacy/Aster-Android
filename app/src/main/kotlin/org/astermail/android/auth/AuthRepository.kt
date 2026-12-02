@@ -256,6 +256,7 @@ class AuthRepository @Inject constructor(
     private fun resume_after_unlock() {
         if (_is_signed_in.value) {
             background_scope.launch { runCatching { ensure_pgp_key_published() } }
+            schedule_ratchet_bootstrap(bypass_debounce = true)
             return
         }
         if (!restore_deferred_by_lock) return
@@ -1757,6 +1758,7 @@ class AuthRepository @Inject constructor(
                 if (!clear_decrypted_mail_cache_blocking()) return@withLock false
                 mail_repository.clear_account_data()
                 cancel_all_notifications()
+                runCatching { org.astermail.android.notifications.AccountSwitchNotifications.reset_for_new_account(context) }
                 token_store.save(snapshot.token_access, snapshot.token_refresh)
                 api_client.set_csrf(snapshot.csrf_token)
                 api_client.invalidate_bearer_cache()
@@ -1798,6 +1800,9 @@ class AuthRepository @Inject constructor(
         schedule_ratchet_bootstrap(bypass_debounce = true)
         load_account_keks()
         background_scope.launch { runCatching { system_folder_bootstrap.ensure_system_folders() } }
+        background_scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { org.astermail.android.notifications.AccountSwitchNotifications.resubscribe_for_new_account(context) }
+        }
         return true
     }
 
@@ -2076,6 +2081,7 @@ class AuthRepository @Inject constructor(
                 database.message_body_index_dao().clear_all()
                 database.thread_snapshot_dao().clear_all()
                 session_key_store.get_user_email()?.let { trusted_device_store.clear(it) }
+                schedule_ratchet_bootstrap(bypass_debounce = true)
 
                 current_password_hash.fill(0)
                 new_password_hash.fill(0)
