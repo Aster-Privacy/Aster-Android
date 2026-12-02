@@ -26,6 +26,24 @@ import org.astermail.android.api.send.ExternalAttachmentPayload
 internal fun new_inline_image_content_id(): String =
     "img_${java.util.UUID.randomUUID()}@astermail.org"
 
+private val content_id_disallowed = Regex("[^A-Za-z0-9._+-]")
+
+internal fun valid_outgoing_content_id(raw: String?): String? {
+    val trimmed = raw?.trim()?.trim('<', '>')?.trim().orEmpty()
+    if (trimmed.isEmpty()) return null
+    val local = trimmed.substringBefore('@').replace(content_id_disallowed, "_").trim('.').take(100)
+    val domain = trimmed.substringAfter('@', "").replace(content_id_disallowed, "").trim('.').take(100)
+    if (local.isEmpty()) return null
+    return "$local@${domain.ifEmpty { "astermail.org" }}"
+}
+
+internal fun with_valid_content_ids(
+    attachments: List<ExternalAttachmentPayload>,
+): List<ExternalAttachmentPayload> = attachments.map { att ->
+    val raw = att.content_id
+    if (raw.isNullOrBlank()) att else att.copy(content_id = valid_outgoing_content_id(raw))
+}
+
 internal fun is_inline_image_payload(payload: ExternalAttachmentPayload): Boolean =
     !payload.content_id.isNullOrBlank()
 

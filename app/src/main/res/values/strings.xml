@@ -3899,4 +3899,5 @@
     <string name="trust_reason_deceptive_link">A link shows one address but opens a different one.</string>
     <string name="trust_reason_reported_link">Links in this message go to sites that other people reported as phishing.</string>
     <string name="trust_reason_form">This message asks you to enter information directly in the email.</string>
+    <string name="send_error_inline_image_rejected">The message couldn\'t be sent because an inline image isn\'t valid. Remove the image and try again.</string>
 </resources>

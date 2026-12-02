@@ -2439,8 +2439,11 @@ private fun compose_screen_content(
                     cc = snap_cc,
                     bcc = snap_bcc,
                     subject = snap_subject,
-                    body = org.astermail.android.mail.with_cid_image_references(body_html, attachment_payloads),
-                    attachments = attachment_payloads.map { payload ->
+                    body = org.astermail.android.mail.with_cid_image_references(
+                        body_html,
+                        org.astermail.android.mail.with_valid_content_ids(attachment_payloads),
+                    ),
+                    attachments = org.astermail.android.mail.with_valid_content_ids(attachment_payloads).map { payload ->
                         org.astermail.android.api.external_accounts.ExternalAccountSendAttachment(
                             data = payload.data,
                             filename = payload.filename,

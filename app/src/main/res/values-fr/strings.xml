@@ -3901,4 +3901,5 @@
     <string name="trust_reason_deceptive_link">Un lien affiche une adresse mais en ouvre une autre.</string>
     <string name="trust_reason_reported_link">Les liens de ce message mènent à des sites que d\'autres personnes ont signalés comme hameçonnage.</string>
     <string name="trust_reason_form">Ce message vous demande de saisir des informations directement dans l\'e-mail.</string>
+    <string name="send_error_inline_image_rejected">Le message n\'a pas pu être envoyé, car une image intégrée n\'est pas valide. Supprimez l\'image et réessayez.</string>
 </resources>
