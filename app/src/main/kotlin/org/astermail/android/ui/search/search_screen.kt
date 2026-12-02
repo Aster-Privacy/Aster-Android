@@ -223,6 +223,8 @@ private class search_selection_flags(
     val delete_plan: org.astermail.android.mail.SelectionDeletePlan,
     val any_reportable: Boolean = false,
     val all_spam: Boolean = false,
+    val category_move: org.astermail.android.ui.mail.CategoryMoveSelection =
+        org.astermail.android.ui.mail.CategoryMoveSelection(emptyList(), null),
 )
 
 private val EMPTY_FILTERED = search_filtered_results(emptyList(), emptySet())
@@ -232,6 +234,7 @@ private fun search_selection_flags_of(
     expand: (List<String>) -> List<String>,
     lookup: search_corpus_lookup?,
     shown_ids: Set<String>,
+    category_tabs: List<String>,
 ): search_selection_flags {
     if (selection.isEmpty() || lookup == null) {
         return search_selection_flags(
@@ -246,6 +249,7 @@ private fun search_selection_flags_of(
         all_read = picked.isNotEmpty() && picked.all { it.is_read },
         any_reportable = picked.isEmpty() || picked.any { it.is_reportable },
         all_spam = picked.isNotEmpty() && picked.all { it.is_spam },
+        category_move = org.astermail.android.ui.mail.category_move_selection(picked, category_tabs),
         delete_plan = org.astermail.android.mail.plan_selection_delete(
             rows = selection.associateWith { expand(listOf(it)) },
             shown_ids = shown_ids,
@@ -392,6 +396,7 @@ fun SearchScreen(
     var show_folder_sheet by remember { mutableStateOf(false) }
     var show_label_sheet by remember { mutableStateOf(false) }
     var show_snooze_sheet by remember { mutableStateOf(false) }
+    var show_category_sheet by remember { mutableStateOf(false) }
     var advanced_open by remember { mutableStateOf(false) }
     var pending_permanent_ids by remember { mutableStateOf<List<String>>(emptyList()) }
 
@@ -421,6 +426,7 @@ fun SearchScreen(
     val sheet_open = show_folder_sheet ||
         show_label_sheet ||
         show_snooze_sheet ||
+        show_category_sheet ||
         advanced_open ||
         show_selection_overflow
 
@@ -428,6 +434,7 @@ fun SearchScreen(
         show_folder_sheet = false
         show_label_sheet = false
         show_snooze_sheet = false
+        show_category_sheet = false
         advanced_open = false
         show_selection_overflow = false
     }
@@ -776,15 +783,34 @@ fun SearchScreen(
         return expand_thread_selection(ids, members, grouping_enabled)
     }
 
+    val categories_enabled = settings_state.preferences?.inbox_categories_enabled ?: true
+    val plan_vm_categories: org.astermail.android.billing.PlanLimitsViewModel = hiltViewModel()
+    val plan_state_categories by plan_vm_categories.state.collectAsStateWithLifecycle()
+    val custom_category_limit =
+        plan_state_categories.limits?.limits?.get("max_custom_categories")?.limit ?: -1
+    val category_custom_rules = settings_state.preferences?.custom_categories.orEmpty()
+    val category_tabs = remember(
+        settings_state.preferences?.enabled_categories,
+        category_custom_rules,
+        custom_category_limit,
+    ) {
+        org.astermail.android.ui.mail.category_move_tabs(
+            settings_state.preferences?.enabled_categories,
+            category_custom_rules,
+            custom_category_limit,
+        )
+    }
     val selection_snapshot by remember { androidx.compose.runtime.derivedStateOf { selected_ids.toList() } }
-    val selection_flags = remember(selection_snapshot, thread_member_ids, grouping_enabled, corpus_lookup, filtered_ids) {
+    val selection_flags = remember(selection_snapshot, thread_member_ids, grouping_enabled, corpus_lookup, filtered_ids, category_tabs) {
         search_selection_flags_of(
             selection = selection_snapshot,
             expand = { expand_thread_selection(it, thread_member_ids, grouping_enabled) },
             lookup = corpus_lookup,
             shown_ids = filtered_ids,
+            category_tabs = category_tabs,
         )
     }
+    val selection_can_move_to_category = categories_enabled && selection_flags.category_move.ids.isNotEmpty()
     val selection_all_starred = selection_flags.all_starred
     val selection_all_read = selection_flags.all_read
     val selection_report_mode = search_report_mode_of(selection_flags.any_reportable, selection_flags.all_spam)
@@ -857,6 +883,21 @@ fun SearchScreen(
         exit_select_mode()
     }
 
+    fun move_selected_to_category(picked: String) {
+        val category = org.astermail.android.ui.mail.validated_category_pick(picked, category_tabs)
+        if (category == null || !categories_enabled) {
+            exit_select_mode()
+            return
+        }
+        val target = expand_selection(selected_ids.toList()).toSet()
+        val ids = org.astermail.android.ui.mail.category_move_selection(
+            visible_corpus.filter { it.id in target },
+            category_tabs,
+        ).ids
+        if (ids.isNotEmpty()) mail_vm.move_to_category_bulk(ids, category)
+        exit_select_mode()
+    }
+
     fun run_selection_action(action_id: String) {
         when (action_id) {
             "read" -> mark_read_selected()
@@ -876,6 +917,7 @@ fun SearchScreen(
                 show_label_sheet = true
             }
             "snooze" -> show_snooze_sheet = true
+            "category" -> if (selection_can_move_to_category) show_category_sheet = true
         }
     }
 
@@ -1142,6 +1184,7 @@ fun SearchScreen(
                             selection_all_read = selection_all_read,
                             selection_all_trashed = selection_all_trashed,
                             report_mode = selection_report_mode,
+                            show_category = selection_can_move_to_category,
                         )
                     }
                 }
@@ -1182,7 +1225,18 @@ fun SearchScreen(
             },
             selection_all_starred = selection_all_starred,
             current_folder = selection_report_mode.overflow_folder,
+            show_category = selection_can_move_to_category,
             delete_is_permanent = selection_all_trashed,
+        )
+    }
+
+    if (show_category_sheet && selection_can_move_to_category) {
+        org.astermail.android.ui.mail.move_to_category_sheet(
+            current_category = selection_flags.category_move.shared_category,
+            active_tabs = category_tabs,
+            custom_categories = category_custom_rules,
+            on_pick = { picked -> move_selected_to_category(picked) },
+            on_close = { show_category_sheet = false },
         )
     }
 
@@ -1819,6 +1873,7 @@ internal fun search_select_bottom_bar(
     selection_all_read: Boolean = false,
     selection_all_trashed: Boolean = false,
     report_mode: search_report_mode = search_report_mode.report,
+    show_category: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val colors = AsterMaterial.colors
@@ -1846,7 +1901,7 @@ internal fun search_select_bottom_bar(
                     selection_all_starred,
                     selection_all_read,
                     selection_all_trashed,
-                    is_available = { id -> report_mode.toolbar_allows(id) },
+                    is_available = { id -> report_mode.toolbar_allows(id) && (id != "category" || show_category) },
                 ).forEach { action ->
                     val action_id = action.id
                     search_select_action(

@@ -456,4 +456,99 @@ class MoveToCategoryTest {
         assertEquals("promotions", item("b-1").category)
         assertEquals(listOf("Cannot open details", "Moved to category"), toasts)
     }
+
+    private fun search_only(id: String, category: String, pinned: Boolean) = deal(id, thread = "").copy(
+        category = category,
+        raw_item = MailItem(
+            id = id,
+            item_type = "received",
+            metadata = MailItemMetadata(category = category, category_pinned = pinned),
+        ),
+    )
+
+    private fun kotlinx.coroutines.test.TestScope.index(vararg items: InboxItem) {
+        coEvery { repository.fetch_all_for_search(any()) } returns Result.success(items.toList())
+        vm.build_search_index()
+        advanceUntilIdle()
+        runCurrent()
+    }
+
+    private fun found(id: String) = vm.search_state.value.all_items.single { it.id == id }
+
+    @Test
+    fun `a search result outside the loaded inbox moves and undo restores each prior category`() = runTest {
+        load(deal("inbox-1"))
+        index(search_only("s-social", "social", pinned = true), search_only("s-auto", "updates", pinned = false))
+        val priors = mapOf("s-social" to ("social" to true), "s-auto" to (null to false))
+        val calls = mutableListOf<Triple<String, String?, Boolean>>()
+        val raw_blobs = mutableListOf<String?>()
+        coEvery { repository.write_category(any(), any(), any(), any()) } coAnswers {
+            val id = firstArg<String>()
+            val category = secondArg<String?>()
+            raw_blobs.add(arg<MailItem?>(3)?.encrypted_metadata)
+            calls.add(Triple(id, category, thirdArg<Boolean>()))
+            val (prior_category, prior_pinned) = priors[id] ?: (null to false)
+            Result.success(written(id, category ?: "none", prior_category, prior_pinned))
+        }
+        val toasts = mutableListOf<MailViewModel.ToastEvent>()
+        backgroundScope.launch { vm.toast_events.collect { toasts.add(it) } }
+        runCurrent()
+
+        vm.move_to_category_bulk(listOf("s-social", "s-auto"), "primary")
+        advanceUntilIdle()
+        runCurrent()
+
+        assertEquals(
+            listOf(Triple("s-social", "primary" as String?, true), Triple("s-auto", "primary" as String?, true)),
+            calls.toList(),
+        )
+        assertTrue(raw_blobs.all { it == null })
+        assertEquals("primary", found("s-social").category)
+        assertEquals("primary", found("s-auto").category)
+        assertEquals(listOf("Moved to category"), toasts.map { it.message })
+
+        toasts.single().on_undo!!.invoke()
+        advanceUntilIdle()
+        runCurrent()
+
+        assertEquals(
+            setOf(Triple("s-social", "social" as String?, true), Triple("s-auto", null as String?, false)),
+            calls.drop(2).toSet(),
+        )
+        assertEquals("social", found("s-social").category)
+        assertEquals("updates", found("s-auto").category)
+    }
+
+    @Test
+    fun `a failed move of a search result rolls it back`() = runTest {
+        load(deal("inbox-1"))
+        index(search_only("s-1", "social", pinned = true))
+        coEvery { repository.write_category(any(), any(), any(), any()) } returns
+            Result.failure(RuntimeException("server said no"))
+        val toasts = mutableListOf<MailViewModel.ToastEvent>()
+        backgroundScope.launch { vm.toast_events.collect { toasts.add(it) } }
+        runCurrent()
+
+        vm.move_to_category_bulk(listOf("s-1"), "primary")
+        advanceUntilIdle()
+        runCurrent()
+
+        assertEquals("social", found("s-1").category)
+        assertEquals(1, toasts.size)
+        assertNull(toasts.single().on_undo)
+    }
+
+    @Test
+    fun `a search result that is archived is never written`() = runTest {
+        load(deal("inbox-1"))
+        index(search_only("s-arch", "social", pinned = true).copy(is_archived = true))
+        val calls = record_writes()
+
+        vm.move_to_category_bulk(listOf("s-arch"), "primary")
+        advanceUntilIdle()
+        runCurrent()
+
+        assertTrue(calls.isEmpty())
+        assertEquals("social", found("s-arch").category)
+    }
 }
