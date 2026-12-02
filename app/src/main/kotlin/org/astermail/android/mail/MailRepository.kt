@@ -3058,7 +3058,7 @@ class MailRepository @Inject constructor(
         val items = withContext(Dispatchers.IO) {
             response.items
                 .filterNot { hidden.contains(it.id) }
-                .map { draft -> decrypt_draft_item(draft) }
+                .map { draft -> decrypt_draft_item_isolated(draft) }
         }
         InboxPage(
             items = items,
@@ -4873,6 +4873,51 @@ class MailRepository @Inject constructor(
         deleted
     }
 
+    private fun decrypt_draft_item_isolated(draft: org.astermail.android.api.mail.DraftItem): InboxItem =
+        try {
+            decrypt_draft_item(draft)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            draft_placeholder_item(draft)
+        }
+
+    private fun draft_placeholder_item(draft: org.astermail.android.api.mail.DraftItem): InboxItem =
+        draft_row(draft, subject = context.getString(R.string.decrypt_failed_title), preview = "", undecryptable = true)
+
+    private fun draft_row(
+        draft: org.astermail.android.api.mail.DraftItem,
+        subject: String,
+        preview: String,
+        undecryptable: Boolean,
+    ): InboxItem = InboxItem(
+        id = draft.id,
+        thread_token = draft.thread_token?.takeIf { it.isNotBlank() } ?: draft.id,
+        thread_message_count = 1,
+        sender_name = context.getString(R.string.sender_draft),
+        sender_email = get_user_email() ?: "",
+        subject = subject,
+        preview = preview,
+        timestamp = draft.updated_at ?: draft.created_at ?: "",
+        is_read = true,
+        is_starred = false,
+        is_encrypted = true,
+        has_attachments = draft.has_attachments || draft.attachment_count > 0,
+        is_trashed = false,
+        is_archived = false,
+        is_spam = false,
+        labels = emptyList(),
+        is_undecryptable = undecryptable,
+        raw_item = MailItem(
+            id = draft.id,
+            item_type = "draft",
+            encrypted_envelope = draft.encrypted_content,
+            envelope_nonce = draft.content_nonce,
+            thread_token = draft.thread_token,
+            created_at = draft.created_at,
+        ),
+    )
+
     private fun decrypt_draft_item(draft: org.astermail.android.api.mail.DraftItem): InboxItem {
         val envelope = try_decrypt_envelope(
             draft.encrypted_content,
@@ -4880,32 +4925,14 @@ class MailRepository @Inject constructor(
             draft.id,
             own_authored_only = true,
         )
-        val user_email = get_user_email() ?: ""
-        return InboxItem(
-            id = draft.id,
-            thread_token = draft.thread_token?.takeIf { it.isNotBlank() } ?: draft.id,
-            thread_message_count = 1,
-            sender_name = context.getString(R.string.sender_draft),
-            sender_email = user_email,
+        if (envelope == null && !draft.encrypted_content.isNullOrBlank()) {
+            return draft_placeholder_item(draft)
+        }
+        return draft_row(
+            draft,
             subject = envelope?.subject?.takeIf { it.isNotBlank() } ?: context.getString(R.string.no_subject),
             preview = envelope?.let { clean_preview(it.body_text, it.body_html) } ?: "",
-            timestamp = draft.updated_at ?: draft.created_at ?: "",
-            is_read = true,
-            is_starred = false,
-            is_encrypted = true,
-            has_attachments = draft.has_attachments || draft.attachment_count > 0,
-            is_trashed = false,
-            is_archived = false,
-            is_spam = false,
-            labels = emptyList(),
-            raw_item = MailItem(
-                id = draft.id,
-                item_type = "draft",
-                encrypted_envelope = draft.encrypted_content,
-                envelope_nonce = draft.content_nonce,
-                thread_token = draft.thread_token,
-                created_at = draft.created_at,
-            ),
+            undecryptable = false,
         )
     }
 

@@ -3984,6 +3984,27 @@ class MailRepositoryTest {
     }
 
     @Test
+    fun `draft list keeps every draft when one cannot be opened`() = runTest {
+        val key = ByteArray(32) { (it + 11).toByte() }
+        every { session_key_store.get_account_write_kek(org.astermail.android.crypto.AccountDataWriter.DRAFT_CONTEXT) } answers { key.copyOf() }
+        val (sealed, nonce) = aes_draft(key, "Mine")
+        val items = listOf(
+            org.astermail.android.api.mail.DraftItem(id = "draft_ok", encrypted_content = sealed, content_nonce = nonce),
+            org.astermail.android.api.mail.DraftItem(id = "draft_plain", encrypted_content = b64_text(draft_json("Planted")), content_nonce = ""),
+            org.astermail.android.api.mail.DraftItem(id = "draft_junk", encrypted_content = "@@@", content_nonce = "@@@"),
+        )
+        coEvery { mail_api.list_drafts(any(), any()) } returns
+            org.astermail.android.api.mail.DraftsListResponse(items = items, next_cursor = null, has_more = false)
+
+        val page = repo.fetch_drafts().getOrThrow()
+
+        assertEquals(listOf("draft_ok", "draft_plain", "draft_junk"), page.items.map { it.id })
+        assertEquals("Mine", page.items[0].subject)
+        assertTrue(page.items[1].is_undecryptable)
+        assertTrue(page.items[2].is_undecryptable)
+    }
+
+    @Test
     fun `a level two draft under the data key still opens`() = runTest {
         val key = ByteArray(32) { (it + 21).toByte() }
         every { session_key_store.get_data_kek() } answers { key.copyOf() }
