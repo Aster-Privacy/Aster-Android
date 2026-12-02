@@ -4365,11 +4365,21 @@ class MailRepositoryTest {
             ),
         )
         every { session_key_store.has_ratchet_keys() } returns true
-        coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any(), any(), any()) } returns "enc_ratchet_body"
+        every { ratchet_encryptor.post_quantum_consent_for(any(), any()) } returns
+            mapOf("friend@astermail.org" to "identity_current")
+        val sealed_with = mutableListOf<Map<String, String>?>()
+        coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any(), any(), any()) } coAnswers {
+            sealed_with += kotlinx.coroutines.currentCoroutineContext()[
+                org.astermail.android.mail.ratchet.PostQuantumConsent
+            ]?.granted_identities
+            "enc_ratchet_body"
+        }
         coEvery { send_api.send_simple(any()) } returns
             SimpleSendResponse(success = true, message = "ok", mail_item_id = "sent_consent")
 
         assertEquals(PendingSendOutcome.SENT, repo.run_pending_send("pend_consent"))
+
+        assertEquals(listOf(mapOf("friend@astermail.org" to "identity_seen")), sealed_with)
 
         verify(exactly = 0) { ratchet_encryptor.post_quantum_consent_for(any(), any()) }
     }

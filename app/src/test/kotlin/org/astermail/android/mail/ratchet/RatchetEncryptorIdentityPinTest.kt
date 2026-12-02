@@ -185,7 +185,7 @@ class RatchetEncryptorIdentityPinTest {
 
         var thrown: Throwable? = null
         try {
-            new_encryptor().encrypt_envelope(
+            new_encryptor().encrypt_confirmed(
                 sender_email,
                 listOf(recipient_email),
                 "hello",
@@ -208,7 +208,7 @@ class RatchetEncryptorIdentityPinTest {
         every { identity_pins.evaluate(conversation_id, any(), recipient_identity_b64) } returns
             IdentityPinOutcome.FIRST_CONTACT
 
-        val envelope = new_encryptor().encrypt_envelope(
+        val envelope = new_encryptor().encrypt_confirmed(
             sender_email,
             listOf(recipient_email),
             "hello",
@@ -224,7 +224,7 @@ class RatchetEncryptorIdentityPinTest {
         every { identity_pins.evaluate(conversation_id, any(), recipient_identity_b64) } returns
             IdentityPinOutcome.UNCHANGED
 
-        val envelope = new_encryptor().encrypt_envelope(
+        val envelope = new_encryptor().encrypt_confirmed(
             sender_email,
             listOf(recipient_email),
             "hello",
@@ -286,7 +286,7 @@ class RatchetEncryptorIdentityPinTest {
     }
 
     private suspend fun send(): Result<String?> = runCatching {
-        new_encryptor().encrypt_envelope(
+        new_encryptor().encrypt_confirmed(
             sender_email,
             listOf(recipient_email),
             "hello",

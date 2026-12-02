@@ -239,7 +239,7 @@ class OneTimePqReplyTest {
     }
 
     private suspend fun one_time_reply(body: String): String {
-        val sealed = JSONObject(encryptor.encrypt_envelope(replier, listOf(me), body, allow_non_post_quantum = true)!!)
+        val sealed = JSONObject(encryptor.encrypt_confirmed(replier, listOf(me), body, allow_non_post_quantum = true)!!)
         val recipient = sealed.getJSONObject("recipients").getJSONObject(me)
         recipient.remove("x3dh_v")
         recipient.remove("recovery")
@@ -300,7 +300,7 @@ class OneTimePqReplyTest {
             yield()
             retired.add(firstArg())
         }
-        val sealed = JSONObject(encryptor.encrypt_envelope(replier, listOf(me), "see you soon", allow_non_post_quantum = true)!!)
+        val sealed = JSONObject(encryptor.encrypt_confirmed(replier, listOf(me), "see you soon", allow_non_post_quantum = true)!!)
         val recipient = sealed.getJSONObject("recipients").getJSONObject(me)
         assertEquals(X3dh.VERSION_ONE_TIME_BOUND, recipient.getInt("x3dh_v"))
         assertEquals(ec_key_id, recipient.getInt("opk_id"))

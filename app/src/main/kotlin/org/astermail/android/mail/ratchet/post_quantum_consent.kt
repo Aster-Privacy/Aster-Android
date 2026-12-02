@@ -53,7 +53,7 @@ internal fun post_quantum_refusals(
     consent: PostQuantumConsent?,
 ): List<String> {
     if (!allow_non_post_quantum) return unsigned_identities.keys.toList()
-    if (consent == null) return emptyList()
+    if (consent == null) return unsigned_identities.keys.toList()
     return unsigned_identities.filterNot { (recipient, identity) -> consent.covers(recipient, identity) }.keys.toList()
 }
 

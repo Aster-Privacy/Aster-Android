@@ -219,7 +219,7 @@ class RatchetEncryptorStrictBundleTest {
     }
 
     private suspend fun send(strict: Boolean = true): Result<String?> = runCatching {
-        new_encryptor(strict).encrypt_envelope(
+        new_encryptor(strict).encrypt_confirmed(
             sender_email,
             listOf(recipient_email),
             "hello",
@@ -228,7 +228,7 @@ class RatchetEncryptorStrictBundleTest {
     }
 
     private suspend fun send_without_consent(strict: Boolean = true): Result<String?> = runCatching {
-        new_encryptor(strict).encrypt_envelope(
+        new_encryptor(strict).encrypt_confirmed(
             sender_email,
             listOf(recipient_email),
             "hello",
@@ -384,7 +384,7 @@ class RatchetEncryptorStrictBundleTest {
             recipients = listOf(recipient_email),
             allow_non_post_quantum = true,
             seal_ratchet = {
-                encryptor.encrypt_envelope(sender_email, listOf(recipient_email), "wrapped body", allow_non_post_quantum = true)
+                encryptor.encrypt_confirmed(sender_email, listOf(recipient_email), "wrapped body", allow_non_post_quantum = true)
             },
             seal_pgp = {
                 seal_pgp_for_recipients(
@@ -425,7 +425,7 @@ class RatchetEncryptorStrictBundleTest {
                 recipients = listOf(recipient_email),
                 allow_non_post_quantum = true,
                 seal_ratchet = {
-                    encryptor.encrypt_envelope(sender_email, listOf(recipient_email), "wrapped body", allow_non_post_quantum = true)
+                    encryptor.encrypt_confirmed(sender_email, listOf(recipient_email), "wrapped body", allow_non_post_quantum = true)
                 },
                 seal_pgp = {
                     seal_pgp_for_recipients(
@@ -452,7 +452,7 @@ class RatchetEncryptorStrictBundleTest {
         val encryptor = new_encryptor()
 
         assertTrue(encryptor.owner_key_matches_pin(recipient_email, public_armor(key)))
-        encryptor.encrypt_envelope(sender_email, listOf(recipient_email), "hello", allow_non_post_quantum = true)
+        encryptor.encrypt_confirmed(sender_email, listOf(recipient_email), "hello", allow_non_post_quantum = true)
 
         coVerify(exactly = 1) { identity_pins.pin_owner_key_if_absent(recipient_email, any()) }
         assertTrue(!encryptor.owner_key_matches_pin(recipient_email, public_armor(key)))
@@ -528,6 +528,20 @@ class RatchetEncryptorStrictBundleTest {
     }
 
     @Test
+    fun `a confirmed send with no consent in scope is refused`() = runTest {
+        serve_bundle("")
+        val encryptor = new_encryptor(false)
+        encryptor.check_post_quantum_coverage(sender_email, listOf(recipient_email))
+
+        val failure = runCatching {
+            encryptor.encrypt_envelope(sender_email, listOf(recipient_email), "hello", allow_non_post_quantum = true)
+        }.exceptionOrNull()
+
+        assertTrue(failure is PostQuantumUnavailableException)
+        coVerify(exactly = 0) { state_store.save(any()) }
+    }
+
+    @Test
     fun `consent given for a different identity is refused and asked again`() = runTest {
         serve_bundle("")
         val other_identity = RatchetCrypto.b64_encode(RatchetCrypto.generate_p256_keypair().public_raw)
@@ -574,7 +588,7 @@ class RatchetEncryptorStrictBundleTest {
             recipients = listOf(recipient_email),
             allow_non_post_quantum = true,
             seal_ratchet = { without_one_time ->
-                new_encryptor().encrypt_envelope(
+                new_encryptor().encrypt_confirmed(
                     sender_email,
                     listOf(recipient_email),
                     "hello",

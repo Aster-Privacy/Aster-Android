@@ -289,10 +289,10 @@ class SelfSendRoundTripTest {
     }
 
     private suspend fun send(body: String): String =
-        encryptor.encrypt_envelope(me, listOf(me), body, allow_non_post_quantum = !pq_mode)!!
+        encryptor.encrypt_confirmed(me, listOf(me), body, allow_non_post_quantum = !pq_mode)!!
 
     private suspend fun seal(body: String, allow_non_post_quantum: Boolean): String =
-        encryptor.encrypt_envelope(me, listOf(me), body, allow_non_post_quantum = allow_non_post_quantum)!!
+        encryptor.encrypt_confirmed(me, listOf(me), body, allow_non_post_quantum = allow_non_post_quantum)!!
 
     private fun sealed_for_me(envelope: String): JSONObject =
         JSONObject(envelope).getJSONObject("recipients").getJSONObject(me)
@@ -365,8 +365,8 @@ class SelfSendRoundTripTest {
         coEvery { ratchet_api.upload_address_bundle(any()) } returns AddressBundleUpload.Accepted(active = true)
         coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } throws java.io.IOException("offline")
         coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } throws java.io.IOException("offline")
-        val first = encryptor.encrypt_envelope(alias, listOf(alias), "one", allow_non_post_quantum = true)!!
-        val second = encryptor.encrypt_envelope(alias, listOf(alias), "two", allow_non_post_quantum = true)!!
+        val first = encryptor.encrypt_confirmed(alias, listOf(alias), "one", allow_non_post_quantum = true)!!
+        val second = encryptor.encrypt_confirmed(alias, listOf(alias), "two", allow_non_post_quantum = true)!!
         assertEquals("one", decryptor.try_decrypt(first, listOf(alias), alias, "m1"))
         assertEquals("two", decryptor.try_decrypt(second, listOf(alias), alias, "m2"))
     }
@@ -378,7 +378,7 @@ class SelfSendRoundTripTest {
         session_key_store.put_user_email(me)
         coEvery { ratchet_api.upload_address_bundle(any()) } returns AddressBundleUpload.Accepted(active = true)
         coEvery { ratchet_api.fetch_address_prekey_bundle(any(), alias) } returns null
-        val sealed = encryptor.encrypt_envelope(alias, listOf(alias, me), "one", allow_non_post_quantum = true)!!
+        val sealed = encryptor.encrypt_confirmed(alias, listOf(alias, me), "one", allow_non_post_quantum = true)!!
         val sealed_recipients = JSONObject(sealed).getJSONObject("recipients")
         assertTrue(sealed_recipients.has(me))
         assertFalse(sealed_recipients.has(alias))
@@ -392,7 +392,7 @@ class SelfSendRoundTripTest {
         session_key_store.put_user_email(me)
         coEvery { ratchet_api.upload_address_bundle(any()) } returns AddressBundleUpload.Accepted(active = true)
         coEvery { ratchet_api.fetch_address_prekey_bundle(any(), alias) } returns null
-        val failure = runCatching { encryptor.encrypt_envelope(alias, listOf(alias), "one", allow_non_post_quantum = true) }
+        val failure = runCatching { encryptor.encrypt_confirmed(alias, listOf(alias), "one", allow_non_post_quantum = true) }
             .exceptionOrNull()
         assertTrue(failure is RatchetEncryptionException)
     }

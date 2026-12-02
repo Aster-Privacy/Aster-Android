@@ -79,8 +79,8 @@ class PostQuantumConsentTest {
     }
 
     @Test
-    fun `a call with no consent in scope keeps the confirmed send behavior`() {
-        assertTrue(post_quantum_refusals(mapOf(recipient to "id_a"), true, null).isEmpty())
+    fun `a call with no consent in scope is refused`() {
+        assertEquals(listOf(recipient), post_quantum_refusals(mapOf(recipient to "id_a"), true, null))
     }
 
     @Test

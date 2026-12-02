@@ -216,7 +216,7 @@ class RatchetRecoveryLanePqTest {
             identity_pins,
             account_only_directory(),
             mockk<RatchetSenderKeyHeal>(relaxed = true),
-        ).encrypt_envelope(sender_email, listOf(recipient_email), "hello", allow_non_post_quantum = true)
+        ).encrypt_confirmed(sender_email, listOf(recipient_email), "hello", allow_non_post_quantum = true)
         return json.decodeFromString(RatchetEnvelope.serializer(), envelope!!).recipients.getValue(recipient_email)
     }
 
