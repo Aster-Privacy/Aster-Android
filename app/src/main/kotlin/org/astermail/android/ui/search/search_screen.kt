@@ -381,8 +381,13 @@ fun SearchScreen(
         set_free_text(pending_operator_text(pending, typed.free_text))
     }
     val focus_requester = remember { FocusRequester() }
-    var select_mode by remember { mutableStateOf(false) }
-    val selected_ids = remember { mutableStateListOf<String>() }
+    var select_mode by rememberSaveable { mutableStateOf(false) }
+    val selected_ids = rememberSaveable(
+        saver = listSaver<androidx.compose.runtime.snapshots.SnapshotStateList<String>, String>(
+            save = { it.toList() },
+            restore = { restored -> mutableStateListOf<String>().also { it.addAll(restored) } },
+        ),
+    ) { mutableStateListOf<String>() }
     var show_selection_overflow by remember { mutableStateOf(false) }
     var show_folder_sheet by remember { mutableStateOf(false) }
     var show_label_sheet by remember { mutableStateOf(false) }

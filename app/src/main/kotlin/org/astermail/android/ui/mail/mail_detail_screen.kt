@@ -8453,7 +8453,7 @@ internal fun email_html_view(
     LaunchedEffect(resume_probe_token.value) {
         if (resume_probe_token.value == 0) return@LaunchedEffect
         delay(BODY_RESUME_PROBE_DELAY_MS)
-        if (renderer_gone.value || renderer_exhausted.value || measure.loaded_built == null) return@LaunchedEffect
+        if (renderer_gone.value || renderer_exhausted.value || prebuilt_html == null) return@LaunchedEffect
         val web = web_ref[0] as? mail_body_web_view
         val usable = web != null && !web.destroyed
         val on_screen = usable && web!!.isAttachedToWindow &&
@@ -8476,13 +8476,18 @@ internal fun email_html_view(
             usable
         }
         if (!alive[0] || renderer_gone.value) return@LaunchedEffect
-        val rebuild = reload_policy.should_rebuild_after_resume(
-            view_present = usable && web === web_ref[0],
+        val rebuild = reload_policy.on_resume_probe(
+            view_present = usable && web === web_ref[0] && measure.loaded_built != null,
             frame_answered = frame_answered,
             content_height = if (usable) web!!.contentHeight else 0,
         )
-        if (rebuild) {
+        if (rebuild != resume_rebuild_action.keep) {
+            if (rebuild == resume_rebuild_action.rebuild_plain_text) {
+                prebuilt_html = runCatching { build_html(plain_text_fallback_body(html)) }
+                    .getOrElse { plain_text_fallback_document(html, bg_hex, fg_hex) }
+            }
             measure.discard_view = true
+            measure.painted = false
             visual_ready.value = false
             measure.loaded_built = null
             web_ref[0] = null
@@ -8491,21 +8496,34 @@ internal fun email_html_view(
     }
 
     LaunchedEffect(load_tick.value, web_generation) {
-        if (load_tick.value == 0) return@LaunchedEffect
+        if (load_tick.value == 0 && prebuilt_html == null) return@LaunchedEffect
         reload_policy.begin_load()
         while (reload_policy.reloads_remaining()) {
             delay(2200)
-            val web = web_ref[0] as? mail_body_web_view ?: return@LaunchedEffect
-            if (web.destroyed) return@LaunchedEffect
-            if (!reload_policy.should_reload(measure.painted, visual_ready.value, web.contentHeight)) return@LaunchedEffect
-            val built = measure.loaded_built ?: return@LaunchedEffect
-            load_body(web, built, notify = false)
+            if (!alive[0] || renderer_exhausted.value) return@LaunchedEffect
+            val web = web_ref[0] as? mail_body_web_view
+            if (web != null && web.destroyed) return@LaunchedEffect
+            if (!reload_policy.should_reload(measure.painted, visual_ready.value, web?.contentHeight ?: 0)) return@LaunchedEffect
+            val built = measure.loaded_built
+            if (web != null && built != null) load_body(web, built, notify = false)
         }
         delay(2600)
-        val regen_web = web_ref[0] as? mail_body_web_view ?: return@LaunchedEffect
-        if (regen_web.destroyed) return@LaunchedEffect
-        if (reload_policy.should_regenerate(measure.painted, visual_ready.value, regen_web.contentHeight)) {
+        if (!alive[0] || renderer_exhausted.value) return@LaunchedEffect
+        val regen_web = web_ref[0] as? mail_body_web_view
+        if (regen_web != null && regen_web.destroyed) return@LaunchedEffect
+        val regen_height = regen_web?.contentHeight ?: 0
+        if (reload_policy.should_regenerate(measure.painted, visual_ready.value, regen_height)) {
             measure.discard_view = true
+            measure.painted = false
+            visual_ready.value = false
+            measure.loaded_built = null
+            web_ref[0] = null
+            web_generation++
+        } else if (reload_policy.on_watchdog_exhausted(measure.painted, visual_ready.value, regen_height)) {
+            prebuilt_html = runCatching { build_html(plain_text_fallback_body(html)) }
+                .getOrElse { plain_text_fallback_document(html, bg_hex, fg_hex) }
+            measure.discard_view = true
+            measure.painted = false
             visual_ready.value = false
             measure.loaded_built = null
             web_ref[0] = null

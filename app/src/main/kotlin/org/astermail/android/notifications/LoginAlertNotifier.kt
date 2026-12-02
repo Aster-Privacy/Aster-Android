@@ -88,8 +88,8 @@ object LoginAlertNotifier {
     const val KEY_LOCATION = "location"
     const val KEY_TIME = "time"
     const val KEY_NOTIFICATION_ID = "notification_id"
-    private const val NOTIFICATION_ID_BASE = 1100
-    private const val NOTIFICATION_ID_RANGE = 800
+    const val NOTIFICATION_ID_BASE = 1101
+    const val NOTIFICATION_ID_RANGE = 799
     const val ALERT_MAX_ATTEMPTS = 5
     const val REVOKE_MAX_ATTEMPTS = 5
     private const val REVOKE_PROGRESS_TIMEOUT_MS = 15L * 60L * 1000L
