@@ -56,8 +56,6 @@ import org.astermail.android.ui.common.nav_forward_enter
 import org.astermail.android.ui.common.nav_forward_exit
 import org.astermail.android.ui.common.nav_sheet_enter
 import org.astermail.android.ui.common.nav_sheet_exit
-import org.astermail.android.ui.common.nav_predictive_pop_enter
-import org.astermail.android.ui.common.nav_predictive_pop_exit
 import org.astermail.android.ui.common.nav_search_enter
 import org.astermail.android.ui.common.nav_search_exit
 import androidx.compose.animation.AnimatedContent
@@ -1117,25 +1115,12 @@ private fun AsterNavHost() {
         },
         popEnterTransition = nav_pop_enter,
         popExitTransition = nav_pop_exit,
-        predictivePopEnterTransition = {
-            val initial = initialState.destination.route
-            if (initial?.startsWith("compose") == true) {
-                androidx.compose.animation.EnterTransition.None
-            } else if (is_search_route(initial)) {
-                org.astermail.android.ui.common.nav_search_under_enter(nav_duration)
-            } else {
-                nav_predictive_pop_enter(nav_duration)
-            }
-        },
+        predictivePopEnterTransition = { nav_pop_enter() },
         predictivePopExitTransition = {
             if (initialState.destination.route?.startsWith("compose") == true) {
                 nav_sheet_exit(nav_duration)
-            } else if (targetState.destination.route?.startsWith("compose") == true) {
-                androidx.compose.animation.ExitTransition.None
-            } else if (is_search_route(initialState.destination.route)) {
-                nav_search_exit(nav_duration)
             } else {
-                nav_predictive_pop_exit(nav_duration)
+                nav_pop_exit()
             }
         },
     ) {
