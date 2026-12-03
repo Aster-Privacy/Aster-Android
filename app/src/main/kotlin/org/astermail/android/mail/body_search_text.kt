@@ -75,12 +75,39 @@ fun body_index_rows(
         } else {
             build_body_index_text(message.body_text, message.body_html, attachment_names(message.id))
         }
-        MessageBodyIndexEntity(
-            message_id = message.id,
-            body = body,
-            received_at = parse_item_timestamp(message.timestamp).takeIf { it > 0L } ?: now,
-            indexed_at = now,
-        )
+        body_index_entity(message.id, body, message.timestamp, now)
+    }
+
+private fun body_index_entity(id: String, body: String, timestamp: String, now: Long): MessageBodyIndexEntity =
+    MessageBodyIndexEntity(
+        message_id = id,
+        body = body,
+        received_at = parse_item_timestamp(timestamp).takeIf { it > 0L } ?: now,
+        indexed_at = now,
+    )
+
+fun body_index_row_of(
+    id: String,
+    timestamp: String,
+    body_text: String,
+    body_html: String?,
+    attachment_names: List<String>,
+    now: Long,
+): MessageBodyIndexEntity =
+    body_index_entity(id, build_body_index_text(body_text, body_html, attachment_names), timestamp, now)
+
+fun walk_body_index_row_of(
+    id: String,
+    timestamp: String,
+    body_text: String,
+    body_html: String?,
+    attachment_names: List<String>,
+    now: Long,
+): MessageBodyIndexEntity? =
+    if (body_search_plain_text(body_text, body_html).isBlank()) {
+        null
+    } else {
+        body_index_row_of(id, timestamp, body_text, body_html, attachment_names, now)
     }
 
 fun placeholder_index_rows(ids: Collection<String>, now: Long): List<MessageBodyIndexEntity> =
