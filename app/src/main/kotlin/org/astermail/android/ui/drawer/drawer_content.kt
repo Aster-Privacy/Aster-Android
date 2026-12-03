@@ -39,6 +39,10 @@ import org.astermail.android.design.components.aster_menu_item
 import org.astermail.android.design.components.aster_menu
 import org.astermail.android.BuildConfig
 import android.content.Context
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.os.Build
+import android.widget.Toast
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -3174,6 +3178,8 @@ private fun drawer_alias_row(
     selected: Boolean,
     on_click: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val colors = AsterMaterial.colors
     val bg by animateColorAsState(
         targetValue = if (selected) {
@@ -3194,7 +3200,17 @@ private fun drawer_alias_row(
         .padding(horizontal = 10.dp, vertical = 2.dp)
         .clip(RoundedCornerShape(999.dp))
         .background(bg)
-        .clickable(onClick = on_click)
+        .combinedClickable(
+            onClick = on_click,
+            onLongClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText(address, address))
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                    Toast.makeText(context, context.getString(R.string.copied_value, address), Toast.LENGTH_SHORT).show()
+                }
+            },
+        )
         .padding(horizontal = 15.dp)
         .height(48.dp)
     Row(
