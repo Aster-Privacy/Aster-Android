@@ -4015,4 +4015,5 @@
     <string name="shared_mailboxes_grant_wrong">مفتاح الوصول هذا يخص صندوق بريد آخر. اطلب من أحد المسؤولين إضافتك مرة أخرى.</string>
     <string name="shared_mailboxes_grant_pending">لا يزال هذا الصندوق قيد الإعداد. يجب أن يكمل أحد المسؤولين الإعداد على الويب.</string>
     <string name="shared_mailboxes_keys_locked">مفاتيح حسابك غير متاحة. سجّل الدخول مرة أخرى وأعد المحاولة.</string>
+    <string name="switch_yearly_discount_ends">لا ينتقل خصمك الحالي إلى الفوترة السنوية، لذلك لا يتضمنه المبلغ أعلاه.</string>
 </resources>

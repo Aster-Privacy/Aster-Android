@@ -3906,4 +3906,5 @@
     <string name="shared_mailboxes_grant_wrong">Questa chiave di accesso appartiene a un\'altra casella. Chiedi a un amministratore di aggiungerti di nuovo.</string>
     <string name="shared_mailboxes_grant_pending">Questa casella è ancora in configurazione. Un amministratore deve completare la configurazione sul web.</string>
     <string name="shared_mailboxes_keys_locked">Le chiavi del tuo account non sono disponibili. Accedi di nuovo e riprova.</string>
+    <string name="switch_yearly_discount_ends">Il tuo sconto attuale non vale per la fatturazione annuale, quindi l\'importo sopra non lo include.</string>
 </resources>

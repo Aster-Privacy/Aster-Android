@@ -3948,4 +3948,5 @@
     <string name="shared_mailboxes_grant_wrong">Этот ключ доступа относится к другому ящику. Попросите администратора добавить вас снова.</string>
     <string name="shared_mailboxes_grant_pending">Этот ящик ещё настраивается. Администратор должен завершить настройку в веб-версии.</string>
     <string name="shared_mailboxes_keys_locked">Ключи вашего аккаунта недоступны. Войдите снова и повторите попытку.</string>
+    <string name="switch_yearly_discount_ends">Ваша текущая скидка не переносится на годовую оплату, поэтому сумма выше её не учитывает.</string>
 </resources>
