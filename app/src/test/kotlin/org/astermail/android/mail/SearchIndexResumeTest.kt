@@ -32,6 +32,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import org.astermail.android.api.ApiError
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
@@ -458,6 +460,154 @@ class SearchIndexResumeTest {
         assertEquals(null, prefs_values["poisoned_ids"])
     }
 
+    private fun stub_inbox_pages(answer: suspend (attempt: Int) -> MailItemsListResponse): () -> Int {
+        var attempts = 0
+        coEvery {
+            mail_api.list_messages(
+                limit = 200,
+                cursor = any(),
+                item_type = any(),
+                is_trashed = false,
+                is_archived = false,
+                is_spam = false,
+                skip_total = any(),
+            )
+        } coAnswers { answer(++attempts) }
+        return { attempts }
+    }
+
+    @Test
+    fun `a failing page is retried before the walk gives up`() = runTest {
+        val attempts = stub_inbox_pages { attempt ->
+            if (attempt <= 2) throw ApiError.NetworkError
+            page(emptyList(), null)
+        }
+
+        manager.refresh_index_and_wait()
+
+        assertEquals(3, attempts())
+        assertEquals(true, prefs_values["index_complete"])
+    }
+
+    @Test
+    fun `a page that keeps failing aborts the walk and leaves it incomplete`() = runTest {
+        val attempts = stub_inbox_pages { throw ApiError.ServerError(503) }
+
+        manager.refresh_index_and_wait()
+
+        assertEquals(4, attempts())
+        assertEquals(null, prefs_values["index_complete"])
+    }
+
+    @Test
+    fun `an unauthorized page is not retried`() = runTest {
+        val attempts = stub_inbox_pages { throw ApiError.UnauthorizedError }
+
+        manager.refresh_index_and_wait()
+
+        assertEquals(1, attempts())
+        assertEquals(null, prefs_values["index_complete"])
+    }
+
+    @Test
+    fun `a network outage is waited out and the walk continues`() = runTest {
+        var offline = true
+        val attempts = stub_inbox_pages {
+            if (offline) throw ApiError.NetworkError
+            page(emptyList(), null)
+        }
+        var on_available: (() -> Unit)? = null
+        val no_unregister: () -> Unit = {}
+        manager.register_network_callback = { callback ->
+            on_available = callback
+            no_unregister
+        }
+
+        val walk = launch { manager.refresh_index_and_wait() }
+        advanceTimeBy(14_000)
+        runCurrent()
+
+        assertEquals(4, attempts())
+        assertEquals(null, prefs_values["index_complete"])
+        offline = false
+        on_available!!.invoke()
+        advanceUntilIdle()
+        walk.join()
+
+        assertEquals(5, attempts())
+        assertEquals(true, prefs_values["index_complete"])
+    }
+
+    @Test
+    fun `pausing while waiting for the network ends the walk`() = runTest {
+        val attempts = stub_inbox_pages { throw ApiError.NetworkError }
+        var registrations = 0
+        var unregistrations = 0
+        val unregister: () -> Unit = { unregistrations++ }
+        manager.register_network_callback = {
+            registrations++
+            unregister
+        }
+
+        val walk = launch { manager.refresh_index_and_wait() }
+        advanceTimeBy(14_000)
+        runCurrent()
+        assertTrue(registrations > 0)
+        assertTrue(walk.isActive)
+        manager.pause_indexing()
+        advanceTimeBy(15_000)
+        runCurrent()
+        walk.join()
+
+        assertEquals(registrations, unregistrations)
+        assertEquals(4, attempts())
+        assertEquals(null, prefs_values["index_complete"])
+    }
+
+    @Test
+    fun `a network that reports available but keeps failing stops after five waits`() = runTest {
+        val attempts = stub_inbox_pages { throw ApiError.NetworkError }
+        var registrations = 0
+        val no_unregister: () -> Unit = {}
+        manager.register_network_callback = { callback ->
+            registrations++
+            callback()
+            no_unregister
+        }
+
+        manager.refresh_index_and_wait()
+
+        assertEquals(24, attempts())
+        assertEquals(5, registrations)
+        assertEquals(null, prefs_values["index_complete"])
+    }
+
+    @Test
+    fun `a failure to watch the network ends the walk with the original request failing`() = runTest {
+        val attempts = stub_inbox_pages { throw ApiError.NetworkError }
+        manager.register_network_callback = { throw IllegalStateException("no connectivity service") }
+
+        manager.refresh_index_and_wait()
+
+        assertEquals(4, attempts())
+        assertEquals(null, prefs_values["index_complete"])
+    }
+
+    @Test
+    fun `a server error does not wait for the network`() = runTest {
+        stub_inbox_pages { throw ApiError.ServerError(503) }
+        var registered = false
+        val no_unregister: () -> Unit = {}
+        manager.register_network_callback = {
+            registered = true
+            no_unregister
+        }
+
+        manager.refresh_index_and_wait()
+
+        assertEquals(false, registered)
+    }
+
     @Test
     fun `the next page is requested while the current page is processed`() = runTest {
         val events = mutableListOf<String>()
@@ -489,6 +639,57 @@ class SearchIndexResumeTest {
 
         assertTrue(events.toString(), events.indexOf("list:c1") in 0 until events.indexOf("decrypt:end"))
         assertEquals(true, prefs_values["index_complete"])
+    }
+
+    @Test
+    fun `a page that fails in the background aborts the walk after the current page is saved`() = runTest {
+        pages[null] = page(listOf("n1"), "c1")
+        val events = mutableListOf<String>()
+        coEvery { repository.decrypt_items_for_index_walk(any()) } coAnswers {
+            delay(500)
+            events.add("decrypt:end")
+            IndexWalkPage(listOf(row("n1")))
+        }
+        var failures = 0
+        coEvery {
+            mail_api.list_messages(
+                limit = 200,
+                cursor = any(),
+                item_type = any(),
+                is_trashed = false,
+                is_archived = false,
+                is_spam = false,
+                skip_total = any(),
+            )
+        } coAnswers {
+            val cursor = secondArg<String?>()
+            if (cursor == "c1") {
+                if (failures == 0) events.add("list:c1")
+                failures++
+                throw ApiError.ServerError(503)
+            }
+            pages[cursor] ?: MailItemsListResponse()
+        }
+
+        manager.refresh_index_and_wait()
+
+        assertEquals(4, failures)
+        assertTrue(events.toString(), events.indexOf("list:c1") in 0 until events.indexOf("decrypt:end"))
+        coVerify(exactly = 1) { dao.insert_all(match { rows -> rows.any { it.id == "n1" } }) }
+        assertEquals(null, prefs_values["index_complete"])
+    }
+
+    @Test
+    fun `a paused walk stops retrying a failing page`() = runTest {
+        val attempts = stub_inbox_pages { attempt ->
+            manager.pause_indexing()
+            throw ApiError.NetworkError
+        }
+
+        manager.refresh_index_and_wait()
+
+        assertEquals(1, attempts())
+        assertEquals(null, prefs_values["index_complete"])
     }
 
     @Test

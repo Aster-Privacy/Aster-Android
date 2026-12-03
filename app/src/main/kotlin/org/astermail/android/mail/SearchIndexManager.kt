@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import org.astermail.android.api.ApiError
 import org.astermail.android.api.mail.MailApi
 import org.astermail.android.api.mail.MailItem
 import org.astermail.android.api.mail.MailItemsListResponse
@@ -372,6 +373,46 @@ class SearchIndexManager @Inject constructor(
     suspend fun refresh_index_and_wait() {
         if (_index_paused.value) return
         build_index_background()
+    }
+
+    internal var register_network_callback: (() -> Unit) -> () -> Unit = ::register_default_network_callback
+
+    private fun register_default_network_callback(on_available: () -> Unit): () -> Unit {
+        val manager = context.getSystemService(android.net.ConnectivityManager::class.java) ?: return {}
+        val callback = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) {
+                on_available()
+            }
+        }
+        manager.registerDefaultNetworkCallback(callback)
+        return { runCatching { manager.unregisterNetworkCallback(callback) } }
+    }
+
+    private suspend fun await_network_available() {
+        var unregister: (() -> Unit)? = null
+        try {
+            kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
+                unregister = register_network_callback { if (continuation.isActive) continuation.resumeWith(Result.success(Unit)) }
+            }
+        } finally {
+            unregister?.invoke()
+        }
+    }
+
+    private suspend fun wait_for_network(may_retry: () -> Boolean): Boolean {
+        var waited = 0L
+        while (waited < NETWORK_WAIT_MS && may_retry()) {
+            val arrived = try {
+                withTimeoutOrNull(NETWORK_WAIT_SLICE_MS) { await_network_available() } != null
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                return false
+            }
+            if (arrived) return may_retry()
+            waited += NETWORK_WAIT_SLICE_MS
+        }
+        return false
     }
 
     fun pause_indexing() {
@@ -736,6 +777,30 @@ class SearchIndexManager @Inject constructor(
         IndexScope(is_trashed = null, is_archived = null, is_spam = true),
     )
 
+    private suspend fun <T> retry_walk_request(may_retry: () -> Boolean, request: suspend () -> T): T {
+        var attempt = 0
+        var network_waits = 0
+        while (true) {
+            try {
+                return request()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                if (!is_retryable_walk_error(error) || !may_retry()) throw error
+                if (attempt < WALK_REQUEST_RETRY_DELAYS_MS.size) {
+                    delay(WALK_REQUEST_RETRY_DELAYS_MS[attempt++])
+                    if (!may_retry()) throw error
+                } else if (is_network_walk_error(error) && network_waits < MAX_NETWORK_WAITS) {
+                    network_waits++
+                    if (!wait_for_network(may_retry)) throw error
+                    attempt = 0
+                } else {
+                    throw error
+                }
+            }
+        }
+    }
+
     private suspend fun build_index_background() {
         val took_lock = mutex.withLock {
             if (is_building) false
@@ -867,15 +932,20 @@ class SearchIndexManager @Inject constructor(
                 var page = 0
                 var scope_complete = false
                 suspend fun fetch_page(page_cursor: String?, page_index: Int): MailItemsListResponse =
-                    mail_api.list_messages(
-                        limit = page_size,
-                        cursor = page_cursor,
-                        item_type = scope.item_type,
-                        is_trashed = scope.is_trashed,
-                        is_archived = scope.is_archived,
-                        is_spam = scope.is_spam,
-                        skip_total = if (page_index > 0) true else null,
-                    )
+                    retry_walk_request({
+                        epoch.get() == my_epoch && !_index_paused.value &&
+                            System.currentTimeMillis() - started_at <= build_budget_ms
+                    }) {
+                        mail_api.list_messages(
+                            limit = page_size,
+                            cursor = page_cursor,
+                            item_type = scope.item_type,
+                            is_trashed = scope.is_trashed,
+                            is_archived = scope.is_archived,
+                            is_spam = scope.is_spam,
+                            skip_total = if (page_index > 0) true else null,
+                        )
+                    }
                 while (page < max_pages) {
                     if (System.currentTimeMillis() - started_at > build_budget_ms) break
                     persist_fills(fills.take_ready())
@@ -1021,6 +1091,10 @@ class SearchIndexManager @Inject constructor(
         const val POISONED_TTL_MS = 24 * 60 * 60 * 1000L
         const val MAX_POISONED_IDS = 2000
         const val STARTUP_BUILD_DELAY_MS = 4000L
+        val WALK_REQUEST_RETRY_DELAYS_MS = longArrayOf(1_000L, 3_000L, 9_000L)
+        const val MAX_NETWORK_WAITS = 5
+        const val NETWORK_WAIT_SLICE_MS = 15_000L
+        const val NETWORK_WAIT_MS = 300_000L
         const val DEFERRED_FILL_DRAIN_MS = 20_000L
         const val MAX_TRACKED_ABSENCES = 500
         const val WINDOW_ABSENCES_BEFORE_REMOVAL = 2
@@ -1159,6 +1233,15 @@ private class PagePrefetch(
     val page: Int,
     val response: kotlinx.coroutines.Deferred<Result<MailItemsListResponse>>,
 )
+
+internal fun is_network_walk_error(error: Throwable): Boolean =
+    error is java.io.IOException || error is ApiError.NetworkError
+
+internal fun is_retryable_walk_error(error: Throwable): Boolean =
+    error is java.io.IOException ||
+        error is ApiError.NetworkError ||
+        error is ApiError.ServerError ||
+        error is ApiError.RateLimited
 
 internal fun is_index_poisoned(item: InboxItem): Boolean {
     if (item.is_undecryptable || item.is_envelope_missing) return true
