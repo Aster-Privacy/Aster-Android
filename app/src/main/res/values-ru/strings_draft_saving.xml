@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="draft_saving">Сохранение черновиков</string>
+    <string name="draft_saving_manual">Подтверждение вручную</string>
+    <string name="draft_saving_automatic">Автоматическое сохранение</string>
+    <string name="compose_discard_changes_title">Отменить изменения?</string>
+    <string name="compose_discard_changes_message">Ваши правки будут отменены. Последняя сохранённая версия черновика останется.</string>
+    <string name="discard_changes">Отменить изменения</string>
+    <string name="draft_changes_discarded">Изменения отменены</string>
+</resources>

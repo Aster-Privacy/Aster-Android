@@ -28,3 +28,27 @@ internal fun draft_autosave_allowed(
     discarded: Boolean,
     has_content: Boolean,
 ): Boolean = auto_save_enabled && !is_sending && !sent && !discarded && has_content
+
+internal enum class compose_back_action { leave, ask, save_and_leave }
+
+internal fun compose_back_action_for(
+    save_mode: String?,
+    has_unsaved_changes: Boolean,
+): compose_back_action = when {
+    !has_unsaved_changes -> compose_back_action.leave
+    org.astermail.android.api.preferences.normalize_draft_save_mode(save_mode) ==
+        org.astermail.android.api.preferences.DRAFT_SAVE_MODE_AUTOMATIC -> compose_back_action.save_and_leave
+    else -> compose_back_action.ask
+}
+
+internal fun draft_background_save_enabled(
+    auto_save_enabled: Boolean,
+    save_mode: String?,
+    opened_saved_draft: Boolean,
+): Boolean = auto_save_enabled && (
+    !opened_saved_draft ||
+        org.astermail.android.api.preferences.normalize_draft_save_mode(save_mode) ==
+        org.astermail.android.api.preferences.DRAFT_SAVE_MODE_AUTOMATIC
+    )
+
+internal fun discard_deletes_draft(opened_saved_draft: Boolean): Boolean = !opened_saved_draft

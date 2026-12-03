@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="draft_saving">Zapisywanie szkiców</string>
+    <string name="draft_saving_manual">Ręczne potwierdzenie</string>
+    <string name="draft_saving_automatic">Zapisywanie automatyczne</string>
+    <string name="compose_discard_changes_title">Odrzucić zmiany?</string>
+    <string name="compose_discard_changes_message">Twoje zmiany zostaną odrzucone. Ostatnio zapisana wersja tego szkicu zostanie zachowana.</string>
+    <string name="discard_changes">Odrzuć zmiany</string>
+    <string name="draft_changes_discarded">Zmiany odrzucone</string>
+</resources>

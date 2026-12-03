@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="draft_saving">Draft saving</string>
+    <string name="draft_saving_manual">Manual confirmation</string>
+    <string name="draft_saving_automatic">Automatic saving</string>
+    <string name="compose_discard_changes_title">Discard changes?</string>
+    <string name="compose_discard_changes_message">Your edits are discarded. The last saved version of this draft is kept.</string>
+    <string name="discard_changes">Discard changes</string>
+    <string name="draft_changes_discarded">Changes discarded</string>
+</resources>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="draft_saving">Salvamento de rascunhos</string>
+    <string name="draft_saving_manual">Confirmação manual</string>
+    <string name="draft_saving_automatic">Salvamento automático</string>
+    <string name="compose_discard_changes_title">Descartar alterações?</string>
+    <string name="compose_discard_changes_message">Suas edições são descartadas. A última versão salva deste rascunho é mantida.</string>
+    <string name="discard_changes">Descartar alterações</string>
+    <string name="draft_changes_discarded">Alterações descartadas</string>
+</resources>

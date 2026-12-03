@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="draft_saving">Enregistrement des brouillons</string>
+    <string name="draft_saving_manual">Confirmation manuelle</string>
+    <string name="draft_saving_automatic">Enregistrement automatique</string>
+    <string name="compose_discard_changes_title">Annuler les modifications ?</string>
+    <string name="compose_discard_changes_message">Vos modifications sont annulées. La dernière version enregistrée de ce brouillon est conservée.</string>
+    <string name="discard_changes">Annuler les modifications</string>
+    <string name="draft_changes_discarded">Modifications annulées</string>
+</resources>

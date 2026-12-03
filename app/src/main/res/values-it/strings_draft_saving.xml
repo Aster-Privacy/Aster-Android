@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="draft_saving">Salvataggio delle bozze</string>
+    <string name="draft_saving_manual">Conferma manuale</string>
+    <string name="draft_saving_automatic">Salvataggio automatico</string>
+    <string name="compose_discard_changes_title">Scartare le modifiche?</string>
+    <string name="compose_discard_changes_message">Le tue modifiche vengono scartate. L\'ultima versione salvata di questa bozza viene mantenuta.</string>
+    <string name="discard_changes">Scarta modifiche</string>
+    <string name="draft_changes_discarded">Modifiche scartate</string>
+</resources>

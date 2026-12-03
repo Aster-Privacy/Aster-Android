@@ -222,6 +222,9 @@ fun BehaviorScreen(
     var show_reply_buttons by remember(prefs_loaded) { mutableStateOf(prefs?.show_reply_buttons != false) }
     var show_detail_action_bar by remember(prefs_loaded) { mutableStateOf(prefs?.show_detail_action_bar != false) }
     var default_reply by remember(prefs_loaded) { mutableStateOf(prefs?.default_reply_behavior ?: "reply") }
+    var draft_save_mode by remember(prefs_loaded) {
+        mutableStateOf(org.astermail.android.api.preferences.normalize_draft_save_mode(prefs?.draft_save_mode))
+    }
     var auto_save_recipients by remember(prefs_loaded) { mutableStateOf(prefs?.auto_save_recent_recipients ?: true) }
     var reply_include_quoted by remember(prefs_loaded) { mutableStateOf(prefs?.reply_include_quoted != false) }
     var reply_prefix_subject by remember(prefs_loaded) { mutableStateOf(prefs?.reply_prefix_subject != false) }
@@ -310,6 +313,7 @@ fun BehaviorScreen(
                 show_detail_action_bar = prefs.show_detail_action_bar
                 default_reply = prefs.default_reply_behavior
                 auto_save_recipients = prefs.auto_save_recent_recipients
+                draft_save_mode = org.astermail.android.api.preferences.normalize_draft_save_mode(prefs.draft_save_mode)
                 reply_include_quoted = prefs.reply_include_quoted
                 reply_prefix_subject = prefs.reply_prefix_subject
                 compose_from_selected_alias = prefs.compose_from_selected_alias
@@ -386,6 +390,7 @@ fun BehaviorScreen(
                 show_detail_action_bar = show_detail_action_bar,
                 default_reply_behavior = default_reply,
                 auto_save_recent_recipients = auto_save_recipients,
+                draft_save_mode = draft_save_mode,
                 reply_include_quoted = reply_include_quoted,
                 reply_prefix_subject = reply_prefix_subject,
                 compose_from_selected_alias = compose_from_selected_alias,
@@ -668,6 +673,23 @@ fun BehaviorScreen(
                     info_description = stringResource(R.string.compose_from_selected_alias_info_desc),
                     on_change = { compose_from_selected_alias = it; save_trigger++ },
                 )
+                settings_row_gap(modifier = Modifier)
+                choice_group_title(stringResource(R.string.draft_saving))
+                choice_option_row(
+                    stringResource(R.string.draft_saving_manual),
+                    draft_save_mode == org.astermail.android.api.preferences.DRAFT_SAVE_MODE_MANUAL,
+                ) {
+                    draft_save_mode = org.astermail.android.api.preferences.DRAFT_SAVE_MODE_MANUAL
+                    save_trigger++
+                }
+                settings_row_gap(modifier = Modifier)
+                choice_option_row(
+                    stringResource(R.string.draft_saving_automatic),
+                    draft_save_mode == org.astermail.android.api.preferences.DRAFT_SAVE_MODE_AUTOMATIC,
+                ) {
+                    draft_save_mode = org.astermail.android.api.preferences.DRAFT_SAVE_MODE_AUTOMATIC
+                    save_trigger++
+                }
             }
 
             v_gap(AsterSpacing.lg)

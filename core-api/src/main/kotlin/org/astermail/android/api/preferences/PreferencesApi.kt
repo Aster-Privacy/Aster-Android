@@ -100,6 +100,7 @@ data class UserPreferences(
     val html_rendering_mode: String = "html",
     val auto_save_recent_recipients: Boolean = true,
     val auto_save_drafts: Boolean = true,
+    val draft_save_mode: String = DRAFT_SAVE_MODE_MANUAL,
     val signature_mode: String = "auto",
     val signature_in_replies: Boolean = true,
     val signature_in_forwards: Boolean = true,

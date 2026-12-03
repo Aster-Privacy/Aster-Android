@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="draft_saving">حفظ المسودة</string>
+    <string name="draft_saving_manual">تأكيد يدوي</string>
+    <string name="draft_saving_automatic">حفظ تلقائي</string>
+    <string name="compose_discard_changes_title">تجاهل التغييرات؟</string>
+    <string name="compose_discard_changes_message">سيتم تجاهل تعديلاتك. يتم الاحتفاظ بآخر نسخة محفوظة من هذه المسودة.</string>
+    <string name="discard_changes">تجاهل التغييرات</string>
+    <string name="draft_changes_discarded">تم تجاهل التغييرات</string>
+</resources>

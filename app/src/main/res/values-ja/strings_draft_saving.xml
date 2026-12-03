@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="draft_saving">下書きの保存</string>
+    <string name="draft_saving_manual">手動で確認</string>
+    <string name="draft_saving_automatic">自動保存</string>
+    <string name="compose_discard_changes_title">変更を破棄しますか？</string>
+    <string name="compose_discard_changes_message">編集内容は破棄されます。この下書きの最後に保存したバージョンは保持されます。</string>
+    <string name="discard_changes">変更を破棄</string>
+    <string name="draft_changes_discarded">変更を破棄しました</string>
+</resources>
