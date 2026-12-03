@@ -230,6 +230,7 @@ data class ReactivateResponse(
 @Serializable
 data class SwitchBillingRequest(
     val billing_interval: String,
+    val end_discount: Boolean = false,
 )
 
 @Serializable
@@ -257,6 +258,7 @@ data class PlanChangePreviewResponse(
     val credit_cents: Long = 0,
     val amount_due_cents: Long = 0,
     val currency: String = "usd",
+    val current_discount_ends: Boolean = false,
 )
 
 @Serializable

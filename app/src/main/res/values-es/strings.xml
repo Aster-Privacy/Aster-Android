@@ -3907,4 +3907,5 @@
     <string name="shared_mailboxes_grant_wrong">Esta clave de acceso pertenece a otro buzón. Pide a un administrador que te añada de nuevo.</string>
     <string name="shared_mailboxes_grant_pending">Este buzón aún se está configurando. Un administrador debe terminar la configuración en la web.</string>
     <string name="shared_mailboxes_keys_locked">Las claves de tu cuenta no están disponibles. Inicia sesión de nuevo e inténtalo otra vez.</string>
+    <string name="switch_yearly_discount_ends">Tu descuento actual no se aplica a la facturación anual, así que el importe anterior no lo incluye.</string>
 </resources>

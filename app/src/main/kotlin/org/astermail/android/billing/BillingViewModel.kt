@@ -1209,8 +1209,10 @@ class BillingViewModel @Inject constructor(
         viewModelScope.launch {
             _state.value = _state.value.copy(is_acting = true, acting_action = "switch", error = null, info = null)
             try {
+                val end_discount = billing_interval == "year" &&
+                    _state.value.plan_change_preview?.current_discount_ends == true
                 val response = billing_api.switch_billing_interval(
-                    SwitchBillingRequest(billing_interval = billing_interval),
+                    SwitchBillingRequest(billing_interval = billing_interval, end_discount = end_discount),
                 )
                 _state.value = _state.value.copy(
                     is_acting = false,

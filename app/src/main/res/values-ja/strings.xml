@@ -3855,4 +3855,5 @@
     <string name="shared_mailboxes_grant_wrong">このアクセスキーは別のメールボックス用です。管理者に再度追加を依頼してください。</string>
     <string name="shared_mailboxes_grant_pending">このメールボックスはまだ設定中です。管理者がウェブで設定を完了する必要があります。</string>
     <string name="shared_mailboxes_keys_locked">アカウントのキーを利用できません。もう一度サインインしてからお試しください。</string>
+    <string name="switch_yearly_discount_ends">現在の割引は年額請求には適用されないため、上記の金額には含まれていません。</string>
 </resources>
