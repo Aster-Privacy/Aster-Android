@@ -429,4 +429,46 @@ class PreferencesMergeTest {
 
         assertTrue(merged.account_security_banner_dismissed)
     }
+
+    @Test
+    fun two_factor_prompt_snooze_defaults_to_zero() {
+        val merged = merge_decrypted_preferences(json, """{"theme":"dark"}""", null)
+
+        assertEquals(0L, merged.two_factor_prompt_snoozed_until)
+    }
+
+    @Test
+    fun reads_the_two_factor_prompt_snooze_written_by_the_web_client() {
+        val merged = merge_decrypted_preferences(
+            json,
+            """{"theme":"dark","two_factor_prompt_snoozed_until":253402300799000}""",
+            null,
+        )
+
+        assertEquals(253402300799000L, merged.two_factor_prompt_snoozed_until)
+    }
+
+    @Test
+    fun snoozing_the_two_factor_prompt_round_trips_and_keeps_unknown_keys() {
+        val server_blob = """{"theme":"dark","undo_send_period":"30 seconds","future_web_only_key":"keep"}"""
+        val prefs = merge_decrypted_preferences(json, server_blob, null)
+            .copy(two_factor_prompt_snoozed_until = 1_801_209_600_000L)
+
+        val encoded = encode_preferences_preserving_unknown(json, prefs, server_blob)
+        val obj = json.parseToJsonElement(encoded).jsonObject
+
+        assertEquals("1801209600000", obj["two_factor_prompt_snoozed_until"]?.jsonPrimitive?.content)
+        assertEquals("keep", obj["future_web_only_key"]?.jsonPrimitive?.content)
+        assertEquals("30 seconds", obj["undo_send_period"]?.jsonPrimitive?.content)
+        assertEquals(1_801_209_600_000L, merge_decrypted_preferences(json, encoded, null).two_factor_prompt_snoozed_until)
+    }
+
+    @Test
+    fun keeps_the_two_factor_prompt_snooze_when_a_stale_client_dropped_the_key() {
+        val previous = UserPreferences(two_factor_prompt_snoozed_until = 253402300799000L)
+
+        val merged = merge_decrypted_preferences(json, """{"theme":"dark"}""", previous)
+
+        assertEquals(253402300799000L, merged.two_factor_prompt_snoozed_until)
+    }
 }

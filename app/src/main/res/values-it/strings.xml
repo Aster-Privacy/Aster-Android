@@ -3874,4 +3874,8 @@
     <string name="trust_reason_reported_link">I link in questo messaggio portano a siti che altre persone hanno segnalato come phishing.</string>
     <string name="trust_reason_form">Questo messaggio ti chiede di inserire informazioni direttamente nell\'email.</string>
     <string name="send_error_inline_image_rejected">Impossibile inviare il messaggio perché un\'immagine incorporata non è valida. Rimuovi l\'immagine e riprova.</string>
+    <string name="two_factor_prompt_title">Attiva l\'autenticazione a due fattori</string>
+    <string name="two_factor_prompt_body">L\'autenticazione a due fattori ti chiede un codice dalla tua app di autenticazione ogni volta che accedi. Anche se qualcuno scopre la tua password, non potrà entrare nel tuo account senza quel codice.</string>
+    <string name="two_factor_prompt_action">Attiva</string>
+    <string name="two_factor_prompt_later">Non ora</string>
 </resources>

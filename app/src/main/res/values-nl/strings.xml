@@ -3848,4 +3848,8 @@
     <string name="trust_reason_reported_link">Links in dit bericht gaan naar sites die anderen als phishing hebben gemeld.</string>
     <string name="trust_reason_form">Dit bericht vraagt je om direct in de e-mail gegevens in te vullen.</string>
     <string name="send_error_inline_image_rejected">Het bericht kon niet worden verzonden omdat een ingesloten afbeelding ongeldig is. Verwijder de afbeelding en probeer het opnieuw.</string>
+    <string name="two_factor_prompt_title">Tweefactorauthenticatie inschakelen</string>
+    <string name="two_factor_prompt_body">Met tweefactorauthenticatie heb je bij elke aanmelding een code uit je authenticator-app nodig. Zelfs als iemand je wachtwoord kent, komt diegene zonder die code niet in je account.</string>
+    <string name="two_factor_prompt_action">Inschakelen</string>
+    <string name="two_factor_prompt_later">Niet nu</string>
 </resources>

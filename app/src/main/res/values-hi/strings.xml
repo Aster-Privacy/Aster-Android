@@ -3740,4 +3740,8 @@
     <string name="trust_reason_reported_link">इस संदेश के लिंक उन साइटों पर ले जाते हैं जिनकी दूसरों ने फ़िशिंग के रूप में शिकायत की है।</string>
     <string name="trust_reason_form">यह संदेश आपसे सीधे ईमेल में जानकारी दर्ज करने के लिए कहता है।</string>
     <string name="send_error_inline_image_rejected">संदेश नहीं भेजा जा सका क्योंकि एक इनलाइन छवि मान्य नहीं है। छवि हटाएं और फिर से प्रयास करें।</string>
+    <string name="two_factor_prompt_title">दो-चरणीय प्रमाणीकरण चालू करें</string>
+    <string name="two_factor_prompt_body">दो-चरणीय प्रमाणीकरण हर बार साइन इन करते समय आपके ऑथेंटिकेटर ऐप से एक कोड मांगता है। अगर किसी को आपका पासवर्ड पता चल भी जाए, तो उस कोड के बिना वह आपके खाते में नहीं जा सकता।</string>
+    <string name="two_factor_prompt_action">चालू करें</string>
+    <string name="two_factor_prompt_later">अभी नहीं</string>
 </resources>
