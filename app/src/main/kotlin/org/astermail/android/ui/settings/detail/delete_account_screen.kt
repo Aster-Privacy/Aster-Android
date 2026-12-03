@@ -155,8 +155,7 @@ fun DeleteAccountScreen(
         val can_submit = !state.is_submitting &&
             second_factor_resolved &&
             state.password.isNotBlank() &&
-            state.confirm_phrase.trim() == required_phrase &&
-            !state.totp_status_unknown &&
+            state.confirm_phrase.trim().equals(required_phrase, ignoreCase = true) &&
             (!second_factor_required || is_valid_totp_or_backup_code(state.totp_code.trim()))
         AsterButton(
             label = if (state.is_submitting) stringResource(R.string.deleting_account) else stringResource(R.string.delete_account_button),
