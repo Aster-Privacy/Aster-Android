@@ -1,0 +1,9 @@
+What's new:
+- A card at the top of a message shows its verification code.
+- You can open shared mailboxes from Settings.
+- Touch and hold an alias in the side menu to copy its address.
+
+Fixed:
+- Reopening the app does less work before your mail appears.
+- Forwarded messages keep their attachments.
+- The drafts list keeps every draft, even one that can't be opened.
