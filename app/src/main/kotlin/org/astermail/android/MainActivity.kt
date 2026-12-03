@@ -3794,12 +3794,13 @@ private fun switch_to_stored_account(
         nav_controller.navigate(routes.sign_in_for(account.email))
         return
     }
-    mail_vm?.reset_for_account_switch()
-    settings_vm.reset_for_account_switch()
     accounts_vm.switch_account(account.id) { restored ->
         if (restored) {
+            mail_vm?.reset_for_account_switch()
+            settings_vm.reset_for_account_switch()
             settings_vm.load_preferences(force = true)
             settings_vm.load_signature()
+            mail_vm?.load_inbox(force = true)
             on_restored()
             nav_controller.navigate(routes.inbox) {
                 popUpTo(0) { inclusive = true }
@@ -3832,6 +3833,7 @@ private fun sign_out_current_account(
             settings_vm.reset_for_account_switch()
             settings_vm.load_preferences(force = true)
             settings_vm.load_signature()
+            mail_vm?.load_inbox(force = true)
             on_switched()
             nav_controller.navigate(routes.inbox) {
                 popUpTo(0) { inclusive = true }
