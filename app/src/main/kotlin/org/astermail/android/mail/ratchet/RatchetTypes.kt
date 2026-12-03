@@ -59,6 +59,7 @@ data class RatchetRecipientData(
     val opk_id: Int? = null,
     val spk_id: String? = null,
     val ifp: String? = null,
+    val kc: String? = null,
 )
 
 @Serializable

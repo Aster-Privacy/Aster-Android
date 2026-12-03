@@ -179,6 +179,7 @@ object DoubleRatchet {
         val message_key_aes = message_key.copyOfRange(0, 32)
         message_key.fill(0)
         val plaintext = try {
+            RatchetKeyCommitment.check(message_key_aes, recipient.kc)
             RatchetCrypto.aes_gcm_decrypt(ciphertext, message_key_aes, nonce, ad)
         } catch (error: Exception) {
             new_chain_key.fill(0)
@@ -207,6 +208,7 @@ object DoubleRatchet {
         val ciphertext = RatchetCrypto.b64_decode(recipient.ciphertext)
         val key = message_key.copyOfRange(0, 32)
         try {
+            RatchetKeyCommitment.check(key, recipient.kc)
             val plaintext = RatchetCrypto.aes_gcm_decrypt(ciphertext, key, nonce, ad)
             return String(plaintext, Charsets.UTF_8)
         } finally {
@@ -227,6 +229,7 @@ object DoubleRatchet {
         val key = message_key.copyOfRange(0, 32)
         message_key.fill(0)
         val plaintext = try {
+            RatchetKeyCommitment.check(key, recipient.kc)
             RatchetCrypto.aes_gcm_decrypt(ciphertext, key, nonce, ad)
         } catch (_: Exception) {
             return null
