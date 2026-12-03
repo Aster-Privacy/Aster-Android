@@ -3740,6 +3740,7 @@
     <string name="search_status_paused">インデックス作成を一時停止中</string>
     <string name="search_status_partial">結果が不完全な可能性があります</string>
     <string name="search_status_count">%1$s / %2$s</string>
+    <string name="search_status_indexed_count">%1$s 件をインデックス済み</string>
     <string name="search_refine_placeholder">結果内を検索</string>
     <string name="mail_key_upgrade_title">保存済みのメールを更新しています</string>
     <string name="mail_key_upgrade_running">Aster Mail は保存済みのメッセージを現在の鍵で再暗号化しています。完了するまでこのウィンドウを開いたままにしてください。</string>

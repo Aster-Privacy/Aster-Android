@@ -21,7 +21,9 @@
 
 package org.astermail.android.mail
 
+import org.astermail.android.api.mail.ThreadMessageItem
 import org.astermail.android.storage.search.BodyBackfillRow
+import org.astermail.android.ui.search.parse_item_timestamp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -143,5 +145,66 @@ class BodySearchTextTest {
         val rows = body_index_thread_rows(emptyList(), listOf("x", "y", "x"), { emptyList() }, now = 7L)
         assertEquals(listOf("x", "y"), rows.map { it.message_id })
         assertTrue(rows.all { it.body.isEmpty() && it.indexed_at == 7L })
+    }
+
+    @Test
+    fun a_walk_row_matches_the_text_the_thread_path_would_index() {
+        val row = body_index_row_of("m1", "2026-04-26T10:00:00Z", "Café Crème", null, listOf("Résumé.pdf"), 5L)
+
+        assertEquals("m1", row.message_id)
+        assertEquals(build_body_index_text("Café Crème", null, listOf("Résumé.pdf")), row.body)
+        assertEquals(parse_item_timestamp("2026-04-26T10:00:00Z"), row.received_at)
+        assertEquals(5L, row.indexed_at)
+    }
+
+    @Test
+    fun a_walk_row_uses_the_clock_when_the_timestamp_is_unreadable() {
+        val row = body_index_row_of("m1", "", "hello", null, emptyList(), 9L)
+
+        assertEquals(9L, row.received_at)
+    }
+
+    @Test
+    fun a_walk_skips_messages_without_a_body() {
+        assertNull(walk_body_index_row_of("m1", "", " ", null, emptyList(), 1L))
+        assertNull(walk_body_index_row_of("m1", "", "", "  ", emptyList(), 1L))
+        assertNull(walk_body_index_row_of("m1", "", "", "<p><br></p>", listOf("a.pdf"), 1L))
+    }
+
+    @Test
+    fun a_walk_indexes_html_only_messages() {
+        val row = walk_body_index_row_of("m1", "", "", "<p>Hello <b>world</b></p>", emptyList(), 1L)
+
+        val body = row?.body.orEmpty()
+        assertTrue(body.contains("hello"))
+        assertTrue(body.contains("world"))
+    }
+
+    @Test
+    fun a_walk_row_equals_the_thread_path_row_for_the_same_message() {
+        val message = ThreadMessageDecrypted(
+            id = "m1",
+            sender_name = "Sender",
+            sender_email = "sender@example.com",
+            to_label = "me",
+            timestamp = "2026-04-26T10:00:00Z",
+            body_text = "Café Crème",
+            body_html = null,
+            is_encrypted = true,
+            is_read = false,
+            raw_item = ThreadMessageItem(id = "m1"),
+        )
+
+        val thread_row = body_index_rows(listOf(message), { listOf("Résumé.pdf") }, 5L).single()
+        val walk_row = walk_body_index_row_of(
+            message.id,
+            message.timestamp,
+            message.body_text,
+            message.body_html,
+            listOf("Résumé.pdf"),
+            5L,
+        )
+
+        assertEquals(thread_row, walk_row)
     }
 }
