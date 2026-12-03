@@ -57,6 +57,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.astermail.android.security.TwoFactorPromptSignals
+import org.astermail.android.security.next_two_factor_snooze
+import org.astermail.android.security.parse_account_created_at_ms
 import org.astermail.android.api.ApiError
 import org.astermail.android.api.UpgradeEventBus
 import org.astermail.android.api.auth.AuthApi
@@ -4146,6 +4149,35 @@ class SettingsViewModel @Inject constructor(
                 if (org.astermail.android.BuildConfig.DEBUG) android.util.Log.w("SettingsVM", "load_hardware_keys", t)
             }
         }
+    }
+
+    suspend fun load_two_factor_prompt_signals(): TwoFactorPromptSignals? = try {
+        coroutineScope {
+            val user = async { auth_api.me() }
+            val totp = async { settings_api.get_totp_status() }
+            val keys = async { security_api.list_hardware_keys() }
+            TwoFactorPromptSignals(
+                created_at_ms = parse_account_created_at_ms(user.await().created_at),
+                totp_enabled = totp.await().enabled,
+                hardware_key_count = keys.await().keys.size,
+            )
+        }
+    } catch (c: kotlinx.coroutines.CancellationException) {
+        throw c
+    } catch (t: Throwable) {
+        if (org.astermail.android.BuildConfig.DEBUG) android.util.Log.w("SettingsVM", "load_two_factor_prompt_signals", t)
+        null
+    }
+
+    fun snooze_two_factor_prompt(now_ms: Long = System.currentTimeMillis()): Boolean {
+        val current = _state.value.preferences ?: return false
+        if (!_state.value.preferences_authoritative) return false
+        save_preferences(
+            current.copy(
+                two_factor_prompt_snoozed_until = next_two_factor_snooze(now_ms, current.two_factor_prompt_snoozed_until),
+            ),
+        )
+        return true
     }
 
     fun start_hardware_key_removal(key_id: String) {

@@ -508,6 +508,7 @@ fun InboxScreen(
     on_open_storage: () -> Unit = {},
     on_open_storage_addons: () -> Unit = {},
     on_open_external_accounts: () -> Unit = {},
+    on_open_two_factor: () -> Unit = {},
     current_folder: String = "inbox",
     display_title: String? = null,
     search_scoped_to_title: Boolean = false,
@@ -736,6 +737,12 @@ fun InboxScreen(
     val found_us = org.astermail.android.ui.survey.found_us_host(
         account_id = settings_state.user?.user_id,
         is_blocked = show_payment_failed_banner || show_storage_nudge || show_locked_data_banner || show_external_account_banner,
+    )
+    val two_factor_reminder = org.astermail.android.ui.onboarding.two_factor_banner_host(
+        account_id = settings_state.user?.user_id,
+        is_blocked = current_folder != "inbox" || found_us.is_banner_visible || show_payment_failed_banner,
+        settings_vm = settings_vm,
+        on_turn_on = on_open_two_factor,
     )
     val storage_nudge_play = org.astermail.android.billing.remember_play_install()
     LaunchedEffect(show_storage_nudge) {
@@ -3013,6 +3020,16 @@ fun InboxScreen(
                                 Box(modifier = Modifier.fillMaxWidth().then(if (list_items_animate) Modifier.animateItem(fadeInSpec = row_fade_in_spec) else Modifier)) {
                                     org.astermail.android.ui.survey.found_us_banner(
                                         host = found_us,
+                                        modifier = Modifier.padding(horizontal = AsterSpacing.md, vertical = AsterSpacing.xs),
+                                    )
+                                }
+                            }
+                        }
+                        if (two_factor_reminder.is_banner_visible && !select_mode) {
+                            item(key = "_two_factor_banner", contentType = "two_factor_banner") {
+                                Box(modifier = Modifier.fillMaxWidth().then(if (list_items_animate) Modifier.animateItem(fadeInSpec = row_fade_in_spec) else Modifier)) {
+                                    org.astermail.android.ui.onboarding.two_factor_banner(
+                                        host = two_factor_reminder,
                                         modifier = Modifier.padding(horizontal = AsterSpacing.md, vertical = AsterSpacing.xs),
                                     )
                                 }

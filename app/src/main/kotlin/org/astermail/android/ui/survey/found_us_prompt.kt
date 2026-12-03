@@ -24,7 +24,6 @@ package org.astermail.android.ui.survey
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -89,6 +88,7 @@ import org.astermail.android.design.components.AsterDialog
 import org.astermail.android.design.components.AsterDialogOutlineButton
 import org.astermail.android.design.components.AsterDialogPrimaryButton
 import org.astermail.android.design.components.AsterTextField
+import org.astermail.android.ui.common.accent_banner_pill
 import org.astermail.android.survey.FoundUsFormError
 
 @Composable
@@ -154,36 +154,13 @@ fun found_us_banner(
             verticalArrangement = Arrangement.spacedBy(AsterSpacing.xs),
         ) {
             if (choosing_dismissal) {
-                found_us_banner_pill(stringResource(R.string.found_us_remind_later), false, on_remind_later)
-                found_us_banner_pill(stringResource(R.string.found_us_dont_ask), false, on_dont_ask)
+                accent_banner_pill(stringResource(R.string.found_us_remind_later), false, on_remind_later)
+                accent_banner_pill(stringResource(R.string.found_us_dont_ask), false, on_dont_ask)
             } else {
-                found_us_banner_pill(stringResource(R.string.found_us_banner_answer), true, on_answer)
-                found_us_banner_pill(stringResource(R.string.found_us_banner_dismiss), false, on_dismiss)
+                accent_banner_pill(stringResource(R.string.found_us_banner_answer), true, on_answer)
+                accent_banner_pill(stringResource(R.string.found_us_banner_dismiss), false, on_dismiss)
             }
         }
-    }
-}
-
-@Composable
-private fun found_us_banner_pill(label: String, emphasis: Boolean, on_click: () -> Unit) {
-    val colors = AsterMaterial.colors
-    val shape = AsterShapes.pill
-    Box(
-        modifier = Modifier
-            .heightIn(min = 40.dp)
-            .clip(shape)
-            .background(colors.on_accent.copy(alpha = if (emphasis) 0.24f else 0.12f))
-            .clickable(role = Role.Button, onClick = on_click)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            color = colors.on_accent,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center,
-        )
     }
 }
 

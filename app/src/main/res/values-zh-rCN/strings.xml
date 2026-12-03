@@ -3816,4 +3816,8 @@
     <string name="trust_reason_reported_link">此邮件中的链接指向其他人举报为钓鱼的网站。</string>
     <string name="trust_reason_form">此邮件要求你直接在邮件中输入信息。</string>
     <string name="send_error_inline_image_rejected">由于内嵌图片无效，无法发送邮件。请删除该图片后重试。</string>
+    <string name="two_factor_prompt_title">开启两步验证</string>
+    <string name="two_factor_prompt_body">开启两步验证后，每次登录时都需要输入身份验证器应用中的验证码。即使有人知道了您的密码，没有这个验证码也无法进入您的账户。</string>
+    <string name="two_factor_prompt_action">开启</string>
+    <string name="two_factor_prompt_later">以后再说</string>
 </resources>
