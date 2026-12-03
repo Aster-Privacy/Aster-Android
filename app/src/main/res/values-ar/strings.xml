@@ -3987,4 +3987,16 @@
     <string name="two_factor_prompt_body">تطلب المصادقة الثنائية رمزًا من تطبيق المصادقة في كل مرة تسجّل فيها الدخول. حتى لو عرف أحدٌ كلمة سرك، فلن يتمكن من الدخول إلى حسابك دون هذا الرمز.</string>
     <string name="two_factor_prompt_action">تفعيل</string>
     <string name="two_factor_prompt_later">ليس الآن</string>
+    <string name="shared_mailboxes">صناديق البريد المشتركة</string>
+    <string name="shared_mailboxes_intro">يؤدي فتح صندوق بريد مشترك إلى تسجيل دخولك بصفته ذلك الصندوق وإضافته إلى حساباتك.</string>
+    <string name="shared_mailboxes_load_failed">تعذر تحميل صناديق البريد المشتركة</string>
+    <string name="shared_mailboxes_empty_title">لا توجد صناديق بريد مشتركة</string>
+    <string name="shared_mailboxes_empty_body">عندما يمنحك أحد أفراد مجموعتك العائلية حق الوصول إلى صندوق بريد مشترك، يظهر هنا. ينشئ المسؤولون صناديق البريد المشتركة على الويب.</string>
+    <string name="shared_mailboxes_needs_rotation">يجب أن يكمل أحد المسؤولين تحديث الوصول على الويب قبل أن تتمكن من فتح هذا الصندوق.</string>
+    <string name="shared_mailboxes_not_active">صندوق البريد هذا غير نشط.</string>
+    <string name="shared_mailboxes_no_grant">ليس لديك حق الوصول إلى هذا الصندوق بعد. اطلب من أحد المسؤولين إضافتك.</string>
+    <string name="shared_mailboxes_grant_unreadable">تعذرت قراءة مفتاح وصولك إلى هذا الصندوق. اطلب من أحد المسؤولين إضافتك مرة أخرى.</string>
+    <string name="shared_mailboxes_grant_wrong">مفتاح الوصول هذا يخص صندوق بريد آخر. اطلب من أحد المسؤولين إضافتك مرة أخرى.</string>
+    <string name="shared_mailboxes_grant_pending">لا يزال هذا الصندوق قيد الإعداد. يجب أن يكمل أحد المسؤولين الإعداد على الويب.</string>
+    <string name="shared_mailboxes_keys_locked">مفاتيح حسابك غير متاحة. سجّل الدخول مرة أخرى وأعد المحاولة.</string>
 </resources>

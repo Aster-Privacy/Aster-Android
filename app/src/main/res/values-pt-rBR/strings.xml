@@ -3878,4 +3878,16 @@
     <string name="two_factor_prompt_body">A autenticação de dois fatores pede um código do seu app autenticador sempre que você entra. Mesmo que alguém descubra sua senha, não conseguirá acessar sua conta sem esse código.</string>
     <string name="two_factor_prompt_action">Ativar</string>
     <string name="two_factor_prompt_later">Agora não</string>
+    <string name="shared_mailboxes">Caixas compartilhadas</string>
+    <string name="shared_mailboxes_intro">Ao abrir uma caixa compartilhada, você entra como essa caixa e ela é adicionada às suas contas.</string>
+    <string name="shared_mailboxes_load_failed">Não foi possível carregar as caixas compartilhadas</string>
+    <string name="shared_mailboxes_empty_title">Nenhuma caixa compartilhada</string>
+    <string name="shared_mailboxes_empty_body">Quando alguém do seu grupo familiar dá acesso a uma caixa compartilhada para você, ela aparece aqui. Os administradores criam as caixas compartilhadas na web.</string>
+    <string name="shared_mailboxes_needs_rotation">Um administrador precisa concluir a atualização do acesso na web antes de você abrir esta caixa.</string>
+    <string name="shared_mailboxes_not_active">Esta caixa não está ativa.</string>
+    <string name="shared_mailboxes_no_grant">Você ainda não tem acesso a esta caixa. Peça a um administrador para adicionar você.</string>
+    <string name="shared_mailboxes_grant_unreadable">Não foi possível ler sua chave de acesso a esta caixa. Peça a um administrador para adicionar você novamente.</string>
+    <string name="shared_mailboxes_grant_wrong">Esta chave de acesso pertence a outra caixa. Peça a um administrador para adicionar você novamente.</string>
+    <string name="shared_mailboxes_grant_pending">Esta caixa ainda está sendo configurada. Um administrador precisa concluir a configuração na web.</string>
+    <string name="shared_mailboxes_keys_locked">As chaves da sua conta não estão disponíveis. Entre novamente e tente de novo.</string>
 </resources>

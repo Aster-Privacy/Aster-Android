@@ -3920,4 +3920,16 @@
     <string name="two_factor_prompt_body">Uwierzytelnianie dwuskładnikowe prosi o kod z aplikacji uwierzytelniającej przy każdym logowaniu. Nawet jeśli ktoś pozna Twoje hasło, nie wejdzie na Twoje konto bez tego kodu.</string>
     <string name="two_factor_prompt_action">Włącz</string>
     <string name="two_factor_prompt_later">Nie teraz</string>
+    <string name="shared_mailboxes">Skrzynki współdzielone</string>
+    <string name="shared_mailboxes_intro">Otwarcie skrzynki współdzielonej loguje Cię jako ta skrzynka i dodaje ją do Twoich kont.</string>
+    <string name="shared_mailboxes_load_failed">Nie udało się wczytać skrzynek współdzielonych</string>
+    <string name="shared_mailboxes_empty_title">Brak skrzynek współdzielonych</string>
+    <string name="shared_mailboxes_empty_body">Gdy ktoś z Twojej grupy rodzinnej udostępni Ci skrzynkę współdzieloną, pojawi się tutaj. Administratorzy tworzą skrzynki współdzielone w przeglądarce.</string>
+    <string name="shared_mailboxes_needs_rotation">Administrator musi dokończyć aktualizację dostępu w przeglądarce, zanim otworzysz tę skrzynkę.</string>
+    <string name="shared_mailboxes_not_active">Ta skrzynka nie jest aktywna.</string>
+    <string name="shared_mailboxes_no_grant">Nie masz jeszcze dostępu do tej skrzynki. Poproś administratora o dodanie Cię.</string>
+    <string name="shared_mailboxes_grant_unreadable">Nie udało się odczytać Twojego klucza dostępu do tej skrzynki. Poproś administratora o ponowne dodanie Cię.</string>
+    <string name="shared_mailboxes_grant_wrong">Ten klucz dostępu należy do innej skrzynki. Poproś administratora o ponowne dodanie Cię.</string>
+    <string name="shared_mailboxes_grant_pending">Ta skrzynka jest jeszcze konfigurowana. Administrator musi dokończyć konfigurację w przeglądarce.</string>
+    <string name="shared_mailboxes_keys_locked">Klucze Twojego konta są niedostępne. Zaloguj się ponownie i spróbuj jeszcze raz.</string>
 </resources>

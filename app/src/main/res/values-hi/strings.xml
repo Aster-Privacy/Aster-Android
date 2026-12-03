@@ -3744,4 +3744,16 @@
     <string name="two_factor_prompt_body">दो-चरणीय प्रमाणीकरण हर बार साइन इन करते समय आपके ऑथेंटिकेटर ऐप से एक कोड मांगता है। अगर किसी को आपका पासवर्ड पता चल भी जाए, तो उस कोड के बिना वह आपके खाते में नहीं जा सकता।</string>
     <string name="two_factor_prompt_action">चालू करें</string>
     <string name="two_factor_prompt_later">अभी नहीं</string>
+    <string name="shared_mailboxes">साझा मेलबॉक्स</string>
+    <string name="shared_mailboxes_intro">साझा मेलबॉक्स खोलने पर आप उसी मेलबॉक्स के रूप में साइन इन होते हैं और वह आपके खातों में जुड़ जाता है।</string>
+    <string name="shared_mailboxes_load_failed">साझा मेलबॉक्स लोड नहीं हो सके</string>
+    <string name="shared_mailboxes_empty_title">कोई साझा मेलबॉक्स नहीं</string>
+    <string name="shared_mailboxes_empty_body">जब आपके परिवार समूह का कोई सदस्य आपको साझा मेलबॉक्स की पहुँच देता है, तो वह यहाँ दिखाई देता है। साझा मेलबॉक्स व्यवस्थापक वेब पर बनाते हैं।</string>
+    <string name="shared_mailboxes_needs_rotation">इस मेलबॉक्स को खोलने से पहले किसी व्यवस्थापक को वेब पर पहुँच का अपडेट पूरा करना होगा।</string>
+    <string name="shared_mailboxes_not_active">यह मेलबॉक्स सक्रिय नहीं है।</string>
+    <string name="shared_mailboxes_no_grant">आपके पास अभी इस मेलबॉक्स की पहुँच नहीं है। किसी व्यवस्थापक से आपको जोड़ने के लिए कहें।</string>
+    <string name="shared_mailboxes_grant_unreadable">इस मेलबॉक्स के लिए आपकी पहुँच कुंजी पढ़ी नहीं जा सकी। किसी व्यवस्थापक से आपको फिर से जोड़ने के लिए कहें।</string>
+    <string name="shared_mailboxes_grant_wrong">यह पहुँच कुंजी किसी दूसरे मेलबॉक्स की है। किसी व्यवस्थापक से आपको फिर से जोड़ने के लिए कहें।</string>
+    <string name="shared_mailboxes_grant_pending">यह मेलबॉक्स अभी सेट अप हो रहा है। किसी व्यवस्थापक को वेब पर सेटअप पूरा करना होगा।</string>
+    <string name="shared_mailboxes_keys_locked">आपके खाते की कुंजियाँ उपलब्ध नहीं हैं। फिर से साइन इन करके दोबारा कोशिश करें।</string>
 </resources>

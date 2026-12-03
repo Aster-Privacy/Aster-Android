@@ -3852,4 +3852,16 @@
     <string name="two_factor_prompt_body">İki faktörlü kimlik doğrulama, her oturum açışınızda kimlik doğrulayıcı uygulamanızdan bir kod ister. Biri parolanızı öğrense bile bu kod olmadan hesabınıza giremez.</string>
     <string name="two_factor_prompt_action">Aç</string>
     <string name="two_factor_prompt_later">Şimdi değil</string>
+    <string name="shared_mailboxes">Paylaşılan posta kutuları</string>
+    <string name="shared_mailboxes_intro">Paylaşılan bir posta kutusunu açtığınızda o posta kutusu olarak oturum açılır ve hesaplarınıza eklenir.</string>
+    <string name="shared_mailboxes_load_failed">Paylaşılan posta kutuları yüklenemedi</string>
+    <string name="shared_mailboxes_empty_title">Paylaşılan posta kutusu yok</string>
+    <string name="shared_mailboxes_empty_body">Aile grubunuzdan biri size paylaşılan bir posta kutusuna erişim verdiğinde burada görünür. Yöneticiler paylaşılan posta kutularını web üzerinde oluşturur.</string>
+    <string name="shared_mailboxes_needs_rotation">Bu posta kutusunu açabilmeniz için bir yöneticinin web üzerinde erişim güncellemesini tamamlaması gerekir.</string>
+    <string name="shared_mailboxes_not_active">Bu posta kutusu etkin değil.</string>
+    <string name="shared_mailboxes_no_grant">Bu posta kutusuna henüz erişiminiz yok. Bir yöneticiden sizi eklemesini isteyin.</string>
+    <string name="shared_mailboxes_grant_unreadable">Bu posta kutusu için erişim anahtarınız okunamadı. Bir yöneticiden sizi yeniden eklemesini isteyin.</string>
+    <string name="shared_mailboxes_grant_wrong">Bu erişim anahtarı başka bir posta kutusuna ait. Bir yöneticiden sizi yeniden eklemesini isteyin.</string>
+    <string name="shared_mailboxes_grant_pending">Bu posta kutusu hâlâ kuruluyor. Bir yöneticinin kurulumu web üzerinde tamamlaması gerekir.</string>
+    <string name="shared_mailboxes_keys_locked">Hesap anahtarlarınıza ulaşılamıyor. Yeniden oturum açıp tekrar deneyin.</string>
 </resources>

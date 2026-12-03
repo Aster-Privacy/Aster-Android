@@ -3879,4 +3879,16 @@
     <string name="two_factor_prompt_body">La autenticación de dos factores te pide un código de tu app de autenticación cada vez que inicias sesión. Aunque alguien conozca tu contraseña, no podrá entrar en tu cuenta sin ese código.</string>
     <string name="two_factor_prompt_action">Activar</string>
     <string name="two_factor_prompt_later">Ahora no</string>
+    <string name="shared_mailboxes">Buzones compartidos</string>
+    <string name="shared_mailboxes_intro">Al abrir un buzón compartido, inicias sesión como ese buzón y se añade a tus cuentas.</string>
+    <string name="shared_mailboxes_load_failed">No se pudieron cargar los buzones compartidos</string>
+    <string name="shared_mailboxes_empty_title">No hay buzones compartidos</string>
+    <string name="shared_mailboxes_empty_body">Cuando alguien de tu grupo familiar te da acceso a un buzón compartido, aparece aquí. Los administradores crean los buzones compartidos en la web.</string>
+    <string name="shared_mailboxes_needs_rotation">Un administrador debe terminar de actualizar el acceso en la web antes de que puedas abrir este buzón.</string>
+    <string name="shared_mailboxes_not_active">Este buzón no está activo.</string>
+    <string name="shared_mailboxes_no_grant">Todavía no tienes acceso a este buzón. Pide a un administrador que te añada.</string>
+    <string name="shared_mailboxes_grant_unreadable">No se pudo leer tu clave de acceso a este buzón. Pide a un administrador que te añada de nuevo.</string>
+    <string name="shared_mailboxes_grant_wrong">Esta clave de acceso pertenece a otro buzón. Pide a un administrador que te añada de nuevo.</string>
+    <string name="shared_mailboxes_grant_pending">Este buzón aún se está configurando. Un administrador debe terminar la configuración en la web.</string>
+    <string name="shared_mailboxes_keys_locked">Las claves de tu cuenta no están disponibles. Inicia sesión de nuevo e inténtalo otra vez.</string>
 </resources>

@@ -3905,4 +3905,16 @@
     <string name="two_factor_prompt_body">Two-factor authentication asks for a code from your authenticator app each time you sign in. Even if someone learns your password, they can\'t get into your account without that code.</string>
     <string name="two_factor_prompt_action">Turn on</string>
     <string name="two_factor_prompt_later">Not now</string>
+    <string name="shared_mailboxes">Shared mailboxes</string>
+    <string name="shared_mailboxes_intro">Opening a shared mailbox signs you in as that mailbox and adds it to your accounts.</string>
+    <string name="shared_mailboxes_load_failed">Could not load shared mailboxes</string>
+    <string name="shared_mailboxes_empty_title">No shared mailboxes</string>
+    <string name="shared_mailboxes_empty_body">When someone in your family group gives you access to a shared mailbox, it appears here. Admins create shared mailboxes on the web.</string>
+    <string name="shared_mailboxes_needs_rotation">An admin needs to finish updating access on the web before you can open this mailbox.</string>
+    <string name="shared_mailboxes_not_active">This mailbox is not active.</string>
+    <string name="shared_mailboxes_no_grant">You do not have access to this mailbox yet. Ask an admin to add you.</string>
+    <string name="shared_mailboxes_grant_unreadable">Your access key for this mailbox could not be read. Ask an admin to add you again.</string>
+    <string name="shared_mailboxes_grant_wrong">This access key belongs to a different mailbox. Ask an admin to add you again.</string>
+    <string name="shared_mailboxes_grant_pending">This mailbox is still being set up. An admin needs to finish setup on the web.</string>
+    <string name="shared_mailboxes_keys_locked">Your account keys are not available. Sign in again and try once more.</string>
 </resources>

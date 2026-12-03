@@ -3920,4 +3920,16 @@
     <string name="two_factor_prompt_body">При двухфакторной аутентификации при каждом входе запрашивается код из приложения-аутентификатора. Даже если кто-то узнает ваш пароль, без этого кода он не сможет войти в ваш аккаунт.</string>
     <string name="two_factor_prompt_action">Включить</string>
     <string name="two_factor_prompt_later">Не сейчас</string>
+    <string name="shared_mailboxes">Общие почтовые ящики</string>
+    <string name="shared_mailboxes_intro">Открыв общий ящик, вы входите в него как в отдельный ящик, и он добавляется в ваши аккаунты.</string>
+    <string name="shared_mailboxes_load_failed">Не удалось загрузить общие ящики</string>
+    <string name="shared_mailboxes_empty_title">Нет общих ящиков</string>
+    <string name="shared_mailboxes_empty_body">Когда участник вашей семейной группы откроет вам доступ к общему ящику, он появится здесь. Администраторы создают общие ящики в веб-версии.</string>
+    <string name="shared_mailboxes_needs_rotation">Администратор должен завершить обновление доступа в веб-версии, прежде чем вы сможете открыть этот ящик.</string>
+    <string name="shared_mailboxes_not_active">Этот ящик не активен.</string>
+    <string name="shared_mailboxes_no_grant">У вас пока нет доступа к этому ящику. Попросите администратора добавить вас.</string>
+    <string name="shared_mailboxes_grant_unreadable">Не удалось прочитать ваш ключ доступа к этому ящику. Попросите администратора добавить вас снова.</string>
+    <string name="shared_mailboxes_grant_wrong">Этот ключ доступа относится к другому ящику. Попросите администратора добавить вас снова.</string>
+    <string name="shared_mailboxes_grant_pending">Этот ящик ещё настраивается. Администратор должен завершить настройку в веб-версии.</string>
+    <string name="shared_mailboxes_keys_locked">Ключи вашего аккаунта недоступны. Войдите снова и повторите попытку.</string>
 </resources>

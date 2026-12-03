@@ -166,6 +166,7 @@ import org.astermail.android.ui.settings.detail.AliasesScreen
 import org.astermail.android.ui.settings.detail.AppearanceScreen
 import org.astermail.android.ui.settings.detail.DomainPurchaseScreen
 import org.astermail.android.ui.settings.detail.DomainsScreen
+import org.astermail.android.ui.settings.detail.SharedMailboxesScreen
 import org.astermail.android.ui.settings.detail.DomainPurchaseProgressScreen
 import org.astermail.android.ui.settings.detail.AutoForwardScreen
 import org.astermail.android.ui.settings.detail.BehaviorScreen
@@ -1994,6 +1995,20 @@ private fun AsterNavHost() {
                     }
                 },
                 on_compose_from = { address -> nav_controller.navigate(routes.compose_from(address)) },
+            )
+        }
+        composable(routes.settings_detail("shared_mailboxes")) {
+            val shared_mailbox_settings_vm = org.astermail.android.settings.shared_settings_view_model()
+            SharedMailboxesScreen(
+                on_back = { back(); Unit },
+                on_signed_in = {
+                    shared_mailbox_settings_vm.reset_for_account_switch()
+                    shared_mailbox_settings_vm.load_preferences(force = true)
+                    shared_mailbox_settings_vm.load_signature()
+                    nav_controller.navigate(routes.inbox) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
             )
         }
         composable(routes.settings_detail("domains")) {

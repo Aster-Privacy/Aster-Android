@@ -3827,4 +3827,16 @@
     <string name="two_factor_prompt_body">二要素認証をオンにすると、サインインのたびに認証アプリのコードが求められます。誰かにパスワードを知られても、そのコードがなければアカウントには入れません。</string>
     <string name="two_factor_prompt_action">オンにする</string>
     <string name="two_factor_prompt_later">後で</string>
+    <string name="shared_mailboxes">共有メールボックス</string>
+    <string name="shared_mailboxes_intro">共有メールボックスを開くと、そのメールボックスとしてサインインし、アカウントに追加されます。</string>
+    <string name="shared_mailboxes_load_failed">共有メールボックスを読み込めませんでした</string>
+    <string name="shared_mailboxes_empty_title">共有メールボックスはありません</string>
+    <string name="shared_mailboxes_empty_body">ファミリーグループのメンバーが共有メールボックスへのアクセスを許可すると、ここに表示されます。共有メールボックスは管理者がウェブで作成します。</string>
+    <string name="shared_mailboxes_needs_rotation">このメールボックスを開くには、管理者がウェブでアクセスの更新を完了する必要があります。</string>
+    <string name="shared_mailboxes_not_active">このメールボックスは有効ではありません。</string>
+    <string name="shared_mailboxes_no_grant">このメールボックスにはまだアクセスできません。管理者に追加を依頼してください。</string>
+    <string name="shared_mailboxes_grant_unreadable">このメールボックスのアクセスキーを読み取れませんでした。管理者に再度追加を依頼してください。</string>
+    <string name="shared_mailboxes_grant_wrong">このアクセスキーは別のメールボックス用です。管理者に再度追加を依頼してください。</string>
+    <string name="shared_mailboxes_grant_pending">このメールボックスはまだ設定中です。管理者がウェブで設定を完了する必要があります。</string>
+    <string name="shared_mailboxes_keys_locked">アカウントのキーを利用できません。もう一度サインインしてからお試しください。</string>
 </resources>
