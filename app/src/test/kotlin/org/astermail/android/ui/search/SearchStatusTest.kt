@@ -67,6 +67,18 @@ class SearchStatusTest {
     }
 
     @Test
+    fun metadata_indexing_without_a_total_still_reports_what_is_indexed() {
+        val shown = status(
+            metadata_indexing = true,
+            metadata = IndexProgress(indexed = 13_811, total = 0, started_at_ms = 0L),
+        )
+        assertEquals(SearchStatusKind.indexing_mail, shown?.kind)
+        assertEquals(13_811, shown?.done)
+        assertEquals(0, shown?.total)
+        assertNull(shown?.fraction)
+    }
+
+    @Test
     fun body_progress_shows_text_indexing() {
         val shown = status(body = progress(25, 100))
         assertEquals(SearchStatusKind.indexing_text, shown?.kind)

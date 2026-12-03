@@ -3655,6 +3655,9 @@
     <string name="search_status_partial">परिणाम अधूरे हो सकते हैं</string>
     <string name="search_status_count">%2$s में से %1$s</string>
     <string name="search_status_indexed_count">%1$s अनुक्रमित</string>
+    <string name="search_indexing_body">पुराने संदेश अभी खोज में उपलब्ध नहीं हो सकते हैं।</string>
+    <string name="search_limited_title">अनुक्रमित मेल में कोई मिलान नहीं मिला</string>
+    <string name="search_limited_body">पुराने संदेश खोज में उपलब्ध नहीं हो सकते हैं।</string>
     <string name="search_refine_placeholder">परिणामों में खोजें</string>
     <string name="mail_key_upgrade_title">आपके सहेजे गए मेल अपडेट हो रहे हैं</string>
     <string name="mail_key_upgrade_running">Aster Mail आपके सहेजे गए संदेशों को आपकी मौजूदा कुंजियों से फिर से एन्क्रिप्ट कर रहा है। पूरा होने तक यह विंडो खुली रखें।</string>

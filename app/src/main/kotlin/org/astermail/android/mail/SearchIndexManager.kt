@@ -138,6 +138,9 @@ class SearchIndexManager @Inject constructor(
     private val _body_index_progress = MutableStateFlow<IndexProgress?>(null)
     val body_index_progress: StateFlow<IndexProgress?> = _body_index_progress.asStateFlow()
 
+    private val _body_index_complete = MutableStateFlow(false)
+    val body_index_complete: StateFlow<Boolean> = _body_index_complete.asStateFlow()
+
     @Volatile
     private var body_backfill_job: Job? = null
 
@@ -156,15 +159,24 @@ class SearchIndexManager @Inject constructor(
         context.getSharedPreferences("search_index", android.content.Context.MODE_PRIVATE)
     }
 
+    private val _index_complete = MutableStateFlow(false)
+    val index_complete: StateFlow<Boolean> = _index_complete.asStateFlow()
+
     private val _index_paused = MutableStateFlow(false)
     val index_paused: StateFlow<Boolean> = _index_paused.asStateFlow()
 
     private val _index_progress = MutableStateFlow<IndexProgress?>(null)
     val index_progress: StateFlow<IndexProgress?> = _index_progress.asStateFlow()
 
+    private val epoch = java.util.concurrent.atomic.AtomicInteger(0)
+
     init {
+        val startup_epoch = epoch.get()
         scope.launch {
             _index_paused.value = pause_prefs.getBoolean(KEY_INDEX_PAUSED, false)
+            val completed = has_completed_build()
+            mutex.withLock { if (epoch.get() == startup_epoch) _index_complete.value = completed }
+            refresh_body_complete(startup_epoch)
         }
         scope.launch {
             index_ready.collect { ready -> if (ready) start_body_backfill() }
@@ -226,6 +238,13 @@ class SearchIndexManager @Inject constructor(
             null
         }
 
+    private suspend fun refresh_body_complete(expected_epoch: Int? = null) {
+        val complete = runCatching { body_dao.unindexed_head(1).isEmpty() }.getOrDefault(false)
+        mutex.withLock {
+            if (expected_epoch == null || epoch.get() == expected_epoch) _body_index_complete.value = complete
+        }
+    }
+
     private suspend fun run_body_backfill(started_epoch: Int) {
         val started_at = _body_index_progress.value?.started_at_ms ?: System.currentTimeMillis()
         body_progress_published_at = 0L
@@ -235,6 +254,7 @@ class SearchIndexManager @Inject constructor(
             val indexed = body_dao.indexed_cached_count()
             if (body_index_progress_of(indexed, body_failed_ids.size, total, started_at) == null) {
                 body_cursor = null
+                refresh_body_complete(started_epoch)
                 return
             }
             if (!on_unmetered_network()) {
@@ -250,6 +270,7 @@ class SearchIndexManager @Inject constructor(
             }
             if (rows.isEmpty()) {
                 body_cursor = null
+                refresh_body_complete(started_epoch)
                 return
             }
             emit_body_progress(indexed, total, started_at, waiting = false, force = true)
@@ -289,8 +310,6 @@ class SearchIndexManager @Inject constructor(
     @Volatile
     private var is_building = false
 
-    private val epoch = java.util.concurrent.atomic.AtomicInteger(0)
-
     private val read_overlays = java.util.concurrent.CopyOnWriteArraySet<(String) -> Boolean?>()
 
     fun add_read_overlay(overlay: (String) -> Boolean?) {
@@ -326,6 +345,7 @@ class SearchIndexManager @Inject constructor(
     }
 
     private fun mark_full_build() {
+        _index_complete.value = true
         runCatching {
             pause_prefs.edit()
                 .putLong(KEY_LAST_FULL_BUILD, System.currentTimeMillis())
@@ -333,6 +353,8 @@ class SearchIndexManager @Inject constructor(
                 .apply()
         }
     }
+
+    fun is_index_complete(): Boolean = has_completed_build()
 
     private fun has_completed_build(): Boolean =
         runCatching { pause_prefs.getBoolean(KEY_INDEX_COMPLETE, false) }.getOrDefault(false)
@@ -355,6 +377,7 @@ class SearchIndexManager @Inject constructor(
     }
 
     private fun forget_build_state() {
+        _index_complete.value = false
         runCatching {
             pause_prefs.edit()
                 .remove(KEY_LAST_FULL_BUILD)
@@ -554,6 +577,7 @@ class SearchIndexManager @Inject constructor(
     suspend fun refresh_index_and_wait() {
         if (_index_paused.value) return
         build_index_background()
+        build_job?.takeIf { it.isActive }?.join()
     }
 
     internal var register_network_callback: (() -> Unit) -> () -> Unit = ::register_default_network_callback
@@ -929,6 +953,7 @@ class SearchIndexManager @Inject constructor(
             body_failed_ids.clear()
             body_cursor = null
             _body_index_progress.value = null
+            _body_index_complete.value = false
             forget_build_state()
             _index_ready.value = false
             _index_progress.value = null
@@ -1428,6 +1453,7 @@ class SearchIndexManager @Inject constructor(
             withContext(NonCancellable) {
                 mutex.withLock { is_building = false }
                 _index_progress.value = null
+                kotlinx.coroutines.withTimeoutOrNull(BODY_COMPLETE_CHECK_TIMEOUT_MS) { refresh_body_complete(my_epoch) }
             }
         }
     }
@@ -1499,6 +1525,7 @@ class SearchIndexManager @Inject constructor(
         const val MAX_POISONED_IDS = 2000
         const val STARTUP_BUILD_DELAY_MS = 4000L
         val WALK_REQUEST_RETRY_DELAYS_MS = longArrayOf(1_000L, 3_000L, 9_000L)
+        const val BODY_COMPLETE_CHECK_TIMEOUT_MS = 2_000L
         const val MAX_NETWORK_WAITS = 5
         const val TAIL_PAGES_PER_TURN = 2
         const val NETWORK_WAIT_SLICE_MS = 15_000L

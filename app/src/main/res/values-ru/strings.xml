@@ -3825,6 +3825,9 @@
     <string name="search_status_partial">Результаты могут быть неполными</string>
     <string name="search_status_count">%1$s из %2$s</string>
     <string name="search_status_indexed_count">Проиндексировано: %1$s</string>
+    <string name="search_indexing_body">Старые письма могут быть пока недоступны для поиска.</string>
+    <string name="search_limited_title">Нет совпадений в проиндексированной почте</string>
+    <string name="search_limited_body">Старые письма могут быть недоступны для поиска.</string>
     <string name="search_refine_placeholder">Искать в результатах</string>
     <string name="mail_key_upgrade_title">Обновление сохранённой почты</string>
     <string name="mail_key_upgrade_running">Aster Mail повторно шифрует ваши сохранённые сообщения текущими ключами. Не закрывайте это окно до завершения.</string>

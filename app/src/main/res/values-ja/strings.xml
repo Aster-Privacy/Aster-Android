@@ -3741,6 +3741,9 @@
     <string name="search_status_partial">結果が不完全な可能性があります</string>
     <string name="search_status_count">%1$s / %2$s</string>
     <string name="search_status_indexed_count">%1$s 件をインデックス済み</string>
+    <string name="search_indexing_body">古いメッセージはまだ検索できない場合があります。</string>
+    <string name="search_limited_title">インデックス済みのメールに該当するものはありません</string>
+    <string name="search_limited_body">古いメッセージは検索できない場合があります。</string>
     <string name="search_refine_placeholder">結果内を検索</string>
     <string name="mail_key_upgrade_title">保存済みのメールを更新しています</string>
     <string name="mail_key_upgrade_running">Aster Mail は保存済みのメッセージを現在の鍵で再暗号化しています。完了するまでこのウィンドウを開いたままにしてください。</string>

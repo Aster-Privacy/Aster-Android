@@ -3764,6 +3764,9 @@
     <string name="search_status_partial">Ergebnisse sind möglicherweise unvollständig</string>
     <string name="search_status_count">%1$s von %2$s</string>
     <string name="search_status_indexed_count">%1$s indexiert</string>
+    <string name="search_indexing_body">Ältere Nachrichten sind möglicherweise noch nicht durchsuchbar.</string>
+    <string name="search_limited_title">Keine Treffer in indexierten E-Mails</string>
+    <string name="search_limited_body">Ältere Nachrichten sind möglicherweise nicht durchsuchbar.</string>
     <string name="search_refine_placeholder">In Ergebnissen suchen</string>
     <string name="mail_key_upgrade_title">Gespeicherte E-Mails werden aktualisiert</string>
     <string name="mail_key_upgrade_running">Aster Mail verschlüsselt deine gespeicherten Nachrichten mit deinen aktuellen Schlüsseln neu. Lass dieses Fenster geöffnet, bis der Vorgang abgeschlossen ist.</string>

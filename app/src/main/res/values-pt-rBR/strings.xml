@@ -3789,6 +3789,9 @@
     <string name="search_status_partial">Os resultados podem estar incompletos</string>
     <string name="search_status_count">%1$s de %2$s</string>
     <string name="search_status_indexed_count">%1$s indexados</string>
+    <string name="search_indexing_body">Mensagens mais antigas ainda podem não estar disponíveis na busca.</string>
+    <string name="search_limited_title">Nenhuma correspondência nos e-mails indexados</string>
+    <string name="search_limited_body">Mensagens mais antigas podem não estar disponíveis na busca.</string>
     <string name="search_refine_placeholder">Pesquisar nos resultados</string>
     <string name="mail_key_upgrade_title">Atualizando seus e-mails salvos</string>
     <string name="mail_key_upgrade_running">O Aster Mail está criptografando novamente suas mensagens salvas com suas chaves atuais. Mantenha esta janela aberta até terminar.</string>

@@ -3763,6 +3763,9 @@
     <string name="search_status_partial">Sonuçlar eksik olabilir</string>
     <string name="search_status_count">%1$s / %2$s</string>
     <string name="search_status_indexed_count">%1$s dizinlendi</string>
+    <string name="search_indexing_body">Eski iletiler henüz aranabilir olmayabilir.</string>
+    <string name="search_limited_title">Dizinlenmiş postada eşleşme yok</string>
+    <string name="search_limited_body">Eski iletiler aranabilir olmayabilir.</string>
     <string name="search_refine_placeholder">Sonuçlarda ara</string>
     <string name="mail_key_upgrade_title">Kayıtlı e-postalarınız güncelleniyor</string>
     <string name="mail_key_upgrade_running">Aster Mail, kayıtlı iletilerinizi mevcut anahtarlarınızla yeniden şifreliyor. İşlem bitene kadar bu pencereyi açık tutun.</string>

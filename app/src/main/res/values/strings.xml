@@ -3814,6 +3814,9 @@
     <string name="search_status_partial">Results might be incomplete</string>
     <string name="search_status_count">%1$s of %2$s</string>
     <string name="search_status_indexed_count">%1$s indexed</string>
+    <string name="search_indexing_body">Older messages may not be searchable yet.</string>
+    <string name="search_limited_title">No matches in indexed mail</string>
+    <string name="search_limited_body">Older messages may not be searchable.</string>
     <string name="search_refine_placeholder">Search within results</string>
     <string name="mail_key_upgrade_title">Updating your saved mail</string>
     <string name="mail_key_upgrade_running">Aster Mail is re-encrypting your saved messages with your current keys. Keep this window open until it finishes.</string>
