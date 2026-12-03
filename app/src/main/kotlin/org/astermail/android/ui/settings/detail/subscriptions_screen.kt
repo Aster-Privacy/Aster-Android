@@ -1711,9 +1711,30 @@ private fun cancel_reason_label(reason: String): Int = when (reason) {
     "missing_feature" -> R.string.cancel_reason_missing_feature
     "switched_provider" -> R.string.cancel_reason_switched_provider
     "bugs" -> R.string.cancel_reason_bugs
+    "delivery_problems" -> R.string.cancel_reason_delivery_problems
     "privacy_trust" -> R.string.cancel_reason_privacy_trust
+    "payment_issue" -> R.string.cancel_reason_payment_issue
+    "no_auto_renew" -> R.string.cancel_reason_no_auto_renew
+    "duplicate_account" -> R.string.cancel_reason_duplicate_account
     "just_testing" -> R.string.cancel_reason_just_testing
     else -> R.string.cancel_reason_other
+}
+
+@StringRes
+private fun cancel_reason_prompt(reason: String?): Int = when (reason) {
+    "too_expensive" -> R.string.cancel_reason_prompt_too_expensive
+    "not_using" -> R.string.cancel_reason_prompt_not_using
+    "missing_feature" -> R.string.cancel_reason_prompt_missing_feature
+    "switched_provider" -> R.string.cancel_reason_prompt_switched_provider
+    "bugs" -> R.string.cancel_reason_prompt_bugs
+    "delivery_problems" -> R.string.cancel_reason_prompt_delivery_problems
+    "privacy_trust" -> R.string.cancel_reason_prompt_privacy_trust
+    "payment_issue" -> R.string.cancel_reason_prompt_payment_issue
+    "no_auto_renew" -> R.string.cancel_reason_prompt_no_auto_renew
+    "duplicate_account" -> R.string.cancel_reason_prompt_duplicate_account
+    "just_testing" -> R.string.cancel_reason_prompt_just_testing
+    "other" -> R.string.cancel_reason_prompt_other
+    else -> R.string.cancel_reason_text_placeholder
 }
 
 private enum class CancelOffer { price, unused, missing, none }
@@ -2006,7 +2027,7 @@ private fun cancel_subscription_flow(
                     AsterTextField(
                         value = reason_text,
                         onValueChange = { reason_text = it.take(org.astermail.android.billing.MAX_CANCEL_REASON_TEXT) },
-                        placeholder = stringResource(R.string.cancel_reason_text_placeholder),
+                        placeholder = stringResource(cancel_reason_prompt(reason)),
                         singleLine = false,
                         min_lines = 2,
                         max_lines = 4,

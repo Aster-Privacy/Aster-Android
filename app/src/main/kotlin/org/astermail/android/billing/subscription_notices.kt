@@ -107,7 +107,11 @@ val CANCEL_REASONS = listOf(
     "missing_feature",
     "switched_provider",
     "bugs",
+    "delivery_problems",
     "privacy_trust",
+    "payment_issue",
+    "no_auto_renew",
+    "duplicate_account",
     "just_testing",
     "other",
 )
