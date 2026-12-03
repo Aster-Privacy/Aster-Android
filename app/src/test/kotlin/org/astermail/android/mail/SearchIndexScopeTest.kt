@@ -172,7 +172,7 @@ class SearchIndexScopeTest {
             labels = emptyList(),
             raw_item = mockk(relaxed = true),
         )
-        coEvery { repository.decrypt_items_for_cache(any()) } returns listOf(stale)
+        coEvery { repository.decrypt_items_for_index_walk(any()) } returns IndexWalkPage(listOf(stale))
         var pending: Boolean? = true
         val overlay: (String) -> Boolean? = { id -> if (id == "i2") pending else null }
         manager.add_read_overlay(overlay)

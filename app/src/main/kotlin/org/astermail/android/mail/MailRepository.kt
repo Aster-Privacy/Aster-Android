@@ -114,6 +114,7 @@ import org.astermail.android.storage.outbox.PendingSendDao
 import org.astermail.android.storage.outbox.PendingSendEntity
 import org.astermail.android.storage.search.MessageBodyDao
 import org.astermail.android.storage.search.MessageBodyEntity
+import org.astermail.android.storage.search.MessageBodyIndexEntity
 import org.astermail.android.storage.search.ThreadSnapshotDao
 import org.astermail.android.storage.search.ThreadSnapshotEntity
 import org.astermail.android.storage.search.message_body_cache_limit
@@ -269,6 +270,11 @@ private data class SignedMimePayload(
     val mime_base64: String,
     val signature: String,
     val micalg: String,
+)
+
+class IndexWalkPage(
+    val items: List<InboxItem>,
+    val bodies: Map<String, MessageBodyIndexEntity> = emptyMap(),
 )
 
 data class DecryptedEnvelope(
@@ -4980,6 +4986,13 @@ class MailRepository @Inject constructor(
     suspend fun decrypt_items_for_cache(items: List<MailItem>): List<InboxItem> =
         decrypt_items_parallel(items)
 
+    suspend fun decrypt_items_for_index_walk(items: List<MailItem>): IndexWalkPage {
+        val bodies = java.util.concurrent.ConcurrentHashMap<String, MessageBodyIndexEntity>()
+        val visible = decrypt_items_batch(items, body_rows = bodies).visible
+        val shown = visible.mapTo(HashSet()) { it.id }
+        return IndexWalkPage(visible, bodies.filterKeys { it in shown })
+    }
+
     private suspend fun decrypt_items_parallel(items: List<MailItem>): List<InboxItem> =
         decrypt_items_batch(items).visible
 
@@ -5033,6 +5046,7 @@ class MailRepository @Inject constructor(
     private suspend fun decrypt_items_batch(
         source: List<MailItem>,
         backfill_budget_ms: Long = 0L,
+        body_rows: java.util.concurrent.ConcurrentHashMap<String, MessageBodyIndexEntity>? = null,
     ): DecryptBatch =
         withContext(Dispatchers.IO) {
             val items = if (backfill_budget_ms > 0L) {
@@ -5053,7 +5067,13 @@ class MailRepository @Inject constructor(
                 async(Dispatchers.IO) {
                     val readiness = capture_decrypt_readiness(session_key_store)
                     try {
-                        decrypt_inbox_item(item, overrides[item.id], key_sets, base_envelopes[item.id])
+                        decrypt_inbox_item(
+                            item,
+                            overrides[item.id],
+                            key_sets,
+                            base_envelopes[item.id],
+                            body_rows?.let { rows -> { row -> rows[row.message_id] = row } },
+                        )
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (error: Throwable) {
@@ -5086,6 +5106,7 @@ class MailRepository @Inject constructor(
         ratchet_override: String? = null,
         key_sets: Lazy<List<InboundRatchetKeySet>>? = null,
         base_envelope: DecryptedEnvelope? = null,
+        body_sink: ((MessageBodyIndexEntity) -> Unit)? = null,
     ): InboxItem {
         get_user_email()
         note_own_authored(item.id, item.item_type ?: item.metadata?.item_type)
@@ -5113,6 +5134,16 @@ class MailRepository @Inject constructor(
             ) == DecryptVerdict.pending
         val is_decrypt_pending = (is_undecryptable && envelope?.is_decrypt_pending == true) ||
             is_envelope_missing || is_envelope_settling
+        if (body_sink != null && envelope != null && !is_undecryptable && !is_decrypt_pending && !envelope.is_pgp_placeholder) {
+            walk_body_index_row_of(
+                item.id,
+                item.message_ts ?: item.created_at ?: "",
+                envelope.body_text,
+                envelope.body_html,
+                InboundAttachmentKeyStore.filenames(item.id),
+                System.currentTimeMillis(),
+            )?.let(body_sink)
+        }
         val show_placeholder = is_undecryptable && !is_decrypt_pending
         val loading_text = if (is_envelope_missing || is_envelope_settling) {
             context.getString(R.string.loading)

@@ -31,6 +31,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -43,15 +44,18 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import org.astermail.android.api.ApiError
 import org.astermail.android.api.mail.MailApi
 import org.astermail.android.api.mail.MailItem
+import org.astermail.android.api.mail.MailItemsListResponse
 import org.astermail.android.storage.search.AsterDatabase
 import org.astermail.android.storage.search.BodyBackfillRow
-import org.astermail.android.storage.search.MessageBodyIndexEntity
 import org.astermail.android.storage.search.DecryptedMailDao
 import org.astermail.android.storage.search.DecryptedMailEntity
 import org.astermail.android.storage.search.InboxWindowRow
 import org.astermail.android.storage.search.MessageBodyIndexDao
+import org.astermail.android.storage.search.MessageBodyIndexEntity
+import org.astermail.android.ui.search.parse_item_timestamp
 
 private const val armored_prefix = "-----BEGIN PGP MESSAGE"
 private const val snoozed_page_size = 200
@@ -740,6 +744,12 @@ class SearchIndexManager @Inject constructor(
         }
         if (!took_lock) return
         val my_epoch = epoch.get()
+        suspend fun make_fills() = DeferredEnvelopeFills<IndexScope>(
+            CoroutineScope(currentCoroutineContext()),
+            { !_index_paused.value && epoch.get() == my_epoch },
+        ) { repository.refill_missing_envelopes(it) }
+        var fills = make_fills()
+        var prefetch: PagePrefetch? = null
         try {
             purge_bundle_poisoned()
             val existing_ids = dao.get_all_ids().toHashSet()
@@ -754,105 +764,168 @@ class SearchIndexManager @Inject constructor(
             val page_size = 200
             val max_pages = 500
             val build_budget_ms = 10 * 60 * 1000L
-            var total_target = 0
-            var processed = 0
-            var shown = 0
             val started_at = System.currentTimeMillis()
             var walk_complete = true
             var caught_up = true
-            if (!quiet) {
-                total_target = count_index_target(page_size * max_pages)
-                shown = resumed_progress(start_ids.size, total_target)
-                if (shown > 0 && epoch.get() == my_epoch) {
-                    _index_progress.value = IndexProgress(
-                        indexed = shown,
-                        total = total_target,
-                        started_at_ms = started_at,
-                    )
+            fun publish_walk_progress() {
+                if (quiet || epoch.get() != my_epoch) return
+                _index_progress.value = IndexProgress(
+                    indexed = existing_ids.size,
+                    total = 0,
+                    started_at_ms = started_at,
+                )
+            }
+            if (start_ids.isNotEmpty()) publish_walk_progress()
+            fun release_unfilled(items: List<InboxItem>) {
+                if (epoch.get() == my_epoch) items.forEach { poisoned_ids.remove(it.id) }
+            }
+            suspend fun persist_fills(ready: List<DeferredEnvelopeFills.Result<IndexScope>>) {
+                for (fill in ready) {
+                    if (_index_paused.value) {
+                        release_unfilled(fill.items)
+                        continue
+                    }
+                    release_unfilled(fill.items.filter { it.id in existing_ids })
+                    val rows = fill.items.filter { it.id !in existing_ids }
+                        .mapNotNull { fill.filled[it.id] }
+                        .map { it.with_scope_flags(fill.key) }
+                    if (rows.isEmpty()) continue
+                    val persisted = cache_items(rows, my_epoch)
+                    existing_ids.addAll(persisted)
+                    added_ids.addAll(persisted)
+                    if (epoch.get() == my_epoch) poisoned_ids.removeAll(persisted)
                 }
             }
-            for (scope in index_scopes) {
+            suspend fun settle_fills(timeout_ms: Long): Boolean {
+                val drained = fills.drain(timeout_ms)
+                persist_fills(drained.ready)
+                release_unfilled(drained.abandoned)
+                fills.cancel()
+                fills = make_fills()
+                return drained.abandoned.isEmpty()
+            }
+            class ClassifiedPage(
+                val scoped_items: List<MailItem>,
+                val new_items: List<MailItem>,
+                val known_ids: List<String>,
+            )
+            fun classify_page(response: MailItemsListResponse): ClassifiedPage {
+                val scoped_items = response.items.filter { is_indexed_item_type(it.item_type) }
+                response.items.mapTo(walked_ids) { it.id }
+                val new_items = scoped_items.filter { it.id !in existing_ids && it.id !in poisoned_ids }
+                val known_ids = scoped_items.map { it.id }.filter { it in existing_ids }
+                return ClassifiedPage(scoped_items, new_items, known_ids)
+            }
+            suspend fun persist_page(response: MailItemsListResponse, classified: ClassifiedPage, scope: IndexScope) {
+                val scoped_items = classified.scoped_items
+                val new_items = classified.new_items
+                val known_ids = classified.known_ids
+                if (known_ids.isNotEmpty() && epoch.get() == my_epoch) {
+                    val known_set = known_ids.toHashSet()
+                    val known_items = scoped_items.filter { it.id in known_set }
+                    refresh_known_flags(known_items)
+                    when (scope.is_trashed) {
+                        true -> dao.mark_trashed(known_ids)
+                        false -> dao.mark_untrashed(known_ids)
+                        else -> {}
+                    }
+                    if (scope.archived_from_item) {
+                        val archived = known_items.filter { it.is_archived == true }.map { it.id }
+                        val unarchived = known_items.filter { it.is_archived != true }.map { it.id }
+                        if (archived.isNotEmpty()) dao.mark_archived(archived)
+                        if (unarchived.isNotEmpty()) dao.mark_unarchived(unarchived)
+                    } else {
+                        when (scope.is_archived) {
+                            true -> dao.mark_archived(known_ids)
+                            false -> dao.mark_unarchived(known_ids)
+                            else -> {}
+                        }
+                    }
+                    when (scope.is_spam) {
+                        true -> dao.mark_spam(known_ids)
+                        false -> dao.mark_unspam(known_ids)
+                        else -> {}
+                    }
+                }
+                if (new_items.isNotEmpty()) {
+                    val walk_page = repository.decrypt_items_for_index_walk(new_items)
+                    val decrypted = walk_page.items.map { it.with_scope_flags(scope) }
+                    val persisted = cache_items(decrypted, my_epoch)
+                    existing_ids.addAll(persisted)
+                    added_ids.addAll(persisted)
+                    write_walk_bodies(walk_page.bodies, decrypted.filter { it.id in persisted }, my_epoch)
+                    if (epoch.get() == my_epoch) {
+                        decrypted.filter { is_index_poisoned(it) }.mapTo(poisoned_ids) { it.id }
+                    }
+                    decrypted.filter { it.is_envelope_missing }.let { missing ->
+                        if (!fills.enqueue(scope, missing)) release_unfilled(missing)
+                    }
+                }
+                publish_walk_progress()
+            }
+            for ((scope_index, scope) in index_scopes.withIndex()) {
                 var cursor: String? = null
                 var page = 0
                 var scope_complete = false
-                while (page < max_pages) {
-                    if (System.currentTimeMillis() - started_at > build_budget_ms) break
-                    val response = mail_api.list_messages(
+                suspend fun fetch_page(page_cursor: String?, page_index: Int): MailItemsListResponse =
+                    mail_api.list_messages(
                         limit = page_size,
-                        cursor = cursor,
+                        cursor = page_cursor,
                         item_type = scope.item_type,
                         is_trashed = scope.is_trashed,
                         is_archived = scope.is_archived,
                         is_spam = scope.is_spam,
-                        skip_total = if (page > 0) true else null,
+                        skip_total = if (page_index > 0) true else null,
                     )
-                    val scoped_items = response.items.filter { is_indexed_item_type(it.item_type) }
-                    if (quiet && page == 0 && response.total >= 0) {
-                        total_target += minOf(response.total, max_pages * page_size)
-                    }
-                    response.items.mapTo(walked_ids) { it.id }
-                    val new_items = scoped_items.filter { it.id !in existing_ids && it.id !in poisoned_ids }
-                    val known_ids = scoped_items.map { it.id }.filter { it in existing_ids }
-                    if (known_ids.isNotEmpty()) {
-                        val known_set = known_ids.toHashSet()
-                        val known_items = scoped_items.filter { it.id in known_set }
-                        refresh_known_flags(known_items)
-                        when (scope.is_trashed) {
-                            true -> dao.mark_trashed(known_ids)
-                            false -> dao.mark_untrashed(known_ids)
-                            else -> {}
-                        }
-                        if (scope.archived_from_item) {
-                            val archived = known_items.filter { it.is_archived == true }.map { it.id }
-                            val unarchived = known_items.filter { it.is_archived != true }.map { it.id }
-                            if (archived.isNotEmpty()) dao.mark_archived(archived)
-                            if (unarchived.isNotEmpty()) dao.mark_unarchived(unarchived)
-                        } else {
-                            when (scope.is_archived) {
-                                true -> dao.mark_archived(known_ids)
-                                false -> dao.mark_unarchived(known_ids)
-                                else -> {}
-                            }
-                        }
-                        when (scope.is_spam) {
-                            true -> dao.mark_spam(known_ids)
-                            false -> dao.mark_unspam(known_ids)
-                            else -> {}
+                while (page < max_pages) {
+                    if (System.currentTimeMillis() - started_at > build_budget_ms) break
+                    persist_fills(fills.take_ready())
+                    prefetch?.let { stale ->
+                        if (stale.cursor != cursor || stale.page != page) {
+                            stale.response.cancel()
+                            prefetch = null
                         }
                     }
-                    if (new_items.isNotEmpty()) {
-                        val decrypted = repository.decrypt_items_for_cache(new_items).map {
-                            it.copy(
-                                is_trashed = scope.is_trashed ?: it.is_trashed,
-                                is_archived = if (scope.archived_from_item) it.is_archived else scope.is_archived ?: it.is_archived,
-                                is_spam = scope.is_spam ?: it.is_spam,
-                            )
-                        }
-                        val persisted = cache_items(decrypted, my_epoch)
-                        existing_ids.addAll(persisted)
-                        added_ids.addAll(persisted)
-                        if (epoch.get() == my_epoch) {
-                            decrypted.filter { is_index_poisoned(it) }.mapTo(poisoned_ids) { it.id }
-                        }
-                    }
-                    processed += response.items.size
-                    if (!quiet && epoch.get() == my_epoch) {
-                        shown = maxOf(shown, processed)
-                        _index_progress.value = IndexProgress(
-                            indexed = shown,
-                            total = maxOf(total_target, shown),
-                            started_at_ms = started_at,
+                    val ready = prefetch
+                    prefetch = null
+                    val response = if (ready != null) ready.response.await().getOrThrow() else fetch_page(cursor, page)
+                    val classified = classify_page(response)
+                    val new_items = classified.new_items
+                    val known_ids = classified.known_ids
+                    val upcoming_cursor = response.next_cursor
+                    if (upcoming_cursor != null && response.has_more && page + 1 < max_pages &&
+                        (new_items.isNotEmpty() || !incremental) &&
+                        !_index_paused.value && System.currentTimeMillis() - started_at <= build_budget_ms
+                    ) {
+                        val upcoming_page = page + 1
+                        prefetch = PagePrefetch(
+                            upcoming_cursor,
+                            upcoming_page,
+                            CoroutineScope(currentCoroutineContext()).async {
+                                try {
+                                    Result.success(fetch_page(upcoming_cursor, upcoming_page))
+                                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                    throw cancelled
+                                } catch (error: Throwable) {
+                                    Result.failure(error)
+                                }
+                            },
                         )
                     }
+                    persist_page(response, classified, scope)
                     if (!response.has_more) {
                         scope_complete = true
                         break
                     }
                     if (incremental && new_items.isEmpty()) break
-                    if (response.next_cursor == null) break
-                    cursor = response.next_cursor
+                    val next_cursor = response.next_cursor
+                    if (next_cursor == null) break
+                    cursor = next_cursor
                     page++
                 }
+                prefetch?.response?.cancel()
+                prefetch = null
+                val fills_clean = settle_fills(DEFERRED_FILL_DRAIN_MS)
                 if (!scope_complete) walk_complete = false
                 if (!scope_complete && !incremental) caught_up = false
             }
@@ -866,11 +939,16 @@ class SearchIndexManager @Inject constructor(
                 }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
             }
             if (epoch.get() == my_epoch && walk_complete) {
-                _index_ready.value = true
-                mark_full_build()
+                mutex.withLock {
+                    if (epoch.get() == my_epoch) {
+                        _index_ready.value = true
+                        mark_full_build()
+                    }
+                }
             } else if (epoch.get() == my_epoch && incremental && caught_up) {
                 _index_ready.value = true
             }
+            if (epoch.get() == my_epoch && _index_ready.value) start_body_backfill()
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (error: Throwable) {
@@ -878,6 +956,8 @@ class SearchIndexManager @Inject constructor(
                 android.util.Log.w("SearchIndexManager", "index build aborted", error)
             }
         } finally {
+            prefetch?.response?.cancel()
+            fills.cancel()
             withContext(NonCancellable) {
                 mutex.withLock { is_building = false }
                 _index_progress.value = null
@@ -885,25 +965,43 @@ class SearchIndexManager @Inject constructor(
         }
     }
 
+    private suspend fun write_walk_bodies(
+        bodies: Map<String, MessageBodyIndexEntity>,
+        items: List<InboxItem>,
+        my_epoch: Int,
+    ) {
+        if (items.isEmpty() || bodies.isEmpty()) return
+        try {
+            mutex.withLock {
+                if (epoch.get() == my_epoch) {
+                    val protected_tokens = org.astermail.android.folders.folder_lock_store.protected_tokens()
+                    val rows = items
+                        .filterNot { item ->
+                            protected_tokens.isNotEmpty() &&
+                                org.astermail.android.folders.inbox_item_folder_tokens(item)
+                                    .any { it in protected_tokens }
+                        }
+                        .mapNotNull { bodies[it.id] }
+                    if (rows.isNotEmpty()) {
+                        body_dao.replace_all(rows)
+                        body_failed_ids.removeAll(rows.mapTo(HashSet()) { it.message_id })
+                    }
+                }
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+        }
+    }
+
     private fun is_indexed_item_type(item_type: String?): Boolean =
         item_type == null || item_type == "received"
 
-    private suspend fun count_index_target(cap: Int): Int {
-        var total = 0
-        for (scope in index_scopes) {
-            val response = mail_api.list_messages(
-                limit = 1,
-                cursor = null,
-                item_type = scope.item_type,
-                is_trashed = scope.is_trashed,
-                is_archived = scope.is_archived,
-                is_spam = scope.is_spam,
-                skip_total = null,
-            )
-            if (response.total > 0) total += minOf(response.total, cap)
-        }
-        return total
-    }
+    private fun InboxItem.with_scope_flags(scope: IndexScope): InboxItem = copy(
+        is_trashed = scope.is_trashed ?: is_trashed,
+        is_archived = if (scope.archived_from_item) is_archived else scope.is_archived ?: is_archived,
+        is_spam = scope.is_spam ?: is_spam,
+    )
 
     private companion object {
         const val BODY_BACKFILL_BATCH = 120
@@ -923,6 +1021,7 @@ class SearchIndexManager @Inject constructor(
         const val POISONED_TTL_MS = 24 * 60 * 60 * 1000L
         const val MAX_POISONED_IDS = 2000
         const val STARTUP_BUILD_DELAY_MS = 4000L
+        const val DEFERRED_FILL_DRAIN_MS = 20_000L
         const val MAX_TRACKED_ABSENCES = 500
         const val WINDOW_ABSENCES_BEFORE_REMOVAL = 2
         const val SERVER_ID_PAGE_SIZE = 200
@@ -1054,6 +1153,12 @@ class SearchIndexManager @Inject constructor(
         return indexable.map { it.id }.toSet()
     }
 }
+
+private class PagePrefetch(
+    val cursor: String?,
+    val page: Int,
+    val response: kotlinx.coroutines.Deferred<Result<MailItemsListResponse>>,
+)
 
 internal fun is_index_poisoned(item: InboxItem): Boolean {
     if (item.is_undecryptable || item.is_envelope_missing) return true
