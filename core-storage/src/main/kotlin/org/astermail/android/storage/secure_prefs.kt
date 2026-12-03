@@ -41,6 +41,8 @@ const val rekey_max_attempts = 3
 
 internal val create_retry_delays_ms = longArrayOf(150L, 450L)
 
+internal const val warm_parallelism = 4
+
 internal const val rekeyed_suffix = "_v2"
 
 object SecurePrefs {
@@ -62,8 +64,14 @@ object SecurePrefs {
     fun open(context: Context, name: String): SharedPreferences {
         opened[name]?.let { return it }
         val app = context.applicationContext
-        return opened.computeIfAbsent(name) { open_uncached(app, it) }
+        val lock = name_locks.computeIfAbsent(name) { Any() }
+        synchronized(lock) {
+            opened[name]?.let { return it }
+            return open_uncached(app, name).also { opened[name] = it }
+        }
     }
+
+    private val name_locks = java.util.concurrent.ConcurrentHashMap<String, Any>()
 
     private val background_opens: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
@@ -110,9 +118,7 @@ object SecurePrefs {
             val pending = names.filterNot { opened.containsKey(it) }
             if (pending.isNotEmpty()) {
                 runCatching { master_key(app) }
-                for (name in pending) {
-                    runCatching { open(app, name) }
-                }
+                open_in_parallel(app, pending)
             }
         } finally {
             _warm_complete.value = true
@@ -120,6 +126,29 @@ object SecurePrefs {
         for (name in deferred) {
             if (Thread.currentThread().isInterrupted) return
             runCatching { open(app, name) }
+        }
+    }
+
+    private fun open_in_parallel(app: Context, names: List<String>) {
+        val queue = java.util.concurrent.ConcurrentLinkedQueue(names)
+        val workers = (1 until minOf(warm_parallelism, names.size)).map {
+            Thread {
+                while (true) {
+                    val name = queue.poll() ?: break
+                    runCatching { open(app, name) }
+                }
+            }.apply {
+                this.name = "aster-prefs-open-$it"
+                isDaemon = true
+                start()
+            }
+        }
+        while (true) {
+            val name = queue.poll() ?: break
+            runCatching { open(app, name) }
+        }
+        for (worker in workers) {
+            runCatching { worker.join() }
         }
     }
 
