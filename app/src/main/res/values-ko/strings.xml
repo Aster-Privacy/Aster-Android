@@ -3820,4 +3820,16 @@
     <string name="two_factor_prompt_body">2단계 인증을 켜면 로그인할 때마다 인증 앱의 코드를 요청합니다. 누군가 비밀번호를 알아내더라도 그 코드 없이는 계정에 들어갈 수 없습니다.</string>
     <string name="two_factor_prompt_action">켜기</string>
     <string name="two_factor_prompt_later">나중에</string>
+    <string name="shared_mailboxes">공유 사서함</string>
+    <string name="shared_mailboxes_intro">공유 사서함을 열면 해당 사서함으로 로그인되고 내 계정에 추가됩니다.</string>
+    <string name="shared_mailboxes_load_failed">공유 사서함을 불러올 수 없습니다</string>
+    <string name="shared_mailboxes_empty_title">공유 사서함 없음</string>
+    <string name="shared_mailboxes_empty_body">가족 그룹의 구성원이 공유 사서함 접근 권한을 주면 여기에 표시됩니다. 공유 사서함은 관리자가 웹에서 만듭니다.</string>
+    <string name="shared_mailboxes_needs_rotation">이 사서함을 열려면 관리자가 웹에서 접근 권한 업데이트를 완료해야 합니다.</string>
+    <string name="shared_mailboxes_not_active">이 사서함은 활성 상태가 아닙니다.</string>
+    <string name="shared_mailboxes_no_grant">아직 이 사서함에 접근할 수 없습니다. 관리자에게 추가를 요청하세요.</string>
+    <string name="shared_mailboxes_grant_unreadable">이 사서함의 접근 키를 읽을 수 없습니다. 관리자에게 다시 추가를 요청하세요.</string>
+    <string name="shared_mailboxes_grant_wrong">이 접근 키는 다른 사서함의 키입니다. 관리자에게 다시 추가를 요청하세요.</string>
+    <string name="shared_mailboxes_grant_pending">이 사서함은 아직 설정 중입니다. 관리자가 웹에서 설정을 완료해야 합니다.</string>
+    <string name="shared_mailboxes_keys_locked">계정 키를 사용할 수 없습니다. 다시 로그인한 후 시도하세요.</string>
 </resources>

@@ -124,6 +124,7 @@ internal fun build_settings_sections(is_family: Boolean) = listOf(
         listOf(
             settings_row_item("aliases", R.string.settings_aliases, icon = alias_at_icon),
             settings_row_item("domains", R.string.settings_domains, icon = TablerIcons.World),
+            settings_row_item("shared_mailboxes", R.string.shared_mailboxes, icon = TablerIcons.Mail),
         ),
     ),
     settings_section(

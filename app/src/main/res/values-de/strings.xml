@@ -3853,4 +3853,16 @@
     <string name="two_factor_prompt_body">Bei der Zwei-Faktor-Authentifizierung werden Sie bei jeder Anmeldung nach einem Code aus Ihrer Authenticator-App gefragt. Selbst wenn jemand Ihr Passwort kennt, gelangt er ohne diesen Code nicht in Ihr Konto.</string>
     <string name="two_factor_prompt_action">Aktivieren</string>
     <string name="two_factor_prompt_later">Nicht jetzt</string>
+    <string name="shared_mailboxes">Gemeinsame Postfächer</string>
+    <string name="shared_mailboxes_intro">Wenn du ein gemeinsames Postfach öffnest, wirst du als dieses Postfach angemeldet und es wird zu deinen Konten hinzugefügt.</string>
+    <string name="shared_mailboxes_load_failed">Gemeinsame Postfächer konnten nicht geladen werden</string>
+    <string name="shared_mailboxes_empty_title">Keine gemeinsamen Postfächer</string>
+    <string name="shared_mailboxes_empty_body">Wenn dir jemand in deiner Familiengruppe Zugriff auf ein gemeinsames Postfach gibt, erscheint es hier. Administratoren erstellen gemeinsame Postfächer im Web.</string>
+    <string name="shared_mailboxes_needs_rotation">Ein Administrator muss die Zugriffsaktualisierung im Web abschließen, bevor du dieses Postfach öffnen kannst.</string>
+    <string name="shared_mailboxes_not_active">Dieses Postfach ist nicht aktiv.</string>
+    <string name="shared_mailboxes_no_grant">Du hast noch keinen Zugriff auf dieses Postfach. Bitte einen Administrator, dich hinzuzufügen.</string>
+    <string name="shared_mailboxes_grant_unreadable">Dein Zugriffsschlüssel für dieses Postfach konnte nicht gelesen werden. Bitte einen Administrator, dich erneut hinzuzufügen.</string>
+    <string name="shared_mailboxes_grant_wrong">Dieser Zugriffsschlüssel gehört zu einem anderen Postfach. Bitte einen Administrator, dich erneut hinzuzufügen.</string>
+    <string name="shared_mailboxes_grant_pending">Dieses Postfach wird noch eingerichtet. Ein Administrator muss die Einrichtung im Web abschließen.</string>
+    <string name="shared_mailboxes_keys_locked">Deine Kontoschlüssel sind nicht verfügbar. Melde dich erneut an und versuche es noch einmal.</string>
 </resources>

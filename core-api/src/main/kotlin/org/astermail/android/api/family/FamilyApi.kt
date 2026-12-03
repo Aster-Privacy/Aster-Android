@@ -68,7 +68,37 @@ data class RegenerateClaimLinkResponse(
     val claim_url: String,
 )
 
+@Serializable
+data class SharedMailboxMyGrant(
+    val wrapped_grant: String,
+    val credential_epoch: Int = 0,
+    val granted_by_username: String = "",
+    val granted_by_email_domain: String = "",
+)
+
+@Serializable
+data class SharedMailboxInfo(
+    val id: String,
+    val mailbox_user_id: String,
+    val username: String,
+    val email_domain: String,
+    val status: String = "active",
+    val credential_epoch: Int = 0,
+    val rotation_required: Boolean = false,
+    val allocated_storage_bytes: Long = 0,
+    val storage_used_bytes: Long = 0,
+    val my_grant: SharedMailboxMyGrant? = null,
+)
+
+@Serializable
+data class ListSharedMailboxesResponse(
+    val mailboxes: List<SharedMailboxInfo> = emptyList(),
+    val max_shared_mailboxes: Int = 0,
+    val viewer_is_owner: Boolean = false,
+)
+
 interface FamilyApi {
+    suspend fun list_shared_mailboxes(): ListSharedMailboxesResponse = ListSharedMailboxesResponse()
     suspend fun list_reservations(): ListReservationsResponse
     suspend fun release_reservation(id: String)
     suspend fun regenerate_claim_link(id: String): RegenerateClaimLinkResponse
@@ -79,6 +109,9 @@ class FamilyApiImpl(private val client: ApiClient) : FamilyApi {
 
     override suspend fun list_reservations(): ListReservationsResponse =
         decode_or_throw(client.http.get("${client.base_url}$base/reservations"))
+
+    override suspend fun list_shared_mailboxes(): ListSharedMailboxesResponse =
+        decode_or_throw(client.http.get("${client.base_url}$base/shared-mailboxes"))
 
     override suspend fun release_reservation(id: String) {
         client.fetch_csrf_if_needed()

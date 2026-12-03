@@ -3878,4 +3878,16 @@
     <string name="two_factor_prompt_body">L\'autenticazione a due fattori ti chiede un codice dalla tua app di autenticazione ogni volta che accedi. Anche se qualcuno scopre la tua password, non potrà entrare nel tuo account senza quel codice.</string>
     <string name="two_factor_prompt_action">Attiva</string>
     <string name="two_factor_prompt_later">Non ora</string>
+    <string name="shared_mailboxes">Caselle condivise</string>
+    <string name="shared_mailboxes_intro">Aprendo una casella condivisa accedi come quella casella e viene aggiunta ai tuoi account.</string>
+    <string name="shared_mailboxes_load_failed">Impossibile caricare le caselle condivise</string>
+    <string name="shared_mailboxes_empty_title">Nessuna casella condivisa</string>
+    <string name="shared_mailboxes_empty_body">Quando qualcuno del tuo gruppo familiare ti dà accesso a una casella condivisa, appare qui. Gli amministratori creano le caselle condivise sul web.</string>
+    <string name="shared_mailboxes_needs_rotation">Un amministratore deve completare l\'aggiornamento dell\'accesso sul web prima che tu possa aprire questa casella.</string>
+    <string name="shared_mailboxes_not_active">Questa casella non è attiva.</string>
+    <string name="shared_mailboxes_no_grant">Non hai ancora accesso a questa casella. Chiedi a un amministratore di aggiungerti.</string>
+    <string name="shared_mailboxes_grant_unreadable">Non è stato possibile leggere la tua chiave di accesso a questa casella. Chiedi a un amministratore di aggiungerti di nuovo.</string>
+    <string name="shared_mailboxes_grant_wrong">Questa chiave di accesso appartiene a un\'altra casella. Chiedi a un amministratore di aggiungerti di nuovo.</string>
+    <string name="shared_mailboxes_grant_pending">Questa casella è ancora in configurazione. Un amministratore deve completare la configurazione sul web.</string>
+    <string name="shared_mailboxes_keys_locked">Le chiavi del tuo account non sono disponibili. Accedi di nuovo e riprova.</string>
 </resources>

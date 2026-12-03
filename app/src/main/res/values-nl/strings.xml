@@ -3852,4 +3852,16 @@
     <string name="two_factor_prompt_body">Met tweefactorauthenticatie heb je bij elke aanmelding een code uit je authenticator-app nodig. Zelfs als iemand je wachtwoord kent, komt diegene zonder die code niet in je account.</string>
     <string name="two_factor_prompt_action">Inschakelen</string>
     <string name="two_factor_prompt_later">Niet nu</string>
+    <string name="shared_mailboxes">Gedeelde mailboxen</string>
+    <string name="shared_mailboxes_intro">Als je een gedeelde mailbox opent, meld je je aan als die mailbox en wordt deze aan je accounts toegevoegd.</string>
+    <string name="shared_mailboxes_load_failed">Gedeelde mailboxen konden niet worden geladen</string>
+    <string name="shared_mailboxes_empty_title">Geen gedeelde mailboxen</string>
+    <string name="shared_mailboxes_empty_body">Als iemand in je gezinsgroep je toegang geeft tot een gedeelde mailbox, verschijnt die hier. Beheerders maken gedeelde mailboxen aan op het web.</string>
+    <string name="shared_mailboxes_needs_rotation">Een beheerder moet de toegangsupdate op het web afronden voordat je deze mailbox kunt openen.</string>
+    <string name="shared_mailboxes_not_active">Deze mailbox is niet actief.</string>
+    <string name="shared_mailboxes_no_grant">Je hebt nog geen toegang tot deze mailbox. Vraag een beheerder om je toe te voegen.</string>
+    <string name="shared_mailboxes_grant_unreadable">Je toegangssleutel voor deze mailbox kon niet worden gelezen. Vraag een beheerder om je opnieuw toe te voegen.</string>
+    <string name="shared_mailboxes_grant_wrong">Deze toegangssleutel hoort bij een andere mailbox. Vraag een beheerder om je opnieuw toe te voegen.</string>
+    <string name="shared_mailboxes_grant_pending">Deze mailbox wordt nog ingesteld. Een beheerder moet de installatie op het web afronden.</string>
+    <string name="shared_mailboxes_keys_locked">Je accountsleutels zijn niet beschikbaar. Meld je opnieuw aan en probeer het nog eens.</string>
 </resources>

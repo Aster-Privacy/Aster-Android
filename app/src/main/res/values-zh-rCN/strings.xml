@@ -3820,4 +3820,16 @@
     <string name="two_factor_prompt_body">开启两步验证后，每次登录时都需要输入身份验证器应用中的验证码。即使有人知道了您的密码，没有这个验证码也无法进入您的账户。</string>
     <string name="two_factor_prompt_action">开启</string>
     <string name="two_factor_prompt_later">以后再说</string>
+    <string name="shared_mailboxes">共享邮箱</string>
+    <string name="shared_mailboxes_intro">打开共享邮箱会以该邮箱的身份登录，并将其添加到你的账户中。</string>
+    <string name="shared_mailboxes_load_failed">无法加载共享邮箱</string>
+    <string name="shared_mailboxes_empty_title">没有共享邮箱</string>
+    <string name="shared_mailboxes_empty_body">当家庭组中的成员授予你共享邮箱的访问权限后，它会显示在这里。共享邮箱由管理员在网页端创建。</string>
+    <string name="shared_mailboxes_needs_rotation">管理员需要先在网页端完成访问权限更新，你才能打开此邮箱。</string>
+    <string name="shared_mailboxes_not_active">此邮箱未启用。</string>
+    <string name="shared_mailboxes_no_grant">你尚无此邮箱的访问权限。请让管理员添加你。</string>
+    <string name="shared_mailboxes_grant_unreadable">无法读取你对此邮箱的访问密钥。请让管理员重新添加你。</string>
+    <string name="shared_mailboxes_grant_wrong">此访问密钥属于另一个邮箱。请让管理员重新添加你。</string>
+    <string name="shared_mailboxes_grant_pending">此邮箱仍在设置中。管理员需要在网页端完成设置。</string>
+    <string name="shared_mailboxes_keys_locked">无法使用你的账户密钥。请重新登录后再试。</string>
 </resources>

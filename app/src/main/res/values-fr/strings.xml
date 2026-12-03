@@ -3907,4 +3907,16 @@
     <string name="two_factor_prompt_body">L\'authentification à deux facteurs vous demande un code de votre application d\'authentification à chaque connexion. Même si quelqu\'un connaît votre mot de passe, il ne pourra pas accéder à votre compte sans ce code.</string>
     <string name="two_factor_prompt_action">Activer</string>
     <string name="two_factor_prompt_later">Plus tard</string>
+    <string name="shared_mailboxes">Boîtes partagées</string>
+    <string name="shared_mailboxes_intro">Ouvrir une boîte partagée vous connecte en tant que cette boîte et l\'ajoute à vos comptes.</string>
+    <string name="shared_mailboxes_load_failed">Impossible de charger les boîtes partagées</string>
+    <string name="shared_mailboxes_empty_title">Aucune boîte partagée</string>
+    <string name="shared_mailboxes_empty_body">Lorsqu\'un membre de votre groupe familial vous donne accès à une boîte partagée, elle apparaît ici. Les administrateurs créent les boîtes partagées sur le web.</string>
+    <string name="shared_mailboxes_needs_rotation">Un administrateur doit terminer la mise à jour de l\'accès sur le web avant que vous puissiez ouvrir cette boîte.</string>
+    <string name="shared_mailboxes_not_active">Cette boîte n\'est pas active.</string>
+    <string name="shared_mailboxes_no_grant">Vous n\'avez pas encore accès à cette boîte. Demandez à un administrateur de vous ajouter.</string>
+    <string name="shared_mailboxes_grant_unreadable">Votre clé d\'accès à cette boîte est illisible. Demandez à un administrateur de vous ajouter de nouveau.</string>
+    <string name="shared_mailboxes_grant_wrong">Cette clé d\'accès appartient à une autre boîte. Demandez à un administrateur de vous ajouter de nouveau.</string>
+    <string name="shared_mailboxes_grant_pending">Cette boîte est encore en cours de configuration. Un administrateur doit terminer la configuration sur le web.</string>
+    <string name="shared_mailboxes_keys_locked">Les clés de votre compte ne sont pas disponibles. Reconnectez-vous et réessayez.</string>
 </resources>
