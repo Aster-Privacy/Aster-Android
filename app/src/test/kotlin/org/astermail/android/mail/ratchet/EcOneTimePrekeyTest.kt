@@ -39,6 +39,7 @@ import org.astermail.android.api.ratchet.ReportEnvelopeCapabilityRequest
 import org.astermail.android.api.ratchet.ResealEcPrekeySecretRequest
 import org.astermail.android.api.ratchet.UploadEcPrekeysRequest
 import org.astermail.android.api.ratchet.UploadPrekeyBundleRequest
+import org.astermail.android.crypto.ratchet.DerivedAddressKey
 import org.astermail.android.crypto.ratchet.RatchetCrypto
 import org.astermail.android.storage.SessionKeyStore
 import org.json.JSONObject
@@ -219,6 +220,8 @@ class EcOneTimePrekeyTest {
         api: RatchetApi,
         key: ByteArray? = seal_raw,
         ids: Iterator<Int>? = null,
+        signing_key: DerivedAddressKey? = null,
+        advertise: Boolean = false,
     ) = EcOneTimePrekeyService(
         store = store(storage, api),
         ratchet_api = api,
@@ -229,6 +232,8 @@ class EcOneTimePrekeyTest {
         } else {
             { ec_one_time_key_id_from_bytes(RatchetCrypto.random_bytes(4)) }
         },
+        bundle_signing_key = { signing_key },
+        advertise_handshake_v5 = advertise,
     )
 
     private fun accepted(available: Int = 0, target: Int = 3, max_upload: Int = 100) =
@@ -493,6 +498,40 @@ class EcOneTimePrekeyTest {
     }
 
     @Test
+    fun a_default_refill_signs_every_one_time_prekey_for_the_v5_handshake() = runTest {
+        val storage = MemoryEcSecretStorage()
+        val api = EcPrekeyFakeApi(status = accepted(target = 3))
+        val identity_jwk = RatchetCrypto.p256_private_to_jwk(RatchetCrypto.generate_p256_keypair().private_key)
+        val signing_key = checkNotNull(HandshakeV5.derive_bundle_signing_key(identity_jwk))
+
+        assertEquals(3, service(storage, api, signing_key = signing_key, advertise = ADVERTISE_HANDSHAKE_V5).replenish())
+
+        val prekeys = api.uploads.single().prekeys
+        assertEquals(3, prekeys.size)
+        for (prekey in prekeys) {
+            assertTrue(
+                HandshakeV5.verify_one_time_prekey(
+                    signing_key.identity_public,
+                    HandshakeV5.KIND_EC,
+                    prekey.key_id,
+                    prekey.public_key,
+                    prekey.signature,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun a_default_refill_uploads_nothing_without_a_bundle_signing_key() = runTest {
+        val storage = MemoryEcSecretStorage()
+        val api = EcPrekeyFakeApi(status = accepted(target = 3))
+
+        assertEquals(0, service(storage, api, advertise = ADVERTISE_HANDSHAKE_V5).replenish())
+        assertTrue(api.uploads.isEmpty())
+        assertTrue(storage.secrets.isEmpty())
+    }
+
+    @Test
     fun refill_uploads_in_the_format_older_apps_read_until_the_server_is_ready() = runTest {
         server_ready_for_prekey_writes(false)
         val storage = MemoryEcSecretStorage()
@@ -657,7 +696,7 @@ class EcOneTimePrekeyTest {
     }
 
     @Test
-    fun capability_reports_four_only_when_one_time_storage_works() = runTest {
+    fun capability_reports_the_one_time_handshake_only_when_one_time_storage_works() = runTest {
         val identity = Base64.getEncoder().encodeToString(ByteArray(65) { if (it == 0) 0x04 else 0x11 })
         val api = EcPrekeyFakeApi()
         val reporter = EnvelopeCapabilityReporter(
@@ -674,7 +713,7 @@ class EcOneTimePrekeyTest {
         assertEquals(1, api.capability_requests.size)
 
         assertNotNull(reporter.report_if_due("user", identity, one_time_prekeys_readable = true))
-        assertEquals(4, api.capability_requests.last().x3dh_max_version)
+        assertEquals(HandshakeV5.VERSION, api.capability_requests.last().x3dh_max_version)
 
         assertNull(reporter.report_if_due("user", identity, one_time_prekeys_readable = true))
         assertEquals(2, api.capability_requests.size)
@@ -700,7 +739,7 @@ class EcOneTimePrekeyTest {
         assertNull(reporter.report_if_due("user", identity))
         assertEquals(1, api.capability_requests.size)
         assertEquals(3, EnvelopeCapabilityReporter.reported_x3dh_max_version(false))
-        assertEquals(4, EnvelopeCapabilityReporter.reported_x3dh_max_version(true))
+        assertEquals(HandshakeV5.VERSION, EnvelopeCapabilityReporter.reported_x3dh_max_version(true))
     }
 
     @Test
