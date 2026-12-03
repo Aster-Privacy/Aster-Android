@@ -460,6 +460,40 @@ class SearchIndexResumeTest {
         assertEquals(null, prefs_values["poisoned_ids"])
     }
 
+    @Test
+    fun `a refresh waits for a walk another caller already started`() = runTest {
+        val entered = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val release = kotlinx.coroutines.CompletableDeferred<Unit>()
+        pages[null] = page(emptyList(), null)
+        coEvery {
+            mail_api.list_messages(
+                limit = 200,
+                cursor = any(),
+                item_type = any(),
+                is_trashed = false,
+                is_archived = false,
+                is_spam = false,
+                skip_total = any(),
+            )
+        } coAnswers {
+            entered.complete(Unit)
+            release.await()
+            pages[secondArg<String?>()] ?: MailItemsListResponse()
+        }
+
+        manager.resume_indexing()
+        entered.await()
+        val waiter = launch { manager.refresh_index_and_wait() }
+        runCurrent()
+
+        assertTrue(waiter.isActive)
+        assertEquals(null, prefs_values["index_complete"])
+        release.complete(Unit)
+        waiter.join()
+
+        assertEquals(true, prefs_values["index_complete"])
+    }
+
     private fun stub_inbox_pages(answer: suspend (attempt: Int) -> MailItemsListResponse): () -> Int {
         var attempts = 0
         coEvery {
@@ -1030,6 +1064,19 @@ class SearchIndexResumeTest {
 
         assertEquals(1, attempts())
         assertEquals(null, prefs_values["index_complete"])
+    }
+
+    @Test
+    fun `body completeness follows the database after each walk`() = runTest {
+        pages[null] = page(emptyList(), null)
+        coEvery { body_dao.unindexed_head(1) } returns listOf(mockk(relaxed = true))
+
+        manager.refresh_index_and_wait()
+        assertEquals(false, manager.body_index_complete.value)
+
+        coEvery { body_dao.unindexed_head(1) } returns emptyList()
+        manager.refresh_index_and_wait()
+        assertEquals(true, manager.body_index_complete.value)
     }
 
     @Test

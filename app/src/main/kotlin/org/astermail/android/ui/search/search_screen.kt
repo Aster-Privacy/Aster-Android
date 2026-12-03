@@ -126,6 +126,7 @@ import org.astermail.android.ui.mail.search_field_bg_color
 import org.astermail.android.ui.common.glass_bar
 import org.astermail.android.ui.common.page_surface
 import org.astermail.android.design.acrylic
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -545,16 +546,47 @@ fun SearchScreen(
     }
 
     val body_step_flow = remember(mail_vm) {
-        mail_vm.body_index_progress
-            .map { body_index_step(it?.indexed) }
-            .distinctUntilChanged()
+        combine(
+            mail_vm.body_index_progress.map { body_index_step(it?.indexed) },
+            mail_vm.search_body_index_complete,
+            ::body_outcome_key,
+        ).distinctUntilChanged()
     }
     val body_step by body_step_flow.collectAsStateWithLifecycle(
-        initialValue = body_index_step(mail_vm.body_index_progress.value?.indexed),
+        initialValue = body_outcome_key(
+            body_index_step(mail_vm.body_index_progress.value?.indexed),
+            mail_vm.search_body_index_complete.value,
+        ),
     )
+    val body_indexing_flow = remember(mail_vm) {
+        combine(mail_vm.body_index_progress, mail_vm.search_index_paused) { progress, paused ->
+            progress != null && !progress.waiting && !paused
+        }.distinctUntilChanged()
+    }
+    val body_indexing by body_indexing_flow.collectAsStateWithLifecycle(
+        initialValue = mail_vm.body_index_progress.value.let { it != null && !it.waiting } && !mail_vm.search_index_paused.value,
+    )
+    val walk_indexing_flow = remember(mail_vm) {
+        combine(mail_vm.search_walk_active, mail_vm.search_index_progress.map { it != null }) { active, progress -> active || progress }
+            .distinctUntilChanged()
+    }
+    val walk_indexing by walk_indexing_flow.collectAsStateWithLifecycle(
+        initialValue = mail_vm.search_walk_active.value || mail_vm.search_index_progress.value != null,
+    )
+    val index_complete by mail_vm.search_index_complete.collectAsStateWithLifecycle()
+    val body_complete by mail_vm.search_body_index_complete.collectAsStateWithLifecycle()
 
     val query_body_step = if (body_search_terms(parsed).isEmpty()) -1 else body_step
     var search_running by remember { mutableStateOf(false) }
+    var settled_key by remember {
+        mutableStateOf<Any?>(
+            if (search_screen_cache.parsed == parsed && search_screen_cache.env_labels == search_labels) {
+                Triple(parsed, search_labels, search_screen_cache.outcome_body_step)
+            } else {
+                null
+            },
+        )
+    }
     val results_scrolling = remember { mutableStateOf(false) }
     val computed by androidx.compose.runtime.produceState<SearchOutcome?>(
         initialValue = search_screen_cache.outcome_for(parsed, search_labels, sorted_corpus),
@@ -575,6 +607,7 @@ fun SearchScreen(
         val body_current = body_terms.isEmpty() || search_screen_cache.outcome_body_step == query_body_step
         search_screen_cache.outcome_for(parsed, search_labels, corpus)?.takeIf { body_current }?.let {
             search_running = false
+            settled_key = Triple(parsed, search_labels, query_body_step)
             value = it
             return@produceState
         }
@@ -639,6 +672,7 @@ fun SearchScreen(
         search_screen_cache.outcome_corpus = corpus
         search_screen_cache.outcome_day = env_day
         search_screen_cache.outcome_body_step = query_body_step
+        settled_key = Triple(parsed, search_labels, query_body_step)
         value = outcome
         search_running = false
     }
@@ -1099,9 +1133,21 @@ fun SearchScreen(
                 ) {
                     val corpus_error = search_state.error
                     val filters_active = parsed.operators.isNotEmpty()
+                    val empty_kind = search_empty_kind(
+                        walk_active = search_state.is_indexing || walk_indexing,
+                        needs_body = body_search_terms(parsed).isNotEmpty(),
+                        body_indexing = body_indexing,
+                        body_complete = body_complete,
+                        index_complete = index_complete,
+                        outcome_current = settled_key == Triple(parsed, search_labels, query_body_step),
+                    )
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(
-                            imageVector = if (corpus_error != null) TablerIcons.AlertCircle else TablerIcons.Search,
+                            imageVector = when {
+                                corpus_error != null -> TablerIcons.AlertCircle
+                                empty_kind != SearchEmptyKind.CONFIRMED -> TablerIcons.Book
+                                else -> TablerIcons.Search
+                            },
                             contentDescription = null,
                             tint = colors.text_muted,
                             modifier = Modifier.size(40.dp),
@@ -1109,12 +1155,32 @@ fun SearchScreen(
                         Spacer(Modifier.height(AsterSpacing.md))
                         Text(
                             text = corpus_error ?: stringResource(
-                                if (filters_active) R.string.search_no_results_filtered else R.string.no_results_found,
+                                when (empty_kind) {
+                                    SearchEmptyKind.INDEXING -> R.string.search_status_indexing_mail
+                                    SearchEmptyKind.LIMITED -> R.string.search_limited_title
+                                    SearchEmptyKind.CONFIRMED ->
+                                        if (filters_active) R.string.search_no_results_filtered else R.string.no_results_found
+                                },
                             ),
                             color = colors.text_muted,
                             fontSize = 15.sp,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         )
+                        if (corpus_error == null && empty_kind != SearchEmptyKind.CONFIRMED) {
+                            Spacer(Modifier.height(AsterSpacing.xs))
+                            Text(
+                                text = stringResource(
+                                    if (empty_kind == SearchEmptyKind.INDEXING) {
+                                        R.string.search_indexing_body
+                                    } else {
+                                        R.string.search_limited_body
+                                    },
+                                ),
+                                color = colors.text_muted,
+                                fontSize = 13.sp,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            )
+                        }
                         if (corpus_error != null) {
                             Spacer(Modifier.height(AsterSpacing.md))
                             org.astermail.android.design.components.AsterSecondaryButton(
@@ -1597,9 +1663,10 @@ private fun search_status_section(
     val index_progress by mail_vm.search_index_progress.collectAsStateWithLifecycle()
     val index_paused by mail_vm.search_index_paused.collectAsStateWithLifecycle()
     val body_progress by mail_vm.body_index_progress.collectAsStateWithLifecycle()
+    val walk_active by mail_vm.search_walk_active.collectAsStateWithLifecycle()
     val search_status = search_status_of(
         has_query = has_query,
-        metadata_indexing = metadata_indexing,
+        metadata_indexing = metadata_indexing || walk_active || index_progress != null,
         paused = index_paused,
         metadata_progress = index_progress,
         body_progress = body_progress,
