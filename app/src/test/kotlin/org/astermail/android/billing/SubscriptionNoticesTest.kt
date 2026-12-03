@@ -189,7 +189,16 @@ class SubscriptionNoticesTest {
         assertNull(clamp_cancel_reason_text("   "))
         assertEquals("hi", clamp_cancel_reason_text("  hi  "))
         assertEquals(MAX_CANCEL_REASON_TEXT, clamp_cancel_reason_text("y".repeat(5000))?.length)
-        assertEquals(8, CANCEL_REASONS.size)
+        assertEquals(12, CANCEL_REASONS.size)
+    }
+
+    @Test
+    fun `cancel reasons offer specific choices and keep other last`() {
+        assertEquals(CANCEL_REASONS.size, CANCEL_REASONS.toSet().size)
+        assertEquals("other", CANCEL_REASONS.last())
+        listOf("delivery_problems", "payment_issue", "no_auto_renew", "duplicate_account").forEach {
+            assertTrue(it in CANCEL_REASONS)
+        }
     }
 
     @Test
