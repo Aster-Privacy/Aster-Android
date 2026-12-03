@@ -82,6 +82,19 @@ internal fun alias_usage_level(used: Int, limit: Int?): AliasUsageLevel = when {
     else -> AliasUsageLevel.Normal
 }
 
+data class AliasUpgradeHint(val plan_name: String, val alias_limit: Int)
+
+internal fun alias_upgrade_hint(
+    current_plan_code: String?,
+    current_limit: Int?,
+    plans: List<org.astermail.android.api.billing.AvailablePlan>,
+): AliasUpgradeHint? {
+    if (!current_plan_code.equals("free", ignoreCase = true)) return null
+    val star = plans.firstOrNull { it.code.equals("star", ignoreCase = true) } ?: return null
+    if (star.name.isBlank() || star.max_email_aliases <= (current_limit ?: 0)) return null
+    return AliasUpgradeHint(star.name, star.max_email_aliases)
+}
+
 internal fun alias_usage_fraction(used: Int, limit: Int?): Float {
     if (limit == null || limit <= 0) return 0f
     return (used.toFloat() / limit.toFloat()).coerceIn(0f, 1f)
@@ -122,9 +135,11 @@ internal fun alias_plan_usage_card(
     on_create: () -> Unit,
     on_upgrade: () -> Unit,
     modifier: Modifier = Modifier,
+    upgrade_hint: AliasUpgradeHint? = null,
 ) {
     val colors = AsterMaterial.colors
     val level = alias_usage_level(used, limit)
+    val shown_hint = upgrade_hint?.takeIf { level == AliasUsageLevel.Full }
     val fraction = alias_usage_fraction(used, limit)
     val fill = when (level) {
         AliasUsageLevel.Full -> colors.danger
@@ -193,6 +208,15 @@ internal fun alias_plan_usage_card(
                     fontSize = 13.sp,
                 )
             }
+            if (shown_hint != null) {
+                Spacer(Modifier.height(AsterSpacing.xs))
+                Text(
+                    text = stringResource(R.string.alias_usage_plan_hint, shown_hint.plan_name, shown_hint.alias_limit),
+                    color = colors.text_secondary,
+                    fontSize = 13.sp,
+                    modifier = Modifier.testTag("alias_usage_plan_hint"),
+                )
+            }
             Spacer(Modifier.height(AsterSpacing.md))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -210,7 +234,11 @@ internal fun alias_plan_usage_card(
                 )
                 if (level == AliasUsageLevel.Near || level == AliasUsageLevel.Full) {
                     alias_text_action(
-                        label = stringResource(R.string.upgrade),
+                        label = if (shown_hint != null) {
+                            stringResource(R.string.alias_upgrade_to_plan, shown_hint.plan_name)
+                        } else {
+                            stringResource(R.string.upgrade)
+                        },
                         on_click = on_upgrade,
                         modifier = Modifier.testTag("alias_usage_upgrade"),
                     )

@@ -398,6 +398,11 @@ fun AliasesScreen(
                     premium_domains_allowed = premium_domains_allowed,
                     alias_limit = plan_state.limits?.limits?.get("max_email_aliases")?.limit,
                     on_upgrade = { on_open("billing") },
+                    upgrade_hint = alias_upgrade_hint(
+                        plan_state.limits?.plan_code,
+                        plan_state.limits?.limits?.get("max_email_aliases")?.limit,
+                        plan_state.plans,
+                    ),
                 )
                 1 -> tab_scroll {
                     directories_tab(
@@ -586,6 +591,7 @@ private fun aliases_tab(
     premium_domains_allowed: Boolean = true,
     alias_limit: Int? = null,
     on_upgrade: () -> Unit = {},
+    upgrade_hint: AliasUpgradeHint? = null,
     on_open_deleted: () -> Unit = {},
 ) {
     var pending_delete by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -901,6 +907,7 @@ private fun aliases_tab(
                     limit = alias_limit,
                     on_create = on_show_create,
                     on_upgrade = on_upgrade,
+                    upgrade_hint = upgrade_hint,
                 )
                 v_gap(AsterSpacing.sm)
             }
