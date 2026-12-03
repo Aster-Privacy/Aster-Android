@@ -674,6 +674,20 @@ fun BehaviorScreen(
                     on_change = { compose_from_selected_alias = it; save_trigger++ },
                 )
                 settings_row_gap(modifier = Modifier)
+                val compose_window_context = LocalContext.current
+                var compose_separate_window by remember {
+                    mutableStateOf(org.astermail.android.settings.ComposeWindowPref.is_separate_window(compose_window_context))
+                }
+                behavior_toggle(
+                    title = stringResource(R.string.compose_separate_window),
+                    subtitle = stringResource(R.string.compose_separate_window_subtitle),
+                    checked = compose_separate_window,
+                    on_change = {
+                        compose_separate_window = it
+                        org.astermail.android.settings.ComposeWindowPref.set_separate_window(compose_window_context, it)
+                    },
+                )
+                settings_row_gap(modifier = Modifier)
                 choice_group_title(stringResource(R.string.draft_saving))
                 choice_option_row(
                     stringResource(R.string.draft_saving_manual),

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="compose_separate_window">فتح الإنشاء في نافذة منفصلة</string>
+    <string name="compose_separate_window_subtitle">تُفتح كل رسالة أو رد أو مسودة في نافذة خاصة بها ضمن التطبيقات الأخيرة.</string>
+</resources>

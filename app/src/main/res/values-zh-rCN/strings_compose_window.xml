@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="compose_separate_window">在单独窗口中打开撰写页面</string>
+    <string name="compose_separate_window_subtitle">每封新邮件、回复或草稿都会在最近使用的应用中以单独的窗口打开。</string>
+</resources>
