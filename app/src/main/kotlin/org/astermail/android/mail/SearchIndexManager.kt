@@ -362,6 +362,114 @@ class SearchIndexManager @Inject constructor(
                 .remove(KEY_POISONED_AT)
                 .apply()
         }
+        clear_walk_state()
+    }
+
+    private class WalkResume(
+        val cursors: Map<Int, String>,
+        val done: Set<Int>,
+    )
+
+    private suspend fun load_walk_resume(my_epoch: Int): WalkResume? {
+        val saved_at = runCatching { pause_prefs.getLong(KEY_WALK_STATE_AT, 0L) }.getOrDefault(0L)
+        if (saved_at <= 0L) return null
+        val age = System.currentTimeMillis() - saved_at
+        if (age !in 0 until WALK_STATE_TTL_MS) {
+            clear_walk_state_guarded(my_epoch)
+            return null
+        }
+        val cursors = HashMap<Int, String>()
+        val done = HashSet<Int>()
+        index_scopes.indices.forEach { scope_index ->
+            val dirty = runCatching {
+                pause_prefs.getBoolean(KEY_WALK_HEAD_DIRTY_PREFIX + scope_index, false)
+            }.getOrDefault(false)
+            if (dirty) {
+                drop_walk_scope(scope_index, my_epoch)
+                return@forEach
+            }
+            runCatching { pause_prefs.getString(KEY_WALK_CURSOR_PREFIX + scope_index, null) }.getOrNull()
+                ?.takeIf { it.isNotBlank() }
+                ?.let { cursors[scope_index] = it }
+            if (runCatching { pause_prefs.getBoolean(KEY_WALK_DONE_PREFIX + scope_index, false) }.getOrDefault(false)) {
+                done.add(scope_index)
+            }
+        }
+        return if (cursors.isEmpty() && done.isEmpty()) null else WalkResume(cursors, done)
+    }
+
+    private suspend fun save_walk_cursor(scope_index: Int, cursor: String, my_epoch: Int) {
+        mutex.withLock {
+            if (epoch.get() != my_epoch) return@withLock
+            runCatching {
+                pause_prefs.edit()
+                    .putString(KEY_WALK_CURSOR_PREFIX + scope_index, cursor)
+                    .remove(KEY_WALK_DONE_PREFIX + scope_index)
+                    .putLong(KEY_WALK_STATE_AT, System.currentTimeMillis())
+                    .apply()
+            }
+        }
+    }
+
+    private suspend fun mark_walk_scope_done(scope_index: Int, my_epoch: Int) {
+        mutex.withLock {
+            if (epoch.get() != my_epoch) return@withLock
+            runCatching {
+                pause_prefs.edit()
+                    .remove(KEY_WALK_CURSOR_PREFIX + scope_index)
+                    .remove(KEY_WALK_HEAD_DIRTY_PREFIX + scope_index)
+                    .putBoolean(KEY_WALK_DONE_PREFIX + scope_index, true)
+                    .putLong(KEY_WALK_STATE_AT, System.currentTimeMillis())
+                    .apply()
+            }
+        }
+    }
+
+    private suspend fun set_walk_head_dirty(scope_index: Int, dirty: Boolean, my_epoch: Int) {
+        mutex.withLock {
+            if (epoch.get() != my_epoch) return@withLock
+            runCatching {
+                val editor = pause_prefs.edit()
+                if (dirty) {
+                    editor.putBoolean(KEY_WALK_HEAD_DIRTY_PREFIX + scope_index, true)
+                        .putLong(KEY_WALK_STATE_AT, System.currentTimeMillis())
+                } else {
+                    editor.remove(KEY_WALK_HEAD_DIRTY_PREFIX + scope_index)
+                }
+                editor.apply()
+            }
+        }
+    }
+
+    private suspend fun drop_walk_scope(scope_index: Int, my_epoch: Int) {
+        mutex.withLock {
+            if (epoch.get() != my_epoch) return@withLock
+            runCatching {
+                pause_prefs.edit()
+                    .remove(KEY_WALK_CURSOR_PREFIX + scope_index)
+                    .remove(KEY_WALK_DONE_PREFIX + scope_index)
+                    .remove(KEY_WALK_HEAD_DIRTY_PREFIX + scope_index)
+                    .apply()
+            }
+        }
+    }
+
+    private suspend fun clear_walk_state_guarded(my_epoch: Int) {
+        mutex.withLock {
+            if (epoch.get() == my_epoch) clear_walk_state()
+        }
+    }
+
+    private fun clear_walk_state() {
+        runCatching {
+            val editor = pause_prefs.edit().remove(KEY_WALK_STATE_AT)
+            index_scopes.indices.forEach { scope_index ->
+                editor.remove(KEY_WALK_CURSOR_PREFIX + scope_index)
+                    .remove(KEY_WALK_DONE_PREFIX + scope_index)
+                    .remove(KEY_WALK_HEAD_DIRTY_PREFIX + scope_index)
+            }
+            editor.apply()
+        }
     }
 
     fun refresh_index() {
@@ -586,7 +694,7 @@ class SearchIndexManager @Inject constructor(
         var cursor: String? = null
         var pages = 0
         while (pages < MAX_SERVER_ID_PAGES) {
-            if (System.currentTimeMillis() - started_at > budget_ms) return null
+            if (walk_clock() - started_at > budget_ms) return null
             val response = mail_api.list_messages(
                 limit = SERVER_ID_PAGE_SIZE,
                 cursor = cursor,
@@ -777,6 +885,8 @@ class SearchIndexManager @Inject constructor(
         IndexScope(is_trashed = null, is_archived = null, is_spam = true),
     )
 
+    internal var walk_clock: () -> Long = System::currentTimeMillis
+
     private suspend fun <T> retry_walk_request(may_retry: () -> Boolean, request: suspend () -> T): T {
         var attempt = 0
         var network_waits = 0
@@ -821,6 +931,8 @@ class SearchIndexManager @Inject constructor(
             val walked_ids = HashSet<String>()
             val incremental = has_fresh_full_build() && existing_ids.isNotEmpty()
             val quiet = incremental || (has_completed_build() && existing_ids.isNotEmpty())
+            val resume = if (quiet) null else load_walk_resume(my_epoch)
+            if (!quiet && resume == null) clear_walk_state_guarded(my_epoch)
             val poisoned_ids = load_poisoned_ids()
             val poisoned_before = poisoned_ids.size
             val poisoned_clock_reset = poisoned_ids.isEmpty()
@@ -828,7 +940,7 @@ class SearchIndexManager @Inject constructor(
             val page_size = 200
             val max_pages = 500
             val build_budget_ms = 10 * 60 * 1000L
-            val started_at = System.currentTimeMillis()
+            val started_at = walk_clock()
             var walk_complete = true
             var caught_up = true
             fun publish_walk_progress() {
@@ -931,10 +1043,15 @@ class SearchIndexManager @Inject constructor(
                 var cursor: String? = null
                 var page = 0
                 var scope_complete = false
+                val saved_cursor = resume?.cursors?.get(scope_index)
+                val finished_before = resume != null && scope_index in resume.done
+                var head_catch_up = saved_cursor != null || finished_before
+                var probing_saved = false
+                var head_dirty_set = false
                 suspend fun fetch_page(page_cursor: String?, page_index: Int): MailItemsListResponse =
                     retry_walk_request({
                         epoch.get() == my_epoch && !_index_paused.value &&
-                            System.currentTimeMillis() - started_at <= build_budget_ms
+                            walk_clock() - started_at <= build_budget_ms
                     }) {
                         mail_api.list_messages(
                             limit = page_size,
@@ -946,8 +1063,9 @@ class SearchIndexManager @Inject constructor(
                             skip_total = if (page_index > 0) true else null,
                         )
                     }
+                var resume_head_cursor: String? = null
                 while (page < max_pages) {
-                    if (System.currentTimeMillis() - started_at > build_budget_ms) break
+                    if (walk_clock() - started_at > build_budget_ms) break
                     persist_fills(fills.take_ready())
                     prefetch?.let { stale ->
                         if (stale.cursor != cursor || stale.page != page) {
@@ -955,16 +1073,40 @@ class SearchIndexManager @Inject constructor(
                             prefetch = null
                         }
                     }
-                    val ready = prefetch
-                    prefetch = null
-                    val response = if (ready != null) ready.response.await().getOrThrow() else fetch_page(cursor, page)
+                    val response = try {
+                        val ready = prefetch
+                        prefetch = null
+                        if (ready != null) ready.response.await().getOrThrow() else fetch_page(cursor, page)
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (error: Throwable) {
+                        if (!probing_saved || is_retryable_walk_error(error)) throw error
+                        drop_walk_scope(scope_index, my_epoch)
+                        resume_head_cursor = null
+                        probing_saved = false
+                        head_catch_up = false
+                        cursor = null
+                        page = 0
+                        continue
+                    }
+                    if (probing_saved) {
+                        probing_saved = false
+                        if (response.items.isEmpty() && !response.has_more) {
+                            drop_walk_scope(scope_index, my_epoch)
+                            resume_head_cursor = null
+                            head_catch_up = false
+                            cursor = null
+                            page = 0
+                            continue
+                        }
+                    }
                     val classified = classify_page(response)
                     val new_items = classified.new_items
                     val known_ids = classified.known_ids
                     val upcoming_cursor = response.next_cursor
                     if (upcoming_cursor != null && response.has_more && page + 1 < max_pages &&
-                        (new_items.isNotEmpty() || !incremental) &&
-                        !_index_paused.value && System.currentTimeMillis() - started_at <= build_budget_ms
+                        (new_items.isNotEmpty() || (!incremental && !head_catch_up)) &&
+                        !_index_paused.value && walk_clock() - started_at <= build_budget_ms
                     ) {
                         val upcoming_page = page + 1
                         prefetch = PagePrefetch(
@@ -982,19 +1124,50 @@ class SearchIndexManager @Inject constructor(
                         )
                     }
                     persist_page(response, classified, scope)
+                    if (head_catch_up && new_items.isNotEmpty() && !head_dirty_set) {
+                        head_dirty_set = true
+                        set_walk_head_dirty(scope_index, true, my_epoch)
+                    }
                     if (!response.has_more) {
                         scope_complete = true
                         break
                     }
                     if (incremental && new_items.isEmpty()) break
+                    if (head_catch_up && new_items.isEmpty() && known_ids.isNotEmpty()) {
+                        head_catch_up = false
+                        if (head_dirty_set) {
+                            head_dirty_set = false
+                            set_walk_head_dirty(scope_index, false, my_epoch)
+                        }
+                        if (finished_before) {
+                            scope_complete = true
+                            break
+                        }
+                        cursor = saved_cursor
+                        probing_saved = true
+                        page++
+                        continue
+                    }
                     val next_cursor = response.next_cursor
-                    if (next_cursor == null) break
+                    if (next_cursor == null) {
+                        drop_walk_scope(scope_index, my_epoch)
+                        resume_head_cursor = null
+                        break
+                    }
                     cursor = next_cursor
+                    if (!head_catch_up && !quiet) resume_head_cursor = next_cursor
+                    if (!head_catch_up && !quiet && !fills.unsettled()) {
+                        save_walk_cursor(scope_index, next_cursor, my_epoch)
+                    }
                     page++
                 }
                 prefetch?.response?.cancel()
                 prefetch = null
-                settle_fills(DEFERRED_FILL_DRAIN_MS)
+                val fills_clean = settle_fills(DEFERRED_FILL_DRAIN_MS)
+                if (fills_clean && !scope_complete && !quiet && !_index_paused.value) {
+                    resume_head_cursor?.let { save_walk_cursor(scope_index, it, my_epoch) }
+                }
+                if (scope_complete && !quiet && fills_clean) mark_walk_scope_done(scope_index, my_epoch)
                 if (!scope_complete) walk_complete = false
                 if (!scope_complete && !incremental) caught_up = false
             }
@@ -1012,6 +1185,7 @@ class SearchIndexManager @Inject constructor(
                     if (epoch.get() == my_epoch) {
                         _index_ready.value = true
                         mark_full_build()
+                        if (!quiet) clear_walk_state()
                     }
                 }
             } else if (epoch.get() == my_epoch && incremental && caught_up) {
@@ -1089,6 +1263,11 @@ class SearchIndexManager @Inject constructor(
         const val KEY_POISONED_AT = "poisoned_at"
         const val FULL_BUILD_FRESH_MS = 6 * 60 * 60 * 1000L
         const val POISONED_TTL_MS = 24 * 60 * 60 * 1000L
+        const val KEY_WALK_CURSOR_PREFIX = "walk_cursor_"
+        const val KEY_WALK_DONE_PREFIX = "walk_done_"
+        const val KEY_WALK_HEAD_DIRTY_PREFIX = "walk_head_dirty_"
+        const val KEY_WALK_STATE_AT = "walk_state_at"
+        const val WALK_STATE_TTL_MS = 24 * 60 * 60 * 1000L
         const val MAX_POISONED_IDS = 2000
         const val STARTUP_BUILD_DELAY_MS = 4000L
         val WALK_REQUEST_RETRY_DELAYS_MS = longArrayOf(1_000L, 3_000L, 9_000L)

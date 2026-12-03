@@ -509,6 +509,48 @@ class SearchIndexResumeTest {
         assertEquals(null, prefs_values["index_complete"])
     }
 
+    private val persisted_ids = mutableListOf<String>()
+
+    @Test
+    fun `a session that ends at its time limit saves the position it reached once fills settle`() = runTest {
+        manager.walk_clock = { testScheduler.currentTime }
+        pages[null] = page(listOf("m0"), "c1")
+        pages["c1"] = page(listOf("m1"), "c2")
+        pages["c2"] = page(listOf("m2"), "c3")
+        pages["c3"] = page(listOf("e3"), "c4")
+        pages["c4"] = page(listOf("m4"), null)
+        coEvery {
+            mail_api.list_messages(
+                limit = 200,
+                cursor = any(),
+                item_type = any(),
+                is_trashed = false,
+                is_archived = false,
+                is_spam = false,
+                skip_total = any(),
+            )
+        } coAnswers {
+            delay(190_000)
+            pages[secondArg<String?>()] ?: MailItemsListResponse()
+        }
+        coEvery { repository.decrypt_items_for_index_walk(any()) } coAnswers {
+            IndexWalkPage(firstArg<List<MailItem>>().map { row(it.id, missing = it.id.startsWith("e")) })
+        }
+        coEvery { repository.refill_missing_envelopes(any()) } coAnswers {
+            delay(5_000)
+            mapOf("e3" to row("e3"))
+        }
+        coEvery { dao.insert_all(any()) } coAnswers {
+            firstArg<List<org.astermail.android.storage.search.DecryptedMailEntity>>().mapTo(persisted_ids) { it.id }
+        }
+
+        manager.refresh_index_and_wait()
+
+        assertEquals(null, prefs_values["index_complete"])
+        assertTrue(persisted_ids.contains("e3"))
+        assertEquals("c4", prefs_values["walk_cursor_0"])
+    }
+
     @Test
     fun `a network outage is waited out and the walk continues`() = runTest {
         var offline = true
@@ -828,6 +870,198 @@ class SearchIndexResumeTest {
         manager.refresh_index_and_wait()
 
         assertEquals(listOf(null, 3, 5), seen_progress.map { it?.indexed })
+    }
+
+    private fun save_walk_state(vararg cursors: Pair<Int, String>, done: Set<Int> = emptySet(), age_ms: Long = 0L) {
+        cursors.forEach { (scope, cursor) -> prefs_values["walk_cursor_$scope"] = cursor }
+        done.forEach { prefs_values["walk_done_$it"] = true }
+        prefs_values["walk_state_at"] = System.currentTimeMillis() - age_ms
+    }
+
+    private fun stub_inbox_walk(rejected: Set<String?> = emptySet()) {
+        coEvery {
+            mail_api.list_messages(
+                limit = 200, cursor = any(), item_type = "all", is_trashed = false,
+                is_archived = false, is_spam = false, skip_total = any(),
+            )
+        } coAnswers {
+            val cursor = arg<String?>(1)
+            fetched_cursors.add(cursor)
+            if (cursor in rejected) throw IllegalStateException("rejected")
+            pages[cursor] ?: MailItemsListResponse()
+        }
+        coEvery { repository.decrypt_items_for_index_walk(any()) } answers {
+            IndexWalkPage(firstArg<List<MailItem>>().map { row(it.id) })
+        }
+    }
+
+    @Test
+    fun `a resumed walk catches up the head then continues from the saved cursor`() = runTest {
+        coEvery { dao.get_all_ids() } returns ids("k", 0, 400)
+        pages[null] = page(listOf("n1") + ids("k", 0, 199), "c1")
+        pages["c1"] = page(ids("k", 199, 399), "c2")
+        pages["c5"] = page(ids("x", 0, 200), "c6")
+        pages["c6"] = page(ids("x", 200, 300), null)
+        save_walk_state(0 to "c5")
+        stub_inbox_walk()
+
+        manager.refresh_index_and_wait()
+
+        assertEquals(listOf<String?>(null, "c1", "c5", "c6"), fetched_cursors)
+        assertEquals(true, prefs_values["index_complete"])
+        assertEquals(null, prefs_values["walk_cursor_0"])
+    }
+
+    @Test
+    fun `a rejected saved cursor falls back to a full walk`() = runTest {
+        coEvery { dao.get_all_ids() } returns ids("k", 0, 400)
+        pages[null] = page(listOf("n1") + ids("k", 0, 199), "c1")
+        pages["c1"] = page(ids("k", 199, 399), "c2")
+        pages["c2"] = page(ids("x", 0, 100), null)
+        save_walk_state(0 to "bad")
+        stub_inbox_walk(rejected = setOf("bad"))
+
+        manager.refresh_index_and_wait()
+
+        assertEquals(listOf<String?>(null, "c1", "bad", null, "c1", "c2"), fetched_cursors)
+        assertEquals(true, prefs_values["index_complete"])
+        assertEquals(null, prefs_values["walk_cursor_0"])
+    }
+
+    @Test
+    fun `an empty page at the saved cursor falls back to a full walk`() = runTest {
+        coEvery { dao.get_all_ids() } returns ids("k", 0, 400)
+        pages[null] = page(listOf("n1") + ids("k", 0, 199), "c1")
+        pages["c1"] = page(ids("k", 199, 399), "c2")
+        pages["c2"] = page(ids("x", 0, 100), null)
+        save_walk_state(0 to "c9")
+        stub_inbox_walk()
+
+        manager.refresh_index_and_wait()
+
+        assertEquals(listOf<String?>(null, "c1", "c9", null, "c1", "c2"), fetched_cursors)
+        assertEquals(true, prefs_values["index_complete"])
+    }
+
+    @Test
+    fun `an interrupted walk saves the cursor of the next page`() = runTest {
+        coEvery { dao.get_all_ids() } returns emptyList()
+        pages[null] = page(ids("x", 0, 100), "c1")
+        pages["c1"] = page(ids("x", 100, 200), "c2")
+        pages["c2"] = page(ids("x", 200, 300), "c3")
+        stub_inbox_walk(rejected = setOf("c3"))
+
+        manager.refresh_index_and_wait()
+
+        assertEquals("c3", prefs_values["walk_cursor_0"])
+        assertEquals(null, prefs_values["index_complete"])
+    }
+
+    @Test
+    fun `a stale saved cursor is ignored`() = runTest {
+        coEvery { dao.get_all_ids() } returns ids("k", 0, 400)
+        pages[null] = page(ids("k", 0, 200), "c1")
+        save_walk_state(0 to "c5", age_ms = 25L * 60 * 60 * 1000)
+        stub_inbox_walk()
+
+        manager.refresh_index_and_wait()
+
+        assertEquals(listOf<String?>(null, "c1"), fetched_cursors)
+        assertEquals(null, prefs_values["walk_cursor_0"])
+    }
+
+    @Test
+    fun `a folder finished in an earlier walk only catches up its head`() = runTest {
+        coEvery { dao.get_all_ids() } returns ids("k", 0, 400)
+        pages[null] = page(ids("k", 0, 200), "c1")
+        save_walk_state(done = setOf(0))
+        stub_inbox_walk()
+
+        manager.refresh_index_and_wait()
+
+        assertEquals(listOf<String?>(null), fetched_cursors)
+        assertEquals(true, prefs_values["index_complete"])
+    }
+
+    @Test
+    fun `clearing the index forgets the saved walk`() = runTest {
+        save_walk_state(0 to "c5", done = setOf(1))
+
+        manager.clear()
+
+        assertEquals(null, prefs_values["walk_cursor_0"])
+        assertEquals(null, prefs_values["walk_done_1"])
+        assertEquals(null, prefs_values["walk_state_at"])
+    }
+
+    @Test
+    fun `an interrupted head catch up makes the next walk start over`() = runTest {
+        coEvery { dao.get_all_ids() } returns ids("k", 0, 400)
+        pages[null] = page(listOf("n1") + ids("k", 0, 199), "c1")
+        pages["c1"] = page(listOf("n2") + ids("k", 199, 397), "c2")
+        save_walk_state(0 to "c5")
+        stub_inbox_walk(rejected = setOf("c2"))
+
+        manager.refresh_index_and_wait()
+
+        assertEquals(true, prefs_values["walk_head_dirty_0"])
+        assertEquals("c5", prefs_values["walk_cursor_0"])
+    }
+
+    @Test
+    fun `a head left dirty by an earlier walk drops the saved cursor`() = runTest {
+        coEvery { dao.get_all_ids() } returns ids("k", 0, 400)
+        pages[null] = page(ids("k", 0, 200), "c1")
+        save_walk_state(0 to "c5")
+        prefs_values["walk_head_dirty_0"] = true
+        stub_inbox_walk()
+
+        manager.refresh_index_and_wait()
+
+        assertEquals(listOf<String?>(null, "c1"), fetched_cursors)
+        assertEquals(true, prefs_values["index_complete"])
+    }
+
+    @Test
+    fun `a page of only unindexed items does not end the head catch up`() = runTest {
+        coEvery { dao.get_all_ids() } returns ids("k", 0, 400)
+        pages[null] = MailItemsListResponse(
+            items = listOf(item("s1").copy(item_type = "sent"), item("s2").copy(item_type = "sent")),
+            has_more = true,
+            next_cursor = "c1",
+            total = 0,
+        )
+        pages["c1"] = page(ids("k", 0, 200), "c2")
+        pages["c5"] = page(ids("x", 0, 100), null)
+        save_walk_state(0 to "c5")
+        stub_inbox_walk()
+
+        manager.refresh_index_and_wait()
+
+        assertEquals(listOf<String?>(null, "c1", "c5"), fetched_cursors)
+    }
+
+    @Test
+    fun `the saved cursor does not advance while envelope fills are unsettled`() = runTest {
+        stub_slow_envelope_walk { items ->
+            delay(7_000)
+            items.associate { it.id to row(it.id) }
+        }
+        coEvery {
+            mail_api.list_messages(
+                limit = 200, cursor = any(), item_type = "all", is_trashed = false,
+                is_archived = false, is_spam = false, skip_total = any(),
+            )
+        } coAnswers {
+            delay(100)
+            val cursor = arg<String?>(1)
+            if (cursor == "c3") throw IllegalStateException("rejected")
+            pages[cursor] ?: MailItemsListResponse()
+        }
+
+        manager.refresh_index_and_wait()
+
+        assertEquals(null, prefs_values["walk_cursor_0"])
     }
 
     @Test
