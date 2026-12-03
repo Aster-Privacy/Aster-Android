@@ -141,4 +141,9 @@
     <string name="rules_choose_time">Tijd kiezen</string>
     <string name="rules_days_label">Aantal dagen</string>
     <string name="rules_snooze_until">Tot %1$s</string>
+    <string name="rules_run_queued">Wacht om te draaien op bestaande e-mail</string>
+    <string name="rules_run_progress">Bezig: %1$d gescand, %2$d gewijzigd</string>
+    <string name="rules_run_done">Klaar: %1$d gewijzigd</string>
+    <string name="rules_run_done_skipped">Klaar: %1$d gewijzigd, %2$d versleuteld overgeslagen</string>
+    <string name="rules_run_failed">De uitvoering is niet voltooid</string>
 </resources>

@@ -141,4 +141,9 @@
     <string name="rules_choose_time">Scegli ora</string>
     <string name="rules_days_label">Numero di giorni</string>
     <string name="rules_snooze_until">Fino a %1$s</string>
+    <string name="rules_run_queued">In attesa di esecuzione sulla posta esistente</string>
+    <string name="rules_run_progress">In corso: %1$d analizzati, %2$d modificati</string>
+    <string name="rules_run_done">Fatto: %1$d modificati</string>
+    <string name="rules_run_done_skipped">Fatto: %1$d modificati, %2$d cifrati saltati</string>
+    <string name="rules_run_failed">L\'esecuzione non è terminata</string>
 </resources>

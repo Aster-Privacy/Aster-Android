@@ -141,4 +141,9 @@
     <string name="rules_choose_time">시간 선택</string>
     <string name="rules_days_label">일수</string>
     <string name="rules_snooze_until">%1$s까지</string>
+    <string name="rules_run_queued">기존 메일에 대한 실행 대기 중</string>
+    <string name="rules_run_progress">실행 중: %1$d개 검사, %2$d개 변경</string>
+    <string name="rules_run_done">완료: %1$d개 변경</string>
+    <string name="rules_run_done_skipped">완료: %1$d개 변경, 암호화된 %2$d개 건너뜀</string>
+    <string name="rules_run_failed">실행이 끝나지 않았습니다</string>
 </resources>
