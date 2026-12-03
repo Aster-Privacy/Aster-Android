@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="compose_separate_window">작성 화면을 별도 창으로 열기</string>
+    <string name="compose_separate_window_subtitle">새 메시지, 답장, 임시 보관 메일이 최근 앱 목록에서 각각 별도의 창으로 열립니다.</string>
+</resources>

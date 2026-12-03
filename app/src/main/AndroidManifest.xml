@@ -151,9 +151,7 @@
             android:name=".ComposeActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|uiMode|density|fontScale|locale|layoutDirection"
             android:exported="false"
-            android:documentLaunchMode="intoExisting"
             android:autoRemoveFromRecents="true"
-            android:taskAffinity="${applicationId}.compose"
             android:label="@string/compose_task_label"
             android:theme="@style/Theme.Aster"
             android:windowSoftInputMode="adjustResize" />

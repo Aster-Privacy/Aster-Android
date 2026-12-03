@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="compose_separate_window">作成画面を別ウィンドウで開く</string>
+    <string name="compose_separate_window_subtitle">新規メッセージ、返信、下書きがそれぞれ最近使ったアプリに別のウィンドウとして表示されます。</string>
+</resources>
