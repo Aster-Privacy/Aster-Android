@@ -221,7 +221,7 @@ class EnvelopeCapabilityReporter(
         const val X3DH_MAX_VERSION: Int = X3dh.VERSION_MAX
         const val X3DH_ONE_TIME_READ_VERSION: Int = X3dh.VERSION_ONE_TIME_BOUND
         const val PGP_EXTERNAL_VERSION: Int = 1
-        const val BOUND_ENVELOPE_VERSION: Int = 1
+        const val BOUND_ENVELOPE_VERSION: Int = 2
         const val RATCHET_SYNC_VERSION: Int = 3
         const val RECOVERY_BACKUP_VERSION: Int = 2
         const val RECOVERY_LANE_VERSION: Int = RecoveryLaneKeyed.VERSION

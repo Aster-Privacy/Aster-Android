@@ -35,6 +35,7 @@ object InboundEnvelopeDecryptor {
     const val PQ_HYBRID_MARKER: Byte = 0x04
     const val ECDH_BOUND_MARKER: Byte = 0x05
     const val PQ_HYBRID_BOUND_MARKER: Byte = 0x06
+    const val PQ_TRANSCRIPT_MARKER: Byte = 0x07
 
     private const val EPH_KEY_LEN = 65
     private const val ML_KEM_CT_LEN = 1088
@@ -45,11 +46,18 @@ object InboundEnvelopeDecryptor {
     private val ECDH_BOUND_INFO = "aster-inbound-v2".toByteArray(Charsets.UTF_8)
     private val PQ_HYBRID_BOUND_INFO = "aster-inbound-pq-v2".toByteArray(Charsets.UTF_8)
     private val BOUND_AAD_LABEL = "aster-inbound-v2".toByteArray(Charsets.UTF_8)
+    private val PQ_TRANSCRIPT_LABEL = "aster-inbound-pq-v3".toByteArray(Charsets.UTF_8)
     private const val OWNER_LEN = 16
+    private const val P256_COORDINATE_LEN = 32
+    private const val ML_KEM_SECRET_KEY_LEN = 2400
+    private const val ML_KEM_PUBLIC_KEY_OFFSET = 1152
+    private const val ML_KEM_PUBLIC_KEY_LEN = 1184
 
-    private fun is_pq(marker: Byte) = marker == PQ_HYBRID_MARKER || marker == PQ_HYBRID_BOUND_MARKER
+    private fun is_pq(marker: Byte) =
+        marker == PQ_HYBRID_MARKER || marker == PQ_HYBRID_BOUND_MARKER || marker == PQ_TRANSCRIPT_MARKER
 
-    fun is_owner_bound(marker: Byte) = marker == ECDH_BOUND_MARKER || marker == PQ_HYBRID_BOUND_MARKER
+    fun is_owner_bound(marker: Byte) =
+        marker == ECDH_BOUND_MARKER || marker == PQ_HYBRID_BOUND_MARKER || marker == PQ_TRANSCRIPT_MARKER
 
     fun marker_of(encrypted_b64: String): Byte? =
         runCatching { android.util.Base64.decode(encrypted_b64, android.util.Base64.DEFAULT) }
@@ -94,16 +102,13 @@ object InboundEnvelopeDecryptor {
         if (!legacy_markers && !is_owner_bound(marker)) return null
         val header_len = header_length(marker) ?: return null
         if (enc.size <= header_len) return null
-        val aad = if (is_owner_bound(marker)) {
-            bound_aad(enc, header_len, owner_bytes(owner_user_id) ?: return null)
-        } else {
-            null
-        }
+        val owner = if (is_owner_bound(marker)) owner_bytes(owner_user_id) ?: return null else null
+        val aad = owner?.let { bound_aad(enc, header_len, it) }
 
         for (key_set in key_sets) {
             val plaintext = if (is_pq(marker)) {
                 key_set.pq_identity_secret_b64?.let { pq_secret ->
-                    decrypt_pq_hybrid(enc, nonce, key_set.identity_jwk, pq_secret, aad)
+                    decrypt_pq_hybrid(enc, nonce, key_set.identity_jwk, pq_secret, owner, aad)
                 }
             } else {
                 decrypt_ecdh(enc, nonce, key_set.identity_jwk, marker != ECDH_MARKER, aad)
@@ -118,7 +123,7 @@ object InboundEnvelopeDecryptor {
             for ((pq_index, pq_set) in key_sets.withIndex()) {
                 if (pq_index == identity_index) continue
                 val pq_secret = pq_set.pq_identity_secret_b64 ?: continue
-                val plaintext = decrypt_pq_hybrid(enc, nonce, identity_set.identity_jwk, pq_secret, aad)
+                val plaintext = decrypt_pq_hybrid(enc, nonce, identity_set.identity_jwk, pq_secret, owner, aad)
                 if (plaintext != null) return plaintext
             }
         }
@@ -128,7 +133,7 @@ object InboundEnvelopeDecryptor {
 
     fun header_length(marker: Byte): Int? = when (marker) {
         ECDH_MARKER, ECDH_COMPRESSED_MARKER, ECDH_BOUND_MARKER -> 1 + EPH_KEY_LEN
-        PQ_HYBRID_MARKER, PQ_HYBRID_BOUND_MARKER -> 1 + EPH_KEY_LEN + ML_KEM_CT_LEN
+        PQ_HYBRID_MARKER, PQ_HYBRID_BOUND_MARKER, PQ_TRANSCRIPT_MARKER -> 1 + EPH_KEY_LEN + ML_KEM_CT_LEN
         else -> null
     }
 
@@ -172,6 +177,7 @@ object InboundEnvelopeDecryptor {
         nonce: ByteArray,
         identity_jwk: String,
         pq_identity_secret_b64: String,
+        owner: ByteArray?,
         aad: ByteArray?,
     ): ByteArray? {
         var ecdh_shared: ByteArray? = null
@@ -189,17 +195,24 @@ object InboundEnvelopeDecryptor {
             if (ecdh_shared.size < 32) return null
 
             pq_secret = RatchetCrypto.b64_decode(pq_identity_secret_b64)
+            val transcript = enc[0] == PQ_TRANSCRIPT_MARKER
+            if (transcript && (owner == null || aad == null || pq_secret.size != ML_KEM_SECRET_KEY_LEN)) return null
             ml_kem_shared = RatchetCrypto.ml_kem_768_decapsulate(
                 enc.copyOfRange(1 + EPH_KEY_LEN, 1 + EPH_KEY_LEN + ML_KEM_CT_LEN),
                 pq_secret,
             )
             if (ml_kem_shared.size < 32) return null
 
-            ikm = ByteArray(64)
-            System.arraycopy(ecdh_shared, 0, ikm, 0, 32)
-            System.arraycopy(ml_kem_shared, 0, ikm, 32, 32)
-            val info = if (aad == null) PQ_HYBRID_INFO else PQ_HYBRID_BOUND_INFO
-            aes_key = RatchetCrypto.hkdf_sha256(ikm, ByteArray(0), info, 32)
+            if (transcript) {
+                ikm = transcript_ikm(enc, ecdh_shared, ml_kem_shared, identity_jwk, pq_secret) ?: return null
+                aes_key = RatchetCrypto.hkdf_sha256(ikm, PQ_TRANSCRIPT_LABEL, PQ_TRANSCRIPT_LABEL + owner!!, 32)
+            } else {
+                ikm = ByteArray(64)
+                System.arraycopy(ecdh_shared, 0, ikm, 0, 32)
+                System.arraycopy(ml_kem_shared, 0, ikm, 32, 32)
+                val info = if (aad == null) PQ_HYBRID_INFO else PQ_HYBRID_BOUND_INFO
+                aes_key = RatchetCrypto.hkdf_sha256(ikm, ByteArray(0), info, 32)
+            }
 
             plaintext = RatchetCrypto.aes_gcm_decrypt(
                 enc.copyOfRange(1 + EPH_KEY_LEN + ML_KEM_CT_LEN, enc.size),
@@ -218,6 +231,39 @@ object InboundEnvelopeDecryptor {
             aes_key?.fill(0)
             plaintext?.fill(0)
         }
+    }
+
+    private fun transcript_ikm(
+        enc: ByteArray,
+        ecdh_shared: ByteArray,
+        ml_kem_shared: ByteArray,
+        identity_jwk: String,
+        pq_secret: ByteArray,
+    ): ByteArray? {
+        val recipient_point = recipient_public_point(identity_jwk) ?: return null
+        val pq_public_hash = RatchetCrypto.sha256(
+            pq_secret.copyOfRange(ML_KEM_PUBLIC_KEY_OFFSET, ML_KEM_PUBLIC_KEY_OFFSET + ML_KEM_PUBLIC_KEY_LEN),
+        )
+        val ikm = ByteArray(32 + 32 + ML_KEM_CT_LEN + EPH_KEY_LEN + recipient_point.size + pq_public_hash.size)
+        System.arraycopy(ml_kem_shared, 0, ikm, 0, 32)
+        System.arraycopy(ecdh_shared, 0, ikm, 32, 32)
+        System.arraycopy(enc, 1 + EPH_KEY_LEN, ikm, 64, ML_KEM_CT_LEN)
+        System.arraycopy(enc, 1, ikm, 64 + ML_KEM_CT_LEN, EPH_KEY_LEN)
+        System.arraycopy(recipient_point, 0, ikm, 64 + ML_KEM_CT_LEN + EPH_KEY_LEN, recipient_point.size)
+        System.arraycopy(pq_public_hash, 0, ikm, ikm.size - pq_public_hash.size, pq_public_hash.size)
+        return ikm
+    }
+
+    private fun recipient_public_point(identity_jwk: String): ByteArray? {
+        val jwk = org.json.JSONObject(identity_jwk)
+        val has_x = jwk.has("x")
+        val has_y = jwk.has("y")
+        if (has_x != has_y) return null
+        if (!has_x) return RatchetCrypto.p256_public_raw_from_private_jwk(identity_jwk)
+        val x = RatchetCrypto.b64url_decode(jwk.getString("x"))
+        val y = RatchetCrypto.b64url_decode(jwk.getString("y"))
+        if (x.size != P256_COORDINATE_LEN || y.size != P256_COORDINATE_LEN) return null
+        return byteArrayOf(0x04) + x + y
     }
 
     private fun inflate_zlib(compressed: ByteArray): ByteArray {
