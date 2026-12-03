@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="draft_saving">Entwurf speichern</string>
+    <string name="draft_saving_manual">Manuelle Bestätigung</string>
+    <string name="draft_saving_automatic">Automatisch speichern</string>
+    <string name="compose_discard_changes_title">Änderungen verwerfen?</string>
+    <string name="compose_discard_changes_message">Ihre Änderungen werden verworfen. Die zuletzt gespeicherte Version dieses Entwurfs bleibt erhalten.</string>
+    <string name="discard_changes">Änderungen verwerfen</string>
+    <string name="draft_changes_discarded">Änderungen verworfen</string>
+</resources>

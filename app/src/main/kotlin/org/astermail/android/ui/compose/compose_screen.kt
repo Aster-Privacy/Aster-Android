@@ -1686,11 +1686,6 @@ private fun compose_screen_content(
     val show_sender_mismatch = !mismatch_acknowledged &&
         sender_mismatch(thread_compose, !sender_pending, received_on_alias, from_alias)
 
-    val try_back: () -> Unit = {
-        dismiss_keyboard()
-        if (has_unsaved_changes()) show_discard_dialog = true else on_back()
-    }
-
     val draft_save_thread_token = if (mode == "draft") {
         thread_state.item?.raw_item?.thread_token?.takeIf { it.isNotBlank() }
     } else {
@@ -1704,11 +1699,60 @@ private fun compose_screen_content(
         else -> "new"
     }
 
+    val opened_saved_draft = mode == "draft" && !draft_id.isNullOrBlank()
+    val draft_save_mode = settings_state.preferences?.draft_save_mode
+
+    val try_back: () -> Unit = {
+        dismiss_keyboard()
+        when (compose_back_action_for(draft_save_mode, has_unsaved_changes())) {
+            compose_back_action.leave -> on_back()
+            compose_back_action.ask -> show_discard_dialog = true
+            compose_back_action.save_and_leave -> {
+                if (is_sending || sent || discarded || is_empty_new_draft() ||
+                    (opened_saved_draft && !draft_loaded)
+                ) {
+                    on_back()
+                } else {
+                    draft_save_job?.cancel()
+                    val auto_attachments = attachments
+                    mail_vm.save_draft_and_finish(
+                        subject = subject,
+                        body_html = draft_body_for_save(),
+                        sender_email = from_alias,
+                        to = to_chips,
+                        cc = cc_chips,
+                        bcc = bcc_chips,
+                        existing_draft_id = current_draft_id.takeIf { it.isNotBlank() },
+                        draft_type = draft_save_type,
+                        reply_to_id = draft_save_reply_to,
+                        thread_token = draft_save_thread_token,
+                        session_id = draft_session_id,
+                        attachments_loader = {
+                            draft_attachment_payloads(context, auto_attachments, draft_attachment_cache)
+                        },
+                    ) { ok ->
+                        if (ok) {
+                            app_toast.show(context.getString(R.string.draft_saved))
+                            on_back()
+                        } else {
+                            draft_status = context.getString(R.string.save_failed)
+                            app_toast.show(context.getString(R.string.save_failed))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     fun draft_has_content(): Boolean =
         subject.isNotBlank() || body.isNotBlank() || to_chips.isNotEmpty() || attachments.isNotEmpty()
 
     fun autosave_allowed(): Boolean = draft_autosave_allowed(
-        auto_save_enabled = settings_state.preferences?.auto_save_drafts != false,
+        auto_save_enabled = draft_background_save_enabled(
+            auto_save_enabled = settings_state.preferences?.auto_save_drafts != false,
+            save_mode = draft_save_mode,
+            opened_saved_draft = opened_saved_draft,
+        ),
         is_sending = is_sending,
         sent = sent,
         discarded = discarded,
@@ -1718,7 +1762,12 @@ private fun compose_screen_content(
     fun schedule_draft_save() {
         draft_save_job?.cancel()
         if (discarded || sent || is_sending) return
-        if (settings_state.preferences?.auto_save_drafts == false) return
+        if (!draft_background_save_enabled(
+                settings_state.preferences?.auto_save_drafts != false,
+                draft_save_mode,
+                opened_saved_draft,
+            )
+        ) return
         if (mode == "draft" && !draft_id.isNullOrBlank() && !draft_loaded) return
         draft_save_job = scope.launch {
             delay(
@@ -3903,20 +3952,30 @@ private fun compose_screen_content(
     if (show_discard_dialog) {
         org.astermail.android.design.components.AsterDialog(
             on_dismiss = { show_discard_dialog = false },
-            title = stringResource(R.string.compose_discard_draft_title),
-            message = stringResource(R.string.compose_discard_draft_message),
+            title = stringResource(
+                if (opened_saved_draft) R.string.compose_discard_changes_title else R.string.compose_discard_draft_title,
+            ),
+            message = stringResource(
+                if (opened_saved_draft) R.string.compose_discard_changes_message else R.string.compose_discard_draft_message,
+            ),
             footer = {
                 org.astermail.android.design.components.AsterDialogDestructiveButton(
-                    label = stringResource(R.string.discard),
+                    label = stringResource(if (opened_saved_draft) R.string.discard_changes else R.string.discard),
                     onClick = {
                         show_discard_dialog = false
-                        sent = true
-                        discarded = true
                         draft_save_job?.cancel()
-                        mail_vm.discard_sent_draft(current_draft_id, draft_session_id)
-                        current_draft_id = ""
-                        on_back()
-                        app_toast.show_after_transition(context.getString(R.string.draft_discarded))
+                        if (discard_deletes_draft(opened_saved_draft)) {
+                            sent = true
+                            discarded = true
+                            mail_vm.discard_sent_draft(current_draft_id, draft_session_id)
+                            current_draft_id = ""
+                            on_back()
+                            app_toast.show_after_transition(context.getString(R.string.draft_discarded))
+                        } else {
+                            discarded = true
+                            on_back()
+                            app_toast.show_after_transition(context.getString(R.string.draft_changes_discarded))
+                        }
                     },
                 )
                 org.astermail.android.design.components.AsterDialogPrimaryButton(

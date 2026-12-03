@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="draft_saving">草稿保存</string>
+    <string name="draft_saving_manual">手动确认</string>
+    <string name="draft_saving_automatic">自动保存</string>
+    <string name="compose_discard_changes_title">放弃更改？</string>
+    <string name="compose_discard_changes_message">你的编辑将被放弃，此草稿最后保存的版本会保留。</string>
+    <string name="discard_changes">放弃更改</string>
+    <string name="draft_changes_discarded">已放弃更改</string>
+</resources>

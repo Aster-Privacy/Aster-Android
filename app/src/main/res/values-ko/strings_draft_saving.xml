@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="draft_saving">임시 보관함 저장</string>
+    <string name="draft_saving_manual">수동 확인</string>
+    <string name="draft_saving_automatic">자동 저장</string>
+    <string name="compose_discard_changes_title">변경 사항을 취소할까요?</string>
+    <string name="compose_discard_changes_message">편집 내용이 취소됩니다. 이 임시 보관 메일의 마지막 저장본은 유지됩니다.</string>
+    <string name="discard_changes">변경 사항 취소</string>
+    <string name="draft_changes_discarded">변경 사항을 취소했습니다</string>
+</resources>

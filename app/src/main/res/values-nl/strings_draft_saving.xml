@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="draft_saving">Concepten opslaan</string>
+    <string name="draft_saving_manual">Handmatige bevestiging</string>
+    <string name="draft_saving_automatic">Automatisch opslaan</string>
+    <string name="compose_discard_changes_title">Wijzigingen negeren?</string>
+    <string name="compose_discard_changes_message">Je bewerkingen worden genegeerd. De laatst opgeslagen versie van dit concept blijft behouden.</string>
+    <string name="discard_changes">Wijzigingen negeren</string>
+    <string name="draft_changes_discarded">Wijzigingen genegeerd</string>
+</resources>

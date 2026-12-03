@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="draft_saving">Taslak kaydetme</string>
+    <string name="draft_saving_manual">Elle onay</string>
+    <string name="draft_saving_automatic">Otomatik kaydetme</string>
+    <string name="compose_discard_changes_title">Değişiklikler silinsin mi?</string>
+    <string name="compose_discard_changes_message">Düzenlemeleriniz silinir. Bu taslağın son kaydedilen sürümü korunur.</string>
+    <string name="discard_changes">Değişiklikleri sil</string>
+    <string name="draft_changes_discarded">Değişiklikler silindi</string>
+</resources>

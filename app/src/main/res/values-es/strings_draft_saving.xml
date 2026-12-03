@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="draft_saving">Guardado de borradores</string>
+    <string name="draft_saving_manual">Confirmación manual</string>
+    <string name="draft_saving_automatic">Guardado automático</string>
+    <string name="compose_discard_changes_title">¿Descartar los cambios?</string>
+    <string name="compose_discard_changes_message">Se descartan tus ediciones. Se conserva la última versión guardada de este borrador.</string>
+    <string name="discard_changes">Descartar cambios</string>
+    <string name="draft_changes_discarded">Cambios descartados</string>
+</resources>

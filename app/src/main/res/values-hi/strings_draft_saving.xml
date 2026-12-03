@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="draft_saving">ड्राफ़्ट सहेजना</string>
+    <string name="draft_saving_manual">मैन्युअल पुष्टि</string>
+    <string name="draft_saving_automatic">स्वचालित रूप से सहेजें</string>
+    <string name="compose_discard_changes_title">बदलाव छोड़ें?</string>
+    <string name="compose_discard_changes_message">आपके बदलाव छोड़ दिए जाते हैं। इस ड्राफ़्ट का अंतिम सहेजा गया संस्करण सुरक्षित रहता है।</string>
+    <string name="discard_changes">बदलाव छोड़ें</string>
+    <string name="draft_changes_discarded">बदलाव छोड़ दिए गए</string>
+</resources>
