@@ -35,4 +35,6 @@
     <string name="alias_menu_pause">रोकें</string>
     <string name="alias_menu_resume">फिर से शुरू करें</string>
     <string name="alias_directory_auto_create_a11y">%1$s के लिए उपनाम अपने आप बनाएं</string>
+    <string name="alias_usage_plan_hint">%1$s में आपको %2$d उपनाम मिलते हैं।</string>
+    <string name="alias_upgrade_to_plan">%1$s में अपग्रेड करें</string>
 </resources>

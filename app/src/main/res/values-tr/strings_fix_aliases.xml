@@ -35,4 +35,6 @@
     <string name="alias_menu_pause">Duraklat</string>
     <string name="alias_menu_resume">Sürdür</string>
     <string name="alias_directory_auto_create_a11y">%1$s için takma adları otomatik oluştur</string>
+    <string name="alias_usage_plan_hint">%1$s size %2$d takma ad sunar.</string>
+    <string name="alias_upgrade_to_plan">%1$s planına geç</string>
 </resources>

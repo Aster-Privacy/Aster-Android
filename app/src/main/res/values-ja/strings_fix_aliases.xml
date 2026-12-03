@@ -35,4 +35,6 @@
     <string name="alias_menu_pause">一時停止</string>
     <string name="alias_menu_resume">再開</string>
     <string name="alias_directory_auto_create_a11y">%1$s のエイリアスを自動作成</string>
+    <string name="alias_usage_plan_hint">%1$s ではエイリアスを %2$d 個使えます。</string>
+    <string name="alias_upgrade_to_plan">%1$s にアップグレード</string>
 </resources>

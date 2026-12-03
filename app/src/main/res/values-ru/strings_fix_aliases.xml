@@ -35,4 +35,6 @@
     <string name="alias_menu_pause">Приостановить</string>
     <string name="alias_menu_resume">Возобновить</string>
     <string name="alias_directory_auto_create_a11y">Автоматически создавать псевдонимы для %1$s</string>
+    <string name="alias_usage_plan_hint">%1$s дает вам %2$d псевдонимов.</string>
+    <string name="alias_upgrade_to_plan">Перейти на %1$s</string>
 </resources>
