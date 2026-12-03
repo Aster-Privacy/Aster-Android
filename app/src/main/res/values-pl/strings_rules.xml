@@ -141,4 +141,9 @@
     <string name="rules_choose_time">Wybierz czas</string>
     <string name="rules_days_label">Liczba dni</string>
     <string name="rules_snooze_until">Do %1$s</string>
+    <string name="rules_run_queued">Oczekuje na uruchomienie dla istniejącej poczty</string>
+    <string name="rules_run_progress">W toku: %1$d przeskanowano, %2$d zmieniono</string>
+    <string name="rules_run_done">Gotowe: zmieniono %1$d</string>
+    <string name="rules_run_done_skipped">Gotowe: zmieniono %1$d, pominięto %2$d zaszyfrowanych</string>
+    <string name="rules_run_failed">Uruchomienie nie zakończyło się</string>
 </resources>

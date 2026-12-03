@@ -141,4 +141,9 @@
     <string name="rules_choose_time">Choisir l\'heure</string>
     <string name="rules_days_label">Nombre de jours</string>
     <string name="rules_snooze_until">Jusqu\'au %1$s</string>
+    <string name="rules_run_queued">En attente d\'exécution sur les e-mails existants</string>
+    <string name="rules_run_progress">En cours : %1$d analysés, %2$d modifiés</string>
+    <string name="rules_run_done">Terminé : %1$d modifiés</string>
+    <string name="rules_run_done_skipped">Terminé : %1$d modifiés, %2$d chiffrés ignorés</string>
+    <string name="rules_run_failed">L\'exécution ne s\'est pas terminée</string>
 </resources>

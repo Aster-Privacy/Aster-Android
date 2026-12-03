@@ -76,6 +76,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import org.astermail.android.R
 import org.astermail.android.api.mail_rules.Action
 import org.astermail.android.api.mail_rules.MailRule
+import org.astermail.android.api.mail_rules.RuleRun
 import org.astermail.android.api.mail_rules.MatchMode
 import org.astermail.android.design.AsterMaterial
 import org.astermail.android.design.AsterSpacing
@@ -199,6 +200,7 @@ fun MailRulesListScreen(
                                     if (index > 0) settings_row_gap()
                                     rule_row(
                                         rule = rule,
+                                        run = state.runs[rule.id],
                                         folder_names = folder_names,
                                         on_open = { on_edit(rule.id) },
                                         on_toggle = { vm.toggle_enabled(rule.id) },
@@ -399,8 +401,18 @@ private fun rule_summary_text(rule: MailRule, folder_names: Map<String, String>)
 }
 
 @Composable
+private fun run_status_text(run: RuleRun): String = when {
+    run.status == "pending" -> stringResource(R.string.rules_run_queued)
+    run.status == "running" -> stringResource(R.string.rules_run_progress, run.scanned, run.applied)
+    run.status == "failed" -> stringResource(R.string.rules_run_failed)
+    run.skipped_encrypted > 0 -> stringResource(R.string.rules_run_done_skipped, run.applied, run.skipped_encrypted)
+    else -> stringResource(R.string.rules_run_done, run.applied)
+}
+
+@Composable
 private fun rule_row(
     rule: MailRule,
+    run: RuleRun?,
     folder_names: Map<String, String>,
     on_open: () -> Unit,
     on_toggle: () -> Unit,
@@ -498,6 +510,15 @@ private fun rule_row(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (run != null) {
+                Text(
+                    text = run_status_text(run),
+                    color = colors.text_tertiary,
+                    fontSize = 11.5.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         Spacer(Modifier.width(AsterSpacing.sm))
         AsterSwitch(

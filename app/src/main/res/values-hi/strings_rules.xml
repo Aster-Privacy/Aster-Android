@@ -136,4 +136,9 @@
     <string name="rules_choose_time">समय चुनें</string>
     <string name="rules_days_label">दिनों की संख्या</string>
     <string name="rules_snooze_until">%1$s तक</string>
+    <string name="rules_run_queued">मौजूदा मेल पर चलने की प्रतीक्षा में</string>
+    <string name="rules_run_progress">चल रहा है: %1$d जाँचे गए, %2$d बदले गए</string>
+    <string name="rules_run_done">पूरा हुआ: %1$d बदले गए</string>
+    <string name="rules_run_done_skipped">पूरा हुआ: %1$d बदले गए, %2$d एन्क्रिप्टेड छोड़े गए</string>
+    <string name="rules_run_failed">रन पूरा नहीं हुआ</string>
 </resources>

@@ -29,6 +29,8 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.astermail.android.api.ApiError
 import org.astermail.android.api.mail_rules.Action
@@ -37,6 +39,7 @@ import org.astermail.android.api.mail_rules.CreateRuleRequest
 import org.astermail.android.api.mail_rules.MailRule
 import org.astermail.android.api.mail_rules.MailRulesApi
 import org.astermail.android.api.mail_rules.MatchMode
+import org.astermail.android.api.mail_rules.RuleRun
 import org.astermail.android.api.mail_rules.UpdateRuleRequest
 import org.astermail.android.ui.settings.mail_rules.rule_is_advanced
 import org.astermail.android.R
@@ -48,6 +51,7 @@ data class MailRulesUiState(
     @StringRes val error: Int? = null,
     val last_saved_id: String? = null,
     val running_rule_id: String? = null,
+    val runs: Map<String, RuleRun> = emptyMap(),
     val held: org.astermail.android.guard.guard_held_notice? = null,
 )
 
@@ -210,14 +214,19 @@ class MailRulesViewModel @Inject constructor(
         )
     }
 
+    private val poll_jobs = mutableMapOf<String, Job>()
+
     fun run_on_existing(rule_id: String) {
         if (_state.value.running_rule_id != null) return
         _state.value = _state.value.copy(running_rule_id = rule_id)
         viewModelScope.launch {
             try {
-                api.run_on_existing(rule_id)
+                val run = api.run_on_existing(rule_id)
                 _state.value = _state.value.copy(running_rule_id = null)
-                load(force_refresh = true)
+                if (run != null) {
+                    store_run(run)
+                    if (run.is_active) start_poll(rule_id)
+                }
             } catch (t: kotlinx.coroutines.CancellationException) {
                 _state.value = _state.value.copy(running_rule_id = null)
                 throw t
@@ -227,6 +236,36 @@ class MailRulesViewModel @Inject constructor(
                     error = R.string.rules_error_run,
                 )
             }
+        }
+    }
+
+    private fun store_run(run: RuleRun) {
+        _state.value = _state.value.copy(runs = _state.value.runs + (run.rule_id to run))
+    }
+
+    private fun start_poll(rule_id: String) {
+        if (poll_jobs[rule_id]?.isActive == true) return
+        poll_jobs[rule_id] = viewModelScope.launch {
+            var failures = 0
+            while (failures < RUN_POLL_MAX_FAILURES) {
+                delay(RUN_POLL_INTERVAL_MS)
+                val run = try {
+                    api.get_run(rule_id)
+                } catch (t: kotlinx.coroutines.CancellationException) {
+                    throw t
+                } catch (t: Throwable) {
+                    failures++
+                    continue
+                }
+                failures = 0
+                if (run == null) break
+                store_run(run)
+                if (!run.is_active) {
+                    load(force_refresh = true, quiet = true)
+                    break
+                }
+            }
+            poll_jobs.remove(rule_id)
         }
     }
 
@@ -255,3 +294,7 @@ class MailRulesViewModel @Inject constructor(
         _state.value = _state.value.copy(error = null)
     }
 }
+
+private const val RUN_POLL_INTERVAL_MS = 2000L
+private const val RUN_POLL_MAX_FAILURES = 5
+private const val RUN_POLL_MAX_POLLS = 900

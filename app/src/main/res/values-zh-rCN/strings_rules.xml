@@ -141,4 +141,9 @@
     <string name="rules_choose_time">选择时间</string>
     <string name="rules_days_label">天数</string>
     <string name="rules_snooze_until">直到 %1$s</string>
+    <string name="rules_run_queued">正在等待对现有邮件运行</string>
+    <string name="rules_run_progress">运行中：已扫描 %1$d 封，已更改 %2$d 封</string>
+    <string name="rules_run_done">完成：已更改 %1$d 封</string>
+    <string name="rules_run_done_skipped">完成：已更改 %1$d 封，已跳过 %2$d 封加密邮件</string>
+    <string name="rules_run_failed">运行未完成</string>
 </resources>

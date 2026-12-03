@@ -331,13 +331,32 @@ data class UpdateRuleRequest(
 @Serializable
 data class ReorderRequest(val order: List<String>)
 
+@Serializable
+data class RuleRun(
+    val run_id: String,
+    val rule_id: String,
+    val status: String,
+    val scanned: Long = 0,
+    val matched: Long = 0,
+    val applied: Long = 0,
+    val skipped: Long = 0,
+    val skipped_encrypted: Long = 0,
+    val total_estimate: Long? = null,
+) {
+    val is_active: Boolean get() = status == "pending" || status == "running"
+}
+
+@Serializable
+data class RuleRunStatusResponse(val run: RuleRun? = null)
+
 interface MailRulesApi {
     suspend fun list(): MailRulesListResponse
     suspend fun create(request: CreateRuleRequest): CreateRuleResponse
     suspend fun update(rule_id: String, request: UpdateRuleRequest): MailRule
     suspend fun delete(rule_id: String)
     suspend fun reorder(ordered_ids: List<String>)
-    suspend fun run_on_existing(rule_id: String)
+    suspend fun run_on_existing(rule_id: String): RuleRun?
+    suspend fun get_run(rule_id: String): RuleRun?
 }
 
 const val OPERATOR_VERSION = 2
@@ -393,14 +412,17 @@ class MailRulesApiImpl(private val client: ApiClient) : MailRulesApi {
         }
     }
 
-    override suspend fun run_on_existing(rule_id: String) {
+    override suspend fun run_on_existing(rule_id: String): RuleRun? {
         val csrf = client.fetch_csrf_if_needed()
         val response = client.http.post("${client.base_url}$base/$rule_id/run-on-existing") {
             csrf?.let { header("X-CSRF-Token", it) }
         }
-        if (response.status.value !in 200..299) {
-            throw client.map_http_status(response.status.value, "")
-        }
+        return decode_or_throw<RuleRunStatusResponse>(response).run
+    }
+
+    override suspend fun get_run(rule_id: String): RuleRun? {
+        val response = client.http.get("${client.base_url}$base/$rule_id/run")
+        return decode_or_throw<RuleRunStatusResponse>(response).run
     }
 
     private suspend inline fun <reified T> decode_or_throw(response: HttpResponse): T {

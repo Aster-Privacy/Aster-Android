@@ -141,4 +141,9 @@
     <string name="rules_choose_time">اختر الوقت</string>
     <string name="rules_days_label">عدد الأيام</string>
     <string name="rules_snooze_until">حتى %1$s</string>
+    <string name="rules_run_queued">في انتظار التشغيل على البريد الحالي</string>
+    <string name="rules_run_progress">قيد التشغيل: تم فحص %1$d، تغيّر %2$d</string>
+    <string name="rules_run_done">تم: تغيّر %1$d</string>
+    <string name="rules_run_done_skipped">تم: تغيّر %1$d، وتخطي %2$d مشفرة</string>
+    <string name="rules_run_failed">لم يكتمل التشغيل</string>
 </resources>
