@@ -510,6 +510,201 @@ class SearchIndexResumeTest {
     }
 
     private val persisted_ids = mutableListOf<String>()
+    private val asc_cursors = mutableListOf<String?>()
+
+    private fun stub_two_ended(asc: Map<String?, MailItemsListResponse>, failing_asc_cursor: String? = null) {
+        coEvery { repository.decrypt_items_for_index_walk(any()) } coAnswers {
+            IndexWalkPage(firstArg<List<MailItem>>().map { row(it.id) })
+        }
+        coEvery { dao.insert_all(any()) } coAnswers {
+            firstArg<List<org.astermail.android.storage.search.DecryptedMailEntity>>().mapTo(persisted_ids) { it.id }
+        }
+        coEvery {
+            mail_api.list_messages(
+                limit = 200,
+                cursor = any(),
+                item_type = any(),
+                is_trashed = false,
+                is_archived = false,
+                is_spam = false,
+                order = "asc",
+                skip_total = any(),
+            )
+        } coAnswers {
+            val cursor = secondArg<String?>()
+            asc_cursors.add(cursor)
+            if (cursor != null && cursor == failing_asc_cursor) throw ApiError.ServerError(503)
+            asc[cursor] ?: MailItemsListResponse()
+        }
+    }
+
+    @Test
+    fun `the oldest end is walked from the other side and the two walks meet`() = runTest {
+        pages[null] = timed_page(listOf("m0" to 50, "m1" to 40), "d1")
+        pages["d1"] = timed_page(listOf("m2" to 30, "m3" to 20), "d2")
+        pages["d2"] = timed_page(listOf("m4" to 10, "m5" to 5), null)
+        stub_slow_head { null }
+        stub_two_ended(
+            mapOf(
+                null to timed_page(listOf("m5" to 5, "m4" to 10), "a1"),
+                "a1" to timed_page(listOf("m3" to 20, "m2" to 30), "a2"),
+                "a2" to timed_page(listOf("m1" to 40, "m0" to 50), null),
+            ),
+        )
+
+        manager.refresh_index_and_wait()
+
+        assertEquals(setOf("m0", "m1", "m2", "m3", "m4", "m5"), persisted_ids.toSet())
+        assertEquals(persisted_ids.size, persisted_ids.toSet().size)
+        assertTrue(asc_cursors.isNotEmpty())
+        assertEquals(true, prefs_values["index_complete"])
+    }
+
+    @Test
+    fun `a walk that only checks for new mail never starts the oldest end walker`() = runTest {
+        stub_two_ended(emptyMap())
+        inbox_total = 400
+        coEvery { dao.get_all_ids() } returns ids("k", 0, 400)
+        pages[null] = page(ids("k", 0, 200), "c1")
+        pages["c1"] = page(ids("k", 200, 400), null)
+        mark_completed(fresh = true)
+
+        manager.refresh_index_and_wait()
+
+        assertEquals(emptyList<String?>(), asc_cursors)
+    }
+
+    private fun stub_slow_head(fail_cursor: () -> String?) {
+        coEvery {
+            mail_api.list_messages(
+                limit = 200,
+                cursor = any(),
+                item_type = any(),
+                is_trashed = false,
+                is_archived = false,
+                is_spam = false,
+                skip_total = any(),
+            )
+        } coAnswers {
+            val cursor = secondArg<String?>()
+            delay(50)
+            if (cursor != null && cursor == fail_cursor()) throw ApiError.ServerError(503)
+            pages[cursor] ?: MailItemsListResponse()
+        }
+    }
+
+    @Test
+    fun `the oldest end walker keeps its place so a later walk resumes it`() = runTest {
+        pages[null] = timed_page(listOf("m0" to 59), "d1")
+        pages["d1"] = timed_page(listOf("m1" to 58), "d2")
+        pages["d2"] = timed_page(listOf("m2" to 57), null)
+        var failing: String? = "d2"
+        stub_slow_head { failing }
+        stub_two_ended(
+            mapOf(
+                null to timed_page(listOf("p0a" to 1, "p0b" to 2), "a1"),
+                "a1" to timed_page(listOf("p1a" to 3, "p1b" to 4), "a2"),
+                "a2" to timed_page(listOf("p2a" to 5, "p2b" to 6), "a3"),
+                "a3" to timed_page(listOf("p3a" to 7, "p3b" to 8), "a4"),
+                "a4" to timed_page(listOf("p4a" to 9, "p4b" to 10), "a5"),
+                "a5" to timed_page(listOf("p5a" to 11, "p5b" to 12), null),
+            ),
+        )
+
+        manager.refresh_index_and_wait()
+
+        assertEquals(null, prefs_values["index_complete"])
+        val saved = prefs_values["walk_tail_cursor_0"] as String
+        val processed_pages = saved.removePrefix("a").toInt()
+        assertTrue(processed_pages >= 1)
+        assertEquals(
+            setOf("p${processed_pages - 1}a", "p${processed_pages - 1}b"),
+            prefs_values["walk_tail_frontier_0"],
+        )
+
+        failing = null
+        asc_cursors.clear()
+        manager.refresh_index_and_wait()
+
+        assertEquals(saved, asc_cursors.firstOrNull())
+    }
+
+    @Test
+    fun `an oldest end walker without a next cursor is dropped and the head finishes the pass`() = runTest {
+        pages[null] = page(listOf("m0", "m1"), null)
+        stub_slow_head { null }
+        stub_two_ended(mapOf(null to MailItemsListResponse(items = listOf(item("m9")), has_more = true, next_cursor = null)))
+
+        manager.refresh_index_and_wait()
+
+        assertEquals(1, asc_cursors.size)
+        assertTrue(persisted_ids.containsAll(listOf("m0", "m1")))
+        assertEquals(true, prefs_values["index_complete"])
+    }
+
+    private fun timed_item(id: String, minute: Int): MailItem {
+        val stamp = "2026-04-26T10:%02d:00Z".format(minute)
+        return item(id).copy(message_ts = stamp, created_at = stamp)
+    }
+
+    private fun timed_page(entries: List<Pair<String, Int>>, next: String?): MailItemsListResponse =
+        MailItemsListResponse(
+            items = entries.map { (id, minute) -> timed_item(id, minute) },
+            has_more = next != null,
+            next_cursor = next,
+        )
+
+    @Test
+    fun `a server that ignores the ascending order never ends the pass early`() = runTest {
+        val newest_first = mapOf(
+            null to timed_page(listOf("m0" to 50, "m1" to 40), "c1"),
+            "c1" to timed_page(listOf("m2" to 30, "m3" to 20), "c2"),
+            "c2" to timed_page(listOf("m4" to 10, "m5" to 5), null),
+        )
+        pages.putAll(newest_first)
+        stub_slow_head { null }
+        stub_two_ended(newest_first)
+
+        manager.refresh_index_and_wait()
+
+        assertEquals(setOf("m0", "m1", "m2", "m3", "m4", "m5"), persisted_ids.toSet())
+        assertEquals(true, prefs_values["index_complete"])
+        assertEquals(null, prefs_values["walk_tail_cursor_0"])
+    }
+
+    @Test
+    fun `resetting the head forgets the saved tail so the pass is not ended early`() = runTest {
+        coEvery { dao.get_all_ids() } returns ids("k", 0, 400)
+        pages[null] = page(listOf("n1") + ids("k", 0, 199), "c1")
+        pages["c1"] = page(ids("k", 199, 399), "c2")
+        pages["c2"] = page(ids("x", 0, 100), null)
+        save_walk_state(0 to "bad")
+        prefs_values["walk_tail_cursor_0"] = "a3"
+        prefs_values["walk_tail_frontier_0"] = setOf("k250")
+        prefs_values["walk_tail_stamp_0"] = 1_000L
+        stub_inbox_walk(rejected = setOf("bad"))
+
+        manager.refresh_index_and_wait()
+
+        assertEquals(listOf<String?>(null, "c1", "bad", null, "c1", "c2"), fetched_cursors)
+        assertEquals(true, prefs_values["index_complete"])
+        assertEquals(null, prefs_values["walk_tail_cursor_0"])
+    }
+
+    @Test
+    fun `a rejected oldest end page is discarded and a lone first page that claims more is not trusted`() = runTest {
+        pages[null] = timed_page(listOf("m0" to 50, "m1" to 40), "c1")
+        pages["c1"] = timed_page(listOf("m2" to 30, "m3" to 20), "c2")
+        pages["c2"] = timed_page(listOf("m4" to 10, "m5" to 5), null)
+        stub_slow_head { null }
+        stub_two_ended(mapOf(null to timed_page(listOf("z9" to 1), "a1")))
+
+        manager.refresh_index_and_wait()
+
+        assertEquals(setOf("m0", "m1", "m2", "m3", "m4", "m5"), persisted_ids.toSet())
+        assertEquals(true, prefs_values["index_complete"])
+        assertEquals(null, prefs_values["walk_tail_cursor_0"])
+    }
 
     @Test
     fun `a session that ends at its time limit saves the position it reached once fills settle`() = runTest {
@@ -549,6 +744,81 @@ class SearchIndexResumeTest {
         assertEquals(null, prefs_values["index_complete"])
         assertTrue(persisted_ids.contains("e3"))
         assertEquals("c4", prefs_values["walk_cursor_0"])
+    }
+
+    private fun minute_stamp(minute: Int): Long =
+        org.astermail.android.ui.search.parse_item_timestamp("2026-04-26T10:%02d:00Z".format(minute))
+
+    @Test
+    fun `a resumed tail that re-reads its own indexed pages keeps going instead of declaring a meeting`() = runTest {
+        coEvery { dao.get_all_ids() } returns listOf("k1", "k2")
+        pages[null] = timed_page(listOf("h0" to 59), "c1")
+        pages["c1"] = timed_page(listOf("h1" to 39), "c2")
+        pages["c2"] = timed_page(listOf("h2" to 38), "c3")
+        pages["c3"] = timed_page(listOf("h3" to 37), "c4")
+        pages["c4"] = timed_page(listOf("h4" to 36), null)
+        save_walk_state(0 to "c1")
+        prefs_values["walk_head_stamp_0"] = minute_stamp(40)
+        prefs_values["walk_tail_cursor_0"] = "a1"
+        prefs_values["walk_tail_stamp_0"] = minute_stamp(2)
+        prefs_values["walk_tail_frontier_0"] = setOf("z0")
+        stub_slow_head { null }
+        stub_two_ended(
+            mapOf(
+                "a1" to timed_page(listOf("k1" to 3, "k2" to 4), "a2"),
+                "a2" to timed_page(listOf("t1" to 5, "t2" to 6), "a3"),
+                "a3" to timed_page(listOf("t3" to 7, "t4" to 8), "a4"),
+                "a4" to timed_page(listOf("t5" to 9, "t6" to 10), null),
+            ),
+        )
+
+        manager.refresh_index_and_wait()
+
+        assertTrue(persisted_ids.containsAll(listOf("t1", "t2", "t3", "t4")))
+    }
+
+    @Test
+    fun `a resumed tail cannot end the pass before the head has caught up on new mail`() = runTest {
+        coEvery { dao.get_all_ids() } returns listOf("k1", "k2", "k3")
+        pages[null] = timed_page(listOf("h0" to 59), "p1")
+        pages["p1"] = timed_page(listOf("h1" to 58), "p2")
+        pages["p2"] = timed_page(listOf("k1" to 10), "p3")
+        pages["c1"] = timed_page(listOf("h2" to 38), "c2")
+        pages["c2"] = timed_page(listOf("h3" to 37), null)
+        save_walk_state(0 to "c1")
+        prefs_values["walk_head_stamp_0"] = minute_stamp(40)
+        prefs_values["walk_tail_cursor_0"] = "a1"
+        prefs_values["walk_tail_stamp_0"] = minute_stamp(2)
+        prefs_values["walk_tail_frontier_0"] = setOf("z0")
+        stub_slow_head { null }
+        stub_two_ended(
+            mapOf(
+                "a1" to timed_page(listOf("k1" to 3, "k2" to 4, "k3" to 45), "a2"),
+                "a2" to MailItemsListResponse(),
+            ),
+        )
+
+        manager.refresh_index_and_wait()
+
+        assertTrue(persisted_ids.containsAll(listOf("h0", "h1")))
+    }
+
+    @Test
+    fun `a resumed tail that moves backward is abandoned and cannot end the pass`() = runTest {
+        pages[null] = timed_page(listOf("m0" to 50), "c1")
+        pages["c1"] = timed_page(listOf("m1" to 40), "c2")
+        pages["c2"] = timed_page(listOf("m2" to 30), null)
+        save_walk_state(0 to "c1")
+        prefs_values["walk_tail_cursor_0"] = "a3"
+        prefs_values["walk_tail_frontier_0"] = setOf("z1")
+        prefs_values["walk_tail_stamp_0"] = org.astermail.android.ui.search.parse_item_timestamp("2026-04-26T10:30:00Z")
+        stub_slow_head { null }
+        stub_two_ended(mapOf("a3" to timed_page(listOf("z2" to 5, "z3" to 6), null)))
+
+        manager.refresh_index_and_wait()
+
+        assertTrue(persisted_ids.containsAll(listOf("m0", "m1", "m2")))
+        assertEquals(true, prefs_values["index_complete"])
     }
 
     @Test
