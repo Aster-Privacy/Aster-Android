@@ -84,8 +84,6 @@ internal class DeferredEnvelopeFills<K>(
         return false
     }
 
-    fun unsettled(): Boolean = outstanding.isNotEmpty() || results.isNotEmpty()
-
     fun take_ready(): List<Result<K>> {
         val ready = ArrayList<Result<K>>()
         while (true) ready.add(results.poll() ?: break)

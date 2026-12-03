@@ -3733,6 +3733,7 @@
     <string name="search_status_paused">索引已暂停</string>
     <string name="search_status_partial">结果可能不完整</string>
     <string name="search_status_count">%1$s / %2$s</string>
+    <string name="search_status_indexed_count">已索引 %1$s 项</string>
     <string name="search_refine_placeholder">在结果中搜索</string>
     <string name="mail_key_upgrade_title">正在更新已保存的邮件</string>
     <string name="mail_key_upgrade_running">Aster Mail 正在使用你当前的密钥重新加密已保存的邮件。请在完成前保持此窗口打开。</string>

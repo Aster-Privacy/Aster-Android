@@ -3817,6 +3817,7 @@
     <string name="search_status_paused">Indexation en pause</string>
     <string name="search_status_partial">Les résultats peuvent être incomplets</string>
     <string name="search_status_count">%1$s sur %2$s</string>
+    <string name="search_status_indexed_count">%1$s indexés</string>
     <string name="search_refine_placeholder">Rechercher dans les résultats</string>
     <string name="mail_key_upgrade_title">Mise à jour de vos e-mails enregistrés</string>
     <string name="mail_key_upgrade_running">Aster Mail chiffre à nouveau vos messages enregistrés avec vos clés actuelles. Gardez cette fenêtre ouverte jusqu\'à la fin.</string>

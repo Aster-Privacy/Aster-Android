@@ -3762,6 +3762,7 @@
     <string name="search_status_paused">Dizinleme duraklatıldı</string>
     <string name="search_status_partial">Sonuçlar eksik olabilir</string>
     <string name="search_status_count">%1$s / %2$s</string>
+    <string name="search_status_indexed_count">%1$s dizinlendi</string>
     <string name="search_refine_placeholder">Sonuçlarda ara</string>
     <string name="mail_key_upgrade_title">Kayıtlı e-postalarınız güncelleniyor</string>
     <string name="mail_key_upgrade_running">Aster Mail, kayıtlı iletilerinizi mevcut anahtarlarınızla yeniden şifreliyor. İşlem bitene kadar bu pencereyi açık tutun.</string>

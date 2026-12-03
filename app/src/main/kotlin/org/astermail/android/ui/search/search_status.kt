@@ -86,7 +86,7 @@ internal fun search_status_of(
     body_progress: IndexProgress?,
     partial: Boolean,
 ): SearchStatus? {
-    val metadata = metadata_progress?.takeIf { it.total > 0 }
+    val metadata = metadata_progress
     val body = body_progress?.takeIf { it.total > 0 && it.indexed < it.total }
     return when {
         paused -> {
@@ -169,13 +169,17 @@ private fun search_status_content(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (status.total > 0) {
+            if (status.total > 0 || (status.kind == SearchStatusKind.indexing_mail && status.done > 0)) {
                 Text(
-                    text = stringResource(
-                        R.string.search_status_count,
-                        number_format.format(status.done.coerceAtMost(status.total)),
-                        number_format.format(status.total),
-                    ),
+                    text = if (status.total > 0) {
+                        stringResource(
+                            R.string.search_status_count,
+                            number_format.format(status.done.coerceAtMost(status.total)),
+                            number_format.format(status.total),
+                        )
+                    } else {
+                        stringResource(R.string.search_status_indexed_count, number_format.format(status.done))
+                    },
                     color = colors.text_muted,
                     fontSize = 12.sp,
                     lineHeight = 16.sp,

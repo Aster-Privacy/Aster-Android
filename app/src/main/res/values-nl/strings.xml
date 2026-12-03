@@ -3762,6 +3762,7 @@
     <string name="search_status_paused">Indexeren gepauzeerd</string>
     <string name="search_status_partial">Resultaten zijn mogelijk onvolledig</string>
     <string name="search_status_count">%1$s van %2$s</string>
+    <string name="search_status_indexed_count">%1$s geïndexeerd</string>
     <string name="search_refine_placeholder">Zoeken in resultaten</string>
     <string name="mail_key_upgrade_title">Je opgeslagen e-mail wordt bijgewerkt</string>
     <string name="mail_key_upgrade_running">Aster Mail versleutelt je opgeslagen berichten opnieuw met je huidige sleutels. Houd dit venster open tot het klaar is.</string>

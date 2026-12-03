@@ -44,7 +44,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import org.astermail.android.api.ApiError
 import org.astermail.android.api.mail.MailApi
 import org.astermail.android.api.mail.MailItem
 import org.astermail.android.api.mail.MailItemsListResponse
@@ -925,7 +924,7 @@ class SearchIndexManager @Inject constructor(
                 }
                 prefetch?.response?.cancel()
                 prefetch = null
-                val fills_clean = settle_fills(DEFERRED_FILL_DRAIN_MS)
+                settle_fills(DEFERRED_FILL_DRAIN_MS)
                 if (!scope_complete) walk_complete = false
                 if (!scope_complete && !incremental) caught_up = false
             }
@@ -971,9 +970,10 @@ class SearchIndexManager @Inject constructor(
         my_epoch: Int,
     ) {
         if (items.isEmpty() || bodies.isEmpty()) return
+        if (_index_paused.value || epoch.get() != my_epoch) return
         try {
             mutex.withLock {
-                if (epoch.get() == my_epoch) {
+                if (epoch.get() == my_epoch && !_index_paused.value) {
                     val protected_tokens = org.astermail.android.folders.folder_lock_store.protected_tokens()
                     val rows = items
                         .filterNot { item ->
