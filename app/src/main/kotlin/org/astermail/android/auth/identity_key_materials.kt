@@ -201,10 +201,11 @@ fun reprotect_vault_pgp_keys(
     )
     val previous_keys = ordered_previous.take(MAX_PREVIOUS_IDENTITY_KEYS)
     val previous_overflow = ordered_previous.drop(previous_keys.size)
+    val dropped_previous = json_strings(vault.optJSONArray("previous_keys")).filter { it !in previous_keys }
     vault.put("previous_keys", JSONArray(previous_keys))
     vault.put(
         "legacy_identity_keys",
-        JSONArray(unique_non_empty(previous_overflow + replaced + legacy)),
+        JSONArray(unique_non_empty(previous_overflow + replaced + dropped_previous + legacy)),
     )
     return replaced.size
 }
@@ -298,8 +299,9 @@ fun merge_identity_keys_with(
         identity_recovered[i] && recovered_per_vault[i].all { pgp_key_identity(it) in kept }
     }
 
+    val dropped_previous = json_strings(vault.optJSONArray("previous_keys")).filter { it !in previous_keys }
     val legacy_identity_keys = unique_non_empty(
-        json_strings(vault.optJSONArray("legacy_identity_keys")) + old_materials + previous_overflow,
+        json_strings(vault.optJSONArray("legacy_identity_keys")) + old_materials + previous_overflow + dropped_previous,
     )
 
     return RecoveredIdentityKeys(previous_keys, legacy_identity_keys, absorbed)
