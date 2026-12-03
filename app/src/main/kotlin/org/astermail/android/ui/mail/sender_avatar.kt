@@ -67,29 +67,7 @@ import org.astermail.android.mail.is_aster_domain
 
 private val FAVICON_BASE = "${ApiBuildConfig.API_BASE_URL}/api/images/v1/favicon/"
 
-private val TWO_PART_TLDS = setOf(
-    "co.uk", "co.jp", "co.kr", "co.nz", "co.za", "co.in", "co.id", "co.th",
-    "co.il", "co.ke", "co.tz", "co.ug", "co.ao", "co.bw", "co.cr", "co.ve",
-    "com.au", "com.br", "com.cn", "com.mx", "com.sg", "com.hk", "com.tw",
-    "com.ar", "com.co", "com.my", "com.ph", "com.pk", "com.tr", "com.ua",
-    "com.vn", "com.eg", "com.ng", "com.pe", "com.ec", "com.bd", "com.kw",
-    "com.sa", "com.qa", "com.om", "com.lb", "com.gt", "com.do", "com.uy",
-    "net.au", "net.br", "net.cn", "net.nz", "org.au", "org.uk", "org.nz",
-    "org.za", "org.br", "org.cn", "ac.uk", "ac.jp", "ac.kr", "ac.nz",
-    "ac.za", "ac.in", "gov.uk", "gov.au", "gov.br", "gov.cn", "edu.au",
-    "edu.cn", "edu.hk", "ne.jp", "or.jp", "or.kr",
-)
-
-fun get_root_domain(domain: String): String {
-    val parts = domain.lowercase().split(".")
-    if (parts.size <= 2) return domain.lowercase()
-    val last_two = parts.takeLast(2).joinToString(".")
-    return if (TWO_PART_TLDS.contains(last_two)) {
-        parts.takeLast(3).joinToString(".")
-    } else {
-        last_two
-    }
-}
+fun get_root_domain(domain: String): String = sender_registrable_root(domain)
 
 fun get_favicon_url(domain: String): String = "$FAVICON_BASE$domain"
 
@@ -369,6 +347,12 @@ fun SenderAvatar(
         return
     }
 
+    val brand = remember(root_domain) { sender_brand_for(root_domain) }
+    if (brand != null) {
+        SenderBrandTile(brand = brand, size = size, modifier = modifier)
+        return
+    }
+
     if (!org.astermail.android.api.network.should_load_sender_logo(low_network)) {
         initials_circle(name, email, bg, fg, size, modifier)
         return
@@ -444,6 +428,25 @@ fun SenderAvatar(
                 }
             },
             modifier = Modifier.size(size).padding(logo_inset).clip(CircleShape),
+        )
+    }
+}
+
+@Composable
+private fun SenderBrandTile(
+    brand: sender_brand,
+    size: Dp,
+    modifier: Modifier = Modifier,
+) {
+    val text = if (size >= 32.dp) brand.monogram else brand.monogram.take(1)
+    Box(
+        modifier = modifier.size(size).clip(CircleShape).background(sender_brand_background(brand)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            color = sender_brand_foreground(brand),
+            style = avatar_initial_style(size),
         )
     }
 }
