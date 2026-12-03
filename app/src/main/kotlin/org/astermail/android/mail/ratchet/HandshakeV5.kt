@@ -25,7 +25,7 @@ import org.astermail.android.crypto.ratchet.AddressIdentity
 import org.astermail.android.crypto.ratchet.DerivedAddressKey
 import org.astermail.android.crypto.ratchet.RatchetCrypto
 
-const val ADVERTISE_HANDSHAKE_V5 = false
+const val ADVERTISE_HANDSHAKE_V5 = true
 
 class HandshakeDowngradeException : IllegalStateException(HandshakeV5.DOWNGRADE_ERROR)
 

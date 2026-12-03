@@ -552,9 +552,10 @@ class HandshakeV5VectorTest {
     }
 
     @Test
-    fun the_switch_keeps_publishing_off() {
-        assertFalse(ADVERTISE_HANDSHAKE_V5)
-        assertEquals(X3dh.VERSION_ONE_TIME_BOUND, EnvelopeCapabilityReporter.reported_x3dh_max_version(true))
+    fun the_switch_publishes_the_v5_handshake_by_default() {
+        assertTrue(ADVERTISE_HANDSHAKE_V5)
+        assertEquals(HandshakeV5.VERSION, EnvelopeCapabilityReporter.reported_x3dh_max_version(true))
+        assertEquals(X3dh.VERSION_MAX, EnvelopeCapabilityReporter.reported_x3dh_max_version(false))
         assertNotEquals(HandshakeV5.VERSION, X3dh.VERSION_MAX)
     }
 }
