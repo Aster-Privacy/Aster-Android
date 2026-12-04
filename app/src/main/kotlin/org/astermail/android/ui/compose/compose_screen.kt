@@ -1364,7 +1364,7 @@ private fun compose_screen_content(
         }
         inserted
     }
-    var draft_status by remember { mutableStateOf("") }
+    var draft_status by remember { mutableStateOf(draft_save_status.idle) }
     var draft_save_job by remember { mutableStateOf<Job?>(null) }
     var draft_loaded by rememberSaveable { mutableStateOf(false) }
     var current_draft_id by rememberSaveable { mutableStateOf(if (mode == "draft") draft_id.orEmpty() else "") }
@@ -1735,7 +1735,7 @@ private fun compose_screen_content(
                             app_toast.show(context.getString(R.string.draft_saved))
                             on_back()
                         } else {
-                            draft_status = context.getString(R.string.save_failed)
+                            draft_status = draft_save_status.failed
                             app_toast.show(context.getString(R.string.save_failed))
                         }
                     }
@@ -1777,7 +1777,7 @@ private fun compose_screen_content(
             )
             if (!autosave_allowed()) return@launch
             if (is_empty_new_draft()) return@launch
-            draft_status = context.getString(R.string.saving)
+            draft_status = draft_save_status.saving
             val draft_payloads = draft_attachment_payloads(context, attachments, draft_attachment_cache)
             if (!autosave_allowed()) return@launch
             val draft_body_html = draft_body_for_save_off_main()
@@ -1799,17 +1799,18 @@ private fun compose_screen_content(
             )
             if (result.isSuccess) {
                 current_draft_id = result.getOrNull().orEmpty()
-                draft_status = context.getString(R.string.saved)
+                draft_status = draft_save_status.saved
             } else if (isActive) {
-                draft_status = context.getString(R.string.save_failed)
+                draft_status = draft_save_status.failed
             }
         }
     }
 
     LaunchedEffect(draft_status) {
-        if (draft_status == context.getString(R.string.saved)) {
-            delay(2000)
-            draft_status = ""
+        val clear_after = draft_save_status_clears_after_ms(draft_status)
+        if (clear_after != null) {
+            delay(clear_after)
+            draft_status = draft_save_status.idle
         }
     }
 
@@ -2845,28 +2846,12 @@ private fun compose_screen_content(
                         }
                     }
                 }
-                val draft_indicator_label = stringResource(R.string.sender_draft)
-                val status_text = when {
-                    draft_status.isNotBlank() -> draft_status
-                    current_draft_id.isNotBlank() -> draft_indicator_label
-                    else -> ""
-                }
-                AnimatedVisibility(
-                    visible = status_text.isNotBlank(),
-                    enter = aster_fade_in(compose_reduce_motion),
-                    exit = aster_fade_out(compose_reduce_motion),
-                ) {
-                    Text(
-                        text = status_text,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (status_text == stringResource(R.string.save_failed)) colors.danger else colors.text_muted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(
-                            start = if (mode_selectable) 6.dp else 0.dp,
-                        ),
-                    )
-                }
+                draft_status_indicator(
+                    status = draft_status,
+                    has_saved_draft = current_draft_id.isNotBlank(),
+                    reduce_motion = compose_reduce_motion,
+                    start_padding = mode_selectable,
+                )
             }
             AsterIconButton(
                 icon = TablerIcons.Paperclip,
@@ -4004,7 +3989,7 @@ private fun compose_screen_content(
                                 app_toast.show(context.getString(R.string.draft_saved))
                                 on_back()
                             } else {
-                                draft_status = context.getString(R.string.save_failed)
+                                draft_status = draft_save_status.failed
                                 app_toast.show(context.getString(R.string.save_failed))
                             }
                         }
