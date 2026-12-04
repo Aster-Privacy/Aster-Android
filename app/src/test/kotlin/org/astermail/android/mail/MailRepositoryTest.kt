@@ -4014,6 +4014,22 @@ class MailRepositoryTest {
     }
 
     @Test
+    fun `a draft whose key arrives late opens on the second attempt`() = runTest {
+        val key = ByteArray(32) { (it + 21).toByte() }
+        var key_ready = false
+        every { session_key_store.get_data_kek() } answers { if (key_ready) key.copyOf() else null }
+        coEvery { session_key_store.await_account_key_load(any()) } coAnswers {
+            key_ready = true
+        }
+        val sealed = LevelTwoEnvelope.seal_b64(draft_json("Mine").toByteArray(Charsets.UTF_8), key)
+        serve_draft("draft_late_key", sealed, LevelTwoEnvelope.marker_b64())
+
+        val (_, envelope) = repo.fetch_draft_for_compose("draft_late_key").getOrThrow()
+
+        assertEquals("Mine", envelope?.subject)
+    }
+
+    @Test
     fun `a level two draft under the data key still opens`() = runTest {
         val key = ByteArray(32) { (it + 21).toByte() }
         every { session_key_store.get_data_kek() } answers { key.copyOf() }
