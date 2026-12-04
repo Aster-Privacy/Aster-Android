@@ -17,7 +17,7 @@ if [ -z "$ref" ] || [ -z "$out" ]; then
   exit 2
 fi
 
-pinned_image="registry.gitlab.com/fdroid/fdroidserver:buildserver-trixie@sha256:1ea8bef1820bff06c2974e31b4fc4c79c364cd24231b86e71fa4b926797e0dac"
+pinned_image="registry.gitlab.com/fdroid/fdroidserver:buildserver-trixie@sha256:dee12d536b891127ee984a699ce6542486f652b740f9f8ed56a9fa5b9c8a2bf2"
 image="${ASTER_FDROID_IMAGE:-$pinned_image}"
 case "$image" in
   *@sha256:[0-9a-f]*) ;;
