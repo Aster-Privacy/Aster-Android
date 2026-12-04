@@ -3957,4 +3957,16 @@
     <string name="shared_mailboxes_grant_pending">Ta skrzynka jest jeszcze konfigurowana. Administrator musi dokończyć konfigurację w przeglądarce.</string>
     <string name="shared_mailboxes_keys_locked">Klucze Twojego konta są niedostępne. Zaloguj się ponownie i spróbuj jeszcze raz.</string>
     <string name="switch_yearly_discount_ends">Twoja obecna zniżka nie przechodzi na rozliczenie roczne, więc powyższa kwota jej nie uwzględnia.</string>
+    <string name="onboarding_phase_account">Konto</string>
+    <string name="onboarding_phase_security">Bezpieczeństwo</string>
+    <string name="onboarding_phase_plan">Plan</string>
+    <string name="onboarding_username_subtitle">Witamy w Aster. Wybierz nazwę użytkownika, aby zacząć.</string>
+    <string name="onboarding_password_title">Utwórz hasło</string>
+    <string name="onboarding_password_subtitle">Użyj co najmniej 12 znaków, w tym wielkich i małych liter oraz cyfry.</string>
+    <string name="onboarding_password_note">Twoje hasło nigdy nie opuszcza tego urządzenia w czytelnej postaci, więc Aster nie może go zresetować za Ciebie.</string>
+    <string name="onboarding_generating_subtitle">To może potrwać kilka sekund. Nie zamykaj aplikacji, dopóki proces się nie zakończy.</string>
+    <string name="onboarding_keys_note">Twoje klucze prywatne są szyfrowane hasłem na tym urządzeniu przed zapisaniem, więc Aster nie może ich odczytać.</string>
+    <string name="onboarding_recovery_subtitle">Przechowuj te kody w bezpiecznym miejscu. To jedyny sposób na odzyskanie konta, jeśli zapomnisz hasła.</string>
+    <string name="onboarding_recovery_note">Aster nie widzi Twojego hasła ani nie czyta Twojej poczty. Jeśli zapomnisz hasła, potrzebujesz tych kodów, aby odzyskać konto.</string>
+    <string name="onboarding_plan_subtitle">Wybierz plan, który Ci odpowiada. Możesz go zmienić lub anulować w dowolnym momencie.</string>
 </resources>

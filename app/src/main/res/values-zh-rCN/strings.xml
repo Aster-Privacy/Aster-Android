@@ -3857,4 +3857,16 @@
     <string name="shared_mailboxes_grant_pending">此邮箱仍在设置中。管理员需要在网页端完成设置。</string>
     <string name="shared_mailboxes_keys_locked">无法使用你的账户密钥。请重新登录后再试。</string>
     <string name="switch_yearly_discount_ends">你当前的折扣不适用于按年计费，因此上方金额不包含该折扣。</string>
+    <string name="onboarding_phase_account">账户</string>
+    <string name="onboarding_phase_security">安全</string>
+    <string name="onboarding_phase_plan">套餐</string>
+    <string name="onboarding_username_subtitle">欢迎使用 Aster。选择一个用户名即可开始。</string>
+    <string name="onboarding_password_title">创建密码</string>
+    <string name="onboarding_password_subtitle">请使用至少 12 个字符，包含大写字母、小写字母和数字。</string>
+    <string name="onboarding_password_note">你的密码绝不会以可读形式离开此设备，因此 Aster 无法为你重置密码。</string>
+    <string name="onboarding_generating_subtitle">这可能需要几秒钟。请在完成前保持应用打开。</string>
+    <string name="onboarding_keys_note">你的私钥在存储前会在此设备上用你的密码加密，因此 Aster 无法读取。</string>
+    <string name="onboarding_recovery_subtitle">请将这些代码保存在安全的地方。如果你忘记密码，这是恢复账户的唯一方式。</string>
+    <string name="onboarding_recovery_note">Aster 无法查看你的密码，也无法读取你的邮件。如果你忘记密码，需要这些代码才能恢复账户。</string>
+    <string name="onboarding_plan_subtitle">选择适合你的套餐。你可以随时更改或取消。</string>
 </resources>

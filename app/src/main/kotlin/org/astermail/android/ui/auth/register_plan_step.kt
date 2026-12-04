@@ -22,7 +22,6 @@
 package org.astermail.android.ui.auth
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,13 +32,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -50,11 +44,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -63,9 +55,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import compose.icons.TablerIcons
-import compose.icons.tablericons.Circle
-import compose.icons.tablericons.CircleCheck
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -73,24 +62,24 @@ import org.astermail.android.R
 import org.astermail.android.api.billing.AvailablePlan
 import org.astermail.android.api.billing.SubscriptionResponse
 import org.astermail.android.billing.BillingViewModel
-import org.astermail.android.billing.billing_interval_per_label
 import org.astermail.android.billing.format_money
 import org.astermail.android.billing.open_billing_tab
 import org.astermail.android.billing.play_price_label
 import org.astermail.android.billing.remember_play_install
 import org.astermail.android.billing.yearly_savings_percent
 import org.astermail.android.design.AsterExpandVisibility
-import org.astermail.android.design.AsterIconSwap
 import org.astermail.android.design.AsterMaterial
 import org.astermail.android.design.AsterShapes
-import org.astermail.android.design.aster_animate_color
 import org.astermail.android.design.AsterSpacing
-import org.astermail.android.design.SquircleShape
-import org.astermail.android.design.acrylic
 import org.astermail.android.design.components.AsterButton
-import org.astermail.android.design.components.AsterSecondaryButton
 import org.astermail.android.design.tonal_surface_color
 import org.astermail.android.ui.settings.detail.aster_segmented
+import org.astermail.android.ui.settings.detail.billing_option_row
+import org.astermail.android.ui.settings.detail.billing_price_column
+import org.astermail.android.ui.settings.detail.settings_group
+import org.astermail.android.ui.settings.detail.settings_row_gap
+import org.astermail.android.design.components.AsterCard
+import androidx.compose.foundation.selection.selectableGroup
 import org.astermail.android.ui.settings.detail.format_bytes
 import org.astermail.android.ui.settings.detail.plan_feature_label
 import org.astermail.android.ui.settings.detail.switcher_option
@@ -260,33 +249,18 @@ fun RegisterPlanStep(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = AsterSpacing.xxl)
-                .padding(top = AsterSpacing.xs),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .padding(top = AsterSpacing.lg),
         ) {
-            Text(
-                text = stringResource(R.string.choose_your_plan),
-                color = colors.text_primary,
-                fontSize = 28.sp,
-                lineHeight = 34.sp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = (-0.3).sp,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(AsterSpacing.sm))
-            Text(
-                text = stringResource(
+            onboarding_title(
+                title = stringResource(R.string.choose_your_plan),
+                subtitle = stringResource(
                     when {
                         paid_at_entry -> R.string.billing_play_success
                         show_abandoned_notice -> R.string.finish_plan_setup_message
-                        else -> R.string.signup_plan_subtitle
+                        else -> R.string.onboarding_plan_subtitle
                     },
                 ),
-                color = colors.text_tertiary,
-                fontSize = 14.sp,
-                textAlign = TextAlign.Center,
             )
-
-            Spacer(Modifier.height(AsterSpacing.lg))
 
             var held_error by remember { mutableStateOf(state.error) }
             var held_info by remember { mutableStateOf(state.info) }
@@ -338,14 +312,16 @@ fun RegisterPlanStep(
                 )
             } else {
                 if (yearly_options.isNotEmpty() && monthly_options.isNotEmpty()) {
-                    aster_segmented(
-                        value = effective_interval,
-                        options = listOf(
-                            switcher_option(id = "month", label = stringResource(R.string.monthly)),
-                            switcher_option(id = "year", label = stringResource(R.string.yearly)),
-                        ),
-                        on_change = { billing_interval = it },
-                    )
+                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        aster_segmented(
+                            value = effective_interval,
+                            options = listOf(
+                                switcher_option(id = "month", label = stringResource(R.string.monthly)),
+                                switcher_option(id = "year", label = stringResource(R.string.yearly)),
+                            ),
+                            on_change = { billing_interval = it },
+                        )
+                    }
                     if (save_percent != null) {
                         Spacer(Modifier.height(AsterSpacing.sm))
                         Text(
@@ -360,21 +336,26 @@ fun RegisterPlanStep(
                     Spacer(Modifier.height(AsterSpacing.md))
                 }
 
-                options.forEach { plan ->
-                    signup_plan_row(
-                        plan = plan,
-                        is_selected = plan.code == active_plan?.code,
-                        is_recommended = plan.code.equals(SIGNUP_RECOMMENDED_PLAN, ignoreCase = true),
-                        billing_interval = effective_interval,
-                        price = play_price_label(state.play_offers, state.play_products, plan.code, effective_interval)
-                            ?.takeIf { play_install }
-                            ?: format_money(signup_plan_price_cents(plan, effective_interval).toLong(), currency),
-                        on_select = {
-                            selected_code = plan.code
-                            billing_vm.clear_messages()
-                        },
-                    )
-                    Spacer(Modifier.height(AsterSpacing.sm))
+                AsterCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.selectableGroup()) {
+                        options.forEachIndexed { index, plan ->
+                            if (index > 0) settings_row_gap()
+                            signup_plan_row(
+                                plan = plan,
+                                is_selected = plan.code == active_plan?.code,
+                                is_recommended = plan.code.equals(SIGNUP_RECOMMENDED_PLAN, ignoreCase = true),
+                                billing_interval = effective_interval,
+                                price = play_price_label(state.play_offers, state.play_products, plan.code, effective_interval)
+                                    ?.takeIf { play_install }
+                                    ?: format_money(signup_plan_price_cents(plan, effective_interval).toLong(), currency),
+                                enabled = !state.is_acting,
+                                on_select = {
+                                    selected_code = plan.code
+                                    billing_vm.clear_messages()
+                                },
+                            )
+                        }
+                    }
                 }
                 active_plan?.let { plan ->
                     Spacer(Modifier.height(AsterSpacing.md))
@@ -424,9 +405,9 @@ fun RegisterPlanStep(
                     )
                     Spacer(Modifier.height(AsterSpacing.sm))
                 }
-                AsterSecondaryButton(
+                onboarding_text_link(
                     label = stringResource(R.string.continue_with_free),
-                    onClick = finish,
+                    on_click = finish,
                 )
             }
         }
@@ -440,11 +421,10 @@ private fun signup_plan_row(
     is_recommended: Boolean,
     billing_interval: String,
     price: String,
+    enabled: Boolean,
     on_select: () -> Unit,
 ) {
     val colors = AsterMaterial.colors
-    val context = LocalContext.current
-    val shape = SquircleShape(18.dp)
     val aliases_text = if (plan.max_email_aliases < 0) {
         stringResource(R.string.unlimited_aliases)
     } else {
@@ -455,93 +435,29 @@ private fun signup_plan_row(
     } else {
         pluralStringResource(R.plurals.domains_count_plural, plan.max_custom_domains, plan.max_custom_domains)
     }
-
-    val row_background by aster_animate_color(
-        if (is_selected) tonal_surface_color(colors, colors.accent_blue) else colors.bg_card,
-        label = "signup_plan_background",
-    )
-    val row_border by aster_animate_color(
-        if (is_selected) colors.accent_blue else colors.border_secondary,
-        label = "signup_plan_border",
-    )
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .acrylic(
-                colors,
-                shape,
-                row_background,
-            )
-            .border(
-                if (is_selected) 2.dp else 1.dp,
-                row_border,
-                shape,
-            )
-            .selectable(selected = is_selected, role = Role.RadioButton, onClick = on_select)
-            .padding(horizontal = AsterSpacing.lg, vertical = AsterSpacing.md),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        AsterIconSwap(target_state = is_selected, label = "signup_plan_check") { selected ->
-            Icon(
-                imageVector = if (selected) TablerIcons.CircleCheck else TablerIcons.Circle,
-                contentDescription = null,
-                tint = if (selected) colors.accent_blue else colors.text_tertiary,
-                modifier = Modifier.size(22.dp),
-            )
-        }
-        Spacer(Modifier.width(AsterSpacing.md))
-        Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = upgrade_plan_display_name(plan),
-                    color = colors.text_primary,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                if (is_recommended) {
-                    Spacer(Modifier.width(AsterSpacing.sm))
-                    Text(
-                        text = stringResource(R.string.plan_most_popular),
-                        color = colors.on_accent,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        modifier = Modifier
-                            .background(colors.accent_blue, RoundedCornerShape(50))
-                            .padding(horizontal = 8.dp, vertical = 2.dp),
-                    )
-                }
-            }
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = stringResource(
-                    R.string.plan_features_format_v2,
-                    format_bytes(plan.storage_limit_bytes).replace(whole_unit_suffix, " "),
-                    aliases_text,
-                    domains_text,
+    billing_option_row(
+        title = upgrade_plan_display_name(plan),
+        subtitle = stringResource(
+            R.string.plan_features_format_v2,
+            format_bytes(plan.storage_limit_bytes).replace(whole_unit_suffix, " "),
+            aliases_text,
+            domains_text,
+        ),
+        selected = is_selected,
+        enabled = enabled,
+        title_note = if (is_recommended) stringResource(R.string.fix_billing_plan_recommended) else null,
+        title_note_color = colors.accent_blue,
+        on_click = on_select,
+        trailing = {
+            billing_price_column(
+                amount = price,
+                unit = stringResource(
+                    if (billing_interval == "year") R.string.fix_billing_per_year_short else R.string.fix_billing_per_month_short,
                 ),
-                color = colors.text_tertiary,
-                fontSize = 12.sp,
-                lineHeight = 16.sp,
+                enabled = enabled,
             )
-        }
-        Spacer(Modifier.width(AsterSpacing.md))
-        Column(horizontalAlignment = Alignment.End) {
-            Text(
-                text = price,
-                color = colors.text_primary,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-            )
-            Text(
-                text = billing_interval_per_label(context, billing_interval),
-                color = colors.text_tertiary,
-                fontSize = 12.sp,
-                maxLines = 1,
-            )
-        }
-    }
+        },
+    )
 }
 
 internal fun signup_plan_highlight_rows(code: String): Pair<Int?, List<Int>> = when (code.lowercase()) {
@@ -575,38 +491,18 @@ internal fun signup_plan_highlight_rows(code: String): Pair<Int?, List<Int>> = w
 private fun signup_plan_highlights(code: String) {
     val colors = AsterMaterial.colors
     val (lead, rows) = signup_plan_highlight_rows(code)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = AsterSpacing.xs),
-        verticalArrangement = Arrangement.spacedBy(AsterSpacing.sm),
-    ) {
-        lead?.let {
+    settings_group(title = lead?.let { stringResource(it) }) {
+        rows.forEachIndexed { index, res ->
+            if (index > 0) settings_row_gap()
             Text(
-                text = stringResource(it),
-                color = colors.text_secondary,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
+                text = plan_feature_label(res),
+                color = colors.text_primary,
+                fontSize = 14.sp,
+                lineHeight = 19.sp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = AsterSpacing.lg, vertical = AsterSpacing.md),
             )
-        }
-        rows.forEach { res ->
-            Row(verticalAlignment = Alignment.Top) {
-                Icon(
-                    imageVector = TablerIcons.CircleCheck,
-                    contentDescription = null,
-                    tint = colors.accent_blue,
-                    modifier = Modifier
-                        .padding(top = 1.dp)
-                        .size(18.dp),
-                )
-                Spacer(Modifier.width(AsterSpacing.sm))
-                Text(
-                    text = plan_feature_label(res),
-                    color = colors.text_primary,
-                    fontSize = 13.5.sp,
-                    lineHeight = 18.sp,
-                )
-            }
         }
     }
 }

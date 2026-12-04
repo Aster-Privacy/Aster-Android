@@ -3889,4 +3889,16 @@
     <string name="shared_mailboxes_grant_pending">Bu posta kutusu hâlâ kuruluyor. Bir yöneticinin kurulumu web üzerinde tamamlaması gerekir.</string>
     <string name="shared_mailboxes_keys_locked">Hesap anahtarlarınıza ulaşılamıyor. Yeniden oturum açıp tekrar deneyin.</string>
     <string name="switch_yearly_discount_ends">Mevcut indiriminiz yıllık faturalandırmaya geçmez, bu nedenle yukarıdaki tutara dahil değildir.</string>
+    <string name="onboarding_phase_account">Hesap</string>
+    <string name="onboarding_phase_security">Güvenlik</string>
+    <string name="onboarding_phase_plan">Plan</string>
+    <string name="onboarding_username_subtitle">Aster\'a hoş geldiniz. Başlamak için bir kullanıcı adı seçin.</string>
+    <string name="onboarding_password_title">Parola oluşturun</string>
+    <string name="onboarding_password_subtitle">Büyük ve küçük harf ile bir rakam içeren en az 12 karakter kullanın.</string>
+    <string name="onboarding_password_note">Parolanız bu cihazdan hiçbir zaman okunabilir biçimde çıkmaz, bu nedenle Aster parolanızı sizin için sıfırlayamaz.</string>
+    <string name="onboarding_generating_subtitle">Bu işlem birkaç saniye sürebilir. İşlem bitene kadar uygulamayı açık tutun.</string>
+    <string name="onboarding_keys_note">Özel anahtarlarınız saklanmadan önce bu cihazda parolanızla şifrelenir, bu nedenle Aster bunları okuyamaz.</string>
+    <string name="onboarding_recovery_subtitle">Bu kodları güvenli bir yerde saklayın. Parolanızı unutursanız hesabınızı kurtarmanın tek yolu bunlardır.</string>
+    <string name="onboarding_recovery_note">Aster parolanızı göremez ve e-postalarınızı okuyamaz. Parolanızı unutursanız hesabınızı kurtarmak için bu kodlara ihtiyacınız olur.</string>
+    <string name="onboarding_plan_subtitle">Size uygun planı seçin. İstediğiniz zaman değiştirebilir veya iptal edebilirsiniz.</string>
 </resources>

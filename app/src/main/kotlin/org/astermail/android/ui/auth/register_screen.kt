@@ -21,50 +21,30 @@
 
 package org.astermail.android.ui.auth
 
-import compose.icons.TablerIcons
-import compose.icons.tablericons.ArrowLeft
-
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
-import org.astermail.android.R
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.drop
 import org.astermail.android.auth.AuthUiState
 import org.astermail.android.auth.AuthViewModel
-import org.astermail.android.design.AsterEasing
 import org.astermail.android.design.AsterMaterial
 import org.astermail.android.design.aster_reduce_motion
 import org.astermail.android.design.aster_shared_axis_slide_px
 import org.astermail.android.design.aster_shared_axis_x
-import org.astermail.android.design.AsterSpacing
-import org.astermail.android.design.components.AsterIconButton
 import org.astermail.android.ui.common.page_surface
 
 @Composable
@@ -162,10 +142,10 @@ fun RegisterScreen(
             .imePadding(),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            register_progress_header(
-                step = state.step.value,
-                on_back = handle_back,
+            onboarding_header(
+                phase = onboarding_phase_of(state.step.value),
                 show_back = can_go_back && !is_loading,
+                on_back = handle_back,
             )
 
             val reduce_motion = aster_reduce_motion()
@@ -245,61 +225,6 @@ fun RegisterScreen(
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun register_progress_header(
-    step: RegisterStep,
-    on_back: () -> Unit,
-    show_back: Boolean,
-) {
-    val colors = AsterMaterial.colors
-    val progress = step_progress(step)
-    val animated_progress by animateFloatAsState(
-        targetValue = progress,
-        animationSpec = tween(durationMillis = 400, easing = AsterEasing.emphasized),
-        label = "register_progress",
-    )
-    val header_alpha by animateFloatAsState(
-        targetValue = if (step == RegisterStep.generating || step == RegisterStep.install_limit) 0f else 1f,
-        animationSpec = tween(durationMillis = 300, easing = AsterEasing.standard),
-        label = "register_header_alpha",
-    )
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(56.dp)
-            .padding(horizontal = AsterSpacing.xl)
-            .alpha(header_alpha),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (show_back) {
-            AsterIconButton(
-                icon = TablerIcons.ArrowLeft,
-                auto_mirror = true,
-                content_description = stringResource(R.string.back),
-                onClick = on_back,
-                tint = colors.text_primary,
-                icon_size = 26,
-            )
-            Spacer(Modifier.width(AsterSpacing.md))
-        }
-
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .height(4.dp)
-                .background(colors.border_secondary, RoundedCornerShape(2.dp)),
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .fillMaxWidth(fraction = animated_progress)
-                    .background(colors.accent_blue, RoundedCornerShape(2.dp)),
-            )
         }
     }
 }

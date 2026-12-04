@@ -3944,4 +3944,16 @@
     <string name="shared_mailboxes_grant_pending">Cette boîte est encore en cours de configuration. Un administrateur doit terminer la configuration sur le web.</string>
     <string name="shared_mailboxes_keys_locked">Les clés de votre compte ne sont pas disponibles. Reconnectez-vous et réessayez.</string>
     <string name="switch_yearly_discount_ends">Votre réduction actuelle ne s\'applique pas à la facturation annuelle, le montant ci-dessus ne l\'inclut donc pas.</string>
+    <string name="onboarding_phase_account">Compte</string>
+    <string name="onboarding_phase_security">Sécurité</string>
+    <string name="onboarding_phase_plan">Forfait</string>
+    <string name="onboarding_username_subtitle">Bienvenue sur Aster. Choisissez un nom d\'utilisateur pour commencer.</string>
+    <string name="onboarding_password_title">Créez un mot de passe</string>
+    <string name="onboarding_password_subtitle">Utilisez au moins 12 caractères, avec des majuscules, des minuscules et un chiffre.</string>
+    <string name="onboarding_password_note">Votre mot de passe ne quitte jamais cet appareil sous une forme lisible. Aster ne peut donc pas le réinitialiser pour vous.</string>
+    <string name="onboarding_generating_subtitle">Cela peut prendre quelques secondes. Gardez l\'app ouverte jusqu\'à la fin.</string>
+    <string name="onboarding_keys_note">Vos clés privées sont chiffrées avec votre mot de passe sur cet appareil avant d\'être stockées. Aster ne peut donc pas les lire.</string>
+    <string name="onboarding_recovery_subtitle">Conservez ces codes en lieu sûr. Ils sont le seul moyen de récupérer votre compte si vous oubliez votre mot de passe.</string>
+    <string name="onboarding_recovery_note">Aster ne peut ni voir votre mot de passe ni lire vos e-mails. Si vous oubliez votre mot de passe, ces codes sont nécessaires pour récupérer votre compte.</string>
+    <string name="onboarding_plan_subtitle">Choisissez le forfait qui vous convient. Vous pouvez le modifier ou l\'annuler à tout moment.</string>
 </resources>

@@ -21,6 +21,15 @@
 
 package org.astermail.android.ui.auth
 
+import compose.icons.TablerIcons
+import compose.icons.tablericons.Lock
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
+import org.astermail.android.design.AsterShapes
+import org.astermail.android.design.acrylic
+import org.astermail.android.design.island_surface_color
+
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -45,44 +54,36 @@ import org.astermail.android.design.AsterSpacing
 @Composable
 fun RegisterGeneratingStep(extended_wait: Boolean = false) {
     val colors = AsterMaterial.colors
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = AsterSpacing.xxl),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
+    onboarding_column {
+        onboarding_title(
+            title = stringResource(R.string.setting_up_account),
+            subtitle = stringResource(R.string.onboarding_generating_subtitle),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .acrylic(colors, AsterShapes.island, island_surface_color(colors))
+                .padding(horizontal = AsterSpacing.lg, vertical = AsterSpacing.lg),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             org.astermail.android.design.components.aster_spinner(
                 color = colors.accent_blue,
-                stroke_width = 3.dp,
-                modifier = Modifier.size(40.dp),
+                stroke_width = 2.dp,
+                modifier = Modifier.size(20.dp),
             )
-            Spacer(Modifier.height(AsterSpacing.xl))
-            Text(
-                text = stringResource(R.string.setting_up_account),
-                color = colors.text_primary,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(AsterSpacing.md))
+            Spacer(Modifier.width(AsterSpacing.md))
             Text(
                 text = stringResource(
                     if (extended_wait) R.string.registration_extended_wait else R.string.creating_encryption_keys,
                 ),
-                color = colors.text_tertiary,
-                fontSize = 14.sp,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(AsterSpacing.xl))
-            Text(
-                text = stringResource(R.string.encryption_keys_local_only),
-                color = colors.text_muted,
-                fontSize = 12.sp,
-                textAlign = TextAlign.Center,
+                color = colors.text_primary,
+                fontSize = 15.sp,
             )
         }
+        Spacer(Modifier.height(AsterSpacing.md))
+        onboarding_note(
+            icon = TablerIcons.Lock,
+            text = stringResource(R.string.onboarding_keys_note),
+        )
     }
 }

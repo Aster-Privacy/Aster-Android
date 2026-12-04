@@ -76,6 +76,9 @@ import org.astermail.android.design.AsterEasing
 import org.astermail.android.design.AsterExpandVisibility
 import org.astermail.android.design.AsterMaterial
 import org.astermail.android.design.AsterSpacing
+import org.astermail.android.design.AsterShapes
+import org.astermail.android.design.acrylic
+import org.astermail.android.design.island_surface_color
 import org.astermail.android.design.aster_animate_color
 import org.astermail.android.design.components.AsterButton
 import org.astermail.android.design.components.AsterIconButton
@@ -109,26 +112,11 @@ fun RegisterPasswordStep(
     val captcha_ok = !state.captcha_token.value.isNullOrBlank()
     val can_submit = length_ok && upper_ok && lower_ok && number_ok && match_ok && captcha_ok && !is_loading
 
-    auth_centered_column {
-        Image(
-            painter = org.astermail.android.ui.common.cached_raster_painter(R.drawable.aster_wordmark),
-            contentDescription = null,
-            modifier = Modifier.height(40.dp),
+    onboarding_column {
+        onboarding_title(
+            title = stringResource(R.string.onboarding_password_title),
+            subtitle = stringResource(R.string.onboarding_password_subtitle),
         )
-
-        Spacer(Modifier.height(AsterSpacing.xl))
-
-        Text(
-            text = stringResource(R.string.secure_your_account),
-            color = colors.text_primary,
-            fontSize = 30.sp,
-            lineHeight = 36.sp,
-            fontWeight = FontWeight.ExtraBold,
-            letterSpacing = (-0.3).sp,
-            textAlign = TextAlign.Center,
-        )
-
-        Spacer(Modifier.height(AsterSpacing.xl))
 
         AsterExpandVisibility(
             visible = error_message != null,
@@ -213,6 +201,13 @@ fun RegisterPasswordStep(
             upper_ok = upper_ok,
             lower_ok = lower_ok,
             number_ok = number_ok,
+        )
+
+        Spacer(Modifier.height(AsterSpacing.md))
+
+        onboarding_note(
+            icon = TablerIcons.Lock,
+            text = stringResource(R.string.onboarding_password_note),
         )
 
         Spacer(Modifier.height(AsterSpacing.md))
@@ -335,7 +330,12 @@ private fun password_strength_hint(
         label = "password_strength_fraction",
     )
 
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .acrylic(colors, AsterShapes.island, island_surface_color(colors))
+            .padding(AsterSpacing.lg),
+    ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()

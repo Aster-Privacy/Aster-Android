@@ -21,6 +21,15 @@
 
 package org.astermail.android.ui.auth
 
+import compose.icons.TablerIcons
+import compose.icons.tablericons.AlertTriangle
+import compose.icons.tablericons.Copy
+import compose.icons.tablericons.Download
+import compose.icons.tablericons.Printer
+import org.astermail.android.ui.settings.detail.detail_row
+import org.astermail.android.ui.settings.detail.settings_group
+import org.astermail.android.ui.settings.detail.settings_row_gap
+
 import android.content.ClipData
 import org.astermail.android.design.acrylic
 import org.astermail.android.ui.common.show_copy_failed_toast
@@ -102,32 +111,11 @@ fun RegisterRecoveryStep(
         )
     }
 
-    auth_centered_column {
-        Image(
-            painter = org.astermail.android.ui.common.cached_raster_painter(R.drawable.aster_wordmark),
-            contentDescription = null,
-            modifier = Modifier.height(40.dp),
+    onboarding_column {
+        onboarding_title(
+            title = stringResource(R.string.new_recovery_codes_title),
+            subtitle = stringResource(R.string.onboarding_recovery_subtitle),
         )
-
-        Spacer(Modifier.height(AsterSpacing.xl))
-
-        Text(
-            text = stringResource(R.string.new_recovery_codes_title),
-            color = colors.text_primary,
-            fontSize = 30.sp,
-            fontWeight = FontWeight.ExtraBold,
-            letterSpacing = (-0.3).sp,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(AsterSpacing.md))
-        Text(
-            text = stringResource(R.string.new_recovery_codes_message),
-            color = colors.text_tertiary,
-            fontSize = 14.sp,
-            textAlign = TextAlign.Center,
-        )
-
-        Spacer(Modifier.height(AsterSpacing.xxl))
 
         Column(
             modifier = Modifier
@@ -182,52 +170,60 @@ fun RegisterRecoveryStep(
             }
         }
 
+        Spacer(Modifier.height(AsterSpacing.md))
+
+        onboarding_note(
+            icon = TablerIcons.AlertTriangle,
+            text = stringResource(R.string.onboarding_recovery_note),
+        )
+
+        Spacer(Modifier.height(AsterSpacing.lg))
+
+        settings_group {
+            detail_row(
+                title = stringResource(R.string.download),
+                icon = TablerIcons.Download,
+                on_click = {
+                    request_storage_access {
+                        val saved = download_recovery_codes(context, codes)
+                        if (saved) has_saved = true
+                        org.astermail.android.ui.common.app_toast.show((if (saved) saved_message else failed_message).toString())
+                    }
+                },
+            )
+            settings_row_gap()
+            detail_row(
+                title = stringResource(R.string.copy_to_clipboard),
+                icon = TablerIcons.Copy,
+                on_click = {
+                    if (copy_recovery_codes(context, codes)) {
+                        has_saved = true
+                        org.astermail.android.ui.common.app_toast.show(copied_message.toString())
+                    } else {
+                        show_copy_failed_toast(context)
+                    }
+                },
+            )
+            settings_row_gap()
+            detail_row(
+                title = stringResource(R.string.print_codes),
+                icon = TablerIcons.Printer,
+                on_click = {
+                    org.astermail.android.ui.common.print_recovery_codes(
+                        context = context,
+                        account_email = account_email,
+                        codes = codes,
+                        on_failure = {
+                            org.astermail.android.ui.common.app_toast.show(print_failed_message.toString())
+                        },
+                    )
+                },
+            )
+        }
+
         Spacer(Modifier.height(AsterSpacing.xl))
 
         AsterButton(
-            label = stringResource(R.string.copy_to_clipboard),
-            onClick = {
-                if (copy_recovery_codes(context, codes)) {
-                    has_saved = true
-                    org.astermail.android.ui.common.app_toast.show(copied_message.toString())
-                } else {
-                    show_copy_failed_toast(context)
-                }
-            },
-        )
-
-        Spacer(Modifier.height(AsterSpacing.md))
-
-        AsterSecondaryButton(
-            label = stringResource(R.string.download),
-            onClick = {
-                request_storage_access {
-                    val saved = download_recovery_codes(context, codes)
-                    if (saved) has_saved = true
-                    org.astermail.android.ui.common.app_toast.show((if (saved) saved_message else failed_message).toString())
-                }
-            },
-        )
-
-        Spacer(Modifier.height(AsterSpacing.md))
-
-        AsterSecondaryButton(
-            label = stringResource(R.string.print_codes),
-            onClick = {
-                org.astermail.android.ui.common.print_recovery_codes(
-                    context = context,
-                    account_email = account_email,
-                    codes = codes,
-                    on_failure = {
-                        org.astermail.android.ui.common.app_toast.show(print_failed_message.toString())
-                    },
-                )
-            },
-        )
-
-        Spacer(Modifier.height(AsterSpacing.md))
-
-        AsterSecondaryButton(
             label = stringResource(R.string.continue_action),
             onClick = { if (has_saved) on_continue() else show_skip_confirm = true },
         )

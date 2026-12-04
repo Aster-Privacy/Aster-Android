@@ -3915,4 +3915,16 @@
     <string name="shared_mailboxes_grant_pending">Questa casella è ancora in configurazione. Un amministratore deve completare la configurazione sul web.</string>
     <string name="shared_mailboxes_keys_locked">Le chiavi del tuo account non sono disponibili. Accedi di nuovo e riprova.</string>
     <string name="switch_yearly_discount_ends">Il tuo sconto attuale non vale per la fatturazione annuale, quindi l\'importo sopra non lo include.</string>
+    <string name="onboarding_phase_account">Account</string>
+    <string name="onboarding_phase_security">Sicurezza</string>
+    <string name="onboarding_phase_plan">Piano</string>
+    <string name="onboarding_username_subtitle">Ti diamo il benvenuto in Aster. Scegli un nome utente per iniziare.</string>
+    <string name="onboarding_password_title">Crea una password</string>
+    <string name="onboarding_password_subtitle">Usa almeno 12 caratteri, con lettere maiuscole e minuscole e un numero.</string>
+    <string name="onboarding_password_note">La tua password non lascia mai questo dispositivo in forma leggibile, quindi Aster non può reimpostarla per te.</string>
+    <string name="onboarding_generating_subtitle">L\'operazione può richiedere qualche secondo. Tieni l\'app aperta fino al termine.</string>
+    <string name="onboarding_keys_note">Le tue chiavi private vengono cifrate con la tua password su questo dispositivo prima di essere archiviate, quindi Aster non può leggerle.</string>
+    <string name="onboarding_recovery_subtitle">Conserva questi codici in un luogo sicuro. Sono l\'unico modo per recuperare l\'account se dimentichi la password.</string>
+    <string name="onboarding_recovery_note">Aster non può vedere la tua password né leggere la tua posta. Se dimentichi la password, ti servono questi codici per recuperare l\'account.</string>
+    <string name="onboarding_plan_subtitle">Scegli il piano più adatto a te. Puoi cambiarlo o annullarlo in qualsiasi momento.</string>
 </resources>

@@ -3864,4 +3864,16 @@
     <string name="shared_mailboxes_grant_pending">このメールボックスはまだ設定中です。管理者がウェブで設定を完了する必要があります。</string>
     <string name="shared_mailboxes_keys_locked">アカウントのキーを利用できません。もう一度サインインしてからお試しください。</string>
     <string name="switch_yearly_discount_ends">現在の割引は年額請求には適用されないため、上記の金額には含まれていません。</string>
+    <string name="onboarding_phase_account">アカウント</string>
+    <string name="onboarding_phase_security">セキュリティ</string>
+    <string name="onboarding_phase_plan">プラン</string>
+    <string name="onboarding_username_subtitle">Aster へようこそ。始めるにはユーザー名を選んでください。</string>
+    <string name="onboarding_password_title">パスワードを作成</string>
+    <string name="onboarding_password_subtitle">大文字、小文字、数字を含む 12 文字以上を使用してください。</string>
+    <string name="onboarding_password_note">パスワードが読み取れる形でこのデバイスの外に出ることはないため、Aster がパスワードをリセットすることはできません。</string>
+    <string name="onboarding_generating_subtitle">数秒かかることがあります。完了するまでアプリを開いたままにしてください。</string>
+    <string name="onboarding_keys_note">秘密鍵は保存される前にこのデバイス上でパスワードを使って暗号化されるため、Aster が読み取ることはできません。</string>
+    <string name="onboarding_recovery_subtitle">これらのコードを安全な場所に保管してください。パスワードを忘れた場合にアカウントを復元できる唯一の方法です。</string>
+    <string name="onboarding_recovery_note">Aster はパスワードを見ることも、メールを読むこともできません。パスワードを忘れた場合、アカウントの復元にはこれらのコードが必要です。</string>
+    <string name="onboarding_plan_subtitle">ご自身に合ったプランを選んでください。いつでも変更やキャンセルができます。</string>
 </resources>

@@ -3781,4 +3781,16 @@
     <string name="shared_mailboxes_grant_pending">यह मेलबॉक्स अभी सेट अप हो रहा है। किसी व्यवस्थापक को वेब पर सेटअप पूरा करना होगा।</string>
     <string name="shared_mailboxes_keys_locked">आपके खाते की कुंजियाँ उपलब्ध नहीं हैं। फिर से साइन इन करके दोबारा कोशिश करें।</string>
     <string name="switch_yearly_discount_ends">आपकी मौजूदा छूट सालाना बिलिंग पर लागू नहीं होती, इसलिए ऊपर दी गई राशि में वह शामिल नहीं है।</string>
+    <string name="onboarding_phase_account">खाता</string>
+    <string name="onboarding_phase_security">सुरक्षा</string>
+    <string name="onboarding_phase_plan">प्लान</string>
+    <string name="onboarding_username_subtitle">Aster में आपका स्वागत है। शुरू करने के लिए एक यूज़रनेम चुनें।</string>
+    <string name="onboarding_password_title">पासवर्ड बनाएं</string>
+    <string name="onboarding_password_subtitle">कम से कम 12 वर्ण इस्तेमाल करें, जिनमें बड़े और छोटे अक्षर और एक अंक हो।</string>
+    <string name="onboarding_password_note">आपका पासवर्ड कभी भी पढ़ने योग्य रूप में इस डिवाइस से बाहर नहीं जाता, इसलिए Aster इसे आपके लिए रीसेट नहीं कर सकता।</string>
+    <string name="onboarding_generating_subtitle">इसमें कुछ सेकंड लग सकते हैं। पूरा होने तक ऐप खुला रखें।</string>
+    <string name="onboarding_keys_note">आपकी निजी कुंजियां स्टोर होने से पहले इस डिवाइस पर आपके पासवर्ड से एन्क्रिप्ट की जाती हैं, इसलिए Aster उन्हें नहीं पढ़ सकता।</string>
+    <string name="onboarding_recovery_subtitle">इन कोड को किसी सुरक्षित जगह पर रखें। पासवर्ड भूल जाने पर अपना खाता वापस पाने का यही एकमात्र तरीका है।</string>
+    <string name="onboarding_recovery_note">Aster आपका पासवर्ड नहीं देख सकता और आपका मेल नहीं पढ़ सकता। पासवर्ड भूल जाने पर खाता वापस पाने के लिए आपको इन कोड की ज़रूरत होगी।</string>
+    <string name="onboarding_plan_subtitle">अपने लिए सही प्लान चुनें। आप इसे कभी भी बदल या रद्द कर सकते हैं।</string>
 </resources>

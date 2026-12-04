@@ -60,67 +60,31 @@ fun InstallAccountLimitScreen(
 
     BackHandler { on_back() }
 
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = AsterSpacing.xxl, vertical = AsterSpacing.xl),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Icon(
-                imageVector = TablerIcons.DeviceMobile,
-                contentDescription = null,
-                tint = colors.accent_blue,
-                modifier = Modifier.size(40.dp),
-            )
+    onboarding_column {
+        onboarding_title(
+            title = stringResource(R.string.install_limit_title),
+            subtitle = stringResource(R.string.install_limit_message),
+        )
 
-            Spacer(Modifier.height(AsterSpacing.xl))
+        onboarding_note(
+            icon = TablerIcons.DeviceMobile,
+            text = stringResource(R.string.install_limit_upgrade_hint),
+        )
 
-            Text(
-                text = stringResource(R.string.install_limit_title),
-                color = colors.text_primary,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-            )
+        Spacer(Modifier.height(AsterSpacing.xl))
 
-            Spacer(Modifier.height(AsterSpacing.md))
+        AsterButton(
+            label = stringResource(R.string.install_limit_sign_in),
+            onClick = on_sign_in,
+            modifier = Modifier.fillMaxWidth(),
+        )
 
-            Text(
-                text = stringResource(R.string.install_limit_message),
-                color = colors.text_secondary,
-                fontSize = 15.sp,
-                textAlign = TextAlign.Center,
-            )
+        Spacer(Modifier.height(AsterSpacing.md))
 
-            Spacer(Modifier.height(AsterSpacing.xl))
-
-            AsterButton(
-                label = stringResource(R.string.install_limit_sign_in),
-                onClick = on_sign_in,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            Spacer(Modifier.height(AsterSpacing.md))
-
-            AsterSecondaryButton(
-                label = stringResource(R.string.install_limit_upgrade),
-                onClick = on_upgrade,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            Spacer(Modifier.height(AsterSpacing.md))
-
-            Text(
-                text = stringResource(R.string.install_limit_upgrade_hint),
-                color = colors.text_muted,
-                fontSize = 13.sp,
-                textAlign = TextAlign.Center,
-            )
-        }
+        AsterSecondaryButton(
+            label = stringResource(R.string.install_limit_upgrade),
+            onClick = on_upgrade,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }

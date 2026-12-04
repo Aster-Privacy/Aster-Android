@@ -78,33 +78,11 @@ fun RegisterUsernameStep(
     val colors = AsterMaterial.colors
     val display_name_focus = remember { FocusRequester() }
 
-    auth_centered_column {
-        Image(
-            painter = org.astermail.android.ui.common.cached_raster_painter(R.drawable.aster_wordmark),
-            contentDescription = null,
-            modifier = Modifier.height(40.dp),
+    onboarding_column {
+        onboarding_title(
+            title = stringResource(R.string.register_title),
+            subtitle = stringResource(R.string.onboarding_username_subtitle),
         )
-
-        Spacer(Modifier.height(AsterSpacing.xl))
-
-        Text(
-            text = stringResource(R.string.register_title),
-            color = colors.text_primary,
-            fontSize = 30.sp,
-            lineHeight = 36.sp,
-            fontWeight = FontWeight.ExtraBold,
-            letterSpacing = (-0.3).sp,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(AsterSpacing.md))
-        Text(
-            text = stringResource(R.string.register_subtitle),
-            color = colors.text_tertiary,
-            fontSize = 14.sp,
-            textAlign = TextAlign.Center,
-        )
-
-        Spacer(Modifier.height(AsterSpacing.xxl))
 
         var held_error by remember { mutableStateOf(error_message) }
         LaunchedEffect(error_message) { if (error_message != null) held_error = error_message }
