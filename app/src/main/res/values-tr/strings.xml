@@ -2306,7 +2306,7 @@
     <string name="section_vanguard">Aster Vanguard</string>
     <string name="vanguard_enable">Vanguard\'ı aç</string>
     <string name="vanguard_active">Etkin</string>
-    <string name="vanguard_description">Uygulama kilidi ve güçlendirilmiş güvenlikle gelişmiş uygulama koruması.</string>
+    <string name="vanguard_description">Kilitleme Modu dahil, daha yüksek risk altındaki hesaplar için ek koruma.</string>
     <string name="vanguard_upgrade_cta">Yükselt</string>
     <string name="vanguard_confirm_disable_title">Vanguard kapatılsın mı?</string>
     <string name="vanguard_confirm_disable_desc">Vanguard korumaları kapatılacak. Uygulama kilidi açık kalır.</string>
@@ -3260,7 +3260,7 @@
     <string name="special_offer_benefit_aliases_body">Her siteye ayrı bir adres verin.</string>
     <string name="special_offer_benefit_storage_body">Yıllarca e-posta ve dosya için yer.</string>
     <string name="special_offer_benefit_domains_body">Kendi alan adlarınızdaki adreslerden gönderin.</string>
-    <string name="special_offer_benefit_vanguard_body">Uygulama kilidi ve gelişmiş gizlilik koruması.</string>
+    <string name="special_offer_benefit_vanguard_body">Kilitleme Modu ve gelişmiş gizlilik koruması.</string>
     <string name="special_offers">Özel teklifler</string>
     <string name="special_offers_description">Uygulamada ara sıra indirimli plan teklifleri gösterin. Bu ayar kapalıyken teklif görmezsiniz ve teklif sonuçlarına dahil edilmezsiniz.</string>
     <string name="special_offers_save_failed">Özel teklifler ayarınız kaydedilmedi. Tekrar deneyin.</string>

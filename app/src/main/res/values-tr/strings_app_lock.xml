@@ -27,4 +27,5 @@
     <string name="app_lock_timeout_five_minutes">5 dakika</string>
     <string name="app_lock_timeout_fifteen_minutes">15 dakika</string>
     <string name="app_lock_timeout_one_hour">1 saat</string>
+    <string name="section_app_access">Uygulama erişimi</string>
 </resources>

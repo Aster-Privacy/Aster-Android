@@ -27,4 +27,5 @@
     <string name="app_lock_timeout_five_minutes">5 минут</string>
     <string name="app_lock_timeout_fifteen_minutes">15 минут</string>
     <string name="app_lock_timeout_one_hour">1 час</string>
+    <string name="section_app_access">Доступ к приложению</string>
 </resources>

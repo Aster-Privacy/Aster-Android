@@ -2311,7 +2311,7 @@
     <string name="section_vanguard">Aster Vanguard</string>
     <string name="vanguard_enable">Ativar o Vanguard</string>
     <string name="vanguard_active">Ativo</string>
-    <string name="vanguard_description">Proteção avançada da aplicação, com bloqueio da aplicação e segurança reforçada.</string>
+    <string name="vanguard_description">Proteção adicional para contas com maior risco, incluindo o modo de bloqueio.</string>
     <string name="vanguard_upgrade_cta">Fazer upgrade</string>
     <string name="vanguard_confirm_disable_title">Desativar o Vanguard?</string>
     <string name="vanguard_confirm_disable_desc">As proteções do Vanguard serão desativadas. O bloqueio da aplicação continua ativo.</string>
@@ -3285,7 +3285,7 @@
     <string name="special_offer_benefit_aliases_body">Dê a cada site um endereço próprio.</string>
     <string name="special_offer_benefit_storage_body">Espaço para anos de e-mails e ficheiros.</string>
     <string name="special_offer_benefit_domains_body">Envie a partir de endereços nos seus próprios domínios.</string>
-    <string name="special_offer_benefit_vanguard_body">Bloqueio da aplicação e proteção avançada da privacidade.</string>
+    <string name="special_offer_benefit_vanguard_body">Modo de bloqueio e proteção avançada da privacidade.</string>
     <string name="special_offers">Ofertas especiais</string>
     <string name="special_offers_description">Mostre ofertas ocasionais de planos com desconto na aplicação. Com esta opção desativada, não vê ofertas e não entra nos resultados das ofertas.</string>
     <string name="special_offers_save_failed">A sua preferência de ofertas especiais não foi guardada. Tente de novo.</string>

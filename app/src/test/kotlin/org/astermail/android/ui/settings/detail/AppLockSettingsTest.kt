@@ -21,42 +21,41 @@
 
 package org.astermail.android.ui.settings.detail
 
+import org.astermail.android.R
 import org.astermail.android.security.AppLockTimeout
+import org.astermail.android.ui.settings.settings_search_index
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class AppLockRowsVisibleTest {
+class AppLockSettingsTest {
+
+    private fun position(label_res: Int): Int = settings_search_index.indexOfFirst { it.label_res == label_res }
 
     @Test
-    fun shows_app_lock_when_vanguard_is_on() {
-        assertTrue(app_lock_rows_visible(vanguard_enabled = true, lock_configured = false))
-    }
-
-    @Test
-    fun hides_app_lock_when_vanguard_is_off_and_no_lock_is_set() {
-        assertFalse(app_lock_rows_visible(vanguard_enabled = false, lock_configured = false))
-        assertFalse(app_lock_rows_visible(vanguard_enabled = null, lock_configured = false))
-    }
-
-    @Test
-    fun keeps_an_existing_lock_reachable_after_vanguard_turns_off() {
-        assertTrue(app_lock_rows_visible(vanguard_enabled = false, lock_configured = true))
-        assertTrue(app_lock_rows_visible(vanguard_enabled = null, lock_configured = true))
+    fun search_lists_the_lock_under_app_access_ahead_of_authentication_and_vanguard() {
+        val app_access = position(R.string.section_app_access)
+        assertTrue(app_access >= 0)
+        listOf(R.string.app_lock_pin, R.string.app_lock_use_biometric, R.string.app_lock_timeout_title).forEach {
+            assertTrue(position(it) > app_access)
+            assertTrue(position(it) < position(R.string.section_authentication))
+            assertTrue(position(it) < position(R.string.section_vanguard))
+        }
     }
 
     @Test
     fun offers_the_timeouts_the_feature_promises() {
         val labels = AppLockTimeout.entries.map { app_lock_timeout_label(it) }
         assertEquals(AppLockTimeout.entries.size, labels.toSet().size)
-        assertTrue(AppLockTimeout.entries.containsAll(
-            listOf(
-                AppLockTimeout.IMMEDIATELY,
-                AppLockTimeout.ONE_MINUTE,
-                AppLockTimeout.FIVE_MINUTES,
-                AppLockTimeout.FIFTEEN_MINUTES,
+        assertTrue(
+            AppLockTimeout.entries.containsAll(
+                listOf(
+                    AppLockTimeout.IMMEDIATELY,
+                    AppLockTimeout.ONE_MINUTE,
+                    AppLockTimeout.FIVE_MINUTES,
+                    AppLockTimeout.FIFTEEN_MINUTES,
+                ),
             ),
-        ))
+        )
     }
 }
