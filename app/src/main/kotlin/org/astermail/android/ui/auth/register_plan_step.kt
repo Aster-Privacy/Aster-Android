@@ -85,6 +85,8 @@ import org.astermail.android.ui.settings.detail.plan_feature_label
 import org.astermail.android.ui.settings.detail.switcher_option
 import org.astermail.android.ui.upgrade.upgrade_plan_display_name
 import org.astermail.android.ui.upgrade.upgrade_plans_split_by_period
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 
 private val signup_plan_codes = listOf("star", "nova", "supernova")
 
@@ -242,12 +244,14 @@ fun RegisterPlanStep(
 
     val show_abandoned_notice = state.checkout_abandoned_plan != null && !state.checking_payment && !is_paid
 
+    val plan_scroll = rememberScrollState()
+
     Column(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(plan_scroll)
                 .padding(horizontal = AsterSpacing.xxl)
                 .padding(top = AsterSpacing.lg),
         ) {
@@ -257,7 +261,7 @@ fun RegisterPlanStep(
                     when {
                         paid_at_entry -> R.string.billing_play_success
                         show_abandoned_notice -> R.string.finish_plan_setup_message
-                        else -> R.string.onboarding_plan_subtitle
+                        else -> R.string.onboarding_plan_value_subtitle
                     },
                 ),
             )
@@ -348,6 +352,7 @@ fun RegisterPlanStep(
                                 price = play_price_label(state.play_offers, state.play_products, plan.code, effective_interval)
                                     ?.takeIf { play_install }
                                     ?: format_money(signup_plan_price_cents(plan, effective_interval).toLong(), currency),
+                                monthly_equivalent = signup_plan_monthly_equivalent(plan, effective_interval, currency),
                                 enabled = !state.is_acting,
                                 on_select = {
                                     selected_code = plan.code
@@ -363,6 +368,13 @@ fun RegisterPlanStep(
                 }
             }
         }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(if (plan_scroll.canScrollForward) colors.border_secondary else Color.Transparent),
+        )
 
         Column(
             modifier = Modifier
@@ -403,11 +415,30 @@ fun RegisterPlanStep(
                         },
                         is_loading = state.is_acting,
                     )
-                    Spacer(Modifier.height(AsterSpacing.sm))
+                    if (!play_install) {
+                        Spacer(Modifier.height(AsterSpacing.sm))
+                        Text(
+                            text = stringResource(R.string.checkout_money_back),
+                            color = colors.text_secondary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    Spacer(Modifier.height(AsterSpacing.xs))
                 }
                 onboarding_text_link(
                     label = stringResource(R.string.continue_with_free),
                     on_click = finish,
+                )
+                Text(
+                    text = stringResource(R.string.signup_plan_free_includes),
+                    color = colors.text_tertiary,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
@@ -421,6 +452,7 @@ private fun signup_plan_row(
     is_recommended: Boolean,
     billing_interval: String,
     price: String,
+    monthly_equivalent: String?,
     enabled: Boolean,
     on_select: () -> Unit,
 ) {
@@ -454,10 +486,18 @@ private fun signup_plan_row(
                 unit = stringResource(
                     if (billing_interval == "year") R.string.fix_billing_per_year_short else R.string.fix_billing_per_month_short,
                 ),
+                note = monthly_equivalent?.let { stringResource(R.string.checkout_term_per_month, it) },
                 enabled = enabled,
             )
         },
     )
+}
+
+internal fun signup_plan_monthly_equivalent(plan: AvailablePlan, interval: String, currency: String): String? {
+    if (interval != "year") return null
+    val yearly = signup_plan_price_cents(plan, "year")
+    if (yearly <= 0) return null
+    return format_money(Math.round(yearly / 12.0), currency)
 }
 
 internal fun signup_plan_highlight_rows(code: String): Pair<Int?, List<Int>> = when (code.lowercase()) {

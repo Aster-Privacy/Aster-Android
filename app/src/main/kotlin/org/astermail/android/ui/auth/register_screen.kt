@@ -143,7 +143,6 @@ fun RegisterScreen(
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             onboarding_header(
-                phase = onboarding_phase_of(state.step.value),
                 show_back = can_go_back && !is_loading,
                 on_back = handle_back,
             )

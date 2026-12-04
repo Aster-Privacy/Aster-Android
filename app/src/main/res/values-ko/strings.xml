@@ -3857,9 +3857,6 @@
     <string name="shared_mailboxes_grant_pending">이 사서함은 아직 설정 중입니다. 관리자가 웹에서 설정을 완료해야 합니다.</string>
     <string name="shared_mailboxes_keys_locked">계정 키를 사용할 수 없습니다. 다시 로그인한 후 시도하세요.</string>
     <string name="switch_yearly_discount_ends">현재 할인은 연간 결제에 적용되지 않으므로 위 금액에 포함되지 않습니다.</string>
-    <string name="onboarding_phase_account">계정</string>
-    <string name="onboarding_phase_security">보안</string>
-    <string name="onboarding_phase_plan">요금제</string>
     <string name="onboarding_username_subtitle">Aster에 오신 것을 환영합니다. 시작하려면 사용자 이름을 선택하세요.</string>
     <string name="onboarding_password_title">비밀번호 만들기</string>
     <string name="onboarding_password_subtitle">대문자, 소문자, 숫자를 포함해 12자 이상 사용하세요.</string>
@@ -3869,4 +3866,15 @@
     <string name="onboarding_recovery_subtitle">이 코드를 안전한 곳에 보관하세요. 비밀번호를 잊었을 때 계정을 복구할 수 있는 유일한 방법입니다.</string>
     <string name="onboarding_recovery_note">Aster는 비밀번호를 볼 수 없고 메일을 읽을 수도 없습니다. 비밀번호를 잊으면 계정을 복구하는 데 이 코드가 필요합니다.</string>
     <string name="onboarding_plan_subtitle">나에게 맞는 요금제를 선택하세요. 언제든지 변경하거나 취소할 수 있습니다.</string>
+    <string name="onboarding_plan_value_subtitle">모든 요금제에서 메일은 암호화되며 광고가 없습니다. 유료 요금제는 저장 공간, 별칭, 나만의 도메인을 더해 줍니다.</string>
+    <string name="signup_plan_free_includes">Free에는 1GB 저장 공간, 별칭 3개, 맞춤 도메인 1개가 포함됩니다.</string>
+    <string name="onboarding_address_label">Aster 주소</string>
+    <string name="onboarding_address_subtitle">메일을 보내고 받을 주소를 선택하세요. 주소는 나중에 더 추가할 수 있습니다.</string>
+    <string name="setup_stage_keys">암호화 키를 만드는 중</string>
+    <string name="setup_stage_lock">비밀번호로 잠그는 중</string>
+    <string name="setup_stage_inbox">받은편지함을 준비하는 중</string>
+    <string name="onboarding_rule_length">12자 이상</string>
+    <string name="onboarding_rule_case">대문자와 소문자</string>
+    <string name="onboarding_rule_number">숫자 1개 이상</string>
+    <string name="onboarding_rule_match">비밀번호가 일치합니다</string>
 </resources>

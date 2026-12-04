@@ -25,10 +25,8 @@ import compose.icons.TablerIcons
 import compose.icons.tablericons.ArrowLeft
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -38,7 +36,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -58,30 +56,18 @@ import org.astermail.android.design.acrylic
 import org.astermail.android.design.components.AsterIconButton
 import org.astermail.android.design.island_surface_color
 
-internal enum class onboarding_phase { account, security, plan }
-
-internal fun onboarding_phase_of(step: RegisterStep): onboarding_phase = when (step) {
-    RegisterStep.email, RegisterStep.password -> onboarding_phase.account
-    RegisterStep.generating, RegisterStep.recovery_key -> onboarding_phase.security
-    RegisterStep.plan, RegisterStep.install_limit -> onboarding_phase.plan
-}
-
 @Composable
 internal fun onboarding_header(
-    phase: onboarding_phase,
     show_back: Boolean,
     on_back: () -> Unit,
 ) {
     val colors = AsterMaterial.colors
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = AsterSpacing.xxl),
-    ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(56.dp),
+                .height(56.dp)
+                .padding(horizontal = AsterSpacing.xxl),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (show_back) {
@@ -100,46 +86,6 @@ internal fun onboarding_header(
                 contentDescription = null,
                 modifier = Modifier.height(28.dp),
             )
-        }
-        Spacer(Modifier.height(AsterSpacing.sm))
-        onboarding_phase_progress(current = phase)
-    }
-}
-
-@Composable
-private fun onboarding_phase_progress(current: onboarding_phase) {
-    val colors = AsterMaterial.colors
-    val phases = listOf(
-        onboarding_phase.account to stringResource(R.string.onboarding_phase_account),
-        onboarding_phase.security to stringResource(R.string.onboarding_phase_security),
-        onboarding_phase.plan to stringResource(R.string.onboarding_phase_plan),
-    )
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(AsterSpacing.sm),
-    ) {
-        phases.forEach { (phase, label) ->
-            val reached = phase.ordinal <= current.ordinal
-            val is_current = phase == current
-            Column(modifier = Modifier.weight(1f)) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(3.dp)
-                        .background(
-                            if (reached) colors.accent_blue else colors.border_secondary,
-                            CircleShape,
-                        ),
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = label,
-                    color = if (is_current) colors.text_primary else colors.text_muted,
-                    fontSize = 12.sp,
-                    fontWeight = if (is_current) FontWeight.Medium else FontWeight.Normal,
-                    maxLines = 1,
-                )
-            }
         }
     }
 }

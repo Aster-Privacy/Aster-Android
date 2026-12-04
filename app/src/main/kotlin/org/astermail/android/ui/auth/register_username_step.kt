@@ -54,6 +54,17 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import org.astermail.android.design.components.aster_menu
+import org.astermail.android.design.components.aster_menu_item
 import org.astermail.android.R
 import org.astermail.android.design.AsterMaterial
 import org.astermail.android.design.AsterSpacing
@@ -65,8 +76,6 @@ import org.astermail.android.design.components.AsterButton
 import org.astermail.android.design.components.AsterTextField
 import org.astermail.android.ui.common.pill_toggle
 
-private const val display_name_max_length = 100
-
 @Composable
 fun RegisterUsernameStep(
     state: RegisterFlowState,
@@ -76,12 +85,11 @@ fun RegisterUsernameStep(
     on_sign_in: () -> Unit,
 ) {
     val colors = AsterMaterial.colors
-    val display_name_focus = remember { FocusRequester() }
 
     onboarding_column {
         onboarding_title(
             title = stringResource(R.string.register_title),
-            subtitle = stringResource(R.string.onboarding_username_subtitle),
+            subtitle = stringResource(R.string.onboarding_address_subtitle),
         )
 
         var held_error by remember { mutableStateOf(error_message) }
@@ -99,43 +107,10 @@ fun RegisterUsernameStep(
                 val filtered = input.lowercase().filter { it in 'a'..'z' || it in '0'..'9' || it == '.' }
                 state.username.value = filtered.replace(Regex("\\.{2,}"), ".").trimStart('.')
             },
-            label = stringResource(R.string.username),
+            label = stringResource(R.string.onboarding_address_label),
             placeholder = stringResource(R.string.username_placeholder),
             keyboard_options = KeyboardOptions(
                 keyboardType = KeyboardType.Email,
-                imeAction = ImeAction.Next,
-            ),
-            keyboard_actions = KeyboardActions(onNext = { display_name_focus.requestFocus() }),
-            leading_icon = {
-                Icon(
-                    imageVector = TablerIcons.At,
-                    contentDescription = null,
-                    tint = colors.text_muted,
-                )
-            },
-            content_type = ContentType.NewUsername,
-        )
-
-        Spacer(Modifier.height(AsterSpacing.md))
-
-        domain_toggle(
-            selected = state.email_domain.value,
-            on_select = { state.email_domain.value = it },
-        )
-
-        Spacer(Modifier.height(AsterSpacing.lg))
-
-        AsterTextField(
-            value = state.display_name.value,
-            onValueChange = { input ->
-                state.display_name.value = input
-                    .filter { it != '<' && it != '>' && it.code != 0 }
-                    .take(display_name_max_length)
-            },
-            label = null,
-            placeholder = stringResource(R.string.display_name_optional),
-            keyboard_options = KeyboardOptions(
-                keyboardType = KeyboardType.Text,
                 imeAction = ImeAction.Done,
             ),
             keyboard_actions = KeyboardActions(
@@ -143,13 +118,19 @@ fun RegisterUsernameStep(
                     if (!is_checking && state.username.value.replace(".", "").length in 3..40) on_next()
                 },
             ),
-            modifier = Modifier.focusRequester(display_name_focus),
+            trailing_icon = {
+                domain_picker(
+                    selected = state.email_domain.value,
+                    on_select = { state.email_domain.value = it },
+                )
+            },
+            content_type = ContentType.NewUsername,
         )
 
         Spacer(Modifier.height(AsterSpacing.xl))
 
         AsterButton(
-            label = stringResource(if (is_checking) R.string.checking_availability else R.string.next),
+            label = stringResource(if (is_checking) R.string.checking_availability else R.string.continue_action),
             onClick = on_next,
             enabled = !is_checking && state.username.value.replace(".", "").length in 3..40,
             is_loading = is_checking,
@@ -188,4 +169,55 @@ internal fun domain_toggle(
         selected_index = options.indexOf(selected).coerceAtLeast(0),
         on_select = { on_select(options[it]) },
     )
+}
+
+@Composable
+private fun domain_picker(
+    selected: String,
+    on_select: (String) -> Unit,
+) {
+    val colors = AsterMaterial.colors
+    val options = listOf("astermail.org", "aster.cx")
+    var expanded by remember { mutableStateOf(false) }
+    val switch_label = stringResource(R.string.switch_domain)
+    Box {
+        Row(
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(onClickLabel = switch_label) { expanded = true }
+                .semantics { contentDescription = "$switch_label, @$selected" }
+                .padding(start = AsterSpacing.sm, end = AsterSpacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "@$selected",
+                color = colors.text_secondary,
+                fontSize = 15.sp,
+            )
+            Spacer(Modifier.width(2.dp))
+            Icon(
+                imageVector = TablerIcons.ChevronDown,
+                contentDescription = null,
+                tint = colors.text_muted,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+        aster_menu(
+            expanded = expanded,
+            on_dismiss = { expanded = false },
+            min_width = 180.dp,
+        ) {
+            options.forEach { domain ->
+                aster_menu_item(
+                    label = "@$domain",
+                    selected = domain == selected,
+                    on_click = {
+                        on_select(domain)
+                        expanded = false
+                    },
+                )
+            }
+        }
+    }
 }

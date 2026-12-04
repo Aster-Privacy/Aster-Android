@@ -4,6 +4,7 @@
     <string name="install_limit_message">Auf diesem Gerät wurden bereits so viele kostenlose Konten erstellt wie möglich. Um fortzufahren, melde dich bei einem bestehenden Konto an oder führe für eines deiner Konten ein Upgrade durch, um weitere zu erstellen.</string>
     <string name="install_limit_sign_in">Anmelden</string>
     <string name="install_limit_upgrade">Upgraden</string>
-    <string name="install_limit_upgrade_hint">Nach der Anmeldung kannst du unter Abrechnung einen Tarif auswählen.</string>
     <string name="registration_extended_wait">Deine Registrierung wird bestätigt. Das kann bis zu einer Minute dauern.</string>
+    <string name="install_limit_sign_in_desc">Verwende ein Konto, das du bereits hast.</string>
+    <string name="install_limit_upgrade_desc">Mit einem kostenpflichtigen Tarif kannst du auf diesem Gerät weitere Konten erstellen. Melde dich an und wähle dann einen Tarif.</string>
 </resources>

@@ -67,6 +67,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.platform.LocalAutofillManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -94,6 +95,11 @@ fun RegisterPasswordStep(
     on_terms_click: () -> Unit = {},
     on_privacy_click: () -> Unit = {},
 ) {
+    val autofill_manager = LocalAutofillManager.current
+    val submit: () -> Unit = {
+        autofill_manager?.commit()
+        on_next()
+    }
     org.astermail.android.ui.common.secure_screen()
     val colors = AsterMaterial.colors
     var password_visible by remember { mutableStateOf(false) }
@@ -136,9 +142,6 @@ fun RegisterPasswordStep(
             visual_transformation = if (password_visible) VisualTransformation.None else PasswordVisualTransformation(),
             keyboard_options = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
             keyboard_actions = KeyboardActions(onNext = { confirm_focus.requestFocus() }),
-            leading_icon = {
-                Icon(TablerIcons.Lock, null, tint = colors.text_muted)
-            },
             trailing_icon = {
                 AsterIconButton(
                     icon = if (password_visible) TablerIcons.EyeOff else TablerIcons.Eye,
@@ -160,10 +163,7 @@ fun RegisterPasswordStep(
             enabled = !is_loading,
             visual_transformation = if (confirm_visible) VisualTransformation.None else PasswordVisualTransformation(),
             keyboard_options = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-            keyboard_actions = KeyboardActions(onDone = { if (can_submit) on_next() }),
-            leading_icon = {
-                Icon(TablerIcons.Lock, null, tint = colors.text_muted)
-            },
+            keyboard_actions = KeyboardActions(onDone = { if (can_submit) submit() }),
             trailing_icon = {
                 AsterIconButton(
                     icon = if (confirm_visible) TablerIcons.EyeOff else TablerIcons.Eye,
@@ -189,32 +189,11 @@ fun RegisterPasswordStep(
 
         Spacer(Modifier.height(AsterSpacing.md))
 
-        keep_signed_in_row(
-            checked = state.remember_me.value,
-            on_toggle = { state.remember_me.value = !state.remember_me.value },
-        )
-
-        Spacer(Modifier.height(AsterSpacing.md))
-
-        password_strength_hint(
+        password_rules(
             length_ok = length_ok,
-            upper_ok = upper_ok,
-            lower_ok = lower_ok,
+            case_ok = upper_ok && lower_ok,
             number_ok = number_ok,
-        )
-
-        Spacer(Modifier.height(AsterSpacing.md))
-
-        onboarding_note(
-            icon = TablerIcons.Lock,
-            text = stringResource(R.string.onboarding_password_note),
-        )
-
-        Spacer(Modifier.height(AsterSpacing.md))
-
-        terms_agreement_text(
-            on_terms_click = on_terms_click,
-            on_privacy_click = on_privacy_click,
+            match_ok = match_ok,
         )
 
         Spacer(Modifier.height(AsterSpacing.md))
@@ -248,112 +227,50 @@ fun RegisterPasswordStep(
         Spacer(Modifier.height(AsterSpacing.md))
 
         AsterButton(
-            label = stringResource(R.string.next),
-            onClick = on_next,
+            label = stringResource(R.string.continue_action),
+            onClick = submit,
             enabled = can_submit,
             is_loading = is_loading,
         )
 
-        Spacer(Modifier.height(AsterSpacing.md))
+        Spacer(Modifier.height(AsterSpacing.lg))
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-        ) {
-            Text(
-                text = stringResource(R.string.have_account_prompt),
-                color = colors.text_tertiary,
-                fontSize = 14.sp,
-            )
-            Text(
-                text = stringResource(R.string.sign_in),
-                color = colors.accent_blue,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.clickable(enabled = !is_loading, onClick = on_sign_in),
-            )
-        }
-    }
-}
-
-@Composable
-private fun keep_signed_in_row(
-    checked: Boolean,
-    on_toggle: () -> Unit,
-) {
-    val colors = AsterMaterial.colors
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clickable(onClick = on_toggle),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        androidx.compose.material3.Checkbox(
-            checked = checked,
-            onCheckedChange = { on_toggle() },
-            colors = androidx.compose.material3.CheckboxDefaults.colors(
-                checkedColor = colors.accent_blue,
-                uncheckedColor = colors.text_muted,
-            ),
-        )
-        Spacer(Modifier.width(AsterSpacing.sm))
         Text(
-            text = stringResource(R.string.keep_me_signed_in),
-            color = colors.text_secondary,
-            fontSize = 14.sp,
+            text = stringResource(R.string.onboarding_password_note),
+            color = colors.text_tertiary,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        Spacer(Modifier.height(AsterSpacing.sm))
+
+        terms_agreement_text(
+            on_terms_click = on_terms_click,
+            on_privacy_click = on_privacy_click,
         )
     }
 }
 
 @Composable
-private fun password_strength_hint(
+private fun password_rules(
     length_ok: Boolean,
-    upper_ok: Boolean,
-    lower_ok: Boolean,
+    case_ok: Boolean,
     number_ok: Boolean,
+    match_ok: Boolean,
 ) {
     val colors = AsterMaterial.colors
-    val met_count = listOf(length_ok, upper_ok, lower_ok, number_ok).count { it }
-
-    val bar_color by aster_animate_color(
-        target = when (met_count) {
-            4 -> colors.success
-            0, 1 -> colors.danger
-            else -> colors.warning
-        },
-        label = "password_strength_color",
-    )
-    val bar_fraction by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = met_count / 4f,
-        animationSpec = androidx.compose.animation.core.tween(durationMillis = 220, easing = AsterEasing.standard),
-        label = "password_strength_fraction",
-    )
-
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .acrylic(colors, AsterShapes.island, island_surface_color(colors))
             .padding(AsterSpacing.lg),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(4.dp)
-                .background(colors.border_secondary, RoundedCornerShape(2.dp)),
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .fillMaxWidth(fraction = bar_fraction)
-                    .background(bar_color, RoundedCornerShape(2.dp)),
-            )
-        }
-        Spacer(Modifier.height(AsterSpacing.sm))
-        password_requirement_row(stringResource(R.string.requirement_8_chars), length_ok)
-        password_requirement_row(stringResource(R.string.requirement_uppercase), upper_ok)
-        password_requirement_row(stringResource(R.string.requirement_lowercase), lower_ok)
-        password_requirement_row(stringResource(R.string.requirement_number), number_ok)
+        password_requirement_row(stringResource(R.string.onboarding_rule_length), length_ok)
+        password_requirement_row(stringResource(R.string.onboarding_rule_case), case_ok)
+        password_requirement_row(stringResource(R.string.onboarding_rule_number), number_ok)
+        password_requirement_row(stringResource(R.string.onboarding_rule_match), match_ok)
     }
 }
 

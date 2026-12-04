@@ -4,6 +4,7 @@
     <string name="install_limit_message">Na tym urządzeniu utworzono już maksymalną liczbę bezpłatnych kont. Aby kontynuować, zaloguj się na istniejące konto lub ulepsz jedno ze swoich kont, aby utworzyć kolejne.</string>
     <string name="install_limit_sign_in">Zaloguj się</string>
     <string name="install_limit_upgrade">Ulepsz</string>
-    <string name="install_limit_upgrade_hint">Po zalogowaniu możesz wybrać plan w sekcji Rozliczenia.</string>
     <string name="registration_extended_wait">Potwierdzanie rejestracji. Może to potrwać do minuty.</string>
+    <string name="install_limit_sign_in_desc">Użyj konta, które już masz.</string>
+    <string name="install_limit_upgrade_desc">Płatne plany pozwalają utworzyć więcej kont na tym urządzeniu. Zaloguj się, a potem wybierz plan.</string>
 </resources>

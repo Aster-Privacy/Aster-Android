@@ -4024,9 +4024,6 @@
     <string name="shared_mailboxes_grant_pending">لا يزال هذا الصندوق قيد الإعداد. يجب أن يكمل أحد المسؤولين الإعداد على الويب.</string>
     <string name="shared_mailboxes_keys_locked">مفاتيح حسابك غير متاحة. سجّل الدخول مرة أخرى وأعد المحاولة.</string>
     <string name="switch_yearly_discount_ends">لا ينتقل خصمك الحالي إلى الفوترة السنوية، لذلك لا يتضمنه المبلغ أعلاه.</string>
-    <string name="onboarding_phase_account">الحساب</string>
-    <string name="onboarding_phase_security">الأمان</string>
-    <string name="onboarding_phase_plan">الخطة</string>
     <string name="onboarding_username_subtitle">مرحبًا بك في Aster. اختر اسم مستخدم للبدء.</string>
     <string name="onboarding_password_title">أنشئ كلمة مرور</string>
     <string name="onboarding_password_subtitle">استخدم 12 حرفًا على الأقل، مع أحرف كبيرة وصغيرة ورقم.</string>
@@ -4036,4 +4033,15 @@
     <string name="onboarding_recovery_subtitle">احفظ هذه الرموز في مكان آمن. إنها الطريقة الوحيدة لاستعادة حسابك إذا نسيت كلمة المرور.</string>
     <string name="onboarding_recovery_note">لا يمكن لـ Aster رؤية كلمة مرورك أو قراءة بريدك. إذا نسيت كلمة المرور، فستحتاج إلى هذه الرموز لاستعادة حسابك.</string>
     <string name="onboarding_plan_subtitle">اختر الخطة التي تناسبك. يمكنك تغييرها أو إلغاؤها في أي وقت.</string>
+    <string name="onboarding_plan_value_subtitle">تحافظ كل خطة على بريدك مشفرًا وخاليًا من الإعلانات. تضيف الخطط المدفوعة مساحة تخزين وأسماء مستعارة ونطاقاتك الخاصة.</string>
+    <string name="signup_plan_free_includes">تتضمن الخطة المجانية 1 غيغابايت من التخزين و3 أسماء مستعارة ونطاقًا مخصصًا واحدًا.</string>
+    <string name="onboarding_address_label">عنوان Aster الخاص بك</string>
+    <string name="onboarding_address_subtitle">اختر العنوان الذي ترسل وتستقبل به البريد. يمكنك إضافة عناوين أخرى لاحقًا.</string>
+    <string name="setup_stage_keys">جارٍ إنشاء مفاتيح التشفير</string>
+    <string name="setup_stage_lock">جارٍ قفلها بكلمة مرورك</string>
+    <string name="setup_stage_inbox">جارٍ إعداد صندوق الوارد</string>
+    <string name="onboarding_rule_length">12 أحرف على الأقل</string>
+    <string name="onboarding_rule_case">أحرف كبيرة وصغيرة</string>
+    <string name="onboarding_rule_number">رقم واحد على الأقل</string>
+    <string name="onboarding_rule_match">كلمتا المرور متطابقتان</string>
 </resources>

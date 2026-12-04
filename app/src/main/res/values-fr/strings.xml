@@ -3944,9 +3944,6 @@
     <string name="shared_mailboxes_grant_pending">Cette boîte est encore en cours de configuration. Un administrateur doit terminer la configuration sur le web.</string>
     <string name="shared_mailboxes_keys_locked">Les clés de votre compte ne sont pas disponibles. Reconnectez-vous et réessayez.</string>
     <string name="switch_yearly_discount_ends">Votre réduction actuelle ne s\'applique pas à la facturation annuelle, le montant ci-dessus ne l\'inclut donc pas.</string>
-    <string name="onboarding_phase_account">Compte</string>
-    <string name="onboarding_phase_security">Sécurité</string>
-    <string name="onboarding_phase_plan">Forfait</string>
     <string name="onboarding_username_subtitle">Bienvenue sur Aster. Choisissez un nom d\'utilisateur pour commencer.</string>
     <string name="onboarding_password_title">Créez un mot de passe</string>
     <string name="onboarding_password_subtitle">Utilisez au moins 12 caractères, avec des majuscules, des minuscules et un chiffre.</string>
@@ -3956,4 +3953,15 @@
     <string name="onboarding_recovery_subtitle">Conservez ces codes en lieu sûr. Ils sont le seul moyen de récupérer votre compte si vous oubliez votre mot de passe.</string>
     <string name="onboarding_recovery_note">Aster ne peut ni voir votre mot de passe ni lire vos e-mails. Si vous oubliez votre mot de passe, ces codes sont nécessaires pour récupérer votre compte.</string>
     <string name="onboarding_plan_subtitle">Choisissez le forfait qui vous convient. Vous pouvez le modifier ou l\'annuler à tout moment.</string>
+    <string name="onboarding_plan_value_subtitle">Chaque forfait garde vos e-mails chiffrés et sans publicité. Les forfaits payants ajoutent du stockage, des alias et vos propres domaines.</string>
+    <string name="signup_plan_free_includes">Free comprend 1 Go de stockage, 3 alias et 1 domaine personnalisé.</string>
+    <string name="onboarding_address_label">Votre adresse Aster</string>
+    <string name="onboarding_address_subtitle">Choisissez l\'adresse avec laquelle vous envoyez et recevez vos e-mails. Vous pourrez en ajouter d\'autres plus tard.</string>
+    <string name="setup_stage_keys">Création de vos clés de chiffrement</string>
+    <string name="setup_stage_lock">Verrouillage avec votre mot de passe</string>
+    <string name="setup_stage_inbox">Configuration de votre boîte de réception</string>
+    <string name="onboarding_rule_length">Au moins 12 caractères</string>
+    <string name="onboarding_rule_case">Lettres majuscules et minuscules</string>
+    <string name="onboarding_rule_number">Au moins un chiffre</string>
+    <string name="onboarding_rule_match">Les mots de passe correspondent</string>
 </resources>

@@ -3916,9 +3916,6 @@
     <string name="shared_mailboxes_grant_pending">Este buzón aún se está configurando. Un administrador debe terminar la configuración en la web.</string>
     <string name="shared_mailboxes_keys_locked">Las claves de tu cuenta no están disponibles. Inicia sesión de nuevo e inténtalo otra vez.</string>
     <string name="switch_yearly_discount_ends">Tu descuento actual no se aplica a la facturación anual, así que el importe anterior no lo incluye.</string>
-    <string name="onboarding_phase_account">Cuenta</string>
-    <string name="onboarding_phase_security">Seguridad</string>
-    <string name="onboarding_phase_plan">Plan</string>
     <string name="onboarding_username_subtitle">Te damos la bienvenida a Aster. Elige un nombre de usuario para empezar.</string>
     <string name="onboarding_password_title">Crea una contraseña</string>
     <string name="onboarding_password_subtitle">Usa al menos 12 caracteres, con mayúsculas, minúsculas y un número.</string>
@@ -3928,4 +3925,15 @@
     <string name="onboarding_recovery_subtitle">Guarda estos códigos en un lugar seguro. Son la única forma de recuperar tu cuenta si olvidas tu contraseña.</string>
     <string name="onboarding_recovery_note">Aster no puede ver tu contraseña ni leer tu correo. Si olvidas tu contraseña, necesitas estos códigos para recuperar tu cuenta.</string>
     <string name="onboarding_plan_subtitle">Elige el plan que mejor se adapte a ti. Puedes cambiarlo o cancelarlo cuando quieras.</string>
+    <string name="onboarding_plan_value_subtitle">Todos los planes mantienen tu correo cifrado y sin anuncios. Los planes de pago añaden almacenamiento, alias y tus propios dominios.</string>
+    <string name="signup_plan_free_includes">Free incluye 1 GB de almacenamiento, 3 alias y 1 dominio personalizado.</string>
+    <string name="onboarding_address_label">Tu dirección de Aster</string>
+    <string name="onboarding_address_subtitle">Elige la dirección con la que envías y recibes correo. Puedes añadir más direcciones después.</string>
+    <string name="setup_stage_keys">Creando tus claves de cifrado</string>
+    <string name="setup_stage_lock">Protegiéndolas con tu contraseña</string>
+    <string name="setup_stage_inbox">Preparando tu bandeja de entrada</string>
+    <string name="onboarding_rule_length">Al menos 12 caracteres</string>
+    <string name="onboarding_rule_case">Letras mayúsculas y minúsculas</string>
+    <string name="onboarding_rule_number">Al menos un número</string>
+    <string name="onboarding_rule_match">Las contraseñas coinciden</string>
 </resources>
