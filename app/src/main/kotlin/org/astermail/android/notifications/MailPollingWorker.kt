@@ -737,6 +737,7 @@ class MailPollingWorker(
         const val WORK_NAME_RECONCILE = "mail_notification_reconcile"
         const val EXTRA_NOTIFIED_ITEM_ID = "org.astermail.android.notified_item_id"
         const val EXTRA_NOTIFIED_ACCOUNT = "org.astermail.android.notified_account"
+        const val EXTRA_HAS_SUBJECT = "org.astermail.android.has_subject"
         const val RECONCILE_MAX_ITEMS = 20
         private const val RECONCILE_FETCH_TIMEOUT_MS = 10_000L
         private const val RECONCILE_DEBOUNCE_MS = 1_500L
@@ -1485,6 +1486,8 @@ class MailPollingWorker(
             updates_existing: Boolean = false,
         ) {
             if (!can_post(context)) return
+            val readable_subject = org.astermail.android.mail.safe_display_text(subject, SUBJECT_MAX_LENGTH)
+            if (readable_subject.isBlank() && is_subject_posted(context, message_id, item_id)) return
             val quiet = message_post_quiet(context, silent, arrived_at_ms)
             val app_lock_on = app_lock_configured(context)
             val private_mode = org.astermail.android.security.AppLockNotificationPolicy.redacts_public_version(
@@ -1493,7 +1496,7 @@ class MailPollingWorker(
             )
             val safe_sender = org.astermail.android.mail.safe_display_text(sender, SENDER_MAX_LENGTH)
                 .ifBlank { localized(context).getString(R.string.app_name) }
-            val one_line_subject = org.astermail.android.mail.safe_display_text(subject, SUBJECT_MAX_LENGTH)
+            val one_line_subject = readable_subject
                 .ifBlank { localized(context).getString(R.string.notif_new_message) }
             val one_line_preview = org.astermail.android.mail.safe_display_text(preview)
             val code = org.astermail.android.mail.detect_verification_code_for_display(one_line_subject, one_line_preview, sender_email)
@@ -1529,6 +1532,7 @@ class MailPollingWorker(
                 if (is_valid_notified_item_id(item_id)) {
                     builder.extras.putString(EXTRA_NOTIFIED_ITEM_ID, item_id)
                     builder.extras.putString(EXTRA_NOTIFIED_ACCOUNT, current_account_tag(context))
+                    builder.extras.putBoolean(EXTRA_HAS_SUBJECT, readable_subject.isNotBlank())
                 }
             }
             val body_text = preview_without_subject(
@@ -1573,6 +1577,22 @@ class MailPollingWorker(
             if (system_notice && !NotificationDedupe.system_mail_tracked(context, item_id, message_id)) {
                 cancel_notification_id(context, message_id)
             }
+        }
+
+        private fun is_subject_posted(context: Context, message_id: Int, item_id: String): Boolean {
+            if (!is_valid_notified_item_id(item_id)) return false
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                ?: return false
+            return runCatching {
+                val account = current_account_tag(context)
+                manager.activeNotifications.any { active ->
+                    val extras = active.notification.extras
+                    active.id == message_id &&
+                        extras.getString(EXTRA_NOTIFIED_ITEM_ID) == item_id &&
+                        extras.getString(EXTRA_NOTIFIED_ACCOUNT) == account &&
+                        extras.getBoolean(EXTRA_HAS_SUBJECT)
+                }
+            }.getOrDefault(false)
         }
 
         private fun app_lock_configured(context: Context): Boolean =
