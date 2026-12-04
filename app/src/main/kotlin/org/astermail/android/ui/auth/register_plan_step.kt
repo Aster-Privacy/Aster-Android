@@ -502,7 +502,7 @@ private fun signup_plan_row(
                     Spacer(Modifier.width(AsterSpacing.sm))
                     Text(
                         text = stringResource(R.string.plan_most_popular),
-                        color = Color.White,
+                        color = colors.on_accent,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
