@@ -2927,6 +2927,10 @@
     <string name="scheduled_reschedule">फिर से शेड्यूल करें</string>
     <string name="scheduled_rescheduled">भेजने का समय अपडेट हो गया</string>
     <string name="scheduled_send_connected_account">जुड़े हुए खातों के लिए शेड्यूल करके भेजना उपलब्ध नहीं है। यह संदेश अभी भेजें, या कोई Aster पता चुनें।</string>
+    <string name="connected_account_no_password">कनेक्ट किए गए खातों के लिए संदेश पासवर्ड उपलब्ध नहीं है। पासवर्ड हटाएँ या कोई Aster पता चुनें।</string>
+    <string name="connected_account_no_expiration">कनेक्ट किए गए खातों के लिए समाप्ति समय उपलब्ध नहीं है। समाप्ति समय हटाएँ या कोई Aster पता चुनें।</string>
+    <string name="connected_account_no_required_encryption">एन्क्रिप्शन अनिवार्य करने का विकल्प चालू है और कनेक्ट किए गए खाते एन्क्रिप्ट किए गए संदेश नहीं भेज सकते। यह संदेश भेजने के लिए कोई Aster पता चुनें।</string>
+    <string name="connected_account_encryption_removed">कनेक्ट किए गए खाते एन्क्रिप्ट किए गए संदेश नहीं भेज सकते, इसलिए एन्क्रिप्शन अब बंद है। इसके बिना भेजने के लिए फिर से भेजें पर टैप करें या कोई Aster पता चुनें।</string>
     <string name="external_send_reconnect_required">इस खाते से भेजने के लिए, इसे फिर से कनेक्ट करें और Aster Mail को मेल भेजने की अनुमति दें।</string>
     <string name="scheduled_send_failed">यह संदेश नहीं भेजा जा सका। फिर से कोशिश करने के लिए भेजने का नया समय चुनें।</string>
     <string name="scheduled_send_now">अभी भेजें</string>

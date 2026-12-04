@@ -2978,6 +2978,10 @@
     <string name="scheduled_reschedule">Neu planen</string>
     <string name="scheduled_rescheduled">Sendezeit aktualisiert</string>
     <string name="scheduled_send_connected_account">Geplanter Versand ist für verbundene Konten nicht verfügbar. Senden Sie diese Nachricht jetzt oder wählen Sie eine Aster-Adresse.</string>
+    <string name="connected_account_no_password">Nachrichtenpasswörter sind für verbundene Konten nicht verfügbar. Entfernen Sie das Passwort oder wählen Sie eine Aster-Adresse.</string>
+    <string name="connected_account_no_expiration">Ein Ablaufdatum ist für verbundene Konten nicht verfügbar. Entfernen Sie das Ablaufdatum oder wählen Sie eine Aster-Adresse.</string>
+    <string name="connected_account_no_required_encryption">Verschlüsselung ist als erforderlich festgelegt, und verbundene Konten können keine verschlüsselten Nachrichten senden. Wählen Sie eine Aster-Adresse, um diese Nachricht zu senden.</string>
+    <string name="connected_account_encryption_removed">Verbundene Konten können keine verschlüsselten Nachrichten senden, deshalb ist die Verschlüsselung jetzt aus. Tippen Sie erneut auf Senden, um ohne sie zu senden, oder wählen Sie eine Aster-Adresse.</string>
     <string name="external_send_reconnect_required">Um von diesem Konto zu senden, verbinden Sie es erneut und erlauben Sie Aster Mail, E-Mails zu senden.</string>
     <string name="scheduled_send_failed">Diese Nachricht konnte nicht gesendet werden. Wählen Sie eine neue Sendezeit, um es erneut zu versuchen.</string>
     <string name="scheduled_send_now">Jetzt senden</string>

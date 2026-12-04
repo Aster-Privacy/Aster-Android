@@ -2997,6 +2997,10 @@
     <string name="scheduled_reschedule">Reagendar</string>
     <string name="scheduled_rescheduled">Hora de envio atualizada</string>
     <string name="scheduled_send_connected_account">O envio agendado não está disponível para contas ligadas. Envie esta mensagem agora ou escolha um endereço Aster.</string>
+    <string name="connected_account_no_password">As palavras-passe de mensagem não estão disponíveis para contas ligadas. Remova a palavra-passe ou escolha um endereço Aster.</string>
+    <string name="connected_account_no_expiration">A expiração não está disponível para contas ligadas. Remova a expiração ou escolha um endereço Aster.</string>
+    <string name="connected_account_no_required_encryption">A exigência de encriptação está ativada e as contas ligadas não podem enviar mensagens encriptadas. Escolha um endereço Aster para enviar esta mensagem.</string>
+    <string name="connected_account_encryption_removed">As contas ligadas não podem enviar mensagens encriptadas, por isso a encriptação está agora desativada. Toque novamente em Enviar para enviar sem ela ou escolha um endereço Aster.</string>
     <string name="external_send_reconnect_required">Para enviar a partir desta conta, volte a ligá-la e permita que o Aster Mail envie e-mails.</string>
     <string name="scheduled_send_failed">Não foi possível enviar esta mensagem. Escolha uma nova hora de envio para tentar novamente.</string>
     <string name="scheduled_send_now">Enviar agora</string>

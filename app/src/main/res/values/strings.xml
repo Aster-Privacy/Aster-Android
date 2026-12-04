@@ -3230,6 +3230,10 @@
     <string name="scheduled_no_subject">(No subject)</string>
     <string name="scheduled_rescheduled">Send time updated</string>
     <string name="scheduled_send_connected_account">Scheduled sending isn\'t available for connected accounts. Send this message now, or choose an Aster address.</string>
+    <string name="connected_account_no_password">Message passwords aren\'t available for connected accounts. Remove the password, or choose an Aster address.</string>
+    <string name="connected_account_no_expiration">Expiration isn\'t available for connected accounts. Remove the expiration, or choose an Aster address.</string>
+    <string name="connected_account_no_required_encryption">Require encryption is on, and connected accounts can\'t send encrypted messages. Choose an Aster address to send this message.</string>
+    <string name="connected_account_encryption_removed">Connected accounts can\'t send encrypted messages, so encryption is now off. Tap Send again to send without it, or choose an Aster address.</string>
     <string name="external_send_reconnect_required">To send from this account, reconnect it and allow Aster Mail to send mail.</string>
     <string name="scheduled_send_failed">This message couldn\'t be sent. Choose a new send time to try again.</string>
     <string name="scheduled_send_time">Scheduled for %1$s</string>

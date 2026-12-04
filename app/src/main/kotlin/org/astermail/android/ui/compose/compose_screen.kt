@@ -2373,6 +2373,7 @@ private fun compose_screen_content(
             require_encryption = settings_state.encryption_settings?.require_encryption
                 ?: settings_state.preferences?.require_encryption
                 ?: false,
+            encryption_requested = pgp_override == true,
         )
         if (send_blocker != null) {
             send_lock.set(false)
@@ -2387,6 +2388,16 @@ private fun compose_screen_content(
                 }
                 SendBlocker.EXPIRY_NEEDS_SECURE_MESSAGE ->
                     send_error = context.getString(R.string.expiring_requires_secure_message)
+                SendBlocker.CONNECTED_ACCOUNT_PASSWORD ->
+                    send_error = context.getString(R.string.connected_account_no_password)
+                SendBlocker.CONNECTED_ACCOUNT_EXPIRATION ->
+                    send_error = context.getString(R.string.connected_account_no_expiration)
+                SendBlocker.CONNECTED_ACCOUNT_REQUIRE_ENCRYPTION ->
+                    send_error = context.getString(R.string.connected_account_no_required_encryption)
+                SendBlocker.CONNECTED_ACCOUNT_ENCRYPTION -> {
+                    pgp_override = null
+                    send_error = context.getString(R.string.connected_account_encryption_removed)
+                }
             }
             return
         }
@@ -2986,7 +2997,8 @@ private fun compose_screen_content(
             ) {
                 chip_input(
                     chips = to_chips,
-                    show_encryption_indicator = settings_state.preferences?.show_encryption_indicators != false,
+                    show_encryption_indicator = settings_state.preferences?.show_encryption_indicators != false &&
+                        external_sender_tokens[from_alias] == null,
                     lock_status_for = ::chip_lock_status,
                     hide_lock_for = { it.trim().lowercase() in unregistered_aster_chips },
                     pgp_override = pgp_override,
@@ -3029,7 +3041,8 @@ private fun compose_screen_content(
             compose_field_row(label = stringResource(R.string.cc)) {
                     chip_input(
                         chips = cc_chips,
-                        show_encryption_indicator = settings_state.preferences?.show_encryption_indicators != false,
+                        show_encryption_indicator = settings_state.preferences?.show_encryption_indicators != false &&
+                            external_sender_tokens[from_alias] == null,
                         lock_status_for = ::chip_lock_status,
                         hide_lock_for = { it.trim().lowercase() in unregistered_aster_chips },
                         pgp_override = pgp_override,
@@ -3064,7 +3077,8 @@ private fun compose_screen_content(
                 compose_field_row(label = stringResource(R.string.bcc)) {
                     chip_input(
                         chips = bcc_chips,
-                        show_encryption_indicator = settings_state.preferences?.show_encryption_indicators != false,
+                        show_encryption_indicator = settings_state.preferences?.show_encryption_indicators != false &&
+                            external_sender_tokens[from_alias] == null,
                         lock_status_for = ::chip_lock_status,
                         hide_lock_for = { it.trim().lowercase() in unregistered_aster_chips },
                         pgp_override = pgp_override,

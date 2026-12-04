@@ -2959,6 +2959,10 @@
     <string name="scheduled_reschedule">再スケジュール</string>
     <string name="scheduled_rescheduled">送信時刻を更新しました</string>
     <string name="scheduled_send_connected_account">接続済みアカウントでは送信予約を利用できません。今すぐ送信するか、Aster のアドレスを選んでください。</string>
+    <string name="connected_account_no_password">接続されたアカウントではメッセージのパスワードを利用できません。パスワードを削除するか、Asterアドレスを選択してください。</string>
+    <string name="connected_account_no_expiration">接続されたアカウントでは有効期限を利用できません。有効期限を削除するか、Asterアドレスを選択してください。</string>
+    <string name="connected_account_no_required_encryption">暗号化の必須設定がオンですが、接続されたアカウントは暗号化メッセージを送信できません。このメッセージを送信するには、Asterアドレスを選択してください。</string>
+    <string name="connected_account_encryption_removed">接続されたアカウントは暗号化メッセージを送信できないため、暗号化をオフにしました。暗号化せずに送信するにはもう一度送信をタップするか、Asterアドレスを選択してください。</string>
     <string name="external_send_reconnect_required">このアカウントから送信するには、アカウントを再接続して Aster Mail にメールの送信を許可してください。</string>
     <string name="scheduled_send_failed">このメッセージを送信できませんでした。新しい送信時刻を選んでもう一度お試しください。</string>
     <string name="scheduled_send_now">今すぐ送信</string>
