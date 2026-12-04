@@ -1,9 +1,13 @@
 What's new:
-- A card at the top of a message shows its verification code.
-- You can open shared mailboxes from Settings.
-- Touch and hold an alias in the side menu to copy its address.
+- PIN and biometric app lock are free on every plan.
+- Open shared mailboxes from Settings.
+- Verification codes show at the top of messages.
+- Long press an alias to copy it.
 
 Fixed:
-- Reopening the app does less work before your mail appears.
-- Forwarded messages keep their attachments.
-- The drafts list keeps every draft, even one that can't be opened.
+- Deleted mail updates in your lists.
+- Sending to Aster accounts is more reliable.
+- Notifications show sender and subject.
+- Forwarded and encrypted mail keeps attachments.
+- System messages have no spam actions.
+- The app and conversations open faster.
