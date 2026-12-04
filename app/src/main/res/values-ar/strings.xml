@@ -3065,6 +3065,10 @@
     <string name="scheduled_reschedule">إعادة الجدولة</string>
     <string name="scheduled_rescheduled">تم تحديث وقت الإرسال</string>
     <string name="scheduled_send_connected_account">الإرسال المجدول غير متاح للحسابات المتصلة. أرسل هذه الرسالة الآن أو اختر عنوان Aster.</string>
+    <string name="connected_account_no_password">كلمات مرور الرسائل غير متاحة للحسابات المتصلة. أزل كلمة المرور، أو اختر عنوان Aster.</string>
+    <string name="connected_account_no_expiration">انتهاء الصلاحية غير متاح للحسابات المتصلة. أزل تاريخ انتهاء الصلاحية، أو اختر عنوان Aster.</string>
+    <string name="connected_account_no_required_encryption">خيار طلب التشفير مفعّل، ولا يمكن للحسابات المتصلة إرسال رسائل مشفّرة. اختر عنوان Aster لإرسال هذه الرسالة.</string>
+    <string name="connected_account_encryption_removed">لا يمكن للحسابات المتصلة إرسال رسائل مشفّرة، لذلك أُوقف التشفير. انقر على إرسال مرة أخرى للإرسال من دونه، أو اختر عنوان Aster.</string>
     <string name="external_send_reconnect_required">للإرسال من هذا الحساب، أعد ربطه واسمح لـ Aster Mail بإرسال البريد.</string>
     <string name="scheduled_send_failed">تعذّر إرسال هذه الرسالة. اختر وقت إرسال جديدًا لإعادة المحاولة.</string>
     <string name="scheduled_send_now">إرسال الآن</string>

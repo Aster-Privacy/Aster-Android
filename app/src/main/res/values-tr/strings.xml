@@ -2977,6 +2977,10 @@
     <string name="scheduled_reschedule">Yeniden zamanla</string>
     <string name="scheduled_rescheduled">Gönderim saati güncellendi</string>
     <string name="scheduled_send_connected_account">Zamanlanmış gönderim bağlı hesaplar için kullanılamaz. Bu iletiyi şimdi gönderin ya da bir Aster adresi seçin.</string>
+    <string name="connected_account_no_password">Bağlı hesaplarda ileti parolası kullanılamaz. Parolayı kaldırın veya bir Aster adresi seçin.</string>
+    <string name="connected_account_no_expiration">Bağlı hesaplarda süre sonu kullanılamaz. Süre sonunu kaldırın veya bir Aster adresi seçin.</string>
+    <string name="connected_account_no_required_encryption">Şifreleme zorunluluğu açık ve bağlı hesaplar şifreli ileti gönderemez. Bu iletiyi göndermek için bir Aster adresi seçin.</string>
+    <string name="connected_account_encryption_removed">Bağlı hesaplar şifreli ileti gönderemediği için şifreleme kapatıldı. Şifresiz göndermek için Gönder düğmesine tekrar dokunun veya bir Aster adresi seçin.</string>
     <string name="external_send_reconnect_required">Bu hesaptan göndermek için hesabı yeniden bağlayın ve Aster Mail\'in e-posta göndermesine izin verin.</string>
     <string name="scheduled_send_failed">Bu ileti gönderilemedi. Yeniden denemek için yeni bir gönderim zamanı seçin.</string>
     <string name="scheduled_send_now">Şimdi gönder</string>

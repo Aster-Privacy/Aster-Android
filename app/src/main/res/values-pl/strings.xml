@@ -3021,6 +3021,10 @@
     <string name="scheduled_reschedule">Zmień termin</string>
     <string name="scheduled_rescheduled">Zaktualizowano czas wysyłki</string>
     <string name="scheduled_send_connected_account">Wysyłanie zaplanowane nie jest dostępne dla połączonych kont. Wyślij tę wiadomość teraz albo wybierz adres Aster.</string>
+    <string name="connected_account_no_password">Hasła wiadomości nie są dostępne dla połączonych kont. Usuń hasło lub wybierz adres Aster.</string>
+    <string name="connected_account_no_expiration">Wygasanie nie jest dostępne dla połączonych kont. Usuń termin wygaśnięcia lub wybierz adres Aster.</string>
+    <string name="connected_account_no_required_encryption">Wymaganie szyfrowania jest włączone, a połączone konta nie mogą wysyłać zaszyfrowanych wiadomości. Wybierz adres Aster, aby wysłać tę wiadomość.</string>
+    <string name="connected_account_encryption_removed">Połączone konta nie mogą wysyłać zaszyfrowanych wiadomości, więc szyfrowanie zostało wyłączone. Aby wysłać bez niego, ponownie kliknij Wyślij lub wybierz adres Aster.</string>
     <string name="external_send_reconnect_required">Aby wysyłać z tego konta, połącz je ponownie i zezwól Aster Mail na wysyłanie poczty.</string>
     <string name="scheduled_send_failed">Nie udało się wysłać tej wiadomości. Wybierz nową godzinę wysyłki, aby spróbować ponownie.</string>
     <string name="scheduled_send_now">Wyślij teraz</string>

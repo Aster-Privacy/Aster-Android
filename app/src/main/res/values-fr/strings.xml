@@ -3026,6 +3026,10 @@
     <string name="scheduled_reschedule">Reprogrammer</string>
     <string name="scheduled_rescheduled">Heure d\'envoi mise à jour</string>
     <string name="scheduled_send_connected_account">L\'envoi programmé n\'est pas disponible pour les comptes connectés. Envoie ce message maintenant ou choisis une adresse Aster.</string>
+    <string name="connected_account_no_password">Les mots de passe de message ne sont pas disponibles pour les comptes connectés. Retirez le mot de passe ou choisissez une adresse Aster.</string>
+    <string name="connected_account_no_expiration">L\'expiration n\'est pas disponible pour les comptes connectés. Retirez l\'expiration ou choisissez une adresse Aster.</string>
+    <string name="connected_account_no_required_encryption">Le chiffrement obligatoire est activé et les comptes connectés ne peuvent pas envoyer de messages chiffrés. Choisissez une adresse Aster pour envoyer ce message.</string>
+    <string name="connected_account_encryption_removed">Les comptes connectés ne peuvent pas envoyer de messages chiffrés, le chiffrement est donc désactivé. Touchez de nouveau Envoyer pour envoyer sans chiffrement, ou choisissez une adresse Aster.</string>
     <string name="external_send_reconnect_required">Pour envoyer depuis ce compte, reconnectez-le et autorisez Aster Mail à envoyer des e-mails.</string>
     <string name="scheduled_send_failed">Ce message n\'a pas pu être envoyé. Choisis une nouvelle heure d\'envoi pour réessayer.</string>
     <string name="scheduled_send_now">Envoyer maintenant</string>

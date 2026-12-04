@@ -2998,6 +2998,10 @@
     <string name="scheduled_reschedule">Reprogramar</string>
     <string name="scheduled_rescheduled">Hora de envío actualizada</string>
     <string name="scheduled_send_connected_account">El envío programado no está disponible para las cuentas conectadas. Envía este mensaje ahora o elige una dirección de Aster.</string>
+    <string name="connected_account_no_password">Las contraseñas de mensaje no están disponibles en las cuentas conectadas. Quita la contraseña o elige una dirección de Aster.</string>
+    <string name="connected_account_no_expiration">La caducidad no está disponible en las cuentas conectadas. Quita la caducidad o elige una dirección de Aster.</string>
+    <string name="connected_account_no_required_encryption">La opción de exigir cifrado está activada y las cuentas conectadas no pueden enviar mensajes cifrados. Elige una dirección de Aster para enviar este mensaje.</string>
+    <string name="connected_account_encryption_removed">Las cuentas conectadas no pueden enviar mensajes cifrados, así que el cifrado se ha desactivado. Toca Enviar otra vez para enviar sin él o elige una dirección de Aster.</string>
     <string name="external_send_reconnect_required">Para enviar desde esta cuenta, vuelve a conectarla y permite que Aster Mail envíe correo.</string>
     <string name="scheduled_send_failed">No se pudo enviar este mensaje. Elige una nueva hora de envío para volver a intentarlo.</string>
     <string name="scheduled_send_now">Enviar ahora</string>
