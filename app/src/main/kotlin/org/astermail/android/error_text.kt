@@ -74,6 +74,7 @@ private val validation_code_strings = mapOf(
     "TAG_PARENT_SELF" to R.string.error_tag_parent_self,
     "TAG_PARENT_CYCLE" to R.string.error_tag_parent_cycle,
     "TAG_PARENT_TOO_DEEP" to R.string.error_tag_parent_too_deep,
+    "EXTERNAL_ACCOUNT_SEND_RECONNECT_REQUIRED" to R.string.external_send_reconnect_required,
 )
 
 fun validation_code_string_res(code: String?): Int? = code?.let { validation_code_strings[it] }

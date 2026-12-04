@@ -2996,6 +2996,7 @@
     <string name="scheduled_reschedule">Reagendar</string>
     <string name="scheduled_rescheduled">Hora de envio atualizada</string>
     <string name="scheduled_send_connected_account">O envio agendado não está disponível para contas conectadas. Envie esta mensagem agora ou escolha um endereço Aster.</string>
+    <string name="external_send_reconnect_required">Para enviar desta conta, reconecte-a e permita que o Aster Mail envie e-mails.</string>
     <string name="scheduled_send_failed">Não foi possível enviar esta mensagem. Escolha um novo horário de envio para tentar novamente.</string>
     <string name="scheduled_send_now">Enviar agora</string>
     <string name="scheduled_send_time">Agendada para %1$s</string>

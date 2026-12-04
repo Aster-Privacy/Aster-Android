@@ -89,6 +89,10 @@ class ServerCodeErrorTest {
     @Test
     fun tells_a_wrong_authenticator_code_apart_from_a_wrong_password() {
         assertEquals(R.string.error_invalid_2fa_code, validation_code_string_res("INVALID_TWO_FACTOR_CODE"))
+        assertEquals(
+            R.string.external_send_reconnect_required,
+            validation_code_string_res("EXTERNAL_ACCOUNT_SEND_RECONNECT_REQUIRED"),
+        )
         assertEquals(R.string.error_totp_code_replayed, validation_code_string_res("TOTP_CODE_REPLAYED"))
         assertEquals(R.string.error_2fa_code_required, validation_code_string_res("TOTP_REQUIRED"))
         assertNull(validation_code_string_res("INVALID_CREDENTIALS"))

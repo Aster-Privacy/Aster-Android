@@ -2957,6 +2957,7 @@
     <string name="scheduled_reschedule">重新安排</string>
     <string name="scheduled_rescheduled">发送时间已更新</string>
     <string name="scheduled_send_connected_account">已连接的账户不支持定时发送。请立即发送此邮件，或选择一个 Aster 地址。</string>
+    <string name="external_send_reconnect_required">要从此账户发送邮件，请重新连接该账户并允许 Aster Mail 发送邮件。</string>
     <string name="scheduled_send_failed">无法发送此邮件。请选择新的发送时间后重试。</string>
     <string name="scheduled_send_now">立即发送</string>
     <string name="scheduled_send_time">定于 %1$s 发送</string>

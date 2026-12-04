@@ -2957,6 +2957,7 @@
     <string name="scheduled_reschedule">일정 변경</string>
     <string name="scheduled_rescheduled">보내는 시간이 업데이트되었습니다</string>
     <string name="scheduled_send_connected_account">연결된 계정에서는 예약 보내기를 사용할 수 없습니다. 지금 보내거나 Aster 주소를 선택하세요.</string>
+    <string name="external_send_reconnect_required">이 계정에서 보내려면 계정을 다시 연결하고 Aster Mail이 메일을 보내도록 허용하세요.</string>
     <string name="scheduled_send_failed">이 메시지를 보내지 못했습니다. 새 보내기 시간을 선택해 다시 시도하세요.</string>
     <string name="scheduled_send_now">지금 보내기</string>
     <string name="scheduled_send_time">%1$s 발송 예정</string>

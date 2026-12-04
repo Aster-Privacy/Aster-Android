@@ -3230,6 +3230,7 @@
     <string name="scheduled_no_subject">(No subject)</string>
     <string name="scheduled_rescheduled">Send time updated</string>
     <string name="scheduled_send_connected_account">Scheduled sending isn\'t available for connected accounts. Send this message now, or choose an Aster address.</string>
+    <string name="external_send_reconnect_required">To send from this account, reconnect it and allow Aster Mail to send mail.</string>
     <string name="scheduled_send_failed">This message couldn\'t be sent. Choose a new send time to try again.</string>
     <string name="scheduled_send_time">Scheduled for %1$s</string>
     <string name="scheduled_to">To: %1$s</string>

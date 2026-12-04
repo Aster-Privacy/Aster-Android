@@ -26,6 +26,7 @@ import org.astermail.android.api.settings.AliasInfo
 import org.astermail.android.imports.ExternalAccountData
 import org.astermail.android.imports.ExternalAccountsUiState
 import org.astermail.android.imports.external_sender_ids
+import org.astermail.android.imports.external_sender_map
 import org.astermail.android.ui.common.resolve_primary_sender_email
 import org.astermail.android.ui.common.sender_id_for_email
 import org.astermail.android.ui.compose.compose_thread_message
@@ -187,7 +188,7 @@ class ComposeDefaultSenderTest {
     }
 
     @Test
-    fun external_sender_ids_skip_disabled_oauth_and_import_accounts() {
+    fun external_sender_ids_skip_disabled_unsupported_and_import_accounts() {
         val state = ExternalAccountsUiState(
             accounts = listOf(
                 ExternalAccount(id = "a1", account_token = "t1"),
@@ -203,6 +204,55 @@ class ComposeDefaultSenderTest {
             ),
         )
         assertEquals(mapOf("a1" to "one@example.net"), external_sender_ids(state))
+    }
+
+    @Test
+    fun signed_in_accounts_are_offered_when_the_provider_can_send() {
+        val state = ExternalAccountsUiState(
+            accounts = listOf(
+                ExternalAccount(id = "a1", account_token = "t1", oauth_provider = "microsoft"),
+                ExternalAccount(id = "a2", account_token = "t2", oauth_provider = "yahoo"),
+                ExternalAccount(id = "a3", account_token = "t3", oauth_provider = "google"),
+                ExternalAccount(id = "a4", account_token = "t4", oauth_provider = "microsoft", is_enabled = false),
+            ),
+            decrypted = mapOf(
+                "t1" to ExternalAccountData(email = "one@example.net", created_at = ""),
+                "t2" to ExternalAccountData(email = "two@example.net", created_at = ""),
+                "t3" to ExternalAccountData(email = "three@example.net", created_at = ""),
+                "t4" to ExternalAccountData(email = "four@example.net", created_at = ""),
+            ),
+        )
+        assertEquals(mapOf("a1" to "one@example.net", "a2" to "two@example.net"), external_sender_ids(state))
+        assertEquals(mapOf("one@example.net" to "t1", "two@example.net" to "t2"), external_sender_map(state))
+    }
+
+    @Test
+    fun signed_in_accounts_use_the_signed_in_address_over_the_placeholder() {
+        val state = ExternalAccountsUiState(
+            accounts = listOf(
+                ExternalAccount(
+                    id = "a1",
+                    account_token = "t1",
+                    oauth_provider = "microsoft",
+                    oauth_email = "one@example.net",
+                ),
+                ExternalAccount(
+                    id = "a2",
+                    account_token = "t2",
+                    oauth_provider = "yahoo",
+                    oauth_email = "two@example.net",
+                ),
+                ExternalAccount(id = "a3", account_token = "t3", oauth_provider = "microsoft"),
+                ExternalAccount(id = "a4", account_token = "t4", oauth_email = "four@example.net"),
+            ),
+            decrypted = mapOf(
+                "t1" to ExternalAccountData(email = "oauth-microsoft-1@import", created_at = ""),
+                "t3" to ExternalAccountData(email = "oauth-microsoft-3@import", created_at = ""),
+                "t4" to ExternalAccountData(email = "archive@import", created_at = ""),
+            ),
+        )
+        assertEquals(mapOf("a1" to "one@example.net", "a2" to "two@example.net"), external_sender_ids(state))
+        assertEquals(mapOf("one@example.net" to "t1", "two@example.net" to "t2"), external_sender_map(state))
     }
 
     @Test

@@ -3065,6 +3065,7 @@
     <string name="scheduled_reschedule">إعادة الجدولة</string>
     <string name="scheduled_rescheduled">تم تحديث وقت الإرسال</string>
     <string name="scheduled_send_connected_account">الإرسال المجدول غير متاح للحسابات المتصلة. أرسل هذه الرسالة الآن أو اختر عنوان Aster.</string>
+    <string name="external_send_reconnect_required">للإرسال من هذا الحساب، أعد ربطه واسمح لـ Aster Mail بإرسال البريد.</string>
     <string name="scheduled_send_failed">تعذّر إرسال هذه الرسالة. اختر وقت إرسال جديدًا لإعادة المحاولة.</string>
     <string name="scheduled_send_now">إرسال الآن</string>
     <string name="scheduled_send_time">مجدولة في %1$s</string>
