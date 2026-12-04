@@ -1873,13 +1873,13 @@
     <string name="delete_account_subtitle">احذف حسابك وبياناتك نهائيًا</string>
     <string name="delete_account_warning_title">لا يمكن التراجع عن هذا</string>
     <string name="delete_account_warning_body">سيتم حذف حسابك وصناديق بريدك وجهات اتصالك وخزنتك المشفّرة نهائيًا بعد مهلة 30 يومًا. يمكنك الإلغاء بتسجيل الدخول مجددًا خلال هذه المهلة.</string>
-    <string name="delete_account_confirm_phrase">اكتب DELETE للتأكيد</string>
+    <string name="delete_account_confirm_phrase">اكتب %1$s للتأكيد</string>
     <string name="delete_account_confirm_word">DELETE</string>
-    <string name="delete_account_confirm_mismatch">اكتب DELETE تمامًا للتأكيد</string>
+    <string name="delete_account_confirm_mismatch">النص غير مطابق. اكتب %1$s للتأكيد.</string>
     <string name="delete_account_button">حذف حسابي</string>
     <string name="deleting_account">جارٍ حذف الحساب…</string>
     <string name="failed_delete_account">تعذّر حذف الحساب</string>
-    <string name="delete_account_grace_note">الحذف مجدول بعد 30 يومًا. سجّل الدخول قبل ذلك للإلغاء.</string>
+    <string name="delete_account_grace_note">بعد التأكيد، يُحذف حسابك بعد 30 يومًا. لإلغاء الحذف، سجّل الدخول مرة أخرى قبل ذلك.</string>
     <string name="totp_code_optional">رمز المصادقة الثنائية (إن كانت مفعّلة)</string>
     <string name="totp_code_required_label">رمز المصادقة أو رمز احتياطي</string>
     <string name="totp_code_required_error">أدخل الرمز المكوّن من 6 أرقام من تطبيق المصادقة، أو أحد رموزك الاحتياطية</string>

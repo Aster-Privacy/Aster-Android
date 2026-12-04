@@ -1850,13 +1850,13 @@
     <string name="delete_account_subtitle">Konto und Daten endgültig löschen</string>
     <string name="delete_account_warning_title">Das lässt sich nicht rückgängig machen</string>
     <string name="delete_account_warning_body">Ihr Konto, Ihre Postfächer, Kontakte und der verschlüsselte Tresor werden nach einer Frist von 30 Tagen endgültig gelöscht. Sie können abbrechen, indem Sie sich innerhalb dieser Frist wieder anmelden.</string>
-    <string name="delete_account_confirm_phrase">Geben Sie zur Bestätigung DELETE ein</string>
+    <string name="delete_account_confirm_phrase">Geben Sie zur Bestätigung %1$s ein</string>
     <string name="delete_account_confirm_word">LÖSCHEN</string>
-    <string name="delete_account_confirm_mismatch">Geben Sie zur Bestätigung genau DELETE ein</string>
+    <string name="delete_account_confirm_mismatch">Der Text stimmt nicht überein. Geben Sie zur Bestätigung %1$s ein.</string>
     <string name="delete_account_button">Mein Konto löschen</string>
     <string name="deleting_account">Konto wird gelöscht…</string>
     <string name="failed_delete_account">Ihr Konto konnte nicht gelöscht werden</string>
-    <string name="delete_account_grace_note">Die Löschung ist in 30 Tagen geplant. Melden Sie sich vorher wieder an, um sie abzubrechen.</string>
+    <string name="delete_account_grace_note">Nach Ihrer Bestätigung wird Ihr Konto in 30 Tagen gelöscht. Um die Löschung abzubrechen, melden Sie sich vorher erneut an.</string>
     <string name="totp_code_optional">Zwei-Faktor-Code (falls aktiv)</string>
     <string name="totp_code_required_label">Authenticator- oder Backup-Code</string>
     <string name="totp_code_required_error">Geben Sie den 6-stelligen Code aus Ihrer Authenticator-App oder einen Ihrer Backup-Codes ein</string>

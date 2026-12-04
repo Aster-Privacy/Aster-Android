@@ -30,6 +30,10 @@ internal data class settings_index_entry(
     val is_screen_title: Boolean,
 )
 
+internal val settings_label_format_args: Map<Int, Int> = mapOf(
+    R.string.delete_account_confirm_phrase to R.string.delete_account_confirm_word,
+)
+
 internal val translation_search_titles = setOf(
     R.string.section_translation,
     R.string.translate_incoming_label,

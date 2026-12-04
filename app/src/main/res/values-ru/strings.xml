@@ -1861,13 +1861,13 @@
     <string name="delete_account_subtitle">Безвозвратно удалить аккаунт и данные</string>
     <string name="delete_account_warning_title">Это нельзя отменить</string>
     <string name="delete_account_warning_body">Аккаунт, почтовые ящики, контакты и зашифрованное хранилище будут удалены навсегда через 30 дней. Отменить можно, войдя снова в течение этого срока.</string>
-    <string name="delete_account_confirm_phrase">Введите DELETE для подтверждения</string>
+    <string name="delete_account_confirm_phrase">Введите %1$s для подтверждения</string>
     <string name="delete_account_confirm_word">DELETE</string>
-    <string name="delete_account_confirm_mismatch">Введите ровно DELETE для подтверждения</string>
+    <string name="delete_account_confirm_mismatch">Текст не совпадает. Введите %1$s для подтверждения.</string>
     <string name="delete_account_button">Удалить мой аккаунт</string>
     <string name="deleting_account">Удаление аккаунта…</string>
     <string name="failed_delete_account">Не удалось удалить аккаунт</string>
-    <string name="delete_account_grace_note">Удаление назначено через 30 дней. Войдите снова до этого срока, чтобы отменить.</string>
+    <string name="delete_account_grace_note">После подтверждения ваш аккаунт будет удалён через 30 дней. Чтобы отменить удаление, войдите снова до этого срока.</string>
     <string name="totp_code_optional">Код двухэтапной проверки (если она включена)</string>
     <string name="totp_code_required_label">Код из приложения или резервный код</string>
     <string name="totp_code_required_error">Введите 6-значный код из приложения аутентификации или один из резервных кодов</string>

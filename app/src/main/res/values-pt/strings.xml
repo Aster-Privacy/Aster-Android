@@ -1853,13 +1853,13 @@
     <string name="delete_account_subtitle">Eliminar permanentemente a sua conta e os seus dados</string>
     <string name="delete_account_warning_title">Esta ação não pode ser anulada</string>
     <string name="delete_account_warning_body">A sua conta, caixas de correio, contactos e cofre encriptado serão eliminados permanentemente após um período de carência de 30 dias. Pode cancelar iniciando sessão novamente dentro desse prazo.</string>
-    <string name="delete_account_confirm_phrase">Escreva DELETE para confirmar</string>
+    <string name="delete_account_confirm_phrase">Escreva %1$s para confirmar</string>
     <string name="delete_account_confirm_word">DELETE</string>
-    <string name="delete_account_confirm_mismatch">Escreva DELETE exatamente assim para confirmar</string>
+    <string name="delete_account_confirm_mismatch">O texto não corresponde. Escreva %1$s para confirmar.</string>
     <string name="delete_account_button">Eliminar a minha conta</string>
     <string name="deleting_account">A eliminar a conta…</string>
     <string name="failed_delete_account">Não foi possível eliminar a conta</string>
-    <string name="delete_account_grace_note">A eliminação está agendada para daqui a 30 dias. Inicie sessão novamente antes disso para cancelar.</string>
+    <string name="delete_account_grace_note">Depois de confirmar, a sua conta será eliminada daqui a 30 dias. Para cancelar, inicie sessão novamente antes dessa data.</string>
     <string name="totp_code_optional">Código de dois fatores (se estiver ativo)</string>
     <string name="totp_code_required_label">Código do autenticador ou código de segurança</string>
     <string name="totp_code_required_error">Introduza o código de 6 dígitos da sua aplicação de autenticação ou um dos seus códigos de segurança</string>

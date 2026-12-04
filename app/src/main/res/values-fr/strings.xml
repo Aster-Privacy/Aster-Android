@@ -1772,10 +1772,10 @@
     <string name="default_signature_name">Par défaut</string>
     <string name="delete_account">Supprimer le compte</string>
     <string name="delete_account_button">Supprimer mon compte</string>
-    <string name="delete_account_confirm_mismatch">Tapez SUPPRIMER exactement pour confirmer</string>
-    <string name="delete_account_confirm_phrase">Tapez SUPPRIMER pour confirmer</string>
+    <string name="delete_account_confirm_mismatch">Le texte ne correspond pas. Tapez %1$s pour confirmer.</string>
+    <string name="delete_account_confirm_phrase">Tapez %1$s pour confirmer</string>
     <string name="delete_account_confirm_word">SUPPRIMER</string>
-    <string name="delete_account_grace_note">La suppression est programmée dans 30 jours. Reconnectez-vous avant pour annuler.</string>
+    <string name="delete_account_grace_note">Une fois la suppression confirmée, votre compte sera supprimé dans 30 jours. Pour annuler, reconnectez-vous avant cette date.</string>
     <string name="delete_account_subtitle">Supprimer définitivement votre compte et vos données</string>
     <string name="delete_account_warning_body">Votre compte, vos boîtes de réception, contacts et coffre-fort chiffré seront définitivement supprimés après une période de grâce de 30 jours. Vous pouvez annuler en vous reconnectant dans cette fenêtre.</string>
     <string name="delete_account_warning_title">Cette action est irréversible</string>

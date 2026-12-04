@@ -1854,13 +1854,13 @@
     <string name="delete_account_subtitle">Elimina tu cuenta y tus datos de forma permanente</string>
     <string name="delete_account_warning_title">Esto no se puede deshacer</string>
     <string name="delete_account_warning_body">Tu cuenta, buzones, contactos y bóveda cifrada se eliminarán de forma permanente tras un periodo de gracia de 30 días. Puedes cancelarlo iniciando sesión de nuevo dentro de ese plazo.</string>
-    <string name="delete_account_confirm_phrase">Escribe DELETE para confirmar</string>
+    <string name="delete_account_confirm_phrase">Escribe %1$s para confirmar</string>
     <string name="delete_account_confirm_word">ELIMINAR</string>
-    <string name="delete_account_confirm_mismatch">Escribe DELETE tal cual para confirmar</string>
+    <string name="delete_account_confirm_mismatch">El texto no coincide. Escribe %1$s para confirmar.</string>
     <string name="delete_account_button">Eliminar mi cuenta</string>
     <string name="deleting_account">Eliminando la cuenta…</string>
     <string name="failed_delete_account">No se pudo eliminar tu cuenta</string>
-    <string name="delete_account_grace_note">La eliminación está programada dentro de 30 días. Inicia sesión antes para cancelarla.</string>
+    <string name="delete_account_grace_note">Cuando confirmes, tu cuenta se eliminará en 30 días. Para cancelarlo, vuelve a iniciar sesión antes de esa fecha.</string>
     <string name="totp_code_optional">Código de dos factores (si lo tienes activo)</string>
     <string name="totp_code_required_label">Código del autenticador o de respaldo</string>
     <string name="totp_code_required_error">Introduce el código de 6 dígitos de tu app de autenticación o uno de tus códigos de respaldo</string>

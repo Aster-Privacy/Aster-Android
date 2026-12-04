@@ -1849,13 +1849,13 @@
     <string name="delete_account_subtitle">Verwijder je account en gegevens definitief</string>
     <string name="delete_account_warning_title">Dit kun je niet terugdraaien</string>
     <string name="delete_account_warning_body">Je account, postvakken, contacten en versleutelde kluis worden na een respijtperiode van 30 dagen definitief verwijderd. Je kunt dit annuleren door binnen die periode weer in te loggen.</string>
-    <string name="delete_account_confirm_phrase">Typ DELETE om te bevestigen</string>
+    <string name="delete_account_confirm_phrase">Typ %1$s om te bevestigen</string>
     <string name="delete_account_confirm_word">DELETE</string>
-    <string name="delete_account_confirm_mismatch">Typ precies DELETE om te bevestigen</string>
+    <string name="delete_account_confirm_mismatch">De tekst komt niet overeen. Typ %1$s om te bevestigen.</string>
     <string name="delete_account_button">Mijn account verwijderen</string>
     <string name="deleting_account">Account verwijderen…</string>
     <string name="failed_delete_account">Account verwijderen mislukt</string>
-    <string name="delete_account_grace_note">De verwijdering staat over 30 dagen gepland. Log daarvoor weer in om te annuleren.</string>
+    <string name="delete_account_grace_note">Na je bevestiging wordt je account over 30 dagen verwijderd. Log vóór die tijd opnieuw in om dit te annuleren.</string>
     <string name="totp_code_optional">Tweefactorcode (als je die gebruikt)</string>
     <string name="totp_code_required_label">Authenticator- of back-upcode</string>
     <string name="totp_code_required_error">Voer de 6-cijferige code uit je authenticator-app in, of een van je back-upcodes</string>

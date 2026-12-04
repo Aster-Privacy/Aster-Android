@@ -1756,13 +1756,13 @@
     <string name="delete_account_subtitle">Permanently delete your account and data</string>
     <string name="delete_account_warning_title">This cannot be undone</string>
     <string name="delete_account_warning_body">Your account, mailboxes, contacts, and encrypted vault will be permanently deleted after a 30-day grace period. You can cancel by signing in again within that window.</string>
-    <string name="delete_account_confirm_phrase">Type DELETE to confirm</string>
+    <string name="delete_account_confirm_phrase">Type %1$s to confirm</string>
     <string name="delete_account_confirm_word">DELETE</string>
-    <string name="delete_account_confirm_mismatch">Type DELETE exactly to confirm</string>
+    <string name="delete_account_confirm_mismatch">The text doesn\'t match. Type %1$s to confirm.</string>
     <string name="delete_account_button">Delete my account</string>
     <string name="deleting_account">Deleting account…</string>
     <string name="failed_delete_account">Couldn\'t delete your account</string>
-    <string name="delete_account_grace_note">Deletion is scheduled 30 days out. Sign in again before then to cancel.</string>
+    <string name="delete_account_grace_note">After you confirm, your account is deleted in 30 days. To cancel, sign in again before then.</string>
     <string name="totp_code_optional">Two-factor code (if enabled)</string>
     <string name="totp_code_required_label">Authenticator or backup code</string>
     <string name="totp_code_required_error">Enter the 6-digit code from your authenticator app, or one of your backup codes</string>
