@@ -1500,12 +1500,6 @@ class MailViewModel @Inject constructor(
         val carried_deeper: Boolean,
     )
 
-    private fun parse_item_timestamp_ms(value: String): Long = runCatching {
-        java.time.Instant.parse(value).toEpochMilli()
-    }.getOrElse {
-        runCatching { java.time.OffsetDateTime.parse(value).toInstant().toEpochMilli() }.getOrDefault(0L)
-    }
-
     private fun merge_with_previous(
         page: InboxPage,
         previous_items: List<InboxItem>,
@@ -1523,23 +1517,15 @@ class MailViewModel @Inject constructor(
         val page_ids = adjusted.mapTo(HashSet()) { it.id }
         val ascending = list_order != null
         val whole_scope = !page.has_more
-        val boundary_candidates = live_items
-            .map { parse_item_timestamp_ms(it.timestamp) }
-            .filter { it > 0L }
-        val boundary = if (ascending) {
-            boundary_candidates.maxOrNull()
-        } else {
-            boundary_candidates.minOrNull()
-        }
+        val boundary = revalidation_boundary_ms(live_items, ascending)
         var carried_deeper = false
         val carried = previous_items.filter { prev ->
             if (prev.id in page_ids || removal_suppressed(prev.id, folder, now)) return@filter false
             if (!folder_matches(folder, prev)) return@filter false
             if (restore_protected(prev.id, now)) return@filter true
             if (prev.id in page.raw_ids) return@filter true
-            if (whole_scope) return@filter false
-            val ts = parse_item_timestamp_ms(prev.timestamp)
-            val deeper = boundary == null || if (ascending) ts >= boundary else ts <= boundary
+            if (whole_scope || page.drop_unverified) return@filter false
+            val deeper = is_beyond_boundary(prev, boundary, ascending)
             if (deeper) carried_deeper = true
             deeper
         }
@@ -1702,6 +1688,22 @@ class MailViewModel @Inject constructor(
     }
 
     @Volatile private var replace_on_revalidate = false
+
+    private suspend fun verify_loaded_rows(first: InboxPage, folder: String, is_read: Boolean?): InboxPage {
+        val state = _inbox_state.value
+        if (replace_on_revalidate || state.current_folder != folder) return first
+        val now = System.currentTimeMillis()
+        val shown = state.items.filter {
+            folder_matches(folder, it) && !restore_protected(it.id, now) && !removal_suppressed(it.id, folder, now)
+        }
+        val walk_page_size = org.astermail.android.api.network.effective_inbox_page_size(
+            configured_page_size = org.astermail.android.api.network.MAX_INBOX_PAGE_SIZE,
+            low_network = org.astermail.android.api.network.low_network_state.active(),
+        )
+        return collect_revalidation_pages(first, shown, ascending = list_order != null) { cursor ->
+            fetch_for_folder(folder, cursor = cursor, limit = walk_page_size, is_read = is_read)
+        }
+    }
 
     private fun merge_page(page: InboxPage, prior_items: List<InboxItem>, folder: String): MergeResult {
         if (!replace_on_revalidate) return merge_with_previous(page, prior_items, folder)
@@ -1882,6 +1884,8 @@ class MailViewModel @Inject constructor(
                     }
                 }
             }
+            if (load_gen != inbox_load_generation) return@launch
+            result = result.map { verify_loaded_rows(it, folder, is_read = null) }
             if (_inbox_state.value.current_folder != folder) return@launch
             if (load_gen != inbox_load_generation) return@launch
             if (!read_filter_allows_cache_write(_inbox_state.value.read_filter)) return@launch
@@ -2069,11 +2073,12 @@ class MailViewModel @Inject constructor(
         val refresh_gen = refresh_generation
         val read_filter = current_read_filter(folder)
         silent_revalidate_job = viewModelScope.launch {
+            val is_read = list_read_filter_query(read_filter)
             val result = runCatching {
                 kotlinx.coroutines.withTimeout(INBOX_FETCH_BACKSTOP_MS) {
-                    fetch_for_folder(folder, is_read = list_read_filter_query(read_filter)).getOrThrow()
+                    fetch_for_folder(folder, is_read = is_read).getOrThrow()
                 }
-            }
+            }.map { verify_loaded_rows(it, folder, is_read) }
             if (account_generation != gen) return@launch
             if (inbox_load_generation != load_gen || refresh_generation != refresh_gen) return@launch
             if (_inbox_state.value.current_folder != folder) return@launch
@@ -6879,11 +6884,12 @@ class MailViewModel @Inject constructor(
             kotlinx.coroutines.withTimeoutOrNull(PENDING_DRAIN_BEFORE_REFRESH_MS) {
                 runCatching { repository.drain_pending_actions_now() }
             }
+            val is_read = list_read_filter_query(read_filter)
             val result = runCatching {
                 kotlinx.coroutines.withTimeout(PULL_REFRESH_BACKSTOP_MS) {
-                    fetch_for_folder(folder, is_read = list_read_filter_query(read_filter)).getOrThrow()
+                    fetch_for_folder(folder, is_read = is_read).getOrThrow()
                 }
-            }
+            }.map { verify_loaded_rows(it, folder, is_read) }
             if (account_generation != gen) return@launch
             if (refresh_gen != refresh_generation) return@launch
             if (_inbox_state.value.current_folder != folder || _inbox_state.value.read_filter != read_filter) {
@@ -6917,6 +6923,7 @@ class MailViewModel @Inject constructor(
                         filtered_list_time = System.currentTimeMillis()
                     }
                     search_index_manager.on_items_loaded(apply_read_overrides(page.items))
+                    if (read_filter_allows_cache_write(read_filter)) reconcile_cache_window(folder, page)
                     search_index_manager.ensure_index_built()
                 },
                 onFailure = { t ->
