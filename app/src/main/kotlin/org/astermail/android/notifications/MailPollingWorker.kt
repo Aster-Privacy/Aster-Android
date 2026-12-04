@@ -73,7 +73,7 @@ class MailPollingWorker(
 
     override suspend fun doWork(): Result {
         val reconcile_only = inputData.getBoolean(KEY_RECONCILE_ONLY, false)
-        if (!reconcile_only) {
+        if (!reconcile_only && inputData.getString(KEY_UPGRADE_ACCOUNT) == null) {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit().putLong(KEY_LAST_WORK_START_MS, System.currentTimeMillis()).apply()
         }
@@ -106,6 +106,18 @@ class MailPollingWorker(
         if (reconcile_only) {
             notifier.reconcile_active_notifications()
             return Result.success()
+        }
+
+        val upgrade_account = inputData.getString(KEY_UPGRADE_ACCOUNT)
+        if (upgrade_account != null) {
+            val finished = try {
+                notifier.upgrade_notification(inputData.getString(KEY_UPGRADE_ITEM_ID), upgrade_account)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                false
+            }
+            return if (finished || runAttemptCount + 1 >= UPGRADE_MAX_ATTEMPTS) Result.success() else Result.retry()
         }
 
         if (inputData.getBoolean(KEY_FORCE_NOTIFY, false)) {
@@ -255,6 +267,25 @@ class MailPollingWorker(
         var posted_this_run = false
         private set
 
+        private fun resolve_sender(item: org.astermail.android.mail.InboxItem): String =
+            if (!MailPollingWorker.has_notifiable_text(item.is_envelope_missing || item.is_envelope_settling, item.is_undecryptable, item.is_decrypt_pending)) {
+                ""
+            } else if (item.is_undecryptable) {
+                localized(context).getString(org.astermail.android.R.string.app_name)
+            } else {
+                MailPollingWorker.notification_sender_label(
+                    org.astermail.android.security.trusted_sender_name(
+                        org.astermail.android.ui.mail.inbox_item_trust_message(item),
+                        item.display_sender_name?.takeIf { it.isNotBlank() }
+                            ?: item.sender_name.takeIf { it.isNotBlank() }
+                            ?: item.display_sender_email?.takeIf { it.isNotBlank() }
+                            ?: item.sender_email,
+                        "",
+                    ),
+                    item.display_sender_email?.takeIf { it.isNotBlank() } ?: item.sender_email,
+                )
+            }
+
         suspend fun notify_for_new_mail(
             arrived: Int,
             fetch_limit: Int = arrived.coerceIn(1, 5),
@@ -296,24 +327,6 @@ class MailPollingWorker(
             var newest: org.astermail.android.mail.InboxItem? = null
             var sender: String? = null
             var also_arrived: List<org.astermail.android.mail.InboxItem> = emptyList()
-            fun resolve_sender(item: org.astermail.android.mail.InboxItem): String =
-                if (!MailPollingWorker.has_notifiable_text(item.is_envelope_missing || item.is_envelope_settling, item.is_undecryptable, item.is_decrypt_pending)) {
-                    ""
-                } else if (item.is_undecryptable) {
-                    localized(context).getString(org.astermail.android.R.string.app_name)
-                } else {
-                    MailPollingWorker.notification_sender_label(
-                        org.astermail.android.security.trusted_sender_name(
-                            org.astermail.android.ui.mail.inbox_item_trust_message(item),
-                            item.display_sender_name?.takeIf { it.isNotBlank() }
-                                ?: item.sender_name.takeIf { it.isNotBlank() }
-                                ?: item.display_sender_email?.takeIf { it.isNotBlank() }
-                                ?: item.sender_email,
-                            "",
-                        ),
-                        item.display_sender_email?.takeIf { it.isNotBlank() } ?: item.sender_email,
-                    )
-                }
             var fetched_any_page = false
             var unreadable: org.astermail.android.mail.InboxItem? = null
             var retry_delay_ms = 1_500L
@@ -405,15 +418,17 @@ class MailPollingWorker(
                     posted_this_run = posted
                     return posted || !throttled
                 }
-                return post_message_notification(
+                val neutral_posted = post_message_notification(
                     item_id = neutral.id,
                     sender = neutral_sender_label(neutral),
-                    subject = "",
+                    subject = if (is_item_readable(neutral)) shown_subject(neutral, neutral.subject.trim()) else "",
                     preview = "",
                     message_id = message_notification_id(neutral.id.hashCode()),
                     silent = neutral_silent,
                     arrived_at_ms = item_arrived_ms(neutral),
                 )
+                if (neutral_posted && !is_item_readable(neutral)) enqueue_upgrade(context, neutral.id)
+                return neutral_posted
             }
             if (fresh == null || resolved_sender.isNullOrBlank()) {
                 if (throttled) return false
@@ -422,6 +437,7 @@ class MailPollingWorker(
                     FallbackAlert.Silent -> posted_this_run = show_generic(context, generic_count(), silent = true)
                     FallbackAlert.None -> Unit
                 }
+                if (posted_this_run && !fetched_any_page) enqueue_upgrade(context, null)
                 return true
             }
             val silent = message_alert_silent(throttled, fresh.is_undecryptable, muted_categories)
@@ -464,7 +480,7 @@ class MailPollingWorker(
             val posted = post_message_notification(
                 item_id = fresh.id,
                 sender = resolved_sender,
-                subject = subject,
+                subject = shown_subject(fresh, subject),
                 preview = preview,
                 message_id = message_id,
                 silent = silent,
@@ -472,7 +488,8 @@ class MailPollingWorker(
                 arrived_at_ms = item_arrived_ms(fresh),
                 sender_email = fresh.sender_email,
             )
-            if (posted) post_also_arrived(also_arrived, ::resolve_sender, avatar_settings, avatar_budget, content_hidden)
+            if (posted && !is_item_readable(fresh)) enqueue_upgrade(context, fresh.id)
+            if (posted) post_also_arrived(also_arrived, avatar_settings, avatar_budget, content_hidden)
             return posted
         }
 
@@ -491,7 +508,6 @@ class MailPollingWorker(
 
         private suspend fun post_also_arrived(
             items: List<org.astermail.android.mail.InboxItem>,
-            resolve_sender: (org.astermail.android.mail.InboxItem) -> String,
             avatar_settings: NotificationAvatarSettings,
             avatar_budget: NotificationAvatarBudget,
             content_hidden: Boolean,
@@ -507,10 +523,10 @@ class MailPollingWorker(
                     item.is_decrypt_pending,
                     item.is_envelope_missing || item.is_envelope_settling,
                 )
-                post_message_notification(
+                val item_posted = post_message_notification(
                     item_id = item.id,
                     sender = item_sender,
-                    subject = item_subject,
+                    subject = shown_subject(item, item_subject),
                     preview = item_preview,
                     message_id = message_notification_id(item.id.hashCode()),
                     silent = true,
@@ -518,7 +534,94 @@ class MailPollingWorker(
                     arrived_at_ms = item_arrived_ms(item),
                     sender_email = item.sender_email,
                 )
+                if (item_posted && !is_item_readable(item)) enqueue_upgrade(context, item.id)
             }
+        }
+
+        private fun is_item_readable(item: org.astermail.android.mail.InboxItem): Boolean =
+            is_text_readable(
+                item.is_undecryptable,
+                item.is_decrypt_pending,
+                item.is_envelope_missing || item.is_envelope_settling,
+            )
+
+        private fun shown_subject(item: org.astermail.android.mail.InboxItem, subject: String): String =
+            subject_line(subject, is_item_readable(item), localized(context).getString(org.astermail.android.R.string.no_subject))
+
+        suspend fun upgrade_notification(item_id: String?, account_tag: String): Boolean {
+            if (current_account_tag(context) != account_tag) return true
+            if (!is_upgrade_target_shown(context, item_id)) return true
+            val entry = EntryPointAccessors.fromApplication(
+                context.applicationContext,
+                MailRepositoryEntryPoint::class.java,
+            )
+            val app_lock_hides = runCatching { entry.app_lock_store().hides_notification_content() }.getOrDefault(true)
+            if (app_lock_hides || org.astermail.android.security.LockdownStore.is_enabled(context)) return true
+            val repo = entry.mail_repository()
+            runCatching { repo.await_decrypt_keys(KEY_SETTLE_TIMEOUT_MS) }
+            val target = if (item_id == null) {
+                val floor_ms = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .getLong(KEY_BASELINE_MS, 0L)
+                val page = kotlinx.coroutines.withTimeoutOrNull(UPGRADE_FETCH_TIMEOUT_MS) {
+                    repo.fetch_inbox(limit = FORCED_FETCH_LIMIT, backfill_envelopes = true).getOrNull()
+                } ?: return false
+                pick_notifiable_candidates(context, page.items, floor_ms)
+                    .firstOrNull { is_item_readable(it) }
+                    ?: return false
+            } else {
+                val raw = try {
+                    kotlinx.coroutines.withTimeoutOrNull(UPGRADE_FETCH_TIMEOUT_MS) {
+                        MailApiImpl(shared_api_client(context.applicationContext)).get_message(item_id)
+                    } ?: return false
+                } catch (_: ApiError.NotFoundError) {
+                    return true
+                } catch (_: ApiError.UnauthorizedError) {
+                    return true
+                }
+                val item = repo.decrypt_items_for_cache(listOf(raw)).firstOrNull() ?: return false
+                if (!is_item_readable(item)) {
+                    if (!item.is_decrypt_pending) repo.begin_decrypt_retry()
+                    return false
+                }
+                item
+            }
+            if (is_notification_handled_elsewhere(
+                    is_read = target.is_read,
+                    is_trashed = target.is_trashed,
+                    is_spam = target.is_spam,
+                    is_archived = target.is_archived,
+                )
+            ) {
+                return true
+            }
+            if (is_item_in_muted_folder(target, muted_folder_tokens(context)) ||
+                is_item_in_protected_folder(target, protected_folder_tokens(context)) ||
+                is_item_in_muted_category(target, muted_notification_categories(context), active_category_tabs(context))
+            ) {
+                return true
+            }
+            notify_lock.withLock {
+                if (current_account_tag(context) != account_tag) return true
+                if (!is_upgrade_target_shown(context, item_id)) return true
+                if (item_id == null && !claim_item_notification(context, target.id)) return true
+                val (subject, preview) = notification_text(target.subject, target.preview, false, false)
+                val shown = runCatching {
+                    show_message(
+                        context = context,
+                        sender = resolve_sender(target),
+                        subject = shown_subject(target, subject),
+                        preview = preview,
+                        message_id = message_notification_id(target.id.hashCode()),
+                        item_id = target.id,
+                        silent = true,
+                        arrived_at_ms = item_arrived_ms(target),
+                        sender_email = target.sender_email,
+                        updates_existing = true,
+                    )
+                }.isSuccess
+                if (!shown && item_id == null) release_item_notification(context, target.id)
+            }
+            return true
         }
 
         private var reactions_checked_this_run = false
@@ -932,6 +1035,51 @@ class MailPollingWorker(
 
         const val UNREADABLE_RETRY_ATTEMPTS = 4
         const val UNREADABLE_HEAL_DELAY_MS = 2_500L
+        const val UPGRADE_MAX_ATTEMPTS = 5
+        private const val UPGRADE_INITIAL_DELAY_SECONDS = 20L
+        private const val UPGRADE_BACKOFF_SECONDS = 30L
+        private const val UPGRADE_FETCH_TIMEOUT_MS = 20_000L
+        private const val KEY_UPGRADE_ACCOUNT = "upgrade_account"
+        private const val KEY_UPGRADE_ITEM_ID = "upgrade_item_id"
+        private const val WORK_NAME_UPGRADE = "mail_notification_upgrade"
+
+        fun is_text_readable(
+            is_undecryptable: Boolean,
+            is_decrypt_pending: Boolean,
+            is_envelope_placeholder: Boolean,
+        ): Boolean = !is_undecryptable && !is_decrypt_pending && !is_envelope_placeholder
+
+        fun subject_line(subject: String, readable: Boolean, no_subject: String): String =
+            if (readable && subject.isBlank()) no_subject else subject
+
+        private fun is_upgrade_target_shown(context: Context, item_id: String?): Boolean {
+            if (item_id != null) return active_message_item_ids(context).containsKey(item_id)
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                ?: return false
+            return runCatching { manager.activeNotifications.any { it.id == NOTIFICATION_ID } }.getOrDefault(false)
+        }
+
+        fun enqueue_upgrade(context: Context, item_id: String?) {
+            runCatching {
+                val request = OneTimeWorkRequestBuilder<MailPollingWorker>()
+                    .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                    .setInitialDelay(UPGRADE_INITIAL_DELAY_SECONDS, TimeUnit.SECONDS)
+                    .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, UPGRADE_BACKOFF_SECONDS, TimeUnit.SECONDS)
+                    .addTag(WORK_NAME_UPGRADE)
+                    .setInputData(
+                        Data.Builder()
+                            .putString(KEY_UPGRADE_ACCOUNT, current_account_tag(context))
+                            .putString(KEY_UPGRADE_ITEM_ID, item_id)
+                            .build(),
+                    )
+                    .build()
+                WorkManager.getInstance(context).enqueueUniqueWork(
+                    "$WORK_NAME_UPGRADE:${item_id.orEmpty()}",
+                    ExistingWorkPolicy.REPLACE,
+                    request,
+                )
+            }
+        }
 
         fun unreadable_retry(is_undecryptable: Boolean, is_decrypt_pending: Boolean, attempt: Int): UnreadableRetry = when {
             attempt >= UNREADABLE_RETRY_ATTEMPTS - 1 -> UnreadableRetry.None
@@ -1152,6 +1300,7 @@ class MailPollingWorker(
                 WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME_CHAIN)
                 WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME_IMMEDIATE)
                 WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME_RECONCILE)
+                WorkManager.getInstance(context).cancelAllWorkByTag(WORK_NAME_UPGRADE)
             }
         }
 
@@ -1333,6 +1482,7 @@ class MailPollingWorker(
             large_icon: android.graphics.Bitmap? = null,
             arrived_at_ms: Long? = null,
             sender_email: String? = null,
+            updates_existing: Boolean = false,
         ) {
             if (!can_post(context)) return
             val quiet = message_post_quiet(context, silent, arrived_at_ms)
@@ -1416,7 +1566,7 @@ class MailPollingWorker(
                 .edit()
                 .remove(KEY_LAST_GENERIC_COUNT)
                 .remove(KEY_LAST_GENERIC_MS)
-                .putLong(KEY_LAST_MESSAGE_NOTIFY_MS, System.currentTimeMillis())
+                .apply { if (!updates_existing) putLong(KEY_LAST_MESSAGE_NOTIFY_MS, System.currentTimeMillis()) }
                 .commit()
             manager.notify(message_id, builder.build())
             post_group_summary(context, manager, message_id)
