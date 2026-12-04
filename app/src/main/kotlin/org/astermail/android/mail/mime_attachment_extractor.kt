@@ -50,6 +50,8 @@ object MimeAttachmentExtractor {
 
     private val BODY_LEAF_TYPES = setOf("text/plain", "text/html")
 
+    private const val BINARY_BOM = "\u00ef\u00bb\u00bf"
+
     private val HEADER_SPLIT = Regex("\\r?\\n\\r?\\n")
     private val HEADER_FOLD = Regex("\\r?\\n[ \\t]+")
     private val LINE_SPLIT = Regex("\\r?\\n")
@@ -74,9 +76,12 @@ object MimeAttachmentExtractor {
 
     private class ExtendedSegment(val index: Int, val text: String, val encoded: Boolean)
 
-    fun extract(raw: String): List<MimeAttachmentPart> {
-        if (!CONTENT_TYPE_LINE.containsMatchIn(raw)) return emptyList()
-        val root = split_header_block(raw.removePrefix("﻿")) ?: return emptyList()
+    fun extract(raw: String): List<MimeAttachmentPart> = extract(raw.toByteArray(Charsets.UTF_8))
+
+    fun extract(raw: ByteArray): List<MimeAttachmentPart> {
+        val binary = String(raw, Charsets.ISO_8859_1).removePrefix(BINARY_BOM)
+        if (!CONTENT_TYPE_LINE.containsMatchIn(binary)) return emptyList()
+        val root = split_header_block(binary) ?: return emptyList()
         if (!root.headers.containsKey("content-type")) return emptyList()
         val out = mutableListOf<MimeAttachmentPart>()
         runCatching { collect_parts(root, out, 0) }
@@ -101,7 +106,7 @@ object MimeAttachmentExtractor {
         val header_text = if (match != null) raw.substring(0, match.range.first) else raw
         val body = if (match != null) raw.substring(match.range.last + 1) else ""
         val headers = LinkedHashMap<String, String>()
-        for (line in HEADER_FOLD.replace(header_text, " ").split(LINE_SPLIT)) {
+        for (line in HEADER_FOLD.replace(utf8_from_binary(header_text), " ").split(LINE_SPLIT)) {
             val colon = line.indexOf(':')
             if (colon <= 0) continue
             val name = line.substring(0, colon).trim().lowercase()
@@ -111,6 +116,12 @@ object MimeAttachmentExtractor {
         if (headers.isEmpty()) return null
         return Node(headers, body)
     }
+
+    private fun utf8_from_binary(text: String): String =
+        strict_decode(text.toByteArray(Charsets.ISO_8859_1), Charsets.UTF_8) ?: text
+
+    private fun binary_from_utf8(text: String): String =
+        String(text.toByteArray(Charsets.UTF_8), Charsets.ISO_8859_1)
 
     private fun split_params(input: String): MutableList<String> {
         val segments = mutableListOf<String>()
@@ -147,7 +158,12 @@ object MimeAttachmentExtractor {
 
     private fun is_hex(c: Char): Boolean = c in '0'..'9' || c in 'a'..'f' || c in 'A'..'F'
 
-    private fun escaped_to_bytes(input: String, marker: Char, underscore_is_space: Boolean): ByteArray {
+    private fun escaped_to_bytes(
+        input: String,
+        marker: Char,
+        underscore_is_space: Boolean,
+        literal_charset: Charset = Charsets.UTF_8,
+    ): ByteArray {
         val out = ByteArrayOutputStream(input.length)
         var i = 0
         while (i < input.length) {
@@ -163,7 +179,7 @@ object MimeAttachmentExtractor {
                 continue
             }
             val code_point = input.codePointAt(i)
-            out.write(String(Character.toChars(code_point)).toByteArray(Charsets.UTF_8))
+            out.write(String(Character.toChars(code_point)).toByteArray(literal_charset))
             i += Character.charCount(code_point)
         }
         return out.toByteArray()
@@ -266,23 +282,13 @@ object MimeAttachmentExtractor {
     private fun quoted_printable_decode(input: String): ByteArray {
         val unfolded = QP_SOFT_BREAK.replace(input, "")
         val hard_breaks = QP_HARD_BREAK.replace(strip_trailing_line_space(unfolded), "\r\n")
-        return escaped_to_bytes(hard_breaks, '=', underscore_is_space = false)
+        return escaped_to_bytes(hard_breaks, '=', underscore_is_space = false, literal_charset = Charsets.ISO_8859_1)
     }
 
     private fun decode_part_bytes(body: String, encoding: String): ByteArray = when (encoding) {
         "base64" -> base64_decode(body) ?: ByteArray(0)
         "quoted-printable" -> quoted_printable_decode(body)
-        else -> if (body.all { it.code <= 0xff }) {
-            ByteArray(body.length) { body[it].code.toByte() }
-        } else {
-            body.toByteArray(Charsets.UTF_8)
-        }
-    }
-
-    private fun strip_part_body_terminator(body: String): String = when {
-        body.endsWith("\r\n") -> body.dropLast(2)
-        body.endsWith("\n") -> body.dropLast(1)
-        else -> body
+        else -> body.toByteArray(Charsets.ISO_8859_1)
     }
 
     private fun split_multipart(body: String, boundary: String): List<String> {
@@ -324,7 +330,7 @@ object MimeAttachmentExtractor {
         val type = content_type.value.ifEmpty { "text/plain" }
         val boundary = content_type.params["boundary"]
         if (type.startsWith("multipart/") && !boundary.isNullOrEmpty()) {
-            for (raw_part in split_multipart(node.body, boundary)) {
+            for (raw_part in split_multipart(node.body, binary_from_utf8(boundary))) {
                 val child = split_header_block(LEADING_NEWLINE.replaceFirst(raw_part, "\n"))
                 if (child != null) {
                     collect_parts(child, out, depth + 1)
@@ -345,9 +351,8 @@ object MimeAttachmentExtractor {
             ?.ifEmpty { null }
         val is_attachment_disposition = disposition.value == "attachment"
         if (type in BODY_LEAF_TYPES && filename == null && !is_attachment_disposition) return
-        if (filename == null && !is_attachment_disposition && content_id == null) return
         val encoding = (node.headers["content-transfer-encoding"] ?: "7bit").trim().lowercase()
-        val data = decode_part_bytes(strip_part_body_terminator(node.body), encoding)
+        val data = decode_part_bytes(node.body, encoding)
         if (data.isEmpty()) return
         out.add(
             MimeAttachmentPart(
