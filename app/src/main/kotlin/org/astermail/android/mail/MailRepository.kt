@@ -10118,6 +10118,7 @@ data class InboxPage(
     val next_cursor: String?,
     val total: Int?,
     val raw_ids: Set<String> = emptySet(),
+    val drop_unverified: Boolean = false,
 )
 
 class OutboxPayloadException(message: String, cause: Throwable? = null) : Exception(message, cause)
