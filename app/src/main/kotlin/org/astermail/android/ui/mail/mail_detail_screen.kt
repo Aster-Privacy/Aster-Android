@@ -4328,8 +4328,12 @@ internal fun expanded_message(
             )
         }
 
-        val visible_attachments = msg.attachments.ifEmpty {
+        val loaded_attachments = msg.attachments.ifEmpty {
             if (attachments_loading && !attachments_failed) pending_attachments else emptyList()
+        }
+        val shown_html = html_part.takeUnless { plain_text_mode || msg.is_undecryptable || msg.is_body_pending }
+        val visible_attachments = remember(loaded_attachments, shown_html, msg.item_type) {
+            without_body_inline_attachments(loaded_attachments, shown_html, msg.item_type == "sent")
         }
         if (visible_attachments.isNotEmpty()) {
             attachment_section(

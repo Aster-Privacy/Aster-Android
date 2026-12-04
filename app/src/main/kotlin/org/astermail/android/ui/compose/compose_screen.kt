@@ -1565,6 +1565,9 @@ private fun compose_screen_content(
                 }
             }
             val bytes = downloaded.getOrNull()?.second
+            if (bytes != null && is_embedded_in_quote(listed.content_type, listed.content_id, bytes, quoted_html.orEmpty())) {
+                continue
+            }
             val stored = bytes?.let {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     org.astermail.android.share.store_forwarded_attachment(

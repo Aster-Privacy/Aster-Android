@@ -51,6 +51,7 @@ fun build_secure_message_payload(
                 filename = attachment.filename,
                 content_type = attachment.content_type,
                 data = Base64.getMimeDecoder().decode(attachment.data),
+                content_id = valid_outgoing_content_id(attachment.content_id),
             )
         },
     )
