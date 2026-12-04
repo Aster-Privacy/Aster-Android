@@ -170,10 +170,11 @@ data class preloaded_thread(
     val grouped: Boolean,
 )
 
-internal const val message_preload_capacity = 6
+internal const val message_preload_capacity = 20
 internal const val message_preload_ttl_ms = 60_000L
-internal const val message_preload_visible_rows = 4
-internal const val message_preload_neighbor_delay_ms = 1_200L
+internal const val message_preload_visible_rows = 10
+internal const val message_preload_neighbor_delay_ms = 250L
+internal const val message_preload_parallelism = 3
 
 object message_preloader {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -217,8 +218,19 @@ object message_preloader {
     @Volatile
     private var requester: ((String) -> Unit)? = null
 
+    @Volatile
+    private var visible_requester: ((List<String>) -> Unit)? = null
+
     fun bind_requester(owner: (String) -> Unit) {
         requester = owner
+    }
+
+    fun bind_visible_requester(owner: (List<String>) -> Unit) {
+        visible_requester = owner
+    }
+
+    fun unbind_visible_requester(owner: (List<String>) -> Unit) {
+        if (visible_requester === owner) visible_requester = null
     }
 
     fun unbind_requester(owner: (String) -> Unit) {
@@ -231,7 +243,8 @@ object message_preloader {
     }
 
     fun request_visible(ids: List<String>) {
-        preload_visible_candidates(ids) { cache.contains(it) }.forEach { request(it) }
+        val candidates = preload_visible_candidates(ids) { cache.contains(it) }
+        if (candidates.isNotEmpty()) visible_requester?.invoke(candidates)
     }
 }
 

@@ -54,6 +54,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import org.astermail.android.R
@@ -1327,6 +1328,7 @@ class MailViewModel @Inject constructor(
         }
         search_index_manager.remove_read_overlay(index_read_overlay)
         message_preloader.unbind_requester(preload_requester)
+        message_preloader.unbind_visible_requester(visible_preload_requester)
         live_sync_hub.unregister(this)
         super.onCleared()
     }
@@ -3003,16 +3005,40 @@ class MailViewModel @Inject constructor(
     }
 
     fun preload_message(item_id: String) {
-        if (item_id.isBlank() || item_id == DEMO_PHISH_ITEM_ID) return
-        if (_thread_state.value.item?.id == item_id) return
-        if (message_preloader.contains(item_id)) return
-        viewModelScope.launch(Dispatchers.Default) {
-            if (!preload_allowed()) return@launch
-            if (find_item(item_id) == null) return@launch
-            val grouping = repository.is_conversation_grouping_enabled
-            message_preloader.prepare(item_id) {
-                withTimeoutOrNull(thread_open_timeout_ms()) { build_preloaded_thread(item_id, grouping) }
+        if (!wants_preload(item_id)) return
+        viewModelScope.launch(Dispatchers.Default) { start_preload(item_id) }
+    }
+
+    private var visible_preload_job: Job? = null
+
+    private fun preload_visible(item_ids: List<String>) {
+        visible_preload_job?.cancel()
+        visible_preload_job = viewModelScope.launch(Dispatchers.Default) {
+            val gate = Semaphore(message_preload_parallelism)
+            item_ids.forEach { item_id ->
+                gate.acquire()
+                launch {
+                    try {
+                        if (wants_preload(item_id)) start_preload(item_id)?.join()
+                    } finally {
+                        gate.release()
+                    }
+                }
             }
+        }
+    }
+
+    private fun wants_preload(item_id: String): Boolean =
+        item_id.isNotBlank() &&
+            item_id != DEMO_PHISH_ITEM_ID &&
+            _thread_state.value.item?.id != item_id &&
+            !message_preloader.contains(item_id)
+
+    private fun start_preload(item_id: String): Job? {
+        if (!preload_allowed() || find_item(item_id) == null) return null
+        val grouping = repository.is_conversation_grouping_enabled
+        return message_preloader.prepare(item_id) {
+            withTimeoutOrNull(thread_open_timeout_ms()) { build_preloaded_thread(item_id, grouping) }
         }
     }
 
@@ -3042,6 +3068,7 @@ class MailViewModel @Inject constructor(
         } else {
             listOf(opened)
         }
+        if (token != null) runCatching { repository.persist_opened_thread(token, messages) }
         warm_preloaded_bodies(messages, item_id)
         withTimeoutOrNull(REACTION_WARM_TIMEOUT_MS) { warm_reactions(messages) }
         return preloaded_thread(item = item, messages = messages, thread_token = token, grouped = grouping)
@@ -7159,9 +7186,11 @@ class MailViewModel @Inject constructor(
     }
 
     private val preload_requester: (String) -> Unit = { id -> preload_message(id) }
+    private val visible_preload_requester: (List<String>) -> Unit = { ids -> preload_visible(ids) }
 
     init {
         message_preloader.bind_requester(preload_requester)
+        message_preloader.bind_visible_requester(visible_preload_requester)
         live_sync_hub.register(this)
         seed_inbox_attachment_flags()
         observe_pending_actions()
