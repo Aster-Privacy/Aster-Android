@@ -145,7 +145,7 @@ class RecoveryLaneKeyStoreOwnRowsTest {
         built.secret.wipe()
         val api = mockk<RatchetApi>()
         var calls = 0
-        coEvery { api.fetch_lane_key(public) } answers {
+        coEvery { api.fetch_lane_key(public, "bob@example.com") } answers {
             calls += 1
             if (calls == 1) throw java.io.IOException("unavailable") else built.record
         }
@@ -154,8 +154,8 @@ class RecoveryLaneKeyStoreOwnRowsTest {
         val failure = runCatching { store.fetch_recipient_lane_key(public, "bob@example.com") }.exceptionOrNull()
         assertTrue(failure is RecipientLookupUnavailableException)
         assertEquals("bob@example.com", (failure as RecipientLookupUnavailableException).recipient)
-        assertNotNull(store.fetch_recipient_lane_key(public))
-        coVerify(exactly = 2) { api.fetch_lane_key(public) }
+        assertNotNull(store.fetch_recipient_lane_key(public, "bob@example.com"))
+        coVerify(exactly = 2) { api.fetch_lane_key(public, "bob@example.com") }
     }
 
     @Test
@@ -168,7 +168,7 @@ class RecoveryLaneKeyStoreOwnRowsTest {
         genuine.secret.wipe()
         val api = mockk<RatchetApi>()
         var calls = 0
-        coEvery { api.fetch_lane_key(public) } answers {
+        coEvery { api.fetch_lane_key(public, "bob@example.com") } answers {
             calls += 1
             if (calls == 1) forged.record else genuine.record
         }
@@ -178,19 +178,33 @@ class RecoveryLaneKeyStoreOwnRowsTest {
         assertTrue(failure is RecipientLaneKeyRejectedException)
         assertFalse(is_lookup_unavailable(failure!!))
         assertTrue(is_permanent_send_failure_cause(RatchetEncryptionException("bob@example.com", "recovery lane unavailable", failure)))
-        assertNotNull(store.fetch_recipient_lane_key(public))
+        assertNotNull(store.fetch_recipient_lane_key(public, "bob@example.com"))
     }
 
     @Test
     fun `a confirmed absent recipient lane key is cached`() = runTest {
         val (_, public) = identity()
         val api = mockk<RatchetApi>()
-        coEvery { api.fetch_lane_key(public) } returns null
+        coEvery { api.fetch_lane_key(public, "bob@example.com") } returns null
         val store = RecoveryLaneKeyStore(api).also { it.use_clock { now_ms } }
 
-        assertNull(store.fetch_recipient_lane_key(public))
-        assertNull(store.fetch_recipient_lane_key(public))
-        coVerify(exactly = 1) { api.fetch_lane_key(public) }
+        assertNull(store.fetch_recipient_lane_key(public, "bob@example.com"))
+        assertNull(store.fetch_recipient_lane_key(public, "bob@example.com"))
+        coVerify(exactly = 1) { api.fetch_lane_key(public, "bob@example.com") }
+    }
+
+    @Test
+    fun `the recipient lane key cache is keyed by identity and address`() = runTest {
+        val (_, public) = identity()
+        val api = mockk<RatchetApi>()
+        coEvery { api.fetch_lane_key(public, any()) } returns null
+        val store = RecoveryLaneKeyStore(api).also { it.use_clock { now_ms } }
+
+        assertNull(store.fetch_recipient_lane_key(public, " Bob@Example.com "))
+        assertNull(store.fetch_recipient_lane_key(public, "bob@example.com"))
+        assertNull(store.fetch_recipient_lane_key(public, "carol@example.com"))
+        coVerify(exactly = 1) { api.fetch_lane_key(public, "bob@example.com") }
+        coVerify(exactly = 1) { api.fetch_lane_key(public, "carol@example.com") }
     }
 
     @Test
