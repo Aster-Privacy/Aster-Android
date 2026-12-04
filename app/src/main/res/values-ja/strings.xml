@@ -1843,13 +1843,13 @@
     <string name="delete_account_subtitle">アカウントとデータを完全に削除します</string>
     <string name="delete_account_warning_title">元に戻せません</string>
     <string name="delete_account_warning_body">アカウント、メールボックス、連絡先、暗号化されたボルトは 30 日の猶予期間の後に完全に削除されます。その期間内にもう一度サインインすれば取り消せます。</string>
-    <string name="delete_account_confirm_phrase">確認のため DELETE と入力してください</string>
+    <string name="delete_account_confirm_phrase">確認のため %1$s と入力してください</string>
     <string name="delete_account_confirm_word">DELETE</string>
-    <string name="delete_account_confirm_mismatch">確認のため DELETE と正確に入力してください</string>
+    <string name="delete_account_confirm_mismatch">入力内容が一致しません。確認のため %1$s と入力してください。</string>
     <string name="delete_account_button">アカウントを削除する</string>
     <string name="deleting_account">アカウントを削除中…</string>
     <string name="failed_delete_account">アカウントを削除できませんでした</string>
-    <string name="delete_account_grace_note">削除は 30 日後に実行されます。それまでに再度サインインすると取り消せます。</string>
+    <string name="delete_account_grace_note">確認すると、アカウントは 30 日後に削除されます。取り消すには、それまでに再度サインインしてください。</string>
     <string name="totp_code_optional">二要素認証コード（有効な場合）</string>
     <string name="totp_code_required_label">認証アプリのコードまたはバックアップコード</string>
     <string name="totp_code_required_error">認証アプリの 6 桁のコード、またはバックアップコードのいずれかを入力してください</string>

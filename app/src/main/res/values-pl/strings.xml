@@ -1861,13 +1861,13 @@
     <string name="delete_account_subtitle">Trwale usuń konto i dane</string>
     <string name="delete_account_warning_title">Tego nie da się cofnąć</string>
     <string name="delete_account_warning_body">Twoje konto, skrzynki, kontakty i zaszyfrowany sejf zostaną trwale usunięte po 30 dniach karencji. Możesz to anulować, logując się ponownie w tym czasie.</string>
-    <string name="delete_account_confirm_phrase">Wpisz DELETE, aby potwierdzić</string>
+    <string name="delete_account_confirm_phrase">Wpisz %1$s, aby potwierdzić</string>
     <string name="delete_account_confirm_word">DELETE</string>
-    <string name="delete_account_confirm_mismatch">Wpisz dokładnie DELETE, aby potwierdzić</string>
+    <string name="delete_account_confirm_mismatch">Tekst się nie zgadza. Wpisz %1$s, aby potwierdzić.</string>
     <string name="delete_account_button">Usuń moje konto</string>
     <string name="deleting_account">Usuwanie konta…</string>
     <string name="failed_delete_account">Nie udało się usunąć konta</string>
-    <string name="delete_account_grace_note">Usunięcie zaplanowano za 30 dni. Zaloguj się wcześniej, aby je anulować.</string>
+    <string name="delete_account_grace_note">Po potwierdzeniu Twoje konto zostanie usunięte za 30 dni. Aby anulować, zaloguj się ponownie przed tym terminem.</string>
     <string name="totp_code_optional">Kod weryfikacji dwuetapowej (jeśli jest włączona)</string>
     <string name="totp_code_required_label">Kod z aplikacji lub kod zapasowy</string>
     <string name="totp_code_required_error">Wpisz 6-cyfrowy kod z aplikacji uwierzytelniającej albo jeden z kodów zapasowych</string>

@@ -1552,13 +1552,13 @@
     <string name="delete_account_subtitle">अपना खाता और डेटा हमेशा के लिए हटाएं</string>
     <string name="delete_account_warning_title">इसे पहले जैसा नहीं किया जा सकता</string>
     <string name="delete_account_warning_body">30 दिन की रियायती अवधि के बाद आपका खाता, मेलबॉक्स, संपर्क और एन्क्रिप्टेड वॉल्ट हमेशा के लिए हटा दिए जाएंगे। उस अवधि में दोबारा साइन इन करके आप इसे रद्द कर सकते हैं।</string>
-    <string name="delete_account_confirm_phrase">पुष्टि के लिए DELETE लिखें</string>
+    <string name="delete_account_confirm_phrase">पुष्टि के लिए %1$s लिखें</string>
     <string name="delete_account_confirm_word">हटाएं</string>
-    <string name="delete_account_confirm_mismatch">पुष्टि के लिए ठीक DELETE लिखें</string>
+    <string name="delete_account_confirm_mismatch">लिखा गया टेक्स्ट मेल नहीं खाता। पुष्टि के लिए %1$s लिखें।</string>
     <string name="delete_account_button">मेरा खाता हटाएं</string>
     <string name="deleting_account">खाता हट रहा है…</string>
     <string name="failed_delete_account">खाता हटाया नहीं जा सका</string>
-    <string name="delete_account_grace_note">हटाना 30 दिन बाद के लिए तय है। रद्द करने के लिए उससे पहले दोबारा साइन इन करें।</string>
+    <string name="delete_account_grace_note">पुष्टि करने के बाद, आपका खाता 30 दिन में हटा दिया जाएगा। रद्द करने के लिए, उससे पहले दोबारा साइन इन करें।</string>
     <string name="totp_code_optional">दो-चरणीय कोड (अगर चालू है)</string>
     <string name="totp_code_required_label">प्रमाणक या बैकअप कोड</string>
     <string name="totp_code_required_error">अपने प्रमाणक ऐप का 6 अंकों का कोड डालें, या अपना कोई बैकअप कोड</string>

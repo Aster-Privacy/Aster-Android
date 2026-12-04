@@ -1852,13 +1852,13 @@
     <string name="delete_account_subtitle">Apague sua conta e seus dados de forma permanente</string>
     <string name="delete_account_warning_title">Isso não pode ser desfeito</string>
     <string name="delete_account_warning_body">Sua conta, caixas de correio, contatos e cofre criptografado serão excluídos permanentemente após um período de carência de 30 dias. Você pode cancelar entrando novamente dentro desse prazo.</string>
-    <string name="delete_account_confirm_phrase">Digite DELETE para confirmar</string>
+    <string name="delete_account_confirm_phrase">Digite %1$s para confirmar</string>
     <string name="delete_account_confirm_word">DELETE</string>
-    <string name="delete_account_confirm_mismatch">Digite DELETE exatamente assim para confirmar</string>
+    <string name="delete_account_confirm_mismatch">O texto não confere. Digite %1$s para confirmar.</string>
     <string name="delete_account_button">Excluir minha conta</string>
     <string name="deleting_account">Excluindo a conta…</string>
     <string name="failed_delete_account">Não foi possível excluir sua conta</string>
-    <string name="delete_account_grace_note">A exclusão está marcada para daqui a 30 dias. Entre de novo antes disso para cancelar.</string>
+    <string name="delete_account_grace_note">Depois que você confirmar, sua conta será excluída em 30 dias. Para cancelar, entre de novo antes disso.</string>
     <string name="totp_code_optional">Código de dois fatores (se estiver ativo)</string>
     <string name="totp_code_required_label">Código do autenticador ou de backup</string>
     <string name="totp_code_required_error">Digite o código de 6 dígitos do seu app autenticador ou um dos códigos de backup</string>

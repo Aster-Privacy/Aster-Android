@@ -1849,13 +1849,13 @@
     <string name="delete_account_subtitle">Hesabınızı ve verilerinizi kalıcı olarak silin</string>
     <string name="delete_account_warning_title">Bu geri alınamaz</string>
     <string name="delete_account_warning_body">Hesabınız, posta kutularınız, kişileriniz ve şifreli kasanız 30 günlük süre sonunda kalıcı olarak silinir. Bu süre içinde tekrar giriş yaparak iptal edebilirsiniz.</string>
-    <string name="delete_account_confirm_phrase">Onaylamak için DELETE yazın</string>
+    <string name="delete_account_confirm_phrase">Onaylamak için %1$s yazın</string>
     <string name="delete_account_confirm_word">SİL</string>
-    <string name="delete_account_confirm_mismatch">Onaylamak için tam olarak DELETE yazın</string>
+    <string name="delete_account_confirm_mismatch">Metin eşleşmiyor. Onaylamak için %1$s yazın.</string>
     <string name="delete_account_button">Hesabımı sil</string>
     <string name="deleting_account">Hesap siliniyor…</string>
     <string name="failed_delete_account">Hesap silinemedi</string>
-    <string name="delete_account_grace_note">Silme işlemi 30 gün sonrasına planlandı. İptal etmek için bu tarihten önce tekrar giriş yapın.</string>
+    <string name="delete_account_grace_note">Onaylamanızın ardından hesabınız 30 gün sonra silinir. İptal etmek için bu süre dolmadan tekrar giriş yapın.</string>
     <string name="totp_code_optional">İki faktörlü doğrulama kodu (etkinse)</string>
     <string name="totp_code_required_label">Doğrulayıcı ya da yedek kod</string>
     <string name="totp_code_required_error">Doğrulayıcı uygulamanızdaki 6 haneli kodu ya da yedek kodlarınızdan birini girin</string>

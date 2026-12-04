@@ -1853,13 +1853,13 @@
     <string name="delete_account_subtitle">Elimina definitivamente account e dati</string>
     <string name="delete_account_warning_title">Questa operazione non può essere annullata</string>
     <string name="delete_account_warning_body">Account, caselle, contatti e cassaforte crittografata verranno eliminati definitivamente dopo 30 giorni di attesa. Puoi annullare accedendo di nuovo entro quel periodo.</string>
-    <string name="delete_account_confirm_phrase">Digita DELETE per confermare</string>
+    <string name="delete_account_confirm_phrase">Digita %1$s per confermare</string>
     <string name="delete_account_confirm_word">DELETE</string>
-    <string name="delete_account_confirm_mismatch">Digita esattamente DELETE per confermare</string>
+    <string name="delete_account_confirm_mismatch">Il testo non corrisponde. Digita %1$s per confermare.</string>
     <string name="delete_account_button">Elimina il mio account</string>
     <string name="deleting_account">Eliminazione account…</string>
     <string name="failed_delete_account">Impossibile eliminare l’account</string>
-    <string name="delete_account_grace_note">L’eliminazione è programmata tra 30 giorni. Accedi di nuovo prima per annullarla.</string>
+    <string name="delete_account_grace_note">Dopo la conferma, il tuo account verrà eliminato tra 30 giorni. Per annullare, accedi di nuovo prima di allora.</string>
     <string name="totp_code_optional">Codice a due fattori (se attivo)</string>
     <string name="totp_code_required_label">Codice dell’autenticatore o di backup</string>
     <string name="totp_code_required_error">Inserisci il codice a 6 cifre della tua app di autenticazione o uno dei codici di backup</string>

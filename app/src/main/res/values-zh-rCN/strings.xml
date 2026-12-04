@@ -1843,13 +1843,13 @@
     <string name="delete_account_subtitle">永久删除您的账户和数据</string>
     <string name="delete_account_warning_title">此操作无法撤销</string>
     <string name="delete_account_warning_body">您的账户、邮箱、联系人和加密保险库将在 30 天宽限期后被永久删除。在此期间重新登录即可取消。</string>
-    <string name="delete_account_confirm_phrase">输入 DELETE 以确认</string>
+    <string name="delete_account_confirm_phrase">输入 %1$s 以确认</string>
     <string name="delete_account_confirm_word">DELETE</string>
-    <string name="delete_account_confirm_mismatch">请准确输入 DELETE 以确认</string>
+    <string name="delete_account_confirm_mismatch">输入的内容不匹配。请输入 %1$s 以确认。</string>
     <string name="delete_account_button">删除我的账户</string>
     <string name="deleting_account">正在删除账户…</string>
     <string name="failed_delete_account">删除账户失败</string>
-    <string name="delete_account_grace_note">删除将在 30 天后执行。在此之前重新登录即可取消。</string>
+    <string name="delete_account_grace_note">确认后，您的账户将在 30 天后删除。如需取消，请在此之前重新登录。</string>
     <string name="totp_code_optional">两步验证码（若已启用）</string>
     <string name="totp_code_required_label">验证器代码或备份代码</string>
     <string name="totp_code_required_error">请输入验证器应用中的 6 位验证码，或任一备份代码</string>
