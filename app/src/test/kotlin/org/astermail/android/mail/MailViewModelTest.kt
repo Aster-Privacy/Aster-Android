@@ -27,6 +27,8 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.verify
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
+import org.astermail.android.storage.search.DecryptedMailEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -1377,6 +1379,105 @@ class MailViewModelTest {
         vm.build_search_index(force = true)
         advanceUntilIdle()
         assertEquals(7, vm.search_state.value.all_items.size)
+    }
+
+    private fun cached_row(id: String) = DecryptedMailEntity(
+        id = id,
+        thread_token = null,
+        thread_message_count = 1,
+        sender_name = "Sender",
+        sender_email = "sender@example.com",
+        subject = "Subject",
+        preview = "Preview",
+        timestamp = "2026-11-12T10:00:00Z",
+        is_read = false,
+        is_starred = false,
+        is_encrypted = true,
+        has_attachments = false,
+        is_trashed = false,
+        is_archived = false,
+        is_spam = false,
+        labels = "",
+        indexed_at = 0L,
+    )
+
+    @Test
+    fun `a half built index shows indexing until its walk ends`() = runTest {
+        val walk = CompletableDeferred<Unit>()
+        coEvery { search_index_manager.get_cached_items() } returns listOf(cached_row("a"))
+        every { search_index_manager.is_index_complete() } returns false
+        coEvery { search_index_manager.refresh_index_and_wait() } coAnswers { walk.await() }
+
+        vm.build_search_index()
+        advanceUntilIdle()
+
+        assertTrue(vm.search_walk_active.value)
+        assertTrue(vm.search_state.value.is_indexed)
+        assertEquals(1, vm.search_state.value.all_items.size)
+
+        walk.complete(Unit)
+        advanceUntilIdle()
+
+        assertFalse(vm.search_walk_active.value)
+        assertFalse(vm.search_state.value.is_indexing)
+        assertTrue(vm.search_state.value.is_indexed)
+    }
+
+    @Test
+    fun `a complete index refreshes without showing indexing`() = runTest {
+        val walk = CompletableDeferred<Unit>()
+        coEvery { search_index_manager.get_cached_items() } returns listOf(cached_row("a"))
+        every { search_index_manager.is_index_complete() } returns true
+        coEvery { search_index_manager.refresh_index_and_wait() } coAnswers { walk.await() }
+
+        vm.build_search_index()
+        advanceUntilIdle()
+
+        assertFalse(vm.search_walk_active.value)
+        assertTrue(vm.search_state.value.is_indexed)
+        walk.complete(Unit)
+        advanceUntilIdle()
+
+        assertFalse(vm.search_walk_active.value)
+        assertEquals(1, vm.search_state.value.all_items.size)
+        io.mockk.unmockkStatic(Dispatchers::class)
+        coVerify(exactly = 1) { search_index_manager.refresh_index_and_wait() }
+    }
+
+    @Test
+    fun `an account switch during a walk keeps the old rows out of the new account`() = runTest {
+        val walk = CompletableDeferred<Unit>()
+        coEvery { search_index_manager.get_cached_items() } returns listOf(cached_row("a"))
+        every { search_index_manager.is_index_complete() } returns false
+        coEvery { search_index_manager.refresh_index_and_wait() } coAnswers { walk.await() }
+
+        vm.build_search_index()
+        advanceUntilIdle()
+        vm.reset_for_account_switch()
+        walk.complete(Unit)
+        advanceUntilIdle()
+
+        assertTrue(vm.search_state.value.all_items.isEmpty())
+        assertFalse(vm.search_state.value.is_indexed)
+        assertFalse(vm.search_state.value.is_indexing)
+        assertFalse(vm.search_walk_active.value)
+    }
+
+    @Test
+    fun `an account switch during the cache read publishes nothing`() = runTest {
+        coEvery { search_index_manager.get_cached_items() } coAnswers {
+            vm.reset_for_account_switch()
+            listOf(cached_row("a"))
+        }
+        every { search_index_manager.is_index_complete() } returns false
+
+        vm.build_search_index()
+        advanceUntilIdle()
+
+        assertTrue(vm.search_state.value.all_items.isEmpty())
+        assertFalse(vm.search_state.value.is_indexed)
+        io.mockk.unmockkStatic(Dispatchers::class)
+        coVerify(exactly = 0) { search_index_manager.refresh_index_and_wait() }
     }
 
     @Test
