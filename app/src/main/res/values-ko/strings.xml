@@ -2299,7 +2299,7 @@
     <string name="section_vanguard">Aster Vanguard</string>
     <string name="vanguard_enable">Vanguard 켜기</string>
     <string name="vanguard_active">사용 중</string>
-    <string name="vanguard_description">앱 잠금을 비롯한 한층 강화된 앱 보호 기능입니다.</string>
+    <string name="vanguard_description">차단 모드를 비롯해 위험이 높은 계정을 위한 추가 보호 기능입니다.</string>
     <string name="vanguard_upgrade_cta">업그레이드</string>
     <string name="vanguard_confirm_disable_title">Vanguard를 끌까요?</string>
     <string name="vanguard_confirm_disable_desc">Vanguard 보호 기능이 꺼집니다. 앱 잠금은 계속 켜져 있습니다.</string>
@@ -3235,7 +3235,7 @@
     <string name="special_offer_benefit_aliases_body">사이트마다 별도의 주소를 사용하세요.</string>
     <string name="special_offer_benefit_storage_body">수년간의 메일과 파일을 담을 수 있는 공간입니다.</string>
     <string name="special_offer_benefit_domains_body">내 도메인의 주소로 메일을 보내세요.</string>
-    <string name="special_offer_benefit_vanguard_body">앱 잠금과 고급 개인정보 보호.</string>
+    <string name="special_offer_benefit_vanguard_body">차단 모드와 고급 개인정보 보호.</string>
     <string name="special_offers">특별 혜택</string>
     <string name="special_offers_description">할인된 요금제 혜택을 앱에서 가끔 표시합니다. 끄면 혜택이 표시되지 않으며 혜택 결과에도 포함되지 않습니다.</string>
     <string name="special_offers_save_failed">특별 혜택 설정을 저장하지 못했습니다. 다시 시도하세요.</string>

@@ -501,6 +501,10 @@ fun SecurityScreen(
             }
         }
 
+        app_access_section(store = lock_vm.store)
+
+        v_gap(AsterSpacing.lg)
+
         section_label(stringResource(R.string.section_authentication))
         AsterCard(modifier = Modifier.fillMaxWidth()) {
             detail_row(
@@ -897,7 +901,7 @@ fun SecurityScreen(
 
         v_gap(AsterSpacing.lg)
 
-        vanguard_section(vm = vm, lock_store = lock_vm.store, on_upgrade = { on_open("billing") })
+        vanguard_section(vm = vm, on_upgrade = { on_open("billing") })
 
         v_gap(AsterSpacing.lg)
 
@@ -979,7 +983,6 @@ fun SecurityScreen(
 @Composable
 private fun vanguard_section(
     vm: SettingsViewModel,
-    lock_store: org.astermail.android.security.AppLockStore,
     on_upgrade: () -> Unit,
 ) {
     val colors = AsterMaterial.colors
@@ -996,9 +999,6 @@ private fun vanguard_section(
     var show_disable_confirm by remember { mutableStateOf(false) }
     var show_lockdown_first by remember { mutableStateOf(false) }
     val lock_context = LocalContext.current
-
-    val lock_config_version by lock_store.config_version.collectAsState()
-    val lock_configured = remember(lock_config_version) { lock_store.is_configured() }
 
     section_label(stringResource(R.string.section_vanguard))
 
@@ -1070,16 +1070,6 @@ private fun vanguard_section(
                             )
                         }
                     }
-                }
-            }
-            AnimatedVisibility(
-                visible = app_lock_rows_visible(state.vanguard_enabled, lock_configured),
-                enter = settings_expand_in(org.astermail.android.design.aster_reduce_motion()),
-                exit = org.astermail.android.design.aster_collapse_out(org.astermail.android.design.aster_reduce_motion()),
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    settings_row_gap()
-                    app_lock_rows(store = lock_store)
                 }
             }
         }
@@ -1999,6 +1989,9 @@ private fun security_loading_skeleton(show_banner: Boolean) {
         v_gap(AsterSpacing.md)
         skeleton_hero_card(lines = 1, bar = true)
     }
+    section_label(stringResource(R.string.section_app_access))
+    skeleton_card_list(rows = 1, trailing_width = 44.dp)
+    v_gap(AsterSpacing.lg)
     section_label(stringResource(R.string.section_authentication))
     skeleton_card_list(rows = 5)
     v_gap(AsterSpacing.lg)

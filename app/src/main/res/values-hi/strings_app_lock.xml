@@ -27,4 +27,5 @@
     <string name="app_lock_timeout_five_minutes">5 मिनट</string>
     <string name="app_lock_timeout_fifteen_minutes">15 मिनट</string>
     <string name="app_lock_timeout_one_hour">1 घंटा</string>
+    <string name="section_app_access">ऐप एक्सेस</string>
 </resources>
