@@ -297,6 +297,10 @@ fun handle_push_payload(context: Context, payload: String): PushResult {
             message_id = notification_id,
             item_id = item_id,
             sender_email = envelope.from_email,
+            system_mail = org.astermail.android.mail.is_system_mail(
+                obj.optBoolean("system_origin", false),
+                obj.optBoolean("is_external", true),
+            ),
             large_icon = push_large_icon(
                 context = context,
                 repo = repo,

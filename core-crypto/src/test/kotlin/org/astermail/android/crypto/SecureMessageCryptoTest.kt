@@ -82,6 +82,24 @@ class SecureMessageCryptoTest {
     }
 
     @Test
+    fun a_sealed_attachment_keeps_its_content_id() {
+        val opened = open(
+            SecureMessageCrypto.seal(
+                password,
+                subject,
+                body,
+                attachments = listOf(
+                    SecureMessageAttachment("pic.png", "image/png", byteArrayOf(1, 2, 3), "pic@example.test"),
+                    SecureMessageAttachment("report.pdf", "application/pdf", byteArrayOf(4)),
+                ),
+            ),
+        )
+
+        assertEquals("pic@example.test", opened.attachments[0].content_id)
+        assertNull(opened.attachments[1].content_id)
+    }
+
+    @Test
     fun a_sealed_message_carries_no_readable_content() {
         val sealed = SecureMessageCrypto.seal(password, subject, body)
         val everything = listOf(

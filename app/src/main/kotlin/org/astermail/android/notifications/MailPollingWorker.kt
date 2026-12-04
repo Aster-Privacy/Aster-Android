@@ -487,6 +487,10 @@ class MailPollingWorker(
                 large_icon = sender_large_icon(fresh, resolved_sender, avatar_settings, avatar_budget, content_hidden),
                 arrived_at_ms = item_arrived_ms(fresh),
                 sender_email = fresh.sender_email,
+                system_mail = org.astermail.android.mail.is_system_mail(
+                    fresh.raw_item.system_origin,
+                    fresh.raw_item.is_external,
+                ),
             )
             if (posted && !is_item_readable(fresh)) enqueue_upgrade(context, fresh.id)
             if (posted) post_also_arrived(also_arrived, avatar_settings, avatar_budget, content_hidden)
@@ -533,6 +537,10 @@ class MailPollingWorker(
                     large_icon = sender_large_icon(item, item_sender, avatar_settings, avatar_budget, content_hidden),
                     arrived_at_ms = item_arrived_ms(item),
                     sender_email = item.sender_email,
+                    system_mail = org.astermail.android.mail.is_system_mail(
+                        item.raw_item.system_origin,
+                        item.raw_item.is_external,
+                    ),
                 )
                 if (item_posted && !is_item_readable(item)) enqueue_upgrade(context, item.id)
             }
@@ -616,6 +624,10 @@ class MailPollingWorker(
                         silent = true,
                         arrived_at_ms = item_arrived_ms(target),
                         sender_email = target.sender_email,
+                        system_mail = org.astermail.android.mail.is_system_mail(
+                            target.raw_item.system_origin,
+                            target.raw_item.is_external,
+                        ),
                         updates_existing = true,
                     )
                 }.isSuccess
@@ -669,6 +681,7 @@ class MailPollingWorker(
             large_icon: android.graphics.Bitmap? = null,
             arrived_at_ms: Long? = null,
             sender_email: String? = null,
+            system_mail: Boolean = false,
         ): Boolean {
             return notify_lock.withLock {
                 val posted = runCatching {
@@ -683,6 +696,7 @@ class MailPollingWorker(
                         large_icon = large_icon,
                         arrived_at_ms = arrived_at_ms,
                         sender_email = sender_email,
+                        system_mail = system_mail,
                     )
                 }.isSuccess
                 if (!posted) release_item_notification(context, item_id)
@@ -1484,6 +1498,7 @@ class MailPollingWorker(
             arrived_at_ms: Long? = null,
             sender_email: String? = null,
             updates_existing: Boolean = false,
+            system_mail: Boolean = false,
         ) {
             if (!can_post(context)) return
             val readable_subject = org.astermail.android.mail.safe_display_text(subject, SUBJECT_MAX_LENGTH)
@@ -1526,7 +1541,7 @@ class MailPollingWorker(
                 val actions_auth = NotificationActionAuthPolicy.requires_auth(
                     active_mail_notification_count(context, message_id),
                 )
-                add_message_actions(context, builder, item_id, message_id, code, actions_auth)
+                add_message_actions(context, builder, item_id, message_id, code, actions_auth, system_mail)
                 builder.extras.putBoolean(EXTRA_ACTIONS_AUTH, actions_auth)
                 builder.extras.putBoolean(EXTRA_HAS_COPY_CODE, code != null)
                 if (is_valid_notified_item_id(item_id)) {
@@ -1610,9 +1625,14 @@ class MailPollingWorker(
             message_id: Int,
             code: String?,
             actions_auth: Boolean,
+            system_mail: Boolean,
         ) {
             if (code != null) add_copy_code_action(context, builder, code, message_id)
-            val chosen = NotificationActionChoices.visible(notification_actions(context), has_code = code != null)
+            val chosen = NotificationActionChoices.visible(
+                notification_actions(context),
+                has_code = code != null,
+                system_mail = system_mail,
+            )
             chosen.forEach { choice ->
                 val (action, icon, label) = when (choice) {
                     NotificationActionChoices.ARCHIVE -> Triple(

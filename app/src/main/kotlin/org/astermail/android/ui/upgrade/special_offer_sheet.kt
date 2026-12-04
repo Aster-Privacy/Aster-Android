@@ -1055,6 +1055,7 @@ private fun SpecialOfferSuccess(plan_label: String, benefits: List<Pair<String, 
 @Composable
 private fun SpecialOfferDepthButton(label: String, is_loading: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
     val accent = AsterMaterial.colors.accent_blue
+    val ink = AsterMaterial.colors.on_accent
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -1110,13 +1111,13 @@ private fun SpecialOfferDepthButton(label: String, is_loading: Boolean, enabled:
             if (is_loading) {
                 org.astermail.android.design.components.aster_spinner(
                     modifier = Modifier.size(20.dp),
-                    color = Color.White,
+                    color = ink,
                     stroke_width = 2.dp,
                 )
             } else {
                 Text(
                     text = label,
-                    color = Color.White,
+                    color = ink,
                     fontSize = 16.sp,
                     lineHeight = 21.sp,
                     fontWeight = FontWeight.SemiBold,

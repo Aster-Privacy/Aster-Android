@@ -54,6 +54,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import org.astermail.android.R
@@ -1327,6 +1328,7 @@ class MailViewModel @Inject constructor(
         }
         search_index_manager.remove_read_overlay(index_read_overlay)
         message_preloader.unbind_requester(preload_requester)
+        message_preloader.unbind_visible_requester(visible_preload_requester)
         live_sync_hub.unregister(this)
         super.onCleared()
     }
@@ -3003,16 +3005,40 @@ class MailViewModel @Inject constructor(
     }
 
     fun preload_message(item_id: String) {
-        if (item_id.isBlank() || item_id == DEMO_PHISH_ITEM_ID) return
-        if (_thread_state.value.item?.id == item_id) return
-        if (message_preloader.contains(item_id)) return
-        viewModelScope.launch(Dispatchers.Default) {
-            if (!preload_allowed()) return@launch
-            if (find_item(item_id) == null) return@launch
-            val grouping = repository.is_conversation_grouping_enabled
-            message_preloader.prepare(item_id) {
-                withTimeoutOrNull(thread_open_timeout_ms()) { build_preloaded_thread(item_id, grouping) }
+        if (!wants_preload(item_id)) return
+        viewModelScope.launch(Dispatchers.Default) { start_preload(item_id) }
+    }
+
+    private var visible_preload_job: Job? = null
+
+    private fun preload_visible(item_ids: List<String>) {
+        visible_preload_job?.cancel()
+        visible_preload_job = viewModelScope.launch(Dispatchers.Default) {
+            val gate = Semaphore(message_preload_parallelism)
+            item_ids.forEach { item_id ->
+                gate.acquire()
+                launch {
+                    try {
+                        if (wants_preload(item_id)) start_preload(item_id)?.join()
+                    } finally {
+                        gate.release()
+                    }
+                }
             }
+        }
+    }
+
+    private fun wants_preload(item_id: String): Boolean =
+        item_id.isNotBlank() &&
+            item_id != DEMO_PHISH_ITEM_ID &&
+            _thread_state.value.item?.id != item_id &&
+            !message_preloader.contains(item_id)
+
+    private fun start_preload(item_id: String): Job? {
+        if (!preload_allowed() || find_item(item_id) == null) return null
+        val grouping = repository.is_conversation_grouping_enabled
+        return message_preloader.prepare(item_id) {
+            withTimeoutOrNull(thread_open_timeout_ms()) { build_preloaded_thread(item_id, grouping) }
         }
     }
 
@@ -3042,6 +3068,7 @@ class MailViewModel @Inject constructor(
         } else {
             listOf(opened)
         }
+        if (token != null) runCatching { repository.persist_opened_thread(token, messages) }
         warm_preloaded_bodies(messages, item_id)
         withTimeoutOrNull(REACTION_WARM_TIMEOUT_MS) { warm_reactions(messages) }
         return preloaded_thread(item = item, messages = messages, thread_token = token, grouped = grouping)
@@ -5455,7 +5482,8 @@ class MailViewModel @Inject constructor(
         reported_count: Int? = null,
     ) {
         val had_demo = DEMO_PHISH_ITEM_ID in item_ids
-        @Suppress("NAME_SHADOWING") val item_ids = handle_demo_in(item_ids)
+        @Suppress("NAME_SHADOWING")
+        val item_ids = without_system_ids(handle_demo_in(item_ids), known_system_ids(item_ids))
         if (item_ids.isEmpty()) {
             if (had_demo) emit_toast(context.getString(toast_res))
             return
@@ -5536,6 +5564,8 @@ class MailViewModel @Inject constructor(
         in_spam: Boolean = _inbox_state.value.current_folder == "spam",
         reported_count: Int? = null,
     ) {
+        @Suppress("NAME_SHADOWING")
+        val item_ids = without_system_ids(item_ids, known_system_ids(item_ids))
         if (item_ids.isEmpty()) return
         val ids = item_ids.toSet()
         _reported_phishing_ids.update { it + ids }
@@ -5589,6 +5619,15 @@ class MailViewModel @Inject constructor(
         return found
     }
 
+    private fun known_system_ids(item_ids: Collection<String>): Set<String> {
+        val wanted = item_ids.toSet()
+        val listed = known_selection_items(wanted).values.filter { it.is_system_mail }.map { it.id }
+        val opened = _thread_state.value.messages
+            .filter { it.id in wanted && is_system_mail(it.raw_item.system_origin == true, it.raw_item.is_external == true) }
+            .map { it.id }
+        return (listed + opened).toSet()
+    }
+
     fun enable_trust_links(item_id: String) {
         _trust_links_enabled_ids.update { it + item_id }
     }
@@ -5609,6 +5648,8 @@ class MailViewModel @Inject constructor(
         val previous = _inbox_state.value.items
         val removed_items = previous.filter_in_ids(item_ids)
         val thread_tokens = conversation_thread_tokens(item_ids)
+        val system_ids = known_system_ids(item_ids)
+        val known_items = known_selection_items(item_ids)
         _inbox_state.value = _inbox_state.value.copy(
             items = previous.filter_not_in_ids(item_ids),
         )
@@ -5630,21 +5671,26 @@ class MailViewModel @Inject constructor(
                         runCatching { search_index_manager.mark_unspam(item_ids) }
                         val remove_job =
                             viewModelScope.launch { repository.remove_spam_senders(sender_emails) }
-                        emit_toast_undo(
-                            context.getString(R.string.moved_to_inbox),
-                            context.getString(R.string.undo),
-                        ) {
-                            undo_restore(
-                                removed_items = removed_items,
-                                search_removed = search_before,
-                                item_ids = item_ids,
-                                reindex = { search_index_manager.mark_spam(it) },
-                                restore = { repository.mark_spam(it, lookup_raw_items(it), thread_tokens) },
-                                stats_change = stats_change,
-                            )
-                            viewModelScope.launch {
-                                remove_job.join()
-                                repository.report_spam_senders(sender_emails)
+                        val respam = respam_plan(item_ids, system_ids, known_items, sender_emails)
+                        if (respam.ids.isEmpty()) {
+                            emit_toast(context.getString(R.string.moved_to_inbox))
+                        } else {
+                            emit_toast_undo(
+                                context.getString(R.string.moved_to_inbox),
+                                context.getString(R.string.undo),
+                            ) {
+                                undo_restore(
+                                    removed_items = removed_items.filter { it.id in respam.ids },
+                                    search_removed = search_before.filter { it.id in respam.ids },
+                                    item_ids = respam.ids,
+                                    reindex = { search_index_manager.mark_spam(it) },
+                                    restore = { repository.mark_spam(it, lookup_raw_items(it), thread_tokens) },
+                                    stats_change = stats_change,
+                                )
+                                viewModelScope.launch {
+                                    remove_job.join()
+                                    repository.report_spam_senders(respam.sender_emails)
+                                }
                             }
                         }
                         load_stats()
@@ -7140,9 +7186,11 @@ class MailViewModel @Inject constructor(
     }
 
     private val preload_requester: (String) -> Unit = { id -> preload_message(id) }
+    private val visible_preload_requester: (List<String>) -> Unit = { ids -> preload_visible(ids) }
 
     init {
         message_preloader.bind_requester(preload_requester)
+        message_preloader.bind_visible_requester(visible_preload_requester)
         live_sync_hub.register(this)
         seed_inbox_attachment_flags()
         observe_pending_actions()

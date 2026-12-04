@@ -49,8 +49,8 @@ object NotificationActionChoices {
         }
     }
 
-    fun visible(chosen: List<String>, has_code: Boolean): List<String> =
-        sanitize(chosen).take(if (has_code) MAX - 1 else MAX)
+    fun visible(chosen: List<String>, has_code: Boolean, system_mail: Boolean = false): List<String> =
+        sanitize(chosen).filterNot { system_mail && it == SPAM }.take(if (has_code) MAX - 1 else MAX)
 
     fun request_offset(id: String): Int = when (id) {
         ARCHIVE -> 0

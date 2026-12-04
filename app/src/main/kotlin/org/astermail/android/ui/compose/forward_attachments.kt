@@ -57,3 +57,16 @@ fun plan_forward_attachments(
     }
     return ForwardAttachmentPlan(carried, dropped)
 }
+
+fun is_embedded_in_quote(content_type: String, content_id: String?, bytes: ByteArray, quoted_html: String): Boolean {
+    if (content_id.isNullOrBlank() || bytes.isEmpty()) return false
+    if (!content_type.startsWith("image/", ignoreCase = true)) return false
+    val marker = ";base64," + java.util.Base64.getEncoder().encodeToString(bytes)
+    var start = quoted_html.indexOf(marker)
+    while (start >= 0) {
+        val next = quoted_html.getOrNull(start + marker.length)
+        if (next == null || !(next.isLetterOrDigit() || next == '+' || next == '/' || next == '=')) return true
+        start = quoted_html.indexOf(marker, start + 1)
+    }
+    return false
+}

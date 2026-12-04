@@ -2229,7 +2229,7 @@ private fun contacts_scrub_bubble(letter: String?, visible: Boolean, modifier: M
     ) {
         Text(
             text = last_letter,
-            color = Color.White,
+            color = colors.on_accent,
             fontSize = 30.sp,
             fontWeight = FontWeight.SemiBold,
         )

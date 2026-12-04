@@ -2489,7 +2489,7 @@ private fun detail_top_bar(
                     show_raw_source_dialog = true
                 }
                 detail_menu_divider()
-                if (report_target != null) detail_menu_action(
+                if (report_target != null && offers_spam_toggle(report_target, is_spam)) detail_menu_action(
                     icon = spam_action_icon(is_spam),
                     text = if (is_spam) stringResource(R.string.swipe_not_spam) else stringResource(R.string.report_spam),
                     tint = if (is_spam) colors.accent_blue else colors.danger,
@@ -2502,12 +2502,15 @@ private fun detail_top_bar(
                         mail_vm.unmark_spam(listOf(email_id), sender_emails_hint = spam_sender_hint)
                     } else {
                         is_spam_override = true
-                        mail_vm.mark_spam(listOf(email_id), sender_emails_hint = spam_sender_hint)
+                        mail_vm.mark_spam(
+                            listOf(report_target.item_id ?: email_id),
+                            sender_emails_hint = spam_sender_hint,
+                        )
                     }
                     on_back()
                 }
                 val reported_phishing by mail_vm.reported_phishing_ids.collectAsStateWithLifecycle()
-                if (report_target != null && email_id !in reported_phishing) {
+                if (report_target != null && offers_phishing_report(report_target) && email_id !in reported_phishing) {
                     detail_menu_action(
                         icon = TablerIcons.ShieldX,
                         text = stringResource(R.string.report_phishing),
@@ -2516,7 +2519,7 @@ private fun detail_top_bar(
                     ) {
                         show_topbar_menu = false
                         mail_vm.report_phishing(
-                            listOf(email_id),
+                            listOf(report_target.item_id ?: email_id),
                             sender_emails_hint = listOfNotNull(report_target.sender_email),
                             in_spam = is_spam,
                         )
@@ -2526,15 +2529,18 @@ private fun detail_top_bar(
                         }
                     }
                 }
-                detail_menu_action(
-                    icon = TablerIcons.Ban,
-                    text = stringResource(R.string.block_sender),
-                    tint = colors.danger,
-                ) {
-                    show_topbar_menu = false
-                    val sender = messages.lastOrNull()?.sender_email
-                    if (!sender.isNullOrBlank()) {
-                        pending_block_sender = sender
+                val block_candidate = messages.lastOrNull()?.sender_email ?: api_item?.sender_email
+                if (block_sender_offered(messages, api_item, block_candidate)) {
+                    detail_menu_action(
+                        icon = TablerIcons.Ban,
+                        text = stringResource(R.string.block_sender),
+                        tint = colors.danger,
+                    ) {
+                        show_topbar_menu = false
+                        val sender = messages.lastOrNull()?.sender_email
+                        if (!sender.isNullOrBlank()) {
+                            pending_block_sender = sender
+                        }
                     }
                 }
                 detail_menu_action(
@@ -2773,7 +2779,7 @@ private fun detail_bottom_bar(
                         "snooze" -> bottom_action(TablerIcons.Clock, stringResource(R.string.snooze)) {
                             show_snooze_sheet = true
                         }
-                        "spam" -> if (report_target != null) bottom_action(
+                        "spam" -> if (report_target != null && offers_spam_toggle(report_target, is_spam)) bottom_action(
                             spam_action_icon(is_spam),
                             if (is_spam) stringResource(R.string.swipe_not_spam) else stringResource(R.string.report_spam),
                             test_tag = "toolbar_spam",
@@ -2784,7 +2790,10 @@ private fun detail_bottom_bar(
                                 mail_vm.unmark_spam(listOf(email_id), sender_emails_hint = spam_sender_hint)
                             } else {
                                 is_spam_override = true
-                                mail_vm.mark_spam(listOf(email_id), sender_emails_hint = spam_sender_hint)
+                                mail_vm.mark_spam(
+                                    listOf(report_target.item_id ?: email_id),
+                                    sender_emails_hint = spam_sender_hint,
+                                )
                             }
                             on_back()
                         }
@@ -2879,7 +2888,7 @@ private fun detail_overlays(
             report_target
         }
         val phishing_target = sheet_report_target
-            ?.takeIf { item_target !in reported_phishing && email_id !in reported_phishing }
+            ?.takeIf { offers_phishing_report(it) && item_target !in reported_phishing && email_id !in reported_phishing }
         val destructive_action = org.astermail.android.mail.destructive_action_for(
             is_trashed = target_trashed,
             is_draft = inbox_state_for_folder.current_folder == "drafts",
@@ -2937,7 +2946,7 @@ private fun detail_overlays(
                     on_delete()
                 }
             },
-            show_spam = sheet_report_target != null,
+            show_spam = offers_spam_toggle(sheet_report_target, is_spam),
             on_spam = {
                 show_action_sheet = false
                 val spam_sender_hint = listOfNotNull(sheet_report_target?.sender_email)
@@ -2946,7 +2955,10 @@ private fun detail_overlays(
                     mail_vm.unmark_spam(listOf(item_target), sender_emails_hint = spam_sender_hint)
                 } else {
                     is_spam_override = true
-                    mail_vm.mark_spam(listOf(item_target), sender_emails_hint = spam_sender_hint)
+                    mail_vm.mark_spam(
+                        listOf(sheet_report_target?.item_id ?: item_target),
+                        sender_emails_hint = spam_sender_hint,
+                    )
                 }
                 on_back()
             },
@@ -2955,7 +2967,7 @@ private fun detail_overlays(
                 {
                     show_action_sheet = false
                     mail_vm.report_phishing(
-                        listOf(item_target),
+                        listOf(target.item_id ?: item_target),
                         sender_emails_hint = listOfNotNull(target.sender_email),
                         in_spam = is_spam,
                     )
@@ -3195,6 +3207,7 @@ private fun detail_overlays(
                 )
             },
             on_block = { address -> pending_block_sender = address },
+            can_block = block_sender_offered(messages, api_item, profile_target.first),
             on_result = { message -> show_toast(message) },
         )
     }
@@ -3473,7 +3486,7 @@ internal fun expanded_message(
         !msg.is_external
     val trust = remember_sender_trust(if (is_own_message) null else msg.trust_message)
     val message_trust = remember(msg.id, msg.raw_headers, is_own_message, is_system) {
-        if (is_own_message || is_system || !msg.can_report_phishing) null
+        if (is_own_message || is_system || msg.is_system_mail || !msg.can_report_phishing) null
         else org.astermail.android.mail.parse_message_trust(msg.raw_headers)
     }
     val links_blocked_state = rememberUpdatedState(
@@ -4315,8 +4328,12 @@ internal fun expanded_message(
             )
         }
 
-        val visible_attachments = msg.attachments.ifEmpty {
+        val loaded_attachments = msg.attachments.ifEmpty {
             if (attachments_loading && !attachments_failed) pending_attachments else emptyList()
+        }
+        val shown_html = html_part.takeUnless { plain_text_mode || msg.is_undecryptable || msg.is_body_pending }
+        val visible_attachments = remember(loaded_attachments, shown_html, msg.item_type) {
+            without_body_inline_attachments(loaded_attachments, shown_html, msg.item_type == "sent")
         }
         if (visible_attachments.isNotEmpty()) {
             attachment_section(

@@ -20,9 +20,12 @@
 
 package org.astermail.android.compose
 
+import org.astermail.android.ui.compose.is_embedded_in_quote
 import org.astermail.android.ui.compose.plan_forward_attachments
 import org.astermail.android.ui.mail.MessageAttachment
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ForwardAttachmentsTest {
@@ -101,5 +104,24 @@ class ForwardAttachmentsTest {
         )
         assertEquals(listOf("a", "b"), result.carried.map { it.id })
         assertEquals(listOf("c.pdf"), result.dropped)
+    }
+
+    @Test
+    fun recognizes_an_image_the_quote_already_embeds() {
+        val bytes = byteArrayOf(1, 2, 3, 4)
+        val quote = "<p>Hi</p><img src=\"data:image/png;base64,AQIDBA==\">"
+        assertTrue(is_embedded_in_quote("image/png", "<pasted@x>", bytes, quote))
+    }
+
+    @Test
+    fun keeps_images_the_quote_does_not_embed() {
+        val bytes = byteArrayOf(1, 2, 3, 4)
+        val quote = "<p>Hi</p><img src=\"data:image/png;base64,AQIDBA==\">"
+        assertFalse(is_embedded_in_quote("image/png", "pasted@x", byteArrayOf(9, 9, 9), quote))
+        assertFalse(is_embedded_in_quote("image/png", null, bytes, quote))
+        assertFalse(is_embedded_in_quote("application/pdf", "pasted@x", bytes, quote))
+        assertFalse(is_embedded_in_quote("image/png", "pasted@x", byteArrayOf(1, 2, 3), quote))
+        assertFalse(is_embedded_in_quote("image/png", "pasted@x", bytes, "<p>Hi</p>"))
+        assertFalse(is_embedded_in_quote("image/png", "pasted@x", byteArrayOf(), quote))
     }
 }
