@@ -2978,6 +2978,7 @@
     <string name="scheduled_reschedule">Neu planen</string>
     <string name="scheduled_rescheduled">Sendezeit aktualisiert</string>
     <string name="scheduled_send_connected_account">Geplanter Versand ist für verbundene Konten nicht verfügbar. Senden Sie diese Nachricht jetzt oder wählen Sie eine Aster-Adresse.</string>
+    <string name="external_send_reconnect_required">Um von diesem Konto zu senden, verbinden Sie es erneut und erlauben Sie Aster Mail, E-Mails zu senden.</string>
     <string name="scheduled_send_failed">Diese Nachricht konnte nicht gesendet werden. Wählen Sie eine neue Sendezeit, um es erneut zu versuchen.</string>
     <string name="scheduled_send_now">Jetzt senden</string>
     <string name="scheduled_send_time">Geplant für %1$s</string>

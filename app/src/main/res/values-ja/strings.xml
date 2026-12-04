@@ -2959,6 +2959,7 @@
     <string name="scheduled_reschedule">再スケジュール</string>
     <string name="scheduled_rescheduled">送信時刻を更新しました</string>
     <string name="scheduled_send_connected_account">接続済みアカウントでは送信予約を利用できません。今すぐ送信するか、Aster のアドレスを選んでください。</string>
+    <string name="external_send_reconnect_required">このアカウントから送信するには、アカウントを再接続して Aster Mail にメールの送信を許可してください。</string>
     <string name="scheduled_send_failed">このメッセージを送信できませんでした。新しい送信時刻を選んでもう一度お試しください。</string>
     <string name="scheduled_send_now">今すぐ送信</string>
     <string name="scheduled_send_time">%1$s に送信予定</string>

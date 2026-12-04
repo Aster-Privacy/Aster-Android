@@ -199,8 +199,9 @@ class ExternalAccountsViewModel @Inject constructor(
     }
 
     fun consume_authorize_url() {
+        val provider = _state.value.connecting_provider
         _state.value = _state.value.copy(authorize_url = null)
-        poll_for_new_account()
+        poll_for_new_account(provider)
     }
 
     fun cancel_oauth() {
@@ -210,16 +211,19 @@ class ExternalAccountsViewModel @Inject constructor(
 
     private var poll_job: Job? = null
 
-    private fun poll_for_new_account() {
+    private fun poll_for_new_account(provider: String?) {
         poll_job?.cancel()
         poll_job = viewModelScope.launch {
-            val before_tokens = _state.value.accounts.map { it.account_token }.toSet()
+            val before = _state.value.accounts
+            val before_tokens = before.map { it.account_token }.toSet()
+            var latest = before
             repeat(60) {
                 delay(2000)
                 val res = runCatching { withContext(Dispatchers.IO) { api.list_accounts() } }
                     .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
                     .getOrNull()
                 if (res != null) {
+                    latest = res.accounts
                     val new_one = res.accounts.firstOrNull { it.account_token !in before_tokens }
                     if (new_one != null) {
                         _state.value = _state.value.copy(
@@ -231,6 +235,12 @@ class ExternalAccountsViewModel @Inject constructor(
                         return@launch
                     }
                 }
+            }
+            val signed_in_again = provider?.let { reauthorized_account(before, latest, it) }
+            if (signed_in_again != null) {
+                _state.value = _state.value.copy(accounts = latest, connecting_provider = null)
+                trigger_sync(signed_in_again.account_token)
+                return@launch
             }
             _state.value = _state.value.copy(
                 connecting_provider = null,
@@ -549,12 +559,42 @@ class ExternalAccountsViewModel @Inject constructor(
     }
 }
 
+private val sending_oauth_providers = setOf("microsoft", "yahoo")
+
+private fun provider_can_send(oauth_provider: String?): Boolean =
+    oauth_provider == null || oauth_provider in sending_oauth_providers
+
+private fun sender_address(account: ExternalAccount, state: ExternalAccountsUiState): String? {
+    if (!account.is_enabled || !provider_can_send(account.oauth_provider)) return null
+    val stored = state.decrypted[account.account_token]?.email?.trim().orEmpty()
+    val is_unnamed = stored.isBlank() || stored.endsWith("@import")
+    val email = if (account.oauth_provider != null && is_unnamed) {
+        account.oauth_email?.trim().orEmpty()
+    } else {
+        stored
+    }
+    return email.takeIf { it.contains('@') && !it.endsWith("@import") }
+}
+
+fun reauthorized_account(
+    before: List<ExternalAccount>,
+    after: List<ExternalAccount>,
+    provider: String,
+): ExternalAccount? {
+    val seen = before.associateBy { it.account_token }
+    return after.firstOrNull { account ->
+        val previous = seen[account.account_token] ?: return@firstOrNull false
+        val was_repaired = previous.needs_reauth
+        val was_saved_again = previous.updated_at != account.updated_at &&
+            previous.last_sync_at == account.last_sync_at
+        account.oauth_provider == provider && !account.needs_reauth && (was_repaired || was_saved_again)
+    }
+}
+
 fun external_sender_map(state: ExternalAccountsUiState): Map<String, String> {
     val result = LinkedHashMap<String, String>()
     state.accounts.forEach { account ->
-        if (!account.is_enabled || account.oauth_provider != null) return@forEach
-        val email = state.decrypted[account.account_token]?.email?.trim().orEmpty()
-        if (email.isBlank() || email.endsWith("@import") || !email.contains('@')) return@forEach
+        val email = sender_address(account, state) ?: return@forEach
         result.putIfAbsent(email, account.account_token)
     }
     return result
@@ -563,9 +603,7 @@ fun external_sender_map(state: ExternalAccountsUiState): Map<String, String> {
 fun external_sender_ids(state: ExternalAccountsUiState): Map<String, String> {
     val result = LinkedHashMap<String, String>()
     state.accounts.forEach { account ->
-        if (!account.is_enabled || account.oauth_provider != null) return@forEach
-        val email = state.decrypted[account.account_token]?.email?.trim().orEmpty()
-        if (email.isBlank() || email.endsWith("@import") || !email.contains('@')) return@forEach
+        val email = sender_address(account, state) ?: return@forEach
         result.putIfAbsent(account.id, email)
     }
     return result

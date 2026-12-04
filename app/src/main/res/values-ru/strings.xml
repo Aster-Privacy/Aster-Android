@@ -3021,6 +3021,7 @@
     <string name="scheduled_reschedule">Изменить время</string>
     <string name="scheduled_rescheduled">Время отправки обновлено</string>
     <string name="scheduled_send_connected_account">Отложенная отправка недоступна для подключенных аккаунтов. Отправьте это сообщение сейчас или выберите адрес Aster.</string>
+    <string name="external_send_reconnect_required">Чтобы отправлять письма с этой учётной записи, подключите её заново и разрешите Aster Mail отправлять почту.</string>
     <string name="scheduled_send_failed">Не удалось отправить это сообщение. Выберите новое время отправки, чтобы повторить попытку.</string>
     <string name="scheduled_send_now">Отправить сейчас</string>
     <string name="scheduled_send_time">Запланировано на %1$s</string>

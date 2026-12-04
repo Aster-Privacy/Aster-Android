@@ -2997,6 +2997,7 @@
     <string name="scheduled_reschedule">Riprogramma</string>
     <string name="scheduled_rescheduled">Orario di invio aggiornato</string>
     <string name="scheduled_send_connected_account">L\'invio programmato non è disponibile per gli account collegati. Invia subito questo messaggio oppure scegli un indirizzo Aster.</string>
+    <string name="external_send_reconnect_required">Per inviare da questo account, lo ricolleghi e consenta ad Aster Mail di inviare posta.</string>
     <string name="scheduled_send_failed">Non è stato possibile inviare questo messaggio. Scegli un nuovo orario di invio per riprovare.</string>
     <string name="scheduled_send_now">Invia ora</string>
     <string name="scheduled_send_time">Programmato per il %1$s</string>

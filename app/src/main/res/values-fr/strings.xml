@@ -3026,6 +3026,7 @@
     <string name="scheduled_reschedule">Reprogrammer</string>
     <string name="scheduled_rescheduled">Heure d\'envoi mise à jour</string>
     <string name="scheduled_send_connected_account">L\'envoi programmé n\'est pas disponible pour les comptes connectés. Envoie ce message maintenant ou choisis une adresse Aster.</string>
+    <string name="external_send_reconnect_required">Pour envoyer depuis ce compte, reconnectez-le et autorisez Aster Mail à envoyer des e-mails.</string>
     <string name="scheduled_send_failed">Ce message n\'a pas pu être envoyé. Choisis une nouvelle heure d\'envoi pour réessayer.</string>
     <string name="scheduled_send_now">Envoyer maintenant</string>
     <string name="scheduled_send_time">Programmé pour le %1$s</string>
