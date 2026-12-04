@@ -3954,7 +3954,7 @@
     <string name="onboarding_recovery_note">Aster ne peut ni voir votre mot de passe ni lire vos e-mails. Si vous oubliez votre mot de passe, ces codes sont nécessaires pour récupérer votre compte.</string>
     <string name="onboarding_plan_subtitle">Choisissez le forfait qui vous convient. Vous pouvez le modifier ou l\'annuler à tout moment.</string>
     <string name="onboarding_plan_value_subtitle">Chaque forfait garde vos e-mails chiffrés et sans publicité. Les forfaits payants ajoutent du stockage, des alias et vos propres domaines.</string>
-    <string name="signup_plan_free_includes">Free comprend 1 Go de stockage, 3 alias et 1 domaine personnalisé.</string>
+    <string name="signup_plan_free_includes">Free comprend 10 Go de stockage, 5 alias et 1 domaine personnalisé.</string>
     <string name="onboarding_address_label">Votre adresse Aster</string>
     <string name="onboarding_address_subtitle">Choisissez l\'adresse avec laquelle vous envoyez et recevez vos e-mails. Vous pourrez en ajouter d\'autres plus tard.</string>
     <string name="setup_stage_keys">Création de vos clés de chiffrement</string>

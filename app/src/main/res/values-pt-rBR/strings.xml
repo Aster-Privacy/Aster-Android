@@ -3925,7 +3925,7 @@
     <string name="onboarding_recovery_note">A Aster não consegue ver sua senha nem ler seus e-mails. Se você esquecer a senha, precisa destes códigos para recuperar a conta.</string>
     <string name="onboarding_plan_subtitle">Escolha o plano ideal para você. Você pode mudar ou cancelar quando quiser.</string>
     <string name="onboarding_plan_value_subtitle">Todos os planos mantêm seu e-mail criptografado e sem anúncios. Os planos pagos adicionam armazenamento, aliases e domínios próprios.</string>
-    <string name="signup_plan_free_includes">O Free inclui 1 GB de armazenamento, 3 aliases e 1 domínio personalizado.</string>
+    <string name="signup_plan_free_includes">O Free inclui 10 GB de armazenamento, 5 aliases e 1 domínio personalizado.</string>
     <string name="onboarding_address_label">Seu endereço Aster</string>
     <string name="onboarding_address_subtitle">Escolha o endereço que você usa para enviar e receber e-mails. Você pode adicionar mais endereços depois.</string>
     <string name="setup_stage_keys">Criando suas chaves de criptografia</string>

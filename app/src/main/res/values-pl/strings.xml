@@ -3967,7 +3967,7 @@
     <string name="onboarding_recovery_note">Aster nie widzi Twojego hasła ani nie czyta Twojej poczty. Jeśli zapomnisz hasła, potrzebujesz tych kodów, aby odzyskać konto.</string>
     <string name="onboarding_plan_subtitle">Wybierz plan, który Ci odpowiada. Możesz go zmienić lub anulować w dowolnym momencie.</string>
     <string name="onboarding_plan_value_subtitle">Każdy plan zapewnia szyfrowaną pocztę bez reklam. Płatne plany dodają miejsce, aliasy i własne domeny.</string>
-    <string name="signup_plan_free_includes">Free obejmuje 1 GB miejsca, 3 aliasy i 1 własną domenę.</string>
+    <string name="signup_plan_free_includes">Free obejmuje 10 GB miejsca, 5 aliasów i 1 własną domenę.</string>
     <string name="onboarding_address_label">Twój adres Aster</string>
     <string name="onboarding_address_subtitle">Wybierz adres, z którego wysyłasz i odbierasz pocztę. Więcej adresów możesz dodać później.</string>
     <string name="setup_stage_keys">Tworzenie kluczy szyfrowania</string>

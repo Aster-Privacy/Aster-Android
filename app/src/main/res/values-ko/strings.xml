@@ -3867,7 +3867,7 @@
     <string name="onboarding_recovery_note">Aster는 비밀번호를 볼 수 없고 메일을 읽을 수도 없습니다. 비밀번호를 잊으면 계정을 복구하는 데 이 코드가 필요합니다.</string>
     <string name="onboarding_plan_subtitle">나에게 맞는 요금제를 선택하세요. 언제든지 변경하거나 취소할 수 있습니다.</string>
     <string name="onboarding_plan_value_subtitle">모든 요금제에서 메일은 암호화되며 광고가 없습니다. 유료 요금제는 저장 공간, 별칭, 나만의 도메인을 더해 줍니다.</string>
-    <string name="signup_plan_free_includes">Free에는 1GB 저장 공간, 별칭 3개, 맞춤 도메인 1개가 포함됩니다.</string>
+    <string name="signup_plan_free_includes">Free에는 10GB 저장 공간, 별칭 5개, 맞춤 도메인 1개가 포함됩니다.</string>
     <string name="onboarding_address_label">Aster 주소</string>
     <string name="onboarding_address_subtitle">메일을 보내고 받을 주소를 선택하세요. 주소는 나중에 더 추가할 수 있습니다.</string>
     <string name="setup_stage_keys">암호화 키를 만드는 중</string>

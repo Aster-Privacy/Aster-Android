@@ -3867,7 +3867,7 @@
     <string name="onboarding_recovery_note">Aster 无法查看你的密码，也无法读取你的邮件。如果你忘记密码，需要这些代码才能恢复账户。</string>
     <string name="onboarding_plan_subtitle">选择适合你的套餐。你可以随时更改或取消。</string>
     <string name="onboarding_plan_value_subtitle">每个套餐都会加密您的邮件且没有广告。付费套餐提供更多存储空间、别名和自有域名。</string>
-    <string name="signup_plan_free_includes">Free 包含 1 GB 存储空间、3 个别名和 1 个自定义域名。</string>
+    <string name="signup_plan_free_includes">Free 包含 10 GB 存储空间、5 个别名和 1 个自定义域名。</string>
     <string name="onboarding_address_label">你的 Aster 地址</string>
     <string name="onboarding_address_subtitle">选择你用来收发邮件的地址。之后可以添加更多地址。</string>
     <string name="setup_stage_keys">正在创建加密密钥</string>

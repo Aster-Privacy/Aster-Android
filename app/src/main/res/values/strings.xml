@@ -3952,7 +3952,7 @@
     <string name="onboarding_recovery_note">Aster can\'t see your password or read your mail. If you forget your password, you need these codes to recover your account.</string>
     <string name="onboarding_plan_subtitle">Pick the plan that fits you. You can change or cancel anytime.</string>
     <string name="onboarding_plan_value_subtitle">Every plan keeps your mail encrypted and ad-free. Paid plans add storage, aliases, and your own domains.</string>
-    <string name="signup_plan_free_includes">Free includes 1 GB of storage, 3 aliases, and 1 custom domain.</string>
+    <string name="signup_plan_free_includes">Free includes 10 GB of storage, 5 aliases, and 1 custom domain.</string>
     <string name="onboarding_address_label">Your Aster address</string>
     <string name="onboarding_address_subtitle">Choose the address you use to send and receive mail. You can add more addresses later.</string>
     <string name="setup_stage_keys">Creating your encryption keys</string>

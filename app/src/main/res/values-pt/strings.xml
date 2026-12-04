@@ -3925,7 +3925,7 @@
     <string name="onboarding_recovery_note">A Aster não consegue ver a sua palavra-passe nem ler o seu correio. Se se esquecer da palavra-passe, precisa destes códigos para recuperar a conta.</string>
     <string name="onboarding_plan_subtitle">Escolha o plano que lhe convém. Pode alterar ou cancelar a qualquer momento.</string>
     <string name="onboarding_plan_value_subtitle">Todos os planos mantêm o seu correio encriptado e sem anúncios. Os planos pagos acrescentam armazenamento, aliases e domínios próprios.</string>
-    <string name="signup_plan_free_includes">O Free inclui 1 GB de armazenamento, 3 aliases e 1 domínio personalizado.</string>
+    <string name="signup_plan_free_includes">O Free inclui 10 GB de armazenamento, 5 aliases e 1 domínio personalizado.</string>
     <string name="onboarding_address_label">O seu endereço Aster</string>
     <string name="onboarding_address_subtitle">Escolha o endereço com que envia e recebe e-mail. Pode adicionar mais endereços depois.</string>
     <string name="setup_stage_keys">A criar as suas chaves de encriptação</string>

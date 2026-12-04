@@ -3925,7 +3925,7 @@
     <string name="onboarding_recovery_note">Aster non può vedere la tua password né leggere la tua posta. Se dimentichi la password, ti servono questi codici per recuperare l\'account.</string>
     <string name="onboarding_plan_subtitle">Scegli il piano più adatto a te. Puoi cambiarlo o annullarlo in qualsiasi momento.</string>
     <string name="onboarding_plan_value_subtitle">Ogni piano mantiene la tua posta cifrata e senza pubblicità. I piani a pagamento aggiungono spazio, alias e domini personali.</string>
-    <string name="signup_plan_free_includes">Free include 1 GB di spazio, 3 alias e 1 dominio personalizzato.</string>
+    <string name="signup_plan_free_includes">Free include 10 GB di spazio, 5 alias e 1 dominio personalizzato.</string>
     <string name="onboarding_address_label">Il tuo indirizzo Aster</string>
     <string name="onboarding_address_subtitle">Scegli l\'indirizzo con cui invii e ricevi la posta. Puoi aggiungere altri indirizzi in seguito.</string>
     <string name="setup_stage_keys">Creazione delle chiavi di crittografia</string>

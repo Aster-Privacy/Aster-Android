@@ -3899,7 +3899,7 @@
     <string name="onboarding_recovery_note">Aster parolanızı göremez ve e-postalarınızı okuyamaz. Parolanızı unutursanız hesabınızı kurtarmak için bu kodlara ihtiyacınız olur.</string>
     <string name="onboarding_plan_subtitle">Size uygun planı seçin. İstediğiniz zaman değiştirebilir veya iptal edebilirsiniz.</string>
     <string name="onboarding_plan_value_subtitle">Her plan e-postanızı şifreli ve reklamsız tutar. Ücretli planlar depolama, takma ad ve kendi alan adlarınızı ekler.</string>
-    <string name="signup_plan_free_includes">Free planı 1 GB depolama, 3 takma ad ve 1 özel alan adı içerir.</string>
+    <string name="signup_plan_free_includes">Free planı 10 GB depolama, 5 takma ad ve 1 özel alan adı içerir.</string>
     <string name="onboarding_address_label">Aster adresiniz</string>
     <string name="onboarding_address_subtitle">E-posta gönderip aldığınız adresi seçin. Daha sonra başka adresler ekleyebilirsiniz.</string>
     <string name="setup_stage_keys">Şifreleme anahtarlarınız oluşturuluyor</string>

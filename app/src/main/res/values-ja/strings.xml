@@ -3874,7 +3874,7 @@
     <string name="onboarding_recovery_note">Aster はパスワードを見ることも、メールを読むこともできません。パスワードを忘れた場合、アカウントの復元にはこれらのコードが必要です。</string>
     <string name="onboarding_plan_subtitle">ご自身に合ったプランを選んでください。いつでも変更やキャンセルができます。</string>
     <string name="onboarding_plan_value_subtitle">どのプランでもメールは暗号化され、広告はありません。有料プランではストレージ、エイリアス、独自ドメインが増えます。</string>
-    <string name="signup_plan_free_includes">Free には 1 GB のストレージ、エイリアス 3 個、カスタムドメイン 1 個が含まれます。</string>
+    <string name="signup_plan_free_includes">Free には 10 GB のストレージ、エイリアス 5 個、カスタムドメイン 1 個が含まれます。</string>
     <string name="onboarding_address_label">Aster アドレス</string>
     <string name="onboarding_address_subtitle">メールの送受信に使うアドレスを選んでください。アドレスは後から追加できます。</string>
     <string name="setup_stage_keys">暗号化キーを作成しています</string>
