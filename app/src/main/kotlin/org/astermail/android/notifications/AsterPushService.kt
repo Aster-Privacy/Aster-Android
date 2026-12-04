@@ -35,15 +35,13 @@ class AsterPushService : PushService() {
 
     override fun onMessage(message: PushMessage, instance: String) {
         val app = applicationContext
-        if (!message.decrypted) {
-            run_off_main(app, on_rejected = { MailPollingWorker.enqueue_forced_notify(app) }) {
-                fetch_and_notify(app)
-            }
-            return
-        }
-        val payload = String(message.content, Charsets.UTF_8)
+        val payload = if (message.decrypted) String(message.content, Charsets.UTF_8) else null
         run_off_main(app, on_rejected = { MailPollingWorker.enqueue_forced_notify(app) }) {
-            deliver_payload(app, payload)
+            when (val route = UnifiedPushState.route_for(app, instance)) {
+                push_route.active -> if (payload == null) fetch_and_notify(app) else deliver_payload(app, payload)
+                is push_route.other -> handle_other_account_push(app, route.account_id, payload)
+                push_route.unknown -> Unit
+            }
         }
     }
 
@@ -54,13 +52,14 @@ class AsterPushService : PushService() {
         val p256dh = keys?.pubKey
         val auth = keys?.auth
         run_off_main(app) {
-            UnifiedPushState.save_endpoint(app, url, p256dh, auth)
+            UnifiedPushState.save_endpoint(app, url, p256dh, auth, instance)
             if (p256dh != null && auth != null) {
                 UnifiedPushState.register_with_backend(
                     context = app,
                     endpoint_url = url,
                     p256dh = p256dh,
                     auth = auth,
+                    instance = instance,
                 )
             }
         }
@@ -70,16 +69,16 @@ class AsterPushService : PushService() {
         val app = applicationContext
         run_off_main(app) {
             if (reason == FailedReason.VAPID_REQUIRED) {
-                UnifiedPushState.reregister_with_vapid(app)
+                UnifiedPushState.reregister_with_vapid(app, instance)
             } else {
-                UnifiedPushState.clear_endpoint(app)
+                UnifiedPushState.clear_endpoint(app, instance)
             }
         }
     }
 
     override fun onUnregistered(instance: String) {
         val app = applicationContext
-        run_off_main(app) { UnifiedPushState.clear_endpoint(app) }
+        run_off_main(app) { UnifiedPushState.clear_endpoint(app, instance) }
     }
 
     private fun deliver_payload(context: Context, payload: String) {

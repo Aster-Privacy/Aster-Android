@@ -42,6 +42,8 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import org.astermail.android.BuildConfig
 import org.astermail.android.api.ApiClient
+import org.astermail.android.contacts.sync.contact_sync_entry_point
+import org.astermail.android.contacts.sync.open_contact_sync_session
 import org.astermail.android.storage.TokenStore
 import org.unifiedpush.android.connector.UnifiedPush
 
@@ -137,107 +139,191 @@ object UnifiedPushState {
         runCatching { context.deleteSharedPreferences(LEGACY_PREFS_NAME) }
     }
 
-    fun endpoint(context: Context): String? =
-        push_prefs(context).getString(KEY_ENDPOINT, null)
+    private data class push_target(val instance: String, val account_id: String?)
+
+    private fun key(instance: String, base: String): String = push_pref_key(instance, base)
+
+    private fun legacy_session(context: Context): Boolean =
+        runCatching { TokenStore(context).access_token }.getOrNull() != null
+
+    private fun stored_accounts(context: Context): Pair<List<String>, String?>? = runCatching {
+        val store = contact_sync_entry_point(context).account_store()
+        store.get_all().map { it.id } to store.get_current_id()
+    }.getOrNull()
+
+    private fun account_has_session(context: Context, account_id: String, current_id: String?): Boolean =
+        if (account_id == current_id) {
+            legacy_session(context)
+        } else {
+            runCatching { contact_sync_entry_point(context).session_snapshot_store().has(account_id) }
+                .getOrDefault(false)
+        }
+
+    private fun targets(context: Context): List<push_target> {
+        val (ids, current_id) = stored_accounts(context) ?: (emptyList<String>() to null)
+        if (ids.isEmpty()) {
+            return if (legacy_session(context)) listOf(push_target(LEGACY_PUSH_INSTANCE, null)) else emptyList()
+        }
+        return ids
+            .filter { account_has_session(context, it, current_id) }
+            .map { push_target(push_instance_for(it), it) }
+    }
+
+    private fun active_target(context: Context): push_target? {
+        val (ids, current_id) = stored_accounts(context) ?: (emptyList<String>() to null)
+        if (ids.isEmpty() || current_id == null || current_id !in ids) {
+            return if (legacy_session(context)) push_target(LEGACY_PUSH_INSTANCE, null) else null
+        }
+        return push_target(push_instance_for(current_id), current_id)
+    }
+
+    fun route_for(context: Context, instance: String): push_route {
+        val (ids, current_id) = stored_accounts(context) ?: (emptyList<String>() to null)
+        return push_route_for(instance, ids, current_id)
+    }
+
+    fun account_label(context: Context, account_id: String): String? = runCatching {
+        contact_sync_entry_point(context).account_store().get_all()
+            .firstOrNull { it.id == account_id }?.email
+    }.getOrNull()
+
+    fun endpoint(context: Context, instance: String = LEGACY_PUSH_INSTANCE): String? =
+        push_prefs(context).getString(key(instance, KEY_ENDPOINT), null)
 
     fun has_pending_registration(context: Context): Boolean {
         if (distributor_missing(context)) return true
         val prefs = push_prefs(context)
-        val endpoint = prefs.getString(KEY_ENDPOINT, null)
-        val registered = prefs.getString(KEY_REGISTERED_ENDPOINT, null)
-        return endpoint == null || endpoint != registered
+        val pending = targets(context).ifEmpty { listOf(push_target(LEGACY_PUSH_INSTANCE, null)) }
+        return pending.any {
+            val endpoint = prefs.getString(key(it.instance, KEY_ENDPOINT), null)
+            val registered = prefs.getString(key(it.instance, KEY_REGISTERED_ENDPOINT), null)
+            endpoint == null || endpoint != registered
+        }
     }
 
-    fun save_endpoint(context: Context, url: String, p256dh: String?, auth: String?) {
+    fun save_endpoint(
+        context: Context,
+        url: String,
+        p256dh: String?,
+        auth: String?,
+        instance: String = LEGACY_PUSH_INSTANCE,
+    ) {
         val edit = push_prefs(context)
             .edit()
-            .putString(KEY_ENDPOINT, url)
+            .putString(key(instance, KEY_ENDPOINT), url)
         if (!p256dh.isNullOrBlank() && !auth.isNullOrBlank()) {
-            edit.putString(KEY_PENDING_P256DH, p256dh).putString(KEY_PENDING_AUTH, auth)
+            edit.putString(key(instance, KEY_PENDING_P256DH), p256dh)
+                .putString(key(instance, KEY_PENDING_AUTH), auth)
         }
         edit.apply()
     }
 
-    fun clear_endpoint(context: Context) {
+    fun clear_endpoint(context: Context, instance: String = LEGACY_PUSH_INSTANCE) {
         push_prefs(context)
             .edit()
-            .remove(KEY_ENDPOINT)
-            .remove(KEY_PENDING_P256DH)
-            .remove(KEY_PENDING_AUTH)
-            .remove(KEY_REGISTERED_ENDPOINT)
-            .remove(KEY_REGISTERED_P256DH)
-            .remove(KEY_REGISTERED_AUTH)
-            .remove(KEY_LAST_SUBSCRIBED_AT)
-            .remove(KEY_LAST_REGISTER_ATTEMPT_AT)
-            .remove(KEY_LAST_SUBSCRIBE_ATTEMPT_AT)
+            .remove(key(instance, KEY_ENDPOINT))
+            .remove(key(instance, KEY_PENDING_P256DH))
+            .remove(key(instance, KEY_PENDING_AUTH))
+            .remove(key(instance, KEY_REGISTERED_ENDPOINT))
+            .remove(key(instance, KEY_REGISTERED_P256DH))
+            .remove(key(instance, KEY_REGISTERED_AUTH))
+            .remove(key(instance, KEY_LAST_SUBSCRIBED_AT))
+            .remove(key(instance, KEY_LAST_REGISTER_ATTEMPT_AT))
+            .remove(key(instance, KEY_LAST_SUBSCRIBE_ATTEMPT_AT))
             .apply()
     }
 
     fun clear_backend_registration(context: Context) {
+        val instance = active_target(context)?.instance ?: LEGACY_PUSH_INSTANCE
         push_prefs(context)
             .edit()
-            .remove(KEY_REGISTERED_ENDPOINT)
-            .remove(KEY_REGISTERED_P256DH)
-            .remove(KEY_REGISTERED_AUTH)
-            .remove(KEY_LAST_SUBSCRIBED_AT)
-            .remove(KEY_LAST_REGISTER_ATTEMPT_AT)
-            .remove(KEY_LAST_SUBSCRIBE_ATTEMPT_AT)
+            .remove(key(instance, KEY_REGISTERED_ENDPOINT))
+            .remove(key(instance, KEY_REGISTERED_P256DH))
+            .remove(key(instance, KEY_REGISTERED_AUTH))
+            .remove(key(instance, KEY_LAST_SUBSCRIBED_AT))
+            .remove(key(instance, KEY_LAST_REGISTER_ATTEMPT_AT))
+            .remove(key(instance, KEY_LAST_SUBSCRIBE_ATTEMPT_AT))
             .apply()
     }
 
-    fun subscription_stale(context: Context): Boolean {
+    fun subscription_stale(context: Context): Boolean = targets(context).any { stale_for(context, it.instance) }
+
+    private fun stale_for(context: Context, instance: String): Boolean {
         val prefs = push_prefs(context)
-        val endpoint = prefs.getString(KEY_REGISTERED_ENDPOINT, null) ?: return false
-        val p256dh = prefs.getString(KEY_REGISTERED_P256DH, null) ?: return false
+        val endpoint = prefs.getString(key(instance, KEY_REGISTERED_ENDPOINT), null) ?: return false
+        val p256dh = prefs.getString(key(instance, KEY_REGISTERED_P256DH), null) ?: return false
         if (endpoint.isBlank() || p256dh.isBlank()) return false
-        val last = prefs.getLong(KEY_LAST_SUBSCRIBED_AT, 0L)
+        val last = prefs.getLong(key(instance, KEY_LAST_SUBSCRIBED_AT), 0L)
         return System.currentTimeMillis() - last > RESUBSCRIBE_INTERVAL_MS
     }
 
-    private fun has_session(context: Context): Boolean =
-        runCatching { TokenStore(context).access_token }.getOrNull() != null
+    fun remove_account(context: Context, account_id: String) {
+        val instance = push_instance_for(account_id)
+        runCatching { UnifiedPush.unregister(context, instance) }
+        clear_endpoint(context, instance)
+    }
 
     fun sync_registration(context: Context) {
-        if (!has_session(context)) return
+        val active = targets(context)
+        if (active.isEmpty()) return
         if (distributor_missing(context)) {
-            fall_back_to_built_in(context)
+            fall_back_to_built_in(context, active)
             return
         }
-        if (saved_distributor_stale(context)) clear_endpoint(context)
+        retire_legacy_instance(context, active)
+        if (saved_distributor_stale(context)) active.forEach { clear_endpoint(context, it.instance) }
+        active.forEach { sync_target(context, it) }
+    }
+
+    private fun retire_legacy_instance(context: Context, active: List<push_target>) {
+        if (active.any { it.instance == LEGACY_PUSH_INSTANCE }) return
         val prefs = push_prefs(context)
-        val endpoint = prefs.getString(KEY_ENDPOINT, null)
-        val p256dh = prefs.getString(KEY_PENDING_P256DH, null)
-        val auth = prefs.getString(KEY_PENDING_AUTH, null)
+        if (!prefs.contains(KEY_ENDPOINT) && !prefs.contains(KEY_REGISTERED_ENDPOINT)) return
+        runCatching { UnifiedPush.unregister(context, LEGACY_PUSH_INSTANCE) }
+        clear_endpoint(context, LEGACY_PUSH_INSTANCE)
+    }
+
+    private fun sync_target(context: Context, target: push_target) {
+        val prefs = push_prefs(context)
+        val instance = target.instance
+        val endpoint = prefs.getString(key(instance, KEY_ENDPOINT), null)
+        val p256dh = prefs.getString(key(instance, KEY_PENDING_P256DH), null)
+        val auth = prefs.getString(key(instance, KEY_PENDING_AUTH), null)
         if (endpoint.isNullOrBlank() || p256dh.isNullOrBlank() || auth.isNullOrBlank()) {
-            try_register(context)
+            try_register(context, instance)
             return
         }
-        register_with_backend(context, endpoint, p256dh, auth)
+        register_with_backend(context, endpoint, p256dh, auth, instance)
     }
 
     fun refresh_backend_subscription(context: Context) {
         val prefs = push_prefs(context)
-        val endpoint = prefs.getString(KEY_REGISTERED_ENDPOINT, null) ?: return
-        val p256dh = prefs.getString(KEY_REGISTERED_P256DH, null) ?: return
-        val auth = prefs.getString(KEY_REGISTERED_AUTH, null) ?: return
-        post_subscription(context, endpoint, p256dh, auth)
+        targets(context).forEach { target ->
+            val instance = target.instance
+            if (!stale_for(context, instance)) return@forEach
+            val endpoint = prefs.getString(key(instance, KEY_REGISTERED_ENDPOINT), null) ?: return@forEach
+            val p256dh = prefs.getString(key(instance, KEY_REGISTERED_P256DH), null) ?: return@forEach
+            val auth = prefs.getString(key(instance, KEY_REGISTERED_AUTH), null) ?: return@forEach
+            post_subscription(context, target, endpoint, p256dh, auth)
+        }
     }
 
-    private fun cooldown_active(context: Context, key: String, window_ms: Long): Boolean {
+    private fun cooldown_active(context: Context, base_key: String, instance: String, window_ms: Long): Boolean {
         val prefs = push_prefs(context)
-        val last = prefs.getLong(key, 0L)
+        val full_key = key(instance, base_key)
+        val last = prefs.getLong(full_key, 0L)
         val now = System.currentTimeMillis()
         if (last != 0L && now - last < window_ms) return true
-        prefs.edit().putLong(key, now).apply()
+        prefs.edit().putLong(full_key, now).apply()
         return false
     }
 
-    fun try_register(context: Context) {
+    fun try_register(context: Context, instance: String = LEGACY_PUSH_INSTANCE) {
         scope.launch {
             runCatching {
                 val distributors = UnifiedPush.getDistributors(context)
                 if (distributors.isEmpty()) return@launch
-                if (cooldown_active(context, KEY_LAST_REGISTER_ATTEMPT_AT, REGISTER_COOLDOWN_MS)) {
+                if (cooldown_active(context, KEY_LAST_REGISTER_ATTEMPT_AT, instance, REGISTER_COOLDOWN_MS)) {
                     return@launch
                 }
                 val acked = UnifiedPush.getAckDistributor(context)
@@ -248,7 +334,7 @@ object UnifiedPushState {
                     installed = distributors,
                 ).target ?: return@launch
                 if (acked != target) UnifiedPush.saveDistributor(context, target)
-                UnifiedPush.register(context, vapid = get_vapid_public_key(context))
+                UnifiedPush.register(context, instance = instance, vapid = get_vapid_public_key(context))
             }
         }
     }
@@ -294,13 +380,10 @@ object UnifiedPushState {
     fun choose_distributor(context: Context, distributor: String, label: String?) {
         if (!distributor_choice_supported()) return
         val external = distributor != context.packageName
+        val instances = targets(context).map { it.instance }.ifEmpty { listOf(LEGACY_PUSH_INSTANCE) }
         val edit = push_prefs(context).edit()
             .remove(KEY_DISTRIBUTOR_FALLBACK_LABEL)
-            .remove(KEY_ENDPOINT)
-            .remove(KEY_PENDING_P256DH)
-            .remove(KEY_PENDING_AUTH)
-            .remove(KEY_LAST_REGISTER_ATTEMPT_AT)
-            .remove(KEY_LAST_SUBSCRIBE_ATTEMPT_AT)
+        instances.forEach { drop_pending_endpoint(edit, it) }
         if (external) {
             edit.putString(KEY_DISTRIBUTOR_CHOICE, distributor)
                 .putString(KEY_DISTRIBUTOR_CHOICE_LABEL, label?.takeIf { it.isNotBlank() } ?: distributor)
@@ -311,21 +394,25 @@ object UnifiedPushState {
         switch_distributor(context, distributor)
     }
 
-    private fun fall_back_to_built_in(context: Context) {
+    private fun drop_pending_endpoint(edit: android.content.SharedPreferences.Editor, instance: String) {
+        edit.remove(key(instance, KEY_ENDPOINT))
+            .remove(key(instance, KEY_PENDING_P256DH))
+            .remove(key(instance, KEY_PENDING_AUTH))
+            .remove(key(instance, KEY_LAST_REGISTER_ATTEMPT_AT))
+            .remove(key(instance, KEY_LAST_SUBSCRIBE_ATTEMPT_AT))
+    }
+
+    private fun fall_back_to_built_in(context: Context, active: List<push_target>) {
         val prefs = push_prefs(context)
         val label = prefs.getString(KEY_DISTRIBUTOR_CHOICE_LABEL, null)
             ?: prefs.getString(KEY_DISTRIBUTOR_CHOICE, null)
             ?: return
-        prefs.edit()
+        val edit = prefs.edit()
             .remove(KEY_DISTRIBUTOR_CHOICE)
             .remove(KEY_DISTRIBUTOR_CHOICE_LABEL)
             .putString(KEY_DISTRIBUTOR_FALLBACK_LABEL, label)
-            .remove(KEY_ENDPOINT)
-            .remove(KEY_PENDING_P256DH)
-            .remove(KEY_PENDING_AUTH)
-            .remove(KEY_LAST_REGISTER_ATTEMPT_AT)
-            .remove(KEY_LAST_SUBSCRIBE_ATTEMPT_AT)
-            .commit()
+        active.forEach { drop_pending_endpoint(edit, it.instance) }
+        edit.commit()
         runCatching { PushDistributorNotifier.notify_fallback(context, label) }
         val installed = installed_distributors(context)
         val target = resolve_push_distributor(context.packageName, null, null, installed).target ?: return
@@ -335,21 +422,27 @@ object UnifiedPushState {
     private fun switch_distributor(context: Context, distributor: String) {
         scope.launch {
             runCatching {
-                if (!has_session(context)) return@launch
+                val active = targets(context)
+                if (active.isEmpty()) return@launch
                 if (distributor !in UnifiedPush.getDistributors(context)) return@launch
                 UnifiedPush.saveDistributor(context, distributor)
-                push_prefs(context).edit().putLong(KEY_LAST_REGISTER_ATTEMPT_AT, System.currentTimeMillis()).apply()
-                UnifiedPush.register(context, vapid = get_vapid_public_key(context))
+                val vapid = get_vapid_public_key(context)
+                active.forEach {
+                    push_prefs(context).edit()
+                        .putLong(key(it.instance, KEY_LAST_REGISTER_ATTEMPT_AT), System.currentTimeMillis())
+                        .apply()
+                    UnifiedPush.register(context, instance = it.instance, vapid = vapid)
+                }
             }
         }
     }
 
-    fun reregister_with_vapid(context: Context) {
+    fun reregister_with_vapid(context: Context, instance: String = LEGACY_PUSH_INSTANCE) {
         scope.launch {
             runCatching {
-                if (!has_session(context)) return@launch
+                if (targets(context).none { it.instance == instance }) return@launch
                 val vapid = get_vapid_public_key(context) ?: return@launch
-                UnifiedPush.register(context, vapid = vapid)
+                UnifiedPush.register(context, instance = instance, vapid = vapid)
             }
         }
     }
@@ -379,8 +472,10 @@ object UnifiedPushState {
     }
 
     fun unregister(context: Context) {
-        runCatching { UnifiedPush.unregister(context) }
-        clear_endpoint(context)
+        targets(context).forEach {
+            runCatching { UnifiedPush.unregister(context, it.instance) }
+            clear_endpoint(context, it.instance)
+        }
     }
 
     fun register_with_backend(
@@ -388,13 +483,15 @@ object UnifiedPushState {
         endpoint_url: String,
         p256dh: String,
         auth: String,
+        instance: String = LEGACY_PUSH_INSTANCE,
     ) {
+        val target = targets(context).firstOrNull { it.instance == instance } ?: return
         val prefs = push_prefs(context)
-        val unchanged = prefs.getString(KEY_REGISTERED_ENDPOINT, null) == endpoint_url &&
-            prefs.getString(KEY_REGISTERED_P256DH, null) == p256dh &&
-            prefs.getString(KEY_REGISTERED_AUTH, null) == auth
-        if (unchanged && !subscription_stale(context)) return
-        post_subscription(context, endpoint_url, p256dh, auth)
+        val unchanged = prefs.getString(key(instance, KEY_REGISTERED_ENDPOINT), null) == endpoint_url &&
+            prefs.getString(key(instance, KEY_REGISTERED_P256DH), null) == p256dh &&
+            prefs.getString(key(instance, KEY_REGISTERED_AUTH), null) == auth
+        if (unchanged && !stale_for(context, instance)) return
+        post_subscription(context, target, endpoint_url, p256dh, auth)
     }
 
     private fun device_id(context: Context): String {
@@ -406,57 +503,77 @@ object UnifiedPushState {
         return generated
     }
 
+    private suspend fun with_client(
+        context: Context,
+        target: push_target,
+        block: suspend (ApiClient) -> Unit,
+    ) {
+        val account_id = target.account_id
+        val is_active = account_id == null ||
+            runCatching { contact_sync_entry_point(context).account_store().get_current_id() == account_id }
+                .getOrDefault(false)
+        if (is_active) {
+            val client = EntryPointAccessors.fromApplication(
+                context.applicationContext,
+                ApiClientEntryPoint::class.java,
+            ).api_client()
+            block(client)
+            return
+        }
+        val session = open_contact_sync_session(context, account_id ?: return) ?: return
+        session.use { block(it.client) }
+    }
+
     private fun post_subscription(
         context: Context,
+        target: push_target,
         endpoint_url: String,
         p256dh: String,
         auth: String,
     ) {
-        if (!has_session(context)) return
-        if (cooldown_active(context, KEY_LAST_SUBSCRIBE_ATTEMPT_AT, SUBSCRIBE_COOLDOWN_MS)) return
+        val instance = target.instance
+        if (cooldown_active(context, KEY_LAST_SUBSCRIBE_ATTEMPT_AT, instance, SUBSCRIBE_COOLDOWN_MS)) return
         val prefs = push_prefs(context)
-        val previous_endpoint = prefs.getString(KEY_REGISTERED_ENDPOINT, null)
+        val previous_endpoint = prefs.getString(key(instance, KEY_REGISTERED_ENDPOINT), null)
         scope.launch {
             runCatching {
-                val client = EntryPointAccessors.fromApplication(
-                    context.applicationContext,
-                    ApiClientEntryPoint::class.java,
-                ).api_client()
-                val request = SubscribeRequest(
-                    endpoint = endpoint_url,
-                    p256dh = p256dh,
-                    auth = auth,
-                    user_agent = "Aster-Android",
-                    device_id = device_id(context),
-                )
-                val response = client.http.post("${client.base_url}/api/sync/v1/web-push/subscribe") {
-                    contentType(ContentType.Application.Json)
-                    setBody(request)
-                }
-                if (!response.status.isSuccess()) {
-                    prefs.edit()
-                        .putLong(KEY_LAST_SUBSCRIBE_ATTEMPT_AT, attempt_stamp_after(false, 0L))
-                        .apply()
-                }
-                if (response.status.isSuccess()) {
-                    prefs.edit()
-                        .putString(KEY_REGISTERED_ENDPOINT, endpoint_url)
-                        .putString(KEY_REGISTERED_P256DH, p256dh)
-                        .putString(KEY_REGISTERED_AUTH, auth)
-                        .putLong(KEY_LAST_SUBSCRIBED_AT, System.currentTimeMillis())
-                        .apply()
-                    if (!previous_endpoint.isNullOrBlank() && previous_endpoint != endpoint_url) {
-                        runCatching {
-                            client.http.delete("${client.base_url}/api/sync/v1/web-push/subscribe") {
-                                contentType(ContentType.Application.Json)
-                                setBody(UnsubscribeRequest(endpoint = previous_endpoint))
+                with_client(context, target) { client ->
+                    val request = SubscribeRequest(
+                        endpoint = endpoint_url,
+                        p256dh = p256dh,
+                        auth = auth,
+                        user_agent = "Aster-Android",
+                        device_id = device_id(context),
+                    )
+                    val response = client.http.post("${client.base_url}/api/sync/v1/web-push/subscribe") {
+                        contentType(ContentType.Application.Json)
+                        setBody(request)
+                    }
+                    if (!response.status.isSuccess()) {
+                        prefs.edit()
+                            .putLong(key(instance, KEY_LAST_SUBSCRIBE_ATTEMPT_AT), attempt_stamp_after(false, 0L))
+                            .apply()
+                    }
+                    if (response.status.isSuccess()) {
+                        prefs.edit()
+                            .putString(key(instance, KEY_REGISTERED_ENDPOINT), endpoint_url)
+                            .putString(key(instance, KEY_REGISTERED_P256DH), p256dh)
+                            .putString(key(instance, KEY_REGISTERED_AUTH), auth)
+                            .putLong(key(instance, KEY_LAST_SUBSCRIBED_AT), System.currentTimeMillis())
+                            .apply()
+                        if (!previous_endpoint.isNullOrBlank() && previous_endpoint != endpoint_url) {
+                            runCatching {
+                                client.http.delete("${client.base_url}/api/sync/v1/web-push/subscribe") {
+                                    contentType(ContentType.Application.Json)
+                                    setBody(UnsubscribeRequest(endpoint = previous_endpoint))
+                                }
                             }
                         }
                     }
                 }
             }.onFailure {
                 prefs.edit()
-                    .putLong(KEY_LAST_SUBSCRIBE_ATTEMPT_AT, attempt_stamp_after(false, 0L))
+                    .putLong(key(instance, KEY_LAST_SUBSCRIBE_ATTEMPT_AT), attempt_stamp_after(false, 0L))
                     .apply()
             }
         }

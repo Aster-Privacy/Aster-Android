@@ -29,7 +29,6 @@ object AccountSwitchNotifications {
     }
 
     fun resubscribe_for_new_account(context: Context) {
-        UnifiedPushState.clear_backend_registration(context)
         UnifiedPushState.sync_registration(context)
     }
 }
