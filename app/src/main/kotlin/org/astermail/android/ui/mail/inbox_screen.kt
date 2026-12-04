@@ -375,7 +375,12 @@ fun reconcile_email_rows(rows: MutableList<Email>, merged: List<Email>) {
     apply_email_rows(rows, reconciled_email_rows(rows.toList(), merged))
 }
 
-internal data class selection_flag_set(val starred: Boolean, val trashed: Boolean, val read: Boolean)
+internal data class selection_flag_set(
+    val starred: Boolean,
+    val trashed: Boolean,
+    val read: Boolean,
+    val system: Boolean = false,
+)
 
 internal data class inbox_email_result(val folder: String, val emails: List<Email>, val ids_signature: Int)
 
@@ -1579,18 +1584,23 @@ fun InboxScreen(
                 var all_starred = true
                 var all_trashed = true
                 var all_read = true
+                var all_system = true
                 for (email in emails) {
                     if (email.thread_id !in ids && email.id !in ids) continue
                     picked_any = true
+                    if (!org.astermail.android.mail.is_system_mail(email.system_origin, email.is_external)) {
+                        all_system = false
+                    }
                     if (!email.is_starred) all_starred = false
                     if (!email.is_trashed) all_trashed = false
                     if (!email.is_read) all_read = false
-                    if (!all_starred && !all_trashed && !all_read) break
+                    if (!all_starred && !all_trashed && !all_read && !all_system) break
                 }
                 selection_flag_set(
                     starred = picked_any && all_starred,
                     trashed = picked_any && all_trashed,
                     read = picked_any && all_read,
+                    system = picked_any && all_system,
                 )
             }
         }
@@ -1601,6 +1611,7 @@ fun InboxScreen(
         selection_flags.trashed
     val selection_folder = if (selection_all_trashed) "trash" else current_folder
     val selection_all_read = selected_ids.isNotEmpty() && selection_flags.read
+    val selection_all_system = selected_ids.isNotEmpty() && !scope_selection && selection_flags.system
     val can_offer_scope_selection = select_mode &&
         scope_selection_allowed(select_all_active, filter_active) &&
         !scope_selection_confirmed &&
@@ -2058,7 +2069,7 @@ fun InboxScreen(
                 reported_count = picked.ids.size,
             )
             emails.removeAll { it.id in reported }
-            notify_if_scope_incomplete(picked.ids.size)
+            notify_if_scope_incomplete(ids.size)
         }
         exit_select_mode()
     }
@@ -2081,7 +2092,7 @@ fun InboxScreen(
                 reported_count = picked.ids.size,
             )
             if (!in_spam) emails.removeAll { it.id in reported }
-            notify_if_scope_incomplete(picked.ids.size)
+            notify_if_scope_incomplete(ids.size)
         }
         exit_select_mode()
     }
@@ -2769,6 +2780,9 @@ fun InboxScreen(
                             end_label = if (end != hoisted_swipe_config.end_action) delete_forever_label_outer else hoisted_swipe_config.end_label,
                         )
                     }
+                    val system_keys by remember(grouping_enabled) {
+                        derivedStateOf { system_row_keys(emails, grouping_enabled) }
+                    }
                     val trashed_swipe_applies = current_folder != "trash" && current_folder != "scheduled"
                     val row_avatar_enabled = !select_mode && current_folder != "scheduled"
                     val row_list_scrolling = remember(list_state) { { list_state.isScrollInProgress } }
@@ -3070,11 +3084,12 @@ fun InboxScreen(
                                 derivedStateOf { select_mode && selected_ids.contains(thread.thread_id) }
                             }
                             run {
-                                val swipe_config = if (thread.newest.is_trashed && trashed_swipe_applies) {
+                                val folder_swipe_config = if (thread.newest.is_trashed && trashed_swipe_applies) {
                                     trashed_swipe_config
                                 } else {
                                     hoisted_swipe_config
                                 }
+                                val swipe_config = folder_swipe_config.for_row(thread.thread_id in system_keys)
                                 val swipe_marks_read = thread.thread_id in read_toggle_unread_keys
                                 val start_action = swipe_config.start_action
                                 val end_action = swipe_config.end_action
@@ -3406,6 +3421,7 @@ fun InboxScreen(
                 selection_all_starred = selection_all_starred,
                 selection_all_read = selection_all_read,
                 show_category = categories_enabled,
+                report_blocked = selection_all_system,
             )
         }
 
@@ -3449,6 +3465,7 @@ fun InboxScreen(
                 current_folder = selection_folder,
                 selection_all_starred = selection_all_starred,
                 show_category = categories_enabled,
+                report_blocked = selection_all_system,
                 on_customize = {
                     show_selection_overflow = false
                     on_customize_toolbar()
@@ -3519,7 +3536,11 @@ fun InboxScreen(
                 } else {
                     null
                 },
-                system_targets = org.astermail.android.mail.system_move_targets(selection_folder, selection_all_starred),
+                system_targets = org.astermail.android.mail.system_move_targets(
+                    selection_folder,
+                    selection_all_starred,
+                    report_blocked = selection_all_system,
+                ),
                 on_system_target = { target ->
                     show_bulk_folder_sheet = false
                     run_selection_action(target)
@@ -4441,6 +4462,7 @@ internal fun select_mode_bottom_bar(
     selection_all_read: Boolean = false,
     show_category: Boolean = false,
     modifier: Modifier = Modifier,
+    report_blocked: Boolean = false,
 ) {
     val colors = AsterMaterial.colors
     val enabled = selected_count > 0
@@ -4511,14 +4533,16 @@ internal fun select_mode_bottom_bar(
                             onClick = { on_action("unarchive") },
                             test_tag = "sel_action_unarchive",
                         )
-                        bottom_select_action(
-                            icon = spam_action_icon(is_spam = false),
-                            label = stringResource(R.string.report_spam),
-                            enabled = enabled,
-                            onClick = { on_action("spam") },
-                            tint = colors.danger,
-                            test_tag = "sel_action_spam",
-                        )
+                        if (!report_blocked) {
+                            bottom_select_action(
+                                icon = spam_action_icon(is_spam = false),
+                                label = stringResource(R.string.report_spam),
+                                enabled = enabled,
+                                onClick = { on_action("spam") },
+                                tint = colors.danger,
+                                test_tag = "sel_action_spam",
+                            )
+                        }
                         bottom_select_action(
                             icon = TablerIcons.Trash,
                             label = stringResource(if (current_folder == "drafts") R.string.discard_draft else R.string.delete_action),
@@ -4577,7 +4601,7 @@ internal fun select_mode_bottom_bar(
                             is_available = { id ->
                                 (id != "category" || show_category) &&
                                     !(id == "archive" && folder_unmovable) &&
-                                    !((id == "spam" || id == "phishing") && !folder_reportable)
+                                    !((id == "spam" || id == "phishing") && (!folder_reportable || report_blocked))
                             },
                         ).forEach { action ->
                             val action_id = action.id
@@ -4668,6 +4692,7 @@ internal fun selection_overflow_sheet(
     selection_all_starred: Boolean = false,
     show_category: Boolean = false,
     delete_is_permanent: Boolean = current_folder == "trash",
+    report_blocked: Boolean = false,
 ) {
     val colors = AsterMaterial.colors
     val state = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -4730,7 +4755,8 @@ internal fun selection_overflow_sheet(
                     colors.danger,
                 ) { on_action("trash") }
             }
-            val reportable = org.astermail.android.mail.folder_offers_report_actions(current_folder)
+            val reportable = !report_blocked &&
+                org.astermail.android.mail.folder_offers_report_actions(current_folder)
             if (!in_spam && reportable) {
                 overflow_sheet_row("spam", spam_action_icon(is_spam = false), stringResource(R.string.report_spam), colors.danger) { on_action("spam") }
             }
@@ -5171,8 +5197,17 @@ private fun execute_swipe_action(
         }
         "spam" -> {
             if (current_folder == "spam" || !org.astermail.android.mail.folder_offers_report_actions(current_folder)) return
-            mail_vm.mark_spam(ids, 1)
-            emails.removeAll { (thread_row_covers(it, thread_id, grouping_enabled)) }
+            val system_ids = emails
+                .filter { it.id in ids && org.astermail.android.mail.is_system_mail(it.system_origin, it.is_external) }
+                .mapTo(HashSet()) { it.id }
+            val reported = org.astermail.android.mail.without_system_ids(ids, system_ids)
+            if (reported.isEmpty()) return
+            mail_vm.mark_spam(reported, 1)
+            if (system_ids.isEmpty()) {
+                emails.removeAll { (thread_row_covers(it, thread_id, grouping_enabled)) }
+            } else {
+                emails.removeAll { it.id in reported }
+            }
         }
         "move_to_inbox" -> {
             if (current_folder == "inbox") return
@@ -5218,7 +5253,21 @@ private data class SwipeConfig(
     val end_icon: androidx.compose.ui.graphics.vector.ImageVector,
     val start_action: String,
     val end_action: String,
-)
+) {
+    fun for_row(all_system: Boolean): SwipeConfig {
+        val start = org.astermail.android.mail.row_swipe_action(start_action, all_system)
+        val end = org.astermail.android.mail.row_swipe_action(end_action, all_system)
+        if (start == start_action && end == end_action) return this
+        return SwipeConfig(
+            start_label = if (start == start_action) start_label else "",
+            end_label = if (end == end_action) end_label else "",
+            start_icon = if (start == start_action) start_icon else swipe_action_icon(start),
+            end_icon = if (end == end_action) end_icon else swipe_action_icon(end),
+            start_action = start,
+            end_action = end,
+        )
+    }
+}
 
 @Composable
 internal fun inbox_error_state(message: String, on_retry: () -> Unit) {

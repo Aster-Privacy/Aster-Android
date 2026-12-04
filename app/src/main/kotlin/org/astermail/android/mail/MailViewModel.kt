@@ -5455,7 +5455,8 @@ class MailViewModel @Inject constructor(
         reported_count: Int? = null,
     ) {
         val had_demo = DEMO_PHISH_ITEM_ID in item_ids
-        @Suppress("NAME_SHADOWING") val item_ids = handle_demo_in(item_ids)
+        @Suppress("NAME_SHADOWING")
+        val item_ids = without_system_ids(handle_demo_in(item_ids), known_system_ids(item_ids))
         if (item_ids.isEmpty()) {
             if (had_demo) emit_toast(context.getString(toast_res))
             return
@@ -5536,6 +5537,8 @@ class MailViewModel @Inject constructor(
         in_spam: Boolean = _inbox_state.value.current_folder == "spam",
         reported_count: Int? = null,
     ) {
+        @Suppress("NAME_SHADOWING")
+        val item_ids = without_system_ids(item_ids, known_system_ids(item_ids))
         if (item_ids.isEmpty()) return
         val ids = item_ids.toSet()
         _reported_phishing_ids.update { it + ids }
@@ -5589,6 +5592,15 @@ class MailViewModel @Inject constructor(
         return found
     }
 
+    private fun known_system_ids(item_ids: Collection<String>): Set<String> {
+        val wanted = item_ids.toSet()
+        val listed = known_selection_items(wanted).values.filter { it.is_system_mail }.map { it.id }
+        val opened = _thread_state.value.messages
+            .filter { it.id in wanted && is_system_mail(it.raw_item.system_origin == true, it.raw_item.is_external == true) }
+            .map { it.id }
+        return (listed + opened).toSet()
+    }
+
     fun enable_trust_links(item_id: String) {
         _trust_links_enabled_ids.update { it + item_id }
     }
@@ -5609,6 +5621,8 @@ class MailViewModel @Inject constructor(
         val previous = _inbox_state.value.items
         val removed_items = previous.filter_in_ids(item_ids)
         val thread_tokens = conversation_thread_tokens(item_ids)
+        val system_ids = known_system_ids(item_ids)
+        val known_items = known_selection_items(item_ids)
         _inbox_state.value = _inbox_state.value.copy(
             items = previous.filter_not_in_ids(item_ids),
         )
@@ -5630,21 +5644,26 @@ class MailViewModel @Inject constructor(
                         runCatching { search_index_manager.mark_unspam(item_ids) }
                         val remove_job =
                             viewModelScope.launch { repository.remove_spam_senders(sender_emails) }
-                        emit_toast_undo(
-                            context.getString(R.string.moved_to_inbox),
-                            context.getString(R.string.undo),
-                        ) {
-                            undo_restore(
-                                removed_items = removed_items,
-                                search_removed = search_before,
-                                item_ids = item_ids,
-                                reindex = { search_index_manager.mark_spam(it) },
-                                restore = { repository.mark_spam(it, lookup_raw_items(it), thread_tokens) },
-                                stats_change = stats_change,
-                            )
-                            viewModelScope.launch {
-                                remove_job.join()
-                                repository.report_spam_senders(sender_emails)
+                        val respam = respam_plan(item_ids, system_ids, known_items, sender_emails)
+                        if (respam.ids.isEmpty()) {
+                            emit_toast(context.getString(R.string.moved_to_inbox))
+                        } else {
+                            emit_toast_undo(
+                                context.getString(R.string.moved_to_inbox),
+                                context.getString(R.string.undo),
+                            ) {
+                                undo_restore(
+                                    removed_items = removed_items.filter { it.id in respam.ids },
+                                    search_removed = search_before.filter { it.id in respam.ids },
+                                    item_ids = respam.ids,
+                                    reindex = { search_index_manager.mark_spam(it) },
+                                    restore = { repository.mark_spam(it, lookup_raw_items(it), thread_tokens) },
+                                    stats_change = stats_change,
+                                )
+                                viewModelScope.launch {
+                                    remove_job.join()
+                                    repository.report_spam_senders(respam.sender_emails)
+                                }
                             }
                         }
                         load_stats()

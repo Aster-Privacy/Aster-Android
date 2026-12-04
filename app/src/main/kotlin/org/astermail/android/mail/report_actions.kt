@@ -24,8 +24,18 @@ fun folder_offers_report_actions(folder: String): Boolean = folder !in unreporta
 
 fun is_reportable_item_type(item_type: String?): Boolean = (item_type ?: "received") == "received"
 
+fun is_system_mail(system_origin: Boolean, is_external: Boolean): Boolean = system_origin && !is_external
+
+val InboxItem.is_system_mail: Boolean
+    get() = is_system_mail(raw_item.system_origin, raw_item.is_external)
+
 val InboxItem.is_reportable: Boolean
-    get() = is_reportable_item_type(raw_item.item_type ?: raw_item.metadata?.item_type)
+    get() = !is_system_mail && is_reportable_item_type(raw_item.item_type ?: raw_item.metadata?.item_type)
+
+fun without_system_ids(ids: List<String>, system_ids: Set<String>): List<String> = ids.filterNot { it in system_ids }
+
+fun row_swipe_action(action: String, all_system: Boolean): String =
+    if (action == "spam" && all_system) "none" else action
 
 fun selection_offers_report_actions(folder: String, picked: Collection<InboxItem>): Boolean =
     folder_offers_report_actions(folder) && (picked.isEmpty() || picked.any { it.is_reportable })
@@ -46,6 +56,22 @@ fun unmark_spam_selection_of(ids: List<String>, known: Map<String, InboxItem>): 
         .mapNotNull { known[it]?.sender_email?.takeIf { email -> email.isNotBlank() } }
         .distinct()
     return ReportSelection(unique, senders)
+}
+
+fun respam_plan(
+    ids: List<String>,
+    system_ids: Set<String>,
+    known: Map<String, InboxItem>,
+    sender_emails_hint: List<String>,
+): ReportSelection {
+    val kept = without_system_ids(ids.distinct(), system_ids)
+    if (kept.isEmpty()) return ReportSelection(emptyList(), emptyList())
+    val kept_senders = unmark_spam_selection_of(kept, known).sender_emails
+    val system_senders = unmark_spam_selection_of(ids.filter { it in system_ids }, known).sender_emails
+    val senders = (sender_emails_hint + kept_senders)
+        .filter { it.isNotBlank() && (it in kept_senders || it !in system_senders) }
+        .distinct()
+    return ReportSelection(kept, senders)
 }
 
 fun selection_action_needs_ids(action_id: String): Boolean = action_id == "spam" || action_id == "phishing"

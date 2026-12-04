@@ -22,7 +22,7 @@ private val unmovable_mail_folders = setOf("drafts", "scheduled", "outbox")
 
 fun is_unmovable_mail_folder(folder: String): Boolean = folder in unmovable_mail_folders
 
-fun system_move_targets(folder: String, all_starred: Boolean): List<String> {
+fun system_move_targets(folder: String, all_starred: Boolean, report_blocked: Boolean = false): List<String> {
     if (folder.isBlank() || is_unmovable_mail_folder(folder)) return emptyList()
     val moves = when (folder) {
         "trash" -> emptyList()
@@ -31,5 +31,6 @@ fun system_move_targets(folder: String, all_starred: Boolean): List<String> {
         "sent" -> listOf("archive", "trash")
         else -> listOf("archive", "spam", "trash")
     }
-    return if (all_starred || folder == "trash" || folder == "spam") moves else moves + "star"
+    val allowed = if (report_blocked) moves - "spam" else moves
+    return if (all_starred || folder == "trash" || folder == "spam") allowed else allowed + "star"
 }
