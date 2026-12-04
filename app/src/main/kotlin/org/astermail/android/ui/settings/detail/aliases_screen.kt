@@ -1916,6 +1916,15 @@ internal fun deleted_aliases_screen(
                                         font_size = 14.sp,
                                         font_weight = FontWeight.Medium,
                                     )
+                                    if (alias.address.startsWith("@") && !alias.display_name.isNullOrBlank()) {
+                                        Text(
+                                            text = alias.display_name,
+                                            color = colors.text_secondary,
+                                            fontSize = 12.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                     Text(
                                         text = stringResource(
                                             R.string.alias_deleted_at,

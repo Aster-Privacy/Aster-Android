@@ -1713,7 +1713,10 @@ class SettingsViewModel @Inject constructor(
             _state.value = _state.value.copy(deleted_aliases_loading = true)
             try {
                 val response = settings_api.list_deleted_aliases()
-                val decrypted = response.aliases.map { decrypt_deleted_alias(it) }
+                var decrypted = response.aliases.map { decrypt_deleted_alias(it) }
+                if (decrypted.any { it.address.startsWith("@") } && auth_repository.try_refresh_vault_keys()) {
+                    decrypted = response.aliases.map { decrypt_deleted_alias(it) }
+                }
                 _state.value = _state.value.copy(
                     deleted_aliases = decrypted,
                     deleted_aliases_loading = false,
