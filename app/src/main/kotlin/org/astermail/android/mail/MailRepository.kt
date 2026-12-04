@@ -3558,17 +3558,16 @@ class MailRepository @Inject constructor(
         val found = draft ?: throw IllegalStateException("draft not found")
         val envelope = account_data_writer.retry_after_key_load {
             withContext(Dispatchers.IO) {
-                var refused = false
                 try_decrypt_envelope(
                     found.encrypted_content,
                     found.content_nonce,
                     found.id,
                     include_draft_attachments = true,
                     own_authored_only = true,
-                    on_refused = { refused = true },
-                ).also { if (refused) throw DraftDecryptionException() }
+                )
             }
         }
+        if (envelope == null && !found.encrypted_content.isNullOrBlank()) throw DraftDecryptionException()
         val item = withContext(Dispatchers.IO) { decrypt_draft_item(found) }
         Pair(item, envelope)
     }
@@ -5446,7 +5445,6 @@ class MailRepository @Inject constructor(
         allow_external_pgp: Boolean = false,
         received_at: String? = null,
         own_authored_only: Boolean = false,
-        on_refused: (() -> Unit)? = null,
         on_error: ((Throwable) -> Unit)? = null,
     ): DecryptedEnvelope? {
         if (encrypted_envelope.isNullOrBlank()) return null
@@ -5605,7 +5603,6 @@ class MailRepository @Inject constructor(
                 android.util.Log.w("MailRepository", "envelope decrypt failed: ${t.javaClass.simpleName}")
             }
             if (t is EnvelopeKeysMissingException) on_keys_missing?.invoke()
-            if (t is DraftFormRefusedException) on_refused?.invoke()
             on_error?.invoke(t)
             null
         }
