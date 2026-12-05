@@ -33,11 +33,8 @@ internal fun merge_revalidated_thread(
     if (server.isEmpty()) return null
     val current_by_id = current.associateBy { it.id }
     val opened = current_by_id[opened_id]
-    val base = if (opened != null) include_opened_message(server, opened) else server
-    val kept = base.map { message ->
-        val prior = current_by_id[message.id]
-        if (prior != null && prior.has_readable_body() && !message.has_readable_body()) prior else message
-    }
+    val retained = retain_loaded_rows(current, server)
+    val kept = if (opened != null) include_opened_message(retained, opened) else retained
     val merged = if (keep_unconfirmed) {
         val server_ids = kept.map { it.id }.toSet()
         kept + current.filter { it.id !in server_ids && !is_optimistic_send_id(it.id) }

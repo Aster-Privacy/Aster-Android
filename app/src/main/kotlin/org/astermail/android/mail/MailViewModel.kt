@@ -857,6 +857,12 @@ class MailViewModel @Inject constructor(
                 .collectLatest { ids -> if (ids.isNotEmpty()) settle_pending_thread() }
         }
         viewModelScope.launch {
+            _thread_state
+                .map { state -> unavailable_thread_row_ids(state) }
+                .distinctUntilChanged()
+                .collectLatest { ids -> if (ids.isNotEmpty()) retry_unavailable_open_thread() }
+        }
+        viewModelScope.launch {
             _inbox_state
                 .map { state -> state.stats?.let { Triple(it, stats_owner_account, account_generation) } }
                 .distinctUntilChanged()
@@ -2859,10 +2865,14 @@ class MailViewModel @Inject constructor(
                 val previous = if (cur_thread.item?.id == item_id) cur_thread.messages else emptyList()
                 result.fold(
                     onSuccess = { messages ->
+                        val shown = shown_thread_rows(item_id)
                         val base = if (messages.isEmpty()) {
-                            previous.ifEmpty { fallback }
+                            retain_loaded_rows(shown, previous.ifEmpty { fallback })
                         } else {
-                            include_opened_message(messages, fallback.first())
+                            retain_loaded_rows(
+                                shown,
+                                include_opened_message(retain_loaded_rows(shown, messages), fallback.first()),
+                            )
                         }
                         val resolved = if (
                             previous.isNotEmpty() &&
@@ -2876,7 +2886,7 @@ class MailViewModel @Inject constructor(
                         _thread_state.value = apply_thread_read_overrides(
                             ThreadUiState(
                                 messages = resolved,
-                                item = item,
+                                item = retain_loaded_item(_thread_state.value.item, item),
                                 attachments = carried_attachments(item_id),
                             ),
                         )
@@ -2896,12 +2906,19 @@ class MailViewModel @Inject constructor(
                         }
                     },
                     onFailure = { t ->
-                        val kept = previous.ifEmpty { fallback }
+                        val shown = shown_thread_rows(item_id)
+                        val kept = previous.ifEmpty {
+                            if (shown.any { !it.is_body_pending }) {
+                                include_opened_message(shown, fallback.first())
+                            } else {
+                                retain_loaded_rows(shown, fallback)
+                            }
+                        }
                         _thread_state.value = apply_thread_read_overrides(
                             ThreadUiState(
                                 messages = kept,
                                 error = org.astermail.android.localized_api_error(context, t, context.getString(R.string.something_went_wrong)),
-                                item = item,
+                                item = retain_loaded_item(_thread_state.value.item, item),
                                 attachments = carried_attachments(item_id),
                             ),
                         )
@@ -2910,11 +2927,12 @@ class MailViewModel @Inject constructor(
                     },
                 )
             } else if (item != null) {
-                val msgs = listOf(message_from_item_safe(item))
+                val fetched = listOf(message_from_item_safe(item))
+                val msgs = retain_loaded_rows(shown_thread_rows(item_id), fetched)
                 _thread_state.value = apply_thread_read_overrides(
                     ThreadUiState(
                         messages = msgs,
-                        item = item,
+                        item = retain_loaded_item(_thread_state.value.item, item),
                         attachments = carried_attachments(item_id),
                     ),
                 )
@@ -2968,13 +2986,61 @@ class MailViewModel @Inject constructor(
         }
     }
 
+    private fun shown_thread_rows(item_id: String): List<ThreadMessageDecrypted> =
+        _thread_state.value.takeIf { it.item?.id == item_id }?.messages.orEmpty()
+
+    private fun unavailable_thread_row_ids(state: ThreadUiState): Set<String> =
+        if (state.is_loading) {
+            emptySet()
+        } else {
+            state.messages.filter { it.is_content_unavailable() }.mapTo(HashSet()) { it.id }
+        }
+
+    private suspend fun retry_unavailable_open_thread() {
+        retry_unavailable_thread_rows(
+            pending = { unavailable_thread_row_ids(_thread_state.value) },
+            attempt = { reload_unavailable_thread_rows() },
+        )
+    }
+
+    private suspend fun reload_unavailable_thread_rows() {
+        if (sync_paused()) return
+        val state = _thread_state.value
+        val item = state.item?.takeIf { it.id != DEMO_PHISH_ITEM_ID } ?: return
+        if (repository.is_conversation_grouping_enabled && !item.thread_token.isNullOrBlank()) {
+            run_thread_revalidate(item.id)
+            return
+        }
+        val gen = thread_load_generation
+        val fetched = kotlinx.coroutines.withContext(Dispatchers.IO) {
+            withTimeoutOrNull(thread_open_timeout_ms()) { repository.fetch_single_message(item.id) }
+        }
+            ?.getOrNull()
+            ?.let { apply_tag_override(it) }
+            ?: return
+        val message = message_from_item_safe(fetched)
+        if (message.is_content_unavailable() || gen != thread_load_generation) return
+        _thread_state.update { current ->
+            if (current.item?.id != item.id || current.is_loading) return@update current
+            apply_thread_read_overrides(
+                current.copy(
+                    messages = current.messages.map { if (it.id == message.id) message else it },
+                    item = if (current.item.is_envelope_missing) fetched else current.item,
+                    error = null,
+                ),
+            )
+        }
+        load_attachments_for_thread(listOf(message))
+        load_reactions(listOf(message))
+    }
+
     private fun apply_preloaded_thread(
         item_id: String,
         preloaded: preloaded_thread,
         early: EarlyAttachmentFetch?,
     ) {
-        val item = apply_tag_override(preloaded.item)
-        val messages = preloaded.messages
+        val item = retain_loaded_item(_thread_state.value.item, apply_tag_override(preloaded.item))
+        val messages = retain_loaded_rows(shown_thread_rows(item_id), preloaded.messages)
         resume_failed_open(item_id)
         mark_reactions_seen(item)
         _thread_state.value = apply_thread_read_overrides(
@@ -3069,6 +3135,7 @@ class MailViewModel @Inject constructor(
             listOf(opened)
         }
         if (token != null) runCatching { repository.persist_opened_thread(token, messages) }
+        if (!is_complete_thread_response(item, messages)) return null
         warm_preloaded_bodies(messages, item_id)
         withTimeoutOrNull(REACTION_WARM_TIMEOUT_MS) { warm_reactions(messages) }
         return preloaded_thread(item = item, messages = messages, thread_token = token, grouped = grouping)
