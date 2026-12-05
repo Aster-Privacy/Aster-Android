@@ -1122,6 +1122,7 @@ fun InboxScreen(
     val selected_ids = remember { mutableStateListOf<String>() }
     var show_empty_trash_dialog by remember { mutableStateOf(false) }
     var show_discard_drafts_dialog by remember { mutableStateOf(false) }
+    var selection_confirm_pending by remember { mutableStateOf<String?>(null) }
     var quick_delete_old_pending by remember { mutableStateOf<quick_delete_target?>(null) }
     var show_bulk_delete_permanent_dialog by remember { mutableStateOf(false) }
     var bulk_delete_permanent_is_scope by remember { mutableStateOf(false) }
@@ -2274,6 +2275,10 @@ fun InboxScreen(
         val resolved_action = org.astermail.android.mail.list_destructive_action(action_id, selection_all_trashed)
         if (current_folder == "drafts" && resolved_action == "trash") {
             show_discard_drafts_dialog = true
+            return
+        }
+        if (selection_action_needs_confirm(settings_state.preferences, resolved_action)) {
+            selection_confirm_pending = resolved_action
             return
         }
         perform_selection_action(resolved_action)
@@ -3678,6 +3683,16 @@ fun InboxScreen(
             )
         }
 
+        if (selection_confirm_pending != null) confirm_action_dialog(
+            action = selection_confirm_pending!!,
+            on_dismiss = { selection_confirm_pending = null },
+            on_confirm = {
+                val action = selection_confirm_pending
+                selection_confirm_pending = null
+                if (select_mode && action != null) perform_selection_action(action)
+            },
+        )
+
         if (show_empty_trash_dialog) {
             org.astermail.android.design.components.AsterAlertDialog(
                 on_dismiss = { show_empty_trash_dialog = false },
@@ -3706,25 +3721,9 @@ fun InboxScreen(
                 confirm_item_ids_pending = emptyList()
                 confirm_thread_id_pending = null
             }
-            org.astermail.android.design.components.AsterAlertDialog(
+            confirm_action_dialog(
+                action = pending_action,
                 on_dismiss = { dismiss_confirm() },
-                title = stringResource(when (pending_action) {
-                    "archive" -> R.string.confirm_archive_title
-                    "delete", "trash" -> R.string.confirm_trash_title
-                    "spam" -> R.string.confirm_spam_title
-                    "delete_permanent" -> R.string.confirm_delete_permanent_title
-                    else -> R.string.confirm
-                }),
-                message = stringResource(when (pending_action) {
-                    "archive" -> R.string.confirm_archive_message
-                    "delete", "trash" -> R.string.confirm_trash_message
-                    "spam" -> R.string.confirm_spam_message
-                    "delete_permanent" -> R.string.confirm_delete_permanent_message
-                    else -> R.string.confirm
-                }),
-                confirm_label = stringResource(R.string.confirm),
-                cancel_label = stringResource(R.string.cancel),
-                confirm_style = org.astermail.android.design.components.DialogConfirmStyle.destructive,
                 on_confirm = {
                     if (pending_thread != null) {
                         action_feedback(pending_action)
@@ -5744,4 +5743,43 @@ internal fun folder_count_from_stats(folder: String, category_counts: Boolean): 
     "inbox" -> !category_counts
     "drafts", "scheduled" -> true
     else -> false
+}
+
+private fun selection_action_needs_confirm(
+    prefs: org.astermail.android.api.preferences.UserPreferences?,
+    action: String,
+): Boolean = when (action) {
+    "archive" -> prefs?.confirm_archive == true
+    "trash" -> prefs?.confirm_delete == true
+    "spam" -> prefs?.confirm_spam == true
+    else -> false
+}
+
+@Composable
+private fun confirm_action_dialog(
+    action: String,
+    on_dismiss: () -> Unit,
+    on_confirm: () -> Unit,
+) {
+    org.astermail.android.design.components.AsterAlertDialog(
+        on_dismiss = on_dismiss,
+        title = stringResource(when (action) {
+            "archive" -> R.string.confirm_archive_title
+            "delete", "trash" -> R.string.confirm_trash_title
+            "spam" -> R.string.confirm_spam_title
+            "delete_permanent" -> R.string.confirm_delete_permanent_title
+            else -> R.string.confirm
+        }),
+        message = stringResource(when (action) {
+            "archive" -> R.string.confirm_archive_message
+            "delete", "trash" -> R.string.confirm_trash_message
+            "spam" -> R.string.confirm_spam_message
+            "delete_permanent" -> R.string.confirm_delete_permanent_message
+            else -> R.string.confirm
+        }),
+        confirm_label = stringResource(R.string.confirm),
+        cancel_label = stringResource(R.string.cancel),
+        confirm_style = org.astermail.android.design.components.DialogConfirmStyle.destructive,
+        on_confirm = on_confirm,
+    )
 }

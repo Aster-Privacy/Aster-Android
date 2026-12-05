@@ -826,14 +826,17 @@ fun ThreadInboxRow(
     }
     val no_subject_label = stringResource(R.string.inbox_no_subject)
     val row_context = LocalContext.current
-    val subject_text = remember(email.subject, thread.message_count, no_subject_label, row_context) {
-        val base = email.subject.ifBlank { no_subject_label }
+    val subject_base = remember(email.subject, no_subject_label) {
+        email.subject.ifBlank { no_subject_label }
+    }
+    val subject_count_suffix = remember(thread.message_count, row_context) {
         if (thread.message_count > 1) {
-            row_context.getString(R.string.inbox_subject_with_count, base, thread.message_count)
+            row_context.getString(R.string.inbox_subject_with_count, "", thread.message_count)
         } else {
-            base
+            ""
         }
     }
+    val subject_text = subject_base + subject_count_suffix
     val row_summary = inbox_row_summary(
         sender = participants_text,
         subject = subject_text,
@@ -1028,7 +1031,7 @@ fun ThreadInboxRow(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = search_row_text(subject_text) { it.subject },
+                        text = search_row_text(subject_base) { it.subject },
                         style = inbox_subject_text_style(),
                         color = subject_color,
                         fontWeight = if (is_unread) FontWeight.SemiBold else FontWeight.Normal,
@@ -1036,6 +1039,16 @@ fun ThreadInboxRow(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
+                    if (subject_count_suffix.isNotEmpty()) {
+                        Text(
+                            text = subject_count_suffix,
+                            style = inbox_subject_text_style(),
+                            color = subject_color,
+                            fontWeight = if (is_unread) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
                     val alias_label = remember(
                         email.routing_token,
                         email.received_on,

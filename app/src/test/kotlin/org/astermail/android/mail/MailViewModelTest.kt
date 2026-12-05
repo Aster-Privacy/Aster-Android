@@ -3831,13 +3831,6 @@ class MailViewModelTest {
         assertTrue(fetches > after_failure)
     }
 
-    private fun defer_durable_work() {
-        every { repository.durable_async<Any?>(any()) } answers {
-            val block = firstArg<suspend () -> Any?>()
-            kotlinx.coroutines.CoroutineScope(dispatcher).async { block() }
-        }
-    }
-
     private fun record_draft_deletes(): MutableList<String> {
         val deleted = java.util.Collections.synchronizedList(mutableListOf<String>())
         coEvery { repository.delete_draft(any()) } answers {
@@ -3848,53 +3841,40 @@ class MailViewModelTest {
     }
 
     @Test
-    fun `undoing a draft discard keeps the draft on the server`() = runTest {
-        defer_durable_work()
+    fun `discarding a server draft moves it to trash and never deletes it`() = runTest {
         val deleted = record_draft_deletes()
         coEvery { repository.fetch_drafts(any(), any()) } returns Result.success(fake_inbox_page(2))
+        coEvery { repository.trash(any(), any(), any(), any()) } returns Result.success(Unit)
         vm.load_inbox("drafts", force = true)
         advanceUntilIdle()
-        val toasts = mutableListOf<MailViewModel.ToastEvent>()
-        backgroundScope.launch { vm.toast_events.collect { toasts.add(it) } }
-        runCurrent()
 
         vm.trash(listOf("id_1"))
-        runCurrent()
-        assertEquals(1, vm.inbox_state.value.items.size)
-        val toast = toasts.single()
-        assertNotNull(toast.on_undo)
-        toast.on_undo!!.invoke()
-        toast.on_timeout?.invoke()
         advanceUntilIdle()
 
+        coVerify { repository.trash(eq(listOf("id_1")), any(), any(), any()) }
         assertEquals(emptyList<String>(), deleted)
-        assertEquals(2, vm.inbox_state.value.items.size)
+        assertEquals(1, vm.inbox_state.value.items.size)
     }
 
     @Test
-    fun `a draft discard deletes once the undo window closes`() = runTest {
-        defer_durable_work()
+    fun `undoing a draft discard restores the draft from trash`() = runTest {
         val deleted = record_draft_deletes()
         coEvery { repository.fetch_drafts(any(), any()) } returns Result.success(fake_inbox_page(2))
+        coEvery { repository.trash(any(), any(), any(), any()) } returns Result.success(Unit)
+        coEvery { repository.restore_trash(any()) } returns Result.success(BulkScopeResponse(affected_count = 1))
         vm.load_inbox("drafts", force = true)
         advanceUntilIdle()
-        val toasts = mutableListOf<MailViewModel.ToastEvent>()
-        backgroundScope.launch { vm.toast_events.collect { toasts.add(it) } }
-        runCurrent()
 
         vm.trash(listOf("id_1"))
-        runCurrent()
-        val toast = toasts.single()
-        assertEquals(emptyList<String>(), deleted)
-        assertNotNull(toast.on_timeout)
-        toast.on_timeout!!.invoke()
         advanceUntilIdle()
-        assertEquals(listOf("id_1"), deleted)
-        toast.on_undo?.invoke()
+        val undo = vm.batch_action_state.value?.on_undo
+        assertNotNull(undo)
+        undo!!.invoke()
         advanceUntilIdle()
 
-        assertEquals(listOf("id_1"), deleted)
-        assertEquals(1, vm.inbox_state.value.items.size)
+        coVerify { repository.restore_trash(listOf("id_1")) }
+        assertEquals(emptyList<String>(), deleted)
+        assertEquals(2, vm.inbox_state.value.items.size)
     }
 
     private suspend fun index_search_results(tags: Map<String, List<String>>) {
