@@ -997,7 +997,7 @@ class MailRepository @Inject constructor(
                                 val fetched = kotlinx.coroutines.withTimeoutOrNull(OFFLINE_PREFETCH_TIMEOUT_MS) {
                                     fetch_thread(item.thread_token!!)
                                 }
-                                if (fetched?.isSuccess == true) {
+                                if (fetched?.getOrNull()?.none { it.is_content_unavailable() } == true) {
                                     offline_prefetch_settled[offline_prefetch_key(item)] = System.currentTimeMillis()
                                 }
                             }
@@ -1046,7 +1046,8 @@ class MailRepository @Inject constructor(
         val now = System.currentTimeMillis()
         val rows = body_index_rows(messages, InboundAttachmentKeyStore::filenames, now)
         val seen = rows.mapTo(HashSet()) { it.message_id }
-        val placeholders = placeholder_index_rows(processed_ids.filterNot { it in seen }, now)
+        val unavailable = messages.filter { it.is_content_unavailable() }.mapTo(HashSet()) { it.id }
+        val placeholders = placeholder_index_rows(processed_ids.filterNot { it in seen || it in unavailable }, now)
         runCatching { dao.replace_all(rows + placeholders) }
     }
 
