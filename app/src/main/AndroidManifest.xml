@@ -67,7 +67,6 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Aster"
-        android:memtagMode="async"
         android:enableOnBackInvokedCallback="true"
         tools:targetApi="34"
         xmlns:tools="http://schemas.android.com/tools">
