@@ -1817,6 +1817,15 @@ class AuthRepository @Inject constructor(
 
     fun has_stored_session(account_id: String): Boolean = session_snapshot_store.has(account_id)
 
+    fun remove_stored_account(account_id: String) {
+        if (account_id == session_key_store.get_user_id()) return
+        val email = account_store.get_all().firstOrNull { it.id == account_id }?.email
+        email?.let { runCatching { trusted_device_store.clear(it) } }
+        runCatching { identity_pins.get().clear_account(account_id) }
+        runCatching { session_snapshot_store.remove(account_id) }
+        runCatching { account_store.remove(account_id) }
+    }
+
     suspend fun change_password(
         current_password: String,
         new_password: String,

@@ -161,7 +161,7 @@ fun account_manager_sheet(
     }
 
     workspace_switcher_sheet(
-        accounts = accounts,
+        all_accounts = accounts,
         current_account_id = current_account_id,
         current_email = user_email.ifBlank { current_account?.email.orEmpty() },
         current_display_email = display_email.ifBlank {

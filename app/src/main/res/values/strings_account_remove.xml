@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_menu_remove_account">Remove account</string>
+    <string name="profile_menu_remove_account_title">Remove this account?</string>
+    <string name="profile_menu_remove_account_message">%1$s will be removed from this device. Your mail stays on the server, and you can sign in again at any time.</string>
+</resources>

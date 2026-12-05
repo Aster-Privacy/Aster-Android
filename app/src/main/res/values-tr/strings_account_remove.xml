@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_menu_remove_account">Hesabı kaldır</string>
+    <string name="profile_menu_remove_account_title">Bu hesap kaldırılsın mı?</string>
+    <string name="profile_menu_remove_account_message">%1$s bu cihazdan kaldırılacak. E-postalarınız sunucuda kalır ve istediğiniz zaman yeniden oturum açabilirsiniz.</string>
+</resources>

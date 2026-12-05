@@ -152,6 +152,11 @@ class AccountsViewModel @Inject constructor(
         }
     }
 
+    fun remove_account(account_id: String) {
+        auth_repository.remove_stored_account(account_id)
+        refresh()
+    }
+
     fun has_stored_session(account_id: String): Boolean =
         auth_repository.has_stored_session(account_id)
 
