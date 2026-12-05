@@ -45,8 +45,6 @@ import kotlin.math.abs
 import kotlin.math.sign
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.ui.draw.drawBehind
@@ -111,7 +109,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.animation.core.animateFloat
@@ -2343,29 +2340,18 @@ fun InboxScreen(
         on_refresh = { do_refresh() },
     )
     val header_nested_scroll = remember(header_offset_px, pull_state, pull_select_mode) {
-        object : NestedScrollConnection {
-            override fun onPostScroll(
-                consumed: Offset,
-                available: Offset,
-                source: NestedScrollSource,
-            ): Offset {
-                if (pull_select_mode.value) return Offset.Zero
-                val limit = header_height_px.toFloat()
-                if (limit == 0f) return Offset.Zero
-                if (pull_state.distance_fraction > 0f) return Offset.Zero
-                if (consumed.y == 0f) return Offset.Zero
+        inbox_header_scroll(
+            offset = header_offset_px,
+            limit_px = { header_height_px.toFloat() },
+            held = { pull_select_mode.value || pull_state.distance_fraction > 0f },
+            on_scrolled = { next, limit ->
                 header_reveal_job[0]?.cancel()
-                val next = (header_offset_px.floatValue + consumed.y).coerceIn(-limit, 0f)
-                if (next != header_offset_px.floatValue) header_offset_px.floatValue = next
                 val hidden = if (header_hidden) next <= -limit * 0.15f else next <= -limit * 0.6f
                 if (hidden != header_hidden) header_hidden = hidden
-                return Offset.Zero
-            }
-        }
+            },
+        )
     }
-    LaunchedEffect(select_mode) {
-        if (select_mode) reveal_header()
-    }
+    inbox_header_reveal_effects(list_state, header_offset_px, select_mode) { reveal_header() }
 
     org.astermail.android.ui.common.on_return_to_foreground {
         if (list_state.firstVisibleItemIndex == 0 && !list_state.isScrollInProgress) {
@@ -2382,23 +2368,6 @@ fun InboxScreen(
         header_offset_px.floatValue = 0f
         header_hidden = false
     }
-    LaunchedEffect(list_state) {
-        snapshotFlow {
-            !list_state.canScrollForward && !list_state.canScrollBackward
-        }.distinctUntilChanged().collect { not_scrollable ->
-            if (not_scrollable && !list_state.isScrollInProgress) reveal_header()
-        }
-    }
-    LaunchedEffect(list_state) {
-        snapshotFlow {
-            list_state.firstVisibleItemIndex == 0 &&
-                list_state.firstVisibleItemScrollOffset == 0 &&
-                header_offset_px.floatValue != 0f
-        }.distinctUntilChanged().collect { at_top ->
-            if (at_top) reveal_header()
-        }
-    }
-
     fun settle_clipped_top() {
         header_offset_px.floatValue = 0f
         header_hidden = false
@@ -2836,6 +2805,7 @@ fun InboxScreen(
                             )
                         }
                     })
+                    inbox_header_list_binding(header_nested_scroll) { reveal_header() }
                     LazyColumn(
                         state = list_state,
                         modifier = Modifier
