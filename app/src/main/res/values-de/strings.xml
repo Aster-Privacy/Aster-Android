@@ -1243,6 +1243,9 @@
     <string name="snooze_this_weekend">Dieses Wochenende</string>
     <string name="snooze_next_week">Nächste Woche</string>
     <string name="snooze_next_month">Nächsten Monat</string>
+    <string name="snooze_pick_date_time">Datum und Uhrzeit wählen</string>
+    <string name="snooze_time_passed">Wähle einen Zeitpunkt in der Zukunft</string>
+    <string name="snooze_too_far_ahead">Du kannst E-Mails höchstens ein Jahr lang zurückstellen</string>
     <string name="aster_email">Aster-E-Mail</string>
     <string name="pgp_encrypted_subject">Verschlüsselte Nachricht</string>
     <string name="pgp_encrypted_body">Diese Nachricht ist PGP-verschlüsselt. Öffnen Sie die Aster-Web-App auf einem Gerät mit dem passenden PGP-Schlüssel, um sie zu lesen.</string>

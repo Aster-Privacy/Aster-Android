@@ -4868,6 +4868,7 @@ internal fun show_reschedule_picker(
     on_cancel: () -> Unit,
     on_invalid: () -> Unit = on_cancel,
     on_too_far_ahead: () -> Unit = on_invalid,
+    latest_ms: (Long) -> Long = { org.astermail.android.mail.latest_sealed_schedule_ms(it) },
 ) {
     val initial = runCatching { java.time.OffsetDateTime.parse(initial_iso).toInstant() }
         .recoverCatching { java.time.Instant.parse(initial_iso) }
@@ -4887,12 +4888,7 @@ internal fun show_reschedule_picker(
                     cal.set(java.util.Calendar.MILLISECOND, 0)
                     if (cal.timeInMillis <= System.currentTimeMillis()) {
                         on_invalid()
-                    } else if (
-                        org.astermail.android.mail.exceeds_sealed_schedule_window(
-                            cal.timeInMillis,
-                            System.currentTimeMillis(),
-                        )
-                    ) {
+                    } else if (cal.timeInMillis > latest_ms(System.currentTimeMillis())) {
                         on_too_far_ahead()
                     } else {
                         on_picked(java.time.Instant.ofEpochMilli(cal.timeInMillis).toString())
@@ -4910,8 +4906,7 @@ internal fun show_reschedule_picker(
         calendar.get(java.util.Calendar.DAY_OF_MONTH),
     )
     date_picker.datePicker.minDate = System.currentTimeMillis()
-    date_picker.datePicker.maxDate =
-        org.astermail.android.mail.latest_sealed_schedule_ms(System.currentTimeMillis())
+    date_picker.datePicker.maxDate = latest_ms(System.currentTimeMillis())
     date_picker.with_account_week_start()
     date_picker.setOnCancelListener { on_cancel() }
     date_picker.aster_show()

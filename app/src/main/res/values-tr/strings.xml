@@ -1242,6 +1242,9 @@
     <string name="snooze_this_weekend">Bu hafta sonu</string>
     <string name="snooze_next_week">Gelecek hafta</string>
     <string name="snooze_next_month">Gelecek ay</string>
+    <string name="snooze_pick_date_time">Tarih ve saat seç</string>
+    <string name="snooze_time_passed">Gelecekte bir zaman seçin</string>
+    <string name="snooze_too_far_ahead">Postayı en fazla bir yıl erteleyebilirsiniz</string>
     <string name="aster_email">Aster e-postası</string>
     <string name="pgp_encrypted_subject">Şifreli mesaj</string>
     <string name="pgp_encrypted_body">Bu mesaj PGP ile şifrelenmiştir. Okumak için eşleşen PGP anahtarına sahip bir cihazda Aster web uygulamasını açın.</string>
