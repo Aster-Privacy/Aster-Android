@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_menu_remove_account">Remover conta</string>
+    <string name="profile_menu_remove_account_title">Remover esta conta?</string>
+    <string name="profile_menu_remove_account_message">%1$s será removida deste dispositivo. Seus e-mails continuam no servidor e você pode entrar novamente quando quiser.</string>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_menu_remove_account">Удалить аккаунт</string>
+    <string name="profile_menu_remove_account_title">Удалить этот аккаунт?</string>
+    <string name="profile_menu_remove_account_message">Аккаунт %1$s будет удалён с этого устройства. Ваша почта останется на сервере, и вы сможете войти снова в любое время.</string>
+</resources>

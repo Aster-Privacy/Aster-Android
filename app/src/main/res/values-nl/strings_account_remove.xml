@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_menu_remove_account">Account verwijderen</string>
+    <string name="profile_menu_remove_account_title">Dit account verwijderen?</string>
+    <string name="profile_menu_remove_account_message">%1$s wordt van dit apparaat verwijderd. Je e-mail blijft op de server staan en je kunt op elk moment opnieuw inloggen.</string>
+</resources>
