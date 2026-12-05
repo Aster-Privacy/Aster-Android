@@ -21,6 +21,14 @@
 
 package org.astermail.android.ui.auth
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -49,11 +57,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import compose.icons.TablerIcons
 import compose.icons.tablericons.Check
-import compose.icons.tablericons.Lock
 import kotlinx.coroutines.delay
 import org.astermail.android.R
 import org.astermail.android.design.AsterMaterial
@@ -102,12 +111,16 @@ fun RegisterGeneratingStep(
                 )
             }
         }
-        Spacer(Modifier.height(AsterSpacing.md))
-        onboarding_note(
-            icon = TablerIcons.Lock,
+        Spacer(Modifier.height(AsterSpacing.lg))
+        Text(
             text = stringResource(
                 if (extended_wait) R.string.registration_extended_wait else R.string.onboarding_keys_note,
             ),
+            color = AsterMaterial.colors.text_tertiary,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }
@@ -126,38 +139,57 @@ private fun setup_stage_row(label: String, state: setup_stage_state) {
         horizontalArrangement = Arrangement.Start,
     ) {
         Box(modifier = Modifier.size(22.dp), contentAlignment = Alignment.Center) {
-            when (state) {
-                setup_stage_state.done -> Box(
-                    modifier = Modifier
-                        .size(22.dp)
-                        .background(colors.accent_blue, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = TablerIcons.Check,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(14.dp),
+            AnimatedContent(
+                targetState = state,
+                transitionSpec = {
+                    (scaleIn(spring(dampingRatio = 0.55f, stiffness = 500f), initialScale = 0.4f) + fadeIn(tween(160)))
+                        .togetherWith(fadeOut(tween(120)))
+                },
+                label = "setup_stage_indicator",
+            ) { shown ->
+                when (shown) {
+                    setup_stage_state.done -> Box(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .background(colors.accent_blue, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = TablerIcons.Check,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                    setup_stage_state.active -> aster_spinner(
+                        color = colors.accent_blue,
+                        stroke_width = 2.dp,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    setup_stage_state.pending -> Box(
+                        modifier = Modifier
+                            .size(20.dp)
+                            .border(1.5.dp, colors.border_secondary, CircleShape),
                     )
                 }
-                setup_stage_state.active -> aster_spinner(
-                    color = colors.accent_blue,
-                    stroke_width = 2.dp,
-                    modifier = Modifier.size(20.dp),
-                )
-                setup_stage_state.pending -> Box(
-                    modifier = Modifier
-                        .size(20.dp)
-                        .border(1.5.dp, colors.border_secondary, CircleShape),
-                )
             }
         }
         Spacer(Modifier.width(AsterSpacing.md))
+        val label_color by animateColorAsState(
+            targetValue = when (state) {
+                setup_stage_state.pending -> colors.text_muted
+                setup_stage_state.active -> colors.text_primary
+                setup_stage_state.done -> colors.text_secondary
+            },
+            animationSpec = tween(220),
+            label = "setup_stage_label",
+        )
         Text(
             text = label,
-            color = if (state == setup_stage_state.pending) colors.text_muted else colors.text_primary,
+            color = label_color,
             fontSize = 15.sp,
             lineHeight = 20.sp,
+            fontWeight = if (state == setup_stage_state.active) FontWeight.Medium else FontWeight.Normal,
         )
     }
 }

@@ -3961,7 +3961,7 @@
     <string name="onboarding_password_title">Создайте пароль</string>
     <string name="onboarding_password_subtitle">Используйте не менее 12 символов, включая заглавные и строчные буквы и цифру.</string>
     <string name="onboarding_password_note">Ваш пароль никогда не покидает это устройство в читаемом виде, поэтому Aster не может сбросить его за вас.</string>
-    <string name="onboarding_generating_subtitle">Это может занять несколько секунд. Не закрывайте приложение до завершения.</string>
+    <string name="onboarding_generating_subtitle">Aster создает ключи шифрования на этом устройстве. Это займет несколько секунд.</string>
     <string name="onboarding_keys_note">Ваши закрытые ключи шифруются вашим паролем на этом устройстве перед сохранением, поэтому Aster не может их прочитать.</string>
     <string name="onboarding_recovery_subtitle">Храните эти коды в надежном месте. Это единственный способ восстановить аккаунт, если вы забудете пароль.</string>
     <string name="onboarding_recovery_note">Aster не видит ваш пароль и не может читать вашу почту. Если вы забудете пароль, для восстановления аккаунта понадобятся эти коды.</string>

@@ -3961,7 +3961,7 @@
     <string name="onboarding_password_title">Utwórz hasło</string>
     <string name="onboarding_password_subtitle">Użyj co najmniej 12 znaków, w tym wielkich i małych liter oraz cyfry.</string>
     <string name="onboarding_password_note">Twoje hasło nigdy nie opuszcza tego urządzenia w czytelnej postaci, więc Aster nie może go zresetować za Ciebie.</string>
-    <string name="onboarding_generating_subtitle">To może potrwać kilka sekund. Nie zamykaj aplikacji, dopóki proces się nie zakończy.</string>
+    <string name="onboarding_generating_subtitle">Aster tworzy Twoje klucze szyfrowania na tym urządzeniu. To potrwa kilka sekund.</string>
     <string name="onboarding_keys_note">Twoje klucze prywatne są szyfrowane hasłem na tym urządzeniu przed zapisaniem, więc Aster nie może ich odczytać.</string>
     <string name="onboarding_recovery_subtitle">Przechowuj te kody w bezpiecznym miejscu. To jedyny sposób na odzyskanie konta, jeśli zapomnisz hasła.</string>
     <string name="onboarding_recovery_note">Aster nie widzi Twojego hasła ani nie czyta Twojej poczty. Jeśli zapomnisz hasła, potrzebujesz tych kodów, aby odzyskać konto.</string>

@@ -3894,7 +3894,7 @@
     <string name="onboarding_password_title">Passwort erstellen</string>
     <string name="onboarding_password_subtitle">Verwende mindestens 12 Zeichen mit Groß- und Kleinbuchstaben und einer Zahl.</string>
     <string name="onboarding_password_note">Dein Passwort verlässt dieses Gerät nie in lesbarer Form, daher kann Aster es nicht für dich zurücksetzen.</string>
-    <string name="onboarding_generating_subtitle">Das kann einige Sekunden dauern. Lass die App geöffnet, bis der Vorgang abgeschlossen ist.</string>
+    <string name="onboarding_generating_subtitle">Aster erstellt deine Verschlüsselungsschlüssel auf diesem Gerät. Das dauert einige Sekunden.</string>
     <string name="onboarding_keys_note">Deine privaten Schlüssel werden auf diesem Gerät mit deinem Passwort verschlüsselt, bevor sie gespeichert werden, daher kann Aster sie nicht lesen.</string>
     <string name="onboarding_recovery_subtitle">Bewahre diese Codes an einem sicheren Ort auf. Sie sind die einzige Möglichkeit, dein Konto wiederherzustellen, wenn du dein Passwort vergisst.</string>
     <string name="onboarding_recovery_note">Aster kann dein Passwort nicht sehen und deine E-Mails nicht lesen. Wenn du dein Passwort vergisst, brauchst du diese Codes, um dein Konto wiederherzustellen.</string>

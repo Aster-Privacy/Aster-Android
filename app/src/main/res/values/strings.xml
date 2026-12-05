@@ -3946,7 +3946,7 @@
     <string name="onboarding_password_title">Create a password</string>
     <string name="onboarding_password_subtitle">Use at least 12 characters, with uppercase and lowercase letters and a number.</string>
     <string name="onboarding_password_note">Your password never leaves this device in readable form, so Aster can\'t reset it for you.</string>
-    <string name="onboarding_generating_subtitle">This can take a few seconds. Keep the app open until it finishes.</string>
+    <string name="onboarding_generating_subtitle">Aster is creating your encryption keys on this device. This takes a few seconds.</string>
     <string name="onboarding_keys_note">Your private keys are encrypted with your password on this device before they\'re stored, so Aster can\'t read them.</string>
     <string name="onboarding_recovery_subtitle">Store these codes somewhere safe. They\'re the only way to recover your account if you forget your password.</string>
     <string name="onboarding_recovery_note">Aster can\'t see your password or read your mail. If you forget your password, you need these codes to recover your account.</string>

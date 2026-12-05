@@ -3919,7 +3919,7 @@
     <string name="onboarding_password_title">Crea una password</string>
     <string name="onboarding_password_subtitle">Usa almeno 12 caratteri, con lettere maiuscole e minuscole e un numero.</string>
     <string name="onboarding_password_note">La tua password non lascia mai questo dispositivo in forma leggibile, quindi Aster non può reimpostarla per te.</string>
-    <string name="onboarding_generating_subtitle">L\'operazione può richiedere qualche secondo. Tieni l\'app aperta fino al termine.</string>
+    <string name="onboarding_generating_subtitle">Aster sta creando le tue chiavi di crittografia su questo dispositivo. Ci vuole qualche secondo.</string>
     <string name="onboarding_keys_note">Le tue chiavi private vengono cifrate con la tua password su questo dispositivo prima di essere archiviate, quindi Aster non può leggerle.</string>
     <string name="onboarding_recovery_subtitle">Conserva questi codici in un luogo sicuro. Sono l\'unico modo per recuperare l\'account se dimentichi la password.</string>
     <string name="onboarding_recovery_note">Aster non può vedere la tua password né leggere la tua posta. Se dimentichi la password, ti servono questi codici per recuperare l\'account.</string>

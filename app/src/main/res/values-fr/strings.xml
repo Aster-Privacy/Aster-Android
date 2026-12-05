@@ -3948,7 +3948,7 @@
     <string name="onboarding_password_title">Créez un mot de passe</string>
     <string name="onboarding_password_subtitle">Utilisez au moins 12 caractères, avec des majuscules, des minuscules et un chiffre.</string>
     <string name="onboarding_password_note">Votre mot de passe ne quitte jamais cet appareil sous une forme lisible. Aster ne peut donc pas le réinitialiser pour vous.</string>
-    <string name="onboarding_generating_subtitle">Cela peut prendre quelques secondes. Gardez l\'app ouverte jusqu\'à la fin.</string>
+    <string name="onboarding_generating_subtitle">Aster crée vos clés de chiffrement sur cet appareil. Cela prend quelques secondes.</string>
     <string name="onboarding_keys_note">Vos clés privées sont chiffrées avec votre mot de passe sur cet appareil avant d\'être stockées. Aster ne peut donc pas les lire.</string>
     <string name="onboarding_recovery_subtitle">Conservez ces codes en lieu sûr. Ils sont le seul moyen de récupérer votre compte si vous oubliez votre mot de passe.</string>
     <string name="onboarding_recovery_note">Aster ne peut ni voir votre mot de passe ni lire vos e-mails. Si vous oubliez votre mot de passe, ces codes sont nécessaires pour récupérer votre compte.</string>

@@ -3861,7 +3861,7 @@
     <string name="onboarding_password_title">创建密码</string>
     <string name="onboarding_password_subtitle">请使用至少 12 个字符，包含大写字母、小写字母和数字。</string>
     <string name="onboarding_password_note">你的密码绝不会以可读形式离开此设备，因此 Aster 无法为你重置密码。</string>
-    <string name="onboarding_generating_subtitle">这可能需要几秒钟。请在完成前保持应用打开。</string>
+    <string name="onboarding_generating_subtitle">Aster 正在此设备上创建你的加密密钥，这需要几秒钟。</string>
     <string name="onboarding_keys_note">你的私钥在存储前会在此设备上用你的密码加密，因此 Aster 无法读取。</string>
     <string name="onboarding_recovery_subtitle">请将这些代码保存在安全的地方。如果你忘记密码，这是恢复账户的唯一方式。</string>
     <string name="onboarding_recovery_note">Aster 无法查看你的密码，也无法读取你的邮件。如果你忘记密码，需要这些代码才能恢复账户。</string>

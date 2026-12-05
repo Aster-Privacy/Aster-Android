@@ -3785,7 +3785,7 @@
     <string name="onboarding_password_title">पासवर्ड बनाएं</string>
     <string name="onboarding_password_subtitle">कम से कम 12 वर्ण इस्तेमाल करें, जिनमें बड़े और छोटे अक्षर और एक अंक हो।</string>
     <string name="onboarding_password_note">आपका पासवर्ड कभी भी पढ़ने योग्य रूप में इस डिवाइस से बाहर नहीं जाता, इसलिए Aster इसे आपके लिए रीसेट नहीं कर सकता।</string>
-    <string name="onboarding_generating_subtitle">इसमें कुछ सेकंड लग सकते हैं। पूरा होने तक ऐप खुला रखें।</string>
+    <string name="onboarding_generating_subtitle">Aster इस डिवाइस पर आपकी एन्क्रिप्शन कुंजियां बना रहा है। इसमें कुछ सेकंड लगते हैं।</string>
     <string name="onboarding_keys_note">आपकी निजी कुंजियां स्टोर होने से पहले इस डिवाइस पर आपके पासवर्ड से एन्क्रिप्ट की जाती हैं, इसलिए Aster उन्हें नहीं पढ़ सकता।</string>
     <string name="onboarding_recovery_subtitle">इन कोड को किसी सुरक्षित जगह पर रखें। पासवर्ड भूल जाने पर अपना खाता वापस पाने का यही एकमात्र तरीका है।</string>
     <string name="onboarding_recovery_note">Aster आपका पासवर्ड नहीं देख सकता और आपका मेल नहीं पढ़ सकता। पासवर्ड भूल जाने पर खाता वापस पाने के लिए आपको इन कोड की ज़रूरत होगी।</string>

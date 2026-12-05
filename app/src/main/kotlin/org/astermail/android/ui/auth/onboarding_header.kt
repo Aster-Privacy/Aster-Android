@@ -97,7 +97,7 @@ internal fun onboarding_title(
         Image(
             painter = org.astermail.android.ui.common.cached_raster_painter(R.drawable.aster_wordmark),
             contentDescription = stringResource(R.string.app_name),
-            modifier = Modifier.height(28.dp),
+            modifier = Modifier.height(auth_logo_height),
         )
         Spacer(Modifier.height(AsterSpacing.xxxl))
         Text(
@@ -132,7 +132,7 @@ internal fun onboarding_column(
     auth_centered_column(
         vertical_padding = AsterSpacing.lg,
         horizontal_alignment = Alignment.Start,
-        vertical_arrangement = Arrangement.Top,
+        vertical_arrangement = Arrangement.Center,
         content = content,
     )
 }

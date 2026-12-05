@@ -4028,7 +4028,7 @@
     <string name="onboarding_password_title">أنشئ كلمة مرور</string>
     <string name="onboarding_password_subtitle">استخدم 12 حرفًا على الأقل، مع أحرف كبيرة وصغيرة ورقم.</string>
     <string name="onboarding_password_note">لا تغادر كلمة مرورك هذا الجهاز أبدًا بصيغة مقروءة، لذا لا يمكن لـ Aster إعادة تعيينها نيابةً عنك.</string>
-    <string name="onboarding_generating_subtitle">قد يستغرق ذلك بضع ثوانٍ. أبقِ التطبيق مفتوحًا حتى ينتهي.</string>
+    <string name="onboarding_generating_subtitle">ينشئ Aster مفاتيح التشفير الخاصة بك على هذا الجهاز. يستغرق ذلك بضع ثوانٍ.</string>
     <string name="onboarding_keys_note">تُشفَّر مفاتيحك الخاصة بكلمة مرورك على هذا الجهاز قبل تخزينها، لذا لا يمكن لـ Aster قراءتها.</string>
     <string name="onboarding_recovery_subtitle">احفظ هذه الرموز في مكان آمن. إنها الطريقة الوحيدة لاستعادة حسابك إذا نسيت كلمة المرور.</string>
     <string name="onboarding_recovery_note">لا يمكن لـ Aster رؤية كلمة مرورك أو قراءة بريدك. إذا نسيت كلمة المرور، فستحتاج إلى هذه الرموز لاستعادة حسابك.</string>

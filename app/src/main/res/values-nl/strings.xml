@@ -3893,7 +3893,7 @@
     <string name="onboarding_password_title">Maak een wachtwoord</string>
     <string name="onboarding_password_subtitle">Gebruik minstens 12 tekens, met hoofdletters, kleine letters en een cijfer.</string>
     <string name="onboarding_password_note">Je wachtwoord verlaat dit apparaat nooit in leesbare vorm, dus Aster kan het niet voor je herstellen.</string>
-    <string name="onboarding_generating_subtitle">Dit kan een paar seconden duren. Houd de app open tot het klaar is.</string>
+    <string name="onboarding_generating_subtitle">Aster maakt je versleutelingssleutels aan op dit apparaat. Dit duurt een paar seconden.</string>
     <string name="onboarding_keys_note">Je privésleutels worden op dit apparaat met je wachtwoord versleuteld voordat ze worden opgeslagen, dus Aster kan ze niet lezen.</string>
     <string name="onboarding_recovery_subtitle">Bewaar deze codes op een veilige plek. Ze zijn de enige manier om je account te herstellen als je je wachtwoord vergeet.</string>
     <string name="onboarding_recovery_note">Aster kan je wachtwoord niet zien en je e-mail niet lezen. Als je je wachtwoord vergeet, heb je deze codes nodig om je account te herstellen.</string>

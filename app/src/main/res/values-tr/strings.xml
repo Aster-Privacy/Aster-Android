@@ -3893,7 +3893,7 @@
     <string name="onboarding_password_title">Parola oluşturun</string>
     <string name="onboarding_password_subtitle">Büyük ve küçük harf ile bir rakam içeren en az 12 karakter kullanın.</string>
     <string name="onboarding_password_note">Parolanız bu cihazdan hiçbir zaman okunabilir biçimde çıkmaz, bu nedenle Aster parolanızı sizin için sıfırlayamaz.</string>
-    <string name="onboarding_generating_subtitle">Bu işlem birkaç saniye sürebilir. İşlem bitene kadar uygulamayı açık tutun.</string>
+    <string name="onboarding_generating_subtitle">Aster şifreleme anahtarlarınızı bu cihazda oluşturuyor. Bu birkaç saniye sürer.</string>
     <string name="onboarding_keys_note">Özel anahtarlarınız saklanmadan önce bu cihazda parolanızla şifrelenir, bu nedenle Aster bunları okuyamaz.</string>
     <string name="onboarding_recovery_subtitle">Bu kodları güvenli bir yerde saklayın. Parolanızı unutursanız hesabınızı kurtarmanın tek yolu bunlardır.</string>
     <string name="onboarding_recovery_note">Aster parolanızı göremez ve e-postalarınızı okuyamaz. Parolanızı unutursanız hesabınızı kurtarmak için bu kodlara ihtiyacınız olur.</string>

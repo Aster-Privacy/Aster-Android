@@ -26,6 +26,7 @@ import compose.icons.tablericons.*
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,6 +42,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.ClickableText
 import androidx.compose.foundation.text.KeyboardActions
@@ -294,12 +296,25 @@ private fun password_requirement_row(
             .padding(vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = TablerIcons.Check,
-            contentDescription = null,
-            tint = icon_color,
+        Box(
             modifier = Modifier.size(16.dp),
-        )
+            contentAlignment = Alignment.Center,
+        ) {
+            if (met) {
+                Icon(
+                    imageVector = TablerIcons.Check,
+                    contentDescription = null,
+                    tint = icon_color,
+                    modifier = Modifier.size(16.dp),
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(11.dp)
+                        .border(1.5.dp, icon_color, CircleShape),
+                )
+            }
+        }
         Spacer(Modifier.width(AsterSpacing.sm))
         Text(
             text = label,

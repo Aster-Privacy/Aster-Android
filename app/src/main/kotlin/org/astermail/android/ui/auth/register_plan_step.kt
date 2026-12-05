@@ -21,6 +21,9 @@
 
 package org.astermail.android.ui.auth
 
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -428,6 +431,8 @@ fun RegisterPlanStep(
                     }
                     Spacer(Modifier.height(AsterSpacing.xs))
                 }
+                signup_plan_legal_links()
+                Spacer(Modifier.height(AsterSpacing.xs))
                 onboarding_text_link(
                     label = stringResource(R.string.continue_with_free),
                     on_click = finish,
@@ -456,7 +461,6 @@ private fun signup_plan_row(
     enabled: Boolean,
     on_select: () -> Unit,
 ) {
-    val colors = AsterMaterial.colors
     val aliases_text = if (plan.max_email_aliases < 0) {
         stringResource(R.string.unlimited_aliases)
     } else {
@@ -477,8 +481,8 @@ private fun signup_plan_row(
         ),
         selected = is_selected,
         enabled = enabled,
-        title_note = if (is_recommended) stringResource(R.string.fix_billing_plan_recommended) else null,
-        title_note_color = colors.accent_blue,
+        overline = if (is_recommended) stringResource(R.string.fix_billing_plan_recommended) else null,
+        tint_selected = false,
         on_click = on_select,
         trailing = {
             billing_price_column(
@@ -572,3 +576,43 @@ private fun plan_step_notice(title: String?, message: String) {
         )
     }
 }
+
+@Composable
+private fun signup_plan_legal_links() {
+    val colors = AsterMaterial.colors
+    val context = LocalContext.current
+    val open = { url: String ->
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+        Unit
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = AsterSpacing.sm),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        signup_plan_legal_link(stringResource(R.string.terms_of_service)) { open(SIGNUP_TERMS_URL) }
+        Text(
+            text = "\u00B7",
+            color = colors.text_tertiary,
+            fontSize = 12.sp,
+            modifier = Modifier.padding(horizontal = AsterSpacing.sm),
+        )
+        signup_plan_legal_link(stringResource(R.string.privacy_policy)) { open(SIGNUP_PRIVACY_URL) }
+    }
+}
+
+@Composable
+private fun signup_plan_legal_link(label: String, on_click: () -> Unit) {
+    Text(
+        text = label,
+        color = AsterMaterial.colors.accent_blue,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier
+            .clickable(role = Role.Button, onClick = on_click)
+            .padding(vertical = AsterSpacing.xs),
+    )
+}
+
+private const val SIGNUP_TERMS_URL = "https://astermail.org/terms"
+private const val SIGNUP_PRIVACY_URL = "https://astermail.org/privacy"
