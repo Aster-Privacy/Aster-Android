@@ -1016,6 +1016,7 @@ fun MailDetailScreen(
     val show_encryption_info_state = remember { mutableStateOf(false) }
     val pending_block_sender_state = remember { mutableStateOf<String?>(null) }
     val pending_delete_permanent_state = remember { mutableStateOf<List<String>?>(null) }
+    val pending_confirm_state = remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     val profile_sender_state = remember { mutableStateOf<Pair<String, String>?>(null) }
     var profile_sender by profile_sender_state
     val profile_sender_trust_state = remember { mutableStateOf<org.astermail.android.security.SenderTrust?>(null) }
@@ -1526,6 +1527,7 @@ fun MailDetailScreen(
         show_encryption_info = show_encryption_info_state,
         pending_block_sender = pending_block_sender_state,
         pending_delete_permanent = pending_delete_permanent_state,
+        pending_confirm = pending_confirm_state,
         profile_sender = profile_sender_state,
         profile_sender_trust = profile_sender_trust_state,
         show_snooze_sheet = show_snooze_sheet_state,
@@ -2180,6 +2182,18 @@ fun MailDetailScreen(
     )
 }
 
+private fun request_confirmed(
+    prefs: org.astermail.android.api.preferences.UserPreferences?,
+    kind: String,
+    pending: MutableState<Pair<String, () -> Unit>?>,
+    run: () -> Unit,
+) {
+    val needs_confirm = (kind == "archive" && prefs?.confirm_archive == true) ||
+        (kind == "delete" && prefs?.confirm_delete == true) ||
+        (kind == "spam" && prefs?.confirm_spam == true)
+    if (needs_confirm) pending.value = kind to run else run()
+}
+
 private class detail_screen_flags(
     val show_action_sheet: MutableState<Boolean>,
     val show_topbar_menu: MutableState<Boolean>,
@@ -2188,6 +2202,7 @@ private class detail_screen_flags(
     val show_encryption_info: MutableState<Boolean>,
     val pending_block_sender: MutableState<String?>,
     val pending_delete_permanent: MutableState<List<String>?>,
+    val pending_confirm: MutableState<Pair<String, () -> Unit>?>,
     val profile_sender: MutableState<Pair<String, String>?>,
     val profile_sender_trust: MutableState<org.astermail.android.security.SenderTrust?>,
     val show_snooze_sheet: MutableState<Boolean>,
@@ -2376,8 +2391,10 @@ private fun detail_top_bar(
                         mail_vm.unarchive(listOf(email_id))
                         on_archive()
                     } else {
-                        mail_vm.archive(listOf(email_id))
-                        on_archive()
+                        request_confirmed(settings_state.preferences, "archive", flags.pending_confirm) {
+                            mail_vm.archive(listOf(email_id))
+                            on_archive()
+                        }
                     }
                 }
                 detail_menu_action(
@@ -2500,14 +2517,17 @@ private fun detail_top_bar(
                     if (is_spam) {
                         is_spam_override = false
                         mail_vm.unmark_spam(listOf(email_id), sender_emails_hint = spam_sender_hint)
+                        on_back()
                     } else {
-                        is_spam_override = true
-                        mail_vm.mark_spam(
-                            listOf(report_target.item_id ?: email_id),
-                            sender_emails_hint = spam_sender_hint,
-                        )
+                        request_confirmed(settings_state.preferences, "spam", flags.pending_confirm) {
+                            is_spam_override = true
+                            mail_vm.mark_spam(
+                                listOf(report_target.item_id ?: email_id),
+                                sender_emails_hint = spam_sender_hint,
+                            )
+                            on_back()
+                        }
                     }
-                    on_back()
                 }
                 val reported_phishing by mail_vm.reported_phishing_ids.collectAsStateWithLifecycle()
                 if (report_target != null && offers_phishing_report(report_target) && email_id !in reported_phishing) {
@@ -2560,8 +2580,10 @@ private fun detail_top_bar(
                             thread_trash_flags = thread_trash_flags,
                         )
                     } else {
-                        mail_vm.trash(listOf(email_id))
-                        on_delete()
+                        request_confirmed(settings_state.preferences, "delete", flags.pending_confirm) {
+                            mail_vm.trash(listOf(email_id))
+                            on_delete()
+                        }
                     }
                 }
             }
@@ -2733,8 +2755,10 @@ private fun detail_bottom_bar(
                                 }
                             } else {
                                 bottom_action(TablerIcons.Trash, stringResource(if (inbox_state_for_folder.current_folder == "drafts") R.string.discard_draft else R.string.move_to_trash), test_tag = "delete") {
-                                    mail_vm.trash(listOf(email_id))
-                                    on_delete()
+                                    request_confirmed(settings_state.preferences, "delete", flags.pending_confirm) {
+                                        mail_vm.trash(listOf(email_id))
+                                        on_delete()
+                                    }
                                 }
                             }
                         }
@@ -2754,8 +2778,10 @@ private fun detail_bottom_bar(
                                     mail_vm.unarchive(listOf(email_id))
                                     on_archive()
                                 } else {
-                                    mail_vm.archive(listOf(email_id))
-                                    on_archive()
+                                    request_confirmed(settings_state.preferences, "archive", flags.pending_confirm) {
+                                        mail_vm.archive(listOf(email_id))
+                                        on_archive()
+                                    }
                                 }
                             }
                         }
@@ -2788,14 +2814,17 @@ private fun detail_bottom_bar(
                             if (is_spam) {
                                 is_spam_override = false
                                 mail_vm.unmark_spam(listOf(email_id), sender_emails_hint = spam_sender_hint)
+                                on_back()
                             } else {
-                                is_spam_override = true
-                                mail_vm.mark_spam(
-                                    listOf(report_target.item_id ?: email_id),
-                                    sender_emails_hint = spam_sender_hint,
-                                )
+                                request_confirmed(settings_state.preferences, "spam", flags.pending_confirm) {
+                                    is_spam_override = true
+                                    mail_vm.mark_spam(
+                                        listOf(report_target.item_id ?: email_id),
+                                        sender_emails_hint = spam_sender_hint,
+                                    )
+                                    on_back()
+                                }
                             }
-                            on_back()
                         }
                         "reply" -> bottom_action(TablerIcons.ArrowBackUp.auto_mirrored(), stringResource(R.string.reply), test_tag = "toolbar_reply") {
                             on_reply(latest_msg.id, thread_ghost_email)
@@ -2928,8 +2957,10 @@ private fun detail_overlays(
                     mail_vm.unarchive(listOf(item_target))
                     on_archive()
                 } else {
-                    mail_vm.archive(listOf(item_target), message_scope = message_scope)
-                    on_archive()
+                    request_confirmed(settings_state.preferences, "archive", flags.pending_confirm) {
+                        mail_vm.archive(listOf(item_target), message_scope = message_scope)
+                        on_archive()
+                    }
                 }
             },
             is_archived = api_item?.is_archived == true,
@@ -2942,8 +2973,12 @@ private fun detail_overlays(
                         thread_trash_flags = thread_trash_flags,
                     )
                 } else {
-                    mail_vm.trash(listOf(item_target), message_scope = message_scope)
-                    on_delete()
+                    val others_remain = message_scope &&
+                        thread_trash_flags.any { it.first != item_target && !it.second }
+                    request_confirmed(settings_state.preferences, "delete", flags.pending_confirm) {
+                        mail_vm.trash(listOf(item_target), message_scope = message_scope)
+                        if (!others_remain) on_delete()
+                    }
                 }
             },
             show_spam = offers_spam_toggle(sheet_report_target, is_spam),
@@ -2953,14 +2988,17 @@ private fun detail_overlays(
                 if (is_spam) {
                     is_spam_override = false
                     mail_vm.unmark_spam(listOf(item_target), sender_emails_hint = spam_sender_hint)
+                    on_back()
                 } else {
-                    is_spam_override = true
-                    mail_vm.mark_spam(
-                        listOf(sheet_report_target?.item_id ?: item_target),
-                        sender_emails_hint = spam_sender_hint,
-                    )
+                    request_confirmed(settings_state.preferences, "spam", flags.pending_confirm) {
+                        is_spam_override = true
+                        mail_vm.mark_spam(
+                            listOf(sheet_report_target?.item_id ?: item_target),
+                            sender_emails_hint = spam_sender_hint,
+                        )
+                        on_back()
+                    }
                 }
-                on_back()
             },
             is_spam = is_spam,
             on_report_phishing = phishing_target?.let { target ->
@@ -3236,6 +3274,31 @@ private fun detail_overlays(
                 pending_delete_permanent = null
                 mail_vm.delete_permanent_bulk(delete_permanent_ids)
                 on_delete()
+            },
+        )
+    }
+
+    val pending_confirm_entry = flags.pending_confirm.value
+    if (pending_confirm_entry != null) {
+        val confirm_kind = pending_confirm_entry.first
+        org.astermail.android.design.components.AsterAlertDialog(
+            on_dismiss = { flags.pending_confirm.value = null },
+            title = stringResource(when (confirm_kind) {
+                "archive" -> R.string.confirm_archive_title
+                "spam" -> R.string.confirm_spam_title
+                else -> R.string.confirm_trash_title
+            }),
+            message = stringResource(when (confirm_kind) {
+                "archive" -> R.string.confirm_archive_message
+                "spam" -> R.string.confirm_spam_message
+                else -> R.string.confirm_trash_message
+            }),
+            confirm_label = stringResource(R.string.confirm),
+            cancel_label = stringResource(R.string.cancel),
+            confirm_style = org.astermail.android.design.components.DialogConfirmStyle.destructive,
+            on_confirm = {
+                flags.pending_confirm.value = null
+                pending_confirm_entry.second()
             },
         )
     }

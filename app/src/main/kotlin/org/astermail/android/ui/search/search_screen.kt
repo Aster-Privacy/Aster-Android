@@ -410,6 +410,7 @@ fun SearchScreen(
     var show_category_sheet by remember { mutableStateOf(false) }
     var advanced_open by remember { mutableStateOf(false) }
     var pending_permanent_ids by remember { mutableStateOf<List<String>>(emptyList()) }
+    var selection_confirm_pending by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(settings_state.preferences?.selection_toolbar_actions) {
         val raw = settings_state.preferences?.selection_toolbar_actions
@@ -923,7 +924,7 @@ fun SearchScreen(
         exit_select_mode()
     }
 
-    fun run_selection_action(action_id: String) {
+    fun apply_selection_action(action_id: String) {
         when (action_id) {
             "read" -> mark_read_selected()
             "unread" -> mark_unread_selected()
@@ -944,6 +945,18 @@ fun SearchScreen(
             "snooze" -> show_snooze_sheet = true
             "category" -> if (selection_can_move_to_category) show_category_sheet = true
         }
+    }
+
+    fun run_selection_action(action_id: String) {
+        val prefs = settings_state.preferences
+        val needs_confirm = (action_id == "archive" && prefs?.confirm_archive == true) ||
+            ((action_id == "trash" || action_id == "delete") && prefs?.confirm_delete == true) ||
+            (action_id == "spam" && prefs?.confirm_spam == true)
+        if (needs_confirm) {
+            selection_confirm_pending = action_id
+            return
+        }
+        apply_selection_action(action_id)
     }
 
     Column(
@@ -1215,6 +1228,30 @@ fun SearchScreen(
                 }
             }
         }
+    }
+
+    val selection_confirm_action = selection_confirm_pending
+    if (selection_confirm_action != null) {
+        org.astermail.android.design.components.AsterAlertDialog(
+            on_dismiss = { selection_confirm_pending = null },
+            title = stringResource(when (selection_confirm_action) {
+                "archive" -> R.string.confirm_archive_title
+                "spam" -> R.string.confirm_spam_title
+                else -> R.string.confirm_trash_title
+            }),
+            message = stringResource(when (selection_confirm_action) {
+                "archive" -> R.string.confirm_archive_message
+                "spam" -> R.string.confirm_spam_message
+                else -> R.string.confirm_trash_message
+            }),
+            confirm_label = stringResource(R.string.confirm),
+            cancel_label = stringResource(R.string.cancel),
+            confirm_style = org.astermail.android.design.components.DialogConfirmStyle.destructive,
+            on_confirm = {
+                selection_confirm_pending = null
+                if (select_mode) apply_selection_action(selection_confirm_action)
+            },
+        )
     }
 
     if (pending_permanent_ids.isNotEmpty()) {

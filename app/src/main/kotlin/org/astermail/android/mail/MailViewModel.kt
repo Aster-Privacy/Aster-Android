@@ -5339,13 +5339,15 @@ class MailViewModel @Inject constructor(
         return targets
     }
 
-    fun trash(item_ids: List<String>, thread_count: Int = 1, message_scope: Boolean = false) {
-        if (_inbox_state.value.current_folder == "drafts") {
-            delete_draft_items(item_ids)
-            return
-        }
-        val had_demo = DEMO_PHISH_ITEM_ID in item_ids
-        @Suppress("NAME_SHADOWING") val item_ids = handle_demo_in(item_ids)
+    fun trash(all_item_ids: List<String>, thread_count: Int = 1, message_scope: Boolean = false) {
+        val in_drafts = _inbox_state.value.current_folder == "drafts"
+        val local_drafts = if (in_drafts) all_item_ids.filter { is_local_draft_id(it) } else emptyList()
+        if (local_drafts.isNotEmpty()) delete_draft_items(local_drafts)
+        val target_ids = all_item_ids.filter { it !in local_drafts }
+        if (target_ids.isEmpty()) return
+        @Suppress("NAME_SHADOWING") val message_scope = message_scope || in_drafts
+        val had_demo = DEMO_PHISH_ITEM_ID in target_ids
+        val item_ids = handle_demo_in(target_ids)
         if (item_ids.isEmpty()) {
             if (had_demo) emit_toast(trashed_message(1, message_scope))
             return
@@ -5359,6 +5361,12 @@ class MailViewModel @Inject constructor(
         _inbox_state.value = _inbox_state.value.copy(
             items = previous.filter_not_in_ids(item_ids),
         )
+        val thread_before_trash = _thread_state.value
+        if (message_scope && thread_before_trash.messages.any { it.id in item_ids }) {
+            _thread_state.value = thread_before_trash.copy(
+                messages = thread_before_trash.messages.filter { it.id !in item_ids },
+            )
+        }
         val trashed_units = message_units(removed_items, message_scope)
         val stats_change = adjust_stats_for_removed(
             removed_items,
