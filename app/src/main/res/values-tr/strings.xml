@@ -3889,4 +3889,24 @@
     <string name="shared_mailboxes_grant_pending">Bu posta kutusu hâlâ kuruluyor. Bir yöneticinin kurulumu web üzerinde tamamlaması gerekir.</string>
     <string name="shared_mailboxes_keys_locked">Hesap anahtarlarınıza ulaşılamıyor. Yeniden oturum açıp tekrar deneyin.</string>
     <string name="switch_yearly_discount_ends">Mevcut indiriminiz yıllık faturalandırmaya geçmez, bu nedenle yukarıdaki tutara dahil değildir.</string>
+    <string name="onboarding_username_subtitle">Aster\'a hoş geldiniz. Başlamak için bir kullanıcı adı seçin.</string>
+    <string name="onboarding_password_title">Parola oluşturun</string>
+    <string name="onboarding_password_subtitle">Büyük ve küçük harf ile bir rakam içeren en az 12 karakter kullanın.</string>
+    <string name="onboarding_password_note">Parolanız bu cihazdan hiçbir zaman okunabilir biçimde çıkmaz, bu nedenle Aster parolanızı sizin için sıfırlayamaz.</string>
+    <string name="onboarding_generating_subtitle">Aster şifreleme anahtarlarınızı bu cihazda oluşturuyor. Bu birkaç saniye sürer.</string>
+    <string name="onboarding_keys_note">Özel anahtarlarınız saklanmadan önce bu cihazda parolanızla şifrelenir, bu nedenle Aster bunları okuyamaz.</string>
+    <string name="onboarding_recovery_subtitle">Bu kodları güvenli bir yerde saklayın. Parolanızı unutursanız hesabınızı kurtarmanın tek yolu bunlardır.</string>
+    <string name="onboarding_recovery_note">Aster parolanızı göremez ve e-postalarınızı okuyamaz. Parolanızı unutursanız hesabınızı kurtarmak için bu kodlara ihtiyacınız olur.</string>
+    <string name="onboarding_plan_subtitle">Size uygun planı seçin. İstediğiniz zaman değiştirebilir veya iptal edebilirsiniz.</string>
+    <string name="onboarding_plan_value_subtitle">Her plan e-postanızı şifreli ve reklamsız tutar. Ücretli planlar depolama, takma ad ve kendi alan adlarınızı ekler.</string>
+    <string name="signup_plan_free_includes">Free planı 10 GB depolama, 5 takma ad ve 1 özel alan adı içerir.</string>
+    <string name="onboarding_address_label">Aster adresiniz</string>
+    <string name="onboarding_address_subtitle">E-posta gönderip aldığınız adresi seçin. Daha sonra başka adresler ekleyebilirsiniz.</string>
+    <string name="setup_stage_keys">Şifreleme anahtarlarınız oluşturuluyor</string>
+    <string name="setup_stage_lock">Parolanızla kilitleniyor</string>
+    <string name="setup_stage_inbox">Gelen kutunuz hazırlanıyor</string>
+    <string name="onboarding_rule_length">En az 12 karakter</string>
+    <string name="onboarding_rule_case">Büyük ve küçük harfler</string>
+    <string name="onboarding_rule_number">En az bir rakam</string>
+    <string name="onboarding_rule_match">Parolalar eşleşiyor</string>
 </resources>

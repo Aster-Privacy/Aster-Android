@@ -337,12 +337,14 @@ internal fun billing_option_row(
     enabled: Boolean = true,
     title_note: String? = null,
     title_note_color: Color? = null,
+    overline: String? = null,
+    tint_selected: Boolean = true,
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
     below: (@Composable () -> Unit)? = null,
 ) {
     val colors = AsterMaterial.colors
-    val fill = if (selected) colors.bg_selected else Color.Transparent
+    val fill = if (selected && tint_selected) colors.bg_selected else Color.Transparent
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -362,6 +364,17 @@ internal fun billing_option_row(
                 Spacer(Modifier.width(AsterSpacing.md))
             }
             Column(modifier = Modifier.weight(1f)) {
+                if (overline != null) {
+                    Text(
+                        text = overline,
+                        color = colors.accent_blue,
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        modifier = Modifier.padding(bottom = 1.dp),
+                    )
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = title,

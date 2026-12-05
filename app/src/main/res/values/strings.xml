@@ -3942,4 +3942,24 @@
     <string name="shared_mailboxes_grant_pending">This mailbox is still being set up. An admin needs to finish setup on the web.</string>
     <string name="shared_mailboxes_keys_locked">Your account keys are not available. Sign in again and try once more.</string>
     <string name="switch_yearly_discount_ends">Your current discount doesn\'t carry over to yearly billing, so the amount above doesn\'t include it.</string>
+    <string name="onboarding_username_subtitle">Welcome to Aster. Choose a username to get started.</string>
+    <string name="onboarding_password_title">Create a password</string>
+    <string name="onboarding_password_subtitle">Use at least 12 characters, with uppercase and lowercase letters and a number.</string>
+    <string name="onboarding_password_note">Your password never leaves this device in readable form, so Aster can\'t reset it for you.</string>
+    <string name="onboarding_generating_subtitle">Aster is creating your encryption keys on this device. This takes a few seconds.</string>
+    <string name="onboarding_keys_note">Your private keys are encrypted with your password on this device before they\'re stored, so Aster can\'t read them.</string>
+    <string name="onboarding_recovery_subtitle">Store these codes somewhere safe. They\'re the only way to recover your account if you forget your password.</string>
+    <string name="onboarding_recovery_note">Aster can\'t see your password or read your mail. If you forget your password, you need these codes to recover your account.</string>
+    <string name="onboarding_plan_subtitle">Pick the plan that fits you. You can change or cancel anytime.</string>
+    <string name="onboarding_plan_value_subtitle">Every plan keeps your mail encrypted and ad-free. Paid plans add storage, aliases, and your own domains.</string>
+    <string name="signup_plan_free_includes">Free includes 10 GB of storage, 5 aliases, and 1 custom domain.</string>
+    <string name="onboarding_address_label">Your Aster address</string>
+    <string name="onboarding_address_subtitle">Choose the address you use to send and receive mail. You can add more addresses later.</string>
+    <string name="setup_stage_keys">Creating your encryption keys</string>
+    <string name="setup_stage_lock">Locking them with your password</string>
+    <string name="setup_stage_inbox">Setting up your inbox</string>
+    <string name="onboarding_rule_length">At least 12 characters</string>
+    <string name="onboarding_rule_case">Uppercase and lowercase letters</string>
+    <string name="onboarding_rule_number">At least one number</string>
+    <string name="onboarding_rule_match">Passwords match</string>
 </resources>

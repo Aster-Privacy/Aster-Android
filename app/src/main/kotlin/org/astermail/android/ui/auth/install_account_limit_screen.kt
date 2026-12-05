@@ -22,33 +22,33 @@
 package org.astermail.android.ui.auth
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import compose.icons.TablerIcons
-import compose.icons.tablericons.DeviceMobile
+import compose.icons.tablericons.ChevronRight
 import org.astermail.android.R
 import org.astermail.android.design.AsterMaterial
 import org.astermail.android.design.AsterSpacing
-import org.astermail.android.design.components.AsterButton
-import org.astermail.android.design.components.AsterSecondaryButton
+import org.astermail.android.ui.settings.detail.settings_group
+import org.astermail.android.ui.settings.detail.settings_row_gap
 
 @Composable
 fun InstallAccountLimitScreen(
@@ -56,71 +56,67 @@ fun InstallAccountLimitScreen(
     on_upgrade: () -> Unit,
     on_back: () -> Unit,
 ) {
-    val colors = AsterMaterial.colors
-
     BackHandler { on_back() }
 
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = AsterSpacing.xxl, vertical = AsterSpacing.xl),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Icon(
-                imageVector = TablerIcons.DeviceMobile,
-                contentDescription = null,
-                tint = colors.accent_blue,
-                modifier = Modifier.size(40.dp),
+    onboarding_column {
+        onboarding_title(
+            title = stringResource(R.string.install_limit_title),
+            subtitle = stringResource(R.string.install_limit_message),
+        )
+
+        settings_group {
+            onboarding_choice_row(
+                title = stringResource(R.string.install_limit_sign_in),
+                description = stringResource(R.string.install_limit_sign_in_desc),
+                on_click = on_sign_in,
             )
-
-            Spacer(Modifier.height(AsterSpacing.xl))
-
-            Text(
-                text = stringResource(R.string.install_limit_title),
-                color = colors.text_primary,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-            )
-
-            Spacer(Modifier.height(AsterSpacing.md))
-
-            Text(
-                text = stringResource(R.string.install_limit_message),
-                color = colors.text_secondary,
-                fontSize = 15.sp,
-                textAlign = TextAlign.Center,
-            )
-
-            Spacer(Modifier.height(AsterSpacing.xl))
-
-            AsterButton(
-                label = stringResource(R.string.install_limit_sign_in),
-                onClick = on_sign_in,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            Spacer(Modifier.height(AsterSpacing.md))
-
-            AsterSecondaryButton(
-                label = stringResource(R.string.install_limit_upgrade),
-                onClick = on_upgrade,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            Spacer(Modifier.height(AsterSpacing.md))
-
-            Text(
-                text = stringResource(R.string.install_limit_upgrade_hint),
-                color = colors.text_muted,
-                fontSize = 13.sp,
-                textAlign = TextAlign.Center,
+            settings_row_gap()
+            onboarding_choice_row(
+                title = stringResource(R.string.install_limit_upgrade),
+                description = stringResource(R.string.install_limit_upgrade_desc),
+                on_click = on_upgrade,
             )
         }
+    }
+}
+
+@Composable
+internal fun onboarding_choice_row(
+    title: String,
+    description: String,
+    on_click: () -> Unit,
+) {
+    val colors = AsterMaterial.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = on_click)
+            .heightIn(min = 64.dp)
+            .padding(horizontal = AsterSpacing.lg, vertical = AsterSpacing.md),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = colors.text_primary,
+                fontSize = 15.sp,
+                lineHeight = 20.sp,
+                fontWeight = FontWeight.Medium,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = description,
+                color = colors.text_tertiary,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+            )
+        }
+        Spacer(Modifier.width(AsterSpacing.md))
+        Icon(
+            imageVector = TablerIcons.ChevronRight,
+            contentDescription = null,
+            tint = colors.text_tertiary,
+            modifier = Modifier.size(20.dp),
+        )
     }
 }

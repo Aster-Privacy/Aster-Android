@@ -3957,4 +3957,24 @@
     <string name="shared_mailboxes_grant_pending">Ta skrzynka jest jeszcze konfigurowana. Administrator musi dokończyć konfigurację w przeglądarce.</string>
     <string name="shared_mailboxes_keys_locked">Klucze Twojego konta są niedostępne. Zaloguj się ponownie i spróbuj jeszcze raz.</string>
     <string name="switch_yearly_discount_ends">Twoja obecna zniżka nie przechodzi na rozliczenie roczne, więc powyższa kwota jej nie uwzględnia.</string>
+    <string name="onboarding_username_subtitle">Witamy w Aster. Wybierz nazwę użytkownika, aby zacząć.</string>
+    <string name="onboarding_password_title">Utwórz hasło</string>
+    <string name="onboarding_password_subtitle">Użyj co najmniej 12 znaków, w tym wielkich i małych liter oraz cyfry.</string>
+    <string name="onboarding_password_note">Twoje hasło nigdy nie opuszcza tego urządzenia w czytelnej postaci, więc Aster nie może go zresetować za Ciebie.</string>
+    <string name="onboarding_generating_subtitle">Aster tworzy Twoje klucze szyfrowania na tym urządzeniu. To potrwa kilka sekund.</string>
+    <string name="onboarding_keys_note">Twoje klucze prywatne są szyfrowane hasłem na tym urządzeniu przed zapisaniem, więc Aster nie może ich odczytać.</string>
+    <string name="onboarding_recovery_subtitle">Przechowuj te kody w bezpiecznym miejscu. To jedyny sposób na odzyskanie konta, jeśli zapomnisz hasła.</string>
+    <string name="onboarding_recovery_note">Aster nie widzi Twojego hasła ani nie czyta Twojej poczty. Jeśli zapomnisz hasła, potrzebujesz tych kodów, aby odzyskać konto.</string>
+    <string name="onboarding_plan_subtitle">Wybierz plan, który Ci odpowiada. Możesz go zmienić lub anulować w dowolnym momencie.</string>
+    <string name="onboarding_plan_value_subtitle">Każdy plan zapewnia szyfrowaną pocztę bez reklam. Płatne plany dodają miejsce, aliasy i własne domeny.</string>
+    <string name="signup_plan_free_includes">Free obejmuje 10 GB miejsca, 5 aliasów i 1 własną domenę.</string>
+    <string name="onboarding_address_label">Twój adres Aster</string>
+    <string name="onboarding_address_subtitle">Wybierz adres, z którego wysyłasz i odbierasz pocztę. Więcej adresów możesz dodać później.</string>
+    <string name="setup_stage_keys">Tworzenie kluczy szyfrowania</string>
+    <string name="setup_stage_lock">Zabezpieczanie ich hasłem</string>
+    <string name="setup_stage_inbox">Konfigurowanie skrzynki odbiorczej</string>
+    <string name="onboarding_rule_length">Co najmniej 12 znaków</string>
+    <string name="onboarding_rule_case">Wielkie i małe litery</string>
+    <string name="onboarding_rule_number">Co najmniej jedna cyfra</string>
+    <string name="onboarding_rule_match">Hasła są zgodne</string>
 </resources>

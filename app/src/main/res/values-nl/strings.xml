@@ -3889,4 +3889,24 @@
     <string name="shared_mailboxes_grant_pending">Deze mailbox wordt nog ingesteld. Een beheerder moet de installatie op het web afronden.</string>
     <string name="shared_mailboxes_keys_locked">Je accountsleutels zijn niet beschikbaar. Meld je opnieuw aan en probeer het nog eens.</string>
     <string name="switch_yearly_discount_ends">Je huidige korting geldt niet voor jaarlijkse facturering, dus het bedrag hierboven bevat die niet.</string>
+    <string name="onboarding_username_subtitle">Welkom bij Aster. Kies een gebruikersnaam om te beginnen.</string>
+    <string name="onboarding_password_title">Maak een wachtwoord</string>
+    <string name="onboarding_password_subtitle">Gebruik minstens 12 tekens, met hoofdletters, kleine letters en een cijfer.</string>
+    <string name="onboarding_password_note">Je wachtwoord verlaat dit apparaat nooit in leesbare vorm, dus Aster kan het niet voor je herstellen.</string>
+    <string name="onboarding_generating_subtitle">Aster maakt je versleutelingssleutels aan op dit apparaat. Dit duurt een paar seconden.</string>
+    <string name="onboarding_keys_note">Je privésleutels worden op dit apparaat met je wachtwoord versleuteld voordat ze worden opgeslagen, dus Aster kan ze niet lezen.</string>
+    <string name="onboarding_recovery_subtitle">Bewaar deze codes op een veilige plek. Ze zijn de enige manier om je account te herstellen als je je wachtwoord vergeet.</string>
+    <string name="onboarding_recovery_note">Aster kan je wachtwoord niet zien en je e-mail niet lezen. Als je je wachtwoord vergeet, heb je deze codes nodig om je account te herstellen.</string>
+    <string name="onboarding_plan_subtitle">Kies het abonnement dat bij je past. Je kunt op elk moment wijzigen of opzeggen.</string>
+    <string name="onboarding_plan_value_subtitle">Elk abonnement houdt je e-mail versleuteld en reclamevrij. Betaalde abonnementen voegen opslag, aliassen en eigen domeinen toe.</string>
+    <string name="signup_plan_free_includes">Free bevat 10 GB opslag, 5 aliassen en 1 eigen domein.</string>
+    <string name="onboarding_address_label">Je Aster-adres</string>
+    <string name="onboarding_address_subtitle">Kies het adres waarmee je e-mail verstuurt en ontvangt. Je kunt later meer adressen toevoegen.</string>
+    <string name="setup_stage_keys">Je versleutelingssleutels worden gemaakt</string>
+    <string name="setup_stage_lock">Ze worden vergrendeld met je wachtwoord</string>
+    <string name="setup_stage_inbox">Je inbox wordt ingesteld</string>
+    <string name="onboarding_rule_length">Minimaal 12 tekens</string>
+    <string name="onboarding_rule_case">Hoofdletters en kleine letters</string>
+    <string name="onboarding_rule_number">Minimaal één cijfer</string>
+    <string name="onboarding_rule_match">Wachtwoorden komen overeen</string>
 </resources>

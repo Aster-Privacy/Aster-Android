@@ -3957,4 +3957,24 @@
     <string name="shared_mailboxes_grant_pending">Этот ящик ещё настраивается. Администратор должен завершить настройку в веб-версии.</string>
     <string name="shared_mailboxes_keys_locked">Ключи вашего аккаунта недоступны. Войдите снова и повторите попытку.</string>
     <string name="switch_yearly_discount_ends">Ваша текущая скидка не переносится на годовую оплату, поэтому сумма выше её не учитывает.</string>
+    <string name="onboarding_username_subtitle">Добро пожаловать в Aster. Чтобы начать, выберите имя пользователя.</string>
+    <string name="onboarding_password_title">Создайте пароль</string>
+    <string name="onboarding_password_subtitle">Используйте не менее 12 символов, включая заглавные и строчные буквы и цифру.</string>
+    <string name="onboarding_password_note">Ваш пароль никогда не покидает это устройство в читаемом виде, поэтому Aster не может сбросить его за вас.</string>
+    <string name="onboarding_generating_subtitle">Aster создает ключи шифрования на этом устройстве. Это займет несколько секунд.</string>
+    <string name="onboarding_keys_note">Ваши закрытые ключи шифруются вашим паролем на этом устройстве перед сохранением, поэтому Aster не может их прочитать.</string>
+    <string name="onboarding_recovery_subtitle">Храните эти коды в надежном месте. Это единственный способ восстановить аккаунт, если вы забудете пароль.</string>
+    <string name="onboarding_recovery_note">Aster не видит ваш пароль и не может читать вашу почту. Если вы забудете пароль, для восстановления аккаунта понадобятся эти коды.</string>
+    <string name="onboarding_plan_subtitle">Выберите подходящий тариф. Его можно изменить или отменить в любое время.</string>
+    <string name="onboarding_plan_value_subtitle">Любой тариф хранит вашу почту зашифрованной и без рекламы. Платные тарифы добавляют место, псевдонимы и собственные домены.</string>
+    <string name="signup_plan_free_includes">Free включает 10 ГБ хранилища, 5 псевдонимов и 1 собственный домен.</string>
+    <string name="onboarding_address_label">Ваш адрес Aster</string>
+    <string name="onboarding_address_subtitle">Выберите адрес, с которого вы отправляете и получаете почту. Другие адреса можно добавить позже.</string>
+    <string name="setup_stage_keys">Создаём ключи шифрования</string>
+    <string name="setup_stage_lock">Защищаем их вашим паролем</string>
+    <string name="setup_stage_inbox">Настраиваем почтовый ящик</string>
+    <string name="onboarding_rule_length">Не менее 12 символов</string>
+    <string name="onboarding_rule_case">Заглавные и строчные буквы</string>
+    <string name="onboarding_rule_number">Хотя бы одна цифра</string>
+    <string name="onboarding_rule_match">Пароли совпадают</string>
 </resources>

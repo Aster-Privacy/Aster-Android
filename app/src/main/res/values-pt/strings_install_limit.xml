@@ -4,6 +4,7 @@
     <string name="install_limit_message">Este dispositivo já criou o número máximo de contas gratuitas. Para continuar, inicie sessão numa conta que já tenha ou atualize uma das suas contas para criar mais.</string>
     <string name="install_limit_sign_in">Iniciar sessão</string>
     <string name="install_limit_upgrade">Atualizar</string>
-    <string name="install_limit_upgrade_hint">Depois de iniciar sessão, pode escolher um plano em Faturação.</string>
     <string name="registration_extended_wait">A confirmar o seu registo. Isto pode demorar até um minuto.</string>
+    <string name="install_limit_sign_in_desc">Utilize uma conta que já tenha.</string>
+    <string name="install_limit_upgrade_desc">Os planos pagos permitem criar mais contas neste dispositivo. Inicie sessão e escolha um plano.</string>
 </resources>
