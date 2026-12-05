@@ -2949,6 +2949,9 @@
     <string name="signature_hint_content">हस्ताक्षर का टेक्स्ट डालें।</string>
     <string name="signature_set_default">डिफ़ॉल्ट हस्ताक्षर के रूप में इस्तेमाल करें</string>
     <string name="snooze_next_month">अगले महीने</string>
+    <string name="snooze_pick_date_time">तारीख और समय चुनें</string>
+    <string name="snooze_time_passed">आने वाला कोई समय चुनें</string>
+    <string name="snooze_too_far_ahead">आप मेल को अधिकतम एक साल के लिए स्नूज़ कर सकते हैं</string>
     <string name="star_failed">संदेश तारांकित नहीं किया जा सका</string>
     <string name="tab_label_with_count">%1$s (%2$d)</string>
     <string name="time_format">समय का प्रारूप</string>

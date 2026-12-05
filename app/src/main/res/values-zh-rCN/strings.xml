@@ -1240,6 +1240,9 @@
     <string name="snooze_this_weekend">本周末</string>
     <string name="snooze_next_week">下周</string>
     <string name="snooze_next_month">下个月</string>
+    <string name="snooze_pick_date_time">选择日期和时间</string>
+    <string name="snooze_time_passed">请选择将来的时间</string>
+    <string name="snooze_too_far_ahead">邮件最多可延后一年</string>
     <string name="aster_email">Aster 邮件</string>
     <string name="pgp_encrypted_subject">加密邮件</string>
     <string name="pgp_encrypted_body">此邮件已使用 PGP 加密。请在持有匹配 PGP 密钥的设备上打开 Aster 网页版阅读。</string>

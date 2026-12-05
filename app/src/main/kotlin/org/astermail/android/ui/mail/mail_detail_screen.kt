@@ -6550,6 +6550,8 @@ internal fun snooze_sheet(
 ) {
     val colors = AsterMaterial.colors
     val state = rememberModalBottomSheetState()
+    val picker_context = androidx.compose.ui.platform.LocalContext.current
+    val picker_theme = org.astermail.android.ui.common.picker_theme_res()
     val later_today = stringResource(R.string.snooze_later_today)
     val tomorrow_morning = stringResource(R.string.snooze_tomorrow_morning)
     val this_weekend_label = stringResource(R.string.snooze_this_weekend)
@@ -6601,6 +6603,16 @@ internal fun snooze_sheet(
                     tint = colors.text_primary,
                     detail_tint = colors.text_secondary,
                 ) { on_pick(iso, label) }
+            }
+            snooze_row(
+                label = stringResource(R.string.snooze_pick_date_time),
+                detail = "",
+                tint = colors.text_primary,
+                detail_tint = colors.text_secondary,
+            ) {
+                show_custom_snooze_picker(picker_context, picker_theme) { iso ->
+                    on_pick(iso, snooze_detail_label(iso))
+                }
             }
             Spacer(Modifier.height(AsterSpacing.md))
         }

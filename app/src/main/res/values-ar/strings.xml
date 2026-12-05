@@ -1250,6 +1250,9 @@
     <string name="snooze_this_weekend">نهاية هذا الأسبوع</string>
     <string name="snooze_next_week">الأسبوع القادم</string>
     <string name="snooze_next_month">الشهر القادم</string>
+    <string name="snooze_pick_date_time">اختيار التاريخ والوقت</string>
+    <string name="snooze_time_passed">اختر وقتًا في المستقبل</string>
+    <string name="snooze_too_far_ahead">يمكنك تأجيل البريد لمدة تصل إلى عام واحد</string>
     <string name="aster_email">بريد Aster</string>
     <string name="pgp_encrypted_subject">رسالة مشفرة</string>
     <string name="pgp_encrypted_body">هذه الرسالة مشفرة بـ PGP. افتح تطبيق ويب Aster على جهاز يحتوي على مفتاح PGP المطابق لقراءتها.</string>

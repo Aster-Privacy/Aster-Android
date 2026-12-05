@@ -1301,6 +1301,9 @@
     <string name="snooze_this_weekend">Ce week-end</string>
     <string name="snooze_next_week">La semaine prochaine</string>
     <string name="snooze_next_month">Le mois prochain</string>
+    <string name="snooze_pick_date_time">Choisir la date et l’heure</string>
+    <string name="snooze_time_passed">Choisissez une heure à venir</string>
+    <string name="snooze_too_far_ahead">Vous pouvez reporter un message d’un an au maximum</string>
     <string name="aster_email">E-mail Aster</string>
     <string name="pgp_encrypted_subject">Message chiffré</string>
     <string name="pgp_encrypted_body">Ce message est chiffré PGP. Ouvrez l\'application web Aster sur un appareil disposant de la clé PGP correspondante pour le lire.</string>
