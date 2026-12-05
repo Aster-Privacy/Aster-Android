@@ -79,13 +79,7 @@ internal fun onboarding_header(
                     tint = colors.text_primary,
                     icon_size = 24,
                 )
-                Spacer(Modifier.width(AsterSpacing.sm))
             }
-            Image(
-                painter = org.astermail.android.ui.common.cached_raster_painter(R.drawable.aster_wordmark),
-                contentDescription = null,
-                modifier = Modifier.height(28.dp),
-            )
         }
     }
 }
@@ -96,7 +90,16 @@ internal fun onboarding_title(
     subtitle: String? = null,
 ) {
     val colors = AsterMaterial.colors
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Image(
+            painter = org.astermail.android.ui.common.cached_raster_painter(R.drawable.aster_wordmark),
+            contentDescription = stringResource(R.string.app_name),
+            modifier = Modifier.height(28.dp),
+        )
+        Spacer(Modifier.height(AsterSpacing.xxxl))
         Text(
             text = title,
             color = colors.text_primary,
@@ -104,6 +107,8 @@ internal fun onboarding_title(
             lineHeight = 30.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = (-0.3).sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
         )
         if (!subtitle.isNullOrBlank()) {
             Spacer(Modifier.height(AsterSpacing.sm))
@@ -112,6 +117,8 @@ internal fun onboarding_title(
                 color = colors.text_secondary,
                 fontSize = 15.sp,
                 lineHeight = 21.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
         Spacer(Modifier.height(AsterSpacing.xl))
