@@ -587,6 +587,8 @@ class ApiClient(
         }
     }
 
+    suspend fun session_access_token(): String? = token_provider.load()?.accessToken
+
     suspend fun fetch_csrf_if_needed(): String? {
         csrf_token?.let { return it }
         return csrf_mutex.withLock {

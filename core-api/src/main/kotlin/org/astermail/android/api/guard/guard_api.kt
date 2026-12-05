@@ -25,6 +25,7 @@ package org.astermail.android.api.guard
 
 import io.ktor.client.call.body
 import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
@@ -553,8 +554,15 @@ class GuardApiImpl(private val client: ApiClient) : GuardApi {
     override suspend fun veto_with_token(id: String, t: String): GuardVetoResult =
         decode_or_throw(client.http.post(url("/veto")) { json_body(GuardVetoTokenBody(id, t)) })
 
-    override suspend fun veto_signed(id: String, action: SignedAction): GuardVetoResult =
-        decode_or_throw(client.http.post(url("/veto")) { step_up_body(GuardVetoSignedBody(id, action)) })
+    override suspend fun veto_signed(id: String, action: SignedAction): GuardVetoResult {
+        val access_token = client.session_access_token()
+        return decode_or_throw(
+            client.http.post(url("/veto")) {
+                access_token?.let { bearerAuth(it) }
+                step_up_body(GuardVetoSignedBody(id, action))
+            },
+        )
+    }
 
     private fun safe_id(id: String): String {
         if (id.isEmpty() || !id.all { it.isLetterOrDigit() || it == '-' }) throw ApiError.NotFoundError
