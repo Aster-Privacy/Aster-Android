@@ -372,6 +372,11 @@ class MailPollingWorker(
                 }
                 if (fetched_any_page) eligible_count = maxOf(eligible_count ?: 0, candidates.size)
 
+                if (!fetched_any_page && attempt < UNREADABLE_RETRY_ATTEMPTS - 1) {
+                    retry_delay_ms = 1_500L
+                    return@repeat
+                }
+
                 val retry = if (candidate == null) {
                     UnreadableRetry.None
                 } else {

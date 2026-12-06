@@ -22,6 +22,8 @@
 package org.astermail.android.security
 
 object AppLockNotificationPolicy {
+    const val HIDE_CONTENT_DEFAULT = false
+
     fun hides_content(app_lock_configured: Boolean, hide_setting: Boolean): Boolean =
         app_lock_configured && hide_setting
 
