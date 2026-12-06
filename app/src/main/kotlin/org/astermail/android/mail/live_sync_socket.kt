@@ -156,9 +156,9 @@ class LiveSyncSocket @Inject constructor(
 
     private val client: OkHttpClient by lazy {
         val specs = if (BuildConfig.API_BASE_URL.startsWith("http://")) {
-            listOf(ConnectionSpec.CLEARTEXT, ConnectionSpec.MODERN_TLS, ConnectionSpec.COMPATIBLE_TLS)
+            listOf(ConnectionSpec.CLEARTEXT, ConnectionSpec.MODERN_TLS)
         } else {
-            listOf(ConnectionSpec.MODERN_TLS, ConnectionSpec.COMPATIBLE_TLS)
+            listOf(ConnectionSpec.MODERN_TLS)
         }
         OkHttpClient.Builder()
             .connectionSpecs(specs)
