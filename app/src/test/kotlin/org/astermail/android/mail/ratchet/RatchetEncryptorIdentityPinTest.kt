@@ -581,4 +581,35 @@ class RatchetEncryptorIdentityPinTest {
             unmockkObject(RecoveryLane)
         }
     }
+
+    @Test
+    fun `a recovery lane that cannot be sealed is reported as a lane seal failure`() = runTest {
+        every { identity_pins.evaluate(conversation_id, any(), recipient_identity_b64) } returns
+            IdentityPinOutcome.UNCHANGED
+        mockkObject(RecoveryLane)
+        try {
+            every { RecoveryLane.seal(any(), any(), any(), any(), any(), any()) } throws
+                IllegalArgumentException("seal failed")
+
+            assertTrue(send().exceptionOrNull() is RecoveryLaneSealFailedException)
+            coVerify(exactly = 0) { state_store.save(any()) }
+        } finally {
+            unmockkObject(RecoveryLane)
+        }
+    }
+
+    @Test
+    fun `a refused recipient lane key still blocks the send`() = runTest {
+        every { identity_pins.evaluate(conversation_id, any(), recipient_identity_b64) } returns
+            IdentityPinOutcome.UNCHANGED
+        mockkObject(RecoveryLane)
+        try {
+            every { RecoveryLane.seal(any(), any(), any(), any(), any(), any()) } throws
+                RecipientLaneKeyRejectedException(recipient_email)
+
+            assertTrue(send().exceptionOrNull() is RecipientLaneKeyRejectedException)
+        } finally {
+            unmockkObject(RecoveryLane)
+        }
+    }
 }
