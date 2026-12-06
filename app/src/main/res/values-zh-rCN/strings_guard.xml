@@ -278,6 +278,8 @@
     <string name="guard_approve_gone_title">此请求已结束</string>
     <string name="guard_approve_key_lost_title">重新设置此手机</string>
     <string name="guard_approve_no_device_title">此手机上的 Aster Guard 已关闭</string>
+    <string name="guard_approve_not_approver_title">登录需要使用其他设备</string>
+    <string name="guard_approve_not_approver">此设备无法批准登录。请在您已经在使用的设备上打开 Aster Mail，或使用恢复方式。</string>
     <string name="guard_scope_forwarding_body">新的转发地址和邮件规则会先等待一段时间再开始生效。</string>
     <string name="guard_scope_recovery_body">密码、双重身份验证和恢复方式的更改会先等待一段时间再生效。</string>
     <string name="guard_scope_export_body">数据导出和私钥下载会先等待一段时间再开始。</string>

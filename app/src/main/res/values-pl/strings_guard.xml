@@ -302,6 +302,8 @@
     <string name="guard_approve_gone_title">To żądanie się zakończyło</string>
     <string name="guard_approve_key_lost_title">Skonfiguruj ten telefon ponownie</string>
     <string name="guard_approve_no_device_title">Aster Guard jest wyłączony na tym telefonie</string>
+    <string name="guard_approve_not_approver_title">Logowanie wymaga innego urządzenia</string>
+    <string name="guard_approve_not_approver">To urządzenie nie może zatwierdzać logowań. Otwórz Aster Mail na urządzeniu, którego już używasz, lub skorzystaj z metody odzyskiwania.</string>
     <string name="guard_scope_forwarding_body">Nowe adresy przekazywania i reguły poczty czekają, zanim zaczną działać.</string>
     <string name="guard_scope_recovery_body">Zmiany hasła, weryfikacji dwuetapowej i odzyskiwania czekają, zanim zaczną obowiązywać.</string>
     <string name="guard_scope_export_body">Eksporty danych i pobieranie kluczy prywatnych czekają, zanim się rozpoczną.</string>

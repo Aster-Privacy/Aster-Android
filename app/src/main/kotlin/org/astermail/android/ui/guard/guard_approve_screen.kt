@@ -157,6 +157,11 @@ fun guard_approve_screen(
                         stringResource(R.string.guard_approve_no_device),
                         on_close,
                     )
+                    guard_approve_state.not_approver -> approve_result_info(
+                        stringResource(R.string.guard_approve_not_approver_title),
+                        stringResource(R.string.guard_approve_not_approver),
+                        on_close,
+                    )
                 }
             }
         }

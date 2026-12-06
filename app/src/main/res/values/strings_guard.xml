@@ -298,6 +298,8 @@
     <string name="guard_approve_gone_title">This request ended</string>
     <string name="guard_approve_key_lost_title">Set up this phone again</string>
     <string name="guard_approve_no_device_title">Aster Guard is off on this phone</string>
+    <string name="guard_approve_not_approver_title">Sign-in needs another device</string>
+    <string name="guard_approve_not_approver">This device cannot approve sign-ins. Open Aster Mail on a device you already use, or use a recovery method.</string>
     <string name="guard_rescue_hint">Enter the rescue code you saved when you set up Guard. Your account opens after a 72-hour wait, and your devices can stop it.</string>
     <string name="guard_rescue_submit">Start rescue</string>
     <string name="guard_rescue_invalid">That rescue code didn\'t work. Check it and try again.</string>

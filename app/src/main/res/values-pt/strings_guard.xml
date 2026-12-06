@@ -294,6 +294,8 @@
     <string name="guard_approve_gone_title">Este pedido terminou</string>
     <string name="guard_approve_key_lost_title">Configure novamente este telemóvel</string>
     <string name="guard_approve_no_device_title">O Aster Guard está desativado neste telemóvel</string>
+    <string name="guard_approve_not_approver_title">O início de sessão precisa de outro dispositivo</string>
+    <string name="guard_approve_not_approver">Este dispositivo não pode aprovar inícios de sessão. Abra o Aster Mail num dispositivo que já utiliza ou use um método de recuperação.</string>
     <string name="guard_scope_forwarding_body">Os novos endereços de reencaminhamento e regras de correio aguardam antes de começar.</string>
     <string name="guard_scope_recovery_body">As alterações à palavra-passe, à verificação em dois passos e à recuperação aguardam antes de serem aplicadas.</string>
     <string name="guard_scope_export_body">As exportações de dados e as transferências de chaves privadas aguardam antes de começar.</string>

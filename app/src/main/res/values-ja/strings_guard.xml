@@ -278,6 +278,8 @@
     <string name="guard_approve_gone_title">このリクエストは終了しました</string>
     <string name="guard_approve_key_lost_title">このスマートフォンをもう一度セットアップ</string>
     <string name="guard_approve_no_device_title">このスマートフォンでは Aster Guard がオフです</string>
+    <string name="guard_approve_not_approver_title">サインインには別のデバイスが必要です</string>
+    <string name="guard_approve_not_approver">このデバイスではサインインを承認できません。すでに使用しているデバイスで Aster Mail を開くか、復旧方法を使用してください。</string>
     <string name="guard_scope_forwarding_body">新しい転送先アドレスとメールルールは、開始前に待機します。</string>
     <string name="guard_scope_recovery_body">パスワード、2 要素認証、復旧方法の変更は、適用前に待機します。</string>
     <string name="guard_scope_export_body">データのエクスポートと秘密鍵のダウンロードは、開始前に待機します。</string>
