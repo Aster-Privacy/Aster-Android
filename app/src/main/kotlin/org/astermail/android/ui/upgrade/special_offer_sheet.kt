@@ -1275,7 +1275,7 @@ internal fun holiday_row_for(
         } else {
             ""
         }
-        return holiday_plan_row(code, name, list_label, offer_label, enabled)
+        return holiday_plan_row(code, name, list_label, offer_label, enabled, uncovered = !offer_state.covers(code, interval))
     }
     val list_offer = play_offer_for(billing_state.play_offers, billing_state.play_products, code, interval)
     val list_label = list_offer?.formatted_price?.takeIf { it.isNotBlank() }
@@ -1293,5 +1293,5 @@ internal fun holiday_row_for(
     } else {
         ""
     }
-    return holiday_plan_row(code, name, list_label, offer_label, enabled)
+    return holiday_plan_row(code, name, list_label, offer_label, enabled, uncovered = !offer_state.covers(code, interval))
 }

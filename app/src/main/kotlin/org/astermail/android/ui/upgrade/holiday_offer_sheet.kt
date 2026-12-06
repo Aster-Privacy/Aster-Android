@@ -48,6 +48,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -67,16 +68,21 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LastBaseline
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -101,6 +107,7 @@ internal const val HOLIDAY_MONTHLY = "month"
 internal const val HOLIDAY_YEARLY = "year"
 
 private const val HOLIDAY_PHOTO_RATIO = 1.9f
+private const val HOLIDAY_LOCKUP_MAX_FONT_SCALE = 1.15f
 private const val SNOW_LOOP_SECONDS = 16f
 private const val SNOW_STILL_SECONDS = 5.2f
 private const val SNOW_FLAKES = 64
@@ -118,6 +125,7 @@ internal data class holiday_plan_row(
     val list_label: String,
     val offer_label: String,
     val enabled: Boolean,
+    val uncovered: Boolean = false,
 )
 
 internal data class holiday_include(val value: String, val label: String)
@@ -365,55 +373,66 @@ private fun HolidayHeader(plan_name: String, percent_off: Int, months: Int) {
                 ),
         )
         HolidaySnow(modifier = Modifier.fillMaxSize())
-        Column(
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .padding(start = HOLIDAY_PADDING, top = 8.dp, end = 96.dp),
+        val density = LocalDensity.current
+        val lockup_description = stringResource(R.string.app_name) + " " + plan_name + ". " +
+            stringResource(R.string.special_offer_holiday_title, percent_off, months)
+        CompositionLocalProvider(
+            LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(HOLIDAY_LOCKUP_MAX_FONT_SCALE)),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Image(
-                    painter = painterResource(if (dark) R.drawable.special_offer_wordmark_white else R.drawable.aster_wordmark),
-                    contentDescription = stringResource(R.string.app_name),
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.height(21.dp),
-                )
-                Spacer(Modifier.width(7.dp))
+            Column(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(start = HOLIDAY_PADDING, top = 8.dp, end = 96.dp)
+                    .clearAndSetSemantics { contentDescription = lockup_description },
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Image(
+                        painter = painterResource(if (dark) R.drawable.special_offer_wordmark_white else R.drawable.aster_wordmark),
+                        contentDescription = stringResource(R.string.app_name),
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.height(21.dp),
+                    )
+                    Spacer(Modifier.width(7.dp))
+                    Text(
+                        text = plan_name,
+                        color = if (dark) Color.White else colors.text_primary,
+                        fontSize = 22.sp,
+                        lineHeight = 24.sp,
+                        fontWeight = FontWeight.Normal,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                Row {
+                    Text(
+                        text = percent_off.toString(),
+                        color = ink,
+                        fontSize = 72.sp,
+                        lineHeight = 72.sp,
+                        letterSpacing = (-1.5).sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        modifier = Modifier.alignBy(LastBaseline),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    val off_label = stringResource(R.string.special_offer_holiday_off)
+                    Column(modifier = Modifier.alignBy(LastBaseline)) {
+                        HolidayLockupText("%", ink, 34.sp, FontWeight.Medium)
+                        HolidayLockupText(off_label, ink, if (off_label.length > 7) 16.sp else 24.sp, FontWeight.Medium)
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
                 Text(
-                    text = plan_name,
+                    text = stringResource(R.string.special_offer_holiday_first_months, months),
                     color = if (dark) Color.White else colors.text_primary,
-                    fontSize = 22.sp,
-                    lineHeight = 24.sp,
+                    fontSize = 15.sp,
+                    lineHeight = 19.sp,
                     fontWeight = FontWeight.Normal,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.height(4.dp))
-            Row {
-                Text(
-                    text = percent_off.toString(),
-                    color = ink,
-                    fontSize = 72.sp,
-                    lineHeight = 72.sp,
-                    letterSpacing = (-1.5).sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    modifier = Modifier.alignBy(LastBaseline),
-                )
-                Spacer(Modifier.width(6.dp))
-                val off_label = stringResource(R.string.special_offer_holiday_off)
-                Column(modifier = Modifier.alignBy(LastBaseline)) {
-                    HolidayLockupText("%", ink, 34.sp, FontWeight.Medium)
-                    HolidayLockupText(off_label, ink, if (off_label.length > 7) 16.sp else 24.sp, FontWeight.Medium)
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = stringResource(R.string.special_offer_holiday_first_months, months),
-                color = if (dark) Color.White else colors.text_primary,
-                fontSize = 15.sp,
-                lineHeight = 19.sp,
-                fontWeight = FontWeight.Normal,
-            )
         }
     }
 }
@@ -569,8 +588,9 @@ private fun HolidayPlanRow(row: holiday_plan_row, selected: Boolean, interval: S
                 lineHeight = 21.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-            if (!row.enabled) {
+            if (!row.enabled && row.uncovered && interval == HOLIDAY_MONTHLY) {
                 Text(
                     text = stringResource(R.string.special_offer_not_on_monthly),
                     color = colors.text_secondary,
@@ -656,7 +676,8 @@ private fun HolidayIncludes(includes: List<holiday_include>) {
                     lineHeight = 21.sp,
                     fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center,
-                    maxLines = 1,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = item.label,
@@ -664,7 +685,8 @@ private fun HolidayIncludes(includes: List<holiday_include>) {
                     fontSize = 13.sp,
                     lineHeight = 18.sp,
                     textAlign = TextAlign.Center,
-                    maxLines = 1,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
