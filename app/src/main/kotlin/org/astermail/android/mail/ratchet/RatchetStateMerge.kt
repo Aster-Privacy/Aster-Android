@@ -143,6 +143,7 @@ object RatchetStateMerge {
                 updated_at = updated_at,
                 remote_identity_key = local.remote_identity_key ?: remote.remote_identity_key,
                 header_bound = local.header_bound || remote.header_bound,
+                key_committed = local.key_committed || remote.key_committed,
                 consumed_message_keys = consumed,
             )
         }
@@ -168,6 +169,7 @@ object RatchetStateMerge {
             skipped_message_keys = merged_skipped,
             updated_at = updated_at,
             header_bound = local.header_bound || remote.header_bound,
+            key_committed = local.key_committed || remote.key_committed,
             consumed_message_keys = consumed,
             session_binding = local.session_binding ?: remote.session_binding,
             account_unbound = (local.session_binding ?: remote.session_binding) == null &&
