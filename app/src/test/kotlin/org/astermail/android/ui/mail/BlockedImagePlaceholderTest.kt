@@ -87,6 +87,15 @@ class BlockedImagePlaceholderTest {
     }
 
     @Test
+    fun auto_aspect_ratio_from_the_sanitizer_sizes_the_placeholder() {
+        val svg = svg_of(
+            blocked("""<img src="$image" alt="Wide" style="width:300px;aspect-ratio:auto 16/9">""").selectFirst("img")!!,
+        )
+
+        assertTrue(svg.contains("""width="300" height="168.75""""))
+    }
+
+    @Test
     fun aspect_ratio_is_preserved() {
         val svg = svg_of(
             blocked("""<img src="$image" alt="Wide" style="width:300px;aspect-ratio:16 / 9">""").selectFirst("img")!!,
