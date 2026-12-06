@@ -56,8 +56,19 @@ import org.junit.Test
 private class MemoryEcSecretStorage(
     var is_available: Boolean = true,
     var accepts_writes: Boolean = true,
+    var keeps_pending: Boolean = false,
+    var refuses_removal: Boolean = false,
 ) : EcOneTimeSecretStorage {
     val secrets = mutableMapOf<Int, ByteArray>()
+    var pending: Set<Int> = emptySet()
+
+    override fun pending_deletions(): Set<Int>? = if (keeps_pending) pending else null
+
+    override fun save_pending_deletions(key_ids: Set<Int>): Boolean {
+        if (!keeps_pending) return false
+        pending = key_ids
+        return true
+    }
 
     override fun available(): Boolean = is_available
 
@@ -70,6 +81,7 @@ private class MemoryEcSecretStorage(
     override fun get(key_id: Int): ByteArray? = secrets[key_id]?.copyOf()
 
     override fun remove(key_id: Int) {
+        if (refuses_removal) throw IllegalStateException("storage locked")
         secrets.remove(key_id)
     }
 }
@@ -80,6 +92,7 @@ private open class EcPrekeyFakeApi(
     var remote_secret: PqSecretResponse? = null,
     var status_error: Throwable? = null,
     var delete_error: Throwable? = null,
+    var delete_result: Boolean = true,
 ) : RatchetApi {
     var status_calls = 0
     var secret_calls = 0
@@ -112,7 +125,7 @@ private open class EcPrekeyFakeApi(
     override suspend fun delete_ec_prekey(key_id: Int): Boolean {
         deleted.add(key_id)
         delete_error?.let { throw it }
-        return true
+        return delete_result
     }
 
     override suspend fun report_envelope_capability(
@@ -693,6 +706,79 @@ class EcOneTimePrekeyTest {
         api.delete_error = java.io.IOException("offline")
         prekeys.consume(43)
         assertFalse(storage.secrets.containsKey(43))
+        assertEquals(setOf(43), prekeys.pending_deletion_ids())
+    }
+
+    @Test
+    fun a_failed_server_deletion_is_kept_and_retried() = runTest {
+        val storage = MemoryEcSecretStorage(keeps_pending = true)
+        storage.secrets[42] = ByteArray(32) { 1 }
+        storage.secrets[43] = ByteArray(32) { 2 }
+        val api = EcPrekeyFakeApi(delete_error = java.io.IOException("offline"))
+        val prekeys = store(storage, api)
+
+        prekeys.consume(42)
+        api.delete_error = null
+        api.delete_result = false
+        prekeys.consume(43)
+        assertEquals(setOf(42, 43), storage.pending)
+        assertTrue(storage.secrets.isEmpty())
+
+        val later = store(storage, api)
+        assertEquals(0, later.retry_pending_deletions())
+        assertEquals(setOf(42, 43), storage.pending)
+
+        api.delete_result = true
+        api.deleted.clear()
+        assertEquals(2, later.retry_pending_deletions())
+        assertEquals(setOf(42, 43), api.deleted.toSet())
+        assertTrue(storage.pending.isEmpty())
+        assertTrue(later.pending_deletion_ids().isEmpty())
+    }
+
+    @Test
+    fun a_failed_local_deletion_is_kept_and_retried() = runTest {
+        val storage = MemoryEcSecretStorage(keeps_pending = true, refuses_removal = true)
+        storage.secrets[42] = ByteArray(32) { 1 }
+        val api = EcPrekeyFakeApi()
+        val prekeys = store(storage, api)
+
+        prekeys.consume(42)
+        assertEquals(listOf(42), api.deleted)
+        assertTrue(storage.secrets.containsKey(42))
+        assertEquals(setOf(42), storage.pending)
+
+        prekeys.discard_local(44)
+        assertEquals(setOf(42, 44), storage.pending)
+
+        assertEquals(0, prekeys.retry_pending_deletions())
+        storage.refuses_removal = false
+        assertEquals(2, prekeys.retry_pending_deletions())
+        assertFalse(storage.secrets.containsKey(42))
+        assertTrue(storage.pending.isEmpty())
+    }
+
+    @Test
+    fun a_refill_retries_pending_deletions() = runTest {
+        val storage = MemoryEcSecretStorage(keeps_pending = true)
+        storage.pending = setOf(42)
+        val api = EcPrekeyFakeApi(status = accepted(available = 3))
+        val refill = service(storage, api)
+
+        assertEquals(0, refill.replenish())
+        assertEquals(listOf(42), api.deleted)
+        assertTrue(storage.pending.isEmpty())
+    }
+
+    @Test
+    fun a_clean_consume_leaves_nothing_pending() = runTest {
+        val storage = MemoryEcSecretStorage(keeps_pending = true)
+        storage.secrets[42] = ByteArray(32) { 1 }
+        val prekeys = store(storage, EcPrekeyFakeApi())
+
+        prekeys.consume(42)
+        assertTrue(storage.pending.isEmpty())
+        assertTrue(prekeys.pending_deletion_ids().isEmpty())
     }
 
     @Test
