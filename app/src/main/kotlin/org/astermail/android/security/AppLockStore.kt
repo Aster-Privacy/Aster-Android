@@ -217,7 +217,9 @@ class AppLockStore @Inject constructor(
     }
 
     fun notification_content_hidden_setting(): Boolean =
-        runCatching { prefs.getBoolean(KEY_HIDE_NOTIFICATION_CONTENT, true) }.getOrDefault(true)
+        runCatching {
+            prefs.getBoolean(KEY_HIDE_NOTIFICATION_CONTENT, AppLockNotificationPolicy.HIDE_CONTENT_DEFAULT)
+        }.getOrDefault(AppLockNotificationPolicy.HIDE_CONTENT_DEFAULT)
 
     fun set_notification_content_hidden(hidden: Boolean): Boolean {
         val stored = runCatching {
