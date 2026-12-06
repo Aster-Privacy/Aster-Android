@@ -83,6 +83,28 @@ internal fun offer_terms_cover(eligible_terms: List<String>, plan_code: String, 
 
 enum class SpecialOfferStep { offer, payment_method, crypto_term }
 
+enum class special_offer_theme { holiday, black_friday, legacy }
+
+internal const val SPECIAL_OFFER_HOLIDAY_THEME = "holiday"
+
+internal fun special_offer_theme_for(theme: String?): special_offer_theme = when (theme?.trim()?.lowercase()) {
+    SPECIAL_OFFER_HOLIDAY_THEME -> special_offer_theme.holiday
+    "black_friday" -> special_offer_theme.black_friday
+    else -> special_offer_theme.legacy
+}
+
+internal fun encode_play_offer_ids(ids: Map<String, String>?): String? =
+    ids?.entries?.joinToString(",") { "${it.key}=${it.value}" }
+
+internal fun decode_play_offer_ids(raw: String?): Map<String, String>? {
+    if (raw == null) return null
+    return raw.split(',').mapNotNull { entry ->
+        val key = entry.substringBefore('=', "")
+        val value = entry.substringAfter('=', "")
+        if (key.isBlank() || value.isBlank()) null else key to value
+    }.toMap()
+}
+
 data class SpecialOfferState(
     val is_loaded: Boolean = false,
     val available: Boolean = false,
@@ -93,6 +115,7 @@ data class SpecialOfferState(
     val ends_at: String? = null,
     val eligible_terms: List<String> = SPECIAL_OFFER_DEFAULT_TERMS,
     val theme: String? = null,
+    val play_offer_ids: Map<String, String>? = null,
     val is_open: Boolean = false,
     val is_claiming: Boolean = false,
     val is_accepting: Boolean = false,
@@ -107,6 +130,9 @@ data class SpecialOfferState(
 
     val effective_duration_months: Int
         get() = if (duration_months > 0) duration_months else SPECIAL_OFFER_DEFAULT_DURATION_MONTHS
+
+    val visual_theme: special_offer_theme
+        get() = special_offer_theme_for(theme)
 
     fun applies_to(plan_code: String?): Boolean =
         available && plan_code != null && eligible_terms.any { it.substringBefore(':').equals(plan_code, ignoreCase = true) }
@@ -209,6 +235,7 @@ class SpecialOfferViewModel @Inject constructor(
                 ?.split(',')?.filter { it.isNotBlank() }
                 ?: SPECIAL_OFFER_DEFAULT_TERMS,
             theme = offer_cache.getString("$id.theme", null),
+            play_offer_ids = decode_play_offer_ids(offer_cache.getString("$id.play_offer_ids", null)),
         )
     }
 
@@ -223,6 +250,7 @@ class SpecialOfferViewModel @Inject constructor(
             .putString("$id.ends_at", current.ends_at)
             .putString("$id.eligible_terms", current.eligible_terms.joinToString(","))
             .putString("$id.theme", current.theme)
+            .putString("$id.play_offer_ids", encode_play_offer_ids(current.play_offer_ids))
             .putLong("$id.cached_at", now_ms())
             .apply()
     }
@@ -283,6 +311,7 @@ class SpecialOfferViewModel @Inject constructor(
                         ends_at = status.ends_at,
                         eligible_terms = status.eligible_terms,
                         theme = status.theme,
+                        play_offer_ids = status.play_offer_ids,
                     )
                 }
                 store_cache()

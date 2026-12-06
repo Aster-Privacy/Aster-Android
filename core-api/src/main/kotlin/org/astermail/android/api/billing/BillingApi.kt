@@ -124,6 +124,7 @@ data class SpecialOfferStatusResponse(
     val ends_at: String? = null,
     val eligible_terms: List<String> = listOf("nova:month", "nova:year"),
     val theme: String? = null,
+    val play_offer_ids: Map<String, String>? = null,
 )
 
 @Serializable

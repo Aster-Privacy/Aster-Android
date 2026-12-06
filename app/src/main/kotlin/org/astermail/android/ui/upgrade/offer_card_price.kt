@@ -34,6 +34,7 @@ import org.astermail.android.billing.play_base_plan_id
 import org.astermail.android.billing.play_price_cents
 import org.astermail.android.billing.play_product_for_plan
 import org.astermail.android.billing.play_special_offer_for
+import org.astermail.android.billing.play_special_offer_from_ids
 
 internal val SPECIAL_OFFER_PLAN_ORDER = listOf("star", "nova", "supernova", "duo", "family")
 
@@ -93,10 +94,11 @@ internal fun play_special_target_for(
     play_products: List<GooglePlayProduct>,
     plan_code: String,
     interval: String,
+    play_offer_ids: Map<String, String>? = null,
 ): play_special_target {
     val product_id = play_product_for_plan(play_products, plan_code)?.product_id ?: plan_code
     val base_plan_id = play_base_plan_id(interval)
-    val special = play_special_offer_for(config, product_id, base_plan_id)
+    val special = play_special_offer_from_ids(play_offer_ids, config, product_id, base_plan_id)
     return play_special_target(product_id, base_plan_id, special, play_special_offer_for(play_offers, special))
 }
 
