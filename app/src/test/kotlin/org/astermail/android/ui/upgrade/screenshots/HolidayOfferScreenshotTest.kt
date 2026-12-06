@@ -33,12 +33,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import java.io.File
 import java.time.Duration
@@ -98,7 +101,7 @@ class HolidayOfferScreenshotTest(private val dark: Boolean) {
     )
 
     private val monthly_rows = listOf(
-        holiday_plan_row("star", "Star", "$2.99", "", false),
+        holiday_plan_row("star", "Star", "$2.99", "", false, uncovered = true),
         holiday_plan_row("nova", "Nova", "$8.99", "$6.29", true),
         holiday_plan_row("supernova", "Supernova", "$17.99", "$12.59", true),
         holiday_plan_row("duo", "Duo", "$11.99", "$8.39", true),
@@ -180,4 +183,12 @@ class HolidayOfferScreenshotTest(private val dark: Boolean) {
 
     @Test
     fun holiday_04_supernova() = shoot("holiday_04_supernova") { sheet(HOLIDAY_YEARLY, it, "supernova") }
+
+    @Test
+    fun holiday_05_large_text() = shoot("holiday_05_large_text") {
+        val density = LocalDensity.current
+        CompositionLocalProvider(LocalDensity provides Density(density.density, 1.6f)) {
+            sheet(HOLIDAY_MONTHLY, it, "supernova")
+        }
+    }
 }
