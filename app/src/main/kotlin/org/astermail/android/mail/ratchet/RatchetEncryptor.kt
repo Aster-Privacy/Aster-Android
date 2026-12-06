@@ -1143,8 +1143,10 @@ class RatchetEncryptor @Inject constructor(
             throw cancelled
         } catch (unavailable: RecipientLookupUnavailableException) {
             throw unavailable
-        } catch (t: Throwable) {
-            throw RatchetEncryptionException(recipient_email, "recovery lane unavailable", t)
+        } catch (refused: RecipientLaneKeyRejectedException) {
+            throw refused
+        } catch (_: Throwable) {
+            return null
         } finally {
             encrypted.message_key.fill(0)
         }
