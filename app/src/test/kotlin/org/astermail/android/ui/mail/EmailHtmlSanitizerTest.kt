@@ -494,9 +494,18 @@ class EmailHtmlSanitizerTest {
         val out = EmailHtmlSanitizer.sanitize(
             """<img src="https://example.com/a.png" width="600" height="300" loading="lazy" style="border:0">""",
         )
-        assertTrue(out.contains("aspect-ratio:600/300"))
+        assertTrue(out.contains("aspect-ratio:auto 600/300"))
         assertTrue(out.contains("loading=\"eager\""))
         assertFalse(out.contains("loading=\"lazy\""))
+    }
+
+    @Test
+    fun reserved_image_box_yields_to_the_loaded_image_ratio() {
+        val out = EmailHtmlSanitizer.sanitize(
+            """<img src="https://example.com/a.png" width="600" height="400">""",
+        )
+        assertFalse(Regex("aspect-ratio:\\s*\\d").containsMatchIn(out))
+        assertTrue(out.contains("aspect-ratio:auto 600/400"))
     }
 
     @Test
