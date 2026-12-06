@@ -132,6 +132,7 @@ class EcOneTimePrekeyService(
         try {
             if (now_ms() < not_accepted_until) return 0
             if (!store.storage_available()) return 0
+            store.retry_pending_deletions()
 
             val status = ratchet_api.fetch_ec_prekey_status()
             rotate_identity_once(status)

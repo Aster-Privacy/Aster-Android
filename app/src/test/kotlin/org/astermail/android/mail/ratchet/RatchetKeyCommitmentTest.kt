@@ -52,6 +52,7 @@ class RatchetKeyCommitmentTest {
 
     @After
     fun tear_down() {
+        DoubleRatchet.require_key_commitment = false
         unmockkStatic(android.util.Base64::class)
     }
 
@@ -168,5 +169,98 @@ class RatchetKeyCommitmentTest {
         refused_with(RatchetKeyCommitment.mismatch_error) {
             DoubleRatchet.decrypt_with_message_key(data.copy(kc = counting_commitment), result.message_key)
         }
+    }
+
+    @Test
+    fun `a committed message marks the session`() {
+        val (sender, receiver) = session()
+        val first = sealed(sender, "first")
+        assertFalse(receiver.key_committed)
+        assertEquals("first", DoubleRatchet.decrypt(receiver, first.data))
+        assertFalse(receiver.key_committed)
+
+        val second = sealed(sender, "second")
+        assertEquals("second", DoubleRatchet.decrypt(receiver, second.data.copy(kc = second.commitment)))
+        assertTrue(receiver.key_committed)
+    }
+
+    @Test
+    fun `a wrong commitment does not mark the session`() {
+        val (sender, receiver) = session()
+        val first = sealed(sender, "first")
+        assertTrue(runCatching { DoubleRatchet.decrypt(receiver, first.data.copy(kc = counting_commitment)) }.isFailure)
+        assertFalse(receiver.key_committed)
+    }
+
+    @Test
+    fun `an opened skipped key with a commitment marks the session`() {
+        val (sender, receiver) = session()
+        val first = sealed(sender, "first")
+        val second = sealed(sender, "second")
+        assertEquals("second", DoubleRatchet.decrypt(receiver, second.data))
+        assertFalse(receiver.key_committed)
+        assertEquals("first", DoubleRatchet.decrypt(receiver, first.data.copy(kc = first.commitment)))
+        assertTrue(receiver.key_committed)
+    }
+
+    @Test
+    fun `an uncommitted message on a committed session opens while the switch is off`() {
+        val (sender, receiver) = session()
+        val first = sealed(sender, "first")
+        assertEquals("first", DoubleRatchet.decrypt(receiver, first.data.copy(kc = first.commitment)))
+        val second = sealed(sender, "second")
+        assertEquals("second", DoubleRatchet.decrypt(receiver, second.data))
+        assertTrue(receiver.key_committed)
+    }
+
+    @Test
+    fun `the switch refuses an uncommitted message on a committed session`() {
+        DoubleRatchet.require_key_commitment = true
+        val (sender, receiver) = session()
+        val first = sealed(sender, "first")
+        val second = sealed(sender, "second")
+        val third = sealed(sender, "third")
+        assertEquals("third", DoubleRatchet.decrypt(receiver, third.data.copy(kc = third.commitment)))
+        val before = receiver.recv_message_number
+        val skipped_before = receiver.skipped_message_keys.size
+
+        refused_with(DoubleRatchet.uncommitted_refused_error) { DoubleRatchet.decrypt(receiver, first.data) }
+        assertEquals(before, receiver.recv_message_number)
+        assertEquals(skipped_before, receiver.skipped_message_keys.size)
+
+        assertEquals("first", DoubleRatchet.decrypt(receiver, first.data.copy(kc = first.commitment)))
+        val fourth = sealed(sender, "fourth")
+        refused_with(DoubleRatchet.uncommitted_refused_error) { DoubleRatchet.decrypt(receiver, fourth.data) }
+        assertEquals("second", DoubleRatchet.decrypt(receiver, second.data.copy(kc = second.commitment)))
+    }
+
+    @Test
+    fun `the switch still opens uncommitted mail on a session that never used a commitment`() {
+        DoubleRatchet.require_key_commitment = true
+        val (sender, receiver) = session()
+        val first = sealed(sender, "first")
+        assertEquals("first", DoubleRatchet.decrypt(receiver, first.data))
+        assertFalse(receiver.key_committed)
+    }
+
+    @Test
+    fun `the session mark survives a round trip and an older state reads as unmarked`() {
+        val json = kotlinx.serialization.json.Json {
+            ignoreUnknownKeys = true
+            encodeDefaults = true
+            explicitNulls = false
+        }
+        val (_, receiver) = session()
+        receiver.key_committed = true
+        val encoded = json.encodeToString(RatchetState.serializer(), receiver)
+        assertTrue(encoded.contains("\"key_committed\":true"))
+        assertTrue(json.decodeFromString(RatchetState.serializer(), encoded).key_committed)
+
+        val legacy = json.parseToJsonElement(encoded).let { element ->
+            kotlinx.serialization.json.JsonObject(
+                (element as kotlinx.serialization.json.JsonObject).filterKeys { it != "key_committed" },
+            )
+        }.toString()
+        assertFalse(json.decodeFromString(RatchetState.serializer(), legacy).key_committed)
     }
 }
