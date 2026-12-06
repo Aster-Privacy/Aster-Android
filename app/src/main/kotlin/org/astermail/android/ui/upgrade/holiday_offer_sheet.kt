@@ -66,6 +66,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -99,7 +100,7 @@ import org.astermail.android.ui.settings.detail.switcher_option
 internal const val HOLIDAY_MONTHLY = "month"
 internal const val HOLIDAY_YEARLY = "year"
 
-private const val HOLIDAY_PHOTO_RATIO = 2.5f
+private const val HOLIDAY_PHOTO_RATIO = 1.9f
 private const val SNOW_LOOP_SECONDS = 16f
 private const val SNOW_STILL_SECONDS = 5.2f
 private const val SNOW_FLAKES = 64
@@ -206,6 +207,7 @@ internal fun HolidayOfferContent(
     Column(modifier = modifier) {
         Column(modifier = Modifier.weight(1f, fill = false).vertical_scroll_with_indicator(scroll_state)) {
             HolidayHeader(plan_name = ui.plan_name, percent_off = ui.percent_off, months = ui.months)
+            Spacer(Modifier.height(6.dp))
             Column(modifier = Modifier.fillMaxWidth().padding(start = HOLIDAY_PADDING, end = HOLIDAY_PADDING, bottom = 8.dp)) {
                 Text(
                     text = stringResource(R.string.special_offer_holiday_title, ui.percent_off, ui.months),
@@ -366,60 +368,63 @@ private fun HolidayHeader(plan_name: String, percent_off: Int, months: Int) {
         Column(
             modifier = Modifier
                 .align(Alignment.CenterStart)
-                .padding(start = HOLIDAY_PADDING, end = 96.dp),
+                .padding(start = HOLIDAY_PADDING, top = 8.dp, end = 96.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Image(
                     painter = painterResource(if (dark) R.drawable.special_offer_wordmark_white else R.drawable.aster_wordmark),
                     contentDescription = stringResource(R.string.app_name),
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.height(19.dp),
+                    modifier = Modifier.height(21.dp),
                 )
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(7.dp))
                 Text(
                     text = plan_name,
                     color = if (dark) Color.White else colors.text_primary,
-                    fontSize = 20.sp,
-                    lineHeight = 22.sp,
+                    fontSize = 22.sp,
+                    lineHeight = 24.sp,
                     fontWeight = FontWeight.Normal,
                     maxLines = 1,
                 )
             }
-            Spacer(Modifier.height(2.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.height(4.dp))
+            Row {
                 Text(
                     text = percent_off.toString(),
                     color = ink,
-                    fontSize = 62.sp,
-                    lineHeight = 64.sp,
-                    letterSpacing = (-2.5).sp,
+                    fontSize = 72.sp,
+                    lineHeight = 72.sp,
+                    letterSpacing = (-1.5).sp,
                     fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    modifier = Modifier.alignBy(LastBaseline),
                 )
-                Spacer(Modifier.width(4.dp))
-                Column {
-                    HolidayLockupText("%", ink, 27.sp, FontWeight.Medium, 0.sp)
-                    HolidayLockupText(stringResource(R.string.special_offer_holiday_off), ink, 13.sp, FontWeight.SemiBold, 1.6.sp)
+                Spacer(Modifier.width(6.dp))
+                val off_label = stringResource(R.string.special_offer_holiday_off)
+                Column(modifier = Modifier.alignBy(LastBaseline)) {
+                    HolidayLockupText("%", ink, 34.sp, FontWeight.Medium)
+                    HolidayLockupText(off_label, ink, if (off_label.length > 7) 16.sp else 24.sp, FontWeight.Medium)
                 }
             }
+            Spacer(Modifier.height(8.dp))
             Text(
                 text = stringResource(R.string.special_offer_holiday_first_months, months),
                 color = if (dark) Color.White else colors.text_primary,
-                fontSize = 12.sp,
-                lineHeight = 15.sp,
-                fontWeight = FontWeight.Medium,
+                fontSize = 15.sp,
+                lineHeight = 19.sp,
+                fontWeight = FontWeight.Normal,
             )
         }
     }
 }
 
 @Composable
-private fun HolidayLockupText(text: String, color: Color, size: TextUnit, weight: FontWeight, spacing: TextUnit) {
+private fun HolidayLockupText(text: String, color: Color, size: TextUnit, weight: FontWeight) {
     Text(
         text = text,
         color = color,
         fontSize = size,
         lineHeight = size,
-        letterSpacing = spacing,
         fontWeight = weight,
         maxLines = 1,
     )
