@@ -36,6 +36,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.astermail.android.api.GUARD_ENVELOPE_REQUIRED_CODE
 import org.astermail.android.api.GUARD_REQUEST_GONE_CODE
@@ -191,14 +192,7 @@ class GuardApproveViewModel @Inject constructor(
         val user = deps.user_id() ?: return set(guard_approve_state.gone)
         val request_uuid = runCatching { UUID.fromString(request_id) }.getOrNull()
             ?: return set(guard_approve_state.gone)
-        val found = try {
-            api.requests().requests.firstOrNull { it.id == request_id }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Throwable) {
-            null
-        }
-        if (found == null) return gone(user)
+        val found = find_request() ?: return gone(user)
         val keys = guard_verified_device_keys(found.new_device) ?: return gone(user)
         item = found
         device_keys = keys
@@ -218,6 +212,21 @@ class GuardApproveViewModel @Inject constructor(
         )
         last_ready = ready
         if (!has_passphrase()) set(guard_approve_state.unlock_first) else set(ready)
+    }
+
+    private suspend fun find_request(): GuardRequestItem? {
+        repeat(LOOKUP_ATTEMPTS) { attempt ->
+            val found = try {
+                api.requests().requests.firstOrNull { it.id == request_id }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                null
+            }
+            if (found != null) return found
+            if (attempt < LOOKUP_ATTEMPTS - 1) delay(LOOKUP_RETRY_MS)
+        }
+        return null
     }
 
     fun on_number(input: String) {
@@ -333,5 +342,7 @@ class GuardApproveViewModel @Inject constructor(
 
     companion object {
         const val ARG_ID = "id"
+        const val LOOKUP_ATTEMPTS = 4
+        const val LOOKUP_RETRY_MS = 1500L
     }
 }

@@ -180,6 +180,31 @@ class GuardApproveViewModelTest {
     }
 
     @Test
+    fun transient_lookup_failures_retry_before_giving_up() = runTest(dispatcher) {
+        val api = api()
+        var calls = 0
+        coEvery { api.requests() } answers {
+            calls += 1
+            if (calls < 3) throw java.io.IOException("offline")
+            GuardRequestList(listOf(item()))
+        }
+        val model = vm(api)
+        advanceUntilIdle()
+        assertTrue(model.state.value is guard_approve_state.ready)
+        assertEquals(3, calls)
+    }
+
+    @Test
+    fun missing_request_is_gone_after_retries() = runTest(dispatcher) {
+        val api = api(null)
+        val deps = fake_deps()
+        val model = vm(api, deps)
+        advanceUntilIdle()
+        assertEquals(guard_approve_state.gone, model.state.value)
+        coVerify(exactly = GuardApproveViewModel.LOOKUP_ATTEMPTS) { api.requests() }
+    }
+
+    @Test
     fun one_digit_makes_no_call() = runTest(dispatcher) {
         val api = api()
         val model = vm(api)
