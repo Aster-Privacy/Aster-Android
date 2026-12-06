@@ -35,6 +35,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.astermail.android.api.ApiError
+import org.astermail.android.api.GUARD_DEVICE_REQUIRED_CODE
 import org.astermail.android.api.GUARD_ENVELOPE_REQUIRED_CODE
 import org.astermail.android.api.GUARD_REQUEST_GONE_CODE
 import org.astermail.android.api.GUARD_WRONG_NUMBER_CODE
@@ -282,6 +283,17 @@ class GuardApproveViewModelTest {
         advanceUntilIdle()
         assertEquals(guard_approve_state.gone, model.state.value)
         assertEquals(listOf(request_id), deps.canceled)
+    }
+
+    @Test
+    fun refused_lookup_on_a_non_approver_device_is_not_approver() = runTest(dispatcher) {
+        val api = api()
+        coEvery { api.requests() } throws ApiError.ForbiddenError("no", GUARD_DEVICE_REQUIRED_CODE)
+        val deps = fake_deps()
+        val model = vm(api, deps)
+        advanceUntilIdle()
+        assertEquals(guard_approve_state.not_approver, model.state.value)
+        coVerify(exactly = 1) { api.requests() }
     }
 
     @Test

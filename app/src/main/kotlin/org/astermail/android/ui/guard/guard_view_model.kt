@@ -57,6 +57,7 @@ import org.astermail.android.guard.guard_event
 import org.astermail.android.guard.guard_local_approvals
 import org.astermail.android.guard.guard_push
 import org.astermail.android.guard.guard_signer
+import org.astermail.android.guard.is_guard_device_required
 import org.astermail.android.guard.open_guard_context
 import org.astermail.android.notifications.LoginAlertNotifier
 import org.astermail.android.storage.AccountStore
@@ -90,6 +91,7 @@ sealed interface guard_approve_state {
     data object mismatched : guard_approve_state
     data object key_lost : guard_approve_state
     data object no_device : guard_approve_state
+    data object not_approver : guard_approve_state
 }
 
 fun guard_parse_number(input: String): Int? {
@@ -181,6 +183,7 @@ class GuardApproveViewModel @Inject constructor(
     private var item: GuardRequestItem? = null
     private var device_keys: guard_new_device_keys? = null
     private var last_ready: guard_approve_state.ready? = null
+    private var lookup_refused = false
 
     init {
         viewModelScope.launch { load() }
@@ -192,7 +195,7 @@ class GuardApproveViewModel @Inject constructor(
         val user = deps.user_id() ?: return set(guard_approve_state.gone)
         val request_uuid = runCatching { UUID.fromString(request_id) }.getOrNull()
             ?: return set(guard_approve_state.gone)
-        val found = find_request() ?: return gone(user)
+        val found = find_request() ?: return if (lookup_refused) set(guard_approve_state.not_approver) else gone(user)
         val keys = guard_verified_device_keys(found.new_device) ?: return gone(user)
         item = found
         device_keys = keys
@@ -220,7 +223,11 @@ class GuardApproveViewModel @Inject constructor(
                 api.requests().requests.firstOrNull { it.id == request_id }
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Throwable) {
+            } catch (t: Throwable) {
+                if (is_guard_device_required(t)) {
+                    lookup_refused = true
+                    return null
+                }
                 null
             }
             if (found != null) return found
@@ -314,6 +321,7 @@ class GuardApproveViewModel @Inject constructor(
         when {
             t is GuardKeyLostException -> set(guard_approve_state.key_lost)
             t is GuardNoDeviceException -> set(guard_approve_state.no_device)
+            is_guard_device_required(t) -> set(guard_approve_state.not_approver)
             api_error_code(t) == GUARD_WRONG_NUMBER_CODE -> {
                 deps.cancel_notification(request_id, user.toString())
                 set(guard_approve_state.mismatched)
