@@ -96,4 +96,20 @@ class KnownRecipientFallbackTest {
         assertEquals("pgp", result.getOrThrow())
         assertTrue(sealed_with_pgp)
     }
+
+    @Test
+    fun `a lane that cannot be sealed for a first contact falls back to pgp`() = runTest {
+        var sealed_with_pgp = false
+        val result = seal(RecoveryLaneSealFailedException(stranger, null), listOf(stranger)) { sealed_with_pgp = true }
+        assertEquals("pgp", result.getOrThrow())
+        assertTrue(sealed_with_pgp)
+    }
+
+    @Test
+    fun `a lane that cannot be sealed for a known recipient is refused instead of sealed with pgp`() = runTest {
+        var sealed_with_pgp = false
+        val result = seal(RecoveryLaneSealFailedException(known, null)) { sealed_with_pgp = true }
+        assertTrue(result.exceptionOrNull() is RecoveryLaneSealFailedException)
+        assertFalse(sealed_with_pgp)
+    }
 }

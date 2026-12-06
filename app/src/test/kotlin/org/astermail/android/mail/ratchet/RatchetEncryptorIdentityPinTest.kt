@@ -583,7 +583,7 @@ class RatchetEncryptorIdentityPinTest {
     }
 
     @Test
-    fun `a recovery lane that cannot be sealed falls back to pgp`() = runTest {
+    fun `a recovery lane that cannot be sealed is reported as a lane seal failure`() = runTest {
         every { identity_pins.evaluate(conversation_id, any(), recipient_identity_b64) } returns
             IdentityPinOutcome.UNCHANGED
         mockkObject(RecoveryLane)
@@ -591,7 +591,7 @@ class RatchetEncryptorIdentityPinTest {
             every { RecoveryLane.seal(any(), any(), any(), any(), any(), any()) } throws
                 IllegalArgumentException("seal failed")
 
-            assertNull(send().getOrThrow())
+            assertTrue(send().exceptionOrNull() is RecoveryLaneSealFailedException)
             coVerify(exactly = 0) { state_store.save(any()) }
         } finally {
             unmockkObject(RecoveryLane)
