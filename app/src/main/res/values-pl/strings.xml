@@ -3912,6 +3912,8 @@
     <string name="pending_send_failed">Nie udało się wysłać tej wiadomości.</string>
     <string name="pending_send_waiting">Oczekiwanie na połączenie. Ta wiadomość zostanie wysłana, gdy wrócisz do trybu online.</string>
     <string name="thread_offline_saved_copy">Jesteś offline. To jest kopia zapisana na tym urządzeniu.</string>
+    <string name="thread_server_saved_copy">Aster nie może teraz połączyć się z serwerem. To jest kopia zapisana na tym urządzeniu.</string>
+    <string name="error_server_unreachable">Aster nie może teraz połączyć się z serwerem. Spróbuj ponownie za chwilę.</string>
     <string name="signature_font_family">Czcionka</string>
     <string name="signature_font_family_default">Domyślna czcionka</string>
     <string name="signature_font_family_monospace">Stała szerokość</string>

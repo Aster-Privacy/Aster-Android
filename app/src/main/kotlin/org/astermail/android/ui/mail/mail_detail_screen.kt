@@ -1652,6 +1652,7 @@ fun MailDetailScreen(
 
             AsterExpandVisibility(visible = thread_state.offline && email != null) {
                 thread_offline_notice(
+                    server_unreachable = thread_state.server_unreachable,
                     modifier = Modifier
                         .padding(horizontal = AsterSpacing.md, vertical = AsterSpacing.xs)
                         .testTag("thread_offline_notice"),
@@ -10511,7 +10512,7 @@ private fun sender_unverified_banner(sender: String) {
 }
 
 @Composable
-private fun thread_offline_notice(modifier: Modifier = Modifier) {
+private fun thread_offline_notice(server_unreachable: Boolean, modifier: Modifier = Modifier) {
     val colors = AsterMaterial.colors
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -10525,7 +10526,7 @@ private fun thread_offline_notice(modifier: Modifier = Modifier) {
         )
         Spacer(Modifier.width(6.dp))
         Text(
-            text = stringResource(R.string.thread_offline_saved_copy),
+            text = stringResource(org.astermail.android.mail.saved_copy_notice_text(server_unreachable)),
             style = MaterialTheme.typography.bodySmall,
             color = colors.text_muted,
         )

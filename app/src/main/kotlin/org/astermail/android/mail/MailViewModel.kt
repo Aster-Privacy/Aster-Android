@@ -157,6 +157,7 @@ data class ThreadUiState(
     val attachments_loading: Set<String> = emptySet(),
     val attachments_settled: Set<String> = emptySet(),
     val offline: Boolean = false,
+    val server_unreachable: Boolean = false,
     val requested_id: String? = null,
     val requested_thread_token: String? = null,
 )
@@ -286,7 +287,16 @@ class MailViewModel @Inject constructor(
 
     private fun apply_category_signature(changed: Boolean) {
         val signature = repository.custom_categories_fingerprint.toString(16)
-        if (!changed && folder_cache_store.categories_signature() == signature) return
+        when (category_signature_action(folder_cache_store.categories_signature(), signature, changed)) {
+            CategorySignatureAction.keep -> return
+            CategorySignatureAction.reload -> {
+                folder_cache.clear()
+                folder_cache_time.clear()
+                reload_keeping_items(replace_items = true, keep_inflight_load = true)
+                return
+            }
+            CategorySignatureAction.reset -> Unit
+        }
         folder_cache_store.set_categories_signature(signature)
         search_index_manager.expire_inbox_sync()
         list_scroll_anchors.clear()
@@ -742,6 +752,11 @@ class MailViewModel @Inject constructor(
     private val folder_cache_time = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private val disk_rows = java.util.concurrent.ConcurrentHashMap<String, List<InboxItem>>()
     private val envelope_refill_round = MutableStateFlow(0L)
+
+    private val envelope_refill_wake = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+
+    @Volatile
+    private var visible_row_ids: List<String> = emptyList()
     private val disk_probed = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val disk_probe_jobs = java.util.concurrent.ConcurrentHashMap<String, Job>()
     private val item_last_confirmed = java.util.concurrent.ConcurrentHashMap<String, Long>()
@@ -880,7 +895,13 @@ class MailViewModel @Inject constructor(
                 envelope_refill_round,
             ) { ids, round -> ids to round }
                 .distinctUntilChanged()
-                .collectLatest { (ids, _) -> if (ids.isNotEmpty()) refill_missing_rows() }
+                .collect { (ids, _) -> if (ids.isNotEmpty()) envelope_refill_wake.trySend(Unit) }
+        }
+        viewModelScope.launch {
+            while (true) {
+                envelope_refill_wake.receive()
+                refill_missing_rows()
+            }
         }
         viewModelScope.launch {
             _inbox_state
@@ -966,7 +987,9 @@ class MailViewModel @Inject constructor(
 
     private suspend fun settle_pending_rows() {
         val events = runCatching { repository.key_readiness_events() }.getOrNull() ?: return
-        for (wait in decrypt_settle_delays_ms) {
+        var attempt = 0
+        while (true) {
+            val wait = envelope_refill_delay_ms(attempt++, decrypt_settle_delays_ms)
             withTimeoutOrNull(wait) { events.drop(1).first() }
             if (!repository.keys_settled()) {
                 withTimeoutOrNull(wait) { events.first { repository.keys_settled() } }
@@ -1031,22 +1054,27 @@ class MailViewModel @Inject constructor(
         messages.filter { it.is_body_pending && !it.raw_item.encrypted_envelope.isNullOrBlank() }
 
     private suspend fun refill_missing_rows() {
-        for (wait in envelope_refill_delays_ms) {
-            delay(wait)
-            val missing = _inbox_state.value.items.filter { it.is_envelope_missing }
-            if (missing.isEmpty()) return
-            val refilled = try {
-                repository.refill_missing_envelopes(missing)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Throwable) {
-                emptyMap()
-            }
-            if (refilled.isNotEmpty()) {
+        refill_until_settled(
+            missing = { prioritize_missing_rows(_inbox_state.value.items, visible_row_ids) },
+            refill = { rows -> repository.refill_missing_envelopes(rows) },
+            apply = { refilled ->
                 _inbox_state.update { it.copy(items = replace_refilled_items(it.items, refilled)) }
-                return
-            }
+            },
+            wait = { ms -> withTimeoutOrNull(ms) { envelope_refill_wake.receive() } },
+        )
+    }
+
+    fun note_visible_rows(ids: List<String>) {
+        visible_row_ids = ids
+        if (ids.isEmpty()) return
+        val shown = ids.toHashSet()
+        if (_inbox_state.value.items.any { it.is_envelope_missing && it.id in shown }) {
+            envelope_refill_wake.trySend(Unit)
         }
+    }
+
+    private fun wake_stuck_rows() {
+        if (_inbox_state.value.items.any { it.is_envelope_missing }) envelope_refill_wake.trySend(Unit)
     }
 
     private fun adopt_opened_item(opened: InboxItem) {
@@ -1298,6 +1326,7 @@ class MailViewModel @Inject constructor(
     }
 
     fun on_process_foreground() {
+        wake_stuck_rows()
         val since = backgrounded_at_ms
         backgrounded_at_ms = 0L
         val now = override_clock_ms()
@@ -1596,6 +1625,7 @@ class MailViewModel @Inject constructor(
                 .filter { it }
                 .collect {
                     retry_offline_thread()
+                    wake_stuck_rows()
                     runCatching { repository.drain_pending_actions_now() }
                 }
         }
@@ -1837,6 +1867,13 @@ class MailViewModel @Inject constructor(
         if (!probed) prime_folder_cache(folder)
         val load_gen = ++inbox_load_generation
         inbox_load_job = viewModelScope.launch {
+            val first_fetch = async {
+                runCatching {
+                    kotlinx.coroutines.withTimeout(INBOX_FETCH_BACKSTOP_MS) {
+                        fetch_for_folder(folder).getOrThrow()
+                    }
+                }
+            }
             if (_inbox_state.value.items.isEmpty()) {
                 val warm_age = System.currentTimeMillis() - search_index_manager.last_inbox_sync_at()
                 val warm_is_fresh = warm_age in 0..WARM_CACHE_MAX_AGE_MS
@@ -1873,11 +1910,7 @@ class MailViewModel @Inject constructor(
                     }
                 }
             }
-            var result = runCatching {
-                kotlinx.coroutines.withTimeout(INBOX_FETCH_BACKSTOP_MS) {
-                    fetch_for_folder(folder).getOrThrow()
-                }
-            }
+            var result = first_fetch.await()
             if (result.isFailure &&
                 load_gen == inbox_load_generation &&
                 _inbox_state.value.current_folder == folder &&
@@ -2970,6 +3003,7 @@ class MailViewModel @Inject constructor(
                     missing_on_server = missing_on_server,
                     transient = transient,
                     error_text = error_text,
+                    device_online = repository.is_network_available(),
                 )
                 if (!kept && next.error != null && item_result.exceptionOrNull()?.let { is_cancellation(it) } != true) {
                     undo_failed_open(item_id)
@@ -7607,17 +7641,17 @@ class MailViewModel @Inject constructor(
     private fun open_failure_message(t: Throwable?): Int = when {
         !repository.is_network_available() -> R.string.message_unavailable_offline
         t != null && is_timeout_failure(t) -> R.string.error_timeout
-        else -> R.string.error_no_connection
+        else -> R.string.error_server_unreachable
     }
 
     private fun friendly_load_error(t: Throwable): String {
         val res = when {
             is_timeout_failure(t) -> R.string.error_timeout
-            t is org.astermail.android.api.ApiError.NetworkError -> R.string.error_no_connection
             t is org.astermail.android.api.ApiError.ServerError -> R.string.error_server
-            t is java.net.UnknownHostException ||
+            t is org.astermail.android.api.ApiError.NetworkError ||
+                t is java.net.UnknownHostException ||
                 t is java.net.ConnectException ||
-                t is java.io.IOException -> R.string.error_no_connection
+                t is java.io.IOException -> connection_failure_text(repository.is_network_available())
             else -> R.string.something_went_wrong
         }
         return context.getString(res)

@@ -3871,6 +3871,8 @@
     <string name="pending_send_failed">No se pudo enviar este mensaje.</string>
     <string name="pending_send_waiting">Esperando conexión. Este mensaje se enviará cuando vuelvas a conectarte.</string>
     <string name="thread_offline_saved_copy">Estás sin conexión. Esta es la copia guardada en este dispositivo.</string>
+    <string name="thread_server_saved_copy">Aster no puede conectar con el servidor ahora mismo. Esta es la copia guardada en este dispositivo.</string>
+    <string name="error_server_unreachable">Aster no puede conectar con el servidor ahora mismo. Inténtalo de nuevo en un momento.</string>
     <string name="signature_font_family">Fuente</string>
     <string name="signature_font_family_default">Fuente predeterminada</string>
     <string name="signature_font_family_monospace">Monoespaciada</string>

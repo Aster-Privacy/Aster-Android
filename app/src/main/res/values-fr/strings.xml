@@ -3899,6 +3899,8 @@
     <string name="pending_send_failed">Impossible d’envoyer ce message.</string>
     <string name="pending_send_waiting">En attente de connexion. Ce message sera envoyé dès que vous serez de nouveau en ligne.</string>
     <string name="thread_offline_saved_copy">Vous êtes hors ligne. Ceci est la copie enregistrée sur cet appareil.</string>
+    <string name="thread_server_saved_copy">Aster ne parvient pas à joindre le serveur pour le moment. Ceci est la copie enregistrée sur cet appareil.</string>
+    <string name="error_server_unreachable">Aster ne parvient pas à joindre le serveur pour le moment. Réessayez dans un instant.</string>
     <string name="signature_font_family">Police</string>
     <string name="signature_font_family_default">Police par défaut</string>
     <string name="signature_font_family_monospace">Chasse fixe</string>

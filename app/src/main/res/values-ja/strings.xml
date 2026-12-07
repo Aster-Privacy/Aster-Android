@@ -3819,6 +3819,8 @@
     <string name="pending_send_failed">このメッセージを送信できませんでした。</string>
     <string name="pending_send_waiting">接続を待っています。オンラインに戻るとこのメッセージが送信されます。</string>
     <string name="thread_offline_saved_copy">オフラインです。これはこのデバイスに保存されているコピーです。</string>
+    <string name="thread_server_saved_copy">Aster は現在サーバーに接続できません。これはこのデバイスに保存されているコピーです。</string>
+    <string name="error_server_unreachable">Aster は現在サーバーに接続できません。しばらくしてからもう一度お試しください。</string>
     <string name="signature_font_family">フォント</string>
     <string name="signature_font_family_default">既定のフォント</string>
     <string name="signature_font_family_monospace">等幅</string>

@@ -1563,6 +1563,7 @@ fun InboxScreen(
             for (item in visible) wanted.add(item.key)
             for (row in rows) if (row.thread_id in wanted) by_key[row.thread_id] = row.newest.id
             val ids = visible.mapNotNull { by_key[it.key] }
+            mail_vm.note_visible_rows(ids)
             if (ids.isNotEmpty()) latest_on_list_settled(ids)
         }
     }

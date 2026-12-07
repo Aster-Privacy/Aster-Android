@@ -53,12 +53,16 @@ private val secure_prefs_namespaces = listOf(
     "aster_session_snapshots_v1",
     org.astermail.android.storage.SessionKeyStore.mail_legacy_retired_prefs_name,
     org.astermail.android.storage.SessionKeyStore.folder_key_pins_prefs_name,
+    org.astermail.android.storage.SessionKeyStore.storage_legacy_retired_prefs_name,
+    org.astermail.android.storage.SessionKeyStore.public_constants_retired_prefs_name,
+    org.astermail.android.storage.SessionKeyStore.vault_generation_floor_prefs_name,
     "aster_preferences_cache",
     "aster_app_lock_biometric",
     "aster_app_lock_device",
 )
 
 private val deferred_secure_prefs_namespaces = listOf(
+    org.astermail.android.storage.SessionKeyStore.scheduled_untagged_prefs_name,
     "aster_ratchet_state_v1",
     "aster_ratchet_identity_pins",
     "aster_ratchet_plaintext_v1",

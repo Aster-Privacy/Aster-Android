@@ -3844,6 +3844,8 @@
     <string name="pending_send_failed">Dit bericht kan niet worden verstuurd.</string>
     <string name="pending_send_waiting">Wachten op verbinding. Dit bericht wordt verstuurd zodra je weer online bent.</string>
     <string name="thread_offline_saved_copy">Je bent offline. Dit is de kopie die op dit apparaat is opgeslagen.</string>
+    <string name="thread_server_saved_copy">Aster kan de server nu niet bereiken. Dit is de kopie die op dit apparaat is opgeslagen.</string>
+    <string name="error_server_unreachable">Aster kan de server nu niet bereiken. Probeer het zo opnieuw.</string>
     <string name="signature_font_family">Lettertype</string>
     <string name="signature_font_family_default">Standaardlettertype</string>
     <string name="signature_font_family_monospace">Monospace</string>

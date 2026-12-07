@@ -3844,6 +3844,8 @@
     <string name="pending_send_failed">Bu ileti gönderilemedi.</string>
     <string name="pending_send_waiting">Bağlantı bekleniyor. Tekrar çevrimiçi olduğunuzda bu ileti gönderilecek.</string>
     <string name="thread_offline_saved_copy">Çevrimdışısınız. Bu, bu cihazda kayıtlı kopyadır.</string>
+    <string name="thread_server_saved_copy">Aster şu anda sunucuya ulaşamıyor. Bu, bu cihazda kayıtlı kopyadır.</string>
+    <string name="error_server_unreachable">Aster şu anda sunucuya ulaşamıyor. Biraz sonra tekrar deneyin.</string>
     <string name="signature_font_family">Yazı tipi</string>
     <string name="signature_font_family_default">Varsayılan yazı tipi</string>
     <string name="signature_font_family_monospace">Eş aralıklı</string>
