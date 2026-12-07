@@ -142,8 +142,14 @@
     <string name="rules_days_label">Aantal dagen</string>
     <string name="rules_snooze_until">Tot %1$s</string>
     <string name="rules_run_queued">Wacht om te draaien op bestaande e-mail</string>
-    <string name="rules_run_progress">Bezig: %1$d gescand, %2$d gewijzigd</string>
-    <string name="rules_run_done">Klaar: %1$d gewijzigd</string>
-    <string name="rules_run_done_skipped">Klaar: %1$d gewijzigd, %2$d versleuteld overgeslagen</string>
+    <string name="rules_run_progress">Bezig: %1$s gescand, %2$s gewijzigd</string>
+    <string name="rules_run_done">Klaar: %1$s gewijzigd</string>
+    <string name="rules_run_done_skipped">Klaar: %1$s gewijzigd, %2$s versleuteld overgeslagen</string>
     <string name="rules_run_failed">De uitvoering is niet voltooid</string>
+    <string name="rules_local_running">Versleutelde berichten controleren op dit apparaat: %1$s van %2$s, %3$s bijgewerkt</string>
+    <string name="rules_local_done">Versleutelde berichten gecontroleerd op dit apparaat: %1$s, %2$s bijgewerkt.</string>
+    <string name="rules_local_unreadable">Berichten die niet konden worden ontsleuteld: %1$s.</string>
+    <string name="rules_local_stopped">Controle van versleutelde berichten gestopt: %1$s gecontroleerd, %2$s bijgewerkt.</string>
+    <string name="rules_local_failed">Sommige versleutelde berichten konden niet worden bijgewerkt. Probeer het opnieuw.</string>
+    <string name="rules_local_unsupported">Deze regel gebruikt voorwaarden die alleen de server kan controleren, dus versleutelde berichten kan hij niet sorteren.</string>
 </resources>

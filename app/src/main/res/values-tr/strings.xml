@@ -2906,8 +2906,8 @@
         <item quantity="other">%1$d takma adı içe aktar</item>
     </plurals>
     <plurals name="mail_rules_applied_count">
-        <item quantity="one">%1$d kez uygulandı</item>
-        <item quantity="other">%1$d kez uygulandı</item>
+        <item quantity="one">%1$s kez uygulandı</item>
+        <item quantity="other">%1$s kez uygulandı</item>
     </plurals>
     <string name="alias_delete_directory_confirm">%1$s silinsin mi? Bu dizindeki yeni adreslere gönderilen iletiler artık teslim edilmez. Daha önce oluşturulan takma adlar çalışmaya devam eder. Bu işlem geri alınamaz.</string>
     <string name="attachment_too_many">Bir e-postaya en fazla %1$d dosya ekleyebilirsiniz</string>

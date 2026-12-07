@@ -2948,10 +2948,10 @@
         <item quantity="other">Импортировать %1$d псевдонимов</item>
     </plurals>
     <plurals name="mail_rules_applied_count">
-        <item quantity="one">Применено %1$d раз</item>
-        <item quantity="few">Применено %1$d раза</item>
-        <item quantity="many">Применено %1$d раз</item>
-        <item quantity="other">Применено %1$d раз</item>
+        <item quantity="one">Применено %1$s раз</item>
+        <item quantity="few">Применено %1$s раза</item>
+        <item quantity="many">Применено %1$s раз</item>
+        <item quantity="other">Применено %1$s раз</item>
     </plurals>
     <string name="alias_delete_directory_confirm">Удалить %1$s? Письма на новые адреса из этого каталога перестанут доставляться. Уже созданные псевдонимы продолжат работать. Отменить это нельзя.</string>
     <string name="attachment_too_many">Максимум файлов в одном письме: %1$d</string>

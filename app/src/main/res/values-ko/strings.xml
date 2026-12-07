@@ -2887,7 +2887,7 @@
         <item quantity="other">별칭 %1$d개 가져오기</item>
     </plurals>
     <plurals name="mail_rules_applied_count">
-        <item quantity="other">%1$d회 적용됨</item>
+        <item quantity="other">%1$s회 적용됨</item>
     </plurals>
     <string name="alias_delete_directory_confirm">%1$s을(를) 삭제할까요? 이 디렉터리의 새 주소로 보낸 메일은 더 이상 전달되지 않습니다. 이미 만들어진 별칭은 계속 작동합니다. 되돌릴 수 없습니다.</string>
     <string name="attachment_too_many">메일 한 통에는 첨부 파일을 최대 %1$d개까지 넣을 수 있습니다</string>

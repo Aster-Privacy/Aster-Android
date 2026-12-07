@@ -3150,8 +3150,8 @@
         <item quantity="other">Import %1$d aliases</item>
     </plurals>
     <plurals name="mail_rules_applied_count">
-        <item quantity="one">Applied %1$d time</item>
-        <item quantity="other">Applied %1$d times</item>
+        <item quantity="one">Applied %1$s time</item>
+        <item quantity="other">Applied %1$s times</item>
     </plurals>
     <string name="alias_delete_directory_confirm">Delete %1$s? Mail sent to new addresses in this directory stops being delivered. Aliases it already created keep working. You can\'t undo this.</string>
     <string name="alias_directory_separator_hint">A dot, slash, plus sign, or number sign all work before the directory name.</string>

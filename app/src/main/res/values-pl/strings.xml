@@ -2948,10 +2948,10 @@
         <item quantity="other">Importuj %1$d aliasu</item>
     </plurals>
     <plurals name="mail_rules_applied_count">
-        <item quantity="one">Zastosowano %1$d raz</item>
-        <item quantity="few">Zastosowano %1$d razy</item>
-        <item quantity="many">Zastosowano %1$d razy</item>
-        <item quantity="other">Zastosowano %1$d raza</item>
+        <item quantity="one">Zastosowano %1$s raz</item>
+        <item quantity="few">Zastosowano %1$s razy</item>
+        <item quantity="many">Zastosowano %1$s razy</item>
+        <item quantity="other">Zastosowano %1$s raza</item>
     </plurals>
     <string name="alias_delete_directory_confirm">Usunąć %1$s? Wiadomości wysyłane na nowe adresy z tego katalogu przestaną być dostarczane. Utworzone już aliasy nadal działają. Nie można tego cofnąć.</string>
     <string name="attachment_too_many">Maksymalna liczba plików w jednej wiadomości: %1$d</string>

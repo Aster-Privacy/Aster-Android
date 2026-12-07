@@ -142,8 +142,14 @@
     <string name="rules_days_label">Gün sayısı</string>
     <string name="rules_snooze_until">%1$s tarihine kadar</string>
     <string name="rules_run_queued">Mevcut postada çalışmayı bekliyor</string>
-    <string name="rules_run_progress">Çalışıyor: %1$d tarandı, %2$d değiştirildi</string>
-    <string name="rules_run_done">Bitti: %1$d değiştirildi</string>
-    <string name="rules_run_done_skipped">Bitti: %1$d değiştirildi, %2$d şifreli atlandı</string>
+    <string name="rules_run_progress">Çalışıyor: %1$s tarandı, %2$s değiştirildi</string>
+    <string name="rules_run_done">Bitti: %1$s değiştirildi</string>
+    <string name="rules_run_done_skipped">Bitti: %1$s değiştirildi, %2$s şifreli atlandı</string>
     <string name="rules_run_failed">Çalıştırma tamamlanmadı</string>
+    <string name="rules_local_running">Bu cihazda şifreli iletiler denetleniyor: %1$s / %2$s, güncellenen: %3$s</string>
+    <string name="rules_local_done">Bu cihazda denetlenen şifreli iletiler: %1$s, güncellenen: %2$s.</string>
+    <string name="rules_local_unreadable">Şifresi çözülemeyen iletiler: %1$s.</string>
+    <string name="rules_local_stopped">Şifreli ileti denetimi durduruldu: %1$s denetlendi, güncellenen: %2$s.</string>
+    <string name="rules_local_failed">Bazı şifreli iletiler güncellenemedi. Tekrar deneyin.</string>
+    <string name="rules_local_unsupported">Bu kural yalnızca sunucunun denetleyebildiği koşullar kullanıyor, bu yüzden şifreli iletileri sıralayamaz.</string>
 </resources>

@@ -2990,12 +2990,12 @@
         <item quantity="other">استيراد %1$d اسم مستعار</item>
     </plurals>
     <plurals name="mail_rules_applied_count">
-        <item quantity="zero">طُبّقت %1$d مرة</item>
+        <item quantity="zero">طُبّقت %1$s مرة</item>
         <item quantity="one">طُبّقت مرة واحدة</item>
         <item quantity="two">طُبّقت مرتين</item>
-        <item quantity="few">طُبّقت %1$d مرات</item>
-        <item quantity="many">طُبّقت %1$d مرةً</item>
-        <item quantity="other">طُبّقت %1$d مرة</item>
+        <item quantity="few">طُبّقت %1$s مرات</item>
+        <item quantity="many">طُبّقت %1$s مرةً</item>
+        <item quantity="other">طُبّقت %1$s مرة</item>
     </plurals>
     <string name="alias_delete_directory_confirm">حذف %1$s؟ ستتوقف الرسائل المرسلة إلى العناوين الجديدة في هذا الدليل عن الوصول. أما الأسماء المستعارة التي أنشأها الدليل فتظل تعمل. لا يمكن التراجع عن ذلك.</string>
     <string name="attachment_too_many">يمكنك إرفاق ما يصل إلى %1$d من الملفات برسالة واحدة</string>

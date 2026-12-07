@@ -21,16 +21,23 @@
 package org.astermail.android.mail_rules
 
 import io.mockk.coEvery
+import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import org.astermail.android.R
+import org.astermail.android.api.ApiError
+import org.astermail.android.api.mail_rules.MailRule
 import org.astermail.android.api.mail_rules.MailRulesApi
+import org.astermail.android.api.mail_rules.MailRulesListResponse
 import org.astermail.android.api.mail_rules.RuleRun
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -83,5 +90,59 @@ class MailRulesRunStatusTest {
 
         assertEquals("completed", vm.state.value.runs["r1"]?.status)
         assertEquals(4L, vm.state.value.runs["r1"]?.applied)
+    }
+
+    private fun local_apply(): MailRulesLocalApply {
+        val local = mockk<MailRulesLocalApply>(relaxed = true)
+        every { local.passes } returns MutableStateFlow(emptyMap())
+        every { local.applied_counts } returns MutableStateFlow(emptyMap())
+        return local
+    }
+
+    @Test
+    fun `a second tap while a run is active shows that run and starts the device pass`() = runTest(dispatcher) {
+        val rule = MailRule(id = "r1", name = "Rule")
+        coEvery { api.list() } returns MailRulesListResponse(listOf(rule))
+        coEvery { api.run_on_existing("r1") } throws ApiError.Conflict("run active")
+        coEvery { api.get_run("r1") } returnsMany listOf(run_of("running"), run_of("completed"))
+        val local = local_apply()
+        val vm = MailRulesViewModel(api, local)
+        vm.load()
+        runCurrent()
+
+        vm.run_on_existing("r1")
+        runCurrent()
+
+        assertNull(vm.state.value.error)
+        assertEquals("running", vm.state.value.runs["r1"]?.status)
+        verify { local.start(rule) }
+    }
+
+    @Test
+    fun `a conflict with no active run shows the run error`() = runTest(dispatcher) {
+        coEvery { api.run_on_existing("r1") } throws ApiError.Conflict("run active")
+        coEvery { api.get_run("r1") } returns run_of("completed")
+        val vm = MailRulesViewModel(api, local_apply())
+
+        vm.run_on_existing("r1")
+        runCurrent()
+
+        assertEquals(R.string.rules_error_run, vm.state.value.error)
+    }
+
+    @Test
+    fun `starting a run also starts the device pass`() = runTest(dispatcher) {
+        val rule = MailRule(id = "r1", name = "Rule")
+        coEvery { api.list() } returns MailRulesListResponse(listOf(rule))
+        coEvery { api.run_on_existing("r1") } returns run_of("completed")
+        val local = local_apply()
+        val vm = MailRulesViewModel(api, local)
+        vm.load()
+        runCurrent()
+
+        vm.run_on_existing("r1")
+        runCurrent()
+
+        verify { local.start(rule) }
     }
 }

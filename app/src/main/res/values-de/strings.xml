@@ -2907,8 +2907,8 @@
         <item quantity="other">%1$d Aliase importieren</item>
     </plurals>
     <plurals name="mail_rules_applied_count">
-        <item quantity="one">%1$d-mal angewendet</item>
-        <item quantity="other">%1$d-mal angewendet</item>
+        <item quantity="one">%1$s-mal angewendet</item>
+        <item quantity="other">%1$s-mal angewendet</item>
     </plurals>
     <string name="alias_delete_directory_confirm">%1$s löschen? Nachrichten an neue Adressen in diesem Verzeichnis werden nicht mehr zugestellt. Bereits erstellte Aliasse funktionieren weiterhin. Das lässt sich nicht rückgängig machen.</string>
     <string name="attachment_too_many">Sie können bis zu %1$d Dateien an eine E-Mail anhängen</string>
