@@ -9,7 +9,7 @@
     <string name="recovery_reminder_body">A recovery email lets you get back into your account if you forget your password.</string>
     <string name="recovery_reminder_action">Add recovery email</string>
     <string name="recovery_reminder_later">Later</string>
-    <string name="recovery_reminder_dont_show_again">Don't show again</string>
+    <string name="recovery_reminder_dont_show_again">Don\'t show again</string>
     <string name="plan_prompt_title">Get more from Aster Mail</string>
     <string name="plan_prompt_body">Upgrade for more storage, more aliases, and more custom domains.</string>
     <string name="plan_prompt_action">See plans</string>
