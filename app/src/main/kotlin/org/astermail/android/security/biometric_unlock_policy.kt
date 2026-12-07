@@ -23,7 +23,7 @@ package org.astermail.android.security
 
 const val BIOMETRIC_BINDING_VERSION = 3
 const val DEVICE_CREDENTIAL_BINDING_VERSION = 1
-const val DEVICE_CREDENTIAL_LEGACY_VALIDITY_SECONDS = 15
+const val DEVICE_CREDENTIAL_VALIDITY_SECONDS = 15
 
 data class BiometricBindingState(
     val has_token: Boolean,

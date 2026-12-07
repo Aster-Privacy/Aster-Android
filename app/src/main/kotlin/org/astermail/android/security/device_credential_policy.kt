@@ -31,6 +31,9 @@ object DeviceCredentialPolicy {
     fun route(sdk_int: Int): DeviceCredentialRoute =
         if (sdk_int >= Build.VERSION_CODES.R) DeviceCredentialRoute.BIOMETRIC_PROMPT else DeviceCredentialRoute.KEYGUARD_CONFIRM
 
-    fun prepares_before_prompt(route: DeviceCredentialRoute): Boolean =
-        route == DeviceCredentialRoute.BIOMETRIC_PROMPT
+    fun binds_cipher_to_prompt(route: DeviceCredentialRoute, per_use_key: Boolean): Boolean =
+        route == DeviceCredentialRoute.BIOMETRIC_PROMPT && per_use_key
+
+    fun enroll_strongbox_attempts(strongbox_available: Boolean): List<Boolean> =
+        if (strongbox_available) listOf(true, false) else listOf(false)
 }

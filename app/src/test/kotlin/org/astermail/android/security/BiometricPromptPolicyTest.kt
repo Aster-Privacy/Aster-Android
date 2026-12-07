@@ -116,15 +116,6 @@ class BiometricPromptPolicyTest {
     }
 
     @Test
-    fun a_failed_screen_lock_setup_retries_once_without_strongbox() {
-        assertTrue(should_retry_enroll_without_strongbox(true, true, DeviceCredentialResult.FAILED))
-        assertFalse(should_retry_enroll_without_strongbox(false, true, DeviceCredentialResult.FAILED))
-        assertFalse(should_retry_enroll_without_strongbox(true, false, DeviceCredentialResult.FAILED))
-        assertFalse(should_retry_enroll_without_strongbox(true, true, DeviceCredentialResult.CANCELED))
-        assertFalse(should_retry_enroll_without_strongbox(true, true, DeviceCredentialResult.SUCCESS))
-    }
-
-    @Test
     fun a_failed_biometric_enroll_retries_without_strongbox_but_not_after_dismissal_or_lockout() {
         assertTrue(should_retry_biometric_enroll_without_strongbox(true, true, BiometricPrompt.ERROR_UNABLE_TO_PROCESS))
         assertTrue(should_retry_biometric_enroll_without_strongbox(true, true, BiometricPrompt.ERROR_VENDOR))
