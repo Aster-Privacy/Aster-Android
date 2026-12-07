@@ -218,6 +218,18 @@ class GuardApproveViewModelTest {
     }
 
     @Test
+    fun digits_from_another_keyboard_approve() = runTest(dispatcher) {
+        val api = api()
+        val model = vm(api)
+        advanceUntilIdle()
+        model.on_number("４２")
+        assertEquals("42", (model.state.value as guard_approve_state.ready).number_input)
+        model.approve(ok)
+        advanceUntilIdle()
+        coVerify { api.approve(request_id, 42, any(), any()) }
+    }
+
+    @Test
     fun two_digits_approve_with_signed_subject() = runTest(dispatcher) {
         val api = api()
         val deps = fake_deps()

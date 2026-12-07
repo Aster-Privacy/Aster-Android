@@ -96,6 +96,23 @@ class GuardDigitBoxesTest {
     }
 
     @Test
+    fun input_reads_digits_from_any_keyboard() {
+        assertEquals("42", guard_digit_input("４２", 2))
+        assertEquals("42", guard_digit_input("٤٢", 2))
+        assertEquals("42", guard_digit_input("۴۲", 2))
+        assertEquals("42", guard_digit_input("४२", 2))
+        assertEquals("123456", guard_ascii_digits(" 123 456 "))
+    }
+
+    @Test
+    fun full_width_text_fills_both_boxes() {
+        show()
+        field().performTextInput("４２")
+        rule.waitForIdle()
+        assertEquals("42", current)
+    }
+
+    @Test
     fun active_box_follows_entered_digits() {
         assertEquals(0, guard_active_digit("", 2))
         assertEquals(1, guard_active_digit("4", 2))

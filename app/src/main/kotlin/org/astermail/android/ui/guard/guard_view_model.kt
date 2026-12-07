@@ -238,7 +238,7 @@ class GuardApproveViewModel @Inject constructor(
 
     fun on_number(input: String) {
         val current = _state.value as? guard_approve_state.ready ?: return
-        val digits = input.filter { it in '0'..'9' }.take(GUARD_NUMBER_DIGITS)
+        val digits = guard_digit_input(input, GUARD_NUMBER_DIGITS)
         val next = current.copy(number_input = digits, notice = null, error = null)
         last_ready = next
         set(next)

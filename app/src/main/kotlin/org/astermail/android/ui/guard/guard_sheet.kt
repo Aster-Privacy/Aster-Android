@@ -518,8 +518,12 @@ fun guard_browser_mark(browser: String?, size: Dp = 18.dp) {
     }
 }
 
+internal fun guard_ascii_digits(raw: String): String = buildString {
+    for (c in raw) c.digitToIntOrNull()?.let { append('0' + it) }
+}
+
 internal fun guard_digit_input(raw: String, digits: Int): String =
-    raw.filter { it in '0'..'9' }.take(digits)
+    guard_ascii_digits(raw).take(digits)
 
 internal fun guard_active_digit(value: String, digits: Int): Int =
     value.length.coerceAtMost(digits - 1)
