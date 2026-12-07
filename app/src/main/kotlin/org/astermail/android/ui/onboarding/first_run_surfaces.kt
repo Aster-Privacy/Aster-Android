@@ -24,6 +24,7 @@ package org.astermail.android.ui.onboarding
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,6 +44,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -53,13 +56,16 @@ import compose.icons.tablericons.MailOpened
 import compose.icons.tablericons.Star
 import org.astermail.android.R
 import org.astermail.android.design.AsterMaterial
+import org.astermail.android.design.AsterShapes
 import org.astermail.android.design.AsterSpacing
+import org.astermail.android.design.acrylic
 import org.astermail.android.design.aster_collapse_out
 import org.astermail.android.design.aster_expand_in
 import org.astermail.android.design.aster_reduce_motion
 import org.astermail.android.design.components.AsterActionRow
 import org.astermail.android.design.components.AsterButton
-import org.astermail.android.design.components.AsterCard
+import org.astermail.android.design.components.aster_menu_border_color
+import org.astermail.android.design.components.aster_menu_surface_color
 import org.astermail.android.design.components.AsterSecondaryButton
 import org.astermail.android.ui.common.page_surface
 
@@ -163,6 +169,8 @@ fun FirstRunSetupSheet(
     }
 }
 
+private val prompt_card_elevation = 3.dp
+
 @Composable
 fun FirstRunPromptCard(
     visible: Boolean,
@@ -186,7 +194,14 @@ fun FirstRunPromptCard(
         exit = aster_collapse_out(reduce_motion),
         modifier = modifier,
     ) {
-        AsterCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .shadow(prompt_card_elevation, AsterShapes.island, clip = false)
+                .clip(AsterShapes.island)
+                .acrylic(colors, AsterShapes.island, aster_menu_surface_color())
+                .border(1.dp, aster_menu_border_color(), AsterShapes.island),
+        ) {
             Column(modifier = Modifier.padding(AsterSpacing.lg)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(

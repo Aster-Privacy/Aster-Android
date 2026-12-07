@@ -3624,7 +3624,12 @@ private fun InboxWithDrawer(nav_controller: NavHostController) {
             modifier = Modifier
                 .fillMaxSize()
                 .systemBarsPadding()
-                .padding(horizontal = AsterSpacing.lg, vertical = AsterSpacing.xxl),
+                .padding(
+                    start = AsterSpacing.lg,
+                    end = AsterSpacing.lg,
+                    top = AsterSpacing.xxl,
+                    bottom = first_run_prompt_bottom_clearance,
+                ),
             contentAlignment = Alignment.BottomCenter,
         ) {
             if (show_codes_refresh_prompt) {
@@ -3717,6 +3722,8 @@ private fun InboxWithDrawer(nav_controller: NavHostController) {
         )
     }
 }
+
+private val first_run_prompt_bottom_clearance = 56.dp + AsterSpacing.lg * 2
 
 private const val folder_switch_fade_ms = 200
 
