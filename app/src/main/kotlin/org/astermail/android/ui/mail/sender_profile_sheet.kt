@@ -123,6 +123,7 @@ fun sender_profile_sheet(
     on_open_contact: ((String) -> Unit)? = null,
     is_blocked: Boolean = false,
     on_unblock: ((String) -> Unit)? = null,
+    can_block: Boolean = true,
 ) {
     val colors = AsterMaterial.colors
     val context = LocalContext.current
@@ -205,7 +206,7 @@ fun sender_profile_sheet(
     val show_alias_settings = is_own_address && on_open_alias_settings != null
     val show_remove_contact = existing_contact != null && !is_system
     val show_unblock = is_blocked && on_unblock != null && !is_system
-    val show_block = !show_unblock && !is_internal && !is_own_address && !is_system
+    val show_block = can_block && !show_unblock && !is_internal && !is_own_address && !is_system
     val has_secondary_rows = show_alias_settings || show_remove_contact || show_unblock || show_block
 
     aster_modal_sheet(

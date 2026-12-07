@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="compose_separate_window">Verfassen in separatem Fenster öffnen</string>
+    <string name="compose_separate_window_subtitle">Jede neue Nachricht, Antwort oder jeder Entwurf wird in der Übersicht der letzten Apps in einem eigenen Fenster geöffnet.</string>
+</resources>

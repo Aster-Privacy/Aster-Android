@@ -37,6 +37,7 @@ class SecureMessageAttachment(
     val filename: String,
     val content_type: String,
     val data: ByteArray,
+    val content_id: String? = null,
 )
 
 data class SealedSecureMessage(
@@ -199,6 +200,7 @@ object SecureMessageCrypto {
             val meta = JSONObject()
                 .put("content_type", attachment.content_type)
                 .put("size_bytes", attachment.data.size)
+                .putOpt("content_id", attachment.content_id)
             val meta_field = encrypt_field(
                 content_key,
                 utf8(meta.toString()),
@@ -329,6 +331,7 @@ object SecureMessageCrypto {
                 filename = filename,
                 content_type = meta.optString("content_type", DEFAULT_CONTENT_TYPE),
                 data = data,
+                content_id = meta.optString("content_id").ifBlank { null },
             )
         }
     }

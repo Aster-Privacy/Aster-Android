@@ -121,7 +121,8 @@ fun body_index_thread_rows(
 ): List<MessageBodyIndexEntity> {
     val rows = body_index_rows(messages, attachment_names, now)
     val seen = rows.mapTo(HashSet()) { it.message_id }
-    return rows + placeholder_index_rows(expected_ids.filterNot { it in seen }.distinct(), now)
+    val unavailable = messages.filter { it.is_content_unavailable() }.mapTo(HashSet()) { it.id }
+    return rows + placeholder_index_rows(expected_ids.filterNot { it in seen || it in unavailable }.distinct(), now)
 }
 
 fun snapshot_covers(ready_ids: Set<String>, expected_ids: Collection<String>): Boolean =

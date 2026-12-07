@@ -35,4 +35,6 @@
     <string name="alias_menu_pause">暂停</string>
     <string name="alias_menu_resume">恢复</string>
     <string name="alias_directory_auto_create_a11y">为 %1$s 自动创建别名</string>
+    <string name="alias_usage_plan_hint">%1$s 提供 %2$d 个别名。</string>
+    <string name="alias_upgrade_to_plan">升级到 %1$s</string>
 </resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_menu_remove_account">Retirer le compte</string>
+    <string name="profile_menu_remove_account_title">Retirer ce compte ?</string>
+    <string name="profile_menu_remove_account_message">%1$s sera retiré de cet appareil. Vos e-mails restent sur le serveur et vous pouvez vous reconnecter à tout moment.</string>
+</resources>

@@ -40,11 +40,15 @@ object DoubleRatchet {
     const val p256_public_len = 65
     const val malformed_header_error = "malformed ratchet header"
     const val unbound_refused_error = "refusing an unbound ratchet message"
+    const val uncommitted_refused_error = "refusing an uncommitted message on a committed session"
 
     enum class UnboundPolicy { ACCEPT, REFUSE }
 
     @Volatile
     var unbound_policy: UnboundPolicy = UnboundPolicy.ACCEPT
+
+    @Volatile
+    var require_key_commitment: Boolean = false
 
     fun is_well_formed(state: RatchetState): Boolean =
         state.send_message_number >= 0 &&
@@ -149,6 +153,9 @@ object DoubleRatchet {
         if (!header_bound && (is_bound_session(state, header) || unbound_policy == UnboundPolicy.REFUSE)) {
             throw IllegalStateException(unbound_refused_error)
         }
+        if (state.key_committed && recipient.kc == null && require_key_commitment) {
+            throw IllegalStateException(uncommitted_refused_error)
+        }
         if (header.message_number >= max_header_counter) {
             throw IllegalStateException(malformed_header_error)
         }
@@ -156,6 +163,7 @@ object DoubleRatchet {
         try_skipped(state, recipient, nonce)?.let {
             state.updated_at = System.currentTimeMillis()
             if (header_bound) state.header_bound = true
+            if (recipient.kc != null) state.key_committed = true
             return it
         }
         val skip_total = header_skip_total(state, header)
@@ -179,6 +187,7 @@ object DoubleRatchet {
         val message_key_aes = message_key.copyOfRange(0, 32)
         message_key.fill(0)
         val plaintext = try {
+            RatchetKeyCommitment.check(message_key_aes, recipient.kc)
             RatchetCrypto.aes_gcm_decrypt(ciphertext, message_key_aes, nonce, ad)
         } catch (error: Exception) {
             new_chain_key.fill(0)
@@ -193,6 +202,7 @@ object DoubleRatchet {
         work.recv_message_number += 1
         work.updated_at = System.currentTimeMillis()
         if (header_bound) work.header_bound = true
+        if (recipient.kc != null) work.key_committed = true
         cleanup_old_skipped(work)
 
         commit_state(state, work)
@@ -207,6 +217,7 @@ object DoubleRatchet {
         val ciphertext = RatchetCrypto.b64_decode(recipient.ciphertext)
         val key = message_key.copyOfRange(0, 32)
         try {
+            RatchetKeyCommitment.check(key, recipient.kc)
             val plaintext = RatchetCrypto.aes_gcm_decrypt(ciphertext, key, nonce, ad)
             return String(plaintext, Charsets.UTF_8)
         } finally {
@@ -227,6 +238,7 @@ object DoubleRatchet {
         val key = message_key.copyOfRange(0, 32)
         message_key.fill(0)
         val plaintext = try {
+            RatchetKeyCommitment.check(key, recipient.kc)
             RatchetCrypto.aes_gcm_decrypt(ciphertext, key, nonce, ad)
         } catch (_: Exception) {
             return null
@@ -434,6 +446,7 @@ object DoubleRatchet {
         target.consumed_message_keys.addAll(source.consumed_message_keys)
         target.updated_at = source.updated_at
         target.header_bound = source.header_bound
+        target.key_committed = source.key_committed
         target.session_binding = source.session_binding
         target.account_unbound = source.account_unbound
     }

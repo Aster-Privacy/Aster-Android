@@ -32,13 +32,17 @@ import compose.icons.tablericons.Discount2
 import org.astermail.android.R
 import org.astermail.android.api.billing.GooglePlayConfigResponse
 import org.astermail.android.billing.BillingUiState
+import org.astermail.android.billing.PlayOffer
 import org.astermail.android.billing.billing_view_model
 import org.astermail.android.billing.play_special_offer_for
 import org.astermail.android.billing.remember_play_install
 import org.astermail.android.design.components.AsterIconButton
 import org.astermail.android.design.AsterMaterial
 
-internal fun special_offer_play_ready(billing_state: BillingUiState): Boolean =
+internal fun special_offer_play_ready(
+    billing_state: BillingUiState,
+    play_offer_ids: Map<String, String>? = null,
+): Boolean =
     billing_state.play_enabled &&
         billing_state.play_special_offer_eligible &&
         (
@@ -46,15 +50,21 @@ internal fun special_offer_play_ready(billing_state: BillingUiState): Boolean =
                 play_offer_list_has_special(
                     GooglePlayConfigResponse(special_offers = billing_state.play_special_offers),
                     billing_state.play_offers,
-                )
+                ) ||
+                play_offer_ids_have_offer(play_offer_ids, billing_state.play_offers)
             )
+
+internal fun play_offer_ids_have_offer(play_offer_ids: Map<String, String>?, play_offers: List<PlayOffer>): Boolean =
+    play_offer_ids.orEmpty().any { (key, offer_id) ->
+        play_offers.any { "${it.product_id}:${it.base_plan_id}" == key && it.offer_id == offer_id }
+    }
 
 @Composable
 fun special_offer_entry_visible(offer_state: SpecialOfferState): Boolean {
     if (!offer_state.available) return false
     if (!remember_play_install()) return true
     val billing_state by billing_view_model().state.collectAsStateWithLifecycle()
-    return special_offer_play_ready(billing_state)
+    return special_offer_play_ready(billing_state, offer_state.play_offer_ids)
 }
 
 @Composable

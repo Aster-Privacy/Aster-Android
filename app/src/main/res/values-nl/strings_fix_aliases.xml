@@ -35,4 +35,6 @@
     <string name="alias_menu_pause">Pauzeren</string>
     <string name="alias_menu_resume">Hervatten</string>
     <string name="alias_directory_auto_create_a11y">Automatisch aliassen maken voor %1$s</string>
+    <string name="alias_usage_plan_hint">%1$s geeft je %2$d aliassen.</string>
+    <string name="alias_upgrade_to_plan">Upgraden naar %1$s</string>
 </resources>

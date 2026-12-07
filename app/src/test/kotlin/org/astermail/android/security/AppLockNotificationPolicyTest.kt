@@ -29,6 +29,18 @@ import org.junit.Test
 class AppLockNotificationPolicyTest {
 
     @Test
+    fun content_is_shown_by_default_and_the_lock_screen_stays_redacted() {
+        assertFalse(AppLockNotificationPolicy.HIDE_CONTENT_DEFAULT)
+        assertFalse(
+            AppLockNotificationPolicy.hides_content(
+                app_lock_configured = true,
+                hide_setting = AppLockNotificationPolicy.HIDE_CONTENT_DEFAULT,
+            ),
+        )
+        assertTrue(AppLockNotificationPolicy.redacts_public_version(app_lock_configured = true, private_mode = false))
+    }
+
+    @Test
     fun content_is_hidden_only_when_the_lock_and_the_setting_are_on() {
         assertTrue(AppLockNotificationPolicy.hides_content(app_lock_configured = true, hide_setting = true))
         assertFalse(AppLockNotificationPolicy.hides_content(app_lock_configured = true, hide_setting = false))

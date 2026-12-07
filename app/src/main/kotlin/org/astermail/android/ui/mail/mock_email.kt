@@ -27,7 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import org.astermail.android.R
 import org.astermail.android.mail.clamp_subject
-import org.astermail.android.mail.is_reportable
+import org.astermail.android.mail.is_system_mail
 import org.astermail.android.security.EmailAuthVerdict
 import org.astermail.android.security.SenderTrustMessage
 import org.astermail.android.security.summarize_email_authentication
@@ -287,7 +287,34 @@ val ThreadMessage.is_own_copy: Boolean
 val ThreadMessage.can_report_phishing: Boolean
     get() = org.astermail.android.mail.is_reportable_item_type(item_type)
 
-class ReportTarget(val sender_email: String?)
+val ThreadMessage.is_system_mail: Boolean
+    get() = org.astermail.android.mail.is_system_mail(system_origin, is_external)
+
+class ReportTarget(
+    val sender_email: String?,
+    val allows_report: Boolean = true,
+    val item_id: String? = null,
+)
+
+fun offers_spam_toggle(target: ReportTarget?, is_spam: Boolean): Boolean =
+    target != null && (is_spam || target.allows_report)
+
+fun offers_phishing_report(target: ReportTarget?): Boolean = target?.allows_report == true
+
+fun block_sender_offered(
+    messages: List<ThreadMessage>,
+    item: org.astermail.android.mail.InboxItem?,
+    sender_email: String?,
+): Boolean {
+    val theirs = messages.filter { it.sender_email.equals(sender_email, ignoreCase = true) }
+    if (theirs.isNotEmpty()) return theirs.any { !it.is_system_mail }
+    return item == null || !item.is_system_mail || !item.sender_email.equals(sender_email, ignoreCase = true)
+}
+
+fun system_row_keys(emails: List<Email>, grouping_enabled: Boolean): Set<String> =
+    emails.groupBy { if (grouping_enabled) it.thread_id.ifBlank { it.id } else it.id }
+        .filterValues { group -> group.all { org.astermail.android.mail.is_system_mail(it.system_origin, it.is_external) } }
+        .keys
 
 fun thread_report_target(
     messages: List<ThreadMessage>,
@@ -297,19 +324,28 @@ fun thread_report_target(
 ): ReportTarget? {
     val folder_reportable = org.astermail.android.mail.folder_offers_report_actions(folder)
     if (messages.isNotEmpty()) {
-        val received = messages.lastOrNull { it.can_report_phishing } ?: return null
+        val received = messages.filter { it.can_report_phishing }
+        if (received.isEmpty()) return null
         val opened = messages.firstOrNull { it.id == opened_id }
         if (!folder_reportable && opened != null && !opened.can_report_phishing) return null
-        return ReportTarget(received.sender_email)
+        val reportable = received.lastOrNull { !it.is_system_mail }
+            ?: return ReportTarget(received.last().sender_email, allows_report = false)
+        return ReportTarget(
+            reportable.sender_email,
+            item_id = if (opened?.is_system_mail == true) reportable.id else null,
+        )
     }
     if (item != null) {
-        return if (item.is_reportable) ReportTarget(item.sender_email) else null
+        val item_type = item.raw_item.item_type ?: item.raw_item.metadata?.item_type
+        if (!org.astermail.android.mail.is_reportable_item_type(item_type)) return null
+        return ReportTarget(item.sender_email, allows_report = !item.is_system_mail)
     }
     return if (folder_reportable) ReportTarget(null) else null
 }
 
 fun message_report_target(message: ThreadMessage?): ReportTarget? =
-    message?.takeIf { it.can_report_phishing }?.let { ReportTarget(it.sender_email) }
+    message?.takeIf { it.can_report_phishing }
+        ?.let { ReportTarget(it.sender_email, allows_report = !it.is_system_mail) }
 
 val ThreadMessage.has_end_to_end_pgp: Boolean
     get() = pgp_body_end_to_end(pgp_encrypted, pgp_signature, is_external, item_type)

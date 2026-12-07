@@ -1364,7 +1364,7 @@ private fun compose_screen_content(
         }
         inserted
     }
-    var draft_status by remember { mutableStateOf("") }
+    var draft_status by remember { mutableStateOf(draft_save_status.idle) }
     var draft_save_job by remember { mutableStateOf<Job?>(null) }
     var draft_loaded by rememberSaveable { mutableStateOf(false) }
     var current_draft_id by rememberSaveable { mutableStateOf(if (mode == "draft") draft_id.orEmpty() else "") }
@@ -1565,6 +1565,9 @@ private fun compose_screen_content(
                 }
             }
             val bytes = downloaded.getOrNull()?.second
+            if (bytes != null && is_embedded_in_quote(listed.content_type, listed.content_id, bytes, quoted_html.orEmpty())) {
+                continue
+            }
             val stored = bytes?.let {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     org.astermail.android.share.store_forwarded_attachment(
@@ -1735,7 +1738,7 @@ private fun compose_screen_content(
                             app_toast.show(context.getString(R.string.draft_saved))
                             on_back()
                         } else {
-                            draft_status = context.getString(R.string.save_failed)
+                            draft_status = draft_save_status.failed
                             app_toast.show(context.getString(R.string.save_failed))
                         }
                     }
@@ -1777,7 +1780,7 @@ private fun compose_screen_content(
             )
             if (!autosave_allowed()) return@launch
             if (is_empty_new_draft()) return@launch
-            draft_status = context.getString(R.string.saving)
+            draft_status = draft_save_status.saving
             val draft_payloads = draft_attachment_payloads(context, attachments, draft_attachment_cache)
             if (!autosave_allowed()) return@launch
             val draft_body_html = draft_body_for_save_off_main()
@@ -1799,17 +1802,18 @@ private fun compose_screen_content(
             )
             if (result.isSuccess) {
                 current_draft_id = result.getOrNull().orEmpty()
-                draft_status = context.getString(R.string.saved)
+                draft_status = draft_save_status.saved
             } else if (isActive) {
-                draft_status = context.getString(R.string.save_failed)
+                draft_status = draft_save_status.failed
             }
         }
     }
 
     LaunchedEffect(draft_status) {
-        if (draft_status == context.getString(R.string.saved)) {
-            delay(2000)
-            draft_status = ""
+        val clear_after = draft_save_status_clears_after_ms(draft_status)
+        if (clear_after != null) {
+            delay(clear_after)
+            draft_status = draft_save_status.idle
         }
     }
 
@@ -2372,6 +2376,7 @@ private fun compose_screen_content(
             require_encryption = settings_state.encryption_settings?.require_encryption
                 ?: settings_state.preferences?.require_encryption
                 ?: false,
+            encryption_requested = pgp_override == true,
         )
         if (send_blocker != null) {
             send_lock.set(false)
@@ -2386,6 +2391,16 @@ private fun compose_screen_content(
                 }
                 SendBlocker.EXPIRY_NEEDS_SECURE_MESSAGE ->
                     send_error = context.getString(R.string.expiring_requires_secure_message)
+                SendBlocker.CONNECTED_ACCOUNT_PASSWORD ->
+                    send_error = context.getString(R.string.connected_account_no_password)
+                SendBlocker.CONNECTED_ACCOUNT_EXPIRATION ->
+                    send_error = context.getString(R.string.connected_account_no_expiration)
+                SendBlocker.CONNECTED_ACCOUNT_REQUIRE_ENCRYPTION ->
+                    send_error = context.getString(R.string.connected_account_no_required_encryption)
+                SendBlocker.CONNECTED_ACCOUNT_ENCRYPTION -> {
+                    pgp_override = null
+                    send_error = context.getString(R.string.connected_account_encryption_removed)
+                }
             }
             return
         }
@@ -2463,13 +2478,20 @@ private fun compose_screen_content(
             return
         }
 
-        if (settings_state.preferences?.auto_save_recent_recipients == true) {
+        val auto_save_contacts = org.astermail.android.contacts.should_auto_save_contacts(
+            preferences = settings_state.preferences,
+            preferences_authoritative = settings_state.preferences_authoritative,
+            preferences_cached = settings_state.preferences_cached,
+            preferences_locked = settings_state.preferences_locked,
+        )
+        if (auto_save_contacts) {
             contacts_vm.auto_save_recipients(
                 recipients = snap_to + snap_cc + snap_bcc,
                 own_addresses = buildSet {
                     if (user_email.isNotBlank()) add(user_email)
                     addAll(alias_hash_map.keys)
                 },
+                enabled = auto_save_contacts,
             )
         }
 
@@ -2845,28 +2867,12 @@ private fun compose_screen_content(
                         }
                     }
                 }
-                val draft_indicator_label = stringResource(R.string.sender_draft)
-                val status_text = when {
-                    draft_status.isNotBlank() -> draft_status
-                    current_draft_id.isNotBlank() -> draft_indicator_label
-                    else -> ""
-                }
-                AnimatedVisibility(
-                    visible = status_text.isNotBlank(),
-                    enter = aster_fade_in(compose_reduce_motion),
-                    exit = aster_fade_out(compose_reduce_motion),
-                ) {
-                    Text(
-                        text = status_text,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (status_text == stringResource(R.string.save_failed)) colors.danger else colors.text_muted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(
-                            start = if (mode_selectable) 6.dp else 0.dp,
-                        ),
-                    )
-                }
+                draft_status_indicator(
+                    status = draft_status,
+                    has_saved_draft = current_draft_id.isNotBlank(),
+                    reduce_motion = compose_reduce_motion,
+                    start_padding = mode_selectable,
+                )
             }
             AsterIconButton(
                 icon = TablerIcons.Paperclip,
@@ -3001,7 +3007,8 @@ private fun compose_screen_content(
             ) {
                 chip_input(
                     chips = to_chips,
-                    show_encryption_indicator = settings_state.preferences?.show_encryption_indicators != false,
+                    show_encryption_indicator = settings_state.preferences?.show_encryption_indicators != false &&
+                        external_sender_tokens[from_alias] == null,
                     lock_status_for = ::chip_lock_status,
                     hide_lock_for = { it.trim().lowercase() in unregistered_aster_chips },
                     pgp_override = pgp_override,
@@ -3044,7 +3051,8 @@ private fun compose_screen_content(
             compose_field_row(label = stringResource(R.string.cc)) {
                     chip_input(
                         chips = cc_chips,
-                        show_encryption_indicator = settings_state.preferences?.show_encryption_indicators != false,
+                        show_encryption_indicator = settings_state.preferences?.show_encryption_indicators != false &&
+                            external_sender_tokens[from_alias] == null,
                         lock_status_for = ::chip_lock_status,
                         hide_lock_for = { it.trim().lowercase() in unregistered_aster_chips },
                         pgp_override = pgp_override,
@@ -3079,7 +3087,8 @@ private fun compose_screen_content(
                 compose_field_row(label = stringResource(R.string.bcc)) {
                     chip_input(
                         chips = bcc_chips,
-                        show_encryption_indicator = settings_state.preferences?.show_encryption_indicators != false,
+                        show_encryption_indicator = settings_state.preferences?.show_encryption_indicators != false &&
+                            external_sender_tokens[from_alias] == null,
                         lock_status_for = ::chip_lock_status,
                         hide_lock_for = { it.trim().lowercase() in unregistered_aster_chips },
                         pgp_override = pgp_override,
@@ -4004,7 +4013,7 @@ private fun compose_screen_content(
                                 app_toast.show(context.getString(R.string.draft_saved))
                                 on_back()
                             } else {
-                                draft_status = context.getString(R.string.save_failed)
+                                draft_status = draft_save_status.failed
                                 app_toast.show(context.getString(R.string.save_failed))
                             }
                         }

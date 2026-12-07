@@ -286,6 +286,8 @@
     <string name="guard_approve_gone_title">Bu istek sona erdi</string>
     <string name="guard_approve_key_lost_title">Bu telefonu yeniden kurun</string>
     <string name="guard_approve_no_device_title">Aster Guard bu telefonda kapalı</string>
+    <string name="guard_approve_not_approver_title">Oturum açmak için başka bir cihaz gerekiyor</string>
+    <string name="guard_approve_not_approver">Bu cihaz oturum açma isteklerini onaylayamaz. Aster Mail\'i zaten kullandığınız bir cihazda açın veya bir kurtarma yöntemi kullanın.</string>
     <string name="guard_scope_forwarding_body">Yeni yönlendirme adresleri ve posta kuralları başlamadan önce bekler.</string>
     <string name="guard_scope_recovery_body">Şifre, iki adımlı doğrulama ve kurtarma değişiklikleri uygulanmadan önce bekler.</string>
     <string name="guard_scope_export_body">Veri dışa aktarımları ve özel anahtar indirmeleri başlamadan önce bekler.</string>

@@ -213,6 +213,32 @@ fun play_special_offer_for(
     return listOfNotNull(config.special_offer, config.special_offer_yearly).firstOrNull(matches)
 }
 
+fun play_special_offer_with_id(
+    config: GooglePlayConfigResponse,
+    product_id: String,
+    base_plan_id: String,
+    offer_id: String,
+): GooglePlaySpecialOffer {
+    val candidates = config.special_offers + listOfNotNull(config.special_offer, config.special_offer_yearly)
+    candidates.firstOrNull {
+        it.product_id == product_id && it.base_plan_id == base_plan_id && it.offer_id == offer_id
+    }?.let { return it }
+    return GooglePlaySpecialOffer(product_id = product_id, base_plan_id = base_plan_id, offer_id = offer_id)
+}
+
+fun play_special_offer_key(product_id: String, base_plan_id: String): String = "$product_id:$base_plan_id"
+
+fun play_special_offer_from_ids(
+    play_offer_ids: Map<String, String>?,
+    config: GooglePlayConfigResponse,
+    product_id: String,
+    base_plan_id: String,
+): GooglePlaySpecialOffer? {
+    if (play_offer_ids == null) return play_special_offer_for(config, product_id, base_plan_id)
+    val offer_id = play_offer_ids[play_special_offer_key(product_id, base_plan_id)]?.takeIf { it.isNotBlank() } ?: return null
+    return play_special_offer_with_id(config, product_id, base_plan_id, offer_id)
+}
+
 fun play_addon_product_for(addon_products: List<GooglePlayAddonProduct>, storage_bytes: Long): GooglePlayAddonProduct? =
     if (storage_bytes <= 0) null else addon_products.firstOrNull { it.size_bytes == storage_bytes }
 

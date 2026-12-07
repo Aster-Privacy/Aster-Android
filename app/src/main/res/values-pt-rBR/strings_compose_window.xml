@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="compose_separate_window">Abrir a escrita em uma janela separada</string>
+    <string name="compose_separate_window_subtitle">Cada nova mensagem, resposta ou rascunho abre em sua própria janela nos apps recentes.</string>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_menu_remove_account">Rimuovi account</string>
+    <string name="profile_menu_remove_account_title">Rimuovere questo account?</string>
+    <string name="profile_menu_remove_account_message">%1$s verrà rimosso da questo dispositivo. La tua posta resta sul server e puoi accedere di nuovo in qualsiasi momento.</string>
+</resources>

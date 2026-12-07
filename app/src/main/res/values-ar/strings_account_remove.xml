@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_menu_remove_account">إزالة الحساب</string>
+    <string name="profile_menu_remove_account_title">إزالة هذا الحساب؟</string>
+    <string name="profile_menu_remove_account_message">ستتم إزالة %1$s من هذا الجهاز. يبقى بريدك على الخادم، ويمكنك تسجيل الدخول مرة أخرى في أي وقت.</string>
+</resources>

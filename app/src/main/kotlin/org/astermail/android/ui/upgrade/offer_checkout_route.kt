@@ -28,7 +28,7 @@ import org.astermail.android.billing.offer_checkout_uses_family_endpoint
 
 internal sealed interface OfferRoute {
     data object None : OfferRoute
-    data class Play(val product_id: String, val base_plan_id: String) : OfferRoute
+    data class Play(val product_id: String, val base_plan_id: String, val offer_id: String? = null) : OfferRoute
     data class Stripe(val plan_code: String, val interval: String, val family_endpoint: Boolean) : OfferRoute
 }
 
@@ -55,9 +55,10 @@ internal fun offer_checkout_route(
         billing.play_products,
         plan_code,
         interval,
+        offer.play_offer_ids,
     )
     if (target.special == null || target.offer == null) return OfferRoute.None
-    return OfferRoute.Play(target.product_id, target.base_plan_id)
+    return OfferRoute.Play(target.product_id, target.base_plan_id, offer.play_offer_ids?.let { target.special.offer_id })
 }
 
 internal fun offer_selectable_plan_codes(

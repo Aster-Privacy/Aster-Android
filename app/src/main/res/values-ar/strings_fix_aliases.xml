@@ -35,4 +35,6 @@
     <string name="alias_menu_pause">إيقاف مؤقت</string>
     <string name="alias_menu_resume">استئناف</string>
     <string name="alias_directory_auto_create_a11y">إنشاء أسماء مستعارة تلقائيًا لـ %1$s</string>
+    <string name="alias_usage_plan_hint">تمنحك خطة %1$s ‏%2$d اسمًا مستعارًا.</string>
+    <string name="alias_upgrade_to_plan">الترقية إلى %1$s</string>
 </resources>

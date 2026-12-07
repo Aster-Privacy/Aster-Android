@@ -214,4 +214,16 @@ class MessagePreloaderTest {
         ) { it == "b" }
         assertEquals(listOf("a", "c", "d"), result)
     }
+
+    @Test
+    fun visible_rows_are_handed_over_as_one_ordered_batch() {
+        val batches = mutableListOf<List<String>>()
+        val owner: (List<String>) -> Unit = { batches += it }
+        message_preloader.clear()
+        message_preloader.bind_visible_requester(owner)
+        message_preloader.request_visible((1..14).map { "row$it" })
+        message_preloader.unbind_visible_requester(owner)
+        message_preloader.request_visible(listOf("later"))
+        assertEquals(listOf((1..message_preload_visible_rows).map { "row$it" }), batches)
+    }
 }

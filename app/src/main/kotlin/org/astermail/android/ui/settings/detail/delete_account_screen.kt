@@ -53,8 +53,10 @@ import org.astermail.android.design.AsterSpacing
 import org.astermail.android.design.components.AsterButton
 import org.astermail.android.design.components.AsterCard
 import org.astermail.android.design.components.AsterTextField
+import org.astermail.android.settings.DeleteAccountUiState
 import org.astermail.android.settings.DeleteAccountViewModel
 import org.astermail.android.settings.is_valid_totp_or_backup_code
+import org.astermail.android.settings.matches_delete_confirm_word
 
 @Composable
 fun DeleteAccountScreen(
@@ -62,15 +64,39 @@ fun DeleteAccountScreen(
     on_deleted: () -> Unit,
     view_model: DeleteAccountViewModel = hiltViewModel(),
 ) {
-    val colors = AsterMaterial.colors
     val state by view_model.state.collectAsStateWithLifecycle()
 
     LaunchedEffect(state.success) {
         if (state.success) on_deleted()
     }
 
+    delete_account_content(
+        state = state,
+        on_back = on_back,
+        on_password_change = view_model::set_password,
+        on_toggle_show_password = view_model::toggle_show_password,
+        on_totp_change = view_model::set_totp_code,
+        on_retry_totp_status = view_model::load_totp_status,
+        on_confirm_phrase_change = view_model::set_confirm_phrase,
+        on_submit = view_model::submit,
+    )
+}
+
+@Composable
+internal fun delete_account_content(
+    state: DeleteAccountUiState,
+    on_back: () -> Unit,
+    on_password_change: (String) -> Unit,
+    on_toggle_show_password: () -> Unit,
+    on_totp_change: (String) -> Unit,
+    on_retry_totp_status: () -> Unit,
+    on_confirm_phrase_change: (String) -> Unit,
+    on_submit: () -> Unit,
+) {
+    val colors = AsterMaterial.colors
     val second_factor_resolved = !state.totp_status_loading
     val second_factor_required = state.totp_enabled
+    val required_phrase = stringResource(R.string.delete_account_confirm_word)
 
     detail_scaffold(title = stringResource(R.string.delete_account), on_back = on_back) {
         AsterCard(modifier = Modifier.fillMaxWidth()) {
@@ -84,7 +110,7 @@ fun DeleteAccountScreen(
         AsterTextField(
             label = stringResource(R.string.confirm_password),
             value = state.password,
-            onValueChange = view_model::set_password,
+            onValueChange = on_password_change,
             enabled = !state.is_submitting,
             singleLine = true,
             visual_transformation = if (state.show_password) VisualTransformation.None else PasswordVisualTransformation(),
@@ -98,7 +124,7 @@ fun DeleteAccountScreen(
                     imageVector = if (state.show_password) TablerIcons.EyeOff else TablerIcons.Eye,
                     contentDescription = if (state.show_password) stringResource(R.string.hide_password) else stringResource(R.string.show_password),
                     tint = colors.text_tertiary,
-                    modifier = Modifier.clickable(onClick = view_model::toggle_show_password),
+                    modifier = Modifier.clickable(onClick = on_toggle_show_password),
                 )
             },
         )
@@ -110,7 +136,7 @@ fun DeleteAccountScreen(
                 stringResource(R.string.totp_code_optional)
             },
             value = state.totp_code,
-            onValueChange = view_model::set_totp_code,
+            onValueChange = on_totp_change,
             enabled = !state.is_submitting,
             singleLine = true,
             keyboard_options = KeyboardOptions(
@@ -128,15 +154,15 @@ fun DeleteAccountScreen(
                     color = colors.accent_blue,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
-                    modifier = Modifier.clickable { view_model.load_totp_status() },
+                    modifier = Modifier.clickable(onClick = on_retry_totp_status),
                 )
             }
         }
         v_gap(AsterSpacing.md)
         AsterTextField(
-            label = stringResource(R.string.delete_account_confirm_phrase),
+            label = stringResource(R.string.delete_account_confirm_phrase, required_phrase),
             value = state.confirm_phrase,
-            onValueChange = view_model::set_confirm_phrase,
+            onValueChange = on_confirm_phrase_change,
             enabled = !state.is_submitting,
             singleLine = true,
             keyboard_options = KeyboardOptions(
@@ -151,15 +177,14 @@ fun DeleteAccountScreen(
         }
 
         v_gap(AsterSpacing.lg)
-        val required_phrase = stringResource(R.string.delete_account_confirm_word)
         val can_submit = !state.is_submitting &&
             second_factor_resolved &&
             state.password.isNotBlank() &&
-            state.confirm_phrase.trim().equals(required_phrase, ignoreCase = true) &&
+            matches_delete_confirm_word(state.confirm_phrase, required_phrase) &&
             (!second_factor_required || is_valid_totp_or_backup_code(state.totp_code.trim()))
         AsterButton(
             label = if (state.is_submitting) stringResource(R.string.deleting_account) else stringResource(R.string.delete_account_button),
-            onClick = { view_model.submit() },
+            onClick = on_submit,
             enabled = can_submit,
         )
         v_gap(AsterSpacing.lg)

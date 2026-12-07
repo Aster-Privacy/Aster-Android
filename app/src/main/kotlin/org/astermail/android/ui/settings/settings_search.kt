@@ -510,18 +510,23 @@ private fun english_settings_context(context: Context): Context? {
     return context.createConfigurationContext(configuration)
 }
 
+internal fun settings_index_string(context: Context, res: Int): String {
+    val arg_res = settings_label_format_args[res] ?: return context.getString(res)
+    return context.getString(res, context.getString(arg_res))
+}
+
 internal fun build_settings_search_candidates(context: Context): List<settings_search_candidate> {
     val english = english_settings_context(context)
     return settings_search_index.map { entry ->
         val keywords = mutableListOf<String>()
         for (res in settings_keyword_resources(entry)) {
-            keywords += split_settings_search_keywords(context.getString(res))
-            if (english != null) keywords += split_settings_search_keywords(english.getString(res))
+            keywords += split_settings_search_keywords(settings_index_string(context, res))
+            if (english != null) keywords += split_settings_search_keywords(settings_index_string(english, res))
         }
-        if (english != null) keywords += english.getString(entry.label_res)
+        if (english != null) keywords += settings_index_string(english, entry.label_res)
         settings_search_candidate(
             screen_id = entry.screen_id,
-            label = context.getString(entry.label_res),
+            label = settings_index_string(context, entry.label_res),
             parent = context.getString(entry.screen_title_res),
             keywords = keywords,
             is_screen_title = entry.is_screen_title,

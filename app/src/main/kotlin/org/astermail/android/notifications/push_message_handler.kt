@@ -142,6 +142,9 @@ private fun handle_guard_notice_mail(context: Context, item_id: String, guard_pa
     return result
 }
 
+internal fun is_mutation_wake(type: String, reason: String): Boolean =
+    type == "wake" && reason == "mutation"
+
 fun handle_push_payload(context: Context, payload: String): PushResult {
     val obj = JSONObject(payload)
     val type = obj.optString("type")
@@ -187,6 +190,7 @@ fun handle_push_payload(context: Context, payload: String): PushResult {
             MailPollingWorker.MailRepositoryEntryPoint::class.java,
         ).mail_repository().signal_new_mail()
     }
+    if (is_mutation_wake(type, obj.optString("reason"))) return PushResult.Ignore
     if (MailPollingWorker.is_quiet_hours_now(context)) return PushResult.Ignore
     if (
         !MailPollingWorker.is_notify_new_email(context) &&
@@ -297,6 +301,10 @@ fun handle_push_payload(context: Context, payload: String): PushResult {
             message_id = notification_id,
             item_id = item_id,
             sender_email = envelope.from_email,
+            system_mail = org.astermail.android.mail.is_system_mail(
+                obj.optBoolean("system_origin", false),
+                obj.optBoolean("is_external", true),
+            ),
             large_icon = push_large_icon(
                 context = context,
                 repo = repo,

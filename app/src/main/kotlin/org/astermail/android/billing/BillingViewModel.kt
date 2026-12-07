@@ -131,7 +131,7 @@ data class BillingUiState(
 internal sealed interface PlayTarget {
     data class Plan(val plan_code: String, val billing_interval: String) : PlayTarget
     data class Addon(val storage_bytes: Long, val billing_interval: String = "month") : PlayTarget
-    data class SpecialOffer(val product_id: String, val base_plan_id: String) : PlayTarget
+    data class SpecialOffer(val product_id: String, val base_plan_id: String, val offer_id: String? = null) : PlayTarget
 }
 
 object AvailablePlansCache {
@@ -595,6 +595,9 @@ class BillingViewModel @Inject constructor(
     }
 
     private fun play_special_target_offer(s: BillingUiState, target: PlayTarget.SpecialOffer): GooglePlaySpecialOffer? {
+        if (target.product_id.isNotBlank() && !target.offer_id.isNullOrBlank()) {
+            return play_special_offer_with_id(play_special_config(s), target.product_id, target.base_plan_id, target.offer_id)
+        }
         if (target.product_id.isNotBlank()) {
             return play_special_offer_for(play_special_config(s), target.product_id, target.base_plan_id)
         }
@@ -620,10 +623,10 @@ class BillingViewModel @Inject constructor(
         start_play_special_offer("", play_base_plan_id(billing_interval))
     }
 
-    fun start_play_special_offer(product_id: String, base_plan_id: String) {
+    fun start_play_special_offer(product_id: String, base_plan_id: String, offer_id: String? = null) {
         if (!play_install_check()) return
         if (blocks_lifetime_plan_change()) return
-        start_play_target("play_special_offer", PlayTarget.SpecialOffer(product_id, base_plan_id))
+        start_play_target("play_special_offer", PlayTarget.SpecialOffer(product_id, base_plan_id, offer_id))
     }
 
     fun cancel_play_special_offer() {
@@ -1209,8 +1212,10 @@ class BillingViewModel @Inject constructor(
         viewModelScope.launch {
             _state.value = _state.value.copy(is_acting = true, acting_action = "switch", error = null, info = null)
             try {
+                val end_discount = billing_interval == "year" &&
+                    _state.value.plan_change_preview?.current_discount_ends == true
                 val response = billing_api.switch_billing_interval(
-                    SwitchBillingRequest(billing_interval = billing_interval),
+                    SwitchBillingRequest(billing_interval = billing_interval, end_discount = end_discount),
                 )
                 _state.value = _state.value.copy(
                     is_acting = false,

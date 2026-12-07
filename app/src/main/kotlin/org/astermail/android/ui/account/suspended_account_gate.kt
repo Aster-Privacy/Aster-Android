@@ -388,7 +388,7 @@ fun SuspendedAccountGate(
 
     if (show_switcher) {
         workspace_switcher_sheet(
-            accounts = accounts_state.accounts,
+            all_accounts = accounts_state.accounts,
             current_account_id = accounts_state.current_account_id,
             current_email = account_email,
             current_name = account_name,

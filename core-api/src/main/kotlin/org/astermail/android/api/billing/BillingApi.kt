@@ -124,6 +124,7 @@ data class SpecialOfferStatusResponse(
     val ends_at: String? = null,
     val eligible_terms: List<String> = listOf("nova:month", "nova:year"),
     val theme: String? = null,
+    val play_offer_ids: Map<String, String>? = null,
 )
 
 @Serializable
@@ -230,6 +231,7 @@ data class ReactivateResponse(
 @Serializable
 data class SwitchBillingRequest(
     val billing_interval: String,
+    val end_discount: Boolean = false,
 )
 
 @Serializable
@@ -257,6 +259,7 @@ data class PlanChangePreviewResponse(
     val credit_cents: Long = 0,
     val amount_due_cents: Long = 0,
     val currency: String = "usd",
+    val current_discount_ends: Boolean = false,
 )
 
 @Serializable

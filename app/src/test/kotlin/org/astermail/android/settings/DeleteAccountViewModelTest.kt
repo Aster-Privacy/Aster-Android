@@ -34,11 +34,13 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import org.astermail.android.R
 import org.astermail.android.api.ApiError
 import org.astermail.android.api.totp.TotpApi
 import org.astermail.android.api.totp.TotpStatusResponse
 import org.astermail.android.auth.AuthRepository
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -95,5 +97,48 @@ class DeleteAccountViewModelTest {
         assertTrue(vm.state.value.totp_status_unknown)
         assertFalse(vm.state.value.totp_status_loading)
         coVerify(exactly = 1) { totp_api.status() }
+    }
+
+    private fun german_context(): Context {
+        val context = mockk<Context>(relaxed = true)
+        every { context.getString(R.string.delete_account_confirm_word) } returns "LÖSCHEN"
+        every { context.getString(R.string.delete_account_confirm_mismatch, any()) } returns "mismatch"
+        return context
+    }
+
+    private fun submit_with(typed: String) = runTest {
+        coEvery { totp_api.status() } returns TotpStatusResponse(enabled = false)
+        coEvery { auth_repository.delete_account(any(), any()) } returns Result.success(Unit)
+        val vm = DeleteAccountViewModel(auth_repository, totp_api, german_context())
+        advanceUntilIdle()
+        vm.set_password("correct horse")
+        vm.set_confirm_phrase(typed)
+        vm.submit()
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `submit accepts the localized word in lower case`() {
+        submit_with(" löschen ")
+        coVerify(exactly = 1) { auth_repository.delete_account("correct horse", null) }
+    }
+
+    @Test
+    fun `submit accepts the english word in every locale`() {
+        submit_with("delete")
+        coVerify(exactly = 1) { auth_repository.delete_account("correct horse", null) }
+    }
+
+    @Test
+    fun `submit rejects other text`() = runTest {
+        coEvery { totp_api.status() } returns TotpStatusResponse(enabled = false)
+        val vm = DeleteAccountViewModel(auth_repository, totp_api, german_context())
+        advanceUntilIdle()
+        vm.set_password("correct horse")
+        vm.set_confirm_phrase("LÖSCHE")
+        vm.submit()
+        advanceUntilIdle()
+        assertEquals("mismatch", vm.state.value.error)
+        coVerify(exactly = 0) { auth_repository.delete_account(any(), any()) }
     }
 }

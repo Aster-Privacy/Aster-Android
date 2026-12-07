@@ -28,12 +28,24 @@ object DecryptedMimeAttachments {
     const val ID_PREFIX = "mime:"
     private const val MAX_STORED_MESSAGES = 50
     private const val MAX_STORED_BYTES = 128L * 1024 * 1024
+    private const val MAX_LISTED_MESSAGES = 500
+    private const val MAX_VERSION_PART_BYTES = 64L
+
+    private val listings = object : LinkedHashMap<String, List<MessageAttachment>>(16, 0.75f, true) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<String, List<MessageAttachment>>?,
+        ): Boolean = size > MAX_LISTED_MESSAGES
+    }
 
     private val store = LinkedHashMap<String, List<MimeAttachmentPart>>(16, 0.75f, true)
 
-    fun keep_from_plaintext(mail_item_id: String?, plaintext: String) {
+    fun keep_from_plaintext(mail_item_id: String?, plaintext: String, plaintext_bytes: ByteArray? = null) {
         if (mail_item_id.isNullOrBlank()) return
-        val parts = MimeAttachmentExtractor.extract(plaintext)
+        val parts = if (plaintext_bytes != null) {
+            MimeAttachmentExtractor.extract(plaintext_bytes)
+        } else {
+            MimeAttachmentExtractor.extract(plaintext)
+        }
         if (parts.isEmpty()) return
         put(mail_item_id, parts)
     }
@@ -41,6 +53,7 @@ object DecryptedMimeAttachments {
     fun put(mail_item_id: String, parts: List<MimeAttachmentPart>) {
         synchronized(store) {
             store[mail_item_id] = parts
+            listings[mail_item_id] = describe(mail_item_id, parts)
             var total = store.values.sumOf { list -> list.sumOf { it.data.size.toLong() } }
             val iterator = store.entries.iterator()
             while (store.size > 1 && (store.size > MAX_STORED_MESSAGES || total > MAX_STORED_BYTES)) {
@@ -52,11 +65,58 @@ object DecryptedMimeAttachments {
         }
     }
 
-    fun has(mail_item_id: String): Boolean = synchronized(store) { store.containsKey(mail_item_id) }
+    fun has(mail_item_id: String): Boolean = synchronized(store) { listings.containsKey(mail_item_id) }
 
-    fun attachments_for(mail_item_id: String): List<MessageAttachment> {
-        val parts = synchronized(store) { store[mail_item_id] } ?: return emptyList()
-        return parts.mapIndexed { index, part ->
+    fun attachments_for(mail_item_id: String): List<MessageAttachment> =
+        synchronized(store) { listings[mail_item_id] }.orEmpty()
+
+    fun merge_into(
+        mail_item_id: String,
+        server: List<MessageAttachment>,
+    ): List<MessageAttachment> {
+        val local = attachments_for(mail_item_id)
+        if (local.isEmpty()) return server
+        return server.filterNot { is_local(it.id) || is_wrapper_row(it) } + local
+    }
+
+    fun is_local(attachment_id: String): Boolean = attachment_id.startsWith(ID_PREFIX)
+
+    fun bytes_for(attachment_id: String): ByteArray? {
+        if (!is_local(attachment_id)) return null
+        val mail_item_id = mail_item_id_of(attachment_id)
+        val index = attachment_id.substringAfterLast(':').toIntOrNull() ?: return null
+        val parts = synchronized(store) { store[mail_item_id] } ?: return null
+        return parts.getOrNull(index)?.data?.copyOf()
+    }
+
+    suspend fun load(
+        attachment_id: String,
+        restore: suspend (String) -> Unit,
+    ): Pair<MessageAttachment, ByteArray>? {
+        if (attachment_for(attachment_id) == null) return null
+        val bytes = bytes_for(attachment_id) ?: run {
+            restore(mail_item_id_of(attachment_id))
+            bytes_for(attachment_id)
+        } ?: return null
+        val attachment = attachment_for(attachment_id) ?: return null
+        return attachment to bytes
+    }
+
+    fun attachment_for(attachment_id: String): MessageAttachment? {
+        if (!is_local(attachment_id)) return null
+        val mail_item_id = mail_item_id_of(attachment_id)
+        return attachments_for(mail_item_id).firstOrNull { it.id == attachment_id }
+    }
+
+    fun clear() {
+        synchronized(store) {
+            store.clear()
+            listings.clear()
+        }
+    }
+
+    private fun describe(mail_item_id: String, parts: List<MimeAttachmentPart>): List<MessageAttachment> =
+        parts.mapIndexed { index, part ->
             MessageAttachment(
                 id = attachment_id(mail_item_id, index),
                 filename = part.filename,
@@ -66,36 +126,19 @@ object DecryptedMimeAttachments {
                 mail_item_id = mail_item_id,
             )
         }
+
+    private fun is_wrapper_row(attachment: MessageAttachment): Boolean {
+        val type = attachment.content_type.trim().lowercase(java.util.Locale.ROOT)
+        if (type == "application/pgp-encrypted") return true
+        return when (attachment.filename.trim().lowercase(java.util.Locale.ROOT)) {
+            "encrypted.asc" -> type == "application/octet-stream"
+            "version.txt" -> attachment.size_bytes in 1..MAX_VERSION_PART_BYTES
+            else -> false
+        }
     }
 
-    fun merge_into(
-        mail_item_id: String,
-        server: List<MessageAttachment>,
-    ): List<MessageAttachment> {
-        val local = attachments_for(mail_item_id)
-        if (local.isEmpty()) return server
-        return server.filterNot { is_local(it.id) } + local
-    }
-
-    fun is_local(attachment_id: String): Boolean = attachment_id.startsWith(ID_PREFIX)
-
-    fun bytes_for(attachment_id: String): ByteArray? {
-        if (!is_local(attachment_id)) return null
-        val mail_item_id = attachment_id.removePrefix(ID_PREFIX).substringBeforeLast(':')
-        val index = attachment_id.substringAfterLast(':').toIntOrNull() ?: return null
-        val parts = synchronized(store) { store[mail_item_id] } ?: return null
-        return parts.getOrNull(index)?.data?.copyOf()
-    }
-
-    fun attachment_for(attachment_id: String): MessageAttachment? {
-        if (!is_local(attachment_id)) return null
-        val mail_item_id = attachment_id.removePrefix(ID_PREFIX).substringBeforeLast(':')
-        return attachments_for(mail_item_id).firstOrNull { it.id == attachment_id }
-    }
-
-    fun clear() {
-        synchronized(store) { store.clear() }
-    }
+    private fun mail_item_id_of(attachment_id: String): String =
+        attachment_id.removePrefix(ID_PREFIX).substringBeforeLast(':')
 
     private fun attachment_id(mail_item_id: String, index: Int): String =
         "$ID_PREFIX$mail_item_id:$index"

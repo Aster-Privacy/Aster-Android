@@ -997,7 +997,7 @@ class MailRepository @Inject constructor(
                                 val fetched = kotlinx.coroutines.withTimeoutOrNull(OFFLINE_PREFETCH_TIMEOUT_MS) {
                                     fetch_thread(item.thread_token!!)
                                 }
-                                if (fetched?.isSuccess == true) {
+                                if (fetched?.getOrNull()?.none { it.is_content_unavailable() } == true) {
                                     offline_prefetch_settled[offline_prefetch_key(item)] = System.currentTimeMillis()
                                 }
                             }
@@ -1046,7 +1046,8 @@ class MailRepository @Inject constructor(
         val now = System.currentTimeMillis()
         val rows = body_index_rows(messages, InboundAttachmentKeyStore::filenames, now)
         val seen = rows.mapTo(HashSet()) { it.message_id }
-        val placeholders = placeholder_index_rows(processed_ids.filterNot { it in seen }, now)
+        val unavailable = messages.filter { it.is_content_unavailable() }.mapTo(HashSet()) { it.id }
+        val placeholders = placeholder_index_rows(processed_ids.filterNot { it in seen || it in unavailable }, now)
         runCatching { dao.replace_all(rows + placeholders) }
     }
 
@@ -3558,17 +3559,16 @@ class MailRepository @Inject constructor(
         val found = draft ?: throw IllegalStateException("draft not found")
         val envelope = account_data_writer.retry_after_key_load {
             withContext(Dispatchers.IO) {
-                var refused = false
                 try_decrypt_envelope(
                     found.encrypted_content,
                     found.content_nonce,
                     found.id,
                     include_draft_attachments = true,
                     own_authored_only = true,
-                    on_refused = { refused = true },
-                ).also { if (refused) throw DraftDecryptionException() }
+                )
             }
         }
+        if (envelope == null && !found.encrypted_content.isNullOrBlank()) throw DraftDecryptionException()
         val item = withContext(Dispatchers.IO) { decrypt_draft_item(found) }
         Pair(item, envelope)
     }
@@ -5446,7 +5446,6 @@ class MailRepository @Inject constructor(
         allow_external_pgp: Boolean = false,
         received_at: String? = null,
         own_authored_only: Boolean = false,
-        on_refused: (() -> Unit)? = null,
         on_error: ((Throwable) -> Unit)? = null,
     ): DecryptedEnvelope? {
         if (encrypted_envelope.isNullOrBlank()) return null
@@ -5494,7 +5493,7 @@ class MailRepository @Inject constructor(
                                 ServerSealHook.offer(message_id, encrypted_envelope)
                             }
                             if (MimeParser.looks_like_mime(pgp_plaintext)) {
-                                DecryptedMimeAttachments.keep_from_plaintext(message_id, pgp_plaintext)
+                                DecryptedMimeAttachments.keep_from_plaintext(message_id, pgp_plaintext, pgp_result.plaintext_bytes)
                                 val mime = MimeParser.parse(pgp_plaintext)
                                 return DecryptedEnvelope(
                                     subject = "",
@@ -5605,7 +5604,6 @@ class MailRepository @Inject constructor(
                 android.util.Log.w("MailRepository", "envelope decrypt failed: ${t.javaClass.simpleName}")
             }
             if (t is EnvelopeKeysMissingException) on_keys_missing?.invoke()
-            if (t is DraftFormRefusedException) on_refused?.invoke()
             on_error?.invoke(t)
             null
         }
@@ -6652,7 +6650,11 @@ class MailRepository @Inject constructor(
     suspend fun fetch_attachment(
         attachment_id: String,
     ): Result<org.astermail.android.ui.mail.MessageAttachment> {
-        DecryptedMimeAttachments.attachment_for(attachment_id)?.let { return Result.success(it) }
+        if (DecryptedMimeAttachments.is_local(attachment_id)) {
+            return DecryptedMimeAttachments.attachment_for(attachment_id)
+                ?.let { Result.success(it) }
+                ?: Result.failure(NoSuchElementException())
+        }
         return try {
             val att = mail_api.get_attachment(attachment_id)
             val meta = resolve_single_attachment_meta(att)
@@ -6678,12 +6680,22 @@ class MailRepository @Inject constructor(
         }
     }
 
+    private suspend fun read_local_attachment(
+        attachment_id: String,
+    ): Result<Pair<org.astermail.android.ui.mail.MessageAttachment, ByteArray>> = try {
+        DecryptedMimeAttachments.load(attachment_id) { fetch_single_message(it).getOrThrow() }
+            ?.let { Result.success(it) }
+            ?: Result.failure(NoSuchElementException())
+    } catch (cancelled: kotlin.coroutines.cancellation.CancellationException) {
+        throw cancelled
+    } catch (error: Throwable) {
+        Result.failure(error)
+    }
+
     suspend fun download_attachment(
         attachment_id: String,
     ): Result<Pair<org.astermail.android.ui.mail.MessageAttachment, ByteArray>> {
-        val local = DecryptedMimeAttachments.attachment_for(attachment_id)
-        val local_bytes = DecryptedMimeAttachments.bytes_for(attachment_id)
-        if (local != null && local_bytes != null) return Result.success(local to local_bytes)
+        if (DecryptedMimeAttachments.is_local(attachment_id)) return read_local_attachment(attachment_id)
         return try {
             val att = mail_api.get_attachment(attachment_id)
             val meta = resolve_single_attachment_meta(att)
@@ -7231,6 +7243,15 @@ class MailRepository @Inject constructor(
 
     private val sender_pgp_key_cache = SenderKeyCache()
 
+    private fun remember_pgp_bytes(
+        target: MutableMap<String, ByteArray>,
+        result: org.astermail.android.crypto.PgpDecryptionResult?,
+    ) {
+        val plaintext = result?.plaintext ?: return
+        val bytes = result.plaintext_bytes ?: return
+        target[plaintext] = bytes
+    }
+
     private fun verify_with_outside_sender_key(
         ciphertext: String,
         sender_email: String?,
@@ -7510,6 +7531,7 @@ class MailRepository @Inject constructor(
             }
         }
 
+        val pgp_source_bytes = HashMap<String, ByteArray>()
         val pgp_fields = resolve_pgp_body_fields(
             PgpBodyFields(body_text, body_html, envelope.pgp_encrypted, envelope.pgp_signature),
         ) { armored ->
@@ -7523,9 +7545,14 @@ class MailRepository @Inject constructor(
                 },
             )
             verify_with_outside_sender_key(armored, envelope.from_email, allow_external_pgp, settled)
+                .also { remember_pgp_bytes(pgp_source_bytes, it) }
         }
         if (pgp_fields.body_text != body_text) {
-            DecryptedMimeAttachments.keep_from_plaintext(message_id, pgp_fields.body_text)
+            DecryptedMimeAttachments.keep_from_plaintext(
+                message_id,
+                pgp_fields.body_text,
+                pgp_source_bytes[pgp_fields.body_text],
+            )
         }
         body_text = pgp_fields.body_text
         body_html = pgp_fields.body_html
@@ -10118,6 +10145,7 @@ data class InboxPage(
     val next_cursor: String?,
     val total: Int?,
     val raw_ids: Set<String> = emptySet(),
+    val drop_unverified: Boolean = false,
 )
 
 class OutboxPayloadException(message: String, cause: Throwable? = null) : Exception(message, cause)

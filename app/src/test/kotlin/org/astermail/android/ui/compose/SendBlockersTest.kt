@@ -35,6 +35,7 @@ class SendBlockersTest {
         expiration_locked: Boolean = false,
         expiry_password_locked: Boolean = false,
         require_encryption: Boolean = false,
+        encryption_requested: Boolean = false,
     ) = send_blocker_for(
         recipients = recipients,
         via_connected_account = via_connected_account,
@@ -43,6 +44,7 @@ class SendBlockersTest {
         expiration_locked = expiration_locked,
         expiry_password_locked = expiry_password_locked,
         require_encryption = require_encryption,
+        encryption_requested = encryption_requested,
     )
 
     @Test
@@ -90,6 +92,61 @@ class SendBlockersTest {
     @Test
     fun `a connected account can send to mixed recipients`() {
         assertNull(blocker(listOf("friend@astermail.org", "someone@example.com"), via_connected_account = true))
+    }
+
+    @Test
+    fun `a connected account never drops a message password`() {
+        assertEquals(
+            SendBlocker.CONNECTED_ACCOUNT_PASSWORD,
+            blocker(
+                listOf("someone@example.com"),
+                via_connected_account = true,
+                has_expiry = true,
+                has_expiry_password = true,
+            ),
+        )
+        assertEquals(
+            SendBlocker.CONNECTED_ACCOUNT_PASSWORD,
+            blocker(listOf("friend@astermail.org"), via_connected_account = true, has_expiry_password = true),
+        )
+    }
+
+    @Test
+    fun `a connected account never drops an expiration`() {
+        assertEquals(
+            SendBlocker.CONNECTED_ACCOUNT_EXPIRATION,
+            blocker(listOf("someone@example.com"), via_connected_account = true, has_expiry = true),
+        )
+        assertEquals(
+            SendBlocker.CONNECTED_ACCOUNT_EXPIRATION,
+            blocker(
+                listOf("someone@example.com"),
+                via_connected_account = true,
+                has_expiry = true,
+                expiration_locked = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `a connected account does not send when encryption is required`() {
+        assertEquals(
+            SendBlocker.CONNECTED_ACCOUNT_REQUIRE_ENCRYPTION,
+            blocker(listOf("someone@example.com"), via_connected_account = true, require_encryption = true),
+        )
+        assertEquals(
+            SendBlocker.CONNECTED_ACCOUNT_REQUIRE_ENCRYPTION,
+            blocker(listOf("friend@astermail.org"), via_connected_account = true, require_encryption = true),
+        )
+    }
+
+    @Test
+    fun `a connected account never drops requested encryption`() {
+        assertEquals(
+            SendBlocker.CONNECTED_ACCOUNT_ENCRYPTION,
+            blocker(listOf("someone@example.com"), via_connected_account = true, encryption_requested = true),
+        )
+        assertNull(blocker(listOf("someone@example.com"), encryption_requested = true))
     }
 
     @Test

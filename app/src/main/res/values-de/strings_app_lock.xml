@@ -27,4 +27,5 @@
     <string name="app_lock_timeout_five_minutes">5 Minuten</string>
     <string name="app_lock_timeout_fifteen_minutes">15 Minuten</string>
     <string name="app_lock_timeout_one_hour">1 Stunde</string>
+    <string name="section_app_access">App-Zugriff</string>
 </resources>

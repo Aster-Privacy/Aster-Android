@@ -76,6 +76,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -107,6 +108,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withTimeout
 import org.astermail.android.R
 import org.astermail.android.api.subscriptions.MailingListSubscription
@@ -271,17 +273,22 @@ fun MailingListsScreen(
     val header_nested_scroll = remember(header_offset_px, list_state) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                val limit = header_height_px.toFloat()
-                if (limit == 0f) return Offset.Zero
-                val can_collapse = list_state.canScrollForward ||
-                    list_state.canScrollBackward ||
-                    header_offset_px.floatValue != 0f
-                if (!can_collapse) return Offset.Zero
-                val next = (header_offset_px.floatValue + available.y).coerceIn(-limit, 0f)
-                if (next != header_offset_px.floatValue) header_offset_px.floatValue = next
+                header_offset_px.floatValue = collapsing_header_offset(
+                    offset = header_offset_px.floatValue,
+                    available_y = available.y,
+                    limit = header_height_px.toFloat(),
+                    list_scrollable = list_state.canScrollForward || list_state.canScrollBackward,
+                )
                 return Offset.Zero
             }
         }
+    }
+    LaunchedEffect(list_state) {
+        snapshotFlow { !list_state.canScrollForward && !list_state.canScrollBackward }
+            .distinctUntilChanged()
+            .collect { not_scrollable ->
+                if (not_scrollable && !list_state.isScrollInProgress) header_offset_px.floatValue = 0f
+            }
     }
     LaunchedEffect(selected_ids.isNotEmpty()) {
         if (selected_ids.isNotEmpty()) header_offset_px.floatValue = 0f

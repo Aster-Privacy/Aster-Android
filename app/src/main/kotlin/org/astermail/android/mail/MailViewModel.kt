@@ -54,6 +54,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import org.astermail.android.R
@@ -856,6 +857,12 @@ class MailViewModel @Inject constructor(
                 .collectLatest { ids -> if (ids.isNotEmpty()) settle_pending_thread() }
         }
         viewModelScope.launch {
+            _thread_state
+                .map { state -> unavailable_thread_row_ids(state) }
+                .distinctUntilChanged()
+                .collectLatest { ids -> if (ids.isNotEmpty()) retry_unavailable_open_thread() }
+        }
+        viewModelScope.launch {
             _inbox_state
                 .map { state -> state.stats?.let { Triple(it, stats_owner_account, account_generation) } }
                 .distinctUntilChanged()
@@ -1327,6 +1334,7 @@ class MailViewModel @Inject constructor(
         }
         search_index_manager.remove_read_overlay(index_read_overlay)
         message_preloader.unbind_requester(preload_requester)
+        message_preloader.unbind_visible_requester(visible_preload_requester)
         live_sync_hub.unregister(this)
         super.onCleared()
     }
@@ -1500,12 +1508,6 @@ class MailViewModel @Inject constructor(
         val carried_deeper: Boolean,
     )
 
-    private fun parse_item_timestamp_ms(value: String): Long = runCatching {
-        java.time.Instant.parse(value).toEpochMilli()
-    }.getOrElse {
-        runCatching { java.time.OffsetDateTime.parse(value).toInstant().toEpochMilli() }.getOrDefault(0L)
-    }
-
     private fun merge_with_previous(
         page: InboxPage,
         previous_items: List<InboxItem>,
@@ -1523,23 +1525,15 @@ class MailViewModel @Inject constructor(
         val page_ids = adjusted.mapTo(HashSet()) { it.id }
         val ascending = list_order != null
         val whole_scope = !page.has_more
-        val boundary_candidates = live_items
-            .map { parse_item_timestamp_ms(it.timestamp) }
-            .filter { it > 0L }
-        val boundary = if (ascending) {
-            boundary_candidates.maxOrNull()
-        } else {
-            boundary_candidates.minOrNull()
-        }
+        val boundary = revalidation_boundary_ms(live_items, ascending)
         var carried_deeper = false
         val carried = previous_items.filter { prev ->
             if (prev.id in page_ids || removal_suppressed(prev.id, folder, now)) return@filter false
             if (!folder_matches(folder, prev)) return@filter false
             if (restore_protected(prev.id, now)) return@filter true
             if (prev.id in page.raw_ids) return@filter true
-            if (whole_scope) return@filter false
-            val ts = parse_item_timestamp_ms(prev.timestamp)
-            val deeper = boundary == null || if (ascending) ts >= boundary else ts <= boundary
+            if (whole_scope || page.drop_unverified) return@filter false
+            val deeper = is_beyond_boundary(prev, boundary, ascending)
             if (deeper) carried_deeper = true
             deeper
         }
@@ -1702,6 +1696,22 @@ class MailViewModel @Inject constructor(
     }
 
     @Volatile private var replace_on_revalidate = false
+
+    private suspend fun verify_loaded_rows(first: InboxPage, folder: String, is_read: Boolean?): InboxPage {
+        val state = _inbox_state.value
+        if (replace_on_revalidate || state.current_folder != folder) return first
+        val now = System.currentTimeMillis()
+        val shown = state.items.filter {
+            folder_matches(folder, it) && !restore_protected(it.id, now) && !removal_suppressed(it.id, folder, now)
+        }
+        val walk_page_size = org.astermail.android.api.network.effective_inbox_page_size(
+            configured_page_size = org.astermail.android.api.network.MAX_INBOX_PAGE_SIZE,
+            low_network = org.astermail.android.api.network.low_network_state.active(),
+        )
+        return collect_revalidation_pages(first, shown, ascending = list_order != null) { cursor ->
+            fetch_for_folder(folder, cursor = cursor, limit = walk_page_size, is_read = is_read)
+        }
+    }
 
     private fun merge_page(page: InboxPage, prior_items: List<InboxItem>, folder: String): MergeResult {
         if (!replace_on_revalidate) return merge_with_previous(page, prior_items, folder)
@@ -1882,6 +1892,8 @@ class MailViewModel @Inject constructor(
                     }
                 }
             }
+            if (load_gen != inbox_load_generation) return@launch
+            result = result.map { verify_loaded_rows(it, folder, is_read = null) }
             if (_inbox_state.value.current_folder != folder) return@launch
             if (load_gen != inbox_load_generation) return@launch
             if (!read_filter_allows_cache_write(_inbox_state.value.read_filter)) return@launch
@@ -2069,11 +2081,12 @@ class MailViewModel @Inject constructor(
         val refresh_gen = refresh_generation
         val read_filter = current_read_filter(folder)
         silent_revalidate_job = viewModelScope.launch {
+            val is_read = list_read_filter_query(read_filter)
             val result = runCatching {
                 kotlinx.coroutines.withTimeout(INBOX_FETCH_BACKSTOP_MS) {
-                    fetch_for_folder(folder, is_read = list_read_filter_query(read_filter)).getOrThrow()
+                    fetch_for_folder(folder, is_read = is_read).getOrThrow()
                 }
-            }
+            }.map { verify_loaded_rows(it, folder, is_read) }
             if (account_generation != gen) return@launch
             if (inbox_load_generation != load_gen || refresh_generation != refresh_gen) return@launch
             if (_inbox_state.value.current_folder != folder) return@launch
@@ -2852,10 +2865,14 @@ class MailViewModel @Inject constructor(
                 val previous = if (cur_thread.item?.id == item_id) cur_thread.messages else emptyList()
                 result.fold(
                     onSuccess = { messages ->
+                        val shown = shown_thread_rows(item_id)
                         val base = if (messages.isEmpty()) {
-                            previous.ifEmpty { fallback }
+                            retain_loaded_rows(shown, previous.ifEmpty { fallback })
                         } else {
-                            include_opened_message(messages, fallback.first())
+                            retain_loaded_rows(
+                                shown,
+                                include_opened_message(retain_loaded_rows(shown, messages), fallback.first()),
+                            )
                         }
                         val resolved = if (
                             previous.isNotEmpty() &&
@@ -2869,7 +2886,7 @@ class MailViewModel @Inject constructor(
                         _thread_state.value = apply_thread_read_overrides(
                             ThreadUiState(
                                 messages = resolved,
-                                item = item,
+                                item = retain_loaded_item(_thread_state.value.item, item),
                                 attachments = carried_attachments(item_id),
                             ),
                         )
@@ -2889,12 +2906,19 @@ class MailViewModel @Inject constructor(
                         }
                     },
                     onFailure = { t ->
-                        val kept = previous.ifEmpty { fallback }
+                        val shown = shown_thread_rows(item_id)
+                        val kept = previous.ifEmpty {
+                            if (shown.any { !it.is_body_pending }) {
+                                include_opened_message(shown, fallback.first())
+                            } else {
+                                retain_loaded_rows(shown, fallback)
+                            }
+                        }
                         _thread_state.value = apply_thread_read_overrides(
                             ThreadUiState(
                                 messages = kept,
                                 error = org.astermail.android.localized_api_error(context, t, context.getString(R.string.something_went_wrong)),
-                                item = item,
+                                item = retain_loaded_item(_thread_state.value.item, item),
                                 attachments = carried_attachments(item_id),
                             ),
                         )
@@ -2903,11 +2927,12 @@ class MailViewModel @Inject constructor(
                     },
                 )
             } else if (item != null) {
-                val msgs = listOf(message_from_item_safe(item))
+                val fetched = listOf(message_from_item_safe(item))
+                val msgs = retain_loaded_rows(shown_thread_rows(item_id), fetched)
                 _thread_state.value = apply_thread_read_overrides(
                     ThreadUiState(
                         messages = msgs,
-                        item = item,
+                        item = retain_loaded_item(_thread_state.value.item, item),
                         attachments = carried_attachments(item_id),
                     ),
                 )
@@ -2961,13 +2986,61 @@ class MailViewModel @Inject constructor(
         }
     }
 
+    private fun shown_thread_rows(item_id: String): List<ThreadMessageDecrypted> =
+        _thread_state.value.takeIf { it.item?.id == item_id }?.messages.orEmpty()
+
+    private fun unavailable_thread_row_ids(state: ThreadUiState): Set<String> =
+        if (state.is_loading) {
+            emptySet()
+        } else {
+            state.messages.filter { it.is_content_unavailable() }.mapTo(HashSet()) { it.id }
+        }
+
+    private suspend fun retry_unavailable_open_thread() {
+        retry_unavailable_thread_rows(
+            pending = { unavailable_thread_row_ids(_thread_state.value) },
+            attempt = { reload_unavailable_thread_rows() },
+        )
+    }
+
+    private suspend fun reload_unavailable_thread_rows() {
+        if (sync_paused()) return
+        val state = _thread_state.value
+        val item = state.item?.takeIf { it.id != DEMO_PHISH_ITEM_ID } ?: return
+        if (repository.is_conversation_grouping_enabled && !item.thread_token.isNullOrBlank()) {
+            run_thread_revalidate(item.id)
+            return
+        }
+        val gen = thread_load_generation
+        val fetched = kotlinx.coroutines.withContext(Dispatchers.IO) {
+            withTimeoutOrNull(thread_open_timeout_ms()) { repository.fetch_single_message(item.id) }
+        }
+            ?.getOrNull()
+            ?.let { apply_tag_override(it) }
+            ?: return
+        val message = message_from_item_safe(fetched)
+        if (message.is_content_unavailable() || gen != thread_load_generation) return
+        _thread_state.update { current ->
+            if (current.item?.id != item.id || current.is_loading) return@update current
+            apply_thread_read_overrides(
+                current.copy(
+                    messages = current.messages.map { if (it.id == message.id) message else it },
+                    item = if (current.item.is_envelope_missing) fetched else current.item,
+                    error = null,
+                ),
+            )
+        }
+        load_attachments_for_thread(listOf(message))
+        load_reactions(listOf(message))
+    }
+
     private fun apply_preloaded_thread(
         item_id: String,
         preloaded: preloaded_thread,
         early: EarlyAttachmentFetch?,
     ) {
-        val item = apply_tag_override(preloaded.item)
-        val messages = preloaded.messages
+        val item = retain_loaded_item(_thread_state.value.item, apply_tag_override(preloaded.item))
+        val messages = retain_loaded_rows(shown_thread_rows(item_id), preloaded.messages)
         resume_failed_open(item_id)
         mark_reactions_seen(item)
         _thread_state.value = apply_thread_read_overrides(
@@ -2998,16 +3071,40 @@ class MailViewModel @Inject constructor(
     }
 
     fun preload_message(item_id: String) {
-        if (item_id.isBlank() || item_id == DEMO_PHISH_ITEM_ID) return
-        if (_thread_state.value.item?.id == item_id) return
-        if (message_preloader.contains(item_id)) return
-        viewModelScope.launch(Dispatchers.Default) {
-            if (!preload_allowed()) return@launch
-            if (find_item(item_id) == null) return@launch
-            val grouping = repository.is_conversation_grouping_enabled
-            message_preloader.prepare(item_id) {
-                withTimeoutOrNull(thread_open_timeout_ms()) { build_preloaded_thread(item_id, grouping) }
+        if (!wants_preload(item_id)) return
+        viewModelScope.launch(Dispatchers.Default) { start_preload(item_id) }
+    }
+
+    private var visible_preload_job: Job? = null
+
+    private fun preload_visible(item_ids: List<String>) {
+        visible_preload_job?.cancel()
+        visible_preload_job = viewModelScope.launch(Dispatchers.Default) {
+            val gate = Semaphore(message_preload_parallelism)
+            item_ids.forEach { item_id ->
+                gate.acquire()
+                launch {
+                    try {
+                        if (wants_preload(item_id)) start_preload(item_id)?.join()
+                    } finally {
+                        gate.release()
+                    }
+                }
             }
+        }
+    }
+
+    private fun wants_preload(item_id: String): Boolean =
+        item_id.isNotBlank() &&
+            item_id != DEMO_PHISH_ITEM_ID &&
+            _thread_state.value.item?.id != item_id &&
+            !message_preloader.contains(item_id)
+
+    private fun start_preload(item_id: String): Job? {
+        if (!preload_allowed() || find_item(item_id) == null) return null
+        val grouping = repository.is_conversation_grouping_enabled
+        return message_preloader.prepare(item_id) {
+            withTimeoutOrNull(thread_open_timeout_ms()) { build_preloaded_thread(item_id, grouping) }
         }
     }
 
@@ -3037,6 +3134,8 @@ class MailViewModel @Inject constructor(
         } else {
             listOf(opened)
         }
+        if (token != null) runCatching { repository.persist_opened_thread(token, messages) }
+        if (!is_complete_thread_response(item, messages)) return null
         warm_preloaded_bodies(messages, item_id)
         withTimeoutOrNull(REACTION_WARM_TIMEOUT_MS) { warm_reactions(messages) }
         return preloaded_thread(item = item, messages = messages, thread_token = token, grouped = grouping)
@@ -5240,13 +5339,15 @@ class MailViewModel @Inject constructor(
         return targets
     }
 
-    fun trash(item_ids: List<String>, thread_count: Int = 1, message_scope: Boolean = false) {
-        if (_inbox_state.value.current_folder == "drafts") {
-            delete_draft_items(item_ids)
-            return
-        }
-        val had_demo = DEMO_PHISH_ITEM_ID in item_ids
-        @Suppress("NAME_SHADOWING") val item_ids = handle_demo_in(item_ids)
+    fun trash(all_item_ids: List<String>, thread_count: Int = 1, message_scope: Boolean = false) {
+        val in_drafts = _inbox_state.value.current_folder == "drafts"
+        val local_drafts = if (in_drafts) all_item_ids.filter { is_local_draft_id(it) } else emptyList()
+        if (local_drafts.isNotEmpty()) delete_draft_items(local_drafts)
+        val target_ids = all_item_ids.filter { it !in local_drafts }
+        if (target_ids.isEmpty()) return
+        @Suppress("NAME_SHADOWING") val message_scope = message_scope || in_drafts
+        val had_demo = DEMO_PHISH_ITEM_ID in target_ids
+        val item_ids = handle_demo_in(target_ids)
         if (item_ids.isEmpty()) {
             if (had_demo) emit_toast(trashed_message(1, message_scope))
             return
@@ -5260,6 +5361,12 @@ class MailViewModel @Inject constructor(
         _inbox_state.value = _inbox_state.value.copy(
             items = previous.filter_not_in_ids(item_ids),
         )
+        val thread_before_trash = _thread_state.value
+        if (message_scope && thread_before_trash.messages.any { it.id in item_ids }) {
+            _thread_state.value = thread_before_trash.copy(
+                messages = thread_before_trash.messages.filter { it.id !in item_ids },
+            )
+        }
         val trashed_units = message_units(removed_items, message_scope)
         val stats_change = adjust_stats_for_removed(
             removed_items,
@@ -5450,7 +5557,8 @@ class MailViewModel @Inject constructor(
         reported_count: Int? = null,
     ) {
         val had_demo = DEMO_PHISH_ITEM_ID in item_ids
-        @Suppress("NAME_SHADOWING") val item_ids = handle_demo_in(item_ids)
+        @Suppress("NAME_SHADOWING")
+        val item_ids = without_system_ids(handle_demo_in(item_ids), known_system_ids(item_ids))
         if (item_ids.isEmpty()) {
             if (had_demo) emit_toast(context.getString(toast_res))
             return
@@ -5531,6 +5639,8 @@ class MailViewModel @Inject constructor(
         in_spam: Boolean = _inbox_state.value.current_folder == "spam",
         reported_count: Int? = null,
     ) {
+        @Suppress("NAME_SHADOWING")
+        val item_ids = without_system_ids(item_ids, known_system_ids(item_ids))
         if (item_ids.isEmpty()) return
         val ids = item_ids.toSet()
         _reported_phishing_ids.update { it + ids }
@@ -5584,6 +5694,15 @@ class MailViewModel @Inject constructor(
         return found
     }
 
+    private fun known_system_ids(item_ids: Collection<String>): Set<String> {
+        val wanted = item_ids.toSet()
+        val listed = known_selection_items(wanted).values.filter { it.is_system_mail }.map { it.id }
+        val opened = _thread_state.value.messages
+            .filter { it.id in wanted && is_system_mail(it.raw_item.system_origin == true, it.raw_item.is_external == true) }
+            .map { it.id }
+        return (listed + opened).toSet()
+    }
+
     fun enable_trust_links(item_id: String) {
         _trust_links_enabled_ids.update { it + item_id }
     }
@@ -5604,6 +5723,8 @@ class MailViewModel @Inject constructor(
         val previous = _inbox_state.value.items
         val removed_items = previous.filter_in_ids(item_ids)
         val thread_tokens = conversation_thread_tokens(item_ids)
+        val system_ids = known_system_ids(item_ids)
+        val known_items = known_selection_items(item_ids)
         _inbox_state.value = _inbox_state.value.copy(
             items = previous.filter_not_in_ids(item_ids),
         )
@@ -5625,21 +5746,26 @@ class MailViewModel @Inject constructor(
                         runCatching { search_index_manager.mark_unspam(item_ids) }
                         val remove_job =
                             viewModelScope.launch { repository.remove_spam_senders(sender_emails) }
-                        emit_toast_undo(
-                            context.getString(R.string.moved_to_inbox),
-                            context.getString(R.string.undo),
-                        ) {
-                            undo_restore(
-                                removed_items = removed_items,
-                                search_removed = search_before,
-                                item_ids = item_ids,
-                                reindex = { search_index_manager.mark_spam(it) },
-                                restore = { repository.mark_spam(it, lookup_raw_items(it), thread_tokens) },
-                                stats_change = stats_change,
-                            )
-                            viewModelScope.launch {
-                                remove_job.join()
-                                repository.report_spam_senders(sender_emails)
+                        val respam = respam_plan(item_ids, system_ids, known_items, sender_emails)
+                        if (respam.ids.isEmpty()) {
+                            emit_toast(context.getString(R.string.moved_to_inbox))
+                        } else {
+                            emit_toast_undo(
+                                context.getString(R.string.moved_to_inbox),
+                                context.getString(R.string.undo),
+                            ) {
+                                undo_restore(
+                                    removed_items = removed_items.filter { it.id in respam.ids },
+                                    search_removed = search_before.filter { it.id in respam.ids },
+                                    item_ids = respam.ids,
+                                    reindex = { search_index_manager.mark_spam(it) },
+                                    restore = { repository.mark_spam(it, lookup_raw_items(it), thread_tokens) },
+                                    stats_change = stats_change,
+                                )
+                                viewModelScope.launch {
+                                    remove_job.join()
+                                    repository.report_spam_senders(respam.sender_emails)
+                                }
                             }
                         }
                         load_stats()
@@ -6879,11 +7005,12 @@ class MailViewModel @Inject constructor(
             kotlinx.coroutines.withTimeoutOrNull(PENDING_DRAIN_BEFORE_REFRESH_MS) {
                 runCatching { repository.drain_pending_actions_now() }
             }
+            val is_read = list_read_filter_query(read_filter)
             val result = runCatching {
                 kotlinx.coroutines.withTimeout(PULL_REFRESH_BACKSTOP_MS) {
-                    fetch_for_folder(folder, is_read = list_read_filter_query(read_filter)).getOrThrow()
+                    fetch_for_folder(folder, is_read = is_read).getOrThrow()
                 }
-            }
+            }.map { verify_loaded_rows(it, folder, is_read) }
             if (account_generation != gen) return@launch
             if (refresh_gen != refresh_generation) return@launch
             if (_inbox_state.value.current_folder != folder || _inbox_state.value.read_filter != read_filter) {
@@ -6917,6 +7044,7 @@ class MailViewModel @Inject constructor(
                         filtered_list_time = System.currentTimeMillis()
                     }
                     search_index_manager.on_items_loaded(apply_read_overrides(page.items))
+                    if (read_filter_allows_cache_write(read_filter)) reconcile_cache_window(folder, page)
                     search_index_manager.ensure_index_built()
                 },
                 onFailure = { t ->
@@ -7133,9 +7261,11 @@ class MailViewModel @Inject constructor(
     }
 
     private val preload_requester: (String) -> Unit = { id -> preload_message(id) }
+    private val visible_preload_requester: (List<String>) -> Unit = { ids -> preload_visible(ids) }
 
     init {
         message_preloader.bind_requester(preload_requester)
+        message_preloader.bind_visible_requester(visible_preload_requester)
         live_sync_hub.register(this)
         seed_inbox_attachment_flags()
         observe_pending_actions()

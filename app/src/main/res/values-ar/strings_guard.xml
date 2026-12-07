@@ -318,6 +318,8 @@
     <string name="guard_approve_gone_title">انتهى هذا الطلب</string>
     <string name="guard_approve_key_lost_title">إعداد هذا الهاتف مرة أخرى</string>
     <string name="guard_approve_no_device_title">Aster Guard متوقف على هذا الهاتف</string>
+    <string name="guard_approve_not_approver_title">يلزم جهاز آخر لتسجيل الدخول</string>
+    <string name="guard_approve_not_approver">لا يمكن لهذا الجهاز الموافقة على عمليات تسجيل الدخول. افتح Aster Mail على جهاز تستخدمه بالفعل، أو استخدم طريقة استرداد.</string>
     <string name="guard_scope_forwarding_body">تنتظر عناوين إعادة التوجيه الجديدة وقواعد البريد قبل أن تبدأ.</string>
     <string name="guard_scope_recovery_body">تنتظر تغييرات كلمة المرور والمصادقة الثنائية والاسترداد قبل أن تسري.</string>
     <string name="guard_scope_export_body">تنتظر عمليات تصدير البيانات وتنزيل المفاتيح الخاصة قبل أن تبدأ.</string>

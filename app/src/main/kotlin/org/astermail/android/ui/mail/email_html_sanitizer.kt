@@ -1070,7 +1070,7 @@ object EmailHtmlSanitizer {
         if (width == "0" || height == "0") return
         val style = img.attr("style")
         if (style.contains("aspect-ratio", ignoreCase = true)) return
-        val ratio = "aspect-ratio:$width/$height"
+        val ratio = "aspect-ratio:auto $width/$height"
         img.attr("style", if (style.isBlank()) ratio else style.trimEnd().trimEnd(';') + ";" + ratio)
     }
 
