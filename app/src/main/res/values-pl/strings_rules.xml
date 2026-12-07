@@ -146,4 +146,10 @@
     <string name="rules_run_done">Gotowe: zmieniono %1$d</string>
     <string name="rules_run_done_skipped">Gotowe: zmieniono %1$d, pominięto %2$d zaszyfrowanych</string>
     <string name="rules_run_failed">Uruchomienie nie zakończyło się</string>
+    <string name="rules_local_running">Sprawdzanie zaszyfrowanych wiadomości na tym urządzeniu: %1$d z %2$d, zaktualizowano: %3$d</string>
+    <string name="rules_local_done">Zaszyfrowane wiadomości sprawdzone na tym urządzeniu: %1$d, zaktualizowano: %2$d.</string>
+    <string name="rules_local_unreadable">Wiadomości, których nie udało się odszyfrować: %1$d.</string>
+    <string name="rules_local_stopped">Zatrzymano sprawdzanie zaszyfrowanych wiadomości: sprawdzono %1$d, zaktualizowano: %2$d.</string>
+    <string name="rules_local_failed">Nie udało się zaktualizować niektórych zaszyfrowanych wiadomości. Spróbuj ponownie.</string>
+    <string name="rules_local_unsupported">Ta reguła używa warunków, które może sprawdzić tylko serwer, więc nie może sortować zaszyfrowanych wiadomości.</string>
 </resources>

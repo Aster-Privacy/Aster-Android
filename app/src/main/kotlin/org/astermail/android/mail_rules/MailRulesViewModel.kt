@@ -29,6 +29,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -53,15 +54,29 @@ data class MailRulesUiState(
     val running_rule_id: String? = null,
     val runs: Map<String, RuleRun> = emptyMap(),
     val held: org.astermail.android.guard.guard_held_notice? = null,
+    val local_passes: Map<String, LocalApplyPass> = emptyMap(),
+    val applied_counts: Map<String, Long> = emptyMap(),
 )
 
 @HiltViewModel
 class MailRulesViewModel @Inject constructor(
     private val api: MailRulesApi,
+    private val local_apply: MailRulesLocalApply? = null,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(MailRulesUiState())
     val state: StateFlow<MailRulesUiState> = _state.asStateFlow()
+
+    init {
+        local_apply?.let { local ->
+            viewModelScope.launch {
+                local.passes.collect { passes -> _state.update { it.copy(local_passes = passes) } }
+            }
+            viewModelScope.launch {
+                local.applied_counts.collect { counts -> _state.update { it.copy(applied_counts = counts) } }
+            }
+        }
+    }
 
     fun load(force_refresh: Boolean = false, quiet: Boolean = false) {
         viewModelScope.launch {
@@ -227,16 +242,39 @@ class MailRulesViewModel @Inject constructor(
                     store_run(run)
                     if (run.is_active) start_poll(rule_id)
                 }
+                start_local_pass(rule_id)
             } catch (t: kotlinx.coroutines.CancellationException) {
                 _state.value = _state.value.copy(running_rule_id = null)
                 throw t
             } catch (t: Throwable) {
-                _state.value = _state.value.copy(
-                    running_rule_id = null,
-                    error = R.string.rules_error_run,
-                )
+                val active = if (t is ApiError.Conflict) fetch_active_run(rule_id) else null
+                if (active != null) {
+                    _state.value = _state.value.copy(running_rule_id = null)
+                    store_run(active)
+                    start_poll(rule_id)
+                    start_local_pass(rule_id)
+                } else {
+                    _state.value = _state.value.copy(
+                        running_rule_id = null,
+                        error = R.string.rules_error_run,
+                    )
+                }
             }
         }
+    }
+
+    private suspend fun fetch_active_run(rule_id: String): RuleRun? = try {
+        api.get_run(rule_id)?.takeIf { it.is_active }
+    } catch (t: kotlinx.coroutines.CancellationException) {
+        throw t
+    } catch (t: Throwable) {
+        null
+    }
+
+    private fun start_local_pass(rule_id: String) {
+        val local = local_apply ?: return
+        val rule = _state.value.rules.firstOrNull { it.id == rule_id } ?: return
+        local.start(rule)
     }
 
     private fun store_run(run: RuleRun) {

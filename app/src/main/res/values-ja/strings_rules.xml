@@ -146,4 +146,10 @@
     <string name="rules_run_done">完了: %1$d 件を変更</string>
     <string name="rules_run_done_skipped">完了: %1$d 件を変更、暗号化された %2$d 件をスキップ</string>
     <string name="rules_run_failed">実行が完了しませんでした</string>
+    <string name="rules_local_running">このデバイスで暗号化メッセージを確認中: %2$d 件中 %1$d 件、%3$d 件更新</string>
+    <string name="rules_local_done">このデバイスで確認した暗号化メッセージ: %1$d 件、%2$d 件更新。</string>
+    <string name="rules_local_unreadable">復号できなかったメッセージ: %1$d 件。</string>
+    <string name="rules_local_stopped">暗号化メッセージの確認を停止しました: %1$d 件確認、%2$d 件更新。</string>
+    <string name="rules_local_failed">一部の暗号化メッセージを更新できませんでした。もう一度お試しください。</string>
+    <string name="rules_local_unsupported">このルールはサーバーでしか確認できない条件を使用しているため、暗号化メッセージを振り分けられません。</string>
 </resources>

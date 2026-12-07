@@ -146,4 +146,10 @@
     <string name="rules_run_done">Done: %1$d changed</string>
     <string name="rules_run_done_skipped">Done: %1$d changed, %2$d encrypted skipped</string>
     <string name="rules_run_failed">The run didn\'t finish</string>
+    <string name="rules_local_running">Checking encrypted messages on this device: %1$d of %2$d, %3$d updated</string>
+    <string name="rules_local_done">Encrypted messages checked on this device: %1$d, %2$d updated.</string>
+    <string name="rules_local_unreadable">Messages that couldn\'t be decrypted: %1$d.</string>
+    <string name="rules_local_stopped">Stopped checking encrypted messages: %1$d checked, %2$d updated.</string>
+    <string name="rules_local_failed">Some encrypted messages couldn\'t be updated. Try again.</string>
+    <string name="rules_local_unsupported">This rule uses conditions that only the server can check, so it can\'t sort encrypted messages.</string>
 </resources>

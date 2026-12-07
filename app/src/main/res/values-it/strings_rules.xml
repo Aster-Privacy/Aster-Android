@@ -146,4 +146,10 @@
     <string name="rules_run_done">Fatto: %1$d modificati</string>
     <string name="rules_run_done_skipped">Fatto: %1$d modificati, %2$d cifrati saltati</string>
     <string name="rules_run_failed">L\'esecuzione non è terminata</string>
+    <string name="rules_local_running">Controllo dei messaggi cifrati su questo dispositivo: %1$d di %2$d, aggiornati: %3$d</string>
+    <string name="rules_local_done">Messaggi cifrati controllati su questo dispositivo: %1$d, aggiornati: %2$d.</string>
+    <string name="rules_local_unreadable">Messaggi che non è stato possibile decifrare: %1$d.</string>
+    <string name="rules_local_stopped">Controllo dei messaggi cifrati interrotto: %1$d controllati, aggiornati: %2$d.</string>
+    <string name="rules_local_failed">Non è stato possibile aggiornare alcuni messaggi cifrati. Riprova.</string>
+    <string name="rules_local_unsupported">Questa regola usa condizioni che solo il server può verificare, quindi non può ordinare i messaggi cifrati.</string>
 </resources>

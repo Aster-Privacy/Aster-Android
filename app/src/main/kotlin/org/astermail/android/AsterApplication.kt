@@ -332,6 +332,11 @@ class AsterApplication : Application(), ImageLoaderFactory, androidx.work.Config
                 org.astermail.android.notifications.PersistentPushService.start_if_enabled(this)
             }
             runCatching { org.astermail.android.notifications.UnifiedPushState.sync_registration(this) }
+            runCatching {
+                EntryPointAccessors.fromApplication(this, ImageLoaderEntryPoint::class.java)
+                    .mail_rules_local_apply()
+                    .watch()
+            }
         }.apply { name = "aster-startup" }.start()
     }
 
@@ -473,6 +478,7 @@ class AsterApplication : Application(), ImageLoaderFactory, androidx.work.Config
         fun app_lock_store(): org.astermail.android.security.AppLockStore
         fun lazy_auth_repository(): dagger.Lazy<org.astermail.android.auth.AuthRepository>
         fun ratchet_vault_flush_triggers(): org.astermail.android.mail.ratchet.RatchetVaultFlushTriggers
+        fun mail_rules_local_apply(): org.astermail.android.mail_rules.MailRulesLocalApply
     }
 
     @Volatile

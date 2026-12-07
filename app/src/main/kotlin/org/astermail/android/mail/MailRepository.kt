@@ -2949,6 +2949,49 @@ class MailRepository @Inject constructor(
         )
     }
 
+    data class RuleEnvelopeText(
+        val envelope_json: String,
+        val body_text: String?,
+    )
+
+    suspend fun decrypt_envelope_for_rules(
+        encrypted_envelope: String?,
+        envelope_nonce: String?,
+        message_id: String?,
+        received_at: String?,
+    ): RuleEnvelopeText? = withContext(Dispatchers.IO) {
+        var captured: String? = null
+        val sink: (String) -> Unit = { captured = it }
+        val allow_external_pgp = ExternalPgpKeyCodec.allows_item_type(null)
+        var envelope = try_decrypt_envelope(
+            encrypted_envelope,
+            envelope_nonce,
+            message_id,
+            allow_external_pgp = allow_external_pgp,
+            received_at = received_at,
+            json_sink = sink,
+        )
+        val needs_heal = envelope?.is_pgp_placeholder == true ||
+            (envelope == null && is_sealed_inbound_nonce(envelope_nonce))
+        if (needs_heal && heal_envelope_keys()) {
+            captured = null
+            envelope = try_decrypt_envelope(
+                encrypted_envelope,
+                envelope_nonce,
+                message_id,
+                allow_external_pgp = allow_external_pgp,
+                received_at = received_at,
+                json_sink = sink,
+            )
+        }
+        val json = captured ?: return@withContext null
+        val readable = envelope ?: return@withContext null
+        if (readable.is_undecryptable || readable.is_decrypt_pending || readable.is_pgp_placeholder) {
+            return@withContext null
+        }
+        RuleEnvelopeText(json, readable.body_text)
+    }
+
     private fun attachment_meta_needs_heal(meta: AttachmentMeta): Boolean =
         meta.is_placeholder || meta.session_key.isBlank()
 
@@ -5447,6 +5490,7 @@ class MailRepository @Inject constructor(
         received_at: String? = null,
         own_authored_only: Boolean = false,
         on_error: ((Throwable) -> Unit)? = null,
+        json_sink: ((String) -> Unit)? = null,
     ): DecryptedEnvelope? {
         if (encrypted_envelope.isNullOrBlank()) return null
         var unauthenticated = false
@@ -5552,6 +5596,7 @@ class MailRepository @Inject constructor(
 
             val json_str = String(decrypted, Charsets.UTF_8)
             decrypted.fill(0)
+            json_sink?.invoke(json_str)
             if (own_authored_only && SentEncryptionEvidenceRules.is_legacy_unverified(json_str)) {
                 throw DraftFormRefusedException()
             }

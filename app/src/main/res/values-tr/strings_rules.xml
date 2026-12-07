@@ -146,4 +146,10 @@
     <string name="rules_run_done">Bitti: %1$d değiştirildi</string>
     <string name="rules_run_done_skipped">Bitti: %1$d değiştirildi, %2$d şifreli atlandı</string>
     <string name="rules_run_failed">Çalıştırma tamamlanmadı</string>
+    <string name="rules_local_running">Bu cihazda şifreli iletiler denetleniyor: %1$d / %2$d, güncellenen: %3$d</string>
+    <string name="rules_local_done">Bu cihazda denetlenen şifreli iletiler: %1$d, güncellenen: %2$d.</string>
+    <string name="rules_local_unreadable">Şifresi çözülemeyen iletiler: %1$d.</string>
+    <string name="rules_local_stopped">Şifreli ileti denetimi durduruldu: %1$d denetlendi, güncellenen: %2$d.</string>
+    <string name="rules_local_failed">Bazı şifreli iletiler güncellenemedi. Tekrar deneyin.</string>
+    <string name="rules_local_unsupported">Bu kural yalnızca sunucunun denetleyebildiği koşullar kullanıyor, bu yüzden şifreli iletileri sıralayamaz.</string>
 </resources>

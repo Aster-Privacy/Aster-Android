@@ -146,4 +146,10 @@
     <string name="rules_run_done">完成：已更改 %1$d 封</string>
     <string name="rules_run_done_skipped">完成：已更改 %1$d 封，已跳过 %2$d 封加密邮件</string>
     <string name="rules_run_failed">运行未完成</string>
+    <string name="rules_local_running">正在此设备上检查加密邮件：%1$d / %2$d，已更新 %3$d 封</string>
+    <string name="rules_local_done">已在此设备上检查加密邮件 %1$d 封，已更新 %2$d 封。</string>
+    <string name="rules_local_unreadable">无法解密的邮件：%1$d 封。</string>
+    <string name="rules_local_stopped">已停止检查加密邮件：已检查 %1$d 封，已更新 %2$d 封。</string>
+    <string name="rules_local_failed">部分加密邮件无法更新。请重试。</string>
+    <string name="rules_local_unsupported">此规则使用了只有服务器才能检查的条件，因此无法整理加密邮件。</string>
 </resources>
