@@ -190,6 +190,39 @@ class GuardApiTest {
         assertEquals("""{"id":"c1","t":"tok"}""", req.body.readUtf8())
     }
 
+    private fun signed_in_api(): Pair<ApiClient, GuardApi> {
+        val signed_in = ApiClient(
+            base_url = server.url("/").toString().trimEnd('/'),
+            token_provider = object : TokenProvider {
+                override suspend fun load(): BearerTokens = BearerTokens("access-1", "refresh-1")
+                override suspend fun refresh(): BearerTokens? = null
+                override suspend fun clear() {}
+            },
+            allow_cleartext_for_test = true,
+        )
+        return signed_in to GuardApiImpl(signed_in)
+    }
+
+    @Test
+    fun veto_signed_sends_the_session() = runBlocking {
+        val (signed_in, signed_in_api) = signed_in_api()
+        server.enqueue(ok("""{"status":"vetoed"}"""))
+        assertEquals("vetoed", signed_in_api.veto_signed("c1", action).status)
+        val req = server.takeRequest()
+        assertEquals("/api/core/v1/guard/veto", req.path)
+        assertEquals(listOf("Bearer access-1"), req.headers.values("Authorization"))
+        signed_in.close()
+    }
+
+    @Test
+    fun veto_with_token_sends_no_session() = runBlocking {
+        val (signed_in, signed_in_api) = signed_in_api()
+        server.enqueue(ok("""{"status":"vetoed"}"""))
+        signed_in_api.veto_with_token("c1", "tok")
+        assertNull(server.takeRequest().getHeader("Authorization"))
+        signed_in.close()
+    }
+
     @Test
     fun join_request_item_decodes() = runBlocking {
         server.enqueue(
