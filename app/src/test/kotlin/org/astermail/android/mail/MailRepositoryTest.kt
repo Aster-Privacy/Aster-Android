@@ -4245,9 +4245,10 @@ class MailRepositoryTest {
     }
 
     @Test
-    fun `a self send with attachments uses the local key when the key lookup fails`() = runTest {
+    fun `a self send with attachments uses the local key without a key lookup`() = runTest {
         val keys = org.astermail.android.crypto.PgpKeyGenerator.generate("Me", "me@astermail.org", "pw".toCharArray())
         every { session_key_store.get_identity_key() } returns keys.armored_private_key
+        every { session_key_store.get_passphrase() } answers { "pw".toByteArray(Charsets.UTF_8) }
         every { session_key_store.has_ratchet_keys() } returns true
         coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any()) } returns "enc_ratchet_body"
         coEvery { keys_api.get_recipient_public_key(any(), any()) } throws
@@ -4261,7 +4262,7 @@ class MailRepositoryTest {
         val outcome = repo.run_pending_send("pend_self")
 
         assertEquals(PendingSendOutcome.SENT, outcome)
-        coVerify { keys_api.get_recipient_public_key("me", "me@astermail.org") }
+        coVerify(exactly = 0) { keys_api.get_recipient_public_key(any(), any()) }
         coVerify(exactly = 1) { send_api.send_simple(any()) }
     }
 

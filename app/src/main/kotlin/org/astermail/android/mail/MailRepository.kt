@@ -1674,13 +1674,36 @@ class MailRepository @Inject constructor(
         }
     }
 
+    private val learned_own_by_account = java.util.concurrent.ConcurrentHashMap<String, Set<String>>()
+
+    private fun learned_account_key(): String =
+        session_key_store.get_user_email()?.trim()?.lowercase().orEmpty()
+
+    private fun learned_own_addresses(): Set<String> =
+        learned_own_by_account[learned_account_key()] ?: emptySet()
+
+    internal fun learn_own_addresses(candidates: Collection<String>, sender_email: String?): Boolean {
+        val account = learned_account_key()
+        if (account.isEmpty()) return false
+        val known = ArrayList<String?>(registered_own_addresses)
+        known.addAll(learned_own_addresses())
+        known.add(sender_email)
+        known.add(session_key_store.get_user_email())
+        val accepted = org.astermail.android.mail.ratchet.accept_learned_own_addresses(candidates, known)
+            .map { org.astermail.android.mail.ratchet.canonical_own_address_form(it) }
+        val before = learned_own_addresses()
+        val after = before + accepted
+        if (after == before) return false
+        learned_own_by_account[account] = after
+        return true
+    }
+
     internal fun is_own_address(address: String, sender_email: String?): Boolean {
-        val target = normalize_own_address(address)
-        if (target.isBlank()) return false
-        if (target in registered_own_addresses) return true
-        if (sender_email != null && normalize_own_address(sender_email) == target) return true
-        val user_email = session_key_store.get_user_email() ?: return false
-        return normalize_own_address(user_email) == target
+        val known = ArrayList<String?>(registered_own_addresses)
+        known.addAll(learned_own_addresses())
+        known.add(sender_email)
+        known.add(session_key_store.get_user_email())
+        return org.astermail.android.mail.ratchet.matches_own_address(address, known)
     }
 
     private fun own_public_key(): String? =
@@ -3006,6 +3029,8 @@ class MailRepository @Inject constructor(
         clear_caches()
         ratchet_plaintext_cache.clear()
         sender_pgp_key_cache.clear()
+        learned_own_by_account.clear()
+        registered_own_addresses = emptySet()
         address_directory_provider?.get()?.clear()
     }
 
@@ -7958,19 +7983,33 @@ class MailRepository @Inject constructor(
         priority: String? = null,
         post_quantum_consent: Map<String, String> = emptyMap(),
     ): Result<SimpleSendResponse> {
-        val used_acknowledgments = java.util.Collections.synchronizedList(mutableListOf<ExternalKeyAcknowledgmentUse>())
-        return with_granted_post_quantum_consent(allow_non_post_quantum, post_quantum_consent) {
-            send_email_inner(
-                to, cc, bcc, subject, body_html, sender_email, sender_display_name, thread_token, expires_at,
-                expiry_password, attachments, sender_alias_hash, suppress_branding, allow_non_post_quantum,
-                client_send_id, force_pgp, pgp_recipients, ack_scope, used_acknowledgments,
-                MailPriorityRules.outgoing(MailPriorityRules.from_wire(priority)),
-            )
-        }.also { result ->
-            if (result.getOrNull()?.success == true) {
-                consume_unpinned_acknowledgments(ack_scope, used_acknowledgments.toList())
+        suspend fun attempt(): Result<SimpleSendResponse> {
+            val used_acknowledgments = java.util.Collections.synchronizedList(mutableListOf<ExternalKeyAcknowledgmentUse>())
+            return with_granted_post_quantum_consent(allow_non_post_quantum, post_quantum_consent) {
+                send_email_inner(
+                    to, cc, bcc, subject, body_html, sender_email, sender_display_name, thread_token, expires_at,
+                    expiry_password, attachments, sender_alias_hash, suppress_branding, allow_non_post_quantum,
+                    client_send_id, force_pgp, pgp_recipients, ack_scope, used_acknowledgments,
+                    MailPriorityRules.outgoing(MailPriorityRules.from_wire(priority)),
+                )
+            }.also { result ->
+                if (result.getOrNull()?.success == true) {
+                    consume_unpinned_acknowledgments(ack_scope, used_acknowledgments.toList())
+                }
             }
         }
+        val first = attempt()
+        val failure = first.exceptionOrNull()
+        val learned = if (failure is ApiError.ValidationError &&
+            failure.code == org.astermail.android.mail.ratchet.SELF_COPY_REQUIRED_CODE
+        ) {
+            org.astermail.android.mail.ratchet.read_self_addresses(failure.details, failure.messages.joinToString(" "))
+        } else {
+            emptyList()
+        }
+        if (learned.isEmpty()) return first
+        if (!learn_own_addresses(learned, sender_email)) return first
+        return attempt()
     }
 
     private suspend fun send_email_inner(
@@ -8445,12 +8484,36 @@ class MailRepository @Inject constructor(
         )
     }
 
+    private fun seal_own_copy_to_local_key(wrapped: String): String {
+        val identity_key = session_key_store.get_identity_key()
+            ?.takeIf { it.contains("-----BEGIN PGP") }
+            ?: throw org.astermail.android.mail.ratchet.PgpFallbackSealException("sender signing key unavailable")
+        return org.astermail.android.mail.ratchet.seal_to_own_key_only(
+            own_public_key = own_public_key(),
+            can_encrypt_to = { key -> PgpEncryptor.can_encrypt_to(key) },
+            encrypt_and_sign = { keys ->
+                val passphrase = session_key_store.get_passphrase()
+                    ?: throw org.astermail.android.mail.ratchet.PgpFallbackSealException("passphrase unavailable")
+                var chars: CharArray? = null
+                try {
+                    val decoded = org.astermail.android.util.passphrase_chars(passphrase)
+                    chars = decoded
+                    PgpEncryptor.encrypt_and_sign(wrapped, keys, identity_key, decoded)
+                } finally {
+                    passphrase.fill(0)
+                    chars?.fill(' ')
+                }
+            },
+        )
+    }
+
     private suspend fun pgp_fallback_recipient_key(
         recipient: String,
         from_addr: String,
         own_key: String?,
     ): String? {
         val own = is_own_address(recipient, from_addr)
+        if (own) return own_key?.takeIf { it.isNotBlank() }
         val lookup = recipient_lookup_address(recipient)
         val username = recipient_lookup_username(lookup)
         val server_key = if (username.isEmpty()) {
@@ -8475,16 +8538,17 @@ class MailRepository @Inject constructor(
         wrapped: String,
         allow_non_post_quantum: Boolean,
     ): Pair<String, Map<String, String>> {
-        val shared = seal_internal_envelope(
-            from_addr,
-            shared_internal.ifEmpty { listOf(from_addr) },
-            wrapped,
-            allow_non_post_quantum,
+        val sealed = org.astermail.android.mail.ratchet.seal_with_self_policy(
+            from_addr = from_addr,
+            shared_internal = shared_internal,
+            hidden_bcc = hidden_bcc,
+            is_own_address = { is_own_address(it, from_addr) },
+            seal_ratchet = { targets ->
+                seal_internal_envelope(from_addr, targets, wrapped, allow_non_post_quantum)
+            },
+            seal_own_copy = { _ -> seal_own_copy_to_local_key(wrapped) },
         )
-        val private_bodies = hidden_bcc.associateWith { recipient ->
-            seal_internal_envelope(from_addr, listOf(recipient), wrapped, allow_non_post_quantum)
-        }
-        return shared to private_bodies
+        return sealed.shared_body to sealed.recipient_bodies
     }
 
     suspend fun send_reaction(
@@ -8642,13 +8706,21 @@ class MailRepository @Inject constructor(
         val keys = ArrayList<String>()
         val seen = HashSet<String>()
         for (recipient in recipients.filter { is_internal_recipient(it) }) {
-            if (!seen.add(normalize_own_address(recipient))) continue
+            if (!seen.add(org.astermail.android.mail.ratchet.canonical_own_address_form(recipient).ifEmpty { normalize_own_address(recipient) })) continue
             val lookup = recipient_lookup_address(recipient)
             val username = recipient_lookup_username(lookup)
             if (username.isEmpty()) {
                 throw E2eEncryptionException(context.getString(R.string.e2e_encryption_failed))
             }
             val own = is_own_address(recipient, sender_email)
+            if (own) {
+                val own_key = own_public_key()
+                if (own_key.isNullOrBlank()) {
+                    throw E2eEncryptionException(context.getString(R.string.e2e_encryption_failed))
+                }
+                keys.add(own_key)
+                continue
+            }
             var lookup_error: Throwable? = null
             val server_key = try {
                 keys_api.get_recipient_public_key(username, lookup).public_key
@@ -8736,7 +8808,7 @@ class MailRepository @Inject constructor(
         attachment_plan: SealedAttachmentPlan?,
     ): List<SendAttachmentPayload> {
         val seen = HashSet<String>()
-        val unique = internal_recipients.filter { seen.add(normalize_own_address(it)) }
+        val unique = internal_recipients.filter { seen.add(org.astermail.android.mail.ratchet.canonical_own_address_form(it).ifEmpty { normalize_own_address(it) }) }
         if (unique.isEmpty()) {
             throw E2eEncryptionException(context.getString(R.string.e2e_encryption_failed))
         }
