@@ -336,4 +336,25 @@ class FolderRowCacheTest {
         assertFalse(marked[1].is_undecryptable)
         assertEquals(placeholder, marked[0].copy(is_undecryptable = false))
     }
+
+    @Test
+    fun matching_signature_keeps_disk_cache_on_startup_load() {
+        assertEquals(CategorySignatureAction.reload, category_signature_action("763472b5", "763472b5", changed = true))
+    }
+
+    @Test
+    fun matching_signature_without_change_keeps_everything() {
+        assertEquals(CategorySignatureAction.keep, category_signature_action("763472b5", "763472b5", changed = false))
+    }
+
+    @Test
+    fun different_signature_resets_disk_cache() {
+        assertEquals(CategorySignatureAction.reset, category_signature_action("763472b5", "1f", changed = true))
+        assertEquals(CategorySignatureAction.reset, category_signature_action("763472b5", "1f", changed = false))
+    }
+
+    @Test
+    fun missing_signature_resets_disk_cache() {
+        assertEquals(CategorySignatureAction.reset, category_signature_action(null, "763472b5", changed = false))
+    }
 }

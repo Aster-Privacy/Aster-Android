@@ -23,6 +23,7 @@ package org.astermail.android.mail
 
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.astermail.android.api.mail.MailItem
 import org.astermail.android.api.mail.MailItemMetadata
 import org.junit.Assert.assertEquals
@@ -300,5 +301,97 @@ class EnvelopeBackfillTest {
     fun a_pending_row_is_never_written_to_the_search_index() {
         assertTrue(is_index_poisoned(pending_row("a")))
         assertFalse(is_index_poisoned(row("b")))
+    }
+    @Test
+    fun a_slow_deep_backfill_keeps_the_rows_that_arrived_before_the_budget_ran_out() = runTest {
+        val ids = (1..200).map { "m$it" }
+        val found = fetch_missing_envelopes(
+            ids,
+            { chunk ->
+                kotlinx.coroutines.delay(5_000)
+                chunk.map { raw(it, envelope = "env-$it") }
+            },
+            attempts = 1,
+            budget_ms = 15_000L,
+            now_ms = { testScheduler.currentTime },
+        )
+        assertTrue(found.size >= envelope_backfill_chunk_size * envelope_backfill_parallel_chunks * 2)
+        assertTrue("m1" in found)
+    }
+
+    @Test
+    fun rows_left_on_loading_keep_retrying_after_the_delay_list_runs_out() = runTest {
+        var items = listOf(pending_row("old"))
+        val calls = AtomicInteger()
+        val waits = mutableListOf<Long>()
+        refill_until_settled(
+            missing = { items.filter { it.is_envelope_missing } },
+            refill = { rows ->
+                if (calls.incrementAndGet() <= envelope_refill_delays_ms.size + 3) {
+                    emptyMap()
+                } else {
+                    rows.associate { it.id to row(it.id, sender_name = "Lena") }
+                }
+            },
+            apply = { refilled -> items = replace_refilled_items(items, refilled) },
+            wait = { ms -> waits.add(ms) },
+        )
+        assertFalse(items.single().is_envelope_missing)
+        assertEquals("Lena", items.single().sender_name)
+        assertEquals(envelope_refill_delays_ms.size + 4, calls.get())
+        assertEquals(envelope_refill_delays_ms.last(), waits[envelope_refill_delays_ms.size + 3])
+    }
+
+    @Test
+    fun a_failing_refill_does_not_stop_the_retries() = runTest {
+        var items = listOf(pending_row("a"))
+        val calls = AtomicInteger()
+        refill_until_settled(
+            missing = { items.filter { it.is_envelope_missing } },
+            refill = { rows ->
+                if (calls.incrementAndGet() < 3) throw java.io.IOException("offline")
+                rows.associate { it.id to row(it.id) }
+            },
+            apply = { refilled -> items = replace_refilled_items(items, refilled) },
+            wait = { },
+        )
+        assertFalse(items.single().is_envelope_missing)
+        assertEquals(3, calls.get())
+    }
+
+    @Test
+    fun visible_rows_are_refilled_first() {
+        val items = listOf(pending_row("a"), row("b"), pending_row("c"), pending_row("d"), pending_row("e"))
+        val ordered = prioritize_missing_rows(items, listOf("e", "b", "d"))
+        assertEquals(listOf("e", "d", "a", "c"), ordered.map { it.id })
+        assertEquals(listOf("a", "c", "d", "e"), prioritize_missing_rows(items, emptyList()).map { it.id })
+    }
+
+    @Test
+    fun rows_the_server_cannot_serve_do_not_block_the_rows_behind_them() = runTest {
+        val dead = (1..4).map { "dead$it" }
+        val live = (1..4).map { "live$it" }
+        var items = (dead + live).map { pending_row(it) }
+        val rounds = mutableListOf<List<String>>()
+        refill_until_settled(
+            missing = { items.filter { it.is_envelope_missing } },
+            refill = { rows ->
+                rounds.add(rows.map { it.id })
+                val live_done = items.none { it.id in live && it.is_envelope_missing }
+                rows.filter { live_done || it.id in live }.associate { it.id to row(it.id) }
+            },
+            apply = { refilled -> items = replace_refilled_items(items, refilled) },
+            wait = { },
+            cap = 4,
+        )
+        assertEquals(dead, rounds[0])
+        assertEquals(live, rounds[1])
+        assertTrue(items.none { it.is_envelope_missing })
+    }
+
+    @Test
+    fun the_retry_delay_holds_at_the_last_step() {
+        assertEquals(envelope_refill_delays_ms.first(), envelope_refill_delay_ms(0))
+        assertEquals(envelope_refill_delays_ms.last(), envelope_refill_delay_ms(envelope_refill_delays_ms.size + 10))
     }
 }
