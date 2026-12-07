@@ -28,6 +28,12 @@ import kotlinx.coroutines.withTimeoutOrNull
 internal const val REVALIDATION_MAX_EXTRA_PAGES = 10
 internal const val REVALIDATION_WALK_TIMEOUT_MS = 15_000L
 
+internal fun revalidation_walks_shown_rows(
+    replacing: Boolean,
+    replace_keeps_depth: Boolean,
+    same_folder: Boolean,
+): Boolean = same_folder && (!replacing || replace_keeps_depth)
+
 internal fun list_timestamp_ms(value: String): Long = runCatching {
     java.time.Instant.parse(value).toEpochMilli()
 }.getOrElse {
