@@ -9,6 +9,7 @@
     <string name="recovery_reminder_body">복구 이메일이 있으면 비밀번호를 잊어도 계정에 다시 로그인할 수 있습니다.</string>
     <string name="recovery_reminder_action">복구 이메일 추가</string>
     <string name="recovery_reminder_later">나중에</string>
+    <string name="recovery_reminder_dont_show_again">다시 보지 않기</string>
     <string name="plan_prompt_title">Aster Mail 더 활용하기</string>
     <string name="plan_prompt_body">업그레이드하면 저장 공간이 늘어나고 더 많은 별칭과 사용자 지정 도메인을 사용할 수 있습니다.</string>
     <string name="plan_prompt_action">요금제 보기</string>
@@ -22,4 +23,6 @@
     <string name="recovery_phrase_migrate_title">복구 코드로 전환</string>
     <string name="recovery_phrase_migrate_body">Aster는 복구 문구를 복구 코드로 대체하고 있습니다. 계정을 복구할 방법을 유지하려면 지금 복구 코드를 받으세요.</string>
     <string name="recovery_phrase_migrate_action">코드 받기</string>
+    <string name="recovery_email_reminder">복구 이메일 알림</string>
+    <string name="recovery_email_reminder_description">복구 이메일을 추가할 때까지 기기에 알림을 표시합니다.</string>
 </resources>
