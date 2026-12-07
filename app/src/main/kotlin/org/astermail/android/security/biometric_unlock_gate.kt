@@ -45,6 +45,7 @@ open class KeystoreTokenGate(
     private val key_alias: String,
     private val prefs_name: String,
     private val binding_version: Int,
+    private val time_bound: Boolean,
     private val authorize: (KeyGenParameterSpec.Builder) -> KeyGenParameterSpec.Builder,
 ) {
 
@@ -56,6 +57,7 @@ open class KeystoreTokenGate(
         private const val KEY_TOKEN_DIGEST = "token_digest"
         private const val KEY_BINDING_VERSION = "binding_version"
         private const val KEY_REBIND_PENDING = "rebind_pending"
+        private const val KEY_TIME_BOUND = "time_bound"
         private const val TOKEN_BYTES = 32
         private const val GCM_TAG_BITS = 128
     }
@@ -110,6 +112,7 @@ open class KeystoreTokenGate(
                 .remove(KEY_TOKEN_IV)
                 .remove(KEY_TOKEN_DIGEST)
                 .remove(KEY_BINDING_VERSION)
+                .remove(KEY_TIME_BOUND)
                 .apply {
                     if (rebind_pending) putBoolean(KEY_REBIND_PENDING, true) else remove(KEY_REBIND_PENDING)
                 }
@@ -151,6 +154,9 @@ open class KeystoreTokenGate(
         val p = prefs(context)
         has_token(context) && p.getInt(KEY_BINDING_VERSION, 0) == binding_version
     }.getOrDefault(false)
+
+    fun has_per_use_key(context: Context): Boolean =
+        runCatching { !prefs(context).getBoolean(KEY_TIME_BOUND, false) }.getOrDefault(true)
 
     fun is_rebind_pending(context: Context): Boolean =
         runCatching { prefs(context).getBoolean(KEY_REBIND_PENDING, false) }.getOrDefault(false)
@@ -198,6 +204,7 @@ open class KeystoreTokenGate(
             .putString(KEY_TOKEN_IV, Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
             .putString(KEY_TOKEN_DIGEST, Base64.encodeToString(digest(token), Base64.NO_WRAP))
             .putInt(KEY_BINDING_VERSION, binding_version)
+            .putBoolean(KEY_TIME_BOUND, time_bound)
             .remove(KEY_REBIND_PENDING)
             .commit()
         token.fill(0)
@@ -234,6 +241,7 @@ object BiometricUnlockGate : KeystoreTokenGate(
     key_alias = "aster_app_lock_biometric_v1",
     prefs_name = "aster_app_lock_biometric",
     binding_version = BIOMETRIC_BINDING_VERSION,
+    time_bound = false,
     authorize = { it.setInvalidatedByBiometricEnrollment(true) },
 )
 
@@ -241,12 +249,13 @@ object DeviceCredentialUnlockGate : KeystoreTokenGate(
     key_alias = "aster_app_lock_device_v1",
     prefs_name = "aster_app_lock_device",
     binding_version = DEVICE_CREDENTIAL_BINDING_VERSION,
+    time_bound = true,
     authorize = { builder ->
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-            builder.setUserAuthenticationParameters(0, KeyProperties.AUTH_DEVICE_CREDENTIAL)
+            builder.setUserAuthenticationParameters(DEVICE_CREDENTIAL_VALIDITY_SECONDS, KeyProperties.AUTH_DEVICE_CREDENTIAL)
         } else {
             @Suppress("DEPRECATION")
-            builder.setUserAuthenticationValidityDurationSeconds(DEVICE_CREDENTIAL_LEGACY_VALIDITY_SECONDS)
+            builder.setUserAuthenticationValidityDurationSeconds(DEVICE_CREDENTIAL_VALIDITY_SECONDS)
         }
         builder.setInvalidatedByBiometricEnrollment(false)
     },

@@ -58,12 +58,6 @@ fun should_auto_prompt_biometric(
 
 fun should_rearm_auto_prompt(started: Boolean): Boolean = !started
 
-fun should_retry_enroll_without_strongbox(
-    allowed_strongbox: Boolean,
-    strongbox_available: Boolean,
-    result: DeviceCredentialResult,
-): Boolean = allowed_strongbox && strongbox_available && result == DeviceCredentialResult.FAILED
-
 fun should_retry_biometric_enroll_without_strongbox(
     allowed_strongbox: Boolean,
     strongbox_available: Boolean,
