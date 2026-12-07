@@ -135,25 +135,16 @@ internal fun inbox_scroll_anchor_effects(
             snapshotFlow { list_state.layoutInfo }.collect { info ->
                 if (fast_scroll_dragging()) scope.restore_active = false
                 if (!scope.restore_active) return@collect
-                val first = info.visibleItemsInfo.firstOrNull() ?: return@collect
-                if (first.key == anchor.key) {
-                    if (list_state.firstVisibleItemScrollOffset != anchor.offset) {
-                        list_state.requestScrollToItem(first.index, anchor.offset)
-                    }
-                    return@collect
-                }
-                val rows = latest_ids
-                val row_position = rows.indexOf(anchor.key)
-                if (row_position < 0) return@collect
-                val visible_row = info.visibleItemsInfo.firstOrNull { item ->
-                    val key = item.key
-                    key is String && !key.startsWith("_") && key in latest_id_set
-                }
-                val leading = visible_row?.let { row ->
-                    val position = rows.indexOf(row.key as String)
-                    if (position < 0) 0 else row.index - position
-                } ?: 0
-                list_state.requestScrollToItem(leading.coerceAtLeast(0) + row_position, anchor.offset)
+                if (info.visibleItemsInfo.isEmpty()) return@collect
+                val target = scroll_restore_target(
+                    visible = info.visibleItemsInfo.map { it.key to it.index },
+                    first_index = list_state.firstVisibleItemIndex,
+                    first_offset = list_state.firstVisibleItemScrollOffset,
+                    anchor = anchor,
+                    rows = latest_ids,
+                    in_rows = { it in latest_id_set },
+                ) ?: return@collect
+                list_state.requestScrollToItem(target.index, target.offset)
             }
         }
         drag_watch.cancel()
@@ -164,7 +155,8 @@ internal fun inbox_scroll_anchor_effects(
         snapshotFlow {
             val info = list_state.layoutInfo
             list_scroll_anchor_reading(
-                first_key = info.visibleItemsInfo.firstOrNull()?.key,
+                first_key = info.visibleItemsInfo.firstOrNull { it.index == list_state.firstVisibleItemIndex }?.key
+                    ?: info.visibleItemsInfo.firstOrNull()?.key,
                 first_index = list_state.firstVisibleItemIndex,
                 first_offset = list_state.firstVisibleItemScrollOffset,
                 total_items = info.totalItemsCount,
@@ -216,4 +208,33 @@ internal fun list_scroll_anchor_reading(
     if (row_key != null && !in_scope(row_key)) return null
     if (first_index == 0 && first_offset == 0) return ListScrollAnchor("", 0)
     return if (row_key != null) ListScrollAnchor(row_key, first_offset) else ListScrollAnchor("", 0)
+}
+
+internal data class ListScrollTarget(val index: Int, val offset: Int)
+
+internal fun scroll_restore_target(
+    visible: List<Pair<Any?, Int>>,
+    first_index: Int,
+    first_offset: Int,
+    anchor: ListScrollAnchor,
+    rows: List<String>,
+    in_rows: (String) -> Boolean,
+): ListScrollTarget? {
+    val hit = visible.firstOrNull { it.first == anchor.key }
+    if (hit != null) {
+        if (hit.second == first_index && first_offset == anchor.offset) return null
+        return ListScrollTarget(hit.second, anchor.offset)
+    }
+    val row_position = rows.indexOf(anchor.key)
+    if (row_position < 0) return null
+    val reference = visible
+        .filter { (key, _) -> key is String && !key.startsWith("_") && in_rows(key) }
+        .minByOrNull { (_, index) -> if (index >= first_index) index - first_index else Int.MAX_VALUE }
+    val leading = reference?.let { (key, index) ->
+        val position = rows.indexOf(key as String)
+        if (position < 0) 0 else index - position
+    } ?: 0
+    val target = leading.coerceAtLeast(0) + row_position
+    if (target == first_index && first_offset == anchor.offset) return null
+    return ListScrollTarget(target, anchor.offset)
 }

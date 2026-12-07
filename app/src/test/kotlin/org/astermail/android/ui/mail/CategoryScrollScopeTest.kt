@@ -88,4 +88,34 @@ class CategoryScrollScopeTest {
         assertEquals(ListScrollAnchor("", 0), list_scroll_anchor_reading("_header", 0, 12, 50) { it in rows })
         assertNull(list_scroll_anchor_reading(null, 0, 0, 0) { it in rows })
     }
+
+    private val restore_rows = listOf("t0", "t1", "t2", "t3", "t4", "t5", "t6")
+
+    @Test
+    fun restore_snaps_to_the_anchor_wherever_it_shows_on_screen() {
+        val visible = listOf<Pair<Any?, Int>>("t3" to 5, "t4" to 6, "t5" to 7, "t6" to 8)
+        val target = scroll_restore_target(visible, 5, 0, ListScrollAnchor("t5", 116), restore_rows) { it in restore_rows }
+        assertEquals(ListScrollTarget(7, 116), target)
+    }
+
+    @Test
+    fun restore_counts_rows_that_sit_above_the_list() {
+        val visible = listOf<Pair<Any?, Int>>("_banner" to 0, "_notice" to 1, "t0" to 2, "t1" to 3)
+        val target = scroll_restore_target(visible, 0, 0, ListScrollAnchor("t5", 40), restore_rows) { it in restore_rows }
+        assertEquals(ListScrollTarget(7, 40), target)
+    }
+
+    @Test
+    fun restore_measures_from_the_row_at_the_top_of_the_screen() {
+        val visible = listOf<Pair<Any?, Int>>("t0" to 0, "t2" to 4, "t3" to 5)
+        val target = scroll_restore_target(visible, 4, 0, ListScrollAnchor("t6", 10), restore_rows) { it in restore_rows }
+        assertEquals(ListScrollTarget(8, 10), target)
+    }
+
+    @Test
+    fun restore_stops_once_the_anchor_is_in_place() {
+        val visible = listOf<Pair<Any?, Int>>("t5" to 7, "t6" to 8)
+        assertNull(scroll_restore_target(visible, 7, 116, ListScrollAnchor("t5", 116), restore_rows) { it in restore_rows })
+        assertNull(scroll_restore_target(visible, 7, 0, ListScrollAnchor("gone", 5), restore_rows) { it in restore_rows })
+    }
 }
