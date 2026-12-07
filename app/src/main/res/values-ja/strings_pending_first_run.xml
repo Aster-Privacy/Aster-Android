@@ -23,4 +23,6 @@
     <string name="recovery_phrase_migrate_title">リカバリーコードに切り替え</string>
     <string name="recovery_phrase_migrate_body">Aster ではリカバリーフレーズがリカバリーコードに置き換わります。アカウントを復旧する手段を確保するため、今すぐリカバリーコードを取得してください。</string>
     <string name="recovery_phrase_migrate_action">コードを取得</string>
+    <string name="recovery_email_reminder">復旧用メールのリマインダー</string>
+    <string name="recovery_email_reminder_description">復旧用メールを追加するまで、お使いのデバイスにリマインダーを表示します。</string>
 </resources>

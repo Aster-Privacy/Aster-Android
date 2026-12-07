@@ -23,4 +23,6 @@
     <string name="recovery_phrase_migrate_title">Mude para códigos de recuperação</string>
     <string name="recovery_phrase_migrate_body">O Aster vai substituir as frases de recuperação por códigos de recuperação. Para continuar a poder recuperar a sua conta, obtenha já os códigos de recuperação.</string>
     <string name="recovery_phrase_migrate_action">Obter códigos</string>
+    <string name="recovery_email_reminder">Lembrete de e-mail de recuperação</string>
+    <string name="recovery_email_reminder_description">Mostra um lembrete nos seus dispositivos até adicionar um e-mail de recuperação.</string>
 </resources>

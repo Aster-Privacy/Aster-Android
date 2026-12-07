@@ -23,4 +23,6 @@
     <string name="recovery_phrase_migrate_title">Switch to recovery codes</string>
     <string name="recovery_phrase_migrate_body">Aster is replacing recovery phrases with recovery codes. To keep a way to recover your account, get recovery codes now.</string>
     <string name="recovery_phrase_migrate_action">Get codes</string>
+    <string name="recovery_email_reminder">Recovery email reminder</string>
+    <string name="recovery_email_reminder_description">Shows a reminder on your devices until you add a recovery email.</string>
 </resources>

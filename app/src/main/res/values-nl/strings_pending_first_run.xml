@@ -23,4 +23,6 @@
     <string name="recovery_phrase_migrate_title">Overstappen op herstelcodes</string>
     <string name="recovery_phrase_migrate_body">Aster vervangt herstelzinnen door herstelcodes. Haal nu herstelcodes op, zodat je je account kunt blijven herstellen.</string>
     <string name="recovery_phrase_migrate_action">Codes ophalen</string>
+    <string name="recovery_email_reminder">Herinnering voor herstel-e-mail</string>
+    <string name="recovery_email_reminder_description">Toont een herinnering op je apparaten totdat je een herstel-e-mail toevoegt.</string>
 </resources>

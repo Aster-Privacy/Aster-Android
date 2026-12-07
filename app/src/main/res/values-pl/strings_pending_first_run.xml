@@ -23,4 +23,6 @@
     <string name="recovery_phrase_migrate_title">Przejdź na kody odzyskiwania</string>
     <string name="recovery_phrase_migrate_body">Aster zastępuje frazy odzyskiwania kodami odzyskiwania. Aby zachować możliwość odzyskania konta, uzyskaj teraz kody odzyskiwania.</string>
     <string name="recovery_phrase_migrate_action">Uzyskaj kody</string>
+    <string name="recovery_email_reminder">Przypomnienie o e-mailu odzyskiwania</string>
+    <string name="recovery_email_reminder_description">Wyświetla przypomnienie na Twoich urządzeniach, dopóki nie dodasz e-maila odzyskiwania.</string>
 </resources>

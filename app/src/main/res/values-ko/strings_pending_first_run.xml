@@ -23,4 +23,6 @@
     <string name="recovery_phrase_migrate_title">복구 코드로 전환</string>
     <string name="recovery_phrase_migrate_body">Aster는 복구 문구를 복구 코드로 대체하고 있습니다. 계정을 복구할 방법을 유지하려면 지금 복구 코드를 받으세요.</string>
     <string name="recovery_phrase_migrate_action">코드 받기</string>
+    <string name="recovery_email_reminder">복구 이메일 알림</string>
+    <string name="recovery_email_reminder_description">복구 이메일을 추가할 때까지 기기에 알림을 표시합니다.</string>
 </resources>

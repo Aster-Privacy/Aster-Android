@@ -76,6 +76,7 @@ import org.astermail.android.design.AsterSpacing
 import org.astermail.android.design.components.AsterAlertDialog
 import org.astermail.android.design.components.AsterButton
 import org.astermail.android.design.components.AsterCard
+import org.astermail.android.design.components.AsterSwitch
 import org.astermail.android.design.components.AsterTextField
 import org.astermail.android.design.components.DialogConfirmStyle
 import org.astermail.android.settings.SaveStatus
@@ -96,6 +97,7 @@ fun RecoveryEmailScreen(on_back: () -> Unit) {
     LaunchedEffect(Unit) {
         vm.load_recovery_email()
         vm.load_security_status()
+        vm.load_preferences()
     }
 
     var email by rememberSaveable { mutableStateOf("") }
@@ -350,6 +352,40 @@ fun RecoveryEmailScreen(on_back: () -> Unit) {
             enabled = email.trim().contains("@") && state.save_status != SaveStatus.SAVING,
             is_loading = state.save_status == SaveStatus.SAVING,
         )
+
+        val reminder_prefs = state.preferences
+        if (state.recovery_email_known && !state.recovery_email_set &&
+            reminder_prefs != null && state.preferences_authoritative
+        ) {
+            v_gap(AsterSpacing.lg)
+            AsterCard(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(AsterSpacing.lg),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.recovery_email_reminder),
+                            color = colors.text_primary,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            text = stringResource(R.string.recovery_email_reminder_description),
+                            color = colors.text_tertiary,
+                            fontSize = 13.sp,
+                        )
+                    }
+                    Spacer(Modifier.width(AsterSpacing.md))
+                    AsterSwitch(
+                        checked = !reminder_prefs.hide_recovery_email_reminder,
+                        onCheckedChange = { on ->
+                            vm.save_preferences(reminder_prefs.copy(hide_recovery_email_reminder = !on))
+                        },
+                    )
+                }
+            }
+        }
 
         v_gap(AsterSpacing.xxl)
     }

@@ -23,4 +23,6 @@
     <string name="recovery_phrase_migrate_title">Перейдите на коды восстановления</string>
     <string name="recovery_phrase_migrate_body">Aster заменяет фразы восстановления кодами восстановления. Чтобы сохранить возможность восстановить аккаунт, получите коды восстановления сейчас.</string>
     <string name="recovery_phrase_migrate_action">Получить коды</string>
+    <string name="recovery_email_reminder">Напоминание о резервной почте</string>
+    <string name="recovery_email_reminder_description">Показывает напоминание на ваших устройствах, пока вы не добавите резервную почту.</string>
 </resources>
