@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_menu_remove_account">खाता हटाएं</string>
+    <string name="profile_menu_remove_account_title">इस खाते को हटाएं?</string>
+    <string name="profile_menu_remove_account_message">%1$s इस डिवाइस से हटा दिया जाएगा। आपका मेल सर्वर पर सुरक्षित रहता है, और आप कभी भी दोबारा साइन इन कर सकते हैं।</string>
+</resources>

@@ -33,12 +33,15 @@ const val EC_ONE_TIME_SCALAR_LEN = 32
 const val EC_ONE_TIME_NONCE_LEN = 12
 const val EC_ONE_TIME_MISS_TTL_MS = 10L * 60 * 1000
 const val EC_ONE_TIME_MISS_MAX = 500
+const val EC_ONE_TIME_PENDING_DELETION_MAX = 1000
 
 interface EcOneTimeSecretStorage {
     fun available(): Boolean
     fun put(key_id: Int, scalar: ByteArray): Boolean
     fun get(key_id: Int): ByteArray?
     fun remove(key_id: Int)
+    fun pending_deletions(): Set<Int>? = null
+    fun save_pending_deletions(key_ids: Set<Int>): Boolean = false
 }
 
 class SessionEcOneTimeSecretStorage(
@@ -52,6 +55,11 @@ class SessionEcOneTimeSecretStorage(
     override fun get(key_id: Int): ByteArray? = session_key_store.get_ec_one_time_secret(key_id)
 
     override fun remove(key_id: Int) = session_key_store.remove_ec_one_time_secret(key_id)
+
+    override fun pending_deletions(): Set<Int>? = session_key_store.get_ec_one_time_pending_deletions()
+
+    override fun save_pending_deletions(key_ids: Set<Int>): Boolean =
+        session_key_store.put_ec_one_time_pending_deletions(key_ids)
 }
 
 data class WrappedEcOneTimeSecret(
@@ -128,8 +136,57 @@ class EcOneTimePrekeyStore(
         return saved
     }
 
+    private val pending_deletions = ConcurrentHashMap.newKeySet<Int>()
+
     fun discard_local(key_id: Int) {
-        runCatching { storage.remove(key_id) }
+        if (!remove_local(key_id)) update_pending_deletions(setOf(key_id), emptySet())
+    }
+
+    private fun remove_local(key_id: Int): Boolean {
+        if (runCatching { storage.remove(key_id) }.isFailure) return false
+        return runCatching { storage.get(key_id) == null }.getOrDefault(false)
+    }
+
+    private suspend fun delete_remote(key_id: Int): Boolean =
+        try {
+            ratchet_api.delete_ec_prekey(key_id)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            false
+        }
+
+    private fun stored_pending_deletions(): Set<Int>? = runCatching { storage.pending_deletions() }.getOrNull()
+
+    private fun update_pending_deletions(added: Set<Int>, resolved: Set<Int>) {
+        synchronized(pending_lock) {
+            pending_deletions.addAll(added)
+            pending_deletions.removeAll(resolved)
+            val stored = stored_pending_deletions() ?: return
+            val next = (stored + pending_deletions - resolved)
+                .filter { X3dh.is_valid_one_time_prekey_id(it) }
+                .sorted()
+                .take(EC_ONE_TIME_PENDING_DELETION_MAX)
+                .toSet()
+            if (next != stored) runCatching { storage.save_pending_deletions(next) }
+        }
+    }
+
+    fun pending_deletion_ids(): Set<Int> = synchronized(pending_lock) {
+        (pending_deletions + (stored_pending_deletions() ?: emptySet()))
+            .filter { X3dh.is_valid_one_time_prekey_id(it) }
+            .toSet()
+    }
+
+    suspend fun retry_pending_deletions(): Int {
+        val ids = pending_deletion_ids()
+        if (ids.isEmpty()) return 0
+        val resolved = mutableSetOf<Int>()
+        for (key_id in ids) {
+            if (remove_local(key_id) && delete_remote(key_id)) resolved.add(key_id)
+        }
+        update_pending_deletions(emptySet(), resolved)
+        return resolved.size
     }
 
     fun clear_missing() {
@@ -185,13 +242,14 @@ class EcOneTimePrekeyStore(
 
     suspend fun consume(key_id: Int?) {
         if (key_id == null || !X3dh.is_valid_one_time_prekey_id(key_id)) return
-        discard_local(key_id)
-        try {
-            ratchet_api.delete_ec_prekey(key_id)
+        val local_removed = remove_local(key_id)
+        val remote_removed = try {
+            delete_remote(key_id)
         } catch (cancelled: CancellationException) {
+            update_pending_deletions(setOf(key_id), emptySet())
             throw cancelled
-        } catch (_: Throwable) {
         }
+        if (!local_removed || !remote_removed) update_pending_deletions(setOf(key_id), emptySet())
     }
 
     private suspend fun fetch_remote(key_id: Int): ByteArray? {
@@ -223,5 +281,9 @@ class EcOneTimePrekeyStore(
             throw cancelled
         } catch (_: Throwable) {
         }
+    }
+
+    private companion object {
+        val pending_lock = Any()
     }
 }

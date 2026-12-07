@@ -286,6 +286,8 @@
     <string name="guard_approve_gone_title">Dit verzoek is beëindigd</string>
     <string name="guard_approve_key_lost_title">Deze telefoon opnieuw instellen</string>
     <string name="guard_approve_no_device_title">Aster Guard staat uit op deze telefoon</string>
+    <string name="guard_approve_not_approver_title">Voor inloggen is een ander apparaat nodig</string>
+    <string name="guard_approve_not_approver">Dit apparaat kan inlogverzoeken niet goedkeuren. Open Aster Mail op een apparaat dat je al gebruikt, of gebruik een herstelmethode.</string>
     <string name="guard_scope_forwarding_body">Nieuwe doorstuuradressen en mailregels wachten voordat ze starten.</string>
     <string name="guard_scope_recovery_body">Wijzigingen in wachtwoord, tweestapsverificatie en herstel wachten voordat ze ingaan.</string>
     <string name="guard_scope_export_body">Exports van gegevens en downloads van privésleutels wachten voordat ze starten.</string>

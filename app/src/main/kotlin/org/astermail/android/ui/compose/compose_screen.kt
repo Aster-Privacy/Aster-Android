@@ -2478,13 +2478,20 @@ private fun compose_screen_content(
             return
         }
 
-        if (settings_state.preferences?.auto_save_recent_recipients == true) {
+        val auto_save_contacts = org.astermail.android.contacts.should_auto_save_contacts(
+            preferences = settings_state.preferences,
+            preferences_authoritative = settings_state.preferences_authoritative,
+            preferences_cached = settings_state.preferences_cached,
+            preferences_locked = settings_state.preferences_locked,
+        )
+        if (auto_save_contacts) {
             contacts_vm.auto_save_recipients(
                 recipients = snap_to + snap_cc + snap_bcc,
                 own_addresses = buildSet {
                     if (user_email.isNotBlank()) add(user_email)
                     addAll(alias_hash_map.keys)
                 },
+                enabled = auto_save_contacts,
             )
         }
 

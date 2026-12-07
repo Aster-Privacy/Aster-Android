@@ -122,6 +122,7 @@ data class RatchetState(
     var bootstrap: BootstrapData? = null,
     var remote_identity_key: String? = null,
     var header_bound: Boolean = false,
+    var key_committed: Boolean = false,
     val consumed_message_keys: MutableList<ConsumedMessageKey> = mutableListOf(),
     var session_binding: String? = null,
     var account_unbound: Boolean = false,

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_menu_remove_account">移除账户</string>
+    <string name="profile_menu_remove_account_title">移除此账户？</string>
+    <string name="profile_menu_remove_account_message">%1$s 将从此设备中移除。你的邮件仍保留在服务器上，你可以随时重新登录。</string>
+</resources>

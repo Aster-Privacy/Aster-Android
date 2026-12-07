@@ -302,6 +302,8 @@
     <string name="guard_approve_gone_title">Этот запрос завершен</string>
     <string name="guard_approve_key_lost_title">Настройте этот телефон снова</string>
     <string name="guard_approve_no_device_title">Aster Guard отключен на этом телефоне</string>
+    <string name="guard_approve_not_approver_title">Для входа нужно другое устройство</string>
+    <string name="guard_approve_not_approver">Это устройство не может подтверждать входы. Откройте Aster Mail на устройстве, которым вы уже пользуетесь, или воспользуйтесь способом восстановления.</string>
     <string name="guard_scope_forwarding_body">Новые адреса пересылки и почтовые правила начинают работать после ожидания.</string>
     <string name="guard_scope_recovery_body">Изменения пароля, двухфакторной аутентификации и способа восстановления вступают в силу после ожидания.</string>
     <string name="guard_scope_export_body">Экспорт данных и скачивание закрытых ключей начинаются после ожидания.</string>

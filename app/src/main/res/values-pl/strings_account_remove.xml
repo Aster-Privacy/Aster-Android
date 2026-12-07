@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_menu_remove_account">Usuń konto</string>
+    <string name="profile_menu_remove_account_title">Usunąć to konto?</string>
+    <string name="profile_menu_remove_account_message">Konto %1$s zostanie usunięte z tego urządzenia. Twoja poczta zostaje na serwerze, a zalogować się ponownie możesz w dowolnej chwili.</string>
+</resources>

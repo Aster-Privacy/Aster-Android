@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_menu_remove_account">アカウントを削除</string>
+    <string name="profile_menu_remove_account_title">このアカウントを削除しますか？</string>
+    <string name="profile_menu_remove_account_message">%1$s をこのデバイスから削除します。メールはサーバーに残り、いつでもサインインし直せます。</string>
+</resources>

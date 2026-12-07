@@ -964,7 +964,7 @@ fun DrawerContent(
     if (show_workspace_sheet) {
         val sheet_account = accounts.firstOrNull { it.id == current_account_id }
         workspace_switcher_sheet(
-            accounts = accounts,
+            all_accounts = accounts,
             current_account_id = current_account_id,
             current_email = current_workspace.ifBlank { sheet_account?.email.orEmpty() },
             current_display_email = display_email.ifBlank {
@@ -2319,7 +2319,7 @@ internal fun remember_cached_paid_account_ids(account_ids: List<String>): Set<St
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun workspace_switcher_sheet(
-    accounts: List<StoredAccount>,
+    all_accounts: List<StoredAccount>,
     current_account_id: String?,
     current_email: String,
     current_display_email: String = current_email,
@@ -2352,6 +2352,27 @@ internal fun workspace_switcher_sheet(
     val surface = androidx.compose.ui.graphics.lerp(colors.dropdown_bg, colors.text_primary, 0.04f)
     val card = androidx.compose.ui.graphics.lerp(colors.dropdown_bg, colors.text_primary, 0.09f)
 
+    val accounts_vm: org.astermail.android.accounts.AccountsViewModel =
+        androidx.hilt.navigation.compose.hiltViewModel()
+    var pending_remove_account by remember { mutableStateOf<StoredAccount?>(null) }
+    var removed_account_ids by remember { mutableStateOf(emptySet<String>()) }
+    pending_remove_account?.let { target ->
+        org.astermail.android.design.components.AsterAlertDialog(
+            on_dismiss = { pending_remove_account = null },
+            title = stringResource(R.string.profile_menu_remove_account_title),
+            message = stringResource(R.string.profile_menu_remove_account_message, target.email),
+            confirm_label = stringResource(R.string.profile_menu_remove_account),
+            cancel_label = stringResource(R.string.cancel),
+            confirm_style = org.astermail.android.design.components.DialogConfirmStyle.destructive,
+            on_confirm = {
+                accounts_vm.remove_account(target.id)
+                removed_account_ids = removed_account_ids + target.id
+                pending_remove_account = null
+            },
+        )
+    }
+
+    val accounts = all_accounts.filter { it.id !in removed_account_ids }
     val other_accounts = accounts.filter { it.id != current_account_id }
     val personal_count = accounts.size.coerceAtLeast(1)
     val display_max = if (max_accounts > 0) maxOf(max_accounts, personal_count) else personal_count
@@ -2605,6 +2626,22 @@ internal fun workspace_switcher_sheet(
                     if (expired) {
                         Spacer(Modifier.width(8.dp))
                         profile_menu_account_badge(stringResource(R.string.profile_menu_session_expired), muted = true)
+                        Spacer(Modifier.width(4.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .clickable { pending_remove_account = account }
+                                .testTag("profile_menu_remove_account"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = TablerIcons.Trash,
+                                contentDescription = stringResource(R.string.profile_menu_remove_account),
+                                tint = colors.text_secondary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                     } else if (account.id == default_account_id) {
                         Spacer(Modifier.width(8.dp))
                         profile_menu_account_badge(stringResource(R.string.profile_menu_default_account), muted = false)

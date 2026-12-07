@@ -864,7 +864,8 @@ class ContactsViewModel @Inject constructor(
 
     private val auto_save_email_pattern = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
 
-    fun auto_save_recipients(recipients: List<String>, own_addresses: Set<String>) {
+    fun auto_save_recipients(recipients: List<String>, own_addresses: Set<String>, enabled: Boolean) {
+        if (!enabled) return
         val own = own_addresses.map { it.lowercase(java.util.Locale.ROOT).trim() }.toSet()
         val targets = recipients
             .map { it.lowercase(java.util.Locale.ROOT).trim() }
