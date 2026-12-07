@@ -3832,7 +3832,10 @@ class AuthRepository @Inject constructor(
                                 step_up_token = step_up_token,
                                 encrypted_vault = sealed.encrypted_vault,
                                 vault_nonce = sealed.vault_nonce,
-                                vault_format = stored_vault_format(vault_obj),
+                                vault_format = org.astermail.android.crypto.storage_rotation.vault_format_for_write(
+                                    vault_obj,
+                                    snapshot,
+                                ),
                                 expected_vault_sha256 = snapshot.vault_sha256,
                                 vault_kdf_iterations = VaultKdf.to_server(sealed.kdf_iterations),
                                 backup_key_fingerprints =
