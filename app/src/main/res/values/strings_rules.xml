@@ -142,14 +142,14 @@
     <string name="rules_days_label">Number of days</string>
     <string name="rules_snooze_until">Until %1$s</string>
     <string name="rules_run_queued">Waiting to run on existing mail</string>
-    <string name="rules_run_progress">Running: %1$d scanned, %2$d changed</string>
-    <string name="rules_run_done">Done: %1$d changed</string>
-    <string name="rules_run_done_skipped">Done: %1$d changed, %2$d encrypted skipped</string>
+    <string name="rules_run_progress">Running: %1$s scanned, %2$s changed</string>
+    <string name="rules_run_done">Done: %1$s changed</string>
+    <string name="rules_run_done_skipped">Done: %1$s changed, %2$s encrypted skipped</string>
     <string name="rules_run_failed">The run didn\'t finish</string>
-    <string name="rules_local_running">Checking encrypted messages on this device: %1$d of %2$d, %3$d updated</string>
-    <string name="rules_local_done">Encrypted messages checked on this device: %1$d, %2$d updated.</string>
-    <string name="rules_local_unreadable">Messages that couldn\'t be decrypted: %1$d.</string>
-    <string name="rules_local_stopped">Stopped checking encrypted messages: %1$d checked, %2$d updated.</string>
+    <string name="rules_local_running">Checking encrypted messages on this device: %1$s of %2$s, %3$s updated</string>
+    <string name="rules_local_done">Encrypted messages checked on this device: %1$s, %2$s updated.</string>
+    <string name="rules_local_unreadable">Messages that couldn\'t be decrypted: %1$s.</string>
+    <string name="rules_local_stopped">Stopped checking encrypted messages: %1$s checked, %2$s updated.</string>
     <string name="rules_local_failed">Some encrypted messages couldn\'t be updated. Try again.</string>
     <string name="rules_local_unsupported">This rule uses conditions that only the server can check, so it can\'t sort encrypted messages.</string>
 </resources>

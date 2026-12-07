@@ -2906,8 +2906,8 @@
         <item quantity="other">%1$d aliassen importeren</item>
     </plurals>
     <plurals name="mail_rules_applied_count">
-        <item quantity="one">%1$d keer toegepast</item>
-        <item quantity="other">%1$d keer toegepast</item>
+        <item quantity="one">%1$s keer toegepast</item>
+        <item quantity="other">%1$s keer toegepast</item>
     </plurals>
     <string name="alias_delete_directory_confirm">%1$s verwijderen? Mail naar nieuwe adressen in deze directory wordt niet meer bezorgd. Aliassen die al zijn aangemaakt, blijven werken. Je kunt dit niet ongedaan maken.</string>
     <string name="attachment_too_many">Je kunt maximaal %1$d bestanden aan één e-mail toevoegen</string>

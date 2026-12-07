@@ -2954,9 +2954,9 @@
         <item quantity="other">Importer %1$d alias</item>
     </plurals>
     <plurals name="mail_rules_applied_count">
-        <item quantity="one">Appliquée %1$d fois</item>
-        <item quantity="many">Appliquée %1$d fois</item>
-        <item quantity="other">Appliquée %1$d fois</item>
+        <item quantity="one">Appliquée %1$s fois</item>
+        <item quantity="many">Appliquée %1$s fois</item>
+        <item quantity="other">Appliquée %1$s fois</item>
     </plurals>
     <string name="alias_delete_directory_confirm">Supprimer %1$s ? Les messages envoyés aux nouvelles adresses de ce répertoire ne seront plus remis. Les alias déjà créés continuent de fonctionner. Vous ne pourrez pas annuler l\'opération.</string>
     <string name="attachment_too_many">Vous pouvez joindre jusqu\'à %1$d fichiers à un e-mail</string>

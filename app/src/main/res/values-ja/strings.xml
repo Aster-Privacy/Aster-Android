@@ -2889,7 +2889,7 @@
         <item quantity="other">%1$d件のエイリアスをインポート</item>
     </plurals>
     <plurals name="mail_rules_applied_count">
-        <item quantity="other">%1$d 回適用</item>
+        <item quantity="other">%1$s 回適用</item>
     </plurals>
     <string name="alias_delete_directory_confirm">%1$s を削除しますか？このディレクトリの新しいアドレス宛のメールは配信されなくなります。すでに作成されたエイリアスは引き続き使用できます。この操作は元に戻せません。</string>
     <string name="attachment_too_many">1 通のメールに添付できるのは %1$d 件です</string>

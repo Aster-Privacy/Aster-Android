@@ -2887,7 +2887,7 @@
         <item quantity="other">导入 %1$d 个别名</item>
     </plurals>
     <plurals name="mail_rules_applied_count">
-        <item quantity="other">已应用 %1$d 次</item>
+        <item quantity="other">已应用 %1$s 次</item>
     </plurals>
     <string name="alias_delete_directory_confirm">要删除 %1$s 吗？发往该目录中新地址的邮件将不再投递，已创建的别名仍可继续使用。此操作无法撤销。</string>
     <string name="attachment_too_many">一封邮件最多可携带 %1$d 个附件</string>

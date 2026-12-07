@@ -2830,8 +2830,8 @@
         <item quantity="other">%1$d एलियास इंपोर्ट करें</item>
     </plurals>
     <plurals name="mail_rules_applied_count">
-        <item quantity="one">%1$d बार लागू हुआ</item>
-        <item quantity="other">%1$d बार लागू हुआ</item>
+        <item quantity="one">%1$s बार लागू हुआ</item>
+        <item quantity="other">%1$s बार लागू हुआ</item>
     </plurals>
     <string name="alias_delete_directory_confirm">%1$s को हटाएं? इस डायरेक्टरी के नए पतों पर भेजी गई मेल पहुंचना बंद हो जाएगी। पहले बनाए गए एलियास काम करते रहेंगे। इसे पहले जैसा नहीं किया जा सकता।</string>
     <string name="alias_directory_separator_hint">डायरेक्टरी के नाम से पहले बिंदु, स्लैश, धन चिह्न या हैश चिह्न, चारों काम करते हैं।</string>

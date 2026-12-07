@@ -142,14 +142,14 @@
     <string name="rules_days_label">Número de días</string>
     <string name="rules_snooze_until">Hasta %1$s</string>
     <string name="rules_run_queued">Esperando para ejecutarse en el correo existente</string>
-    <string name="rules_run_progress">En curso: %1$d revisados, %2$d cambiados</string>
-    <string name="rules_run_done">Listo: %1$d cambiados</string>
-    <string name="rules_run_done_skipped">Listo: %1$d cambiados, %2$d cifrados omitidos</string>
+    <string name="rules_run_progress">En curso: %1$s revisados, %2$s cambiados</string>
+    <string name="rules_run_done">Listo: %1$s cambiados</string>
+    <string name="rules_run_done_skipped">Listo: %1$s cambiados, %2$s cifrados omitidos</string>
     <string name="rules_run_failed">La ejecución no terminó</string>
-    <string name="rules_local_running">Comprobando mensajes cifrados en este dispositivo: %1$d de %2$d, actualizados: %3$d</string>
-    <string name="rules_local_done">Mensajes cifrados comprobados en este dispositivo: %1$d, actualizados: %2$d.</string>
-    <string name="rules_local_unreadable">Mensajes que no se pudieron descifrar: %1$d.</string>
-    <string name="rules_local_stopped">Se detuvo la comprobación de mensajes cifrados: %1$d comprobados, actualizados: %2$d.</string>
+    <string name="rules_local_running">Comprobando mensajes cifrados en este dispositivo: %1$s de %2$s, actualizados: %3$s</string>
+    <string name="rules_local_done">Mensajes cifrados comprobados en este dispositivo: %1$s, actualizados: %2$s.</string>
+    <string name="rules_local_unreadable">Mensajes que no se pudieron descifrar: %1$s.</string>
+    <string name="rules_local_stopped">Se detuvo la comprobación de mensajes cifrados: %1$s comprobados, actualizados: %2$s.</string>
     <string name="rules_local_failed">No se pudieron actualizar algunos mensajes cifrados. Inténtalo de nuevo.</string>
     <string name="rules_local_unsupported">Esta regla usa condiciones que solo el servidor puede comprobar, así que no puede ordenar mensajes cifrados.</string>
 </resources>

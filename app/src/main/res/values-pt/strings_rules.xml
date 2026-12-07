@@ -142,14 +142,14 @@
     <string name="rules_days_label">Número de dias</string>
     <string name="rules_snooze_until">Até %1$s</string>
     <string name="rules_run_queued">A aguardar execução no correio existente</string>
-    <string name="rules_run_progress">Em curso: %1$d analisados, %2$d alterados</string>
-    <string name="rules_run_done">Concluído: %1$d alterados</string>
-    <string name="rules_run_done_skipped">Concluído: %1$d alterados, %2$d cifrados ignorados</string>
+    <string name="rules_run_progress">Em curso: %1$s analisados, %2$s alterados</string>
+    <string name="rules_run_done">Concluído: %1$s alterados</string>
+    <string name="rules_run_done_skipped">Concluído: %1$s alterados, %2$s cifrados ignorados</string>
     <string name="rules_run_failed">A execução não terminou</string>
-    <string name="rules_local_running">A verificar mensagens encriptadas neste dispositivo: %1$d de %2$d, atualizadas: %3$d</string>
-    <string name="rules_local_done">Mensagens encriptadas verificadas neste dispositivo: %1$d, atualizadas: %2$d.</string>
-    <string name="rules_local_unreadable">Mensagens que não foi possível desencriptar: %1$d.</string>
-    <string name="rules_local_stopped">A verificação de mensagens encriptadas foi interrompida: %1$d verificadas, atualizadas: %2$d.</string>
+    <string name="rules_local_running">A verificar mensagens encriptadas neste dispositivo: %1$s de %2$s, atualizadas: %3$s</string>
+    <string name="rules_local_done">Mensagens encriptadas verificadas neste dispositivo: %1$s, atualizadas: %2$s.</string>
+    <string name="rules_local_unreadable">Mensagens que não foi possível desencriptar: %1$s.</string>
+    <string name="rules_local_stopped">A verificação de mensagens encriptadas foi interrompida: %1$s verificadas, atualizadas: %2$s.</string>
     <string name="rules_local_failed">Não foi possível atualizar algumas mensagens encriptadas. Tente novamente.</string>
     <string name="rules_local_unsupported">Esta regra usa condições que só o servidor pode verificar, por isso não consegue organizar mensagens encriptadas.</string>
 </resources>
