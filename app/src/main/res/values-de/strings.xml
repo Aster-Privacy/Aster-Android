@@ -3845,6 +3845,8 @@
     <string name="pending_send_failed">Diese Nachricht konnte nicht gesendet werden.</string>
     <string name="pending_send_waiting">Warten auf eine Verbindung. Diese Nachricht wird gesendet, sobald Sie wieder online sind.</string>
     <string name="thread_offline_saved_copy">Sie sind offline. Das ist die auf diesem Gerät gespeicherte Kopie.</string>
+    <string name="thread_server_saved_copy">Aster kann den Server gerade nicht erreichen. Das ist die auf diesem Gerät gespeicherte Kopie.</string>
+    <string name="error_server_unreachable">Aster kann den Server gerade nicht erreichen. Versuchen Sie es gleich noch einmal.</string>
     <string name="signature_font_family">Schriftart</string>
     <string name="signature_font_family_default">Standardschrift</string>
     <string name="signature_font_family_monospace">Monospace</string>

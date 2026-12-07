@@ -3870,6 +3870,8 @@
     <string name="pending_send_failed">Impossibile inviare questo messaggio.</string>
     <string name="pending_send_waiting">In attesa di connessione. Questo messaggio verrà inviato appena si riconnetterà.</string>
     <string name="thread_offline_saved_copy">Sei offline. Questa è la copia salvata su questo dispositivo.</string>
+    <string name="thread_server_saved_copy">Aster non riesce a raggiungere il server in questo momento. Questa è la copia salvata su questo dispositivo.</string>
+    <string name="error_server_unreachable">Aster non riesce a raggiungere il server in questo momento. Riprova tra poco.</string>
     <string name="signature_font_family">Carattere</string>
     <string name="signature_font_family_default">Carattere predefinito</string>
     <string name="signature_font_family_monospace">Monospazio</string>

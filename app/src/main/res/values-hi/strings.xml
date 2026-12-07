@@ -3736,6 +3736,8 @@
     <string name="pending_send_failed">यह संदेश भेजा नहीं जा सका.</string>
     <string name="pending_send_waiting">कनेक्शन की प्रतीक्षा की जा रही है. आपके वापस ऑनलाइन होते ही यह संदेश भेज दिया जाएगा.</string>
     <string name="thread_offline_saved_copy">आप ऑफ़लाइन हैं। यह इस डिवाइस पर सहेजी गई कॉपी है।</string>
+    <string name="thread_server_saved_copy">Aster अभी सर्वर तक नहीं पहुँच पा रहा है। यह इस डिवाइस पर सहेजी गई कॉपी है।</string>
+    <string name="error_server_unreachable">Aster अभी सर्वर तक नहीं पहुँच पा रहा है। थोड़ी देर में फिर से कोशिश करें।</string>
     <string name="signature_font_family">फ़ॉन्ट</string>
     <string name="signature_font_family_default">डिफ़ॉल्ट फ़ॉन्ट</string>
     <string name="signature_font_family_monospace">मोनोस्पेस</string>

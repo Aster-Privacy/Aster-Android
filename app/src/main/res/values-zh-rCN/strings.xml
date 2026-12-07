@@ -3812,6 +3812,8 @@
     <string name="pending_send_failed">无法发送此邮件。</string>
     <string name="pending_send_waiting">正在等待网络连接。恢复联网后将发送此邮件。</string>
     <string name="thread_offline_saved_copy">您处于离线状态。这是保存在此设备上的副本。</string>
+    <string name="thread_server_saved_copy">Aster 暂时无法连接到服务器。这是保存在此设备上的副本。</string>
+    <string name="error_server_unreachable">Aster 暂时无法连接到服务器。请稍后重试。</string>
     <string name="signature_font_family">字体</string>
     <string name="signature_font_family_default">默认字体</string>
     <string name="signature_font_family_monospace">等宽</string>

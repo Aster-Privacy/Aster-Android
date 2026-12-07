@@ -3979,6 +3979,8 @@
     <string name="pending_send_failed">تعذّر إرسال هذه الرسالة.</string>
     <string name="pending_send_waiting">في انتظار الاتصال. سيتم إرسال هذه الرسالة عند عودتك إلى الإنترنت.</string>
     <string name="thread_offline_saved_copy">أنت غير متصل بالإنترنت. هذه هي النسخة المحفوظة على هذا الجهاز.</string>
+    <string name="thread_server_saved_copy">يتعذر على Aster الوصول إلى الخادم الآن. هذه هي النسخة المحفوظة على هذا الجهاز.</string>
+    <string name="error_server_unreachable">يتعذر على Aster الوصول إلى الخادم الآن. حاول مرة أخرى بعد قليل.</string>
     <string name="signature_font_family">نوع الخط</string>
     <string name="signature_font_family_default">الخط الافتراضي</string>
     <string name="signature_font_family_monospace">خط أحادي المسافة</string>

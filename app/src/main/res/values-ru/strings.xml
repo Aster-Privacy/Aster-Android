@@ -3912,6 +3912,8 @@
     <string name="pending_send_failed">Не удалось отправить это сообщение.</string>
     <string name="pending_send_waiting">Ожидание подключения. Сообщение будет отправлено, когда вы снова будете в сети.</string>
     <string name="thread_offline_saved_copy">Вы не в сети. Это копия, сохранённая на этом устройстве.</string>
+    <string name="thread_server_saved_copy">Aster сейчас не может связаться с сервером. Это копия, сохраненная на этом устройстве.</string>
+    <string name="error_server_unreachable">Aster сейчас не может связаться с сервером. Повторите попытку чуть позже.</string>
     <string name="signature_font_family">Шрифт</string>
     <string name="signature_font_family_default">Шрифт по умолчанию</string>
     <string name="signature_font_family_monospace">Моноширинный</string>

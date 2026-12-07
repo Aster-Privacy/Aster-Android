@@ -3897,6 +3897,8 @@
     <string name="pending_send_failed">Couldn’t send this message.</string>
     <string name="pending_send_waiting">Waiting for a connection. This message sends when you’re back online.</string>
     <string name="thread_offline_saved_copy">You’re offline. This is the copy saved on this device.</string>
+    <string name="thread_server_saved_copy">Aster can’t reach the server right now. This is the copy saved on this device.</string>
+    <string name="error_server_unreachable">Aster can’t reach the server right now. Try again in a moment.</string>
     <string name="signature_font_family">Font</string>
     <string name="signature_font_family_default">Default font</string>
     <string name="signature_font_family_monospace">Monospace</string>
