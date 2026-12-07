@@ -334,6 +334,12 @@ fun thread_row_covers(email: Email, thread_id: String, grouping_enabled: Boolean
 fun thread_row_covers(email: Email, thread_ids: Set<String>, grouping_enabled: Boolean): Boolean =
     if (grouping_enabled) email.thread_id in thread_ids || email.id in thread_ids else email.id in thread_ids
 
+fun mark_all_uses_loaded_rows(filter_active: Boolean, categories_enabled: Boolean): Boolean =
+    filter_active || categories_enabled
+
+fun mark_all_loaded_ids(emails: List<Email>, shown: Set<String>, grouping_enabled: Boolean, target_read: Boolean): List<String> =
+    emails.filter { thread_row_covers(it, shown, grouping_enabled) && it.is_read != target_read }.map { it.id }
+
 fun reconciled_email_rows(current: List<Email>, merged: List<Email>): List<Email> {
     if (current.isEmpty()) return merged
     val by_id = HashMap<String, Email>(current.size)
@@ -1449,7 +1455,7 @@ fun InboxScreen(
     }
     val visible_has_unread = remember(visible_threads) { visible_threads.any { it.has_unread } }
     val folder_has_unread = org.astermail.android.mail.mark_all_has_unread(
-        filter_active = filter_active,
+        filter_active = mark_all_uses_loaded_rows(filter_active, categories_enabled),
         loaded_has_unread = visible_has_unread,
         server_unread_count = mark_all_unread_count(current_folder, inbox_state.stats?.unread, folder_unread_counts),
     )
@@ -1699,11 +1705,9 @@ fun InboxScreen(
     }
 
     fun mark_all_read(target_read: Boolean) {
-        if (filter_active) {
+        if (mark_all_uses_loaded_rows(filter_active, categories_enabled)) {
             val shown = visible_threads.map { it.thread_id }.toSet()
-            val ids = emails
-                .filter { thread_row_covers(it, shown, grouping_enabled) && it.is_read != target_read }
-                .map { it.id }
+            val ids = mark_all_loaded_ids(emails, shown, grouping_enabled, target_read)
             if (ids.isEmpty()) return
             if (target_read) mail_vm.mark_read_bulk(ids) else mail_vm.mark_unread_bulk(ids)
             val id_set = ids.toSet()
