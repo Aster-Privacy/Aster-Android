@@ -5556,6 +5556,7 @@ class MailViewModel @Inject constructor(
         toast_res: Int = R.string.reported_as_spam,
         on_undo: () -> Unit = {},
         reported_count: Int? = null,
+        message_scope: Boolean = false,
     ) {
         val had_demo = DEMO_PHISH_ITEM_ID in item_ids
         @Suppress("NAME_SHADOWING")
@@ -5569,13 +5570,14 @@ class MailViewModel @Inject constructor(
         val from_archive = _inbox_state.value.current_folder == "archive"
         val archived_ids = removed_items.filter { it.is_archived || from_archive }.map { it.id }
         val raw_items = lookup_raw_items(item_ids)
-        val thread_tokens = conversation_thread_tokens(item_ids)
+        val thread_tokens = if (message_scope) emptyList() else conversation_thread_tokens(item_ids)
         _inbox_state.value = _inbox_state.value.copy(
             items = previous.filter_not_in_ids(item_ids),
         )
+        val thread_before = take_messages_out_of_thread(item_ids, message_scope)
         val stats_change = adjust_stats_for_removed(
             removed_items,
-            StatsDelta(spam = if (_inbox_state.value.current_folder == "spam") 0 else message_units(removed_items, false)),
+            StatsDelta(spam = if (_inbox_state.value.current_folder == "spam") 0 else message_units(removed_items, message_scope)),
         )
         val search_removed = flag_search_items(item_ids) { it.copy(is_spam = true) }
         pending_removed_ids.addAll(item_ids)
@@ -5597,6 +5599,7 @@ class MailViewModel @Inject constructor(
                             context.getString(R.string.undo),
                         ) {
                             on_undo()
+                            put_messages_back_in_thread(thread_before, item_ids)
                             undo_restore(
                                 removed_items = removed_items,
                                 search_removed = search_removed,
@@ -5622,6 +5625,7 @@ class MailViewModel @Inject constructor(
                     },
                     onFailure = {
                         revert_stats_delta(stats_change)
+                        put_messages_back_in_thread(thread_before, item_ids)
                         undo_local_restore(removed_items)
                         undo_search_restore(search_removed)
                         emit_toast(context.getString(R.string.failed_report_spam))
@@ -5718,20 +5722,25 @@ class MailViewModel @Inject constructor(
         viewModelScope.launch { repository.send_phishing_verdict(verdict, hosts, sender_email) }
     }
 
-    fun unmark_spam(item_ids: List<String>, sender_emails_hint: List<String> = emptyList()) {
+    fun unmark_spam(
+        item_ids: List<String>,
+        sender_emails_hint: List<String> = emptyList(),
+        message_scope: Boolean = false,
+    ) {
         if (item_ids.isEmpty()) return
         _reported_phishing_ids.update { it - item_ids.toSet() }
         val previous = _inbox_state.value.items
         val removed_items = previous.filter_in_ids(item_ids)
-        val thread_tokens = conversation_thread_tokens(item_ids)
+        val thread_tokens = if (message_scope) emptyList() else conversation_thread_tokens(item_ids)
         val system_ids = known_system_ids(item_ids)
         val known_items = known_selection_items(item_ids)
         _inbox_state.value = _inbox_state.value.copy(
             items = previous.filter_not_in_ids(item_ids),
         )
+        val thread_before = take_messages_out_of_thread(item_ids, message_scope)
         val search_before = flag_search_items(item_ids) { it.copy(is_spam = false) }
         val stats_change = begin_stats_delta(
-            StatsDelta(unread = inbox_unread_returning(removed_items), spam = -message_units(removed_items, false)),
+            StatsDelta(unread = inbox_unread_returning(removed_items), spam = -message_units(removed_items, message_scope)),
         )
         pending_removed_ids.addAll(item_ids)
         protect_removed(item_ids)
@@ -5755,6 +5764,7 @@ class MailViewModel @Inject constructor(
                                 context.getString(R.string.moved_to_inbox),
                                 context.getString(R.string.undo),
                             ) {
+                                put_messages_back_in_thread(thread_before, respam.ids)
                                 undo_restore(
                                     removed_items = removed_items.filter { it.id in respam.ids },
                                     search_removed = search_before.filter { it.id in respam.ids },
@@ -5773,6 +5783,7 @@ class MailViewModel @Inject constructor(
                     },
                     onFailure = {
                         revert_stats_delta(stats_change)
+                        put_messages_back_in_thread(thread_before, item_ids)
                         undo_local_restore(removed_items)
                         undo_search_restore(search_before)
                         emit_toast(context.getString(R.string.failed_remove_spam))
@@ -5782,6 +5793,20 @@ class MailViewModel @Inject constructor(
                 pending_removed_ids.removeAll(item_ids.toSet())
             }
         }
+    }
+
+    private fun take_messages_out_of_thread(item_ids: Collection<String>, message_scope: Boolean): ThreadUiState? {
+        if (!message_scope) return null
+        val before = _thread_state.value
+        val after = thread_without_messages(before, item_ids)
+        if (after === before) return null
+        _thread_state.value = after
+        return before
+    }
+
+    private fun put_messages_back_in_thread(before: ThreadUiState?, item_ids: Collection<String>) {
+        if (before == null) return
+        _thread_state.update { thread_with_messages_restored(it, before, item_ids) }
     }
 
     private fun set_archived_in_view(item_ids: Collection<String>, archived: Boolean) {

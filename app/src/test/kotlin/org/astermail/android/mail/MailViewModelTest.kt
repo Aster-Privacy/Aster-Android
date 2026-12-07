@@ -1234,6 +1234,54 @@ class MailViewModelTest {
     }
 
     @Test
+    fun `mark_spam on a thread reports every message in the conversation`() = runTest {
+        val page = fake_inbox_page(1).let { p -> p.copy(items = p.items.map { it.copy(thread_message_count = 3) }) }
+        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.mark_spam(any(), any(), any()) } returns Result.success(Unit)
+
+        vm.load_inbox()
+        advanceUntilIdle()
+
+        vm.mark_spam(listOf("id_1"))
+        advanceUntilIdle()
+
+        clear_dispatcher_records()
+        coVerify { repository.mark_spam(eq(listOf("id_1")), any(), eq(listOf("thread_1"))) }
+    }
+
+    @Test
+    fun `mark_spam on one message leaves the rest of the conversation alone`() = runTest {
+        val page = fake_inbox_page(1).let { p -> p.copy(items = p.items.map { it.copy(thread_message_count = 3) }) }
+        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.mark_spam(any(), any(), any()) } returns Result.success(Unit)
+
+        vm.load_inbox()
+        advanceUntilIdle()
+
+        vm.mark_spam(listOf("id_1"), message_scope = true)
+        advanceUntilIdle()
+
+        clear_dispatcher_records()
+        coVerify { repository.mark_spam(eq(listOf("id_1")), any(), eq(emptyList())) }
+    }
+
+    @Test
+    fun `unmark_spam on one message leaves the rest of the conversation alone`() = runTest {
+        val page = fake_inbox_page(1).let { p -> p.copy(items = p.items.map { it.copy(thread_message_count = 3, is_spam = true) }) }
+        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.unmark_spam(any(), any()) } returns Result.failure(RuntimeException("x"))
+
+        vm.load_inbox()
+        advanceUntilIdle()
+
+        vm.unmark_spam(listOf("id_1"), message_scope = true)
+        advanceUntilIdle()
+
+        clear_dispatcher_records()
+        coVerify { repository.unmark_spam(eq(listOf("id_1")), eq(emptyList())) }
+    }
+
+    @Test
     fun `report_phishing in spam keeps the item and reports the sender`() = runTest {
         val page = fake_inbox_page(3)
         coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
