@@ -260,7 +260,10 @@ class MailViewModel @Inject constructor(
     ) {
         val rules_changed = repository.set_custom_categories(rules)
         val learned_changed = repository.set_learned_categories(learn_enabled, learned)
-        apply_category_signature(rules_changed || learned_changed)
+        apply_category_signature(
+            changed = rules_changed || learned_changed,
+            keep_position = learned_changed && !rules_changed,
+        )
     }
 
     private val _learned_category_edits =
@@ -285,7 +288,7 @@ class MailViewModel @Inject constructor(
         _learned_category_edits.trySend(edit)
     }
 
-    private fun apply_category_signature(changed: Boolean) {
+    private fun apply_category_signature(changed: Boolean, keep_position: Boolean = false) {
         val signature = repository.custom_categories_fingerprint.toString(16)
         when (category_signature_action(folder_cache_store.categories_signature(), signature, changed)) {
             CategorySignatureAction.keep -> return
@@ -299,12 +302,13 @@ class MailViewModel @Inject constructor(
         }
         folder_cache_store.set_categories_signature(signature)
         search_index_manager.expire_inbox_sync()
-        list_scroll_anchors.clear()
+        if (!keep_position) list_scroll_anchors.clear()
         folder_cache.clear()
         folder_cache_time.clear()
         clear_folder_cache_store()
         folder_cache_store.set_layout_signature(list_layout_signature())
         replace_on_revalidate = true
+        replace_keeps_depth = keep_position
         refresh_job?.cancel()
         refresh()
     }
@@ -1184,6 +1188,7 @@ class MailViewModel @Inject constructor(
         clear_folder_cache_store()
         folder_cache_store.set_layout_signature(signature)
         replace_on_revalidate = true
+        replace_keeps_depth = false
         user_initiated_reload()
     }
 
@@ -1289,6 +1294,7 @@ class MailViewModel @Inject constructor(
         failed_open_ids.clear()
         labels_token = null
         replace_on_revalidate = false
+        replace_keeps_depth = false
         _inbox_state.value = InboxUiState()
         _thread_state.value = ThreadUiState()
         _search_state.value = SearchUiState()
@@ -1728,9 +1734,13 @@ class MailViewModel @Inject constructor(
 
     @Volatile private var replace_on_revalidate = false
 
+    @Volatile private var replace_keeps_depth = false
+
     private suspend fun verify_loaded_rows(first: InboxPage, folder: String, is_read: Boolean?): InboxPage {
         val state = _inbox_state.value
-        if (replace_on_revalidate || state.current_folder != folder) return first
+        if (!revalidation_walks_shown_rows(replace_on_revalidate, replace_keeps_depth, state.current_folder == folder)) {
+            return first
+        }
         val now = System.currentTimeMillis()
         val shown = state.items.filter {
             folder_matches(folder, it) && !restore_protected(it.id, now) && !removal_suppressed(it.id, folder, now)
@@ -1747,6 +1757,7 @@ class MailViewModel @Inject constructor(
     private fun merge_page(page: InboxPage, prior_items: List<InboxItem>, folder: String): MergeResult {
         if (!replace_on_revalidate) return merge_with_previous(page, prior_items, folder)
         replace_on_revalidate = false
+        replace_keeps_depth = false
         val replaced = merge_with_previous(page, emptyList(), folder)
         return replaced.copy(items = folder_cache_carry_decrypted(replaced.items, prior_items))
     }
@@ -1763,7 +1774,10 @@ class MailViewModel @Inject constructor(
             load_inbox(folder, force = true)
             return
         }
-        if (replace_items) replace_on_revalidate = true
+        if (replace_items) {
+            replace_on_revalidate = true
+            replace_keeps_depth = false
+        }
         inbox_load_job?.cancel()
         if (current.is_loading || current.initial) {
             _inbox_state.value = current.copy(is_loading = false, initial = false, cache_pending = false)
@@ -2196,6 +2210,7 @@ class MailViewModel @Inject constructor(
         cancel_list_jobs()
         filtered_list_time = 0L
         replace_on_revalidate = false
+        replace_keeps_depth = false
         val filtered = !read_filter_allows_cache_write(wanted)
         val kept = items_matching_read_filter(current.items, wanted)
         _inbox_state.value = InboxUiState(

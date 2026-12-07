@@ -484,10 +484,6 @@ private const val EMPTY_STATE_SETTLE_MS = 700L
 private const val ROW_REMOVAL_QUIET_MS = 1_500L
 private const val CATEGORY_DRAIN_SKELETON_MAX_MS = 2500L
 
-private const val SCROLL_RESTORE_WINDOW_MS = 2_500L
-
-private class InboxScrollRestore(val anchor: ListScrollAnchor?)
-
 private const val REFRESH_SCROLL_SETTLE_MS = 1500L
 
 private const val DRAG_HAPTIC_MIN_GAP_MS = 55L
@@ -1358,31 +1354,10 @@ fun InboxScreen(
         mail_vm.set_page_size(prefs_page_size)
     }
 
-    var last_scroll_reset_key by rememberSaveable { mutableStateOf("") }
-    var pending_scroll_reset by remember { mutableStateOf(false) }
     val scroll_scope_key = "$sort_mode|$current_folder|${if (categories_enabled) active_category else ""}"
-    val top_token_seen = remember {
-        intArrayOf(
-            if (scroll_top_token > 0 && scroll_top_token != mail_vm.consumed_scroll_top_token) 0 else scroll_top_token,
-        )
-    }
-    val scroll_restore = remember {
-        val fresh_top_request = scroll_top_token > 0 && scroll_top_token != mail_vm.consumed_scroll_top_token
-        if (fresh_top_request) {
-            mail_vm.consumed_scroll_top_token = scroll_top_token
-            mail_vm.list_scroll_anchors.remove(scroll_scope_key)
-        }
-        InboxScrollRestore(if (fresh_top_request) null else mail_vm.list_scroll_anchors[scroll_scope_key])
-    }
-    var scroll_restore_active by remember { mutableStateOf(scroll_restore.anchor != null) }
-    LaunchedEffect(sort_mode, current_folder, active_category, categories_enabled) {
-        val reset_key = scroll_scope_key
-        if (last_scroll_reset_key.isNotEmpty() && last_scroll_reset_key != reset_key && !scroll_restore_active) {
-            pending_scroll_reset = true
-            list_state.scrollToItem(0)
-        }
-        last_scroll_reset_key = reset_key
-    }
+    val scroll_scope = remember_inbox_scroll_scope(mail_vm, list_state, scroll_scope_key, scroll_top_token)
+    var pending_scroll_reset by scroll_scope::pending_reset
+    var scroll_restore_active by scroll_scope::restore_active
     var animated_scope_key by remember { mutableStateOf(scroll_scope_key) }
     val list_items_animate = inbox_list_items_animate(scroll_scope_key, animated_scope_key, pending_scroll_reset)
     LaunchedEffect(scroll_scope_key, pending_scroll_reset) {
@@ -1464,68 +1439,14 @@ fun InboxScreen(
     )
     val top_thread_key = visible_threads.firstOrNull()?.thread_id
     val latest_visible_threads by rememberUpdatedState(visible_threads)
-    LaunchedEffect(list_state) {
-        val anchor = scroll_restore.anchor
-        if (anchor == null) {
-            scroll_restore_active = false
-            return@LaunchedEffect
-        }
-        val drag_watch = launch {
-            list_state.interactionSource.interactions
-                .first { it is androidx.compose.foundation.interaction.DragInteraction.Start }
-            scroll_restore_active = false
-        }
-        withTimeoutOrNull(SCROLL_RESTORE_WINDOW_MS) {
-            snapshotFlow { list_state.layoutInfo }.collect { info ->
-                if (fast_scroll_drag.dragging) scroll_restore_active = false
-                if (!scroll_restore_active) return@collect
-                val first = info.visibleItemsInfo.firstOrNull() ?: return@collect
-                if (first.key == anchor.key) {
-                    if (list_state.firstVisibleItemScrollOffset != anchor.offset) {
-                        list_state.requestScrollToItem(first.index, anchor.offset)
-                    }
-                    return@collect
-                }
-                val rows = latest_visible_threads
-                val row_position = rows.indexOfFirst { it.thread_id == anchor.key }
-                if (row_position < 0) return@collect
-                val visible_row = info.visibleItemsInfo.firstOrNull { item ->
-                    val key = item.key
-                    key is String && !key.startsWith("_")
-                }
-                val leading = visible_row?.let { row ->
-                    val position = rows.indexOfFirst { it.thread_id == row.key }
-                    if (position < 0) 0 else row.index - position
-                } ?: 0
-                list_state.requestScrollToItem(leading.coerceAtLeast(0) + row_position, anchor.offset)
-            }
-        }
-        drag_watch.cancel()
-        scroll_restore_active = false
-    }
-    LaunchedEffect(list_state, scroll_scope_key) {
-        mail_vm.last_list_scope_key = scroll_scope_key
-        snapshotFlow {
-            val info = list_state.layoutInfo
-            val key = info.visibleItemsInfo.firstOrNull()?.key
-            if (info.totalItemsCount == 0) {
-                null
-            } else if (list_state.firstVisibleItemIndex == 0 && list_state.firstVisibleItemScrollOffset == 0) {
-                ListScrollAnchor("", 0)
-            } else if (key is String && !key.startsWith("_")) {
-                ListScrollAnchor(key, list_state.firstVisibleItemScrollOffset)
-            } else {
-                ListScrollAnchor("", 0)
-            }
-        }.distinctUntilChanged().collect { anchor ->
-            if (anchor == null || scroll_restore_active) return@collect
-            if (anchor.key.isEmpty()) {
-                mail_vm.list_scroll_anchors.remove(scroll_scope_key)
-            } else {
-                mail_vm.list_scroll_anchors[scroll_scope_key] = anchor
-            }
-        }
-    }
+    inbox_scroll_anchor_effects(
+        scope = scroll_scope,
+        mail_vm = mail_vm,
+        list_state = list_state,
+        scroll_scope_key = scroll_scope_key,
+        visible_thread_ids = remember(visible_threads) { visible_threads.map { it.thread_id } },
+        fast_scroll_dragging = { fast_scroll_drag.dragging },
+    )
     LaunchedEffect(top_thread_key) {
         if (scroll_restore_active) return@LaunchedEffect
         val near_top = list_state.firstVisibleItemIndex == 0 ||
@@ -2371,8 +2292,8 @@ fun InboxScreen(
         header_hidden = false
     }
     LaunchedEffect(scroll_top_token) {
-        if (scroll_top_token <= 0 || scroll_top_token == top_token_seen[0]) return@LaunchedEffect
-        top_token_seen[0] = scroll_top_token
+        if (scroll_top_token <= 0 || scroll_top_token == scroll_scope.top_token_seen[0]) return@LaunchedEffect
+        scroll_scope.top_token_seen[0] = scroll_top_token
         mail_vm.consumed_scroll_top_token = scroll_top_token
         list_state.scrollToItem(0)
         header_offset_px.floatValue = 0f
