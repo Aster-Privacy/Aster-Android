@@ -9,6 +9,7 @@
     <string name="recovery_reminder_body">Adres e-mail do odzyskiwania pozwala odzyskać dostęp do konta, gdy zapomnisz hasła.</string>
     <string name="recovery_reminder_action">Dodaj adres do odzyskiwania</string>
     <string name="recovery_reminder_later">Później</string>
+    <string name="recovery_reminder_dont_show_again">Nie pokazuj ponownie</string>
     <string name="plan_prompt_title">Korzystaj z Aster Mail w pełni</string>
     <string name="plan_prompt_body">Przejdź na wyższy plan, aby uzyskać więcej miejsca, więcej aliasów i więcej własnych domen.</string>
     <string name="plan_prompt_action">Zobacz plany</string>

@@ -9,6 +9,7 @@
     <string name="recovery_reminder_body">Un correo de recuperación te permite volver a entrar en tu cuenta si olvidas la contraseña.</string>
     <string name="recovery_reminder_action">Añadir correo de recuperación</string>
     <string name="recovery_reminder_later">Más tarde</string>
+    <string name="recovery_reminder_dont_show_again">No volver a mostrar</string>
     <string name="plan_prompt_title">Saca más partido a Aster Mail</string>
     <string name="plan_prompt_body">Mejora tu plan para obtener más almacenamiento, más alias y más dominios propios.</string>
     <string name="plan_prompt_action">Ver planes</string>

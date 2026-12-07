@@ -9,6 +9,7 @@
     <string name="recovery_reminder_body">Um e-mail de recuperação permite-lhe voltar a entrar na sua conta se se esquecer da palavra-passe.</string>
     <string name="recovery_reminder_action">Adicionar e-mail de recuperação</string>
     <string name="recovery_reminder_later">Depois</string>
+    <string name="recovery_reminder_dont_show_again">Não mostrar novamente</string>
     <string name="plan_prompt_title">Tire mais partido do Aster Mail</string>
     <string name="plan_prompt_body">Atualize o plano para ter mais armazenamento, mais aliases e mais domínios personalizados.</string>
     <string name="plan_prompt_action">Ver planos</string>

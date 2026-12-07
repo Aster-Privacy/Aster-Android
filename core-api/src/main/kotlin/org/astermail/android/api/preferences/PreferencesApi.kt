@@ -81,6 +81,7 @@ data class UserPreferences(
     val reduce_transparency: Boolean = false,
     val underline_links: Boolean = false,
     val hide_scrollbars: Boolean = false,
+    val hide_recovery_email_reminder: Boolean = false,
     val color_vision: String = "none",
     val dyslexia_font: Boolean = false,
     val text_spacing: Boolean = false,

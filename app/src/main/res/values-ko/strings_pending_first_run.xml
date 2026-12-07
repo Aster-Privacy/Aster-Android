@@ -9,6 +9,7 @@
     <string name="recovery_reminder_body">복구 이메일이 있으면 비밀번호를 잊어도 계정에 다시 로그인할 수 있습니다.</string>
     <string name="recovery_reminder_action">복구 이메일 추가</string>
     <string name="recovery_reminder_later">나중에</string>
+    <string name="recovery_reminder_dont_show_again">다시 보지 않기</string>
     <string name="plan_prompt_title">Aster Mail 더 활용하기</string>
     <string name="plan_prompt_body">업그레이드하면 저장 공간이 늘어나고 더 많은 별칭과 사용자 지정 도메인을 사용할 수 있습니다.</string>
     <string name="plan_prompt_action">요금제 보기</string>

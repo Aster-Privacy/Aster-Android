@@ -174,6 +174,8 @@ fun FirstRunPromptCard(
     on_action: () -> Unit,
     on_dismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    secondary_dismiss_label: String? = null,
+    on_secondary_dismiss: () -> Unit = {},
 ) {
     val colors = AsterMaterial.colors
     val reduce_motion = aster_reduce_motion()
@@ -215,6 +217,17 @@ fun FirstRunPromptCard(
                     modifier = Modifier.fillMaxWidth(),
                     spacing = AsterSpacing.xs,
                 ) {
+                    if (secondary_dismiss_label != null) {
+                        TextButton(onClick = on_secondary_dismiss) {
+                            Text(
+                                text = secondary_dismiss_label,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.text_secondary,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
                     if (dismiss_label != null) {
                         TextButton(onClick = on_dismiss) {
                             Text(
@@ -246,6 +259,7 @@ fun RecoveryReminderCard(
     visible: Boolean,
     on_add_recovery: () -> Unit,
     on_later: () -> Unit,
+    on_dont_show_again: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     FirstRunPromptCard(
@@ -258,6 +272,8 @@ fun RecoveryReminderCard(
         on_action = on_add_recovery,
         on_dismiss = on_later,
         modifier = modifier,
+        secondary_dismiss_label = stringResource(R.string.recovery_reminder_dont_show_again),
+        on_secondary_dismiss = on_dont_show_again,
     )
 }
 

@@ -9,6 +9,7 @@
     <string name="recovery_reminder_body">Une adresse de récupération vous permet de retrouver votre compte si vous oubliez votre mot de passe.</string>
     <string name="recovery_reminder_action">Ajouter une adresse de récupération</string>
     <string name="recovery_reminder_later">Plus tard</string>
+    <string name="recovery_reminder_dont_show_again">Ne plus afficher</string>
     <string name="plan_prompt_title">Tirez le meilleur d\'Aster Mail</string>
     <string name="plan_prompt_body">Passez à un forfait supérieur pour plus de stockage, plus d\'alias et plus de domaines personnalisés.</string>
     <string name="plan_prompt_action">Voir les forfaits</string>

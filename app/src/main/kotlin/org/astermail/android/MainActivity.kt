@@ -3582,6 +3582,10 @@ private fun InboxWithDrawer(nav_controller: NavHostController) {
         !phrase_prompt_dismissed &&
         now_ms >= phrase_prompt_snooze_until
 
+    val recovery_email_reminder_on = prefs != null &&
+        (settings_state.preferences_authoritative || settings_state.preferences_cached) &&
+        !prefs.hide_recovery_email_reminder
+
     val show_recovery_prompt = !show_phrase_prompt &&
         recovery_prompt_due &&
         !first_run_setup_pending &&
@@ -3590,7 +3594,11 @@ private fun InboxWithDrawer(nav_controller: NavHostController) {
         (
             needs_codes ||
                 codes_running_low ||
-                (settings_state.recovery_email_known && !settings_state.recovery_email_set)
+                (
+                    settings_state.recovery_email_known &&
+                        !settings_state.recovery_email_set &&
+                        recovery_email_reminder_on
+                    )
             )
 
     val recovery_prompt_wants_codes = needs_codes || codes_running_low
@@ -3673,6 +3681,12 @@ private fun InboxWithDrawer(nav_controller: NavHostController) {
                         theme_vm_inbox.snooze_recovery(
                             org.astermail.android.ui.onboarding.first_run_recovery_snooze_ms,
                         )
+                    },
+                    on_dont_show_again = {
+                        recovery_prompt_dismissed = true
+                        settings_state.preferences?.let { current ->
+                            settings_vm.save_preferences(current.copy(hide_recovery_email_reminder = true))
+                        }
                     },
                 )
             } else {
