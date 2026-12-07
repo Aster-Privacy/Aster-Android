@@ -39,6 +39,11 @@ object DecryptedMimeAttachments {
 
     private val store = LinkedHashMap<String, List<MimeAttachmentPart>>(16, 0.75f, true)
 
+    private val read_without_files = object : LinkedHashMap<String, Boolean>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?): Boolean =
+            size > MAX_LISTED_MESSAGES
+    }
+
     fun keep_from_plaintext(mail_item_id: String?, plaintext: String, plaintext_bytes: ByteArray? = null) {
         if (mail_item_id.isNullOrBlank()) return
         val parts = if (plaintext_bytes != null) {
@@ -46,13 +51,17 @@ object DecryptedMimeAttachments {
         } else {
             MimeAttachmentExtractor.extract(plaintext)
         }
-        if (parts.isEmpty()) return
+        if (parts.isEmpty()) {
+            synchronized(store) { read_without_files[mail_item_id] = true }
+            return
+        }
         put(mail_item_id, parts)
     }
 
     fun put(mail_item_id: String, parts: List<MimeAttachmentPart>) {
         synchronized(store) {
             store[mail_item_id] = parts
+            read_without_files.remove(mail_item_id)
             listings[mail_item_id] = describe(mail_item_id, parts)
             var total = store.values.sumOf { list -> list.sumOf { it.data.size.toLong() } }
             val iterator = store.entries.iterator()
@@ -75,8 +84,23 @@ object DecryptedMimeAttachments {
         server: List<MessageAttachment>,
     ): List<MessageAttachment> {
         val local = attachments_for(mail_item_id)
-        if (local.isEmpty()) return server
+        if (local.isEmpty()) {
+            val was_read = synchronized(store) { read_without_files.containsKey(mail_item_id) }
+            return if (was_read) server.filterNot { is_wrapper_row(it) } else server
+        }
         return server.filterNot { is_local(it.id) || is_wrapper_row(it) } + local
+    }
+
+    fun reconcile(
+        shown: Map<String, List<MessageAttachment>>,
+        mail_item_ids: Collection<String>,
+    ): Map<String, List<MessageAttachment>> {
+        val updates = mail_item_ids.distinct().mapNotNull { id ->
+            val current = shown[id].orEmpty()
+            val next = merge_into(id, current.filterNot { is_local(it.id) })
+            if (next == current) null else id to next
+        }
+        return if (updates.isEmpty()) shown else shown + updates
     }
 
     fun is_local(attachment_id: String): Boolean = attachment_id.startsWith(ID_PREFIX)
@@ -112,6 +136,7 @@ object DecryptedMimeAttachments {
         synchronized(store) {
             store.clear()
             listings.clear()
+            read_without_files.clear()
         }
     }
 
