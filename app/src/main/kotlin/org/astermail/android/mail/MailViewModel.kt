@@ -1018,6 +1018,7 @@ class MailViewModel @Inject constructor(
                             messages = current.messages.map { message ->
                                 if (message.is_body_pending) settled[message.id] ?: message else message
                             },
+                            attachments = DecryptedMimeAttachments.reconcile(current.attachments, settled.keys),
                         )
                     }
                 }
@@ -3291,7 +3292,7 @@ class MailViewModel @Inject constructor(
                         state.attachments[k].orEmpty().none { a -> a.encrypted_data != null }
                     }
                     state.copy(
-                        attachments = state.attachments + fresh,
+                        attachments = DecryptedMimeAttachments.reconcile(state.attachments + fresh, fresh.keys),
                         attachments_failed = false,
                         attachments_loading = state.attachments_loading - loading_ids,
                         attachments_settled = state.attachments_settled + expected_ids,

@@ -139,4 +139,35 @@ class DecryptedMimeRetentionTest {
         val id = DecryptedMimeAttachments.attachments_for("latin").single().id
         assertArrayEquals(content, DecryptedMimeAttachments.bytes_for(id))
     }
+
+    @Test
+    fun wrapper_rows_are_hidden_after_a_text_only_message_is_read() {
+        val server = listOf(
+            server_row("a", "version.txt", "application/pgp-encrypted", 11),
+            server_row("b", "encrypted.asc", "application/octet-stream", 900),
+        )
+        DecryptedMimeAttachments.keep_from_plaintext(
+            "text-only",
+            "Content-Type: text/plain; charset=utf-8\r\n\r\nhello\r\n",
+        )
+
+        assertEquals(emptyList<MessageAttachment>(), DecryptedMimeAttachments.merge_into("text-only", server))
+    }
+
+    @Test
+    fun a_list_shown_before_the_body_was_read_picks_up_the_inner_files() {
+        val wrappers = listOf(
+            server_row("a", "version.txt", "application/pgp-encrypted", 11),
+            server_row("b", "encrypted.asc", "application/octet-stream", 900),
+        )
+        val untouched = listOf(server_row("c", "notes.txt", "text/plain", 5))
+        val shown = mapOf("late" to wrappers, "other" to untouched)
+        DecryptedMimeAttachments.put("late", listOf(part("report.pdf"), part("photo.png")))
+
+        val next = DecryptedMimeAttachments.reconcile(shown, listOf("late", "other"))
+
+        assertEquals(listOf("report.pdf", "photo.png"), next["late"]!!.map { it.filename })
+        assertTrue(next["late"]!!.all { DecryptedMimeAttachments.is_local(it.id) })
+        assertEquals(untouched, next["other"])
+    }
 }
