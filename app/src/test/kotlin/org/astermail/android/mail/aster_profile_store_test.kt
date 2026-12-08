@@ -82,6 +82,18 @@ class aster_profile_store_test {
     }
 
     @Test
+    fun `primed profiles survive a late store attach`() {
+        val dir = tmp.newFolder()
+        java.io.File(dir, "aster_peer_profiles.json").writeText(
+            encode_profile_store(mapOf("a@astermail.org" to PublicProfile(profile_picture = "https://cdn.example/old.png"))),
+        )
+        val subject = resolver()
+        subject.prime("a@astermail.org", display_name = "A", profile_picture = "https://cdn.example/new.png")
+        subject.attach_store(dir)
+        assertEquals("https://cdn.example/new.png", subject.profiles.value["a@astermail.org"]?.profile_picture)
+    }
+
+    @Test
     fun `corrupt store is ignored`() {
         val dir = tmp.newFolder()
         java.io.File(dir, "aster_peer_profiles.json").writeText("{not json")
