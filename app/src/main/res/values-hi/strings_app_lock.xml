@@ -28,4 +28,8 @@
     <string name="app_lock_timeout_fifteen_minutes">15 मिनट</string>
     <string name="app_lock_timeout_one_hour">1 घंटा</string>
     <string name="section_app_access">ऐप एक्सेस</string>
+    <string name="app_lock_biometric_needs_app_lock">बायोमेट्रिक्स इस्तेमाल करने के लिए, ऐप लॉक चालू करें।</string>
+    <string name="app_lock_biometric_needs_enrollment">बायोमेट्रिक्स इस्तेमाल करने के लिए, अपने फ़ोन की सेटिंग में फ़िंगरप्रिंट या चेहरा जोड़ें।</string>
+    <string name="app_lock_biometric_needs_update">बायोमेट्रिक्स इस्तेमाल करने के लिए, अपने फ़ोन पर नया सुरक्षा अपडेट इंस्टॉल करें।</string>
+    <string name="app_lock_biometric_enroll_failed">बायोमेट्रिक अनलॉक चालू नहीं हो सका। फिर से कोशिश करें।</string>
 </resources>

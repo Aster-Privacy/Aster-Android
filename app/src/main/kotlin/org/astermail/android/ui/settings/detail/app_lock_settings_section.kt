@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -43,6 +44,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import org.astermail.android.R
 import org.astermail.android.design.AsterMaterial
 import org.astermail.android.design.AsterSpacing
@@ -51,8 +55,12 @@ import org.astermail.android.security.AppLockMode
 import org.astermail.android.security.AppLockStore
 import org.astermail.android.security.AppLockTimeout
 import org.astermail.android.security.BiometricEnrollOrigin
+import org.astermail.android.security.BiometricToggleState
 import org.astermail.android.security.BiometricUnlockGate
 import org.astermail.android.security.DeviceCredentialResult
+import org.astermail.android.security.biometric_error_message
+import org.astermail.android.security.biometric_toggle_state
+import org.astermail.android.security.strong_biometric_availability
 import org.astermail.android.ui.common.find_host_activity
 import org.astermail.android.ui.security.AppLockSetupSheet
 import org.astermail.android.ui.security.AppLockVerifySheet
@@ -96,11 +104,8 @@ private fun app_lock_rows(store: AppLockStore) {
     var pending_action by remember { mutableStateOf<(() -> Unit)?>(null) }
     var timeout_expanded by remember { mutableStateOf(false) }
 
-    val biometric_available = remember {
-        androidx.biometric.BiometricManager.from(context).canAuthenticate(
-            androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG,
-        ) == androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS
-    }
+    var biometric_availability by remember { mutableStateOf(strong_biometric_availability(context)) }
+    val biometric_toggle = biometric_toggle_state(enabled, biometric_availability)
     val screen_lock_available = remember { has_secure_screen_lock(context) }
 
     fun refresh() {
@@ -109,9 +114,19 @@ private fun app_lock_rows(store: AppLockStore) {
         timeout = store.timeout()
         hide_notifications = store.notification_content_hidden_setting()
         biometric_enabled = BiometricUnlockGate.is_enrolled(context)
+        biometric_availability = strong_biometric_availability(context)
     }
 
     LaunchedEffect(config_version) { refresh() }
+
+    val lifecycle_owner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycle_owner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) refresh()
+        }
+        lifecycle_owner.lifecycle.addObserver(observer)
+        onDispose { lifecycle_owner.lifecycle.removeObserver(observer) }
+    }
 
     val device_error_str = stringResource(R.string.app_lock_device_error)
     val device_unavailable_str = stringResource(R.string.app_lock_device_unavailable)
@@ -119,6 +134,7 @@ private fun app_lock_rows(store: AppLockStore) {
     val verify_title = stringResource(R.string.app_lock_verify_title)
     val device_setup_title = stringResource(R.string.app_lock_device_setup_title)
     val device_setup_subtitle = stringResource(R.string.app_lock_device_setup_subtitle)
+    val biometric_enroll_failed_str = stringResource(R.string.app_lock_biometric_enroll_failed)
 
     fun host(): FragmentActivity? = context.find_host_activity() as? FragmentActivity
 
@@ -174,8 +190,11 @@ private fun app_lock_rows(store: AppLockStore) {
             activity = activity,
             origin = BiometricEnrollOrigin.SETTINGS_AFTER_PIN,
             pin_verified = true,
-            biometric_available = biometric_available,
-        ) { biometric_enabled = it }
+            biometric_available = biometric_toggle == BiometricToggleState.READY,
+            on_failure = { message -> toast(biometric_error_message(message, biometric_enroll_failed_str)) },
+        ) { ok ->
+            biometric_enabled = ok && BiometricUnlockGate.is_enrolled(context)
+        }
     }
 
     val disable_str = stringResource(R.string.app_lock_enter_to_disable)
@@ -222,12 +241,20 @@ private fun app_lock_rows(store: AppLockStore) {
                     .padding(vertical = AsterSpacing.sm),
             )
         }
-        if (enabled && biometric_available) {
+        if (biometric_toggle != BiometricToggleState.HIDDEN) {
             settings_row_gap()
             settings_toggle_row(
                 title = stringResource(R.string.app_lock_use_biometric),
-                subtitle = stringResource(R.string.app_lock_biometric_subtitle),
-                checked = biometric_enabled,
+                subtitle = stringResource(
+                    when (biometric_toggle) {
+                        BiometricToggleState.NEEDS_APP_LOCK -> R.string.app_lock_biometric_needs_app_lock
+                        BiometricToggleState.NEEDS_ENROLLMENT -> R.string.app_lock_biometric_needs_enrollment
+                        BiometricToggleState.NEEDS_UPDATE -> R.string.app_lock_biometric_needs_update
+                        else -> R.string.app_lock_biometric_subtitle
+                    },
+                ),
+                checked = biometric_enabled && biometric_toggle == BiometricToggleState.READY,
+                enabled = biometric_toggle == BiometricToggleState.READY,
                 test_tag = "app_lock_biometric_toggle",
                 on_change = { want ->
                     if (want) {

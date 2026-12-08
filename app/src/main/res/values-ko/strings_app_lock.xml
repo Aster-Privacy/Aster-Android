@@ -28,4 +28,8 @@
     <string name="app_lock_timeout_fifteen_minutes">15분</string>
     <string name="app_lock_timeout_one_hour">1시간</string>
     <string name="section_app_access">앱 접근</string>
+    <string name="app_lock_biometric_needs_app_lock">생체 인식을 사용하려면 앱 잠금을 켜세요.</string>
+    <string name="app_lock_biometric_needs_enrollment">생체 인식을 사용하려면 휴대전화 설정에서 지문이나 얼굴을 등록하세요.</string>
+    <string name="app_lock_biometric_needs_update">생체 인식을 사용하려면 휴대전화에 최신 보안 업데이트를 설치하세요.</string>
+    <string name="app_lock_biometric_enroll_failed">생체 인식 잠금 해제를 켜지 못했습니다. 다시 시도하세요.</string>
 </resources>
