@@ -390,4 +390,6 @@
     <plurals name="guard_step_up_attempts_left">
         <item quantity="other">계정이 15분 동안 잠기기 전까지 %1$d번 더 시도할 수 있습니다.</item>
     </plurals>
+    <string name="guard_approve_unreachable_title">이 요청을 불러올 수 없습니다</string>
+    <string name="guard_approve_unreachable">Aster Mail이 서버에 연결하지 못했습니다. 연결을 확인한 후 다시 시도하세요.</string>
 </resources>

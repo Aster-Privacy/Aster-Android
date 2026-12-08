@@ -409,4 +409,6 @@
         <item quantity="one">Tem mais 1 tentativa antes de a sua conta ser bloqueada durante 15 minutos.</item>
         <item quantity="other">Tem mais %1$d tentativas antes de a sua conta ser bloqueada durante 15 minutos.</item>
     </plurals>
+    <string name="guard_approve_unreachable_title">Não é possível carregar este pedido</string>
+    <string name="guard_approve_unreachable">O Aster Mail não conseguiu contactar o servidor. Verifique a sua ligação e tente novamente.</string>
 </resources>

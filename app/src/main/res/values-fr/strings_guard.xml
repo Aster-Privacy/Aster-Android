@@ -409,4 +409,6 @@
         <item quantity="one">Il vous reste 1 tentative avant que votre compte soit verrouillé pendant 15 minutes.</item>
         <item quantity="other">Il vous reste %1$d tentatives avant que votre compte soit verrouillé pendant 15 minutes.</item>
     </plurals>
+    <string name="guard_approve_unreachable_title">Impossible de charger cette demande</string>
+    <string name="guard_approve_unreachable">Aster Mail n\'a pas pu joindre le serveur. Vérifiez votre connexion, puis réessayez.</string>
 </resources>

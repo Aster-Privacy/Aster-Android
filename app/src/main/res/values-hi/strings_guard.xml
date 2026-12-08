@@ -400,4 +400,6 @@
         <item quantity="one">आपका खाता 15 मिनट के लिए लॉक होने से पहले आपके पास 1 प्रयास बचा है।</item>
         <item quantity="other">आपका खाता 15 मिनट के लिए लॉक होने से पहले आपके पास %1$d प्रयास बचे हैं।</item>
     </plurals>
+    <string name="guard_approve_unreachable_title">यह अनुरोध लोड नहीं हो सका</string>
+    <string name="guard_approve_unreachable">Aster Mail सर्वर तक नहीं पहुँच सका। अपना कनेक्शन जाँचें, फिर दोबारा कोशिश करें।</string>
 </resources>

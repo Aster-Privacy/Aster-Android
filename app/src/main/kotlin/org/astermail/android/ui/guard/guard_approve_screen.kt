@@ -69,6 +69,8 @@ import org.astermail.android.ui.common.secure_screen
 
 const val GUARD_SHEET_CLOSE_DELAY_MS = 1400L
 
+fun guard_approve_vm_key(request_id: String?): String = "guard_approve_" + request_id.orEmpty()
+
 val guard_approve_dialog_properties = DialogProperties(
     usePlatformDefaultWidth = false,
     decorFitsSystemWindows = false,
@@ -102,6 +104,7 @@ fun guard_approve_host(
         on_close = on_close,
         on_unlock = on_unlock ?: view_model::retry_unlocked,
         on_secure = on_secure,
+        on_retry_lookup = view_model::retry_lookup,
     )
 }
 
@@ -119,6 +122,7 @@ fun guard_approve_screen(
     on_unlock: () -> Unit = on_retry_unlocked,
     auto_close: Boolean = true,
     on_secure: (() -> Unit)? = null,
+    on_retry_lookup: () -> Unit = {},
 ) {
     secure_screen()
     BackHandler { on_close() }
@@ -161,6 +165,14 @@ fun guard_approve_screen(
                         stringResource(R.string.guard_approve_not_approver_title),
                         stringResource(R.string.guard_approve_not_approver),
                         on_close,
+                    )
+                    guard_approve_state.unreachable -> guard_result_block(
+                        title = stringResource(R.string.guard_approve_unreachable_title),
+                        body = stringResource(R.string.guard_approve_unreachable),
+                        primary_label = stringResource(R.string.guard_approve_try_again),
+                        on_primary = on_retry_lookup,
+                        secondary_label = stringResource(R.string.guard_approve_close),
+                        on_secondary = on_close,
                     )
                 }
             }

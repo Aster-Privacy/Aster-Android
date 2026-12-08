@@ -400,4 +400,6 @@
         <item quantity="one">Hesabınız 15 dakika kilitlenmeden önce 1 deneme hakkınız kaldı.</item>
         <item quantity="other">Hesabınız 15 dakika kilitlenmeden önce %1$d deneme hakkınız kaldı.</item>
     </plurals>
+    <string name="guard_approve_unreachable_title">Bu istek yüklenemiyor</string>
+    <string name="guard_approve_unreachable">Aster Mail sunucuya ulaşamadı. Bağlantınızı kontrol edip yeniden deneyin.</string>
 </resources>

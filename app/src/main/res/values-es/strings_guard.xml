@@ -409,4 +409,6 @@
         <item quantity="one">Te queda 1 intento antes de que tu cuenta se bloquee durante 15 minutos.</item>
         <item quantity="other">Te quedan %1$d intentos antes de que tu cuenta se bloquee durante 15 minutos.</item>
     </plurals>
+    <string name="guard_approve_unreachable_title">No se puede cargar esta solicitud</string>
+    <string name="guard_approve_unreachable">Aster Mail no pudo conectar con el servidor. Comprueba tu conexión y vuelve a intentarlo.</string>
 </resources>
