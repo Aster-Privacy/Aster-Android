@@ -1118,7 +1118,7 @@ fun InboxScreen(
     var select_all_loading by remember { mutableStateOf(false) }
     var scope_selection_confirmed by remember { mutableStateOf(false) }
     val selected_ids = remember { mutableStateListOf<String>() }
-    var show_empty_trash_dialog by remember { mutableStateOf(false) }
+    var empty_folder_pending by remember { mutableStateOf<empty_folder_action?>(null) }
     var show_discard_drafts_dialog by remember { mutableStateOf(false) }
     var selection_confirm_pending by remember { mutableStateOf<String?>(null) }
     var quick_delete_old_pending by remember { mutableStateOf<quick_delete_target?>(null) }
@@ -3223,7 +3223,8 @@ fun InboxScreen(
                         on_open_settings = on_open_settings,
                         on_open_upgrade = on_open_upgrade,
                         show_upgrade = show_upgrade_button,
-                        on_empty_trash = { show_empty_trash_dialog = true },
+                        on_empty_trash = { empty_folder_pending = empty_folder_action.trash },
+                        on_empty_spam = { empty_folder_pending = empty_folder_action.spam },
                         sort_mode = sort_mode,
                         on_sort_change = { sort_mode = it; sort_mode_user_set = true },
                         show_divider = scrolled_elevation && !colors.is_glass,
@@ -3614,17 +3615,20 @@ fun InboxScreen(
             },
         )
 
-        if (show_empty_trash_dialog) {
+        empty_folder_pending?.let { action ->
             org.astermail.android.design.components.AsterAlertDialog(
-                on_dismiss = { show_empty_trash_dialog = false },
-                title = stringResource(R.string.empty_trash),
-                message = stringResource(R.string.empty_trash_confirm),
+                on_dismiss = { empty_folder_pending = null },
+                title = stringResource(action.label),
+                message = stringResource(action.confirm_message),
                 confirm_label = stringResource(R.string.delete_all),
                 cancel_label = stringResource(R.string.cancel),
                 confirm_style = org.astermail.android.design.components.DialogConfirmStyle.destructive,
                 on_confirm = {
-                    show_empty_trash_dialog = false
-                    mail_vm.empty_trash()
+                    empty_folder_pending = null
+                    when (action) {
+                        empty_folder_action.trash -> mail_vm.empty_trash()
+                        empty_folder_action.spam -> mail_vm.empty_spam()
+                    }
                 },
             )
         }
@@ -3820,6 +3824,7 @@ internal fun inbox_top_bar(
     on_open_upgrade: () -> Unit = {},
     show_upgrade: Boolean = true,
     on_empty_trash: () -> Unit = {},
+    on_empty_spam: () -> Unit = {},
     sort_mode: InboxSortMode,
     on_sort_change: (InboxSortMode) -> Unit,
     show_divider: Boolean,
@@ -4069,13 +4074,16 @@ internal fun inbox_top_bar(
                         overflow_menu_open = false
                         on_refresh()
                     }
-                    if (current_folder == "trash") {
+                    empty_folder_action_for(current_folder)?.let { action ->
                         overflow_menu_item(
-                            label = stringResource(R.string.empty_trash),
+                            label = stringResource(action.label),
                             icon = TablerIcons.Trash,
                         ) {
                             overflow_menu_open = false
-                            on_empty_trash()
+                            when (action) {
+                                empty_folder_action.trash -> on_empty_trash()
+                                empty_folder_action.spam -> on_empty_spam()
+                            }
                         }
                     }
                     if (!show_tools) {
