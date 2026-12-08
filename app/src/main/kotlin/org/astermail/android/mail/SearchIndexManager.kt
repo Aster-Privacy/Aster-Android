@@ -406,6 +406,11 @@ class SearchIndexManager @Inject constructor(
             clear_walk_state_guarded(my_epoch)
             return null
         }
+        val owner = walk_owner() ?: return null
+        if (runCatching { pause_prefs.getString(KEY_WALK_OWNER, null) }.getOrNull() != owner) {
+            clear_walk_state_guarded(my_epoch)
+            return null
+        }
         val cursors = HashMap<Int, String>()
         val done = HashSet<Int>()
         val tail_cursors = HashMap<Int, String>()
@@ -447,6 +452,11 @@ class SearchIndexManager @Inject constructor(
         }
     }
 
+    private fun walk_owner(): String? =
+        runCatching { repository.current_account_id() }.getOrNull()
+            ?.takeIf { it.isNotBlank() }
+            ?.let(::walk_owner_tag)
+
     private suspend fun save_walk_cursor(scope_index: Int, cursor: String, head_stamp: Long?, my_epoch: Int) {
         mutex.withLock {
             if (epoch.get() != my_epoch) return@withLock
@@ -461,6 +471,7 @@ class SearchIndexManager @Inject constructor(
                     .putString(KEY_WALK_CURSOR_PREFIX + scope_index, cursor)
                     .remove(KEY_WALK_DONE_PREFIX + scope_index)
                     .putLong(KEY_WALK_STATE_AT, System.currentTimeMillis())
+                    .putString(KEY_WALK_OWNER, walk_owner())
                     .apply()
             }
         }
@@ -476,6 +487,7 @@ class SearchIndexManager @Inject constructor(
                     .putLong(KEY_WALK_TAIL_STAMP_PREFIX + scope_index, stamp)
                     .remove(KEY_WALK_DONE_PREFIX + scope_index)
                     .putLong(KEY_WALK_STATE_AT, System.currentTimeMillis())
+                    .putString(KEY_WALK_OWNER, walk_owner())
                     .apply()
             }
         }
@@ -508,6 +520,7 @@ class SearchIndexManager @Inject constructor(
                     .remove(KEY_WALK_HEAD_DIRTY_PREFIX + scope_index)
                     .putBoolean(KEY_WALK_DONE_PREFIX + scope_index, true)
                     .putLong(KEY_WALK_STATE_AT, System.currentTimeMillis())
+                    .putString(KEY_WALK_OWNER, walk_owner())
                     .apply()
             }
         }
@@ -521,6 +534,7 @@ class SearchIndexManager @Inject constructor(
                 if (dirty) {
                     editor.putBoolean(KEY_WALK_HEAD_DIRTY_PREFIX + scope_index, true)
                         .putLong(KEY_WALK_STATE_AT, System.currentTimeMillis())
+                        .putString(KEY_WALK_OWNER, walk_owner())
                 } else {
                     editor.remove(KEY_WALK_HEAD_DIRTY_PREFIX + scope_index)
                 }
@@ -554,7 +568,7 @@ class SearchIndexManager @Inject constructor(
 
     private fun clear_walk_state() {
         runCatching {
-            val editor = pause_prefs.edit().remove(KEY_WALK_STATE_AT)
+            val editor = pause_prefs.edit().remove(KEY_WALK_STATE_AT).remove(KEY_WALK_OWNER)
             index_scopes.indices.forEach { scope_index ->
                 editor.remove(KEY_WALK_CURSOR_PREFIX + scope_index)
                     .remove(KEY_WALK_TAIL_CURSOR_PREFIX + scope_index)
@@ -1030,7 +1044,7 @@ class SearchIndexManager @Inject constructor(
             val walked_ids = HashSet<String>()
             val incremental = has_fresh_full_build() && existing_ids.isNotEmpty()
             val quiet = incremental || (has_completed_build() && existing_ids.isNotEmpty())
-            val resume = if (quiet) null else load_walk_resume(my_epoch)
+            val resume = if (quiet || existing_ids.isEmpty()) null else load_walk_resume(my_epoch)
             if (!quiet && resume == null) clear_walk_state_guarded(my_epoch)
             val poisoned_ids = load_poisoned_ids()
             val poisoned_before = poisoned_ids.size
@@ -1521,6 +1535,7 @@ class SearchIndexManager @Inject constructor(
         const val KEY_WALK_TAIL_STAMP_PREFIX = "walk_tail_stamp_"
         const val KEY_WALK_HEAD_STAMP_PREFIX = "walk_head_stamp_"
         const val KEY_WALK_STATE_AT = "walk_state_at"
+        const val KEY_WALK_OWNER = "walk_owner"
         const val WALK_STATE_TTL_MS = 24 * 60 * 60 * 1000L
         const val MAX_POISONED_IDS = 2000
         const val STARTUP_BUILD_DELAY_MS = 4000L
@@ -1662,6 +1677,11 @@ class SearchIndexManager @Inject constructor(
         return indexable.map { it.id }.toSet()
     }
 }
+
+internal fun walk_owner_tag(account_id: String): String =
+    java.security.MessageDigest.getInstance("SHA-256")
+        .digest(account_id.toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it) }
 
 private class TailResume(val cursor: String, val frontier: Set<String>, val stamp: Long)
 

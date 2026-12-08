@@ -61,6 +61,7 @@ class SearchIndexResumeTest {
     private val pages = mutableMapOf<String?, MailItemsListResponse>()
     private var inbox_total = 0
     private val seen_progress = mutableListOf<IndexProgress?>()
+    private var account_id: String? = "account-a"
 
     private fun item(id: String): MailItem = MailItem(
         id = id,
@@ -145,6 +146,7 @@ class SearchIndexResumeTest {
         body_dao = mockk(relaxed = true)
         mail_api = mockk(relaxed = true)
         repository = mockk(relaxed = true)
+        every { repository.current_account_id() } answers { account_id }
         coEvery {
             mail_api.list_messages(
                 limit = any(),
@@ -686,6 +688,7 @@ class SearchIndexResumeTest {
 
         failing = null
         asc_cursors.clear()
+        coEvery { dao.get_all_ids() } answers { persisted_ids.toList() }
         manager.refresh_index_and_wait()
 
         assertEquals(saved, asc_cursors.firstOrNull())
@@ -1221,6 +1224,57 @@ class SearchIndexResumeTest {
         cursors.forEach { (scope, cursor) -> prefs_values["walk_cursor_$scope"] = cursor }
         done.forEach { prefs_values["walk_done_$it"] = true }
         prefs_values["walk_state_at"] = System.currentTimeMillis() - age_ms
+        prefs_values["walk_owner"] = walk_owner_tag("account-a")
+    }
+
+    @Test
+    fun `a saved walk from another account is discarded`() = runTest {
+        coEvery { dao.get_all_ids() } returns ids("k", 0, 400)
+        pages[null] = page(ids("k", 0, 200), "c1")
+        save_walk_state(0 to "c5")
+        account_id = "account-b"
+        stub_inbox_walk()
+
+        manager.refresh_index_and_wait()
+
+        assertEquals(listOf<String?>(null, "c1"), fetched_cursors)
+        assertEquals(null, prefs_values["walk_cursor_0"])
+    }
+
+    @Test
+    fun `a saved oldest end walk is not resumed into an empty index`() = runTest {
+        pages[null] = timed_page(listOf("m0" to 50), "c1")
+        pages["c1"] = timed_page(listOf("m1" to 40), null)
+        save_walk_state(0 to "c1")
+        prefs_values["walk_head_stamp_0"] = minute_stamp(40)
+        prefs_values["walk_tail_cursor_0"] = "a1"
+        prefs_values["walk_tail_stamp_0"] = minute_stamp(2)
+        prefs_values["walk_tail_frontier_0"] = setOf("o1")
+        stub_slow_head { null }
+        stub_two_ended(
+            mapOf(
+                null to timed_page(listOf("o0" to 1, "o1" to 2), "a1"),
+                "a1" to timed_page(listOf("t1" to 3, "t2" to 4), null),
+            ),
+        )
+
+        manager.refresh_index_and_wait()
+
+        assertEquals(null, asc_cursors.firstOrNull())
+        assertTrue(persisted_ids.containsAll(listOf("o0", "o1")))
+    }
+
+    @Test
+    fun `a saved walk records which account it belongs to`() = runTest {
+        coEvery { dao.get_all_ids() } returns emptyList()
+        pages[null] = page(ids("x", 0, 100), "c1")
+        pages["c1"] = page(ids("x", 100, 200), "c2")
+        stub_inbox_walk(rejected = setOf("c2"))
+
+        manager.refresh_index_and_wait()
+
+        assertEquals("c2", prefs_values["walk_cursor_0"])
+        assertEquals(walk_owner_tag("account-a"), prefs_values["walk_owner"])
     }
 
     private fun stub_inbox_walk(rejected: Set<String?> = emptySet()) {
