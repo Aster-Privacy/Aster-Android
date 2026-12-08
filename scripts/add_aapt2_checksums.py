@@ -21,6 +21,8 @@ def artifact_block(name, digest):
 
 def main():
     metadata_path, version, base_url = sys.argv[1], sys.argv[2], sys.argv[3]
+    if not base_url.startswith("https://dl.google.com/dl/android/maven2/"):
+        sys.exit(f"unexpected aapt2 download base: {base_url}")
     with open(metadata_path, encoding="utf-8") as handle:
         text = handle.read()
 
