@@ -611,7 +611,12 @@ class SearchIndexManager @Inject constructor(
         var unregister: (() -> Unit)? = null
         try {
             kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
-                unregister = register_network_callback { if (continuation.isActive) continuation.resumeWith(Result.success(Unit)) }
+                val resumed = java.util.concurrent.atomic.AtomicBoolean(false)
+                unregister = register_network_callback {
+                    if (resumed.compareAndSet(false, true) && continuation.isActive) {
+                        continuation.resumeWith(Result.success(Unit))
+                    }
+                }
             }
         } finally {
             unregister?.invoke()
