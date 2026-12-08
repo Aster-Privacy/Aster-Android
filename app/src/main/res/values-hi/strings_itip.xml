@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="itip_invite_yes">हां</string>
+    <string name="itip_invite_maybe">शायद</string>
+    <string name="itip_invite_no">नहीं</string>
+    <string name="itip_invite_added_toast">आपके कैलेंडर में जुड़ गया</string>
+    <string name="itip_invite_declined_toast">आपने यह निमंत्रण अस्वीकार किया</string>
+    <string name="itip_invite_save_failed">आपके कैलेंडर में सहेजा नहीं जा सका</string>
+    <string name="itip_attendee_accepted">जा रहे हैं</string>
+    <string name="itip_attendee_declined">अस्वीकार किया</string>
+    <string name="itip_attendee_pending">जवाब का इंतज़ार</string>
+    <string name="itip_attendee_tentative">शायद</string>
+    <string name="itip_invite_body_reply">%1$s ने %3$s के लिए %2$s जवाब दिया।</string>
+    <string name="itip_invite_body_when">कब: %1$s</string>
+    <string name="itip_invite_card_add">कैलेंडर में जोड़ें</string>
+    <string name="itip_invite_card_cancel">रद्द किया गया इवेंट</string>
+    <string name="itip_invite_card_canceled_chip">रद्द</string>
+    <string name="itip_invite_card_guests">मेहमान</string>
+    <string name="itip_invite_card_in_calendar">आपके कैलेंडर में</string>
+    <string name="itip_invite_card_loading">न्योता पढ़ा जा रहा है...</string>
+    <string name="itip_invite_card_organizer_label">आयोजक: %1$s</string>
+    <string name="itip_invite_card_organizer_self">आप इस इवेंट के आयोजक हैं।</string>
+    <string name="itip_invite_card_remove_canceled">रद्द इवेंट हटाएँ</string>
+    <string name="itip_invite_card_removed_toast">इवेंट आपके कैलेंडर से हटा दिया गया।</string>
+    <string name="itip_invite_card_reply">आपके न्योते का जवाब</string>
+    <string name="itip_invite_card_reply_no_event">यह इवेंट आपके कैलेंडर में नहीं है।</string>
+    <string name="itip_invite_card_reply_recorded">यह जवाब अब आपके इवेंट में दर्ज है।</string>
+    <string name="itip_invite_card_reply_unchanged">इस जवाब से आपका इवेंट नहीं बदला।</string>
+    <string name="itip_invite_card_reply_unmatched">यह जवाब इस इवेंट के किसी मेहमान का नहीं है, इसलिए आपका इवेंट नहीं बदला।</string>
+    <string name="itip_invite_card_request">न्योता</string>
+    <string name="itip_invite_card_unverified_sender">Aster पुष्टि नहीं कर सकता कि यह आमंत्रण %1$s से आया है। इसे अपने कैलेंडर में जोड़ने या इसके लिंक खोलने से पहले पक्का करें कि आप भेजने वाले पर भरोसा करते हैं।</string>
+    <string name="itip_invite_card_update">अपडेट किया गया न्योता</string>
+    <string name="itip_invite_card_update_unmatched">यह संदेश इस इवेंट के आयोजक का नहीं है, इसलिए आपका इवेंट नहीं बदला।</string>
+    <string name="itip_invite_card_you">आप</string>
+    <string name="itip_invite_card_reply_sent">आपका जवाब आयोजक को भेज दिया गया।</string>
+    <string name="itip_invite_reply_subject">%1$s: %2$s @ %3$s</string>
+    <string name="itip_untitled_event">(कोई शीर्षक नहीं)</string>
+    <string name="itip_invite_card_join">मीटिंग में शामिल हों</string>
+    <string name="itip_invite_card_calendar_failed">आपका जवाब भेज दिया गया, लेकिन Aster इस इवेंट को आपके कैलेंडर में नहीं जोड़ सका।</string>
+    <string name="itip_invite_card_reply_send_failed">आपका जवाब नहीं भेजा जा सका। फिर से कोशिश करें।</string>
+    <string name="itip_invite_card_reply_address_unavailable">Aster ने आपका जवाब नहीं भेजा, क्योंकि जिस पते पर यह आमंत्रण आया वह मेल नहीं भेज सकता। जवाब देने के लिए, उस पते को फिर से चालू करें।</string>
+    <string name="itip_invite_card_organizer_mismatch">यह आमंत्रण %1$s ने भेजा है, लेकिन इसमें आयोजक के रूप में %2$s दिया गया है। अगर आपको इसकी उम्मीद नहीं थी, तो जवाब देने से पहले आयोजक से पुष्टि करें।</string>
+    <string name="itip_invite_card_reply_confirm">आपका जवाब भेजने वाले %1$s को नहीं, बल्कि %2$s को जाएगा। इसे तभी भेजें जब आपको इस आयोजक पर भरोसा हो।</string>
+    <string name="itip_invite_card_reply_confirm_send">जवाब भेजें</string>
+    <string name="itip_invite_your_response">आपका जवाब</string>
+</resources>

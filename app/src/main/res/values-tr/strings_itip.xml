@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="itip_invite_yes">Evet</string>
+    <string name="itip_invite_maybe">Belki</string>
+    <string name="itip_invite_no">Hayır</string>
+    <string name="itip_invite_added_toast">Takviminize eklendi</string>
+    <string name="itip_invite_declined_toast">Bu daveti reddettiniz</string>
+    <string name="itip_invite_save_failed">Takviminize kaydedilemedi</string>
+    <string name="itip_attendee_accepted">Katılıyor</string>
+    <string name="itip_attendee_declined">Reddetti</string>
+    <string name="itip_attendee_pending">Yanıt bekleniyor</string>
+    <string name="itip_attendee_tentative">Belki</string>
+    <string name="itip_invite_body_reply">%1$s, %3$s etkinliğine %2$s yanıtını verdi.</string>
+    <string name="itip_invite_body_when">Ne zaman: %1$s</string>
+    <string name="itip_invite_card_add">Takvime ekle</string>
+    <string name="itip_invite_card_cancel">İptal edilen etkinlik</string>
+    <string name="itip_invite_card_canceled_chip">İptal edildi</string>
+    <string name="itip_invite_card_guests">Konuklar</string>
+    <string name="itip_invite_card_in_calendar">Takviminizde</string>
+    <string name="itip_invite_card_loading">Davet okunuyor...</string>
+    <string name="itip_invite_card_organizer_label">Düzenleyen: %1$s</string>
+    <string name="itip_invite_card_organizer_self">Bu etkinliği siz düzenliyorsunuz.</string>
+    <string name="itip_invite_card_remove_canceled">İptal edilen etkinliği kaldır</string>
+    <string name="itip_invite_card_removed_toast">Etkinlik takviminizden kaldırıldı.</string>
+    <string name="itip_invite_card_reply">Davetinize yanıt</string>
+    <string name="itip_invite_card_reply_no_event">Bu etkinlik takviminizde yok.</string>
+    <string name="itip_invite_card_reply_recorded">Bu yanıt etkinliğinize işlendi.</string>
+    <string name="itip_invite_card_reply_unchanged">Bu yanıt etkinliğinizi değiştirmedi.</string>
+    <string name="itip_invite_card_reply_unmatched">Bu yanıt bu etkinliğin bir konuğundan gelmedi, bu nedenle etkinliğiniz değişmedi.</string>
+    <string name="itip_invite_card_request">Davet</string>
+    <string name="itip_invite_card_unverified_sender">Aster bu davetin %1$s adresinden geldiğini doğrulayamıyor. Takviminize eklemeden veya bağlantılarını açmadan önce gönderene güvendiğinizden emin olun.</string>
+    <string name="itip_invite_card_update">Güncellenen davet</string>
+    <string name="itip_invite_card_update_unmatched">Bu ileti bu etkinliğin düzenleyicisinden gelmedi, bu nedenle etkinliğiniz değişmedi.</string>
+    <string name="itip_invite_card_you">Siz</string>
+    <string name="itip_invite_card_reply_sent">Yanıtınız düzenleyene gönderildi.</string>
+    <string name="itip_invite_reply_subject">%1$s: %2$s @ %3$s</string>
+    <string name="itip_untitled_event">(Başlıksız)</string>
+    <string name="itip_invite_card_join">Toplantıya katıl</string>
+    <string name="itip_invite_card_calendar_failed">Yanıtınız gönderildi ancak Aster bu etkinliği takviminize ekleyemedi.</string>
+    <string name="itip_invite_card_reply_send_failed">Yanıtınız gönderilemedi. Tekrar deneyin.</string>
+    <string name="itip_invite_card_reply_address_unavailable">Bu daveti alan adres e-posta gönderemediği için Aster yanıtınızı göndermedi. Yanıt vermek için bu adresi yeniden açın.</string>
+    <string name="itip_invite_card_organizer_mismatch">Bu davet %1$s tarafından gönderildi, ancak düzenleyen olarak %2$s görünüyor. Bunu beklemiyorsanız yanıt vermeden önce düzenleyenle görüşün.</string>
+    <string name="itip_invite_card_reply_confirm">Yanıtınız gönderen %1$s adresine değil, %2$s adresine gidecek. Yalnızca bu düzenleyene güveniyorsanız gönderin.</string>
+    <string name="itip_invite_card_reply_confirm_send">Yanıtı gönder</string>
+    <string name="itip_invite_your_response">Yanıtınız</string>
+</resources>

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="itip_invite_yes">Ja</string>
+    <string name="itip_invite_maybe">Misschien</string>
+    <string name="itip_invite_no">Nee</string>
+    <string name="itip_invite_added_toast">Toegevoegd aan je agenda</string>
+    <string name="itip_invite_declined_toast">Je hebt deze uitnodiging geweigerd</string>
+    <string name="itip_invite_save_failed">Kan niet opslaan in je agenda</string>
+    <string name="itip_attendee_accepted">Aanwezig</string>
+    <string name="itip_attendee_declined">Afgewezen</string>
+    <string name="itip_attendee_pending">Wacht op antwoord</string>
+    <string name="itip_attendee_tentative">Misschien</string>
+    <string name="itip_invite_body_reply">%1$s heeft op %3$s geantwoord met %2$s.</string>
+    <string name="itip_invite_body_when">Wanneer: %1$s</string>
+    <string name="itip_invite_card_add">Toevoegen aan agenda</string>
+    <string name="itip_invite_card_cancel">Geannuleerde afspraak</string>
+    <string name="itip_invite_card_canceled_chip">Geannuleerd</string>
+    <string name="itip_invite_card_guests">Gasten</string>
+    <string name="itip_invite_card_in_calendar">In je agenda</string>
+    <string name="itip_invite_card_loading">Uitnodiging lezen...</string>
+    <string name="itip_invite_card_organizer_label">Organisator: %1$s</string>
+    <string name="itip_invite_card_organizer_self">Jij organiseert deze afspraak.</string>
+    <string name="itip_invite_card_remove_canceled">Geannuleerde afspraak verwijderen</string>
+    <string name="itip_invite_card_removed_toast">Afspraak uit je agenda verwijderd.</string>
+    <string name="itip_invite_card_reply">Antwoord op je uitnodiging</string>
+    <string name="itip_invite_card_reply_no_event">Deze afspraak staat niet in je agenda.</string>
+    <string name="itip_invite_card_reply_recorded">Dit antwoord staat nu bij je afspraak.</string>
+    <string name="itip_invite_card_reply_unchanged">Dit antwoord heeft je afspraak niet gewijzigd.</string>
+    <string name="itip_invite_card_reply_unmatched">Dit antwoord komt niet van een gast van deze afspraak, dus je afspraak is niet gewijzigd.</string>
+    <string name="itip_invite_card_request">Uitnodiging</string>
+    <string name="itip_invite_card_unverified_sender">Aster kan niet bevestigen dat deze uitnodiging van %1$s komt. Controleer of je de afzender vertrouwt voordat je de uitnodiging aan je agenda toevoegt of de links opent.</string>
+    <string name="itip_invite_card_update">Bijgewerkte uitnodiging</string>
+    <string name="itip_invite_card_update_unmatched">Dit bericht komt niet van de organisator van deze afspraak, dus je afspraak is niet gewijzigd.</string>
+    <string name="itip_invite_card_you">Jij</string>
+    <string name="itip_invite_card_reply_sent">Je antwoord is naar de organisator verstuurd.</string>
+    <string name="itip_invite_reply_subject">%1$s: %2$s @ %3$s</string>
+    <string name="itip_untitled_event">(Geen titel)</string>
+    <string name="itip_invite_card_join">Deelnemen aan vergadering</string>
+    <string name="itip_invite_card_calendar_failed">Je antwoord is verzonden, maar Aster kon deze afspraak niet aan je agenda toevoegen.</string>
+    <string name="itip_invite_card_reply_send_failed">Je antwoord is niet verzonden. Probeer het opnieuw.</string>
+    <string name="itip_invite_card_reply_address_unavailable">Aster heeft je antwoord niet verzonden, omdat het adres dat deze uitnodiging ontving geen e-mail kan versturen. Zet dat adres weer aan om te antwoorden.</string>
+    <string name="itip_invite_card_organizer_mismatch">%1$s heeft deze uitnodiging verstuurd, maar %2$s staat vermeld als organisator. Als je dat niet verwacht, vraag het dan na bij de organisator voordat je reageert.</string>
+    <string name="itip_invite_card_reply_confirm">Je antwoord gaat naar %2$s, niet naar de afzender, %1$s. Verstuur het alleen als je deze organisator vertrouwt.</string>
+    <string name="itip_invite_card_reply_confirm_send">Antwoord versturen</string>
+    <string name="itip_invite_your_response">Je antwoord</string>
+</resources>

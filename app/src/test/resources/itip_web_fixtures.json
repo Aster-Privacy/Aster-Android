@@ -1,0 +1,993 @@
+[
+  {
+    "name": "timed_accept",
+    "kind": "reply",
+    "event": {
+      "id": "evt-1",
+      "calendar_id": "cal-1",
+      "uid": "uid-1@astermail.org",
+      "title": "Planning review",
+      "description": "",
+      "location": "",
+      "starts_at": "2026-12-10T15:00:00.000Z",
+      "ends_at": "2026-12-10T16:00:00.000Z",
+      "is_all_day": false,
+      "status": "confirmed",
+      "availability": "busy",
+      "visibility": "default",
+      "conference_url": "",
+      "attendees": [
+        {
+          "email": "boss@example.org",
+          "display_name": "Pat Boss",
+          "response": "accepted",
+          "is_organizer": true
+        },
+        {
+          "email": "me@astermail.org",
+          "display_name": null,
+          "response": "needs_action",
+          "is_organizer": false
+        }
+      ],
+      "recurrence": null,
+      "recurrence_exceptions": [],
+      "recurrence_id": null,
+      "reminder_minutes": 15,
+      "sequence": 2
+    },
+    "organizer": {
+      "email": "boss@example.org",
+      "display_name": "Pat Boss"
+    },
+    "attendee": {
+      "email": "me@astermail.org",
+      "display_name": "Me Person"
+    },
+    "response": "accepted",
+    "sequence": 2,
+    "generated_at_ms": 1796722205123,
+    "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Aster//Aster Calendar//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:REPLY\r\nBEGIN:VEVENT\r\nUID:uid-1@astermail.org\r\nDTSTAMP:20261208T093005Z\r\nSEQUENCE:2\r\nDTSTART:20261210T150000Z\r\nDTEND:20261210T160000Z\r\nSUMMARY:Planning review\r\nSTATUS:CONFIRMED\r\nTRANSP:OPAQUE\r\nORGANIZER;CN=Pat Boss:mailto:boss@example.org\r\nATTENDEE;CN=Me Person;PARTSTAT=ACCEPTED:mailto:me@astermail.org\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+  },
+  {
+    "name": "timed_tentative",
+    "kind": "reply",
+    "event": {
+      "id": "evt-1",
+      "calendar_id": "cal-1",
+      "uid": "uid-1@astermail.org",
+      "title": "Planning review",
+      "description": "",
+      "location": "",
+      "starts_at": "2026-12-10T15:00:00.000Z",
+      "ends_at": "2026-12-10T16:00:00.000Z",
+      "is_all_day": false,
+      "status": "confirmed",
+      "availability": "busy",
+      "visibility": "default",
+      "conference_url": "",
+      "attendees": [
+        {
+          "email": "boss@example.org",
+          "display_name": "Pat Boss",
+          "response": "accepted",
+          "is_organizer": true
+        },
+        {
+          "email": "me@astermail.org",
+          "display_name": null,
+          "response": "needs_action",
+          "is_organizer": false
+        }
+      ],
+      "recurrence": null,
+      "recurrence_exceptions": [],
+      "recurrence_id": null,
+      "reminder_minutes": 15,
+      "sequence": 2
+    },
+    "organizer": {
+      "email": "boss@example.org",
+      "display_name": "Pat Boss"
+    },
+    "attendee": {
+      "email": "me@astermail.org",
+      "display_name": "Me Person"
+    },
+    "response": "tentative",
+    "sequence": 2,
+    "generated_at_ms": 1796722205123,
+    "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Aster//Aster Calendar//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:REPLY\r\nBEGIN:VEVENT\r\nUID:uid-1@astermail.org\r\nDTSTAMP:20261208T093005Z\r\nSEQUENCE:2\r\nDTSTART:20261210T150000Z\r\nDTEND:20261210T160000Z\r\nSUMMARY:Planning review\r\nSTATUS:CONFIRMED\r\nTRANSP:OPAQUE\r\nORGANIZER;CN=Pat Boss:mailto:boss@example.org\r\nATTENDEE;CN=Me Person;PARTSTAT=TENTATIVE:mailto:me@astermail.org\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+  },
+  {
+    "name": "timed_decline",
+    "kind": "reply",
+    "event": {
+      "id": "evt-1",
+      "calendar_id": "cal-1",
+      "uid": "uid-1@astermail.org",
+      "title": "Planning review",
+      "description": "",
+      "location": "",
+      "starts_at": "2026-12-10T15:00:00.000Z",
+      "ends_at": "2026-12-10T16:00:00.000Z",
+      "is_all_day": false,
+      "status": "confirmed",
+      "availability": "busy",
+      "visibility": "default",
+      "conference_url": "",
+      "attendees": [
+        {
+          "email": "boss@example.org",
+          "display_name": "Pat Boss",
+          "response": "accepted",
+          "is_organizer": true
+        },
+        {
+          "email": "me@astermail.org",
+          "display_name": null,
+          "response": "needs_action",
+          "is_organizer": false
+        }
+      ],
+      "recurrence": null,
+      "recurrence_exceptions": [],
+      "recurrence_id": null,
+      "reminder_minutes": 15,
+      "sequence": 2
+    },
+    "organizer": {
+      "email": "boss@example.org",
+      "display_name": "Pat Boss"
+    },
+    "attendee": {
+      "email": "me@astermail.org",
+      "display_name": "Me Person"
+    },
+    "response": "declined",
+    "sequence": 2,
+    "generated_at_ms": 1796722205123,
+    "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Aster//Aster Calendar//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:REPLY\r\nBEGIN:VEVENT\r\nUID:uid-1@astermail.org\r\nDTSTAMP:20261208T093005Z\r\nSEQUENCE:2\r\nDTSTART:20261210T150000Z\r\nDTEND:20261210T160000Z\r\nSUMMARY:Planning review\r\nSTATUS:CONFIRMED\r\nTRANSP:OPAQUE\r\nORGANIZER;CN=Pat Boss:mailto:boss@example.org\r\nATTENDEE;CN=Me Person;PARTSTAT=DECLINED:mailto:me@astermail.org\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+  },
+  {
+    "name": "all_day",
+    "kind": "reply",
+    "event": {
+      "id": "evt-1",
+      "calendar_id": "cal-1",
+      "uid": "uid-1@astermail.org",
+      "title": "Planning review",
+      "description": "",
+      "location": "",
+      "starts_at": "2026-12-24T05:00:00.000Z",
+      "ends_at": "2026-12-26T05:00:00.000Z",
+      "is_all_day": true,
+      "status": "confirmed",
+      "availability": "busy",
+      "visibility": "default",
+      "conference_url": "",
+      "attendees": [
+        {
+          "email": "boss@example.org",
+          "display_name": "Pat Boss",
+          "response": "accepted",
+          "is_organizer": true
+        },
+        {
+          "email": "me@astermail.org",
+          "display_name": null,
+          "response": "needs_action",
+          "is_organizer": false
+        }
+      ],
+      "recurrence": null,
+      "recurrence_exceptions": [],
+      "recurrence_id": null,
+      "reminder_minutes": 15,
+      "sequence": 2
+    },
+    "organizer": {
+      "email": "boss@example.org",
+      "display_name": "Pat Boss"
+    },
+    "attendee": {
+      "email": "me@astermail.org",
+      "display_name": "Me Person"
+    },
+    "response": "accepted",
+    "sequence": 2,
+    "generated_at_ms": 1796722205123,
+    "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Aster//Aster Calendar//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:REPLY\r\nBEGIN:VEVENT\r\nUID:uid-1@astermail.org\r\nDTSTAMP:20261208T093005Z\r\nSEQUENCE:2\r\nDTSTART;VALUE=DATE:20261224\r\nDTEND;VALUE=DATE:20261227\r\nSUMMARY:Planning review\r\nSTATUS:CONFIRMED\r\nTRANSP:OPAQUE\r\nORGANIZER;CN=Pat Boss:mailto:boss@example.org\r\nATTENDEE;CN=Me Person;PARTSTAT=ACCEPTED:mailto:me@astermail.org\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+  },
+  {
+    "name": "weekly_zoned",
+    "kind": "reply",
+    "event": {
+      "id": "evt-1",
+      "calendar_id": "cal-1",
+      "uid": "uid-1@astermail.org",
+      "title": "Planning review",
+      "description": "",
+      "location": "",
+      "starts_at": "2026-12-10T15:00:00.000Z",
+      "ends_at": "2026-12-10T16:00:00.000Z",
+      "is_all_day": false,
+      "status": "confirmed",
+      "availability": "busy",
+      "visibility": "default",
+      "conference_url": "",
+      "attendees": [
+        {
+          "email": "boss@example.org",
+          "display_name": "Pat Boss",
+          "response": "accepted",
+          "is_organizer": true
+        },
+        {
+          "email": "me@astermail.org",
+          "display_name": null,
+          "response": "needs_action",
+          "is_organizer": false
+        }
+      ],
+      "recurrence": {
+        "frequency": "weekly",
+        "interval": 2,
+        "by_weekday": [
+          1,
+          3
+        ],
+        "count": 10,
+        "time_zone": "America/New_York"
+      },
+      "recurrence_exceptions": [
+        "2026-12-24T15:00:00.000Z"
+      ],
+      "recurrence_id": null,
+      "reminder_minutes": 15,
+      "sequence": 2
+    },
+    "organizer": {
+      "email": "boss@example.org",
+      "display_name": "Pat Boss"
+    },
+    "attendee": {
+      "email": "me@astermail.org",
+      "display_name": "Me Person"
+    },
+    "response": "accepted",
+    "sequence": 2,
+    "generated_at_ms": 1796722205123,
+    "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Aster//Aster Calendar//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:REPLY\r\nBEGIN:VEVENT\r\nUID:uid-1@astermail.org\r\nDTSTAMP:20261208T093005Z\r\nSEQUENCE:2\r\nDTSTART;TZID=America/New_York:20261210T100000\r\nDTEND;TZID=America/New_York:20261210T110000\r\nRRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;COUNT=10\r\nEXDATE;TZID=America/New_York:20261224T100000\r\nSUMMARY:Planning review\r\nSTATUS:CONFIRMED\r\nTRANSP:OPAQUE\r\nORGANIZER;CN=Pat Boss:mailto:boss@example.org\r\nATTENDEE;CN=Me Person;PARTSTAT=ACCEPTED:mailto:me@astermail.org\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+  },
+  {
+    "name": "monthly_until",
+    "kind": "reply",
+    "event": {
+      "id": "evt-1",
+      "calendar_id": "cal-1",
+      "uid": "uid-1@astermail.org",
+      "title": "Planning review",
+      "description": "",
+      "location": "",
+      "starts_at": "2026-12-10T15:00:00.000Z",
+      "ends_at": "2026-12-10T16:00:00.000Z",
+      "is_all_day": false,
+      "status": "confirmed",
+      "availability": "busy",
+      "visibility": "default",
+      "conference_url": "",
+      "attendees": [
+        {
+          "email": "boss@example.org",
+          "display_name": "Pat Boss",
+          "response": "accepted",
+          "is_organizer": true
+        },
+        {
+          "email": "me@astermail.org",
+          "display_name": null,
+          "response": "needs_action",
+          "is_organizer": false
+        }
+      ],
+      "recurrence": {
+        "frequency": "monthly",
+        "interval": 1,
+        "by_weekday": [],
+        "by_month_day": [
+          10
+        ],
+        "until": "2027-06-10T15:00:00.000Z"
+      },
+      "recurrence_exceptions": [],
+      "recurrence_id": null,
+      "reminder_minutes": 15,
+      "sequence": 2
+    },
+    "organizer": {
+      "email": "boss@example.org",
+      "display_name": "Pat Boss"
+    },
+    "attendee": {
+      "email": "me@astermail.org",
+      "display_name": "Me Person"
+    },
+    "response": "declined",
+    "sequence": 2,
+    "generated_at_ms": 1796722205123,
+    "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Aster//Aster Calendar//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:REPLY\r\nBEGIN:VEVENT\r\nUID:uid-1@astermail.org\r\nDTSTAMP:20261208T093005Z\r\nSEQUENCE:2\r\nDTSTART:20261210T150000Z\r\nDTEND:20261210T160000Z\r\nRRULE:FREQ=MONTHLY;BYMONTHDAY=10;UNTIL=20270610T150000Z\r\nSUMMARY:Planning review\r\nSTATUS:CONFIRMED\r\nTRANSP:OPAQUE\r\nORGANIZER;CN=Pat Boss:mailto:boss@example.org\r\nATTENDEE;CN=Me Person;PARTSTAT=DECLINED:mailto:me@astermail.org\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+  },
+  {
+    "name": "detached_occurrence",
+    "kind": "reply",
+    "event": {
+      "id": "evt-2",
+      "calendar_id": "cal-1",
+      "uid": "uid-1@astermail.org",
+      "title": "Planning review",
+      "description": "",
+      "location": "",
+      "starts_at": "2026-12-17T16:00:00.000Z",
+      "ends_at": "2026-12-17T17:00:00.000Z",
+      "is_all_day": false,
+      "status": "confirmed",
+      "availability": "busy",
+      "visibility": "default",
+      "conference_url": "",
+      "attendees": [
+        {
+          "email": "boss@example.org",
+          "display_name": "Pat Boss",
+          "response": "accepted",
+          "is_organizer": true
+        },
+        {
+          "email": "me@astermail.org",
+          "display_name": null,
+          "response": "needs_action",
+          "is_organizer": false
+        }
+      ],
+      "recurrence": null,
+      "recurrence_exceptions": [],
+      "recurrence_id": "2026-12-17T15:00:00.000Z",
+      "reminder_minutes": 15,
+      "sequence": 2
+    },
+    "organizer": {
+      "email": "boss@example.org",
+      "display_name": "Pat Boss"
+    },
+    "attendee": {
+      "email": "me@astermail.org",
+      "display_name": "Me Person"
+    },
+    "response": "tentative",
+    "sequence": 2,
+    "generated_at_ms": 1796722205123,
+    "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Aster//Aster Calendar//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:REPLY\r\nBEGIN:VEVENT\r\nUID:uid-1@astermail.org\r\nDTSTAMP:20261208T093005Z\r\nSEQUENCE:2\r\nDTSTART:20261217T160000Z\r\nDTEND:20261217T170000Z\r\nRECURRENCE-ID:20261217T150000Z\r\nSUMMARY:Planning review\r\nSTATUS:CONFIRMED\r\nTRANSP:OPAQUE\r\nORGANIZER;CN=Pat Boss:mailto:boss@example.org\r\nATTENDEE;CN=Me Person;PARTSTAT=TENTATIVE:mailto:me@astermail.org\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+  },
+  {
+    "name": "escaping_and_folding",
+    "kind": "reply",
+    "event": {
+      "id": "evt-1",
+      "calendar_id": "cal-1",
+      "uid": "uid-1@astermail.org",
+      "title": "Q4 review; budget, \"plans\" and the long road ahead for everyone involved in the project",
+      "description": "Line one\nLine two, with comma; and semicolon\\ backslash",
+      "location": "Room 4, Building B",
+      "starts_at": "2026-12-10T15:00:00.000Z",
+      "ends_at": "2026-12-10T16:00:00.000Z",
+      "is_all_day": false,
+      "status": "confirmed",
+      "availability": "busy",
+      "visibility": "default",
+      "conference_url": "https://meet.example.org/abc",
+      "attendees": [
+        {
+          "email": "boss@example.org",
+          "display_name": "Pat Boss",
+          "response": "accepted",
+          "is_organizer": true
+        },
+        {
+          "email": "me@astermail.org",
+          "display_name": null,
+          "response": "needs_action",
+          "is_organizer": false
+        }
+      ],
+      "recurrence": null,
+      "recurrence_exceptions": [],
+      "recurrence_id": null,
+      "reminder_minutes": 15,
+      "sequence": 2
+    },
+    "organizer": {
+      "email": "boss@example.org",
+      "display_name": "Bôss: Pat"
+    },
+    "attendee": {
+      "email": "  me@astermail.org ",
+      "display_name": "Mé, \"Quoted\""
+    },
+    "response": "accepted",
+    "sequence": 2,
+    "generated_at_ms": 1796722205123,
+    "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Aster//Aster Calendar//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:REPLY\r\nBEGIN:VEVENT\r\nUID:uid-1@astermail.org\r\nDTSTAMP:20261208T093005Z\r\nSEQUENCE:2\r\nDTSTART:20261210T150000Z\r\nDTEND:20261210T160000Z\r\nSUMMARY:Q4 review\\; budget\\, \"plans\" and the long road ahead for everyone i\r\n nvolved in the project\r\nDESCRIPTION:Line one\\nLine two\\, with comma\\; and semicolon\\\\ backslash\r\nLOCATION:Room 4\\, Building B\r\nSTATUS:CONFIRMED\r\nTRANSP:OPAQUE\r\nURL:https://meet.example.org/abc\r\nORGANIZER;CN=\"Bôss: Pat\":mailto:boss@example.org\r\nATTENDEE;CN=\"Mé, Quoted\";PARTSTAT=ACCEPTED:mailto:me@astermail.org\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+  },
+  {
+    "name": "unicode_title",
+    "kind": "reply",
+    "event": {
+      "id": "evt-1",
+      "calendar_id": "cal-1",
+      "uid": "uid-1@astermail.org",
+      "title": "会議 🗓️ Überprüfung",
+      "description": "",
+      "location": "東京",
+      "starts_at": "2026-12-10T15:00:00.000Z",
+      "ends_at": "2026-12-10T16:00:00.000Z",
+      "is_all_day": false,
+      "status": "confirmed",
+      "availability": "busy",
+      "visibility": "default",
+      "conference_url": "",
+      "attendees": [
+        {
+          "email": "boss@example.org",
+          "display_name": "Pat Boss",
+          "response": "accepted",
+          "is_organizer": true
+        },
+        {
+          "email": "me@astermail.org",
+          "display_name": null,
+          "response": "needs_action",
+          "is_organizer": false
+        }
+      ],
+      "recurrence": null,
+      "recurrence_exceptions": [],
+      "recurrence_id": null,
+      "reminder_minutes": 15,
+      "sequence": 2
+    },
+    "organizer": {
+      "email": "boss@example.org",
+      "display_name": "Pat Boss"
+    },
+    "attendee": {
+      "email": "alias@astermail.org",
+      "display_name": "Alias Name"
+    },
+    "response": "declined",
+    "sequence": 2,
+    "generated_at_ms": 1796722205123,
+    "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Aster//Aster Calendar//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:REPLY\r\nBEGIN:VEVENT\r\nUID:uid-1@astermail.org\r\nDTSTAMP:20261208T093005Z\r\nSEQUENCE:2\r\nDTSTART:20261210T150000Z\r\nDTEND:20261210T160000Z\r\nSUMMARY:会議 🗓️ Überprüfung\r\nLOCATION:東京\r\nSTATUS:CONFIRMED\r\nTRANSP:OPAQUE\r\nORGANIZER;CN=Pat Boss:mailto:boss@example.org\r\nATTENDEE;CN=Alias Name;PARTSTAT=DECLINED:mailto:alias@astermail.org\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+  },
+  {
+    "name": "no_names",
+    "kind": "reply",
+    "event": {
+      "id": "evt-1",
+      "calendar_id": "cal-1",
+      "uid": "uid-1@astermail.org",
+      "title": "Planning review",
+      "description": "",
+      "location": "",
+      "starts_at": "2026-12-10T15:00:00.000Z",
+      "ends_at": "2026-12-10T16:00:00.000Z",
+      "is_all_day": false,
+      "status": "confirmed",
+      "availability": "busy",
+      "visibility": "default",
+      "conference_url": "",
+      "attendees": [
+        {
+          "email": "boss@example.org",
+          "display_name": "Pat Boss",
+          "response": "accepted",
+          "is_organizer": true
+        },
+        {
+          "email": "me@astermail.org",
+          "display_name": null,
+          "response": "needs_action",
+          "is_organizer": false
+        }
+      ],
+      "recurrence": null,
+      "recurrence_exceptions": [],
+      "recurrence_id": null,
+      "reminder_minutes": null,
+      "sequence": null
+    },
+    "organizer": {
+      "email": "boss@example.org",
+      "display_name": null
+    },
+    "attendee": {
+      "email": "me@astermail.org",
+      "display_name": null
+    },
+    "response": "accepted",
+    "sequence": 0,
+    "generated_at_ms": 1796722205123,
+    "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Aster//Aster Calendar//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:REPLY\r\nBEGIN:VEVENT\r\nUID:uid-1@astermail.org\r\nDTSTAMP:20261208T093005Z\r\nSEQUENCE:0\r\nDTSTART:20261210T150000Z\r\nDTEND:20261210T160000Z\r\nSUMMARY:Planning review\r\nSTATUS:CONFIRMED\r\nTRANSP:OPAQUE\r\nORGANIZER:mailto:boss@example.org\r\nATTENDEE;PARTSTAT=ACCEPTED:mailto:me@astermail.org\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+  },
+  {
+    "name": "timed_accept_request",
+    "kind": "request",
+    "event": {
+      "id": "evt-1",
+      "calendar_id": "cal-1",
+      "uid": "uid-1@astermail.org",
+      "title": "Planning review",
+      "description": "",
+      "location": "",
+      "starts_at": "2026-12-10T15:00:00.000Z",
+      "ends_at": "2026-12-10T16:00:00.000Z",
+      "is_all_day": false,
+      "status": "confirmed",
+      "availability": "busy",
+      "visibility": "default",
+      "conference_url": "",
+      "attendees": [
+        {
+          "email": "boss@example.org",
+          "display_name": "Pat Boss",
+          "response": "accepted",
+          "is_organizer": true
+        },
+        {
+          "email": "me@astermail.org",
+          "display_name": null,
+          "response": "needs_action",
+          "is_organizer": false
+        }
+      ],
+      "recurrence": null,
+      "recurrence_exceptions": [],
+      "recurrence_id": null,
+      "reminder_minutes": 15,
+      "sequence": 2
+    },
+    "organizer": {
+      "email": "me@astermail.org",
+      "display_name": "Me Person"
+    },
+    "sequence": 3,
+    "generated_at_ms": 1796722205123,
+    "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Aster//Aster Calendar//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:uid-1@astermail.org\r\nDTSTAMP:20261208T093005Z\r\nSEQUENCE:3\r\nDTSTART:20261210T150000Z\r\nDTEND:20261210T160000Z\r\nSUMMARY:Planning review\r\nSTATUS:CONFIRMED\r\nTRANSP:OPAQUE\r\nORGANIZER;CN=Me Person:mailto:me@astermail.org\r\nATTENDEE;CN=Pat Boss;PARTSTAT=ACCEPTED;RSVP=TRUE:mailto:boss@example.org\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+  },
+  {
+    "name": "timed_accept_cancel",
+    "kind": "cancel",
+    "event": {
+      "id": "evt-1",
+      "calendar_id": "cal-1",
+      "uid": "uid-1@astermail.org",
+      "title": "Planning review",
+      "description": "",
+      "location": "",
+      "starts_at": "2026-12-10T15:00:00.000Z",
+      "ends_at": "2026-12-10T16:00:00.000Z",
+      "is_all_day": false,
+      "status": "confirmed",
+      "availability": "busy",
+      "visibility": "default",
+      "conference_url": "",
+      "attendees": [
+        {
+          "email": "boss@example.org",
+          "display_name": "Pat Boss",
+          "response": "accepted",
+          "is_organizer": true
+        },
+        {
+          "email": "me@astermail.org",
+          "display_name": null,
+          "response": "needs_action",
+          "is_organizer": false
+        }
+      ],
+      "recurrence": null,
+      "recurrence_exceptions": [],
+      "recurrence_id": null,
+      "reminder_minutes": 15,
+      "sequence": 2
+    },
+    "organizer": {
+      "email": "me@astermail.org",
+      "display_name": "Me Person"
+    },
+    "sequence": 4,
+    "generated_at_ms": 1796722205123,
+    "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Aster//Aster Calendar//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:CANCEL\r\nBEGIN:VEVENT\r\nUID:uid-1@astermail.org\r\nDTSTAMP:20261208T093005Z\r\nSEQUENCE:4\r\nDTSTART:20261210T150000Z\r\nDTEND:20261210T160000Z\r\nSUMMARY:Planning review\r\nSTATUS:CANCELLED\r\nTRANSP:OPAQUE\r\nORGANIZER;CN=Me Person:mailto:me@astermail.org\r\nATTENDEE;CN=Pat Boss;PARTSTAT=ACCEPTED:mailto:boss@example.org\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+  },
+  {
+    "name": "timed_tentative_request",
+    "kind": "request",
+    "event": {
+      "id": "evt-1",
+      "calendar_id": "cal-1",
+      "uid": "uid-1@astermail.org",
+      "title": "Planning review",
+      "description": "",
+      "location": "",
+      "starts_at": "2026-12-10T15:00:00.000Z",
+      "ends_at": "2026-12-10T16:00:00.000Z",
+      "is_all_day": false,
+      "status": "confirmed",
+      "availability": "busy",
+      "visibility": "default",
+      "conference_url": "",
+      "attendees": [
+        {
+          "email": "boss@example.org",
+          "display_name": "Pat Boss",
+          "response": "accepted",
+          "is_organizer": true
+        },
+        {
+          "email": "me@astermail.org",
+          "display_name": null,
+          "response": "needs_action",
+          "is_organizer": false
+        }
+      ],
+      "recurrence": null,
+      "recurrence_exceptions": [],
+      "recurrence_id": null,
+      "reminder_minutes": 15,
+      "sequence": 2
+    },
+    "organizer": {
+      "email": "me@astermail.org",
+      "display_name": "Me Person"
+    },
+    "sequence": 3,
+    "generated_at_ms": 1796722205123,
+    "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Aster//Aster Calendar//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:uid-1@astermail.org\r\nDTSTAMP:20261208T093005Z\r\nSEQUENCE:3\r\nDTSTART:20261210T150000Z\r\nDTEND:20261210T160000Z\r\nSUMMARY:Planning review\r\nSTATUS:CONFIRMED\r\nTRANSP:OPAQUE\r\nORGANIZER;CN=Me Person:mailto:me@astermail.org\r\nATTENDEE;CN=Pat Boss;PARTSTAT=ACCEPTED;RSVP=TRUE:mailto:boss@example.org\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+  },
+  {
+    "name": "timed_tentative_cancel",
+    "kind": "cancel",
+    "event": {
+      "id": "evt-1",
+      "calendar_id": "cal-1",
+      "uid": "uid-1@astermail.org",
+      "title": "Planning review",
+      "description": "",
+      "location": "",
+      "starts_at": "2026-12-10T15:00:00.000Z",
+      "ends_at": "2026-12-10T16:00:00.000Z",
+      "is_all_day": false,
+      "status": "confirmed",
+      "availability": "busy",
+      "visibility": "default",
+      "conference_url": "",
+      "attendees": [
+        {
+          "email": "boss@example.org",
+          "display_name": "Pat Boss",
+          "response": "accepted",
+          "is_organizer": true
+        },
+        {
+          "email": "me@astermail.org",
+          "display_name": null,
+          "response": "needs_action",
+          "is_organizer": false
+        }
+      ],
+      "recurrence": null,
+      "recurrence_exceptions": [],
+      "recurrence_id": null,
+      "reminder_minutes": 15,
+      "sequence": 2
+    },
+    "organizer": {
+      "email": "me@astermail.org",
+      "display_name": "Me Person"
+    },
+    "sequence": 4,
+    "generated_at_ms": 1796722205123,
+    "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Aster//Aster Calendar//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:CANCEL\r\nBEGIN:VEVENT\r\nUID:uid-1@astermail.org\r\nDTSTAMP:20261208T093005Z\r\nSEQUENCE:4\r\nDTSTART:20261210T150000Z\r\nDTEND:20261210T160000Z\r\nSUMMARY:Planning review\r\nSTATUS:CANCELLED\r\nTRANSP:OPAQUE\r\nORGANIZER;CN=Me Person:mailto:me@astermail.org\r\nATTENDEE;CN=Pat Boss;PARTSTAT=ACCEPTED:mailto:boss@example.org\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+  },
+  {
+    "name": "timed_decline_request",
+    "kind": "request",
+    "event": {
+      "id": "evt-1",
+      "calendar_id": "cal-1",
+      "uid": "uid-1@astermail.org",
+      "title": "Planning review",
+      "description": "",
+      "location": "",
+      "starts_at": "2026-12-10T15:00:00.000Z",
+      "ends_at": "2026-12-10T16:00:00.000Z",
+      "is_all_day": false,
+      "status": "confirmed",
+      "availability": "busy",
+      "visibility": "default",
+      "conference_url": "",
+      "attendees": [
+        {
+          "email": "boss@example.org",
+          "display_name": "Pat Boss",
+          "response": "accepted",
+          "is_organizer": true
+        },
+        {
+          "email": "me@astermail.org",
+          "display_name": null,
+          "response": "needs_action",
+          "is_organizer": false
+        }
+      ],
+      "recurrence": null,
+      "recurrence_exceptions": [],
+      "recurrence_id": null,
+      "reminder_minutes": 15,
+      "sequence": 2
+    },
+    "organizer": {
+      "email": "me@astermail.org",
+      "display_name": "Me Person"
+    },
+    "sequence": 3,
+    "generated_at_ms": 1796722205123,
+    "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Aster//Aster Calendar//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:uid-1@astermail.org\r\nDTSTAMP:20261208T093005Z\r\nSEQUENCE:3\r\nDTSTART:20261210T150000Z\r\nDTEND:20261210T160000Z\r\nSUMMARY:Planning review\r\nSTATUS:CONFIRMED\r\nTRANSP:OPAQUE\r\nORGANIZER;CN=Me Person:mailto:me@astermail.org\r\nATTENDEE;CN=Pat Boss;PARTSTAT=ACCEPTED;RSVP=TRUE:mailto:boss@example.org\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+  },
+  {
+    "name": "timed_decline_cancel",
+    "kind": "cancel",
+    "event": {
+      "id": "evt-1",
+      "calendar_id": "cal-1",
+      "uid": "uid-1@astermail.org",
+      "title": "Planning review",
+      "description": "",
+      "location": "",
+      "starts_at": "2026-12-10T15:00:00.000Z",
+      "ends_at": "2026-12-10T16:00:00.000Z",
+      "is_all_day": false,
+      "status": "confirmed",
+      "availability": "busy",
+      "visibility": "default",
+      "conference_url": "",
+      "attendees": [
+        {
+          "email": "boss@example.org",
+          "display_name": "Pat Boss",
+          "response": "accepted",
+          "is_organizer": true
+        },
+        {
+          "email": "me@astermail.org",
+          "display_name": null,
+          "response": "needs_action",
+          "is_organizer": false
+        }
+      ],
+      "recurrence": null,
+      "recurrence_exceptions": [],
+      "recurrence_id": null,
+      "reminder_minutes": 15,
+      "sequence": 2
+    },
+    "organizer": {
+      "email": "me@astermail.org",
+      "display_name": "Me Person"
+    },
+    "sequence": 4,
+    "generated_at_ms": 1796722205123,
+    "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Aster//Aster Calendar//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:CANCEL\r\nBEGIN:VEVENT\r\nUID:uid-1@astermail.org\r\nDTSTAMP:20261208T093005Z\r\nSEQUENCE:4\r\nDTSTART:20261210T150000Z\r\nDTEND:20261210T160000Z\r\nSUMMARY:Planning review\r\nSTATUS:CANCELLED\r\nTRANSP:OPAQUE\r\nORGANIZER;CN=Me Person:mailto:me@astermail.org\r\nATTENDEE;CN=Pat Boss;PARTSTAT=ACCEPTED:mailto:boss@example.org\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+  },
+  {
+    "name": "all_day_request",
+    "kind": "request",
+    "event": {
+      "id": "evt-1",
+      "calendar_id": "cal-1",
+      "uid": "uid-1@astermail.org",
+      "title": "Planning review",
+      "description": "",
+      "location": "",
+      "starts_at": "2026-12-24T05:00:00.000Z",
+      "ends_at": "2026-12-26T05:00:00.000Z",
+      "is_all_day": true,
+      "status": "confirmed",
+      "availability": "busy",
+      "visibility": "default",
+      "conference_url": "",
+      "attendees": [
+        {
+          "email": "boss@example.org",
+          "display_name": "Pat Boss",
+          "response": "accepted",
+          "is_organizer": true
+        },
+        {
+          "email": "me@astermail.org",
+          "display_name": null,
+          "response": "needs_action",
+          "is_organizer": false
+        }
+      ],
+      "recurrence": null,
+      "recurrence_exceptions": [],
+      "recurrence_id": null,
+      "reminder_minutes": 15,
+      "sequence": 2
+    },
+    "organizer": {
+      "email": "me@astermail.org",
+      "display_name": "Me Person"
+    },
+    "sequence": 3,
+    "generated_at_ms": 1796722205123,
+    "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Aster//Aster Calendar//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:uid-1@astermail.org\r\nDTSTAMP:20261208T093005Z\r\nSEQUENCE:3\r\nDTSTART;VALUE=DATE:20261224\r\nDTEND;VALUE=DATE:20261227\r\nSUMMARY:Planning review\r\nSTATUS:CONFIRMED\r\nTRANSP:OPAQUE\r\nORGANIZER;CN=Me Person:mailto:me@astermail.org\r\nATTENDEE;CN=Pat Boss;PARTSTAT=ACCEPTED;RSVP=TRUE:mailto:boss@example.org\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+  },
+  {
+    "name": "all_day_cancel",
+    "kind": "cancel",
+    "event": {
+      "id": "evt-1",
+      "calendar_id": "cal-1",
+      "uid": "uid-1@astermail.org",
+      "title": "Planning review",
+      "description": "",
+      "location": "",
+      "starts_at": "2026-12-24T05:00:00.000Z",
+      "ends_at": "2026-12-26T05:00:00.000Z",
+      "is_all_day": true,
+      "status": "confirmed",
+      "availability": "busy",
+      "visibility": "default",
+      "conference_url": "",
+      "attendees": [
+        {
+          "email": "boss@example.org",
+          "display_name": "Pat Boss",
+          "response": "accepted",
+          "is_organizer": true
+        },
+        {
+          "email": "me@astermail.org",
+          "display_name": null,
+          "response": "needs_action",
+          "is_organizer": false
+        }
+      ],
+      "recurrence": null,
+      "recurrence_exceptions": [],
+      "recurrence_id": null,
+      "reminder_minutes": 15,
+      "sequence": 2
+    },
+    "organizer": {
+      "email": "me@astermail.org",
+      "display_name": "Me Person"
+    },
+    "sequence": 4,
+    "generated_at_ms": 1796722205123,
+    "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Aster//Aster Calendar//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:CANCEL\r\nBEGIN:VEVENT\r\nUID:uid-1@astermail.org\r\nDTSTAMP:20261208T093005Z\r\nSEQUENCE:4\r\nDTSTART;VALUE=DATE:20261224\r\nDTEND;VALUE=DATE:20261227\r\nSUMMARY:Planning review\r\nSTATUS:CANCELLED\r\nTRANSP:OPAQUE\r\nORGANIZER;CN=Me Person:mailto:me@astermail.org\r\nATTENDEE;CN=Pat Boss;PARTSTAT=ACCEPTED:mailto:boss@example.org\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+  },
+  {
+    "name": "weekly_zoned_request",
+    "kind": "request",
+    "event": {
+      "id": "evt-1",
+      "calendar_id": "cal-1",
+      "uid": "uid-1@astermail.org",
+      "title": "Planning review",
+      "description": "",
+      "location": "",
+      "starts_at": "2026-12-10T15:00:00.000Z",
+      "ends_at": "2026-12-10T16:00:00.000Z",
+      "is_all_day": false,
+      "status": "confirmed",
+      "availability": "busy",
+      "visibility": "default",
+      "conference_url": "",
+      "attendees": [
+        {
+          "email": "boss@example.org",
+          "display_name": "Pat Boss",
+          "response": "accepted",
+          "is_organizer": true
+        },
+        {
+          "email": "me@astermail.org",
+          "display_name": null,
+          "response": "needs_action",
+          "is_organizer": false
+        }
+      ],
+      "recurrence": {
+        "frequency": "weekly",
+        "interval": 2,
+        "by_weekday": [
+          1,
+          3
+        ],
+        "count": 10,
+        "time_zone": "America/New_York"
+      },
+      "recurrence_exceptions": [
+        "2026-12-24T15:00:00.000Z"
+      ],
+      "recurrence_id": null,
+      "reminder_minutes": 15,
+      "sequence": 2
+    },
+    "organizer": {
+      "email": "me@astermail.org",
+      "display_name": "Me Person"
+    },
+    "sequence": 3,
+    "generated_at_ms": 1796722205123,
+    "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Aster//Aster Calendar//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:REQUEST\r\nBEGIN:VEVENT\r\nUID:uid-1@astermail.org\r\nDTSTAMP:20261208T093005Z\r\nSEQUENCE:3\r\nDTSTART;TZID=America/New_York:20261210T100000\r\nDTEND;TZID=America/New_York:20261210T110000\r\nRRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;COUNT=10\r\nEXDATE;TZID=America/New_York:20261224T100000\r\nSUMMARY:Planning review\r\nSTATUS:CONFIRMED\r\nTRANSP:OPAQUE\r\nORGANIZER;CN=Me Person:mailto:me@astermail.org\r\nATTENDEE;CN=Pat Boss;PARTSTAT=ACCEPTED;RSVP=TRUE:mailto:boss@example.org\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+  },
+  {
+    "name": "weekly_zoned_cancel",
+    "kind": "cancel",
+    "event": {
+      "id": "evt-1",
+      "calendar_id": "cal-1",
+      "uid": "uid-1@astermail.org",
+      "title": "Planning review",
+      "description": "",
+      "location": "",
+      "starts_at": "2026-12-10T15:00:00.000Z",
+      "ends_at": "2026-12-10T16:00:00.000Z",
+      "is_all_day": false,
+      "status": "confirmed",
+      "availability": "busy",
+      "visibility": "default",
+      "conference_url": "",
+      "attendees": [
+        {
+          "email": "boss@example.org",
+          "display_name": "Pat Boss",
+          "response": "accepted",
+          "is_organizer": true
+        },
+        {
+          "email": "me@astermail.org",
+          "display_name": null,
+          "response": "needs_action",
+          "is_organizer": false
+        }
+      ],
+      "recurrence": {
+        "frequency": "weekly",
+        "interval": 2,
+        "by_weekday": [
+          1,
+          3
+        ],
+        "count": 10,
+        "time_zone": "America/New_York"
+      },
+      "recurrence_exceptions": [
+        "2026-12-24T15:00:00.000Z"
+      ],
+      "recurrence_id": null,
+      "reminder_minutes": 15,
+      "sequence": 2
+    },
+    "organizer": {
+      "email": "me@astermail.org",
+      "display_name": "Me Person"
+    },
+    "sequence": 4,
+    "generated_at_ms": 1796722205123,
+    "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Aster//Aster Calendar//EN\r\nCALSCALE:GREGORIAN\r\nMETHOD:CANCEL\r\nBEGIN:VEVENT\r\nUID:uid-1@astermail.org\r\nDTSTAMP:20261208T093005Z\r\nSEQUENCE:4\r\nDTSTART;TZID=America/New_York:20261210T100000\r\nDTEND;TZID=America/New_York:20261210T110000\r\nRRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;COUNT=10\r\nEXDATE;TZID=America/New_York:20261224T100000\r\nSUMMARY:Planning review\r\nSTATUS:CANCELLED\r\nTRANSP:OPAQUE\r\nORGANIZER;CN=Me Person:mailto:me@astermail.org\r\nATTENDEE;CN=Pat Boss;PARTSTAT=ACCEPTED:mailto:boss@example.org\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+  }
+]

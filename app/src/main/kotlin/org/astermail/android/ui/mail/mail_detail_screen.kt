@@ -4160,6 +4160,14 @@ internal fun expanded_message(
         AsterExpandVisibility(visible = card_code != null) {
             if (card_code != null) verification_code_card(code = card_code)
         }
+        if (!is_pending_send && !msg.is_undecryptable && !msg.is_body_pending) {
+            invite_card(
+                msg = msg,
+                my_email = my_email,
+                sender_identity_mismatch = identity_changed || sender_unauthenticated ||
+                    auth_status == SenderAuthStatus.failed,
+            )
+        }
 
         val inline_images_seed = remember(msg.id) { inline_images_memo.get(msg.id, msg.body_html.orEmpty()) }
         val inline_images_html = remember(msg.id) { arrayOf(if (inline_images_seed != null) msg.body_html else null) }

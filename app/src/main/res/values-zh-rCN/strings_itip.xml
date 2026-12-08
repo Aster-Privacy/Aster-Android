@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="itip_invite_yes">是</string>
+    <string name="itip_invite_maybe">可能</string>
+    <string name="itip_invite_no">否</string>
+    <string name="itip_invite_added_toast">已添加到您的日历</string>
+    <string name="itip_invite_declined_toast">您已拒绝此邀请</string>
+    <string name="itip_invite_save_failed">无法保存到您的日历</string>
+    <string name="itip_attendee_accepted">参加</string>
+    <string name="itip_attendee_declined">已拒绝</string>
+    <string name="itip_attendee_pending">等待回复</string>
+    <string name="itip_attendee_tentative">待定</string>
+    <string name="itip_invite_body_reply">%1$s 对 %3$s 的答复：%2$s。</string>
+    <string name="itip_invite_body_when">时间：%1$s</string>
+    <string name="itip_invite_card_add">添加到日历</string>
+    <string name="itip_invite_card_cancel">已取消的日程</string>
+    <string name="itip_invite_card_canceled_chip">已取消</string>
+    <string name="itip_invite_card_guests">宾客</string>
+    <string name="itip_invite_card_in_calendar">已在您的日历中</string>
+    <string name="itip_invite_card_loading">正在读取邀请...</string>
+    <string name="itip_invite_card_organizer_label">组织者：%1$s</string>
+    <string name="itip_invite_card_organizer_self">您是此日程的组织者。</string>
+    <string name="itip_invite_card_remove_canceled">移除已取消的日程</string>
+    <string name="itip_invite_card_removed_toast">已从您的日历中移除此日程。</string>
+    <string name="itip_invite_card_reply">对您邀请的答复</string>
+    <string name="itip_invite_card_reply_no_event">此日程不在您的日历中。</string>
+    <string name="itip_invite_card_reply_recorded">此答复已记录到您的日程中。</string>
+    <string name="itip_invite_card_reply_unchanged">此回复未更改您的日程。</string>
+    <string name="itip_invite_card_reply_unmatched">此回复并非来自此日程的嘉宾，因此您的日程未更改。</string>
+    <string name="itip_invite_card_request">邀请</string>
+    <string name="itip_invite_card_unverified_sender">Aster 无法确认此邀请来自 %1$s。在将其添加到日历或打开其中的链接之前，请确认你信任发件人。</string>
+    <string name="itip_invite_card_update">更新的邀请</string>
+    <string name="itip_invite_card_update_unmatched">此消息并非来自此日程的组织者，因此您的日程未更改。</string>
+    <string name="itip_invite_card_you">您</string>
+    <string name="itip_invite_card_reply_sent">您的答复已发送给组织者。</string>
+    <string name="itip_invite_reply_subject">%1$s：%2$s @ %3$s</string>
+    <string name="itip_untitled_event">(无标题)</string>
+    <string name="itip_invite_card_join">加入会议</string>
+    <string name="itip_invite_card_calendar_failed">您的答复已发送，但 Aster 无法将此活动添加到您的日历。</string>
+    <string name="itip_invite_card_reply_send_failed">您的答复未能发送，请重试。</string>
+    <string name="itip_invite_card_reply_address_unavailable">由于收到此邀请的地址无法发送邮件，Aster 未发送您的答复。要答复，请重新启用该地址。</string>
+    <string name="itip_invite_card_organizer_mismatch">此邀请由 %1$s 发送，但其中列出的组织者是 %2$s。如果这出乎您的意料，请在回复前先与组织者确认。</string>
+    <string name="itip_invite_card_reply_confirm">您的回复将发送给 %2$s，而不是发件人 %1$s。请仅在您信任此组织者时发送。</string>
+    <string name="itip_invite_card_reply_confirm_send">发送回复</string>
+    <string name="itip_invite_your_response">您的答复</string>
+</resources>

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="itip_invite_yes">Oui</string>
+    <string name="itip_invite_maybe">Peut-être</string>
+    <string name="itip_invite_no">Non</string>
+    <string name="itip_invite_added_toast">Ajouté à votre agenda</string>
+    <string name="itip_invite_declined_toast">Vous avez décliné cette invitation</string>
+    <string name="itip_invite_save_failed">Impossible d\'enregistrer dans votre agenda</string>
+    <string name="itip_attendee_accepted">Participe</string>
+    <string name="itip_attendee_declined">Refusé</string>
+    <string name="itip_attendee_pending">En attente de réponse</string>
+    <string name="itip_attendee_tentative">Peut-être</string>
+    <string name="itip_invite_body_reply">%1$s a répondu %2$s à %3$s.</string>
+    <string name="itip_invite_body_when">Quand : %1$s</string>
+    <string name="itip_invite_card_add">Ajouter au calendrier</string>
+    <string name="itip_invite_card_cancel">Événement annulé</string>
+    <string name="itip_invite_card_canceled_chip">Annulé</string>
+    <string name="itip_invite_card_guests">Invités</string>
+    <string name="itip_invite_card_in_calendar">Dans votre calendrier</string>
+    <string name="itip_invite_card_loading">Lecture de l\'invitation...</string>
+    <string name="itip_invite_card_organizer_label">Organisateur : %1$s</string>
+    <string name="itip_invite_card_organizer_self">Vous organisez cet événement.</string>
+    <string name="itip_invite_card_remove_canceled">Supprimer l\'événement annulé</string>
+    <string name="itip_invite_card_removed_toast">Événement retiré de votre calendrier.</string>
+    <string name="itip_invite_card_reply">Réponse à votre invitation</string>
+    <string name="itip_invite_card_reply_no_event">Cet événement n\'est pas dans votre calendrier.</string>
+    <string name="itip_invite_card_reply_recorded">Cette réponse figure maintenant dans votre événement.</string>
+    <string name="itip_invite_card_reply_unchanged">Cette réponse n\'a pas modifié votre événement.</string>
+    <string name="itip_invite_card_reply_unmatched">Cette réponse ne provient pas d\'un invité de cet événement, votre événement n\'a donc pas été modifié.</string>
+    <string name="itip_invite_card_request">Invitation</string>
+    <string name="itip_invite_card_unverified_sender">Aster ne peut pas confirmer que cette invitation provient de %1$s. Avant de l\'ajouter à votre calendrier ou d\'ouvrir ses liens, assurez-vous de faire confiance à l\'expéditeur.</string>
+    <string name="itip_invite_card_update">Invitation mise à jour</string>
+    <string name="itip_invite_card_update_unmatched">Ce message ne provient pas de l\'organisateur de cet événement, votre événement n\'a donc pas été modifié.</string>
+    <string name="itip_invite_card_you">Vous</string>
+    <string name="itip_invite_card_reply_sent">Votre réponse a été envoyée à l\'organisateur.</string>
+    <string name="itip_invite_reply_subject">%1$s : %2$s @ %3$s</string>
+    <string name="itip_untitled_event">(Sans titre)</string>
+    <string name="itip_invite_card_join">Rejoindre la réunion</string>
+    <string name="itip_invite_card_calendar_failed">Votre réponse a été envoyée, mais Aster n\'a pas pu ajouter cet événement à votre calendrier.</string>
+    <string name="itip_invite_card_reply_send_failed">Votre réponse n\'a pas été envoyée. Réessayez.</string>
+    <string name="itip_invite_card_reply_address_unavailable">Aster n\'a pas envoyé votre réponse, car l\'adresse qui a reçu cette invitation ne peut pas envoyer d\'e-mails. Pour répondre, réactivez cette adresse.</string>
+    <string name="itip_invite_card_organizer_mismatch">%1$s a envoyé cette invitation, mais elle indique %2$s comme organisateur. Si vous ne vous y attendiez pas, vérifiez auprès de l\'organisateur avant de répondre.</string>
+    <string name="itip_invite_card_reply_confirm">Votre réponse sera envoyée à %2$s, et non à l\'expéditeur, %1$s. Envoyez-la uniquement si vous faites confiance à cet organisateur.</string>
+    <string name="itip_invite_card_reply_confirm_send">Envoyer la réponse</string>
+    <string name="itip_invite_your_response">Votre réponse</string>
+</resources>
