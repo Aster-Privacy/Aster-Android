@@ -286,6 +286,8 @@
     <string name="guard_approve_gone_title">यह अनुरोध समाप्त हो गया</string>
     <string name="guard_approve_key_lost_title">इस फ़ोन को फिर से सेट अप करें</string>
     <string name="guard_approve_no_device_title">इस फ़ोन पर Aster Guard बंद है</string>
+    <string name="guard_approve_not_approver_title">साइन-इन के लिए दूसरा डिवाइस चाहिए</string>
+    <string name="guard_approve_not_approver">यह डिवाइस साइन-इन को मंज़ूरी नहीं दे सकता। जिस डिवाइस का आप पहले से उपयोग करते हैं, उस पर Aster Mail खोलें, या कोई रिकवरी तरीका अपनाएं।</string>
     <string name="guard_scope_forwarding_body">नए फ़ॉरवर्डिंग पते और मेल नियम शुरू होने से पहले इंतज़ार करते हैं।</string>
     <string name="guard_scope_recovery_body">पासवर्ड, दो-चरणीय सत्यापन और रिकवरी के बदलाव लागू होने से पहले इंतज़ार करते हैं।</string>
     <string name="guard_scope_export_body">डेटा एक्सपोर्ट और निजी कुंजी डाउनलोड शुरू होने से पहले इंतज़ार करते हैं।</string>

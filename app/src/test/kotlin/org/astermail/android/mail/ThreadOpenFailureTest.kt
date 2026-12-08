@@ -203,4 +203,61 @@ class ThreadOpenFailureTest {
         assertEquals("msg_1", target.item_id)
         assertEquals("thread_1", target.thread_token)
     }
+
+    @Test
+    fun transient_failure_while_device_online_reports_server_not_offline() {
+        val state = thread_state_after_open_failure(
+            item_id = "msg_1",
+            keep = ThreadUiState(is_loading = true),
+            seed = seed(),
+            offline_fallback = message("msg_1"),
+            missing_on_server = false,
+            transient = true,
+            error_text = "unreachable",
+            device_online = true,
+        )
+        assertTrue(state.offline)
+        assertTrue(state.server_unreachable)
+        assertEquals(org.astermail.android.R.string.thread_server_saved_copy, saved_copy_notice_text(state.server_unreachable))
+    }
+
+    @Test
+    fun transient_failure_without_network_reports_offline() {
+        val state = thread_state_after_open_failure(
+            item_id = "msg_1",
+            keep = ThreadUiState(is_loading = true),
+            seed = seed(),
+            offline_fallback = message("msg_1"),
+            missing_on_server = false,
+            transient = true,
+            error_text = "offline",
+            device_online = false,
+        )
+        assertTrue(state.offline)
+        assertFalse(state.server_unreachable)
+        assertEquals(org.astermail.android.R.string.thread_offline_saved_copy, saved_copy_notice_text(state.server_unreachable))
+    }
+
+    @Test
+    fun refresh_failure_on_loaded_thread_while_online_is_not_offline_notice() {
+        val cached = ThreadUiState(item = seed(), messages = listOf(message("msg_1")), is_loading = true)
+        val state = thread_state_after_open_failure(
+            item_id = "msg_1",
+            keep = cached,
+            seed = seed(),
+            offline_fallback = null,
+            missing_on_server = false,
+            transient = true,
+            error_text = "unreachable",
+            device_online = true,
+        )
+        assertNull(state.error)
+        assertTrue(state.server_unreachable)
+    }
+
+    @Test
+    fun connection_failure_text_names_the_server_when_device_is_online() {
+        assertEquals(org.astermail.android.R.string.error_server_unreachable, connection_failure_text(network_available = true))
+        assertEquals(org.astermail.android.R.string.error_no_connection, connection_failure_text(network_available = false))
+    }
 }

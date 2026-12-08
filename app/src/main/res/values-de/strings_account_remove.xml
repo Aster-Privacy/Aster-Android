@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="profile_menu_remove_account">Konto entfernen</string>
+    <string name="profile_menu_remove_account_title">Dieses Konto entfernen?</string>
+    <string name="profile_menu_remove_account_message">%1$s wird von diesem Gerät entfernt. Ihre E-Mails bleiben auf dem Server, und Sie können sich jederzeit wieder anmelden.</string>
+</resources>

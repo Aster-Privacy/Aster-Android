@@ -1244,6 +1244,9 @@
     <string name="snooze_this_weekend">Questo fine settimana</string>
     <string name="snooze_next_week">La prossima settimana</string>
     <string name="snooze_next_month">Il prossimo mese</string>
+    <string name="snooze_pick_date_time">Scegli data e ora</string>
+    <string name="snooze_time_passed">Scegli un orario futuro</string>
+    <string name="snooze_too_far_ahead">Puoi posticipare un messaggio al massimo di un anno</string>
     <string name="aster_email">Email Aster</string>
     <string name="pgp_encrypted_subject">Messaggio crittografato</string>
     <string name="pgp_encrypted_body">Questo messaggio è crittografato con PGP. Apri l\'app web di Aster su un dispositivo che possiede la chiave PGP corrispondente per leggerlo.</string>
@@ -1853,13 +1856,13 @@
     <string name="delete_account_subtitle">Elimina definitivamente account e dati</string>
     <string name="delete_account_warning_title">Questa operazione non può essere annullata</string>
     <string name="delete_account_warning_body">Account, caselle, contatti e cassaforte crittografata verranno eliminati definitivamente dopo 30 giorni di attesa. Puoi annullare accedendo di nuovo entro quel periodo.</string>
-    <string name="delete_account_confirm_phrase">Digita DELETE per confermare</string>
+    <string name="delete_account_confirm_phrase">Digita %1$s per confermare</string>
     <string name="delete_account_confirm_word">DELETE</string>
-    <string name="delete_account_confirm_mismatch">Digita esattamente DELETE per confermare</string>
+    <string name="delete_account_confirm_mismatch">Il testo non corrisponde. Digita %1$s per confermare.</string>
     <string name="delete_account_button">Elimina il mio account</string>
     <string name="deleting_account">Eliminazione account…</string>
     <string name="failed_delete_account">Impossibile eliminare l’account</string>
-    <string name="delete_account_grace_note">L’eliminazione è programmata tra 30 giorni. Accedi di nuovo prima per annullarla.</string>
+    <string name="delete_account_grace_note">Dopo la conferma, il tuo account verrà eliminato tra 30 giorni. Per annullare, accedi di nuovo prima di allora.</string>
     <string name="totp_code_optional">Codice a due fattori (se attivo)</string>
     <string name="totp_code_required_label">Codice dell’autenticatore o di backup</string>
     <string name="totp_code_required_error">Inserisci il codice a 6 cifre della tua app di autenticazione o uno dei codici di backup</string>
@@ -2311,7 +2314,7 @@
     <string name="section_vanguard">Aster Vanguard</string>
     <string name="vanguard_enable">Attiva Vanguard</string>
     <string name="vanguard_active">Attivo</string>
-    <string name="vanguard_description">Protezione avanzata dell\'app con blocco e sicurezza rafforzata.</string>
+    <string name="vanguard_description">Protezione aggiuntiva per gli account più a rischio, inclusa la modalità isolamento.</string>
     <string name="vanguard_upgrade_cta">Aggiorna piano</string>
     <string name="vanguard_confirm_disable_title">Disattivare Vanguard?</string>
     <string name="vanguard_confirm_disable_desc">Le protezioni di Vanguard verranno disattivate. Il blocco app resta attivo.</string>
@@ -2922,9 +2925,9 @@
         <item quantity="other">Importa %1$d alias</item>
     </plurals>
     <plurals name="mail_rules_applied_count">
-        <item quantity="one">Applicata %1$d volta</item>
-        <item quantity="many">Applicata %1$d volte</item>
-        <item quantity="other">Applicata %1$d volte</item>
+        <item quantity="one">Applicata %1$s volta</item>
+        <item quantity="many">Applicata %1$s volte</item>
+        <item quantity="other">Applicata %1$s volte</item>
     </plurals>
     <string name="alias_delete_directory_confirm">Eliminare %1$s? I messaggi inviati ai nuovi indirizzi di questa directory non verranno più recapitati. Gli alias già creati continuano a funzionare. L’operazione non può essere annullata.</string>
     <string name="attachment_too_many">Puoi allegare fino a %1$d file a un\'email</string>
@@ -2997,6 +3000,11 @@
     <string name="scheduled_reschedule">Riprogramma</string>
     <string name="scheduled_rescheduled">Orario di invio aggiornato</string>
     <string name="scheduled_send_connected_account">L\'invio programmato non è disponibile per gli account collegati. Invia subito questo messaggio oppure scegli un indirizzo Aster.</string>
+    <string name="connected_account_no_password">Le password dei messaggi non sono disponibili per gli account collegati. Rimuovi la password o scegli un indirizzo Aster.</string>
+    <string name="connected_account_no_expiration">La scadenza non è disponibile per gli account collegati. Rimuovi la scadenza o scegli un indirizzo Aster.</string>
+    <string name="connected_account_no_required_encryption">La crittografia obbligatoria è attiva e gli account collegati non possono inviare messaggi crittografati. Scegli un indirizzo Aster per inviare questo messaggio.</string>
+    <string name="connected_account_encryption_removed">Gli account collegati non possono inviare messaggi crittografati, quindi la crittografia ora è disattivata. Tocca di nuovo Invia per inviare senza, o scegli un indirizzo Aster.</string>
+    <string name="external_send_reconnect_required">Per inviare da questo account, lo ricolleghi e consenta ad Aster Mail di inviare posta.</string>
     <string name="scheduled_send_failed">Non è stato possibile inviare questo messaggio. Scegli un nuovo orario di invio per riprovare.</string>
     <string name="scheduled_send_now">Invia ora</string>
     <string name="scheduled_send_time">Programmato per il %1$s</string>
@@ -3018,6 +3026,7 @@
     <string name="time_format">Formato orario</string>
     <string name="time_format_12h">12 ore (1:30 PM)</string>
     <string name="time_format_24h">24 ore (13:30)</string>
+    <string name="date_format">Formato data</string>
     <string name="trusted_device_revoke_confirm">Questo dispositivo richiederà un codice di verifica al prossimo accesso.</string>
     <string name="unstar_failed">Impossibile rimuovere da Speciali</string>
     <string name="vacation_date_not_set">Non impostata</string>
@@ -3274,6 +3283,18 @@
     <string name="special_offer_countdown_hours_minutes">%1$d h %2$d min</string>
     <string name="special_offer_countdown_minutes">%1$d min</string>
     <string name="special_offer_cta_claim">Ottieni il %1$d%% di sconto</string>
+    <string name="special_offer_holiday_title">Offerta per le feste: %1$d%% di sconto per %2$d mesi</string>
+    <string name="special_offer_holiday_body">Ottieni il %1$d%% di sconto sui primi %2$d mesi con qualsiasi piano annuale, o con qualsiasi piano mensile tranne Star.</string>
+    <string name="special_offer_holiday_off">SCONTO</string>
+    <string name="special_offer_holiday_first_months">per i primi %1$d mesi</string>
+    <string name="special_offer_plan_includes">%1$s include</string>
+    <string name="special_offer_not_on_monthly">Non incluso nel piano mensile</string>
+    <string name="special_offer_include_storage">spazio</string>
+    <string name="special_offer_include_aliases">alias</string>
+    <string name="special_offer_include_domains">domini</string>
+    <string name="special_offer_price_per_month">%1$s/mese</string>
+    <string name="special_offer_price_per_year">%1$s/anno</string>
+    <string name="special_offer_holiday_price_line">%1$s per %2$d mesi, poi %3$s</string>
     <string name="special_offer_crypto_one_payment">Lo sconto del %1$d%% vale solo per questo pagamento. I pagamenti successivi in criptovaluta sono a prezzo pieno. Per averlo per un anno intero, scegli 12 mesi.</string>
     <string name="special_offer_benefit_aliases_title">Alias illimitati</string>
     <string name="special_offer_benefit_storage_title">500 GB di spazio crittografato</string>
@@ -3284,7 +3305,7 @@
     <string name="special_offer_benefit_aliases_body">Dai a ogni sito un indirizzo tutto suo.</string>
     <string name="special_offer_benefit_storage_body">Spazio per anni di email e file.</string>
     <string name="special_offer_benefit_domains_body">Invia da indirizzi sui tuoi domini.</string>
-    <string name="special_offer_benefit_vanguard_body">Blocco dell\'app e protezione avanzata della privacy.</string>
+    <string name="special_offer_benefit_vanguard_body">Modalità isolamento e protezione avanzata della privacy.</string>
     <string name="special_offers">Offerte speciali</string>
     <string name="special_offers_description">Mostra di tanto in tanto offerte scontate sui piani nell\'app. Quando questa opzione è disattivata, non vedi offerte e non rientri nei risultati delle offerte.</string>
     <string name="special_offers_save_failed">La tua preferenza sulle offerte speciali non è stata salvata. Riprova.</string>
@@ -3853,6 +3874,8 @@
     <string name="pending_send_failed">Impossibile inviare questo messaggio.</string>
     <string name="pending_send_waiting">In attesa di connessione. Questo messaggio verrà inviato appena si riconnetterà.</string>
     <string name="thread_offline_saved_copy">Sei offline. Questa è la copia salvata su questo dispositivo.</string>
+    <string name="thread_server_saved_copy">Aster non riesce a raggiungere il server in questo momento. Questa è la copia salvata su questo dispositivo.</string>
+    <string name="error_server_unreachable">Aster non riesce a raggiungere il server in questo momento. Riprova tra poco.</string>
     <string name="signature_font_family">Carattere</string>
     <string name="signature_font_family_default">Carattere predefinito</string>
     <string name="signature_font_family_monospace">Monospazio</string>
@@ -3907,6 +3930,26 @@
     <string name="shared_mailboxes_no_grant">Non hai ancora accesso a questa casella. Chiedi a un amministratore di aggiungerti.</string>
     <string name="shared_mailboxes_grant_unreadable">Non è stato possibile leggere la tua chiave di accesso a questa casella. Chiedi a un amministratore di aggiungerti di nuovo.</string>
     <string name="shared_mailboxes_grant_wrong">Questa chiave di accesso appartiene a un\'altra casella. Chiedi a un amministratore di aggiungerti di nuovo.</string>
-    <string name="shared_mailboxes_grant_pending">Questa casella è ancora in configurazione. Un amministratore deve completare la configurazione sul web.</string>
     <string name="shared_mailboxes_keys_locked">Le chiavi del tuo account non sono disponibili. Accedi di nuovo e riprova.</string>
+    <string name="switch_yearly_discount_ends">Il tuo sconto attuale non vale per la fatturazione annuale, quindi l\'importo sopra non lo include.</string>
+    <string name="onboarding_username_subtitle">Ti diamo il benvenuto in Aster. Scegli un nome utente per iniziare.</string>
+    <string name="onboarding_password_title">Crea una password</string>
+    <string name="onboarding_password_subtitle">Usa almeno 12 caratteri, con lettere maiuscole e minuscole e un numero.</string>
+    <string name="onboarding_password_note">La tua password non lascia mai questo dispositivo in forma leggibile, quindi Aster non può reimpostarla per te.</string>
+    <string name="onboarding_generating_subtitle">Aster sta creando le tue chiavi di crittografia su questo dispositivo. Ci vuole qualche secondo.</string>
+    <string name="onboarding_keys_note">Le tue chiavi private vengono cifrate con la tua password su questo dispositivo prima di essere archiviate, quindi Aster non può leggerle.</string>
+    <string name="onboarding_recovery_subtitle">Conserva questi codici in un luogo sicuro. Sono l\'unico modo per recuperare l\'account se dimentichi la password.</string>
+    <string name="onboarding_recovery_note">Aster non può vedere la tua password né leggere la tua posta. Se dimentichi la password, ti servono questi codici per recuperare l\'account.</string>
+    <string name="onboarding_plan_subtitle">Scegli il piano più adatto a te. Puoi cambiarlo o annullarlo in qualsiasi momento.</string>
+    <string name="onboarding_plan_value_subtitle">Ogni piano mantiene la tua posta cifrata e senza pubblicità. I piani a pagamento aggiungono spazio, alias e domini personali.</string>
+    <string name="signup_plan_free_includes">Free include 10 GB di spazio, 5 alias e 1 dominio personalizzato.</string>
+    <string name="onboarding_address_label">Il tuo indirizzo Aster</string>
+    <string name="onboarding_address_subtitle">Scegli l\'indirizzo con cui invii e ricevi la posta. Puoi aggiungere altri indirizzi in seguito.</string>
+    <string name="setup_stage_keys">Creazione delle chiavi di crittografia</string>
+    <string name="setup_stage_lock">Protezione con la tua password</string>
+    <string name="setup_stage_inbox">Configurazione della posta in arrivo</string>
+    <string name="onboarding_rule_length">Almeno 12 caratteri</string>
+    <string name="onboarding_rule_case">Lettere maiuscole e minuscole</string>
+    <string name="onboarding_rule_number">Almeno un numero</string>
+    <string name="onboarding_rule_match">Le password corrispondono</string>
 </resources>

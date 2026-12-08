@@ -1430,7 +1430,6 @@ private fun trash_pane(
                         avatar_url = contact.avatar_url,
                         email = contact.email,
                         name = contact.name,
-                        profile_color = contact.profile_color,
                     )
                     Spacer(Modifier.width(AsterSpacing.md))
                     Column(modifier = Modifier.weight(1f)) {
@@ -1792,7 +1791,6 @@ private fun merge_dialog(
                             avatar_url = contact.avatar_url,
                             email = contact.email,
                             name = contact.name,
-                            profile_color = contact.profile_color,
                             size = 40.dp,
                         )
                         Spacer(Modifier.width(AsterSpacing.md))
@@ -1932,7 +1930,6 @@ private fun favorites_strip(
                         email = contact.email,
                         name = contact.name,
                         size = 56.dp,
-                        profile_color = contact.profile_color,
                     )
                     Spacer(Modifier.height(AsterSpacing.sm))
                     Text(
@@ -2092,7 +2089,6 @@ internal fun ContactRow(
                         email = contact.email,
                         name = contact.name,
                         size = contact_row_avatar_size,
-                        profile_color = contact.profile_color,
                     )
                 }
             }
@@ -2229,7 +2225,7 @@ private fun contacts_scrub_bubble(letter: String?, visible: Boolean, modifier: M
     ) {
         Text(
             text = last_letter,
-            color = Color.White,
+            color = colors.on_accent,
             fontSize = 30.sp,
             fontWeight = FontWeight.SemiBold,
         )

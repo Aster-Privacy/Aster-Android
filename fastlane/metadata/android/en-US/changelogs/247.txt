@@ -1,0 +1,5 @@
+Bug fixes and improvements:
+
+- Notifications show the sender and subject by default, and your lock screen stays private.
+- The app opens faster, and the inbox no longer freezes after a cold start.
+- A notification that could not load its content retries before it falls back.

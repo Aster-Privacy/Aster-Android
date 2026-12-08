@@ -72,6 +72,7 @@ data class RegenerateClaimLinkResponse(
 data class SharedMailboxMyGrant(
     val wrapped_grant: String,
     val credential_epoch: Int = 0,
+    val granted_by: String = "",
     val granted_by_username: String = "",
     val granted_by_email_domain: String = "",
 )

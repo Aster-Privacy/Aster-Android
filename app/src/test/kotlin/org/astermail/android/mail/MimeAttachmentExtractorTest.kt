@@ -91,7 +91,6 @@ class MimeAttachmentExtractorTest {
             "\r\n" +
             "caf=C3=A9 =3D cr=C3=A8me br=C3=BBl=C3=A9e\r\n" +
             "line two with =3D sign\r\n" +
-            "\r\n" +
             "--outer\r\n" +
             "Content-Type: application/octet-stream; name=\"=?UTF-8?B?0L7RgtGH0ZHRgi5iaW4=?=\"\r\n" +
             "Content-Transfer-Encoding: base64\r\n" +

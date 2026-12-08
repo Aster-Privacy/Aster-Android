@@ -53,16 +53,20 @@ private val secure_prefs_namespaces = listOf(
     "aster_session_snapshots_v1",
     org.astermail.android.storage.SessionKeyStore.mail_legacy_retired_prefs_name,
     org.astermail.android.storage.SessionKeyStore.folder_key_pins_prefs_name,
-    "aster_trusted_devices_v1",
+    org.astermail.android.storage.SessionKeyStore.storage_legacy_retired_prefs_name,
+    org.astermail.android.storage.SessionKeyStore.public_constants_retired_prefs_name,
+    org.astermail.android.storage.SessionKeyStore.vault_generation_floor_prefs_name,
     "aster_preferences_cache",
-    "aster_ratchet_state_v1",
-    "aster_ratchet_identity_pins",
-    "aster_ratchet_plaintext_v1",
     "aster_app_lock_biometric",
     "aster_app_lock_device",
 )
 
 private val deferred_secure_prefs_namespaces = listOf(
+    org.astermail.android.storage.SessionKeyStore.scheduled_untagged_prefs_name,
+    "aster_ratchet_state_v1",
+    "aster_ratchet_identity_pins",
+    "aster_ratchet_plaintext_v1",
+    "aster_trusted_devices_v1",
     "aster_unifiedpush_secure",
     "aster_compose_seed",
     "aster_recent_emoji_v1",
@@ -187,6 +191,7 @@ class AsterApplication : Application(), ImageLoaderFactory, androidx.work.Config
 
     override fun onCreate() {
         super.onCreate()
+        start_secure_prefs_warm()
         runCatching { org.astermail.android.settings.crash_reports.start(this) }
         install_crash_reporting()
         disable_compose_content_capture()
@@ -195,7 +200,6 @@ class AsterApplication : Application(), ImageLoaderFactory, androidx.work.Config
             org.astermail.android.settings.app_language.apply_to_application(this)
         }
         runCatching { org.astermail.android.ui.common.apply_app_night_mode(this) }
-        start_secure_prefs_warm()
         start_text_pattern_warm()
         start_category_patterns_warm()
         runCatching { start_inbox_prefetch() }
@@ -215,8 +219,10 @@ class AsterApplication : Application(), ImageLoaderFactory, androidx.work.Config
         runCatching {
             val ep = EntryPointAccessors.fromApplication(this, ImageLoaderEntryPoint::class.java)
             val resolver = ep.aster_profile_resolver()
-            resolver.attach_store(noBackupFilesDir)
             org.astermail.android.mail.AsterProfileResolverHolder.shared = resolver
+            Thread {
+                runCatching { resolver.attach_store(noBackupFilesDir) }
+            }.apply { name = "aster-profile-store" }.start()
         }
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             org.astermail.android.storage.SecurePrefs.warm_complete.first { it }
@@ -332,6 +338,11 @@ class AsterApplication : Application(), ImageLoaderFactory, androidx.work.Config
                 org.astermail.android.notifications.PersistentPushService.start_if_enabled(this)
             }
             runCatching { org.astermail.android.notifications.UnifiedPushState.sync_registration(this) }
+            runCatching {
+                EntryPointAccessors.fromApplication(this, ImageLoaderEntryPoint::class.java)
+                    .mail_rules_local_apply()
+                    .watch()
+            }
         }.apply { name = "aster-startup" }.start()
     }
 
@@ -371,14 +382,22 @@ class AsterApplication : Application(), ImageLoaderFactory, androidx.work.Config
                 @Volatile
                 private var current: android.net.Network? = null
 
+                @Volatile
+                private var lost = false
+
                 override fun onAvailable(network: android.net.Network) {
                     val previous = current
                     current = network
-                    if (previous != null && previous != network) connections.drop_all()
+                    val switched = previous != null && previous != network
+                    if (switched) connections.drop_all()
+                    val regained = switched || (previous == null && lost)
+                    lost = false
+                    if (regained) org.astermail.android.mail.live_sync_hub.dispatch_network_regained()
                 }
 
                 override fun onLost(network: android.net.Network) {
                     if (current == network) current = null
+                    lost = true
                     connections.drop_all()
                 }
             })
@@ -473,6 +492,7 @@ class AsterApplication : Application(), ImageLoaderFactory, androidx.work.Config
         fun app_lock_store(): org.astermail.android.security.AppLockStore
         fun lazy_auth_repository(): dagger.Lazy<org.astermail.android.auth.AuthRepository>
         fun ratchet_vault_flush_triggers(): org.astermail.android.mail.ratchet.RatchetVaultFlushTriggers
+        fun mail_rules_local_apply(): org.astermail.android.mail_rules.MailRulesLocalApply
     }
 
     @Volatile

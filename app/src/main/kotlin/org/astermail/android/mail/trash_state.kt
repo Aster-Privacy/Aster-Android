@@ -46,6 +46,12 @@ fun permanent_delete_targets(
     return (listOf(target_id) + siblings).distinct()
 }
 
+fun others_remain_after_message_action(
+    target_id: String,
+    message_scope: Boolean,
+    thread_trash_flags: List<Pair<String, Boolean>>,
+): Boolean = message_scope && thread_trash_flags.any { it.first != target_id && !it.second }
+
 fun list_destructive_action(action: String, all_trashed: Boolean): String = when {
     !all_trashed -> action
     action == "delete" || action == "trash" -> "delete_permanent"

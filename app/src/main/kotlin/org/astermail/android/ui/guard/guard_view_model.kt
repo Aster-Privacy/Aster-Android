@@ -36,6 +36,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.astermail.android.api.GUARD_ENVELOPE_REQUIRED_CODE
 import org.astermail.android.api.GUARD_REQUEST_GONE_CODE
@@ -56,6 +57,7 @@ import org.astermail.android.guard.guard_event
 import org.astermail.android.guard.guard_local_approvals
 import org.astermail.android.guard.guard_push
 import org.astermail.android.guard.guard_signer
+import org.astermail.android.guard.is_guard_device_required
 import org.astermail.android.guard.open_guard_context
 import org.astermail.android.notifications.LoginAlertNotifier
 import org.astermail.android.storage.AccountStore
@@ -89,6 +91,7 @@ sealed interface guard_approve_state {
     data object mismatched : guard_approve_state
     data object key_lost : guard_approve_state
     data object no_device : guard_approve_state
+    data object not_approver : guard_approve_state
 }
 
 fun guard_parse_number(input: String): Int? {
@@ -180,6 +183,7 @@ class GuardApproveViewModel @Inject constructor(
     private var item: GuardRequestItem? = null
     private var device_keys: guard_new_device_keys? = null
     private var last_ready: guard_approve_state.ready? = null
+    private var lookup_refused = false
 
     init {
         viewModelScope.launch { load() }
@@ -191,14 +195,7 @@ class GuardApproveViewModel @Inject constructor(
         val user = deps.user_id() ?: return set(guard_approve_state.gone)
         val request_uuid = runCatching { UUID.fromString(request_id) }.getOrNull()
             ?: return set(guard_approve_state.gone)
-        val found = try {
-            api.requests().requests.firstOrNull { it.id == request_id }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Throwable) {
-            null
-        }
-        if (found == null) return gone(user)
+        val found = find_request() ?: return if (lookup_refused) set(guard_approve_state.not_approver) else gone(user)
         val keys = guard_verified_device_keys(found.new_device) ?: return gone(user)
         item = found
         device_keys = keys
@@ -220,9 +217,28 @@ class GuardApproveViewModel @Inject constructor(
         if (!has_passphrase()) set(guard_approve_state.unlock_first) else set(ready)
     }
 
+    private suspend fun find_request(): GuardRequestItem? {
+        repeat(LOOKUP_ATTEMPTS) { attempt ->
+            val found = try {
+                api.requests().requests.firstOrNull { it.id == request_id }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (t: Throwable) {
+                if (is_guard_device_required(t)) {
+                    lookup_refused = true
+                    return null
+                }
+                null
+            }
+            if (found != null) return found
+            if (attempt < LOOKUP_ATTEMPTS - 1) delay(LOOKUP_RETRY_MS)
+        }
+        return null
+    }
+
     fun on_number(input: String) {
         val current = _state.value as? guard_approve_state.ready ?: return
-        val digits = input.filter { it in '0'..'9' }.take(GUARD_NUMBER_DIGITS)
+        val digits = guard_digit_input(input, GUARD_NUMBER_DIGITS)
         val next = current.copy(number_input = digits, notice = null, error = null)
         last_ready = next
         set(next)
@@ -305,6 +321,7 @@ class GuardApproveViewModel @Inject constructor(
         when {
             t is GuardKeyLostException -> set(guard_approve_state.key_lost)
             t is GuardNoDeviceException -> set(guard_approve_state.no_device)
+            is_guard_device_required(t) -> set(guard_approve_state.not_approver)
             api_error_code(t) == GUARD_WRONG_NUMBER_CODE -> {
                 deps.cancel_notification(request_id, user.toString())
                 set(guard_approve_state.mismatched)
@@ -333,5 +350,7 @@ class GuardApproveViewModel @Inject constructor(
 
     companion object {
         const val ARG_ID = "id"
+        const val LOOKUP_ATTEMPTS = 4
+        const val LOOKUP_RETRY_MS = 1500L
     }
 }

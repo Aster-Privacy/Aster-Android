@@ -21,6 +21,8 @@
 
 package org.astermail.android.mail
 
+import org.astermail.android.R
+
 data class ThreadOptimisticTarget(
     val item_id: String?,
     val thread_token: String?,
@@ -40,18 +42,27 @@ fun thread_state_after_open_failure(
     missing_on_server: Boolean,
     transient: Boolean,
     error_text: String,
+    device_online: Boolean = false,
 ): ThreadUiState {
     val kept = keep.item?.id == item_id && keep.messages.any { !it.is_body_pending }
     val offline = transient && !missing_on_server
+    val server_unreachable = offline && device_online
     return when {
-        kept -> keep.copy(is_loading = false, error = null, offline = offline)
+        kept -> keep.copy(is_loading = false, error = null, offline = offline, server_unreachable = server_unreachable)
         offline && offline_fallback != null && seed != null ->
-            ThreadUiState(messages = listOf(offline_fallback), item = seed, offline = true)
+            ThreadUiState(messages = listOf(offline_fallback), item = seed, offline = true, server_unreachable = server_unreachable)
         else -> ThreadUiState(
             error = error_text,
             offline = offline,
+            server_unreachable = server_unreachable,
             requested_id = item_id,
             requested_thread_token = seed?.takeIf { it.id == item_id }?.thread_token?.takeIf { it.isNotBlank() },
         )
     }
 }
+
+fun connection_failure_text(network_available: Boolean): Int =
+    if (network_available) R.string.error_server_unreachable else R.string.error_no_connection
+
+fun saved_copy_notice_text(server_unreachable: Boolean): Int =
+    if (server_unreachable) R.string.thread_server_saved_copy else R.string.thread_offline_saved_copy

@@ -42,6 +42,11 @@ class RecipientLaneKeyRejectedException(
     recipient: String?,
 ) : RatchetEncryptionException(recipient, "recipient lane key record refused")
 
+class RecoveryLaneSealFailedException(
+    recipient: String?,
+    cause: Throwable?,
+) : RatchetEncryptionException(recipient, "recovery lane could not be sealed", cause)
+
 class OwnAddressBundleMissingException(
     recipient: String?,
 ) : RatchetEncryptionException(recipient, "no prekey bundle available for recipient")
@@ -136,7 +141,8 @@ suspend fun seal_internal_body(
         if (
             e !is UnverifiedPrekeyBundleException &&
             e !is RecipientEntryMissingException &&
-            e !is RecoveryLaneDowngradeException
+            e !is RecoveryLaneDowngradeException &&
+            e !is RecoveryLaneSealFailedException
         ) {
             throw e
         }

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="compose_separate_window">कंपोज़ को अलग विंडो में खोलें</string>
+    <string name="compose_separate_window_subtitle">हर नया संदेश, उत्तर या ड्राफ़्ट हाल के ऐप्स में अपनी अलग विंडो में खुलता है।</string>
+</resources>

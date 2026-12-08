@@ -54,6 +54,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -95,6 +96,8 @@ import org.astermail.android.design.components.aster_menu_item
 import org.astermail.android.design.components.aster_menu
 import org.astermail.android.design.parse_hex_color_safe
 import org.astermail.android.folders.flatten_folder_tree
+import org.astermail.android.mail_rules.LocalApplyPass
+import org.astermail.android.mail_rules.LocalApplyStatus
 import org.astermail.android.mail_rules.MailRulesViewModel
 import org.astermail.android.settings.SettingsViewModel
 import org.astermail.android.settings.shared_settings_view_model
@@ -201,6 +204,8 @@ fun MailRulesListScreen(
                                     rule_row(
                                         rule = rule,
                                         run = state.runs[rule.id],
+                                        local_pass = state.local_passes[rule.id],
+                                        applied_count = maxOf(rule.applied_count, state.applied_counts[rule.id] ?: 0L),
                                         folder_names = folder_names,
                                         on_open = { on_edit(rule.id) },
                                         on_toggle = { vm.toggle_enabled(rule.id) },
@@ -401,18 +406,46 @@ private fun rule_summary_text(rule: MailRule, folder_names: Map<String, String>)
 }
 
 @Composable
+private fun rule_count(value: Long): String =
+    format_rule_count(value, LocalConfiguration.current.locales[0])
+
+@Composable
 private fun run_status_text(run: RuleRun): String = when {
     run.status == "pending" -> stringResource(R.string.rules_run_queued)
-    run.status == "running" -> stringResource(R.string.rules_run_progress, run.scanned, run.applied)
+    run.status == "running" ->
+        stringResource(R.string.rules_run_progress, rule_count(run.scanned), rule_count(run.applied))
     run.status == "failed" -> stringResource(R.string.rules_run_failed)
-    run.skipped_encrypted > 0 -> stringResource(R.string.rules_run_done_skipped, run.applied, run.skipped_encrypted)
-    else -> stringResource(R.string.rules_run_done, run.applied)
+    run.skipped_encrypted > 0 ->
+        stringResource(R.string.rules_run_done_skipped, rule_count(run.applied), rule_count(run.skipped_encrypted))
+    else -> stringResource(R.string.rules_run_done, rule_count(run.applied))
+}
+
+@Composable
+private fun local_pass_text(pass: LocalApplyPass): String {
+    val main = when (pass.status) {
+        LocalApplyStatus.RUNNING -> stringResource(
+            R.string.rules_local_running,
+            rule_count(pass.checked),
+            rule_count(maxOf(pass.total ?: pass.checked, pass.checked)),
+            rule_count(pass.applied),
+        )
+        LocalApplyStatus.COMPLETED ->
+            stringResource(R.string.rules_local_done, rule_count(pass.checked), rule_count(pass.applied))
+        LocalApplyStatus.CANCELED ->
+            stringResource(R.string.rules_local_stopped, rule_count(pass.checked), rule_count(pass.applied))
+        LocalApplyStatus.FAILED -> stringResource(R.string.rules_local_failed)
+        LocalApplyStatus.UNSUPPORTED -> stringResource(R.string.rules_local_unsupported)
+    }
+    if (pass.unreadable <= 0 || pass.status == LocalApplyStatus.UNSUPPORTED) return main
+    return main + " " + stringResource(R.string.rules_local_unreadable, rule_count(pass.unreadable))
 }
 
 @Composable
 private fun rule_row(
     rule: MailRule,
     run: RuleRun?,
+    local_pass: LocalApplyPass?,
+    applied_count: Long,
     folder_names: Map<String, String>,
     on_open: () -> Unit,
     on_toggle: () -> Unit,
@@ -502,20 +535,29 @@ private fun rule_row(
                 text =
                     pluralStringResource(
                         R.plurals.mail_rules_applied_count,
-                        rule.applied_count.toInt(),
-                        rule.applied_count.toInt(),
+                        applied_count.toInt(),
+                        rule_count(applied_count),
                     ),
                 color = colors.text_tertiary,
                 fontSize = 11.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (run != null) {
+            if (run != null && shows_server_run_line(local_pass)) {
                 Text(
                     text = run_status_text(run),
                     color = colors.text_tertiary,
                     fontSize = 11.5.sp,
                     maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (local_pass != null) {
+                Text(
+                    text = local_pass_text(local_pass),
+                    color = colors.text_tertiary,
+                    fontSize = 11.5.sp,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

@@ -58,7 +58,14 @@ data class ServerVaultSnapshot(
     val vault_nonce: String,
     val vault_sha256: String?,
     val vault_kdf_iterations: Int = VaultKdf.DEFAULT_ITERATIONS,
+    val server_vault_format: Int = 1,
 )
+
+fun vault_format_for_write(vault: JSONObject, snapshot: ServerVaultSnapshot): Int =
+    maxOf(stored_vault_format(vault), snapshot.server_vault_format)
+
+fun parse_server_vault_format(data: JsonObject?): Int =
+    data?.long("vault_format")?.toInt()?.coerceAtLeast(1) ?: 1
 
 data class SealedVault(
     val encrypted_vault: String,
@@ -195,7 +202,13 @@ class VaultUpdater(
         val vault_sha256 = data.str("vault_sha256")?.trim()?.takeIf { it.isNotEmpty() }
         if (encrypted_vault.isNullOrEmpty() || vault_nonce.isNullOrEmpty()) return null
         val iterations = parse_vault_kdf_iterations(data) ?: return null
-        return ServerVaultSnapshot(encrypted_vault, vault_nonce, vault_sha256, iterations)
+        return ServerVaultSnapshot(
+            encrypted_vault,
+            vault_nonce,
+            vault_sha256,
+            iterations,
+            parse_server_vault_format(data),
+        )
     }
 
     fun decrypt_snapshot(snapshot: ServerVaultSnapshot): JSONObject? =
@@ -247,7 +260,7 @@ class VaultUpdater(
             "vault_nonce" to sealed.vault_nonce,
             "expected_user_id" to user,
             "expected_vault_sha256" to snapshot.vault_sha256,
-            "vault_format" to maxOf(stored_vault_format(next), MASTER_KEY_VAULT_FORMAT),
+            "vault_format" to maxOf(vault_format_for_write(next, snapshot), MASTER_KEY_VAULT_FORMAT),
             "preserve_pq_prekeys" to true,
             "vault_kdf_iterations" to VaultKdf.to_server(sealed.kdf_iterations),
             "vault_key_fingerprints" to fingerprints.takeIf { it.isNotEmpty() }?.let { list ->

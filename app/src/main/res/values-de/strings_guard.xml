@@ -286,6 +286,8 @@
     <string name="guard_approve_gone_title">Diese Anfrage ist beendet</string>
     <string name="guard_approve_key_lost_title">Dieses Telefon erneut einrichten</string>
     <string name="guard_approve_no_device_title">Aster Guard ist auf diesem Telefon ausgeschaltet</string>
+    <string name="guard_approve_not_approver_title">Für die Anmeldung wird ein anderes Gerät benötigt</string>
+    <string name="guard_approve_not_approver">Dieses Gerät kann Anmeldungen nicht genehmigen. Öffnen Sie Aster Mail auf einem Gerät, das Sie bereits verwenden, oder nutzen Sie eine Wiederherstellungsmethode.</string>
     <string name="guard_scope_forwarding_body">Neue Weiterleitungsadressen und E-Mail-Regeln warten, bevor sie aktiv werden.</string>
     <string name="guard_scope_recovery_body">Änderungen an Passwort, Zwei-Faktor-Authentifizierung und Wiederherstellung warten, bevor sie wirksam werden.</string>
     <string name="guard_scope_export_body">Datenexporte und Downloads privater Schlüssel warten, bevor sie starten.</string>

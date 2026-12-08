@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="compose_separate_window">Открывать написание письма в отдельном окне</string>
+    <string name="compose_separate_window_subtitle">Каждое новое письмо, ответ или черновик открывается в отдельном окне в списке недавних приложений.</string>
+</resources>

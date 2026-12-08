@@ -142,8 +142,14 @@
     <string name="rules_days_label">Количество дней</string>
     <string name="rules_snooze_until">До %1$s</string>
     <string name="rules_run_queued">Ожидает запуска для существующей почты</string>
-    <string name="rules_run_progress">Выполняется: проверено %1$d, изменено %2$d</string>
-    <string name="rules_run_done">Готово: изменено %1$d</string>
-    <string name="rules_run_done_skipped">Готово: изменено %1$d, пропущено зашифрованных: %2$d</string>
+    <string name="rules_run_progress">Выполняется: проверено %1$s, изменено %2$s</string>
+    <string name="rules_run_done">Готово: изменено %1$s</string>
+    <string name="rules_run_done_skipped">Готово: изменено %1$s, пропущено зашифрованных: %2$s</string>
     <string name="rules_run_failed">Запуск не завершился</string>
+    <string name="rules_local_running">Проверка зашифрованных писем на этом устройстве: %1$s из %2$s, обновлено: %3$s</string>
+    <string name="rules_local_done">Зашифрованных писем проверено на этом устройстве: %1$s, обновлено: %2$s.</string>
+    <string name="rules_local_unreadable">Писем, которые не удалось расшифровать: %1$s.</string>
+    <string name="rules_local_stopped">Проверка зашифрованных писем остановлена: проверено %1$s, обновлено: %2$s.</string>
+    <string name="rules_local_failed">Не удалось обновить некоторые зашифрованные письма. Попробуйте снова.</string>
+    <string name="rules_local_unsupported">Это правило использует условия, которые может проверить только сервер, поэтому оно не может сортировать зашифрованные письма.</string>
 </resources>

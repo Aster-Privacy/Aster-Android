@@ -25,11 +25,12 @@ import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.ConnectionSpec
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -156,9 +157,9 @@ class LiveSyncSocket @Inject constructor(
 
     private val client: OkHttpClient by lazy {
         val specs = if (BuildConfig.API_BASE_URL.startsWith("http://")) {
-            listOf(ConnectionSpec.CLEARTEXT, ConnectionSpec.MODERN_TLS, ConnectionSpec.COMPATIBLE_TLS)
+            listOf(ConnectionSpec.CLEARTEXT, ConnectionSpec.MODERN_TLS)
         } else {
-            listOf(ConnectionSpec.MODERN_TLS, ConnectionSpec.COMPATIBLE_TLS)
+            listOf(ConnectionSpec.MODERN_TLS)
         }
         OkHttpClient.Builder()
             .connectionSpecs(specs)
@@ -214,7 +215,11 @@ class LiveSyncSocket @Inject constructor(
             val ceiling = (MIN_RECONNECT_MS shl attempt.coerceAtMost(MAX_BACKOFF_STEPS))
                 .coerceAtMost(MAX_RECONNECT_MS)
             attempt += 1
-            delay(Random.nextLong(MIN_RECONNECT_MS, ceiling + 1L))
+            val epoch = live_sync_hub.network_epoch.value
+            val regained = withTimeoutOrNull(Random.nextLong(MIN_RECONNECT_MS, ceiling + 1L)) {
+                live_sync_hub.network_epoch.first { it != epoch }
+            }
+            if (regained != null) attempt = 0
         }
     }
 

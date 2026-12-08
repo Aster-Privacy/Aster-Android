@@ -76,6 +76,7 @@ import org.astermail.android.design.AsterSpacing
 import org.astermail.android.design.components.AsterAlertDialog
 import org.astermail.android.design.components.AsterButton
 import org.astermail.android.design.components.AsterCard
+import org.astermail.android.design.components.AsterSwitch
 import org.astermail.android.design.components.AsterTextField
 import org.astermail.android.design.components.DialogConfirmStyle
 import org.astermail.android.settings.SaveStatus
@@ -96,6 +97,7 @@ fun RecoveryEmailScreen(on_back: () -> Unit) {
     LaunchedEffect(Unit) {
         vm.load_recovery_email()
         vm.load_security_status()
+        vm.load_preferences()
     }
 
     var email by rememberSaveable { mutableStateOf("") }
@@ -104,6 +106,7 @@ fun RecoveryEmailScreen(on_back: () -> Unit) {
     var step_up_password by remember { mutableStateOf("") }
     var step_up_code by remember { mutableStateOf("") }
     var resend_pending by rememberSaveable { mutableStateOf(false) }
+    var email_save_pending by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(state.recovery_email_address) {
         if (email.isBlank() && !state.recovery_email_address.isNullOrBlank()) {
@@ -124,12 +127,24 @@ fun RecoveryEmailScreen(on_back: () -> Unit) {
     }
 
     LaunchedEffect(state.save_status) {
-        if (state.save_status == SaveStatus.SAVED) {
-            show_step_up = false
-            step_up_password = ""
-            step_up_code = ""
-            org.astermail.android.ui.common.app_toast.show(context.getString(R.string.recovery_email_saved).toString())
-            vm.reset_save_status()
+        when (
+            recovery_email_save_outcome(
+                state.save_status,
+                email_save_pending,
+                state.recovery_email_step_up_required,
+            )
+        ) {
+            RecoveryEmailSaveOutcome.EMAIL_SAVED -> {
+                email_save_pending = false
+                show_step_up = false
+                step_up_password = ""
+                step_up_code = ""
+                org.astermail.android.ui.common.app_toast.show(context.getString(R.string.recovery_email_saved).toString())
+                vm.reset_save_status()
+            }
+            RecoveryEmailSaveOutcome.OTHER_SAVED -> vm.reset_save_status()
+            RecoveryEmailSaveOutcome.EMAIL_FAILED -> email_save_pending = false
+            RecoveryEmailSaveOutcome.NONE -> Unit
         }
         if (state.save_status == SaveStatus.ERROR && show_step_up) {
             step_up_code = ""
@@ -303,6 +318,7 @@ fun RecoveryEmailScreen(on_back: () -> Unit) {
                             step_up_code = ""
                             show_step_up = true
                         } else {
+                            email_save_pending = true
                             vm.save_recovery_email(
                                 email,
                                 null,
@@ -339,6 +355,7 @@ fun RecoveryEmailScreen(on_back: () -> Unit) {
                     step_up_code = ""
                     show_step_up = true
                 } else {
+                    email_save_pending = true
                     vm.save_recovery_email(
                         email,
                         null,
@@ -350,6 +367,40 @@ fun RecoveryEmailScreen(on_back: () -> Unit) {
             enabled = email.trim().contains("@") && state.save_status != SaveStatus.SAVING,
             is_loading = state.save_status == SaveStatus.SAVING,
         )
+
+        val reminder_prefs = state.preferences
+        if (state.recovery_email_known && !state.recovery_email_set &&
+            reminder_prefs != null && state.preferences_authoritative
+        ) {
+            v_gap(AsterSpacing.lg)
+            AsterCard(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(AsterSpacing.lg),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.recovery_email_reminder),
+                            color = colors.text_primary,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            text = stringResource(R.string.recovery_email_reminder_description),
+                            color = colors.text_tertiary,
+                            fontSize = 13.sp,
+                        )
+                    }
+                    Spacer(Modifier.width(AsterSpacing.md))
+                    AsterSwitch(
+                        checked = !reminder_prefs.hide_recovery_email_reminder,
+                        onCheckedChange = { on ->
+                            vm.save_preferences(reminder_prefs.copy(hide_recovery_email_reminder = !on))
+                        },
+                    )
+                }
+            }
+        }
 
         v_gap(AsterSpacing.xxl)
     }
@@ -385,8 +436,10 @@ fun RecoveryEmailScreen(on_back: () -> Unit) {
                 val host = context.host_activity() ?: context
                 val get_credential: suspend (String) -> String = { json -> request_passkey_json(host, json) }
                 if (step_up_is_remove) {
+                    email_save_pending = true
                     vm.remove_recovery_email(step_up_password, code, get_credential = get_credential)
                 } else {
+                    email_save_pending = true
                     vm.save_recovery_email(email, step_up_password, code, get_credential = get_credential)
                 }
             },
@@ -479,4 +532,17 @@ private fun recovery_action_button(
             lineHeight = 18.sp,
         )
     }
+}
+
+internal enum class RecoveryEmailSaveOutcome { NONE, EMAIL_SAVED, OTHER_SAVED, EMAIL_FAILED }
+
+internal fun recovery_email_save_outcome(
+    status: SaveStatus,
+    email_save_pending: Boolean,
+    step_up_required: Boolean,
+): RecoveryEmailSaveOutcome = when {
+    status == SaveStatus.SAVED && email_save_pending -> RecoveryEmailSaveOutcome.EMAIL_SAVED
+    status == SaveStatus.SAVED -> RecoveryEmailSaveOutcome.OTHER_SAVED
+    status == SaveStatus.ERROR && email_save_pending && !step_up_required -> RecoveryEmailSaveOutcome.EMAIL_FAILED
+    else -> RecoveryEmailSaveOutcome.NONE
 }

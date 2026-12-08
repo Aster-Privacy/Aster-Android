@@ -124,8 +124,8 @@ class DeleteAccountViewModel @Inject constructor(
             _state.value = s.copy(error = context.getString(R.string.enter_current_password))
             return
         }
-        if (!s.confirm_phrase.trim().equals(required_phrase, ignoreCase = true)) {
-            _state.value = s.copy(error = context.getString(R.string.delete_account_confirm_mismatch))
+        if (!matches_delete_confirm_word(s.confirm_phrase, required_phrase)) {
+            _state.value = s.copy(error = context.getString(R.string.delete_account_confirm_mismatch, required_phrase))
             return
         }
         if (s.totp_status_unknown) {

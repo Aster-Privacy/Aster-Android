@@ -1640,10 +1640,20 @@ fun SubscriptionsScreen(
             } else {
                 stringResource(R.string.switch_yearly_message, yearly_price, yearly_savings ?: 0)
             },
-            body = if (preview == null) {
-                { plan_change_preview_text(billing_state) }
-            } else {
-                null
+            body = when {
+                preview == null -> {
+                    { plan_change_preview_text(billing_state) }
+                }
+                preview.current_discount_ends -> {
+                    {
+                        Text(
+                            text = stringResource(R.string.switch_yearly_discount_ends),
+                            color = AsterMaterial.colors.text_secondary,
+                            fontSize = 13.sp,
+                        )
+                    }
+                }
+                else -> null
             },
             footer = {
                 org.astermail.android.design.components.AsterDialogOutlineButton(

@@ -309,7 +309,7 @@ class GuardSetupViewModel @Inject constructor(
     fun on_password(value: String) = _state.update { it.copy(password = value, notice = null, passkey_failure = null) }
 
     fun on_totp(value: String) = _state.update {
-        it.copy(totp = value.filter { c -> c.isDigit() }.take(8), notice = null, passkey_failure = null)
+        it.copy(totp = guard_ascii_digits(value).take(8), notice = null, passkey_failure = null)
     }
 
     fun submit(signer: guard_signer) {

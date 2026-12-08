@@ -622,6 +622,33 @@ class BillingViewModelPlayTest {
     }
 
     @Test
+    fun `launches the exact offer id the campaign maps`() = runTest {
+        val nova_year_holiday = PlayOffer(
+            "nova", "yearly", "tok_nova_year_holiday", "$86.99", 86_990_000, "EUR", "year",
+            offer_id = "holiday-40-1y",
+            intro_formatted_price = "$60.89",
+            intro_price_micros = 60_890_000,
+        )
+        val nova_year_half = PlayOffer(
+            "nova", "yearly", "tok_nova_year_half", "$86.99", 86_990_000, "EUR", "year",
+            offer_id = "half-price-1y",
+        )
+        use_full_catalog()
+        store.offers = store.offers + nova_year_half + nova_year_holiday
+        coEvery { billing_api.get_google_play_config() } returns full_config.copy(
+            special_offer_eligible = true,
+            special_offer_yearly = GooglePlaySpecialOffer("nova", "yearly", "half-price-1y", 50, 12),
+        )
+        vm.start_play_special_offer("nova", "yearly", "holiday-40-1y")
+        advanceUntilIdle()
+        val request = vm.state.value.play_purchase_request
+        assertNotNull(request)
+        assertEquals("tok_nova_year_holiday", request!!.offer.offer_token)
+        assertEquals("holiday-40-1y", request.offer.offer_id)
+        assertTrue(request.special_offer)
+    }
+
+    @Test
     fun `does not launch a yearly special offer that play does not list`() = runTest {
         use_full_catalog()
         coEvery { billing_api.get_google_play_config() } returns full_config.copy(

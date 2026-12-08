@@ -52,6 +52,7 @@ enum class PgpSignatureStatus {
 data class PgpDecryptionResult(
     val plaintext: String?,
     val signature: PgpSignatureStatus,
+    val plaintext_bytes: ByteArray? = null,
 )
 
 object PgpDecryptor {
@@ -103,6 +104,35 @@ object PgpDecryptor {
     ): PgpDecryptionResult? {
         val unique = armored_private_keys.filter { it.isNotBlank() }.distinct()
         val verifier = own_public_keys(unique)
+        for (key in unique) {
+            val result = runCatching {
+                decrypt_with_verifier(armored_ciphertext, key, passphrase, verifier)
+            }.getOrNull() ?: continue
+            if (result.plaintext != null) return result
+        }
+        return null
+    }
+
+    fun decrypt_with_own_keys_verified_by(
+        armored_ciphertext: String,
+        armored_private_keys: List<String>,
+        passphrase: CharArray,
+        verification_public_keys: List<String>,
+        trust_own_keys: Boolean,
+    ): PgpDecryptionResult? {
+        val unique = armored_private_keys.filter { it.isNotBlank() }.distinct()
+        val rings = buildList<PGPPublicKeyRing> {
+            verification_public_keys.filter { it.isNotBlank() }.forEach { armored ->
+                runCatching { load_public_keys(armored).keyRings.asSequence().toList() }
+                    .getOrNull()?.let { addAll(it) }
+            }
+            if (trust_own_keys) {
+                own_public_keys(unique)?.keyRings?.asSequence()?.toList()?.let { addAll(it) }
+            }
+        }
+        val verifier = rings.takeIf { it.isNotEmpty() }
+            ?.associateBy { it.publicKey.keyID }
+            ?.let { runCatching { PGPPublicKeyRingCollection(it.values.toList()) }.getOrNull() }
         for (key in unique) {
             val result = runCatching {
                 decrypt_with_verifier(armored_ciphertext, key, passphrase, verifier)
@@ -221,13 +251,14 @@ object PgpDecryptor {
         verifier: PGPPublicKeyRingCollection?,
     ): PgpDecryptionResult {
         val status = SignatureTracker(verifier)
-        val plaintext = decrypt_internal(
+        val bytes = decrypt_internal(
             armored_ciphertext.toByteArray(Charsets.UTF_8),
             armored_private_key,
             passphrase,
             status,
-        )?.toString(Charsets.UTF_8)
-        return PgpDecryptionResult(plaintext, if (plaintext == null) PgpSignatureStatus.NONE else status.result())
+        )
+        val plaintext = bytes?.toString(Charsets.UTF_8)
+        return PgpDecryptionResult(plaintext, if (plaintext == null) PgpSignatureStatus.NONE else status.result(), bytes)
     }
 
     fun decrypt_bytes_with_own_keys(
@@ -292,14 +323,15 @@ object PgpDecryptor {
             ?.takeIf { it.isNotBlank() }
             ?.let { runCatching { load_public_keys(it) }.getOrNull() }
         val tracker = SignatureTracker(verifier)
-        val plaintext = try {
+        val bytes = try {
             decrypt_message(armored_ciphertext.toByteArray(Charsets.UTF_8), tracker) { key_id ->
                 private_keys[key_id]
-            }?.toString(Charsets.UTF_8)
+            }
         } catch (_: Throwable) {
             null
         }
-        return PgpDecryptionResult(plaintext, if (plaintext == null) PgpSignatureStatus.NONE else tracker.result())
+        val plaintext = bytes?.toString(Charsets.UTF_8)
+        return PgpDecryptionResult(plaintext, if (plaintext == null) PgpSignatureStatus.NONE else tracker.result(), bytes)
     }
 
     private fun decrypt_message(

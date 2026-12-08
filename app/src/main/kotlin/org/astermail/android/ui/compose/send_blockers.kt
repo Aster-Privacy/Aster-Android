@@ -30,6 +30,10 @@ enum class SendBlocker {
     EXPIRY_PASSWORD_LOCKED,
     EXPIRY_PASSWORD_INTERNAL,
     EXPIRY_NEEDS_SECURE_MESSAGE,
+    CONNECTED_ACCOUNT_PASSWORD,
+    CONNECTED_ACCOUNT_EXPIRATION,
+    CONNECTED_ACCOUNT_REQUIRE_ENCRYPTION,
+    CONNECTED_ACCOUNT_ENCRYPTION,
 }
 
 enum class ExpiryPasswordMode { AVAILABLE, LOCKED, HIDDEN }
@@ -47,8 +51,11 @@ internal fun send_blocker_for(
     expiration_locked: Boolean,
     expiry_password_locked: Boolean,
     require_encryption: Boolean,
+    encryption_requested: Boolean,
 ): SendBlocker? {
-    if (via_connected_account) return null
+    if (via_connected_account) {
+        return connected_account_blocker_for(has_expiry, has_expiry_password, require_encryption, encryption_requested)
+    }
     if (has_expiry && expiration_locked) return SendBlocker.EXPIRATION_LOCKED
     if (has_expiry_password && expiry_password_locked) return SendBlocker.EXPIRY_PASSWORD_LOCKED
     if (has_expiry_password && has_mixed_recipients(recipients)) return SendBlocker.MIXED_RECIPIENTS_PASSWORD
@@ -56,6 +63,19 @@ internal fun send_blocker_for(
     if (has_expiry_password && internal_only) return SendBlocker.EXPIRY_PASSWORD_INTERNAL
     if (has_expiry && require_encryption && !internal_only) return SendBlocker.EXPIRY_NEEDS_SECURE_MESSAGE
     return null
+}
+
+private fun connected_account_blocker_for(
+    has_expiry: Boolean,
+    has_expiry_password: Boolean,
+    require_encryption: Boolean,
+    encryption_requested: Boolean,
+): SendBlocker? = when {
+    has_expiry_password -> SendBlocker.CONNECTED_ACCOUNT_PASSWORD
+    has_expiry -> SendBlocker.CONNECTED_ACCOUNT_EXPIRATION
+    require_encryption -> SendBlocker.CONNECTED_ACCOUNT_REQUIRE_ENCRYPTION
+    encryption_requested -> SendBlocker.CONNECTED_ACCOUNT_ENCRYPTION
+    else -> null
 }
 
 internal fun expiry_password_mode_for(

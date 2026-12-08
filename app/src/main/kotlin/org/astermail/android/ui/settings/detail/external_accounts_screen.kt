@@ -60,6 +60,7 @@ import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -597,7 +598,6 @@ fun ExternalAccountsScreen(
                                     name = state.decrypted[acct.account_token]?.display_name.orEmpty()
                                         .ifBlank { account_email.orEmpty() },
                                     size = 36.dp,
-                                    use_peer_profile_color = false,
                                     use_contact_photo = false,
                                 )
                                 Spacer(Modifier.width(AsterSpacing.md))
@@ -1210,6 +1210,8 @@ private fun external_account_health_header(
     }
 }
 
+private const val light_badge_luminance = 0.3f
+
 @Composable
 private fun account_badge(label: String, muted: Boolean) {
     val shape = SquircleShape(5.dp)
@@ -1222,7 +1224,11 @@ private fun account_badge(label: String, muted: Boolean) {
     val ring = if (muted) colors.text_primary.copy(alpha = 0.16f) else colors.accent_blue
     Text(
         text = label,
-        color = if (muted) colors.text_muted else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.95f),
+        color = when {
+            muted -> colors.text_muted
+            background.luminance() > light_badge_luminance -> colors.on_accent
+            else -> androidx.compose.ui.graphics.Color.White.copy(alpha = 0.95f)
+        },
         fontSize = 11.sp,
         fontWeight = FontWeight.Medium,
         letterSpacing = if (muted) 0.4.sp else 0.sp,

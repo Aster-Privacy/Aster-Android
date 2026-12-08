@@ -4041,6 +4041,31 @@ class MailRepositoryTest {
     }
 
     @Test
+    fun `an unreadable draft fails to open instead of opening empty`() = runTest {
+        serve_draft("draft_junk_open", "@@@", "@@@")
+
+        val result = repo.fetch_draft_for_compose("draft_junk_open")
+
+        assertTrue(result.exceptionOrNull() is DraftDecryptionException)
+    }
+
+    @Test
+    fun `a draft whose key arrives late opens on the second attempt`() = runTest {
+        val key = ByteArray(32) { (it + 21).toByte() }
+        var key_ready = false
+        every { session_key_store.get_data_kek() } answers { if (key_ready) key.copyOf() else null }
+        coEvery { session_key_store.await_account_key_load(any()) } coAnswers {
+            key_ready = true
+        }
+        val sealed = LevelTwoEnvelope.seal_b64(draft_json("Mine").toByteArray(Charsets.UTF_8), key)
+        serve_draft("draft_late_key", sealed, LevelTwoEnvelope.marker_b64())
+
+        val (_, envelope) = repo.fetch_draft_for_compose("draft_late_key").getOrThrow()
+
+        assertEquals("Mine", envelope?.subject)
+    }
+
+    @Test
     fun `a level two draft under the data key still opens`() = runTest {
         val key = ByteArray(32) { (it + 21).toByte() }
         every { session_key_store.get_data_kek() } answers { key.copyOf() }
@@ -4220,9 +4245,10 @@ class MailRepositoryTest {
     }
 
     @Test
-    fun `a self send with attachments uses the local key when the key lookup fails`() = runTest {
+    fun `a self send with attachments uses the local key without a key lookup`() = runTest {
         val keys = org.astermail.android.crypto.PgpKeyGenerator.generate("Me", "me@astermail.org", "pw".toCharArray())
         every { session_key_store.get_identity_key() } returns keys.armored_private_key
+        every { session_key_store.get_passphrase() } answers { "pw".toByteArray(Charsets.UTF_8) }
         every { session_key_store.has_ratchet_keys() } returns true
         coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any()) } returns "enc_ratchet_body"
         coEvery { keys_api.get_recipient_public_key(any(), any()) } throws
@@ -4236,7 +4262,7 @@ class MailRepositoryTest {
         val outcome = repo.run_pending_send("pend_self")
 
         assertEquals(PendingSendOutcome.SENT, outcome)
-        coVerify { keys_api.get_recipient_public_key("me", "me@astermail.org") }
+        coVerify(exactly = 0) { keys_api.get_recipient_public_key(any(), any()) }
         coVerify(exactly = 1) { send_api.send_simple(any()) }
     }
 

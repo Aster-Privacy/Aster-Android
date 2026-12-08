@@ -1,0 +1,13 @@
+What's new:
+- PIN and biometric app lock are free on every plan.
+- Open shared mailboxes from Settings.
+- Verification codes show at the top of messages.
+- Long press an alias to copy it.
+
+Fixed:
+- Deleted mail updates in your lists.
+- Sending to Aster accounts is more reliable.
+- Notifications show sender and subject.
+- Forwarded and encrypted mail keeps attachments.
+- System messages have no spam actions.
+- The app and conversations open faster.

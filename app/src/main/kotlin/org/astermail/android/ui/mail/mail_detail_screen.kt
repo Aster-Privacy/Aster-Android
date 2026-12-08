@@ -1016,6 +1016,7 @@ fun MailDetailScreen(
     val show_encryption_info_state = remember { mutableStateOf(false) }
     val pending_block_sender_state = remember { mutableStateOf<String?>(null) }
     val pending_delete_permanent_state = remember { mutableStateOf<List<String>?>(null) }
+    val pending_confirm_state = remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     val profile_sender_state = remember { mutableStateOf<Pair<String, String>?>(null) }
     var profile_sender by profile_sender_state
     val profile_sender_trust_state = remember { mutableStateOf<org.astermail.android.security.SenderTrust?>(null) }
@@ -1526,6 +1527,7 @@ fun MailDetailScreen(
         show_encryption_info = show_encryption_info_state,
         pending_block_sender = pending_block_sender_state,
         pending_delete_permanent = pending_delete_permanent_state,
+        pending_confirm = pending_confirm_state,
         profile_sender = profile_sender_state,
         profile_sender_trust = profile_sender_trust_state,
         show_snooze_sheet = show_snooze_sheet_state,
@@ -1650,6 +1652,7 @@ fun MailDetailScreen(
 
             AsterExpandVisibility(visible = thread_state.offline && email != null) {
                 thread_offline_notice(
+                    server_unreachable = thread_state.server_unreachable,
                     modifier = Modifier
                         .padding(horizontal = AsterSpacing.md, vertical = AsterSpacing.xs)
                         .testTag("thread_offline_notice"),
@@ -2180,6 +2183,20 @@ fun MailDetailScreen(
     )
 }
 
+private fun request_confirmed(
+    prefs: org.astermail.android.api.preferences.UserPreferences?,
+    kind: String,
+    pending: MutableState<Pair<String, () -> Unit>?>,
+    gate: () -> Boolean,
+    run: () -> Unit,
+) {
+    val guarded: () -> Unit = { if (gate()) run() }
+    val needs_confirm = (kind == "archive" && prefs?.confirm_archive == true) ||
+        (kind == "delete" && prefs?.confirm_delete == true) ||
+        (kind == "spam" && prefs?.confirm_spam == true)
+    if (needs_confirm) pending.value = kind to guarded else guarded()
+}
+
 private class detail_screen_flags(
     val show_action_sheet: MutableState<Boolean>,
     val show_topbar_menu: MutableState<Boolean>,
@@ -2188,6 +2205,7 @@ private class detail_screen_flags(
     val show_encryption_info: MutableState<Boolean>,
     val pending_block_sender: MutableState<String?>,
     val pending_delete_permanent: MutableState<List<String>?>,
+    val pending_confirm: MutableState<Pair<String, () -> Unit>?>,
     val profile_sender: MutableState<Pair<String, String>?>,
     val profile_sender_trust: MutableState<org.astermail.android.security.SenderTrust?>,
     val show_snooze_sheet: MutableState<Boolean>,
@@ -2347,10 +2365,42 @@ private fun detail_top_bar(
             }
         }
         val is_archived = api_item?.is_archived == true
+        val toggle_thread_spam: () -> Unit = {
+            val spam_sender_hint = listOfNotNull(report_target?.sender_email)
+            if (is_spam) {
+                is_spam_override = false
+                if (mail_vm.begin_detail_action()) {
+                    mail_vm.unmark_spam(listOf(email_id), sender_emails_hint = spam_sender_hint)
+                    on_back()
+                }
+            } else {
+                request_confirmed(settings_state.preferences, "spam", flags.pending_confirm, mail_vm::begin_detail_action) {
+                    is_spam_override = true
+                    mail_vm.mark_spam(
+                        listOf(report_target?.item_id ?: email_id),
+                        sender_emails_hint = spam_sender_hint,
+                    )
+                    on_back()
+                }
+            }
+        }
+        val spam_in_bottom_toolbar = remember { "spam" in load_toolbar_actions(context) }
         Row(
             modifier = Modifier.align(Alignment.CenterEnd),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (!spam_in_bottom_toolbar && report_target != null && offers_spam_toggle(report_target, is_spam)) {
+                AsterIconButton(
+                    icon = spam_action_icon(is_spam),
+                    content_description = if (is_spam) {
+                        stringResource(R.string.swipe_not_spam)
+                    } else {
+                        stringResource(R.string.report_spam)
+                    },
+                    onClick = toggle_thread_spam,
+                    modifier = Modifier.testTag(if (is_spam) "topbar_not_spam" else "topbar_report_spam"),
+                )
+            }
             Box {
             AsterIconButton(
                 icon = TablerIcons.DotsVertical,
@@ -2373,11 +2423,15 @@ private fun detail_top_bar(
                 ) {
                     show_topbar_menu = false
                     if (is_archived) {
-                        mail_vm.unarchive(listOf(email_id))
-                        on_archive()
+                        if (mail_vm.begin_detail_action()) {
+                            mail_vm.unarchive(listOf(email_id))
+                            on_archive()
+                        }
                     } else {
-                        mail_vm.archive(listOf(email_id))
-                        on_archive()
+                        request_confirmed(settings_state.preferences, "archive", flags.pending_confirm, mail_vm::begin_detail_action) {
+                            mail_vm.archive(listOf(email_id))
+                            on_archive()
+                        }
                     }
                 }
                 detail_menu_action(
@@ -2489,25 +2543,17 @@ private fun detail_top_bar(
                     show_raw_source_dialog = true
                 }
                 detail_menu_divider()
-                if (report_target != null) detail_menu_action(
+                if (report_target != null && offers_spam_toggle(report_target, is_spam)) detail_menu_action(
                     icon = spam_action_icon(is_spam),
                     text = if (is_spam) stringResource(R.string.swipe_not_spam) else stringResource(R.string.report_spam),
                     tint = if (is_spam) colors.accent_blue else colors.danger,
                     test_tag = if (is_spam) "not_spam" else "report_spam",
                 ) {
                     show_topbar_menu = false
-                    val spam_sender_hint = listOfNotNull(report_target.sender_email)
-                    if (is_spam) {
-                        is_spam_override = false
-                        mail_vm.unmark_spam(listOf(email_id), sender_emails_hint = spam_sender_hint)
-                    } else {
-                        is_spam_override = true
-                        mail_vm.mark_spam(listOf(email_id), sender_emails_hint = spam_sender_hint)
-                    }
-                    on_back()
+                    toggle_thread_spam()
                 }
                 val reported_phishing by mail_vm.reported_phishing_ids.collectAsStateWithLifecycle()
-                if (report_target != null && email_id !in reported_phishing) {
+                if (report_target != null && offers_phishing_report(report_target) && email_id !in reported_phishing) {
                     detail_menu_action(
                         icon = TablerIcons.ShieldX,
                         text = stringResource(R.string.report_phishing),
@@ -2516,7 +2562,7 @@ private fun detail_top_bar(
                     ) {
                         show_topbar_menu = false
                         mail_vm.report_phishing(
-                            listOf(email_id),
+                            listOf(report_target.item_id ?: email_id),
                             sender_emails_hint = listOfNotNull(report_target.sender_email),
                             in_spam = is_spam,
                         )
@@ -2526,15 +2572,18 @@ private fun detail_top_bar(
                         }
                     }
                 }
-                detail_menu_action(
-                    icon = TablerIcons.Ban,
-                    text = stringResource(R.string.block_sender),
-                    tint = colors.danger,
-                ) {
-                    show_topbar_menu = false
-                    val sender = messages.lastOrNull()?.sender_email
-                    if (!sender.isNullOrBlank()) {
-                        pending_block_sender = sender
+                val block_candidate = messages.lastOrNull()?.sender_email ?: api_item?.sender_email
+                if (block_sender_offered(messages, api_item, block_candidate)) {
+                    detail_menu_action(
+                        icon = TablerIcons.Ban,
+                        text = stringResource(R.string.block_sender),
+                        tint = colors.danger,
+                    ) {
+                        show_topbar_menu = false
+                        val sender = messages.lastOrNull()?.sender_email
+                        if (!sender.isNullOrBlank()) {
+                            pending_block_sender = sender
+                        }
                     }
                 }
                 detail_menu_action(
@@ -2554,8 +2603,10 @@ private fun detail_top_bar(
                             thread_trash_flags = thread_trash_flags,
                         )
                     } else {
-                        mail_vm.trash(listOf(email_id))
-                        on_delete()
+                        request_confirmed(settings_state.preferences, "delete", flags.pending_confirm, mail_vm::begin_detail_action) {
+                            mail_vm.trash(listOf(email_id))
+                            on_delete()
+                        }
                     }
                 }
             }
@@ -2727,15 +2778,19 @@ private fun detail_bottom_bar(
                                 }
                             } else {
                                 bottom_action(TablerIcons.Trash, stringResource(if (inbox_state_for_folder.current_folder == "drafts") R.string.discard_draft else R.string.move_to_trash), test_tag = "delete") {
-                                    mail_vm.trash(listOf(email_id))
-                                    on_delete()
+                                    request_confirmed(settings_state.preferences, "delete", flags.pending_confirm, mail_vm::begin_detail_action) {
+                                        mail_vm.trash(listOf(email_id))
+                                        on_delete()
+                                    }
                                 }
                             }
                         }
                         "archive" -> if (is_trashed) {
                             bottom_action(TablerIcons.Inbox, stringResource(R.string.swipe_restore), test_tag = "toolbar_archive") {
-                                mail_vm.restore_trash(listOf(email_id))
-                                on_delete()
+                                if (mail_vm.begin_detail_action()) {
+                                    mail_vm.restore_trash(listOf(email_id))
+                                    on_delete()
+                                }
                             }
                         } else {
                             val archived = api_item?.is_archived == true
@@ -2745,11 +2800,15 @@ private fun detail_bottom_bar(
                                 test_tag = "toolbar_archive",
                             ) {
                                 if (archived) {
-                                    mail_vm.unarchive(listOf(email_id))
-                                    on_archive()
+                                    if (mail_vm.begin_detail_action()) {
+                                        mail_vm.unarchive(listOf(email_id))
+                                        on_archive()
+                                    }
                                 } else {
-                                    mail_vm.archive(listOf(email_id))
-                                    on_archive()
+                                    request_confirmed(settings_state.preferences, "archive", flags.pending_confirm, mail_vm::begin_detail_action) {
+                                        mail_vm.archive(listOf(email_id))
+                                        on_archive()
+                                    }
                                 }
                             }
                         }
@@ -2773,7 +2832,7 @@ private fun detail_bottom_bar(
                         "snooze" -> bottom_action(TablerIcons.Clock, stringResource(R.string.snooze)) {
                             show_snooze_sheet = true
                         }
-                        "spam" -> if (report_target != null) bottom_action(
+                        "spam" -> if (report_target != null && offers_spam_toggle(report_target, is_spam)) bottom_action(
                             spam_action_icon(is_spam),
                             if (is_spam) stringResource(R.string.swipe_not_spam) else stringResource(R.string.report_spam),
                             test_tag = "toolbar_spam",
@@ -2781,12 +2840,20 @@ private fun detail_bottom_bar(
                             val spam_sender_hint = listOfNotNull(report_target.sender_email)
                             if (is_spam) {
                                 is_spam_override = false
-                                mail_vm.unmark_spam(listOf(email_id), sender_emails_hint = spam_sender_hint)
+                                if (mail_vm.begin_detail_action()) {
+                                    mail_vm.unmark_spam(listOf(email_id), sender_emails_hint = spam_sender_hint)
+                                    on_back()
+                                }
                             } else {
-                                is_spam_override = true
-                                mail_vm.mark_spam(listOf(email_id), sender_emails_hint = spam_sender_hint)
+                                request_confirmed(settings_state.preferences, "spam", flags.pending_confirm, mail_vm::begin_detail_action) {
+                                    is_spam_override = true
+                                    mail_vm.mark_spam(
+                                        listOf(report_target.item_id ?: email_id),
+                                        sender_emails_hint = spam_sender_hint,
+                                    )
+                                    on_back()
+                                }
                             }
-                            on_back()
                         }
                         "reply" -> bottom_action(TablerIcons.ArrowBackUp.auto_mirrored(), stringResource(R.string.reply), test_tag = "toolbar_reply") {
                             on_reply(latest_msg.id, thread_ghost_email)
@@ -2879,7 +2946,7 @@ private fun detail_overlays(
             report_target
         }
         val phishing_target = sheet_report_target
-            ?.takeIf { item_target !in reported_phishing && email_id !in reported_phishing }
+            ?.takeIf { offers_phishing_report(it) && item_target !in reported_phishing && email_id !in reported_phishing }
         val destructive_action = org.astermail.android.mail.destructive_action_for(
             is_trashed = target_trashed,
             is_draft = inbox_state_for_folder.current_folder == "drafts",
@@ -2889,8 +2956,10 @@ private fun detail_overlays(
             is_trashed = target_trashed,
             on_restore = {
                 show_action_sheet = false
-                mail_vm.restore_trash(listOf(item_target))
-                on_delete()
+                if (mail_vm.begin_detail_action()) {
+                    mail_vm.restore_trash(listOf(item_target))
+                    on_delete()
+                }
             },
             expanded = show_action_sheet,
             on_close = { show_action_sheet = false },
@@ -2916,11 +2985,15 @@ private fun detail_overlays(
             on_archive = {
                 show_action_sheet = false
                 if (api_item?.is_archived == true) {
-                    mail_vm.unarchive(listOf(item_target))
-                    on_archive()
+                    if (mail_vm.begin_detail_action()) {
+                        mail_vm.unarchive(listOf(item_target))
+                        on_archive()
+                    }
                 } else {
-                    mail_vm.archive(listOf(item_target), message_scope = message_scope)
-                    on_archive()
+                    request_confirmed(settings_state.preferences, "archive", flags.pending_confirm, mail_vm::begin_detail_action) {
+                        mail_vm.archive(listOf(item_target), message_scope = message_scope)
+                        on_archive()
+                    }
                 }
             },
             is_archived = api_item?.is_archived == true,
@@ -2933,29 +3006,54 @@ private fun detail_overlays(
                         thread_trash_flags = thread_trash_flags,
                     )
                 } else {
-                    mail_vm.trash(listOf(item_target), message_scope = message_scope)
-                    on_delete()
+                    val others_remain = org.astermail.android.mail.others_remain_after_message_action(
+                        item_target,
+                        message_scope = message_scope,
+                        thread_trash_flags = thread_trash_flags,
+                    )
+                    request_confirmed(settings_state.preferences, "delete", flags.pending_confirm, mail_vm::begin_detail_action) {
+                        mail_vm.trash(listOf(item_target), message_scope = message_scope)
+                        if (!others_remain) on_delete()
+                    }
                 }
             },
-            show_spam = sheet_report_target != null,
+            show_spam = offers_spam_toggle(sheet_report_target, is_spam),
             on_spam = {
                 show_action_sheet = false
                 val spam_sender_hint = listOfNotNull(sheet_report_target?.sender_email)
+                val others_remain = org.astermail.android.mail.others_remain_after_message_action(
+                    item_target,
+                    message_scope = message_scope,
+                    thread_trash_flags = thread_trash_flags,
+                )
                 if (is_spam) {
-                    is_spam_override = false
-                    mail_vm.unmark_spam(listOf(item_target), sender_emails_hint = spam_sender_hint)
+                    if (mail_vm.begin_detail_action()) {
+                        if (!others_remain) is_spam_override = false
+                        mail_vm.unmark_spam(
+                            listOf(item_target),
+                            sender_emails_hint = spam_sender_hint,
+                            message_scope = message_scope,
+                        )
+                        if (!others_remain) on_back()
+                    }
                 } else {
-                    is_spam_override = true
-                    mail_vm.mark_spam(listOf(item_target), sender_emails_hint = spam_sender_hint)
+                    request_confirmed(settings_state.preferences, "spam", flags.pending_confirm, mail_vm::begin_detail_action) {
+                        if (!others_remain) is_spam_override = true
+                        mail_vm.mark_spam(
+                            listOf(sheet_report_target?.item_id ?: item_target),
+                            sender_emails_hint = spam_sender_hint,
+                            message_scope = message_scope,
+                        )
+                        if (!others_remain) on_back()
+                    }
                 }
-                on_back()
             },
             is_spam = is_spam,
             on_report_phishing = phishing_target?.let { target ->
                 {
                     show_action_sheet = false
                     mail_vm.report_phishing(
-                        listOf(item_target),
+                        listOf(target.item_id ?: item_target),
                         sender_emails_hint = listOfNotNull(target.sender_email),
                         in_spam = is_spam,
                     )
@@ -2965,6 +3063,14 @@ private fun detail_overlays(
                     }
                 }
             },
+            on_block_sender = sheet_report_target
+                ?.takeIf { message_scope && offers_phishing_report(it) && !it.sender_email.isNullOrBlank() }
+                ?.let { target ->
+                    {
+                        show_action_sheet = false
+                        pending_block_sender = target.sender_email
+                    }
+                },
             on_snooze = {
                 show_action_sheet = false
                 show_snooze_sheet = true
@@ -3195,6 +3301,7 @@ private fun detail_overlays(
                 )
             },
             on_block = { address -> pending_block_sender = address },
+            can_block = block_sender_offered(messages, api_item, profile_target.first),
             on_result = { message -> show_toast(message) },
         )
     }
@@ -3221,8 +3328,35 @@ private fun detail_overlays(
             confirm_style = org.astermail.android.design.components.DialogConfirmStyle.destructive,
             on_confirm = {
                 pending_delete_permanent = null
-                mail_vm.delete_permanent_bulk(delete_permanent_ids)
-                on_delete()
+                if (mail_vm.begin_detail_action()) {
+                    mail_vm.delete_permanent_bulk(delete_permanent_ids)
+                    on_delete()
+                }
+            },
+        )
+    }
+
+    val pending_confirm_entry = flags.pending_confirm.value
+    if (pending_confirm_entry != null) {
+        val confirm_kind = pending_confirm_entry.first
+        org.astermail.android.design.components.AsterAlertDialog(
+            on_dismiss = { flags.pending_confirm.value = null },
+            title = stringResource(when (confirm_kind) {
+                "archive" -> R.string.confirm_archive_title
+                "spam" -> R.string.confirm_spam_title
+                else -> R.string.confirm_trash_title
+            }),
+            message = stringResource(when (confirm_kind) {
+                "archive" -> R.string.confirm_archive_message
+                "spam" -> R.string.confirm_spam_message
+                else -> R.string.confirm_trash_message
+            }),
+            confirm_label = stringResource(R.string.confirm),
+            cancel_label = stringResource(R.string.cancel),
+            confirm_style = org.astermail.android.design.components.DialogConfirmStyle.destructive,
+            on_confirm = {
+                flags.pending_confirm.value = null
+                pending_confirm_entry.second()
             },
         )
     }
@@ -3473,7 +3607,7 @@ internal fun expanded_message(
         !msg.is_external
     val trust = remember_sender_trust(if (is_own_message) null else msg.trust_message)
     val message_trust = remember(msg.id, msg.raw_headers, is_own_message, is_system) {
-        if (is_own_message || is_system || !msg.can_report_phishing) null
+        if (is_own_message || is_system || msg.is_system_mail || !msg.can_report_phishing) null
         else org.astermail.android.mail.parse_message_trust(msg.raw_headers)
     }
     val links_blocked_state = rememberUpdatedState(
@@ -3736,13 +3870,16 @@ internal fun expanded_message(
                                 hapticFeedbackEnabled = false,
                                 onClick = { show_details = !show_details },
                                 onLongClick = {
-                                    val recipient = msg.to_addresses.joinToString(", ").ifBlank { msg.to_label }
+                                    val recipient = (msg.to_addresses + msg.cc_addresses).joinToString(", ").ifBlank { msg.to_label }
                                     copy_email(recipient)
                                 },
                             ),
                         ) {
                             Text(
-                                text = stringResource(R.string.to_label_prefix, msg.to_label),
+                                text = stringResource(
+                                    R.string.to_label_prefix,
+                                    header_recipient_summary(msg.to_label, msg.to_addresses, msg.cc_addresses),
+                                ),
                                 color = colors.text_muted,
                                 fontSize = 12.sp,
                                 maxLines = 1,
@@ -4315,8 +4452,12 @@ internal fun expanded_message(
             )
         }
 
-        val visible_attachments = msg.attachments.ifEmpty {
+        val loaded_attachments = msg.attachments.ifEmpty {
             if (attachments_loading && !attachments_failed) pending_attachments else emptyList()
+        }
+        val shown_html = html_part.takeUnless { plain_text_mode || msg.is_undecryptable || msg.is_body_pending }
+        val visible_attachments = remember(loaded_attachments, shown_html, msg.item_type) {
+            without_body_inline_attachments(loaded_attachments, shown_html, msg.item_type == "sent")
         }
         if (visible_attachments.isNotEmpty()) {
             attachment_section(
@@ -6331,6 +6472,7 @@ internal fun action_menu_sheet(
     is_spam: Boolean = false,
     show_spam: Boolean = true,
     on_report_phishing: (() -> Unit)? = null,
+    on_block_sender: (() -> Unit)? = null,
     on_snooze: () -> Unit = {},
     on_label: () -> Unit = {},
     on_customize_toolbar: () -> Unit = {},
@@ -6442,6 +6584,14 @@ internal fun action_menu_sheet(
                                 destructive = true,
                             )
                         }
+                        if (on_block_sender != null) {
+                            aster_menu_item(
+                                stringResource(R.string.block_sender),
+                                on_block_sender,
+                                icon = TablerIcons.Ban,
+                                destructive = true,
+                            )
+                        }
                         aster_menu_item(
                             stringResource(
                                 when (org.astermail.android.mail.destructive_action_for(is_trashed, is_draft)) {
@@ -6533,6 +6683,8 @@ internal fun snooze_sheet(
 ) {
     val colors = AsterMaterial.colors
     val state = rememberModalBottomSheetState()
+    val picker_context = androidx.compose.ui.platform.LocalContext.current
+    val picker_theme = org.astermail.android.ui.common.picker_theme_res()
     val later_today = stringResource(R.string.snooze_later_today)
     val tomorrow_morning = stringResource(R.string.snooze_tomorrow_morning)
     val this_weekend_label = stringResource(R.string.snooze_this_weekend)
@@ -6584,6 +6736,16 @@ internal fun snooze_sheet(
                     tint = colors.text_primary,
                     detail_tint = colors.text_secondary,
                 ) { on_pick(iso, label) }
+            }
+            snooze_row(
+                label = stringResource(R.string.snooze_pick_date_time),
+                detail = "",
+                tint = colors.text_primary,
+                detail_tint = colors.text_secondary,
+            ) {
+                show_custom_snooze_picker(picker_context, picker_theme) { iso ->
+                    on_pick(iso, snooze_detail_label(iso))
+                }
             }
             Spacer(Modifier.height(AsterSpacing.md))
         }
@@ -10373,7 +10535,7 @@ private fun sender_unverified_banner(sender: String) {
 }
 
 @Composable
-private fun thread_offline_notice(modifier: Modifier = Modifier) {
+private fun thread_offline_notice(server_unreachable: Boolean, modifier: Modifier = Modifier) {
     val colors = AsterMaterial.colors
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -10387,7 +10549,7 @@ private fun thread_offline_notice(modifier: Modifier = Modifier) {
         )
         Spacer(Modifier.width(6.dp))
         Text(
-            text = stringResource(R.string.thread_offline_saved_copy),
+            text = stringResource(org.astermail.android.mail.saved_copy_notice_text(server_unreachable)),
             style = MaterialTheme.typography.bodySmall,
             color = colors.text_muted,
         )
@@ -10401,7 +10563,7 @@ private fun pending_reply_card(
     modifier: Modifier = Modifier,
 ) {
     val colors = AsterMaterial.colors
-    val recipients = reply.to_addresses.ifEmpty {
+    val recipients = (reply.to_addresses + reply.cc_addresses).ifEmpty {
         listOfNotNull(reply.to_label.takeIf { it.isNotBlank() })
     }
     Column(

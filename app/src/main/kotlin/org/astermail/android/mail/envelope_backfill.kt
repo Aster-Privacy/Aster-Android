@@ -39,8 +39,9 @@ const val envelope_backfill_budget_ms = 9_000L
 const val envelope_inline_budget_ms = 7_000L
 const val envelope_refill_budget_ms = 15_000L
 const val envelope_open_budget_ms = 4_000L
-val envelope_refill_delays_ms = listOf(500L, 3_000L, 12_000L, 30_000L, 60_000L, 120_000L)
+val envelope_refill_delays_ms = listOf(300L, 1_500L, 6_000L, 30_000L, 60_000L, 120_000L)
 const val envelope_single_refetch_cap = 8
+const val envelope_refill_round_cap = envelope_backfill_chunk_size * envelope_backfill_parallel_chunks
 
 private val envelope_exempt_item_types = setOf("draft", "scheduled")
 
@@ -150,29 +151,32 @@ suspend fun fetch_missing_envelopes(
         }
         val remaining = deadline - now_ms()
         if (remaining <= 0) break
-        val batches = withTimeoutOrNull(remaining) {
+        val arrived = java.util.concurrent.ConcurrentLinkedQueue<MailItem>()
+        val finished = withTimeoutOrNull(remaining) {
             coroutineScope {
                 pending.toList().chunked(envelope_backfill_chunk_size).map { chunk ->
                     async {
                         gate.withPermit {
-                            try {
+                            val fetched = try {
                                 fetch(chunk)
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (error: Throwable) {
                                 emptyList()
                             }
+                            arrived.addAll(fetched)
                         }
                     }
                 }.awaitAll()
             }
-        } ?: break
-        for (fetched in batches.flatten()) {
+        }
+        for (fetched in arrived) {
             if (fetched.id in pending && !fetched.encrypted_envelope.isNullOrBlank()) {
                 found[fetched.id] = fetched
                 pending.remove(fetched.id)
             }
         }
+        if (finished == null) break
     }
     return found
 }
@@ -189,6 +193,52 @@ suspend fun backfill_missing_envelopes(
     val found = fetch_missing_envelopes(ids, fetch, attempts, budget_ms)
     if (found.isEmpty()) return items
     return items.map { item -> found[item.id]?.let { merge_backfilled_envelope(item, it) } ?: item }
+}
+
+fun envelope_refill_delay_ms(attempt: Int, delays: List<Long> = envelope_refill_delays_ms): Long =
+    delays[attempt.coerceIn(0, delays.lastIndex)]
+
+fun prioritize_missing_rows(items: List<InboxItem>, visible_ids: List<String>): List<InboxItem> {
+    val missing = items.filter { it.is_envelope_missing }
+    if (visible_ids.isEmpty() || missing.isEmpty()) return missing
+    val rank = HashMap<String, Int>(visible_ids.size)
+    visible_ids.forEachIndexed { index, id -> rank.putIfAbsent(id, index) }
+    val (seen, rest) = missing.partition { it.id in rank }
+    return seen.sortedBy { rank.getValue(it.id) } + rest
+}
+
+suspend fun refill_until_settled(
+    missing: () -> List<InboxItem>,
+    refill: suspend (List<InboxItem>) -> Map<String, InboxItem>,
+    apply: (Map<String, InboxItem>) -> Unit,
+    wait: suspend (Long) -> Unit = { delay(it) },
+    delays: List<Long> = envelope_refill_delays_ms,
+    cap: Int = envelope_refill_round_cap,
+) {
+    var attempt = 0
+    val stalled = HashSet<String>()
+    while (true) {
+        wait(envelope_refill_delay_ms(attempt, delays))
+        val all = missing()
+        if (all.isEmpty()) return
+        val (fresh, stale) = all.partition { it.id !in stalled }
+        if (fresh.isEmpty()) stalled.clear()
+        val rows = (fresh + stale).take(cap)
+        val refilled = try {
+            refill(rows)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            emptyMap()
+        }
+        rows.forEach { if (it.id !in refilled) stalled.add(it.id) }
+        if (refilled.isEmpty()) {
+            attempt++
+        } else {
+            apply(refilled)
+            attempt = 0
+        }
+    }
 }
 
 fun envelope_missing_ids(items: List<InboxItem>): Set<String> =

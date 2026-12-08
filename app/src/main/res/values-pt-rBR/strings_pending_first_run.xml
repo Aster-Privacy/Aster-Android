@@ -9,6 +9,7 @@
     <string name="recovery_reminder_body">Um e-mail de recuperação permite que você volte à sua conta se esquecer a senha.</string>
     <string name="recovery_reminder_action">Adicionar e-mail de recuperação</string>
     <string name="recovery_reminder_later">Depois</string>
+    <string name="recovery_reminder_dont_show_again">Não mostrar novamente</string>
     <string name="plan_prompt_title">Aproveite mais o Aster Mail</string>
     <string name="plan_prompt_body">Faça upgrade para ter mais armazenamento, mais aliases e mais domínios personalizados.</string>
     <string name="plan_prompt_action">Ver planos</string>
@@ -22,4 +23,6 @@
     <string name="recovery_phrase_migrate_title">Mude para códigos de recuperação</string>
     <string name="recovery_phrase_migrate_body">O Aster está substituindo as frases de recuperação por códigos de recuperação. Para manter uma forma de recuperar sua conta, gere códigos de recuperação agora.</string>
     <string name="recovery_phrase_migrate_action">Obter códigos</string>
+    <string name="recovery_email_reminder">Lembrete de e-mail de recuperação</string>
+    <string name="recovery_email_reminder_description">Mostra um lembrete nos seus dispositivos até você adicionar um e-mail de recuperação.</string>
 </resources>

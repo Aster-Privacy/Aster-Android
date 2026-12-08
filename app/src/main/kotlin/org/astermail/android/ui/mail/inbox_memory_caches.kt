@@ -47,7 +47,6 @@ internal class inbox_tab_rows_snapshot(
     val active_tabs: List<String>,
     val sort_mode: InboxSortMode,
     val grouping_enabled: Boolean,
-    val cached_participants: Map<String, List<Pair<String, String>>>,
     val count_corrections: Map<String, ThreadCountCorrection>,
     val rows: TabThreadRows,
 )
@@ -68,7 +67,6 @@ internal object inbox_tab_rows_store {
         active_tabs: List<String>,
         sort_mode: InboxSortMode,
         grouping_enabled: Boolean,
-        cached_participants: Map<String, List<Pair<String, String>>>,
         count_corrections: Map<String, ThreadCountCorrection>,
     ): TabThreadRows? {
         val snapshot = snapshots[key] ?: return null
@@ -77,7 +75,6 @@ internal object inbox_tab_rows_store {
         if (snapshot.grouping_enabled != grouping_enabled) return null
         if (snapshot.active_tabs != active_tabs) return null
         if (!same_email_rows(snapshot.source, source)) return null
-        if (snapshot.cached_participants !== cached_participants && snapshot.cached_participants != cached_participants) return null
         if (snapshot.count_corrections !== count_corrections && snapshot.count_corrections != count_corrections) return null
         return snapshot.rows
     }

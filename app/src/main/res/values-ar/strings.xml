@@ -1250,6 +1250,9 @@
     <string name="snooze_this_weekend">نهاية هذا الأسبوع</string>
     <string name="snooze_next_week">الأسبوع القادم</string>
     <string name="snooze_next_month">الشهر القادم</string>
+    <string name="snooze_pick_date_time">اختيار التاريخ والوقت</string>
+    <string name="snooze_time_passed">اختر وقتًا في المستقبل</string>
+    <string name="snooze_too_far_ahead">يمكنك تأجيل البريد لمدة تصل إلى عام واحد</string>
     <string name="aster_email">بريد Aster</string>
     <string name="pgp_encrypted_subject">رسالة مشفرة</string>
     <string name="pgp_encrypted_body">هذه الرسالة مشفرة بـ PGP. افتح تطبيق ويب Aster على جهاز يحتوي على مفتاح PGP المطابق لقراءتها.</string>
@@ -1873,13 +1876,13 @@
     <string name="delete_account_subtitle">احذف حسابك وبياناتك نهائيًا</string>
     <string name="delete_account_warning_title">لا يمكن التراجع عن هذا</string>
     <string name="delete_account_warning_body">سيتم حذف حسابك وصناديق بريدك وجهات اتصالك وخزنتك المشفّرة نهائيًا بعد مهلة 30 يومًا. يمكنك الإلغاء بتسجيل الدخول مجددًا خلال هذه المهلة.</string>
-    <string name="delete_account_confirm_phrase">اكتب DELETE للتأكيد</string>
+    <string name="delete_account_confirm_phrase">اكتب %1$s للتأكيد</string>
     <string name="delete_account_confirm_word">DELETE</string>
-    <string name="delete_account_confirm_mismatch">اكتب DELETE تمامًا للتأكيد</string>
+    <string name="delete_account_confirm_mismatch">النص غير مطابق. اكتب %1$s للتأكيد.</string>
     <string name="delete_account_button">حذف حسابي</string>
     <string name="deleting_account">جارٍ حذف الحساب…</string>
     <string name="failed_delete_account">تعذّر حذف الحساب</string>
-    <string name="delete_account_grace_note">الحذف مجدول بعد 30 يومًا. سجّل الدخول قبل ذلك للإلغاء.</string>
+    <string name="delete_account_grace_note">بعد التأكيد، يُحذف حسابك بعد 30 يومًا. لإلغاء الحذف، سجّل الدخول مرة أخرى قبل ذلك.</string>
     <string name="totp_code_optional">رمز المصادقة الثنائية (إن كانت مفعّلة)</string>
     <string name="totp_code_required_label">رمز المصادقة أو رمز احتياطي</string>
     <string name="totp_code_required_error">أدخل الرمز المكوّن من 6 أرقام من تطبيق المصادقة، أو أحد رموزك الاحتياطية</string>
@@ -2334,7 +2337,7 @@
     <string name="section_vanguard">Aster Vanguard</string>
     <string name="vanguard_enable">تفعيل Vanguard</string>
     <string name="vanguard_active">مفعّل</string>
-    <string name="vanguard_description">حماية متقدمة للتطبيق مع قفل التطبيق وأمان أقوى.</string>
+    <string name="vanguard_description">حماية إضافية للحسابات المعرّضة لمخاطر أعلى، بما في ذلك وضع الإغلاق.</string>
     <string name="vanguard_upgrade_cta">ترقية</string>
     <string name="vanguard_confirm_disable_title">تعطيل Vanguard؟</string>
     <string name="vanguard_confirm_disable_desc">سيتم إيقاف وسائل حماية Vanguard. يبقى قفل التطبيق مفعّلًا.</string>
@@ -2987,12 +2990,12 @@
         <item quantity="other">استيراد %1$d اسم مستعار</item>
     </plurals>
     <plurals name="mail_rules_applied_count">
-        <item quantity="zero">طُبّقت %1$d مرة</item>
+        <item quantity="zero">طُبّقت %1$s مرة</item>
         <item quantity="one">طُبّقت مرة واحدة</item>
         <item quantity="two">طُبّقت مرتين</item>
-        <item quantity="few">طُبّقت %1$d مرات</item>
-        <item quantity="many">طُبّقت %1$d مرةً</item>
-        <item quantity="other">طُبّقت %1$d مرة</item>
+        <item quantity="few">طُبّقت %1$s مرات</item>
+        <item quantity="many">طُبّقت %1$s مرةً</item>
+        <item quantity="other">طُبّقت %1$s مرة</item>
     </plurals>
     <string name="alias_delete_directory_confirm">حذف %1$s؟ ستتوقف الرسائل المرسلة إلى العناوين الجديدة في هذا الدليل عن الوصول. أما الأسماء المستعارة التي أنشأها الدليل فتظل تعمل. لا يمكن التراجع عن ذلك.</string>
     <string name="attachment_too_many">يمكنك إرفاق ما يصل إلى %1$d من الملفات برسالة واحدة</string>
@@ -3065,6 +3068,11 @@
     <string name="scheduled_reschedule">إعادة الجدولة</string>
     <string name="scheduled_rescheduled">تم تحديث وقت الإرسال</string>
     <string name="scheduled_send_connected_account">الإرسال المجدول غير متاح للحسابات المتصلة. أرسل هذه الرسالة الآن أو اختر عنوان Aster.</string>
+    <string name="connected_account_no_password">كلمات مرور الرسائل غير متاحة للحسابات المتصلة. أزل كلمة المرور، أو اختر عنوان Aster.</string>
+    <string name="connected_account_no_expiration">انتهاء الصلاحية غير متاح للحسابات المتصلة. أزل تاريخ انتهاء الصلاحية، أو اختر عنوان Aster.</string>
+    <string name="connected_account_no_required_encryption">خيار طلب التشفير مفعّل، ولا يمكن للحسابات المتصلة إرسال رسائل مشفّرة. اختر عنوان Aster لإرسال هذه الرسالة.</string>
+    <string name="connected_account_encryption_removed">لا يمكن للحسابات المتصلة إرسال رسائل مشفّرة، لذلك أُوقف التشفير. انقر على إرسال مرة أخرى للإرسال من دونه، أو اختر عنوان Aster.</string>
+    <string name="external_send_reconnect_required">للإرسال من هذا الحساب، أعد ربطه واسمح لـ Aster Mail بإرسال البريد.</string>
     <string name="scheduled_send_failed">تعذّر إرسال هذه الرسالة. اختر وقت إرسال جديدًا لإعادة المحاولة.</string>
     <string name="scheduled_send_now">إرسال الآن</string>
     <string name="scheduled_send_time">مجدولة في %1$s</string>
@@ -3086,6 +3094,7 @@
     <string name="time_format">تنسيق الوقت</string>
     <string name="time_format_12h">12 ساعة (1:30 م)</string>
     <string name="time_format_24h">24 ساعة (13:30)</string>
+    <string name="date_format">تنسيق التاريخ</string>
     <string name="trusted_device_revoke_confirm">سيطلب هذا الجهاز رمز تحقق في المرة القادمة التي يسجّل فيها الدخول.</string>
     <string name="unstar_failed">تعذر إزالة النجمة</string>
     <string name="vacation_date_not_set">غير محدد</string>
@@ -3357,6 +3366,18 @@
     <string name="special_offer_countdown_hours_minutes">%1$d س %2$d د</string>
     <string name="special_offer_countdown_minutes">%1$d د</string>
     <string name="special_offer_cta_claim">احصل على خصم %1$d%%</string>
+    <string name="special_offer_holiday_title">عرض العطلات: خصم %1$d%% لمدة %2$d شهرًا</string>
+    <string name="special_offer_holiday_body">احصل على خصم %1$d%% خلال أول %2$d شهرًا على أي خطة سنوية، أو أي خطة شهرية باستثناء Star.</string>
+    <string name="special_offer_holiday_off">خصم</string>
+    <string name="special_offer_holiday_first_months">خلال أول %1$d شهرًا</string>
+    <string name="special_offer_plan_includes">تتضمن %1$s</string>
+    <string name="special_offer_not_on_monthly">غير مشمول في الخطة الشهرية</string>
+    <string name="special_offer_include_storage">مساحة تخزين</string>
+    <string name="special_offer_include_aliases">أسماء مستعارة</string>
+    <string name="special_offer_include_domains">نطاقات</string>
+    <string name="special_offer_price_per_month">%1$s/شهريًا</string>
+    <string name="special_offer_price_per_year">%1$s/سنويًا</string>
+    <string name="special_offer_holiday_price_line">%1$s لمدة %2$d شهرًا، ثم %3$s</string>
     <string name="special_offer_crypto_one_payment">ينطبق خصم %1$d%% على هذه الدفعة فقط، وتُحتسب دفعات العملات المشفرة اللاحقة بالسعر العادي. للحصول على الخصم لمدة عام كامل، اختر 12 شهرًا.</string>
     <string name="special_offer_benefit_aliases_title">أسماء مستعارة غير محدودة</string>
     <string name="special_offer_benefit_storage_title">مساحة تخزين مشفرة بسعة 500 GB</string>
@@ -3367,7 +3388,7 @@
     <string name="special_offer_benefit_aliases_body">امنح كل موقع عنوانًا خاصًا به.</string>
     <string name="special_offer_benefit_storage_body">مساحة تكفي بريدك وملفاتك لسنوات.</string>
     <string name="special_offer_benefit_domains_body">أرسل من عناوين على نطاقاتك الخاصة.</string>
-    <string name="special_offer_benefit_vanguard_body">قفل التطبيق وحماية متقدمة للخصوصية.</string>
+    <string name="special_offer_benefit_vanguard_body">وضع الإغلاق وحماية متقدمة للخصوصية.</string>
     <string name="special_offers">العروض الخاصة</string>
     <string name="special_offers_description">اعرض من حين لآخر عروضًا مخفّضة على الخطط داخل التطبيق. عند إيقاف هذا الخيار، لا تظهر لك العروض ولا تُحتسب ضمن نتائج العروض.</string>
     <string name="special_offers_save_failed">لم يُحفظ إعداد العروض الخاصة. حاول مرة أخرى.</string>
@@ -3962,6 +3983,8 @@
     <string name="pending_send_failed">تعذّر إرسال هذه الرسالة.</string>
     <string name="pending_send_waiting">في انتظار الاتصال. سيتم إرسال هذه الرسالة عند عودتك إلى الإنترنت.</string>
     <string name="thread_offline_saved_copy">أنت غير متصل بالإنترنت. هذه هي النسخة المحفوظة على هذا الجهاز.</string>
+    <string name="thread_server_saved_copy">يتعذر على Aster الوصول إلى الخادم الآن. هذه هي النسخة المحفوظة على هذا الجهاز.</string>
+    <string name="error_server_unreachable">يتعذر على Aster الوصول إلى الخادم الآن. حاول مرة أخرى بعد قليل.</string>
     <string name="signature_font_family">نوع الخط</string>
     <string name="signature_font_family_default">الخط الافتراضي</string>
     <string name="signature_font_family_monospace">خط أحادي المسافة</string>
@@ -4016,6 +4039,26 @@
     <string name="shared_mailboxes_no_grant">ليس لديك حق الوصول إلى هذا الصندوق بعد. اطلب من أحد المسؤولين إضافتك.</string>
     <string name="shared_mailboxes_grant_unreadable">تعذرت قراءة مفتاح وصولك إلى هذا الصندوق. اطلب من أحد المسؤولين إضافتك مرة أخرى.</string>
     <string name="shared_mailboxes_grant_wrong">مفتاح الوصول هذا يخص صندوق بريد آخر. اطلب من أحد المسؤولين إضافتك مرة أخرى.</string>
-    <string name="shared_mailboxes_grant_pending">لا يزال هذا الصندوق قيد الإعداد. يجب أن يكمل أحد المسؤولين الإعداد على الويب.</string>
     <string name="shared_mailboxes_keys_locked">مفاتيح حسابك غير متاحة. سجّل الدخول مرة أخرى وأعد المحاولة.</string>
+    <string name="switch_yearly_discount_ends">لا ينتقل خصمك الحالي إلى الفوترة السنوية، لذلك لا يتضمنه المبلغ أعلاه.</string>
+    <string name="onboarding_username_subtitle">مرحبًا بك في Aster. اختر اسم مستخدم للبدء.</string>
+    <string name="onboarding_password_title">أنشئ كلمة مرور</string>
+    <string name="onboarding_password_subtitle">استخدم 12 حرفًا على الأقل، مع أحرف كبيرة وصغيرة ورقم.</string>
+    <string name="onboarding_password_note">لا تغادر كلمة مرورك هذا الجهاز أبدًا بصيغة مقروءة، لذا لا يمكن لـ Aster إعادة تعيينها نيابةً عنك.</string>
+    <string name="onboarding_generating_subtitle">ينشئ Aster مفاتيح التشفير الخاصة بك على هذا الجهاز. يستغرق ذلك بضع ثوانٍ.</string>
+    <string name="onboarding_keys_note">تُشفَّر مفاتيحك الخاصة بكلمة مرورك على هذا الجهاز قبل تخزينها، لذا لا يمكن لـ Aster قراءتها.</string>
+    <string name="onboarding_recovery_subtitle">احفظ هذه الرموز في مكان آمن. إنها الطريقة الوحيدة لاستعادة حسابك إذا نسيت كلمة المرور.</string>
+    <string name="onboarding_recovery_note">لا يمكن لـ Aster رؤية كلمة مرورك أو قراءة بريدك. إذا نسيت كلمة المرور، فستحتاج إلى هذه الرموز لاستعادة حسابك.</string>
+    <string name="onboarding_plan_subtitle">اختر الخطة التي تناسبك. يمكنك تغييرها أو إلغاؤها في أي وقت.</string>
+    <string name="onboarding_plan_value_subtitle">تحافظ كل خطة على بريدك مشفرًا وخاليًا من الإعلانات. تضيف الخطط المدفوعة مساحة تخزين وأسماء مستعارة ونطاقاتك الخاصة.</string>
+    <string name="signup_plan_free_includes">تتضمن الخطة المجانية 10 غيغابايت من التخزين و5 أسماء مستعارة ونطاقًا مخصصًا واحدًا.</string>
+    <string name="onboarding_address_label">عنوان Aster الخاص بك</string>
+    <string name="onboarding_address_subtitle">اختر العنوان الذي ترسل وتستقبل به البريد. يمكنك إضافة عناوين أخرى لاحقًا.</string>
+    <string name="setup_stage_keys">جارٍ إنشاء مفاتيح التشفير</string>
+    <string name="setup_stage_lock">جارٍ قفلها بكلمة مرورك</string>
+    <string name="setup_stage_inbox">جارٍ إعداد صندوق الوارد</string>
+    <string name="onboarding_rule_length">12 أحرف على الأقل</string>
+    <string name="onboarding_rule_case">أحرف كبيرة وصغيرة</string>
+    <string name="onboarding_rule_number">رقم واحد على الأقل</string>
+    <string name="onboarding_rule_match">كلمتا المرور متطابقتان</string>
 </resources>

@@ -115,6 +115,7 @@ import org.astermail.android.design.components.aster_menu
 import org.astermail.android.mail.InboxItem
 import org.astermail.android.mail.MailViewModel
 import org.astermail.android.mail.is_reportable
+import org.astermail.android.mail.is_system_mail
 import org.astermail.android.ui.mail.EmailRow
 import org.astermail.android.ui.mail.ThreadInboxRow
 import org.astermail.android.ui.mail.ThreadRow
@@ -203,16 +204,22 @@ private class search_corpus_lookup(
 enum class search_report_mode(val overflow_folder: String) {
     report("inbox"),
     not_spam("spam"),
+    not_spam_only("spam"),
     hidden("sent");
 
     fun toolbar_allows(action_id: String): Boolean = when (action_id) {
         "spam" -> this == report
-        "phishing" -> this != hidden
+        "phishing" -> this != hidden && this != not_spam_only
         else -> true
     }
 }
 
-fun search_report_mode_of(any_reportable: Boolean, all_spam: Boolean): search_report_mode = when {
+fun search_report_mode_of(
+    any_reportable: Boolean,
+    all_spam: Boolean,
+    all_system: Boolean = false,
+): search_report_mode = when {
+    !any_reportable && all_system && all_spam -> search_report_mode.not_spam_only
     !any_reportable -> search_report_mode.hidden
     all_spam -> search_report_mode.not_spam
     else -> search_report_mode.report
@@ -224,6 +231,7 @@ private class search_selection_flags(
     val delete_plan: org.astermail.android.mail.SelectionDeletePlan,
     val any_reportable: Boolean = false,
     val all_spam: Boolean = false,
+    val all_system: Boolean = false,
     val category_move: org.astermail.android.ui.mail.CategoryMoveSelection =
         org.astermail.android.ui.mail.CategoryMoveSelection(emptyList(), null),
 )
@@ -250,6 +258,7 @@ private fun search_selection_flags_of(
         all_read = picked.isNotEmpty() && picked.all { it.is_read },
         any_reportable = picked.isEmpty() || picked.any { it.is_reportable },
         all_spam = picked.isNotEmpty() && picked.all { it.is_spam },
+        all_system = picked.isNotEmpty() && picked.all { it.is_system_mail },
         category_move = org.astermail.android.ui.mail.category_move_selection(picked, category_tabs),
         delete_plan = org.astermail.android.mail.plan_selection_delete(
             rows = selection.associateWith { expand(listOf(it)) },
@@ -402,6 +411,7 @@ fun SearchScreen(
     var show_category_sheet by remember { mutableStateOf(false) }
     var advanced_open by remember { mutableStateOf(false) }
     var pending_permanent_ids by remember { mutableStateOf<List<String>>(emptyList()) }
+    var selection_confirm_pending by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(settings_state.preferences?.selection_toolbar_actions) {
         val raw = settings_state.preferences?.selection_toolbar_actions
@@ -849,7 +859,11 @@ fun SearchScreen(
     val selection_can_move_to_category = categories_enabled && selection_flags.category_move.ids.isNotEmpty()
     val selection_all_starred = selection_flags.all_starred
     val selection_all_read = selection_flags.all_read
-    val selection_report_mode = search_report_mode_of(selection_flags.any_reportable, selection_flags.all_spam)
+    val selection_report_mode = search_report_mode_of(
+        selection_flags.any_reportable,
+        selection_flags.all_spam,
+        selection_flags.all_system,
+    )
 
     LaunchedEffect(result_threads, results_pending, search_refreshing) {
         if (select_mode && !results_pending && !search_refreshing) {
@@ -902,7 +916,12 @@ fun SearchScreen(
 
     fun mark_spam_selected() {
         val ids = expand_selection(selected_ids.toList())
-        mail_vm.mark_spam(ids, selected_ids.size)
+        val picked = org.astermail.android.mail.report_selection_of(ids, mail_vm.known_selection_items(ids))
+        if (picked.ids.isNotEmpty()) {
+            val reported = picked.ids.toSet()
+            val reported_rows = selected_ids.count { row -> expand_selection(listOf(row)).any { it in reported } }
+            mail_vm.mark_spam(picked.ids, reported_rows, sender_emails_hint = picked.sender_emails)
+        }
         exit_select_mode()
     }
 
@@ -913,9 +932,14 @@ fun SearchScreen(
     }
 
     fun report_phishing_selected() {
-        val ids = expand_selection(selected_ids.toList())
-        val in_spam = visible_corpus.filter { it.id in ids }.let { it.isNotEmpty() && it.all { item -> item.is_spam } }
-        mail_vm.report_phishing(ids, selected_ids.size, in_spam = in_spam)
+        val all_ids = expand_selection(selected_ids.toList())
+        val picked = org.astermail.android.mail.report_selection_of(all_ids, mail_vm.known_selection_items(all_ids))
+        val ids = picked.ids.toSet()
+        if (ids.isNotEmpty()) {
+            val in_spam = visible_corpus.filter { it.id in ids }.let { it.isNotEmpty() && it.all { item -> item.is_spam } }
+            val reported_rows = selected_ids.count { row -> expand_selection(listOf(row)).any { it in ids } }
+            mail_vm.report_phishing(picked.ids, reported_rows, sender_emails_hint = picked.sender_emails, in_spam = in_spam)
+        }
         exit_select_mode()
     }
 
@@ -934,7 +958,7 @@ fun SearchScreen(
         exit_select_mode()
     }
 
-    fun run_selection_action(action_id: String) {
+    fun apply_selection_action(action_id: String) {
         when (action_id) {
             "read" -> mark_read_selected()
             "unread" -> mark_unread_selected()
@@ -955,6 +979,18 @@ fun SearchScreen(
             "snooze" -> show_snooze_sheet = true
             "category" -> if (selection_can_move_to_category) show_category_sheet = true
         }
+    }
+
+    fun run_selection_action(action_id: String) {
+        val prefs = settings_state.preferences
+        val needs_confirm = (action_id == "archive" && prefs?.confirm_archive == true) ||
+            ((action_id == "trash" || action_id == "delete") && prefs?.confirm_delete == true) ||
+            (action_id == "spam" && prefs?.confirm_spam == true)
+        if (needs_confirm) {
+            selection_confirm_pending = action_id
+            return
+        }
+        apply_selection_action(action_id)
     }
 
     Column(
@@ -1260,6 +1296,30 @@ fun SearchScreen(
         }
     }
 
+    val selection_confirm_action = selection_confirm_pending
+    if (selection_confirm_action != null) {
+        org.astermail.android.design.components.AsterAlertDialog(
+            on_dismiss = { selection_confirm_pending = null },
+            title = stringResource(when (selection_confirm_action) {
+                "archive" -> R.string.confirm_archive_title
+                "spam" -> R.string.confirm_spam_title
+                else -> R.string.confirm_trash_title
+            }),
+            message = stringResource(when (selection_confirm_action) {
+                "archive" -> R.string.confirm_archive_message
+                "spam" -> R.string.confirm_spam_message
+                else -> R.string.confirm_trash_message
+            }),
+            confirm_label = stringResource(R.string.confirm),
+            cancel_label = stringResource(R.string.cancel),
+            confirm_style = org.astermail.android.design.components.DialogConfirmStyle.destructive,
+            on_confirm = {
+                selection_confirm_pending = null
+                if (select_mode) apply_selection_action(selection_confirm_action)
+            },
+        )
+    }
+
     if (pending_permanent_ids.isNotEmpty()) {
         val permanent_ids = pending_permanent_ids
         org.astermail.android.design.components.AsterAlertDialog(
@@ -1293,6 +1353,7 @@ fun SearchScreen(
             },
             selection_all_starred = selection_all_starred,
             current_folder = selection_report_mode.overflow_folder,
+            report_blocked = selection_report_mode == search_report_mode.not_spam_only,
             show_category = selection_can_move_to_category,
             delete_is_permanent = selection_all_trashed,
         )

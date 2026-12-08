@@ -21,7 +21,9 @@
 
 package org.astermail.android.ui.settings.detail
 
+import org.astermail.android.api.billing.AvailablePlan
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class AliasListLayoutTest {
@@ -92,5 +94,28 @@ class AliasListLayoutTest {
         assertEquals(0.5f, alias_usage_fraction(5, 10), 0.0001f)
         assertEquals(1f, alias_usage_fraction(15, 10), 0f)
         assertEquals(0f, alias_usage_fraction(-1, 10), 0f)
+    }
+
+    private val plans = listOf(
+        AvailablePlan(code = "free", name = "Free", max_email_aliases = 5),
+        AvailablePlan(code = "star", name = "Star", max_email_aliases = 15),
+    )
+
+    @Test
+    fun free_plan_gets_star_hint() {
+        assertEquals(AliasUpgradeHint("Star", 15), alias_upgrade_hint("free", 5, plans))
+    }
+
+    @Test
+    fun paid_plan_gets_no_hint() {
+        assertNull(alias_upgrade_hint("star", 15, plans))
+        assertNull(alias_upgrade_hint(null, 5, plans))
+    }
+
+    @Test
+    fun hint_needs_a_named_star_plan_with_more_aliases() {
+        assertNull(alias_upgrade_hint("free", 5, plans.filter { it.code != "star" }))
+        assertNull(alias_upgrade_hint("free", 15, plans))
+        assertNull(alias_upgrade_hint("free", 5, listOf(AvailablePlan(code = "star", name = "", max_email_aliases = 15))))
     }
 }

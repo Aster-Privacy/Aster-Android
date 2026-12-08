@@ -587,6 +587,8 @@ class ApiClient(
         }
     }
 
+    suspend fun session_access_token(): String? = token_provider.load()?.accessToken
+
     suspend fun fetch_csrf_if_needed(): String? {
         csrf_token?.let { return it }
         return csrf_mutex.withLock {
@@ -795,8 +797,14 @@ class ApiClient(
             val obj = json.parseToJsonElement(body) as? JsonObject ?: return emptyMap()
             val details = obj["details"] as? JsonObject ?: return emptyMap()
             details.mapNotNull { (key, value) ->
-                val primitive = value as? kotlinx.serialization.json.JsonPrimitive ?: return@mapNotNull null
-                key to primitive.content
+                when (value) {
+                    is kotlinx.serialization.json.JsonPrimitive -> key to value.content
+                    is kotlinx.serialization.json.JsonArray -> {
+                        val items = value.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
+                        key to items.joinToString("\n")
+                    }
+                    else -> null
+                }
             }.toMap()
         } catch (_: Throwable) {
             emptyMap()

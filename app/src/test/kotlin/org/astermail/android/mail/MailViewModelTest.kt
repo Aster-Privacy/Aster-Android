@@ -66,6 +66,18 @@ class MailViewModelTest {
     private lateinit var identity_pins: org.astermail.android.mail.ratchet.RatchetIdentityPinStore
     private lateinit var vm: MailViewModel
 
+    private fun new_view_model() = tracked(MailViewModel(
+        context,
+        repository,
+        search_index_manager,
+        folder_cache_store,
+        identity_pins,
+        mockk(relaxed = true),
+        mockk(relaxed = true),
+        mockk(relaxed = true),
+        mockk(relaxed = true),
+    )).also { it.foreground_check = { true } }
+
     @Before
     fun setup() {
         Dispatchers.setMain(dispatcher)
@@ -115,7 +127,7 @@ class MailViewModelTest {
         identity_pins = mockk(relaxed = true)
         every { identity_pins.unacknowledged_changes } returns
             kotlinx.coroutines.flow.MutableStateFlow(emptyList())
-        vm = MailViewModel(
+        vm = tracked(MailViewModel(
             context,
             repository,
             search_index_manager,
@@ -125,11 +137,17 @@ class MailViewModelTest {
             mockk(relaxed = true),
             mockk(relaxed = true),
             mockk(relaxed = true),
-        )
+        ))
     }
+
+    private val tracked_models = mutableListOf<MailViewModel>()
+
+    private fun tracked(model: MailViewModel) = model.also { tracked_models.add(it) }
 
     @After
     fun teardown() {
+        tracked_models.forEach(live_sync_hub::unregister)
+        tracked_models.clear()
         io.mockk.unmockkStatic(android.util.Log::class)
         io.mockk.unmockkStatic(Dispatchers::class)
         Dispatchers.resetMain()
@@ -1218,6 +1236,54 @@ class MailViewModelTest {
     }
 
     @Test
+    fun `mark_spam on a thread reports every message in the conversation`() = runTest {
+        val page = fake_inbox_page(1).let { p -> p.copy(items = p.items.map { it.copy(thread_message_count = 3) }) }
+        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.mark_spam(any(), any(), any()) } returns Result.success(Unit)
+
+        vm.load_inbox()
+        advanceUntilIdle()
+
+        vm.mark_spam(listOf("id_1"))
+        advanceUntilIdle()
+
+        clear_dispatcher_records()
+        coVerify { repository.mark_spam(eq(listOf("id_1")), any(), eq(listOf("thread_1"))) }
+    }
+
+    @Test
+    fun `mark_spam on one message leaves the rest of the conversation alone`() = runTest {
+        val page = fake_inbox_page(1).let { p -> p.copy(items = p.items.map { it.copy(thread_message_count = 3) }) }
+        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.mark_spam(any(), any(), any()) } returns Result.success(Unit)
+
+        vm.load_inbox()
+        advanceUntilIdle()
+
+        vm.mark_spam(listOf("id_1"), message_scope = true)
+        advanceUntilIdle()
+
+        clear_dispatcher_records()
+        coVerify { repository.mark_spam(eq(listOf("id_1")), any(), eq(emptyList())) }
+    }
+
+    @Test
+    fun `unmark_spam on one message leaves the rest of the conversation alone`() = runTest {
+        val page = fake_inbox_page(1).let { p -> p.copy(items = p.items.map { it.copy(thread_message_count = 3, is_spam = true) }) }
+        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.unmark_spam(any(), any()) } returns Result.failure(RuntimeException("x"))
+
+        vm.load_inbox()
+        advanceUntilIdle()
+
+        vm.unmark_spam(listOf("id_1"), message_scope = true)
+        advanceUntilIdle()
+
+        clear_dispatcher_records()
+        coVerify { repository.unmark_spam(eq(listOf("id_1")), eq(emptyList())) }
+    }
+
+    @Test
     fun `report_phishing in spam keeps the item and reports the sender`() = runTest {
         val page = fake_inbox_page(3)
         coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
@@ -2130,7 +2196,7 @@ class MailViewModelTest {
 
     private fun key_watching_vm(events: kotlinx.coroutines.flow.MutableStateFlow<Long>): MailViewModel {
         every { repository.identity_key_events() } returns events
-        return MailViewModel(
+        return tracked(MailViewModel(
             context,
             repository,
             search_index_manager,
@@ -2140,7 +2206,7 @@ class MailViewModelTest {
             mockk(relaxed = true),
             mockk(relaxed = true),
             mockk(relaxed = true),
-        )
+        ))
     }
 
     @Test
@@ -2192,7 +2258,7 @@ class MailViewModelTest {
         every { folder_cache_store.layout_signature() } returns
             folder_cache_layout_signature(grouping = false, list_order = null, custom_categories = 0)
 
-        MailViewModel(
+        tracked(MailViewModel(
             context,
             repository,
             search_index_manager,
@@ -2202,7 +2268,7 @@ class MailViewModelTest {
             mockk(relaxed = true),
             mockk(relaxed = true),
             mockk(relaxed = true),
-        )
+        ))
         advanceUntilIdle()
 
         verify { repository.set_conversation_grouping(false) }
@@ -2213,7 +2279,7 @@ class MailViewModelTest {
         val send_results = kotlinx.coroutines.flow.MutableSharedFlow<Result<Unit>>(extraBufferCapacity = 4)
         every { repository.send_result_events } returns send_results
         every { repository.is_conversation_grouping_enabled } returns false
-        vm = MailViewModel(
+        vm = tracked(MailViewModel(
             context,
             repository,
             search_index_manager,
@@ -2223,7 +2289,7 @@ class MailViewModelTest {
             mockk(relaxed = true),
             mockk(relaxed = true),
             mockk(relaxed = true),
-        )
+        ))
         val item = fake_inbox_page(1).items[0]
         coEvery { repository.fetch_single_message("id_1") } returns Result.success(item)
         coEvery { repository.decrypt_single_thread_message(any()) } returns
@@ -2971,7 +3037,7 @@ class MailViewModelTest {
         every { repository.new_mail_events } returns new_mail
         coEvery { repository.fetch_inbox(any(), any(), any(), any(), any(), any()) } returns
             Result.success(InboxPage(items = emptyList(), has_more = false, next_cursor = null, total = 0))
-        vm = MailViewModel(
+        vm = tracked(MailViewModel(
             context,
             repository,
             search_index_manager,
@@ -2981,7 +3047,7 @@ class MailViewModelTest {
             mockk(relaxed = true),
             mockk(relaxed = true),
             mockk(relaxed = true),
-        )
+        ))
         vm.foreground_check = { true }
         advanceUntilIdle()
         io.mockk.clearMocks(repository, answers = false, recordedCalls = true, childMocks = false, verificationMarks = true, exclusionRules = false)
@@ -3358,6 +3424,26 @@ class MailViewModelTest {
         assertTrue(vm.inbox_state.value.items.any { it.id == "id_2" })
         clear_dispatcher_records()
         coVerify { repository.archive(eq(listOf("id_2")), any()) }
+    }
+
+    @Test
+    fun `trash failure removes the row at once and restores it when the server refuses`() = runTest {
+        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(fake_inbox_page(3))
+        coEvery { repository.trash(any(), any(), any(), any()) } returns Result.failure(RuntimeException("offline"))
+        vm.load_inbox()
+        advanceUntilIdle()
+
+        vm.trash(listOf("id_2"))
+        assertTrue(vm.inbox_state.value.items.none { it.id == "id_2" })
+        advanceUntilIdle()
+
+        assertEquals(listOf("id_1", "id_2", "id_3").sorted(), vm.inbox_state.value.items.map { it.id }.sorted())
+    }
+
+    @Test
+    fun `a second detail action right after the first is ignored`() {
+        assertTrue(vm.begin_detail_action())
+        assertFalse(vm.begin_detail_action())
     }
 
     @Test
@@ -3914,13 +4000,6 @@ class MailViewModelTest {
         assertTrue(fetches > after_failure)
     }
 
-    private fun defer_durable_work() {
-        every { repository.durable_async<Any?>(any()) } answers {
-            val block = firstArg<suspend () -> Any?>()
-            kotlinx.coroutines.CoroutineScope(dispatcher).async { block() }
-        }
-    }
-
     private fun record_draft_deletes(): MutableList<String> {
         val deleted = java.util.Collections.synchronizedList(mutableListOf<String>())
         coEvery { repository.delete_draft(any()) } answers {
@@ -3931,53 +4010,40 @@ class MailViewModelTest {
     }
 
     @Test
-    fun `undoing a draft discard keeps the draft on the server`() = runTest {
-        defer_durable_work()
+    fun `discarding a server draft moves it to trash and never deletes it`() = runTest {
         val deleted = record_draft_deletes()
         coEvery { repository.fetch_drafts(any(), any()) } returns Result.success(fake_inbox_page(2))
+        coEvery { repository.trash(any(), any(), any(), any()) } returns Result.success(Unit)
         vm.load_inbox("drafts", force = true)
         advanceUntilIdle()
-        val toasts = mutableListOf<MailViewModel.ToastEvent>()
-        backgroundScope.launch { vm.toast_events.collect { toasts.add(it) } }
-        runCurrent()
 
         vm.trash(listOf("id_1"))
-        runCurrent()
-        assertEquals(1, vm.inbox_state.value.items.size)
-        val toast = toasts.single()
-        assertNotNull(toast.on_undo)
-        toast.on_undo!!.invoke()
-        toast.on_timeout?.invoke()
         advanceUntilIdle()
 
+        coVerify { repository.trash(eq(listOf("id_1")), any(), any(), any()) }
         assertEquals(emptyList<String>(), deleted)
-        assertEquals(2, vm.inbox_state.value.items.size)
+        assertEquals(1, vm.inbox_state.value.items.size)
     }
 
     @Test
-    fun `a draft discard deletes once the undo window closes`() = runTest {
-        defer_durable_work()
+    fun `undoing a draft discard restores the draft from trash`() = runTest {
         val deleted = record_draft_deletes()
         coEvery { repository.fetch_drafts(any(), any()) } returns Result.success(fake_inbox_page(2))
+        coEvery { repository.trash(any(), any(), any(), any()) } returns Result.success(Unit)
+        coEvery { repository.restore_trash(any()) } returns Result.success(BulkScopeResponse(affected_count = 1))
         vm.load_inbox("drafts", force = true)
         advanceUntilIdle()
-        val toasts = mutableListOf<MailViewModel.ToastEvent>()
-        backgroundScope.launch { vm.toast_events.collect { toasts.add(it) } }
-        runCurrent()
 
         vm.trash(listOf("id_1"))
-        runCurrent()
-        val toast = toasts.single()
-        assertEquals(emptyList<String>(), deleted)
-        assertNotNull(toast.on_timeout)
-        toast.on_timeout!!.invoke()
         advanceUntilIdle()
-        assertEquals(listOf("id_1"), deleted)
-        toast.on_undo?.invoke()
+        val undo = vm.batch_action_state.value?.on_undo
+        assertNotNull(undo)
+        undo!!.invoke()
         advanceUntilIdle()
 
-        assertEquals(listOf("id_1"), deleted)
-        assertEquals(1, vm.inbox_state.value.items.size)
+        coVerify { repository.restore_trash(listOf("id_1")) }
+        assertEquals(emptyList<String>(), deleted)
+        assertEquals(2, vm.inbox_state.value.items.size)
     }
 
     private suspend fun index_search_results(tags: Map<String, List<String>>) {
@@ -4309,5 +4375,134 @@ class MailViewModelTest {
         advanceUntilIdle()
 
         io.mockk.verify { repository.forget_decrypt_failures() }
+    }
+
+    private fun server_row(n: Int, pinned: Boolean = false): InboxItem {
+        val raw = mockk<org.astermail.android.api.mail.MailItem>(relaxed = true)
+        every { raw.metadata } returns org.astermail.android.api.mail.MailItemMetadata(is_pinned = pinned)
+        return fake_inbox_page(1).items[0].copy(
+            id = "row_$n",
+            thread_token = "row_thread_$n",
+            timestamp = java.time.Instant.ofEpochSecond(1_770_000_000L - n * 60L).toString(),
+            raw_item = raw,
+        )
+    }
+
+    private fun serve_inbox(server: MutableList<InboxItem>, failing_cursor: () -> Boolean = { false }) {
+        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } coAnswers {
+            val size = firstArg<Int>()
+            val cursor = secondArg<String?>()
+            if (cursor != null && failing_cursor()) {
+                Result.failure(java.io.IOException("offline"))
+            } else {
+                val start = cursor?.toInt() ?: 0
+                val slice = server.drop(start).take(size)
+                val more = start + size < server.size
+                Result.success(
+                    InboxPage(
+                        items = slice,
+                        has_more = more,
+                        next_cursor = if (more) (start + size).toString() else null,
+                        total = server.size,
+                        raw_ids = slice.mapTo(HashSet()) { it.id },
+                    ),
+                )
+            }
+        }
+    }
+
+    private fun shown_ids() = vm.inbox_state.value.items.map { it.id }
+
+    @Test
+    fun `pull to refresh drops rows removed elsewhere beyond the first page`() = runTest {
+        val server = (0 until 150).map { server_row(it) }.toMutableList()
+        serve_inbox(server)
+        vm.load_inbox()
+        advanceUntilIdle()
+        vm.load_more()
+        advanceUntilIdle()
+        vm.load_more()
+        advanceUntilIdle()
+        assertEquals(150, shown_ids().size)
+
+        server.removeAll { it.id.removePrefix("row_").toInt() in 60..139 }
+        vm.refresh()
+        advanceUntilIdle()
+
+        assertEquals(server.map { it.id }, shown_ids())
+        assertFalse(vm.inbox_state.value.has_more)
+    }
+
+    @Test
+    fun `reload drops rows removed elsewhere beyond the first page`() = runTest {
+        val server = (0 until 150).map { server_row(it) }.toMutableList()
+        serve_inbox(server)
+        vm.load_inbox()
+        advanceUntilIdle()
+        vm.load_more()
+        advanceUntilIdle()
+        vm.load_more()
+        advanceUntilIdle()
+
+        server.removeAll { it.id.removePrefix("row_").toInt() >= 55 }
+        vm.load_inbox(force = true)
+        advanceUntilIdle()
+
+        assertEquals(server.map { it.id }, shown_ids())
+    }
+
+    @Test
+    fun `live sync drops rows removed elsewhere beyond the first page`() = runTest {
+        val new_mail = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 4)
+        every { repository.new_mail_events } returns new_mail
+        vm = new_view_model()
+        val server = (0 until 100).map { server_row(it) }.toMutableList()
+        serve_inbox(server)
+        vm.load_inbox()
+        advanceUntilIdle()
+        vm.load_more()
+        advanceUntilIdle()
+
+        server.removeAll { it.id == "row_75" || it.id == "row_99" }
+        new_mail.emit(Unit)
+        advanceUntilIdle()
+
+        assertEquals(server.map { it.id }, shown_ids())
+    }
+
+    @Test
+    fun `an old pinned row does not hide removals below the first page`() = runTest {
+        val server = (listOf(server_row(5000, pinned = true)) + (0 until 100).map { server_row(it) }).toMutableList()
+        serve_inbox(server)
+        vm.load_inbox()
+        advanceUntilIdle()
+        vm.load_more()
+        advanceUntilIdle()
+
+        server.removeAll { it.id == "row_70" }
+        vm.refresh()
+        advanceUntilIdle()
+
+        assertFalse("row_70" in shown_ids())
+        assertEquals(server.map { it.id }.toSet(), shown_ids().toSet())
+    }
+
+    @Test
+    fun `refresh keeps rows that could not be checked when a deeper page fails`() = runTest {
+        val server = (0 until 150).map { server_row(it) }.toMutableList()
+        var offline = false
+        serve_inbox(server) { offline }
+        vm.load_inbox()
+        advanceUntilIdle()
+        vm.load_more()
+        advanceUntilIdle()
+        vm.load_more()
+        advanceUntilIdle()
+
+        offline = true
+        vm.refresh()
+        advanceUntilIdle()
+
+        assertEquals(150, shown_ids().size)
     }
 }

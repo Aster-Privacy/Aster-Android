@@ -621,7 +621,6 @@ private fun add_members_dialog(
                                     email = contact.email,
                                     name = contact.name,
                                     size = 32.dp,
-                                    profile_color = contact.profile_color,
                                 )
                                 Spacer(Modifier.width(AsterSpacing.sm))
                                 Column(modifier = Modifier.weight(1f)) {

@@ -32,7 +32,7 @@ private data class SharedMailboxGrantPayload(
     val login_secret: String = "",
 )
 
-enum class SharedMailboxGrantFailure { UNREADABLE, WRONG_MAILBOX, PENDING_SETUP }
+enum class SharedMailboxGrantFailure { UNREADABLE, UNVERIFIED, WRONG_MAILBOX }
 
 sealed interface SharedMailboxGrantResult {
     data class Opened(val login_secret: String) : SharedMailboxGrantResult
@@ -49,14 +49,24 @@ object SharedMailboxGrant {
         mailbox_user_id: String,
         own_private_keys: List<String>,
         passphrase: CharArray,
+        granter_public_key: String?,
+        is_self_grant: Boolean,
     ): SharedMailboxGrantResult {
         val armored = runCatching {
             String(Base64.getDecoder().decode(wrapped_grant.trim()), Charsets.UTF_8)
         }.getOrNull() ?: return failed(SharedMailboxGrantFailure.UNREADABLE)
         val decrypted = runCatching {
-            PgpDecryptor.decrypt_with_own_keys_status(armored, own_private_keys, passphrase)
-        }.getOrNull()
-        val plaintext = decrypted?.plaintext ?: return failed(SharedMailboxGrantFailure.UNREADABLE)
+            PgpDecryptor.decrypt_with_own_keys_verified_by(
+                armored,
+                own_private_keys,
+                passphrase,
+                listOfNotNull(granter_public_key),
+                trust_own_keys = is_self_grant,
+            )
+        }.getOrNull() ?: return failed(SharedMailboxGrantFailure.UNREADABLE)
+        val plaintext = decrypted.plaintext ?: return failed(SharedMailboxGrantFailure.UNREADABLE)
+        val verified = decrypted.signature == PgpSignatureStatus.VALID
+        if (!verified && !is_self_grant) return failed(SharedMailboxGrantFailure.UNVERIFIED)
         val payload = runCatching {
             json.decodeFromString<SharedMailboxGrantPayload>(plaintext)
         }.getOrNull() ?: return failed(SharedMailboxGrantFailure.UNREADABLE)
@@ -66,10 +76,8 @@ object SharedMailboxGrant {
         if (!payload.email.equals(mailbox_email, ignoreCase = true)) {
             return failed(SharedMailboxGrantFailure.WRONG_MAILBOX)
         }
-        if (payload.mailbox_user_id == "pending") {
-            return failed(SharedMailboxGrantFailure.PENDING_SETUP)
-        }
-        if (!payload.mailbox_user_id.equals(mailbox_user_id, ignoreCase = true)) {
+        val pending_for_this_mailbox = payload.mailbox_user_id == "pending"
+        if (!pending_for_this_mailbox && !payload.mailbox_user_id.equals(mailbox_user_id, ignoreCase = true)) {
             return failed(SharedMailboxGrantFailure.WRONG_MAILBOX)
         }
         return SharedMailboxGrantResult.Opened(payload.login_secret)

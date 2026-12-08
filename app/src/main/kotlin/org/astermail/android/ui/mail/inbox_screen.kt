@@ -45,8 +45,6 @@ import kotlin.math.abs
 import kotlin.math.sign
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.ui.draw.drawBehind
@@ -111,7 +109,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.animation.core.animateFloat
@@ -201,7 +198,6 @@ fun build_thread_rows(
     active_category: String,
     active_tabs: List<String>,
     sort_mode: InboxSortMode,
-    cached_participants: Map<String, List<Pair<String, String>>>,
     sticky_participants: Map<String, List<Pair<String, String>>>,
     grouping_enabled: Boolean = true,
     count_corrections: Map<String, ThreadCountCorrection> = emptyMap(),
@@ -219,7 +215,6 @@ fun build_thread_rows(
     val resolved = HashMap<String, List<Pair<String, String>>>(grouped_raw.size)
     val grouped = grouped_raw.map { row ->
         val candidates = listOfNotNull(
-            cached_participants[row.thread_id],
             sticky_participants[row.thread_id],
             row.participants,
         )
@@ -281,7 +276,6 @@ fun build_tab_thread_rows(
     categories_enabled: Boolean,
     active_tabs: List<String>,
     sort_mode: InboxSortMode,
-    cached_participants: Map<String, List<Pair<String, String>>>,
     sticky_participants: Map<String, List<Pair<String, String>>>,
     grouping_enabled: Boolean = true,
     count_corrections: Map<String, ThreadCountCorrection> = emptyMap(),
@@ -317,7 +311,6 @@ fun build_tab_thread_rows(
             active_category = "",
             active_tabs = active_tabs,
             sort_mode = sort_mode,
-            cached_participants = cached_participants,
             sticky_participants = sticky_participants,
             grouping_enabled = grouping_enabled,
             count_corrections = count_corrections,
@@ -333,6 +326,12 @@ fun thread_row_covers(email: Email, thread_id: String, grouping_enabled: Boolean
 
 fun thread_row_covers(email: Email, thread_ids: Set<String>, grouping_enabled: Boolean): Boolean =
     if (grouping_enabled) email.thread_id in thread_ids || email.id in thread_ids else email.id in thread_ids
+
+fun mark_all_uses_loaded_rows(filter_active: Boolean, categories_enabled: Boolean): Boolean =
+    filter_active || categories_enabled
+
+fun mark_all_loaded_ids(emails: List<Email>, shown: Set<String>, grouping_enabled: Boolean, target_read: Boolean): List<String> =
+    emails.filter { thread_row_covers(it, shown, grouping_enabled) && it.is_read != target_read }.map { it.id }
 
 fun reconciled_email_rows(current: List<Email>, merged: List<Email>): List<Email> {
     if (current.isEmpty()) return merged
@@ -375,7 +374,12 @@ fun reconcile_email_rows(rows: MutableList<Email>, merged: List<Email>) {
     apply_email_rows(rows, reconciled_email_rows(rows.toList(), merged))
 }
 
-internal data class selection_flag_set(val starred: Boolean, val trashed: Boolean, val read: Boolean)
+internal data class selection_flag_set(
+    val starred: Boolean,
+    val trashed: Boolean,
+    val read: Boolean,
+    val system: Boolean = false,
+)
 
 internal data class inbox_email_result(val folder: String, val emails: List<Email>, val ids_signature: Int)
 
@@ -475,10 +479,6 @@ private const val LOCAL_READ_MUTATION_TTL_MS = 15_000L
 private const val EMPTY_STATE_SETTLE_MS = 700L
 private const val ROW_REMOVAL_QUIET_MS = 1_500L
 private const val CATEGORY_DRAIN_SKELETON_MAX_MS = 2500L
-
-private const val SCROLL_RESTORE_WINDOW_MS = 2_500L
-
-private class InboxScrollRestore(val anchor: ListScrollAnchor?)
 
 private const val REFRESH_SCROLL_SETTLE_MS = 1500L
 
@@ -1120,6 +1120,7 @@ fun InboxScreen(
     val selected_ids = remember { mutableStateListOf<String>() }
     var show_empty_trash_dialog by remember { mutableStateOf(false) }
     var show_discard_drafts_dialog by remember { mutableStateOf(false) }
+    var selection_confirm_pending by remember { mutableStateOf<String?>(null) }
     var quick_delete_old_pending by remember { mutableStateOf<quick_delete_target?>(null) }
     var show_bulk_delete_permanent_dialog by remember { mutableStateOf(false) }
     var bulk_delete_permanent_is_scope by remember { mutableStateOf(false) }
@@ -1153,7 +1154,6 @@ fun InboxScreen(
     }
 
     val sticky_participants = remember(current_folder) { mutableMapOf<String, List<Pair<String, String>>>() }
-    val cached_participants by mail_vm.thread_participants.collectAsStateWithLifecycle()
     val count_corrections by mail_vm.thread_count_corrections.collectAsStateWithLifecycle()
 
     val categories_enabled = current_folder == "inbox" &&
@@ -1231,14 +1231,12 @@ fun InboxScreen(
                 active_tabs = active_tabs,
                 sort_mode = sort_mode,
                 grouping_enabled = grouping_enabled,
-                cached_participants = cached_participants,
                 count_corrections = count_corrections,
             ) ?: build_tab_thread_rows(
                 emails = source,
                 categories_enabled = categories_enabled,
                 active_tabs = active_tabs,
                 sort_mode = sort_mode,
-                cached_participants = cached_participants,
                 sticky_participants = HashMap(sticky_participants),
                 grouping_enabled = grouping_enabled,
                 count_corrections = count_corrections,
@@ -1251,7 +1249,6 @@ fun InboxScreen(
                         active_tabs = active_tabs,
                         sort_mode = sort_mode,
                         grouping_enabled = grouping_enabled,
-                        cached_participants = cached_participants,
                         count_corrections = count_corrections,
                         rows = built,
                     ),
@@ -1278,7 +1275,6 @@ fun InboxScreen(
         categories_enabled,
         active_tabs,
         sort_mode,
-        cached_participants,
         count_corrections,
         grouping_enabled,
     ) {
@@ -1297,7 +1293,6 @@ fun InboxScreen(
                 categories_enabled = categories_enabled,
                 active_tabs = active_tabs,
                 sort_mode = sort_mode,
-                cached_participants = cached_participants,
                 sticky_participants = sticky_snapshot,
                 grouping_enabled = grouping_enabled,
                 count_corrections = count_corrections,
@@ -1310,7 +1305,6 @@ fun InboxScreen(
                     active_tabs = active_tabs,
                     sort_mode = sort_mode,
                     grouping_enabled = grouping_enabled,
-                    cached_participants = cached_participants,
                     count_corrections = count_corrections,
                     rows = rows,
                 ),
@@ -1349,31 +1343,10 @@ fun InboxScreen(
         mail_vm.set_page_size(prefs_page_size)
     }
 
-    var last_scroll_reset_key by rememberSaveable { mutableStateOf("") }
-    var pending_scroll_reset by remember { mutableStateOf(false) }
     val scroll_scope_key = "$sort_mode|$current_folder|${if (categories_enabled) active_category else ""}"
-    val top_token_seen = remember {
-        intArrayOf(
-            if (scroll_top_token > 0 && scroll_top_token != mail_vm.consumed_scroll_top_token) 0 else scroll_top_token,
-        )
-    }
-    val scroll_restore = remember {
-        val fresh_top_request = scroll_top_token > 0 && scroll_top_token != mail_vm.consumed_scroll_top_token
-        if (fresh_top_request) {
-            mail_vm.consumed_scroll_top_token = scroll_top_token
-            mail_vm.list_scroll_anchors.remove(scroll_scope_key)
-        }
-        InboxScrollRestore(if (fresh_top_request) null else mail_vm.list_scroll_anchors[scroll_scope_key])
-    }
-    var scroll_restore_active by remember { mutableStateOf(scroll_restore.anchor != null) }
-    LaunchedEffect(sort_mode, current_folder, active_category, categories_enabled) {
-        val reset_key = scroll_scope_key
-        if (last_scroll_reset_key.isNotEmpty() && last_scroll_reset_key != reset_key && !scroll_restore_active) {
-            pending_scroll_reset = true
-            list_state.scrollToItem(0)
-        }
-        last_scroll_reset_key = reset_key
-    }
+    val scroll_scope = remember_inbox_scroll_scope(mail_vm, list_state, scroll_scope_key, scroll_top_token)
+    var pending_scroll_reset by scroll_scope::pending_reset
+    var scroll_restore_active by scroll_scope::restore_active
     var animated_scope_key by remember { mutableStateOf(scroll_scope_key) }
     val list_items_animate = inbox_list_items_animate(scroll_scope_key, animated_scope_key, pending_scroll_reset)
     LaunchedEffect(scroll_scope_key, pending_scroll_reset) {
@@ -1449,74 +1422,20 @@ fun InboxScreen(
     }
     val visible_has_unread = remember(visible_threads) { visible_threads.any { it.has_unread } }
     val folder_has_unread = org.astermail.android.mail.mark_all_has_unread(
-        filter_active = filter_active,
+        filter_active = mark_all_uses_loaded_rows(filter_active, categories_enabled),
         loaded_has_unread = visible_has_unread,
         server_unread_count = mark_all_unread_count(current_folder, inbox_state.stats?.unread, folder_unread_counts),
     )
     val top_thread_key = visible_threads.firstOrNull()?.thread_id
     val latest_visible_threads by rememberUpdatedState(visible_threads)
-    LaunchedEffect(list_state) {
-        val anchor = scroll_restore.anchor
-        if (anchor == null) {
-            scroll_restore_active = false
-            return@LaunchedEffect
-        }
-        val drag_watch = launch {
-            list_state.interactionSource.interactions
-                .first { it is androidx.compose.foundation.interaction.DragInteraction.Start }
-            scroll_restore_active = false
-        }
-        withTimeoutOrNull(SCROLL_RESTORE_WINDOW_MS) {
-            snapshotFlow { list_state.layoutInfo }.collect { info ->
-                if (fast_scroll_drag.dragging) scroll_restore_active = false
-                if (!scroll_restore_active) return@collect
-                val first = info.visibleItemsInfo.firstOrNull() ?: return@collect
-                if (first.key == anchor.key) {
-                    if (list_state.firstVisibleItemScrollOffset != anchor.offset) {
-                        list_state.requestScrollToItem(first.index, anchor.offset)
-                    }
-                    return@collect
-                }
-                val rows = latest_visible_threads
-                val row_position = rows.indexOfFirst { it.thread_id == anchor.key }
-                if (row_position < 0) return@collect
-                val visible_row = info.visibleItemsInfo.firstOrNull { item ->
-                    val key = item.key
-                    key is String && !key.startsWith("_")
-                }
-                val leading = visible_row?.let { row ->
-                    val position = rows.indexOfFirst { it.thread_id == row.key }
-                    if (position < 0) 0 else row.index - position
-                } ?: 0
-                list_state.requestScrollToItem(leading.coerceAtLeast(0) + row_position, anchor.offset)
-            }
-        }
-        drag_watch.cancel()
-        scroll_restore_active = false
-    }
-    LaunchedEffect(list_state, scroll_scope_key) {
-        mail_vm.last_list_scope_key = scroll_scope_key
-        snapshotFlow {
-            val info = list_state.layoutInfo
-            val key = info.visibleItemsInfo.firstOrNull()?.key
-            if (info.totalItemsCount == 0) {
-                null
-            } else if (list_state.firstVisibleItemIndex == 0 && list_state.firstVisibleItemScrollOffset == 0) {
-                ListScrollAnchor("", 0)
-            } else if (key is String && !key.startsWith("_")) {
-                ListScrollAnchor(key, list_state.firstVisibleItemScrollOffset)
-            } else {
-                ListScrollAnchor("", 0)
-            }
-        }.distinctUntilChanged().collect { anchor ->
-            if (anchor == null || scroll_restore_active) return@collect
-            if (anchor.key.isEmpty()) {
-                mail_vm.list_scroll_anchors.remove(scroll_scope_key)
-            } else {
-                mail_vm.list_scroll_anchors[scroll_scope_key] = anchor
-            }
-        }
-    }
+    inbox_scroll_anchor_effects(
+        scope = scroll_scope,
+        mail_vm = mail_vm,
+        list_state = list_state,
+        scroll_scope_key = scroll_scope_key,
+        visible_thread_ids = remember(visible_threads) { visible_threads.map { it.thread_id } },
+        fast_scroll_dragging = { fast_scroll_drag.dragging },
+    )
     LaunchedEffect(top_thread_key) {
         if (scroll_restore_active) return@LaunchedEffect
         val near_top = list_state.firstVisibleItemIndex == 0 ||
@@ -1554,6 +1473,7 @@ fun InboxScreen(
             for (item in visible) wanted.add(item.key)
             for (row in rows) if (row.thread_id in wanted) by_key[row.thread_id] = row.newest.id
             val ids = visible.mapNotNull { by_key[it.key] }
+            mail_vm.note_visible_rows(ids)
             if (ids.isNotEmpty()) latest_on_list_settled(ids)
         }
     }
@@ -1579,18 +1499,29 @@ fun InboxScreen(
                 var all_starred = true
                 var all_trashed = true
                 var all_read = true
+                var all_system = true
                 for (email in emails) {
                     if (email.thread_id !in ids && email.id !in ids) continue
                     picked_any = true
+                    if (!org.astermail.android.mail.is_report_exempt(
+                            email.system_origin,
+                            email.is_external,
+                            email.sender_email,
+                            email.trust_message?.sender_verification,
+                        )
+                    ) {
+                        all_system = false
+                    }
                     if (!email.is_starred) all_starred = false
                     if (!email.is_trashed) all_trashed = false
                     if (!email.is_read) all_read = false
-                    if (!all_starred && !all_trashed && !all_read) break
+                    if (!all_starred && !all_trashed && !all_read && !all_system) break
                 }
                 selection_flag_set(
                     starred = picked_any && all_starred,
                     trashed = picked_any && all_trashed,
                     read = picked_any && all_read,
+                    system = picked_any && all_system,
                 )
             }
         }
@@ -1601,6 +1532,7 @@ fun InboxScreen(
         selection_flags.trashed
     val selection_folder = if (selection_all_trashed) "trash" else current_folder
     val selection_all_read = selected_ids.isNotEmpty() && selection_flags.read
+    val selection_all_system = selected_ids.isNotEmpty() && !scope_selection && selection_flags.system
     val can_offer_scope_selection = select_mode &&
         scope_selection_allowed(select_all_active, filter_active) &&
         !scope_selection_confirmed &&
@@ -1699,11 +1631,9 @@ fun InboxScreen(
     }
 
     fun mark_all_read(target_read: Boolean) {
-        if (filter_active) {
+        if (mark_all_uses_loaded_rows(filter_active, categories_enabled)) {
             val shown = visible_threads.map { it.thread_id }.toSet()
-            val ids = emails
-                .filter { thread_row_covers(it, shown, grouping_enabled) && it.is_read != target_read }
-                .map { it.id }
+            val ids = mark_all_loaded_ids(emails, shown, grouping_enabled, target_read)
             if (ids.isEmpty()) return
             if (target_read) mail_vm.mark_read_bulk(ids) else mail_vm.mark_unread_bulk(ids)
             val id_set = ids.toSet()
@@ -2058,7 +1988,7 @@ fun InboxScreen(
                 reported_count = picked.ids.size,
             )
             emails.removeAll { it.id in reported }
-            notify_if_scope_incomplete(picked.ids.size)
+            notify_if_scope_incomplete(ids.size)
         }
         exit_select_mode()
     }
@@ -2081,7 +2011,7 @@ fun InboxScreen(
                 reported_count = picked.ids.size,
             )
             if (!in_spam) emails.removeAll { it.id in reported }
-            notify_if_scope_incomplete(picked.ids.size)
+            notify_if_scope_incomplete(ids.size)
         }
         exit_select_mode()
     }
@@ -2268,6 +2198,10 @@ fun InboxScreen(
             show_discard_drafts_dialog = true
             return
         }
+        if (selection_action_needs_confirm(settings_state.preferences, resolved_action)) {
+            selection_confirm_pending = resolved_action
+            return
+        }
         perform_selection_action(resolved_action)
     }
 
@@ -2332,29 +2266,18 @@ fun InboxScreen(
         on_refresh = { do_refresh() },
     )
     val header_nested_scroll = remember(header_offset_px, pull_state, pull_select_mode) {
-        object : NestedScrollConnection {
-            override fun onPostScroll(
-                consumed: Offset,
-                available: Offset,
-                source: NestedScrollSource,
-            ): Offset {
-                if (pull_select_mode.value) return Offset.Zero
-                val limit = header_height_px.toFloat()
-                if (limit == 0f) return Offset.Zero
-                if (pull_state.distance_fraction > 0f) return Offset.Zero
-                if (consumed.y == 0f) return Offset.Zero
+        inbox_header_scroll(
+            offset = header_offset_px,
+            limit_px = { header_height_px.toFloat() },
+            held = { pull_select_mode.value || pull_state.distance_fraction > 0f },
+            on_scrolled = { next, limit ->
                 header_reveal_job[0]?.cancel()
-                val next = (header_offset_px.floatValue + consumed.y).coerceIn(-limit, 0f)
-                if (next != header_offset_px.floatValue) header_offset_px.floatValue = next
                 val hidden = if (header_hidden) next <= -limit * 0.15f else next <= -limit * 0.6f
                 if (hidden != header_hidden) header_hidden = hidden
-                return Offset.Zero
-            }
-        }
+            },
+        )
     }
-    LaunchedEffect(select_mode) {
-        if (select_mode) reveal_header()
-    }
+    inbox_header_reveal_effects(list_state, header_offset_px, select_mode) { reveal_header() }
 
     org.astermail.android.ui.common.on_return_to_foreground {
         if (list_state.firstVisibleItemIndex == 0 && !list_state.isScrollInProgress) {
@@ -2364,30 +2287,13 @@ fun InboxScreen(
         header_hidden = false
     }
     LaunchedEffect(scroll_top_token) {
-        if (scroll_top_token <= 0 || scroll_top_token == top_token_seen[0]) return@LaunchedEffect
-        top_token_seen[0] = scroll_top_token
+        if (scroll_top_token <= 0 || scroll_top_token == scroll_scope.top_token_seen[0]) return@LaunchedEffect
+        scroll_scope.top_token_seen[0] = scroll_top_token
         mail_vm.consumed_scroll_top_token = scroll_top_token
         list_state.scrollToItem(0)
         header_offset_px.floatValue = 0f
         header_hidden = false
     }
-    LaunchedEffect(list_state) {
-        snapshotFlow {
-            !list_state.canScrollForward && !list_state.canScrollBackward
-        }.distinctUntilChanged().collect { not_scrollable ->
-            if (not_scrollable && !list_state.isScrollInProgress) reveal_header()
-        }
-    }
-    LaunchedEffect(list_state) {
-        snapshotFlow {
-            list_state.firstVisibleItemIndex == 0 &&
-                list_state.firstVisibleItemScrollOffset == 0 &&
-                header_offset_px.floatValue != 0f
-        }.distinctUntilChanged().collect { at_top ->
-            if (at_top) reveal_header()
-        }
-    }
-
     fun settle_clipped_top() {
         header_offset_px.floatValue = 0f
         header_hidden = false
@@ -2769,6 +2675,9 @@ fun InboxScreen(
                             end_label = if (end != hoisted_swipe_config.end_action) delete_forever_label_outer else hoisted_swipe_config.end_label,
                         )
                     }
+                    val system_keys by remember(grouping_enabled) {
+                        derivedStateOf { system_row_keys(emails, grouping_enabled) }
+                    }
                     val trashed_swipe_applies = current_folder != "trash" && current_folder != "scheduled"
                     val row_avatar_enabled = !select_mode && current_folder != "scheduled"
                     val row_list_scrolling = remember(list_state) { { list_state.isScrollInProgress } }
@@ -2822,6 +2731,7 @@ fun InboxScreen(
                             )
                         }
                     })
+                    inbox_header_list_binding(header_nested_scroll) { reveal_header() }
                     LazyColumn(
                         state = list_state,
                         modifier = Modifier
@@ -3070,11 +2980,12 @@ fun InboxScreen(
                                 derivedStateOf { select_mode && selected_ids.contains(thread.thread_id) }
                             }
                             run {
-                                val swipe_config = if (thread.newest.is_trashed && trashed_swipe_applies) {
+                                val folder_swipe_config = if (thread.newest.is_trashed && trashed_swipe_applies) {
                                     trashed_swipe_config
                                 } else {
                                     hoisted_swipe_config
                                 }
+                                val swipe_config = folder_swipe_config.for_row(thread.thread_id in system_keys)
                                 val swipe_marks_read = thread.thread_id in read_toggle_unread_keys
                                 val start_action = swipe_config.start_action
                                 val end_action = swipe_config.end_action
@@ -3406,6 +3317,7 @@ fun InboxScreen(
                 selection_all_starred = selection_all_starred,
                 selection_all_read = selection_all_read,
                 show_category = categories_enabled,
+                report_blocked = selection_all_system,
             )
         }
 
@@ -3449,6 +3361,7 @@ fun InboxScreen(
                 current_folder = selection_folder,
                 selection_all_starred = selection_all_starred,
                 show_category = categories_enabled,
+                report_blocked = selection_all_system,
                 on_customize = {
                     show_selection_overflow = false
                     on_customize_toolbar()
@@ -3519,7 +3432,11 @@ fun InboxScreen(
                 } else {
                     null
                 },
-                system_targets = org.astermail.android.mail.system_move_targets(selection_folder, selection_all_starred),
+                system_targets = org.astermail.android.mail.system_move_targets(
+                    selection_folder,
+                    selection_all_starred,
+                    report_blocked = selection_all_system,
+                ),
                 on_system_target = { target ->
                     show_bulk_folder_sheet = false
                     run_selection_action(target)
@@ -3687,6 +3604,16 @@ fun InboxScreen(
             )
         }
 
+        if (selection_confirm_pending != null) confirm_action_dialog(
+            action = selection_confirm_pending!!,
+            on_dismiss = { selection_confirm_pending = null },
+            on_confirm = {
+                val action = selection_confirm_pending
+                selection_confirm_pending = null
+                if (select_mode && action != null) perform_selection_action(action)
+            },
+        )
+
         if (show_empty_trash_dialog) {
             org.astermail.android.design.components.AsterAlertDialog(
                 on_dismiss = { show_empty_trash_dialog = false },
@@ -3715,25 +3642,9 @@ fun InboxScreen(
                 confirm_item_ids_pending = emptyList()
                 confirm_thread_id_pending = null
             }
-            org.astermail.android.design.components.AsterAlertDialog(
+            confirm_action_dialog(
+                action = pending_action,
                 on_dismiss = { dismiss_confirm() },
-                title = stringResource(when (pending_action) {
-                    "archive" -> R.string.confirm_archive_title
-                    "delete", "trash" -> R.string.confirm_trash_title
-                    "spam" -> R.string.confirm_spam_title
-                    "delete_permanent" -> R.string.confirm_delete_permanent_title
-                    else -> R.string.confirm
-                }),
-                message = stringResource(when (pending_action) {
-                    "archive" -> R.string.confirm_archive_message
-                    "delete", "trash" -> R.string.confirm_trash_message
-                    "spam" -> R.string.confirm_spam_message
-                    "delete_permanent" -> R.string.confirm_delete_permanent_message
-                    else -> R.string.confirm
-                }),
-                confirm_label = stringResource(R.string.confirm),
-                cancel_label = stringResource(R.string.cancel),
-                confirm_style = org.astermail.android.design.components.DialogConfirmStyle.destructive,
                 on_confirm = {
                     if (pending_thread != null) {
                         action_feedback(pending_action)
@@ -4441,6 +4352,7 @@ internal fun select_mode_bottom_bar(
     selection_all_read: Boolean = false,
     show_category: Boolean = false,
     modifier: Modifier = Modifier,
+    report_blocked: Boolean = false,
 ) {
     val colors = AsterMaterial.colors
     val enabled = selected_count > 0
@@ -4511,14 +4423,16 @@ internal fun select_mode_bottom_bar(
                             onClick = { on_action("unarchive") },
                             test_tag = "sel_action_unarchive",
                         )
-                        bottom_select_action(
-                            icon = spam_action_icon(is_spam = false),
-                            label = stringResource(R.string.report_spam),
-                            enabled = enabled,
-                            onClick = { on_action("spam") },
-                            tint = colors.danger,
-                            test_tag = "sel_action_spam",
-                        )
+                        if (!report_blocked) {
+                            bottom_select_action(
+                                icon = spam_action_icon(is_spam = false),
+                                label = stringResource(R.string.report_spam),
+                                enabled = enabled,
+                                onClick = { on_action("spam") },
+                                tint = colors.danger,
+                                test_tag = "sel_action_spam",
+                            )
+                        }
                         bottom_select_action(
                             icon = TablerIcons.Trash,
                             label = stringResource(if (current_folder == "drafts") R.string.discard_draft else R.string.delete_action),
@@ -4577,7 +4491,7 @@ internal fun select_mode_bottom_bar(
                             is_available = { id ->
                                 (id != "category" || show_category) &&
                                     !(id == "archive" && folder_unmovable) &&
-                                    !((id == "spam" || id == "phishing") && !folder_reportable)
+                                    !((id == "spam" || id == "phishing") && (!folder_reportable || report_blocked))
                             },
                         ).forEach { action ->
                             val action_id = action.id
@@ -4668,6 +4582,7 @@ internal fun selection_overflow_sheet(
     selection_all_starred: Boolean = false,
     show_category: Boolean = false,
     delete_is_permanent: Boolean = current_folder == "trash",
+    report_blocked: Boolean = false,
 ) {
     val colors = AsterMaterial.colors
     val state = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -4730,7 +4645,8 @@ internal fun selection_overflow_sheet(
                     colors.danger,
                 ) { on_action("trash") }
             }
-            val reportable = org.astermail.android.mail.folder_offers_report_actions(current_folder)
+            val reportable = !report_blocked &&
+                org.astermail.android.mail.folder_offers_report_actions(current_folder)
             if (!in_spam && reportable) {
                 overflow_sheet_row("spam", spam_action_icon(is_spam = false), stringResource(R.string.report_spam), colors.danger) { on_action("spam") }
             }
@@ -4872,6 +4788,7 @@ internal fun show_reschedule_picker(
     on_cancel: () -> Unit,
     on_invalid: () -> Unit = on_cancel,
     on_too_far_ahead: () -> Unit = on_invalid,
+    latest_ms: (Long) -> Long = { org.astermail.android.mail.latest_sealed_schedule_ms(it) },
 ) {
     val initial = runCatching { java.time.OffsetDateTime.parse(initial_iso).toInstant() }
         .recoverCatching { java.time.Instant.parse(initial_iso) }
@@ -4891,12 +4808,7 @@ internal fun show_reschedule_picker(
                     cal.set(java.util.Calendar.MILLISECOND, 0)
                     if (cal.timeInMillis <= System.currentTimeMillis()) {
                         on_invalid()
-                    } else if (
-                        org.astermail.android.mail.exceeds_sealed_schedule_window(
-                            cal.timeInMillis,
-                            System.currentTimeMillis(),
-                        )
-                    ) {
+                    } else if (cal.timeInMillis > latest_ms(System.currentTimeMillis())) {
                         on_too_far_ahead()
                     } else {
                         on_picked(java.time.Instant.ofEpochMilli(cal.timeInMillis).toString())
@@ -4914,8 +4826,7 @@ internal fun show_reschedule_picker(
         calendar.get(java.util.Calendar.DAY_OF_MONTH),
     )
     date_picker.datePicker.minDate = System.currentTimeMillis()
-    date_picker.datePicker.maxDate =
-        org.astermail.android.mail.latest_sealed_schedule_ms(System.currentTimeMillis())
+    date_picker.datePicker.maxDate = latest_ms(System.currentTimeMillis())
     date_picker.with_account_week_start()
     date_picker.setOnCancelListener { on_cancel() }
     date_picker.aster_show()
@@ -5171,8 +5082,24 @@ private fun execute_swipe_action(
         }
         "spam" -> {
             if (current_folder == "spam" || !org.astermail.android.mail.folder_offers_report_actions(current_folder)) return
-            mail_vm.mark_spam(ids, 1)
-            emails.removeAll { (thread_row_covers(it, thread_id, grouping_enabled)) }
+            val system_ids = emails
+                .filter {
+                    it.id in ids && org.astermail.android.mail.is_report_exempt(
+                        it.system_origin,
+                        it.is_external,
+                        it.sender_email,
+                        it.trust_message?.sender_verification,
+                    )
+                }
+                .mapTo(HashSet()) { it.id }
+            val reported = org.astermail.android.mail.without_system_ids(ids, system_ids)
+            if (reported.isEmpty()) return
+            mail_vm.mark_spam(reported, 1)
+            if (system_ids.isEmpty()) {
+                emails.removeAll { (thread_row_covers(it, thread_id, grouping_enabled)) }
+            } else {
+                emails.removeAll { it.id in reported }
+            }
         }
         "move_to_inbox" -> {
             if (current_folder == "inbox") return
@@ -5218,7 +5145,21 @@ private data class SwipeConfig(
     val end_icon: androidx.compose.ui.graphics.vector.ImageVector,
     val start_action: String,
     val end_action: String,
-)
+) {
+    fun for_row(all_system: Boolean): SwipeConfig {
+        val start = org.astermail.android.mail.row_swipe_action(start_action, all_system)
+        val end = org.astermail.android.mail.row_swipe_action(end_action, all_system)
+        if (start == start_action && end == end_action) return this
+        return SwipeConfig(
+            start_label = if (start == start_action) start_label else "",
+            end_label = if (end == end_action) end_label else "",
+            start_icon = if (start == start_action) start_icon else swipe_action_icon(start),
+            end_icon = if (end == end_action) end_icon else swipe_action_icon(end),
+            start_action = start,
+            end_action = end,
+        )
+    }
+}
 
 @Composable
 internal fun inbox_error_state(message: String, on_retry: () -> Unit) {
@@ -5730,4 +5671,43 @@ internal fun folder_count_from_stats(folder: String, category_counts: Boolean): 
     "inbox" -> !category_counts
     "drafts", "scheduled" -> true
     else -> false
+}
+
+private fun selection_action_needs_confirm(
+    prefs: org.astermail.android.api.preferences.UserPreferences?,
+    action: String,
+): Boolean = when (action) {
+    "archive" -> prefs?.confirm_archive == true
+    "trash" -> prefs?.confirm_delete == true
+    "spam" -> prefs?.confirm_spam == true
+    else -> false
+}
+
+@Composable
+private fun confirm_action_dialog(
+    action: String,
+    on_dismiss: () -> Unit,
+    on_confirm: () -> Unit,
+) {
+    org.astermail.android.design.components.AsterAlertDialog(
+        on_dismiss = on_dismiss,
+        title = stringResource(when (action) {
+            "archive" -> R.string.confirm_archive_title
+            "delete", "trash" -> R.string.confirm_trash_title
+            "spam" -> R.string.confirm_spam_title
+            "delete_permanent" -> R.string.confirm_delete_permanent_title
+            else -> R.string.confirm
+        }),
+        message = stringResource(when (action) {
+            "archive" -> R.string.confirm_archive_message
+            "delete", "trash" -> R.string.confirm_trash_message
+            "spam" -> R.string.confirm_spam_message
+            "delete_permanent" -> R.string.confirm_delete_permanent_message
+            else -> R.string.confirm
+        }),
+        confirm_label = stringResource(R.string.confirm),
+        cancel_label = stringResource(R.string.cancel),
+        confirm_style = org.astermail.android.design.components.DialogConfirmStyle.destructive,
+        on_confirm = on_confirm,
+    )
 }

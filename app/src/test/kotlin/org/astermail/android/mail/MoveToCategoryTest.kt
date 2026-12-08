@@ -82,7 +82,7 @@ class MoveToCategoryTest {
         coEvery { repository.category_thread_targets(any()) } returns Result.success(emptyList())
         val identity_pins = mockk<org.astermail.android.mail.ratchet.RatchetIdentityPinStore>(relaxed = true)
         every { identity_pins.unacknowledged_changes } returns kotlinx.coroutines.flow.MutableStateFlow(emptyList())
-        vm = MailViewModel(
+        vm = tracked(MailViewModel(
             context,
             repository,
             mockk(relaxed = true),
@@ -92,11 +92,17 @@ class MoveToCategoryTest {
             mockk(relaxed = true),
             mockk(relaxed = true),
             mockk(relaxed = true),
-        )
+        ))
     }
+
+    private val tracked_models = mutableListOf<MailViewModel>()
+
+    private fun tracked(model: MailViewModel) = model.also { tracked_models.add(it) }
 
     @After
     fun teardown() {
+        tracked_models.forEach(live_sync_hub::unregister)
+        tracked_models.clear()
         io.mockk.unmockkStatic(android.util.Log::class)
         io.mockk.unmockkStatic(Dispatchers::class)
         Dispatchers.resetMain()

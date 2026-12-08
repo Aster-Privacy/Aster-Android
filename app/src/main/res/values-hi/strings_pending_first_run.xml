@@ -9,6 +9,7 @@
     <string name="recovery_reminder_body">पासवर्ड भूल जाने पर रिकवरी ईमेल से आप अपने खाते में वापस पहुंच सकते हैं।</string>
     <string name="recovery_reminder_action">रिकवरी ईमेल जोड़ें</string>
     <string name="recovery_reminder_later">बाद में</string>
+    <string name="recovery_reminder_dont_show_again">दोबारा न दिखाएं</string>
     <string name="plan_prompt_title">Aster Mail से और ज़्यादा पाएं</string>
     <string name="plan_prompt_body">ज़्यादा स्टोरेज, ज़्यादा एलियास और ज़्यादा कस्टम डोमेन के लिए अपग्रेड करें।</string>
     <string name="plan_prompt_action">प्लान देखें</string>
@@ -22,4 +23,6 @@
     <string name="recovery_phrase_migrate_title">रिकवरी कोड पर जाएं</string>
     <string name="recovery_phrase_migrate_body">Aster रिकवरी फ़्रेज़ की जगह रिकवरी कोड ला रहा है। अपना खाता रिकवर करने का तरीका बनाए रखने के लिए अभी रिकवरी कोड पाएं।</string>
     <string name="recovery_phrase_migrate_action">कोड पाएं</string>
+    <string name="recovery_email_reminder">रिकवरी ईमेल रिमाइंडर</string>
+    <string name="recovery_email_reminder_description">जब तक आप रिकवरी ईमेल नहीं जोड़ते, आपके डिवाइस पर एक रिमाइंडर दिखाता है।</string>
 </resources>

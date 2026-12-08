@@ -142,8 +142,14 @@
     <string name="rules_days_label">Nombre de jours</string>
     <string name="rules_snooze_until">Jusqu\'au %1$s</string>
     <string name="rules_run_queued">En attente d\'exécution sur les e-mails existants</string>
-    <string name="rules_run_progress">En cours : %1$d analysés, %2$d modifiés</string>
-    <string name="rules_run_done">Terminé : %1$d modifiés</string>
-    <string name="rules_run_done_skipped">Terminé : %1$d modifiés, %2$d chiffrés ignorés</string>
+    <string name="rules_run_progress">En cours : %1$s analysés, %2$s modifiés</string>
+    <string name="rules_run_done">Terminé : %1$s modifiés</string>
+    <string name="rules_run_done_skipped">Terminé : %1$s modifiés, %2$s chiffrés ignorés</string>
     <string name="rules_run_failed">L\'exécution ne s\'est pas terminée</string>
+    <string name="rules_local_running">Vérification des messages chiffrés sur cet appareil : %1$s sur %2$s, mis à jour : %3$s</string>
+    <string name="rules_local_done">Messages chiffrés vérifiés sur cet appareil : %1$s, mis à jour : %2$s.</string>
+    <string name="rules_local_unreadable">Messages impossibles à déchiffrer : %1$s.</string>
+    <string name="rules_local_stopped">Vérification des messages chiffrés arrêtée : %1$s vérifiés, mis à jour : %2$s.</string>
+    <string name="rules_local_failed">Certains messages chiffrés n\'ont pas pu être mis à jour. Réessayez.</string>
+    <string name="rules_local_unsupported">Cette règle utilise des conditions que seul le serveur peut vérifier. Elle ne peut donc pas trier les messages chiffrés.</string>
 </resources>

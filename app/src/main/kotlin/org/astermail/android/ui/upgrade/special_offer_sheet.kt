@@ -115,6 +115,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.astermail.android.R
+import org.astermail.android.billing.BillingUiState
 import org.astermail.android.billing.BillingViewModel
 import org.astermail.android.billing.play_offer_for
 import org.astermail.android.billing.plan_display_name
@@ -143,16 +144,15 @@ import kotlinx.coroutines.delay
 
 private const val SPECIAL_OFFER_INTERVAL = "month"
 private const val SPECIAL_OFFER_YEARLY_INTERVAL = "year"
-private const val SPECIAL_OFFER_BLACK_FRIDAY_THEME = "black_friday"
 private const val SPECIAL_OFFER_PLAY_RETRY_ATTEMPTS = 5
 private const val SPECIAL_OFFER_PLAY_RETRY_MS = 10_000L
 private const val HERO_ASPECT_RATIO = 2.4f
 private const val HERO_ASPECT_RATIO_COMPACT = 3.2f
 private val COMPACT_HEIGHT = 780.dp
 
-private val CARD_SHAPE = SquircleShape(24.dp)
+internal val SPECIAL_OFFER_CARD_SHAPE = SquircleShape(24.dp)
 private val ERROR_SHAPE = SquircleShape(12.dp)
-private val CARD_MAX_WIDTH = 420.dp
+internal val SPECIAL_OFFER_CARD_MAX_WIDTH = 420.dp
 private val CARD_PADDING = 20.dp
 private val CTA_HEIGHT = 52.dp
 private val CTA_LIP = 2.dp
@@ -241,7 +241,7 @@ fun SpecialOfferHost() {
         val observer = LifecycleEventObserver { _, event ->
             if (event != Lifecycle.Event.ON_RESUME) return@LifecycleEventObserver
             offer_vm.retry_load()
-            if (play_install && offer_vm.state.value.auto_show && !special_offer_play_ready(billing_vm.state.value)) {
+            if (play_install && offer_vm.state.value.auto_show && !special_offer_play_ready(billing_vm.state.value, offer_vm.state.value.play_offer_ids)) {
                 billing_vm.refresh_play_special_offer()
             }
         }
@@ -258,15 +258,30 @@ fun SpecialOfferHost() {
         .ifEmpty { all_plan_codes }
     var selected_plan_code by rememberSaveable { mutableStateOf("") }
     var interval by rememberSaveable { mutableStateOf(SPECIAL_OFFER_YEARLY_INTERVAL) }
-    val plan_code = selected_plan_code.takeIf { it in plan_codes }
-        ?: plan_codes.firstOrNull { it == "nova" }
-        ?: plan_codes.firstOrNull()
-        ?: SPECIAL_OFFER_DEFAULT_PLAN_CODE
+    val is_holiday = offer_state.visual_theme == special_offer_theme.holiday
     val checkout_interval = interval
+    val plan_code = (
+        if (is_holiday) {
+            holiday_default_plan(plan_codes, selected_plan_code.takeIf { it.isNotEmpty() }) {
+                offer_state.covers(it, checkout_interval)
+            }
+        } else {
+            selected_plan_code.takeIf { it in plan_codes }
+                ?: plan_codes.firstOrNull { it == "nova" }
+                ?: plan_codes.firstOrNull()
+        }
+        ) ?: SPECIAL_OFFER_DEFAULT_PLAN_CODE
     val is_yearly = checkout_interval == SPECIAL_OFFER_YEARLY_INTERVAL
     val covered = offer_state.covers(plan_code, checkout_interval)
     val play_target = if (play_install) {
-        play_special_target_for(offer_play_config(billing_state), billing_state.play_offers, billing_state.play_products, plan_code, checkout_interval)
+        play_special_target_for(
+            offer_play_config(billing_state),
+            billing_state.play_offers,
+            billing_state.play_products,
+            plan_code,
+            checkout_interval,
+            offer_state.play_offer_ids,
+        )
     } else {
         null
     }
@@ -283,7 +298,7 @@ fun SpecialOfferHost() {
         billing_state.available_plans,
     )
     val prices_pending = list_cents == null
-    val play_ready = special_offer_play_ready(billing_state)
+    val play_ready = special_offer_play_ready(billing_state, offer_state.play_offer_ids)
 
     LaunchedEffect(offer_state.auto_show, play_install, play_ready) {
         if (!offer_state.auto_show) return@LaunchedEffect
@@ -438,6 +453,38 @@ fun SpecialOfferHost() {
 
     BackHandler(enabled = interactive, onBack = close_offer)
 
+    val claim_offer: () -> Unit = {
+        if (offer_state.offer_expired) {
+            offer_vm.close()
+        } else if (!is_discounted) {
+            if (can_switch_to_yearly) interval = SPECIAL_OFFER_YEARLY_INTERVAL
+        } else if (route is OfferRoute.Play) {
+            billing_vm.clear_messages()
+            play_cta_pressed = true
+            purchased_plan_code = plan_code
+            billing_vm.start_play_special_offer(route.product_id, route.base_plan_id, route.offer_id)
+        } else {
+            billing_vm.clear_messages()
+            offer_vm.release_checkout()
+            offer_vm.accept()
+        }
+    }
+
+    val holiday_rows = if (is_holiday) {
+        plan_codes.map { code ->
+            holiday_row_for(
+                code = code,
+                interval = checkout_interval,
+                offer_state = offer_state,
+                billing_state = billing_state,
+                play_install = play_install,
+                percent_off = percent_off,
+            )
+        }
+    } else {
+        emptyList()
+    }
+
     val colors = AsterMaterial.colors
     val lift_px = with(LocalDensity.current) { APPEAR_LIFT.toPx() }
 
@@ -459,7 +506,7 @@ fun SpecialOfferHost() {
         val gap = if (compact) 10.dp else 14.dp
         Box(
             modifier = Modifier
-                .widthIn(max = CARD_MAX_WIDTH)
+                .widthIn(max = SPECIAL_OFFER_CARD_MAX_WIDTH)
                 .fillMaxWidth()
                 .graphicsLayer {
                     val scale = APPEAR_START_SCALE + (1f - APPEAR_START_SCALE) * appear.value
@@ -469,9 +516,9 @@ fun SpecialOfferHost() {
                     translationY = (1f - appear.value) * lift_px
                     transformOrigin = TransformOrigin(0.5f, 0.6f)
                 }
-                .shadow(elevation = 28.dp, shape = CARD_SHAPE)
-                .clip(CARD_SHAPE)
-                .acrylic(colors, CARD_SHAPE, colors.bg_card),
+                .shadow(elevation = 28.dp, shape = SPECIAL_OFFER_CARD_SHAPE)
+                .clip(SPECIAL_OFFER_CARD_SHAPE)
+                .acrylic(colors, SPECIAL_OFFER_CARD_SHAPE, colors.bg_card),
         ) {
             AnimatedContent(
                 targetState = offer_success,
@@ -480,6 +527,36 @@ fun SpecialOfferHost() {
             ) { show_success ->
                 if (show_success) {
                     SpecialOfferSuccess(plan_label = success_plan_label, benefits = success_benefits, onDone = { offer_vm.close() })
+                } else if (is_holiday) {
+                    HolidayOfferContent(
+                        ui = holiday_offer_ui(
+                            plan_code = plan_code,
+                            plan_name = plan_label,
+                            percent_off = percent_off,
+                            months = months,
+                            interval = checkout_interval,
+                            rows = holiday_rows,
+                            includes = holiday_includes_for(
+                                plan_code,
+                                billing_state.available_plans.firstOrNull { it.code.equals(plan_code, ignoreCase = true) },
+                            ),
+                            ends_at = parse_offer_end(offer_state.ends_at),
+                            expired = offer_state.offer_expired,
+                            is_loading = is_busy || (play_install && !play_ready && !offer_state.offer_expired),
+                            cta_enabled = offer_state.offer_expired || is_discounted,
+                        ),
+                        on_select_plan = { next -> if (!is_busy) selected_plan_code = next },
+                        on_select_interval = { next -> if (!is_busy) interval = next },
+                        on_claim = claim_offer,
+                        on_dismiss = {
+                            billing_vm.cancel_play_special_offer()
+                            offer_vm.dismiss_forever()
+                        },
+                        interactive = interactive,
+                        messages = {
+                            SpecialOfferMessages(error_text, held_error_text, info_text, held_info_text)
+                        },
+                    )
                 } else Column {
                     Column(modifier = Modifier.weight(1f, fill = false).vertical_scroll_with_indicator()) {
                         SpecialOfferHero(aspect_ratio = if (compact) HERO_ASPECT_RATIO_COMPACT else HERO_ASPECT_RATIO)
@@ -499,7 +576,7 @@ fun SpecialOfferHost() {
                             Spacer(Modifier.height(10.dp))
 
                             Text(
-                                text = if (offer_state.theme == SPECIAL_OFFER_BLACK_FRIDAY_THEME) {
+                                text = if (offer_state.visual_theme == special_offer_theme.black_friday) {
                                     stringResource(R.string.special_offer_black_friday_title, percent_off, months)
                                 } else {
                                     stringResource(R.string.special_offer_title)
@@ -511,7 +588,7 @@ fun SpecialOfferHost() {
                                 fontWeight = FontWeight.SemiBold,
                             )
 
-                            if (offer_state.theme == SPECIAL_OFFER_BLACK_FRIDAY_THEME) {
+                            if (offer_state.visual_theme == special_offer_theme.black_friday) {
                                 Spacer(Modifier.height(6.dp))
                                 Text(
                                     text = stringResource(R.string.special_offer_black_friday_body, percent_off, months),
@@ -621,63 +698,7 @@ fun SpecialOfferHost() {
                             .fillMaxWidth()
                             .padding(start = CARD_PADDING, top = gap, end = CARD_PADDING, bottom = 2.dp),
                     ) {
-                        AsterExpandVisibility(visible = error_text != null) {
-                            Column {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(ERROR_SHAPE)
-                                        .background(colors.danger.copy(alpha = 0.08f))
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Icon(
-                                        imageVector = TablerIcons.AlertCircle,
-                                        contentDescription = null,
-                                        tint = colors.danger,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        text = error_text ?: held_error_text.orEmpty(),
-                                        color = colors.text_primary,
-                                        fontSize = 13.sp,
-                                        lineHeight = 18.sp,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                                Spacer(Modifier.height(12.dp))
-                            }
-                        }
-
-                        AsterExpandVisibility(visible = info_text != null) {
-                            Column {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(ERROR_SHAPE)
-                                        .background(colors.accent_blue.copy(alpha = 0.08f))
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Icon(
-                                        imageVector = TablerIcons.InfoCircle,
-                                        contentDescription = null,
-                                        tint = colors.accent_blue,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        text = info_text ?: held_info_text.orEmpty(),
-                                        color = colors.text_primary,
-                                        fontSize = 13.sp,
-                                        lineHeight = 18.sp,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                                Spacer(Modifier.height(12.dp))
-                            }
-                        }
+                        SpecialOfferMessages(error_text, held_error_text, info_text, held_info_text)
 
                         SpecialOfferDepthButton(
                             label = if (offer_state.offer_expired) {
@@ -689,22 +710,7 @@ fun SpecialOfferHost() {
                             },
                             is_loading = is_busy || (play_install && !play_ready && !offer_state.offer_expired),
                             enabled = offer_state.offer_expired || is_discounted || can_switch_to_yearly,
-                            onClick = {
-                                if (offer_state.offer_expired) {
-                                    offer_vm.close()
-                                } else if (!is_discounted) {
-                                    if (can_switch_to_yearly) interval = SPECIAL_OFFER_YEARLY_INTERVAL
-                                } else if (route is OfferRoute.Play) {
-                                    billing_vm.clear_messages()
-                                    play_cta_pressed = true
-                                    purchased_plan_code = plan_code
-                                    billing_vm.start_play_special_offer(route.product_id, route.base_plan_id)
-                                } else {
-                                    billing_vm.clear_messages()
-                                    offer_vm.release_checkout()
-                                    offer_vm.accept()
-                                }
-                            },
+                            onClick = claim_offer,
                         )
 
                         Spacer(Modifier.height(10.dp))
@@ -760,30 +766,12 @@ fun SpecialOfferHost() {
                 }
             }
 
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 6.dp, end = 6.dp)
-                    .size(CLOSE_TOUCH_TARGET)
-                    .clip(CircleShape)
-                    .clickable(enabled = interactive, role = Role.Button) { close_offer() },
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(CLOSE_BUTTON_SIZE)
-                        .shadow(elevation = 4.dp, shape = CircleShape)
-                        .acrylic(colors, CircleShape, colors.bg_secondary),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = TablerIcons.X,
-                        contentDescription = stringResource(R.string.close),
-                        tint = colors.text_primary,
-                        modifier = Modifier.size(17.dp),
-                    )
-                }
-            }
+            SpecialOfferCloseButton(
+                enabled = interactive,
+                onClick = close_offer,
+                modifier = Modifier.align(Alignment.TopEnd),
+                over_photo = is_holiday,
+            )
         }
     }
 
@@ -1053,8 +1041,125 @@ private fun SpecialOfferSuccess(plan_label: String, benefits: List<Pair<String, 
 }
 
 @Composable
-private fun SpecialOfferDepthButton(label: String, is_loading: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun SpecialOfferCloseButton(
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    over_photo: Boolean = false,
+) {
+    val colors = AsterMaterial.colors
+    Box(
+        modifier = modifier
+            .padding(top = 6.dp, end = 6.dp)
+            .size(CLOSE_TOUCH_TARGET)
+            .clip(CircleShape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        val face = if (over_photo) {
+            val fill = if (colors.is_dark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.55f)
+            val edge = if (colors.is_dark) Color.White.copy(alpha = 0.26f) else Color.Black.copy(alpha = 0.08f)
+            Modifier
+                .size(CLOSE_BUTTON_SIZE)
+                .clip(CircleShape)
+                .background(fill)
+                .border(0.75.dp, edge, CircleShape)
+        } else {
+            Modifier
+                .size(CLOSE_BUTTON_SIZE)
+                .shadow(elevation = 4.dp, shape = CircleShape)
+                .acrylic(colors, CircleShape, colors.bg_secondary)
+        }
+        Box(modifier = face, contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = TablerIcons.X,
+                contentDescription = stringResource(R.string.close),
+                tint = if (over_photo && colors.is_dark) Color.White else colors.text_primary,
+                modifier = Modifier.size(17.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SpecialOfferMessages(
+    error_text: String?,
+    held_error_text: String?,
+    info_text: String?,
+    held_info_text: String?,
+) {
+    val colors = AsterMaterial.colors
+    Column {
+        AsterExpandVisibility(visible = error_text != null) {
+            Column {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(ERROR_SHAPE)
+                        .background(colors.danger.copy(alpha = 0.08f))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = TablerIcons.AlertCircle,
+                        contentDescription = null,
+                        tint = colors.danger,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = error_text ?: held_error_text.orEmpty(),
+                        color = colors.text_primary,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+        }
+
+        AsterExpandVisibility(visible = info_text != null) {
+            Column {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(ERROR_SHAPE)
+                        .background(colors.accent_blue.copy(alpha = 0.08f))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = TablerIcons.InfoCircle,
+                        contentDescription = null,
+                        tint = colors.accent_blue,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = info_text ?: held_info_text.orEmpty(),
+                        color = colors.text_primary,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SpecialOfferDepthButton(
+    label: String,
+    is_loading: Boolean,
+    enabled: Boolean = true,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    onClick: () -> Unit,
+) {
     val accent = AsterMaterial.colors.accent_blue
+    val ink = AsterMaterial.colors.on_accent
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -1110,13 +1215,22 @@ private fun SpecialOfferDepthButton(label: String, is_loading: Boolean, enabled:
             if (is_loading) {
                 org.astermail.android.design.components.aster_spinner(
                     modifier = Modifier.size(20.dp),
-                    color = Color.White,
+                    color = ink,
                     stroke_width = 2.dp,
                 )
-            } else {
+            } else Row(verticalAlignment = Alignment.CenterVertically) {
+                if (icon != null) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = ink,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
                 Text(
                     text = label,
-                    color = Color.White,
+                    color = ink,
                     fontSize = 16.sp,
                     lineHeight = 21.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -1133,4 +1247,51 @@ private fun SpecialOfferDepthButton(label: String, is_loading: Boolean, enabled:
             }
         }
     }
+}
+
+internal fun holiday_row_for(
+    code: String,
+    interval: String,
+    offer_state: SpecialOfferState,
+    billing_state: BillingUiState,
+    play_install: Boolean,
+    percent_off: Int,
+): holiday_plan_row {
+    val name = plan_display_name(billing_state.available_plans, code) ?: code.replaceFirstChar { it.uppercase() }
+    val list_cents = special_offer_list_cents(
+        code,
+        interval,
+        play_install,
+        billing_state.play_offers,
+        billing_state.play_products,
+        billing_state.available_plans,
+    )
+    val enabled = offer_state.covers(code, interval) &&
+        (!play_install || offer_checkout_route(offer_state, billing_state, code, interval, true) != OfferRoute.None)
+    if (!play_install) {
+        val list_label = list_cents?.let { format_money(it, SPECIAL_OFFER_CURRENCY) }.orEmpty()
+        val offer_label = if (enabled) {
+            offer_card_price_for(offer_state, code, interval, list_cents)?.let { format_money(it.offer_cents, SPECIAL_OFFER_CURRENCY) }.orEmpty()
+        } else {
+            ""
+        }
+        return holiday_plan_row(code, name, list_label, offer_label, enabled, uncovered = !offer_state.covers(code, interval))
+    }
+    val list_offer = play_offer_for(billing_state.play_offers, billing_state.play_products, code, interval)
+    val list_label = list_offer?.formatted_price?.takeIf { it.isNotBlank() }
+        ?: list_cents?.let { format_money(it, list_offer?.currency_code ?: SPECIAL_OFFER_CURRENCY) }.orEmpty()
+    val offer_label = if (enabled) {
+        val target = play_special_target_for(
+            offer_play_config(billing_state),
+            billing_state.play_offers,
+            billing_state.play_products,
+            code,
+            interval,
+            offer_state.play_offer_ids,
+        )
+        special_offer_play_labels(target.offer, target.special?.percent_off?.takeIf { it > 0 } ?: percent_off)?.discounted.orEmpty()
+    } else {
+        ""
+    }
+    return holiday_plan_row(code, name, list_label, offer_label, enabled, uncovered = !offer_state.covers(code, interval))
 }

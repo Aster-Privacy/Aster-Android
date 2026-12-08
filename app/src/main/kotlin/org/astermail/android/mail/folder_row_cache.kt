@@ -173,6 +173,15 @@ fun folder_cache_should_persist(
     has_error: Boolean,
 ): Boolean = if (!items_empty) true else !is_loading && !initial && !has_error
 
+enum class CategorySignatureAction { keep, reload, reset }
+
+fun category_signature_action(stored: String?, signature: String, changed: Boolean): CategorySignatureAction =
+    when {
+        stored != signature -> CategorySignatureAction.reset
+        changed -> CategorySignatureAction.reload
+        else -> CategorySignatureAction.keep
+    }
+
 fun folder_cache_should_warm(items_empty: Boolean, whole_scope: Boolean): Boolean =
     !items_empty || whole_scope
 

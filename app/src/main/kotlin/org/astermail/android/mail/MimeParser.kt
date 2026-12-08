@@ -54,12 +54,21 @@ object MimeParser {
             return MimeResult(body.trim(), null)
         }
 
+        if (is_file_entity(content_type, header_map["content-disposition"])) return MimeResult("", null)
+
         val decoded = decode_body(body, encoding, charset)
         return if (content_type.contains("text/html", ignoreCase = true)) {
             MimeResult(null, decoded)
         } else {
             MimeResult(decoded, null)
         }
+    }
+
+    private fun is_file_entity(content_type: String, disposition: String?): Boolean {
+        if (disposition?.trim()?.startsWith("attachment", ignoreCase = true) == true) return true
+        val type = content_type.substringBefore(';').trim().lowercase(java.util.Locale.ROOT)
+        if (!media_type_pattern.containsMatchIn(type)) return false
+        return !type.startsWith("text/") && !type.startsWith("message/")
     }
 
     private fun is_header_block(headers: String): Boolean {
@@ -194,9 +203,9 @@ object MimeParser {
     }
 
     private fun extract_boundary(content_type: String): String? {
-        val match = Regex("boundary=[\"']?([^\"';\\s]+)[\"']?", RegexOption.IGNORE_CASE)
+        val match = Regex("boundary\\s*=\\s*(?:\"([^\"]+)\"|'([^']+)'|([^\"';\\s]+))", RegexOption.IGNORE_CASE)
             .find(content_type)
-        return match?.groupValues?.get(1)
+        return match?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() }
     }
 
     private fun decode_body(

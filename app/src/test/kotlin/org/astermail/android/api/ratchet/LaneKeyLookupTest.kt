@@ -73,7 +73,7 @@ class LaneKeyLookupTest {
     }
 
     private fun assert_lookup_throws(api: RatchetApiImpl) = runBlocking {
-        val outcome = runCatching { api.fetch_lane_key("identity") }
+        val outcome = runCatching { api.fetch_lane_key("identity", "bob@example.com") }
         if (outcome.isSuccess) fail("lookup returned ${outcome.getOrNull()} instead of failing")
     }
 
@@ -108,7 +108,7 @@ class LaneKeyLookupTest {
         serve {
             MockResponse().setResponseCode(200).setHeader("Content-Type", "application/json").setBody("{\"record\":null}")
         }
-        val outcome = runCatching { api().fetch_lane_key("identity") }
+        val outcome = runCatching { api().fetch_lane_key("identity", "bob@example.com") }
         assertTrue(outcome.isSuccess)
         assertNull(outcome.getOrNull())
     }
@@ -118,7 +118,7 @@ class LaneKeyLookupTest {
         serve {
             MockResponse().setResponseCode(200).setHeader("Content-Type", "application/json").setBody("{\"record\":\"\"}")
         }
-        val outcome = runCatching { api().fetch_lane_key("identity") }
+        val outcome = runCatching { api().fetch_lane_key("identity", "bob@example.com") }
         assertTrue(outcome.isSuccess)
         assertNull(outcome.getOrNull())
     }
@@ -126,7 +126,21 @@ class LaneKeyLookupTest {
     @Test
     fun not_found_is_reported_as_absent() = runBlocking {
         serve { MockResponse().setResponseCode(404).setBody("{}") }
-        assertNull(api().fetch_lane_key("identity"))
+        assertNull(api().fetch_lane_key("identity", "bob@example.com"))
+    }
+
+    @Test
+    fun lookup_sends_identity_and_recipient_address() = runBlocking {
+        serve {
+            MockResponse().setResponseCode(200).setHeader("Content-Type", "application/json").setBody("{\"record\":\"abc\"}")
+        }
+        api().fetch_lane_key("a+b/c=", " Bob.Smith+tag@Example.com ")
+        val request = server.takeRequest()
+        val url = request.requestUrl!!
+        assertEquals("/api/crypto/v1/ratchet/lane-key", url.encodedPath)
+        assertEquals("a+b/c=", url.queryParameter("identity"))
+        assertEquals("bob.smith+tag@example.com", url.queryParameter("email"))
+        assertTrue(request.path!!.contains("&email=bob.smith%2Btag%40example.com"))
     }
 
     @Test
@@ -134,6 +148,6 @@ class LaneKeyLookupTest {
         serve {
             MockResponse().setResponseCode(200).setHeader("Content-Type", "application/json").setBody("{\"record\":\"abc\"}")
         }
-        assertEquals("abc", api().fetch_lane_key("identity"))
+        assertEquals("abc", api().fetch_lane_key("identity", "bob@example.com"))
     }
 }

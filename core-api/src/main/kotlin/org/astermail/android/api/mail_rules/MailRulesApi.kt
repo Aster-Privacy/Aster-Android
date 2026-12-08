@@ -25,6 +25,7 @@ import io.ktor.client.call.body
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
+import io.ktor.client.request.parameter
 import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -349,6 +350,40 @@ data class RuleRun(
 @Serializable
 data class RuleRunStatusResponse(val run: RuleRun? = null)
 
+@Serializable
+data class SealedRuleItem(
+    val id: String,
+    val encrypted_envelope: String,
+    val envelope_nonce: String,
+    val message_ts: String? = null,
+    val has_attachments: Boolean = false,
+    val size_bytes: Long? = null,
+    val spam_score: Double? = null,
+    val spf_result: String? = null,
+    val dkim_result: String? = null,
+    val dmarc_result: String? = null,
+    val source_id: String? = null,
+    val attachment_sizes: List<Long> = emptyList(),
+)
+
+@Serializable
+data class SealedItemsResponse(
+    val items: List<SealedRuleItem> = emptyList(),
+    val next_cursor: String? = null,
+    val total: Long? = null,
+)
+
+@Serializable
+data class ApplyToItemsRequest(val ids: List<String>)
+
+@Serializable
+data class ApplyToItemsResponse(
+    val requested: Long = 0,
+    val eligible: Long = 0,
+    val applied: Long = 0,
+    val applied_count: Long? = null,
+)
+
 interface MailRulesApi {
     suspend fun list(): MailRulesListResponse
     suspend fun create(request: CreateRuleRequest): CreateRuleResponse
@@ -357,9 +392,13 @@ interface MailRulesApi {
     suspend fun reorder(ordered_ids: List<String>)
     suspend fun run_on_existing(rule_id: String): RuleRun?
     suspend fun get_run(rule_id: String): RuleRun?
+    suspend fun get_sealed_items(cursor: String?, limit: Int): SealedItemsResponse
+    suspend fun apply_to_items(rule_id: String, ids: List<String>): ApplyToItemsResponse
 }
 
 const val OPERATOR_VERSION = 2
+const val SEALED_ITEMS_MAX_LIMIT = 100
+const val APPLY_TO_ITEMS_MAX_IDS = 500
 
 class MailRulesApiImpl(private val client: ApiClient) : MailRulesApi {
     private val base = "/api/mail/v1/mail-rules"
@@ -423,6 +462,24 @@ class MailRulesApiImpl(private val client: ApiClient) : MailRulesApi {
     override suspend fun get_run(rule_id: String): RuleRun? {
         val response = client.http.get("${client.base_url}$base/$rule_id/run")
         return decode_or_throw<RuleRunStatusResponse>(response).run
+    }
+
+    override suspend fun get_sealed_items(cursor: String?, limit: Int): SealedItemsResponse {
+        val response = client.http.get("${client.base_url}$base/sealed-items") {
+            parameter("limit", limit.coerceIn(1, SEALED_ITEMS_MAX_LIMIT))
+            if (!cursor.isNullOrEmpty()) parameter("cursor", cursor)
+        }
+        return decode_or_throw(response)
+    }
+
+    override suspend fun apply_to_items(rule_id: String, ids: List<String>): ApplyToItemsResponse {
+        val csrf = client.fetch_csrf_if_needed()
+        val response = client.http.post("${client.base_url}$base/$rule_id/apply-to-items") {
+            contentType(ContentType.Application.Json)
+            csrf?.let { header("X-CSRF-Token", it) }
+            setBody(ApplyToItemsRequest(ids = ids))
+        }
+        return decode_or_throw(response)
     }
 
     private suspend inline fun <reified T> decode_or_throw(response: HttpResponse): T {

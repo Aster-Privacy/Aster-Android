@@ -9,6 +9,7 @@
     <string name="recovery_reminder_body">يتيح لك بريد الاسترداد استعادة الوصول إلى حسابك إذا نسيت كلمة المرور.</string>
     <string name="recovery_reminder_action">إضافة بريد للاسترداد</string>
     <string name="recovery_reminder_later">لاحقًا</string>
+    <string name="recovery_reminder_dont_show_again">عدم الإظهار مرة أخرى</string>
     <string name="plan_prompt_title">احصل على المزيد من Aster Mail</string>
     <string name="plan_prompt_body">قم بالترقية للحصول على مساحة أكبر والمزيد من الأسماء المستعارة والنطاقات المخصصة.</string>
     <string name="plan_prompt_action">عرض الخطط</string>
@@ -22,4 +23,6 @@
     <string name="recovery_phrase_migrate_title">انتقل إلى رموز الاسترداد</string>
     <string name="recovery_phrase_migrate_body">يستبدل Aster عبارات الاسترداد برموز الاسترداد. للاحتفاظ بطريقة لاسترداد حسابك، احصل على رموز الاسترداد الآن.</string>
     <string name="recovery_phrase_migrate_action">الحصول على الرموز</string>
+    <string name="recovery_email_reminder">تذكير بريد الاسترداد</string>
+    <string name="recovery_email_reminder_description">يعرض تذكيرًا على أجهزتك حتى تضيف بريدًا إلكترونيًا للاسترداد.</string>
 </resources>

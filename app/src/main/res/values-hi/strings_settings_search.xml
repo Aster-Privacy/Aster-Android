@@ -64,6 +64,7 @@
     <string name="search_keywords_translation">अनुवाद करें, अनुवादक, अनुवाद, विदेशी भाषा</string>
     <string name="search_keywords_login_alerts">साइन इन अलर्ट, नया लॉगिन, सुरक्षा अलर्ट</string>
     <string name="search_keywords_time_format">24 घंटे, 12 घंटे, घड़ी, समय</string>
+    <string name="search_keywords_date_format">तारीख, दिन, महीना, वर्ष, कैलेंडर</string>
     <string name="search_keywords_trash">ट्रैश खाली करें, स्थायी रूप से हटाएँ, स्वतः हटाएँ</string>
     <string name="search_keywords_contacts">संपर्क, पता पुस्तिका, फ़ोन संपर्क, संपर्क सिंक करें</string>
     <string name="search_keywords_categories">टैब, श्रेणियाँ, प्राथमिक, प्रचार, सामाजिक, अपडेट</string>

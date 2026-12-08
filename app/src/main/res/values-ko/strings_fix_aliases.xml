@@ -35,4 +35,6 @@
     <string name="alias_menu_pause">일시 중지</string>
     <string name="alias_menu_resume">재개</string>
     <string name="alias_directory_auto_create_a11y">%1$s에 대한 별칭 자동 생성</string>
+    <string name="alias_usage_plan_hint">%1$s 요금제에서는 별칭을 %2$d개 사용할 수 있습니다.</string>
+    <string name="alias_upgrade_to_plan">%1$s(으)로 업그레이드</string>
 </resources>

@@ -1817,6 +1817,15 @@ class AuthRepository @Inject constructor(
 
     fun has_stored_session(account_id: String): Boolean = session_snapshot_store.has(account_id)
 
+    suspend fun remove_stored_account(account_id: String) {
+        if (account_id == session_key_store.get_user_id()) return
+        val email = account_store.get_all().firstOrNull { it.id == account_id }?.email
+        email?.let { runCatching { trusted_device_store.clear(it) } }
+        runCatching { identity_pins.get().clear_account(account_id) }
+        runCatching { session_snapshot_store.remove(account_id) }
+        runCatching { account_store.remove(account_id) }
+    }
+
     suspend fun change_password(
         current_password: String,
         new_password: String,
@@ -3823,7 +3832,10 @@ class AuthRepository @Inject constructor(
                                 step_up_token = step_up_token,
                                 encrypted_vault = sealed.encrypted_vault,
                                 vault_nonce = sealed.vault_nonce,
-                                vault_format = stored_vault_format(vault_obj),
+                                vault_format = org.astermail.android.crypto.storage_rotation.vault_format_for_write(
+                                    vault_obj,
+                                    snapshot,
+                                ),
                                 expected_vault_sha256 = snapshot.vault_sha256,
                                 vault_kdf_iterations = VaultKdf.to_server(sealed.kdf_iterations),
                                 backup_key_fingerprints =

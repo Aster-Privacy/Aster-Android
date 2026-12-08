@@ -29,6 +29,18 @@ import org.junit.Test
 class AppLockNotificationPolicyTest {
 
     @Test
+    fun content_is_shown_by_default_and_the_lock_screen_stays_redacted() {
+        assertFalse(AppLockNotificationPolicy.HIDE_CONTENT_DEFAULT)
+        assertFalse(
+            AppLockNotificationPolicy.hides_content(
+                app_lock_configured = true,
+                hide_setting = AppLockNotificationPolicy.HIDE_CONTENT_DEFAULT,
+            ),
+        )
+        assertTrue(AppLockNotificationPolicy.redacts_public_version(app_lock_configured = true, private_mode = false))
+    }
+
+    @Test
     fun content_is_hidden_only_when_the_lock_and_the_setting_are_on() {
         assertTrue(AppLockNotificationPolicy.hides_content(app_lock_configured = true, hide_setting = true))
         assertFalse(AppLockNotificationPolicy.hides_content(app_lock_configured = true, hide_setting = false))
@@ -53,16 +65,38 @@ class AppLockNotificationPolicyTest {
 class DeviceCredentialPolicyTest {
 
     @Test
-    fun android_11_and_later_use_the_crypto_bound_prompt() {
+    fun android_11_and_later_use_the_system_prompt() {
         assertEquals(DeviceCredentialRoute.BIOMETRIC_PROMPT, DeviceCredentialPolicy.route(30))
         assertEquals(DeviceCredentialRoute.BIOMETRIC_PROMPT, DeviceCredentialPolicy.route(36))
-        assertTrue(DeviceCredentialPolicy.prepares_before_prompt(DeviceCredentialRoute.BIOMETRIC_PROMPT))
+    }
+
+    @Test
+    fun screen_lock_setup_confirms_first_and_never_binds_the_cipher_to_the_prompt() {
+        for (sdk in 26..36) {
+            assertFalse(DeviceCredentialPolicy.binds_cipher_to_prompt(DeviceCredentialPolicy.route(sdk), per_use_key = false))
+        }
+    }
+
+    @Test
+    fun only_existing_per_use_keys_on_android_11_and_later_keep_the_bound_prompt() {
+        assertTrue(DeviceCredentialPolicy.binds_cipher_to_prompt(DeviceCredentialRoute.BIOMETRIC_PROMPT, per_use_key = true))
+        assertFalse(DeviceCredentialPolicy.binds_cipher_to_prompt(DeviceCredentialRoute.KEYGUARD_CONFIRM, per_use_key = true))
+    }
+
+    @Test
+    fun setup_falls_back_to_a_standard_key_without_a_second_prompt() {
+        assertEquals(listOf(true, false), DeviceCredentialPolicy.enroll_strongbox_attempts(strongbox_available = true))
+        assertEquals(listOf(false), DeviceCredentialPolicy.enroll_strongbox_attempts(strongbox_available = false))
+    }
+
+    @Test
+    fun the_screen_lock_key_stays_usable_long_enough_to_finish_after_confirmation() {
+        assertTrue(DEVICE_CREDENTIAL_VALIDITY_SECONDS in 5..30)
     }
 
     @Test
     fun older_versions_use_the_keyguard_confirmation() {
         assertEquals(DeviceCredentialRoute.KEYGUARD_CONFIRM, DeviceCredentialPolicy.route(26))
         assertEquals(DeviceCredentialRoute.KEYGUARD_CONFIRM, DeviceCredentialPolicy.route(29))
-        assertFalse(DeviceCredentialPolicy.prepares_before_prompt(DeviceCredentialRoute.KEYGUARD_CONFIRM))
     }
 }

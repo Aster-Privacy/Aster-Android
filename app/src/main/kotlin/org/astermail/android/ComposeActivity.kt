@@ -94,7 +94,12 @@ class ComposeActivity :
             }
             return Intent(context, ComposeActivity::class.java).apply {
                 data = Uri.parse("aster-compose://$document_key")
-                addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT)
+                addFlags(
+                    compose_launch_flags(
+                        separate_window = org.astermail.android.settings.ComposeWindowPref.is_separate_window(context),
+                        from_activity = context is android.app.Activity,
+                    ),
+                )
                 putExtra(extra_reply_to, reply_to)
                 putExtra(extra_mode, mode)
                 putExtra(extra_draft_id, draft_id)

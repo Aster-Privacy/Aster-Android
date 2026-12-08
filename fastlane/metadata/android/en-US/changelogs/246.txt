@@ -1,0 +1,8 @@
+What's new:
+- Pick a custom date and time when you snooze mail.
+
+Fixed:
+- The top bar stays reachable in short and empty lists.
+- Forced dark mode applies to quoted text in replies.
+- Conversations no longer flicker while they refresh.
+- Contacts auto-save waits until your setting loads.

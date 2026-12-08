@@ -9,6 +9,7 @@
     <string name="recovery_reminder_body">Резервный адрес поможет вернуться в аккаунт, если вы забудете пароль.</string>
     <string name="recovery_reminder_action">Добавить резервный адрес</string>
     <string name="recovery_reminder_later">Позже</string>
+    <string name="recovery_reminder_dont_show_again">Больше не показывать</string>
     <string name="plan_prompt_title">Используйте Aster Mail полнее</string>
     <string name="plan_prompt_body">Перейдите на платный тариф, чтобы получить больше места, больше псевдонимов и больше своих доменов.</string>
     <string name="plan_prompt_action">Посмотреть тарифы</string>
@@ -22,4 +23,6 @@
     <string name="recovery_phrase_migrate_title">Перейдите на коды восстановления</string>
     <string name="recovery_phrase_migrate_body">Aster заменяет фразы восстановления кодами восстановления. Чтобы сохранить возможность восстановить аккаунт, получите коды восстановления сейчас.</string>
     <string name="recovery_phrase_migrate_action">Получить коды</string>
+    <string name="recovery_email_reminder">Напоминание о резервной почте</string>
+    <string name="recovery_email_reminder_description">Показывает напоминание на ваших устройствах, пока вы не добавите резервную почту.</string>
 </resources>

@@ -23,6 +23,7 @@ package org.astermail.android.ui.compose
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
@@ -34,6 +35,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -41,9 +43,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.astermail.android.design.AsterDuration
 import org.astermail.android.design.AsterEasing
+import org.astermail.android.design.AsterMaterial
+import org.astermail.android.design.acrylic
 import org.astermail.android.design.aster_reduce_motion
 import org.astermail.android.settings.shared_settings_view_model
 import org.astermail.android.ui.mail.EmailHtmlSanitizer
+import org.astermail.android.ui.mail.email_glass_backing
+import org.astermail.android.ui.mail.email_theme_is_dark
+import org.astermail.android.ui.mail.forces_dark_emails
 import org.astermail.android.ui.mail.intercept_forward_editor_image
 import org.astermail.android.ui.mail.setting_blocks_remote_images
 
@@ -176,7 +183,32 @@ private const val forward_editor_script = """
 internal fun forward_editor_image_sources(allow_external: Boolean): String =
     if (allow_external) "data: https: http:" else "data:"
 
-private fun build_forward_editor_document(seed_html: String, nonce: String, allow_external: Boolean): String =
+private const val forward_editor_dark_ink = "#e5e5e6"
+
+private val forward_editor_injected_ink =
+    Regex(
+        "(?<![-a-z])(?:caret-)?color\\s*:\\s*(?:rgb\\(\\s*229\\s*,\\s*229\\s*,\\s*230\\s*\\)|$forward_editor_dark_ink)\\s*(?:!\\s*important)?\\s*;?\\s*",
+        RegexOption.IGNORE_CASE,
+    )
+
+internal fun strip_forward_editor_ink(html: String): String =
+    forward_editor_injected_ink.replace(html, "")
+
+private fun forward_editor_dark_css(link_hex: String): String =
+    "html{color-scheme:dark;}html,body{background:transparent;}" +
+        "#aster_forward_editor{color:$forward_editor_dark_ink;caret-color:$forward_editor_dark_ink;}" +
+        "#aster_forward_editor *{color:$forward_editor_dark_ink!important;" +
+        "background-color:transparent!important;background-image:none!important;}" +
+        "#aster_forward_editor a,#aster_forward_editor a *{color:$link_hex!important;}" +
+        "#aster_forward_editor blockquote{border-left-color:#4b5563!important;}" +
+        "#aster_forward_editor img{opacity:0.87;}"
+
+internal fun build_forward_editor_document(
+    seed_html: String,
+    nonce: String,
+    allow_external: Boolean,
+    dark_link_hex: String?,
+): String =
     "<!DOCTYPE html><html><head>" +
         "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
         "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; " +
@@ -186,7 +218,9 @@ private fun build_forward_editor_document(seed_html: String, nonce: String, allo
         "#aster_forward_editor{padding:12px;outline:none;font-family:sans-serif;font-size:14px;" +
         "color:#222222;word-wrap:break-word;overflow-wrap:anywhere;}" +
         "#aster_forward_editor img{max-width:100%;height:auto;}" +
-        "#aster_forward_editor table{max-width:100%;}</style>" +
+        "#aster_forward_editor table{max-width:100%;}" +
+        dark_link_hex?.let { forward_editor_dark_css(it) }.orEmpty() +
+        "</style>" +
         "</head><body>" +
         "<div id=\"aster_forward_editor\" contenteditable=\"true\">" + seed_html + "</div>" +
         "<script nonce=\"$nonce\">" + forward_editor_script + "</script>" +
@@ -208,10 +242,21 @@ internal fun forward_block_editor(
     val allow_external = !setting_blocks_remote_images(settings_state.preferences) &&
         !org.astermail.android.network.low_network_active()
     val allow_external_now = rememberUpdatedState(allow_external)
-    val document by produceState<String?>(initialValue = null, seed_html, allow_external) {
+    val colors = AsterMaterial.colors
+    val dark = forces_dark_emails(
+        preference = settings_state.preferences?.force_dark_emails == true,
+        theme_dark = email_theme_is_dark(colors),
+    )
+    val dark_link_hex = if (dark) {
+        String.format(java.util.Locale.US, "#%06X", colors.accent_blue.toArgb() and 0xFFFFFF)
+    } else {
+        null
+    }
+    val web_background = if (dark) android.graphics.Color.TRANSPARENT else android.graphics.Color.WHITE
+    val document by produceState<String?>(initialValue = null, seed_html, allow_external, dark_link_hex) {
         value = withContext(Dispatchers.Default) {
             val nonce = java.util.UUID.randomUUID().toString().replace("-", "")
-            build_forward_editor_document(sanitize_forward_seed(seed_html), nonce, allow_external)
+            build_forward_editor_document(sanitize_forward_seed(seed_html), nonce, allow_external, dark_link_hex)
         }
     }
     var measured_height_dp by remember { mutableIntStateOf(0) }
@@ -269,7 +314,7 @@ internal fun forward_block_editor(
                 }
                 addJavascriptInterface(
                     forward_editor_bridge(
-                        on_html = { html -> latest_on_html(html) },
+                        on_html = { html -> latest_on_html(strip_forward_editor_ink(html)) },
                         on_height = { height -> if (height > 0 && height != measured_height_dp) measured_height_dp = height },
                     ),
                     "aster_forward",
@@ -281,13 +326,14 @@ internal fun forward_block_editor(
                     view.parent?.requestDisallowInterceptTouchEvent(scrollable)
                     false
                 }
-                setBackgroundColor(android.graphics.Color.WHITE)
+                setBackgroundColor(web_background)
             }
         },
         update = { view ->
             val doc = document ?: return@AndroidView
             view.settings.blockNetworkImage = !allow_external
             view.settings.blockNetworkLoads = !allow_external
+            view.setBackgroundColor(web_background)
             if (view.tag != doc) {
                 view.tag = doc
                 view.loadDataWithBaseURL(null, doc, "text/html", "utf-8", null)
@@ -302,6 +348,15 @@ internal fun forward_block_editor(
         },
         modifier = modifier
             .fillMaxWidth()
+            .then(
+                if (dark) {
+                    Modifier
+                        .acrylic(colors, quoted_preview_card_shape, colors.bg_secondary)
+                        .background(email_glass_backing(colors, white_page = false), quoted_preview_card_shape)
+                } else {
+                    Modifier
+                },
+            )
             .height(target_height_dp.dp)
             .alpha(content_alpha),
     )

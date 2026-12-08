@@ -35,6 +35,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.astermail.android.api.ApiError
+import org.astermail.android.api.GUARD_DEVICE_REQUIRED_CODE
 import org.astermail.android.api.GUARD_ENVELOPE_REQUIRED_CODE
 import org.astermail.android.api.GUARD_REQUEST_GONE_CODE
 import org.astermail.android.api.GUARD_WRONG_NUMBER_CODE
@@ -180,6 +181,31 @@ class GuardApproveViewModelTest {
     }
 
     @Test
+    fun transient_lookup_failures_retry_before_giving_up() = runTest(dispatcher) {
+        val api = api()
+        var calls = 0
+        coEvery { api.requests() } answers {
+            calls += 1
+            if (calls < 3) throw java.io.IOException("offline")
+            GuardRequestList(listOf(item()))
+        }
+        val model = vm(api)
+        advanceUntilIdle()
+        assertTrue(model.state.value is guard_approve_state.ready)
+        assertEquals(3, calls)
+    }
+
+    @Test
+    fun missing_request_is_gone_after_retries() = runTest(dispatcher) {
+        val api = api(null)
+        val deps = fake_deps()
+        val model = vm(api, deps)
+        advanceUntilIdle()
+        assertEquals(guard_approve_state.gone, model.state.value)
+        coVerify(exactly = GuardApproveViewModel.LOOKUP_ATTEMPTS) { api.requests() }
+    }
+
+    @Test
     fun one_digit_makes_no_call() = runTest(dispatcher) {
         val api = api()
         val model = vm(api)
@@ -189,6 +215,18 @@ class GuardApproveViewModelTest {
         advanceUntilIdle()
         assertNull(ok.message)
         coVerify(exactly = 0) { api.approve(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun digits_from_another_keyboard_approve() = runTest(dispatcher) {
+        val api = api()
+        val model = vm(api)
+        advanceUntilIdle()
+        model.on_number("４２")
+        assertEquals("42", (model.state.value as guard_approve_state.ready).number_input)
+        model.approve(ok)
+        advanceUntilIdle()
+        coVerify { api.approve(request_id, 42, any(), any()) }
     }
 
     @Test
@@ -257,6 +295,17 @@ class GuardApproveViewModelTest {
         advanceUntilIdle()
         assertEquals(guard_approve_state.gone, model.state.value)
         assertEquals(listOf(request_id), deps.canceled)
+    }
+
+    @Test
+    fun refused_lookup_on_a_non_approver_device_is_not_approver() = runTest(dispatcher) {
+        val api = api()
+        coEvery { api.requests() } throws ApiError.ForbiddenError("no", GUARD_DEVICE_REQUIRED_CODE)
+        val deps = fake_deps()
+        val model = vm(api, deps)
+        advanceUntilIdle()
+        assertEquals(guard_approve_state.not_approver, model.state.value)
+        coVerify(exactly = 1) { api.requests() }
     }
 
     @Test

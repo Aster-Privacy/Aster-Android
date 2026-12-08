@@ -447,4 +447,30 @@ class IdentityKeyMaterialsTest {
         )
         assertTrue(vault_identity_key_materials(v).containsAll(existing + "live" + "old_legacy"))
     }
+
+    @Test
+    fun merging_keeps_a_second_text_of_the_same_previous_key() {
+        val current = PgpKeyGenerator.generate("User", "user@astermail.org", current_password)
+        val previous = PgpKeyGenerator.generate("User", "user@astermail.org", current_password)
+        val second_text = reprotect_pgp_key(previous.armored_private_key, current_password, current_password)
+        val live = vault(current.armored_private_key, listOf(previous.armored_private_key, second_text))
+
+        val merged = merge_identity_keys_with(live, emptyList()) { it }
+
+        assertEquals(listOf(previous.armored_private_key), merged.previous_keys)
+        assertTrue(second_text in merged.legacy_identity_keys)
+    }
+
+    @Test
+    fun repairing_keeps_a_second_text_of_the_same_previous_key() {
+        val stranded = PgpKeyGenerator.generate("User", "user@astermail.org", old_password)
+        val previous = PgpKeyGenerator.generate("User", "user@astermail.org", current_password)
+        val second_text = reprotect_pgp_key(previous.armored_private_key, current_password, current_password)
+        val live = vault(stranded.armored_private_key, listOf(previous.armored_private_key, second_text))
+
+        assertEquals(1, reprotect_vault_pgp_keys(live, old_password, current_password))
+
+        assertNotEquals(previous.armored_private_key, second_text)
+        assertTrue(vault_identity_key_materials(live).containsAll(listOf(previous.armored_private_key, second_text)))
+    }
 }

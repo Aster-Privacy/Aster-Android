@@ -319,7 +319,7 @@ interface RatchetApi {
     suspend fun upload_plaintext_escrow(entry: PlaintextEscrowEntry): Boolean = false
     suspend fun upload_plaintext_escrow_durable(entry: PlaintextEscrowEntry): EscrowUpload =
         if (upload_plaintext_escrow(entry)) EscrowUpload.Stored(false) else EscrowUpload.Failed
-    suspend fun fetch_lane_key(identity_public: String): String? = null
+    suspend fun fetch_lane_key(identity_public: String, email: String): String? = null
     suspend fun fetch_own_lane_keys(identity_public: String): List<OwnLaneKeyRow>? = null
     suspend fun put_lane_key(request: UploadLaneKeyRequest): Boolean = false
     suspend fun fetch_plaintext_escrow(message_id: String): PlaintextEscrowEntry? = null
@@ -538,9 +538,10 @@ class RatchetApiImpl(private val client: ApiClient) : RatchetApi {
         return EscrowUpload.Stored(durable)
     }
 
-    override suspend fun fetch_lane_key(identity_public: String): String? {
+    override suspend fun fetch_lane_key(identity_public: String, email: String): String? {
         val encoded = java.net.URLEncoder.encode(identity_public, "UTF-8").replace("+", "%20")
-        val response = client.http.get("${client.base_url}$lane_keys?identity=$encoded")
+        val email_enc = java.net.URLEncoder.encode(email.trim().lowercase(), "UTF-8").replace("+", "%20")
+        val response = client.http.get("${client.base_url}$lane_keys?identity=$encoded&email=$email_enc")
         if (response.status.value == 404) return null
         if (response.status.value !in 200..299) throw java.io.IOException("lane key lookup failed")
         val body = response.body<kotlinx.serialization.json.JsonObject>()

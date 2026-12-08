@@ -142,8 +142,14 @@
     <string name="rules_days_label">Anzahl der Tage</string>
     <string name="rules_snooze_until">Bis %1$s</string>
     <string name="rules_run_queued">Wartet auf Ausführung für vorhandene E-Mails</string>
-    <string name="rules_run_progress">Läuft: %1$d geprüft, %2$d geändert</string>
-    <string name="rules_run_done">Fertig: %1$d geändert</string>
-    <string name="rules_run_done_skipped">Fertig: %1$d geändert, %2$d verschlüsselte übersprungen</string>
+    <string name="rules_run_progress">Läuft: %1$s geprüft, %2$s geändert</string>
+    <string name="rules_run_done">Fertig: %1$s geändert</string>
+    <string name="rules_run_done_skipped">Fertig: %1$s geändert, %2$s verschlüsselte übersprungen</string>
     <string name="rules_run_failed">Der Lauf wurde nicht abgeschlossen</string>
+    <string name="rules_local_running">Verschlüsselte Nachrichten werden auf diesem Gerät geprüft: %1$s von %2$s, %3$s aktualisiert</string>
+    <string name="rules_local_done">Auf diesem Gerät geprüfte verschlüsselte Nachrichten: %1$s, %2$s aktualisiert.</string>
+    <string name="rules_local_unreadable">Nicht entschlüsselbare Nachrichten: %1$s.</string>
+    <string name="rules_local_stopped">Prüfung verschlüsselter Nachrichten gestoppt: %1$s geprüft, %2$s aktualisiert.</string>
+    <string name="rules_local_failed">Einige verschlüsselte Nachrichten konnten nicht aktualisiert werden. Bitte erneut versuchen.</string>
+    <string name="rules_local_unsupported">Diese Regel nutzt Bedingungen, die nur der Server prüfen kann. Verschlüsselte Nachrichten kann sie daher nicht sortieren.</string>
 </resources>

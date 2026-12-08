@@ -278,7 +278,7 @@ class RatchetRecoveryLanePqTest {
     private fun serve_lane_key() {
         val built = RecoveryLaneKey.generate(recipient_identity_jwk, identity_b64, System.currentTimeMillis() / 1000)
         built.secret.wipe()
-        coEvery { ratchet_api.fetch_lane_key(identity_b64) } returns built.record
+        coEvery { ratchet_api.fetch_lane_key(identity_b64, recipient_email) } returns built.record
     }
 
     @Test
@@ -297,7 +297,7 @@ class RatchetRecoveryLanePqTest {
     @Test
     fun `pinned address without a lane key omits the lane instead of sealing v1`() = runTest {
         serve_bundle(post_quantum = true)
-        coEvery { ratchet_api.fetch_lane_key(any()) } returns null
+        coEvery { ratchet_api.fetch_lane_key(any(), any()) } returns null
         every { identity_pins.lane_key_pin(recipient_email) } returns LaneSenderPin.PINNED
 
         val first = send()
@@ -309,7 +309,7 @@ class RatchetRecoveryLanePqTest {
     @Test
     fun `unreadable pin omits the lane`() = runTest {
         serve_bundle(post_quantum = true)
-        coEvery { ratchet_api.fetch_lane_key(any()) } returns null
+        coEvery { ratchet_api.fetch_lane_key(any(), any()) } returns null
         every { identity_pins.lane_key_pin(recipient_email) } returns LaneSenderPin.UNREADABLE
 
         assertNull(send().recovery)
@@ -318,7 +318,7 @@ class RatchetRecoveryLanePqTest {
     @Test
     fun `unpinned address without a lane key keeps the v1 lane`() = runTest {
         serve_bundle(post_quantum = true)
-        coEvery { ratchet_api.fetch_lane_key(any()) } returns null
+        coEvery { ratchet_api.fetch_lane_key(any(), any()) } returns null
 
         val first = send()
 
@@ -339,7 +339,7 @@ class RatchetRecoveryLanePqTest {
     @Test
     fun `a failed lane key lookup stops the send instead of sealing v1`() = runTest {
         serve_bundle(post_quantum = true)
-        coEvery { ratchet_api.fetch_lane_key(any()) } throws java.io.IOException("offline")
+        coEvery { ratchet_api.fetch_lane_key(any(), any()) } throws java.io.IOException("offline")
 
         val failure = runCatching { send() }.exceptionOrNull()
 

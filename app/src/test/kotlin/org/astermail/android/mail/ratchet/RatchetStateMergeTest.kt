@@ -94,6 +94,19 @@ class RatchetStateMergeTest {
     }
 
     @Test
+    fun keeps_a_key_commitment_mark_from_either_side() {
+        val marked = state().copy(key_committed = true)
+        val unmarked = state()
+        val other_epoch = state(root_key = "root-key-epoch-2", epoch = 1)
+
+        assertEquals(true, RatchetStateMerge.merge(marked, unmarked).key_committed)
+        assertEquals(true, RatchetStateMerge.merge(unmarked, marked).key_committed)
+        assertEquals(true, RatchetStateMerge.merge(marked, other_epoch).key_committed)
+        assertEquals(true, RatchetStateMerge.merge(other_epoch, marked).key_committed)
+        assertEquals(false, RatchetStateMerge.merge(unmarked, unmarked.copy()).key_committed)
+    }
+
+    @Test
     fun keeps_the_furthest_send_chain() {
         val local = state(chain_key_send = "send-chain-5", send_message_number = 5)
         val remote = state(chain_key_send = "send-chain-2", send_message_number = 2)

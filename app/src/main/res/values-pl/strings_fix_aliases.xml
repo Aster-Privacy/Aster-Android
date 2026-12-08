@@ -35,4 +35,6 @@
     <string name="alias_menu_pause">Wstrzymaj</string>
     <string name="alias_menu_resume">Wznów</string>
     <string name="alias_directory_auto_create_a11y">Automatycznie twórz aliasy dla %1$s</string>
+    <string name="alias_usage_plan_hint">%1$s daje Ci %2$d aliasów.</string>
+    <string name="alias_upgrade_to_plan">Przejdź na %1$s</string>
 </resources>

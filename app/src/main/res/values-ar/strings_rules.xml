@@ -142,8 +142,14 @@
     <string name="rules_days_label">عدد الأيام</string>
     <string name="rules_snooze_until">حتى %1$s</string>
     <string name="rules_run_queued">في انتظار التشغيل على البريد الحالي</string>
-    <string name="rules_run_progress">قيد التشغيل: تم فحص %1$d، تغيّر %2$d</string>
-    <string name="rules_run_done">تم: تغيّر %1$d</string>
-    <string name="rules_run_done_skipped">تم: تغيّر %1$d، وتخطي %2$d مشفرة</string>
+    <string name="rules_run_progress">قيد التشغيل: تم فحص %1$s، تغيّر %2$s</string>
+    <string name="rules_run_done">تم: تغيّر %1$s</string>
+    <string name="rules_run_done_skipped">تم: تغيّر %1$s، وتخطي %2$s مشفرة</string>
     <string name="rules_run_failed">لم يكتمل التشغيل</string>
+    <string name="rules_local_running">جارٍ فحص الرسائل المشفّرة على هذا الجهاز: %1$s من %2$s، وتم تحديث %3$s</string>
+    <string name="rules_local_done">الرسائل المشفّرة التي فُحصت على هذا الجهاز: %1$s، وتم تحديث %2$s.</string>
+    <string name="rules_local_unreadable">الرسائل التي تعذّر فك تشفيرها: %1$s.</string>
+    <string name="rules_local_stopped">توقف فحص الرسائل المشفّرة: فُحصت %1$s، وتم تحديث %2$s.</string>
+    <string name="rules_local_failed">تعذّر تحديث بعض الرسائل المشفّرة. حاول مرة أخرى.</string>
+    <string name="rules_local_unsupported">تستخدم هذه القاعدة شروطًا لا يمكن التحقق منها إلا على الخادم، لذا لا يمكنها فرز الرسائل المشفّرة.</string>
 </resources>

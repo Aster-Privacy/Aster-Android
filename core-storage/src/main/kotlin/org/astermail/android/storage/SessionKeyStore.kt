@@ -438,6 +438,26 @@ class SessionKeyStore(context: Context? = null) {
         }
     }
 
+    fun get_ec_one_time_pending_deletions(): Set<Int>? {
+        synchronized(lock) {
+            val store = prefs ?: return null
+            val raw = store.getString(key_ec_one_time_pending_deletions, null) ?: return emptySet()
+            return raw.split(',').mapNotNull { it.toIntOrNull() }.toSet()
+        }
+    }
+
+    fun put_ec_one_time_pending_deletions(key_ids: Set<Int>): Boolean {
+        synchronized(lock) {
+            val editor = prefs?.edit() ?: return false
+            if (key_ids.isEmpty()) {
+                editor.remove(key_ec_one_time_pending_deletions)
+            } else {
+                editor.putString(key_ec_one_time_pending_deletions, key_ids.sorted().joinToString(","))
+            }
+            return editor.commit()
+        }
+    }
+
     fun has_ratchet_keys(): Boolean = synchronized(lock) {
         ratchet_identity_jwk != null &&
             ratchet_signed_prekey_jwk != null &&
@@ -1412,6 +1432,7 @@ class SessionKeyStore(context: Context? = null) {
         private const val key_ratchet_pq_identity_pub = "ratchet_pq_identity_pub"
         private const val key_pq_secret_prefix = "pq_secret_"
         private const val key_ec_one_time_secret_prefix = "ec_one_time_secret_"
+        private const val key_ec_one_time_pending_deletions = "ec_one_time_pending_deletions"
     }
 }
 

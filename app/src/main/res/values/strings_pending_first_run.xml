@@ -9,6 +9,7 @@
     <string name="recovery_reminder_body">A recovery email lets you get back into your account if you forget your password.</string>
     <string name="recovery_reminder_action">Add recovery email</string>
     <string name="recovery_reminder_later">Later</string>
+    <string name="recovery_reminder_dont_show_again">Don\'t show again</string>
     <string name="plan_prompt_title">Get more from Aster Mail</string>
     <string name="plan_prompt_body">Upgrade for more storage, more aliases, and more custom domains.</string>
     <string name="plan_prompt_action">See plans</string>
@@ -22,4 +23,6 @@
     <string name="recovery_phrase_migrate_title">Switch to recovery codes</string>
     <string name="recovery_phrase_migrate_body">Aster is replacing recovery phrases with recovery codes. To keep a way to recover your account, get recovery codes now.</string>
     <string name="recovery_phrase_migrate_action">Get codes</string>
+    <string name="recovery_email_reminder">Recovery email reminder</string>
+    <string name="recovery_email_reminder_description">Shows a reminder on your devices until you add a recovery email.</string>
 </resources>

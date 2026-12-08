@@ -37,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -45,6 +46,7 @@ import androidx.fragment.app.FragmentActivity
 import org.astermail.android.R
 import org.astermail.android.design.AsterMaterial
 import org.astermail.android.design.AsterSpacing
+import org.astermail.android.design.components.AsterCard
 import org.astermail.android.security.AppLockMode
 import org.astermail.android.security.AppLockStore
 import org.astermail.android.security.AppLockTimeout
@@ -70,11 +72,16 @@ internal fun app_lock_timeout_label(timeout: AppLockTimeout): Int = when (timeou
     AppLockTimeout.ONE_HOUR -> R.string.app_lock_timeout_one_hour
 }
 
-internal fun app_lock_rows_visible(vanguard_enabled: Boolean?, lock_configured: Boolean): Boolean =
-    vanguard_enabled == true || lock_configured
+@Composable
+internal fun app_access_section(store: AppLockStore) {
+    section_label(stringResource(R.string.section_app_access))
+    AsterCard(modifier = Modifier.fillMaxWidth().testTag("app_access_card")) {
+        app_lock_rows(store = store)
+    }
+}
 
 @Composable
-internal fun app_lock_rows(store: AppLockStore) {
+private fun app_lock_rows(store: AppLockStore) {
     val colors = AsterMaterial.colors
     val context = LocalContext.current
     val config_version by store.config_version.collectAsState()

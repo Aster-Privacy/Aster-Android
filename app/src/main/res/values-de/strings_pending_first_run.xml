@@ -9,6 +9,7 @@
     <string name="recovery_reminder_body">Mit einer Wiederherstellungs-E-Mail gelangen Sie wieder in Ihr Konto, wenn Sie Ihr Passwort vergessen.</string>
     <string name="recovery_reminder_action">Wiederherstellungsadresse hinzufügen</string>
     <string name="recovery_reminder_later">Später</string>
+    <string name="recovery_reminder_dont_show_again">Nicht mehr anzeigen</string>
     <string name="plan_prompt_title">Holen Sie mehr aus Aster Mail heraus</string>
     <string name="plan_prompt_body">Führen Sie ein Upgrade durch, um mehr Speicher, mehr Aliasse und mehr eigene Domains zu erhalten.</string>
     <string name="plan_prompt_action">Tarife ansehen</string>
@@ -22,4 +23,6 @@
     <string name="recovery_phrase_migrate_title">Zu Wiederherstellungscodes wechseln</string>
     <string name="recovery_phrase_migrate_body">Aster ersetzt Wiederherstellungsphrasen durch Wiederherstellungscodes. Damit Sie Ihr Konto weiterhin wiederherstellen können, holen Sie sich jetzt Wiederherstellungscodes.</string>
     <string name="recovery_phrase_migrate_action">Codes holen</string>
+    <string name="recovery_email_reminder">Erinnerung an Wiederherstellungs-E-Mail</string>
+    <string name="recovery_email_reminder_description">Zeigt auf Ihren Geräten eine Erinnerung an, bis Sie eine Wiederherstellungs-E-Mail hinzufügen.</string>
 </resources>

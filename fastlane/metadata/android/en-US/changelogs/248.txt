@@ -1,0 +1,6 @@
+Bug fixes and improvements:
+
+- You no longer get repeated "new messages" alerts when nothing new arrived.
+- Signing in on a new device with Guard now finds your request reliably.
+- Images in emails keep their proportions in the reader.
+- Improved key handling for a more reliable sign-in.
