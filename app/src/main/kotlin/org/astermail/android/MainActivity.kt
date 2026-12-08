@@ -1328,7 +1328,8 @@ private fun AsterNavHost() {
                 if (idx < 0) return@neighbor null
                 order.getOrNull(idx + delta)
             }
-            val open_neighbor: (String, Int) -> Unit = { next_id, swipe ->
+            val open_neighbor: (String, Int) -> Unit = open@{ next_id, swipe ->
+                if (nav_controller.currentBackStackEntry?.id != entry.id) return@open
                 nav_controller.navigate(routes.mail_detail_for(next_id, swipe, chain = true)) {
                     popUpTo(routes.mail_detail) { inclusive = true }
                     launchSingleTop = true
@@ -1377,13 +1378,14 @@ private fun AsterNavHost() {
                         }
                     }
             }
-            val advance_after_action: () -> Unit = {
+            val advance_after_action: () -> Unit = advance@{
+                if (nav_controller.currentBackStackEntry?.id != entry.id) return@advance
                 val next = when (shared_settings_vm.state.value.preferences?.auto_advance ?: "Go to next message") {
                     "Go to next message" -> neighbor_id(1)
                     "Go to previous message" -> neighbor_id(-1)
                     else -> null
                 }
-                if (next != null) open_neighbor(next, 0) else pop_once(nav_controller)
+                if (next != null) open_neighbor(next, 0) else pop_entry(nav_controller, entry)
             }
             MailDetailScreen(
                 email_id = email_id,

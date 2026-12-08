@@ -64,6 +64,7 @@
     <string name="search_keywords_translation">przetłumacz, tłumacz, tłumaczenie, język obcy</string>
     <string name="search_keywords_login_alerts">alerty logowania, nowe logowanie, alerty bezpieczeństwa</string>
     <string name="search_keywords_time_format">24 godziny, 12 godzin, zegar, czas</string>
+    <string name="search_keywords_date_format">data, dzień, miesiąc, rok, kalendarz</string>
     <string name="search_keywords_trash">opróżnij kosz, trwałe usuwanie, automatyczne usuwanie</string>
     <string name="search_keywords_contacts">kontakty, książka adresowa, kontakty w telefonie, synchronizuj kontakty</string>
     <string name="search_keywords_categories">karty, kategorie, główne, oferty, społeczności, powiadomienia</string>

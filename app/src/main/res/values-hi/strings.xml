@@ -2957,6 +2957,7 @@
     <string name="time_format">समय का प्रारूप</string>
     <string name="time_format_12h">12 घंटे (1:30 PM)</string>
     <string name="time_format_24h">24 घंटे (13:30)</string>
+    <string name="date_format">तारीख का प्रारूप</string>
     <string name="trusted_device_revoke_confirm">अगली बार साइन इन करते समय इस डिवाइस को सत्यापन कोड चाहिए होगा।</string>
     <string name="unstar_failed">तारांकन नहीं हटाया जा सका</string>
     <string name="vacation_date_not_set">सेट नहीं है</string>

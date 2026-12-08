@@ -156,7 +156,7 @@ fun notification_initials_plan(name: String, email: String): NotificationAvatarP
     val clean_email = email.trim()
     val clean_name = name.trim()
     return NotificationAvatarPlan.Initials(
-        key = avatar_key_for(clean_email, clean_name),
+        key = avatar_key_for(email, name),
         initial = notification_initial(clean_name, clean_email),
     )
 }

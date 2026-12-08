@@ -3027,6 +3027,7 @@
     <string name="time_format">Formato de hora</string>
     <string name="time_format_12h">12 horas (AM/PM)</string>
     <string name="time_format_24h">24 horas</string>
+    <string name="date_format">Formato de fecha</string>
     <string name="trusted_device_revoke_confirm">Este dispositivo necesitará un código de verificación la próxima vez que inicie sesión.</string>
     <string name="unstar_failed">No se pudo quitar el destacado</string>
     <string name="vacation_date_not_set">Sin definir</string>

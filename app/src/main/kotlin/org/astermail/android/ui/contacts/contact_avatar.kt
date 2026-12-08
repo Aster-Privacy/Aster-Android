@@ -64,9 +64,8 @@ fun ContactAvatar(
     size: Dp = 40.dp,
     modifier: Modifier = Modifier,
     content_description: String? = null,
-    profile_color: String = "",
 ) {
-    val (background_color, text_color) = avatar_colors_for(avatar_key_for(email, name), profile_color)
+    val (background_color, text_color) = avatar_colors_for(avatar_key_for(email, name))
     val initial = initial_for(name, email)
     val bitmap = remember_inline_contact_photo(avatar_url)
     val remote_url = remember(avatar_url) {
@@ -87,7 +86,6 @@ fun ContactAvatar(
             name = name,
             size = size,
             modifier = label_modifier,
-            profile_color = profile_color.takeIf { it.isNotBlank() },
             use_contact_photo = false,
         )
         return

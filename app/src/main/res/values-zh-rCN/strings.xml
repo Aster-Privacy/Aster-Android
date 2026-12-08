@@ -2986,6 +2986,7 @@
     <string name="time_format">时间格式</string>
     <string name="time_format_12h">12小时制</string>
     <string name="time_format_24h">24小时制</string>
+    <string name="date_format">日期格式</string>
     <string name="trusted_device_revoke_confirm">此设备下次登录时需要输入验证码。</string>
     <string name="unstar_failed">无法移除星标</string>
     <string name="vacation_date_not_set">未设置</string>

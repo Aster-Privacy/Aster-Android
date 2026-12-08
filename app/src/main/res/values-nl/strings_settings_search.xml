@@ -64,6 +64,7 @@
     <string name="search_keywords_translation">vertalen, vertaler, vertaling, vreemde taal</string>
     <string name="search_keywords_login_alerts">inlogmeldingen, nieuwe inlog, beveiligingsmeldingen</string>
     <string name="search_keywords_time_format">24 uur, 12 uur, klok, tijd</string>
+    <string name="search_keywords_date_format">datum, dag, maand, jaar, kalender</string>
     <string name="search_keywords_trash">prullenbak legen, definitief verwijderen, automatisch verwijderen</string>
     <string name="search_keywords_contacts">contacten, adresboek, telefooncontacten, contacten synchroniseren</string>
     <string name="search_keywords_categories">tabbladen, categorieën, primair, promoties, sociaal, updates</string>

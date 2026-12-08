@@ -288,7 +288,7 @@ class NotificationAvatarPlanTest {
     @Test
     fun initials_key_matches_the_inbox_avatar_key() {
         assertEquals("ana@x.example", notification_initials_plan("Ana", " ana@x.example ").key)
-        assertEquals("Ana", notification_initials_plan("Ana", "").key)
+        assertEquals("ana", notification_initials_plan("Ana", "").key)
         assertEquals("?", notification_initials_plan("", "").key)
     }
 
