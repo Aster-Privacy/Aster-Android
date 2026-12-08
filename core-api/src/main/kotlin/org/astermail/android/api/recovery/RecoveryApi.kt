@@ -152,6 +152,7 @@ data class SaveRecoveryBackupRequest(
     val refresh_only: Boolean? = null,
     val vault_kdf_iterations: Int? = null,
     val backup_key_fingerprints: List<String>? = null,
+    val storage_key_ids: org.astermail.android.api.StorageKeyIdsBody? = null,
 )
 
 @Serializable

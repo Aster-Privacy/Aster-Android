@@ -2007,6 +2007,7 @@ class AuthRepository @Inject constructor(
                     vault_key_fingerprints = vault_key_fingerprints.takeIf { it.isNotEmpty() },
                     vault_kdf_iterations = VaultKdf.to_server(vault_iterations),
                     expected_vault_sha256 = expected_vault_sha256(server_vault),
+                    storage_key_ids = org.astermail.android.crypto.storage_rotation.collect_storage_key_ids(vault_obj),
                 )
                 val response = try {
                     send_change(request)
@@ -3840,6 +3841,8 @@ class AuthRepository @Inject constructor(
                                 vault_kdf_iterations = VaultKdf.to_server(sealed.kdf_iterations),
                                 backup_key_fingerprints =
                                     org.astermail.android.crypto.storage_rotation.backup_key_fingerprints(vault_obj),
+                                storage_key_ids =
+                                    org.astermail.android.crypto.storage_rotation.collect_storage_key_ids(vault_obj),
                             )
                         recovery_api.backup(backup_request)
                         org.astermail.android.crypto.storage_rotation.StorageRekeyService.note_backup_written(
@@ -3852,10 +3855,12 @@ class AuthRepository @Inject constructor(
                 }
             }
             val write_backup: suspend () -> org.astermail.android.crypto.storage_rotation.VaultUpdateOutcome = {
-                org.astermail.android.crypto.storage_rotation.write_with_local_keys(
-                    on_uncovered = { ApiError.UnknownError(context.getString(R.string.error_generic)) },
-                    write = write,
-                )
+                org.astermail.android.crypto.storage_rotation.retry_after_storage_key_conflict {
+                    org.astermail.android.crypto.storage_rotation.write_with_local_keys(
+                        on_uncovered = { ApiError.UnknownError(context.getString(R.string.error_generic)) },
+                        write = write,
+                    )
+                }
             }
             val outcome = org.astermail.android.crypto.storage_rotation.retry_once_after_backup_refusal(
                 write_backup,

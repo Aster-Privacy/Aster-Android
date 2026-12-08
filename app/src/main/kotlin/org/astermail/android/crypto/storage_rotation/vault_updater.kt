@@ -266,6 +266,7 @@ class VaultUpdater(
             "vault_key_fingerprints" to fingerprints.takeIf { it.isNotEmpty() }?.let { list ->
                 JsonArray(list.map { JsonPrimitive(it) })
             },
+            "storage_key_ids" to collect_storage_key_ids(next)?.to_json(),
         )
         if (!same_account(user_id(), user)) return CasWrite.FAILED to null
         require_publish_owner()
