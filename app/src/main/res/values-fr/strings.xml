@@ -3956,7 +3956,6 @@
     <string name="shared_mailboxes_no_grant">Vous n\'avez pas encore accès à cette boîte. Demandez à un administrateur de vous ajouter.</string>
     <string name="shared_mailboxes_grant_unreadable">Votre clé d\'accès à cette boîte est illisible. Demandez à un administrateur de vous ajouter de nouveau.</string>
     <string name="shared_mailboxes_grant_wrong">Cette clé d\'accès appartient à une autre boîte. Demandez à un administrateur de vous ajouter de nouveau.</string>
-    <string name="shared_mailboxes_grant_pending">Cette boîte est encore en cours de configuration. Un administrateur doit terminer la configuration sur le web.</string>
     <string name="shared_mailboxes_keys_locked">Les clés de votre compte ne sont pas disponibles. Reconnectez-vous et réessayez.</string>
     <string name="switch_yearly_discount_ends">Votre réduction actuelle ne s\'applique pas à la facturation annuelle, le montant ci-dessus ne l\'inclut donc pas.</string>
     <string name="onboarding_username_subtitle">Bienvenue sur Aster. Choisissez un nom d\'utilisateur pour commencer.</string>

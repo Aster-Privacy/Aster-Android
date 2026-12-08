@@ -3869,7 +3869,6 @@
     <string name="shared_mailboxes_no_grant">你尚无此邮箱的访问权限。请让管理员添加你。</string>
     <string name="shared_mailboxes_grant_unreadable">无法读取你对此邮箱的访问密钥。请让管理员重新添加你。</string>
     <string name="shared_mailboxes_grant_wrong">此访问密钥属于另一个邮箱。请让管理员重新添加你。</string>
-    <string name="shared_mailboxes_grant_pending">此邮箱仍在设置中。管理员需要在网页端完成设置。</string>
     <string name="shared_mailboxes_keys_locked">无法使用你的账户密钥。请重新登录后再试。</string>
     <string name="switch_yearly_discount_ends">你当前的折扣不适用于按年计费，因此上方金额不包含该折扣。</string>
     <string name="onboarding_username_subtitle">欢迎使用 Aster。选择一个用户名即可开始。</string>

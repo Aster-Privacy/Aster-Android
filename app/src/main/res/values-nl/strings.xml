@@ -3901,7 +3901,6 @@
     <string name="shared_mailboxes_no_grant">Je hebt nog geen toegang tot deze mailbox. Vraag een beheerder om je toe te voegen.</string>
     <string name="shared_mailboxes_grant_unreadable">Je toegangssleutel voor deze mailbox kon niet worden gelezen. Vraag een beheerder om je opnieuw toe te voegen.</string>
     <string name="shared_mailboxes_grant_wrong">Deze toegangssleutel hoort bij een andere mailbox. Vraag een beheerder om je opnieuw toe te voegen.</string>
-    <string name="shared_mailboxes_grant_pending">Deze mailbox wordt nog ingesteld. Een beheerder moet de installatie op het web afronden.</string>
     <string name="shared_mailboxes_keys_locked">Je accountsleutels zijn niet beschikbaar. Meld je opnieuw aan en probeer het nog eens.</string>
     <string name="switch_yearly_discount_ends">Je huidige korting geldt niet voor jaarlijkse facturering, dus het bedrag hierboven bevat die niet.</string>
     <string name="onboarding_username_subtitle">Welkom bij Aster. Kies een gebruikersnaam om te beginnen.</string>

@@ -3793,7 +3793,6 @@
     <string name="shared_mailboxes_no_grant">आपके पास अभी इस मेलबॉक्स की पहुँच नहीं है। किसी व्यवस्थापक से आपको जोड़ने के लिए कहें।</string>
     <string name="shared_mailboxes_grant_unreadable">इस मेलबॉक्स के लिए आपकी पहुँच कुंजी पढ़ी नहीं जा सकी। किसी व्यवस्थापक से आपको फिर से जोड़ने के लिए कहें।</string>
     <string name="shared_mailboxes_grant_wrong">यह पहुँच कुंजी किसी दूसरे मेलबॉक्स की है। किसी व्यवस्थापक से आपको फिर से जोड़ने के लिए कहें।</string>
-    <string name="shared_mailboxes_grant_pending">यह मेलबॉक्स अभी सेट अप हो रहा है। किसी व्यवस्थापक को वेब पर सेटअप पूरा करना होगा।</string>
     <string name="shared_mailboxes_keys_locked">आपके खाते की कुंजियाँ उपलब्ध नहीं हैं। फिर से साइन इन करके दोबारा कोशिश करें।</string>
     <string name="switch_yearly_discount_ends">आपकी मौजूदा छूट सालाना बिलिंग पर लागू नहीं होती, इसलिए ऊपर दी गई राशि में वह शामिल नहीं है।</string>
     <string name="onboarding_username_subtitle">Aster में आपका स्वागत है। शुरू करने के लिए एक यूज़रनेम चुनें।</string>

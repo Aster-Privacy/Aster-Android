@@ -3901,7 +3901,6 @@
     <string name="shared_mailboxes_no_grant">Bu posta kutusuna henüz erişiminiz yok. Bir yöneticiden sizi eklemesini isteyin.</string>
     <string name="shared_mailboxes_grant_unreadable">Bu posta kutusu için erişim anahtarınız okunamadı. Bir yöneticiden sizi yeniden eklemesini isteyin.</string>
     <string name="shared_mailboxes_grant_wrong">Bu erişim anahtarı başka bir posta kutusuna ait. Bir yöneticiden sizi yeniden eklemesini isteyin.</string>
-    <string name="shared_mailboxes_grant_pending">Bu posta kutusu hâlâ kuruluyor. Bir yöneticinin kurulumu web üzerinde tamamlaması gerekir.</string>
     <string name="shared_mailboxes_keys_locked">Hesap anahtarlarınıza ulaşılamıyor. Yeniden oturum açıp tekrar deneyin.</string>
     <string name="switch_yearly_discount_ends">Mevcut indiriminiz yıllık faturalandırmaya geçmez, bu nedenle yukarıdaki tutara dahil değildir.</string>
     <string name="onboarding_username_subtitle">Aster\'a hoş geldiniz. Başlamak için bir kullanıcı adı seçin.</string>

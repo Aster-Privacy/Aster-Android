@@ -144,6 +144,5 @@ private fun shared_mailbox_block_res(block: SharedMailboxBlock): Int = when (blo
 private fun shared_mailbox_open_failure_res(failure: SharedMailboxOpenFailure): Int = when (failure) {
     SharedMailboxOpenFailure.UNREADABLE -> R.string.shared_mailboxes_grant_unreadable
     SharedMailboxOpenFailure.WRONG_MAILBOX -> R.string.shared_mailboxes_grant_wrong
-    SharedMailboxOpenFailure.PENDING_SETUP -> R.string.shared_mailboxes_grant_pending
     SharedMailboxOpenFailure.KEYS_LOCKED -> R.string.shared_mailboxes_keys_locked
 }

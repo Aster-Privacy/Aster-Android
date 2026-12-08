@@ -113,6 +113,35 @@ object PgpDecryptor {
         return null
     }
 
+    fun decrypt_with_own_keys_verified_by(
+        armored_ciphertext: String,
+        armored_private_keys: List<String>,
+        passphrase: CharArray,
+        verification_public_keys: List<String>,
+        trust_own_keys: Boolean,
+    ): PgpDecryptionResult? {
+        val unique = armored_private_keys.filter { it.isNotBlank() }.distinct()
+        val rings = buildList<PGPPublicKeyRing> {
+            verification_public_keys.filter { it.isNotBlank() }.forEach { armored ->
+                runCatching { load_public_keys(armored).keyRings.asSequence().toList() }
+                    .getOrNull()?.let { addAll(it) }
+            }
+            if (trust_own_keys) {
+                own_public_keys(unique)?.keyRings?.asSequence()?.toList()?.let { addAll(it) }
+            }
+        }
+        val verifier = rings.takeIf { it.isNotEmpty() }
+            ?.associateBy { it.publicKey.keyID }
+            ?.let { runCatching { PGPPublicKeyRingCollection(it.values.toList()) }.getOrNull() }
+        for (key in unique) {
+            val result = runCatching {
+                decrypt_with_verifier(armored_ciphertext, key, passphrase, verifier)
+            }.getOrNull() ?: continue
+            if (result.plaintext != null) return result
+        }
+        return null
+    }
+
     private const val SECRET_RING_CACHE_MAX = 48
     private const val PRIVATE_KEY_CACHE_MAX = 64
     private const val FAILED_UNLOCK_CACHE_MAX = 64

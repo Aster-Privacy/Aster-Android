@@ -4036,7 +4036,6 @@
     <string name="shared_mailboxes_no_grant">ليس لديك حق الوصول إلى هذا الصندوق بعد. اطلب من أحد المسؤولين إضافتك.</string>
     <string name="shared_mailboxes_grant_unreadable">تعذرت قراءة مفتاح وصولك إلى هذا الصندوق. اطلب من أحد المسؤولين إضافتك مرة أخرى.</string>
     <string name="shared_mailboxes_grant_wrong">مفتاح الوصول هذا يخص صندوق بريد آخر. اطلب من أحد المسؤولين إضافتك مرة أخرى.</string>
-    <string name="shared_mailboxes_grant_pending">لا يزال هذا الصندوق قيد الإعداد. يجب أن يكمل أحد المسؤولين الإعداد على الويب.</string>
     <string name="shared_mailboxes_keys_locked">مفاتيح حسابك غير متاحة. سجّل الدخول مرة أخرى وأعد المحاولة.</string>
     <string name="switch_yearly_discount_ends">لا ينتقل خصمك الحالي إلى الفوترة السنوية، لذلك لا يتضمنه المبلغ أعلاه.</string>
     <string name="onboarding_username_subtitle">مرحبًا بك في Aster. اختر اسم مستخدم للبدء.</string>
