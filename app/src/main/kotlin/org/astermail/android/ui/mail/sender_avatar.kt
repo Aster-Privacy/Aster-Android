@@ -346,17 +346,17 @@ fun SenderAvatar(
     }
 
     val brand = remember(root_domain) { sender_brand_for(root_domain) }
-    if (brand != null) {
+    val logo_source = sender_logo_source_for(
+        root_domain = root_domain,
+        logo_allowed = org.astermail.android.api.network.should_load_sender_logo(low_network),
+        recently_missed = remember(root_domain) { favicon_recently_missed(root_domain) },
+        brand = brand,
+    )
+    if (logo_source == sender_logo_source.brand_tile && brand != null) {
         SenderBrandTile(brand = brand, size = size, modifier = modifier)
         return
     }
-
-    if (!org.astermail.android.api.network.should_load_sender_logo(low_network)) {
-        initials_circle(name, email, bg, fg, size, modifier)
-        return
-    }
-
-    if (remember(root_domain) { favicon_recently_missed(root_domain) }) {
+    if (logo_source != sender_logo_source.favicon) {
         initials_circle(name, email, bg, fg, size, modifier)
         return
     }
@@ -380,14 +380,18 @@ fun SenderAvatar(
         }
     }
 
+    val fallback_bg = brand?.let { sender_brand_background(it) } ?: bg
+    val fallback_fg = brand?.let { sender_brand_foreground(it) } ?: fg
+    val fallback_text = brand?.let { sender_brand_tile_text(it, size) } ?: initial_for(name, email)
+
     Box(
-        modifier = modifier.size(size).clip(CircleShape).avatar_fill(loaded, sender_logo_backdrop(logo_tone, is_dark), show_initials, bg),
+        modifier = modifier.size(size).clip(CircleShape).avatar_fill(loaded, sender_logo_backdrop(logo_tone, is_dark), show_initials, fallback_bg),
         contentAlignment = Alignment.Center,
     ) {
         if (show_initials) {
             Text(
-                text = initial_for(name, email),
-                color = fg,
+                text = fallback_text,
+                color = fallback_fg,
                 style = avatar_initial_style(size),
             )
         }
@@ -430,13 +434,30 @@ fun SenderAvatar(
     }
 }
 
+internal enum class sender_logo_source { favicon, brand_tile, initials }
+
+internal fun sender_logo_source_for(
+    root_domain: String,
+    logo_allowed: Boolean,
+    recently_missed: Boolean,
+    brand: sender_brand?,
+): sender_logo_source = when {
+    root_domain.isBlank() -> sender_logo_source.initials
+    logo_allowed && !recently_missed -> sender_logo_source.favicon
+    brand != null -> sender_logo_source.brand_tile
+    else -> sender_logo_source.initials
+}
+
+private fun sender_brand_tile_text(brand: sender_brand, size: Dp): String =
+    if (size >= 32.dp) brand.monogram else brand.monogram.take(1)
+
 @Composable
 private fun SenderBrandTile(
     brand: sender_brand,
     size: Dp,
     modifier: Modifier = Modifier,
 ) {
-    val text = if (size >= 32.dp) brand.monogram else brand.monogram.take(1)
+    val text = sender_brand_tile_text(brand, size)
     Box(
         modifier = modifier.size(size).clip(CircleShape).background(sender_brand_background(brand)),
         contentAlignment = Alignment.Center,
