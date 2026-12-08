@@ -22,7 +22,9 @@
 package org.astermail.android.security
 
 import android.content.Context
+import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyInfo
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -30,6 +32,7 @@ import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
+import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
 import org.astermail.android.storage.LockKeyHolder
 import org.astermail.android.storage.SecurePrefs
@@ -47,6 +50,7 @@ open class KeystoreTokenGate(
     private val binding_version: Int,
     private val time_bound: Boolean,
     private val authorize: (KeyGenParameterSpec.Builder) -> KeyGenParameterSpec.Builder,
+    private val authorize_with_biometric: ((KeyGenParameterSpec.Builder) -> KeyGenParameterSpec.Builder)? = null,
 ) {
 
     private companion object {
@@ -58,6 +62,8 @@ open class KeystoreTokenGate(
         private const val KEY_BINDING_VERSION = "binding_version"
         private const val KEY_REBIND_PENDING = "rebind_pending"
         private const val KEY_TIME_BOUND = "time_bound"
+        private const val KEY_ALIAS_SLOT = "alias_slot"
+        private const val ALTERNATE_ALIAS_SUFFIX = "_b"
         private const val TOKEN_BYTES = 32
         private const val GCM_TAG_BITS = 128
     }
@@ -67,29 +73,53 @@ open class KeystoreTokenGate(
     private fun keystore(): KeyStore =
         KeyStore.getInstance(ANDROID_KEY_STORE).apply { load(null) }
 
-    private fun load_key(): SecretKey? {
+    private fun alias_for(slot: Int): String = if (slot == 1) key_alias + ALTERNATE_ALIAS_SUFFIX else key_alias
+
+    private fun active_slot(context: Context): Int =
+        runCatching { prefs(context).getInt(KEY_ALIAS_SLOT, 0) }.getOrDefault(0)
+
+    private fun load_key(context: Context): SecretKey? {
+        val alias = alias_for(active_slot(context))
         val store = keystore()
-        if (!store.containsAlias(key_alias)) return null
-        return store.getKey(key_alias, null) as? SecretKey
+        if (!store.containsAlias(alias)) return null
+        return store.getKey(alias, null) as? SecretKey
     }
 
-    private fun create_key(context: Context, allow_strongbox: Boolean): SecretKey =
+    private fun create_key(
+        context: Context,
+        alias: String,
+        allow_strongbox: Boolean,
+        rules: (KeyGenParameterSpec.Builder) -> KeyGenParameterSpec.Builder,
+    ): SecretKey =
         StrongBoxKeys.create(
             available = allow_strongbox && StrongBoxKeys.available(context),
             probe = { key -> StrongBoxKeys.starts_operation(key) },
-            discard = { delete_key() },
-        ) { strongbox -> create_key_with(strongbox) }
+            discard = { delete_key(alias) },
+        ) { strongbox -> create_key_with(alias, strongbox, rules) }
 
-    private fun create_key_with(strongbox: Boolean): SecretKey {
+    private fun create_preferred_key(context: Context, alias: String, allow_strongbox: Boolean): SecretKey {
+        val with_biometric = authorize_with_biometric
+        if (with_biometric != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching { return create_key(context, alias, allow_strongbox, with_biometric) }
+            delete_key(alias)
+        }
+        return create_key(context, alias, allow_strongbox, authorize)
+    }
+
+    private fun create_key_with(
+        alias: String,
+        strongbox: Boolean,
+        rules: (KeyGenParameterSpec.Builder) -> KeyGenParameterSpec.Builder,
+    ): SecretKey {
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEY_STORE)
         val spec = KeyGenParameterSpec.Builder(
-            key_alias,
+            alias,
             KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
         )
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
             .setUserAuthenticationRequired(true)
-            .let(authorize)
+            .let(rules)
             .setRandomizedEncryptionRequired(true)
             .let { StrongBoxKeys.request(it, strongbox) }
             .build()
@@ -97,15 +127,16 @@ open class KeystoreTokenGate(
         return generator.generateKey()
     }
 
-    private fun delete_key() {
+    private fun delete_key(alias: String) {
         runCatching {
             val store = keystore()
-            if (store.containsAlias(key_alias)) store.deleteEntry(key_alias)
+            if (store.containsAlias(alias)) store.deleteEntry(alias)
         }
     }
 
     private fun drop_binding(context: Context, rebind_pending: Boolean) {
-        delete_key()
+        delete_key(alias_for(0))
+        delete_key(alias_for(1))
         runCatching {
             prefs(context).edit()
                 .remove(KEY_TOKEN_CIPHERTEXT)
@@ -113,6 +144,7 @@ open class KeystoreTokenGate(
                 .remove(KEY_TOKEN_DIGEST)
                 .remove(KEY_BINDING_VERSION)
                 .remove(KEY_TIME_BOUND)
+                .remove(KEY_ALIAS_SLOT)
                 .apply {
                     if (rebind_pending) putBoolean(KEY_REBIND_PENDING, true) else remove(KEY_REBIND_PENDING)
                 }
@@ -142,11 +174,67 @@ open class KeystoreTokenGate(
             key_valid = key_valid,
         )
 
+    private fun key_is_usable(key: SecretKey, context: Context): Boolean = try {
+        val iv = Base64.decode(prefs(context).getString(KEY_TOKEN_IV, "") ?: "", Base64.NO_WRAP)
+        if (iv.isEmpty()) {
+            true
+        } else {
+            Cipher.getInstance(TRANSFORMATION).init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
+            true
+        }
+    } catch (invalidated: KeyPermanentlyInvalidatedException) {
+        false
+    } catch (t: Throwable) {
+        true
+    }
+
     fun reconcile(context: Context) {
         runCatching {
-            val key_present = runCatching { load_key() != null }.getOrDefault(false)
-            val state = binding_state(context, key_present = key_present, key_valid = key_present)
+            val key = runCatching { load_key(context) }.getOrNull()
+            val key_valid = key != null && (time_bound || key_is_usable(key, context))
+            val state = binding_state(context, key_present = key != null, key_valid = key_valid)
             if (biometric_binding_is_stale(state)) drop_binding(context, rebind_pending = true)
+        }
+    }
+
+    fun accepts_biometric(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
+        return runCatching {
+            val key = load_key(context) ?: return false
+            val info = SecretKeyFactory.getInstance(key.algorithm, ANDROID_KEY_STORE)
+                .getKeySpec(key, KeyInfo::class.java) as KeyInfo
+            (info.userAuthenticationType and KeyProperties.AUTH_BIOMETRIC_STRONG) != 0
+        }.getOrDefault(false)
+    }
+
+    fun rebind_with_biometric(context: Context, allow_strongbox: Boolean = true): Boolean {
+        val with_biometric = authorize_with_biometric ?: return false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !is_enrolled(context)) return false
+        val current_slot = active_slot(context)
+        val next_slot = 1 - current_slot
+        val next_alias = alias_for(next_slot)
+        val token = LockKeyHolder.current()?.takeIf { it.size == TOKEN_BYTES } ?: return false
+        return try {
+            val expected = Base64.decode(prefs(context).getString(KEY_TOKEN_DIGEST, "") ?: "", Base64.NO_WRAP)
+            if (!constant_time_equals(digest(token), expected)) return false
+            delete_key(next_alias)
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.ENCRYPT_MODE, create_key(context, next_alias, allow_strongbox, with_biometric))
+            val ciphertext = cipher.doFinal(token)
+            val stored = prefs(context).edit()
+                .putString(KEY_TOKEN_CIPHERTEXT, Base64.encodeToString(ciphertext, Base64.NO_WRAP))
+                .putString(KEY_TOKEN_IV, Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+                .putInt(KEY_BINDING_VERSION, binding_version)
+                .putBoolean(KEY_TIME_BOUND, time_bound)
+                .putInt(KEY_ALIAS_SLOT, next_slot)
+                .commit()
+            if (stored) delete_key(alias_for(current_slot)) else delete_key(next_alias)
+            stored
+        } catch (t: Throwable) {
+            if (active_slot(context) != next_slot) delete_key(next_alias)
+            false
+        } finally {
+            token.fill(0)
         }
     }
 
@@ -166,7 +254,7 @@ open class KeystoreTokenGate(
     }
 
     fun prepare_unlock(context: Context): BiometricGatePreparation = try {
-        val key = load_key()
+        val key = load_key(context)
         val state = binding_state(context, key_present = key != null, key_valid = key != null)
         if (key == null || biometric_unlock_action(state) != BiometricUnlockAction.VERIFY) {
             if (biometric_binding_is_stale(state)) drop_binding(context, rebind_pending = true)
@@ -189,10 +277,10 @@ open class KeystoreTokenGate(
     fun prepare_enroll(context: Context, allow_strongbox: Boolean = true): BiometricGatePreparation = try {
         drop_binding(context, rebind_pending = false)
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, create_key(context, allow_strongbox))
+        cipher.init(Cipher.ENCRYPT_MODE, create_preferred_key(context, alias_for(0), allow_strongbox))
         BiometricGatePreparation.Enroll(cipher)
     } catch (t: Throwable) {
-        delete_key()
+        delete_key(alias_for(0))
         BiometricGatePreparation.Unavailable
     }
 
@@ -251,11 +339,20 @@ object DeviceCredentialUnlockGate : KeystoreTokenGate(
     binding_version = DEVICE_CREDENTIAL_BINDING_VERSION,
     time_bound = true,
     authorize = { builder ->
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             builder.setUserAuthenticationParameters(DEVICE_CREDENTIAL_VALIDITY_SECONDS, KeyProperties.AUTH_DEVICE_CREDENTIAL)
         } else {
             @Suppress("DEPRECATION")
             builder.setUserAuthenticationValidityDurationSeconds(DEVICE_CREDENTIAL_VALIDITY_SECONDS)
+        }
+        builder.setInvalidatedByBiometricEnrollment(false)
+    },
+    authorize_with_biometric = { builder ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            builder.setUserAuthenticationParameters(
+                DEVICE_CREDENTIAL_VALIDITY_SECONDS,
+                KeyProperties.AUTH_DEVICE_CREDENTIAL or KeyProperties.AUTH_BIOMETRIC_STRONG,
+            )
         }
         builder.setInvalidatedByBiometricEnrollment(false)
     },
