@@ -288,7 +288,12 @@ val ThreadMessage.can_report_phishing: Boolean
     get() = org.astermail.android.mail.is_reportable_item_type(item_type)
 
 val ThreadMessage.is_system_mail: Boolean
-    get() = org.astermail.android.mail.is_system_mail(system_origin, is_external)
+    get() = org.astermail.android.mail.is_report_exempt(
+        system_origin,
+        is_external,
+        sender_email,
+        trust_message?.sender_verification,
+    )
 
 class ReportTarget(
     val sender_email: String?,

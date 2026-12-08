@@ -5752,7 +5752,14 @@ class MailViewModel @Inject constructor(
         val wanted = item_ids.toSet()
         val listed = known_selection_items(wanted).values.filter { it.is_system_mail }.map { it.id }
         val opened = _thread_state.value.messages
-            .filter { it.id in wanted && is_system_mail(it.raw_item.system_origin == true, it.raw_item.is_external == true) }
+            .filter {
+                it.id in wanted && is_report_exempt(
+                    it.raw_item.system_origin == true,
+                    it.raw_item.is_external == true,
+                    it.sender_email,
+                    it.sender_verification,
+                )
+            }
             .map { it.id }
         return (listed + opened).toSet()
     }
