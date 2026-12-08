@@ -121,7 +121,7 @@ object PgpDecryptor {
         trust_own_keys: Boolean,
     ): PgpDecryptionResult? {
         val unique = armored_private_keys.filter { it.isNotBlank() }.distinct()
-        val rings = buildList {
+        val rings = buildList<PGPPublicKeyRing> {
             verification_public_keys.filter { it.isNotBlank() }.forEach { armored ->
                 runCatching { load_public_keys(armored).keyRings.asSequence().toList() }
                     .getOrNull()?.let { addAll(it) }
