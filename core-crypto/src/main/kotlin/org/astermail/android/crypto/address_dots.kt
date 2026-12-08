@@ -35,6 +35,20 @@ fun same_address_ignoring_dots(left: String?, right: String?): Boolean {
 
 private val dot_insensitive_domains = setOf("astermail.org", "aster.cx")
 
+fun same_mailbox(left: String?, right: String?): Boolean {
+    if (left.isNullOrBlank() || right.isNullOrBlank()) return false
+    return mailbox_key(left) == mailbox_key(right)
+}
+
+private fun mailbox_key(address: String): String {
+    val lowered = address.lowercase().trim()
+    val at = lowered.lastIndexOf('@')
+    if (at == -1) return lowered
+    val domain = lowered.substring(at + 1)
+    if (domain !in dot_insensitive_domains) return lowered
+    return lowered.substring(0, at).replace(".", "") + lowered.substring(at)
+}
+
 fun identity_addresses_for(address: String): List<String> {
     val trimmed = address.trim()
     val at = trimmed.lastIndexOf('@')

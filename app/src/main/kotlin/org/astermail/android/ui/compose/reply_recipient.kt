@@ -21,7 +21,7 @@
 
 package org.astermail.android.ui.compose
 
-import org.astermail.android.crypto.same_address_ignoring_dots
+import org.astermail.android.crypto.same_mailbox
 
 private val address_shape = Regex("""^[^\s@]+@[^\s@]+\.[^\s@]+$""")
 
@@ -76,7 +76,7 @@ fun build_reply_recipient(
     }
     if (!display_sender_email.isNullOrBlank()) return sender_email
     val candidate = reply_to?.email?.trim().orEmpty()
-    if (candidate.isNotBlank() && own_addresses.none { same_address_ignoring_dots(it, candidate) }) {
+    if (candidate.isNotBlank() && own_addresses.none { same_mailbox(it, candidate) }) {
         return candidate
     }
     return sender_email
@@ -91,7 +91,7 @@ fun build_reply_all_recipients(
     own_addresses: List<String>,
 ): ReplyAllRecipients {
     val seen = mutableSetOf<String>()
-    val is_own = { address: String -> own_addresses.any { same_address_ignoring_dots(it, address) } }
+    val is_own = { address: String -> own_addresses.any { same_mailbox(it, address) } }
     val to = mutableListOf<String>()
     val target = reply_target.trim()
     if (target.isNotEmpty() && seen.add(target.lowercase())) to.add(target)
