@@ -64,6 +64,7 @@
     <string name="search_keywords_translation">çevir, çevirmen, çeviri, yabancı dil</string>
     <string name="search_keywords_login_alerts">giriş uyarıları, yeni giriş, güvenlik uyarıları</string>
     <string name="search_keywords_time_format">24 saat, 12 saat, saat, zaman</string>
+    <string name="search_keywords_date_format">tarih, gün, ay, yıl, takvim</string>
     <string name="search_keywords_trash">çöpü boşalt, kalıcı olarak sil, otomatik sil</string>
     <string name="search_keywords_contacts">kişiler, adres defteri, telefon kişileri, kişileri eşitle</string>
     <string name="search_keywords_categories">sekmeler, kategoriler, birincil, promosyonlar, sosyal, güncellemeler</string>
