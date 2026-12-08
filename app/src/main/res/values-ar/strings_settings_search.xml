@@ -64,6 +64,7 @@
     <string name="search_keywords_translation">ترجمة, مترجم, لغة أجنبية</string>
     <string name="search_keywords_login_alerts">تنبيهات تسجيل الدخول, تسجيل دخول جديد, تنبيهات الأمان</string>
     <string name="search_keywords_time_format">24 ساعة, 12 ساعة, ساعة, الوقت</string>
+    <string name="search_keywords_date_format">التاريخ, اليوم, الشهر, السنة, التقويم</string>
     <string name="search_keywords_trash">إفراغ المهملات, حذف نهائي, حذف تلقائي, سلة المهملات</string>
     <string name="search_keywords_contacts">جهات الاتصال, دفتر العناوين, جهات اتصال الهاتف, مزامنة جهات الاتصال</string>
     <string name="search_keywords_categories">علامات تبويب, فئات, رئيسي, عروض ترويجية, اجتماعي, تحديثات</string>

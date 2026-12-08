@@ -3050,6 +3050,7 @@
     <string name="time_format">Format czasu</string>
     <string name="time_format_12h">12-godzinny (1:30 PM)</string>
     <string name="time_format_24h">24-godzinny (13:30)</string>
+    <string name="date_format">Format daty</string>
     <string name="trusted_device_revoke_confirm">To urządzenie będzie wymagać kodu weryfikacyjnego przy następnym logowaniu.</string>
     <string name="unstar_failed">Nie udało się usunąć gwiazdki</string>
     <string name="vacation_date_not_set">Nie ustawiono</string>

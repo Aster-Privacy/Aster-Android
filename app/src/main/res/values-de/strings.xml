@@ -3007,6 +3007,7 @@
     <string name="time_format">Zeitformat</string>
     <string name="time_format_12h">12-Stunden (1:30 PM)</string>
     <string name="time_format_24h">24-Stunden (13:30)</string>
+    <string name="date_format">Datumsformat</string>
     <string name="trusted_device_revoke_confirm">Dieses Gerät benötigt bei der nächsten Anmeldung einen Bestätigungscode.</string>
     <string name="unstar_failed">Markierung konnte nicht entfernt werden</string>
     <string name="vacation_date_not_set">Nicht festgelegt</string>

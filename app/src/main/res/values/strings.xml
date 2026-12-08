@@ -3269,6 +3269,7 @@
     <string name="time_format">Time format</string>
     <string name="time_format_12h">12-hour (1:30 PM)</string>
     <string name="time_format_24h">24-hour (13:30)</string>
+    <string name="date_format">Date format</string>
     <string name="trusted_device_revoke_confirm">This device will need a verification code the next time it signs in.</string>
     <string name="unstar_failed">Couldn\'t remove the star</string>
     <string name="vacation_date_not_set">Not set</string>

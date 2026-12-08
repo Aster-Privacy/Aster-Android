@@ -64,6 +64,7 @@
     <string name="search_keywords_translation">번역하기, 번역기, 번역, 외국어</string>
     <string name="search_keywords_login_alerts">로그인 알림, 새 로그인, 보안 알림</string>
     <string name="search_keywords_time_format">24시간, 12시간, 시계, 시간</string>
+    <string name="search_keywords_date_format">날짜, 일, 월, 연도, 달력</string>
     <string name="search_keywords_trash">휴지통 비우기, 영구 삭제, 자동 삭제</string>
     <string name="search_keywords_contacts">연락처, 주소록, 휴대폰 연락처, 연락처 동기화</string>
     <string name="search_keywords_categories">탭, 카테고리, 기본, 프로모션, 소셜, 업데이트</string>

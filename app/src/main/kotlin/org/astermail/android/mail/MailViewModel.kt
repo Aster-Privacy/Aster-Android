@@ -195,6 +195,10 @@ class MailViewModel @Inject constructor(
     ratchet_plaintext_cache: org.astermail.android.mail.ratchet.RatchetPlaintextCache,
 ) : ViewModel(), live_sync_listener {
 
+    private val detail_actions = detail_action_gate()
+
+    fun begin_detail_action(): Boolean = detail_actions.try_begin()
+
     val unauthenticated_message_ids: StateFlow<Set<String>> = ratchet_plaintext_cache.unauthenticated_ids
 
     val identity_changes: StateFlow<List<org.astermail.android.mail.ratchet.IdentityChange>> =

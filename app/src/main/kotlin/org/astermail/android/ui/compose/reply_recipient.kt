@@ -81,3 +81,29 @@ fun build_reply_recipient(
     }
     return sender_email
 }
+
+data class ReplyAllRecipients(val to: List<String>, val cc: List<String>)
+
+fun build_reply_all_recipients(
+    reply_target: String,
+    to_addresses: List<String>,
+    cc_addresses: List<String>,
+    own_addresses: List<String>,
+): ReplyAllRecipients {
+    val seen = mutableSetOf<String>()
+    val is_own = { address: String -> own_addresses.any { same_address_ignoring_dots(it, address) } }
+    val to = mutableListOf<String>()
+    val target = reply_target.trim()
+    if (target.isNotEmpty() && seen.add(target.lowercase())) to.add(target)
+    fun collect(source: List<String>, into: MutableList<String>) {
+        for (raw in source) {
+            val address = raw.trim()
+            if (address.isEmpty() || is_own(address)) continue
+            if (seen.add(address.lowercase())) into.add(address)
+        }
+    }
+    collect(to_addresses, to)
+    val cc = mutableListOf<String>()
+    collect(cc_addresses, cc)
+    return ReplyAllRecipients(to, cc)
+}

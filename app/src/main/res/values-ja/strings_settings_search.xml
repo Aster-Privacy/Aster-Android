@@ -64,6 +64,7 @@
     <string name="search_keywords_translation">翻訳する, 翻訳ツール, 翻訳, 外国語</string>
     <string name="search_keywords_login_alerts">ログイン通知, 新しいログイン, セキュリティ通知</string>
     <string name="search_keywords_time_format">24時間, 12時間, 時計, 時刻</string>
+    <string name="search_keywords_date_format">日付, 日, 月, 年, カレンダー</string>
     <string name="search_keywords_trash">ゴミ箱を空にする, 完全削除, 自動削除</string>
     <string name="search_keywords_contacts">連絡先, アドレス帳, 電話の連絡先, 連絡先を同期</string>
     <string name="search_keywords_categories">タブ, カテゴリ, メイン, プロモーション, ソーシャル, 新着</string>

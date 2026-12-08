@@ -752,7 +752,6 @@ private fun compose_screen_content(
                         m.subject.takeIf { it.isNotBlank() }
                     }.orEmpty(),
                 ).firstOrNull { it.isNotBlank() }.orEmpty()
-                val me = current_user_email.lowercase()
                 val own_addresses = (listOf(current_user_email) + alias_options).filter { it.isNotBlank() }
                 val reply_target = build_reply_recipient(
                     sender_email = msg.sender_email,
@@ -762,19 +761,17 @@ private fun compose_screen_content(
                     own_addresses = own_addresses,
                     is_own_message = msg.raw_item.item_type == "sent",
                 )
-                val to_chips = when (effective_mode) {
-                    "forward" -> emptyList()
-                    "reply_all" -> {
-                        val all = mutableListOf(reply_target)
-                        msg.to_addresses.filter { it.lowercase() != me && it !in all }.forEach { all.add(it) }
-                        all
-                    }
+                val reply_all = if (effective_mode == "reply_all") {
+                    build_reply_all_recipients(reply_target, msg.to_addresses, msg.cc_addresses, own_addresses)
+                } else {
+                    null
+                }
+                val to_chips = when {
+                    effective_mode == "forward" -> emptyList()
+                    reply_all != null -> reply_all.to
                     else -> listOf(reply_target)
                 }.filter { it.isNotBlank() }
-                val cc = when (effective_mode) {
-                    "reply_all" -> msg.cc_addresses.filter { it.lowercase() != me && it !in to_chips }
-                    else -> emptyList()
-                }
+                val cc = reply_all?.cc ?: emptyList()
                 val seed_body = ""
                 ComposePrefill(to_chips, subject_prefix(original_subject, effective_mode), seed_body, cc)
             } else {
@@ -3016,7 +3013,7 @@ private fun compose_screen_content(
                     input = to_input,
                     focus_requester = to_focus_requester,
                     on_input_change = { value ->
-                        val result = parse_chips(value)
+                        val result = parse_chips(value, to_input)
                         to_chips = to_chips + result.new_chips
                         to_input = result.remaining
                         schedule_draft_save()
@@ -3059,7 +3056,7 @@ private fun compose_screen_content(
                         on_toggle_pgp = { pgp_override = RecipientEncryptionRules.toggle_override(pgp_override) },
                         input = cc_input,
                         on_input_change = { value ->
-                            val result = parse_chips(value)
+                            val result = parse_chips(value, cc_input)
                             cc_chips = cc_chips + result.new_chips
                             cc_input = result.remaining
                             if (result.new_chips.isNotEmpty()) schedule_draft_save()
@@ -3095,7 +3092,7 @@ private fun compose_screen_content(
                         on_toggle_pgp = { pgp_override = RecipientEncryptionRules.toggle_override(pgp_override) },
                         input = bcc_input,
                         on_input_change = { value ->
-                            val result = parse_chips(value)
+                            val result = parse_chips(value, bcc_input)
                             bcc_chips = bcc_chips + result.new_chips
                             bcc_input = result.remaining
                             if (result.new_chips.isNotEmpty()) schedule_draft_save()
@@ -4077,7 +4074,7 @@ private fun send_fab(active: Boolean, enabled: Boolean, on_click: () -> Unit) {
     }
 }
 
-private data class chip_parse_result(val new_chips: List<String>, val remaining: String)
+internal data class chip_parse_result(val new_chips: List<String>, val remaining: String)
 
 private val compose_mode_options = listOf(
     "reply" to Pair(TablerIcons.ArrowBackUp.auto_mirrored(), R.string.reply),
@@ -4097,8 +4094,9 @@ private fun extract_chip_address(value: String): String =
 private fun is_valid_email_chip(value: String): Boolean =
     email_chip_regex.matches(extract_chip_address(value))
 
-private fun parse_chips(value: String): chip_parse_result {
+internal fun parse_chips(value: String, previous: String): chip_parse_result {
     if (value.isEmpty()) return chip_parse_result(emptyList(), "")
+    if (value.length <= previous.length) return chip_parse_result(emptyList(), value)
     val last = value.last()
     if (last != ',' && last != ';' && last != ' ' && last != '\n') {
         return chip_parse_result(emptyList(), value)
@@ -4113,6 +4111,7 @@ private fun parse_chips(value: String): chip_parse_result {
         .map { it.trim() }
         .filter { it.isNotEmpty() }
     val (valid, invalid) = parts.partition { is_valid_email_chip(it) }
+    if (valid.isEmpty()) return chip_parse_result(emptyList(), value)
     val remaining = invalid.joinToString(" ")
     return chip_parse_result(valid.map { extract_chip_address(it) }, remaining)
 }

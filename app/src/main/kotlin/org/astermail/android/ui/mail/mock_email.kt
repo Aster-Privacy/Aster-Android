@@ -776,7 +776,7 @@ object AsterTimePreferences {
     @Synchronized
     fun set_account_date_format(value: String?) {
         val normalized = when (value) {
-            "MM/DD/YYYY", "DD/MM/YYYY", "YYYY-MM-DD" -> value
+            DATE_FORMAT_MONTH_FIRST, DATE_FORMAT_DAY_FIRST, DATE_FORMAT_YEAR_FIRST -> value
             else -> null
         }
         if (normalized == account_date_format) return
@@ -862,29 +862,44 @@ private fun localized_format(
         return cached.format
     }
     val skeleton = if (AsterTimePreferences.use_24h) skeleton_24h else skeleton_12h
-    val pattern = account_date_pattern(skeleton)
-        ?: android.text.format.DateFormat.getBestDateTimePattern(locale, skeleton)
+    val pattern = display_date_pattern(locale, skeleton, AsterTimePreferences.account_date_format)
     val format = SimpleDateFormat(pattern, locale)
     AsterTimePreferences.time_zone?.let { format.timeZone = it }
     holder.set(cached_date_format(generation, locale, format))
     return format
 }
 
-internal fun account_date_pattern(skeleton: String): String? {
-    val preference = AsterTimePreferences.account_date_format ?: return null
+internal fun account_date_pattern(skeleton: String): String? =
+    date_pattern_for(AsterTimePreferences.account_date_format, skeleton)
+
+internal fun date_pattern_for(preference: String?, skeleton: String): String? {
+    if (preference == null || !skeleton.contains("d")) return null
     val with_year = skeleton.startsWith("y")
     val date_part = when (preference) {
-        "DD/MM/YYYY" -> if (with_year) "dd/MM/yyyy" else "dd/MM"
-        "YYYY-MM-DD" -> "yyyy-MM-dd"
-        else -> if (with_year) "MM/dd/yyyy" else "MM/dd"
+        DATE_FORMAT_YEAR_FIRST -> "yyyy-MM-dd"
+        DATE_FORMAT_DAY_FIRST -> if (with_year) "d MMM yyyy" else "d MMM"
+        else -> if (with_year) "MMM d, yyyy" else "MMM d"
     }
-    if (!skeleton.contains("d")) return null
     val time_part = when {
         skeleton.endsWith("hm") -> " h:mm a"
         skeleton.endsWith("Hm") -> " HH:mm"
         else -> ""
     }
     return date_part + time_part
+}
+
+internal fun display_date_pattern(locale: Locale, skeleton: String, preference: String?): String =
+    date_pattern_for(preference, skeleton)
+        ?: android.text.format.DateFormat.getBestDateTimePattern(locale, skeleton)
+
+const val DATE_FORMAT_MONTH_FIRST = "MM/DD/YYYY"
+const val DATE_FORMAT_DAY_FIRST = "DD/MM/YYYY"
+const val DATE_FORMAT_YEAR_FIRST = "YYYY-MM-DD"
+
+fun date_format_sample(preference: String, locale: Locale, millis: Long): String {
+    val format = SimpleDateFormat(display_date_pattern(locale, "MMMd", preference), locale)
+    AsterTimePreferences.time_zone?.let { format.timeZone = it }
+    return format.format(Date(millis))
 }
 
 private fun time_of_day_format() = localized_format(time_of_day_holder, "hm", "Hm")

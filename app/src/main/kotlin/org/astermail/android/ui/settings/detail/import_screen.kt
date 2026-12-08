@@ -23,7 +23,6 @@ package org.astermail.android.ui.settings.detail
 
 import android.net.Uri
 import android.provider.OpenableColumns
-import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -68,19 +67,13 @@ import kotlinx.coroutines.withContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import java.security.MessageDigest
 import org.astermail.android.R
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
-import org.astermail.android.api.imports.CreateJobRequest
 import org.astermail.android.api.imports.ImportApi
 import org.astermail.android.api.imports.JobDetails
 import org.astermail.android.api.imports.JobSummary
-import org.astermail.android.api.imports.UploadChunkRequest
-import org.astermail.android.api.imports.UploadInitRequest
-import org.astermail.android.mail.ImportFolderResolver
-import org.astermail.android.mail.scan_mbox_labels
 import org.astermail.android.design.AsterShapes
 import org.astermail.android.design.SquircleShape
 import org.astermail.android.design.field_surface_color
@@ -90,36 +83,41 @@ import org.astermail.android.design.components.AsterActionRow
 import org.astermail.android.design.components.AsterCard
 import org.astermail.android.ui.settings.join_launched
 
-private const val CHUNK_SIZE = 4 * 1024 * 1024
-private const val MAX_TOTAL_BYTES = 10L * 1024 * 1024 * 1024
 private const val max_visible_sync_jobs = 5
-private const val ACTION_FAILED = "action_failed"
+private const val JOB_LIST_POLL_MS = 3000L
 
 data class ImportUiState(
-    val is_uploading: Boolean = false,
-    val current_chunk: Int = 0,
-    val total_chunks: Int = 0,
-    val file_name: String? = null,
-    val error: String? = null,
-    val job_created: Boolean = false,
     val jobs: List<JobSummary> = emptyList(),
     val expanded_job_id: String? = null,
     val expanded_details: JobDetails? = null,
     val expanded_details_failed: Boolean = false,
     val acting_job_id: String? = null,
+    @androidx.annotation.StringRes val job_error: Int? = null,
 )
 
 @HiltViewModel
 class ImportViewModel @Inject constructor(
     private val api: ImportApi,
-    private val folder_resolver: ImportFolderResolver,
-    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
+    private val uploads: ImportUploadManager,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ImportUiState())
     val state: StateFlow<ImportUiState> = _state.asStateFlow()
+    val upload: StateFlow<ImportUploadState> = uploads.state
 
     private var poll_job: Job? = null
+
+    init {
+        viewModelScope.launch {
+            var seen = uploads.state.value.completed_uploads
+            uploads.state.collect { s ->
+                if (s.completed_uploads != seen) {
+                    seen = s.completed_uploads
+                    load_jobs()
+                }
+            }
+        }
+    }
 
     fun toggle_job(job_id: String) {
         if (_state.value.expanded_job_id == job_id) {
@@ -143,18 +141,25 @@ class ImportViewModel @Inject constructor(
         poll_job?.cancel()
         poll_job = viewModelScope.launch {
             while (isActive && _state.value.expanded_job_id == job_id) {
-                runCatching { withContext(Dispatchers.IO) { api.get_job(job_id) } }
-                    .onSuccess { d ->
-                        _state.value = _state.value.copy(expanded_details = d, expanded_details_failed = false)
-                    }
-                    .onFailure {
-                        if (_state.value.expanded_details == null) {
-                            _state.value = _state.value.copy(expanded_details_failed = true)
-                        }
-                    }
-                delay(3000)
+                refresh_details(job_id)
+                delay(JOB_LIST_POLL_MS)
             }
         }
+    }
+
+    private suspend fun refresh_details(job_id: String) {
+        runCatching { withContext(Dispatchers.IO) { api.get_job(job_id) } }
+            .onSuccess { d ->
+                if (_state.value.expanded_job_id == job_id) {
+                    _state.value = _state.value.copy(expanded_details = d, expanded_details_failed = false)
+                }
+            }
+            .onFailure { t ->
+                if (t is CancellationException) throw t
+                if (_state.value.expanded_details == null) {
+                    _state.value = _state.value.copy(expanded_details_failed = true)
+                }
+            }
     }
 
     private fun stop_polling() {
@@ -162,29 +167,31 @@ class ImportViewModel @Inject constructor(
         poll_job = null
     }
 
-    fun pause(job_id: String) {
-        viewModelScope.launch {
-            _state.value = _state.value.copy(acting_job_id = job_id, error = null)
-            val result = runCatching { withContext(Dispatchers.IO) { api.pause_job(job_id) } }
+    fun pause(job_id: String) = run_command(job_id, ImportJobCommand.PAUSE) { api.pause_job(job_id) }
 
+    fun resume(job_id: String) = run_command(job_id, ImportJobCommand.RESUME) { api.resume_job(job_id) }
+
+    fun cancel(job_id: String) = run_command(job_id, ImportJobCommand.CANCEL) { api.cancel_job(job_id) }
+
+    fun retry_failed(job_id: String) = run_command(job_id, ImportJobCommand.RETRY) { api.retry_failed(job_id) }
+
+    fun cancel_upload() = uploads.cancel()
+
+    fun clear_upload_message() = uploads.clear_message()
+
+    private fun run_command(job_id: String, command: ImportJobCommand, call: suspend () -> Unit) {
+        if (_state.value.acting_job_id != null) return
+        viewModelScope.launch {
+            _state.value = _state.value.copy(acting_job_id = job_id, job_error = null)
+            val result = runCatching { withContext(Dispatchers.IO) { call() } }
+            val failure = result.exceptionOrNull()
+            if (failure is CancellationException) throw failure
             _state.value = _state.value.copy(
                 acting_job_id = null,
-                error = if (result.isFailure) ACTION_FAILED else null,
+                job_error = failure?.let { import_command_error(command, it) },
             )
-            load_jobs()
-        }
-    }
-
-    fun retry_failed(job_id: String) {
-        viewModelScope.launch {
-            _state.value = _state.value.copy(acting_job_id = job_id, error = null)
-            val result = runCatching { withContext(Dispatchers.IO) { api.retry_failed(job_id) } }
-
-            _state.value = _state.value.copy(
-                acting_job_id = null,
-                error = if (result.isFailure) ACTION_FAILED else null,
-            )
-            load_jobs()
+            fetch_jobs()
+            if (_state.value.expanded_job_id == job_id) refresh_details(job_id)
         }
     }
 
@@ -194,128 +201,34 @@ class ImportViewModel @Inject constructor(
     }
 
     fun load_jobs() {
-        viewModelScope.launch {
-            runCatching { api.list_jobs() }
-                .onSuccess { jobs -> _state.value = _state.value.copy(jobs = jobs) }
-                .onFailure { _state.value = _state.value.copy(error = ACTION_FAILED) }
+        viewModelScope.launch { fetch_jobs() }
+    }
+
+    suspend fun watch_jobs() {
+        while (true) {
+            delay(JOB_LIST_POLL_MS)
+            if (import_jobs_need_polling(_state.value.jobs)) fetch_jobs()
         }
     }
 
+    private suspend fun fetch_jobs() {
+        runCatching { withContext(Dispatchers.IO) { api.list_jobs() } }
+            .onSuccess { jobs ->
+                val cleared = if (_state.value.job_error == R.string.import_jobs_load_failed) null else _state.value.job_error
+                _state.value = _state.value.copy(jobs = jobs, job_error = cleared)
+            }
+            .onFailure { t ->
+                if (t is CancellationException) throw t
+                _state.value = _state.value.copy(job_error = R.string.import_jobs_load_failed)
+            }
+    }
+
     fun start_import(
-        uri: Uri,
         file_name: String,
         total_size: Long,
         read_bytes: suspend (offset: Long, len: Int) -> ByteArray,
         open_stream: (() -> java.io.InputStream?)? = null,
-    ) {
-        val kind = when {
-            file_name.endsWith(".mbox", ignoreCase = true) -> "mbox"
-            file_name.endsWith(".eml", ignoreCase = true) -> "eml"
-            else -> "mbox"
-        }
-        if (total_size > MAX_TOTAL_BYTES) {
-            _state.value = _state.value.copy(error = "file_too_large")
-            return
-        }
-        _state.value = _state.value.copy(
-            is_uploading = true,
-            current_chunk = 0,
-            total_chunks = chunk_count(total_size),
-            file_name = file_name,
-            error = null,
-            job_created = false,
-        )
-        viewModelScope.launch {
-            try {
-                val size = if (total_size <= 0 && open_stream != null) {
-                    withContext(Dispatchers.IO) { measure_stream(open_stream) }
-                } else {
-                    total_size
-                }
-                if (size > MAX_TOTAL_BYTES) {
-                    _state.value = _state.value.copy(is_uploading = false, error = "file_too_large")
-                    return@launch
-                }
-                val total_chunks = chunk_count(size)
-                _state.value = _state.value.copy(total_chunks = total_chunks)
-                val folder_label_map = if (kind == "mbox" && open_stream != null) {
-                    withContext(Dispatchers.IO) { resolve_import_folders(open_stream) }
-                } else {
-                    null
-                }
-                val init = withContext(Dispatchers.IO) {
-                    api.upload_init(UploadInitRequest(
-                        kind = kind,
-                        total_chunks = total_chunks,
-                        chunk_size = CHUNK_SIZE,
-                        total_size = size,
-                    ))
-                }
-                val token = init.upload_token
-                var offset = 0L
-                var index = 0
-                while (offset < size) {
-                    val len = minOf(CHUNK_SIZE.toLong(), size - offset).toInt()
-                    val chunk = withContext(Dispatchers.IO) { read_bytes(offset, len) }
-                    val sha = MessageDigest.getInstance("SHA-256").digest(chunk)
-                    val sha_b64 = Base64.encodeToString(sha, Base64.NO_WRAP)
-                    val data_b64 = Base64.encodeToString(chunk, Base64.NO_WRAP)
-                    withContext(Dispatchers.IO) {
-                        api.upload_chunk(token, UploadChunkRequest(
-                            chunk_index = index,
-                            chunk_sha256_b64 = sha_b64,
-                            data_b64 = data_b64,
-                        ))
-                    }
-                    index += 1
-                    offset += len
-                    _state.value = _state.value.copy(current_chunk = index)
-                }
-                withContext(Dispatchers.IO) { api.upload_finalize(token) }
-                withContext(Dispatchers.IO) {
-                    api.create_job(
-                        CreateJobRequest(
-                            kind = kind,
-                            upload_token = token,
-                            folder_label_map = folder_label_map?.takeIf { it.isNotEmpty() },
-                        ),
-                    )
-                }
-                _state.value = _state.value.copy(is_uploading = false, job_created = true)
-                load_jobs()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (t: Throwable) {
-                _state.value = _state.value.copy(
-                    is_uploading = false,
-                    error = org.astermail.android.localized_api_error(context, t, context.getString(R.string.something_went_wrong),
-                    ),
-                )
-            }
-        }
-    }
-
-    private fun chunk_count(total_size: Long): Int =
-        ((total_size + CHUNK_SIZE - 1) / CHUNK_SIZE).toInt().coerceAtLeast(1)
-
-    private fun measure_stream(open_stream: () -> java.io.InputStream?): Long {
-        var size = 0L
-        open_stream()?.use { stream ->
-            val buf = ByteArray(8192)
-            var n = stream.read(buf)
-            while (n >= 0 && size <= MAX_TOTAL_BYTES) {
-                size += n
-                n = stream.read(buf)
-            }
-        }
-        return size
-    }
-
-    private suspend fun resolve_import_folders(open_stream: () -> java.io.InputStream?): Map<String, String>? {
-        val names = open_stream()?.use { scan_mbox_labels(it) } ?: return null
-        if (names.isEmpty()) return null
-        return folder_resolver.resolve(names)
-    }
+    ) = uploads.start(file_name, total_size, read_bytes, open_stream)
 }
 
 private fun friendly_kind_label(kind: String, context: android.content.Context): String {
@@ -334,6 +247,7 @@ private fun friendly_state_label(state_value: String, context: android.content.C
     return when (state_value.lowercase()) {
         "queued" -> context.getString(R.string.import_state_queued)
         "running" -> context.getString(R.string.import_state_running)
+        "paused" -> context.getString(R.string.import_state_paused)
         "paused_quota" -> context.getString(R.string.import_state_paused_quota)
         "needs_reauth" -> context.getString(R.string.import_state_needs_reauth)
         "done" -> context.getString(R.string.import_state_done)
@@ -353,7 +267,7 @@ private fun state_pill(state_value: String, on_click: (() -> Unit)? = null) {
         "needs_reauth" -> colors.warning
         "failed" -> colors.danger
         "done" -> colors.success
-        "paused_quota" -> colors.warning
+        "paused", "paused_quota" -> colors.warning
         "running", "queued" -> colors.accent_blue
         else -> colors.text_tertiary
     }.let { tone ->
@@ -441,8 +355,10 @@ fun ImportScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val state by vm.state.collectAsStateWithLifecycle()
+    val upload by vm.upload.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) { vm.load_jobs() }
+    LaunchedEffect(Unit) { vm.watch_jobs() }
 
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent(),
@@ -462,7 +378,7 @@ fun ImportScreen(
         val final_size = size
         val final_name = file_name
         scope.launch {
-            vm.start_import(uri, final_name, final_size, { offset, len ->
+            vm.start_import(final_name, final_size, { offset, len ->
                 val bytes = ByteArray(len)
                 val stream = resolver.openInputStream(uri)
                     ?: throw java.io.IOException("cannot open import stream")
@@ -496,7 +412,7 @@ fun ImportScreen(
         title = stringResource(R.string.import_title),
         on_back = on_back,
         on_refresh = { vm.join_launched { vm.load_jobs() } },
-        refresh_enabled = !state.is_uploading,
+        refresh_enabled = !upload.is_uploading,
     ) {
         section_label(stringResource(R.string.import_section_connect))
         AsterCard(modifier = Modifier.fillMaxWidth()) {
@@ -563,10 +479,10 @@ fun ImportScreen(
                 )
                 Spacer(Modifier.size(AsterSpacing.lg))
 
-                if (state.is_uploading) {
-                    val progress = if (state.total_chunks > 0) state.current_chunk.toFloat() / state.total_chunks else 0f
+                if (upload.is_uploading) {
+                    val progress = if (upload.total_chunks > 0) upload.current_chunk.toFloat() / upload.total_chunks else 0f
                     Text(
-                        text = stringResource(R.string.import_chunk_progress, state.current_chunk, state.total_chunks),
+                        text = stringResource(R.string.import_chunk_progress, upload.current_chunk, upload.total_chunks),
                         color = colors.text_secondary,
                         fontSize = 13.sp,
                     )
@@ -577,6 +493,17 @@ fun ImportScreen(
                         color = colors.accent_blue,
                         trackColor = colors.text_primary.copy(alpha = 0.14f),
                     )
+                    Spacer(Modifier.size(AsterSpacing.xs))
+                    Text(
+                        text = stringResource(R.string.import_upload_continues),
+                        color = colors.text_tertiary,
+                        fontSize = 12.sp,
+                    )
+                    Spacer(Modifier.size(AsterSpacing.sm))
+                    org.astermail.android.design.components.AsterButton(
+                        label = stringResource(R.string.import_cancel_upload),
+                        onClick = { vm.cancel_upload() },
+                    )
                 } else {
                     Box(
                         modifier = Modifier
@@ -584,6 +511,7 @@ fun ImportScreen(
                             .clip(AsterShapes.control)
                             .background(colors.accent_blue)
                             .clickable {
+                                vm.clear_upload_message()
                                 launcher.launch("*/*")
                             }
                             .padding(vertical = 12.dp),
@@ -598,7 +526,7 @@ fun ImportScreen(
                     }
                 }
 
-                if (state.job_created) {
+                if (upload.job_created) {
                     Spacer(Modifier.size(AsterSpacing.sm))
                     Text(
                         text = stringResource(R.string.import_job_created),
@@ -606,12 +534,11 @@ fun ImportScreen(
                         fontSize = 13.sp,
                     )
                 }
-                state.error?.let { err ->
+                upload.error?.let { err ->
                     Spacer(Modifier.size(AsterSpacing.sm))
                     val upload_failed_text = stringResource(R.string.import_upload_failed)
                     val text = when (err) {
-                        "file_too_large" -> stringResource(R.string.import_file_too_large)
-                        ACTION_FAILED -> stringResource(R.string.something_went_wrong)
+                        IMPORT_FILE_TOO_LARGE -> stringResource(R.string.import_file_too_large)
                         else -> err.ifBlank { upload_failed_text }
                     }
                     Text(text = text, color = colors.danger, fontSize = 13.sp)
@@ -630,6 +557,10 @@ fun ImportScreen(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Spacer(Modifier.size(AsterSpacing.sm))
+                state.job_error?.let { err ->
+                    Text(text = stringResource(err), color = colors.danger, fontSize = 13.sp)
+                    Spacer(Modifier.size(AsterSpacing.sm))
+                }
                 if (state.jobs.isEmpty()) {
                     Text(
                         text = stringResource(R.string.import_no_jobs),
@@ -721,17 +652,39 @@ fun ImportScreen(
                                         }
                                     }
                                     Spacer(Modifier.size(AsterSpacing.sm))
-                                    AsterActionRow(modifier = Modifier.fillMaxWidth(), spacing = AsterSpacing.sm) {
-                                        org.astermail.android.design.components.AsterButton(
-                                            label = stringResource(R.string.import_pause),
-                                            onClick = { vm.pause(job.id) },
-                                            enabled = state.acting_job_id != job.id,
-                                        )
-                                        org.astermail.android.design.components.AsterButton(
-                                            label = stringResource(R.string.import_retry_failed),
-                                            onClick = { vm.retry_failed(job.id) },
-                                            enabled = state.acting_job_id != job.id && tc.failed > 0,
-                                        )
+                                    val actions = import_job_actions(details.job.state.ifBlank { job.state }, tc.dead_letter.toLong())
+                                    val idle = state.acting_job_id != job.id
+                                    if (actions.can_pause || actions.can_resume || actions.can_cancel || actions.can_retry) {
+                                        AsterActionRow(modifier = Modifier.fillMaxWidth(), spacing = AsterSpacing.sm) {
+                                            if (actions.can_pause) {
+                                                org.astermail.android.design.components.AsterButton(
+                                                    label = stringResource(R.string.import_pause),
+                                                    onClick = { vm.pause(job.id) },
+                                                    enabled = idle,
+                                                )
+                                            }
+                                            if (actions.can_resume) {
+                                                org.astermail.android.design.components.AsterButton(
+                                                    label = stringResource(R.string.import_resume),
+                                                    onClick = { vm.resume(job.id) },
+                                                    enabled = idle,
+                                                )
+                                            }
+                                            if (actions.can_cancel) {
+                                                org.astermail.android.design.components.AsterButton(
+                                                    label = stringResource(R.string.import_cancel),
+                                                    onClick = { vm.cancel(job.id) },
+                                                    enabled = idle,
+                                                )
+                                            }
+                                            if (actions.can_retry) {
+                                                org.astermail.android.design.components.AsterButton(
+                                                    label = stringResource(R.string.import_retry_failed),
+                                                    onClick = { vm.retry_failed(job.id) },
+                                                    enabled = idle,
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                                 Spacer(Modifier.size(AsterSpacing.sm))

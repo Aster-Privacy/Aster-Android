@@ -3326,6 +3326,26 @@ class MailViewModelTest {
     }
 
     @Test
+    fun `trash failure removes the row at once and restores it when the server refuses`() = runTest {
+        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(fake_inbox_page(3))
+        coEvery { repository.trash(any(), any(), any(), any()) } returns Result.failure(RuntimeException("offline"))
+        vm.load_inbox()
+        advanceUntilIdle()
+
+        vm.trash(listOf("id_2"))
+        assertTrue(vm.inbox_state.value.items.none { it.id == "id_2" })
+        advanceUntilIdle()
+
+        assertEquals(listOf("id_1", "id_2", "id_3").sorted(), vm.inbox_state.value.items.map { it.id }.sorted())
+    }
+
+    @Test
+    fun `a second detail action right after the first is ignored`() {
+        assertTrue(vm.begin_detail_action())
+        assertFalse(vm.begin_detail_action())
+    }
+
+    @Test
     fun `star failure calls the repository and rolls back`() = runTest {
         coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(fake_inbox_page(3))
         coEvery { repository.toggle_star("id_1", true, any()) } returns Result.failure(RuntimeException("offline"))
