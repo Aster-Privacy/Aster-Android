@@ -30,8 +30,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.astermail.android.api.ApiError
 import org.astermail.android.api.mail_rules.Action
@@ -62,12 +60,31 @@ data class MailRulesUiState(
 class MailRulesViewModel @Inject constructor(
     private val api: MailRulesApi,
     private val local_apply: MailRulesLocalApply? = null,
+    shared_runs: MailRuleRuns? = null,
 ) : ViewModel() {
+
+    private val run_tracker: RuleRunTracker = shared_runs?.tracker
+        ?: RuleRunTracker(scope = viewModelScope, fetch = { rule_id -> api.get_run(rule_id) })
 
     private val _state = MutableStateFlow(MailRulesUiState())
     val state: StateFlow<MailRulesUiState> = _state.asStateFlow()
 
     init {
+        _state.update {
+            it.copy(runs = run_tracker.runs.value, running_rule_id = run_tracker.starting.value)
+        }
+        viewModelScope.launch {
+            var previous = run_tracker.runs.value
+            run_tracker.runs.collect { runs ->
+                val finished = finished_rule_runs(previous, runs)
+                previous = runs
+                _state.update { it.copy(runs = runs) }
+                if (finished.isNotEmpty()) load(force_refresh = true, quiet = true)
+            }
+        }
+        viewModelScope.launch {
+            run_tracker.starting.collect { id -> _state.update { it.copy(running_rule_id = id) } }
+        }
         local_apply?.let { local ->
             viewModelScope.launch {
                 local.passes.collect { passes -> _state.update { it.copy(local_passes = passes) } }
@@ -229,38 +246,40 @@ class MailRulesViewModel @Inject constructor(
         )
     }
 
-    private val poll_jobs = mutableMapOf<String, Job>()
-
     fun run_on_existing(rule_id: String) {
         if (_state.value.running_rule_id != null) return
+        if (!run_tracker.try_begin(rule_id)) return
         _state.value = _state.value.copy(running_rule_id = rule_id)
-        viewModelScope.launch {
+        val rule = _state.value.rules.firstOrNull { it.id == rule_id }
+        run_tracker.scope.launch {
             try {
                 val run = api.run_on_existing(rule_id)
-                _state.value = _state.value.copy(running_rule_id = null)
+                finish_start(rule_id)
                 if (run != null) {
                     store_run(run)
-                    if (run.is_active) start_poll(rule_id)
+                    if (run.is_active) run_tracker.poll(rule_id)
                 }
-                start_local_pass(rule_id)
+                start_local_pass(rule)
             } catch (t: kotlinx.coroutines.CancellationException) {
-                _state.value = _state.value.copy(running_rule_id = null)
+                finish_start(rule_id)
                 throw t
             } catch (t: Throwable) {
                 val active = if (t is ApiError.Conflict) fetch_active_run(rule_id) else null
+                finish_start(rule_id)
                 if (active != null) {
-                    _state.value = _state.value.copy(running_rule_id = null)
                     store_run(active)
-                    start_poll(rule_id)
-                    start_local_pass(rule_id)
+                    run_tracker.poll(rule_id)
+                    start_local_pass(rule)
                 } else {
-                    _state.value = _state.value.copy(
-                        running_rule_id = null,
-                        error = R.string.rules_error_run,
-                    )
+                    _state.update { it.copy(error = R.string.rules_error_run) }
                 }
             }
         }
+    }
+
+    private fun finish_start(rule_id: String) {
+        run_tracker.end(rule_id)
+        _state.update { if (it.running_rule_id == rule_id) it.copy(running_rule_id = null) else it }
     }
 
     private suspend fun fetch_active_run(rule_id: String): RuleRun? = try {
@@ -271,40 +290,14 @@ class MailRulesViewModel @Inject constructor(
         null
     }
 
-    private fun start_local_pass(rule_id: String) {
+    private fun start_local_pass(rule: MailRule?) {
         val local = local_apply ?: return
-        val rule = _state.value.rules.firstOrNull { it.id == rule_id } ?: return
-        local.start(rule)
+        local.start(rule ?: return)
     }
 
     private fun store_run(run: RuleRun) {
-        _state.value = _state.value.copy(runs = _state.value.runs + (run.rule_id to run))
-    }
-
-    private fun start_poll(rule_id: String) {
-        if (poll_jobs[rule_id]?.isActive == true) return
-        poll_jobs[rule_id] = viewModelScope.launch {
-            var failures = 0
-            while (failures < RUN_POLL_MAX_FAILURES) {
-                delay(RUN_POLL_INTERVAL_MS)
-                val run = try {
-                    api.get_run(rule_id)
-                } catch (t: kotlinx.coroutines.CancellationException) {
-                    throw t
-                } catch (t: Throwable) {
-                    failures++
-                    continue
-                }
-                failures = 0
-                if (run == null) break
-                store_run(run)
-                if (!run.is_active) {
-                    load(force_refresh = true, quiet = true)
-                    break
-                }
-            }
-            poll_jobs.remove(rule_id)
-        }
+        run_tracker.store(run)
+        _state.update { it.copy(runs = it.runs + (run.rule_id to run)) }
     }
 
     fun reorder(from_index: Int, to_index: Int) {
@@ -333,6 +326,3 @@ class MailRulesViewModel @Inject constructor(
     }
 }
 
-private const val RUN_POLL_INTERVAL_MS = 2000L
-private const val RUN_POLL_MAX_FAILURES = 5
-private const val RUN_POLL_MAX_POLLS = 900

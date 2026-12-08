@@ -160,6 +160,8 @@ interface ImportApi {
     suspend fun list_jobs(): List<JobSummary>
     suspend fun get_job(job_id: String): JobDetails
     suspend fun pause_job(job_id: String): OkResponse
+    suspend fun resume_job(job_id: String): OkResponse
+    suspend fun cancel_job(job_id: String): OkResponse
     suspend fun retry_failed(job_id: String): OkResponse
     suspend fun check_duplicates(job_id: String, hashes: List<String>): CheckDuplicatesResponse
     suspend fun store_emails(job_id: String, emails: List<ImportedEmailData>): StoreEmailsResponse
@@ -215,6 +217,20 @@ class ImportApiImpl(private val client: ApiClient) : ImportApi {
 
     override suspend fun pause_job(job_id: String): OkResponse =
         decode(client.http.post("${client.base_url}$base/jobs/$job_id/pause") {
+            contentType(ContentType.Application.Json)
+            client.get_csrf()?.let { header("X-CSRF-Token", it) }
+            setBody(emptyMap<String, String>())
+        })
+
+    override suspend fun resume_job(job_id: String): OkResponse =
+        decode(client.http.post("${client.base_url}$base/jobs/$job_id/resume") {
+            contentType(ContentType.Application.Json)
+            client.get_csrf()?.let { header("X-CSRF-Token", it) }
+            setBody(emptyMap<String, String>())
+        })
+
+    override suspend fun cancel_job(job_id: String): OkResponse =
+        decode(client.http.post("${client.base_url}$base/jobs/$job_id/cancel") {
             contentType(ContentType.Application.Json)
             client.get_csrf()?.let { header("X-CSRF-Token", it) }
             setBody(emptyMap<String, String>())
