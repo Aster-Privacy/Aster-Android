@@ -131,7 +131,7 @@ class ComposeInitialStateTest {
         )
         assertEquals("work@astermail.org", state.from_address)
         assertEquals(
-            listOf("sender@example.com", "work@astermail.org", "peer@example.com"),
+            listOf("sender@example.com", "peer@example.com"),
             state.to_chips,
         )
         assertEquals(listOf("cc@example.com"), state.cc_chips)
