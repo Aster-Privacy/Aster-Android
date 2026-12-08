@@ -1,0 +1,7 @@
+Bug fixes and improvements:
+
+- You can pause, resume, and cancel a mail import from a file.
+- Report a single message as spam from the message menu.
+- Fingerprint unlock now appears on more devices and turns on the first time.
+- Notifications clear when you read mail on another device.
+- Each inbox tab keeps its scroll position, and reply all includes every Cc recipient.
