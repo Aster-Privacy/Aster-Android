@@ -22,12 +22,11 @@
 package org.astermail.android.ui.search
 
 import org.astermail.android.ui.common.aster_modal_sheet
-import org.astermail.android.ui.common.vertical_scroll_with_indicator
+import org.astermail.android.ui.common.sheet_scroll_with_indicator
 import compose.icons.TablerIcons
 import compose.icons.tablericons.ChevronDown
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -79,12 +78,6 @@ import org.astermail.android.design.components.aster_menu_item
 import org.astermail.android.design.components.aster_menu
 import org.astermail.android.design.acrylic
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.unit.Velocity
 import org.astermail.android.ui.common.sheet_container_color
 import java.time.LocalDate
 
@@ -471,21 +464,6 @@ internal fun advanced_search_sheet(
         scope = default_search_scope(folder)
     }
 
-    val block_bottom_overscroll = remember {
-        object : NestedScrollConnection {
-            override fun onPostScroll(
-                consumed: Offset,
-                available: Offset,
-                source: NestedScrollSource,
-            ): Offset = if (available.y < 0f) Offset(0f, available.y) else Offset.Zero
-
-            override suspend fun onPostFling(
-                consumed: Velocity,
-                available: Velocity,
-            ): Velocity = if (available.y < 0f) Velocity(0f, available.y) else Velocity.Zero
-        }
-    }
-
     val sheet_shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     aster_modal_sheet(
         on_dismiss_request = on_dismiss,
@@ -533,8 +511,7 @@ internal fun advanced_search_sheet(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .nestedScroll(block_bottom_overscroll)
-                    .vertical_scroll_with_indicator()
+                    .sheet_scroll_with_indicator()
                     .padding(horizontal = 20.dp)
                     .padding(top = 18.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(22.dp),
@@ -677,9 +654,6 @@ internal fun advanced_search_sheet(
             AsterActionRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .pointerInput(Unit) {
-                        detectVerticalDragGestures { change, _ -> change.consume() }
-                    }
                     .padding(horizontal = 20.dp)
                     .padding(top = 14.dp, bottom = 18.dp),
                 spacing = 12.dp,
