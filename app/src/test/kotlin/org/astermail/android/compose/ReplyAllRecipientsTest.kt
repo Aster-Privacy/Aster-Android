@@ -52,6 +52,18 @@ class ReplyAllRecipientsTest {
     }
 
     @Test
+    fun reply_all_on_an_alias_reaches_the_sender_and_three_others() {
+        val result = build_reply_all_recipients(
+            reply_target = "ana@example.com",
+            to_addresses = listOf("shop@aster.cx", "ben@example.com"),
+            cc_addresses = listOf("cal@example.com", "dea@example.net"),
+            own_addresses = listOf("me@astermail.org", "SHOP@aster.cx"),
+        )
+        assertEquals(listOf("ana@example.com", "ben@example.com"), result.to)
+        assertEquals(listOf("cal@example.com", "dea@example.net"), result.cc)
+    }
+
+    @Test
     fun dedupes_case_insensitively_across_to_and_cc() {
         val result = build_reply_all_recipients(
             reply_target = "Sender@Example.com",

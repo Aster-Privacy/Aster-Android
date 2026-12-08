@@ -37,6 +37,16 @@ class HeaderRecipientSummaryTest {
     }
 
     @Test
+    fun shows_all_four_addresses_of_a_message_received_on_an_alias() {
+        val summary = header_recipient_summary(
+            to_label = "shop@aster.cx, Ben Ode",
+            to_addresses = listOf("shop@aster.cx", "ben@example.com"),
+            cc_addresses = listOf("cal@example.com", "dea@example.net"),
+        )
+        assertEquals("shop@aster.cx, Ben Ode, cal@example.com, dea@example.net", summary)
+    }
+
+    @Test
     fun skips_cc_entries_already_in_to() {
         val summary = header_recipient_summary(
             to_label = "me@astermail.org, Bea@example.com",
