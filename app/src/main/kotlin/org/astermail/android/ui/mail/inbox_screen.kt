@@ -198,7 +198,6 @@ fun build_thread_rows(
     active_category: String,
     active_tabs: List<String>,
     sort_mode: InboxSortMode,
-    cached_participants: Map<String, List<Pair<String, String>>>,
     sticky_participants: Map<String, List<Pair<String, String>>>,
     grouping_enabled: Boolean = true,
     count_corrections: Map<String, ThreadCountCorrection> = emptyMap(),
@@ -216,7 +215,6 @@ fun build_thread_rows(
     val resolved = HashMap<String, List<Pair<String, String>>>(grouped_raw.size)
     val grouped = grouped_raw.map { row ->
         val candidates = listOfNotNull(
-            cached_participants[row.thread_id],
             sticky_participants[row.thread_id],
             row.participants,
         )
@@ -278,7 +276,6 @@ fun build_tab_thread_rows(
     categories_enabled: Boolean,
     active_tabs: List<String>,
     sort_mode: InboxSortMode,
-    cached_participants: Map<String, List<Pair<String, String>>>,
     sticky_participants: Map<String, List<Pair<String, String>>>,
     grouping_enabled: Boolean = true,
     count_corrections: Map<String, ThreadCountCorrection> = emptyMap(),
@@ -314,7 +311,6 @@ fun build_tab_thread_rows(
             active_category = "",
             active_tabs = active_tabs,
             sort_mode = sort_mode,
-            cached_participants = cached_participants,
             sticky_participants = sticky_participants,
             grouping_enabled = grouping_enabled,
             count_corrections = count_corrections,
@@ -1158,7 +1154,6 @@ fun InboxScreen(
     }
 
     val sticky_participants = remember(current_folder) { mutableMapOf<String, List<Pair<String, String>>>() }
-    val cached_participants by mail_vm.thread_participants.collectAsStateWithLifecycle()
     val count_corrections by mail_vm.thread_count_corrections.collectAsStateWithLifecycle()
 
     val categories_enabled = current_folder == "inbox" &&
@@ -1236,14 +1231,12 @@ fun InboxScreen(
                 active_tabs = active_tabs,
                 sort_mode = sort_mode,
                 grouping_enabled = grouping_enabled,
-                cached_participants = cached_participants,
                 count_corrections = count_corrections,
             ) ?: build_tab_thread_rows(
                 emails = source,
                 categories_enabled = categories_enabled,
                 active_tabs = active_tabs,
                 sort_mode = sort_mode,
-                cached_participants = cached_participants,
                 sticky_participants = HashMap(sticky_participants),
                 grouping_enabled = grouping_enabled,
                 count_corrections = count_corrections,
@@ -1256,7 +1249,6 @@ fun InboxScreen(
                         active_tabs = active_tabs,
                         sort_mode = sort_mode,
                         grouping_enabled = grouping_enabled,
-                        cached_participants = cached_participants,
                         count_corrections = count_corrections,
                         rows = built,
                     ),
@@ -1283,7 +1275,6 @@ fun InboxScreen(
         categories_enabled,
         active_tabs,
         sort_mode,
-        cached_participants,
         count_corrections,
         grouping_enabled,
     ) {
@@ -1302,7 +1293,6 @@ fun InboxScreen(
                 categories_enabled = categories_enabled,
                 active_tabs = active_tabs,
                 sort_mode = sort_mode,
-                cached_participants = cached_participants,
                 sticky_participants = sticky_snapshot,
                 grouping_enabled = grouping_enabled,
                 count_corrections = count_corrections,
@@ -1315,7 +1305,6 @@ fun InboxScreen(
                     active_tabs = active_tabs,
                     sort_mode = sort_mode,
                     grouping_enabled = grouping_enabled,
-                    cached_participants = cached_participants,
                     count_corrections = count_corrections,
                     rows = rows,
                 ),
