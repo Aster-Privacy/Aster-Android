@@ -93,19 +93,19 @@ class HolidayOfferScreenshotTest(private val dark: Boolean) {
     private val ends_at: Instant = Instant.now().plus(Duration.ofDays(27).plusHours(15).plusMinutes(30))
 
     private val yearly_rows = listOf(
-        holiday_plan_row("star", "Star", "$28.99", "$20.29", true),
-        holiday_plan_row("nova", "Nova", "$86.99", "$60.89", true),
-        holiday_plan_row("supernova", "Supernova", "$173.99", "$121.79", true),
-        holiday_plan_row("duo", "Duo", "$119.99", "$83.99", true),
-        holiday_plan_row("family", "Family", "$263.99", "$184.79", true),
+        holiday_plan_row("star", "Star", "$28.99", "$17.39", true),
+        holiday_plan_row("nova", "Nova", "$86.99", "$52.19", true),
+        holiday_plan_row("supernova", "Supernova", "$173.99", "$104.39", true),
+        holiday_plan_row("duo", "Duo", "$119.99", "$71.99", true),
+        holiday_plan_row("family", "Family", "$263.99", "$158.39", true),
     )
 
     private val monthly_rows = listOf(
         holiday_plan_row("star", "Star", "$2.99", "", false, uncovered = true),
-        holiday_plan_row("nova", "Nova", "$8.99", "$6.29", true),
-        holiday_plan_row("supernova", "Supernova", "$17.99", "$12.59", true),
-        holiday_plan_row("duo", "Duo", "$11.99", "$8.39", true),
-        holiday_plan_row("family", "Family", "$26.99", "$18.89", true),
+        holiday_plan_row("nova", "Nova", "$8.99", "$5.39", true),
+        holiday_plan_row("supernova", "Supernova", "$17.99", "$10.79", true),
+        holiday_plan_row("duo", "Duo", "$11.99", "$7.19", true),
+        holiday_plan_row("family", "Family", "$26.99", "$16.19", true),
     )
 
     private fun out_dir(): File = File(System.getProperty("user.dir"), "build/screenshots/holiday").apply { mkdirs() }
@@ -158,7 +158,7 @@ class HolidayOfferScreenshotTest(private val dark: Boolean) {
         val ui = holiday_offer_ui(
             plan_code = plan_code,
             plan_name = plan.name,
-            percent_off = 30,
+            percent_off = 40,
             months = 12,
             interval = interval,
             rows = if (interval == HOLIDAY_YEARLY) yearly_rows else monthly_rows,

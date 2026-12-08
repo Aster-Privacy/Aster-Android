@@ -625,7 +625,7 @@ class BillingViewModelPlayTest {
     fun `launches the exact offer id the campaign maps`() = runTest {
         val nova_year_holiday = PlayOffer(
             "nova", "yearly", "tok_nova_year_holiday", "$86.99", 86_990_000, "EUR", "year",
-            offer_id = "holiday-30-1y",
+            offer_id = "holiday-40-1y",
             intro_formatted_price = "$60.89",
             intro_price_micros = 60_890_000,
         )
@@ -639,12 +639,12 @@ class BillingViewModelPlayTest {
             special_offer_eligible = true,
             special_offer_yearly = GooglePlaySpecialOffer("nova", "yearly", "half-price-1y", 50, 12),
         )
-        vm.start_play_special_offer("nova", "yearly", "holiday-30-1y")
+        vm.start_play_special_offer("nova", "yearly", "holiday-40-1y")
         advanceUntilIdle()
         val request = vm.state.value.play_purchase_request
         assertNotNull(request)
         assertEquals("tok_nova_year_holiday", request!!.offer.offer_token)
-        assertEquals("holiday-30-1y", request.offer.offer_id)
+        assertEquals("holiday-40-1y", request.offer.offer_id)
         assertTrue(request.special_offer)
     }
 
