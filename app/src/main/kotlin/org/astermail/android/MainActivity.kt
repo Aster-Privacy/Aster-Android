@@ -211,6 +211,7 @@ class MainActivity :
 
     companion object {
         const val EXTRA_OPEN_EMAIL_ID = "open_email_id"
+        const val EXTRA_OPEN_ACCOUNT_ID = "open_account_id"
         const val EXTRA_OPEN_SESSIONS = "open_sessions"
         const val EXTRA_OPEN_GUARD_REQUEST = "open_guard_request"
         const val EXTRA_OPEN_GUARD_CHANGES = "open_guard_changes"
@@ -395,6 +396,7 @@ class MainActivity :
             target_extra_keys = if (internal_launch_token.is_trusted(this, intent)) {
                 setOf(
                     EXTRA_OPEN_EMAIL_ID,
+                    EXTRA_OPEN_ACCOUNT_ID,
                     EXTRA_OPEN_SESSIONS,
                     EXTRA_OPEN_GUARD_REQUEST,
                     EXTRA_OPEN_GUARD_CHANGES,
@@ -502,6 +504,10 @@ class MainActivity :
             if (trusted) pending_launch.pending_open_sessions.value = true
         }
         consume_guard_extras(intent, trusted)
+        intent?.getStringExtra(EXTRA_OPEN_ACCOUNT_ID)?.let { account_id ->
+            intent.removeExtra(EXTRA_OPEN_ACCOUNT_ID)
+            if (trusted && account_id.isNotBlank()) pending_launch.pending_open_account_id.value = account_id
+        }
         val contact_sync_nonce = runCatching {
             intent?.getStringExtra(org.astermail.android.notifications.contact_sync_launch.EXTRA_NONCE)
         }.getOrNull()
@@ -627,6 +633,7 @@ private fun request_notification_permission(should_request: Boolean) {
 
 class pending_launch_state {
     val pending_open_email_id = mutableStateOf<String?>(null)
+    val pending_open_account_id = mutableStateOf<String?>(null)
     val pending_open_sessions = mutableStateOf(false)
     val pending_open_contact_sync = mutableStateOf(false)
     val pending_open_billing = mutableStateOf(false)
@@ -641,6 +648,7 @@ class pending_launch_state {
 
     fun has_pending_target(): Boolean =
         pending_open_email_id.value != null ||
+            pending_open_account_id.value != null ||
             pending_reveal_email_id.value != null ||
             pending_share.value != null ||
             pending_open_sessions.value ||
@@ -976,6 +984,26 @@ private fun AsterNavHost() {
     val pending_guard = pending.pending_guard_target.value
     val guard_accounts_vm: org.astermail.android.accounts.AccountsViewModel = hiltViewModel()
     val guard_switch_settings_vm = org.astermail.android.settings.shared_settings_view_model()
+    val pending_open_account = pending.pending_open_account_id.value
+    androidx.compose.runtime.LaunchedEffect(pending_open_account, is_signed_in_state, is_locked) {
+        if (pending_open_account.isNullOrBlank() || !is_signed_in_state || is_locked) return@LaunchedEffect
+        pending.pending_open_account_id.value = null
+        val route = org.astermail.android.guard.guard_launch_route_for(
+            pending_open_account,
+            guard_accounts_vm.current_account_id(),
+            guard_accounts_vm::has_stored_session,
+        )
+        if (route != org.astermail.android.guard.guard_launch_route.switch) return@LaunchedEffect
+        guard_accounts_vm.switch_account(pending_open_account) { restored ->
+            if (!restored) return@switch_account
+            guard_switch_settings_vm.reset_for_account_switch()
+            guard_switch_settings_vm.load_preferences(force = true)
+            guard_switch_settings_vm.load_signature()
+            nav_controller.navigate(routes.inbox) {
+                popUpTo(0) { inclusive = true }
+            }
+        }
+    }
     androidx.compose.runtime.LaunchedEffect(pending_guard, is_signed_in_state, is_locked) {
         if (pending_guard == null || !is_signed_in_state || is_locked) return@LaunchedEffect
         pending.pending_guard_target.value = null

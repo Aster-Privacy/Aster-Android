@@ -66,7 +66,7 @@ fun contact_sync_entry_point(context: Context): ContactSyncEntryPoint =
 
 class ContactSyncSession internal constructor(
     val repository: ContactsRepository,
-    private val client: ApiClient,
+    val client: ApiClient,
     private val keys: SessionKeyStore,
     private val still_valid: () -> Boolean,
 ) : AutoCloseable {

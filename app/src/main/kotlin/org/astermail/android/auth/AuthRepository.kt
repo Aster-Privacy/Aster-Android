@@ -2311,6 +2311,7 @@ class AuthRepository @Inject constructor(
         }
         if (current_id != null) {
             runCatching { session_snapshot_store.remove(current_id) }
+            runCatching { UnifiedPushState.remove_account(context, current_id) }
             if (remove_account) runCatching { forget_guard_device(current_id) }
             if (remove_account) runCatching { account_store.remove(current_id) }
             if (remove_account) {
@@ -3085,6 +3086,7 @@ class AuthRepository @Inject constructor(
                 runCatching { forget_guard_device(current_id) }
                 account_store.remove(current_id)
                 runCatching { session_snapshot_store.remove(current_id) }
+                runCatching { UnifiedPushState.remove_account(context, current_id) }
             }
             runCatching {
                 wipe_orphaned_outbox_attachments(context.filesDir, database().pending_send_dao().get_all().map { it.id })

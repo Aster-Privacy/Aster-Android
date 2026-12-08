@@ -1501,6 +1501,48 @@ class MailPollingWorker(
             return true
         }
 
+        fun account_generic_notification_id(account_id: String): Int =
+            message_notification_id("acct:$account_id".hashCode())
+
+        @Synchronized
+        fun show_account_generic(context: Context, account_id: String, account_label: String?): Boolean {
+            if (!can_post(context)) return false
+            val notification_id = account_generic_notification_id(account_id)
+            val open_intent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra(MainActivity.EXTRA_OPEN_ACCOUNT_ID, account_id)
+                putExtra(internal_launch_token.EXTRA_TOKEN, internal_launch_token.get(context))
+            }
+            val hide_label = org.astermail.android.security.AppLockNotificationPolicy.redacts_public_version(
+                app_lock_configured(context),
+                is_private_notifications(context),
+            )
+            val builder = base_builder(context, false)
+                .setContentTitle(localized(context).getString(R.string.app_name))
+                .setContentText(
+                    localized(context).resources.getQuantityString(R.plurals.new_mail_notification, 1, 1),
+                )
+                .setVisibility(NotificationCompat.VISIBILITY_SECRET)
+                .setGroup(GROUP_KEY_NEW_MAIL)
+                .setDeleteIntent(dismiss_intent(context, notification_id))
+                .setContentIntent(
+                    PendingIntent.getActivity(
+                        context, notification_id, open_intent,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                    ),
+                )
+            if (!hide_label && !account_label.isNullOrBlank()) {
+                builder.setSubText(org.astermail.android.mail.safe_display_text(account_label, SENDER_MAX_LENGTH))
+            }
+            builder.extras.putString(EXTRA_NOTIFIED_ACCOUNT, account_tag(account_id))
+            val manager = NotificationManagerCompat.from(context)
+            manager.notify(notification_id, builder.build())
+            post_group_summary(context, manager, notification_id)
+            return true
+        }
+
         fun notification_sender_label(trusted_name: String, raw_email: String?): String {
             val name = trusted_name.trim()
             if (name.isNotEmpty()) return name
