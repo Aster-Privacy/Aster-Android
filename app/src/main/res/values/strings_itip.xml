@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="itip_invite_yes">Yes</string>
+    <string name="itip_invite_maybe">Maybe</string>
+    <string name="itip_invite_no">No</string>
+    <string name="itip_invite_added_toast">Added to your calendar</string>
+    <string name="itip_invite_declined_toast">You declined this invite</string>
+    <string name="itip_invite_save_failed">Couldn\'t save to your calendar</string>
+    <string name="itip_attendee_accepted">Going</string>
+    <string name="itip_attendee_declined">Declined</string>
+    <string name="itip_attendee_pending">Awaiting reply</string>
+    <string name="itip_attendee_tentative">Maybe</string>
+    <string name="itip_invite_body_reply">%1$s replied %2$s to %3$s.</string>
+    <string name="itip_invite_body_when">When: %1$s</string>
+    <string name="itip_invite_card_add">Add to calendar</string>
+    <string name="itip_invite_card_cancel">Canceled event</string>
+    <string name="itip_invite_card_canceled_chip">Canceled</string>
+    <string name="itip_invite_card_guests">Guests</string>
+    <string name="itip_invite_card_in_calendar">In your calendar</string>
+    <string name="itip_invite_card_loading">Reading the invitation...</string>
+    <string name="itip_invite_card_organizer_label">Organizer: %1$s</string>
+    <string name="itip_invite_card_organizer_self">You organize this event.</string>
+    <string name="itip_invite_card_remove_canceled">Remove canceled event</string>
+    <string name="itip_invite_card_removed_toast">Event removed from your calendar.</string>
+    <string name="itip_invite_card_reply">Reply to your invitation</string>
+    <string name="itip_invite_card_reply_no_event">This event is not in your calendar.</string>
+    <string name="itip_invite_card_reply_recorded">This reply is now on your event.</string>
+    <string name="itip_invite_card_reply_unchanged">This reply did not change your event.</string>
+    <string name="itip_invite_card_reply_unmatched">This reply is not from a guest on this event, so your event did not change.</string>
+    <string name="itip_invite_card_request">Invitation</string>
+    <string name="itip_invite_card_unverified_sender">Aster can\'t confirm that this invitation came from %1$s. Before you add it to your calendar or open its links, make sure you trust the sender.</string>
+    <string name="itip_invite_card_update">Updated invitation</string>
+    <string name="itip_invite_card_update_unmatched">This message is not from the organizer of this event, so your event did not change.</string>
+    <string name="itip_invite_card_you">You</string>
+    <string name="itip_invite_card_reply_sent">Your reply went to the organizer.</string>
+    <string name="itip_invite_reply_subject">%1$s: %2$s @ %3$s</string>
+    <string name="itip_untitled_event">(No title)</string>
+    <string name="itip_invite_card_join">Join meeting</string>
+    <string name="itip_invite_card_calendar_failed">Your reply was sent, but Aster couldn\'t add this event to your calendar.</string>
+    <string name="itip_invite_card_reply_send_failed">Your reply didn\'t send. Try again.</string>
+    <string name="itip_invite_card_reply_address_unavailable">Aster didn\'t send your reply because the address that received this invitation can\'t send mail. To reply, turn that address back on.</string>
+    <string name="itip_invite_card_organizer_mismatch">%1$s sent this invitation, but it lists %2$s as the organizer. If you don\'t expect that, check with the organizer before you respond.</string>
+    <string name="itip_invite_card_reply_confirm">Your response goes to %2$s, not to the sender, %1$s. Send it only if you trust this organizer.</string>
+    <string name="itip_invite_card_reply_confirm_send">Send response</string>
+    <string name="itip_invite_your_response">Your response</string>
+</resources>

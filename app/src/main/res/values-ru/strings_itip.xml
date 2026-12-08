@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="itip_invite_yes">Да</string>
+    <string name="itip_invite_maybe">Возможно</string>
+    <string name="itip_invite_no">Нет</string>
+    <string name="itip_invite_added_toast">Добавлено в ваш календарь</string>
+    <string name="itip_invite_declined_toast">Вы отклонили это приглашение</string>
+    <string name="itip_invite_save_failed">Не удалось сохранить в вашем календаре</string>
+    <string name="itip_attendee_accepted">Придёт</string>
+    <string name="itip_attendee_declined">Отклонено</string>
+    <string name="itip_attendee_pending">Ожидает ответа</string>
+    <string name="itip_attendee_tentative">Возможно</string>
+    <string name="itip_invite_body_reply">%1$s ответил(а) %2$s на %3$s.</string>
+    <string name="itip_invite_body_when">Когда: %1$s</string>
+    <string name="itip_invite_card_add">Добавить в календарь</string>
+    <string name="itip_invite_card_cancel">Отменённое событие</string>
+    <string name="itip_invite_card_canceled_chip">Отменено</string>
+    <string name="itip_invite_card_guests">Гости</string>
+    <string name="itip_invite_card_in_calendar">В вашем календаре</string>
+    <string name="itip_invite_card_loading">Чтение приглашения...</string>
+    <string name="itip_invite_card_organizer_label">Организатор: %1$s</string>
+    <string name="itip_invite_card_organizer_self">Вы организуете это событие.</string>
+    <string name="itip_invite_card_remove_canceled">Удалить отменённое событие</string>
+    <string name="itip_invite_card_removed_toast">Событие удалено из вашего календаря.</string>
+    <string name="itip_invite_card_reply">Ответ на ваше приглашение</string>
+    <string name="itip_invite_card_reply_no_event">Этого события нет в вашем календаре.</string>
+    <string name="itip_invite_card_reply_recorded">Этот ответ сохранён в вашем событии.</string>
+    <string name="itip_invite_card_reply_unchanged">Этот ответ не изменил ваше событие.</string>
+    <string name="itip_invite_card_reply_unmatched">Этот ответ не от гостя этого события, поэтому событие не изменилось.</string>
+    <string name="itip_invite_card_request">Приглашение</string>
+    <string name="itip_invite_card_unverified_sender">Aster не может подтвердить, что это приглашение отправлено с адреса %1$s. Прежде чем добавить его в календарь или открыть ссылки, убедитесь, что доверяете отправителю.</string>
+    <string name="itip_invite_card_update">Обновлённое приглашение</string>
+    <string name="itip_invite_card_update_unmatched">Это сообщение не от организатора этого события, поэтому событие не изменилось.</string>
+    <string name="itip_invite_card_you">Вы</string>
+    <string name="itip_invite_card_reply_sent">Ваш ответ отправлен организатору.</string>
+    <string name="itip_invite_reply_subject">%1$s: %2$s @ %3$s</string>
+    <string name="itip_untitled_event">(Без названия)</string>
+    <string name="itip_invite_card_join">Присоединиться к встрече</string>
+    <string name="itip_invite_card_calendar_failed">Ваш ответ отправлен, но Aster не удалось добавить это событие в календарь.</string>
+    <string name="itip_invite_card_reply_send_failed">Не удалось отправить ответ. Повторите попытку.</string>
+    <string name="itip_invite_card_reply_address_unavailable">Aster не отправил ваш ответ, потому что адрес, на который пришло это приглашение, не может отправлять почту. Чтобы ответить, снова включите этот адрес.</string>
+    <string name="itip_invite_card_organizer_mismatch">Это приглашение отправлено с адреса %1$s, но организатором в нем указан %2$s. Если вы этого не ожидали, уточните у организатора, прежде чем отвечать.</string>
+    <string name="itip_invite_card_reply_confirm">Ваш ответ будет отправлен на адрес %2$s, а не отправителю %1$s. Отправляйте его, только если доверяете этому организатору.</string>
+    <string name="itip_invite_card_reply_confirm_send">Отправить ответ</string>
+    <string name="itip_invite_your_response">Ваш ответ</string>
+</resources>

@@ -26,6 +26,8 @@ import java.security.SecureRandom
 import org.astermail.android.api.keys.AccountKeyTokenResponse
 import org.astermail.android.api.keys.KeysApi
 import org.astermail.android.crypto.AccountKey
+import org.astermail.android.mail.invite.invite_calendar_bases
+import org.astermail.android.mail.invite.invite_calendar_context
 import org.astermail.android.storage.AccountKeyLoadTicket
 import org.astermail.android.storage.SessionKeyStore
 import org.astermail.android.util.passphrase_chars
@@ -64,6 +66,7 @@ class AccountKeyLoader(
         var write_keks: Map<String, ByteArray>? = null
         var write_serial = AccountKey.LEGACY_SERIAL
         var highest_serial = session_key_store.account_key_serial_floor()
+        val calendar_bases = ArrayList<ByteArray>()
         try {
             val keks = LinkedHashSet<String>()
             val seen = HashSet<String>()
@@ -76,19 +79,21 @@ class AccountKeyLoader(
                         write_serial = opened.serial
                         write_keks = AccountKey.DATA_CONTEXTS.associateWith {
                             AccountKey.derive_context_key(account_key, it)
-                        }
+                        } + (invite_calendar_context to AccountKey.derive_context_key(account_key, invite_calendar_context))
                     }
                     val id = MessageDigest.getInstance("SHA-256")
                         .digest(account_key)
                         .joinToString("") { "%02x".format(it) }
                     if (!seen.add(id)) continue
                     keks.addAll(AccountKey.derive_context_keks(account_key))
+                    calendar_bases.add(AccountKey.derive_context_key(account_key, invite_calendar_context))
                 } finally {
                     account_key.fill(0)
                 }
             }
             if (seen.isEmpty()) return 0
             if (!session_key_store.put_account_keks(keks.toList(), generation)) return 0
+            invite_calendar_bases.replace(calendar_bases, generation)
             session_key_store.raise_account_key_serial_floor(highest_serial, generation)
             val current_keks = write_keks
             if (
@@ -102,6 +107,7 @@ class AccountKeyLoader(
             return seen.size
         } finally {
             write_keks?.values?.forEach { it.fill(0) }
+            calendar_bases.forEach { it.fill(0) }
             chars.fill(' ')
         }
     }

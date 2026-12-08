@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="itip_invite_yes">Sim</string>
+    <string name="itip_invite_maybe">Talvez</string>
+    <string name="itip_invite_no">Não</string>
+    <string name="itip_invite_added_toast">Adicionado ao seu calendário</string>
+    <string name="itip_invite_declined_toast">Você recusou este convite</string>
+    <string name="itip_invite_save_failed">Não foi possível salvar no seu calendário</string>
+    <string name="itip_attendee_accepted">Vai</string>
+    <string name="itip_attendee_declined">Recusou</string>
+    <string name="itip_attendee_pending">Aguardando resposta</string>
+    <string name="itip_attendee_tentative">Talvez</string>
+    <string name="itip_invite_body_reply">%1$s respondeu %2$s a %3$s.</string>
+    <string name="itip_invite_body_when">Quando: %1$s</string>
+    <string name="itip_invite_card_add">Adicionar ao calendário</string>
+    <string name="itip_invite_card_cancel">Evento cancelado</string>
+    <string name="itip_invite_card_canceled_chip">Cancelado</string>
+    <string name="itip_invite_card_guests">Convidados</string>
+    <string name="itip_invite_card_in_calendar">No seu calendário</string>
+    <string name="itip_invite_card_loading">Lendo o convite...</string>
+    <string name="itip_invite_card_organizer_label">Organizador: %1$s</string>
+    <string name="itip_invite_card_organizer_self">Você organiza este evento.</string>
+    <string name="itip_invite_card_remove_canceled">Remover evento cancelado</string>
+    <string name="itip_invite_card_removed_toast">Evento removido do seu calendário.</string>
+    <string name="itip_invite_card_reply">Resposta ao seu convite</string>
+    <string name="itip_invite_card_reply_no_event">Este evento não está no seu calendário.</string>
+    <string name="itip_invite_card_reply_recorded">Esta resposta já está no seu evento.</string>
+    <string name="itip_invite_card_reply_unchanged">Esta resposta não alterou seu evento.</string>
+    <string name="itip_invite_card_reply_unmatched">Esta resposta não é de um convidado deste evento, então seu evento não mudou.</string>
+    <string name="itip_invite_card_request">Convite</string>
+    <string name="itip_invite_card_unverified_sender">O Aster não consegue confirmar que este convite veio de %1$s. Antes de adicioná-lo à sua agenda ou abrir os links, verifique se você confia no remetente.</string>
+    <string name="itip_invite_card_update">Convite atualizado</string>
+    <string name="itip_invite_card_update_unmatched">Esta mensagem não é do organizador deste evento, então seu evento não mudou.</string>
+    <string name="itip_invite_card_you">Você</string>
+    <string name="itip_invite_card_reply_sent">Sua resposta foi enviada ao organizador.</string>
+    <string name="itip_invite_reply_subject">%1$s: %2$s @ %3$s</string>
+    <string name="itip_untitled_event">(Sem título)</string>
+    <string name="itip_invite_card_join">Entrar na reunião</string>
+    <string name="itip_invite_card_calendar_failed">Sua resposta foi enviada, mas o Aster não conseguiu adicionar este evento à sua agenda.</string>
+    <string name="itip_invite_card_reply_send_failed">Não foi possível enviar sua resposta. Tente novamente.</string>
+    <string name="itip_invite_card_reply_address_unavailable">O Aster não enviou sua resposta porque o endereço que recebeu este convite não pode enviar e-mails. Para responder, ative esse endereço novamente.</string>
+    <string name="itip_invite_card_organizer_mismatch">%1$s enviou este convite, mas ele indica %2$s como organizador. Se você não esperava isso, confirme com o organizador antes de responder.</string>
+    <string name="itip_invite_card_reply_confirm">Sua resposta será enviada para %2$s, não para o remetente, %1$s. Envie-a somente se você confiar neste organizador.</string>
+    <string name="itip_invite_card_reply_confirm_send">Enviar resposta</string>
+    <string name="itip_invite_your_response">Sua resposta</string>
+</resources>

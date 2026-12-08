@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="itip_invite_yes">نعم</string>
+    <string name="itip_invite_maybe">ربما</string>
+    <string name="itip_invite_no">لا</string>
+    <string name="itip_invite_added_toast">تمت الإضافة إلى تقويمك</string>
+    <string name="itip_invite_declined_toast">لقد رفضت هذه الدعوة</string>
+    <string name="itip_invite_save_failed">تعذر الحفظ في تقويمك</string>
+    <string name="itip_attendee_accepted">سيحضر</string>
+    <string name="itip_attendee_declined">رفض</string>
+    <string name="itip_attendee_pending">بانتظار الرد</string>
+    <string name="itip_attendee_tentative">ربما</string>
+    <string name="itip_invite_body_reply">رد %1$s على %3$s بـ %2$s.</string>
+    <string name="itip_invite_body_when">الموعد: %1$s</string>
+    <string name="itip_invite_card_add">إضافة إلى التقويم</string>
+    <string name="itip_invite_card_cancel">حدث ملغى</string>
+    <string name="itip_invite_card_canceled_chip">ملغى</string>
+    <string name="itip_invite_card_guests">الضيوف</string>
+    <string name="itip_invite_card_in_calendar">في تقويمك</string>
+    <string name="itip_invite_card_loading">جارٍ قراءة الدعوة...</string>
+    <string name="itip_invite_card_organizer_label">المنظّم: %1$s</string>
+    <string name="itip_invite_card_organizer_self">أنت منظم هذا الحدث.</string>
+    <string name="itip_invite_card_remove_canceled">إزالة الحدث الملغى</string>
+    <string name="itip_invite_card_removed_toast">تمت إزالة الحدث من تقويمك.</string>
+    <string name="itip_invite_card_reply">رد على دعوتك</string>
+    <string name="itip_invite_card_reply_no_event">هذا الحدث ليس في تقويمك.</string>
+    <string name="itip_invite_card_reply_recorded">تم تسجيل هذا الرد في حدثك.</string>
+    <string name="itip_invite_card_reply_unchanged">لم يغيّر هذا الرد حدثك.</string>
+    <string name="itip_invite_card_reply_unmatched">هذا الرد ليس من ضيف في هذا الحدث، لذا لم يتغير حدثك.</string>
+    <string name="itip_invite_card_request">دعوة</string>
+    <string name="itip_invite_card_unverified_sender">لا يستطيع Aster التأكد من أن هذه الدعوة وردت من %1$s. قبل إضافتها إلى تقويمك أو فتح روابطها، تأكد من أنك تثق بالمرسل.</string>
+    <string name="itip_invite_card_update">دعوة محدّثة</string>
+    <string name="itip_invite_card_update_unmatched">هذه الرسالة ليست من منظم هذا الحدث، لذا لم يتغير حدثك.</string>
+    <string name="itip_invite_card_you">أنت</string>
+    <string name="itip_invite_card_reply_sent">تم إرسال ردك إلى المنظم.</string>
+    <string name="itip_invite_reply_subject">%1$s: %2$s @ %3$s</string>
+    <string name="itip_untitled_event">(بلا عنوان)</string>
+    <string name="itip_invite_card_join">الانضمام إلى الاجتماع</string>
+    <string name="itip_invite_card_calendar_failed">تم إرسال ردك، لكن تعذّر على Aster إضافة هذا الحدث إلى تقويمك.</string>
+    <string name="itip_invite_card_reply_send_failed">تعذّر إرسال ردك. حاول مرة أخرى.</string>
+    <string name="itip_invite_card_reply_address_unavailable">لم يرسل Aster ردك لأن العنوان الذي تلقى هذه الدعوة لا يمكنه إرسال البريد. للرد، أعد تفعيل هذا العنوان.</string>
+    <string name="itip_invite_card_organizer_mismatch">أرسل %1$s هذه الدعوة، لكنها تذكر %2$s بصفته المنظِّم. إذا لم تكن تتوقع ذلك، فتحقق مع المنظِّم قبل الرد.</string>
+    <string name="itip_invite_card_reply_confirm">سيُرسل ردك إلى %2$s، وليس إلى المرسِل %1$s. لا ترسله إلا إذا كنت تثق بهذا المنظِّم.</string>
+    <string name="itip_invite_card_reply_confirm_send">إرسال الرد</string>
+    <string name="itip_invite_your_response">ردك</string>
+</resources>
