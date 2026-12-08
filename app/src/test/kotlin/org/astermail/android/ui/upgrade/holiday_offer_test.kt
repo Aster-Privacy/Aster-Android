@@ -207,4 +207,9 @@ class HolidayOfferTest {
         assertEquals(8, text.spanStyles[0].end)
         assertEquals(0, bold_part("abc", "zz", bold).spanStyles.size)
     }
+
+    @Test
+    fun default_percent_matches_the_holiday_sale() {
+        assertEquals(40, SPECIAL_OFFER_DEFAULT_PERCENT_OFF)
+    }
 }
