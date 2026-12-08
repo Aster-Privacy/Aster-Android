@@ -743,6 +743,22 @@ object AsterTimePreferences {
         private set
 
     @Volatile
+    private var last_day_stamp: Long = day_stamp(System.currentTimeMillis())
+
+    private fun day_stamp(now_ms: Long): Long {
+        val calendar = account_calendar().apply { timeInMillis = now_ms }
+        return calendar.get(Calendar.YEAR) * 1000L + calendar.get(Calendar.DAY_OF_YEAR)
+    }
+
+    @Synchronized
+    fun note_clock(now_ms: Long = System.currentTimeMillis()) {
+        val stamp = day_stamp(now_ms)
+        if (stamp == last_day_stamp) return
+        last_day_stamp = stamp
+        generation += 1
+    }
+
+    @Volatile
     private var device_use_24h: Boolean = false
 
     @Volatile

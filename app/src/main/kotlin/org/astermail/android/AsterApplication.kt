@@ -368,6 +368,7 @@ class AsterApplication : Application(), ImageLoaderFactory, androidx.work.Config
                     androidx.lifecycle.Lifecycle.Event.ON_STOP ->
                         connections.note_background(android.os.SystemClock.elapsedRealtime())
                     androidx.lifecycle.Lifecycle.Event.ON_START -> {
+                        org.astermail.android.ui.mail.AsterTimePreferences.note_clock()
                         val reset = Thread { connections.note_foreground(android.os.SystemClock.elapsedRealtime()) }
                         reset.start()
                         runCatching { reset.join(stale_connection_reset_wait_ms) }
