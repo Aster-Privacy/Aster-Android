@@ -54,7 +54,6 @@ class BuildThreadRowsTest {
         categories_enabled: Boolean = false,
         active_category: String = "primary",
         sort_mode: InboxSortMode = InboxSortMode.newest,
-        cached: Map<String, List<Pair<String, String>>> = emptyMap(),
         sticky: Map<String, List<Pair<String, String>>> = emptyMap(),
         grouping_enabled: Boolean = true,
     ) = build_thread_rows(
@@ -63,7 +62,6 @@ class BuildThreadRowsTest {
         active_category = active_category,
         active_tabs = CATEGORY_TABS,
         sort_mode = sort_mode,
-        cached_participants = cached,
         sticky_participants = sticky,
         grouping_enabled = grouping_enabled,
     )
@@ -160,13 +158,54 @@ class BuildThreadRowsTest {
 
     @Test
     fun the_richest_participant_list_wins_and_is_reported_back() {
-        val cached = mapOf("a" to listOf("One" to "one@x.com", "Two" to "two@x.com"))
-        val sticky = mapOf("a" to listOf("Only" to "only@x.com"))
+        val sticky = mapOf("a" to listOf("One" to "one@x.com", "Two" to "two@x.com"))
 
-        val result = build(listOf(email("a", 100)), cached = cached, sticky = sticky)
+        val result = build(listOf(email("a", 100)), sticky = sticky)
 
-        assertEquals(cached["a"], result.rows.single().participants)
-        assertEquals(cached["a"], result.participants["a"])
+        assertEquals(sticky["a"], result.rows.single().participants)
+        assertEquals(sticky["a"], result.participants["a"])
+    }
+
+    private fun conversation_row_avatars(emails: List<Email>, sticky: Map<String, List<Pair<String, String>>>) =
+        build(emails, sticky = sticky).let { result ->
+            val row = result.rows.single()
+            val shown = vetted_participants(
+                participants = row.participants,
+                newest_name = row.newest.sender_name,
+                newest_email = row.newest.sender_email,
+                single_sender = false,
+                newest_vetted = false,
+            )
+            shown to result.participants
+        }
+
+    @Test
+    fun inbox_row_avatars_stay_the_same_after_the_thread_is_opened() {
+        val inbox = listOf(
+            threaded("r1", "t1", 100).copy(sender_name = "Contact", sender_email = "contact@example.com"),
+            threaded("r2", "t1", 300).copy(sender_name = "Contact", sender_email = "contact@example.com"),
+        )
+
+        val (before, carried) = conversation_row_avatars(inbox, emptyMap())
+        val (after, _) = conversation_row_avatars(inbox, carried)
+
+        assertEquals(listOf("Contact" to "contact@example.com"), before)
+        assertEquals(before, after)
+    }
+
+    @Test
+    fun a_list_that_holds_both_sides_stacks_both_avatars_from_the_first_build() {
+        val all_mail = listOf(
+            threaded("r1", "t1", 100).copy(sender_name = "Contact", sender_email = "contact@example.com"),
+            threaded("s1", "t1", 200).copy(sender_name = "Me", sender_email = "me@example.com"),
+            threaded("r2", "t1", 300).copy(sender_name = "Contact", sender_email = "contact@example.com"),
+        )
+
+        val (before, carried) = conversation_row_avatars(all_mail, emptyMap())
+        val (after, _) = conversation_row_avatars(all_mail, carried)
+
+        assertEquals(listOf("Contact" to "contact@example.com", "Me" to "me@example.com"), before)
+        assertEquals(before, after)
     }
 
     @Test
