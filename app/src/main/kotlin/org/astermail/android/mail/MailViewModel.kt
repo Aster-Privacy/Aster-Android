@@ -1331,8 +1331,18 @@ class MailViewModel @Inject constructor(
         if (!list_due) return
         _inbox_state.update { it.copy(list_stale_since = now) }
         start_wake_sync(replace_stale = true)
+        resume_open_thread()
+    }
+
+    private fun resume_open_thread() {
         val thread = _thread_state.value
-        if (thread.item != null && !thread.is_loading) refresh_current_thread()
+        val item = thread.item ?: return
+        val can_merge = repository.is_conversation_grouping_enabled && !item.thread_token.isNullOrBlank()
+        when (resume_thread_action_for(thread.is_loading, thread.messages, can_merge)) {
+            resume_thread_action.merge -> revalidate_open_thread()
+            resume_thread_action.reload -> refresh_current_thread()
+            resume_thread_action.keep -> Unit
+        }
     }
 
     override fun on_network_regained() {
@@ -2067,8 +2077,7 @@ class MailViewModel @Inject constructor(
             silent_revalidate(s.current_folder)
             retry_resume_revalidate(s.current_folder)
         }
-        val thread = _thread_state.value
-        if (thread.item != null && !thread.is_loading) refresh_current_thread()
+        resume_open_thread()
     }
 
     private var resume_retry_job: Job? = null

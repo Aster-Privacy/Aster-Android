@@ -27,6 +27,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -292,6 +293,63 @@ class ForegroundSyncTest {
 
         assertEquals(2, calls())
         assertEquals("new", vm.inbox_state.value.items.first().id)
+    }
+
+    private fun opened_message(id: String) = ThreadMessageDecrypted(
+        id = id,
+        sender_name = "Sender $id",
+        sender_email = "$id@example.com",
+        to_label = "me",
+        timestamp = "2026-04-26T10:00:00Z",
+        body_text = "Body $id",
+        body_html = "<p>Body $id</p>",
+        is_encrypted = true,
+        is_read = true,
+        raw_item = mockk(relaxed = true),
+    )
+
+    @Test
+    fun `returning to an open message merges the thread without reloading its body`() = runTest {
+        serve({ Result.success(page("a")) }, { Result.success(page("new", "a")) })
+        var thread_fetches = 0
+        coEvery { repository.fetch_thread("thread_a") } answers {
+            thread_fetches += 1
+            Result.success(listOf(opened_message("a")))
+        }
+        coEvery { repository.decrypt_single_thread_message(any()) } returns opened_message("a")
+        vm.load_inbox("inbox")
+        advanceUntilIdle()
+        vm.load_thread("a")
+        advanceUntilIdle()
+        val shown = vm.thread_state.value.messages
+        val fetches_before = thread_fetches
+        assertEquals(listOf("a"), shown.map { it.id })
+
+        val seen_blank = mutableListOf<Boolean>()
+        val watcher = backgroundScope.launch {
+            vm.thread_state.collect { seen_blank += it.is_loading || it.messages.isEmpty() }
+        }
+        runCurrent()
+
+        vm.on_process_background()
+        clock += 60_000L
+        vm.on_process_foreground()
+        advanceUntilIdle()
+        watcher.cancel()
+
+        assertTrue(thread_fetches > fetches_before)
+        assertFalse(seen_blank.any { it })
+        assertEquals(listOf("a"), vm.thread_state.value.messages.map { it.id })
+    }
+
+    @Test
+    fun `resume merges a grouped thread and keeps a readable single message`() {
+        val readable = listOf(opened_message("a"))
+        val pending = listOf(opened_message("a").copy(body_text = "", body_html = null, is_body_pending = true))
+        assertEquals(resume_thread_action.merge, resume_thread_action_for(false, readable, can_merge = true))
+        assertEquals(resume_thread_action.keep, resume_thread_action_for(false, readable, can_merge = false))
+        assertEquals(resume_thread_action.reload, resume_thread_action_for(false, pending, can_merge = false))
+        assertEquals(resume_thread_action.keep, resume_thread_action_for(true, pending, can_merge = true))
     }
 
     @Test
