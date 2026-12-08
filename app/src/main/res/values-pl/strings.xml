@@ -3969,7 +3969,6 @@
     <string name="shared_mailboxes_no_grant">Nie masz jeszcze dostępu do tej skrzynki. Poproś administratora o dodanie Cię.</string>
     <string name="shared_mailboxes_grant_unreadable">Nie udało się odczytać Twojego klucza dostępu do tej skrzynki. Poproś administratora o ponowne dodanie Cię.</string>
     <string name="shared_mailboxes_grant_wrong">Ten klucz dostępu należy do innej skrzynki. Poproś administratora o ponowne dodanie Cię.</string>
-    <string name="shared_mailboxes_grant_pending">Ta skrzynka jest jeszcze konfigurowana. Administrator musi dokończyć konfigurację w przeglądarce.</string>
     <string name="shared_mailboxes_keys_locked">Klucze Twojego konta są niedostępne. Zaloguj się ponownie i spróbuj jeszcze raz.</string>
     <string name="switch_yearly_discount_ends">Twoja obecna zniżka nie przechodzi na rozliczenie roczne, więc powyższa kwota jej nie uwzględnia.</string>
     <string name="onboarding_username_subtitle">Witamy w Aster. Wybierz nazwę użytkownika, aby zacząć.</string>

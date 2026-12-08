@@ -3902,7 +3902,6 @@
     <string name="shared_mailboxes_no_grant">Du hast noch keinen Zugriff auf dieses Postfach. Bitte einen Administrator, dich hinzuzufügen.</string>
     <string name="shared_mailboxes_grant_unreadable">Dein Zugriffsschlüssel für dieses Postfach konnte nicht gelesen werden. Bitte einen Administrator, dich erneut hinzuzufügen.</string>
     <string name="shared_mailboxes_grant_wrong">Dieser Zugriffsschlüssel gehört zu einem anderen Postfach. Bitte einen Administrator, dich erneut hinzuzufügen.</string>
-    <string name="shared_mailboxes_grant_pending">Dieses Postfach wird noch eingerichtet. Ein Administrator muss die Einrichtung im Web abschließen.</string>
     <string name="shared_mailboxes_keys_locked">Deine Kontoschlüssel sind nicht verfügbar. Melde dich erneut an und versuche es noch einmal.</string>
     <string name="switch_yearly_discount_ends">Ihr aktueller Rabatt gilt nicht für die jährliche Abrechnung, daher ist er im obigen Betrag nicht enthalten.</string>
     <string name="onboarding_username_subtitle">Willkommen bei Aster. Wähle einen Benutzernamen, um loszulegen.</string>

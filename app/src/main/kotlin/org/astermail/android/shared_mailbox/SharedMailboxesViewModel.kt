@@ -33,6 +33,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.astermail.android.api.family.FamilyApi
 import org.astermail.android.api.family.SharedMailboxInfo
+import org.astermail.android.api.family.SharedMailboxMyGrant
+import org.astermail.android.api.keys.KeysApi
 import org.astermail.android.crypto.SharedMailboxGrant
 import org.astermail.android.crypto.SharedMailboxGrantFailure
 import org.astermail.android.crypto.SharedMailboxGrantResult
@@ -49,7 +51,23 @@ fun shared_mailbox_block(info: SharedMailboxInfo): SharedMailboxBlock? = when {
 
 fun shared_mailbox_address(info: SharedMailboxInfo): String = "${info.username}@${info.email_domain}"
 
-enum class SharedMailboxOpenFailure { UNREADABLE, WRONG_MAILBOX, PENDING_SETUP, KEYS_LOCKED }
+fun granter_address(grant: SharedMailboxMyGrant): String =
+    "${grant.granted_by_username}@${grant.granted_by_email_domain}"
+
+fun is_self_grant(
+    grant: SharedMailboxMyGrant,
+    granter_email: String,
+    own_user_id: String?,
+    own_email: String?,
+): Boolean {
+    val by_id = grant.granted_by.isNotBlank() && grant.granted_by == own_user_id
+    val by_email = grant.granted_by_username.isNotBlank() &&
+        !own_email.isNullOrBlank() &&
+        granter_email.equals(own_email, ignoreCase = true)
+    return by_id || by_email
+}
+
+enum class SharedMailboxOpenFailure { UNREADABLE, WRONG_MAILBOX, KEYS_LOCKED }
 
 data class SharedMailboxesState(
     val is_loading: Boolean = true,
@@ -62,6 +80,7 @@ data class SharedMailboxesState(
 class SharedMailboxesViewModel @Inject constructor(
     private val family_api: FamilyApi,
     private val session_key_store: SessionKeyStore,
+    private val keys_api: KeysApi,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(SharedMailboxesState())
@@ -100,6 +119,14 @@ class SharedMailboxesViewModel @Inject constructor(
     fun open(info: SharedMailboxInfo, on_ready: (email: String, login_secret: String) -> Unit) {
         val grant = info.my_grant ?: return
         viewModelScope.launch {
+            val granter_email = granter_address(grant)
+            val granter_public_key = fetch_granter_public_key(grant, granter_email)
+            val self_grant = is_self_grant(
+                grant = grant,
+                granter_email = granter_email,
+                own_user_id = session_key_store.get_user_id(),
+                own_email = session_key_store.get_user_email(),
+            )
             val identity_key = session_key_store.get_identity_key()
             val passphrase = session_key_store.get_passphrase()
             if (identity_key == null || passphrase == null) {
@@ -116,7 +143,15 @@ class SharedMailboxesViewModel @Inject constructor(
             val email = shared_mailbox_address(info)
             val outcome = try {
                 withContext(Dispatchers.Default) {
-                    SharedMailboxGrant.open(grant.wrapped_grant, email, info.mailbox_user_id, keys, chars)
+                    SharedMailboxGrant.open(
+                        wrapped_grant = grant.wrapped_grant,
+                        mailbox_email = email,
+                        mailbox_user_id = info.mailbox_user_id,
+                        own_private_keys = keys,
+                        passphrase = chars,
+                        granter_public_key = granter_public_key,
+                        is_self_grant = self_grant,
+                    )
                 }
             } finally {
                 chars.fill('\u0000')
@@ -126,11 +161,23 @@ class SharedMailboxesViewModel @Inject constructor(
                 is SharedMailboxGrantResult.Failed -> _state.value = _state.value.copy(
                     open_failure = when (outcome.reason) {
                         SharedMailboxGrantFailure.UNREADABLE -> SharedMailboxOpenFailure.UNREADABLE
+                        SharedMailboxGrantFailure.UNVERIFIED -> SharedMailboxOpenFailure.UNREADABLE
                         SharedMailboxGrantFailure.WRONG_MAILBOX -> SharedMailboxOpenFailure.WRONG_MAILBOX
-                        SharedMailboxGrantFailure.PENDING_SETUP -> SharedMailboxOpenFailure.PENDING_SETUP
                     },
                 )
             }
+        }
+    }
+
+    private suspend fun fetch_granter_public_key(grant: SharedMailboxMyGrant, granter_email: String): String? {
+        if (grant.granted_by_username.isBlank()) return null
+        return try {
+            keys_api.get_recipient_public_key(grant.granted_by_username, granter_email).public_key
+                .takeIf { it.isNotBlank() }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            null
         }
     }
 }
