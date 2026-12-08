@@ -440,4 +440,6 @@
         <item quantity="many">تبقى لديك %1$d محاولات قبل قفل حسابك لمدة 15 دقيقة.</item>
         <item quantity="other">تبقى لديك %1$d محاولات قبل قفل حسابك لمدة 15 دقيقة.</item>
     </plurals>
+    <string name="guard_approve_unreachable_title">تعذّر تحميل هذا الطلب</string>
+    <string name="guard_approve_unreachable">تعذّر على Aster Mail الوصول إلى الخادم. تحقّق من اتصالك، ثم حاول مرة أخرى.</string>
 </resources>

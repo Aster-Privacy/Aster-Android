@@ -400,4 +400,6 @@
         <item quantity="one">Du hast noch 1 Versuch, bevor dein Konto für 15 Minuten gesperrt wird.</item>
         <item quantity="other">Du hast noch %1$d Versuche, bevor dein Konto für 15 Minuten gesperrt wird.</item>
     </plurals>
+    <string name="guard_approve_unreachable_title">Diese Anfrage kann nicht geladen werden</string>
+    <string name="guard_approve_unreachable">Aster Mail konnte den Server nicht erreichen. Überprüfe deine Verbindung und versuche es dann erneut.</string>
 </resources>

@@ -390,4 +390,6 @@
     <plurals name="guard_step_up_attempts_left">
         <item quantity="other">您还可以尝试 %1$d 次，之后账户将被锁定 15 分钟。</item>
     </plurals>
+    <string name="guard_approve_unreachable_title">无法加载此请求</string>
+    <string name="guard_approve_unreachable">Aster Mail 无法连接到服务器。请检查网络连接，然后重试。</string>
 </resources>

@@ -400,4 +400,6 @@
         <item quantity="one">Je hebt nog 1 poging voordat je account 15 minuten wordt vergrendeld.</item>
         <item quantity="other">Je hebt nog %1$d pogingen voordat je account 15 minuten wordt vergrendeld.</item>
     </plurals>
+    <string name="guard_approve_unreachable_title">Dit verzoek kan niet worden geladen</string>
+    <string name="guard_approve_unreachable">Aster Mail kon de server niet bereiken. Controleer je verbinding en probeer het opnieuw.</string>
 </resources>

@@ -420,4 +420,6 @@
         <item quantity="many">Осталось попыток до блокировки аккаунта на 15 минут: %1$d.</item>
         <item quantity="other">Осталось попыток до блокировки аккаунта на 15 минут: %1$d.</item>
     </plurals>
+    <string name="guard_approve_unreachable_title">Не удаётся загрузить этот запрос</string>
+    <string name="guard_approve_unreachable">Aster Mail не удалось подключиться к серверу. Проверьте подключение и повторите попытку.</string>
 </resources>

@@ -390,4 +390,6 @@
     <plurals name="guard_step_up_attempts_left">
         <item quantity="other">アカウントが15分間ロックされるまで、あと%1$d回試せます。</item>
     </plurals>
+    <string name="guard_approve_unreachable_title">このリクエストを読み込めません</string>
+    <string name="guard_approve_unreachable">Aster Mail がサーバーに接続できませんでした。接続を確認してから、もう一度お試しください。</string>
 </resources>

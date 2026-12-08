@@ -420,4 +420,6 @@
         <item quantity="many">Pozostałe próby przed zablokowaniem konta na 15 minut: %1$d.</item>
         <item quantity="other">Pozostałe próby przed zablokowaniem konta na 15 minut: %1$d.</item>
     </plurals>
+    <string name="guard_approve_unreachable_title">Nie można wczytać tej prośby</string>
+    <string name="guard_approve_unreachable">Aster Mail nie może połączyć się z serwerem. Sprawdź połączenie i spróbuj ponownie.</string>
 </resources>
