@@ -713,25 +713,6 @@ class MailViewModel @Inject constructor(
         else -> org.astermail.android.localized_api_error(context, error, context.getString(fallback))
     }
 
-    private val _thread_participants = MutableStateFlow<Map<String, List<Pair<String, String>>>>(emptyMap())
-    val thread_participants: StateFlow<Map<String, List<Pair<String, String>>>> = _thread_participants.asStateFlow()
-
-    private fun cache_thread_participants(thread_token: String?, messages: List<ThreadMessageDecrypted>) {
-        if (thread_token.isNullOrBlank() || messages.size < 2) return
-        val ordered = messages.sortedByDescending { it.timestamp }
-        val seen = mutableSetOf<String>()
-        val participants = mutableListOf<Pair<String, String>>()
-        for (m in ordered) {
-            val shown_name = m.display_sender_name ?: m.sender_name
-            val shown_email = m.display_sender_email ?: m.sender_email
-            val key = shown_email.lowercase(java.util.Locale.ROOT).ifBlank { shown_name.lowercase(java.util.Locale.ROOT) }
-            if (key.isBlank()) continue
-            if (seen.add(key)) participants.add(shown_name to shown_email)
-        }
-        if (participants.size < 2) return
-        _thread_participants.update { it + (thread_token to participants) }
-    }
-
     private val _thread_count_corrections =
         MutableStateFlow<Map<String, org.astermail.android.ui.mail.ThreadCountCorrection>>(emptyMap())
     val thread_count_corrections: StateFlow<Map<String, org.astermail.android.ui.mail.ThreadCountCorrection>> =
@@ -1302,7 +1283,6 @@ class MailViewModel @Inject constructor(
         inbox_attachment_probed.clear()
         search_attachment_cache.clear()
         inbox_attachment_seeded.set(false)
-        _thread_participants.value = emptyMap()
         _thread_count_corrections.value = emptyMap()
         repository.clear_account_data()
         runCatching { AsterProfileResolverHolder.shared?.clear() }
@@ -2740,7 +2720,6 @@ class MailViewModel @Inject constructor(
         val applied = merged ?: return
         val before_ids = start.messages.map { it.id }.toSet()
         val added = applied.filter { it.id !in before_ids }
-        cache_thread_participants(token, applied)
         record_thread_count(token, item.thread_message_count, fetched)
         if (added.isNotEmpty()) load_attachments_for_thread(added)
         load_reactions(applied)
@@ -2941,7 +2920,6 @@ class MailViewModel @Inject constructor(
                         )
                         log_body_paint("network")
                         preload_neighbors_later(item_id)
-                        cache_thread_participants(thread_token, resolved)
                         if (messages.isNotEmpty()) {
                             record_thread_count(thread_token, item.thread_message_count, messages)
                         }
@@ -2971,7 +2949,6 @@ class MailViewModel @Inject constructor(
                                 attachments = carried_attachments(item_id),
                             ),
                         )
-                        cache_thread_participants(thread_token, kept)
                         load_attachments_for_thread(kept, early_attachments)
                     },
                 )
@@ -3104,7 +3081,6 @@ class MailViewModel @Inject constructor(
         preload_neighbors_later(item_id)
         val token = preloaded.thread_token
         if (token != null) {
-            cache_thread_participants(token, messages)
             record_thread_count(token, item.thread_message_count, messages)
             viewModelScope.launch(Dispatchers.IO) {
                 runCatching { repository.persist_opened_thread(token, messages) }

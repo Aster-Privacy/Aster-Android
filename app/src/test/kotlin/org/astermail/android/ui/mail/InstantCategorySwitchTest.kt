@@ -58,7 +58,6 @@ class InstantCategorySwitchTest {
         categories_enabled = true,
         active_tabs = CATEGORY_TABS,
         sort_mode = InboxSortMode.newest,
-        cached_participants = emptyMap(),
         sticky_participants = emptyMap(),
         grouping_enabled = grouping,
     )
@@ -69,7 +68,6 @@ class InstantCategorySwitchTest {
         active_category = tab,
         active_tabs = CATEGORY_TABS,
         sort_mode = InboxSortMode.newest,
-        cached_participants = emptyMap(),
         sticky_participants = emptyMap(),
         grouping_enabled = grouping,
     ).rows
@@ -100,8 +98,7 @@ class InstantCategorySwitchTest {
             categories_enabled = false,
             active_tabs = CATEGORY_TABS,
             sort_mode = InboxSortMode.newest,
-            cached_participants = emptyMap(),
-            sticky_participants = emptyMap(),
+                sticky_participants = emptyMap(),
         )
         assertEquals(6, tab_rows_for(all, false, "updates").size)
     }
