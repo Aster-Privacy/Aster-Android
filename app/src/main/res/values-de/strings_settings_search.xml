@@ -64,6 +64,7 @@
     <string name="search_keywords_translation">übersetzen, Übersetzer, Übersetzung, Fremdsprache</string>
     <string name="search_keywords_login_alerts">Anmeldewarnungen, neue Anmeldung, Sicherheitswarnungen</string>
     <string name="search_keywords_time_format">24 Stunden, 12 Stunden, Uhr, Uhrzeit</string>
+    <string name="search_keywords_date_format">Datum, Tag, Monat, Jahr, Kalender</string>
     <string name="search_keywords_trash">Papierkorb leeren, endgültig löschen, automatisch löschen</string>
     <string name="search_keywords_contacts">Kontakte, Adressbuch, Telefonkontakte, Kontakte synchronisieren</string>
     <string name="search_keywords_categories">Tabs, Kategorien, Allgemein, Werbung, Soziale Netzwerke, Benachrichtigungen</string>

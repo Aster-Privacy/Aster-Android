@@ -2986,6 +2986,7 @@
     <string name="time_format">시간 형식</string>
     <string name="time_format_12h">12시간</string>
     <string name="time_format_24h">24시간</string>
+    <string name="date_format">날짜 형식</string>
     <string name="trusted_device_revoke_confirm">이 기기는 다음에 로그인할 때 인증 코드가 필요합니다.</string>
     <string name="unstar_failed">별표를 제거하지 못했습니다</string>
     <string name="vacation_date_not_set">설정되지 않음</string>

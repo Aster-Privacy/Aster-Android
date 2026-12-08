@@ -64,6 +64,7 @@
     <string name="search_keywords_translation">翻译, 翻译器, 外语</string>
     <string name="search_keywords_login_alerts">登录提醒, 新登录, 安全提醒</string>
     <string name="search_keywords_time_format">24 小时, 12 小时, 时钟, 时间</string>
+    <string name="search_keywords_date_format">日期, 日, 月, 年, 日历</string>
     <string name="search_keywords_trash">清空废纸篓, 永久删除, 自动删除</string>
     <string name="search_keywords_contacts">联系人, 通讯录, 手机联系人, 同步联系人</string>
     <string name="search_keywords_categories">标签页, 类别, 主要, 推广, 社交, 动态</string>

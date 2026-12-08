@@ -2988,6 +2988,7 @@
     <string name="time_format">時刻形式</string>
     <string name="time_format_12h">12時間制（午後1:30）</string>
     <string name="time_format_24h">24時間制（13:30）</string>
+    <string name="date_format">日付形式</string>
     <string name="trusted_device_revoke_confirm">この端末では次回のサインイン時に確認コードが必要になります。</string>
     <string name="unstar_failed">スターを外せませんでした</string>
     <string name="vacation_date_not_set">未設定</string>

@@ -3094,6 +3094,7 @@
     <string name="time_format">تنسيق الوقت</string>
     <string name="time_format_12h">12 ساعة (1:30 م)</string>
     <string name="time_format_24h">24 ساعة (13:30)</string>
+    <string name="date_format">تنسيق التاريخ</string>
     <string name="trusted_device_revoke_confirm">سيطلب هذا الجهاز رمز تحقق في المرة القادمة التي يسجّل فيها الدخول.</string>
     <string name="unstar_failed">تعذر إزالة النجمة</string>
     <string name="vacation_date_not_set">غير محدد</string>

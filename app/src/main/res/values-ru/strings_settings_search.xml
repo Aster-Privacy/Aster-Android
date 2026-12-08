@@ -64,6 +64,7 @@
     <string name="search_keywords_translation">перевести, переводчик, перевод, иностранный язык</string>
     <string name="search_keywords_login_alerts">оповещения о входе, новый вход, оповещения безопасности</string>
     <string name="search_keywords_time_format">24 часа, 12 часов, часы, время</string>
+    <string name="search_keywords_date_format">дата, день, месяц, год, календарь</string>
     <string name="search_keywords_trash">очистить корзину, удалить навсегда, автоудаление</string>
     <string name="search_keywords_contacts">контакты, адресная книга, контакты телефона, синхронизировать контакты</string>
     <string name="search_keywords_categories">вкладки, категории, основные, промоакции, соцсети, оповещения</string>

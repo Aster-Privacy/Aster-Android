@@ -64,6 +64,7 @@
     <string name="search_keywords_translation">traduzir, tradutor, tradução, idioma estrangeiro</string>
     <string name="search_keywords_login_alerts">alertas de login, novo login, alertas de segurança</string>
     <string name="search_keywords_time_format">24 horas, 12 horas, relógio, hora</string>
+    <string name="search_keywords_date_format">data, dia, mês, ano, calendário</string>
     <string name="search_keywords_trash">esvaziar lixeira, apagar definitivamente, exclusão automática</string>
     <string name="search_keywords_contacts">contatos, agenda, contatos do celular, sincronizar contatos</string>
     <string name="search_keywords_categories">guias, categorias, principal, promoções, social, atualizações</string>

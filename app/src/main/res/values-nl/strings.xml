@@ -3006,6 +3006,7 @@
     <string name="time_format">Tijdnotatie</string>
     <string name="time_format_12h">12-uursindeling (AM/PM)</string>
     <string name="time_format_24h">24-uursindeling</string>
+    <string name="date_format">Datumnotatie</string>
     <string name="trusted_device_revoke_confirm">Dit apparaat heeft de volgende keer dat het inlogt een verificatiecode nodig.</string>
     <string name="unstar_failed">Ster verwijderen mislukt</string>
     <string name="vacation_date_not_set">Niet ingesteld</string>

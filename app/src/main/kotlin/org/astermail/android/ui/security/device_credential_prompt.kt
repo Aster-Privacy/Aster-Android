@@ -26,6 +26,8 @@ import android.app.KeyguardManager
 import android.content.Context
 import android.os.Build
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
 import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
@@ -40,6 +42,10 @@ import org.astermail.android.security.DeviceCredentialRoute
 import org.astermail.android.security.DeviceCredentialUnlockGate
 
 private val confirm_request_counter = AtomicInteger(0)
+
+fun has_strong_biometric(context: Context): Boolean = runCatching {
+    BiometricManager.from(context).canAuthenticate(BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
+}.getOrDefault(false)
 
 fun has_secure_screen_lock(context: Context): Boolean =
     runCatching { context.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true }.getOrDefault(false)
@@ -64,6 +70,7 @@ fun launch_device_credential(
     bound_cipher: Cipher?,
     on_confirmed: (Cipher?) -> DeviceCredentialResult,
     on_result: (DeviceCredentialResult) -> Unit,
+    allowed_authenticators: Int = DEVICE_CREDENTIAL,
 ) {
     if (!has_secure_screen_lock(activity)) {
         on_result(DeviceCredentialResult.UNAVAILABLE)
@@ -76,7 +83,7 @@ fun launch_device_credential(
         val info = BiometricPrompt.PromptInfo.Builder()
             .setTitle(title)
             .apply { if (subtitle != null) setSubtitle(subtitle) }
-            .setAllowedAuthenticators(DEVICE_CREDENTIAL)
+            .setAllowedAuthenticators(allowed_authenticators)
             .build()
         val callback = object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
@@ -146,7 +153,10 @@ fun launch_device_unlock(
     fun prepare(): Cipher? =
         (DeviceCredentialUnlockGate.prepare_unlock(app_context) as? BiometricGatePreparation.Verify)?.cipher
     val route = DeviceCredentialPolicy.route(Build.VERSION.SDK_INT)
-    val bound_cipher = if (DeviceCredentialPolicy.binds_cipher_to_prompt(route, DeviceCredentialUnlockGate.has_per_use_key(app_context))) {
+    val binds_cipher = DeviceCredentialPolicy.binds_cipher_to_prompt(route, DeviceCredentialUnlockGate.has_per_use_key(app_context))
+    val biometric_available = has_strong_biometric(app_context)
+    val key_accepts_biometric = DeviceCredentialUnlockGate.accepts_biometric(app_context)
+    val bound_cipher = if (binds_cipher) {
         prepare() ?: run {
             on_result(DeviceCredentialResult.UNAVAILABLE)
             return
@@ -164,11 +174,22 @@ fun launch_device_unlock(
             val cipher = confirmed ?: prepare()
             when {
                 cipher == null -> DeviceCredentialResult.UNAVAILABLE
-                store.complete_device_unlock(cipher, unlock_session) -> DeviceCredentialResult.SUCCESS
+                store.complete_device_unlock(cipher, unlock_session) -> {
+                    if (DeviceCredentialPolicy.should_rebind_with_biometric(route, key_accepts_biometric, biometric_available)) {
+                        runCatching { DeviceCredentialUnlockGate.rebind_with_biometric(app_context) }
+                    }
+                    DeviceCredentialResult.SUCCESS
+                }
                 else -> DeviceCredentialResult.FAILED
             }
         },
         on_result = on_result,
+        allowed_authenticators = DeviceCredentialPolicy.unlock_authenticators(
+            route = route,
+            binds_cipher = binds_cipher,
+            key_accepts_biometric = key_accepts_biometric,
+            biometric_available = biometric_available,
+        ),
     )
 }
 
