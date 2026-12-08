@@ -312,13 +312,13 @@ class MailPollingWorker(
             val muted_categories = muted_notification_categories(context)
             val mute_filters_active = has_mute_filters(muted_categories, muted_folder_tokens(context))
             if (content_hidden && !mute_filters_active) {
-                if (throttled) return false
+                if (throttled) return true
                 posted_this_run = show_generic(context, generic_count())
                 return true
             }
             val repo = entry?.mail_repository()
             if (repo == null) {
-                if (throttled) return false
+                if (throttled) return true
                 posted_this_run = show_generic(context, generic_count(), silent = mute_filters_active)
                 return true
             }
@@ -436,7 +436,7 @@ class MailPollingWorker(
                 return neutral_posted
             }
             if (fresh == null || resolved_sender.isNullOrBlank()) {
-                if (throttled) return false
+                if (throttled) return true
                 when (fallback_alert(fetched_any_page, protected_pending, mute_filters_active)) {
                     FallbackAlert.Audible -> posted_this_run = show_generic(context, generic_count())
                     FallbackAlert.Silent -> posted_this_run = show_generic(context, generic_count(), silent = true)
@@ -1079,7 +1079,10 @@ class MailPollingWorker(
             return runCatching { manager.activeNotifications.any { it.id == NOTIFICATION_ID } }.getOrDefault(false)
         }
 
+        internal val inline_upgrade_targets = UpgradeTargets()
+
         fun enqueue_upgrade(context: Context, item_id: String?) {
+            runCatching { inline_upgrade_targets.add(UpgradeTarget(item_id, current_account_tag(context))) }
             runCatching {
                 val request = OneTimeWorkRequestBuilder<MailPollingWorker>()
                     .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
@@ -1269,7 +1272,8 @@ class MailPollingWorker(
             )
         }
 
-        suspend fun notify_now(context: Context) {
+        suspend fun notify_now(context: Context, fetch_timeout_ms: Long = PUSH_FETCH_TIMEOUT_MS) {
+            val started_ms = android.os.SystemClock.elapsedRealtime()
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             if (!prefs.getBoolean(KEY_PUSH_ENABLED, true)) return
             val token_store = TokenStore(context)
@@ -1280,7 +1284,38 @@ class MailPollingWorker(
                     .session_refresher()
                 org.astermail.android.api.auth.refresh_if_expiring(token_store.access_token, refresher)
             }
-            Notifier(context).run_forced(prefs)
+            val notifier = Notifier(context)
+            notifier.run_forced(prefs)
+            val targets = inline_upgrade_targets.take_all()
+            if (targets.isEmpty()) return
+            if (keys_sealed(context)) {
+                targets.forEach { inline_upgrade_targets.add(it) }
+                return
+            }
+            val unfinished = drive_inline_upgrades(
+                targets = targets,
+                attempt = { notifier.upgrade_notification(it.item_id, it.account_tag) },
+                on_finished = { cancel_scheduled_upgrade(context, it.item_id) },
+                budget_ms = inline_upgrade_budget_ms(
+                    fetch_timeout_ms,
+                    android.os.SystemClock.elapsedRealtime() - started_ms,
+                ),
+                clock = { android.os.SystemClock.elapsedRealtime() },
+                pause = { kotlinx.coroutines.delay(it) },
+            )
+            unfinished.forEach { inline_upgrade_targets.add(it) }
+        }
+
+        private fun keys_sealed(context: Context): Boolean = runCatching {
+            EntryPointAccessors.fromApplication(context.applicationContext, MailRepositoryEntryPoint::class.java)
+                .mail_repository()
+                .keys_locked()
+        }.getOrDefault(false)
+
+        private fun cancel_scheduled_upgrade(context: Context, item_id: String?) {
+            runCatching {
+                WorkManager.getInstance(context).cancelUniqueWork("$WORK_NAME_UPGRADE:${item_id.orEmpty()}")
+            }
         }
 
         fun enqueue_forced_notify(context: Context) {
@@ -1392,6 +1427,7 @@ class MailPollingWorker(
             unread_count: Int,
             silent: Boolean,
             now_ms: Long = System.currentTimeMillis(),
+            generic_showing: Boolean = true,
         ): GenericPost {
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             if (is_within_message_dedupe_window(prefs.getLong(KEY_LAST_MESSAGE_NOTIFY_MS, 0L), now_ms)) {
@@ -1400,8 +1436,11 @@ class MailPollingWorker(
             val repeat_of_last = prefs.getInt(KEY_LAST_GENERIC_COUNT, -1) == unread_count &&
                 now_ms - prefs.getLong(KEY_LAST_GENERIC_MS, 0L) < GENERIC_NOTIFY_COOLDOWN_MS
             if (repeat_of_last) return GenericPost.Skip
+            val last_alert_ms = prefs.getLong(KEY_LAST_GENERIC_ALERT_MS, 0L)
             val quiet = silent ||
-                is_within_message_dedupe_window(prefs.getLong(KEY_LAST_GENERIC_ALERT_MS, 0L), now_ms)
+                is_within_message_dedupe_window(last_alert_ms, now_ms) ||
+                (generic_showing &&
+                    is_generic_repeat_covered(prefs.getInt(KEY_LAST_GENERIC_COUNT, -1), unread_count, last_alert_ms, now_ms))
             val edit = prefs.edit()
                 .putInt(KEY_LAST_GENERIC_COUNT, unread_count)
                 .putLong(KEY_LAST_GENERIC_MS, now_ms)
@@ -1409,6 +1448,9 @@ class MailPollingWorker(
             edit.commit()
             return if (quiet) GenericPost.Quiet else GenericPost.Audible
         }
+
+        fun is_generic_repeat_covered(last_count: Int, unread_count: Int, last_alert_ms: Long, now_ms: Long): Boolean =
+            last_alert_ms > 0L && unread_count <= last_count && now_ms - last_alert_ms in 0 until GENERIC_ALERT_COVER_MS
 
         fun claim_push_generic(context: Context, item_id: String): Boolean =
             item_id.isBlank() || claim_item_notification(context, item_id)
@@ -1435,7 +1477,12 @@ class MailPollingWorker(
         @Synchronized
         fun show_generic(context: Context, unread_count: Int, silent: Boolean = false): Boolean {
             if (!can_post(context)) return false
-            val decision = claim_generic_post(context, unread_count, silent)
+            val decision = claim_generic_post(
+                context,
+                unread_count,
+                silent,
+                generic_showing = is_upgrade_target_shown(context, null),
+            )
             if (decision == GenericPost.Skip) return false
             val text = localized(context).resources.getQuantityString(
                 R.plurals.new_mail_notification, unread_count, unread_count,
@@ -1448,7 +1495,7 @@ class MailPollingWorker(
                 .setDeleteIntent(dismiss_intent(context, NOTIFICATION_ID))
                 .build()
             val manager = NotificationManagerCompat.from(context)
-            manager.cancel(NOTIFICATION_ID)
+            if (decision == GenericPost.Audible) manager.cancel(NOTIFICATION_ID)
             manager.notify(NOTIFICATION_ID, notification)
             post_group_summary(context, manager, NOTIFICATION_ID)
             return true
