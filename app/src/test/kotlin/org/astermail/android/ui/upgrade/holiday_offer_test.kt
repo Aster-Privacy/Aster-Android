@@ -45,9 +45,9 @@ class HolidayOfferTest {
     )
 
     private val holiday_ids = mapOf(
-        "nova_product:monthly" to "holiday-30-12m",
-        "nova_product:yearly" to "holiday-30-1y",
-        "star_product:yearly" to "holiday-30-1y",
+        "nova_product:monthly" to "holiday-40-12m",
+        "nova_product:yearly" to "holiday-40-1y",
+        "star_product:yearly" to "holiday-40-1y",
     )
 
     private val products = listOf(
@@ -75,18 +75,18 @@ class HolidayOfferTest {
         play_offers = listOf(
             play_offer("nova_product", "yearly", null, "year", 86_990_000),
             play_offer("nova_product", "yearly", "half-price-1y", "year", 86_990_000),
-            play_offer("nova_product", "yearly", "holiday-30-1y", "year", 86_990_000),
+            play_offer("nova_product", "yearly", "holiday-40-1y", "year", 86_990_000),
             play_offer("nova_product", "monthly", null, "month", 8_990_000),
             play_offer("nova_product", "monthly", "half-price-12m", "month", 8_990_000),
-            play_offer("nova_product", "monthly", "holiday-30-12m", "month", 8_990_000),
+            play_offer("nova_product", "monthly", "holiday-40-12m", "month", 8_990_000),
             play_offer("star_product", "yearly", null, "year", 28_990_000),
-            play_offer("star_product", "yearly", "holiday-30-1y", "year", 28_990_000),
+            play_offer("star_product", "yearly", "holiday-40-1y", "year", 28_990_000),
         ),
     )
 
     private fun holiday_offer(ids: Map<String, String>? = holiday_ids) = SpecialOfferState(
         available = true,
-        percent_off = 30,
+        percent_off = 40,
         duration_months = 12,
         eligible_terms = holiday_terms,
         theme = "holiday",
@@ -116,11 +116,11 @@ class HolidayOfferTest {
         val config = GooglePlayConfigResponse(special_offers = billing.play_special_offers)
         assertEquals("nova_product:yearly", play_special_offer_key("nova_product", "yearly"))
         assertEquals(
-            "holiday-30-1y",
+            "holiday-40-1y",
             play_special_offer_from_ids(holiday_ids, config, "nova_product", "yearly")?.offer_id,
         )
         assertEquals(
-            "holiday-30-12m",
+            "holiday-40-12m",
             play_special_offer_from_ids(holiday_ids, config, "nova_product", "monthly")?.offer_id,
         )
         assertNull(play_special_offer_from_ids(holiday_ids, config, "star_product", "monthly"))
@@ -137,15 +137,15 @@ class HolidayOfferTest {
     @Test
     fun `holiday route buys the mapped offer id`() {
         assertEquals(
-            OfferRoute.Play("nova_product", "yearly", "holiday-30-1y"),
+            OfferRoute.Play("nova_product", "yearly", "holiday-40-1y"),
             offer_checkout_route(holiday_offer(), billing, "nova", "year", true),
         )
         assertEquals(
-            OfferRoute.Play("nova_product", "monthly", "holiday-30-12m"),
+            OfferRoute.Play("nova_product", "monthly", "holiday-40-12m"),
             offer_checkout_route(holiday_offer(), billing, "nova", "month", true),
         )
         assertEquals(
-            OfferRoute.Play("star_product", "yearly", "holiday-30-1y"),
+            OfferRoute.Play("star_product", "yearly", "holiday-40-1y"),
             offer_checkout_route(holiday_offer(), billing, "star", "year", true),
         )
     }
@@ -175,8 +175,8 @@ class HolidayOfferTest {
             "year",
             holiday_ids,
         )
-        assertEquals("holiday-30-1y", target.special?.offer_id)
-        assertEquals("holiday-30-1y", target.offer?.offer_id)
+        assertEquals("holiday-40-1y", target.special?.offer_id)
+        assertEquals("holiday-40-1y", target.offer?.offer_id)
     }
 
     @Test
