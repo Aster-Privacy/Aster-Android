@@ -768,6 +768,9 @@ class MailViewModel @Inject constructor(
     private val _emptying_trash = MutableStateFlow(false)
     val emptying_trash_state: StateFlow<Boolean> = _emptying_trash.asStateFlow()
     private var silent_revalidate_job: Job? = null
+    @Volatile private var silent_revalidate_started_at = 0L
+    @Volatile private var last_inbox_count_signal: InboxCountSignal? = null
+    private var count_follow_job: Job? = null
     private var load_more_job: Job? = null
     private var load_more_generation = 0
     private var inbox_load_generation = 0
@@ -1261,6 +1264,8 @@ class MailViewModel @Inject constructor(
         _inbox_state.update { it.copy(stats_refreshing = false) }
         stats_seed_blocked_account = current_account_id_or_null()
         stats_owner_account = null
+        last_inbox_count_signal = null
+        count_follow_job?.cancel()
         star_overrides.clear()
         pin_overrides.clear()
         category_overrides.clear()
@@ -2167,6 +2172,7 @@ class MailViewModel @Inject constructor(
     private fun silent_revalidate(folder: String) {
         if (_inbox_state.value.is_refreshing) return
         silent_revalidate_job?.cancel()
+        silent_revalidate_started_at = override_clock_ms()
         val gen = account_generation
         val load_gen = inbox_load_generation
         val refresh_gen = refresh_generation
@@ -2598,6 +2604,9 @@ class MailViewModel @Inject constructor(
                 }
                 prune_read_flips()
                 val overlay = pending_stats_overlay(started)
+                val signal = inbox_count_signal(stats)
+                val grew = inbox_count_grew(last_inbox_count_signal, signal)
+                last_inbox_count_signal = signal
                 stats_owner_account = account_id
                 if (account_id == stats_seed_blocked_account) stats_seed_blocked_account = null
                 _inbox_state.update {
@@ -2609,7 +2618,27 @@ class MailViewModel @Inject constructor(
                         stats_refreshing = false,
                     )
                 }
+                if (grew) follow_inbox_count_growth(started)
             }
+        }
+    }
+
+    private fun follow_inbox_count_growth(stats_started_at: Long) {
+        if (sync_paused() || !foreground_check()) {
+            resume_stale = true
+            return
+        }
+        if (silent_revalidate_job?.isActive == true && silent_revalidate_started_at >= stats_started_at) return
+        val gen = account_generation
+        count_follow_job?.cancel()
+        count_follow_job = viewModelScope.launch {
+            if (inbox_busy(_inbox_state.value)) {
+                kotlinx.coroutines.withTimeoutOrNull(LIVE_SYNC_PENDING_WAIT_MS) {
+                    _inbox_state.first { !inbox_busy(it) }
+                } ?: return@launch
+            }
+            if (gen != account_generation || sync_paused()) return@launch
+            silent_revalidate(_inbox_state.value.current_folder)
         }
     }
 
