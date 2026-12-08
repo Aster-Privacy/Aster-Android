@@ -206,6 +206,33 @@ class GuardApproveViewModelTest {
     }
 
     @Test
+    fun lookup_that_never_reaches_the_server_offers_a_retry() = runTest(dispatcher) {
+        val api = api()
+        coEvery { api.requests() } throws java.io.IOException("offline")
+        val deps = fake_deps()
+        val model = vm(api, deps)
+        advanceUntilIdle()
+        assertEquals(guard_approve_state.unreachable, model.state.value)
+        assertTrue(deps.canceled.isEmpty())
+    }
+
+    @Test
+    fun retry_after_an_unreachable_lookup_loads_the_request() = runTest(dispatcher) {
+        val api = api()
+        var online = false
+        coEvery { api.requests() } answers {
+            if (!online) throw java.io.IOException("offline")
+            GuardRequestList(listOf(item()))
+        }
+        val model = vm(api)
+        advanceUntilIdle()
+        online = true
+        model.retry_lookup()
+        advanceUntilIdle()
+        assertTrue(model.state.value is guard_approve_state.ready)
+    }
+
+    @Test
     fun one_digit_makes_no_call() = runTest(dispatcher) {
         val api = api()
         val model = vm(api)

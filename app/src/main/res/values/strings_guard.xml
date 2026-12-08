@@ -296,6 +296,8 @@
     <string name="guard_approve_done_title">Sign-in approved</string>
     <string name="guard_approve_denied_title">Sign-in blocked</string>
     <string name="guard_approve_gone_title">This request ended</string>
+    <string name="guard_approve_unreachable_title">Can\'t load this request</string>
+    <string name="guard_approve_unreachable">Aster Mail couldn\'t reach the server. Check your connection, then try again.</string>
     <string name="guard_approve_key_lost_title">Set up this phone again</string>
     <string name="guard_approve_no_device_title">Aster Guard is off on this phone</string>
     <string name="guard_approve_not_approver_title">Sign-in needs another device</string>

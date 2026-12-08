@@ -1616,8 +1616,12 @@ private fun AsterNavHost() {
             routes.guard_approve,
             arguments = listOf(navArgument(org.astermail.android.ui.guard.GuardApproveViewModel.ARG_ID) { type = NavType.StringType }),
             dialogProperties = org.astermail.android.ui.guard.guard_approve_dialog_properties,
-        ) {
-            val approve_vm: org.astermail.android.ui.guard.GuardApproveViewModel = hiltViewModel()
+        ) { guard_entry ->
+            val approve_vm: org.astermail.android.ui.guard.GuardApproveViewModel = hiltViewModel(
+                key = org.astermail.android.ui.guard.guard_approve_vm_key(
+                    guard_entry.arguments?.getString(org.astermail.android.ui.guard.GuardApproveViewModel.ARG_ID),
+                ),
+            )
             val app_locked by lock_vm.store.is_locked.collectAsStateWithLifecycle()
             androidx.compose.runtime.LaunchedEffect(app_locked) {
                 if (!app_locked) approve_vm.retry_unlocked()

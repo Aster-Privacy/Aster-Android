@@ -92,6 +92,7 @@ sealed interface guard_approve_state {
     data object key_lost : guard_approve_state
     data object no_device : guard_approve_state
     data object not_approver : guard_approve_state
+    data object unreachable : guard_approve_state
 }
 
 fun guard_parse_number(input: String): Int? {
@@ -184,6 +185,7 @@ class GuardApproveViewModel @Inject constructor(
     private var device_keys: guard_new_device_keys? = null
     private var last_ready: guard_approve_state.ready? = null
     private var lookup_refused = false
+    private var lookup_unreachable = false
 
     init {
         viewModelScope.launch { load() }
@@ -195,7 +197,11 @@ class GuardApproveViewModel @Inject constructor(
         val user = deps.user_id() ?: return set(guard_approve_state.gone)
         val request_uuid = runCatching { UUID.fromString(request_id) }.getOrNull()
             ?: return set(guard_approve_state.gone)
-        val found = find_request() ?: return if (lookup_refused) set(guard_approve_state.not_approver) else gone(user)
+        val found = find_request() ?: return when {
+            lookup_refused -> set(guard_approve_state.not_approver)
+            lookup_unreachable -> set(guard_approve_state.unreachable)
+            else -> gone(user)
+        }
         val keys = guard_verified_device_keys(found.new_device) ?: return gone(user)
         item = found
         device_keys = keys
@@ -218,6 +224,9 @@ class GuardApproveViewModel @Inject constructor(
     }
 
     private suspend fun find_request(): GuardRequestItem? {
+        lookup_refused = false
+        lookup_unreachable = false
+        var failures = 0
         repeat(LOOKUP_ATTEMPTS) { attempt ->
             val found = try {
                 api.requests().requests.firstOrNull { it.id == request_id }
@@ -228,12 +237,20 @@ class GuardApproveViewModel @Inject constructor(
                     lookup_refused = true
                     return null
                 }
+                failures += 1
                 null
             }
             if (found != null) return found
             if (attempt < LOOKUP_ATTEMPTS - 1) delay(LOOKUP_RETRY_MS)
         }
+        lookup_unreachable = failures == LOOKUP_ATTEMPTS
         return null
+    }
+
+    fun retry_lookup() {
+        if (_state.value != guard_approve_state.unreachable) return
+        set(guard_approve_state.loading)
+        viewModelScope.launch { load() }
     }
 
     fun on_number(input: String) {
