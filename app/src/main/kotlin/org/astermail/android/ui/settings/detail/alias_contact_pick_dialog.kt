@@ -447,7 +447,6 @@ private fun pick_single_row(
             email = email.address,
             name = candidate.name,
             size = 32.dp,
-            profile_color = candidate.profile_color,
         )
         Spacer(Modifier.width(AsterSpacing.sm))
         Column(modifier = Modifier.weight(1f)) {
@@ -495,7 +494,6 @@ private fun pick_group(
                 email = candidate.emails.first().address,
                 name = candidate.name,
                 size = 32.dp,
-                profile_color = candidate.profile_color,
             )
             Spacer(Modifier.width(AsterSpacing.sm))
             Column(modifier = Modifier.weight(1f)) {

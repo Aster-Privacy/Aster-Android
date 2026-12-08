@@ -598,7 +598,6 @@ fun ExternalAccountsScreen(
                                     name = state.decrypted[acct.account_token]?.display_name.orEmpty()
                                         .ifBlank { account_email.orEmpty() },
                                     size = 36.dp,
-                                    use_peer_profile_color = false,
                                     use_contact_photo = false,
                                 )
                                 Spacer(Modifier.width(AsterSpacing.md))

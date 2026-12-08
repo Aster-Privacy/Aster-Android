@@ -250,7 +250,6 @@ fun SenderAvatar(
     profile_picture_url: String? = null,
     sender_authenticated: Boolean = false,
     profile_color: String? = null,
-    use_peer_profile_color: Boolean = true,
     use_contact_photo: Boolean = true,
     plain: Boolean = false,
 ) {
@@ -342,7 +341,6 @@ fun SenderAvatar(
             size = size,
             modifier = modifier,
             profile_color = profile_color,
-            use_peer_profile_color = use_peer_profile_color,
         )
         return
     }
@@ -544,7 +542,6 @@ private fun AsterDomainAvatar(
     size: Dp,
     modifier: Modifier = Modifier,
     profile_color: String? = null,
-    use_peer_profile_color: Boolean = true,
 ) {
     val context = LocalContext.current
     val low_network = org.astermail.android.network.low_network_active()
@@ -566,7 +563,6 @@ private fun AsterDomainAvatar(
         ?.takeIf { it.isNotBlank() }
         ?.takeIf { org.astermail.android.api.network.should_load_remote_avatar(low_network) }
     val chosen_profile_color = profile_color?.takeIf { it.isNotEmpty() }
-        ?: profile?.profile_color?.takeIf { use_peer_profile_color }
     val (aster_bg, aster_fg) = remember_avatar_colors(email, name, chosen_profile_color)
     if (resolved_pic != null) {
         var loaded by remember(resolved_pic) {

@@ -32,22 +32,22 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 
 internal val avatar_palette_hex: List<String> = listOf(
-    "#1e88e5",
-    "#e53935",
-    "#43a047",
-    "#fb8c00",
-    "#8e24aa",
-    "#d81b60",
-    "#00acc1",
-    "#5e35b1",
-    "#f4511e",
-    "#00897b",
-    "#3949ab",
-    "#c0ca33",
-    "#6d4c41",
-    "#039be5",
-    "#7cb342",
-    "#ff6f00",
+    "#1565c0",
+    "#c62828",
+    "#2e7d32",
+    "#b45309",
+    "#7b1fa2",
+    "#ad1457",
+    "#00838f",
+    "#512da8",
+    "#bf360c",
+    "#00796b",
+    "#303f9f",
+    "#827717",
+    "#5d4037",
+    "#0277bd",
+    "#33691e",
+    "#a16207",
 )
 
 private val avatar_text_dark = Color(0xFF111827)
@@ -58,18 +58,76 @@ private val avatar_palette: List<Pair<Color, Color>> = avatar_palette_hex.map { 
     Color(0xFF000000L or hex.removePrefix("#").toLong(16)) to contrast_text_for_hex(hex)
 }
 
-fun avatar_key_for(email: String, name: String): String = email.ifEmpty { name.ifEmpty { "?" } }
+private val avatar_trim_code_units: Set<Int> = setOf(
+    0x0009, 0x000a, 0x000b, 0x000c, 0x000d, 0x0020, 0x0085, 0x00a0, 0x1680,
+    0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007, 0x2008,
+    0x2009, 0x200a, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000, 0xfeff,
+)
+
+private const val fnv_offset_basis = 0x811c9dc5.toInt()
+
+private const val fnv_prime = 0x01000193
+
+fun normalize_avatar_input(value: String?): String {
+    if (value.isNullOrEmpty()) return ""
+    var start = 0
+    var end = value.length
+    while (start < end && value[start].code in avatar_trim_code_units) start++
+    while (end > start && value[end - 1].code in avatar_trim_code_units) end--
+    val builder = StringBuilder(end - start)
+    for (index in start until end) {
+        val unit = value[index]
+        builder.append(if (unit in 'A'..'Z') unit + 0x20 else unit)
+    }
+    return builder.toString()
+}
+
+fun avatar_key_for(email: String?, name: String?): String {
+    val normalized_email = normalize_avatar_input(email)
+    if (normalized_email.isNotEmpty()) return normalized_email
+    return normalize_avatar_input(name).ifEmpty { "?" }
+}
+
+private fun fnv_mix(hash: Int, byte: Int): Int = (hash xor byte) * fnv_prime
 
 internal fun avatar_hash(value: String): Int {
-    var hash = 0
-    for (unit in value) {
-        hash = (hash shl 5) - hash + unit.code
+    var hash = fnv_offset_basis
+    var index = 0
+    val length = value.length
+    while (index < length) {
+        val unit = value[index]
+        var code_point = unit.code
+        if (unit.isHighSurrogate() && index + 1 < length && value[index + 1].isLowSurrogate()) {
+            code_point = Character.toCodePoint(unit, value[index + 1])
+            index++
+        } else if (unit.isSurrogate()) {
+            code_point = 0xfffd
+        }
+        index++
+        when {
+            code_point < 0x80 -> hash = fnv_mix(hash, code_point)
+            code_point < 0x800 -> {
+                hash = fnv_mix(hash, 0xc0 or (code_point shr 6))
+                hash = fnv_mix(hash, 0x80 or (code_point and 0x3f))
+            }
+            code_point < 0x10000 -> {
+                hash = fnv_mix(hash, 0xe0 or (code_point shr 12))
+                hash = fnv_mix(hash, 0x80 or ((code_point shr 6) and 0x3f))
+                hash = fnv_mix(hash, 0x80 or (code_point and 0x3f))
+            }
+            else -> {
+                hash = fnv_mix(hash, 0xf0 or (code_point shr 18))
+                hash = fnv_mix(hash, 0x80 or ((code_point shr 12) and 0x3f))
+                hash = fnv_mix(hash, 0x80 or ((code_point shr 6) and 0x3f))
+                hash = fnv_mix(hash, 0x80 or (code_point and 0x3f))
+            }
+        }
     }
     return hash
 }
 
 fun avatar_color_index(key: String): Int =
-    (kotlin.math.abs(avatar_hash(key).toLong()) % avatar_palette_hex.size).toInt()
+    (((avatar_hash(key).toLong() and 0xffffffffL) * avatar_palette_hex.size) ushr 32).toInt()
 
 fun avatar_colors_for(key: String): Pair<Color, Color> = avatar_palette[avatar_color_index(key)]
 

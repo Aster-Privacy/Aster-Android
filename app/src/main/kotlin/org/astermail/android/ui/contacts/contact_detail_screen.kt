@@ -319,7 +319,6 @@ fun ContactDetailScreen(
                     name = contact.name,
                     size = contact_header_avatar_size,
                     content_description = stringResource(R.string.contact_photo),
-                    profile_color = contact.profile_color,
                 )
                 Spacer(Modifier.width(AsterSpacing.lg))
                 Column(modifier = Modifier.weight(1f)) {
