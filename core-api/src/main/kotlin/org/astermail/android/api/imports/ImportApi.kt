@@ -216,7 +216,7 @@ class ImportApiImpl(private val client: ApiClient) : ImportApi {
         decode(client.http.get("${client.base_url}$base/jobs/$job_id"))
 
     override suspend fun pause_job(job_id: String): OkResponse =
-        decode(client.http.post("${client.base_url}$base/jobs/$job_id/pause") {
+        decode(client.http.post("${client.base_url}$base/jobs/$job_id/hold") {
             contentType(ContentType.Application.Json)
             client.get_csrf()?.let { header("X-CSRF-Token", it) }
             setBody(emptyMap<String, String>())
