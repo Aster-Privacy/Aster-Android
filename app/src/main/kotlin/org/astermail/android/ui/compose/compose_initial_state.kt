@@ -196,7 +196,6 @@ fun build_compose_initial_state(
     }
 
     val own_addresses = (listOf(user_email) + alias_options).filter { it.isNotBlank() }
-    val me = user_email.lowercase()
 
     val reply_target = target?.let { msg ->
         build_reply_recipient(
@@ -209,24 +208,20 @@ fun build_compose_initial_state(
         )
     }
 
+    val reply_all = if (target != null && reply_target != null && effective_mode == "reply_all") {
+        build_reply_all_recipients(reply_target, target.to_addresses, target.cc_addresses, own_addresses)
+    } else {
+        null
+    }
+
     val thread_to = when {
         target == null || reply_target == null -> emptyList()
         effective_mode == "forward" -> emptyList()
-        effective_mode == "reply_all" -> {
-            val all = mutableListOf(reply_target)
-            target.to_addresses
-                .filter { it.lowercase() != me && it !in all }
-                .forEach { all.add(it) }
-            all
-        }
+        reply_all != null -> reply_all.to
         else -> listOf(reply_target)
     }.filter { it.isNotBlank() }
 
-    val thread_cc = if (target != null && effective_mode == "reply_all") {
-        target.cc_addresses.filter { it.lowercase() != me && it !in thread_to }
-    } else {
-        emptyList()
-    }
+    val thread_cc = reply_all?.cc ?: emptyList()
 
     val to_chips = when {
         args.share_to.isNotEmpty() -> args.share_to
