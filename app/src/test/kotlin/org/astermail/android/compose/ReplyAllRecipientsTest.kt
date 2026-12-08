@@ -74,4 +74,27 @@ class ReplyAllRecipientsTest {
         assertEquals(listOf("Sender@Example.com", "Dana@example.com"), result.to)
         assertEquals(listOf("alice@example.com"), result.cc)
     }
+    @Test
+    fun keeps_a_different_person_whose_custom_domain_address_differs_only_by_dots() {
+        val result = build_reply_all_recipients(
+            reply_target = "sender@example.com",
+            to_addresses = listOf("jo.smith@customdomain.com", "josmith@customdomain.com"),
+            cc_addresses = listOf("j.o.smith@customdomain.com"),
+            own_addresses = listOf("jo.smith@customdomain.com"),
+        )
+        assertEquals(listOf("sender@example.com", "josmith@customdomain.com"), result.to)
+        assertEquals(listOf("j.o.smith@customdomain.com"), result.cc)
+    }
+
+    @Test
+    fun still_drops_your_aster_address_written_with_or_without_dots() {
+        val result = build_reply_all_recipients(
+            reply_target = "sender@example.com",
+            to_addresses = listOf("jo.smith@astermail.org", "dana@example.com"),
+            cc_addresses = listOf("JOSMITH@aster.cx", "j.o.smith@aster.cx"),
+            own_addresses = listOf("josmith@astermail.org", "jo.smith@aster.cx"),
+        )
+        assertEquals(listOf("sender@example.com", "dana@example.com"), result.to)
+        assertEquals(emptyList<String>(), result.cc)
+    }
 }
