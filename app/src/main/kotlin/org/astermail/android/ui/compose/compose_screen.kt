@@ -3016,7 +3016,7 @@ private fun compose_screen_content(
                     input = to_input,
                     focus_requester = to_focus_requester,
                     on_input_change = { value ->
-                        val result = parse_chips(value)
+                        val result = parse_chips(value, to_input)
                         to_chips = to_chips + result.new_chips
                         to_input = result.remaining
                         schedule_draft_save()
@@ -3059,7 +3059,7 @@ private fun compose_screen_content(
                         on_toggle_pgp = { pgp_override = RecipientEncryptionRules.toggle_override(pgp_override) },
                         input = cc_input,
                         on_input_change = { value ->
-                            val result = parse_chips(value)
+                            val result = parse_chips(value, cc_input)
                             cc_chips = cc_chips + result.new_chips
                             cc_input = result.remaining
                             if (result.new_chips.isNotEmpty()) schedule_draft_save()
@@ -3095,7 +3095,7 @@ private fun compose_screen_content(
                         on_toggle_pgp = { pgp_override = RecipientEncryptionRules.toggle_override(pgp_override) },
                         input = bcc_input,
                         on_input_change = { value ->
-                            val result = parse_chips(value)
+                            val result = parse_chips(value, bcc_input)
                             bcc_chips = bcc_chips + result.new_chips
                             bcc_input = result.remaining
                             if (result.new_chips.isNotEmpty()) schedule_draft_save()
@@ -4077,7 +4077,7 @@ private fun send_fab(active: Boolean, enabled: Boolean, on_click: () -> Unit) {
     }
 }
 
-private data class chip_parse_result(val new_chips: List<String>, val remaining: String)
+internal data class chip_parse_result(val new_chips: List<String>, val remaining: String)
 
 private val compose_mode_options = listOf(
     "reply" to Pair(TablerIcons.ArrowBackUp.auto_mirrored(), R.string.reply),
@@ -4097,8 +4097,9 @@ private fun extract_chip_address(value: String): String =
 private fun is_valid_email_chip(value: String): Boolean =
     email_chip_regex.matches(extract_chip_address(value))
 
-private fun parse_chips(value: String): chip_parse_result {
+internal fun parse_chips(value: String, previous: String): chip_parse_result {
     if (value.isEmpty()) return chip_parse_result(emptyList(), "")
+    if (value.length <= previous.length) return chip_parse_result(emptyList(), value)
     val last = value.last()
     if (last != ',' && last != ';' && last != ' ' && last != '\n') {
         return chip_parse_result(emptyList(), value)
@@ -4113,6 +4114,7 @@ private fun parse_chips(value: String): chip_parse_result {
         .map { it.trim() }
         .filter { it.isNotEmpty() }
     val (valid, invalid) = parts.partition { is_valid_email_chip(it) }
+    if (valid.isEmpty()) return chip_parse_result(emptyList(), value)
     val remaining = invalid.joinToString(" ")
     return chip_parse_result(valid.map { extract_chip_address(it) }, remaining)
 }
