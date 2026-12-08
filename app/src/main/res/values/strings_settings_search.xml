@@ -64,6 +64,7 @@
     <string name="search_keywords_translation">translate, translator, translation, foreign language</string>
     <string name="search_keywords_login_alerts">sign in alerts, new login, security alerts, login notification</string>
     <string name="search_keywords_time_format">24 hour, 12 hour, clock, time, am pm</string>
+    <string name="search_keywords_date_format">date, day, month, year, calendar, dd/mm, mm/dd</string>
     <string name="search_keywords_trash">empty trash, purge, auto delete, bin</string>
     <string name="search_keywords_contacts">contacts, address book, phone contacts, sync contacts</string>
     <string name="search_keywords_categories">tabs, categories, primary, promotions, social, updates</string>

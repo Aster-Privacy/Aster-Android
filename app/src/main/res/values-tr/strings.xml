@@ -3006,6 +3006,7 @@
     <string name="time_format">Saat formatı</string>
     <string name="time_format_12h">12 saatlik (1:30 ÖS)</string>
     <string name="time_format_24h">24 saatlik (13:30)</string>
+    <string name="date_format">Tarih biçimi</string>
     <string name="trusted_device_revoke_confirm">Bu cihaz bir sonraki oturum açışında doğrulama kodu isteyecek.</string>
     <string name="unstar_failed">Yıldız kaldırılamadı</string>
     <string name="vacation_date_not_set">Ayarlanmadı</string>

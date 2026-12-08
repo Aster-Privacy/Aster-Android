@@ -2187,12 +2187,14 @@ private fun request_confirmed(
     prefs: org.astermail.android.api.preferences.UserPreferences?,
     kind: String,
     pending: MutableState<Pair<String, () -> Unit>?>,
+    gate: () -> Boolean,
     run: () -> Unit,
 ) {
+    val guarded: () -> Unit = { if (gate()) run() }
     val needs_confirm = (kind == "archive" && prefs?.confirm_archive == true) ||
         (kind == "delete" && prefs?.confirm_delete == true) ||
         (kind == "spam" && prefs?.confirm_spam == true)
-    if (needs_confirm) pending.value = kind to run else run()
+    if (needs_confirm) pending.value = kind to guarded else guarded()
 }
 
 private class detail_screen_flags(
@@ -2367,10 +2369,12 @@ private fun detail_top_bar(
             val spam_sender_hint = listOfNotNull(report_target?.sender_email)
             if (is_spam) {
                 is_spam_override = false
-                mail_vm.unmark_spam(listOf(email_id), sender_emails_hint = spam_sender_hint)
-                on_back()
+                if (mail_vm.begin_detail_action()) {
+                    mail_vm.unmark_spam(listOf(email_id), sender_emails_hint = spam_sender_hint)
+                    on_back()
+                }
             } else {
-                request_confirmed(settings_state.preferences, "spam", flags.pending_confirm) {
+                request_confirmed(settings_state.preferences, "spam", flags.pending_confirm, mail_vm::begin_detail_action) {
                     is_spam_override = true
                     mail_vm.mark_spam(
                         listOf(report_target?.item_id ?: email_id),
@@ -2419,10 +2423,12 @@ private fun detail_top_bar(
                 ) {
                     show_topbar_menu = false
                     if (is_archived) {
-                        mail_vm.unarchive(listOf(email_id))
-                        on_archive()
+                        if (mail_vm.begin_detail_action()) {
+                            mail_vm.unarchive(listOf(email_id))
+                            on_archive()
+                        }
                     } else {
-                        request_confirmed(settings_state.preferences, "archive", flags.pending_confirm) {
+                        request_confirmed(settings_state.preferences, "archive", flags.pending_confirm, mail_vm::begin_detail_action) {
                             mail_vm.archive(listOf(email_id))
                             on_archive()
                         }
@@ -2597,7 +2603,7 @@ private fun detail_top_bar(
                             thread_trash_flags = thread_trash_flags,
                         )
                     } else {
-                        request_confirmed(settings_state.preferences, "delete", flags.pending_confirm) {
+                        request_confirmed(settings_state.preferences, "delete", flags.pending_confirm, mail_vm::begin_detail_action) {
                             mail_vm.trash(listOf(email_id))
                             on_delete()
                         }
@@ -2772,7 +2778,7 @@ private fun detail_bottom_bar(
                                 }
                             } else {
                                 bottom_action(TablerIcons.Trash, stringResource(if (inbox_state_for_folder.current_folder == "drafts") R.string.discard_draft else R.string.move_to_trash), test_tag = "delete") {
-                                    request_confirmed(settings_state.preferences, "delete", flags.pending_confirm) {
+                                    request_confirmed(settings_state.preferences, "delete", flags.pending_confirm, mail_vm::begin_detail_action) {
                                         mail_vm.trash(listOf(email_id))
                                         on_delete()
                                     }
@@ -2781,8 +2787,10 @@ private fun detail_bottom_bar(
                         }
                         "archive" -> if (is_trashed) {
                             bottom_action(TablerIcons.Inbox, stringResource(R.string.swipe_restore), test_tag = "toolbar_archive") {
-                                mail_vm.restore_trash(listOf(email_id))
-                                on_delete()
+                                if (mail_vm.begin_detail_action()) {
+                                    mail_vm.restore_trash(listOf(email_id))
+                                    on_delete()
+                                }
                             }
                         } else {
                             val archived = api_item?.is_archived == true
@@ -2792,10 +2800,12 @@ private fun detail_bottom_bar(
                                 test_tag = "toolbar_archive",
                             ) {
                                 if (archived) {
-                                    mail_vm.unarchive(listOf(email_id))
-                                    on_archive()
+                                    if (mail_vm.begin_detail_action()) {
+                                        mail_vm.unarchive(listOf(email_id))
+                                        on_archive()
+                                    }
                                 } else {
-                                    request_confirmed(settings_state.preferences, "archive", flags.pending_confirm) {
+                                    request_confirmed(settings_state.preferences, "archive", flags.pending_confirm, mail_vm::begin_detail_action) {
                                         mail_vm.archive(listOf(email_id))
                                         on_archive()
                                     }
@@ -2830,10 +2840,12 @@ private fun detail_bottom_bar(
                             val spam_sender_hint = listOfNotNull(report_target.sender_email)
                             if (is_spam) {
                                 is_spam_override = false
-                                mail_vm.unmark_spam(listOf(email_id), sender_emails_hint = spam_sender_hint)
-                                on_back()
+                                if (mail_vm.begin_detail_action()) {
+                                    mail_vm.unmark_spam(listOf(email_id), sender_emails_hint = spam_sender_hint)
+                                    on_back()
+                                }
                             } else {
-                                request_confirmed(settings_state.preferences, "spam", flags.pending_confirm) {
+                                request_confirmed(settings_state.preferences, "spam", flags.pending_confirm, mail_vm::begin_detail_action) {
                                     is_spam_override = true
                                     mail_vm.mark_spam(
                                         listOf(report_target.item_id ?: email_id),
@@ -2944,8 +2956,10 @@ private fun detail_overlays(
             is_trashed = target_trashed,
             on_restore = {
                 show_action_sheet = false
-                mail_vm.restore_trash(listOf(item_target))
-                on_delete()
+                if (mail_vm.begin_detail_action()) {
+                    mail_vm.restore_trash(listOf(item_target))
+                    on_delete()
+                }
             },
             expanded = show_action_sheet,
             on_close = { show_action_sheet = false },
@@ -2971,10 +2985,12 @@ private fun detail_overlays(
             on_archive = {
                 show_action_sheet = false
                 if (api_item?.is_archived == true) {
-                    mail_vm.unarchive(listOf(item_target))
-                    on_archive()
+                    if (mail_vm.begin_detail_action()) {
+                        mail_vm.unarchive(listOf(item_target))
+                        on_archive()
+                    }
                 } else {
-                    request_confirmed(settings_state.preferences, "archive", flags.pending_confirm) {
+                    request_confirmed(settings_state.preferences, "archive", flags.pending_confirm, mail_vm::begin_detail_action) {
                         mail_vm.archive(listOf(item_target), message_scope = message_scope)
                         on_archive()
                     }
@@ -2995,7 +3011,7 @@ private fun detail_overlays(
                         message_scope = message_scope,
                         thread_trash_flags = thread_trash_flags,
                     )
-                    request_confirmed(settings_state.preferences, "delete", flags.pending_confirm) {
+                    request_confirmed(settings_state.preferences, "delete", flags.pending_confirm, mail_vm::begin_detail_action) {
                         mail_vm.trash(listOf(item_target), message_scope = message_scope)
                         if (!others_remain) on_delete()
                     }
@@ -3011,15 +3027,17 @@ private fun detail_overlays(
                     thread_trash_flags = thread_trash_flags,
                 )
                 if (is_spam) {
-                    if (!others_remain) is_spam_override = false
-                    mail_vm.unmark_spam(
-                        listOf(item_target),
-                        sender_emails_hint = spam_sender_hint,
-                        message_scope = message_scope,
-                    )
-                    if (!others_remain) on_back()
+                    if (mail_vm.begin_detail_action()) {
+                        if (!others_remain) is_spam_override = false
+                        mail_vm.unmark_spam(
+                            listOf(item_target),
+                            sender_emails_hint = spam_sender_hint,
+                            message_scope = message_scope,
+                        )
+                        if (!others_remain) on_back()
+                    }
                 } else {
-                    request_confirmed(settings_state.preferences, "spam", flags.pending_confirm) {
+                    request_confirmed(settings_state.preferences, "spam", flags.pending_confirm, mail_vm::begin_detail_action) {
                         if (!others_remain) is_spam_override = true
                         mail_vm.mark_spam(
                             listOf(sheet_report_target?.item_id ?: item_target),
@@ -3310,8 +3328,10 @@ private fun detail_overlays(
             confirm_style = org.astermail.android.design.components.DialogConfirmStyle.destructive,
             on_confirm = {
                 pending_delete_permanent = null
-                mail_vm.delete_permanent_bulk(delete_permanent_ids)
-                on_delete()
+                if (mail_vm.begin_detail_action()) {
+                    mail_vm.delete_permanent_bulk(delete_permanent_ids)
+                    on_delete()
+                }
             },
         )
     }
@@ -3850,13 +3870,16 @@ internal fun expanded_message(
                                 hapticFeedbackEnabled = false,
                                 onClick = { show_details = !show_details },
                                 onLongClick = {
-                                    val recipient = msg.to_addresses.joinToString(", ").ifBlank { msg.to_label }
+                                    val recipient = (msg.to_addresses + msg.cc_addresses).joinToString(", ").ifBlank { msg.to_label }
                                     copy_email(recipient)
                                 },
                             ),
                         ) {
                             Text(
-                                text = stringResource(R.string.to_label_prefix, msg.to_label),
+                                text = stringResource(
+                                    R.string.to_label_prefix,
+                                    header_recipient_summary(msg.to_label, msg.to_addresses, msg.cc_addresses),
+                                ),
                                 color = colors.text_muted,
                                 fontSize = 12.sp,
                                 maxLines = 1,
@@ -10540,7 +10563,7 @@ private fun pending_reply_card(
     modifier: Modifier = Modifier,
 ) {
     val colors = AsterMaterial.colors
-    val recipients = reply.to_addresses.ifEmpty {
+    val recipients = (reply.to_addresses + reply.cc_addresses).ifEmpty {
         listOfNotNull(reply.to_label.takeIf { it.isNotBlank() })
     }
     Column(

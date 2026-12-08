@@ -3026,6 +3026,7 @@
     <string name="time_format">Formato de hora</string>
     <string name="time_format_12h">12 horas (1:30 PM)</string>
     <string name="time_format_24h">24 horas</string>
+    <string name="date_format">Formato de data</string>
     <string name="trusted_device_revoke_confirm">Este dispositivo vai precisar de um código de verificação da próxima vez que iniciar sessão.</string>
     <string name="unstar_failed">Não foi possível remover a estrela</string>
     <string name="vacation_date_not_set">Não definida</string>
