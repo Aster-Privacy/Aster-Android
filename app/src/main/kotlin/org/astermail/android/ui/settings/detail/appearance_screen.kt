@@ -485,6 +485,13 @@ fun AppearanceScreen(
         }
     }
 
+    fun apply_date_format(value: String) {
+        val base = prefs ?: return
+        if (base.date_format != value) {
+            settings_vm.save_preferences(base.copy(date_format = value))
+        }
+    }
+
     fun apply_density(value: String) {
         val base = prefs ?: return
         if (base.mail_list_density != value) {
@@ -872,6 +879,27 @@ fun AppearanceScreen(
                 "",
                 effective_24h,
             ) { apply_time_format("24h") }
+        }
+
+        v_gap(AsterSpacing.xxl)
+        section_label(stringResource(R.string.date_format))
+        AsterCard(modifier = Modifier.fillMaxWidth()) {
+            val sample_locale = java.util.Locale.getDefault()
+            val sample_millis = remember { System.currentTimeMillis() }
+            val selected_date_format = prefs?.date_format
+                ?: org.astermail.android.ui.mail.DATE_FORMAT_MONTH_FIRST
+            listOf(
+                org.astermail.android.ui.mail.DATE_FORMAT_MONTH_FIRST,
+                org.astermail.android.ui.mail.DATE_FORMAT_DAY_FIRST,
+                org.astermail.android.ui.mail.DATE_FORMAT_YEAR_FIRST,
+            ).forEachIndexed { index, option ->
+                if (index > 0) settings_row_gap(modifier = Modifier)
+                theme_option_row(
+                    org.astermail.android.ui.mail.date_format_sample(option, sample_locale, sample_millis),
+                    "",
+                    selected_date_format == option,
+                ) { apply_date_format(option) }
+            }
         }
 
         v_gap(AsterSpacing.xxl)

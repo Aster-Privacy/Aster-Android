@@ -3055,6 +3055,7 @@
     <string name="time_format">Format de l\'heure</string>
     <string name="time_format_12h">12 heures (AM/PM)</string>
     <string name="time_format_24h">24 heures</string>
+    <string name="date_format">Format de la date</string>
     <string name="trusted_device_revoke_confirm">Cet appareil devra fournir un code de vérification lors de la prochaine connexion.</string>
     <string name="unstar_failed">Impossible de retirer l\'étoile</string>
     <string name="vacation_date_not_set">Non défini</string>
