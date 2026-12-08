@@ -25,6 +25,9 @@ import android.os.StrictMode
 
 internal fun install_debug_strict_mode(debug: Boolean) {
     if (!debug) return
+    if (org.astermail.android.storage.main_thread_io_guard.mode == org.astermail.android.storage.main_thread_io_guard.Mode.off) {
+        org.astermail.android.storage.main_thread_io_guard.mode = org.astermail.android.storage.main_thread_io_guard.Mode.log
+    }
     StrictMode.setThreadPolicy(
         StrictMode.ThreadPolicy.Builder()
             .detectDiskReads()
@@ -35,3 +38,16 @@ internal fun install_debug_strict_mode(debug: Boolean) {
             .build(),
     )
 }
+
+private const val app_package_prefix = "org.astermail.android."
+
+private val strict_mode_ignored_prefixes = listOf(
+    "org.astermail.android.test.",
+    "org.astermail.android.StrictMainThreadRunner",
+)
+
+internal fun is_app_strict_violation(stack: Array<StackTraceElement>): Boolean =
+    stack.any { frame ->
+        frame.className.startsWith(app_package_prefix) &&
+            strict_mode_ignored_prefixes.none { frame.className.startsWith(it) }
+    }

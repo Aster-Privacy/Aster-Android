@@ -153,6 +153,11 @@ object StorageModule {
     @Provides
     @Singleton
     fun provide_database(@ApplicationContext context: Context): AsterDatabase {
+        org.astermail.android.storage.main_thread_io_guard.check("database open")
+        return open_database(context).also { database_open_gate.opened = true }
+    }
+
+    private fun open_database(context: Context): AsterDatabase {
         val meta = runCatching { SecurePrefs.open(context, db_meta_prefs) }.getOrNull()
         val database_file = runCatching { context.getDatabasePath(db_name) }.getOrNull()
         database_file?.let { file -> runCatching { restore_set_aside_database(file) } }

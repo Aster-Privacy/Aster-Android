@@ -111,7 +111,7 @@ class PendingMailActionQueue @Inject constructor(
     suspend fun enqueue(account_id: String, kind: PendingActionKind, payload: PendingActionPayload) {
         withContext(Dispatchers.IO) {
             mutex.withLock {
-                dao_provider.get().insert(
+                org.astermail.android.di.database_open_gate.await("pending actions", dao_provider).insert(
                     PendingMailActionEntity(
                         account_id = account_id,
                         kind = kind.name,
@@ -128,7 +128,7 @@ class PendingMailActionQueue @Inject constructor(
     suspend fun replace_draft(account_id: String, key: String, payload: PendingActionPayload) {
         withContext(Dispatchers.IO) {
             mutex.withLock {
-                dao_provider.get().replace_rows(
+                org.astermail.android.di.database_open_gate.await("pending actions", dao_provider).replace_rows(
                     draft_rows_locked(account_id, key).map { it.id },
                     PendingMailActionEntity(
                         account_id = account_id,
@@ -148,7 +148,7 @@ class PendingMailActionQueue @Inject constructor(
             mutex.withLock {
                 val rows = _actions.value.filter { it.kind == PendingActionKind.save_draft && it.payload.key == key }
                 if (rows.isEmpty()) return@withLock false
-                val dao = dao_provider.get()
+                val dao = org.astermail.android.di.database_open_gate.await("pending actions", dao_provider)
                 rows.forEach { dao.delete_by_id(it.id) }
                 reload_locked()
                 true
@@ -163,7 +163,7 @@ class PendingMailActionQueue @Inject constructor(
     suspend fun rewrite(id: Long, kind: PendingActionKind, payload: PendingActionPayload): Boolean {
         val updated = withContext(Dispatchers.IO) {
             mutex.withLock {
-                val changed = dao_provider.get().update_row(id, kind.name, encode_pending_payload(payload)) > 0
+                val changed = org.astermail.android.di.database_open_gate.await("pending actions", dao_provider).update_row(id, kind.name, encode_pending_payload(payload)) > 0
                 reload_locked()
                 changed
             }
@@ -182,7 +182,7 @@ class PendingMailActionQueue @Inject constructor(
     suspend fun complete(id: Long) {
         withContext(Dispatchers.IO) {
             mutex.withLock {
-                dao_provider.get().delete_by_id(id)
+                org.astermail.android.di.database_open_gate.await("pending actions", dao_provider).delete_by_id(id)
                 reload_locked()
             }
         }
@@ -191,7 +191,7 @@ class PendingMailActionQueue @Inject constructor(
     suspend fun record_attempt(id: Long) {
         withContext(Dispatchers.IO) {
             mutex.withLock {
-                dao_provider.get().bump_attempts(id)
+                org.astermail.android.di.database_open_gate.await("pending actions", dao_provider).bump_attempts(id)
                 reload_locked()
             }
         }
@@ -200,7 +200,7 @@ class PendingMailActionQueue @Inject constructor(
     suspend fun clear_account(account_id: String) {
         withContext(Dispatchers.IO) {
             mutex.withLock {
-                runCatching { dao_provider.get().clear_for_account(account_id) }
+                runCatching { org.astermail.android.di.database_open_gate.await("pending actions", dao_provider).clear_for_account(account_id) }
                 reload_locked()
             }
         }
@@ -209,7 +209,7 @@ class PendingMailActionQueue @Inject constructor(
     suspend fun clear_all() {
         withContext(Dispatchers.IO) {
             mutex.withLock {
-                runCatching { dao_provider.get().clear_all() }
+                runCatching { org.astermail.android.di.database_open_gate.await("pending actions", dao_provider).clear_all() }
                 reload_locked()
             }
         }
@@ -220,7 +220,7 @@ class PendingMailActionQueue @Inject constructor(
     }
 
     private suspend fun reload_locked() {
-        val rows = runCatching { dao_provider.get().get_all() }.getOrNull() ?: return
+        val rows = runCatching { org.astermail.android.di.database_open_gate.await("pending actions", dao_provider).get_all() }.getOrNull() ?: return
         _actions.value = rows.mapNotNull { it.to_pending_action() }
     }
 

@@ -57,22 +57,30 @@ internal object body_web_view_pool {
         }.getOrDefault(false)
         val process_age_ms = android.os.SystemClock.uptimeMillis() - android.os.Process.getStartUptimeMillis()
         val delay_ms = body_web_view_warm_delay_ms(low_ram, process_age_ms) ?: return
-        val task = Runnable {
-            Looper.myQueue().addIdleHandler {
-                pending = null
-                if (spare == null && web_view_support.is_available(ctx)) {
-                    runCatching { mail_body_web_view(ctx) }.getOrNull()?.let { view ->
-                        spare = view
-                        spare_context = ctx
-                        owner.lifecycle.addObserver(object : DefaultLifecycleObserver {
-                            override fun onDestroy(owner: LifecycleOwner) {
-                                owner.lifecycle.removeObserver(this)
-                                release(ctx)
-                            }
-                        })
-                    }
+        lateinit var task: Runnable
+        task = Runnable {
+            org.astermail.android.ui.common.WebViewGuard.prime(ctx) { available ->
+                if (pending !== task) return@prime
+                if (!available) {
+                    pending = null
+                    return@prime
                 }
-                false
+                Looper.myQueue().addIdleHandler {
+                    pending = null
+                    if (spare == null) {
+                        runCatching { mail_body_web_view(ctx) }.getOrNull()?.let { view ->
+                            spare = view
+                            spare_context = ctx
+                            owner.lifecycle.addObserver(object : DefaultLifecycleObserver {
+                                override fun onDestroy(owner: LifecycleOwner) {
+                                    owner.lifecycle.removeObserver(this)
+                                    release(ctx)
+                                }
+                            })
+                        }
+                    }
+                    false
+                }
             }
         }
         pending = task

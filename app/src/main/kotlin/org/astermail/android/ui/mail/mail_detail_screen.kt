@@ -4212,14 +4212,19 @@ internal fun expanded_message(
             value = result
         }
         val html_part = html_part_state.value
-        val text_part_lazy = remember(msg.body_html, msg.body, msg.body_plain_fallback) {
-            lazy(LazyThreadSafetyMode.NONE) {
-                msg.body.ifBlank {
-                    msg.body_plain_fallback ?: org.astermail.android.mail.html_to_plain_text(msg.body_html.orEmpty())
-                }
+        val text_part_state = androidx.compose.runtime.produceState(
+            initialValue = plain_body_quick(msg.body, msg.body_plain_fallback, msg.body_html),
+            msg.body_html,
+            msg.body,
+            msg.body_plain_fallback,
+        ) {
+            val quick = plain_body_quick(msg.body, msg.body_plain_fallback, msg.body_html)
+            value = quick ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                runCatching { org.astermail.android.mail.html_to_plain_text(msg.body_html.orEmpty()) }.getOrDefault("")
             }
         }
-        val text_part by text_part_lazy
+        val text_part_resolved = text_part_state.value
+        val text_part = text_part_resolved.orEmpty()
         if (msg.is_body_pending) {
             var body_wait_expired by remember(msg.id, retry_in_progress) { mutableStateOf(false) }
             LaunchedEffect(msg.id, retry_in_progress) {
@@ -4384,6 +4389,13 @@ internal fun expanded_message(
                     }
                 }
             }
+        } else if (text_part_resolved == null) {
+            deferred_body_skeleton(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(placeholder_body_height)
+                    .clipToBounds(),
+            )
         } else if (text_part.isBlank()) {
             LaunchedEffect(Unit) { on_body_ready() }
             Row(
@@ -7258,19 +7270,6 @@ private inline fun <T> as_io_failure(block: () -> T): T =
 private const val remeasure_viewport_slack_px = 4
 private const val vertical_overflow_slack_dp = 8f
 
-internal object web_view_support {
-    @Volatile
-    private var known_available = false
-
-    fun is_available(ctx: android.content.Context): Boolean {
-        if (known_available) return true
-        val available = runCatching {
-            android.webkit.WebSettings.getDefaultUserAgent(ctx.applicationContext)
-        }.isSuccess
-        if (available) known_available = true
-        return available
-    }
-}
 
 private object contain_body_bring_into_view : androidx.compose.ui.node.ModifierNodeElement<contained_bring_into_view_node>() {
     override fun create(): contained_bring_into_view_node = contained_bring_into_view_node()
@@ -7965,9 +7964,10 @@ internal fun email_html_view(
     on_subject_translated: (String?) -> Unit = {},
     search_key: String? = null,
 ) {
-    val webview_usable = org.astermail.android.ui.common.remember_webview_usable()
-    LaunchedEffect(webview_usable) {
-        if (!webview_usable) on_ready()
+    val webview_state = org.astermail.android.ui.common.remember_webview_state()
+    val webview_usable = webview_state != false
+    LaunchedEffect(webview_state) {
+        if (webview_state == false) on_ready()
     }
     val colors = AsterMaterial.colors
     val settings_vm: SettingsViewModel = shared_settings_view_model()
@@ -8340,9 +8340,8 @@ internal fun email_html_view(
     val max_body_height_dp = remember(layout_density) { (max_body_layout_px / layout_density.coerceAtLeast(1f)).toInt() }
     val last_window_y = remember { floatArrayOf(Float.NaN) }
     val reload_policy = remember(measure) { body_reload_policy() }
-    val web_view_context = androidx.compose.ui.platform.LocalContext.current
-    val web_view_missing = remember(base_height_key) { !web_view_support.is_available(web_view_context) }
-    val renderer_exhausted = remember(base_height_key) { mutableStateOf(web_view_missing) }
+    val web_view_missing = webview_state == false
+    val renderer_exhausted = remember(base_height_key, web_view_missing) { mutableStateOf(web_view_missing) }
     val cacheable_load = remember(measure) { booleanArrayOf(true) }
     val white_page_ref = remember { booleanArrayOf(false) }
     var long_pressed_link by remember { mutableStateOf<String?>(null) }
@@ -9120,9 +9119,11 @@ internal fun email_html_view(
             )
         }
         if (renderer_exhausted.value) {
-            val fallback_text = remember(html) {
-                runCatching { org.astermail.android.mail.html_to_plain_text(html) }.getOrDefault("")
-            }
+            val fallback_text = androidx.compose.runtime.produceState("", html) {
+                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    runCatching { org.astermail.android.mail.html_to_plain_text(html) }.getOrDefault("")
+                }
+            }.value
             val fallback_color = remember(fg_hex) {
                 runCatching { androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(fg_hex)) }
                     .getOrDefault(androidx.compose.ui.graphics.Color.Unspecified)
@@ -9141,6 +9142,8 @@ internal fun email_html_view(
             }
         } else if (!webview_usable) {
             org.astermail.android.ui.common.webview_unavailable_notice()
+        } else if (webview_state == null) {
+            Unit
         } else androidx.compose.runtime.key(web_generation) {
         androidx.compose.ui.viewinterop.AndroidView(
             factory = { ctx ->
@@ -10693,4 +10696,11 @@ private fun pending_send_status(
             }
         }
     }
+}
+
+internal fun plain_body_quick(body: String, plain_fallback: String?, body_html: String?): String? = when {
+    body.isNotBlank() -> body
+    plain_fallback != null -> plain_fallback
+    body_html.isNullOrBlank() -> ""
+    else -> null
 }

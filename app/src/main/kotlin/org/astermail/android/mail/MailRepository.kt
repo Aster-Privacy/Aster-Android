@@ -894,15 +894,18 @@ class MailRepository @Inject constructor(
         }
     }
 
-    private val pending_send_dao: SealedPendingSendDao by lazy {
-        SealedPendingSendDao(pending_send_dao_provider.get()) { outbox_file_cipher }
-    }
+    @Volatile
+    private var pending_send_dao_cache: SealedPendingSendDao? = null
 
-    private val message_body_dao: MessageBodyDao
-        get() = message_body_dao_provider.get()
+    private suspend fun pending_send_dao(): SealedPendingSendDao =
+        pending_send_dao_cache ?: SealedPendingSendDao(org.astermail.android.di.database_open_gate.await("pending send", pending_send_dao_provider)) { outbox_file_cipher }
+            .also { pending_send_dao_cache = it }
+
+    private suspend fun message_body_dao(): MessageBodyDao =
+        org.astermail.android.di.database_open_gate.await("message bodies", message_body_dao_provider)
 
     suspend fun cached_message_body(id: String): Pair<String, String?>? = withContext(Dispatchers.IO) {
-        val row = runCatching { message_body_dao.get(id) }.getOrNull() ?: return@withContext null
+        val row = runCatching { message_body_dao().get(id) }.getOrNull() ?: return@withContext null
         if (row.body_text.isBlank() && row.body_html.isNullOrBlank()) return@withContext null
         if (is_cached_pgp_placeholder(row.body_text, row.body_html)) null else row.body_text to row.body_html
     }
@@ -916,18 +919,18 @@ class MailRepository @Inject constructor(
     suspend fun cached_message_bodies(ids: List<String>): Map<String, Pair<String, String?>> =
         withContext(Dispatchers.IO) {
             if (ids.isEmpty()) return@withContext emptyMap()
-            val rows = runCatching { message_body_dao.get_many(ids) }.getOrNull().orEmpty()
+            val rows = runCatching { message_body_dao().get_many(ids) }.getOrNull().orEmpty()
             rows.filterNot { it.body_text.isBlank() && it.body_html.isNullOrBlank() }
                 .filterNot { is_cached_pgp_placeholder(it.body_text, it.body_html) }
                 .associate { it.id to (it.body_text to it.body_html) }
         }
 
-    private val thread_snapshot_dao: ThreadSnapshotDao
-        get() = thread_snapshot_dao_provider.get()
+    private suspend fun thread_snapshot_dao(): ThreadSnapshotDao =
+        org.astermail.android.di.database_open_gate.await("thread snapshots", thread_snapshot_dao_provider)
 
     suspend fun cached_thread_messages(thread_token: String): List<ThreadMessageDecrypted>? =
         withContext(Dispatchers.IO) {
-            val row = runCatching { thread_snapshot_dao.get(thread_token) }.getOrNull()
+            val row = runCatching { thread_snapshot_dao().get(thread_token) }.getOrNull()
                 ?: return@withContext null
             val parsed = runCatching {
                 thread_snapshot_json.decodeFromString<List<thread_snapshot_message>>(row.payload)
@@ -945,7 +948,7 @@ class MailRepository @Inject constructor(
 
     private suspend fun cached_snapshot_message_ids(thread_tokens: List<String>): Map<String, Set<String>> {
         if (thread_tokens.isEmpty()) return emptyMap()
-        val stamps = runCatching { thread_snapshot_dao.stamps(thread_tokens) }.getOrNull() ?: return emptyMap()
+        val stamps = runCatching { thread_snapshot_dao().stamps(thread_tokens) }.getOrNull() ?: return emptyMap()
         val present = stamps.mapTo(HashSet()) { it.thread_token }
         thread_tokens.filterNot { it in present }.forEach { thread_snapshot_id_cache.remove(it) }
         val result = HashMap<String, Set<String>>()
@@ -962,7 +965,7 @@ class MailRepository @Inject constructor(
     }
 
     private suspend fun load_snapshot_message_ids(thread_token: String): Set<String>? {
-        val row = runCatching { thread_snapshot_dao.get(thread_token) }.getOrNull() ?: return null
+        val row = runCatching { thread_snapshot_dao().get(thread_token) }.getOrNull() ?: return null
         val ids = runCatching {
             thread_snapshot_json.decodeFromString<List<thread_snapshot_message>>(row.payload).map { it.id }.toSet()
         }.getOrNull().orEmpty()
@@ -1022,7 +1025,7 @@ class MailRepository @Inject constructor(
         }.getOrNull() ?: return
         val cached_at = System.currentTimeMillis()
         runCatching {
-            thread_snapshot_dao.upsert(
+            thread_snapshot_dao().upsert(
                 ThreadSnapshotEntity(
                     thread_token = thread_token,
                     payload = payload,
@@ -1030,19 +1033,19 @@ class MailRepository @Inject constructor(
                 ),
             )
             thread_snapshot_id_cache[thread_token] = thread_snapshot_ids(cached_at, messages.map { it.id }.toSet())
-            thread_snapshot_dao.trim_to(thread_snapshot_cache_limit)
+            thread_snapshot_dao().trim_to(thread_snapshot_cache_limit)
         }
     }
 
     suspend fun clear_cached_message_bodies() {
         thread_snapshot_id_cache.clear()
         offline_prefetch_settled.clear()
-        runCatching { message_body_dao.clear_all() }
-        runCatching { thread_snapshot_dao.clear_all() }
+        runCatching { message_body_dao().clear_all() }
+        runCatching { thread_snapshot_dao().clear_all() }
     }
 
     suspend fun store_body_index(messages: List<ThreadMessageDecrypted>, processed_ids: Collection<String> = emptyList()) {
-        val dao = body_index_dao_provider?.get() ?: return
+        val dao = body_index_dao_provider?.let { org.astermail.android.di.database_open_gate.await("body index", it) } ?: return
         val now = System.currentTimeMillis()
         val rows = body_index_rows(messages, InboundAttachmentKeyStore::filenames, now)
         val seen = rows.mapTo(HashSet()) { it.message_id }
@@ -1110,7 +1113,7 @@ class MailRepository @Inject constructor(
 
     suspend fun store_body_index_rows(rows: List<org.astermail.android.storage.search.MessageBodyIndexEntity>) {
         if (rows.isEmpty()) return
-        val dao = body_index_dao_provider?.get() ?: return
+        val dao = body_index_dao_provider?.let { org.astermail.android.di.database_open_gate.await("body index", it) } ?: return
         withContext(Dispatchers.IO) { dao.replace_all(rows) }
     }
 
@@ -1141,8 +1144,8 @@ class MailRepository @Inject constructor(
             }
         if (rows.isEmpty()) return
         runCatching {
-            message_body_dao.upsert_all(rows)
-            message_body_dao.trim_to(message_body_cache_limit)
+            message_body_dao().upsert_all(rows)
+            message_body_dao().trim_to(message_body_cache_limit)
         }
     }
 
@@ -1719,10 +1722,10 @@ class MailRepository @Inject constructor(
             return
         }
         late_safety_draft_waiters[pending_id]?.complete(assigned_draft_id)
-        val row = runCatching { pending_send_dao.get_by_id(pending_id) }.getOrNull()
+        val row = runCatching { pending_send_dao().get_by_id(pending_id) }.getOrNull()
         when {
             row != null -> if (row.draft_id.isNullOrBlank()) {
-                runCatching { pending_send_dao.update_draft_id(pending_id, assigned_draft_id) }
+                runCatching { pending_send_dao().update_draft_id(pending_id, assigned_draft_id) }
                 if (pending_id in completed_pending_ids) delete_sent_draft(assigned_draft_id)
             }
             pending_id in completed_pending_ids -> delete_sent_draft(assigned_draft_id)
@@ -1880,7 +1883,7 @@ class MailRepository @Inject constructor(
         if (result.isFailure) {
             optimistic_send_store.remove(pending_id)
             delete_outbox_attachments(pending_id)
-            runCatching { pending_send_dao.delete_by_id(pending_id) }
+            runCatching { pending_send_dao().delete_by_id(pending_id) }
             return result
         }
         val queued_id = result.getOrThrow()
@@ -1974,9 +1977,9 @@ class MailRepository @Inject constructor(
             priority = MailPriorityRules.outgoing(MailPriorityRules.from_wire(priority)),
             reply_to_id = reply_to_id?.takeIf { it.isNotBlank() },
         )
-        pending_send_dao.upsert(row)
+        pending_send_dao().upsert(row)
         if (clear_undo_canceled(pending_id)) {
-            runCatching { pending_send_dao.delete_by_id(pending_id) }
+            runCatching { pending_send_dao().delete_by_id(pending_id) }
             delete_outbox_attachments(pending_id)
             return pending_id
         }
@@ -2004,10 +2007,10 @@ class MailRepository @Inject constructor(
             saved
         }
         if (!safety_draft_id.isNullOrBlank()) {
-            runCatching { pending_send_dao.update_draft_id(pending_id, safety_draft_id) }
+            runCatching { pending_send_dao().update_draft_id(pending_id, safety_draft_id) }
         }
         if (clear_undo_canceled(pending_id)) {
-            runCatching { pending_send_dao.delete_by_id(pending_id) }
+            runCatching { pending_send_dao().delete_by_id(pending_id) }
             delete_outbox_attachments(pending_id)
             return pending_id
         }
@@ -2024,10 +2027,10 @@ class MailRepository @Inject constructor(
         val waiter = kotlinx.coroutines.CompletableDeferred<String>()
         late_safety_draft_waiters[pending_id] = waiter
         try {
-            val opened = runCatching { pending_send_dao.get_readable(pending_id) }
+            val opened = runCatching { pending_send_dao().get_readable(pending_id) }
             val content_lost = opened.exceptionOrNull() is OutboxPayloadException
-            val row = opened.getOrNull() ?: runCatching { pending_send_dao.get_by_id(pending_id) }.getOrNull()
-            val deleted = if (row == null) 0 else runCatching { pending_send_dao.delete_if_pending(pending_id) }.getOrDefault(0)
+            val row = opened.getOrNull() ?: runCatching { pending_send_dao().get_by_id(pending_id) }.getOrNull()
+            val deleted = if (row == null) 0 else runCatching { pending_send_dao().delete_if_pending(pending_id) }.getOrDefault(0)
             if (row == null || deleted == 0) {
                 if (pending_id in completed_pending_ids || row?.status == STATUS_SENDING) _undo_send_too_late.tryEmit(Unit)
                 return false
@@ -2117,7 +2120,7 @@ class MailRepository @Inject constructor(
 
     suspend fun pending_send_attachment_bytes(pending_id: String, index: Int): Result<ByteArray> = runCatching {
         val account_id = session_key_store.get_user_id()
-        val row = pending_send_dao.get_readable(pending_id) ?: throw java.io.FileNotFoundException("pending send gone")
+        val row = pending_send_dao().get_readable(pending_id) ?: throw java.io.FileNotFoundException("pending send gone")
         if (row.account_id != null && row.account_id != account_id) throw SecurityException("pending send owner mismatch")
         val attachment = without_inline_images(load_outbox_attachments(row.attachments_json)).getOrNull(index)
             ?: throw java.io.FileNotFoundException("pending attachment gone")
@@ -2166,7 +2169,7 @@ class MailRepository @Inject constructor(
     }
 
     private suspend fun park_deferred_send(pending_id: String): Boolean {
-        val row = runCatching { pending_send_dao.get_by_id(pending_id) }.getOrNull() ?: return false
+        val row = runCatching { pending_send_dao().get_by_id(pending_id) }.getOrNull() ?: return false
         val owner = row.account_id
         if (owner != null && owner != session_key_store.get_user_id()) return false
         if (row.status != STATUS_PENDING) return false
@@ -2290,7 +2293,7 @@ class MailRepository @Inject constructor(
         snapshot_patch_mutex.withLock {
             withContext(Dispatchers.IO) {
                 suspend fun stamp(): Long? =
-                    runCatching { thread_snapshot_dao.stamps(listOf(token)) }.getOrNull()?.firstOrNull()?.cached_at
+                    runCatching { thread_snapshot_dao().stamps(listOf(token)) }.getOrNull()?.firstOrNull()?.cached_at
                 val before = stamp() ?: return@withContext
                 val existing = cached_thread_messages(token)
                 val patched = thread_snapshot_with_sent_copy(existing, send) ?: return@withContext
@@ -2306,7 +2309,7 @@ class MailRepository @Inject constructor(
         attempt: Int,
     ): PendingSendOutcome {
         val stored_row = try {
-            pending_send_dao.get_readable(pending_id)
+            pending_send_dao().get_readable(pending_id)
         } catch (err: OutboxPayloadException) {
             _send_problem.value = true
             _send_result_events.tryEmit(Result.failure(IllegalStateException("queued message unreadable", err)))
@@ -2327,15 +2330,15 @@ class MailRepository @Inject constructor(
         }
         if (is_undo_canceled(pending_id)) {
             clear_undo_canceled(pending_id)
-            runCatching { pending_send_dao.delete_by_id(pending_id) }
+            runCatching { pending_send_dao().delete_by_id(pending_id) }
             delete_outbox_attachments(pending_id)
             if (BuildConfig.DEBUG) android.util.Log.w("MailRepository", "run_pending_send id=$pending_id GONE: undo canceled")
             return PendingSendOutcome.GONE
         }
         val now_ms = System.currentTimeMillis()
-        val claimed = pending_send_dao.mark_sending(pending_id, now_ms)
+        val claimed = pending_send_dao().mark_sending(pending_id, now_ms)
         if (claimed == 0) {
-            val stale_claimed = pending_send_dao.claim_stale_sending(
+            val stale_claimed = pending_send_dao().claim_stale_sending(
                 pending_id,
                 now_ms,
                 now_ms - SENDING_CLAIM_STALE_MS,
@@ -2349,7 +2352,7 @@ class MailRepository @Inject constructor(
         _pending_undo_send.value?.let { _pending_undo_send.compareAndSet(it, null) }
         val attachments = runCatching { load_outbox_attachments(row.attachments_json) }.getOrElse { err ->
             if (!is_permanent_attachment_failure_cause(err) && attempt < SEND_RETRY_MAX_ATTEMPTS) {
-                runCatching { pending_send_dao.mark_pending(pending_id) }
+                runCatching { pending_send_dao().mark_pending(pending_id) }
                 return PendingSendOutcome.RETRY
             }
             _send_problem.value = true
@@ -2397,11 +2400,11 @@ class MailRepository @Inject constructor(
         }
         if (key_changes.isFailure) {
             if (attempt < SEND_RETRY_MAX_ATTEMPTS) {
-                runCatching { pending_send_dao.mark_pending(pending_id) }
+                runCatching { pending_send_dao().mark_pending(pending_id) }
                 return PendingSendOutcome.RETRY
             }
             if (should_wait_for_key_lookup(key_changes.exceptionOrNull(), row.created_at_ms, System.currentTimeMillis())) {
-                runCatching { pending_send_dao.mark_pending(pending_id) }
+                runCatching { pending_send_dao().mark_pending(pending_id) }
                 return PendingSendOutcome.WAIT_FOR_NETWORK
             }
             _send_problem.value = true
@@ -2417,7 +2420,7 @@ class MailRepository @Inject constructor(
         if (!replay_blocked_by_key_change(all_recipients, changed_keys) &&
             replay_blocked_by_key_change(all_recipients, unreadable_pins)
         ) {
-            runCatching { pending_send_dao.mark_pending(pending_id) }
+            runCatching { pending_send_dao().mark_pending(pending_id) }
             return bounded_retry_outcome(attempt)
         }
         if (replay_blocked_by_key_change(all_recipients, changed_keys)) {
@@ -2462,9 +2465,9 @@ class MailRepository @Inject constructor(
         return if (result.isSuccess && response?.success == true) {
             completed_pending_ids.add(pending_id)
             commit_optimistic_send(pending_id, response?.mail_item_id)
-            val sent_draft_id = runCatching { pending_send_dao.get_by_id(pending_id)?.draft_id }.getOrNull()
+            val sent_draft_id = runCatching { pending_send_dao().get_by_id(pending_id)?.draft_id }.getOrNull()
                 ?.takeIf { it.isNotBlank() } ?: row.draft_id
-            runCatching { pending_send_dao.delete_by_id(pending_id) }
+            runCatching { pending_send_dao().delete_by_id(pending_id) }
             delete_outbox_attachments(pending_id)
             sent_draft_id?.takeIf { it.isNotBlank() }?.let { delete_sent_draft(it) }
             _send_problem.value = false
@@ -2485,7 +2488,7 @@ class MailRepository @Inject constructor(
             if (attempt >= SEND_RETRY_MAX_ATTEMPTS &&
                 should_wait_for_network(err, permanent, row.created_at_ms, System.currentTimeMillis())
             ) {
-                runCatching { pending_send_dao.mark_pending(pending_id) }
+                runCatching { pending_send_dao().mark_pending(pending_id) }
                 PendingSendOutcome.WAIT_FOR_NETWORK
             } else if (permanent || attempt >= SEND_RETRY_MAX_ATTEMPTS) {
                 _send_problem.value = true
@@ -2499,7 +2502,7 @@ class MailRepository @Inject constructor(
                 _draft_changes.tryEmit(Unit)
                 PendingSendOutcome.FAILED
             } else {
-                runCatching { pending_send_dao.mark_pending(pending_id) }
+                runCatching { pending_send_dao().mark_pending(pending_id) }
                 if (attempt == SEND_RETRY_QUIET_ATTEMPTS) {
                     _send_result_events.tryEmit(Result.failure(TransientSendException()))
                 }
@@ -2514,7 +2517,7 @@ class MailRepository @Inject constructor(
         recipients: Triple<List<String>, List<String>, List<String>>,
         attachments: List<ExternalAttachmentPayload>,
     ) {
-        val current_draft_id = runCatching { pending_send_dao.get_by_id(pending_id)?.draft_id }.getOrNull()
+        val current_draft_id = runCatching { pending_send_dao().get_by_id(pending_id)?.draft_id }.getOrNull()
             ?.takeIf { it.isNotBlank() } ?: row.draft_id?.takeIf { it.isNotBlank() }
         if (attachments.isEmpty() && current_draft_id != null) return
         val saved_id = runCatching {
@@ -2530,7 +2533,7 @@ class MailRepository @Inject constructor(
             ).getOrNull()
         }.getOrNull()
         if (!saved_id.isNullOrBlank() && saved_id != current_draft_id) {
-            runCatching { pending_send_dao.update_draft_id(pending_id, saved_id) }
+            runCatching { pending_send_dao().update_draft_id(pending_id, saved_id) }
         }
     }
 
@@ -2566,7 +2569,7 @@ class MailRepository @Inject constructor(
     private suspend fun pending_rows_for_current_account(): List<org.astermail.android.storage.outbox.PendingSendEntity>? {
         val account_id = session_key_store.get_user_id() ?: return null
 
-        return runCatching { pending_send_dao.get_for_account(account_id) }.getOrNull()
+        return runCatching { pending_send_dao().get_for_account(account_id) }.getOrNull()
     }
 
     private val sent_draft_sweep_prefs by lazy {
@@ -2652,14 +2655,14 @@ class MailRepository @Inject constructor(
                 (action.payload.key == draft_id || draft_id in action.payload.ids)
         }
         if (queued) return true
-        val sending = runCatching { pending_send_dao.active_draft_ids() }.getOrNull() ?: return true
+        val sending = runCatching { pending_send_dao().active_draft_ids() }.getOrNull() ?: return true
         return sending.any { held ->
             held == draft_id || (is_local_draft_id(held) && local_draft_server_id(held) == draft_id)
         }
     }
 
     private suspend fun hidden_draft_ids(): Set<String> {
-        val active = runCatching { pending_send_dao.active_draft_ids() }.getOrDefault(emptyList())
+        val active = runCatching { pending_send_dao().active_draft_ids() }.getOrDefault(emptyList())
         return (pending_sweep_ids() + active.filter { it.isNotBlank() })
             .mapTo(HashSet()) { id -> if (is_local_draft_id(id)) local_draft_server_id(id) ?: id else id }
     }
@@ -2709,7 +2712,7 @@ class MailRepository @Inject constructor(
                 .putStringSet(SEND_FAILURE_ACKNOWLEDGED_KEY, acknowledged_failure_ids() - pending_id)
                 .apply()
         }
-        runCatching { pending_send_dao.mark_failed(pending_id) }
+        runCatching { pending_send_dao().mark_failed(pending_id) }
     }
 
     private fun failed_send_notice_for(
@@ -2743,20 +2746,20 @@ class MailRepository @Inject constructor(
     }
 
     suspend fun retry_failed_send(pending_id: String, allow_non_post_quantum: Boolean = false) {
-        val row = runCatching { pending_send_dao.get_by_id(pending_id) }.getOrNull()
+        val row = runCatching { pending_send_dao().get_by_id(pending_id) }.getOrNull()
         if (row == null || row.status != STATUS_FAILED) {
             forget_send_failure(pending_id)
             settle_send_problem()
             return
         }
         val readable = if (allow_non_post_quantum) {
-            runCatching { pending_send_dao.get_readable(pending_id) }.getOrNull()
+            runCatching { pending_send_dao().get_readable(pending_id) }.getOrNull()
         } else {
             null
         }
         if (readable != null) {
             runCatching {
-                pending_send_dao.upsert(
+                pending_send_dao().upsert(
                     readable.copy(
                         status = STATUS_PENDING,
                         allow_non_post_quantum = true,
@@ -2765,7 +2768,7 @@ class MailRepository @Inject constructor(
                 )
             }
         } else {
-            runCatching { pending_send_dao.mark_pending(pending_id) }
+            runCatching { pending_send_dao().mark_pending(pending_id) }
         }
         forget_send_failure(pending_id)
         optimistic_send_store.mark_phase(pending_id, OptimisticSendPhase.SENDING, send_at_ms = System.currentTimeMillis())
@@ -2778,8 +2781,8 @@ class MailRepository @Inject constructor(
             .filterIsInstance<org.astermail.android.mail.ratchet.PostQuantumUnavailableException>()
             .firstOrNull() ?: return
         runCatching {
-            val readable = pending_send_dao.get_readable(pending_id) ?: return@runCatching
-            pending_send_dao.upsert(
+            val readable = pending_send_dao().get_readable(pending_id) ?: return@runCatching
+            pending_send_dao().upsert(
                 readable.copy(
                     allow_non_post_quantum = false,
                     non_post_quantum_consent_json = org.astermail.android.mail.ratchet.encode_post_quantum_consent(
@@ -2809,10 +2812,10 @@ class MailRepository @Inject constructor(
     )
 
     suspend fun discard_failed_send(pending_id: String) {
-        val row = runCatching { pending_send_dao.get_by_id(pending_id) }.getOrNull()
+        val row = runCatching { pending_send_dao().get_by_id(pending_id) }.getOrNull()
         if (row != null && row.status == STATUS_FAILED) {
             runCatching { UndoSendWorker.cancel(context, pending_id) }
-            runCatching { pending_send_dao.delete_by_id(pending_id) }
+            runCatching { pending_send_dao().delete_by_id(pending_id) }
             delete_outbox_attachments(pending_id)
             optimistic_send_store.remove(pending_id)
         }
@@ -2833,7 +2836,7 @@ class MailRepository @Inject constructor(
         val rows = pending_rows_for_current_account() ?: return
         for (row in rows) {
             if (row.status != STATUS_FAILED) continue
-            runCatching { pending_send_dao.mark_pending(row.id) }
+            runCatching { pending_send_dao().mark_pending(row.id) }
             forget_send_failure(row.id)
             optimistic_send_store.mark_phase(row.id, OptimisticSendPhase.SENDING, send_at_ms = System.currentTimeMillis())
             runCatching { UndoSendWorker.enqueue(context, row.id, 0L, row.account_id) }
@@ -2848,7 +2851,7 @@ class MailRepository @Inject constructor(
         for (row in rows) {
             if (row.status != STATUS_FAILED) continue
             runCatching { UndoSendWorker.cancel(context, row.id) }
-            runCatching { pending_send_dao.delete_by_id(row.id) }
+            runCatching { pending_send_dao().delete_by_id(row.id) }
             delete_outbox_attachments(row.id)
             optimistic_send_store.remove(row.id)
             forget_send_failure(row.id)

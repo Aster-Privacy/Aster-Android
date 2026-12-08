@@ -44,6 +44,8 @@ import org.astermail.android.storage.search.MessageBodyIndexDao
 import org.astermail.android.storage.search.MessageBodyIndexEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.astermail.android.di.database_open_gate
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 
@@ -137,8 +139,14 @@ class SearchIndexResumeTest {
         return prefs
     }
 
+    @After
+    fun reset_database_gate() {
+        database_open_gate.opened = false
+    }
+
     @Before
     fun setup() {
+        database_open_gate.opened = true
         dao = mockk(relaxed = true)
         body_dao = mockk(relaxed = true)
         mail_api = mockk(relaxed = true)

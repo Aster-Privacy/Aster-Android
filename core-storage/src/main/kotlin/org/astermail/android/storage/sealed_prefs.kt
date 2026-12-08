@@ -216,6 +216,7 @@ class SealedPrefs(
         fun has_sealed_values(): Boolean {
             val seen = generation.get()
             cached?.let { (cached_generation, value) -> if (cached_generation == seen) return value }
+            main_thread_io_guard.check("SealedPrefs.has_sealed_values")
             val value = runCatching { delegate.all.values.any { LockSeal.is_sealed(it as? String) } }.getOrNull()
                 ?: return false
             if (generation.get() == seen) cached = seen to value
