@@ -30,30 +30,13 @@ class SealedPrefs(
     private val is_plain_name: (String) -> Boolean = { false },
 ) : SharedPreferences {
 
-    private val sealed_generation = AtomicLong()
-
-    @Volatile
-    private var sealed_cache: Pair<Long, Boolean>? = null
-
-    private val change_listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> mark_changed() }
-
-    init {
-        runCatching { delegate.registerOnSharedPreferenceChangeListener(change_listener) }
-    }
+    private val sealed_state: SealedState = sealed_state_for(delegate)
 
     private fun mark_changed() {
-        sealed_generation.incrementAndGet()
-        sealed_cache = null
+        sealed_state.mark_changed()
     }
 
-    fun has_sealed_values(): Boolean {
-        val generation = sealed_generation.get()
-        sealed_cache?.let { (cached_generation, value) -> if (cached_generation == generation) return value }
-        val value = runCatching { delegate.all.values.any { LockSeal.is_sealed(it as? String) } }.getOrNull()
-            ?: return false
-        if (sealed_generation.get() == generation) sealed_cache = generation to value
-        return value
-    }
+    fun has_sealed_values(): Boolean = sealed_state.has_sealed_values()
 
     fun drops_write(name: String): Boolean = !LockKeyHolder.is_open() && holds_sealed_value(name)
 
@@ -209,6 +192,45 @@ class SealedPrefs(
             } finally {
                 mark_changed()
             }
+        }
+    }
+
+    internal class SealedState(private val delegate: SharedPreferences) {
+
+        private val generation = AtomicLong()
+
+        @Volatile
+        private var cached: Pair<Long, Boolean>? = null
+
+        private val change_listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> mark_changed() }
+
+        init {
+            runCatching { delegate.registerOnSharedPreferenceChangeListener(change_listener) }
+        }
+
+        fun mark_changed() {
+            generation.incrementAndGet()
+            cached = null
+        }
+
+        fun has_sealed_values(): Boolean {
+            val seen = generation.get()
+            cached?.let { (cached_generation, value) -> if (cached_generation == seen) return value }
+            val value = runCatching { delegate.all.values.any { LockSeal.is_sealed(it as? String) } }.getOrNull()
+                ?: return false
+            if (generation.get() == seen) cached = seen to value
+            return value
+        }
+    }
+
+    companion object {
+        private val states = java.util.Collections.synchronizedMap(java.util.WeakHashMap<SharedPreferences, SealedState>())
+
+        private fun sealed_state_for(delegate: SharedPreferences): SealedState =
+            synchronized(states) { states.getOrPut(delegate) { SealedState(delegate) } }
+
+        fun prime(delegate: SharedPreferences) {
+            runCatching { sealed_state_for(delegate).has_sealed_values() }
         }
     }
 }

@@ -35,6 +35,13 @@ import kotlinx.coroutines.flow.first
 
 internal const val BODY_WEB_VIEW_WARM_DELAY_MS = 900L
 
+internal const val BODY_WEB_VIEW_WARM_MIN_PROCESS_AGE_MS = 8_000L
+
+internal fun body_web_view_warm_delay_ms(low_ram: Boolean, process_age_ms: Long): Long? {
+    if (low_ram) return null
+    return maxOf(BODY_WEB_VIEW_WARM_DELAY_MS, BODY_WEB_VIEW_WARM_MIN_PROCESS_AGE_MS - process_age_ms)
+}
+
 internal object body_web_view_pool {
     private var spare: mail_body_web_view? = null
     private var spare_context: Context? = null
@@ -45,6 +52,11 @@ internal object body_web_view_pool {
         if (Looper.myLooper() != Looper.getMainLooper()) return
         if (spare != null || pending != null) return
         val owner = lifecycle_owner_of(ctx) ?: return
+        val low_ram = runCatching {
+            (ctx.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager)?.isLowRamDevice == true
+        }.getOrDefault(false)
+        val process_age_ms = android.os.SystemClock.uptimeMillis() - android.os.Process.getStartUptimeMillis()
+        val delay_ms = body_web_view_warm_delay_ms(low_ram, process_age_ms) ?: return
         val task = Runnable {
             Looper.myQueue().addIdleHandler {
                 pending = null
@@ -64,7 +76,7 @@ internal object body_web_view_pool {
             }
         }
         pending = task
-        main.postDelayed(task, BODY_WEB_VIEW_WARM_DELAY_MS)
+        main.postDelayed(task, delay_ms)
     }
 
     fun take(ctx: Context): mail_body_web_view? {

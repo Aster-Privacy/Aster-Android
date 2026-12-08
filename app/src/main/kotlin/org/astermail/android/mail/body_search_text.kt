@@ -113,6 +113,21 @@ fun walk_body_index_row_of(
 fun placeholder_index_rows(ids: Collection<String>, now: Long): List<MessageBodyIndexEntity> =
     ids.map { MessageBodyIndexEntity(message_id = it, body = "", received_at = 0L, indexed_at = now) }
 
+const val body_backfill_min_heap_headroom_bytes = 160L * 1024L * 1024L
+
+fun body_backfill_heap_allows(
+    max_bytes: Long,
+    used_bytes: Long,
+    headroom_bytes: Long = body_backfill_min_heap_headroom_bytes,
+): Boolean = max_bytes - used_bytes >= headroom_bytes
+
+fun body_rows_after_fetch_failure(
+    ids: Collection<String>,
+    error: Throwable,
+    now: Long,
+): List<MessageBodyIndexEntity>? =
+    if (error is OutOfMemoryError) placeholder_index_rows(ids.distinct(), now) else null
+
 fun body_index_thread_rows(
     messages: List<ThreadMessageDecrypted>,
     expected_ids: Collection<String>,

@@ -75,6 +75,11 @@ private val inbox_order_cache = object : LinkedHashMap<String, inbox_order_cache
 
 internal val inbox_order_hint_version = mutableIntStateOf(0)
 
+internal const val inbox_preview_display_chars = 400
+
+internal fun inbox_preview_display(text: String): String =
+    if (text.length <= inbox_preview_display_chars) text else text.take(inbox_preview_display_chars)
+
 internal class inbox_order_lookup(val known: Boolean, val hint: inbox_order_hint?)
 
 private val inbox_order_unknown = inbox_order_lookup(known = false, hint = null)
@@ -162,10 +167,11 @@ internal fun clear_inbox_order_hints() {
 @Composable
 internal fun inbox_preview_or_order_line(
     email: Email,
-    preview_text: String,
+    full_preview_text: String,
     preview_color: Color,
     modifier: Modifier = Modifier,
 ) {
+    val preview_text = remember(full_preview_text) { inbox_preview_display(full_preview_text) }
     val first_lookup = remember(email.id, email.subject, email.preview) {
         peek_inbox_order_hint(email.id, email.subject, email.preview)
     }

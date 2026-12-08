@@ -112,7 +112,12 @@ object SecurePrefs {
         with_off_main(context, name) { prefs -> prefs.edit().also(change).apply() }
     }
 
-    fun warm(context: Context, names: Collection<String>, deferred: Collection<String> = emptyList()) {
+    fun warm(
+        context: Context,
+        names: Collection<String>,
+        deferred: Collection<String> = emptyList(),
+        after_first_frame: () -> Unit = {},
+    ) {
         val app = context.applicationContext
         try {
             val pending = names.filterNot { opened.containsKey(it) }
@@ -120,6 +125,7 @@ object SecurePrefs {
                 runCatching { master_key(app) }
                 open_in_parallel(app, pending)
             }
+            runCatching { after_first_frame() }
         } finally {
             _warm_complete.value = true
         }

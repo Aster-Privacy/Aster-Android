@@ -215,14 +215,17 @@ class SearchIndexManager @Inject constructor(
         thread_token: String,
         ids: List<String>,
         on_bodies: ((Map<String, String>) -> Unit)? = null,
-    ): List<MessageBodyIndexEntity>? =
-        try {
+    ): List<MessageBodyIndexEntity>? {
+        val runtime = Runtime.getRuntime()
+        if (!body_backfill_heap_allows(runtime.maxMemory(), runtime.totalMemory() - runtime.freeMemory())) return null
+        return try {
             withTimeoutOrNull(BODY_BACKFILL_FETCH_TIMEOUT_MS) { repository.thread_body_index_rows(thread_token, ids, on_bodies) }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
-        } catch (_: Throwable) {
-            null
+        } catch (error: Throwable) {
+            body_rows_after_fetch_failure(ids, error, System.currentTimeMillis())
         }
+    }
 
     private suspend fun run_body_backfill(started_epoch: Int) {
         val started_at = _body_index_progress.value?.started_at_ms ?: System.currentTimeMillis()
@@ -1005,7 +1008,7 @@ class SearchIndexManager @Inject constructor(
 
     private companion object {
         const val BODY_BACKFILL_BATCH = 120
-        const val BODY_BACKFILL_PARALLEL_THREADS = 4
+        const val BODY_BACKFILL_PARALLEL_THREADS = 2
         const val BODY_ARRIVAL_WINDOW = 25
         const val BODY_ARRIVAL_THREADS = 10
         const val BODY_BACKFILL_FETCH_TIMEOUT_MS = 20_000L
