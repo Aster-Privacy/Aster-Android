@@ -380,14 +380,22 @@ class AsterApplication : Application(), ImageLoaderFactory, androidx.work.Config
                 @Volatile
                 private var current: android.net.Network? = null
 
+                @Volatile
+                private var lost = false
+
                 override fun onAvailable(network: android.net.Network) {
                     val previous = current
                     current = network
-                    if (previous != null && previous != network) connections.drop_all()
+                    val switched = previous != null && previous != network
+                    if (switched) connections.drop_all()
+                    val regained = switched || (previous == null && lost)
+                    lost = false
+                    if (regained) org.astermail.android.mail.live_sync_hub.dispatch_network_regained()
                 }
 
                 override fun onLost(network: android.net.Network) {
                     if (current == network) current = null
+                    lost = true
                     connections.drop_all()
                 }
             })

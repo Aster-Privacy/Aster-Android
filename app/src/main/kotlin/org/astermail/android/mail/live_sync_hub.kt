@@ -31,6 +31,7 @@ interface live_sync_listener {
     fun on_live_sync_event(event: LiveSyncEvent)
     fun on_live_mail_mutation(action: String, item_ids: List<String>)
     fun on_live_sync_poll()
+    fun on_network_regained() {}
 }
 
 object live_sync_hub {
@@ -38,6 +39,9 @@ object live_sync_hub {
 
     @Volatile
     private var last_event_at = 0L
+
+    private val _network_epoch = kotlinx.coroutines.flow.MutableStateFlow(0L)
+    val network_epoch: kotlinx.coroutines.flow.StateFlow<Long> = _network_epoch
 
     fun register(listener: live_sync_listener) {
         listeners.add(listener)
@@ -65,6 +69,11 @@ object live_sync_hub {
 
     fun dispatch_poll() {
         listeners.forEach { listener -> runCatching { listener.on_live_sync_poll() } }
+    }
+
+    fun dispatch_network_regained() {
+        _network_epoch.value += 1
+        listeners.forEach { listener -> runCatching { listener.on_network_regained() } }
     }
 
     fun reset_activity() {

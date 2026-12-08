@@ -1319,18 +1319,68 @@ class MailViewModel @Inject constructor(
         wake_stuck_rows()
         val since = backgrounded_at_ms
         backgrounded_at_ms = 0L
+        if (since <= 0L) return
         val now = override_clock_ms()
-        if (!resume_refresh_due(since, now)) return
-        foreground_refresh_at_ms = now
+        val long_away = resume_refresh_due(since, now)
         val s = _inbox_state.value
-        refresh_stats_after_return(stale = true)
-        if (s.is_loading_more) return
+        val list_due = wake_sync_due(s.list_loaded_at, 0L, now)
+        if (!long_away && !list_due) return
+        foreground_refresh_at_ms = now
+        if (long_away) refresh_stats_after_return(stale = true)
+        if (s.is_loading_more || s.is_refreshing) return
+        if (!list_due) return
         _inbox_state.update { it.copy(list_stale_since = now) }
-        if (s.initial || s.is_loading || s.is_refreshing) return
-        silent_revalidate(s.current_folder)
-        retry_resume_revalidate(s.current_folder)
+        start_wake_sync(replace_stale = true)
         val thread = _thread_state.value
         if (thread.item != null && !thread.is_loading) refresh_current_thread()
+    }
+
+    override fun on_network_regained() {
+        viewModelScope.launch {
+            if (!foreground_check() || sync_paused()) return@launch
+            val s = _inbox_state.value
+            if (s.is_loading_more || s.is_refreshing) return@launch
+            if (!wake_sync_due(s.list_loaded_at, last_wake_sync_at, override_clock_ms())) return@launch
+            if (start_wake_sync(replace_stale = true)) load_stats(force = true)
+        }
+    }
+
+    @Volatile private var last_wake_sync_at = 0L
+    private var wake_retry_job: Job? = null
+
+    private fun start_wake_sync(replace_stale: Boolean): Boolean {
+        val s = _inbox_state.value
+        val folder = s.current_folder
+        val loading = s.initial || s.is_loading || inbox_load_job?.isActive == true
+        if (loading && !replace_stale) return false
+        val started = override_clock_ms()
+        last_wake_sync_at = started
+        run_wake_sync(folder)
+        wake_retry_job?.cancel()
+        wake_retry_job = viewModelScope.launch {
+            for (wait in WAKE_SYNC_RETRY_DELAYS_MS) {
+                delay(wait)
+                val now = _inbox_state.value
+                if (now.current_folder != folder || now.list_loaded_at >= started) return@launch
+                if (!foreground_check()) return@launch
+                if (now.is_refreshing || now.is_loading_more) return@launch
+                if (silent_revalidate_job?.isActive == true || inbox_load_job?.isActive == true) continue
+                last_wake_sync_at = override_clock_ms()
+                run_wake_sync(folder)
+            }
+        }
+        return true
+    }
+
+    private fun run_wake_sync(folder: String) {
+        val s = _inbox_state.value
+        val loading = s.initial || s.is_loading || inbox_load_job?.isActive == true
+        if (s.items.isEmpty() && (loading || s.list_loaded_at <= 0L)) {
+            load_inbox(folder, force = true)
+            return
+        }
+        if (inbox_load_job?.isActive == true) inbox_load_job?.cancel()
+        silent_revalidate(folder)
     }
 
     private fun refresh_stats_after_return(

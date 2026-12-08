@@ -1,0 +1,304 @@
+//
+// Aster Communications Inc.
+//
+// Copyright (c) 2026 Aster Communications Inc.
+//
+// This file is part of this project.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+
+package org.astermail.android.mail
+
+import io.mockk.coEvery
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.astermail.android.api.mail.MailUserStatsResponse
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ForegroundSyncTest {
+    private val dispatcher = StandardTestDispatcher()
+    private lateinit var repository: MailRepository
+    private lateinit var vm: MailViewModel
+    private var clock = 1_000_000L
+    private var foreground = true
+
+    @Before
+    fun setup() {
+        Dispatchers.setMain(dispatcher)
+        io.mockk.mockkStatic(Dispatchers::class)
+        every { Dispatchers.IO } returns dispatcher
+        io.mockk.mockkStatic(android.util.Log::class)
+        every { android.util.Log.i(any(), any()) } returns 0
+        every { android.util.Log.w(any(), any<String>()) } returns 0
+        every { android.util.Log.w(any(), any<String>(), any()) } returns 0
+        every { android.util.Log.w(any(), any<Throwable>()) } returns 0
+        every { android.util.Log.e(any(), any()) } returns 0
+        every { android.util.Log.e(any(), any(), any()) } returns 0
+        every { android.util.Log.d(any(), any()) } returns 0
+        val context = mockk<android.content.Context>(relaxed = true)
+        repository = mockk(relaxed = true)
+        every { repository.is_conversation_grouping_enabled } returns true
+        every { repository.visible_order } returns kotlinx.coroutines.flow.MutableStateFlow(emptyList())
+        every { repository.session_locked() } returns false
+        every { repository.durable_async<Any?>(any()) } answers {
+            CompletableDeferred(kotlinx.coroutines.runBlocking { firstArg<suspend () -> Any?>().invoke() })
+        }
+        every { repository.send_result_events } returns kotlinx.coroutines.flow.MutableSharedFlow()
+        every { repository.new_mail_events } returns kotlinx.coroutines.flow.MutableSharedFlow()
+        every { repository.pending_undo_send } returns kotlinx.coroutines.flow.MutableStateFlow(null)
+        every { repository.optimistic_sends } returns kotlinx.coroutines.flow.MutableStateFlow(emptyList())
+        every { repository.reaction_holds } returns
+            ReactionHoldQueue(kotlinx.coroutines.CoroutineScope(dispatcher)) { null }
+        coEvery { repository.get_stats() } returns Result.success(MailUserStatsResponse())
+        coEvery { repository.fetch_attachment_metas_for_messages(any()) } returns Result.success(emptyMap())
+        coEvery { repository.fetch_raw_attachment_metas(any()) } returns Result.success(emptyMap())
+        coEvery { repository.decrypt_attachment_metas(any(), any()) } returns emptyMap()
+        every { repository.cached_attachment_metas(any()) } returns emptyMap()
+        every { repository.local_attachment_metas(any()) } returns emptyMap()
+        coEvery { repository.fetch_attachments_for_message(any()) } returns Result.success(emptyList())
+        val folder_cache_store = mockk<FolderCacheStore>(relaxed = true)
+        every { folder_cache_store.cached_stats(any()) } returns null
+        val identity_pins = mockk<org.astermail.android.mail.ratchet.RatchetIdentityPinStore>(relaxed = true)
+        every { identity_pins.unacknowledged_changes } returns kotlinx.coroutines.flow.MutableStateFlow(emptyList())
+        vm = MailViewModel(
+            context,
+            repository,
+            mockk(relaxed = true),
+            folder_cache_store,
+            identity_pins,
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+        )
+        vm.override_clock_ms = { clock }
+        vm.foreground_check = { foreground }
+    }
+
+    @After
+    fun teardown() {
+        live_sync_hub.unregister(vm)
+        io.mockk.unmockkStatic(android.util.Log::class)
+        io.mockk.unmockkStatic(Dispatchers::class)
+        Dispatchers.resetMain()
+    }
+
+    private fun row(id: String) = InboxItem(
+        id = id,
+        thread_token = "thread_$id",
+        thread_message_count = 1,
+        sender_name = "Sender $id",
+        sender_email = "$id@example.com",
+        subject = "Subject $id",
+        preview = "Preview $id",
+        timestamp = when (id) {
+            "newer" -> "2026-04-26T12:00:00Z"
+            "new" -> "2026-04-26T11:00:00Z"
+            "a" -> "2026-04-26T10:00:00Z"
+            else -> "2026-04-26T09:00:00Z"
+        },
+        is_read = false,
+        is_starred = false,
+        is_encrypted = true,
+        has_attachments = false,
+        is_trashed = false,
+        is_archived = false,
+        is_spam = false,
+        labels = emptyList(),
+        raw_item = mockk(relaxed = true),
+    )
+
+    private fun page(vararg ids: String) = InboxPage(ids.map(::row), false, null, ids.size)
+
+    private fun serve(vararg pages: () -> Result<InboxPage>): () -> Int {
+        var calls = 0
+        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } answers {
+            val next = pages[calls.coerceAtMost(pages.size - 1)]
+            calls += 1
+            next()
+        }
+        return { calls }
+    }
+
+    @Test
+    fun `returning after hours replaces a list load that stalled before the app left`() = runTest {
+        val stalled = CompletableDeferred<Result<InboxPage>>()
+        var calls = 0
+        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } coAnswers {
+            calls += 1
+            if (calls == 1) stalled.await() else Result.success(page("new", "a", "b"))
+        }
+        vm.load_inbox("inbox")
+        runCurrent()
+        assertTrue(vm.inbox_state.value.is_loading)
+
+        vm.on_process_background()
+        clock += 3 * 60 * 60_000L
+        vm.on_process_foreground()
+        runCurrent()
+
+        assertEquals(2, calls)
+        assertEquals(listOf("new", "a", "b"), vm.inbox_state.value.items.map { it.id })
+        assertFalse(vm.inbox_state.value.is_loading)
+    }
+
+    @Test
+    fun `returning after hours puts new mail on top without a spinner`() = runTest {
+        val calls = serve(
+            { Result.success(page("a", "b")) },
+            { Result.success(page("new", "a", "b")) },
+        )
+        vm.load_inbox("inbox")
+        advanceUntilIdle()
+
+        vm.on_process_background()
+        clock += 3 * 60 * 60_000L
+        vm.on_process_foreground()
+        assertFalse(vm.inbox_state.value.is_loading)
+        assertFalse(vm.inbox_state.value.is_refreshing)
+        assertEquals(listOf("a", "b"), vm.inbox_state.value.items.map { it.id })
+        runCurrent()
+
+        assertEquals(2, calls())
+        assertEquals(listOf("new", "a", "b"), vm.inbox_state.value.items.map { it.id })
+        assertFalse(vm.inbox_state.value.is_refreshing)
+    }
+
+    @Test
+    fun `a refresh that fails while the network wakes is retried`() = runTest {
+        val calls = serve(
+            { Result.success(page("a")) },
+            { Result.failure(java.io.IOException("offline")) },
+            { Result.success(page("new", "a")) },
+        )
+        vm.load_inbox("inbox")
+        advanceUntilIdle()
+
+        vm.on_process_background()
+        clock += 3 * 60 * 60_000L
+        vm.on_process_foreground()
+        runCurrent()
+        assertEquals(2, calls())
+        assertEquals(listOf("a"), vm.inbox_state.value.items.map { it.id })
+
+        clock += 3_000L
+        advanceTimeBy(3_100L)
+        runCurrent()
+        assertEquals(3, calls())
+        assertEquals(listOf("new", "a"), vm.inbox_state.value.items.map { it.id })
+    }
+
+    @Test
+    fun `network coming back refreshes the open folder at most once per 30 seconds`() = runTest {
+        val calls = serve(
+            { Result.success(page("a")) },
+            { Result.success(page("new", "a")) },
+            { Result.success(page("newer", "new", "a")) },
+        )
+        vm.load_inbox("inbox")
+        advanceUntilIdle()
+        assertEquals(1, calls())
+
+        clock += 10_000L
+        vm.on_network_regained()
+        advanceUntilIdle()
+        assertEquals(1, calls())
+
+        clock += 30_000L
+        vm.on_network_regained()
+        advanceUntilIdle()
+        assertEquals(2, calls())
+        assertEquals("new", vm.inbox_state.value.items.first().id)
+
+        clock += 5_000L
+        vm.on_network_regained()
+        advanceUntilIdle()
+        assertEquals(2, calls())
+
+        clock += 30_000L
+        vm.on_network_regained()
+        advanceUntilIdle()
+        assertEquals(3, calls())
+        assertEquals("newer", vm.inbox_state.value.items.first().id)
+    }
+
+    @Test
+    fun `network coming back while the app is in the background waits for the return`() = runTest {
+        val calls = serve({ Result.success(page("a")) })
+        vm.load_inbox("inbox")
+        advanceUntilIdle()
+
+        foreground = false
+        clock += 10 * 60_000L
+        vm.on_network_regained()
+        advanceUntilIdle()
+
+        assertEquals(1, calls())
+    }
+
+    @Test
+    fun `a short switch right after a sync does not fetch again`() = runTest {
+        val calls = serve({ Result.success(page("a")) })
+        vm.load_inbox("inbox")
+        advanceUntilIdle()
+
+        vm.on_process_background()
+        clock += 8_000L
+        vm.on_process_foreground()
+        advanceUntilIdle()
+
+        assertEquals(1, calls())
+    }
+
+    @Test
+    fun `a short switch after a stale sync refreshes the list`() = runTest {
+        val calls = serve({ Result.success(page("a")) }, { Result.success(page("new", "a")) })
+        vm.load_inbox("inbox")
+        advanceUntilIdle()
+
+        clock += 5 * 60_000L
+        vm.on_process_background()
+        clock += 8_000L
+        vm.on_process_foreground()
+        advanceUntilIdle()
+
+        assertEquals(2, calls())
+        assertEquals("new", vm.inbox_state.value.items.first().id)
+    }
+
+    @Test
+    fun `wake sync waits 30 seconds after the last list load`() {
+        assertTrue(wake_sync_due(list_loaded_at = 0L, last_wake_at = 0L, now = 100_000L))
+        assertFalse(wake_sync_due(list_loaded_at = 90_000L, last_wake_at = 0L, now = 100_000L))
+        assertTrue(wake_sync_due(list_loaded_at = 60_000L, last_wake_at = 0L, now = 100_000L))
+        assertFalse(wake_sync_due(list_loaded_at = 60_000L, last_wake_at = 98_000L, now = 100_000L))
+    }
+}
