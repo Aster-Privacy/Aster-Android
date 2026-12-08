@@ -219,8 +219,10 @@ class AsterApplication : Application(), ImageLoaderFactory, androidx.work.Config
         runCatching {
             val ep = EntryPointAccessors.fromApplication(this, ImageLoaderEntryPoint::class.java)
             val resolver = ep.aster_profile_resolver()
-            resolver.attach_store(noBackupFilesDir)
             org.astermail.android.mail.AsterProfileResolverHolder.shared = resolver
+            Thread {
+                runCatching { resolver.attach_store(noBackupFilesDir) }
+            }.apply { name = "aster-profile-store" }.start()
         }
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             org.astermail.android.storage.SecurePrefs.warm_complete.first { it }

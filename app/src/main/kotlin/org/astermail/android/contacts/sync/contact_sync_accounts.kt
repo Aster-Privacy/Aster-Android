@@ -130,9 +130,11 @@ object ContactSyncAccounts {
     fun start(context: Context) {
         if (is_enabled(context)) {
             watch(context)
-        } else if (system_accounts(context).isNotEmpty()) {
+        } else {
             val app = context.applicationContext
-            scope.launch { runCatching { reconcile(app) } }
+            scope.launch {
+                runCatching { if (system_accounts(app).isNotEmpty()) reconcile(app) }
+            }
         }
     }
 

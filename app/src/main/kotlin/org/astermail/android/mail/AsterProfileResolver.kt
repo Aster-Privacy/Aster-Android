@@ -32,6 +32,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -107,19 +108,33 @@ class AsterProfileResolver @Inject constructor(
     @Volatile private var store_file: java.io.File? = null
     private var save_job: Job? = null
 
+    private val clear_generation = java.util.concurrent.atomic.AtomicLong(0L)
+
     fun attach_store(dir: java.io.File) {
         val file = java.io.File(dir, PROFILE_STORE_FILE)
-        store_file = file
+        val generation = clear_generation.get()
         val stored = runCatching { if (file.isFile) decode_profile_store(file.readText()) else emptyMap() }
             .getOrDefault(emptyMap())
-        if (stored.isEmpty()) return
-        val current = _profiles.value.toMutableMap()
-        for ((email, profile) in stored) {
-            if (current.containsKey(email)) continue
-            current[email] = profile
-            stored_only.add(email)
+        synchronized(clear_generation) {
+            if (clear_generation.get() != generation) {
+                runCatching { file.delete() }
+                store_file = file
+                return
+            }
+            var unsaved = false
+            _profiles.update { current ->
+                unsaved = current.keys.any { it !in stored }
+                val merged = current.toMutableMap()
+                for ((email, profile) in stored) {
+                    if (merged.containsKey(email)) continue
+                    merged[email] = profile
+                    stored_only.add(email)
+                }
+                merged
+            }
+            store_file = file
+            if (unsaved) schedule_save()
         }
-        _profiles.value = current
     }
 
     private fun schedule_save() {
@@ -225,6 +240,7 @@ class AsterProfileResolver @Inject constructor(
     }
 
     fun clear() {
+        synchronized(clear_generation) { clear_generation.incrementAndGet() }
         scope.launch {
             mutex.withLock {
                 pending.clear()
