@@ -38,7 +38,7 @@ internal val avatar_palette_hex: List<String> = listOf(
     "#b45309",
     "#7b1fa2",
     "#ad1457",
-    "#00838f",
+    "#c2149f",
     "#512da8",
     "#bf360c",
     "#00796b",
