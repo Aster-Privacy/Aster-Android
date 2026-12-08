@@ -142,6 +142,34 @@ private fun handle_guard_notice_mail(context: Context, item_id: String, guard_pa
     return result
 }
 
+internal const val MAIL_READ_PUSH_TYPE = "mail_read"
+internal const val MAX_READ_PUSH_ITEM_IDS = 100
+
+internal fun read_elsewhere_item_ids(payload: JSONObject): List<String> {
+    val raw = payload.optJSONArray("item_ids") ?: return emptyList()
+    val limit = minOf(raw.length(), MAX_READ_PUSH_ITEM_IDS)
+    return (0 until limit)
+        .map { raw.optString(it) }
+        .filter { MailPollingWorker.is_valid_notified_item_id(it) }
+        .distinct()
+}
+
+internal fun read_elsewhere_notification_ids(
+    item_ids: List<String>,
+    shown: Map<String, Int>,
+): Set<Int> = item_ids.mapNotNull { shown[it] }.toSet()
+
+internal fun handle_read_elsewhere_push(context: Context, payload: JSONObject): PushResult {
+    val item_ids = read_elsewhere_item_ids(payload)
+    if (item_ids.isEmpty()) {
+        MailPollingWorker.enqueue_reconcile(context)
+        return PushResult.Ignore
+    }
+    val stale = read_elsewhere_notification_ids(item_ids, MailPollingWorker.active_message_item_ids(context))
+    if (stale.isNotEmpty()) MailPollingWorker.cancel_notification_ids(context, stale)
+    return PushResult.Ignore
+}
+
 internal fun is_mutation_wake(type: String, reason: String): Boolean =
     type == "wake" && reason == "mutation"
 
@@ -180,6 +208,7 @@ fun handle_push_payload(context: Context, payload: String): PushResult {
             replace_notice_mail = { replace_guard_notice_mail(context) },
         )
     }
+    if (type == MAIL_READ_PUSH_TYPE) return handle_read_elsewhere_push(context, obj)
     if (type != "new_mail" && type != "wake") return PushResult.Ignore
     org.astermail.android.guard.guard_notice_payload(obj)?.let { guard_payload ->
         return handle_guard_notice_mail(context, obj.optString("item_id", ""), guard_payload)
