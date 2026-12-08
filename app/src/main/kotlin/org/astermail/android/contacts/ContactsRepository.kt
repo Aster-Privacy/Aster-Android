@@ -132,11 +132,11 @@ class ContactsRepository @Inject constructor(
     @Volatile
     private var membership_cache: Pair<String, Map<String, Set<String>>>? = null
 
-    private val cache_dao: ContactCacheDao?
-        get() = cache_dao_provider?.get()
+    private suspend fun cache_dao(): ContactCacheDao? =
+        cache_dao_provider?.let { org.astermail.android.di.database_open_gate.await("contact cache", it) }
 
-    private val group_cache_dao: ContactGroupCacheDao?
-        get() = group_cache_dao_provider?.get()
+    private suspend fun group_cache_dao(): ContactGroupCacheDao? =
+        group_cache_dao_provider?.let { org.astermail.android.di.database_open_gate.await("contact groups", it) }
 
     private val pending_queue: PendingMailActionQueue?
         get() = pending_queue_provider?.get()
@@ -195,7 +195,7 @@ class ContactsRepository @Inject constructor(
     suspend fun warm_sender_trust(): Boolean {
         if (SenderTrustStore.contacts_ready()) return true
         val account = current_account() ?: return false
-        val dao = cache_dao ?: return false
+        val dao = cache_dao() ?: return false
         val trust_generation = SenderTrustStore.current_generation()
         val cached = cached_contacts(account, dao)
         val contacts = when {
@@ -237,7 +237,7 @@ class ContactsRepository @Inject constructor(
 
     private suspend fun load_contacts(group_id: String?): List<Contact> {
         val account = current_account()
-        val dao = cache_dao
+        val dao = cache_dao()
         if (group_id != null || account == null || dao == null) return fetch_all_contacts(group_id)
         if (!is_online()) return cached_contacts(account, dao)
         val writes_before = cache_writes.get()
@@ -351,7 +351,7 @@ class ContactsRepository @Inject constructor(
 
     suspend fun cached_contacts_snapshot(): List<Contact>? {
         val account = current_account() ?: return null
-        val dao = cache_dao ?: return null
+        val dao = cache_dao() ?: return null
         return runCatching { cached_contacts(account, dao) }
             .onFailure { if (it is kotlin.coroutines.cancellation.CancellationException) throw it }
             .getOrNull()
@@ -361,7 +361,7 @@ class ContactsRepository @Inject constructor(
     suspend fun fetch_contact(contact_id: String): Result<Contact> = runCatching {
         val id = resolve_contact_id(contact_id)
         val account = current_account()
-        val dao = cache_dao
+        val dao = cache_dao()
         if (account != null && dao != null &&
             (is_local_contact_id(id) || !is_online() || pending_op_for(account, id) != null)
         ) {
@@ -397,7 +397,7 @@ class ContactsRepository @Inject constructor(
 
     suspend fun get_count(): Result<Int> = runCatching {
         val account = current_account()
-        val dao = cache_dao
+        val dao = cache_dao()
         if (account == null || dao == null) return@runCatching contacts_api.get_contacts_count().count
         if (!is_online()) return@runCatching cached_count(account, dao)
         try {
@@ -414,7 +414,7 @@ class ContactsRepository @Inject constructor(
 
     suspend fun create_contact(contact: Contact): Result<CreateContactResponse> = runCatching {
         val account = current_account()
-        val dao = cache_dao
+        val dao = cache_dao()
         val queue = pending_queue
         if (account == null || dao == null || queue == null) return@runCatching create_contact_now(contact, null, null)
         queue.await_loaded()
@@ -465,7 +465,7 @@ class ContactsRepository @Inject constructor(
     }
 
     private suspend fun has_duplicate_token(account: String, token: String, key: ByteArray): Boolean {
-        val dao = cache_dao ?: return false
+        val dao = cache_dao() ?: return false
         val rows = dao.get_for_account(account).map { it.to_item() }
         val visible = overlay_pending(account, rows, include_missing = true)
         val pending_ids = pending_contact_ops(account).mapNotNull { it.payload.contact?.contact_id }.toSet()
@@ -582,7 +582,7 @@ class ContactsRepository @Inject constructor(
     suspend fun update_contact(contact_id: String, contact: Contact): Result<Unit> = runCatching {
         val id = resolve_contact_id(contact_id)
         val account = current_account()
-        val dao = cache_dao
+        val dao = cache_dao()
         val queue = pending_queue
         if (account == null || dao == null || queue == null) return@runCatching update_contact_now(id, contact, null, null)
         queue.await_loaded()
@@ -618,7 +618,7 @@ class ContactsRepository @Inject constructor(
     }
 
     private suspend fun store_updated_row(account: String, id: String, request: UpdateContactRequest, response: UpdateContactResponse) {
-        val dao = cache_dao ?: return
+        val dao = cache_dao() ?: return
         if (current_account() != account) return
         val previous = dao.get(account, id)
         cache_writes.incrementAndGet()
@@ -657,7 +657,7 @@ class ContactsRepository @Inject constructor(
             )
             return
         }
-        val base = cache_dao?.get(account, id)
+        val base = cache_dao()?.get(account, id)
         val incoming = ContactOp(
             PendingActionKind.contact_update,
             PendingContactPayload(contact_id = id, local = cipher, base = base?.to_cipher(), base_revision = base?.revision),
@@ -689,7 +689,7 @@ class ContactsRepository @Inject constructor(
     private suspend fun queue_delete_locked(account: String, id: String, pending: PendingMailAction?) {
         val queue = pending_queue ?: throw IllegalStateException("no queue")
         if (pending == null && is_local_contact_id(id)) return
-        val base = cache_dao?.get(account, id)
+        val base = cache_dao()?.get(account, id)
         val incoming = ContactOp(
             PendingActionKind.contact_delete,
             PendingContactPayload(contact_id = id, base = base?.to_cipher(), base_revision = base?.revision),
@@ -706,7 +706,7 @@ class ContactsRepository @Inject constructor(
     suspend fun delete_contact(contact_id: String): Result<DeleteContactResponse> = runCatching {
         val id = resolve_contact_id(contact_id)
         val account = current_account()
-        val dao = cache_dao
+        val dao = cache_dao()
         val queue = pending_queue
         if (account == null || dao == null || queue == null) return@runCatching contacts_api.delete_contact(id)
         queue.await_loaded()
@@ -734,7 +734,7 @@ class ContactsRepository @Inject constructor(
 
     suspend fun bulk_delete_contacts(ids: List<String>): Result<DeleteContactResponse> = runCatching {
         val account = current_account()
-        val dao = cache_dao
+        val dao = cache_dao()
         val queue = pending_queue
         if (account == null || dao == null || queue == null) {
             return@runCatching contacts_api.bulk_delete_contacts(BulkDeleteContactsRequest(ids))
@@ -770,14 +770,14 @@ class ContactsRepository @Inject constructor(
     }.also { on_local_change() }
 
     private suspend fun forget_cached(account: String, id: String) {
-        val dao = cache_dao ?: return
+        val dao = cache_dao() ?: return
         if (current_account() != account) return
         cache_writes.incrementAndGet()
         dao.delete(account, id)
     }
 
     private suspend fun store_item(account: String, item: ContactItem) {
-        val dao = cache_dao ?: return
+        val dao = cache_dao() ?: return
         if (current_account() != account) return
         val row = item.to_cache_row(account) ?: return
         cache_writes.incrementAndGet()
@@ -867,7 +867,7 @@ class ContactsRepository @Inject constructor(
     ) {
         resolved_ids[local_id] = id
         if (id != local_id) forget_cached(account, local_id)
-        val dao = cache_dao ?: return
+        val dao = cache_dao() ?: return
         if (current_account() != account) return
         cache_writes.incrementAndGet()
         dao.upsert(request.to_cache_row(account, id, created_at, revision, change_seq))
@@ -943,7 +943,7 @@ class ContactsRepository @Inject constructor(
 
     suspend fun search_contacts(query: String, field: String = "all", limit: Int? = null): Result<List<Contact>> = runCatching {
         val account = current_account()
-        val dao = cache_dao
+        val dao = cache_dao()
         if (account == null || dao == null) return@runCatching search_contacts_online(query, field, limit)
         if (!is_online()) return@runCatching search_cached(account, dao, query, field, limit)
         val found = try {
@@ -1004,7 +1004,7 @@ class ContactsRepository @Inject constructor(
 
     suspend fun list_contact_groups(): Result<List<ContactGroup>> = runCatching {
         val account = current_account()
-        val dao = group_cache_dao
+        val dao = group_cache_dao()
         if (account == null || dao == null) {
             return@runCatching contacts_api.list_contact_groups().groups.mapNotNull { decrypt_group(it) }
         }
@@ -1051,8 +1051,8 @@ class ContactsRepository @Inject constructor(
 
     suspend fun clear_cache(account_id: String) {
         if (membership_cache?.first == account_id) membership_cache = null
-        runCatching { cache_dao?.clear_for_account(account_id) }
-        runCatching { group_cache_dao?.clear_for_account(account_id) }
+        runCatching { cache_dao()?.clear_for_account(account_id) }
+        runCatching { group_cache_dao()?.clear_for_account(account_id) }
         resolved_ids.clear()
     }
 

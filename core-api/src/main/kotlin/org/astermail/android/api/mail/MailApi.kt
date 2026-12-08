@@ -781,6 +781,8 @@ class MailApiImpl(private val client: ApiClient) : MailApi {
             response.body()
         } catch (t: kotlin.coroutines.cancellation.CancellationException) {
             throw t
+        } catch (t: OutOfMemoryError) {
+            throw t
         } catch (t: Throwable) {
             throw ApiError.UnknownError(t.message ?: "decode failed")
         }

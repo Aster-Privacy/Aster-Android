@@ -47,7 +47,7 @@ class TrustedDeviceStore(context: Context) {
         "${key_prefix}${user_email.lowercase().trim()}"
 
     companion object {
-        private const val prefs_name = "aster_trusted_devices_v1"
+        const val prefs_name = "aster_trusted_devices_v1"
         private const val key_prefix = "td_"
     }
 }

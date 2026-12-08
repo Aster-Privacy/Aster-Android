@@ -53,7 +53,7 @@ android {
         versionCode = 248
         versionName = "1.0.44"
 
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunner = "org.astermail.android.StrictMainThreadRunner"
         vectorDrawables { useSupportLibrary = true }
         resValue("string", "contact_sync_account_type", "org.astermail.android.contacts")
 

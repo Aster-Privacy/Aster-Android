@@ -53,7 +53,11 @@ class FolderCacheStore @Inject constructor(
     private val db_provider: dagger.Lazy<AsterDatabase>,
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
 ) {
-    private val dao: FolderRowDao by lazy { db_provider.get().folder_row_dao() }
+    @Volatile
+    private var dao_cache: FolderRowDao? = null
+
+    private suspend fun dao(): FolderRowDao =
+        dao_cache ?: org.astermail.android.di.database_open_gate.await("folder rows", db_provider).folder_row_dao().also { dao_cache = it }
 
     private val prefetched = StartupPrefetch<String, List<InboxItem>>(
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob()),
@@ -113,26 +117,26 @@ class FolderCacheStore @Inject constructor(
     }
 
     private suspend fun read_rows(folder: String, limit: Int): List<InboxItem> =
-        runCatching { dao.rows_for_folder(folder, limit).map { it.to_inbox_item() } }.getOrDefault(emptyList())
+        runCatching { dao().rows_for_folder(folder, limit).map { it.to_inbox_item() } }.getOrDefault(emptyList())
 
     suspend fun save(folder: String, items: List<InboxItem>, cached_at: Long) {
         prefetched.invalidate(folder)
         withContext(Dispatchers.IO) {
             runCatching {
                 val rows = folder_cache_rows(folder, items, cached_at)
-                val stale = folder_cache_prune_ids(dao.ids_for_folder(folder), rows.map { it.id })
-                dao.replace_folder(folder, rows, stale)
+                val stale = folder_cache_prune_ids(dao().ids_for_folder(folder), rows.map { it.id })
+                dao().replace_folder(folder, rows, stale)
             }
         }
     }
 
     suspend fun clear_folder(folder: String) {
         prefetched.invalidate(folder)
-        withContext(Dispatchers.IO) { runCatching { dao.clear_folder(folder) } }
+        withContext(Dispatchers.IO) { runCatching { dao().clear_folder(folder) } }
     }
 
     suspend fun clear_all() {
         prefetched.clear()
-        withContext(Dispatchers.IO) { runCatching { dao.clear_all() } }
+        withContext(Dispatchers.IO) { runCatching { dao().clear_all() } }
     }
 }

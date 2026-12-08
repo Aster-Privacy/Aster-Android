@@ -333,7 +333,7 @@ class RatchetPlaintextCache @Inject constructor(
     private fun key_for(message_id: String): String = entry_prefix + message_id
 
     companion object {
-        private const val prefs_name = "aster_ratchet_plaintext_v1"
+        const val prefs_name = "aster_ratchet_plaintext_v1"
         private const val entry_prefix = "ratchet_plaintext_"
         private const val opening_prefix = "ratchet_opener_"
         private const val index_key = "aster_plaintext_index_v1"

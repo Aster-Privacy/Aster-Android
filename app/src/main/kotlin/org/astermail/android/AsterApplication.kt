@@ -44,36 +44,6 @@ import org.astermail.android.storage.TokenStore
 
 private const val stale_connection_reset_wait_ms = 250L
 
-private val secure_prefs_namespaces = listOf(
-    "aster_tokens_v1",
-    "aster_accounts_v1",
-    "aster_session_keys_v1",
-    "aster_app_lock",
-    "aster_db_meta",
-    "aster_session_snapshots_v1",
-    org.astermail.android.storage.SessionKeyStore.mail_legacy_retired_prefs_name,
-    org.astermail.android.storage.SessionKeyStore.folder_key_pins_prefs_name,
-    org.astermail.android.storage.SessionKeyStore.storage_legacy_retired_prefs_name,
-    org.astermail.android.storage.SessionKeyStore.public_constants_retired_prefs_name,
-    org.astermail.android.storage.SessionKeyStore.vault_generation_floor_prefs_name,
-    "aster_preferences_cache",
-    "aster_app_lock_biometric",
-    "aster_app_lock_device",
-)
-
-private val deferred_secure_prefs_namespaces = listOf(
-    org.astermail.android.storage.SessionKeyStore.scheduled_untagged_prefs_name,
-    "aster_ratchet_state_v1",
-    "aster_ratchet_identity_pins",
-    "aster_ratchet_plaintext_v1",
-    "aster_trusted_devices_v1",
-    "aster_unifiedpush_secure",
-    "aster_compose_seed",
-    "aster_recent_emoji_v1",
-    "aster_unsubscribed_sender_keys",
-    "aster_outbox_file_key",
-)
-
 private val warm_ui_prefs_names = listOf(
     "aster_plan",
     org.astermail.android.ui.mail.STORAGE_NUDGE_PREFS,
@@ -109,21 +79,21 @@ class AsterApplication : Application(), ImageLoaderFactory, androidx.work.Config
         val prefs = getSharedPreferences("aster_exit_reports", MODE_PRIVATE)
         val last_seen = prefs.getLong("last_exit_timestamp", 0L)
         val exits = activity_manager.getHistoricalProcessExitReasons(packageName, 0, 16)
-        val newest = exits.maxOfOrNull { it.timestamp } ?: return
-        if (newest <= last_seen) return
-        prefs.edit().putLong("last_exit_timestamp", newest).apply()
-        if (last_seen == 0L) return
-        if (!org.astermail.android.api.errors.ClientErrorReporter.is_enabled()) return
-        if (!org.astermail.android.api.errors.ClientErrorReporter.is_configured()) {
-            runCatching { EntryPointAccessors.fromApplication(this, ImageLoaderEntryPoint::class.java).labels_api() }
+        if (exits.isEmpty()) return
+        val can_report = org.astermail.android.api.errors.ClientErrorReporter.is_enabled() && run {
+            if (!org.astermail.android.api.errors.ClientErrorReporter.is_configured()) {
+                runCatching { EntryPointAccessors.fromApplication(this, ImageLoaderEntryPoint::class.java).labels_api() }
+            }
+            org.astermail.android.api.errors.ClientErrorReporter.is_configured()
         }
-        if (!org.astermail.android.api.errors.ClientErrorReporter.is_configured()) return
         val installed_at = runCatching { packageManager.getPackageInfo(packageName, 0).lastUpdateTime }
             .getOrDefault(0L)
+        val plan = plan_exit_reports(exits.map { it.timestamp }, last_seen, installed_at, can_report) ?: return
+        prefs.edit().putLong("last_exit_timestamp", plan.new_last_seen).apply()
+        val wanted = plan.report.toHashSet()
         exits
-            .filter { it.timestamp > last_seen && it.timestamp > installed_at }
+            .filter { it.timestamp in wanted }
             .sortedBy { it.timestamp }
-            .take(4)
             .forEach { info -> report_exit(info) }
     }
 
@@ -191,6 +161,7 @@ class AsterApplication : Application(), ImageLoaderFactory, androidx.work.Config
 
     override fun onCreate() {
         super.onCreate()
+        install_debug_strict_mode(BuildConfig.DEBUG)
         start_secure_prefs_warm()
         runCatching { org.astermail.android.settings.crash_reports.start(this) }
         install_crash_reporting()
@@ -278,9 +249,17 @@ class AsterApplication : Application(), ImageLoaderFactory, androidx.work.Config
             runCatching {
                 org.astermail.android.storage.SecurePrefs.warm(
                     this,
-                    secure_prefs_namespaces,
-                    deferred_secure_prefs_namespaces,
-                )
+                    startup_secure_prefs.first_frame,
+                    startup_secure_prefs.deferred,
+                ) {
+                    for (name in startup_secure_prefs.sealed) {
+                        runCatching {
+                            org.astermail.android.storage.SealedPrefs.prime(
+                                org.astermail.android.storage.SecurePrefs.open(this, name),
+                            )
+                        }
+                    }
+                }
             }
         }.apply { name = "aster-prefs-warm" }.start()
     }

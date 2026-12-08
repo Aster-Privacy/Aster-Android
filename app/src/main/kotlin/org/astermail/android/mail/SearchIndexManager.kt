@@ -130,8 +130,17 @@ class SearchIndexManager @Inject constructor(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
-    private val dao: DecryptedMailDao by lazy { db_provider.get().decrypted_mail_dao() }
-    private val body_dao: MessageBodyIndexDao by lazy { db_provider.get().message_body_index_dao() }
+    @Volatile
+    private var dao_cache: DecryptedMailDao? = null
+
+    @Volatile
+    private var body_dao_cache: MessageBodyIndexDao? = null
+
+    private suspend fun dao(): DecryptedMailDao =
+        dao_cache ?: org.astermail.android.di.database_open_gate.await("search index", db_provider).decrypted_mail_dao().also { dao_cache = it }
+
+    private suspend fun body_dao(): MessageBodyIndexDao =
+        body_dao_cache ?: org.astermail.android.di.database_open_gate.await("body index", db_provider).message_body_index_dao().also { body_dao_cache = it }
 
     private val _body_index_progress = MutableStateFlow<IndexProgress?>(null)
     val body_index_progress: StateFlow<IndexProgress?> = _body_index_progress.asStateFlow()
@@ -215,22 +224,25 @@ class SearchIndexManager @Inject constructor(
         thread_token: String,
         ids: List<String>,
         on_bodies: ((Map<String, String>) -> Unit)? = null,
-    ): List<MessageBodyIndexEntity>? =
-        try {
+    ): List<MessageBodyIndexEntity>? {
+        val runtime = Runtime.getRuntime()
+        if (!body_backfill_heap_allows(runtime.maxMemory(), runtime.totalMemory() - runtime.freeMemory())) return null
+        return try {
             withTimeoutOrNull(BODY_BACKFILL_FETCH_TIMEOUT_MS) { repository.thread_body_index_rows(thread_token, ids, on_bodies) }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
-        } catch (_: Throwable) {
-            null
+        } catch (error: Throwable) {
+            body_rows_after_fetch_failure(ids, error, System.currentTimeMillis())
         }
+    }
 
     private suspend fun run_body_backfill(started_epoch: Int) {
         val started_at = _body_index_progress.value?.started_at_ms ?: System.currentTimeMillis()
         body_progress_published_at = 0L
         val gate = Semaphore(BODY_BACKFILL_PARALLEL_THREADS)
         while (epoch.get() == started_epoch && !_index_paused.value) {
-            val total = body_dao.cached_mail_count()
-            val indexed = body_dao.indexed_cached_count()
+            val total = body_dao().cached_mail_count()
+            val indexed = body_dao().indexed_cached_count()
             if (body_index_progress_of(indexed, body_failed_ids.size, total, started_at) == null) {
                 body_cursor = null
                 return
@@ -242,9 +254,9 @@ class SearchIndexManager @Inject constructor(
             }
             val cursor = body_cursor
             val rows = if (cursor == null) {
-                body_dao.unindexed_head(BODY_BACKFILL_BATCH)
+                body_dao().unindexed_head(BODY_BACKFILL_BATCH)
             } else {
-                body_dao.unindexed_after(cursor.timestamp, cursor.id, BODY_BACKFILL_BATCH)
+                body_dao().unindexed_after(cursor.timestamp, cursor.id, BODY_BACKFILL_BATCH)
             }
             if (rows.isEmpty()) {
                 body_cursor = null
@@ -279,7 +291,7 @@ class SearchIndexManager @Inject constructor(
     suspend fun body_hits(terms: Collection<String>): Map<String, Set<String>> = withContext(Dispatchers.IO) {
         terms.filter { it.isNotBlank() }.distinct().associateWith { term ->
             val expression = body_match_expression(term) ?: return@associateWith emptySet()
-            runCatching { body_dao.match_ids(expression, body_search_match_limit).toHashSet() }
+            runCatching { body_dao().match_ids(expression, body_search_match_limit).toHashSet() }
                 .getOrDefault(emptySet())
         }
     }
@@ -308,7 +320,7 @@ class SearchIndexManager @Inject constructor(
         if (is_building || _index_ready.value || _index_paused.value) return
         if (build_job?.isActive == true) return
         build_job = scope.launch {
-            if (has_fresh_full_build() && dao.count() > 0) {
+            if (has_fresh_full_build() && dao().count() > 0) {
                 if (!_index_ready.value) _index_ready.value = true
                 return@launch
             }
@@ -398,7 +410,7 @@ class SearchIndexManager @Inject constructor(
         scope.launch {
             cache_items(cacheable, my_epoch)
             if (epoch.get() == my_epoch && !_index_ready.value) {
-                _index_ready.value = dao.count() > 0
+                _index_ready.value = dao().count() > 0
             }
             index_arrivals(items, my_epoch)
         }
@@ -421,7 +433,7 @@ class SearchIndexManager @Inject constructor(
             .toList()
         if (candidates.isEmpty() || !arrival_mutex.tryLock()) return
         try {
-            val indexed = runCatching { body_dao.indexed_among(candidates.map { it.id }).toHashSet() }
+            val indexed = runCatching { body_dao().indexed_among(candidates.map { it.id }).toHashSet() }
                 .getOrDefault(emptySet())
             val missing = candidates.filterNot { it.id in indexed || it.id in body_failed_ids }
             val arrived_bodies = java.util.concurrent.ConcurrentHashMap<String, String>()
@@ -467,7 +479,7 @@ class SearchIndexManager @Inject constructor(
 
     suspend fun get_warm_items(limit: Int): List<DecryptedMailEntity> {
         val protected_tokens = org.astermail.android.folders.folder_lock_store.protected_tokens()
-        val (rows, expired_ids) = split_expired_rows(dao.get_warm_window(limit), System.currentTimeMillis())
+        val (rows, expired_ids) = split_expired_rows(dao().get_warm_window(limit), System.currentTimeMillis())
         scope.launch {
             if (expired_ids.isNotEmpty()) runCatching { remove_items(expired_ids) }
             purge_bundle_poisoned()
@@ -496,7 +508,7 @@ class SearchIndexManager @Inject constructor(
         purge_bundle_poisoned()
         val protected_tokens = org.astermail.android.folders.folder_lock_store.protected_tokens()
         if (protected_tokens.isNotEmpty()) purge_folder_tokens(protected_tokens)
-        val (rows, expired_ids) = split_expired_rows(dao.get_all(), System.currentTimeMillis())
+        val (rows, expired_ids) = split_expired_rows(dao().get_all(), System.currentTimeMillis())
         if (expired_ids.isNotEmpty()) runCatching { remove_items(expired_ids) }
         if (protected_tokens.isEmpty()) return rows
         return rows.filterNot { row ->
@@ -508,9 +520,9 @@ class SearchIndexManager @Inject constructor(
 
     private suspend fun purge_bundle_poisoned() {
         if (!poison_purge_pending.getAndSet(false)) return
-        val purged = runCatching { dao.clear_armored_previews() }.isSuccess and
-            runCatching { dao.delete_bundle_poisoned() }.isSuccess and
-            runCatching { dao.delete_blank_rows() }.isSuccess
+        val purged = runCatching { dao().clear_armored_previews() }.isSuccess and
+            runCatching { dao().delete_bundle_poisoned() }.isSuccess and
+            runCatching { dao().delete_blank_rows() }.isSuccess
         if (!purged) poison_purge_pending.set(true)
     }
 
@@ -524,9 +536,9 @@ class SearchIndexManager @Inject constructor(
         if (!whole_scope && (returned_ids.isEmpty() || min_timestamp.isBlank())) return
         clear_window_absences(returned_ids)
         val rows = if (whole_scope) {
-            dao.unlabeled_inbox_rows()
+            dao().unlabeled_inbox_rows()
         } else {
-            dao.inbox_window_rows_newer_than(min_timestamp)
+            dao().inbox_window_rows_newer_than(min_timestamp)
         }
         val stale = index_rows_missing_from_page(rows, returned_ids, returned_thread_tokens, protected_ids)
         if (stale.isEmpty()) return
@@ -537,7 +549,7 @@ class SearchIndexManager @Inject constructor(
     }
 
     private suspend fun remove_index_rows(ids: List<String>) {
-        ids.chunked(index_removal_chunk).forEach { dao.remove_items(it) }
+        ids.chunked(index_removal_chunk).forEach { dao().remove_items(it) }
     }
 
     private suspend fun collect_server_ids(started_at: Long, budget_ms: Long): Set<String>? {
@@ -574,7 +586,7 @@ class SearchIndexManager @Inject constructor(
         if (start_ids.isEmpty()) return
         val server_ids = collect_server_ids(started_at, budget_ms) ?: return
         if (epoch.get() != my_epoch) return
-        val candidates = dao.unlabeled_ids().filter { it in start_ids }
+        val candidates = dao().unlabeled_ids().filter { it in start_ids }
         val missing = index_ids_missing_from_server(candidates, server_ids, walked_ids)
         if (missing.isEmpty() || epoch.get() != my_epoch) return
         remove_index_rows(missing)
@@ -656,45 +668,45 @@ class SearchIndexManager @Inject constructor(
         if (changed) persist_window_absences()
     }
 
-    suspend fun update_read(id: String, is_read: Boolean) = dao.update_read(id, is_read)
+    suspend fun update_read(id: String, is_read: Boolean) = dao().update_read(id, is_read)
 
-    suspend fun update_starred(id: String, is_starred: Boolean) = dao.update_starred(id, is_starred)
+    suspend fun update_starred(id: String, is_starred: Boolean) = dao().update_starred(id, is_starred)
 
-    suspend fun mark_trashed(ids: List<String>) = dao.mark_trashed(ids)
+    suspend fun mark_trashed(ids: List<String>) = dao().mark_trashed(ids)
 
-    suspend fun mark_archived(ids: List<String>) = dao.mark_archived(ids)
+    suspend fun mark_archived(ids: List<String>) = dao().mark_archived(ids)
 
-    suspend fun mark_unarchived(ids: List<String>) = dao.mark_unarchived(ids)
+    suspend fun mark_unarchived(ids: List<String>) = dao().mark_unarchived(ids)
 
-    suspend fun mark_spam(ids: List<String>) = dao.mark_spam(ids)
+    suspend fun mark_spam(ids: List<String>) = dao().mark_spam(ids)
 
-    suspend fun mark_unspam(ids: List<String>) = dao.mark_unspam(ids)
+    suspend fun mark_unspam(ids: List<String>) = dao().mark_unspam(ids)
 
-    suspend fun mark_restored(ids: List<String>) = dao.mark_restored(ids)
+    suspend fun mark_restored(ids: List<String>) = dao().mark_restored(ids)
 
     suspend fun remove_items(ids: List<String>) {
-        dao.remove_items(ids)
-        ids.chunked(index_removal_chunk).forEach { runCatching { body_dao.delete_ids(it) } }
+        dao().remove_items(ids)
+        ids.chunked(index_removal_chunk).forEach { runCatching { body_dao().delete_ids(it) } }
     }
 
     suspend fun add_tag_token(ids: List<String>, token: String) {
         if (ids.isEmpty() || token.isBlank()) return
-        dao.add_tag_token(ids, token)
+        dao().add_tag_token(ids, token)
     }
 
     suspend fun remove_tag_token(ids: List<String>, token: String) {
         if (ids.isEmpty() || token.isBlank()) return
-        dao.remove_tag_token(ids, token)
+        dao().remove_tag_token(ids, token)
     }
 
     suspend fun add_label_token(ids: List<String>, token: String) {
         if (ids.isEmpty() || token.isBlank()) return
-        dao.add_label_token(ids, token)
+        dao().add_label_token(ids, token)
     }
 
     suspend fun remove_label_token(ids: List<String>, token: String) {
         if (ids.isEmpty() || token.isBlank()) return
-        dao.remove_label_token(ids, token)
+        dao().remove_label_token(ids, token)
     }
 
     suspend fun clear() {
@@ -702,8 +714,8 @@ class SearchIndexManager @Inject constructor(
         body_backfill_job?.cancel()
         mutex.withLock {
             epoch.incrementAndGet()
-            dao.clear_all()
-            runCatching { body_dao.clear_all() }
+            dao().clear_all()
+            runCatching { body_dao().clear_all() }
             body_failed_ids.clear()
             body_cursor = null
             _body_index_progress.value = null
@@ -751,7 +763,7 @@ class SearchIndexManager @Inject constructor(
         var prefetch: PagePrefetch? = null
         try {
             purge_bundle_poisoned()
-            val existing_ids = dao.get_all_ids().toHashSet()
+            val existing_ids = dao().get_all_ids().toHashSet()
             val start_ids = HashSet(existing_ids)
             val walked_ids = HashSet<String>()
             val incremental = has_fresh_full_build() && existing_ids.isNotEmpty()
@@ -824,25 +836,25 @@ class SearchIndexManager @Inject constructor(
                     val known_items = scoped_items.filter { it.id in known_set }
                     refresh_known_flags(known_items)
                     when (scope.is_trashed) {
-                        true -> dao.mark_trashed(known_ids)
-                        false -> dao.mark_untrashed(known_ids)
+                        true -> dao().mark_trashed(known_ids)
+                        false -> dao().mark_untrashed(known_ids)
                         else -> {}
                     }
                     if (scope.archived_from_item) {
                         val archived = known_items.filter { it.is_archived == true }.map { it.id }
                         val unarchived = known_items.filter { it.is_archived != true }.map { it.id }
-                        if (archived.isNotEmpty()) dao.mark_archived(archived)
-                        if (unarchived.isNotEmpty()) dao.mark_unarchived(unarchived)
+                        if (archived.isNotEmpty()) dao().mark_archived(archived)
+                        if (unarchived.isNotEmpty()) dao().mark_unarchived(unarchived)
                     } else {
                         when (scope.is_archived) {
-                            true -> dao.mark_archived(known_ids)
-                            false -> dao.mark_unarchived(known_ids)
+                            true -> dao().mark_archived(known_ids)
+                            false -> dao().mark_unarchived(known_ids)
                             else -> {}
                         }
                     }
                     when (scope.is_spam) {
-                        true -> dao.mark_spam(known_ids)
-                        false -> dao.mark_unspam(known_ids)
+                        true -> dao().mark_spam(known_ids)
+                        false -> dao().mark_unspam(known_ids)
                         else -> {}
                     }
                 }
@@ -983,7 +995,7 @@ class SearchIndexManager @Inject constructor(
                         }
                         .mapNotNull { bodies[it.id] }
                     if (rows.isNotEmpty()) {
-                        body_dao.replace_all(rows)
+                        body_dao().replace_all(rows)
                         body_failed_ids.removeAll(rows.mapTo(HashSet()) { it.message_id })
                     }
                 }
@@ -1005,7 +1017,7 @@ class SearchIndexManager @Inject constructor(
 
     private companion object {
         const val BODY_BACKFILL_BATCH = 120
-        const val BODY_BACKFILL_PARALLEL_THREADS = 4
+        const val BODY_BACKFILL_PARALLEL_THREADS = 2
         const val BODY_ARRIVAL_WINDOW = 25
         const val BODY_ARRIVAL_THREADS = 10
         const val BODY_BACKFILL_FETCH_TIMEOUT_MS = 20_000L
@@ -1035,7 +1047,7 @@ class SearchIndexManager @Inject constructor(
 
     suspend fun known_attachment_ids(): Set<String>? {
         return try {
-            dao.ids_with_attachments().toSet()
+            dao().ids_with_attachments().toSet()
         } catch (cancelled: kotlin.coroutines.cancellation.CancellationException) {
             throw cancelled
         } catch (_: Throwable) {
@@ -1054,7 +1066,7 @@ class SearchIndexManager @Inject constructor(
             )
         }
         if (found.isNotEmpty()) {
-            runCatching { dao.mark_has_attachments(found.toList()) }
+            runCatching { dao().mark_has_attachments(found.toList()) }
         }
         return AttachmentProbeResult(found, failed)
     }
@@ -1070,17 +1082,17 @@ class SearchIndexManager @Inject constructor(
         val unstarred = items.filter { it.is_starred == false }.map { it.id }
         val pinned = items.filter { it.is_pinned == true }.map { it.id }
         val unpinned = items.filter { it.is_pinned == false }.map { it.id }
-        if (read.isNotEmpty()) dao.set_read(read, true)
-        if (unread.isNotEmpty()) dao.set_read(unread, false)
-        if (starred.isNotEmpty()) dao.set_starred(starred, true)
-        if (unstarred.isNotEmpty()) dao.set_starred(unstarred, false)
-        if (pinned.isNotEmpty()) dao.set_pinned(pinned, true)
-        if (unpinned.isNotEmpty()) dao.set_pinned(unpinned, false)
+        if (read.isNotEmpty()) dao().set_read(read, true)
+        if (unread.isNotEmpty()) dao().set_read(unread, false)
+        if (starred.isNotEmpty()) dao().set_starred(starred, true)
+        if (unstarred.isNotEmpty()) dao().set_starred(unstarred, false)
+        if (pinned.isNotEmpty()) dao().set_pinned(pinned, true)
+        if (unpinned.isNotEmpty()) dao().set_pinned(unpinned, false)
     }
 
     private suspend fun enrich_attachment_flags(my_epoch: Int, only_ids: Set<String>?) {
         if (epoch.get() != my_epoch) return
-        val candidates = dao.ids_without_attachments()
+        val candidates = dao().ids_without_attachments()
         val targets = if (only_ids == null) candidates else candidates.filter { it in only_ids }
         resolve_attachment_ids(targets)
     }
@@ -1088,7 +1100,7 @@ class SearchIndexManager @Inject constructor(
     suspend fun purge_folder_tokens(folder_tokens: Set<String>) {
         for (token in folder_tokens) {
             if (token.isBlank()) continue
-            runCatching { dao.delete_by_folder_token(token) }
+            runCatching { dao().delete_by_folder_token(token) }
         }
     }
 
@@ -1147,7 +1159,7 @@ class SearchIndexManager @Inject constructor(
         }
         mutex.withLock {
             if (epoch.get() != my_epoch) return emptySet()
-            dao.insert_all(entities)
+            dao().insert_all(entities)
             poison_purge_pending.set(true)
         }
         return indexable.map { it.id }.toSet()

@@ -160,7 +160,7 @@ class RatchetStateStore @Inject constructor(
     private fun floor_key_for(conversation_id: String): String = "ratchet_sync_floor_$conversation_id"
 
     companion object {
-        private const val prefs_name = "aster_ratchet_state_v1"
+        const val prefs_name = "aster_ratchet_state_v1"
 
         fun sync_state_key_from_master(master: ByteArray): ByteArray =
             RatchetCrypto.hkdf_sha256(

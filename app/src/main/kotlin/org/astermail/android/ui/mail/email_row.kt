@@ -588,7 +588,7 @@ fun EmailRow(
                 Spacer(Modifier.height(metrics.line_gap))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = low_network_preview(email.preview),
+                        text = inbox_preview_display(low_network_preview(email.preview)),
                         style = MaterialTheme.typography.bodySmall.merge(inbox_bidi_line_style()),
                         color = preview_color,
                         fontSize = 14.sp,
@@ -1098,7 +1098,7 @@ fun ThreadInboxRow(
                     }
                     inbox_preview_or_order_line(
                         email = email,
-                        preview_text = low_network_preview(email.preview),
+                        full_preview_text = low_network_preview(email.preview),
                         preview_color = preview_color,
                         modifier = Modifier.weight(1f),
                     )

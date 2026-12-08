@@ -1371,7 +1371,7 @@ class RatchetIdentityPinStore @Inject constructor(
         trim_lookup_address(email).lowercase(java.util.Locale.ROOT).takeIf { it.isNotBlank() }
 
     companion object {
-        private const val prefs_name = "aster_ratchet_identity_pins"
+        const val prefs_name = "aster_ratchet_identity_pins"
         private const val separator = "|"
         private const val max_account_unbound_openings = 256
         private const val max_account_unbound_senders = 512

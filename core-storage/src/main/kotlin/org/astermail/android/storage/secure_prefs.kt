@@ -45,6 +45,24 @@ internal const val warm_parallelism = 4
 
 internal const val rekeyed_suffix = "_v2"
 
+private const val index_prefs_name = "aster_secure_prefs_index"
+private const val index_key = "names"
+
+const val warm_index_limit = 64
+
+fun late_warm_names(
+    indexed: Collection<String>,
+    already_open: Set<String>,
+    exists: (String) -> Boolean,
+): List<String> =
+    indexed.asSequence()
+        .filterNot { it in already_open }
+        .distinct()
+        .sorted()
+        .take(warm_index_limit)
+        .filter(exists)
+        .toList()
+
 object SecurePrefs {
 
     @Volatile
@@ -63,13 +81,53 @@ object SecurePrefs {
 
     fun open(context: Context, name: String): SharedPreferences {
         opened[name]?.let { return it }
+        main_thread_io_guard.check("SecurePrefs.open $name")
         val app = context.applicationContext
         val lock = name_locks.computeIfAbsent(name) { Any() }
         synchronized(lock) {
             opened[name]?.let { return it }
-            return open_uncached(app, name).also { opened[name] = it }
+            return open_uncached(app, name).also {
+                opened[name] = it
+                remember_opened(app, name)
+            }
         }
     }
+
+    private val indexed_names: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    private fun index_prefs(app: Context): SharedPreferences =
+        app.getSharedPreferences(index_prefs_name, Context.MODE_PRIVATE)
+
+    private fun remember_opened(app: Context, name: String) {
+        if (name in indexed_names) return
+        runCatching {
+            val prefs = index_prefs(app)
+            val current = prefs.getStringSet(index_key, null).orEmpty()
+            indexed_names.addAll(current)
+            if (name in current || current.size >= warm_index_limit) {
+                indexed_names.add(name)
+                return
+            }
+            prefs.edit().putStringSet(index_key, HashSet(current).apply { add(name) }).apply()
+            indexed_names.add(name)
+        }
+    }
+
+    private fun warm_indexed(app: Context) {
+        val indexed = runCatching { index_prefs(app).getStringSet(index_key, null).orEmpty().toList() }
+            .getOrDefault(emptyList())
+        val dir = shared_prefs_dir(app) ?: return
+        val names = late_warm_names(indexed, opened.keys) { name ->
+            java.io.File(dir, name + rekeyed_suffix + ".xml").exists()
+        }
+        for (name in names) {
+            if (Thread.currentThread().isInterrupted) return
+            runCatching { open(app, name) }
+        }
+    }
+
+    suspend fun open_async(context: Context, name: String): SharedPreferences =
+        opened[name] ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { open(context, name) }
 
     private val name_locks = java.util.concurrent.ConcurrentHashMap<String, Any>()
 
@@ -112,7 +170,12 @@ object SecurePrefs {
         with_off_main(context, name) { prefs -> prefs.edit().also(change).apply() }
     }
 
-    fun warm(context: Context, names: Collection<String>, deferred: Collection<String> = emptyList()) {
+    fun warm(
+        context: Context,
+        names: Collection<String>,
+        deferred: Collection<String> = emptyList(),
+        after_first_frame: () -> Unit = {},
+    ) {
         val app = context.applicationContext
         try {
             val pending = names.filterNot { opened.containsKey(it) }
@@ -120,6 +183,7 @@ object SecurePrefs {
                 runCatching { master_key(app) }
                 open_in_parallel(app, pending)
             }
+            runCatching { after_first_frame() }
         } finally {
             _warm_complete.value = true
         }
@@ -127,6 +191,7 @@ object SecurePrefs {
             if (Thread.currentThread().isInterrupted) return
             runCatching { open(app, name) }
         }
+        runCatching { warm_indexed(app) }
     }
 
     private fun open_in_parallel(app: Context, names: List<String>) {

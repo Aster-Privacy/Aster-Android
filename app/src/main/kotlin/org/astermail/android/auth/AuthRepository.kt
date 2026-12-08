@@ -183,8 +183,8 @@ class AuthRepository @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
 
-    private val database: org.astermail.android.storage.search.AsterDatabase
-        get() = database_provider.get()
+    private suspend fun database(): org.astermail.android.storage.search.AsterDatabase =
+        org.astermail.android.di.database_open_gate.await("auth", database_provider)
 
     private val login_salt_records: LoginSaltRecordSource
         get() = login_pins
@@ -1632,11 +1632,11 @@ class AuthRepository @Inject constructor(
             session_key_store.clear()
             runCatching {
                 withTimeoutOrNull(3_000L) {
-                    database.decrypted_mail_dao().clear_all()
-                    database.folder_row_dao().clear_all()
-                    database.message_body_dao().clear_all()
-                    database.message_body_index_dao().clear_all()
-                    database.thread_snapshot_dao().clear_all()
+                    database().decrypted_mail_dao().clear_all()
+                    database().folder_row_dao().clear_all()
+                    database().message_body_dao().clear_all()
+                    database().message_body_index_dao().clear_all()
+                    database().thread_snapshot_dao().clear_all()
                 }
             }
             mail_repository.clear_account_data()
@@ -2085,11 +2085,11 @@ class AuthRepository @Inject constructor(
                 )
 
                 mail_repository.clear_caches()
-                database.decrypted_mail_dao().clear_all()
-                database.folder_row_dao().clear_all()
-                database.message_body_dao().clear_all()
-                database.message_body_index_dao().clear_all()
-                database.thread_snapshot_dao().clear_all()
+                database().decrypted_mail_dao().clear_all()
+                database().folder_row_dao().clear_all()
+                database().message_body_dao().clear_all()
+                database().message_body_index_dao().clear_all()
+                database().thread_snapshot_dao().clear_all()
                 session_key_store.get_user_email()?.let { trusted_device_store.clear(it) }
                 schedule_ratchet_bootstrap(bypass_debounce = true)
 
@@ -2282,24 +2282,24 @@ class AuthRepository @Inject constructor(
             org.astermail.android.contacts.ContactPhotoDirectory.clear()
             org.astermail.android.notifications.NotificationAvatars.clear()
         }
-        runCatching { database.decrypted_mail_dao().clear_all() }
-        runCatching { database.folder_row_dao().clear_all() }
-        runCatching { database.message_body_dao().clear_all() }
-        runCatching { database.message_body_index_dao().clear_all() }
-        runCatching { database.thread_snapshot_dao().clear_all() }
+        runCatching { database().decrypted_mail_dao().clear_all() }
+        runCatching { database().folder_row_dao().clear_all() }
+        runCatching { database().message_body_dao().clear_all() }
+        runCatching { database().message_body_index_dao().clear_all() }
+        runCatching { database().thread_snapshot_dao().clear_all() }
         current_id?.let { id ->
-            runCatching { database.contact_cache_dao().clear_for_account(id) }
-            runCatching { database.contact_group_cache_dao().clear_for_account(id) }
+            runCatching { database().contact_cache_dao().clear_for_account(id) }
+            runCatching { database().contact_group_cache_dao().clear_for_account(id) }
         }
         current_id?.let { runCatching { org.astermail.android.mail.clear_folder_cache_stats(context, it) } }
         if (remove_account) {
             current_id?.let { runCatching { forget_deleted_account_device_recovery(context, it) } }
             val outbox_ids = runCatching {
-                current_id?.let { id -> database.pending_send_dao().get_for_account(id).map { it.id } }
+                current_id?.let { id -> database().pending_send_dao().get_for_account(id).map { it.id } }
             }.getOrNull()
             runCatching {
-                current_id?.let { database.pending_send_dao().clear_for_account(it) }
-                    ?: database.pending_send_dao().clear_all()
+                current_id?.let { database().pending_send_dao().clear_for_account(it) }
+                    ?: database().pending_send_dao().clear_all()
             }
             runCatching {
                 wipe_outbox_attachments(context.filesDir, if (current_id == null) null else outbox_ids.orEmpty())
@@ -2307,7 +2307,7 @@ class AuthRepository @Inject constructor(
             current_id?.let { runCatching { mail_repository.clear_pending_actions(it) } }
         }
         runCatching {
-            wipe_orphaned_outbox_attachments(context.filesDir, database.pending_send_dao().get_all().map { it.id })
+            wipe_orphaned_outbox_attachments(context.filesDir, database().pending_send_dao().get_all().map { it.id })
         }
         if (current_id != null) {
             runCatching { session_snapshot_store.remove(current_id) }
@@ -3065,29 +3065,29 @@ class AuthRepository @Inject constructor(
                 org.astermail.android.contacts.ContactPhotoDirectory.clear()
                 org.astermail.android.notifications.NotificationAvatars.clear()
             }
-            database.decrypted_mail_dao().clear_all()
-            database.folder_row_dao().clear_all()
-            database.message_body_dao().clear_all()
-            database.message_body_index_dao().clear_all()
-            database.thread_snapshot_dao().clear_all()
+            database().decrypted_mail_dao().clear_all()
+            database().folder_row_dao().clear_all()
+            database().message_body_dao().clear_all()
+            database().message_body_index_dao().clear_all()
+            database().thread_snapshot_dao().clear_all()
             current_email?.let { trusted_device_store.clear(it) }
             if (current_id != null) {
                 runCatching { forget_deleted_account_device_recovery(context, current_id) }
                 runCatching { org.astermail.android.mail.clear_folder_cache_stats(context, current_id) }
                 runCatching { mail_repository.clear_pending_actions(current_id) }
-                runCatching { database.contact_cache_dao().clear_for_account(current_id) }
-                runCatching { database.contact_group_cache_dao().clear_for_account(current_id) }
+                runCatching { database().contact_cache_dao().clear_for_account(current_id) }
+                runCatching { database().contact_group_cache_dao().clear_for_account(current_id) }
                 val outbox_ids = runCatching {
-                    database.pending_send_dao().get_for_account(current_id).map { it.id }
+                    database().pending_send_dao().get_for_account(current_id).map { it.id }
                 }.getOrDefault(emptyList())
-                runCatching { database.pending_send_dao().clear_for_account(current_id) }
+                runCatching { database().pending_send_dao().clear_for_account(current_id) }
                 runCatching { wipe_outbox_attachments(context.filesDir, outbox_ids) }
                 runCatching { forget_guard_device(current_id) }
                 account_store.remove(current_id)
                 runCatching { session_snapshot_store.remove(current_id) }
             }
             runCatching {
-                wipe_orphaned_outbox_attachments(context.filesDir, database.pending_send_dao().get_all().map { it.id })
+                wipe_orphaned_outbox_attachments(context.filesDir, database().pending_send_dao().get_all().map { it.id })
             }
             if (!restore_first_candidate(current_id)) {
                 _active_account_id.value = null
@@ -3955,11 +3955,11 @@ class AuthRepository @Inject constructor(
         repeat(3) { attempt ->
             val cleared = runCatching {
                 withTimeoutOrNull(5_000L) {
-                    database.decrypted_mail_dao().clear_all()
-                    database.folder_row_dao().clear_all()
-                    database.message_body_dao().clear_all()
-                    database.message_body_index_dao().clear_all()
-                    database.thread_snapshot_dao().clear_all()
+                    database().decrypted_mail_dao().clear_all()
+                    database().folder_row_dao().clear_all()
+                    database().message_body_dao().clear_all()
+                    database().message_body_index_dao().clear_all()
+                    database().thread_snapshot_dao().clear_all()
                 } != null
             }.getOrDefault(false)
             if (cleared) return true
