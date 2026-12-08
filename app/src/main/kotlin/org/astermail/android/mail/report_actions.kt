@@ -26,8 +26,16 @@ fun is_reportable_item_type(item_type: String?): Boolean = (item_type ?: "receiv
 
 fun is_system_mail(system_origin: Boolean, is_external: Boolean): Boolean = system_origin && !is_external
 
+fun is_report_exempt(
+    system_origin: Boolean,
+    is_external: Boolean,
+    sender_email: String?,
+    sender_verification: String?,
+): Boolean = is_system_mail(system_origin, is_external) ||
+    org.astermail.android.ui.mail.is_official_sender(sender_email, system_origin, is_external, sender_verification)
+
 val InboxItem.is_system_mail: Boolean
-    get() = is_system_mail(raw_item.system_origin, raw_item.is_external)
+    get() = is_report_exempt(raw_item.system_origin, raw_item.is_external, sender_email, sender_verification)
 
 val InboxItem.is_reportable: Boolean
     get() = !is_system_mail && is_reportable_item_type(raw_item.item_type ?: raw_item.metadata?.item_type)

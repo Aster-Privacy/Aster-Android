@@ -1503,7 +1503,13 @@ fun InboxScreen(
                 for (email in emails) {
                     if (email.thread_id !in ids && email.id !in ids) continue
                     picked_any = true
-                    if (!org.astermail.android.mail.is_system_mail(email.system_origin, email.is_external)) {
+                    if (!org.astermail.android.mail.is_report_exempt(
+                            email.system_origin,
+                            email.is_external,
+                            email.sender_email,
+                            email.trust_message?.sender_verification,
+                        )
+                    ) {
                         all_system = false
                     }
                     if (!email.is_starred) all_starred = false
@@ -5077,7 +5083,14 @@ private fun execute_swipe_action(
         "spam" -> {
             if (current_folder == "spam" || !org.astermail.android.mail.folder_offers_report_actions(current_folder)) return
             val system_ids = emails
-                .filter { it.id in ids && org.astermail.android.mail.is_system_mail(it.system_origin, it.is_external) }
+                .filter {
+                    it.id in ids && org.astermail.android.mail.is_report_exempt(
+                        it.system_origin,
+                        it.is_external,
+                        it.sender_email,
+                        it.trust_message?.sender_verification,
+                    )
+                }
                 .mapTo(HashSet()) { it.id }
             val reported = org.astermail.android.mail.without_system_ids(ids, system_ids)
             if (reported.isEmpty()) return
