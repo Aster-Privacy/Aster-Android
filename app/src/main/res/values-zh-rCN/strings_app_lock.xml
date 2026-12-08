@@ -28,4 +28,8 @@
     <string name="app_lock_timeout_fifteen_minutes">15 分钟</string>
     <string name="app_lock_timeout_one_hour">1 小时</string>
     <string name="section_app_access">应用访问</string>
+    <string name="app_lock_biometric_needs_app_lock">要使用生物识别，请开启应用锁。</string>
+    <string name="app_lock_biometric_needs_enrollment">要使用生物识别，请在手机设置中添加指纹或面容。</string>
+    <string name="app_lock_biometric_needs_update">要使用生物识别，请在手机上安装最新的安全更新。</string>
+    <string name="app_lock_biometric_enroll_failed">无法开启生物识别解锁。请重试。</string>
 </resources>

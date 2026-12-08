@@ -30,6 +30,7 @@ import org.astermail.android.security.BiometricEnrollOrigin
 import org.astermail.android.security.BiometricGatePreparation
 import org.astermail.android.security.BiometricUnlockGate
 import org.astermail.android.security.may_enroll_biometric_unlock
+import org.astermail.android.security.should_report_biometric_enroll_error
 import org.astermail.android.security.should_retry_biometric_enroll_without_strongbox
 
 fun launch_biometric_enroll(
@@ -38,6 +39,7 @@ fun launch_biometric_enroll(
     pin_verified: Boolean,
     biometric_available: Boolean,
     allow_strongbox: Boolean = true,
+    on_failure: (CharSequence?) -> Unit = {},
     on_finished: (Boolean) -> Unit,
 ) {
     if (!may_enroll_biometric_unlock(origin, pin_verified, biometric_available)) {
@@ -48,6 +50,7 @@ fun launch_biometric_enroll(
     val preparation = BiometricUnlockGate.prepare_enroll(app_context, allow_strongbox)
     val cipher = (preparation as? BiometricGatePreparation.Enroll)?.cipher
     if (cipher == null) {
+        on_failure(null)
         on_finished(false)
         return
     }
@@ -63,8 +66,9 @@ fun launch_biometric_enroll(
             val ok = BiometricUnlockGate.complete_enroll(app_context, result.cryptoObject?.cipher ?: cipher)
             if (!ok) BiometricUnlockGate.reset(app_context)
             if (!ok && allow_strongbox && BiometricUnlockGate.uses_strongbox(app_context)) {
-                launch_biometric_enroll(activity, origin, pin_verified, biometric_available, allow_strongbox = false, on_finished = on_finished)
+                launch_biometric_enroll(activity, origin, pin_verified, biometric_available, allow_strongbox = false, on_failure = on_failure, on_finished = on_finished)
             } else {
+                if (!ok) on_failure(null)
                 on_finished(ok)
             }
         }
@@ -72,8 +76,9 @@ fun launch_biometric_enroll(
         override fun onAuthenticationError(code: Int, message: CharSequence) {
             BiometricUnlockGate.reset(app_context)
             if (should_retry_biometric_enroll_without_strongbox(allow_strongbox, BiometricUnlockGate.uses_strongbox(app_context), code)) {
-                launch_biometric_enroll(activity, origin, pin_verified, biometric_available, allow_strongbox = false, on_finished = on_finished)
+                launch_biometric_enroll(activity, origin, pin_verified, biometric_available, allow_strongbox = false, on_failure = on_failure, on_finished = on_finished)
             } else {
+                if (should_report_biometric_enroll_error(code)) on_failure(message)
                 on_finished(false)
             }
         }
@@ -84,6 +89,7 @@ fun launch_biometric_enroll(
                 .authenticate(info, BiometricPrompt.CryptoObject(cipher))
         } catch (t: Throwable) {
             BiometricUnlockGate.reset(app_context)
+            on_failure(null)
             on_finished(false)
         }
     }

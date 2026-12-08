@@ -28,4 +28,8 @@
     <string name="app_lock_timeout_fifteen_minutes">15 分</string>
     <string name="app_lock_timeout_one_hour">1 時間</string>
     <string name="section_app_access">アプリへのアクセス</string>
+    <string name="app_lock_biometric_needs_app_lock">生体認証を使うには、アプリロックをオンにしてください。</string>
+    <string name="app_lock_biometric_needs_enrollment">生体認証を使うには、スマートフォンの設定で指紋または顔を登録してください。</string>
+    <string name="app_lock_biometric_needs_update">生体認証を使うには、スマートフォンに最新のセキュリティアップデートをインストールしてください。</string>
+    <string name="app_lock_biometric_enroll_failed">生体認証によるロック解除をオンにできませんでした。もう一度お試しください。</string>
 </resources>

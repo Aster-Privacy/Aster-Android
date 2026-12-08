@@ -28,4 +28,8 @@
     <string name="app_lock_timeout_fifteen_minutes">15 dakika</string>
     <string name="app_lock_timeout_one_hour">1 saat</string>
     <string name="section_app_access">Uygulama erişimi</string>
+    <string name="app_lock_biometric_needs_app_lock">Biyometrik kullanmak için uygulama kilidini açın.</string>
+    <string name="app_lock_biometric_needs_enrollment">Biyometrik kullanmak için telefonunuzun ayarlarından parmak izi veya yüz ekleyin.</string>
+    <string name="app_lock_biometric_needs_update">Biyometrik kullanmak için telefonunuza en son güvenlik güncellemesini yükleyin.</string>
+    <string name="app_lock_biometric_enroll_failed">Biyometrik kilit açma etkinleştirilemedi. Tekrar deneyin.</string>
 </resources>

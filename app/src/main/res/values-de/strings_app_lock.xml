@@ -28,4 +28,8 @@
     <string name="app_lock_timeout_fifteen_minutes">15 Minuten</string>
     <string name="app_lock_timeout_one_hour">1 Stunde</string>
     <string name="section_app_access">App-Zugriff</string>
+    <string name="app_lock_biometric_needs_app_lock">Aktivieren Sie die App-Sperre, um biometrische Daten zu verwenden.</string>
+    <string name="app_lock_biometric_needs_enrollment">Fügen Sie in den Einstellungen Ihres Telefons einen Fingerabdruck oder ein Gesicht hinzu, um biometrische Daten zu verwenden.</string>
+    <string name="app_lock_biometric_needs_update">Installieren Sie das neueste Sicherheitsupdate auf Ihrem Telefon, um biometrische Daten zu verwenden.</string>
+    <string name="app_lock_biometric_enroll_failed">Die biometrische Entsperrung konnte nicht aktiviert werden. Versuchen Sie es erneut.</string>
 </resources>

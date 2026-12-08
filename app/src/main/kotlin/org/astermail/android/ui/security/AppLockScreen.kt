@@ -24,7 +24,6 @@ package org.astermail.android.ui.security
 import compose.icons.TablerIcons
 import compose.icons.tablericons.*
 
-import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
 import androidx.biometric.BiometricPrompt
 import androidx.compose.animation.core.Animatable
@@ -119,6 +118,7 @@ import org.astermail.android.security.BiometricErrorOutcome
 import org.astermail.android.security.BiometricLaunchBlock
 import org.astermail.android.security.BiometricGatePreparation
 import org.astermail.android.security.BiometricUnlockGate
+import org.astermail.android.security.strong_biometric_usable
 import org.astermail.android.security.biometric_error_message
 import org.astermail.android.security.biometric_error_outcome
 import org.astermail.android.security.biometric_launch_block
@@ -747,9 +747,7 @@ private fun load_lock_screen_state(store: AppLockStore, context: android.content
     val lockout_secs = runCatching { store.lockout_remaining_seconds() }.getOrDefault(0L)
     val attempt_notice = runCatching { store.attempt_notice() }
         .getOrDefault(org.astermail.android.security.PinAttemptNotice.None)
-    val biometric_available = runCatching {
-        BiometricManager.from(context).canAuthenticate(BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
-    }.getOrDefault(false)
+    val biometric_available = strong_biometric_usable(context)
     val biometric_enrolled = runCatching {
         BiometricUnlockGate.reconcile(context)
         BiometricUnlockGate.is_enrolled(context)
