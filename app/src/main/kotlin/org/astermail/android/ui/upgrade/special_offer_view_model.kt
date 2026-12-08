@@ -47,7 +47,7 @@ import org.astermail.android.auth.AuthRepository
 import org.astermail.android.ui.auth.within_sign_up_quiet_period
 
 internal const val SPECIAL_OFFER_DEFAULT_PLAN_CODE = "nova"
-internal const val SPECIAL_OFFER_DEFAULT_PERCENT_OFF = 50
+internal const val SPECIAL_OFFER_DEFAULT_PERCENT_OFF = 40
 internal const val SPECIAL_OFFER_DEFAULT_DURATION_MONTHS = 12
 internal const val SPECIAL_OFFER_CURRENCY = "usd"
 private const val SPECIAL_OFFER_MIN_CENTS = 50L
