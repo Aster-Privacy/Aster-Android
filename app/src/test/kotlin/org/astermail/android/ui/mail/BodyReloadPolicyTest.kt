@@ -137,6 +137,15 @@ class BodyReloadPolicyTest {
     }
 
     @Test
+    fun slow_first_frame_on_a_painted_page_is_rechecked_before_any_rebuild() {
+        val policy = body_reload_policy()
+        assertEquals(resume_rebuild_action.recheck, policy.on_resume_probe(true, false, 640))
+        assertEquals(resume_rebuild_action.keep, policy.on_resume_probe(true, true, 640, attempt = 1))
+        assertEquals(resume_rebuild_action.recheck, policy.on_resume_probe(true, true, 0))
+        assertEquals(resume_rebuild_action.rebuild, policy.on_resume_probe(true, false, 640, attempt = 1))
+    }
+
+    @Test
     fun repeated_blank_resumes_fall_back_to_plain_text_once() {
         val policy = body_reload_policy()
         assertEquals(resume_rebuild_action.rebuild, policy.on_resume_probe(false, false, 0))

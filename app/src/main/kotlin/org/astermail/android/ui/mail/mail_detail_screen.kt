@@ -8665,34 +8665,42 @@ internal fun email_html_view(
     LaunchedEffect(resume_probe_token.value) {
         if (resume_probe_token.value == 0) return@LaunchedEffect
         delay(BODY_RESUME_PROBE_DELAY_MS)
-        if (renderer_gone.value || renderer_exhausted.value || prebuilt_html == null) return@LaunchedEffect
-        val web = web_ref[0] as? mail_body_web_view
-        val usable = web != null && !web.destroyed
-        val on_screen = usable && web!!.isAttachedToWindow &&
-            web.getGlobalVisibleRect(android.graphics.Rect())
-        val frame_answered = if (on_screen) {
-            web!!.invalidate()
-            withTimeoutOrNull(BODY_RESUME_FRAME_TIMEOUT_MS) {
-                kotlinx.coroutines.suspendCancellableCoroutine<Boolean> { cont ->
-                    web.postVisualStateCallback(
-                        0L,
-                        object : android.webkit.WebView.VisualStateCallback() {
-                            override fun onComplete(requestId: Long) {
-                                if (cont.isActive) cont.resumeWith(Result.success(true))
-                            }
-                        },
-                    )
-                }
-            } ?: false
-        } else {
-            usable
+        var attempt = 0
+        var rebuild: resume_rebuild_action
+        while (true) {
+            if (renderer_gone.value || renderer_exhausted.value || prebuilt_html == null) return@LaunchedEffect
+            val web = web_ref[0] as? mail_body_web_view
+            val usable = web != null && !web.destroyed
+            val on_screen = usable && web!!.isAttachedToWindow &&
+                web.getGlobalVisibleRect(android.graphics.Rect())
+            val frame_answered = if (on_screen) {
+                web!!.invalidate()
+                withTimeoutOrNull(BODY_RESUME_FRAME_TIMEOUT_MS) {
+                    kotlinx.coroutines.suspendCancellableCoroutine<Boolean> { cont ->
+                        web.postVisualStateCallback(
+                            0L,
+                            object : android.webkit.WebView.VisualStateCallback() {
+                                override fun onComplete(requestId: Long) {
+                                    if (cont.isActive) cont.resumeWith(Result.success(true))
+                                }
+                            },
+                        )
+                    }
+                } ?: false
+            } else {
+                usable
+            }
+            if (!alive[0] || renderer_gone.value) return@LaunchedEffect
+            rebuild = reload_policy.on_resume_probe(
+                view_present = usable && web === web_ref[0] && measure.loaded_built != null,
+                frame_answered = frame_answered,
+                content_height = if (usable) web!!.contentHeight else 0,
+                attempt = attempt,
+            )
+            if (rebuild != resume_rebuild_action.recheck) break
+            attempt++
+            delay(BODY_RESUME_PROBE_DELAY_MS)
         }
-        if (!alive[0] || renderer_gone.value) return@LaunchedEffect
-        val rebuild = reload_policy.on_resume_probe(
-            view_present = usable && web === web_ref[0] && measure.loaded_built != null,
-            frame_answered = frame_answered,
-            content_height = if (usable) web!!.contentHeight else 0,
-        )
         if (rebuild != resume_rebuild_action.keep) {
             if (rebuild == resume_rebuild_action.rebuild_plain_text) {
                 prebuilt_html = runCatching { build_html(plain_text_fallback_body(html)) }

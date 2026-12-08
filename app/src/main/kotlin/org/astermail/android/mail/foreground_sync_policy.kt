@@ -30,3 +30,16 @@ internal fun wake_sync_due(list_loaded_at: Long, last_wake_at: Long, now: Long):
     if (last_wake_at > 0L && now - last_wake_at in 0L until WAKE_SYNC_MIN_GAP_MS) return false
     return true
 }
+
+internal enum class resume_thread_action { keep, merge, reload }
+
+internal fun resume_thread_action_for(
+    is_loading: Boolean,
+    messages: List<ThreadMessageDecrypted>,
+    can_merge: Boolean,
+): resume_thread_action {
+    if (is_loading) return resume_thread_action.keep
+    if (can_merge) return resume_thread_action.merge
+    if (messages.isNotEmpty() && messages.all { it.has_readable_body() }) return resume_thread_action.keep
+    return resume_thread_action.reload
+}
