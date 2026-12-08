@@ -59,9 +59,10 @@ class AvatarProfileColorTest {
     }
 
     @Test
-    fun key_uses_the_raw_address_like_the_web_client() {
-        assertEquals("Sher@Aster.cx", avatar_key_for("Sher@Aster.cx", "Sher Holmes"))
-        assertEquals("Sher Holmes", avatar_key_for("", "Sher Holmes"))
+    fun key_normalizes_the_address_and_falls_back_to_the_name() {
+        assertEquals("sher@aster.cx", avatar_key_for(" Sher@Aster.cx ", "Sher Holmes"))
+        assertEquals("sher holmes", avatar_key_for("", "Sher Holmes"))
         assertEquals("?", avatar_key_for("", ""))
+        assertEquals("?", avatar_key_for(null, null))
     }
 }
