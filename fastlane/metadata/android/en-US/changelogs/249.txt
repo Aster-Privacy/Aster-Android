@@ -1,7 +1,8 @@
 Bug fixes and improvements:
 
-- You can pause, resume, and cancel a mail import from a file.
-- Report a single message as spam from the message menu.
-- Fingerprint unlock now appears on more devices and turns on the first time.
+- Answer calendar invitations from the message.
+- Empty Spam from the inbox menu, and pause, resume, or cancel a file import.
+- Fingerprint unlock appears on more devices and turns on the first time.
+- The app opens faster, and alerts arrive for every signed-in account.
 - Notifications clear when you read mail on another device.
-- Each inbox tab keeps its scroll position, and reply all includes every Cc recipient.
+- Each inbox tab keeps its scroll position, and reply all includes every Cc.
