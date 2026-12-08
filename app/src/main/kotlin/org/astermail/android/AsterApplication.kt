@@ -79,21 +79,21 @@ class AsterApplication : Application(), ImageLoaderFactory, androidx.work.Config
         val prefs = getSharedPreferences("aster_exit_reports", MODE_PRIVATE)
         val last_seen = prefs.getLong("last_exit_timestamp", 0L)
         val exits = activity_manager.getHistoricalProcessExitReasons(packageName, 0, 16)
-        val newest = exits.maxOfOrNull { it.timestamp } ?: return
-        if (newest <= last_seen) return
-        prefs.edit().putLong("last_exit_timestamp", newest).apply()
-        if (last_seen == 0L) return
-        if (!org.astermail.android.api.errors.ClientErrorReporter.is_enabled()) return
-        if (!org.astermail.android.api.errors.ClientErrorReporter.is_configured()) {
-            runCatching { EntryPointAccessors.fromApplication(this, ImageLoaderEntryPoint::class.java).labels_api() }
+        if (exits.isEmpty()) return
+        val can_report = org.astermail.android.api.errors.ClientErrorReporter.is_enabled() && run {
+            if (!org.astermail.android.api.errors.ClientErrorReporter.is_configured()) {
+                runCatching { EntryPointAccessors.fromApplication(this, ImageLoaderEntryPoint::class.java).labels_api() }
+            }
+            org.astermail.android.api.errors.ClientErrorReporter.is_configured()
         }
-        if (!org.astermail.android.api.errors.ClientErrorReporter.is_configured()) return
         val installed_at = runCatching { packageManager.getPackageInfo(packageName, 0).lastUpdateTime }
             .getOrDefault(0L)
+        val plan = plan_exit_reports(exits.map { it.timestamp }, last_seen, installed_at, can_report) ?: return
+        prefs.edit().putLong("last_exit_timestamp", plan.new_last_seen).apply()
+        val wanted = plan.report.toHashSet()
         exits
-            .filter { it.timestamp > last_seen && it.timestamp > installed_at }
+            .filter { it.timestamp in wanted }
             .sortedBy { it.timestamp }
-            .take(4)
             .forEach { info -> report_exit(info) }
     }
 
