@@ -752,7 +752,6 @@ private fun compose_screen_content(
                         m.subject.takeIf { it.isNotBlank() }
                     }.orEmpty(),
                 ).firstOrNull { it.isNotBlank() }.orEmpty()
-                val me = current_user_email.lowercase()
                 val own_addresses = (listOf(current_user_email) + alias_options).filter { it.isNotBlank() }
                 val reply_target = build_reply_recipient(
                     sender_email = msg.sender_email,
@@ -762,19 +761,17 @@ private fun compose_screen_content(
                     own_addresses = own_addresses,
                     is_own_message = msg.raw_item.item_type == "sent",
                 )
-                val to_chips = when (effective_mode) {
-                    "forward" -> emptyList()
-                    "reply_all" -> {
-                        val all = mutableListOf(reply_target)
-                        msg.to_addresses.filter { it.lowercase() != me && it !in all }.forEach { all.add(it) }
-                        all
-                    }
+                val reply_all = if (effective_mode == "reply_all") {
+                    build_reply_all_recipients(reply_target, msg.to_addresses, msg.cc_addresses, own_addresses)
+                } else {
+                    null
+                }
+                val to_chips = when {
+                    effective_mode == "forward" -> emptyList()
+                    reply_all != null -> reply_all.to
                     else -> listOf(reply_target)
                 }.filter { it.isNotBlank() }
-                val cc = when (effective_mode) {
-                    "reply_all" -> msg.cc_addresses.filter { it.lowercase() != me && it !in to_chips }
-                    else -> emptyList()
-                }
+                val cc = reply_all?.cc ?: emptyList()
                 val seed_body = ""
                 ComposePrefill(to_chips, subject_prefix(original_subject, effective_mode), seed_body, cc)
             } else {

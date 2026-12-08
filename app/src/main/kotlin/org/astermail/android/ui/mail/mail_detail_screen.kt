@@ -3850,13 +3850,16 @@ internal fun expanded_message(
                                 hapticFeedbackEnabled = false,
                                 onClick = { show_details = !show_details },
                                 onLongClick = {
-                                    val recipient = msg.to_addresses.joinToString(", ").ifBlank { msg.to_label }
+                                    val recipient = (msg.to_addresses + msg.cc_addresses).joinToString(", ").ifBlank { msg.to_label }
                                     copy_email(recipient)
                                 },
                             ),
                         ) {
                             Text(
-                                text = stringResource(R.string.to_label_prefix, msg.to_label),
+                                text = stringResource(
+                                    R.string.to_label_prefix,
+                                    header_recipient_summary(msg.to_label, msg.to_addresses, msg.cc_addresses),
+                                ),
                                 color = colors.text_muted,
                                 fontSize = 12.sp,
                                 maxLines = 1,
@@ -10540,7 +10543,7 @@ private fun pending_reply_card(
     modifier: Modifier = Modifier,
 ) {
     val colors = AsterMaterial.colors
-    val recipients = reply.to_addresses.ifEmpty {
+    val recipients = (reply.to_addresses + reply.cc_addresses).ifEmpty {
         listOfNotNull(reply.to_label.takeIf { it.isNotBlank() })
     }
     Column(
