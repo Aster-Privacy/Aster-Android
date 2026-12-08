@@ -1,4 +1,4 @@
-//
+﻿//
 // Aster Communications Inc.
 //
 // Copyright (c) 2026 Aster Communications Inc.
@@ -134,6 +134,31 @@ class NotificationSingleAlertTest {
         val context = fake_context()
         assertEquals(GenericPost.Audible, MailPollingWorker.claim_generic_post(context, 1, false, t0))
         assertEquals(GenericPost.Quiet, MailPollingWorker.claim_generic_post(context, 2, false, t0 + 30_000L))
+    }
+
+    @Test
+    fun a_later_run_for_the_same_unread_mail_updates_the_generic_without_alerting_again() {
+        val context = fake_context()
+        assertEquals(GenericPost.Audible, MailPollingWorker.claim_generic_post(context, 1, false, t0))
+        assertEquals(GenericPost.Quiet, MailPollingWorker.claim_generic_post(context, 1, false, t0 + 120_000L))
+        assertEquals(GenericPost.Quiet, MailPollingWorker.claim_generic_post(context, 1, false, t0 + 300_000L))
+    }
+
+    @Test
+    fun a_generic_the_user_dismissed_lets_the_next_mail_alert() {
+        val context = fake_context()
+        MailPollingWorker.claim_generic_post(context, 1, false, t0)
+        assertEquals(
+            GenericPost.Audible,
+            MailPollingWorker.claim_generic_post(context, 1, false, t0 + 120_000L, generic_showing = false),
+        )
+    }
+
+    @Test
+    fun a_higher_unread_count_still_alerts() {
+        val context = fake_context()
+        MailPollingWorker.claim_generic_post(context, 1, false, t0)
+        assertEquals(GenericPost.Audible, MailPollingWorker.claim_generic_post(context, 2, false, t0 + 120_000L))
     }
 
     @Test
