@@ -6816,14 +6816,19 @@ class MailRepository @Inject constructor(
         if (DecryptedMimeAttachments.is_local(attachment_id)) return read_local_attachment(attachment_id)
         return try {
             val att = mail_api.get_attachment(attachment_id)
-            val meta = resolve_single_attachment_meta(att)
-            val data = decrypt_attachment_data(
-                att.encrypted_data,
-                att.data_nonce,
-                meta.session_key,
+            val (meta, data) = with_attachment_key_recovery(
                 att.mail_item_id,
-                att.seq_num,
-            )
+                rehydrate = { owner -> fetch_single_message(owner) },
+            ) {
+                val resolved = resolve_single_attachment_meta(att)
+                resolved to decrypt_attachment_data(
+                    att.encrypted_data,
+                    att.data_nonce,
+                    resolved.session_key,
+                    att.mail_item_id,
+                    att.seq_num,
+                )
+            }
             Pair(
                 org.astermail.android.ui.mail.MessageAttachment(
                     id = att.id,
