@@ -67,7 +67,7 @@ class ThreadSnapshotPrefetchTest {
     fun setup() {
         low_network_state.reset()
         mail_api = mockk(relaxed = true)
-        coEvery { mail_api.get_thread_messages(any()) } throws java.io.IOException("offline")
+        coEvery { mail_api.get_thread_page(any(), any()) } throws java.io.IOException("offline")
         dao = FakeThreadSnapshotDao()
         repo = MailRepository(
             mail_api = mail_api,
@@ -145,9 +145,9 @@ class ThreadSnapshotPrefetchTest {
 
         repo.prefetch_threads_for_offline(items)
 
-        coVerify(exactly = 0) { mail_api.get_thread_messages("t_cached") }
-        coVerify(exactly = 1) { mail_api.get_thread_messages("t_stale") }
-        coVerify(exactly = 1) { mail_api.get_thread_messages("t_absent") }
+        coVerify(exactly = 0) { mail_api.get_thread_page("t_cached", any()) }
+        coVerify(exactly = 1) { mail_api.get_thread_page("t_stale", any()) }
+        coVerify(exactly = 1) { mail_api.get_thread_page("t_absent", any()) }
     }
 
     @Test
@@ -160,8 +160,8 @@ class ThreadSnapshotPrefetchTest {
         repo.prefetch_threads_for_offline(items)
 
         assertEquals(2, dao.get_calls.get())
-        coVerify(exactly = 0) { mail_api.get_thread_messages("t_cached") }
-        coVerify(exactly = 3) { mail_api.get_thread_messages("t_stale") }
+        coVerify(exactly = 0) { mail_api.get_thread_page("t_cached", any()) }
+        coVerify(exactly = 3) { mail_api.get_thread_page("t_stale", any()) }
     }
 
     @Test
@@ -172,7 +172,7 @@ class ThreadSnapshotPrefetchTest {
         dao.rows.remove("t_cached")
         repo.prefetch_threads_for_offline(items.take(1))
 
-        coVerify(exactly = 1) { mail_api.get_thread_messages("t_cached") }
+        coVerify(exactly = 1) { mail_api.get_thread_page("t_cached", any()) }
     }
 
     @Test
@@ -184,7 +184,7 @@ class ThreadSnapshotPrefetchTest {
         repo.prefetch_threads_for_offline(listOf(items[1]))
 
         assertEquals(2, dao.get_calls.get())
-        coVerify(exactly = 1) { mail_api.get_thread_messages("t_stale") }
+        coVerify(exactly = 1) { mail_api.get_thread_page("t_stale", any()) }
     }
 
     @Test
@@ -195,7 +195,7 @@ class ThreadSnapshotPrefetchTest {
         repo.clear_cached_message_bodies()
         repo.prefetch_threads_for_offline(items.take(1))
 
-        coVerify(exactly = 1) { mail_api.get_thread_messages("t_cached") }
+        coVerify(exactly = 1) { mail_api.get_thread_page("t_cached", any()) }
     }
 
     @Test
@@ -207,39 +207,39 @@ class ThreadSnapshotPrefetchTest {
         repo.prefetch_threads_for_offline(items.take(1))
 
         assertEquals(2, dao.get_calls.get())
-        coVerify(exactly = 0) { mail_api.get_thread_messages("t_cached") }
+        coVerify(exactly = 0) { mail_api.get_thread_page("t_cached", any()) }
     }
 
     @Test
     fun `thread that loads but cannot be saved is not fetched again on every resume`() = runTest {
-        coEvery { mail_api.get_thread_messages("t_absent") } returns ThreadWithMessages()
+        coEvery { mail_api.get_thread_page("t_absent", any()) } returns ThreadWithMessages()
 
         repo.prefetch_threads_for_offline(listOf(items[2]))
         repo.prefetch_threads_for_offline(listOf(items[2]))
         repo.prefetch_threads_for_offline(listOf(items[2]))
 
-        coVerify(exactly = 1) { mail_api.get_thread_messages("t_absent") }
+        coVerify(exactly = 1) { mail_api.get_thread_page("t_absent", any()) }
     }
 
     @Test
     fun `new message in a settled thread is fetched again`() = runTest {
-        coEvery { mail_api.get_thread_messages("t_absent") } returns ThreadWithMessages()
+        coEvery { mail_api.get_thread_page("t_absent", any()) } returns ThreadWithMessages()
 
         repo.prefetch_threads_for_offline(listOf(items[2]))
         repo.prefetch_threads_for_offline(listOf(inbox_item("m_reply", "t_absent")))
 
-        coVerify(exactly = 2) { mail_api.get_thread_messages("t_absent") }
+        coVerify(exactly = 2) { mail_api.get_thread_page("t_absent", any()) }
     }
 
     @Test
     fun `clearing caches forgets settled threads`() = runTest {
-        coEvery { mail_api.get_thread_messages("t_absent") } returns ThreadWithMessages()
+        coEvery { mail_api.get_thread_page("t_absent", any()) } returns ThreadWithMessages()
 
         repo.prefetch_threads_for_offline(listOf(items[2]))
         repo.clear_caches()
         repo.prefetch_threads_for_offline(listOf(items[2]))
 
-        coVerify(exactly = 2) { mail_api.get_thread_messages("t_absent") }
+        coVerify(exactly = 2) { mail_api.get_thread_page("t_absent", any()) }
     }
 
     @Test

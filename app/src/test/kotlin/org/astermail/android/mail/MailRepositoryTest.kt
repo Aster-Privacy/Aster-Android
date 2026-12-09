@@ -1912,7 +1912,7 @@ class MailRepositoryTest {
                 created_at = "2026-04-26T10:05:00Z",
             ),
         )
-        coEvery { mail_api.get_thread_messages("thread_abc") } returns
+        coEvery { mail_api.get_thread_page("thread_abc", any()) } returns
             ThreadWithMessages(messages = thread_messages)
 
         val result = repo.fetch_thread("thread_abc")
@@ -1933,7 +1933,7 @@ class MailRepositoryTest {
                 created_at = "2026-04-26T10:0${i}:00Z",
             )
         }
-        coEvery { mail_api.get_thread_messages("thread_multi") } returns
+        coEvery { mail_api.get_thread_page("thread_multi", any()) } returns
             ThreadWithMessages(messages = messages)
 
         val result = repo.fetch_thread("thread_multi")
@@ -1947,13 +1947,140 @@ class MailRepositoryTest {
 
     @Test
     fun `fetch_thread error propagates`() = runTest {
-        coEvery { mail_api.get_thread_messages("bad_thread") } throws
+        coEvery { mail_api.get_thread_page("bad_thread", any()) } throws
             RuntimeException("thread not found")
 
         val result = repo.fetch_thread("bad_thread")
 
         assertTrue(result.isFailure)
         assertEquals("thread not found", result.exceptionOrNull()?.message)
+    }
+
+    private fun paged_thread_item(n: Int) = ThreadMessageItem(
+        id = "m_$n",
+        item_type = "received",
+        message_ts = java.time.Instant.ofEpochSecond(1_700_000_000L + n * 60L).toString(),
+        created_at = java.time.Instant.ofEpochSecond(1_700_000_000L + n * 60L).toString(),
+    )
+
+    private fun paged_thread(total: Int) = org.astermail.android.api.mail.MailThread(
+        thread_token = "long_thread",
+        message_count = total,
+        created_at = java.time.Instant.ofEpochSecond(1_700_000_000L + 60L).toString(),
+        latest_ts = java.time.Instant.ofEpochSecond(1_700_000_000L + total * 60L).toString(),
+    )
+
+    private fun newest_page(total: Int, newest: Int, size: Int) = ThreadWithMessages(
+        thread = paged_thread(total),
+        messages = ((newest - size + 1).coerceAtLeast(1)..newest).map { paged_thread_item(it) },
+        has_more = newest - size >= 1,
+        next_cursor = if (newest - size >= 1) "before_${newest - size + 1}" else null,
+    )
+
+    @Test
+    fun `opening a long thread requests only the newest page`() = runTest {
+        coEvery { mail_api.get_thread_page("long_thread", 50, null, null) } returns newest_page(9366, 9366, 50)
+
+        val result = repo.fetch_thread("long_thread").getOrThrow()
+
+        assertEquals(50, result.size)
+        assertEquals("m_9317", result.first().id)
+        assertEquals("m_9366", result.last().id)
+        assertTrue(repo.thread_has_more_messages("long_thread"))
+        assertFalse(repo.thread_loads_newer_messages("long_thread"))
+        coVerify(exactly = 1) { mail_api.get_thread_page(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { mail_api.get_thread_messages(any()) }
+    }
+
+    @Test
+    fun `loading older passes the cursor and skips known messages`() = runTest {
+        coEvery { mail_api.get_thread_page("long_thread", 50, null, null) } returns newest_page(9366, 9366, 50)
+        coEvery { mail_api.get_thread_page("long_thread", 50, "before_9317", null) } returns newest_page(9366, 9317, 50)
+        val opened = repo.fetch_thread("long_thread").getOrThrow()
+
+        val older = repo.fetch_more_thread_messages("long_thread", opened.map { it.id }.toSet()).getOrThrow()
+
+        assertEquals(49, older.size)
+        assertEquals("m_9268", older.first().id)
+        assertEquals("m_9316", older.last().id)
+        val merged = merge_paged_messages(opened, older, loads_newer = false)
+        assertEquals(99, merged.size)
+        assertEquals(merged.map { it.id }.distinct(), merged.map { it.id })
+        assertEquals("m_9268", merged.first().id)
+        assertEquals("m_9366", merged.last().id)
+        coVerify(exactly = 1) { mail_api.get_thread_page("long_thread", 50, "before_9317", null) }
+    }
+
+    @Test
+    fun `the same older cursor is never fetched twice`() = runTest {
+        coEvery { mail_api.get_thread_page("long_thread", 50, null, null) } returns newest_page(9366, 9366, 50)
+        coEvery { mail_api.get_thread_page("long_thread", 50, "before_9317", null) } returns
+            newest_page(9366, 9316, 50).copy(next_cursor = "before_9317")
+        val opened = repo.fetch_thread("long_thread").getOrThrow()
+        val known = opened.map { it.id }.toMutableSet()
+
+        repeat(4) {
+            known += repo.fetch_more_thread_messages("long_thread", known).getOrThrow().map { it.id }
+        }
+
+        assertFalse(repo.thread_has_more_messages("long_thread"))
+        coVerify(exactly = 1) { mail_api.get_thread_page("long_thread", 50, "before_9317", null) }
+        coVerify(exactly = 2) { mail_api.get_thread_page(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `a failed older page can be retried once more`() = runTest {
+        coEvery { mail_api.get_thread_page("long_thread", 50, null, null) } returns newest_page(9366, 9366, 50)
+        coEvery { mail_api.get_thread_page("long_thread", 50, "before_9317", null) } throws
+            java.io.IOException("offline") andThen newest_page(9366, 9316, 50)
+        val opened = repo.fetch_thread("long_thread").getOrThrow()
+        val known = opened.map { it.id }.toSet()
+
+        assertTrue(repo.fetch_more_thread_messages("long_thread", known).isFailure)
+        assertEquals(50, repo.fetch_more_thread_messages("long_thread", known).getOrThrow().size)
+        coVerify(exactly = 2) { mail_api.get_thread_page("long_thread", 50, "before_9317", null) }
+    }
+
+    @Test
+    fun `a backend that ignores newest first pages forward without looping`() = runTest {
+        val oldest = ThreadWithMessages(
+            thread = paged_thread(9366),
+            messages = (1..50).map { paged_thread_item(it) },
+            has_more = true,
+            next_cursor = "after_50",
+        )
+        coEvery { mail_api.get_thread_page("long_thread", 50, null, null) } returns oldest
+        coEvery { mail_api.get_thread_page("long_thread", 50, null, "after_50") } returns oldest
+        val opened = repo.fetch_thread("long_thread").getOrThrow()
+        assertEquals("m_1", opened.first().id)
+        assertTrue(repo.thread_loads_newer_messages("long_thread"))
+        assertTrue(repo.thread_has_more_messages("long_thread"))
+        val known = opened.map { it.id }.toSet()
+
+        repeat(5) {
+            assertTrue(repo.fetch_more_thread_messages("long_thread", known).getOrThrow().isEmpty())
+        }
+
+        assertFalse(repo.thread_has_more_messages("long_thread"))
+        coVerify(exactly = 1) { mail_api.get_thread_page("long_thread", 50, null, "after_50") }
+        coVerify(exactly = 0) { mail_api.get_thread_page("long_thread", any(), "after_50", any()) }
+        coVerify(exactly = 2) { mail_api.get_thread_page(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { mail_api.get_thread_messages(any()) }
+    }
+
+    @Test
+    fun `reopening a thread keeps a paged cursor only until it is reset`() = runTest {
+        coEvery { mail_api.get_thread_page("long_thread", 50, null, null) } returns newest_page(9366, 9366, 50)
+        coEvery { mail_api.get_thread_page("long_thread", 50, "before_9317", null) } returns newest_page(9366, 9316, 50)
+        val opened = repo.fetch_thread("long_thread").getOrThrow()
+        repo.fetch_more_thread_messages("long_thread", opened.map { it.id }.toSet()).getOrThrow()
+
+        repo.fetch_thread("long_thread").getOrThrow()
+        assertTrue(repo.thread_has_more_messages("long_thread"))
+        repo.reset_thread_paging("long_thread")
+        assertFalse(repo.thread_has_more_messages("long_thread"))
+        repo.fetch_thread("long_thread").getOrThrow()
+        assertTrue(repo.thread_has_more_messages("long_thread"))
     }
 
     @Test

@@ -27,4 +27,6 @@
     <string name="copy_headers">复制邮件头</string>
     <string name="headers_copied">已复制邮件头</string>
     <string name="print_failed">无法打印此邮件，请重试。</string>
+    <string name="show_older_messages">显示较早的邮件</string>
+    <string name="show_newer_messages">显示较新的邮件</string>
 </resources>

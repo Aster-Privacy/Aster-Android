@@ -413,6 +413,7 @@
     <string name="e2e_no_key_description">This message is encrypted with a key this device doesn\'t have yet. To read it, open it in the Aster web app.</string>
     <string name="e2e_encryption_failed">Couldn\'t send the message because end-to-end encryption failed.</string>
     <string name="e2e_identity_changed_blocked">Couldn\'t send the message because a recipient\'s encryption key changed. Confirm the change in your inbox, then send again.</string>
+    <string name="e2e_handshake_floor_refused">Couldn\'t send the message because a recipient\'s keys no longer offer the protection your earlier messages used. Try again later.</string>
     <string name="attachment_prepare_failed">Couldn\'t send the message because "%1$s" couldn\'t be prepared.</string>
     <string name="e2e_keys_not_ready">Couldn\'t send the message because your encryption keys aren\'t ready yet.</string>
     <string name="e2e_recipient_key_missing">Couldn\'t send the message because a recipient has no encryption key.</string>

@@ -3169,6 +3169,7 @@
     <string name="alias_pinned_toast">별칭이 고정되었습니다</string>
     <string name="alias_unpinned_toast">별칭 고정이 해제되었습니다</string>
     <string name="e2e_identity_changed_blocked">받는 사람의 암호화 키가 변경되어 메시지를 보내지 못했습니다. 받은편지함에서 변경을 확인한 다음 다시 보내세요.</string>
+    <string name="e2e_handshake_floor_refused">받는 사람의 키가 이전 메시지에 사용된 보호를 더 이상 제공하지 않아 메시지를 보내지 못했습니다. 나중에 다시 시도하세요.</string>
     <string name="link_device_fingerprint_label">기기 지문</string>
     <string name="link_device_fingerprint_placeholder">XXXX XXXX XXXX XXXX XXXX</string>
     <string name="link_device_fingerprint_hint">연결하려는 앱에 표시된 기기 지문을 입력하세요. 일부 앱에서는 인증 코드라고 표시합니다.</string>

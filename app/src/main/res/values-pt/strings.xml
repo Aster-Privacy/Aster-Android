@@ -3219,6 +3219,7 @@
     <string name="alias_pinned_toast">Alias fixado</string>
     <string name="alias_unpinned_toast">Alias desafixado</string>
     <string name="e2e_identity_changed_blocked">Não foi possível enviar a mensagem porque a chave de encriptação de um destinatário mudou. Confirme a alteração na sua caixa de entrada e envie novamente.</string>
+    <string name="e2e_handshake_floor_refused">Não foi possível enviar a mensagem porque as chaves de um destinatário já não oferecem a proteção usada nas suas mensagens anteriores. Tente novamente mais tarde.</string>
     <string name="link_device_fingerprint_label">Impressão digital do dispositivo</string>
     <string name="link_device_fingerprint_placeholder">XXXX XXXX XXXX XXXX XXXX</string>
     <string name="link_device_fingerprint_hint">Introduza a impressão digital do dispositivo mostrada na aplicação que está a associar. Algumas aplicações chamam-lhe código de verificação.</string>

@@ -78,7 +78,11 @@ object X3dh {
     @Volatile
     var require_signed_ratchet_keys: Boolean = false
 
-    fun minimum_sender_version(): Int = if (require_signed_ratchet_keys) VERSION_MAX else VERSION_LEGACY
+    fun minimum_sender_version(): Int = if (require_signed_ratchet_keys) {
+        VERSION_MAX
+    } else {
+        HandshakeFloor.minimum_first_contact_version(HandshakeFloorSwitch.enforced)
+    }
 
     fun negotiated_sender_version(advertised: Int?, remembered: Int = VERSION_LEGACY): Int {
         val offered = (advertised ?: VERSION_LEGACY).coerceIn(VERSION_LEGACY, VERSION_MAX)

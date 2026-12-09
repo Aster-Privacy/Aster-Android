@@ -3248,6 +3248,7 @@
     <string name="alias_pinned_toast">Псевдоним закреплён</string>
     <string name="alias_unpinned_toast">Псевдоним откреплён</string>
     <string name="e2e_identity_changed_blocked">Не удалось отправить сообщение: ключ шифрования получателя изменился. Подтвердите изменение во входящих, затем отправьте снова.</string>
+    <string name="e2e_handshake_floor_refused">Не удалось отправить сообщение: ключи получателя больше не обеспечивают защиту, которая использовалась в ваших предыдущих сообщениях. Повторите попытку позже.</string>
     <string name="link_device_fingerprint_label">Отпечаток устройства</string>
     <string name="link_device_fingerprint_placeholder">XXXX XXXX XXXX XXXX XXXX</string>
     <string name="link_device_fingerprint_hint">Введите отпечаток устройства, показанный в приложении, которое вы привязываете. В некоторых приложениях он называется кодом подтверждения.</string>

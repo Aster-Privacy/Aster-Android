@@ -27,4 +27,6 @@
     <string name="copy_headers">Kopfzeilen kopieren</string>
     <string name="headers_copied">Kopfzeilen kopiert</string>
     <string name="print_failed">Diese E-Mail konnte nicht gedruckt werden. Versuchen Sie es erneut.</string>
+    <string name="show_older_messages">Ältere Nachrichten anzeigen</string>
+    <string name="show_newer_messages">Neuere Nachrichten anzeigen</string>
 </resources>

@@ -3171,6 +3171,7 @@
     <string name="alias_pinned_toast">エイリアスをピン留めしました</string>
     <string name="alias_unpinned_toast">エイリアスのピン留めを解除しました</string>
     <string name="e2e_identity_changed_blocked">受信者の暗号化キーが変更されたため、メッセージを送信できませんでした。受信トレイで変更を確認してから、もう一度送信してください。</string>
+    <string name="e2e_handshake_floor_refused">受信者のキーが以前のメッセージで使用していた保護を提供しなくなったため、メッセージを送信できませんでした。しばらくしてからもう一度お試しください。</string>
     <string name="link_device_fingerprint_label">デバイスのフィンガープリント</string>
     <string name="link_device_fingerprint_placeholder">XXXX XXXX XXXX XXXX XXXX</string>
     <string name="link_device_fingerprint_hint">リンクするアプリに表示されているデバイスのフィンガープリントを入力してください。アプリによっては確認コードと表示されます。</string>

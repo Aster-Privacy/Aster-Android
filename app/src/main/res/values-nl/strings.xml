@@ -3194,6 +3194,7 @@
     <string name="alias_pinned_toast">Alias vastgezet</string>
     <string name="alias_unpinned_toast">Alias losgemaakt</string>
     <string name="e2e_identity_changed_blocked">Het bericht kon niet worden verzonden, omdat de versleutelingssleutel van een ontvanger is gewijzigd. Bevestig de wijziging in je inbox en verstuur het bericht opnieuw.</string>
+    <string name="e2e_handshake_floor_refused">Het bericht kon niet worden verzonden, omdat de sleutels van een ontvanger niet meer de bescherming bieden die je eerdere berichten gebruikten. Probeer het later opnieuw.</string>
     <string name="link_device_fingerprint_label">Apparaatvingerafdruk</string>
     <string name="link_device_fingerprint_placeholder">XXXX XXXX XXXX XXXX XXXX</string>
     <string name="link_device_fingerprint_hint">Voer de apparaatvingerafdruk in die in de app staat die je koppelt. Sommige apps noemen dit een verificatiecode.</string>

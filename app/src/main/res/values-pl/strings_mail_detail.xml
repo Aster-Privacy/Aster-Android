@@ -27,4 +27,6 @@
     <string name="copy_headers">Kopiuj nagłówki</string>
     <string name="headers_copied">Skopiowano nagłówki</string>
     <string name="print_failed">Nie udało się wydrukować tej wiadomości. Spróbuj ponownie.</string>
+    <string name="show_older_messages">Pokaż starsze wiadomości</string>
+    <string name="show_newer_messages">Pokaż nowsze wiadomości</string>
 </resources>

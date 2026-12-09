@@ -3195,6 +3195,7 @@
     <string name="alias_pinned_toast">Alias angeheftet</string>
     <string name="alias_unpinned_toast">Alias gelöst</string>
     <string name="e2e_identity_changed_blocked">Die Nachricht konnte nicht gesendet werden, da sich der Verschlüsselungsschlüssel eines Empfängers geändert hat. Bestätigen Sie die Änderung in Ihrem Posteingang und senden Sie sie dann erneut.</string>
+    <string name="e2e_handshake_floor_refused">Die Nachricht konnte nicht gesendet werden, da die Schlüssel eines Empfängers nicht mehr den Schutz bieten, den Ihre bisherigen Nachrichten verwendet haben. Versuchen Sie es später erneut.</string>
     <string name="link_device_fingerprint_label">Gerätefingerabdruck</string>
     <string name="link_device_fingerprint_placeholder">XXXX XXXX XXXX XXXX XXXX</string>
     <string name="link_device_fingerprint_hint">Geben Sie den Gerätefingerabdruck ein, der in der App angezeigt wird, die Sie verknüpfen. Manche Apps nennen ihn Bestätigungscode.</string>

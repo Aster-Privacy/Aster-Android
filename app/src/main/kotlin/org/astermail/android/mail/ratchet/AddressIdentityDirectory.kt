@@ -524,7 +524,9 @@ open class AddressIdentityDirectory @Inject constructor(
                 Classification.Trusted(DirectoryTrust.ENDORSED)
             }
         }
-        if (bound) return trusted(DirectoryTrust.ENTRY)
+        if (HandshakeFloor.accepts_replacement_entry(HandshakeFloorSwitch.enforced, owner_pin)) {
+            return trusted(DirectoryTrust.ENTRY)
+        }
         return if (rooted) Classification.Trusted(DirectoryTrust.REPLACED) else Classification.Fallback
     }
 

@@ -139,7 +139,7 @@ class ListRowRefreshTest {
 
     @Test
     fun a_blank_thread_message_is_fetched_again_by_id() = runTest {
-        coEvery { mail_api.get_thread_messages("t1") } returns ThreadWithMessages(
+        coEvery { mail_api.get_thread_page("t1", any()) } returns ThreadWithMessages(
             messages = listOf(ThreadMessageItem(id = "m1", item_type = "received")),
         )
         coEvery { mail_api.get_message("m1") } returns sealed_item("m1")

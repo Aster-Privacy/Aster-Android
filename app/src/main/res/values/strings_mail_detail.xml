@@ -27,4 +27,6 @@
     <string name="copy_headers">Copy headers</string>
     <string name="headers_copied">Headers copied</string>
     <string name="print_failed">Couldn\'t print this email. Try again.</string>
+    <string name="show_older_messages">Show older messages</string>
+    <string name="show_newer_messages">Show newer messages</string>
 </resources>

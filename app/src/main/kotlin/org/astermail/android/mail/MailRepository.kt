@@ -3727,17 +3727,32 @@ class MailRepository @Inject constructor(
         }
     }
 
-    suspend fun fetch_thread(thread_token: String, persist: Boolean = true): Result<List<ThreadMessageDecrypted>> = runCatching {
-        val response = mail_api.get_thread_messages(thread_token)
-        val thread_limit = org.astermail.android.api.network.thread_message_load_limit(
+    private val thread_page_states = java.util.concurrent.ConcurrentHashMap<String, ThreadPageState>()
+
+    private fun current_thread_page_limit(): Int = thread_page_limit(
+        org.astermail.android.api.network.thread_message_load_limit(
             org.astermail.android.api.network.low_network_state.active(),
-        )
-        val unique = response.messages.distinctBy { it.id }
-        val capped = if (thread_limit != null && unique.size > thread_limit) {
-            unique.takeLast(thread_limit)
-        } else {
-            unique
+        ),
+    )
+
+    fun thread_has_more_messages(thread_token: String): Boolean =
+        thread_page_states[thread_token]?.has_more == true
+
+    fun thread_loads_newer_messages(thread_token: String): Boolean =
+        thread_page_states[thread_token]?.loads_newer == true
+
+    fun reset_thread_paging(thread_token: String) {
+        thread_page_states.remove(thread_token)
+    }
+
+    suspend fun fetch_thread(thread_token: String, persist: Boolean = true): Result<List<ThreadMessageDecrypted>> = runCatching {
+        val page_limit = current_thread_page_limit()
+        val response = mail_api.get_thread_page(thread_token, page_limit)
+        if (thread_page_states[thread_token]?.has_progressed != true) {
+            thread_page_states[thread_token] = ThreadPageState.from_first_page(response)
         }
+        val unique = response.messages.distinctBy { it.id }
+        val capped = if (unique.size > page_limit) unique.takeLast(page_limit) else unique
         val refilled = refill_thread_envelopes(capped, ::fetch_envelope_single)
         withContext(Dispatchers.IO) {
             val decrypted = refilled.map { msg ->
@@ -3749,6 +3764,36 @@ class MailRepository @Inject constructor(
                 store_thread_snapshot(thread_token, healed)
                 prefetch_sender_profiles(healed.map { org.astermail.android.ui.mail.displayed_sender_email(it.display_sender_email, it.sender_email) })
             }
+            healed
+        }
+    }
+
+    suspend fun fetch_more_thread_messages(
+        thread_token: String,
+        known_ids: Set<String>,
+    ): Result<List<ThreadMessageDecrypted>> = runCatching {
+        val state = thread_page_states[thread_token] ?: return@runCatching emptyList()
+        val cursor = state.claim() ?: return@runCatching emptyList()
+        val page = try {
+            if (state.loads_newer) {
+                mail_api.get_thread_page(thread_token, current_thread_page_limit(), after = cursor)
+            } else {
+                mail_api.get_thread_page(thread_token, current_thread_page_limit(), before = cursor)
+            }
+        } catch (error: Throwable) {
+            state.release(cursor)
+            throw error
+        }
+        val fresh = page.messages.distinctBy { it.id }.filter { it.id !in known_ids }
+        state.advance(page, fresh.size)
+        if (fresh.isEmpty()) return@runCatching emptyList()
+        val refilled = refill_thread_envelopes(fresh, ::fetch_envelope_single)
+        withContext(Dispatchers.IO) {
+            val decrypted = refilled.map { msg ->
+                async(thread_decrypt_dispatcher) { decrypt_thread_message(msg) }
+            }.awaitAll()
+            val healed = heal_undecryptable_thread_messages(decrypted)
+            store_message_bodies(healed)
             healed
         }
     }
@@ -8484,8 +8529,13 @@ class MailRepository @Inject constructor(
                     current_identities = {
                         ratchet_encryptor.check_post_quantum_coverage(from_addr, recipients).identities
                     },
+                    refuses_classical = { recipient ->
+                        ratchet_encryptor.refuses_classical_fallback(from_addr, recipient)
+                    },
                 )
             }
+        } catch (t: org.astermail.android.mail.ratchet.HandshakeFloorRefusedException) {
+            throw E2eEncryptionException(context.getString(R.string.e2e_handshake_floor_refused), t)
         } catch (t: org.astermail.android.mail.ratchet.PostQuantumUnavailableException) {
             throw not_on_aster_failure(t, recipients, from_addr) ?: t
         } catch (t: org.astermail.android.mail.ratchet.RatchetIdentityPinException) {
