@@ -58,4 +58,11 @@ object HandshakeFloor {
 
     fun accepts_replacement_entry(enforced: Boolean, owner_pin: OwnerPinStatus?): Boolean =
         owner_pin == OwnerPinStatus.OK || (!enforced && owner_pin == OwnerPinStatus.FIRST)
+
+    fun discard_started(result: X3dh.SenderResult) {
+        result.shared_secret.fill(0)
+        result.session_binding?.fill(0)
+        result.pq_ciphertext?.fill(0)
+        result.ephemeral_public_raw.fill(0)
+    }
 }
