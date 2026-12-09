@@ -27,4 +27,6 @@
     <string name="copy_headers">نسخ الترويسات</string>
     <string name="headers_copied">تم نسخ الترويسات</string>
     <string name="print_failed">تعذّرت طباعة هذه الرسالة. حاول مرة أخرى.</string>
+    <string name="show_older_messages">عرض الرسائل الأقدم</string>
+    <string name="show_newer_messages">عرض الرسائل الأحدث</string>
 </resources>

@@ -27,4 +27,6 @@
     <string name="copy_headers">Copier les en-têtes</string>
     <string name="headers_copied">En-têtes copiés</string>
     <string name="print_failed">Impossible d\'imprimer cet e-mail. Réessayez.</string>
+    <string name="show_older_messages">Afficher les messages plus anciens</string>
+    <string name="show_newer_messages">Afficher les messages plus récents</string>
 </resources>

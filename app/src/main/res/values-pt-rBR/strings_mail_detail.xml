@@ -27,4 +27,6 @@
     <string name="copy_headers">Copiar os cabeçalhos</string>
     <string name="headers_copied">Cabeçalhos copiados</string>
     <string name="print_failed">Não foi possível imprimir este e-mail. Tente novamente.</string>
+    <string name="show_older_messages">Mostrar mensagens mais antigas</string>
+    <string name="show_newer_messages">Mostrar mensagens mais recentes</string>
 </resources>

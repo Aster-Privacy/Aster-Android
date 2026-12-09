@@ -27,4 +27,6 @@
     <string name="copy_headers">Başlıkları kopyala</string>
     <string name="headers_copied">Başlıklar kopyalandı</string>
     <string name="print_failed">Bu e-posta yazdırılamadı. Tekrar deneyin.</string>
+    <string name="show_older_messages">Daha eski iletileri göster</string>
+    <string name="show_newer_messages">Daha yeni iletileri göster</string>
 </resources>

@@ -90,6 +90,13 @@ interface MailApi {
 
     suspend fun get_thread_messages(thread_token: String): ThreadWithMessages
 
+    suspend fun get_thread_page(
+        thread_token: String,
+        limit: Int,
+        before: String? = null,
+        after: String? = null,
+    ): ThreadWithMessages
+
     suspend fun mark_thread_read(thread_token: String)
 
     suspend fun trash_thread(thread_token: String, is_trashed: Boolean)
@@ -217,6 +224,17 @@ internal const val LARGE_DOWNLOAD_TIMEOUT_MS = LARGE_UPLOAD_MAX_TIMEOUT_MS
 internal fun large_upload_timeout_ms(payload_chars: Int): Long =
     (LARGE_UPLOAD_BASE_TIMEOUT_MS + payload_chars.coerceAtLeast(0).toLong() * 1000 / LARGE_UPLOAD_MIN_BYTES_PER_SECOND)
         .coerceAtMost(LARGE_UPLOAD_MAX_TIMEOUT_MS)
+
+const val THREAD_PAGE_MAX_LIMIT = 100
+
+fun thread_page_params(limit: Int, before: String?, after: String?): List<Pair<String, String>> {
+    val bounded = limit.coerceIn(1, THREAD_PAGE_MAX_LIMIT).toString()
+    val legacy_cursor = after?.takeIf { it.isNotBlank() }
+    if (legacy_cursor != null) return listOf("limit" to bounded, "cursor" to legacy_cursor)
+    val params = mutableListOf("newest_first" to "true", "limit" to bounded)
+    before?.takeIf { it.isNotBlank() }?.let { params += "before" to it }
+    return params
+}
 
 class MailApiImpl(private val client: ApiClient) : MailApi {
     private val base = "/api/mail/v1"
@@ -414,6 +432,24 @@ class MailApiImpl(private val client: ApiClient) : MailApi {
             cursor = next
         }
         return ThreadWithMessages(thread = thread, messages = collected, has_more = true)
+    }
+
+    override suspend fun get_thread_page(
+        thread_token: String,
+        limit: Int,
+        before: String?,
+        after: String?,
+    ): ThreadWithMessages {
+        val response = client.http.get(
+            "${client.base_url}$base/messages/threads/${url_encode_path(thread_token)}/messages",
+        ) {
+            thread_page_params(limit, before, after).forEach { (key, value) -> parameter(key, value) }
+            timeout {
+                requestTimeoutMillis = LARGE_DOWNLOAD_TIMEOUT_MS
+                socketTimeoutMillis = LARGE_TRANSFER_SOCKET_TIMEOUT_MS
+            }
+        }
+        return decode_or_throw(response)
     }
 
     override suspend fun mark_thread_read(thread_token: String) {

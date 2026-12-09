@@ -27,4 +27,6 @@
     <string name="copy_headers">Headers kopiëren</string>
     <string name="headers_copied">Headers gekopieerd</string>
     <string name="print_failed">Deze e-mail kon niet worden afgedrukt. Probeer het opnieuw.</string>
+    <string name="show_older_messages">Oudere berichten weergeven</string>
+    <string name="show_newer_messages">Nieuwere berichten weergeven</string>
 </resources>

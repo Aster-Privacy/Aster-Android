@@ -1466,6 +1466,39 @@ fun MailDetailScreen(
         }
     }
 
+    val older_anchor = remember(email_id) { mutableStateOf<Pair<String, Int>?>(null) }
+    val current_message_keys = androidx.compose.runtime.rememberUpdatedState(message_item_keys)
+    fun request_more_messages() {
+        if (!thread_state.has_more_messages || thread_state.is_loading_more) return
+        if (!thread_state.more_loads_newer) {
+            val keys = current_message_keys.value.toHashSet()
+            val first_message = list_state.layoutInfo.visibleItemsInfo.firstOrNull { (it.key as? String) in keys }
+            older_anchor.value = first_message?.let { (it.key as String) to it.offset }
+        }
+        mail_vm.load_more_thread_messages()
+    }
+    LaunchedEffect(email_id, list_state) {
+        snapshotFlow {
+            user_dragged && list_state.firstVisibleItemIndex == 0 &&
+                thread_state.has_more_messages && !thread_state.more_loads_newer
+        }
+            .distinctUntilChanged()
+            .collect { at_top -> if (at_top) request_more_messages() }
+    }
+    LaunchedEffect(message_item_keys) {
+        val anchor = older_anchor.value ?: return@LaunchedEffect
+        val position = message_item_keys.indexOf(anchor.first)
+        if (position < 0) {
+            older_anchor.value = null
+            return@LaunchedEffect
+        }
+        if (position == 0) return@LaunchedEffect
+        older_anchor.value = null
+        androidx.compose.runtime.withFrameNanos { }
+        list_state.scrollToItem(position + 1, -anchor.second.coerceAtMost(0))
+        if (anchor.second > 0) list_state.scrollBy(-anchor.second.toFloat())
+    }
+
     val pending_anchor = remember { mutableStateOf<Triple<String, Int, Int>?>(null) }
     val toggle_tick = remember { mutableStateOf(0) }
     fun anchor_toggle(id: String) {
@@ -1762,6 +1795,14 @@ fun MailDetailScreen(
                                     },
                                 )
                             },
+                        )
+                    }
+                    if (thread_matches_email && thread_state.has_more_messages && !thread_state.more_loads_newer) {
+                        thread_paging_row(
+                            label = stringResource(R.string.show_older_messages),
+                            loading = thread_state.is_loading_more,
+                            on_click = { request_more_messages() },
+                            modifier = Modifier.testTag("thread_show_older"),
                         )
                     }
                 }
@@ -2092,7 +2133,19 @@ fun MailDetailScreen(
                     }
                 }
 
-                item(key = "detail_bottom_spacer", contentType = "detail_bottom_spacer") { Spacer(Modifier.height(bottom_bar_height + 16.dp)) }
+                item(key = "detail_bottom_spacer", contentType = "detail_bottom_spacer") {
+                    Column {
+                        if (thread_matches_email && thread_state.has_more_messages && thread_state.more_loads_newer) {
+                            thread_paging_row(
+                                label = stringResource(R.string.show_newer_messages),
+                                loading = thread_state.is_loading_more,
+                                on_click = { request_more_messages() },
+                                modifier = Modifier.testTag("thread_show_newer"),
+                            )
+                        }
+                        Spacer(Modifier.height(bottom_bar_height + 16.dp))
+                    }
+                }
             }
             }
             if (email != null) vertical_scroll_bar(
@@ -10711,4 +10764,37 @@ internal fun plain_body_quick(body: String, plain_fallback: String?, body_html: 
     plain_fallback != null -> plain_fallback
     body_html.isNullOrBlank() -> ""
     else -> null
+}
+
+@Composable
+private fun thread_paging_row(
+    label: String,
+    loading: Boolean,
+    on_click: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = AsterMaterial.colors
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = AsterSpacing.lg, vertical = AsterSpacing.xs),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (loading) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(20.dp),
+                strokeWidth = 2.dp,
+                color = colors.accent_blue,
+            )
+        } else {
+            TextButton(onClick = on_click) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.accent_blue,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+        }
+    }
 }

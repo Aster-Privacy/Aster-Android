@@ -27,4 +27,6 @@
     <string name="copy_headers">Скопировать заголовки</string>
     <string name="headers_copied">Заголовки скопированы</string>
     <string name="print_failed">Не удалось распечатать это письмо. Попробуйте ещё раз.</string>
+    <string name="show_older_messages">Показать более ранние сообщения</string>
+    <string name="show_newer_messages">Показать более новые сообщения</string>
 </resources>
