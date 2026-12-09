@@ -304,7 +304,7 @@ class EnvelopeBackfillTest {
     }
     @Test
     fun a_slow_deep_backfill_keeps_the_rows_that_arrived_before_the_budget_ran_out() = runTest {
-        val ids = (1..200).map { "m$it" }
+        val ids = (1..envelope_backfill_chunk_size * envelope_backfill_parallel_chunks * 3).map { "m$it" }
         val found = fetch_missing_envelopes(
             ids,
             { chunk ->

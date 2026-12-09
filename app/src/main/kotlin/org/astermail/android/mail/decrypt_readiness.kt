@@ -88,6 +88,7 @@ fun settle_ratchet_result(
 }
 
 val decrypt_settle_delays_ms = listOf(400L, 2_000L, 6_000L, 15_000L, 30_000L, 60_000L)
+const val decrypt_settle_give_up_rounds = 3
 
 fun envelope_pending_ids(items: List<InboxItem>): Set<String> =
     items.asSequence().filter(::is_envelope_pending_row).map { it.id }.toCollection(LinkedHashSet())

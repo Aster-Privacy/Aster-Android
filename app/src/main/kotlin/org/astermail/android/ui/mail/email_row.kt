@@ -478,9 +478,14 @@ fun EmailRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         inbox_leading_slot(show_sender_pictures, is_selected, metrics.avatar_size) {
+            val (avatar_name, avatar_email) = avatar_identity(
+                email,
+                shown_sender_name,
+                displayed_sender_email(email.display_sender_email, email.sender_email),
+            )
             SenderAvatar(
-                email = displayed_sender_email(email.display_sender_email, email.sender_email),
-                name = shown_sender_name,
+                email = avatar_email,
+                name = avatar_name,
                 size = metrics.avatar_size,
                 sender_authenticated = !marks_hidden &&
                     trust?.warning == null &&

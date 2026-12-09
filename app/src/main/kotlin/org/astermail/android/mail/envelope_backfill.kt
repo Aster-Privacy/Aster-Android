@@ -32,7 +32,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.astermail.android.api.mail.MailItem
 import org.astermail.android.api.mail.ThreadMessageItem
 
-const val envelope_backfill_chunk_size = 16
+const val envelope_backfill_chunk_size = 100
 const val envelope_backfill_parallel_chunks = 4
 const val envelope_backfill_attempts = 3
 const val envelope_backfill_budget_ms = 9_000L
@@ -41,6 +41,10 @@ const val envelope_refill_budget_ms = 15_000L
 const val envelope_open_budget_ms = 4_000L
 val envelope_refill_delays_ms = listOf(300L, 1_500L, 6_000L, 30_000L, 60_000L, 120_000L)
 const val envelope_single_refetch_cap = 8
+const val envelope_single_refetch_parallel = 4
+const val envelope_inline_backfill_attempts = 1
+const val envelope_refill_batch_attempts = 1
+const val envelope_refill_give_up_rounds = 3
 const val envelope_refill_round_cap = envelope_backfill_chunk_size * envelope_backfill_parallel_chunks
 
 private val envelope_exempt_item_types = setOf("draft", "scheduled")
@@ -65,17 +69,27 @@ suspend fun refetch_missing_singly(
     fetch_one: suspend (String) -> MailItem?,
     cap: Int = envelope_single_refetch_cap,
 ): Map<String, MailItem> {
-    val found = LinkedHashMap<String, MailItem>()
-    for (id in ids.asSequence().filter { it.isNotBlank() }.distinct().take(cap)) {
-        val fetched = try {
-            fetch_one(id)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Throwable) {
-            null
-        } ?: continue
-        if (fetched.id == id && !fetched.encrypted_envelope.isNullOrBlank()) found[id] = fetched
+    val targets = ids.asSequence().filter { it.isNotBlank() }.distinct().take(cap).toList()
+    if (targets.isEmpty()) return emptyMap()
+    val gate = Semaphore(envelope_single_refetch_parallel)
+    val fetched = coroutineScope {
+        targets.map { id ->
+            async {
+                gate.withPermit {
+                    val one = try {
+                        fetch_one(id)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Throwable) {
+                        null
+                    }
+                    one?.takeIf { it.id == id && !it.encrypted_envelope.isNullOrBlank() }
+                }
+            }
+        }.awaitAll()
     }
+    val found = LinkedHashMap<String, MailItem>()
+    targets.forEachIndexed { index, id -> fetched[index]?.let { found[id] = it } }
     return found
 }
 
@@ -85,8 +99,9 @@ suspend fun refill_missing_envelopes_with_fallback(
     fetch_one: suspend (String) -> MailItem?,
     budget_ms: Long = envelope_refill_budget_ms,
     cap: Int = envelope_single_refetch_cap,
+    attempts: Int = envelope_refill_batch_attempts,
 ): List<MailItem> {
-    val batched = backfill_missing_envelopes(items, fetch_batch, budget_ms = budget_ms)
+    val batched = backfill_missing_envelopes(items, fetch_batch, attempts = attempts, budget_ms = budget_ms)
     val still_missing = envelope_backfill_ids(batched)
     if (still_missing.isEmpty()) return batched
     val found = refetch_missing_singly(still_missing, fetch_one, cap)
@@ -123,6 +138,9 @@ fun merge_backfilled_envelope(item: MailItem, fetched: MailItem): MailItem {
         sender_sealed = item.sender_sealed ?: fetched.sender_sealed,
         encrypted_metadata = item.encrypted_metadata ?: fetched.encrypted_metadata,
         metadata_nonce = item.metadata_nonce ?: fetched.metadata_nonce,
+        ephemeral_key = item.ephemeral_key ?: fetched.ephemeral_key,
+        ephemeral_pq_key = item.ephemeral_pq_key ?: fetched.ephemeral_pq_key,
+        payload_unavailable = null,
     )
 }
 
@@ -186,9 +204,12 @@ suspend fun backfill_missing_envelopes(
     fetch: suspend (List<String>) -> List<MailItem>,
     attempts: Int = envelope_backfill_attempts,
     budget_ms: Long = envelope_backfill_budget_ms,
+    skip_server_unavailable: Boolean = false,
 ): List<MailItem> {
     if (budget_ms <= 0L) return items
-    val ids = envelope_backfill_ids(items)
+    val ids = envelope_backfill_ids(
+        if (skip_server_unavailable) items.filterNot { it.payload_unavailable == true } else items,
+    )
     if (ids.isEmpty()) return items
     val found = fetch_missing_envelopes(ids, fetch, attempts, budget_ms)
     if (found.isEmpty()) return items
@@ -214,9 +235,12 @@ suspend fun refill_until_settled(
     wait: suspend (Long) -> Unit = { delay(it) },
     delays: List<Long> = envelope_refill_delays_ms,
     cap: Int = envelope_refill_round_cap,
+    give_up: (Set<String>) -> Unit = {},
+    give_up_after: Int = envelope_refill_give_up_rounds,
 ) {
     var attempt = 0
     val stalled = HashSet<String>()
+    val failures = HashMap<String, Int>()
     while (true) {
         wait(envelope_refill_delay_ms(attempt, delays))
         val all = missing()
@@ -232,6 +256,17 @@ suspend fun refill_until_settled(
             emptyMap()
         }
         rows.forEach { if (it.id !in refilled) stalled.add(it.id) }
+        val exhausted = LinkedHashSet<String>()
+        rows.forEach { row ->
+            if (row.id in refilled) {
+                failures.remove(row.id)
+            } else {
+                val count = (failures[row.id] ?: 0) + 1
+                failures[row.id] = count
+                if (count >= give_up_after) exhausted.add(row.id)
+            }
+        }
+        if (exhausted.isNotEmpty()) give_up(exhausted)
         if (refilled.isEmpty()) {
             attempt++
         } else {
@@ -264,4 +299,43 @@ fun replace_refilled_items(items: List<InboxItem>, refilled: Map<String, InboxIt
             item
         }
     }
+}
+
+fun mark_rows_unavailable(
+    items: List<InboxItem>,
+    ids: Set<String>,
+    sender_label: String,
+    subject_label: String,
+): List<InboxItem> {
+    if (ids.isEmpty()) return items
+    return items.map { item ->
+        if (item.id in ids && (item.is_envelope_missing || is_envelope_pending_row(item))) {
+            item.copy(
+                sender_name = sender_label,
+                sender_email = "",
+                subject = subject_label,
+                preview = "",
+            )
+        } else {
+            item
+        }
+    }
+}
+
+fun is_placeholder_row(item: InboxItem): Boolean =
+    item.is_decrypt_pending || item.is_envelope_missing || item.is_undecryptable
+
+fun index_rows_for_placeholders(
+    rows: List<InboxItem>,
+    indexed: Map<String, InboxItem>,
+): Map<String, InboxItem> {
+    if (indexed.isEmpty()) return emptyMap()
+    val found = LinkedHashMap<String, InboxItem>()
+    rows.forEach { row ->
+        val hit = indexed[row.id] ?: return@forEach
+        if (hit.is_envelope_missing || hit.is_undecryptable || hit.is_decrypt_pending) return@forEach
+        if (hit.sender_email.isBlank() && hit.subject.isBlank() && hit.preview.isBlank()) return@forEach
+        found[row.id] = hit
+    }
+    return found
 }
