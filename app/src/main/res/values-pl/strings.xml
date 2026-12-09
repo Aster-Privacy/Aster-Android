@@ -3994,4 +3994,6 @@
     <string name="onboarding_rule_case">Wielkie i małe litery</string>
     <string name="onboarding_rule_number">Co najmniej jedna cyfra</string>
     <string name="onboarding_rule_match">Hasła są zgodne</string>
+    <string name="recovery_codes_only_way">Aster nie widzi Twojego hasła ani nie może czytać Twojej poczty. Jeśli zapomnisz hasła, te kody będą potrzebne do odzyskania konta.</string>
+    <string name="review_keys_left_locked">Klucze szyfrowania zostały zachowane, ale nadal są zablokowane poprzednim hasłem. Aby odczytać pocztę, wybierz Odzyskaj dane w banerze i wpisz to hasło.</string>
 </resources>

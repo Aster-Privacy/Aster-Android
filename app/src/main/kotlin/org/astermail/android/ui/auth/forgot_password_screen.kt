@@ -39,13 +39,10 @@ import android.content.Context
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -62,7 +59,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -71,18 +67,16 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -100,7 +94,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import org.astermail.android.R
 import org.astermail.android.auth.RecoveryStep
 import org.astermail.android.auth.RecoveryViewModel
-import org.astermail.android.design.SquircleShape
 import org.astermail.android.design.AsterMaterial
 import org.astermail.android.design.AsterShapes
 import org.astermail.android.design.AsterSpacing
@@ -108,9 +101,7 @@ import org.astermail.android.design.aster_reduce_motion
 import org.astermail.android.design.aster_shared_axis_slide_px
 import org.astermail.android.design.aster_shared_axis_x
 import org.astermail.android.design.components.AsterButton
-import org.astermail.android.design.components.AsterDivider
 import org.astermail.android.design.components.AsterIconButton
-import org.astermail.android.design.components.AsterSecondaryButton
 import org.astermail.android.design.components.AsterTextField
 import org.astermail.android.design.components.AsterTopBar
 import org.astermail.android.ui.common.page_surface
@@ -214,10 +205,12 @@ fun ForgotPasswordScreen(
                             on_select_email = { view_model.go_to_reset_email_confirm() },
                             on_contact_support = { view_model.go_to_support() },
                             on_change_account = change_account,
+                            on_back = { view_model.go_back() },
                         )
                         RecoveryStep.support -> support_step(
                             email = state.email,
                             on_change_account = change_account,
+                            on_back = { view_model.go_back() },
                         )
                         RecoveryStep.reset_email_confirm -> reset_email_confirm_step(
                             email = state.email,
@@ -260,6 +253,7 @@ fun ForgotPasswordScreen(
                         RecoveryStep.review_security -> review_security_step(
                             review = state.review,
                             account_address = state.account_address,
+                            keys_left_locked = state.keys_left_locked,
                             on_sign_in = { on_sign_in(view_model.sign_in_email()) },
                         )
                     }
@@ -412,6 +406,32 @@ private fun text_link(
     )
 }
 
+@Composable
+private fun centered_link(
+    label: String,
+    enabled: Boolean = true,
+    on_click: () -> Unit,
+) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+        text_link(label = label, enabled = enabled, on_click = on_click)
+    }
+}
+
+@Composable
+private fun recovery_island(
+    modifier: Modifier = Modifier,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
+    val colors = AsterMaterial.colors
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(AsterShapes.island)
+            .acrylic(colors, AsterShapes.island, island_surface_color(colors)),
+        content = content,
+    )
+}
+
 private val recovery_account_domains = listOf("astermail.org", "aster.cx")
 
 private fun recovery_account_domain(domain_part: String): String? {
@@ -420,7 +440,7 @@ private fun recovery_account_domain(domain_part: String): String? {
 }
 
 @Composable
-private fun email_step(
+internal fun email_step(
     initial_email: String,
     is_loading: Boolean,
     error: String?,
@@ -499,7 +519,7 @@ private fun email_step(
 }
 
 @Composable
-private fun email_sent_step(
+internal fun email_sent_step(
     email: String,
     error: String?,
     is_loading: Boolean,
@@ -555,7 +575,7 @@ private fun email_sent_step(
 }
 
 @Composable
-private fun code_step(
+internal fun code_step(
     email: String,
     is_loading: Boolean,
     error: String?,
@@ -637,7 +657,7 @@ private fun recovery_option_group(
 private data class recovery_option(
     val icon: ImageVector,
     val title: String,
-    val description: String,
+    val description: String? = null,
     val on_click: () -> Unit,
 )
 
@@ -675,14 +695,14 @@ private fun recovery_option_row(
                 lineHeight = 20.sp,
                 fontWeight = FontWeight.SemiBold,
             )
-            Text(
-                text = option.description,
-                color = colors.text_tertiary,
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (option.description != null) {
+                Text(
+                    text = option.description,
+                    color = colors.text_tertiary,
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp,
+                )
+            }
         }
         Icon(
             imageVector = TablerIcons.ChevronRight,
@@ -694,13 +714,14 @@ private fun recovery_option_row(
 }
 
 @Composable
-private fun other_ways_step(
+internal fun other_ways_step(
     email: String,
     is_loading: Boolean,
     on_select_code: () -> Unit,
     on_select_email: () -> Unit,
     on_contact_support: () -> Unit,
     on_change_account: () -> Unit,
+    on_back: () -> Unit,
 ) {
     recovery_step_header(
         title = stringResource(R.string.recover_choose_method),
@@ -729,21 +750,30 @@ private fun other_ways_step(
         enabled = !is_loading,
     )
 
-    Spacer(Modifier.height(AsterSpacing.xl))
+    Spacer(Modifier.height(AsterSpacing.md))
 
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-        text_link(
-            label = stringResource(R.string.other_way_none_title),
-            enabled = !is_loading,
-            on_click = on_contact_support,
-        )
-    }
+    recovery_option_group(
+        options = listOf(
+            recovery_option(
+                icon = TablerIcons.Help,
+                title = stringResource(R.string.other_way_none_title),
+                description = stringResource(R.string.other_way_none_desc),
+                on_click = on_contact_support,
+            ),
+        ),
+        enabled = !is_loading,
+    )
+
+    Spacer(Modifier.height(AsterSpacing.lg))
+
+    centered_link(label = stringResource(R.string.back), enabled = !is_loading, on_click = on_back)
 }
 
 @Composable
-private fun support_step(
+internal fun support_step(
     email: String,
     on_change_account: () -> Unit,
+    on_back: () -> Unit,
 ) {
     val context = LocalContext.current
 
@@ -754,18 +784,31 @@ private fun support_step(
         on_change_account = on_change_account,
     )
 
-    Spacer(Modifier.height(AsterSpacing.xxxl))
+    Spacer(Modifier.height(AsterSpacing.xxl))
 
-    recovery_actions(
-        primary_label = stringResource(R.string.support_email_action),
-        on_primary = { open_external_url(context, SUPPORT_MAIL_URL) },
-        secondary_label = stringResource(R.string.support_help_center),
-        on_secondary = { open_external_url(context, HELP_CENTER_URL) },
+    recovery_option_group(
+        options = listOf(
+            recovery_option(
+                icon = TablerIcons.Mail,
+                title = stringResource(R.string.support_email_action),
+                on_click = { open_external_url(context, SUPPORT_MAIL_URL) },
+            ),
+            recovery_option(
+                icon = TablerIcons.Lifebuoy,
+                title = stringResource(R.string.support_help_center),
+                on_click = { open_external_url(context, HELP_CENTER_URL) },
+            ),
+        ),
+        enabled = true,
     )
+
+    Spacer(Modifier.height(AsterSpacing.lg))
+
+    centered_link(label = stringResource(R.string.back), on_click = on_back)
 }
 
 @Composable
-private fun reset_email_confirm_step(
+internal fun reset_email_confirm_step(
     email: String,
     is_loading: Boolean,
     error: String?,
@@ -799,7 +842,7 @@ private fun reset_email_confirm_step(
 }
 
 @Composable
-private fun password_step(
+internal fun password_step(
     email: String,
     password: String,
     confirm: String,
@@ -905,63 +948,77 @@ private fun password_step(
     )
 
     if (needs_previous_password) {
-        Spacer(Modifier.height(AsterSpacing.xxl))
-        Text(
-            text = stringResource(
-                if (previous_password_skipped) {
-                    R.string.recovery_previous_password_skipped_warning
-                } else {
-                    R.string.recovery_previous_password_body
-                },
-            ),
-            color = colors.text_secondary,
-            fontSize = 15.sp,
-            lineHeight = 22.sp,
-        )
-        Spacer(Modifier.height(AsterSpacing.lg))
-        if (asks_previous) {
-            AsterTextField(
-                value = previous_password,
-                onValueChange = on_previous_password_change,
-                label = stringResource(R.string.recover_data_previous_password),
-                placeholder = stringResource(R.string.recovery_previous_password_placeholder),
-                enabled = !is_loading,
-                visual_transformation = if (previous_visible) VisualTransformation.None else PasswordVisualTransformation(),
-                content_type = ContentType.Password,
-                keyboard_options = KeyboardOptions(
-                    keyboardType = KeyboardType.Password,
-                    imeAction = ImeAction.Done,
-                ),
-                trailing_icon = {
-                    AsterIconButton(
-                        icon = if (previous_visible) TablerIcons.EyeOff else TablerIcons.Eye,
-                        content_description = stringResource(if (previous_visible) R.string.hide_password else R.string.show_password),
-                        onClick = { previous_visible = !previous_visible },
-                        tint = colors.text_muted,
+        Spacer(Modifier.height(AsterSpacing.xl))
+        recovery_island {
+            Column(
+                modifier = Modifier.padding(AsterSpacing.lg),
+                verticalArrangement = Arrangement.spacedBy(AsterSpacing.md),
+            ) {
+                Text(
+                    text = stringResource(
+                        if (previous_password_skipped) {
+                            R.string.recovery_previous_password_skipped_warning
+                        } else {
+                            R.string.recovery_previous_password_body
+                        },
+                    ),
+                    color = colors.text_secondary,
+                    fontSize = 13.5.sp,
+                    lineHeight = 20.sp,
+                )
+                if (asks_previous) {
+                    AsterTextField(
+                        value = previous_password,
+                        onValueChange = on_previous_password_change,
+                        label = stringResource(R.string.recover_data_previous_password),
+                        placeholder = stringResource(R.string.recovery_previous_password_placeholder),
+                        enabled = !is_loading,
+                        visual_transformation = if (previous_visible) VisualTransformation.None else PasswordVisualTransformation(),
+                        content_type = ContentType.Password,
+                        keyboard_options = KeyboardOptions(
+                            keyboardType = KeyboardType.Password,
+                            imeAction = ImeAction.Done,
+                        ),
+                        trailing_icon = {
+                            AsterIconButton(
+                                icon = if (previous_visible) TablerIcons.EyeOff else TablerIcons.Eye,
+                                content_description = stringResource(if (previous_visible) R.string.hide_password else R.string.show_password),
+                                onClick = { previous_visible = !previous_visible },
+                                tint = colors.text_muted,
+                            )
+                        },
                     )
-                },
-            )
+                }
+                Text(
+                    text = stringResource(
+                        if (previous_password_skipped) {
+                            R.string.recovery_previous_password_use
+                        } else {
+                            R.string.recovery_previous_password_forgot
+                        },
+                    ),
+                    color = colors.accent_blue,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .clip(AsterShapes.item)
+                        .clickable(
+                            enabled = !is_loading,
+                            onClick = if (previous_password_skipped) on_use_previous_password else on_skip_previous_password,
+                        )
+                        .padding(vertical = AsterSpacing.xs),
+                )
+            }
         }
     }
 
-    Spacer(Modifier.height(AsterSpacing.xxxl))
+    Spacer(Modifier.height(AsterSpacing.xxl))
 
     recovery_actions(
         primary_label = stringResource(R.string.reset_password),
         on_primary = { on_submit(password, confirm) },
         primary_enabled = password.isNotBlank() && confirm.isNotBlank() && previous_ready && !is_loading,
         primary_loading = is_loading,
-        secondary_label = when {
-            !needs_previous_password -> null
-            previous_password_skipped -> stringResource(R.string.recovery_previous_password_use)
-            else -> stringResource(R.string.recovery_previous_password_forgot)
-        },
-        on_secondary = when {
-            !needs_previous_password -> null
-            previous_password_skipped -> on_use_previous_password
-            else -> on_skip_previous_password
-        },
-        secondary_enabled = !is_loading,
     )
 }
 
@@ -1012,7 +1069,7 @@ private fun compute_strength(password: String): Int {
 }
 
 @Composable
-private fun processing_step(status: String) {
+internal fun processing_step(status: String) {
     val colors = AsterMaterial.colors
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -1048,9 +1105,8 @@ private fun processing_step(status: String) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun new_codes_step(
+internal fun new_codes_step(
     codes: List<String>,
     account_email: String,
     on_continue: () -> Unit,
@@ -1058,8 +1114,9 @@ private fun new_codes_step(
     val colors = AsterMaterial.colors
     val context = LocalContext.current
     val request_storage_access = org.astermail.android.util.remember_downloads_permission_gate()
-    var codes_visible by remember { mutableStateOf(false) }
     var codes_saved by remember { mutableStateOf(false) }
+    var codes_downloaded by remember { mutableStateOf(false) }
+    var codes_copied by remember { mutableStateOf(false) }
     val copied_message = stringResource(R.string.codes_copied)
     val saved_message = stringResource(R.string.saved_file, FORGOT_PASSWORD_CODES_FILE_NAME)
     val failed_message = stringResource(R.string.failed_to_save)
@@ -1073,63 +1130,59 @@ private fun new_codes_step(
 
     Spacer(Modifier.height(AsterSpacing.xxl))
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = pluralStringResource(R.plurals.recovery_codes_count, codes.size, codes.size),
-            color = colors.text_secondary,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-        )
-        AsterIconButton(
-            icon = if (codes_visible) TablerIcons.EyeOff else TablerIcons.Eye,
-            content_description = stringResource(if (codes_visible) R.string.hide_codes else R.string.show_codes),
-            onClick = { codes_visible = !codes_visible },
-            tint = colors.text_muted,
-        )
-    }
-
-    Spacer(Modifier.height(AsterSpacing.md))
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, colors.border_primary, SquircleShape(18.dp))
-            .acrylic(colors, SquircleShape(18.dp), colors.bg_secondary)
-            .padding(AsterSpacing.lg),
-    ) {
-        FlowRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(if (!codes_visible) Modifier.blur(8.dp) else Modifier),
-            horizontalArrangement = Arrangement.spacedBy(AsterSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(AsterSpacing.sm),
+    recovery_island {
+        Column(
+            modifier = Modifier.padding(horizontal = AsterSpacing.lg, vertical = AsterSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            codes.forEach { code ->
-                Text(
-                    text = code,
-                    color = colors.text_primary,
-                    fontSize = 13.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Medium,
-                )
+            codes.forEachIndexed { index, code ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "${index + 1}.",
+                        color = colors.text_muted,
+                        fontSize = 13.sp,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.width(28.dp),
+                    )
+                    Text(
+                        text = code,
+                        color = colors.text_primary,
+                        fontSize = 15.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }
 
+    Spacer(Modifier.height(AsterSpacing.md))
+
+    onboarding_note(
+        icon = TablerIcons.AlertTriangle,
+        text = stringResource(R.string.recovery_codes_only_way),
+    )
+
     Spacer(Modifier.height(AsterSpacing.xl))
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(AsterSpacing.sm),
-    ) {
-        Box(modifier = Modifier.weight(1f)) {
-            AsterSecondaryButton(
-                label = stringResource(R.string.copy_to_clipboard),
-                onClick = {
+    recovery_option_group(
+        options = listOf(
+            recovery_option(
+                icon = TablerIcons.Download,
+                title = stringResource(R.string.download),
+                on_click = {
+                    request_storage_access {
+                        val saved = download_forgot_password_codes(context, codes)
+                        if (saved) codes_downloaded = true
+                        org.astermail.android.ui.common.app_toast.show(if (saved) saved_message else failed_message)
+                    }
+                },
+            ),
+            recovery_option(
+                icon = if (codes_copied) TablerIcons.Check else TablerIcons.Copy,
+                title = stringResource(if (codes_copied) R.string.copied else R.string.copy_to_clipboard),
+                on_click = {
                     val text = codes.joinToString("\n")
                     val clip = ClipData.newPlainText(context.getString(R.string.recovery_codes), text)
                     clip.description.extras = android.os.PersistableBundle().apply {
@@ -1137,28 +1190,17 @@ private fun new_codes_step(
                     }
                     if (write_to_clipboard(context, clip)) {
                         org.astermail.android.util.schedule_sensitive_clipboard_clear(context)
+                        codes_copied = true
                         org.astermail.android.ui.common.app_toast.show(copied_message)
                     } else {
                         show_copy_failed_toast(context)
                     }
                 },
-            )
-        }
-        Box(modifier = Modifier.weight(1f)) {
-            AsterSecondaryButton(
-                label = stringResource(R.string.download),
-                onClick = {
-                    request_storage_access {
-                        val saved = download_forgot_password_codes(context, codes)
-                        org.astermail.android.ui.common.app_toast.show(if (saved) saved_message else failed_message)
-                    }
-                },
-            )
-        }
-        Box(modifier = Modifier.weight(1f)) {
-            AsterSecondaryButton(
-                label = stringResource(R.string.print_codes),
-                onClick = {
+            ),
+            recovery_option(
+                icon = TablerIcons.Printer,
+                title = stringResource(R.string.print_codes),
+                on_click = {
                     org.astermail.android.ui.common.print_recovery_codes(
                         context = context,
                         account_email = account_email,
@@ -1168,38 +1210,40 @@ private fun new_codes_step(
                         },
                     )
                 },
+            ),
+        ),
+        enabled = true,
+    )
+
+    Spacer(Modifier.height(AsterSpacing.md))
+
+    recovery_island {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { codes_saved = !codes_saved }
+                .padding(horizontal = AsterSpacing.sm, vertical = AsterSpacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(
+                checked = codes_saved,
+                onCheckedChange = { codes_saved = it },
+            )
+            Spacer(Modifier.width(AsterSpacing.xs))
+            Text(
+                text = stringResource(R.string.i_saved_these_codes),
+                color = colors.text_primary,
+                fontSize = 14.sp,
             )
         }
     }
 
-    Spacer(Modifier.height(AsterSpacing.xl))
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(SquircleShape(12.dp))
-            .clickable { codes_saved = !codes_saved }
-            .padding(vertical = AsterSpacing.sm),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Checkbox(
-            checked = codes_saved,
-            onCheckedChange = { codes_saved = it },
-        )
-        Spacer(Modifier.width(AsterSpacing.sm))
-        Text(
-            text = stringResource(R.string.i_saved_these_codes),
-            color = colors.text_primary,
-            fontSize = 14.sp,
-        )
-    }
-
-    Spacer(Modifier.height(AsterSpacing.lg))
+    Spacer(Modifier.height(AsterSpacing.xxl))
 
     recovery_actions(
         primary_label = stringResource(R.string.continue_action),
         on_primary = on_continue,
-        primary_enabled = codes_saved,
+        primary_enabled = codes_saved || codes_downloaded,
     )
 }
 
@@ -1209,36 +1253,53 @@ private fun download_forgot_password_codes(context: Context, codes: List<String>
     org.astermail.android.util.save_recovery_codes_file(context, FORGOT_PASSWORD_CODES_FILE_NAME, codes)
 
 @Composable
-private fun review_row(text: String) {
+private fun review_row(
+    text: String,
+    icon: ImageVector = TablerIcons.Check,
+    tint: androidx.compose.ui.graphics.Color = AsterMaterial.colors.success,
+) {
     val colors = AsterMaterial.colors
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = AsterSpacing.md),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = AsterSpacing.lg, vertical = 14.dp),
+        verticalAlignment = Alignment.Top,
     ) {
         Icon(
-            imageVector = TablerIcons.Check,
+            imageVector = icon,
             contentDescription = null,
-            tint = colors.success,
-            modifier = Modifier.size(20.dp),
+            tint = tint,
+            modifier = Modifier.padding(top = 1.dp).size(20.dp),
         )
-        Spacer(Modifier.width(AsterSpacing.lg))
+        Spacer(Modifier.width(AsterSpacing.md))
         Text(
             text = text,
             color = colors.text_primary,
-            fontSize = 15.sp,
+            fontSize = 14.5.sp,
+            lineHeight = 20.sp,
         )
     }
 }
 
 @Composable
-private fun review_security_step(
+private fun review_divider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(start = 52.dp),
+        thickness = 1.dp,
+        color = AsterMaterial.colors.border_primary,
+    )
+}
+
+@Composable
+internal fun review_security_step(
     review: org.astermail.android.auth.RecoveryReview?,
     account_address: String,
+    keys_left_locked: Boolean,
     on_sign_in: () -> Unit,
 ) {
+    val colors = AsterMaterial.colors
+
     recovery_step_header(
         title = stringResource(R.string.review_security_title),
         description = stringResource(R.string.review_security_desc),
@@ -1248,21 +1309,21 @@ private fun review_security_step(
         Spacer(Modifier.height(AsterSpacing.lg))
         Text(
             text = stringResource(R.string.recovered_account_address, account_address),
-            color = AsterMaterial.colors.text_primary,
-            fontSize = 15.sp,
-            lineHeight = 22.sp,
+            color = colors.text_primary,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
         )
     }
 
     Spacer(Modifier.height(AsterSpacing.xl))
 
-    Column(modifier = Modifier.fillMaxWidth()) {
+    recovery_island {
         review_row(stringResource(R.string.review_devices_signed_out))
-        AsterDivider()
         if (review?.second_factors_removed != false) {
+            review_divider()
             review_row(stringResource(R.string.review_two_step_off))
-            AsterDivider()
         }
+        review_divider()
         review_row(
             if (review?.recovery_email_set == true) {
                 stringResource(R.string.review_recovery_email_kept)
@@ -1270,14 +1331,20 @@ private fun review_security_step(
                 stringResource(R.string.review_no_recovery_email)
             },
         )
-        AsterDivider()
+        review_divider()
         val codes_left = review?.codes_remaining ?: 0
-        review_row(
-            pluralStringResource(R.plurals.review_codes_left, codes_left, codes_left),
-        )
+        review_row(pluralStringResource(R.plurals.review_codes_left, codes_left, codes_left))
+        if (keys_left_locked) {
+            review_divider()
+            review_row(
+                text = stringResource(R.string.review_keys_left_locked),
+                icon = TablerIcons.AlertTriangle,
+                tint = colors.warning,
+            )
+        }
     }
 
-    Spacer(Modifier.height(AsterSpacing.xxxl))
+    Spacer(Modifier.height(AsterSpacing.xxl))
 
     recovery_actions(
         primary_label = stringResource(R.string.sign_in),

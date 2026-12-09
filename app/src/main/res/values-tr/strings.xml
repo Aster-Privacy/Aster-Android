@@ -3926,4 +3926,6 @@
     <string name="onboarding_rule_case">Büyük ve küçük harfler</string>
     <string name="onboarding_rule_number">En az bir rakam</string>
     <string name="onboarding_rule_match">Parolalar eşleşiyor</string>
+    <string name="recovery_codes_only_way">Aster parolanızı göremez ve e-postalarınızı okuyamaz. Parolanızı unutursanız hesabınızı kurtarmak için bu kodlara ihtiyacınız olur.</string>
+    <string name="review_keys_left_locked">Şifreleme anahtarlarınız korundu ancak hâlâ önceki şifrenizle kilitli. E-postalarınızı okumak için başlıkta Verileri kurtar\'ı seçip bu şifreyi girin.</string>
 </resources>

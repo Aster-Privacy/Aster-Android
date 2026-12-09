@@ -3979,4 +3979,6 @@
     <string name="onboarding_rule_case">Uppercase and lowercase letters</string>
     <string name="onboarding_rule_number">At least one number</string>
     <string name="onboarding_rule_match">Passwords match</string>
+    <string name="recovery_codes_only_way">Aster can\'t see your password or read your mail. If you forget your password, you need these codes to recover your account.</string>
+    <string name="review_keys_left_locked">Your encryption keys are kept but still locked with your previous password. To read your mail, select Recover data in the banner and enter that password.</string>
 </resources>

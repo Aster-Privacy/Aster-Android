@@ -3927,4 +3927,6 @@
     <string name="onboarding_rule_case">Groß- und Kleinbuchstaben</string>
     <string name="onboarding_rule_number">Mindestens eine Ziffer</string>
     <string name="onboarding_rule_match">Passwörter stimmen überein</string>
+    <string name="recovery_codes_only_way">Aster kann dein Passwort nicht sehen und deine E-Mails nicht lesen. Wenn du dein Passwort vergisst, brauchst du diese Codes, um dein Konto wiederherzustellen.</string>
+    <string name="review_keys_left_locked">Deine Verschlüsselungsschlüssel bleiben erhalten, sind aber noch mit deinem vorherigen Passwort gesperrt. Um deine E-Mails zu lesen, wähle im Banner Daten wiederherstellen und gib dieses Passwort ein.</string>
 </resources>

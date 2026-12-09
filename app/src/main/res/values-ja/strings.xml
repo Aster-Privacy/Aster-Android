@@ -3901,4 +3901,6 @@
     <string name="onboarding_rule_case">大文字と小文字</string>
     <string name="onboarding_rule_number">数字を 1 文字以上</string>
     <string name="onboarding_rule_match">パスワードが一致しています</string>
+    <string name="recovery_codes_only_way">Aster はパスワードを見ることも、メールを読むこともできません。パスワードを忘れた場合、アカウントの復旧にはこれらのコードが必要です。</string>
+    <string name="review_keys_left_locked">暗号鍵は保持されていますが、以前のパスワードでロックされたままです。メールを読むには、バナーで「データを復元」を選択し、そのパスワードを入力してください。</string>
 </resources>

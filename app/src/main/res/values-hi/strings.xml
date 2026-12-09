@@ -3818,4 +3818,6 @@
     <string name="onboarding_rule_case">बड़े और छोटे अक्षर</string>
     <string name="onboarding_rule_number">कम से कम एक अंक</string>
     <string name="onboarding_rule_match">पासवर्ड मेल खाते हैं</string>
+    <string name="recovery_codes_only_way">Aster आपका पासवर्ड नहीं देख सकता और आपके ईमेल नहीं पढ़ सकता। अगर आप पासवर्ड भूल जाते हैं, तो खाता वापस पाने के लिए आपको इन कोड की ज़रूरत होगी।</string>
+    <string name="review_keys_left_locked">आपकी एन्क्रिप्शन कुंजियां रखी गई हैं, लेकिन अब भी आपके पिछले पासवर्ड से लॉक हैं। अपना मेल पढ़ने के लिए बैनर में डेटा वापस पाएं चुनें और वह पासवर्ड डालें।</string>
 </resources>

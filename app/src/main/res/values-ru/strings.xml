@@ -3994,4 +3994,6 @@
     <string name="onboarding_rule_case">Заглавные и строчные буквы</string>
     <string name="onboarding_rule_number">Хотя бы одна цифра</string>
     <string name="onboarding_rule_match">Пароли совпадают</string>
+    <string name="recovery_codes_only_way">Aster не видит ваш пароль и не может читать вашу почту. Если вы забудете пароль, эти коды понадобятся для восстановления аккаунта.</string>
+    <string name="review_keys_left_locked">Ключи шифрования сохранены, но всё ещё заблокированы прежним паролем. Чтобы читать почту, выберите «Восстановить данные» в баннере и введите этот пароль.</string>
 </resources>

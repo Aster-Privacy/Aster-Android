@@ -3981,4 +3981,6 @@
     <string name="onboarding_rule_case">Lettres majuscules et minuscules</string>
     <string name="onboarding_rule_number">Au moins un chiffre</string>
     <string name="onboarding_rule_match">Les mots de passe correspondent</string>
+    <string name="recovery_codes_only_way">Aster ne peut ni voir votre mot de passe ni lire vos e-mails. Si vous oubliez votre mot de passe, ces codes sont nécessaires pour récupérer votre compte.</string>
+    <string name="review_keys_left_locked">Vos clés de chiffrement sont conservées, mais restent verrouillées par votre ancien mot de passe. Pour lire vos e-mails, sélectionnez Récupérer les données dans la bannière et saisissez ce mot de passe.</string>
 </resources>

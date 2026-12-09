@@ -4061,4 +4061,6 @@
     <string name="onboarding_rule_case">أحرف كبيرة وصغيرة</string>
     <string name="onboarding_rule_number">رقم واحد على الأقل</string>
     <string name="onboarding_rule_match">كلمتا المرور متطابقتان</string>
+    <string name="recovery_codes_only_way">لا يستطيع Aster رؤية كلمة مرورك أو قراءة بريدك. إذا نسيت كلمة المرور، فستحتاج إلى هذه الرموز لاستعادة حسابك.</string>
+    <string name="review_keys_left_locked">تم الاحتفاظ بمفاتيح التشفير لكنها لا تزال مقفلة بكلمة المرور السابقة. لقراءة بريدك، اختر استعادة البيانات في الشريط وأدخل كلمة المرور تلك.</string>
 </resources>

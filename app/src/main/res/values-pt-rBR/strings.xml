@@ -3952,4 +3952,6 @@
     <string name="onboarding_rule_case">Letras maiúsculas e minúsculas</string>
     <string name="onboarding_rule_number">Pelo menos um número</string>
     <string name="onboarding_rule_match">As senhas coincidem</string>
+    <string name="recovery_codes_only_way">O Aster não vê sua senha nem lê seus e-mails. Se você esquecer a senha, vai precisar destes códigos para recuperar sua conta.</string>
+    <string name="review_keys_left_locked">Suas chaves de criptografia foram mantidas, mas continuam bloqueadas com a senha anterior. Para ler seus e-mails, selecione Recuperar dados no aviso e digite essa senha.</string>
 </resources>

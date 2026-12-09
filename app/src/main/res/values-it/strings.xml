@@ -3952,4 +3952,6 @@
     <string name="onboarding_rule_case">Lettere maiuscole e minuscole</string>
     <string name="onboarding_rule_number">Almeno un numero</string>
     <string name="onboarding_rule_match">Le password corrispondono</string>
+    <string name="recovery_codes_only_way">Aster non può vedere la tua password né leggere la tua posta. Se dimentichi la password, ti servono questi codici per recuperare l’account.</string>
+    <string name="review_keys_left_locked">Le chiavi di crittografia vengono conservate, ma restano bloccate con la password precedente. Per leggere la posta, seleziona Recupera dati nel banner e inserisci quella password.</string>
 </resources>

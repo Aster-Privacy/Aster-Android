@@ -3894,4 +3894,6 @@
     <string name="onboarding_rule_case">包含大写和小写字母</string>
     <string name="onboarding_rule_number">至少一个数字</string>
     <string name="onboarding_rule_match">两次输入的密码一致</string>
+    <string name="recovery_codes_only_way">Aster 看不到你的密码，也无法读取你的邮件。如果你忘记密码，需要使用这些代码来恢复账户。</string>
+    <string name="review_keys_left_locked">你的加密密钥已保留，但仍由之前的密码锁定。要阅读邮件，请在横幅中选择“恢复数据”并输入该密码。</string>
 </resources>

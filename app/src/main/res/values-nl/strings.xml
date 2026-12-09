@@ -3926,4 +3926,6 @@
     <string name="onboarding_rule_case">Hoofdletters en kleine letters</string>
     <string name="onboarding_rule_number">Minimaal één cijfer</string>
     <string name="onboarding_rule_match">Wachtwoorden komen overeen</string>
+    <string name="recovery_codes_only_way">Aster kan je wachtwoord niet zien en je e-mail niet lezen. Als je je wachtwoord vergeet, heb je deze codes nodig om je account te herstellen.</string>
+    <string name="review_keys_left_locked">Je versleutelingssleutels blijven behouden, maar zijn nog vergrendeld met je vorige wachtwoord. Selecteer Gegevens herstellen in de banner en voer dat wachtwoord in om je e-mail te lezen.</string>
 </resources>
