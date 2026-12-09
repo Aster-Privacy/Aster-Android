@@ -105,7 +105,7 @@ private fun website_favicon(url: String, size: androidx.compose.ui.unit.Dp) {
     val favicon_request = remember(context, root_domain) {
         ImageRequest.Builder(context)
             .data(get_favicon_url(root_domain))
-            .diskCacheKey("favicon:$root_domain")
+            .diskCacheKey(org.astermail.android.ui.mail.sender_logo_disk_key(root_domain))
             .crossfade(true)
             .build()
     }

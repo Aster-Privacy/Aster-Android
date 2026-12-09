@@ -65,7 +65,7 @@ import org.astermail.android.mail.AsterProfileResolverHolder
 import org.astermail.android.mail.OwnAddressAvatars
 import org.astermail.android.mail.is_aster_domain
 
-private val FAVICON_BASE = "${ApiBuildConfig.API_BASE_URL}/api/images/v1/favicon/"
+private val FAVICON_BASE = "${ApiBuildConfig.API_BASE_URL}/api/images/v2/favicon/"
 
 fun get_root_domain(domain: String): String = sender_registrable_root(domain)
 
@@ -86,14 +86,19 @@ private val favicon_blocked_until = java.util.concurrent.ConcurrentHashMap<Strin
 object favicon_miss_store {
     private const val prefs_name = "aster_favicon_misses"
     private const val max_entries = 500
+    private const val version_key = "logo_cache_version"
     @Volatile private var prefs: android.content.SharedPreferences? = null
     private val stored_keys: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     fun attach(context: android.content.Context) {
         val store = context.applicationContext.getSharedPreferences(prefs_name, android.content.Context.MODE_PRIVATE)
+        if (store.getInt(version_key, 0) != SENDER_LOGO_CACHE_VERSION) {
+            store.edit().clear().putInt(version_key, SENDER_LOGO_CACHE_VERSION).apply()
+        }
         val now = System.currentTimeMillis()
         val expired = mutableListOf<String>()
         for ((domain, value) in store.all) {
+            if (domain == version_key) continue
             val until = value as? Long
             if (until != null && until > now) {
                 favicon_blocked_until.putIfAbsent(domain, until)
@@ -345,12 +350,14 @@ fun SenderAvatar(
         return
     }
 
-    val brand = remember(root_domain) { sender_brand_for(root_domain) }
+    val personal = remember(domain) { is_personal_mail_domain(domain) }
+    val brand = remember(root_domain, personal) { if (personal) null else sender_brand_for(root_domain) }
     val logo_source = sender_logo_source_for(
         root_domain = root_domain,
         logo_allowed = org.astermail.android.api.network.should_load_sender_logo(low_network),
         recently_missed = remember(root_domain) { favicon_recently_missed(root_domain) },
         brand = brand,
+        personal = personal,
     )
     if (logo_source == sender_logo_source.brand_tile && brand != null) {
         SenderBrandTile(brand = brand, size = size, modifier = modifier)
@@ -361,7 +368,7 @@ fun SenderAvatar(
         return
     }
 
-    val url = remember(root_domain) { "$FAVICON_BASE$root_domain" }
+    val url = remember(root_domain) { get_favicon_url(root_domain) }
     var loaded by remember(url) { mutableStateOf(avatar_already_cached(context, url)) }
     var attempt by remember(url) { mutableStateOf(0) }
     var pending_attempt by remember(url) { mutableStateOf(0) }
@@ -370,8 +377,7 @@ fun SenderAvatar(
     val show_initials = avatar_shows_initials(loaded, failed, wait_expired)
     var logo_drawable by remember(url) { mutableStateOf<android.graphics.drawable.Drawable?>(null) }
     val logo_tone = remember_logo_tone(url, logo_drawable)
-    val is_dark = AsterMaterial.colors.is_dark
-    val logo_inset = if (loaded && logo_contrast_backdrop(logo_tone, is_dark) != null) size * logo_backdrop_inset else 0.dp
+    val logo_inset = size * sender_logo_padding_ratio
 
     if (pending_attempt > attempt) {
         LaunchedEffect(url, pending_attempt) {
@@ -380,27 +386,25 @@ fun SenderAvatar(
         }
     }
 
-    val fallback_bg = brand?.let { sender_brand_background(it) } ?: bg
-    val fallback_fg = brand?.let { sender_brand_foreground(it) } ?: fg
-    val fallback_text = brand?.let { sender_brand_tile_text(it, size) } ?: initial_for(name, email)
-
     Box(
-        modifier = modifier.size(size).clip(CircleShape).avatar_fill(loaded, sender_logo_backdrop(logo_tone, is_dark), show_initials, fallback_bg),
+        modifier = modifier.size(size).clip(CircleShape).avatar_fill(loaded, sender_logo_plate(logo_tone), show_initials, bg),
         contentAlignment = Alignment.Center,
     ) {
         if (show_initials) {
             Text(
-                text = fallback_text,
-                color = fallback_fg,
+                text = initial_for(name, email),
+                color = fg,
                 style = avatar_initial_style(size),
             )
         }
+        if (failed) return@Box
         val request = remember(url, attempt) {
             ImageRequest.Builder(context)
                 .data(url)
                 .memoryCacheKey(url)
                 .placeholderMemoryCacheKey(url)
-                .diskCacheKey("favicon:$root_domain")
+                .diskCacheKey(sender_logo_disk_key(root_domain))
+                .size(coil.size.Size.ORIGINAL)
                 .setParameter("retry_attempt", attempt, memoryCacheKey = null)
                 .crossfade(false)
                 .build()
@@ -408,8 +412,18 @@ fun SenderAvatar(
         AsyncImage(
             model = request,
             contentDescription = null,
-            contentScale = ContentScale.Crop,
+            contentScale = ContentScale.Inside,
+            filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
             onState = { state ->
+                if (state is coil.compose.AsyncImagePainter.State.Success) {
+                    val dimensions = sender_logo_drawable_size(state.result.drawable)
+                    if (dimensions != null && !sender_logo_large_enough(dimensions.first, dimensions.second)) {
+                        loaded = false
+                        failed = true
+                        mark_favicon_definitive_miss(root_domain)
+                        return@AsyncImage
+                    }
+                }
                 loaded = state is coil.compose.AsyncImagePainter.State.Success
                 if (state is coil.compose.AsyncImagePainter.State.Success) logo_drawable = state.result.drawable
                 if (loaded) clear_favicon_miss(root_domain)
@@ -429,7 +443,7 @@ fun SenderAvatar(
                     }
                 }
             },
-            modifier = Modifier.size(size).padding(logo_inset).clip(CircleShape),
+            modifier = Modifier.size(size).padding(logo_inset),
         )
     }
 }
@@ -441,10 +455,11 @@ internal fun sender_logo_source_for(
     logo_allowed: Boolean,
     recently_missed: Boolean,
     brand: sender_brand?,
+    personal: Boolean = false,
 ): sender_logo_source = when {
-    root_domain.isBlank() -> sender_logo_source.initials
+    root_domain.isBlank() || personal -> sender_logo_source.initials
     logo_allowed && !recently_missed -> sender_logo_source.favicon
-    brand != null -> sender_logo_source.brand_tile
+    !logo_allowed && brand != null -> sender_logo_source.brand_tile
     else -> sender_logo_source.initials
 }
 

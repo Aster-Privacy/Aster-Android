@@ -1627,12 +1627,14 @@ fun MailDetailScreen(
             val subject_count_format = stringResource(R.string.inbox_subject_with_count, subject_base, subject_thread_count)
             val subject_text = if (subject_thread_count > 1) subject_count_format else subject_base
             val subject_copy_value = translated_thread_subject?.ifBlank { null } ?: email?.subject?.ifBlank { null }
+            val seed_trust = remember_sender_trust(email?.trust_message)
             val skeleton_header = email?.let { seed ->
                 val single = expected_message_count <= 1
                 detail_skeleton_header(
                     subject = subject_text,
                     sender_name = if (single) displayed_sender_name(seed.display_sender_name, seed.sender_name) else null,
                     sender_email = if (single) displayed_sender_email(seed.display_sender_email, seed.sender_email) else null,
+                    plain = !trust_allows_sender_logo(seed_trust),
                 )
             }
             if (search_controller != null) detail_search_effects(
