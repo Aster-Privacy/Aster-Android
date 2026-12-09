@@ -24,7 +24,7 @@ package org.astermail.android.crypto
 import java.util.concurrent.ConcurrentHashMap
 import org.json.JSONObject
 
-open class VaultOpenRefusedException(message: String) : IllegalStateException(message)
+open class VaultOpenRefusedException(message: String) : RuntimeException(message)
 
 class UnboundVaultRefusedException : VaultOpenRefusedException("unbound vault refused")
 

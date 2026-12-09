@@ -1221,6 +1221,7 @@
     <string name="failed_sign_out_other_sessions">تعذّر تسجيل الخروج من الجلسات الأخرى</string>
     <string name="scan_complete">اكتمل الفحص</string>
     <string name="current_password_incorrect">كلمة المرور الحالية غير صحيحة</string>
+    <string name="password_change_vault_refused">تعذر تحميل مفاتيح حسابك بأمان على هذا الجهاز، لذا لم يتم تغيير كلمة المرور. حاول مرة أخرى لاحقًا. إذا استمرت المشكلة، فتواصل مع الدعم.</string>
     <string name="password_change_background_reencrypt_failed">تم تغيير كلمة المرور. لا يزال Aster Mail يعيد تشفير بعض رسائلك المرسلة وينهي ذلك في الخلفية.</string>
     <string name="locked_data_banner_message">بعض بياناتك المشفّرة الأقدم مقفلة.</string>
     <string name="locked_data_banner_action">استعادة البيانات</string>

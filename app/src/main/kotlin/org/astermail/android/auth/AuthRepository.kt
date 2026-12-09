@@ -1935,6 +1935,13 @@ class AuthRepository @Inject constructor(
                 current_password_bytes.fill(0)
                 new_password_bytes.fill(0)
                 throw cancelled
+            } catch (_: org.astermail.android.crypto.VaultOpenRefusedException) {
+                current_password_bytes.fill(0)
+                new_password_bytes.fill(0)
+                throw ApiError.ValidationError(
+                    listOf(context.getString(R.string.password_change_vault_refused)),
+                    "CLIENT_MESSAGE",
+                )
             } catch (_: Throwable) {
                 current_password_bytes.fill(0)
                 new_password_bytes.fill(0)

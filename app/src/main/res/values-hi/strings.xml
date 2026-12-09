@@ -1573,6 +1573,7 @@
     <string name="failed_sign_out_other_sessions">दूसरे सत्र साइन आउट नहीं हो सके</string>
     <string name="scan_complete">जांच पूरी हुई</string>
     <string name="current_password_incorrect">मौजूदा पासवर्ड सही नहीं है</string>
+    <string name="password_change_vault_refused">इस डिवाइस पर आपके खाते की कुंजियां सुरक्षित रूप से लोड नहीं हो सकीं, इसलिए आपका पासवर्ड नहीं बदला गया। बाद में फिर से कोशिश करें। अगर यह समस्या बनी रहती है, तो सपोर्ट से संपर्क करें।</string>
     <string name="password_change_background_reencrypt_failed">आपका पासवर्ड बदल गया। Aster Mail अब भी आपके कुछ भेजे गए मेल को फिर से एन्क्रिप्ट कर रहा है और यह काम बैकग्राउंड में पूरा कर लेगा।</string>
     <string name="locked_data_banner_message">आपका कुछ पुराना एन्क्रिप्टेड डेटा लॉक है।</string>
     <string name="locked_data_banner_action">डेटा वापस पाएं</string>

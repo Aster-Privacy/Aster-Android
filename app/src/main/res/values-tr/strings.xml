@@ -1217,6 +1217,7 @@
     <string name="failed_sign_out_other_sessions">Diğer oturumlardan çıkış yapılamadı</string>
     <string name="scan_complete">Tarama tamamlandı</string>
     <string name="current_password_incorrect">Mevcut parola yanlış</string>
+    <string name="password_change_vault_refused">Hesap anahtarlarınız bu cihazda güvenli şekilde yüklenemediği için şifreniz değiştirilmedi. Lütfen daha sonra tekrar deneyin. Sorun devam ederse destek ekibiyle iletişime geçin.</string>
     <string name="password_change_background_reencrypt_failed">Parolanız değişti. Aster Mail gönderilen postalarınızın bir kısmını yeniden şifreliyor ve bunu arka planda tamamlıyor.</string>
     <string name="locked_data_banner_message">Eski şifreli verilerinizin bir kısmı kilitli.</string>
     <string name="locked_data_banner_action">Verileri kurtar</string>

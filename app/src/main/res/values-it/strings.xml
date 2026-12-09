@@ -1218,6 +1218,7 @@
     <string name="failed_sign_out_other_sessions">Impossibile disconnettere le altre sessioni</string>
     <string name="scan_complete">Scansione completata</string>
     <string name="current_password_incorrect">La password attuale non è corretta</string>
+    <string name="password_change_vault_refused">Non è stato possibile caricare in modo sicuro le chiavi del suo account su questo dispositivo, quindi la password non è stata modificata. Riprovi più tardi. Se il problema persiste, contatti l\'assistenza.</string>
     <string name="password_change_background_reencrypt_failed">La tua password è cambiata. Aster Mail sta ancora ricifrando parte della posta inviata e completa questa operazione in background.</string>
     <string name="locked_data_banner_message">Alcuni dei tuoi dati cifrati meno recenti sono bloccati.</string>
     <string name="locked_data_banner_action">Recupera dati</string>

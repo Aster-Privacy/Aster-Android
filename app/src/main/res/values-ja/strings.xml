@@ -1216,6 +1216,7 @@
     <string name="failed_sign_out_other_sessions">他のセッションをサインアウトできませんでした</string>
     <string name="scan_complete">スキャン完了</string>
     <string name="current_password_incorrect">現在のパスワードが正しくありません</string>
+    <string name="password_change_vault_refused">このデバイスでアカウントの鍵を安全に読み込めなかったため、パスワードは変更されていません。しばらくしてからもう一度お試しください。問題が続く場合は、サポートにお問い合わせください。</string>
     <string name="password_change_background_reencrypt_failed">パスワードが変更されました。Aster Mail は送信済みメールの一部を再暗号化中で、バックグラウンドで完了します。</string>
     <string name="locked_data_banner_message">以前の暗号化データの一部がロックされています。</string>
     <string name="locked_data_banner_action">データを復元</string>

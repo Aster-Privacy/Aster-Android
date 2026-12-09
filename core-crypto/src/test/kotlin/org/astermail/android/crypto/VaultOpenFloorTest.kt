@@ -193,4 +193,12 @@ class VaultOpenFloorTest {
         assertFalse(VaultOpenFloor.refuses_unbound())
         assertFalse(VaultOpenFloor.refuses_iterations(VaultKdf.DEFAULT_ITERATIONS))
     }
+
+    @Test
+    fun a_refusal_is_its_own_type_and_not_a_state_error() {
+        retire_unbound()
+        val error = runCatching { unwrap(seal(plaintext, bound = false)) }.exceptionOrNull()
+        assertTrue(error is VaultOpenRefusedException)
+        assertFalse(error is IllegalStateException)
+    }
 }

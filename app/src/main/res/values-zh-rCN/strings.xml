@@ -1216,6 +1216,7 @@
     <string name="failed_sign_out_other_sessions">退出其他会话失败</string>
     <string name="scan_complete">扫描完成</string>
     <string name="current_password_incorrect">当前密码不正确</string>
+    <string name="password_change_vault_refused">无法在此设备上安全加载您的账户密钥，因此您的密码未更改。请稍后重试。如果问题仍然存在，请联系支持团队。</string>
     <string name="password_change_background_reencrypt_failed">密码已更改。Aster Mail 仍在重新加密部分已发送邮件，并会在后台完成。</string>
     <string name="locked_data_banner_message">您的部分较早的加密数据已锁定。</string>
     <string name="locked_data_banner_action">恢复数据</string>

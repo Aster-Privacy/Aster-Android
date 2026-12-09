@@ -1217,6 +1217,7 @@
     <string name="failed_sign_out_other_sessions">Andere sessies uitloggen mislukt</string>
     <string name="scan_complete">Scan voltooid</string>
     <string name="current_password_incorrect">Huidig wachtwoord is onjuist</string>
+    <string name="password_change_vault_refused">De sleutels van uw account konden niet veilig worden geladen op dit apparaat, dus uw wachtwoord is niet gewijzigd. Probeer het later opnieuw. Neem contact op met ondersteuning als dit blijft gebeuren.</string>
     <string name="password_change_background_reencrypt_failed">Je wachtwoord is gewijzigd. Aster Mail versleutelt een deel van je verzonden e-mail opnieuw en rondt dat op de achtergrond af.</string>
     <string name="locked_data_banner_message">Een deel van je oudere versleutelde gegevens is vergrendeld.</string>
     <string name="locked_data_banner_action">Gegevens herstellen</string>

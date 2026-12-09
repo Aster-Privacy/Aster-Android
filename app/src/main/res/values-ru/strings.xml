@@ -1219,6 +1219,7 @@
     <string name="failed_sign_out_other_sessions">Не удалось завершить другие сессии</string>
     <string name="scan_complete">Сканирование завершено</string>
     <string name="current_password_incorrect">Текущий пароль неверен</string>
+    <string name="password_change_vault_refused">Не удалось безопасно загрузить ключи вашей учетной записи на этом устройстве, поэтому пароль не был изменен. Повторите попытку позже. Если проблема не исчезнет, обратитесь в службу поддержки.</string>
     <string name="password_change_background_reencrypt_failed">Пароль изменён. Aster Mail ещё перешифровывает часть отправленных писем и завершит это в фоновом режиме.</string>
     <string name="locked_data_banner_message">Часть ваших старых зашифрованных данных заблокирована.</string>
     <string name="locked_data_banner_action">Восстановить данные</string>

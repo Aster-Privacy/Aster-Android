@@ -1218,6 +1218,7 @@
     <string name="failed_sign_out_other_sessions">Andere Sitzungen konnten nicht abgemeldet werden</string>
     <string name="scan_complete">Scan abgeschlossen</string>
     <string name="current_password_incorrect">Aktuelles Passwort ist falsch</string>
+    <string name="password_change_vault_refused">Die Schlüssel Ihres Kontos konnten auf diesem Gerät nicht sicher geladen werden, daher wurde Ihr Passwort nicht geändert. Versuchen Sie es später erneut. Wenn das Problem weiterhin besteht, wenden Sie sich an den Support.</string>
     <string name="password_change_background_reencrypt_failed">Ihr Passwort wurde geändert. Aster Mail verschlüsselt einen Teil Ihrer gesendeten Nachrichten noch neu und schließt das im Hintergrund ab.</string>
     <string name="locked_data_banner_message">Einige Ihrer älteren verschlüsselten Daten sind gesperrt.</string>
     <string name="locked_data_banner_action">Daten wiederherstellen</string>

@@ -1275,6 +1275,7 @@
     <string name="failed_sign_out_other_sessions">Impossible de déconnecter les autres sessions</string>
     <string name="scan_complete">Analyse terminée</string>
     <string name="current_password_incorrect">Le mot de passe actuel est incorrect</string>
+    <string name="password_change_vault_refused">Les clés de votre compte n\'ont pas pu être chargées de façon sûre sur cet appareil. Votre mot de passe n\'a donc pas été modifié. Réessayez plus tard. Si le problème persiste, contactez l\'assistance.</string>
     <string name="password_change_background_reencrypt_failed">Votre mot de passe a changé. Aster Mail rechiffre encore une partie de vos messages envoyés et termine en arrière-plan.</string>
     <string name="locked_data_banner_message">Certaines de vos anciennes données chiffrées sont verrouillées.</string>
     <string name="locked_data_banner_action">Récupérer les données</string>

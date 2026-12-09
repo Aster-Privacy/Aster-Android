@@ -1219,6 +1219,7 @@
     <string name="failed_sign_out_other_sessions">Nie udało się wylogować z innych sesji</string>
     <string name="scan_complete">Skanowanie ukończone</string>
     <string name="current_password_incorrect">Aktualne hasło jest nieprawidłowe</string>
+    <string name="password_change_vault_refused">Nie udało się bezpiecznie wczytać kluczy konta na tym urządzeniu, więc hasło nie zostało zmienione. Proszę spróbować ponownie później. Jeśli problem się powtarza, proszę skontaktować się z pomocą techniczną.</string>
     <string name="password_change_background_reencrypt_failed">Hasło zostało zmienione. Aster Mail nadal ponownie szyfruje część wysłanych wiadomości i kończy to w tle.</string>
     <string name="locked_data_banner_message">Część Twoich starszych zaszyfrowanych danych jest zablokowana.</string>
     <string name="locked_data_banner_action">Odzyskaj dane</string>

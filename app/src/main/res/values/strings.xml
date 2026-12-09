@@ -1777,6 +1777,7 @@
     <string name="failed_sign_out_other_sessions">Couldn\'t sign out other sessions</string>
     <string name="scan_complete">Scan complete</string>
     <string name="current_password_incorrect">Current password is incorrect</string>
+    <string name="password_change_vault_refused">Your account keys could not be loaded safely on this device, so your password was not changed. Try again later. If this keeps happening, contact support.</string>
     <string name="password_change_background_reencrypt_failed">Your password changed. Aster Mail is still re-encrypting some of your sent mail and finishes that in the background.</string>
     <string name="locked_data_banner_message">Some of your older encrypted data is locked.</string>
     <string name="locked_data_banner_action">Recover data</string>
