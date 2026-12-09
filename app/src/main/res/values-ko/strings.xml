@@ -3423,7 +3423,6 @@
     <string name="profile_menu_sign_out_all">모든 계정에서 로그아웃</string>
     <string name="profile_menu_session_expired">세션 만료됨</string>
     <string name="profile_menu_default_account">기본</string>
-    <string name="profile_menu_set_default_account">기본으로 설정</string>
     <string name="profile_menu_storage_of_used">%2$s 중 %1$s 사용</string>
     <string name="plan_badge_star">별표</string>
     <string name="plan_badge_nova">Nova</string>

@@ -21,79 +21,108 @@
 
 package org.astermail.android.accounts
 
+import android.app.Application
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import io.mockk.every
+import io.mockk.mockkObject
+import io.mockk.unmockkAll
 import org.astermail.android.storage.AccountStore
+import org.astermail.android.storage.SecurePrefs
 import org.astermail.android.storage.StoredAccount
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
 class DefaultAccountTest {
 
     private val first = StoredAccount(id = "first", email = "first@example.test", added_at = 10L)
     private val second = StoredAccount(id = "second", email = "second@example.test", added_at = 20L)
-    private val accounts = listOf(second, first)
+    private val third = StoredAccount(id = "third", email = "third@example.test", added_at = 30L)
+    private val accounts = listOf(second, third, first)
 
-    @Test
-    fun badge_is_hidden_when_no_default_is_set() {
-        assertNull(default_badge_account_id(accounts, null))
+    @After
+    fun tear_down() {
+        unmockkAll()
     }
 
     @Test
-    fun badge_follows_the_explicit_default() {
-        assertEquals("second", default_badge_account_id(accounts, "second"))
+    fun default_is_the_earliest_added_account() {
+        assertEquals("first", default_account_id(accounts) { true })
     }
 
     @Test
-    fun badge_is_hidden_when_the_explicit_default_was_removed() {
-        assertNull(default_badge_account_id(accounts, "gone"))
+    fun default_moves_to_the_next_earliest_when_the_first_is_signed_out() {
+        assertEquals("second", default_account_id(accounts) { it.id != "first" })
     }
 
     @Test
-    fun unbadged_oldest_account_matches_cold_start_opening_the_last_used_account() {
-        val badge = default_badge_account_id(accounts, null)
-        assertNull(badge)
-        assertNull(cold_start_account_id(null, "second", accounts.map { it.id }))
-        assertTrue(accounts.all { it.id != badge })
+    fun default_uses_list_order_when_accounts_were_added_at_the_same_time() {
+        val a = StoredAccount(id = "a", email = "a@example.test", added_at = 5L)
+        val b = StoredAccount(id = "b", email = "b@example.test", added_at = 5L)
+        assertEquals("b", default_account_id(listOf(b, a)) { true })
     }
 
     @Test
-    fun badge_is_empty_without_accounts() {
-        assertNull(default_badge_account_id(emptyList(), "second"))
+    fun default_is_empty_without_signed_in_accounts() {
+        assertNull(default_account_id(accounts) { false })
+        assertNull(default_account_id(emptyList()) { true })
     }
 
     @Test
-    fun cold_start_keeps_the_last_used_account_when_no_default_is_set() {
-        assertNull(cold_start_account_id(null, "second", listOf("first", "second")))
+    fun default_moves_to_the_next_earliest_when_the_first_is_removed() {
+        val store = AccountStore(null)
+        store.add_or_update(first)
+        store.add_or_update(second)
+        store.add_or_update(third)
+        assertEquals("first", default_account_id(store.get_all()) { true })
+
+        store.remove("first")
+
+        assertEquals("second", default_account_id(store.get_all()) { true })
     }
 
     @Test
-    fun cold_start_opens_the_explicit_default() {
-        assertEquals("first", cold_start_account_id("first", "second", listOf("first", "second")))
+    fun cold_start_opens_the_default_when_another_account_was_last_used() {
+        assertEquals("first", cold_start_account_id(default_account_id(accounts) { true }, "third"))
     }
 
     @Test
     fun cold_start_does_nothing_when_the_default_is_already_open() {
-        assertNull(cold_start_account_id("first", "first", listOf("first", "second")))
+        assertNull(cold_start_account_id("first", "first"))
     }
 
     @Test
-    fun cold_start_ignores_a_removed_default() {
-        assertNull(cold_start_account_id("gone", "second", listOf("first", "second")))
+    fun cold_start_does_nothing_without_a_default() {
+        assertNull(cold_start_account_id(null, "second"))
     }
 
     @Test
-    fun account_store_keeps_the_default_across_updates_and_clears_it_on_removal() {
-        val store = AccountStore(null)
-        store.add_or_update(first)
-        store.add_or_update(second)
-        assertNull(store.get_default_id())
+    fun stored_explicit_default_from_an_earlier_build_is_ignored() {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val prefs = context.getSharedPreferences("test_accounts_prefs", Context.MODE_PRIVATE)
+        prefs.edit().clear().putString(
+            "accounts_data",
+            """{"accounts":[""" +
+                """{"id":"first","email":"first@example.test","added_at":10},""" +
+                """{"id":"second","email":"second@example.test","added_at":20}],""" +
+                """"current_account_id":"second","default_account_id":"second"}""",
+        ).commit()
+        mockkObject(SecurePrefs)
+        every { SecurePrefs.open(any(), any()) } returns prefs
 
-        store.set_default("first")
-        store.add_or_update(second.copy(display_name = "Second"))
-        assertEquals("first", store.get_default_id())
+        val store = AccountStore(context)
 
-        store.remove("first")
-        assertNull(store.get_default_id())
+        assertEquals(listOf("first", "second"), store.get_all().map { it.id })
+        assertEquals("second", store.get_current_id())
+        val default_id = default_account_id(store.get_all()) { true }
+        assertEquals("first", default_id)
+        assertEquals("first", cold_start_account_id(default_id, store.get_current_id()))
     }
 }

@@ -3450,7 +3450,6 @@
     <string name="profile_menu_sign_out_all">Tüm hesaplardan çıkış yap</string>
     <string name="profile_menu_session_expired">Oturum sona erdi</string>
     <string name="profile_menu_default_account">Varsayılan</string>
-    <string name="profile_menu_set_default_account">Varsayılan yap</string>
     <string name="profile_menu_storage_of_used">%2$s alanın %1$s kadarı kullanıldı</string>
     <string name="plan_badge_star">Yıldızla</string>
     <string name="plan_badge_nova">Nova</string>

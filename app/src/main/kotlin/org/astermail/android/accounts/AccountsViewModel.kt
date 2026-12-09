@@ -39,7 +39,6 @@ import org.astermail.android.storage.StoredAccount
 data class AccountsUiState(
     val accounts: List<StoredAccount> = emptyList(),
     val current_account_id: String? = null,
-    val default_account_id: String? = null,
     val can_add_more: Boolean = true,
     val max_accounts: Int = AccountStore.max_accounts_default,
 ) {
@@ -121,7 +120,6 @@ class AccountsViewModel @Inject constructor(
         _state.value = AccountsUiState(
             accounts = all,
             current_account_id = account_store.get_current_id(),
-            default_account_id = default_badge_account_id(all, account_store.get_default_id()),
             can_add_more = account_store.can_add(),
             max_accounts = account_store.get_max_accounts(),
         )
@@ -166,16 +164,13 @@ class AccountsViewModel @Inject constructor(
 
     fun current_account_id(): String? = account_store.get_current_id()
 
-    fun set_default_account(account_id: String) {
-        account_store.set_default(account_id)
-        refresh()
+    fun cold_start_target(): String? {
+        val current_id = account_store.get_current_id()
+        val default_id = default_account_id(account_store.get_all()) { account ->
+            account.id == current_id || has_stored_session(account.id)
+        }
+        return cold_start_account_id(default_id, current_id)
     }
-
-    fun cold_start_target(): String? = cold_start_account_id(
-        explicit_default = account_store.get_default_id(),
-        current_id = account_store.get_current_id(),
-        account_ids = account_store.get_all().map { it.id },
-    )
 
     private companion object {
         const val limit_key_max_multi_accounts = "max_multi_accounts"

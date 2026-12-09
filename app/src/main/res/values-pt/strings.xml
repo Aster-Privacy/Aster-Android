@@ -3476,7 +3476,6 @@
     <string name="profile_menu_sign_out_all">Terminar sessão em todas as contas</string>
     <string name="profile_menu_session_expired">Sessão expirada</string>
     <string name="profile_menu_default_account">Predefinida</string>
-    <string name="profile_menu_set_default_account">Definir como predefinida</string>
     <string name="profile_menu_storage_of_used">%1$s de %2$s usados</string>
     <string name="plan_badge_star">Estrela</string>
     <string name="plan_badge_nova">Nova</string>
