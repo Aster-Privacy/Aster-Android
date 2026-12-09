@@ -188,6 +188,7 @@ data class UserPreferences(
     val learn_from_category_moves: Boolean = true,
     @Serializable(with = LearnedCategorySendersSerializer::class)
     val learned_category_senders: List<LearnedCategorySender> = emptyList(),
+    val key_history_limit: Int = 0,
 )
 
 @Serializable

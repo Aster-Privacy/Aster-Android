@@ -154,11 +154,27 @@ fun fold_vault_history(
     archived: List<JSONObject>,
     now: String,
     identity: (String) -> String = ::pgp_key_identity,
+    unlocks: (String) -> Boolean,
+    pgp_history_limited: Boolean = false,
 ) {
     if (archived.isEmpty()) return
     fold_ratchet_history(vault, archived)
+    if (!pgp_history_limited) fold_pgp_history(vault, archived, unlocks, identity)
     with_legacy_identity_texts(vault, missing_same_key_texts(vault, archived, identity))
     carry_missing_storage_keys(vault, archived, now)
+}
+
+fun fold_and_check_history(
+    vault: JSONObject,
+    archived: List<JSONObject>,
+    now: String,
+    unlocks: (String) -> Boolean,
+    pgp_history_limited: Boolean = false,
+    identity: (String) -> String = ::pgp_key_identity,
+): Boolean {
+    fold_vault_history(vault, archived, now, identity, unlocks, pgp_history_limited)
+    return runCatching { history_covered_by(vault, archived, unlocks, identity, pgp_history_limited) }
+        .getOrDefault(false)
 }
 
 private fun archived_pgp_keys(vault: JSONObject): List<String> =
@@ -172,15 +188,41 @@ private fun private_key_fingerprint(armored: String, identity: (String) -> Strin
     return identity(armored).takeIf { it.startsWith("fp:") }
 }
 
+fun fold_pgp_history(
+    vault: JSONObject,
+    archived: List<JSONObject>,
+    unlocks: (String) -> Boolean,
+    identity: (String) -> String = ::pgp_key_identity,
+): Int {
+    val previous = json_strings(vault.optJSONArray("previous_keys"))
+    val known = (listOf(vault_identity_key(vault)) + previous)
+        .mapNotNull { private_key_fingerprint(it, identity) }
+        .toMutableSet()
+    val candidates = json_strings(vault.optJSONArray("legacy_identity_keys")) + archived.flatMap(::archived_pgp_keys)
+    val recovered = mutableListOf<String>()
+    for (key in candidates) {
+        val fingerprint = private_key_fingerprint(key, identity) ?: continue
+        if (fingerprint in known) continue
+        if (!runCatching { unlocks(key) }.getOrDefault(false)) continue
+        known.add(fingerprint)
+        recovered.add(key)
+    }
+    if (recovered.isEmpty()) return 0
+    vault.put("previous_keys", JSONArray(previous + recovered))
+    return recovered.size
+}
+
 fun history_covered_by(
     vault: JSONObject,
     archived: List<JSONObject>,
     unlocks: (String) -> Boolean,
     identity: (String) -> String = ::pgp_key_identity,
+    pgp_history_limited: Boolean = false,
 ): Boolean {
     if (archived.isEmpty()) return true
     if (!history_kept_by(vault, archived)) return false
     if (missing_same_key_texts(vault, archived, identity).isNotEmpty()) return false
+    if (pgp_history_limited) return true
     val known_pgp = archived_pgp_keys(vault).mapNotNull { private_key_fingerprint(it, identity) }.toSet()
     for (source in archived) {
         for (key in archived_pgp_keys(source)) {

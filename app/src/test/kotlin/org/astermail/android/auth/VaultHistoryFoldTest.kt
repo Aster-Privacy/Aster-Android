@@ -23,6 +23,9 @@ package org.astermail.android.auth
 
 import java.util.Base64
 import org.astermail.android.api.keys.VaultHistoryEntry
+import org.astermail.android.crypto.PgpDecryptor
+import org.astermail.android.crypto.PgpEncryptor
+import org.astermail.android.crypto.PgpKeyGenerator
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -71,7 +74,7 @@ class VaultHistoryFoldTest {
         val archived = listOf(ratchet_vault("older"))
 
         assertFalse(history_covered_by(vault, archived, { false }, identity))
-        fold_vault_history(vault, archived, now, identity)
+        fold_vault_history(vault, archived, now, identity, { false })
 
         assertTrue(known_ratchet_identities(vault).contains("older"))
         assertTrue(history_covered_by(vault, archived, { false }, identity))
@@ -87,7 +90,7 @@ class VaultHistoryFoldTest {
             ),
         )
 
-        fold_vault_history(vault, archived, now, identity)
+        fold_vault_history(vault, archived, now, identity, { false })
 
         assertFalse(history_covered_by(vault, archived, { false }, identity))
     }
@@ -126,7 +129,7 @@ class VaultHistoryFoldTest {
         val archived = listOf(JSONObject().put("identity_key", pgp("AA#old")))
 
         assertFalse(history_covered_by(vault, archived, { false }, identity))
-        fold_vault_history(vault, archived, now, identity)
+        fold_vault_history(vault, archived, now, identity, { false })
 
         assertEquals(listOf(pgp("AA#old")), json_strings(vault.getJSONArray("legacy_identity_keys")))
         assertTrue(history_covered_by(vault, archived, { false }, identity))
@@ -147,7 +150,7 @@ class VaultHistoryFoldTest {
         val archived = listOf(ratchet_vault("older").put("data_kek", key(2)))
 
         assertFalse(history_kept_by(vault, archived))
-        fold_vault_history(vault, archived, now, identity)
+        fold_vault_history(vault, archived, now, identity, { false })
         assertTrue(history_kept_by(vault, archived))
 
         vault.remove("legacy_keks")
@@ -158,5 +161,76 @@ class VaultHistoryFoldTest {
     fun `the flag is sent only when the history is covered`() {
         assertEquals(true, vault_history_absorbed_field(true))
         assertNull(vault_history_absorbed_field(false))
+    }
+
+    @Test
+    fun `an older key that still unlocks is folded and the flag is sent`() {
+        val vault = JSONObject().put("identity_key", pgp("AA"))
+        val archived = listOf(JSONObject().put("previous_keys", JSONArray().put(pgp("BB"))))
+
+        assertFalse(history_covered_by(vault, archived, { true }, identity))
+        val covered = fold_and_check_history(vault, archived, now, { true }, identity = identity)
+
+        assertTrue(covered)
+        assertEquals(listOf(pgp("BB")), json_strings(vault.getJSONArray("previous_keys")))
+        assertEquals(true, vault_history_absorbed_field(covered))
+    }
+
+    @Test
+    fun `an older key that cannot be opened keeps the flag off`() {
+        val vault = JSONObject().put("identity_key", pgp("AA"))
+        val archived = listOf(JSONObject().put("previous_keys", JSONArray().put(pgp("BB"))))
+
+        val covered = fold_and_check_history(vault, archived, now, { error("unreadable key") }, identity = identity)
+
+        assertFalse(covered)
+        assertFalse(vault.has("previous_keys"))
+        assertNull(vault_history_absorbed_field(covered))
+
+        val unopened = open_history_entries(listOf(entry("a"))) { error("wrong password") }
+        assertNull(vault_history_absorbed_field(unopened?.let { fold_and_check_history(vault, it, now, { true }) } == true))
+    }
+
+    @Test
+    fun `a limited key history skips older keys and still sends the flag`() {
+        val vault = JSONObject().put("identity_key", pgp("AA"))
+        val archived = listOf(JSONObject().put("previous_keys", JSONArray().put(pgp("BB"))))
+
+        val covered = fold_and_check_history(vault, archived, now, { true }, pgp_history_limited = true, identity = identity)
+
+        assertTrue(covered)
+        assertFalse(vault.has("previous_keys"))
+    }
+
+    @Test
+    fun `a folded older key decrypts with the new password`() {
+        val old_password = "current password one".toCharArray()
+        val new_password = "next password two".toCharArray()
+        val current = PgpKeyGenerator.generate("User", "user@astermail.org", old_password)
+        val older = PgpKeyGenerator.generate("User", "user@astermail.org", old_password)
+        val stranger = PgpKeyGenerator.generate("User", "user@astermail.org", "some other password".toCharArray())
+        val to_older = PgpEncryptor.encrypt_to_keys("older hello", listOf(older.armored_public_key))!!
+        val vault = JSONObject().put("identity_key", current.armored_private_key)
+        val archived = listOf(
+            JSONObject()
+                .put("identity_key", older.armored_private_key)
+                .put("previous_keys", JSONArray().put(stranger.armored_private_key)),
+        )
+
+        val covered = fold_and_check_history(vault, archived, now, { pgp_key_unlocks(it, old_password) })
+
+        assertTrue(covered)
+        assertEquals(true, vault_history_absorbed_field(covered))
+        reprotect_vault_pgp_keys(vault, old_password, new_password)
+
+        val folded = json_strings(vault.getJSONArray("previous_keys"))
+            .single { pgp_key_identity(it) == pgp_key_identity(older.armored_private_key) }
+        assertEquals("older hello", PgpDecryptor.decrypt(to_older, folded, new_password))
+        assertNull(PgpDecryptor.decrypt(to_older, folded, old_password))
+        assertTrue(
+            json_strings(vault.optJSONArray("previous_keys")).none {
+                pgp_key_identity(it) == pgp_key_identity(stranger.armored_private_key)
+            },
+        )
     }
 }

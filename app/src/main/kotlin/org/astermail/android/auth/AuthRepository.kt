@@ -190,6 +190,7 @@ class AuthRepository @Inject constructor(
         get() = login_pins
 
     private val recovery_backup_floors by lazy { RecoveryBackupFloors.of(context) }
+    private val preferences_cache by lazy { org.astermail.android.storage.PreferencesCacheStore(context) }
 
     private val _is_signed_in = MutableStateFlow(token_store.access_token != null)
     val is_signed_in: StateFlow<Boolean> = _is_signed_in.asStateFlow()
@@ -1827,6 +1828,13 @@ class AuthRepository @Inject constructor(
         runCatching { account_store.remove(account_id) }
     }
 
+    private fun pgp_history_is_limited(): Boolean {
+        val account = session_key_store.get_user_id()?.takeIf { it.isNotBlank() }
+            ?: account_store.get_current_id()?.takeIf { it.isNotBlank() }
+        val raw = runCatching { preferences_cache.read(account) }.getOrNull() ?: return false
+        return runCatching { org.json.JSONObject(raw).optInt("key_history_limit", 0) > 0 }.getOrDefault(false)
+    }
+
     private suspend fun open_vault_history(password: ByteArray): List<org.json.JSONObject>? {
         val entries = try {
             keys_api.get_vault_history()
@@ -1951,12 +1959,15 @@ class AuthRepository @Inject constructor(
 
             val archived_history = open_vault_history(current_password_bytes)
             val history_covered = archived_history?.let { archived ->
-                fold_vault_history(vault_obj, archived, java.time.Instant.now().toString())
                 val history_passphrase = passphrase_chars(current_password_bytes)
                 try {
-                    runCatching {
-                        history_covered_by(vault_obj, archived, { key -> pgp_key_unlocks(key, history_passphrase) })
-                    }.getOrDefault(false)
+                    fold_and_check_history(
+                        vault_obj,
+                        archived,
+                        java.time.Instant.now().toString(),
+                        { key -> pgp_key_unlocks(key, history_passphrase) },
+                        pgp_history_is_limited(),
+                    )
                 } finally {
                     history_passphrase.fill(' ')
                 }
