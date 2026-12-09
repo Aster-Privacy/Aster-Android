@@ -31,7 +31,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.astermail.android.api.keys.KeysApi
-import org.astermail.android.api.ratchet.OwnRatchetIdentityLookup
 import org.astermail.android.api.ratchet.PrekeyBundleResponse
 import org.astermail.android.api.ratchet.RatchetApi
 import org.astermail.android.crypto.ratchet.AddressIdentity
@@ -1287,32 +1286,7 @@ class RatchetDecryptor @Inject constructor(
         val email = trim_lookup_address(sender_email).lowercase(java.util.Locale.ROOT)
         if (!email.contains('@') || identity_key.isBlank()) return SenderKeyStanding.UNAVAILABLE
         val username = recipient_lookup_username(email).ifEmpty { return SenderKeyStanding.UNAVAILABLE }
-        val current = try {
-            ratchet_api.fetch_own_ratchet_identity(username, email)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Throwable) {
-            null
-        }
-        if (current is OwnRatchetIdentityLookup.Found && current.identity.kem_identity_key == identity_key) {
-            if (received_at_us == null) return SenderKeyStanding.CURRENT
-            val current_history = try {
-                ratchet_api.fetch_identity_history(username, email)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Throwable) {
-                null
-            } ?: return SenderKeyStanding.CURRENT
-            return SenderKeyRetirement.current_standing(identity_key, current_history, received_at_us)
-        }
-        val history = try {
-            ratchet_api.fetch_identity_history(username, email)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Throwable) {
-            null
-        } ?: return SenderKeyStanding.UNAVAILABLE
-        return SenderKeyRetirement.history_standing(identity_key, history, received_at_us)
+        return sender_keys.standing(username, email, identity_key, received_at_us)
     }
 
     private fun demote_retired(
@@ -1334,6 +1308,9 @@ class RatchetDecryptor @Inject constructor(
         sender_email: String,
         sender_identity_key: String,
     ) {
+        runCatching {
+            sender_keys.invalidate(trim_lookup_address(sender_email).lowercase(java.util.Locale.ROOT))
+        }
         runCatching {
             identity_pins.flag_sender_rotation(
                 conversation_id = conversation_id,
@@ -1382,6 +1359,8 @@ class RatchetDecryptor @Inject constructor(
     }
 
     private val owner_fingerprints = OwnerFingerprintCache()
+
+    private val sender_keys = SenderKeyDirectory(ratchet_api, { session_key_store.get_user_id() })
 
     private suspend fun published_owner_fingerprint(email: String, fresh: Boolean = false): ByteArray? =
         owner_fingerprints.get(email, fresh) { normalized ->

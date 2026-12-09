@@ -195,6 +195,7 @@ open class AddressIdentityDirectory @Inject constructor(
                 ),
             ),
         )
+        if (result is AddressBundleUpload.Accepted) SenderKeyInvalidation.invalidate_all()
         return when (result) {
             is AddressBundleUpload.Accepted -> if (result.active) {
                 UploadOutcome(AddressEntryState.ACTIVE, ACTIVE_REFRESH_MS)
