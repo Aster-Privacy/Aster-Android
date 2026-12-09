@@ -87,6 +87,29 @@ class BiometricEnrollRecoveryTest {
     }
 
     @Test
+    fun a_temporary_fault_or_a_later_enroll_brings_strongbox_back() {
+        val after_hw_busy = strongbox_declined_after(
+            declined = false,
+            event = strongbox_enroll_event_for_error(BiometricPrompt.ERROR_HW_UNAVAILABLE),
+        )
+        assertFalse(after_hw_busy)
+        assertFalse(strongbox_declined_after(declined = true, event = StrongBoxEnrollEvent.ENROLLED))
+        assertEquals(
+            StrongBoxEnrollEvent.KEY_FAULT,
+            strongbox_enroll_event_for_error(BiometricPrompt.ERROR_VENDOR),
+        )
+        val after_key_fault = strongbox_declined_after(declined = false, event = StrongBoxEnrollEvent.KEY_FAULT)
+        assertTrue(after_key_fault)
+        assertTrue(
+            biometric_key_requests_strongbox(
+                allowed = true,
+                available = true,
+                declined = strongbox_declined_after(after_key_fault, StrongBoxEnrollEvent.ENROLLED),
+            ),
+        )
+    }
+
+    @Test
     fun weak_only_biometrics_explain_why_the_row_is_off() {
         val weak_only = biometric_availability(
             strong_status = BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE,

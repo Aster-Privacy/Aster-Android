@@ -31,8 +31,10 @@ import org.astermail.android.security.BiometricEnrollOrigin
 import org.astermail.android.security.BiometricEnrollStep
 import org.astermail.android.security.BiometricGatePreparation
 import org.astermail.android.security.BiometricUnlockGate
+import org.astermail.android.security.StrongBoxEnrollEvent
 import org.astermail.android.security.biometric_enroll_error_step
 import org.astermail.android.security.may_enroll_biometric_unlock
+import org.astermail.android.security.strongbox_enroll_event_for_error
 
 fun launch_biometric_enroll(
     activity: FragmentActivity,
@@ -74,7 +76,7 @@ fun launch_biometric_enroll(
         val cipher = (preparation as? BiometricGatePreparation.Enroll)?.cipher
         if (cipher == null) {
             if (strongbox_in_use) {
-                BiometricUnlockGate.decline_strongbox(app_context)
+                BiometricUnlockGate.record_strongbox_event(app_context, StrongBoxEnrollEvent.KEY_FAULT)
                 relaunch(strongbox = false, cancel_retry = cancel_retry_left)
             } else {
                 on_failure(null)
@@ -87,7 +89,7 @@ fun launch_biometric_enroll(
                 val ok = BiometricUnlockGate.complete_enroll(app_context, result.cryptoObject?.cipher ?: cipher)
                 if (!ok) BiometricUnlockGate.reset(app_context)
                 if (!ok && strongbox_in_use) {
-                    BiometricUnlockGate.decline_strongbox(app_context)
+                    BiometricUnlockGate.record_strongbox_event(app_context, StrongBoxEnrollEvent.KEY_FAULT)
                     relaunch(strongbox = false, cancel_retry = cancel_retry_left)
                 } else {
                     if (!ok) on_failure(null)
@@ -107,7 +109,7 @@ fun launch_biometric_enroll(
                 when (step) {
                     BiometricEnrollStep.RETRY -> relaunch(strongbox = allow_strongbox, cancel_retry = false)
                     BiometricEnrollStep.RETRY_WITHOUT_STRONGBOX -> {
-                        BiometricUnlockGate.decline_strongbox(app_context)
+                        BiometricUnlockGate.record_strongbox_event(app_context, strongbox_enroll_event_for_error(code))
                         relaunch(strongbox = false, cancel_retry = cancel_retry_left)
                     }
                     BiometricEnrollStep.REPORT -> {

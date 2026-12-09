@@ -280,8 +280,12 @@ open class KeystoreTokenGate(
             declined = runCatching { prefs(context).getBoolean(KEY_STRONGBOX_DECLINED, false) }.getOrDefault(false),
         )
 
-    fun decline_strongbox(context: Context) {
-        runCatching { prefs(context).edit().putBoolean(KEY_STRONGBOX_DECLINED, true).commit() }
+    fun record_strongbox_event(context: Context, event: StrongBoxEnrollEvent) {
+        runCatching {
+            val p = prefs(context)
+            val declined = strongbox_declined_after(p.getBoolean(KEY_STRONGBOX_DECLINED, false), event)
+            p.edit().apply { if (declined) putBoolean(KEY_STRONGBOX_DECLINED, true) else remove(KEY_STRONGBOX_DECLINED) }.commit()
+        }
     }
 
     fun prepare_enroll(context: Context, allow_strongbox: Boolean = true): BiometricGatePreparation = try {
@@ -306,6 +310,7 @@ open class KeystoreTokenGate(
             .remove(KEY_REBIND_PENDING)
             .commit()
         token.fill(0)
+        if (stored) record_strongbox_event(context, StrongBoxEnrollEvent.ENROLLED)
         stored
     } catch (t: Throwable) {
         false

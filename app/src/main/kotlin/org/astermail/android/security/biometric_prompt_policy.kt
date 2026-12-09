@@ -96,3 +96,19 @@ fun biometric_enroll_error_step(
         BiometricEnrollStep.RETRY_WITHOUT_STRONGBOX
     else -> BiometricEnrollStep.REPORT
 }
+
+enum class StrongBoxEnrollEvent { KEY_FAULT, TEMPORARY_FAULT, ENROLLED }
+
+private val TEMPORARY_ENROLL_ERRORS = setOf(
+    BiometricPrompt.ERROR_HW_UNAVAILABLE,
+    BiometricPrompt.ERROR_UNABLE_TO_PROCESS,
+)
+
+fun strongbox_enroll_event_for_error(error_code: Int): StrongBoxEnrollEvent =
+    if (error_code in TEMPORARY_ENROLL_ERRORS) StrongBoxEnrollEvent.TEMPORARY_FAULT else StrongBoxEnrollEvent.KEY_FAULT
+
+fun strongbox_declined_after(declined: Boolean, event: StrongBoxEnrollEvent): Boolean = when (event) {
+    StrongBoxEnrollEvent.KEY_FAULT -> true
+    StrongBoxEnrollEvent.TEMPORARY_FAULT -> declined
+    StrongBoxEnrollEvent.ENROLLED -> false
+}
