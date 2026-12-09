@@ -166,6 +166,36 @@ class BuildThreadRowsTest {
         assertEquals(sticky["a"], result.participants["a"])
     }
 
+    @Test
+    fun a_sender_seen_while_the_row_was_loading_does_not_outlive_the_refresh() {
+        val loading = email("a", 100).copy(sender_name = "Loading...", sender_email = "", is_placeholder = true)
+        val decrypted = email("a", 100).copy(sender_name = "Contact", sender_email = "contact@example.com")
+
+        val during_refresh = build(listOf(loading))
+        val after_refresh = build(listOf(decrypted), sticky = during_refresh.participants)
+
+        assertEquals(listOf("Contact" to "contact@example.com"), after_refresh.rows.single().participants)
+        assertEquals(listOf("Contact" to "contact@example.com"), after_refresh.participants["a"])
+    }
+
+    @Test
+    fun a_remembered_loading_sender_loses_to_the_decrypted_sender() {
+        val decrypted = email("a", 100).copy(sender_name = "Contact", sender_email = "contact@example.com")
+
+        val result = build(listOf(decrypted), sticky = mapOf("a" to listOf("Loading..." to "")))
+
+        assertEquals(listOf("Contact" to "contact@example.com"), result.rows.single().participants)
+    }
+
+    @Test
+    fun a_row_that_turns_into_a_loading_row_keeps_its_known_sender() {
+        val loading = email("a", 100).copy(sender_name = "Loading...", sender_email = "", is_placeholder = true)
+
+        val result = build(listOf(loading), sticky = mapOf("a" to listOf("Contact" to "contact@example.com")))
+
+        assertEquals(listOf("Contact" to "contact@example.com"), result.rows.single().participants)
+    }
+
     private fun conversation_row_avatars(emails: List<Email>, sticky: Map<String, List<Pair<String, String>>>) =
         build(emails, sticky = sticky).let { result ->
             val row = result.rows.single()

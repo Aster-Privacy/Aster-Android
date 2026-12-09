@@ -216,11 +216,7 @@ fun build_thread_rows(
     }
     val resolved = HashMap<String, List<Pair<String, String>>>(grouped_raw.size)
     val grouped = grouped_raw.map { row ->
-        val candidates = listOfNotNull(
-            sticky_participants[row.thread_id],
-            row.participants,
-        )
-        val merged = candidates.maxByOrNull { it.size } ?: row.participants
+        val merged = merge_sticky_participants(sticky_participants[row.thread_id], row.participants)
         resolved[row.thread_id] = merged
         if (merged === row.participants) row else row.copy(participants = merged)
     }
@@ -239,6 +235,14 @@ fun build_thread_rows(
         )
     }
     return ThreadRowResult(sorted, resolved)
+}
+
+internal fun merge_sticky_participants(
+    sticky: List<Pair<String, String>>?,
+    fresh: List<Pair<String, String>>,
+): List<Pair<String, String>> {
+    val known = sticky?.filter { it.second.isNotBlank() }.orEmpty()
+    return if (known.size > fresh.size) known else fresh
 }
 
 fun emails_in_category_tab(
