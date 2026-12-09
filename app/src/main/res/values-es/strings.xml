@@ -3220,6 +3220,7 @@
     <string name="alias_pinned_toast">Alias fijado</string>
     <string name="alias_unpinned_toast">Alias desfijado</string>
     <string name="e2e_identity_changed_blocked">No se pudo enviar el mensaje porque cambió la clave de cifrado de un destinatario. Confirma el cambio en tu bandeja de entrada y vuelve a enviarlo.</string>
+    <string name="e2e_handshake_floor_refused">No se pudo enviar el mensaje porque las claves de un destinatario ya no ofrecen la protección que usaron tus mensajes anteriores. Inténtalo de nuevo más tarde.</string>
     <string name="link_device_fingerprint_label">Huella digital del dispositivo</string>
     <string name="link_device_fingerprint_placeholder">XXXX XXXX XXXX XXXX XXXX</string>
     <string name="link_device_fingerprint_hint">Ingresa la huella digital del dispositivo que muestra la app que estás vinculando. Algunas apps la llaman código de verificación.</string>

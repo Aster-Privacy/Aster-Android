@@ -3248,6 +3248,7 @@
     <string name="alias_pinned_toast">Alias épinglé</string>
     <string name="alias_unpinned_toast">Alias désépinglé</string>
     <string name="e2e_identity_changed_blocked">Impossible d\'envoyer le message, car la clé de chiffrement d\'un destinataire a changé. Confirmez le changement dans votre boîte de réception, puis renvoyez-le.</string>
+    <string name="e2e_handshake_floor_refused">Impossible d\'envoyer le message, car les clés d\'un destinataire n\'offrent plus la protection utilisée pour vos messages précédents. Réessayez plus tard.</string>
     <string name="link_device_fingerprint_label">Empreinte de l\'appareil</string>
     <string name="link_device_fingerprint_placeholder">XXXX XXXX XXXX XXXX XXXX</string>
     <string name="link_device_fingerprint_hint">Entrez l\'empreinte de l\'appareil affichée dans l\'application que vous associez. Certaines applications l\'appellent code de vérification.</string>

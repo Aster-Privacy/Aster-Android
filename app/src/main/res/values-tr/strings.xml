@@ -3194,6 +3194,7 @@
     <string name="alias_pinned_toast">Rumuz sabitlendi</string>
     <string name="alias_unpinned_toast">Rumuz sabitlemesi kaldırıldı</string>
     <string name="e2e_identity_changed_blocked">Bir alıcının şifreleme anahtarı değiştiği için mesaj gönderilemedi. Değişikliği gelen kutunuzda onaylayın, ardından yeniden gönderin.</string>
+    <string name="e2e_handshake_floor_refused">Bir alıcının anahtarları önceki mesajlarınızda kullanılan korumayı artık sağlamadığı için mesaj gönderilemedi. Daha sonra yeniden deneyin.</string>
     <string name="link_device_fingerprint_label">Cihaz parmak izi</string>
     <string name="link_device_fingerprint_placeholder">XXXX XXXX XXXX XXXX XXXX</string>
     <string name="link_device_fingerprint_hint">Bağladığınız uygulamada gösterilen cihaz parmak izini girin. Bazı uygulamalar buna doğrulama kodu der.</string>

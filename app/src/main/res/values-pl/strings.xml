@@ -3248,6 +3248,7 @@
     <string name="alias_pinned_toast">Alias przypięty</string>
     <string name="alias_unpinned_toast">Alias odpięty</string>
     <string name="e2e_identity_changed_blocked">Nie udało się wysłać wiadomości, ponieważ klucz szyfrowania odbiorcy uległ zmianie. Potwierdź zmianę w skrzynce odbiorczej, a następnie wyślij ponownie.</string>
+    <string name="e2e_handshake_floor_refused">Nie udało się wysłać wiadomości, ponieważ klucze odbiorcy nie zapewniają już ochrony używanej w Twoich wcześniejszych wiadomościach. Spróbuj ponownie później.</string>
     <string name="link_device_fingerprint_label">Odcisk urządzenia</string>
     <string name="link_device_fingerprint_placeholder">XXXX XXXX XXXX XXXX XXXX</string>
     <string name="link_device_fingerprint_hint">Wprowadź odcisk urządzenia wyświetlony w aplikacji, którą łączysz. Niektóre aplikacje nazywają go kodem weryfikacyjnym.</string>

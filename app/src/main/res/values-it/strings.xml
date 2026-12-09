@@ -3219,6 +3219,7 @@
     <string name="alias_pinned_toast">Alias fissato</string>
     <string name="alias_unpinned_toast">Alias sbloccato</string>
     <string name="e2e_identity_changed_blocked">Impossibile inviare il messaggio perché la chiave di crittografia di un destinatario è cambiata. Conferma la modifica nella tua casella di posta, poi invia di nuovo.</string>
+    <string name="e2e_handshake_floor_refused">Impossibile inviare il messaggio perché le chiavi di un destinatario non offrono più la protezione usata dai tuoi messaggi precedenti. Riprova più tardi.</string>
     <string name="link_device_fingerprint_label">Impronta digitale del dispositivo</string>
     <string name="link_device_fingerprint_placeholder">XXXX XXXX XXXX XXXX XXXX</string>
     <string name="link_device_fingerprint_hint">Inserisci l\'impronta digitale del dispositivo mostrata nell\'app che stai collegando. Alcune app la chiamano codice di verifica.</string>

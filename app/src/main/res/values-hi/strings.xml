@@ -3086,6 +3086,7 @@
     <string name="alias_pinned_toast">एलियास पिन हो गया</string>
     <string name="alias_unpinned_toast">एलियास से पिन हट गया</string>
     <string name="e2e_identity_changed_blocked">संदेश नहीं भेजा जा सका, क्योंकि किसी प्राप्तकर्ता की एन्क्रिप्शन कुंजी बदल गई है। अपने इनबॉक्स में बदलाव की पुष्टि करें, फिर दोबारा भेजें।</string>
+    <string name="e2e_handshake_floor_refused">संदेश नहीं भेजा जा सका, क्योंकि किसी प्राप्तकर्ता की कुंजियाँ अब वह सुरक्षा नहीं देतीं जो आपके पिछले संदेशों में इस्तेमाल हुई थी। बाद में फिर से कोशिश करें।</string>
     <string name="link_device_fingerprint_label">डिवाइस फ़िंगरप्रिंट</string>
     <string name="link_device_fingerprint_placeholder">XXXX XXXX XXXX XXXX XXXX</string>
     <string name="link_device_fingerprint_hint">जिस ऐप को आप लिंक कर रहे हैं, उसमें दिख रहा डिवाइस फ़िंगरप्रिंट डालें। कुछ ऐप इसे सत्यापन कोड कहते हैं।</string>

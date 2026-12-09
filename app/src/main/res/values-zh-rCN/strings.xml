@@ -3169,6 +3169,7 @@
     <string name="alias_pinned_toast">别名已置顶</string>
     <string name="alias_unpinned_toast">别名已取消置顶</string>
     <string name="e2e_identity_changed_blocked">某位收件人的加密密钥已更改，无法发送邮件。请在收件箱中确认此更改，然后重新发送。</string>
+    <string name="e2e_handshake_floor_refused">某位收件人的密钥已不再提供您之前邮件所使用的保护，无法发送邮件。请稍后重试。</string>
     <string name="link_device_fingerprint_label">设备指纹</string>
     <string name="link_device_fingerprint_placeholder">XXXX XXXX XXXX XXXX XXXX</string>
     <string name="link_device_fingerprint_hint">输入要关联的应用中显示的设备指纹。有些应用将其称为验证码。</string>
