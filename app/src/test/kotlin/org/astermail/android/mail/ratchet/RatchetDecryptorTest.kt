@@ -35,6 +35,9 @@ import io.mockk.spyk
 import io.mockk.unmockkObject
 import io.mockk.unmockkStatic
 import io.mockk.verify
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -5976,5 +5979,42 @@ class RatchetDecryptorTest {
         coVerify(exactly = 0) { keys_api.get_recipient_public_key(any(), any()) }
         val control = call_private_suspend(decryptor, "published_owner_fingerprint", "hello+tag@astermail.org", false)
         assertTrue(control is ByteArray)
+    }
+
+    @Test
+    fun `key standing checks for many messages from one sender share one directory lookup`() = runTest {
+        val identity_b64 = fresh_identity_b64()
+        val ratchet_api = directory_publishing(identity_b64)
+        val decryptor = lookup_decryptor(ratchet_api, mockk(relaxed = true))
+
+        repeat(25) {
+            val standing = call_private_suspend(decryptor, "sender_key_standing", "bob@astermail.org", identity_b64, AFTER_FLOOR)
+            assertEquals(SenderKeyStanding.CURRENT, standing)
+        }
+
+        coVerify(exactly = 1) { ratchet_api.fetch_own_ratchet_identity(any(), any()) }
+        coVerify(exactly = 1) { ratchet_api.fetch_identity_history(any(), any()) }
+    }
+
+    @Test
+    fun `concurrent key standing checks for one sender share one directory request`() = runTest {
+        val identity_b64 = fresh_identity_b64()
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val ratchet_api = mockk<RatchetApi>(relaxed = true)
+        coEvery { ratchet_api.fetch_own_ratchet_identity(any(), any()) } coAnswers {
+            gate.await()
+            OwnRatchetIdentityLookup.Found(RatchetIdentityResponse(kem_identity_key = identity_b64, signed_prekey = "spk"))
+        }
+        val decryptor = lookup_decryptor(ratchet_api, mockk(relaxed = true))
+
+        val checks = List(10) {
+            async { call_private_suspend(decryptor, "sender_key_standing", "bob@astermail.org", identity_b64, AFTER_FLOOR) }
+        }
+        runCurrent()
+        gate.complete(Unit)
+
+        assertEquals(List(10) { SenderKeyStanding.CURRENT }, checks.awaitAll())
+        coVerify(exactly = 1) { ratchet_api.fetch_own_ratchet_identity(any(), any()) }
+        coVerify(exactly = 1) { ratchet_api.fetch_identity_history(any(), any()) }
     }
 }

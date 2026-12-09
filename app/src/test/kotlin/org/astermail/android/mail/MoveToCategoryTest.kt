@@ -136,7 +136,7 @@ class MoveToCategoryTest {
     )
 
     private fun kotlinx.coroutines.test.TestScope.load(vararg items: InboxItem) {
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns
             Result.success(InboxPage(items.toList(), has_more = false, next_cursor = null, total = items.size))
         vm.load_inbox()
         advanceUntilIdle()

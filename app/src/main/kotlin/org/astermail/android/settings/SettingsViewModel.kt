@@ -380,6 +380,15 @@ data class DecryptedSignature(
     val placement: Int?,
 )
 
+data class OwnAddressRow(
+    val address: String,
+    val picture: String?,
+    val is_enabled: Boolean,
+)
+
+fun own_address_entry_targets(rows: List<OwnAddressRow>): List<String> =
+    rows.filter { it.is_enabled }.map { it.address }
+
 fun signature_sender_id(alias_id: String?): String? =
     alias_id?.removePrefix("domain-")?.removePrefix("ghost-")
 
@@ -4838,7 +4847,7 @@ class SettingsViewModel @Inject constructor(
         val store = external_pgp_key_store_provider?.get() ?: return
         viewModelScope.launch {
             try {
-                withContext(default_dispatcher) { store.load() }
+                withContext(default_dispatcher) { store.load(force = true) }
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
                 if (org.astermail.android.BuildConfig.DEBUG) android.util.Log.w("SettingsVM", "load_external_pgp_key", t)
@@ -8498,7 +8507,7 @@ class SettingsViewModel @Inject constructor(
             org.astermail.android.mail.OwnAddressAvatarSource.ALIAS,
             aliases
                 .filterNot { it.decryption_failed }
-                .map { it.address to it.profile_picture },
+                .map { OwnAddressRow(it.address, it.profile_picture, it.is_enabled) },
         )
     }
 
@@ -8507,7 +8516,7 @@ class SettingsViewModel @Inject constructor(
             org.astermail.android.mail.OwnAddressAvatarSource.GHOST,
             aliases
                 .filterNot { it.decryption_failed }
-                .map { it.address to null },
+                .map { OwnAddressRow(it.address, null, it.is_enabled) },
         )
     }
 
@@ -8516,24 +8525,27 @@ class SettingsViewModel @Inject constructor(
             org.astermail.android.mail.OwnAddressAvatarSource.DOMAIN_ADDRESS,
             addresses
                 .filterNot { it.decryption_failed }
-                .map { it.address to it.profile_picture },
+                .map { OwnAddressRow(it.address, it.profile_picture, it.is_enabled) },
         )
     }
 
     private fun prime_own_address_avatars(
         source: org.astermail.android.mail.OwnAddressAvatarSource,
-        addresses: List<Pair<String, String?>>,
+        addresses: List<OwnAddressRow>,
     ) {
         val account = account_store.get_current()
         val account_picture = account?.profile_picture?.takeIf { it.isNotBlank() }
         val account_color = account?.profile_color?.takeIf { it.isNotBlank() }
         val resolver = org.astermail.android.mail.AsterProfileResolverHolder.shared
         val published = mutableListOf<Pair<String, String?>>()
-        for ((address, picture) in addresses) {
+        val usable = mutableListOf<OwnAddressRow>()
+        for (row in addresses) {
+            val address = row.address
             val local_part = address.substringBefore('@', "")
             if (local_part.isBlank() || !address.contains('@')) continue
-            val resolved_picture = picture?.takeIf { it.isNotBlank() } ?: account_picture
+            val resolved_picture = row.picture?.takeIf { it.isNotBlank() } ?: account_picture
             published.add(address to resolved_picture)
+            usable.add(row)
             resolver?.prime(
                 email = address,
                 display_name = null,
@@ -8547,7 +8559,7 @@ class SettingsViewModel @Inject constructor(
             listOfNotNull(account?.email),
         )
         org.astermail.android.security.SenderTrustStore.set_own_addresses(source.name, published.map { it.first })
-        publish_own_address_entries(source.name, published.map { it.first })
+        publish_own_address_entries(source.name, own_address_entry_targets(usable))
     }
 
     private fun publish_own_address_entries(source: String, addresses: List<String>) {

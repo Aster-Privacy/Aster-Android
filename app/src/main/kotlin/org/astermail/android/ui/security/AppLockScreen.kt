@@ -118,6 +118,7 @@ import org.astermail.android.security.BiometricErrorOutcome
 import org.astermail.android.security.BiometricLaunchBlock
 import org.astermail.android.security.BiometricGatePreparation
 import org.astermail.android.security.BiometricUnlockGate
+import org.astermail.android.security.StrongBoxEnrollEvent
 import org.astermail.android.security.strong_biometric_usable
 import org.astermail.android.security.biometric_error_message
 import org.astermail.android.security.biometric_error_outcome
@@ -328,6 +329,7 @@ private fun app_lock_content(store: AppLockStore, on_sign_out: () -> Unit) {
                 if (store.complete_biometric_unlock(result.cryptoObject?.cipher ?: cipher, unlock_session = false)) {
                     reveal_app()
                 } else {
+                    if (BiometricUnlockGate.uses_strongbox(context)) BiometricUnlockGate.record_strongbox_event(context, StrongBoxEnrollEvent.KEY_FAULT)
                     BiometricUnlockGate.invalidate(context)
                     biometric_enrolled = false
                     error_msg = biometric_reset_str

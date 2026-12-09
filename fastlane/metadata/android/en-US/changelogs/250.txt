@@ -1,0 +1,8 @@
+Bug fixes and improvements:
+
+- Report spam now lives in the message's More menu.
+- Links keep their addresses when you show a message as plain text.
+- Long conversations open at the newest message, and the inbox refreshes faster.
+- Discarded drafts are deleted and no longer leave empty rows.
+- Fingerprint unlock setup works on more devices.
+- Attachments that fail to download reopen the message to try again.

@@ -21,6 +21,7 @@
 
 package org.astermail.android.ui.mail
 
+import androidx.compose.ui.text.style.TextAlign
 import compose.icons.TablerIcons
 import compose.icons.tablericons.*
 
@@ -250,6 +251,8 @@ fun FilteredInboxScreen(
                         text = stringResource(R.string.no_messages_in, filter_display_name),
                         color = colors.text_muted,
                         fontSize = 14.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = AsterSpacing.xl),
                     )
                 }
             } else {

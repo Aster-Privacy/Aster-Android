@@ -31,5 +31,7 @@
     <string name="app_lock_biometric_needs_app_lock">Aby używać biometrii, włącz blokadę aplikacji.</string>
     <string name="app_lock_biometric_needs_enrollment">Aby używać biometrii, dodaj odcisk palca lub twarz w ustawieniach telefonu.</string>
     <string name="app_lock_biometric_needs_update">Aby używać biometrii, zainstaluj najnowszą aktualizację zabezpieczeń na telefonie.</string>
+    <string name="app_lock_biometric_needs_strong_enrollment">Odblokowanie twarzą na tym telefonie nie jest wystarczająco bezpieczne dla blokady aplikacji. Aby korzystać z biometrii, dodaj odcisk palca w ustawieniach telefonu.</string>
+    <string name="app_lock_biometric_weak_only">Biometria na tym telefonie nie jest wystarczająco bezpieczna dla blokady aplikacji. Zamiast tego użyj kodu PIN lub blokady ekranu.</string>
     <string name="app_lock_biometric_enroll_failed">Nie udało się włączyć odblokowania biometrycznego. Spróbuj ponownie.</string>
 </resources>

@@ -1872,7 +1872,18 @@ class MailViewModel @Inject constructor(
             load_all_remaining_job?.cancel()
             filtered_list_time = 0L
         }
-        if (!force && current.items.isNotEmpty() && current.current_folder == folder) return
+        if (!force && current.items.isNotEmpty() && current.current_folder == folder) {
+            if (shown_list_needs_first_sync(
+                    list_loaded_at = current.list_loaded_at,
+                    is_refreshing = current.is_refreshing,
+                    load_active = inbox_load_job?.isActive == true,
+                    revalidate_active = silent_revalidate_job?.isActive == true,
+                )
+            ) {
+                silent_revalidate(folder)
+            }
+            return
+        }
         if (force && current.items.isNotEmpty() && current.current_folder == folder && !folder_cache.containsKey(folder)) {
             folder_cache[folder] = current
         }
@@ -2187,11 +2198,12 @@ class MailViewModel @Inject constructor(
         val load_gen = inbox_load_generation
         val refresh_gen = refresh_generation
         val read_filter = current_read_filter(folder)
+        val include_envelope = list_refresh_include_envelope(_inbox_state.value.items)
         silent_revalidate_job = viewModelScope.launch {
             val is_read = list_read_filter_query(read_filter)
             val result = runCatching {
                 kotlinx.coroutines.withTimeout(INBOX_FETCH_BACKSTOP_MS) {
-                    fetch_for_folder(folder, is_read = is_read).getOrThrow()
+                    fetch_for_folder(folder, is_read = is_read, include_envelope = include_envelope).getOrThrow()
                 }
             }.map { verify_loaded_rows(it, folder, is_read) }
             if (account_generation != gen) return@launch
@@ -5535,12 +5547,11 @@ class MailViewModel @Inject constructor(
     }
 
     fun trash(all_item_ids: List<String>, thread_count: Int = 1, message_scope: Boolean = false) {
-        val in_drafts = _inbox_state.value.current_folder == "drafts"
-        val local_drafts = if (in_drafts) all_item_ids.filter { is_local_draft_id(it) } else emptyList()
-        if (local_drafts.isNotEmpty()) delete_draft_items(local_drafts)
-        val target_ids = all_item_ids.filter { it !in local_drafts }
-        if (target_ids.isEmpty()) return
-        @Suppress("NAME_SHADOWING") val message_scope = message_scope || in_drafts
+        if (_inbox_state.value.current_folder == "drafts") {
+            delete_draft_items(all_item_ids)
+            return
+        }
+        val target_ids = all_item_ids
         val had_demo = DEMO_PHISH_ITEM_ID in target_ids
         val item_ids = handle_demo_in(target_ids)
         if (item_ids.isEmpty()) {
@@ -5718,7 +5729,7 @@ class MailViewModel @Inject constructor(
                         load_stats()
                     }
                     false -> {
-                        confirm_stats_delta(stats_change)
+                        revert_stats_delta(stats_change)
                         undo_local_restore(removed_items)
                         emit_toast(context.getString(R.string.failed_to_delete_draft))
                     }
@@ -7233,9 +7244,10 @@ class MailViewModel @Inject constructor(
                 runCatching { repository.drain_pending_actions_now() }
             }
             val is_read = list_read_filter_query(read_filter)
+            val include_envelope = list_refresh_include_envelope(_inbox_state.value.items)
             val result = runCatching {
                 kotlinx.coroutines.withTimeout(PULL_REFRESH_BACKSTOP_MS) {
-                    fetch_for_folder(folder, is_read = is_read).getOrThrow()
+                    fetch_for_folder(folder, is_read = is_read, include_envelope = include_envelope).getOrThrow()
                 }
             }.map { verify_loaded_rows(it, folder, is_read) }
             if (account_generation != gen) return@launch
@@ -7829,14 +7841,15 @@ class MailViewModel @Inject constructor(
         cursor: String? = null,
         limit: Int = page_size,
         is_read: Boolean? = null,
+        include_envelope: Boolean? = null,
     ): Result<InboxPage> = when (folder) {
-        "inbox" -> repository.fetch_inbox(limit = limit, cursor = cursor, order = list_order, is_read = is_read)
-        "sent" -> repository.fetch_sent(limit = limit, cursor = cursor, order = list_order, is_read = is_read)
+        "inbox" -> repository.fetch_inbox(limit = limit, cursor = cursor, order = list_order, is_read = is_read, include_envelope = include_envelope)
+        "sent" -> repository.fetch_sent(limit = limit, cursor = cursor, order = list_order, is_read = is_read, include_envelope = include_envelope)
         "drafts" -> repository.fetch_drafts(limit = limit, cursor = cursor)
-        "starred" -> repository.fetch_starred(limit = limit, cursor = cursor, order = list_order, is_read = is_read)
-        "trash" -> repository.fetch_trash(limit = limit, cursor = cursor, order = list_order, is_read = is_read)
-        "spam" -> repository.fetch_spam(limit = limit, cursor = cursor, order = list_order, is_read = is_read)
-        "archive" -> repository.fetch_archive(limit = limit, cursor = cursor, order = list_order, is_read = is_read)
+        "starred" -> repository.fetch_starred(limit = limit, cursor = cursor, order = list_order, is_read = is_read, include_envelope = include_envelope)
+        "trash" -> repository.fetch_trash(limit = limit, cursor = cursor, order = list_order, is_read = is_read, include_envelope = include_envelope)
+        "spam" -> repository.fetch_spam(limit = limit, cursor = cursor, order = list_order, is_read = is_read, include_envelope = include_envelope)
+        "archive" -> repository.fetch_archive(limit = limit, cursor = cursor, order = list_order, is_read = is_read, include_envelope = include_envelope)
         "scheduled" -> repository.fetch_scheduled(limit = limit, cursor = cursor, order = list_order)
         "snoozed" -> repository.fetch_snoozed(limit = limit, cursor = cursor, order = list_order, is_read = is_read)
         else -> when {
@@ -7848,14 +7861,15 @@ class MailViewModel @Inject constructor(
                 include_spam = all_mail_includes_spam(folder),
                 include_trash = all_mail_includes_trash(folder),
                 is_read = is_read,
+                include_envelope = include_envelope,
             )
             folder.startsWith("label:") -> {
                 val label_token = folder.removePrefix("label:")
-                repository.fetch_inbox(limit = limit, item_type = null, label_token = label_token, offset = cursor?.toIntOrNull(), order = list_order, is_read = is_read)
+                repository.fetch_inbox(limit = limit, item_type = null, label_token = label_token, offset = cursor?.toIntOrNull(), order = list_order, is_read = is_read, include_envelope = include_envelope)
             }
             folder.startsWith("tag:") -> {
                 val tag_token = folder.removePrefix("tag:")
-                repository.fetch_inbox(limit = limit, item_type = null, tag_token = tag_token, offset = cursor?.toIntOrNull(), order = list_order, is_read = is_read)
+                repository.fetch_inbox(limit = limit, item_type = null, tag_token = tag_token, offset = cursor?.toIntOrNull(), order = list_order, is_read = is_read, include_envelope = include_envelope)
             }
             folder.startsWith("routing:") -> {
                 val routing_scope = parse_alias_routing_folder(folder)
@@ -7868,12 +7882,13 @@ class MailViewModel @Inject constructor(
                     order = list_order,
                     direction = alias_direction_query(routing_scope.direction),
                     is_read = is_read,
+                    include_envelope = include_envelope,
                 )
             }
             !is_folder_token(folder) -> Result.success(
                 InboxPage(items = emptyList(), has_more = false, next_cursor = null, total = 0),
             )
-            else -> repository.fetch_inbox(limit = limit, item_type = null, label_token = folder, offset = cursor?.toIntOrNull(), order = list_order, is_read = is_read)
+            else -> repository.fetch_inbox(limit = limit, item_type = null, label_token = folder, offset = cursor?.toIntOrNull(), order = list_order, is_read = is_read, include_envelope = include_envelope)
         }
     }
 }
@@ -7987,6 +8002,16 @@ private val CURSOR_PAGED_FOLDERS = setOf("inbox", "sent", "drafts", "starred", "
 
 internal fun resume_retry_due(loaded_at: Long?, resumed_at: Long): Boolean =
     loaded_at == null || loaded_at < resumed_at
+
+internal fun list_refresh_include_envelope(shown: List<InboxItem>): Boolean? =
+    if (shown.any(::inbox_row_is_settled)) false else null
+
+internal fun shown_list_needs_first_sync(
+    list_loaded_at: Long,
+    is_refreshing: Boolean,
+    load_active: Boolean,
+    revalidate_active: Boolean,
+): Boolean = list_loaded_at <= 0L && !is_refreshing && !load_active && !revalidate_active
 
 internal fun stats_stale(stats_loaded_at: Long, now: Long): Boolean =
     stats_loaded_at <= 0L || now - stats_loaded_at >= STATS_TTL_MS

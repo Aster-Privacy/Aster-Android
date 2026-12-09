@@ -3094,6 +3094,7 @@ class MailRepository @Inject constructor(
         direction: String? = null,
         is_read: Boolean? = null,
         backfill_envelopes: Boolean = false,
+        include_envelope: Boolean? = null,
     ): Result<InboxPage> = runCatching {
         val is_received = item_type == "received"
         val is_plain_inbox = is_received && label_token == null && tag_token == null && routing_token == null
@@ -3118,6 +3119,7 @@ class MailRepository @Inject constructor(
             skip_total = if (cursor != null || (offset ?: 0) > 0) true else null,
             pinned_first = true,
             is_read = is_read,
+            include_envelope = include_envelope,
         )
         val filtered_raw = if (is_received) {
             val now_ms = System.currentTimeMillis()
@@ -3129,7 +3131,7 @@ class MailRepository @Inject constructor(
         if (item_type?.trim()?.lowercase() in OWN_AUTHORED_ITEM_TYPES) {
             filtered_raw.forEach { remember_own_authored(it.id) }
         }
-        if (label_token != null) offer_unlocked_folder_rekey(label_token, response.items)
+        if (label_token != null && include_envelope != false) offer_unlocked_folder_rekey(label_token, response.items)
         val batch = decrypt_items_batch(filtered_raw, list_envelope_backfill_budget_ms(backfill_envelopes))
         val next_cursor = if (is_token_scope && response.next_cursor == null && response.has_more) {
             ((offset ?: 0) + response.items.size).toString()
@@ -3171,8 +3173,8 @@ class MailRepository @Inject constructor(
         runCatching { java.time.OffsetDateTime.parse(value).toInstant().toEpochMilli() }.getOrNull()
     }
 
-    suspend fun fetch_sent(limit: Int = 50, cursor: String? = null, order: String? = null, is_read: Boolean? = null): Result<InboxPage> {
-        return fetch_inbox(limit, cursor, "sent", label_token = null, order = order, is_read = is_read)
+    suspend fun fetch_sent(limit: Int = 50, cursor: String? = null, order: String? = null, is_read: Boolean? = null, include_envelope: Boolean? = null): Result<InboxPage> {
+        return fetch_inbox(limit, cursor, "sent", label_token = null, order = order, is_read = is_read, include_envelope = include_envelope)
     }
 
     suspend fun fetch_drafts(limit: Int = 50, cursor: String? = null): Result<InboxPage> = runCatching {
@@ -3196,26 +3198,26 @@ class MailRepository @Inject constructor(
         )
     }
 
-    suspend fun fetch_starred(limit: Int = 50, cursor: String? = null, order: String? = null, is_read: Boolean? = null): Result<InboxPage> = runCatching {
-        val response = mail_api.list_messages(limit = limit, cursor = cursor, is_starred = true, skip_total = if (cursor != null) true else null, order = order, group_by_thread = conversation_grouping, pinned_first = true, is_read = is_read)
+    suspend fun fetch_starred(limit: Int = 50, cursor: String? = null, order: String? = null, is_read: Boolean? = null, include_envelope: Boolean? = null): Result<InboxPage> = runCatching {
+        val response = mail_api.list_messages(limit = limit, cursor = cursor, is_starred = true, skip_total = if (cursor != null) true else null, order = order, group_by_thread = conversation_grouping, pinned_first = true, is_read = is_read, include_envelope = include_envelope)
         val batch = decrypt_items_batch(response.items)
         InboxPage(batch.visible.filterNot { it.is_spam }, response.has_more, response.next_cursor, response.total.takeIf { it >= 0 }, batch.server_ids)
     }
 
-    suspend fun fetch_trash(limit: Int = 50, cursor: String? = null, order: String? = null, is_read: Boolean? = null): Result<InboxPage> = runCatching {
-        val response = mail_api.list_messages(limit = limit, cursor = cursor, is_trashed = true, skip_total = if (cursor != null) true else null, order = order, group_by_thread = conversation_grouping, pinned_first = true, is_read = is_read)
+    suspend fun fetch_trash(limit: Int = 50, cursor: String? = null, order: String? = null, is_read: Boolean? = null, include_envelope: Boolean? = null): Result<InboxPage> = runCatching {
+        val response = mail_api.list_messages(limit = limit, cursor = cursor, is_trashed = true, skip_total = if (cursor != null) true else null, order = order, group_by_thread = conversation_grouping, pinned_first = true, is_read = is_read, include_envelope = include_envelope)
         val batch = decrypt_items_batch(response.items)
         InboxPage(batch.visible, response.has_more, response.next_cursor, response.total.takeIf { it >= 0 }, batch.server_ids)
     }
 
-    suspend fun fetch_spam(limit: Int = 50, cursor: String? = null, order: String? = null, is_read: Boolean? = null): Result<InboxPage> = runCatching {
-        val response = mail_api.list_messages(limit = limit, cursor = cursor, is_spam = true, skip_total = if (cursor != null) true else null, order = order, group_by_thread = conversation_grouping, pinned_first = true, is_read = is_read)
+    suspend fun fetch_spam(limit: Int = 50, cursor: String? = null, order: String? = null, is_read: Boolean? = null, include_envelope: Boolean? = null): Result<InboxPage> = runCatching {
+        val response = mail_api.list_messages(limit = limit, cursor = cursor, is_spam = true, skip_total = if (cursor != null) true else null, order = order, group_by_thread = conversation_grouping, pinned_first = true, is_read = is_read, include_envelope = include_envelope)
         val batch = decrypt_items_batch(response.items)
         InboxPage(batch.visible, response.has_more, response.next_cursor, response.total.takeIf { it >= 0 }, batch.server_ids)
     }
 
-    suspend fun fetch_archive(limit: Int = 50, cursor: String? = null, order: String? = null, is_read: Boolean? = null): Result<InboxPage> = runCatching {
-        val response = mail_api.list_messages(limit = limit, cursor = cursor, is_archived = true, skip_total = if (cursor != null) true else null, order = order, group_by_thread = conversation_grouping, pinned_first = true, is_read = is_read)
+    suspend fun fetch_archive(limit: Int = 50, cursor: String? = null, order: String? = null, is_read: Boolean? = null, include_envelope: Boolean? = null): Result<InboxPage> = runCatching {
+        val response = mail_api.list_messages(limit = limit, cursor = cursor, is_archived = true, skip_total = if (cursor != null) true else null, order = order, group_by_thread = conversation_grouping, pinned_first = true, is_read = is_read, include_envelope = include_envelope)
         val batch = decrypt_items_batch(response.items)
         InboxPage(batch.visible, response.has_more, response.next_cursor, response.total.takeIf { it >= 0 }, batch.server_ids)
     }
@@ -6816,14 +6818,19 @@ class MailRepository @Inject constructor(
         if (DecryptedMimeAttachments.is_local(attachment_id)) return read_local_attachment(attachment_id)
         return try {
             val att = mail_api.get_attachment(attachment_id)
-            val meta = resolve_single_attachment_meta(att)
-            val data = decrypt_attachment_data(
-                att.encrypted_data,
-                att.data_nonce,
-                meta.session_key,
+            val (meta, data) = with_attachment_key_recovery(
                 att.mail_item_id,
-                att.seq_num,
-            )
+                rehydrate = { owner -> fetch_single_message(owner) },
+            ) {
+                val resolved = resolve_single_attachment_meta(att)
+                resolved to decrypt_attachment_data(
+                    att.encrypted_data,
+                    att.data_nonce,
+                    resolved.session_key,
+                    att.mail_item_id,
+                    att.seq_num,
+                )
+            }
             Pair(
                 org.astermail.android.ui.mail.MessageAttachment(
                     id = att.id,

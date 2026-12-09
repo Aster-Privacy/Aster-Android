@@ -124,6 +124,8 @@ class BiometricPromptPolicyTest {
         assertFalse(should_retry_biometric_enroll_without_strongbox(true, true, BiometricPrompt.ERROR_NEGATIVE_BUTTON))
         assertFalse(should_retry_biometric_enroll_without_strongbox(true, true, BiometricPrompt.ERROR_CANCELED))
         assertFalse(should_retry_biometric_enroll_without_strongbox(true, true, BiometricPrompt.ERROR_LOCKOUT))
-        assertFalse(should_retry_biometric_enroll_without_strongbox(true, true, BiometricPrompt.ERROR_HW_UNAVAILABLE))
+        assertTrue(should_retry_biometric_enroll_without_strongbox(true, true, BiometricPrompt.ERROR_HW_UNAVAILABLE))
+        assertFalse(should_retry_biometric_enroll_without_strongbox(true, true, BiometricPrompt.ERROR_TIMEOUT))
+        assertFalse(should_retry_biometric_enroll_without_strongbox(true, true, BiometricPrompt.ERROR_NO_BIOMETRICS))
     }
 }

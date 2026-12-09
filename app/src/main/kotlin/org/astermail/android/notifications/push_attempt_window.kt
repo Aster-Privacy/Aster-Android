@@ -22,3 +22,11 @@ package org.astermail.android.notifications
 
 internal fun attempt_stamp_after(succeeded: Boolean, attempted_at_ms: Long): Long =
     if (succeeded) attempted_at_ms else 0L
+
+internal const val SUBSCRIBE_REFUSED_WAIT_MS = 6L * 60L * 60L * 1000L
+
+internal fun subscribe_refused_until(status: Int, attempted_at_ms: Long): Long =
+    if (status in 400..499 && status != 408 && status != 429) attempted_at_ms + SUBSCRIBE_REFUSED_WAIT_MS else 0L
+
+internal fun subscribe_paused(refused_endpoint: String?, refused_until_ms: Long, endpoint: String, now_ms: Long): Boolean =
+    refused_endpoint == endpoint && now_ms < refused_until_ms

@@ -260,6 +260,46 @@ class AddressIdentityDirectoryTest {
         coVerify(exactly = 2) { ratchet_api.upload_address_bundle(any()) }
     }
 
+    @Test
+    fun `refused address is not uploaded again until the hold ends`() = runTest {
+        coEvery { ratchet_api.upload_address_bundle(any()) } returns AddressBundleUpload.Rejected
+        val directory = new_directory()
+        directory.publish_address_entries(listOf("other@aster.cx"))
+        coVerify(exactly = 1) { ratchet_api.upload_address_bundle(any()) }
+        clock += AddressIdentityDirectory.INACTIVE_RETRY_MS + 1
+        directory.publish_address_entries(listOf("other@aster.cx"))
+        coVerify(exactly = 1) { ratchet_api.upload_address_bundle(any()) }
+        clock += AddressIdentityDirectory.REJECTED_HOLD_MS
+        directory.publish_address_entries(listOf("other@aster.cx"))
+        coVerify(exactly = 2) { ratchet_api.upload_address_bundle(any()) }
+    }
+
+    private class MemoryRefusalStore : AddressRefusalStore(io.mockk.mockk(relaxed = true)) {
+        val entries = HashMap<String, Long>()
+        override fun refused_until(key: String): Long = entries[key] ?: 0L
+        override fun refuse(key: String, until: Long, now: Long) { entries[key] = until }
+    }
+
+    @Test
+    fun `refused address is not uploaded again after a restart until the hold ends`() = runTest {
+        coEvery { ratchet_api.upload_address_bundle(any()) } returns AddressBundleUpload.Rejected
+        val refusals = MemoryRefusalStore()
+        val directory = AddressIdentityDirectory(session_key_store, ratchet_api, identity_pins, refusals = refusals)
+            .also { it.now_ms = { clock } }
+        assertEquals(own_source.identity_public, directory.resolve_sender_identity(alias)?.identity_public)
+        val first_round = AddressIdentity.entry_forms(AddressIdentity.normalize(alias)).size
+        coVerify(exactly = first_round) { ratchet_api.upload_address_bundle(any()) }
+        clock += AddressIdentityDirectory.INACTIVE_RETRY_MS + 1
+        val restarted = AddressIdentityDirectory(session_key_store, ratchet_api, identity_pins, refusals = refusals)
+            .also { it.now_ms = { clock } }
+        assertEquals(own_source.identity_public, restarted.resolve_sender_identity(alias)?.identity_public)
+        restarted.publish_address_entries(listOf(alias))
+        coVerify(exactly = first_round) { ratchet_api.upload_address_bundle(any()) }
+        clock += AddressIdentityDirectory.REJECTED_HOLD_MS + 1
+        restarted.resolve_sender_identity(alias)
+        coVerify(exactly = first_round * 2) { ratchet_api.upload_address_bundle(any()) }
+    }
+
     private fun own_entry(source: AddressKeySource = own_source): PrekeyBundleResponse {
         val entry = checkNotNull(AddressIdentity.sign_entry(source, emptyList(), alias))
         return PrekeyBundleResponse(

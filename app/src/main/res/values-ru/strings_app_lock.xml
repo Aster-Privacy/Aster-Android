@@ -31,5 +31,7 @@
     <string name="app_lock_biometric_needs_app_lock">Чтобы использовать биометрию, включите блокировку приложения.</string>
     <string name="app_lock_biometric_needs_enrollment">Чтобы использовать биометрию, добавьте отпечаток пальца или лицо в настройках телефона.</string>
     <string name="app_lock_biometric_needs_update">Чтобы использовать биометрию, установите последнее обновление безопасности на телефон.</string>
+    <string name="app_lock_biometric_needs_strong_enrollment">Разблокировка по лицу на этом телефоне недостаточно надежна для блокировки приложения. Чтобы использовать биометрию, добавьте отпечаток пальца в настройках телефона.</string>
+    <string name="app_lock_biometric_weak_only">Биометрия на этом телефоне недостаточно надежна для блокировки приложения. Используйте PIN-код или блокировку экрана.</string>
     <string name="app_lock_biometric_enroll_failed">Не удалось включить биометрическую разблокировку. Попробуйте ещё раз.</string>
 </resources>

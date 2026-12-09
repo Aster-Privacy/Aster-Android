@@ -21,6 +21,7 @@
 
 package org.astermail.android.ui.settings.detail
 
+import androidx.compose.ui.text.style.TextAlign
 import compose.icons.TablerIcons
 import compose.icons.tablericons.*
 
@@ -250,6 +251,7 @@ fun SmtpTokensScreen(on_back: () -> Unit, on_upgrade: () -> Unit = {}) {
                             text = stringResource(R.string.smtp_tokens_empty),
                             color = colors.text_secondary,
                             fontSize = 14.sp,
+                            textAlign = TextAlign.Center,
                         )
                     }
                 } else {

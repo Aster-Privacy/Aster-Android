@@ -685,6 +685,47 @@ class EnvelopeV2StepTest {
     }
 
     @Test
+    fun a_refused_admission_is_not_asked_again_on_every_launch() = runBlocking {
+        val server = SentServer()
+        server.admission = ApiReply(409, code = VAULT_LEVEL2_NOT_ADMITTED_CODE)
+        var stored_until = 0L
+        var now = 1_000L
+        val launch: suspend () -> Boolean = {
+            request_level2_admission_paced(
+                api = server,
+                paused_until = { stored_until },
+                pause_until = { stored_until = it },
+                now_ms = { now },
+            )
+        }
+
+        repeat(5) {
+            assertFalse(launch())
+            now += 10L * 60L * 1000L
+        }
+        assertEquals(1, server.posts.size)
+
+        now = 1_000L + REKEY_NOT_ADMITTED_WAIT_SECS * 1000L
+        server.admission = ApiReply(200, JsonObject(mapOf("level2_admitted" to JsonPrimitive(true))))
+        assertTrue(launch())
+        assertEquals(2, server.posts.size)
+        assertEquals(0L, stored_until)
+    }
+
+    @Test
+    fun a_busy_server_does_not_pause_admission() = runBlocking {
+        val server = SentServer()
+        server.admission = ApiReply(503)
+        var stored_until = 0L
+        assertFalse(request_level2_admission_paced(server, { stored_until }, { stored_until = it }, { 5L }))
+        assertEquals(0L, stored_until)
+        server.admission = ApiReply(429)
+        assertFalse(request_level2_admission_paced(server, { stored_until }, { stored_until = it }, { 6L }))
+        assertEquals(0L, stored_until)
+        assertEquals(2, server.posts.size)
+    }
+
+    @Test
     fun level_two_envelopes_open_with_any_known_key() {
         val current = ByteArray(32) { 3 }
         val legacy = ByteArray(32) { 5 }

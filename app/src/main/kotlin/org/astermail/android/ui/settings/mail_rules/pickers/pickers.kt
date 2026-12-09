@@ -748,6 +748,7 @@ private fun picker_empty_state(
             color = colors.text_primary,
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(AsterSpacing.xs))
         Text(

@@ -31,5 +31,7 @@
     <string name="app_lock_biometric_needs_app_lock">Para usar a biometria, ative o bloqueio do app.</string>
     <string name="app_lock_biometric_needs_enrollment">Para usar a biometria, adicione uma impressão digital ou um rosto nas configurações do celular.</string>
     <string name="app_lock_biometric_needs_update">Para usar a biometria, instale a atualização de segurança mais recente no celular.</string>
+    <string name="app_lock_biometric_needs_strong_enrollment">O desbloqueio facial deste celular não é seguro o bastante para o bloqueio do app. Para usar a biometria, adicione uma impressão digital nas configurações do celular.</string>
+    <string name="app_lock_biometric_weak_only">A biometria deste celular não é segura o bastante para o bloqueio do app. Use seu PIN ou o bloqueio de tela.</string>
     <string name="app_lock_biometric_enroll_failed">Não foi possível ativar o desbloqueio biométrico. Tente de novo.</string>
 </resources>

@@ -327,6 +327,7 @@ private fun empty_state(on_new: () -> Unit) {
             color = colors.text_primary,
             fontSize = 17.sp,
             fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(AsterSpacing.xs))
         Text(

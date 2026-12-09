@@ -23,6 +23,11 @@ package org.astermail.android.ui.common
 
 import androidx.compose.foundation.OverscrollEffect
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.gestures.FlingBehavior
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.ScrollScope
+import androidx.compose.foundation.gestures.rememberScrollableState
+import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.overscroll
 import androidx.compose.foundation.rememberOverscrollEffect
 import androidx.compose.foundation.rememberScrollState
@@ -75,4 +80,35 @@ fun Modifier.sheet_scroll_with_indicator(state: ScrollState = rememberScrollStat
         .vertical_scroll_indicator(state)
         .overscroll(effect)
         .verticalScroll(state, overscrollEffect = null)
+}
+
+private val sheet_pass_through_fling = object : FlingBehavior {
+    override suspend fun ScrollScope.performFling(initialVelocity: Float): Float = initialVelocity
+}
+
+@Composable
+fun Modifier.sheet_block_upward_drag(): Modifier {
+    val scroll_state = rememberScrollableState { 0f }
+    val connection = remember {
+        object : NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset = if (available.y < 0f) Offset(0f, available.y) else Offset.Zero
+
+            override suspend fun onPreFling(available: Velocity): Velocity =
+                if (available.y < 0f) Velocity(0f, available.y) else Velocity.Zero
+
+            override suspend fun onPostFling(
+                consumed: Velocity,
+                available: Velocity,
+            ): Velocity = if (available.y < 0f) Velocity(0f, available.y) else Velocity.Zero
+        }
+    }
+    return nestedScroll(connection).scrollable(
+        state = scroll_state,
+        orientation = Orientation.Vertical,
+        flingBehavior = sheet_pass_through_fling,
+    )
 }

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="deselect">Deselecteren</string>
-    <string name="discard_drafts_confirm_message">Verwijderde concepten gaan naar de prullenbak, waar je ze kunt herstellen.</string>
+    <string name="discard_drafts_confirm_message">Je kunt verwijderde concepten niet herstellen.</string>
     <plurals name="discard_drafts_confirm_title">
         <item quantity="one">%d concept verwijderen?</item>
         <item quantity="other">%d concepten verwijderen?</item>

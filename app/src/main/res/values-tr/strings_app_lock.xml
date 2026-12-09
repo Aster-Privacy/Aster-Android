@@ -31,5 +31,7 @@
     <string name="app_lock_biometric_needs_app_lock">Biyometrik kullanmak için uygulama kilidini açın.</string>
     <string name="app_lock_biometric_needs_enrollment">Biyometrik kullanmak için telefonunuzun ayarlarından parmak izi veya yüz ekleyin.</string>
     <string name="app_lock_biometric_needs_update">Biyometrik kullanmak için telefonunuza en son güvenlik güncellemesini yükleyin.</string>
+    <string name="app_lock_biometric_needs_strong_enrollment">Bu telefondaki yüz tanıma kilidi, uygulama kilidi için yeterince güvenli değil. Biyometrik kullanmak için telefonunuzun ayarlarından bir parmak izi ekleyin.</string>
+    <string name="app_lock_biometric_weak_only">Bu telefondaki biyometrik doğrulama, uygulama kilidi için yeterince güvenli değil. Bunun yerine PIN\'inizi veya ekran kilidinizi kullanın.</string>
     <string name="app_lock_biometric_enroll_failed">Biyometrik kilit açma etkinleştirilemedi. Tekrar deneyin.</string>
 </resources>

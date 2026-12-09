@@ -89,12 +89,17 @@ class MailPollingWorker(
 
         val token_store = TokenStore(context)
         if (token_store.access_token == null) return Result.success()
+        if (DeadSessionGate.is_paused(prefs, token_store.refresh_token)) return Result.success()
 
-        runCatching {
-            val refresher = EntryPointAccessors
+        val refresher = runCatching {
+            EntryPointAccessors
                 .fromApplication(applicationContext, PersistentPushService.SessionEntryPoint::class.java)
                 .session_refresher()
-            org.astermail.android.api.auth.refresh_if_expiring(token_store.access_token, refresher)
+        }.getOrNull()
+        if (refresher != null) {
+            runCatching {
+                org.astermail.android.api.auth.refresh_if_expiring(token_store.access_token, refresher)
+            }
         }
 
         if (UnifiedPushState.has_pending_registration(context)) {
@@ -132,14 +137,21 @@ class MailPollingWorker(
         } catch (_: Throwable) {
             return Result.retry()
         }
-        check_billing_state(prefs, client)
-
         val result = try {
             poll_and_notify(context, prefs, MailApiImpl(client))
+        } catch (_: ApiError.UnauthorizedError) {
+            val presented = token_store.refresh_token
+            val dead = refresher != null && DeadSessionGate.confirm_dead(
+                refresh = { refresher.refresh() },
+                me = { org.astermail.android.api.auth.AuthApiImpl(client).me() },
+            )
+            if (dead) DeadSessionGate.mark_dead(prefs, presented)
+            return Result.success()
         } catch (t: Throwable) {
             if (t is kotlinx.coroutines.CancellationException) throw t
             Result.retry()
         }
+        check_billing_state(prefs, client)
         notifier.reconcile_active_notifications()
         return result
     }
@@ -177,10 +189,10 @@ class MailPollingWorker(
     ): Result {
         val stats = try {
             kotlinx.coroutines.withTimeout(20_000L) { mail_api.get_stats() }
-        } catch (_: ApiError.UnauthorizedError) {
-            return Result.success()
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (unauthorized: ApiError.UnauthorizedError) {
+            throw unauthorized
         } catch (_: Throwable) {
             return Result.retry()
         }
