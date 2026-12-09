@@ -1,6 +1,0 @@
-Bug fixes and improvements:
-
-- When you pull to refresh, new replies show their conversation right away instead of Loading.
-- Your inbox refreshes when you open the app.
-- You get one notification for each new sign-in instead of two.
-- Offers no longer appear while you sign in or add an account.

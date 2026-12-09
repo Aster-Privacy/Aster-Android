@@ -1,7 +1,7 @@
 Bug fixes and improvements:
 
 - The app no longer freezes at startup on some phones.
-- Large inboxes, including imported mail, load much faster.
-- Messages that take longer to load no longer stay on Loading.
+- Your inbox refreshes when you open the app and loads much faster.
+- New replies show their conversation right away instead of Loading.
+- You get one notification for each new sign-in instead of two.
 - Search keeps indexing where it left off after a restart.
-- The advanced search sheet no longer bounces when you drag it up.
