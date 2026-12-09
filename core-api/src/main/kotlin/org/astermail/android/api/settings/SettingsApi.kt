@@ -73,6 +73,7 @@ data class ChangePasswordRequest(
     val totp_code: String? = null,
     val hardware_key_assertion: org.astermail.android.api.security.StepUpKeyAssertion? = null,
     val storage_key_ids: org.astermail.android.api.StorageKeyIdsBody? = null,
+    val vault_history_absorbed: Boolean? = null,
 )
 
 @Serializable
