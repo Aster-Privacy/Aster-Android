@@ -1422,6 +1422,11 @@ class MailViewModel @Inject constructor(
         val started = override_clock_ms()
         last_wake_sync_at = started
         run_wake_sync(folder)
+        schedule_sync_retries(folder, started)
+        return true
+    }
+
+    private fun schedule_sync_retries(folder: String, started: Long) {
         wake_retry_job?.cancel()
         wake_retry_job = viewModelScope.launch {
             for (wait in WAKE_SYNC_RETRY_DELAYS_MS) {
@@ -1435,7 +1440,13 @@ class MailViewModel @Inject constructor(
                 run_wake_sync(folder)
             }
         }
-        return true
+    }
+
+    private fun ensure_first_sync(folder: String) {
+        val started = override_clock_ms()
+        val busy = inbox_load_job?.isActive == true || silent_revalidate_job?.isActive == true
+        if (!busy) silent_revalidate(folder)
+        if (wake_retry_job?.isActive != true) schedule_sync_retries(folder, started)
     }
 
     private fun run_wake_sync(folder: String) {
@@ -1917,11 +1928,11 @@ class MailViewModel @Inject constructor(
             if (shown_list_needs_first_sync(
                     list_loaded_at = current.list_loaded_at,
                     is_refreshing = current.is_refreshing,
-                    load_active = inbox_load_job?.isActive == true,
-                    revalidate_active = silent_revalidate_job?.isActive == true,
+                    load_active = false,
+                    revalidate_active = false,
                 )
             ) {
-                silent_revalidate(folder)
+                ensure_first_sync(folder)
             }
             return
         }
@@ -2090,6 +2101,7 @@ class MailViewModel @Inject constructor(
                 },
                 onFailure = { t ->
                     val keep_items = _inbox_state.value.items.isNotEmpty()
+                    if (keep_items && wake_retry_job?.isActive != true) schedule_sync_retries(folder, override_clock_ms())
                     val known_empty = is_offline_failure(t) && folder_known_empty(folder, _inbox_state.value.stats)
                     _inbox_state.value = _inbox_state.value.copy(
                         is_loading = false,

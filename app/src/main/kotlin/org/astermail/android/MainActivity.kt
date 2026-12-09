@@ -678,6 +678,21 @@ private fun AsterRoot() {
     }
 }
 
+private val special_offer_hidden_routes = setOf(
+    routes.onboarding,
+    routes.welcome,
+    routes.sign_in,
+    routes.register,
+    routes.forgot_password,
+    routes.guard_approve.substringBefore('/'),
+)
+
+internal fun special_offer_allowed_on(route: String?): Boolean {
+    if (route == null) return true
+    val base = route.substringBefore('?').substringBefore('/')
+    return base !in special_offer_hidden_routes
+}
+
 private object routes {
     const val onboarding = "onboarding"
     const val welcome = "welcome"
@@ -2293,9 +2308,9 @@ composable(routes.settings_detail("family")) {
 
     if (is_signed_in_state) {
         val offer_allowed by remember(nav_controller) {
-            nav_controller.currentBackStackEntryFlow.map { it.destination.route != routes.register }
-        }.collectAsState(initial = true)
-        if (!is_locked && offer_allowed) {
+            nav_controller.currentBackStackEntryFlow.map { special_offer_allowed_on(it.destination.route) }
+        }.collectAsState(initial = special_offer_allowed_on(nav_controller.currentDestination?.route))
+        if (!is_locked && offer_allowed && pending.pending_account_link.value == null) {
             if (BuildConfig.SPECIAL_OFFER) org.astermail.android.ui.upgrade.SpecialOfferHost()
         }
     }

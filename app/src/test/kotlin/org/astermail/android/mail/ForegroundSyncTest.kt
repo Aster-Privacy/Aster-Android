@@ -181,6 +181,66 @@ class ForegroundSyncTest {
     }
 
     @Test
+    fun `cold start with rows on disk retries the list when the first fetch fails`() = runTest {
+        start_with_disk_rows("a", "b")
+        val calls = serve(
+            { Result.failure(java.io.IOException("offline")) },
+            { Result.success(page("new", "a", "b")) },
+        )
+        runCurrent()
+
+        vm.load_inbox("inbox")
+        runCurrent()
+        assertEquals(1, calls())
+        assertEquals(listOf("a", "b"), vm.inbox_state.value.items.map { it.id })
+
+        clock += 3_000L
+        advanceTimeBy(3_100L)
+        runCurrent()
+
+        assertEquals(2, calls())
+        assertEquals(listOf("new", "a", "b"), vm.inbox_state.value.items.map { it.id })
+        assertTrue(vm.inbox_state.value.list_loaded_at > 0L)
+    }
+
+    @Test
+    fun `cold start keeps retrying when the first sync started before the list call`() = runTest {
+        start_with_disk_rows("a", "b")
+        val calls = serve(
+            { Result.failure(java.io.IOException("offline")) },
+            { Result.success(page("new", "a", "b")) },
+        )
+        runCurrent()
+
+        vm.set_page_size(25)
+        vm.load_inbox("inbox")
+        runCurrent()
+        assertEquals(1, calls())
+
+        clock += 3_000L
+        advanceTimeBy(3_100L)
+        runCurrent()
+
+        assertEquals(2, calls())
+        assertEquals(listOf("new", "a", "b"), vm.inbox_state.value.items.map { it.id })
+    }
+
+    @Test
+    fun `a synced cold start list does not retry`() = runTest {
+        start_with_disk_rows("a")
+        val calls = serve({ Result.success(page("new", "a")) })
+        runCurrent()
+        vm.load_inbox("inbox")
+        runCurrent()
+
+        clock += 60_000L
+        advanceTimeBy(60_000L)
+        runCurrent()
+
+        assertEquals(1, calls())
+    }
+
+    @Test
     fun `a second load of a synced list does not fetch again`() = runTest {
         start_with_disk_rows("a")
         val calls = serve({ Result.success(page("new", "a")) })

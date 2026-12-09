@@ -167,6 +167,7 @@ fun group_by_thread(
             }
         }
         val ordered_senders = msgs.sortedByDescending { it.received_at }
+            .filterNot { it.is_placeholder }
             .map {
                 displayed_sender_name(it.display_sender_name, it.sender_name) to
                     displayed_sender_email(it.display_sender_email, it.sender_email)
