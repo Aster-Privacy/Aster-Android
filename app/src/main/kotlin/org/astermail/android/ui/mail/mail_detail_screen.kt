@@ -7288,8 +7288,6 @@ private fun is_safe_unsubscribe_url(url: String): Boolean {
     return scheme in safe_unsubscribe_schemes
 }
 
-private const val max_body_layout_px = 200000
-
 private inline fun <T> as_io_failure(block: () -> T): T =
     try {
         block()
@@ -7298,7 +7296,6 @@ private inline fun <T> as_io_failure(block: () -> T): T =
     } catch (e: Throwable) {
         throw java.io.IOException(e)
     }
-private const val remeasure_viewport_slack_px = 4
 private const val vertical_overflow_slack_dp = 8f
 
 
@@ -7370,8 +7367,22 @@ internal class mail_body_web_view(
         return visible.bottom >= location[1] + height - vertical_slack_px()
     }
 
+    var windowed: Boolean = false
+        private set
+
+    private var window_offset_px: Int = 0
+
+    fun apply_window(offset_px: Int, is_windowed: Boolean) {
+        val was_windowed = windowed
+        windowed = is_windowed
+        window_offset_px = if (is_windowed) offset_px.coerceAtLeast(0) else 0
+        if ((is_windowed || was_windowed) && !pinching && scrollY != window_offset_px) {
+            scrollTo(scrollX, window_offset_px)
+        }
+    }
+
     fun keeps_vertical_drag(drag_dy: Float): Boolean =
-        body_keeps_vertical_drag(
+        !windowed && body_keeps_vertical_drag(
             overflows = content_overflows_vertically(),
             drag_dy = drag_dy,
             can_scroll_down = canScrollVertically(1),
@@ -7380,7 +7391,7 @@ internal class mail_body_web_view(
         )
 
     private fun vertical_scroll_allowed(): Boolean =
-        pinching || height >= max_body_layout_px - remeasure_viewport_slack_px || content_overflows_vertically()
+        pinching || (!windowed && content_overflows_vertically())
 
     override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
         when (event.actionMasked) {
@@ -7392,7 +7403,7 @@ internal class mail_body_web_view(
             event.actionMasked == android.view.MotionEvent.ACTION_CANCEL
         ) {
             pinching = false
-            if (scrollY != 0 && !vertical_scroll_allowed()) scrollTo(scrollX, 0)
+            if (scrollY != window_offset_px && !vertical_scroll_allowed()) scrollTo(scrollX, window_offset_px)
         }
         return handled
     }
@@ -7400,7 +7411,7 @@ internal class mail_body_web_view(
     override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
         super.onScrollChanged(l, t, oldl, oldt)
         if (l != oldl) report_horizontal_scroll()
-        if (t != 0 && !vertical_scroll_allowed()) scrollTo(l, 0)
+        if (t != window_offset_px && !vertical_scroll_allowed()) scrollTo(l, window_offset_px)
     }
 
     var on_content_height: ((Int) -> Unit)? = null
@@ -7420,6 +7431,7 @@ internal class mail_body_web_view(
         val content = contentHeight
         if (content > 0 && content != reported_content_height) {
             reported_content_height = content
+            if (windowed && !pinching && scrollY != window_offset_px) scrollTo(scrollX, window_offset_px)
             on_content_height?.invoke(content)
         }
     }
@@ -7967,7 +7979,8 @@ private fun reveal_search_hit(
     val content_px = (web.contentHeight * px_per_css).coerceAtLeast(web.height.toFloat())
     val top_px = fraction.coerceIn(0f, 1f) * content_px
     val inner_top = web.scrollY.toFloat()
-    if (content_px > web.height + 1 && (top_px < inner_top || top_px > inner_top + web.height * 0.8f)) {
+    val windowed = (web as? mail_body_web_view)?.windowed == true
+    if (!windowed && content_px > web.height + 1 && (top_px < inner_top || top_px > inner_top + web.height * 0.8f)) {
         val max_inner = (content_px - web.height).coerceAtLeast(0f)
         val target = (top_px - web.height * 0.3f).coerceIn(0f, max_inner)
         web.scrollTo(web.scrollX, target.toInt())
@@ -8368,7 +8381,9 @@ internal fun email_html_view(
     val renderer_gone = remember { mutableStateOf(false) }
     var web_generation by remember { mutableStateOf(0) }
     val layout_density = LocalDensity.current.density
-    val max_body_height_dp = remember(layout_density) { (max_body_layout_px / layout_density.coerceAtLeast(1f)).toInt() }
+    val max_body_height_dp = remember(layout_density) { body_height_limit_dp(layout_density) }
+    val window_offset = remember(measure) { androidx.compose.runtime.mutableIntStateOf(0) }
+    val applied_window_offset = remember(measure) { intArrayOf(0) }
     val last_window_y = remember { floatArrayOf(Float.NaN) }
     val reload_policy = remember(measure) { body_reload_policy() }
     val web_view_missing = webview_state == false
@@ -9134,11 +9149,51 @@ internal fun email_html_view(
           probing_now -> view_dp
           else -> 0f
       }
-      val web_height = if (probing_now || view_dp < 1f) MEASURE_PROBE_HEIGHT else view_dp.dp
+      val window_max_dp = BODY_WINDOW_MAX_PX / layout_density.coerceAtLeast(1f)
+      val full_dp = when {
+          renderer_exhausted.value -> 0f
+          measured_now && !probing_now -> view_dp
+          else -> hold_dp
+      }
+      val full_px = kotlin.math.round(full_dp.coerceAtLeast(0f) * layout_density).toInt()
+      val windowed_now = measured_now && !probing_now && !renderer_exhausted.value && body_is_windowed(full_px)
+      val web_height = if (probing_now || view_dp < 1f) MEASURE_PROBE_HEIGHT else view_dp.coerceAtMost(window_max_dp).dp
+      val host_view = LocalView.current
       Box(
           modifier = Modifier
               .fillMaxWidth()
-              .heightIn(min = hold_dp.coerceAtLeast(0f).dp)
+              .onGloballyPositioned { coords ->
+                  if (!windowed_now || !coords.isAttached) return@onGloballyPositioned
+                  val visible_top = (-coords.positionInWindow().y).toInt().coerceAtLeast(0)
+                  val next = body_window_offset_px(
+                      full_px = full_px,
+                      window_px = body_window_px(full_px),
+                      visible_top_px = visible_top,
+                      viewport_px = host_view.height,
+                      current_px = window_offset.intValue,
+                  )
+                  if (next != window_offset.intValue) window_offset.intValue = next
+              }
+              .layout { measurable, constraints ->
+                  val placeable = measurable.measure(constraints.copy(minHeight = 0))
+                  val total = maxOf(placeable.height, full_px).coerceAtLeast(constraints.minHeight)
+                  layout(placeable.width, total) {
+                      val window_px = body_window_px(full_px)
+                      val offset = if (windowed_now) {
+                          window_offset.intValue.coerceIn(0, (full_px - window_px).coerceAtLeast(0))
+                      } else {
+                          0
+                      }
+                      applied_window_offset[0] = offset
+                      (web_ref[0] as? mail_body_web_view)?.apply_window(offset, windowed_now)
+                      placeable.place(0, offset)
+                  }
+              },
+      ) {
+      Box(
+          modifier = Modifier
+              .fillMaxWidth()
+              .heightIn(min = hold_dp.coerceIn(0f, window_max_dp).dp)
               .clipToBounds(),
           contentAlignment = Alignment.TopStart,
       ) {
@@ -9332,7 +9387,7 @@ internal fun email_html_view(
                 .then(contain_body_bring_into_view)
                 .onGloballyPositioned { coords ->
                     if (!coords.isAttached) return@onGloballyPositioned
-                    val window_y = coords.positionInWindow().y
+                    val window_y = coords.positionInWindow().y - applied_window_offset[0]
                     val anchor_y = quote_anchor_y[0]
                     if (!anchor_y.isNaN()) {
                         if (android.os.SystemClock.uptimeMillis() > quote_anchor_until[0] ||
@@ -9375,6 +9430,7 @@ internal fun email_html_view(
                     .background(if (colors.is_translucent) Color.Transparent else inbox_card_read_color(colors)),
             )
         }
+      }
       }
     }
 

@@ -22,6 +22,7 @@
 package org.astermail.android.ui.mail
 
 import org.jsoup.Jsoup
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -61,5 +62,42 @@ class LongBodyScrollTest {
 
         assertTrue(css.contains("overflow-y:auto"))
         assertFalse(css.contains("overflow-y:hidden"))
+    }
+
+    @Test
+    fun a_body_taller_than_one_view_keeps_its_full_height() {
+        val density = 2.625f
+        val content_dp = 120_000
+
+        val height_dp = body_reading_height_dp(content_dp, body_height_limit_dp(density))
+
+        assertEquals(content_dp.toFloat(), height_dp, 0f)
+        assertTrue(body_is_windowed(kotlin.math.round(height_dp * density).toInt()))
+    }
+
+    @Test
+    fun a_normal_body_is_never_windowed() {
+        assertFalse(body_is_windowed(BODY_WINDOW_MAX_PX))
+        assertEquals(150_000, body_window_px(150_000))
+        assertEquals(0, body_window_offset_px(150_000, 150_000, 40_000, 2_400, 0))
+    }
+
+    @Test
+    fun the_window_follows_the_visible_part_of_a_long_body() {
+        val full = 1_000_000
+        val window = body_window_px(full)
+        val viewport = 2_400
+        assertEquals(BODY_WINDOW_MAX_PX, window)
+
+        assertEquals(0, body_window_offset_px(full, window, 0, viewport, 0))
+        assertEquals(0, body_window_offset_px(full, window, 100_000, viewport, 0))
+
+        val moved = body_window_offset_px(full, window, 160_000, viewport, 0)
+        assertTrue(moved > 0)
+        assertTrue(160_000 >= moved && 160_000 + viewport <= moved + window)
+        assertEquals(moved, body_window_offset_px(full, window, 170_000, viewport, moved))
+
+        val end = body_window_offset_px(full, window, full - viewport, viewport, moved)
+        assertEquals(full - window, end)
     }
 }
