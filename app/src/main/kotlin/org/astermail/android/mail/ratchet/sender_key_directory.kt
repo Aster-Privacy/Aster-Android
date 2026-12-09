@@ -203,13 +203,14 @@ class SenderKeyDirectory(
         if (SenderKeyRetirement.confirms(first.standing)) return first.standing
         val stamp = first.stamp ?: return first.standing
         val judged_key = "$key\u0000$identity_key"
-        if (stamp > started || judged[judged_key] == stamp) {
-            remember_judged(judged_key, stamp)
+        val settled = first.standing != SenderKeyStanding.UNAVAILABLE && judged[judged_key] == stamp
+        if (stamp > started || settled) {
+            remember_judged(judged_key, first)
             return first.standing
         }
         val second = evaluate(username, email, key, identity_key, received_at_us, fresh = true)
-        val second_stamp = second.stamp ?: return first.standing
-        remember_judged(judged_key, second_stamp)
+        if (second.stamp == null) return first.standing
+        remember_judged(judged_key, second)
         return second.standing
     }
 
@@ -220,7 +221,9 @@ class SenderKeyDirectory(
         judged.keys.removeIf { it.startsWith("$key\u0000") }
     }
 
-    private fun remember_judged(judged_key: String, stamp: Long) {
+    private fun remember_judged(judged_key: String, result: Evaluation) {
+        val stamp = result.stamp ?: return
+        if (result.standing == SenderKeyStanding.UNAVAILABLE) return
         if (judged.size >= SENDER_KEY_MAX_ENTRIES) judged.clear()
         judged[judged_key] = stamp
     }
