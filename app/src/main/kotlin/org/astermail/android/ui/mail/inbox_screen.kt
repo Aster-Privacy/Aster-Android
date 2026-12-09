@@ -1268,6 +1268,9 @@ fun InboxScreen(
     }
     var tab_rows by remember { mutableStateOf(initial_tab_rows) }
     val threads = tab_rows_for(tab_rows, categories_enabled, active_category)
+    val current_tab_filter by rememberUpdatedState(
+        inbox_tab_filter(categories_enabled, active_category, active_tabs),
+    )
     var threads_pending by remember {
         mutableStateOf(tab_rows_for(initial_tab_rows, categories_enabled, active_category).isEmpty())
     }
@@ -1580,7 +1583,7 @@ fun InboxScreen(
                 s.next_cursor != null &&
                 s.current_folder == current_folder
         }.distinctUntilChanged().collect { should_load_more ->
-            if (should_load_more) mail_vm.load_more()
+            if (should_load_more) mail_vm.load_more(current_tab_filter)
         }
     }
 
@@ -1626,7 +1629,7 @@ fun InboxScreen(
                     s.items.size,
                 )
             ) {
-                mail_vm.load_more()
+                mail_vm.load_more(current_tab_filter)
             }
         }
     }
@@ -2508,7 +2511,7 @@ fun InboxScreen(
                 val refill_pending = emptied_by_action &&
                     (inbox_state.is_loading || inbox_state.is_loading_more || threads_pending || inbox_state.has_more)
                 LaunchedEffect(emptied_by_action, inbox_state.has_more, inbox_state.is_loading_more) {
-                    if (emptied_by_action && inbox_state.has_more && !inbox_state.is_loading_more) mail_vm.load_more()
+                    if (emptied_by_action && inbox_state.has_more && !inbox_state.is_loading_more) mail_vm.load_more(current_tab_filter)
                 }
                 var removal_quiet by remember(current_folder, active_category_label) { mutableStateOf(false) }
                 val shown_count = threads.size
@@ -2586,7 +2589,7 @@ fun InboxScreen(
                         empty_category_state(
                             category_label = active_category_label,
                             on_load_more = if (inbox_state.has_more) {
-                                { mail_vm.load_more() }
+                                { mail_vm.load_more(current_tab_filter) }
                             } else {
                                 null
                             },
@@ -2607,7 +2610,7 @@ fun InboxScreen(
                         empty_filter_state(
                             on_clear = { active_filter = inbox_filter_all },
                             on_load_more = if (inbox_filter_can_load_more(inbox_state.has_more, inbox_state.is_loading, inbox_state.is_loading_more)) {
-                                { mail_vm.load_more() }
+                                { mail_vm.load_more(current_tab_filter) }
                             } else {
                                 null
                             },
@@ -3106,7 +3109,7 @@ fun InboxScreen(
                                 ) {
                                     Spacer(Modifier.height(AsterSpacing.sm))
                                     TextButton(
-                                        onClick = { mail_vm.load_more() },
+                                        onClick = { mail_vm.load_more(current_tab_filter) },
                                         modifier = Modifier.testTag("filtered_load_more"),
                                     ) {
                                         Text(
@@ -5595,6 +5598,17 @@ internal fun unread_filter_rows_missing(
 
 internal fun scope_selection_allowed(select_all_active: Boolean, filter_active: Boolean): Boolean =
     select_all_active && !filter_active
+
+internal fun inbox_tab_filter(
+    categories_enabled: Boolean,
+    active_category: String,
+    active_tabs: List<String>,
+): ((org.astermail.android.mail.InboxItem) -> Boolean)? =
+    if (!categories_enabled) {
+        null
+    } else {
+        { item -> org.astermail.android.mail.category_for_tab(item.category, active_tabs) == active_category }
+    }
 
 internal fun inbox_auto_fill_wanted(
     active_filter: String,

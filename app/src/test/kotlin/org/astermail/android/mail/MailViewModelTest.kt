@@ -471,6 +471,72 @@ class MailViewModelTest {
         assertFalse(state.has_more)
     }
 
+    private fun categorized_page(start: Int, count: Int, deals_every: Int, next: String?): InboxPage {
+        val items = (start until start + count).map { i ->
+            InboxItem(
+                id = "id_$i", thread_token = "t$i", thread_message_count = 1,
+                sender_name = "S$i", sender_email = "s$i@x.com",
+                subject = "Sub$i", preview = "P$i", timestamp = "2026-04-26T10:00:00Z",
+                is_read = false, is_starred = false, is_encrypted = true,
+                has_attachments = false, is_trashed = false, is_archived = false,
+                is_spam = false, labels = emptyList(), raw_item = mockk(relaxed = true),
+                category = if (i % deals_every == 0) "deals" else "finance",
+            )
+        }
+        return InboxPage(items, has_more = next != null, next_cursor = next, total = 1000)
+    }
+
+    @Test
+    fun `load_more in a small category tab keeps paging until the tab gains a screenful`() = runTest {
+        coEvery { repository.fetch_inbox(any(), cursor = isNull(), any(), any(), include_envelope = any()) } returns
+            Result.success(categorized_page(1, 20, deals_every = 25, next = "c1"))
+        vm.load_inbox()
+        advanceUntilIdle()
+
+        val cursors = listOf("c1", "c2", "c3", "c4", "c5", "c6")
+        val requested = mutableListOf<String>()
+        cursors.forEachIndexed { index, cursor ->
+            val next = cursors.getOrNull(index + 1)
+            coEvery { repository.fetch_inbox(any(), cursor = eq(cursor), any(), any(), include_envelope = any()) } answers {
+                requested += cursor
+                Result.success(categorized_page(100 + index * 100, 100, deals_every = 25, next = next))
+            }
+        }
+
+        vm.load_more(tab_filter = { it.category == "deals" })
+        advanceUntilIdle()
+
+        val state = vm.inbox_state.value
+        val deals = state.items.count { it.category == "deals" }
+        assertTrue("deals rows: $deals", deals >= 10)
+        assertFalse(state.is_loading_more)
+        assertTrue(state.has_more)
+        assertEquals(listOf("c1", "c2", "c3"), requested)
+    }
+
+    @Test
+    fun `load_more without a tab filter still fetches one page`() = runTest {
+        coEvery { repository.fetch_inbox(any(), cursor = isNull(), any(), any(), include_envelope = any()) } returns
+            Result.success(categorized_page(1, 20, deals_every = 25, next = "c1"))
+        vm.load_inbox()
+        advanceUntilIdle()
+        val requested = mutableListOf<String>()
+        coEvery { repository.fetch_inbox(any(), cursor = eq("c1"), any(), any(), include_envelope = any()) } answers {
+            requested += "c1"
+            Result.success(categorized_page(100, 100, deals_every = 25, next = "c2"))
+        }
+        coEvery { repository.fetch_inbox(any(), cursor = eq("c2"), any(), any(), include_envelope = any()) } answers {
+            requested += "c2"
+            Result.success(categorized_page(200, 100, deals_every = 25, next = null))
+        }
+
+        vm.load_more()
+        advanceUntilIdle()
+
+        assertEquals(listOf("c1"), requested)
+        assertEquals(120, vm.inbox_state.value.items.size)
+    }
+
     @Test
     fun `load_all_remaining pages through every page until has_more is false`() = runTest {
         fun mk(i: Int) = InboxItem(

@@ -2474,7 +2474,7 @@ class MailViewModel @Inject constructor(
         return protected_ids
     }
 
-    fun load_more() {
+    fun load_more(tab_filter: ((InboxItem) -> Boolean)? = null) {
         val state = _inbox_state.value
         if (state.is_loading || !state.has_more) return
         if (state.is_loading_more && load_more_job?.isActive == true) return
@@ -2495,13 +2495,22 @@ class MailViewModel @Inject constructor(
         } ?: return
         _inbox_state.update { it.copy(is_loading_more = true) }
         val load_more_gen = ++load_more_generation
+        val scan_limit = if (tab_filter != null) {
+            org.astermail.android.api.network.effective_inbox_page_size(
+                configured_page_size = org.astermail.android.api.network.MAX_INBOX_PAGE_SIZE,
+                low_network = org.astermail.android.api.network.low_network_state.active(),
+            )
+        } else {
+            page_size
+        }
         load_more_job = viewModelScope.launch {
             var pages_scanned = 0
+            var tab_rows_added = 0
             while (true) {
                 var fetch_cancelled = false
                 var auth_failed = false
                 val page = try {
-                    val result = fetch_for_folder(started_folder, cursor, is_read = is_read)
+                    val result = fetch_for_folder(started_folder, cursor, limit = scan_limit, is_read = is_read)
                     if (result.exceptionOrNull() is kotlinx.coroutines.CancellationException) {
                         fetch_cancelled = true
                         null
@@ -2563,9 +2572,16 @@ class MailViewModel @Inject constructor(
                     ),
                 )
                 val effective_has_more = page.has_more && cursor_advanced
+                if (tab_filter != null) tab_rows_added += new_items.count(tab_filter)
+                val keep_scanning = tab_scan_continues(
+                    tab_filter != null,
+                    tab_rows_added,
+                    pages_scanned,
+                    effective_has_more,
+                )
                 _inbox_state.value = _inbox_state.value.copy(
                     items = combined,
-                    is_loading_more = false,
+                    is_loading_more = keep_scanning,
                     has_more = effective_has_more,
                     next_cursor = if (effective_has_more) page.next_cursor else null,
                 )
@@ -2574,6 +2590,10 @@ class MailViewModel @Inject constructor(
                     folder_cache_time[started_folder] = System.currentTimeMillis()
                 }
                 search_index_manager.on_items_loaded(apply_read_overrides(page.items))
+                if (keep_scanning) {
+                    cursor = page.next_cursor!!
+                    continue
+                }
                 return@launch
             }
         }
@@ -8084,6 +8104,16 @@ private val CURSOR_PAGED_FOLDERS = setOf("inbox", "sent", "drafts", "starred", "
 
 internal fun resume_retry_due(loaded_at: Long?, resumed_at: Long): Boolean =
     loaded_at == null || loaded_at < resumed_at
+
+internal const val TAB_SCAN_MIN_ROWS = 10
+internal const val TAB_SCAN_MAX_PAGES = 8
+
+internal fun tab_scan_continues(
+    tab_filtered: Boolean,
+    tab_rows_added: Int,
+    pages_scanned: Int,
+    has_more: Boolean,
+): Boolean = tab_filtered && has_more && tab_rows_added < TAB_SCAN_MIN_ROWS && pages_scanned < TAB_SCAN_MAX_PAGES
 
 internal fun list_refresh_include_envelope(shown: List<InboxItem>): Boolean? =
     if (shown.any(::inbox_row_is_settled)) false else null
