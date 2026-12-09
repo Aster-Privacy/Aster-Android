@@ -263,20 +263,17 @@ class ArchivedKeySetMoveTest {
     }
 
     @Test
-    fun `more sets than one save can move refuses before any unlock`() = runBlocking {
+    fun `more sets than one save can move keeps them all without unlocking`() = runBlocking {
         val ids = (0..MAX_ARCHIVED_KEY_SET_MOVES).map { "set-$it" }.toTypedArray()
-        try {
-            build_archived_key_set_move(
-                old_codes = listOf("OLD-A"),
-                list = { listed(*ids) },
-                unlock = { _, _ -> fail(); emptyList() },
-                open_key = { _, _ -> ByteArray(32) },
-                rewrap = { emptyList() },
-            )
-            fail()
-        } catch (refused: ArchivedKeySetsUnreachableException) {
-            assertEquals(1, refused.count)
-        }
+        val move = build_archived_key_set_move(
+            old_codes = listOf("OLD-A"),
+            list = { listed(*ids) },
+            unlock = { _, _ -> fail(); emptyList() },
+            open_key = { _, _ -> ByteArray(32) },
+            rewrap = { emptyList() },
+        )
+        assertEquals(emptyList<String>(), move.archived_key_set_rewraps.map { it.inactive_vault_id })
+        assertEquals(ids.toList(), move.archived_key_sets_kept)
     }
 
     @Test

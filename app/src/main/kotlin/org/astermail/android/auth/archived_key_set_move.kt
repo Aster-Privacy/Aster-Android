@@ -65,9 +65,7 @@ suspend fun build_archived_key_set_move(
     }
     val pending = linkedSetOf<String>().apply { addAll(listed.inactive_key_sets.map { it.id }) }
     if (pending.isEmpty()) return ArchivedKeySetMove()
-    if (pending.size > MAX_ARCHIVED_KEY_SET_MOVES) {
-        throw ArchivedKeySetsUnreachableException(pending.size - MAX_ARCHIVED_KEY_SET_MOVES)
-    }
+    if (pending.size > MAX_ARCHIVED_KEY_SET_MOVES) return ArchivedKeySetMove(emptyList(), pending.toList())
     val rewraps = mutableListOf<ArchivedKeySetRewrap>()
 
     val used = used_codes()
