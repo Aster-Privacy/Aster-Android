@@ -3978,4 +3978,7 @@
     <string name="onboarding_rule_case">Lettres majuscules et minuscules</string>
     <string name="onboarding_rule_number">Au moins un chiffre</string>
     <string name="onboarding_rule_match">Les mots de passe correspondent</string>
+    <string name="recovery_code_retired">Ce code de récupération provient d\'un ancien jeu qui ne fonctionne plus. Saisissez un code de votre jeu le plus récent.</string>
+    <string name="recovery_codes_archived_pending">Vos codes de récupération n\'ont pas pu être enregistrés, car d\'anciennes clés de votre compte ont changé pendant l\'enregistrement. Réessayez.</string>
+    <string name="error_recovery_backup_older">Cette sauvegarde de récupération est plus ancienne que les clés de votre compte et ne peut donc pas le restaurer. Utilisez un code de votre jeu le plus récent ou contactez l\'assistance.</string>
 </resources>

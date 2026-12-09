@@ -3949,4 +3949,7 @@
     <string name="onboarding_rule_case">Letras maiúsculas e minúsculas</string>
     <string name="onboarding_rule_number">Pelo menos um número</string>
     <string name="onboarding_rule_match">As senhas coincidem</string>
+    <string name="recovery_code_retired">Este código de recuperação é de um conjunto antigo que não funciona mais. Digite um código do seu conjunto mais recente.</string>
+    <string name="recovery_codes_archived_pending">Não foi possível salvar seus códigos de recuperação porque chaves antigas da sua conta mudaram durante o salvamento. Tente novamente.</string>
+    <string name="error_recovery_backup_older">Este backup de recuperação é mais antigo que as chaves da sua conta, então não pode restaurá-la. Use um código do seu conjunto mais recente ou entre em contato com o suporte.</string>
 </resources>

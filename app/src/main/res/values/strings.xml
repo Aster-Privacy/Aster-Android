@@ -3976,4 +3976,7 @@
     <string name="onboarding_rule_case">Uppercase and lowercase letters</string>
     <string name="onboarding_rule_number">At least one number</string>
     <string name="onboarding_rule_match">Passwords match</string>
+    <string name="recovery_code_retired">This recovery code is from an older set that no longer works. Enter a code from your newest set.</string>
+    <string name="recovery_codes_archived_pending">Your recovery codes could not be saved because older keys on your account changed during the save. Try again.</string>
+    <string name="error_recovery_backup_older">This recovery backup is older than the keys on your account, so it can\'t restore your account. Use a code from your newest set, or contact support.</string>
 </resources>

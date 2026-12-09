@@ -4058,4 +4058,7 @@
     <string name="onboarding_rule_case">أحرف كبيرة وصغيرة</string>
     <string name="onboarding_rule_number">رقم واحد على الأقل</string>
     <string name="onboarding_rule_match">كلمتا المرور متطابقتان</string>
+    <string name="recovery_code_retired">رمز الاسترداد هذا من مجموعة أقدم لم تعد تعمل. أدخل رمزًا من أحدث مجموعة لديك.</string>
+    <string name="recovery_codes_archived_pending">تعذّر حفظ رموز الاسترداد لأن مفاتيح أقدم في حسابك تغيّرت أثناء الحفظ. حاول مرة أخرى.</string>
+    <string name="error_recovery_backup_older">نسخة الاسترداد الاحتياطية هذه أقدم من المفاتيح الموجودة في حسابك، لذا لا يمكنها استعادة حسابك. استخدم رمزًا من أحدث مجموعة لديك، أو تواصل مع الدعم.</string>
 </resources>

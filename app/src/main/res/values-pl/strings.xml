@@ -3991,4 +3991,7 @@
     <string name="onboarding_rule_case">Wielkie i małe litery</string>
     <string name="onboarding_rule_number">Co najmniej jedna cyfra</string>
     <string name="onboarding_rule_match">Hasła są zgodne</string>
+    <string name="recovery_code_retired">Ten kod odzyskiwania pochodzi ze starszego zestawu, który już nie działa. Wpisz kod z najnowszego zestawu.</string>
+    <string name="recovery_codes_archived_pending">Nie udało się zapisać kodów odzyskiwania, ponieważ starsze klucze na Twoim koncie zmieniły się podczas zapisywania. Spróbuj ponownie.</string>
+    <string name="error_recovery_backup_older">Ta kopia odzyskiwania jest starsza niż klucze na Twoim koncie, więc nie może przywrócić konta. Użyj kodu z najnowszego zestawu lub skontaktuj się z pomocą techniczną.</string>
 </resources>

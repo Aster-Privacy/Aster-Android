@@ -3923,4 +3923,7 @@
     <string name="onboarding_rule_case">Hoofdletters en kleine letters</string>
     <string name="onboarding_rule_number">Minimaal één cijfer</string>
     <string name="onboarding_rule_match">Wachtwoorden komen overeen</string>
+    <string name="recovery_code_retired">Deze herstelcode hoort bij een oudere set die niet meer werkt. Voer een code uit je nieuwste set in.</string>
+    <string name="recovery_codes_archived_pending">Je herstelcodes konden niet worden opgeslagen, omdat oudere sleutels van je account tijdens het opslaan zijn gewijzigd. Probeer het opnieuw.</string>
+    <string name="error_recovery_backup_older">Deze herstelback-up is ouder dan de sleutels van je account en kan je account daarom niet herstellen. Gebruik een code uit je nieuwste set of neem contact op met support.</string>
 </resources>

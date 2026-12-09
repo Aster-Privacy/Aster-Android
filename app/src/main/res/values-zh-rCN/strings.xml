@@ -3891,4 +3891,7 @@
     <string name="onboarding_rule_case">包含大写和小写字母</string>
     <string name="onboarding_rule_number">至少一个数字</string>
     <string name="onboarding_rule_match">两次输入的密码一致</string>
+    <string name="recovery_code_retired">此恢复代码来自已失效的旧代码组。请输入最新一组中的代码。</string>
+    <string name="recovery_codes_archived_pending">保存期间你账户中的旧密钥发生了变化，因此无法保存恢复代码。请重试。</string>
+    <string name="error_recovery_backup_older">此恢复备份早于你账户中的密钥，因此无法恢复你的账户。请使用最新一组中的代码，或联系支持团队。</string>
 </resources>

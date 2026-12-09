@@ -3923,4 +3923,7 @@
     <string name="onboarding_rule_case">Büyük ve küçük harfler</string>
     <string name="onboarding_rule_number">En az bir rakam</string>
     <string name="onboarding_rule_match">Parolalar eşleşiyor</string>
+    <string name="recovery_code_retired">Bu kurtarma kodu artık çalışmayan eski bir sete ait. En yeni setinizdeki bir kodu girin.</string>
+    <string name="recovery_codes_archived_pending">Kaydetme sırasında hesabınızdaki eski anahtarlar değiştiği için kurtarma kodlarınız kaydedilemedi. Tekrar deneyin.</string>
+    <string name="error_recovery_backup_older">Bu kurtarma yedeği hesabınızdaki anahtarlardan daha eski olduğu için hesabınızı geri yükleyemez. En yeni setinizdeki bir kodu kullanın veya destek ekibiyle iletişime geçin.</string>
 </resources>

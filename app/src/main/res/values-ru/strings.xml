@@ -3991,4 +3991,7 @@
     <string name="onboarding_rule_case">Заглавные и строчные буквы</string>
     <string name="onboarding_rule_number">Хотя бы одна цифра</string>
     <string name="onboarding_rule_match">Пароли совпадают</string>
+    <string name="recovery_code_retired">Этот код восстановления из старого набора, который больше не действует. Введите код из самого нового набора.</string>
+    <string name="recovery_codes_archived_pending">Не удалось сохранить коды восстановления, потому что во время сохранения изменились старые ключи вашей учетной записи. Повторите попытку.</string>
+    <string name="error_recovery_backup_older">Эта резервная копия для восстановления старше ключей вашей учетной записи, поэтому восстановить учетную запись с ее помощью нельзя. Используйте код из самого нового набора или обратитесь в поддержку.</string>
 </resources>

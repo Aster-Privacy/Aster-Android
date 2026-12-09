@@ -3898,4 +3898,7 @@
     <string name="onboarding_rule_case">大文字と小文字</string>
     <string name="onboarding_rule_number">数字を 1 文字以上</string>
     <string name="onboarding_rule_match">パスワードが一致しています</string>
+    <string name="recovery_code_retired">この復旧コードは、現在は使えない古いセットのものです。最新のセットのコードを入力してください。</string>
+    <string name="recovery_codes_archived_pending">保存中にアカウントの古いキーが変更されたため、リカバリーコードを保存できませんでした。もう一度お試しください。</string>
+    <string name="error_recovery_backup_older">この復旧バックアップはアカウントのキーより古いため、アカウントを復元できません。最新のセットのコードを使用するか、サポートにお問い合わせください。</string>
 </resources>

@@ -3949,4 +3949,7 @@
     <string name="onboarding_rule_case">Lettere maiuscole e minuscole</string>
     <string name="onboarding_rule_number">Almeno un numero</string>
     <string name="onboarding_rule_match">Le password corrispondono</string>
+    <string name="recovery_code_retired">Questo codice di recupero appartiene a un set precedente che non funziona più. Inserisca un codice del suo set più recente.</string>
+    <string name="recovery_codes_archived_pending">Non è stato possibile salvare i suoi codici di recupero perché le chiavi precedenti del suo account sono cambiate durante il salvataggio. Riprovi.</string>
+    <string name="error_recovery_backup_older">Questo backup di recupero è precedente alle chiavi del suo account, quindi non può ripristinarlo. Usi un codice del suo set più recente o contatti l\'assistenza.</string>
 </resources>
