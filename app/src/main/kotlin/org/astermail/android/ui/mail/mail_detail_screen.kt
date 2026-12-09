@@ -4279,9 +4279,10 @@ internal fun expanded_message(
             msg.body,
             msg.body_plain_fallback,
         ) {
-            val quick = plain_body_quick(msg.body, msg.body_plain_fallback, msg.body_html)
-            value = quick ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                runCatching { org.astermail.android.mail.html_to_plain_text(msg.body_html.orEmpty()) }.getOrDefault("")
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                runCatching {
+                    org.astermail.android.mail.readable_plain_body(msg.body, msg.body_plain_fallback, msg.body_html)
+                }.getOrElse { plain_body_quick(msg.body, msg.body_plain_fallback, msg.body_html).orEmpty() }
             }
         }
         val text_part_resolved = text_part_state.value
