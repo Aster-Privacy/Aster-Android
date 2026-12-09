@@ -317,6 +317,55 @@ class FolderRowCacheTest {
         assertFalse(merged.is_envelope_missing)
     }
 
+    private fun missing_reply(id: String, thread: String) = item(id = id, subject = "Loading").copy(
+        thread_token = thread,
+        sender_name = "Loading",
+        sender_email = "",
+        preview = "",
+        is_decrypt_pending = true,
+        is_envelope_missing = true,
+    )
+
+    @Test
+    fun `a new reply listed without its envelope shows the thread it belongs to`() {
+        val shown = item(id = "old", subject = "Re: Plans").copy(thread_token = "t1")
+        val merged = folder_cache_carry_decrypted(listOf(missing_reply("new", "t1")), listOf(shown)).single()
+        assertEquals("new", merged.id)
+        assertEquals("Sender", merged.sender_name)
+        assertEquals("Re: Plans", merged.subject)
+        assertEquals("", merged.preview)
+        assertTrue(merged.is_envelope_missing)
+        assertTrue(merged.is_decrypt_pending)
+        assertTrue(merged.is_thread_carried)
+    }
+
+    @Test
+    fun `a thread row still listed on its own does not lend its content`() {
+        val shown = item(id = "old", subject = "Re: Plans").copy(thread_token = "t1")
+        val reply = missing_reply("new", "t1")
+        val merged = folder_cache_carry_decrypted(listOf(reply, shown), listOf(shown))
+        assertEquals(reply, merged.first())
+    }
+
+    @Test
+    fun `a carried thread row survives another refresh until its envelope lands`() {
+        val shown = item(id = "old", subject = "Re: Plans").copy(thread_token = "t1")
+        val first = folder_cache_carry_decrypted(listOf(missing_reply("new", "t1")), listOf(shown)).single()
+        val again = folder_cache_carry_decrypted(listOf(missing_reply("newer", "t1")), listOf(first)).single()
+        assertEquals("Re: Plans", again.subject)
+        assertTrue(again.is_envelope_missing)
+        val refilled = replace_refilled_items(listOf(first), mapOf("new" to item(id = "new", subject = "Real")))
+        assertEquals("Real", refilled.single().subject)
+        assertFalse(refilled.single().is_thread_carried)
+    }
+
+    @Test
+    fun `a reply in a thread with no decrypted history keeps loading`() {
+        val reply = missing_reply("new", "t9")
+        val earlier = missing_reply("old", "t9")
+        assertEquals(reply, folder_cache_carry_decrypted(listOf(reply), listOf(earlier)).single())
+    }
+
     @Test
     fun `an undecryptable row without decrypted history is left alone`() {
         val placeholder = item(id = "m2").copy(is_undecryptable = true)
