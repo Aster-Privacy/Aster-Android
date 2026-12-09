@@ -298,6 +298,26 @@ class FolderRowCacheTest {
     }
 
     @Test
+    fun `a row listed without its envelope keeps the shown lock state and recipients`() {
+        val previous = item(id = "m7", subject = "Shown").copy(recipient_names = listOf("Ana"))
+        val listed = item(id = "m7", subject = "Loading", is_read = true).copy(
+            sender_name = "Loading",
+            is_encrypted = false,
+            is_decrypt_pending = true,
+            is_envelope_missing = true,
+            labels = listOf("work"),
+        )
+        val merged = folder_cache_carry_decrypted(listOf(listed), listOf(previous)).single()
+        assertEquals("Shown", merged.subject)
+        assertEquals("Sender", merged.sender_name)
+        assertTrue(merged.is_encrypted)
+        assertEquals(listOf("Ana"), merged.recipient_names)
+        assertEquals(listOf("work"), merged.labels)
+        assertTrue(merged.is_read)
+        assertFalse(merged.is_envelope_missing)
+    }
+
+    @Test
     fun `an undecryptable row without decrypted history is left alone`() {
         val placeholder = item(id = "m2").copy(is_undecryptable = true)
         val earlier_placeholder = item(id = "m2").copy(is_undecryptable = true, subject = "Old")

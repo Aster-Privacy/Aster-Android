@@ -50,6 +50,8 @@ class ForegroundSyncTest {
     private lateinit var vm: MailViewModel
     private var clock = 1_000_000L
     private var foreground = true
+    private var disk_rows: List<InboxItem> = emptyList()
+    private val envelope_requests = mutableListOf<Boolean?>()
 
     @Before
     fun setup() {
@@ -64,7 +66,6 @@ class ForegroundSyncTest {
         every { android.util.Log.e(any(), any()) } returns 0
         every { android.util.Log.e(any(), any(), any()) } returns 0
         every { android.util.Log.d(any(), any()) } returns 0
-        val context = mockk<android.content.Context>(relaxed = true)
         repository = mockk(relaxed = true)
         every { repository.is_conversation_grouping_enabled } returns true
         every { repository.visible_order } returns kotlinx.coroutines.flow.MutableStateFlow(emptyList())
@@ -85,11 +86,17 @@ class ForegroundSyncTest {
         every { repository.cached_attachment_metas(any()) } returns emptyMap()
         every { repository.local_attachment_metas(any()) } returns emptyMap()
         coEvery { repository.fetch_attachments_for_message(any()) } returns Result.success(emptyList())
+        vm = build_vm()
+    }
+
+    private fun build_vm(): MailViewModel {
+        val context = mockk<android.content.Context>(relaxed = true)
         val folder_cache_store = mockk<FolderCacheStore>(relaxed = true)
         every { folder_cache_store.cached_stats(any()) } returns null
+        coEvery { folder_cache_store.rows(any(), any()) } answers { disk_rows }
         val identity_pins = mockk<org.astermail.android.mail.ratchet.RatchetIdentityPinStore>(relaxed = true)
         every { identity_pins.unacknowledged_changes } returns kotlinx.coroutines.flow.MutableStateFlow(emptyList())
-        vm = MailViewModel(
+        val built = MailViewModel(
             context,
             repository,
             mockk(relaxed = true),
@@ -100,8 +107,9 @@ class ForegroundSyncTest {
             mockk(relaxed = true),
             mockk(relaxed = true),
         )
-        vm.override_clock_ms = { clock }
-        vm.foreground_check = { foreground }
+        built.override_clock_ms = { clock }
+        built.foreground_check = { foreground }
+        return built
     }
 
     @After
@@ -141,7 +149,8 @@ class ForegroundSyncTest {
 
     private fun serve(vararg pages: () -> Result<InboxPage>): () -> Int {
         var calls = 0
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } answers {
+        envelope_requests.clear()
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = captureNullable(envelope_requests)) } answers {
             val next = pages[calls.coerceAtMost(pages.size - 1)]
             calls += 1
             next()
@@ -149,11 +158,89 @@ class ForegroundSyncTest {
         return { calls }
     }
 
+    private fun start_with_disk_rows(vararg ids: String) {
+        live_sync_hub.unregister(vm)
+        disk_rows = ids.map(::row)
+        vm = build_vm()
+    }
+
+    @Test
+    fun `cold start with rows on disk shows them and still fetches the list`() = runTest {
+        start_with_disk_rows("a", "b")
+        val calls = serve({ Result.success(page("new", "a", "b")) })
+        runCurrent()
+        assertEquals(listOf("a", "b"), vm.inbox_state.value.items.map { it.id })
+
+        vm.load_inbox("inbox")
+        runCurrent()
+
+        assertEquals(1, calls())
+        assertEquals(listOf("new", "a", "b"), vm.inbox_state.value.items.map { it.id })
+        assertFalse(vm.inbox_state.value.is_loading)
+        assertTrue(vm.inbox_state.value.list_loaded_at > 0L)
+    }
+
+    @Test
+    fun `a second load of a synced list does not fetch again`() = runTest {
+        start_with_disk_rows("a")
+        val calls = serve({ Result.success(page("new", "a")) })
+        runCurrent()
+        vm.load_inbox("inbox")
+        advanceUntilIdle()
+        vm.load_inbox("inbox")
+        advanceUntilIdle()
+
+        assertEquals(1, calls())
+    }
+
+    @Test
+    fun `pull to refresh of a shown list asks for the list without envelopes`() = runTest {
+        serve({ Result.success(page("a", "b")) }, { Result.success(page("new", "a", "b")) })
+        vm.load_inbox("inbox")
+        advanceUntilIdle()
+        assertEquals(listOf<Boolean?>(null), envelope_requests.toList())
+
+        vm.refresh()
+        advanceUntilIdle()
+
+        assertEquals(listOf<Boolean?>(null, false), envelope_requests.toList())
+        assertEquals(listOf("new", "a", "b"), vm.inbox_state.value.items.map { it.id })
+        assertFalse(vm.inbox_state.value.is_refreshing)
+    }
+
+    @Test
+    fun `cold start revalidation of disk rows asks for the list without envelopes`() = runTest {
+        start_with_disk_rows("a", "b")
+        serve({ Result.success(page("new", "a", "b")) })
+        runCurrent()
+        vm.load_inbox("inbox")
+        advanceUntilIdle()
+
+        assertEquals(listOf<Boolean?>(false), envelope_requests.toList())
+    }
+
+    @Test
+    fun `envelopes are skipped only when the shown list has readable rows`() {
+        assertEquals(null, list_refresh_include_envelope(emptyList()))
+        assertEquals(false, list_refresh_include_envelope(listOf(row("a"))))
+        val loading = row("b").copy(is_envelope_missing = true, is_decrypt_pending = true)
+        assertEquals(null, list_refresh_include_envelope(listOf(loading)))
+    }
+
+    @Test
+    fun `first sync is due only for a shown list that never loaded and has nothing running`() {
+        assertTrue(shown_list_needs_first_sync(0L, is_refreshing = false, load_active = false, revalidate_active = false))
+        assertFalse(shown_list_needs_first_sync(5L, is_refreshing = false, load_active = false, revalidate_active = false))
+        assertFalse(shown_list_needs_first_sync(0L, is_refreshing = true, load_active = false, revalidate_active = false))
+        assertFalse(shown_list_needs_first_sync(0L, is_refreshing = false, load_active = true, revalidate_active = false))
+        assertFalse(shown_list_needs_first_sync(0L, is_refreshing = false, load_active = false, revalidate_active = true))
+    }
+
     @Test
     fun `returning after hours replaces a list load that stalled before the app left`() = runTest {
         val stalled = CompletableDeferred<Result<InboxPage>>()
         var calls = 0
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } coAnswers {
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } coAnswers {
             calls += 1
             if (calls == 1) stalled.await() else Result.success(page("new", "a", "b"))
         }
