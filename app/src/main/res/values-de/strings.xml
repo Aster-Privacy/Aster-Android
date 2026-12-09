@@ -3452,6 +3452,7 @@
     <string name="profile_menu_sign_out_all">Von allen Konten abmelden</string>
     <string name="profile_menu_session_expired">Sitzung abgelaufen</string>
     <string name="profile_menu_default_account">Standard</string>
+    <string name="profile_menu_set_default_account">Als Standard festlegen</string>
     <string name="profile_menu_storage_of_used">%1$s von %2$s belegt</string>
     <string name="plan_badge_star">Stern</string>
     <string name="plan_badge_nova">Nova</string>

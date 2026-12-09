@@ -3451,6 +3451,7 @@
     <string name="profile_menu_sign_out_all">Uitloggen bij alle accounts</string>
     <string name="profile_menu_session_expired">Sessie verlopen</string>
     <string name="profile_menu_default_account">Standaard</string>
+    <string name="profile_menu_set_default_account">Als standaard instellen</string>
     <string name="profile_menu_storage_of_used">%1$s van %2$s gebruikt</string>
     <string name="plan_badge_star">Ster</string>
     <string name="plan_badge_nova">Nova</string>

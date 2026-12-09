@@ -3343,6 +3343,7 @@
     <string name="profile_menu_sign_out_all">सभी खातों से साइन आउट करें</string>
     <string name="profile_menu_session_expired">सेशन समाप्त हो गया</string>
     <string name="profile_menu_default_account">डिफ़ॉल्ट</string>
+    <string name="profile_menu_set_default_account">डिफ़ॉल्ट के रूप में सेट करें</string>
     <string name="profile_menu_storage_of_used">%2$s में से %1$s इस्तेमाल हुआ</string>
     <string name="plan_badge_star">तारा</string>
     <string name="plan_badge_nova">Nova</string>

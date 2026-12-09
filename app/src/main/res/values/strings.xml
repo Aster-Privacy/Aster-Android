@@ -3502,6 +3502,7 @@
     <string name="profile_menu_sign_out_all">Sign out of all accounts</string>
     <string name="profile_menu_session_expired">Session expired</string>
     <string name="profile_menu_default_account">Default</string>
+    <string name="profile_menu_set_default_account">Set as default</string>
     <string name="profile_menu_storage_of_used">%1$s of %2$s used</string>
     <string name="plan_badge_star">Star</string>
     <string name="plan_badge_nova">Nova</string>
