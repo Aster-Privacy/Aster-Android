@@ -40,6 +40,8 @@ class ArchivedKeySetsRateLimitedException : Exception("archived key sets rate li
 
 class ArchivedKeySetsUnreachableException(val count: Int) : Exception("archived key sets unreachable")
 
+class ArchivedKeySetsListUnavailableException : Exception("archived key sets list unavailable")
+
 fun is_archived_key_sets_pending(t: Throwable): Boolean =
     t is ApiError.Conflict && t.code == ARCHIVED_KEY_SETS_PENDING_CODE
 
@@ -50,13 +52,15 @@ suspend fun build_archived_key_set_move(
     open_key: (String, InactiveKeySetCodeUnlock) -> ByteArray,
     rewrap: suspend (ByteArray) -> List<RecoveryShareData>,
     used_codes: () -> Set<String> = { emptySet() },
-): ArchivedKeySetMove? {
+): ArchivedKeySetMove {
     val listed = try {
         list()
     } catch (cancelled: CancellationException) {
         throw cancelled
+    } catch (_: ApiError.RateLimited) {
+        throw ArchivedKeySetsRateLimitedException()
     } catch (_: Throwable) {
-        return null
+        throw ArchivedKeySetsListUnavailableException()
     }
     val pending = linkedSetOf<String>().apply { addAll(listed.inactive_key_sets.map { it.id }) }
     if (pending.isEmpty()) return ArchivedKeySetMove()
@@ -94,8 +98,7 @@ suspend fun build_archived_key_set_move(
         if (pending.isEmpty()) break
     }
 
-    if (pending.isNotEmpty()) throw ArchivedKeySetsUnreachableException(pending.size)
-    return ArchivedKeySetMove(rewraps, emptyList())
+    return ArchivedKeySetMove(rewraps, pending.toList())
 }
 
 class ArchivedKeySetMoveOnce(

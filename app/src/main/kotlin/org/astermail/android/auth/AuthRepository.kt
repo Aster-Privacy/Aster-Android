@@ -3888,6 +3888,8 @@ class AuthRepository @Inject constructor(
                     throw ApiError.UnknownError(context.getString(R.string.recovery_codes_archived_rate_limited))
                 } catch (unreachable: ArchivedKeySetsUnreachableException) {
                     throw ApiError.UnknownError(context.getString(R.string.recovery_codes_archived_unreachable))
+                } catch (unavailable: ArchivedKeySetsListUnavailableException) {
+                    throw ApiError.UnknownError(context.getString(R.string.error_generic))
                 }
             }
             val write: suspend (Boolean) -> org.astermail.android.crypto.storage_rotation.VaultUpdateOutcome =

@@ -28,7 +28,6 @@ import org.astermail.android.api.recovery.InactiveKeySetInfo
 import org.astermail.android.api.recovery.ListInactiveKeySetsResponse
 import org.astermail.android.api.recovery.RecoveryShareData
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -63,7 +62,7 @@ class ArchivedKeySetMoveTest {
             unlock = { code, _ -> if (code == "OLD-A") listOf(unlocked("set-1"), unlocked("set-2"), unlocked("other")) else fail().let { emptyList() } },
             open_key = { _, _ -> ByteArray(32) { 7 }.also { opened_keys.add(it) } },
             rewrap = { key -> listOf(share("new-${key[0]}")) },
-        )!!
+        )
 
         assertEquals(listOf("set-1", "set-2"), move.archived_key_set_rewraps.map { it.inactive_vault_id })
         assertEquals("new-7", move.archived_key_set_rewraps.first().recovery_shares.single().code_hash)
@@ -72,28 +71,47 @@ class ArchivedKeySetMoveTest {
     }
 
     @Test
-    fun `a set no code can open refuses the renewal instead of keeping it`() = runBlocking {
-        try {
-            build_archived_key_set_move(
-                old_codes = listOf("OLD-A"),
-                list = { listed("set-1", "set-2", "set-3") },
-                unlock = { _, _ -> listOf(unlocked("set-1"), unlocked("set-2")) },
-                open_key = { _, set -> if (set.inactive_vault_id == "set-2") error("wrong code") else ByteArray(32) },
-                rewrap = { emptyList() },
-            )
-            fail()
-        } catch (refused: ArchivedKeySetsUnreachableException) {
-            assertEquals(2, refused.count)
-        }
+    fun `sets no older code can open are kept under their old codes`() = runBlocking {
+        val move = build_archived_key_set_move(
+            old_codes = listOf("OLD-A"),
+            list = { listed("set-1", "set-2", "set-3") },
+            unlock = { _, _ -> listOf(unlocked("set-1"), unlocked("set-2")) },
+            open_key = { _, set -> if (set.inactive_vault_id == "set-2") error("wrong code") else ByteArray(32) },
+            rewrap = { emptyList() },
+        )
+
+        assertEquals(listOf("set-1"), move.archived_key_set_rewraps.map { it.inactive_vault_id })
+        assertEquals(listOf("set-2", "set-3"), move.archived_key_sets_kept)
     }
 
     @Test
-    fun `no archived sets sends empty lists and a failed listing sends nothing`() = runBlocking {
+    fun `a vault without older codes keeps every archived set`() = runBlocking {
+        val move = build_archived_key_set_move(
+            old_codes = emptyList(),
+            list = { listed("set-1", "set-2") },
+            unlock = { _, _ -> fail(); emptyList() },
+            open_key = { _, _ -> ByteArray(32) },
+            rewrap = { emptyList() },
+        )
+
+        assertTrue(move.archived_key_set_rewraps.isEmpty())
+        assertEquals(listOf("set-1", "set-2"), move.archived_key_sets_kept)
+    }
+
+    @Test
+    fun `no archived sets sends empty lists`() = runBlocking {
         val none = build_archived_key_set_move(listOf("OLD"), { listed() }, { _, _ -> fail(); emptyList() }, { _, _ -> ByteArray(0) }, { emptyList() })
-        val failed = build_archived_key_set_move(listOf("OLD"), { error("offline") }, { _, _ -> fail(); emptyList() }, { _, _ -> ByteArray(0) }, { emptyList() })
 
         assertEquals(ArchivedKeySetMove(), none)
-        assertNull(failed)
+    }
+
+    @Test
+    fun `a failed listing is a retryable error and not a pending save`() = runBlocking {
+        try {
+            build_archived_key_set_move(listOf("OLD"), { error("offline") }, { _, _ -> fail(); emptyList() }, { _, _ -> ByteArray(0) }, { emptyList() })
+            fail()
+        } catch (_: ArchivedKeySetsListUnavailableException) {
+        }
     }
 
     @Test
@@ -116,18 +134,16 @@ class ArchivedKeySetMoveTest {
     @Test
     fun `every remaining code is tried while a set is still pending`() = runBlocking {
         val tried = mutableListOf<String>()
-        try {
-            build_archived_key_set_move(
-                old_codes = listOf("OLD-A", "OLD-B", "OLD-C"),
-                list = { listed("set-1") },
-                unlock = { code, _ -> tried.add(code); emptyList() },
-                open_key = { _, _ -> ByteArray(32) },
-                rewrap = { emptyList() },
-            )
-            fail()
-        } catch (_: ArchivedKeySetsUnreachableException) {
-        }
+        val move = build_archived_key_set_move(
+            old_codes = listOf("OLD-A", "OLD-B", "OLD-C"),
+            list = { listed("set-1") },
+            unlock = { code, _ -> tried.add(code); emptyList() },
+            open_key = { _, _ -> ByteArray(32) },
+            rewrap = { emptyList() },
+        )
+
         assertEquals(listOf("OLD-A", "OLD-B", "OLD-C"), tried)
+        assertEquals(listOf("set-1"), move.archived_key_sets_kept)
     }
 
     @Test
@@ -147,7 +163,7 @@ class ArchivedKeySetMoveTest {
             },
             open_key = { _, _ -> ByteArray(32) },
             rewrap = { emptyList() },
-        )!!
+        )
 
         assertEquals(listOf("set-1", "set-2", "set-3"), move.archived_key_set_rewraps.map { it.inactive_vault_id })
         assertEquals(listOf("OLD-A", "OLD-B", "OLD-C"), tried)
@@ -166,7 +182,7 @@ class ArchivedKeySetMoveTest {
         )
 
         assertEquals(listOf("OLD-B"), tried)
-        assertEquals(listOf("set-1"), move!!.archived_key_set_rewraps.map { it.inactive_vault_id })
+        assertEquals(listOf("set-1"), move.archived_key_set_rewraps.map { it.inactive_vault_id })
     }
 
     @Test

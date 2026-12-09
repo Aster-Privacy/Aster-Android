@@ -31,6 +31,7 @@ import io.mockk.unmockkAll
 import kotlinx.coroutines.runBlocking
 import org.astermail.android.api.ApiError
 import org.astermail.android.api.recovery.CodesStatusResponse
+import org.astermail.android.api.recovery.InactiveKeySetInfo
 import org.astermail.android.api.recovery.ListInactiveKeySetsResponse
 import org.astermail.android.api.recovery.RecoveryApi
 import org.astermail.android.api.recovery.SaveRecoveryBackupRequest
@@ -53,6 +54,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -191,5 +193,38 @@ class RecoveryRotationRefusalTest {
             assertEquals(emptyList<Any>(), request.archived_key_set_rewraps)
             assertEquals(emptyList<Any>(), request.archived_key_sets_kept)
         }
+    }
+
+    @Test
+    fun `archived sets the vault has no older codes for are kept and the renewal completes`() = runBlocking {
+        val repository = repository_refusing_once_with(RECOVERY_BACKUP_OUTDATED_CODE)
+        coEvery { recovery_api.list_inactive_key_sets() } returns
+            ListInactiveKeySetsResponse(listOf(InactiveKeySetInfo(id = "set-1"), InactiveKeySetInfo(id = "set-2")))
+        repository.move_archived_code_wraps = { true }
+
+        val codes = repository.rotate_recovery_codes(step_up_token)
+
+        assertEquals(RECOVERY_CODE_SET_SIZE, codes.size)
+        coVerify(exactly = 0) { recovery_api.unlock_inactive_key_sets_with_code(any()) }
+        assertEquals(2, saved_requests.size)
+        saved_requests.forEach { request ->
+            assertEquals(emptyList<Any>(), request.archived_key_set_rewraps)
+            assertEquals(listOf("set-1", "set-2"), request.archived_key_sets_kept)
+        }
+    }
+
+    @Test
+    fun `a failed archived listing stops the renewal before any save`() = runBlocking {
+        val repository = repository_refusing_once_with(RECOVERY_BACKUP_OUTDATED_CODE)
+        coEvery { recovery_api.list_inactive_key_sets() } throws ApiError.NetworkError
+        repository.move_archived_code_wraps = { true }
+
+        try {
+            repository.rotate_recovery_codes(step_up_token)
+            fail()
+        } catch (_: ApiError.UnknownError) {
+        }
+
+        assertEquals(0, saved_requests.size)
     }
 }
