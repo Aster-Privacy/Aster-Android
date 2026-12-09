@@ -36,6 +36,7 @@ class StartupSecurePrefsTest {
         RatchetIdentityPinStore.prefs_name,
         RatchetPlaintextCache.prefs_name,
         TrustedDeviceStore.prefs_name,
+        org.astermail.android.guard.GuardDeviceStore.PREFS_NAME,
     )
 
     @Test

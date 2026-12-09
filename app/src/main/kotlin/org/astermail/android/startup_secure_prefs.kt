@@ -42,6 +42,7 @@ internal object startup_secure_prefs {
         org.astermail.android.mail.ratchet.RatchetIdentityPinStore.prefs_name,
         org.astermail.android.mail.ratchet.RatchetPlaintextCache.prefs_name,
         org.astermail.android.storage.TrustedDeviceStore.prefs_name,
+        org.astermail.android.guard.GuardDeviceStore.PREFS_NAME,
     )
 
     val deferred: List<String> = listOf(
