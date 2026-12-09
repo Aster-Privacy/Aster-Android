@@ -434,7 +434,7 @@ class RatchetBootstrapService @Inject constructor(
             .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
             .getOrDefault(CurrentVaultResult.Unavailable)
         return when (result) {
-            is CurrentVaultResult.Available -> adopt_server_vault(result.encrypted_vault, result.vault_nonce, result.vault_kdf_iterations)
+            is CurrentVaultResult.Available -> adopt_server_vault(result.encrypted_vault, result.vault_nonce, result.vault_kdf_iterations, result.vault_recovered_write_count)
             CurrentVaultResult.Missing -> true
             CurrentVaultResult.Unavailable -> false
         }
@@ -444,6 +444,7 @@ class RatchetBootstrapService @Inject constructor(
         encrypted_vault_b64: String,
         vault_nonce_b64: String,
         reported_iterations: Int?,
+        recovered_write_count: Long? = null,
     ): Boolean {
         val cached = session_key_store.get_encrypted_vault()
         if (cached != null && cached.first == encrypted_vault_b64 && cached.second == vault_nonce_b64) {
@@ -456,6 +457,7 @@ class RatchetBootstrapService @Inject constructor(
                 base64_decode(vault_nonce_b64),
                 passphrase,
                 reported_iterations,
+                recovered_write_count = recovered_write_count,
             )
             unwrapped.plaintext.fill(0)
             unwrapped.iterations

@@ -30,6 +30,8 @@ class UnboundVaultRefusedException : VaultOpenRefusedException("unbound vault re
 
 class VaultKdfBelowFloorException : VaultOpenRefusedException("vault kdf below floor")
 
+class UnboundVaultBelowBindingFloorException : javax.crypto.AEADBadTagException("unbound vault below binding floor")
+
 interface VaultOpenFloorStore {
     fun iterations(account: String): Int?
     fun save_iterations(account: String, iterations: Int): Boolean
@@ -77,6 +79,11 @@ object VaultOpenFloor {
         val persisted = runCatching { store?.unbound_retired(account) }.getOrNull() == true
         if (persisted) unbound_retired.add(account)
         return persisted
+    }
+
+    fun reports_new_recovery(recovered_write_count: Long?): Boolean {
+        val account = current_account() ?: return false
+        return reports_recovered_write(account, recovered_write_count)
     }
 
     fun refuses_iterations(

@@ -3063,6 +3063,8 @@ class AuthRepository @Inject constructor(
                     ).plaintext
                 } catch (refused: org.astermail.android.crypto.VaultOpenRefusedException) {
                     throw refused
+                } catch (refused: org.astermail.android.crypto.UnboundVaultBelowBindingFloorException) {
+                    throw refused
                 } catch (failed: Throwable) {
                     store_server_vault()
                     throw failed
