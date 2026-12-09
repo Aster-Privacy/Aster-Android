@@ -78,6 +78,7 @@ import org.astermail.android.design.components.aster_menu_item
 import org.astermail.android.design.components.aster_menu
 import org.astermail.android.design.acrylic
 import androidx.compose.foundation.shape.RoundedCornerShape
+import org.astermail.android.ui.common.sheet_block_upward_drag
 import org.astermail.android.ui.common.sheet_container_color
 import java.time.LocalDate
 
@@ -470,7 +471,16 @@ internal fun advanced_search_sheet(
         sheet_state = sheet_state,
         shape = sheet_shape,
         container_color = sheet_container_color(colors),
-        drag_handle = { AsterDragHandle() },
+        drag_handle = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .sheet_block_upward_drag(),
+                contentAlignment = Alignment.Center,
+            ) {
+                AsterDragHandle()
+            }
+        },
     ) {
         Column(
             modifier = Modifier
@@ -478,35 +488,41 @@ internal fun advanced_search_sheet(
                 .fillMaxHeight(0.94f)
                 .navigationBarsPadding(),
         ) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .sheet_block_upward_drag(),
             ) {
-                Text(
-                    text = stringResource(R.string.chip_advanced_search),
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.text_primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = stringResource(R.string.clear),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = colors.accent_blue,
+                Row(
                     modifier = Modifier
-                        .clip(SquircleShape(10.dp))
-                        .clickable(onClick = reset_all)
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                )
-            }
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.chip_advanced_search),
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.text_primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = stringResource(R.string.clear),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = colors.accent_blue,
+                        modifier = Modifier
+                            .clip(SquircleShape(10.dp))
+                            .clickable(onClick = reset_all)
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
 
-            AsterDivider()
+                AsterDivider()
+            }
 
             Column(
                 modifier = Modifier
@@ -649,25 +665,30 @@ internal fun advanced_search_sheet(
                 }
             }
 
-            AsterDivider()
-
-            AsterActionRow(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .padding(top = 14.dp, bottom = 18.dp),
-                spacing = 12.dp,
+                    .sheet_block_upward_drag(),
             ) {
-                AsterSecondaryButton(
-                    label = stringResource(R.string.cancel),
-                    onClick = on_dismiss,
-                    modifier = Modifier.weight(1f),
-                )
-                AsterButton(
-                    label = stringResource(R.string.search),
-                    onClick = { apply_search() },
-                    modifier = Modifier.weight(1.4f),
-                )
+                AsterDivider()
+                AsterActionRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .padding(top = 14.dp, bottom = 18.dp),
+                    spacing = 12.dp,
+                ) {
+                    AsterSecondaryButton(
+                        label = stringResource(R.string.cancel),
+                        onClick = on_dismiss,
+                        modifier = Modifier.weight(1f),
+                    )
+                    AsterButton(
+                        label = stringResource(R.string.search),
+                        onClick = { apply_search() },
+                        modifier = Modifier.weight(1.4f),
+                    )
+                }
             }
         }
     }
