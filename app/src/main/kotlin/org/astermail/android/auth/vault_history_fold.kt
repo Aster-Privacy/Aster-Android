@@ -245,6 +245,21 @@ fun history_kept_by(vault: JSONObject, archived: List<JSONObject>): Boolean {
 
 fun vault_history_absorbed_field(covered: Boolean): Boolean? = if (covered) true else null
 
+private const val ABSORBED_HISTORY_DIGESTS_MAX = 100
+
+fun absorbed_history_digests(entries: List<VaultHistoryEntry>): List<String>? {
+    if (entries.isEmpty() || entries.size > ABSORBED_HISTORY_DIGESTS_MAX) return null
+    val digests = LinkedHashSet<String>()
+    for (entry in entries) {
+        val raw = runCatching { Base64.getDecoder().decode(entry.encrypted_vault.trim()) }.getOrNull() ?: return null
+        digests.add(Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(raw)))
+    }
+    return digests.toList()
+}
+
+fun vault_history_absorbed_digests_field(covered: Boolean, entries: List<VaultHistoryEntry>): List<String>? =
+    if (covered) absorbed_history_digests(entries) else null
+
 suspend fun vault_history_for_change(
     enabled: Boolean,
     open: suspend () -> List<org.json.JSONObject>?,

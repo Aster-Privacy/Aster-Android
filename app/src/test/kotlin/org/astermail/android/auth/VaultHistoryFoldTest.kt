@@ -252,7 +252,7 @@ class VaultHistoryFoldTest {
         assertEquals(0, opened)
         assertNull(vault_history_absorbed_field(false))
         val source = java.io.File("src/main/kotlin/org/astermail/android/auth/AuthRepository.kt").readText()
-        assertTrue(source.contains("vault_history_for_change(fold_vault_history()) { open_vault_history(current_password_bytes) }"))
+        assertTrue(source.contains("vault_history_for_change(fold_vault_history()) { open_vault_history(current_password_bytes, opened_history_entries) }"))
         assertEquals(1, Regex("""open_vault_history\(""").findAll(source).count() - 1)
     }
 
@@ -262,5 +262,41 @@ class VaultHistoryFoldTest {
         val history = vault_history_for_change(true) { opened += 1; listOf(JSONObject()) }
         assertEquals(1, history?.size)
         assertEquals(1, opened)
+    }
+    @Test
+    fun `an absorbed history lists the digest of every stored row it replaced`() {
+        val first = byteArrayOf(1, 2, 3)
+        val second = byteArrayOf(4, 5, 6)
+        val rows = listOf(
+            VaultHistoryEntry(java.util.Base64.getEncoder().encodeToString(first), "bm9uY2U="),
+            VaultHistoryEntry(java.util.Base64.getEncoder().encodeToString(second), "bm9uY2U="),
+            VaultHistoryEntry(java.util.Base64.getEncoder().encodeToString(first), "bm9uY2U="),
+        )
+        val sha = { raw: ByteArray ->
+            java.util.Base64.getEncoder().encodeToString(java.security.MessageDigest.getInstance("SHA-256").digest(raw))
+        }
+        assertEquals(listOf(sha(first), sha(second)), vault_history_absorbed_digests_field(true, rows))
+        assertNull(vault_history_absorbed_digests_field(false, rows))
+        assertNull(vault_history_absorbed_digests_field(true, emptyList()))
+        assertNull(vault_history_absorbed_digests_field(true, listOf(VaultHistoryEntry("not base64 %", "bm9uY2U="))))
+        assertNull(vault_history_absorbed_digests_field(true, List(101) { rows[0] }))
+    }
+
+    @Test
+    fun `a change request without an absorbed history sends no digest list`() {
+        val json = kotlinx.serialization.json.Json { explicitNulls = false; encodeDefaults = true }
+        val body = json.encodeToString(
+            org.astermail.android.api.settings.ChangePasswordRequest.serializer(),
+            org.astermail.android.api.settings.ChangePasswordRequest(
+                current_password_hash = "a",
+                new_password_hash = "b",
+                new_password_salt = "c",
+                new_encrypted_vault = "d",
+                new_vault_nonce = "e",
+                vault_history_absorbed = vault_history_absorbed_field(false),
+                vault_history_absorbed_sha256 = vault_history_absorbed_digests_field(false, emptyList()),
+            ),
+        )
+        assertFalse(body.contains("vault_history_absorbed"))
     }
 }
