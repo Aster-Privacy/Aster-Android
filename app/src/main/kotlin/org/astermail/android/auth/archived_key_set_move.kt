@@ -1,0 +1,115 @@
+//
+// Aster Communications Inc.
+//
+// Copyright (c) 2026 Aster Communications Inc.
+//
+// This file is part of this project.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+
+package org.astermail.android.auth
+
+import kotlinx.coroutines.CancellationException
+import org.astermail.android.api.ApiError
+import org.astermail.android.api.recovery.ArchivedKeySetRewrap
+import org.astermail.android.api.recovery.InactiveKeySetCodeUnlock
+import org.astermail.android.api.recovery.ListInactiveKeySetsResponse
+import org.astermail.android.api.recovery.RecoveryShareData
+
+const val ARCHIVED_KEY_SETS_PENDING_CODE = "archived_key_sets_pending"
+
+data class ArchivedKeySetMove(
+    val archived_key_set_rewraps: List<ArchivedKeySetRewrap> = emptyList(),
+    val archived_key_sets_kept: List<String> = emptyList(),
+)
+
+fun is_archived_key_sets_pending(t: Throwable): Boolean =
+    t is ApiError.Conflict && t.code == ARCHIVED_KEY_SETS_PENDING_CODE
+
+suspend fun build_archived_key_set_move(
+    old_codes: List<String>,
+    list: suspend () -> ListInactiveKeySetsResponse,
+    unlock: suspend (String, ListInactiveKeySetsResponse) -> List<InactiveKeySetCodeUnlock>,
+    open_key: (String, InactiveKeySetCodeUnlock) -> ByteArray,
+    rewrap: suspend (ByteArray) -> List<RecoveryShareData>,
+): ArchivedKeySetMove {
+    val listed = try {
+        list()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Throwable) {
+        return ArchivedKeySetMove()
+    }
+    val pending = linkedSetOf<String>().apply { addAll(listed.inactive_key_sets.map { it.id }) }
+    if (pending.isEmpty()) return ArchivedKeySetMove()
+    val rewraps = mutableListOf<ArchivedKeySetRewrap>()
+
+    for (code in old_codes.distinct()) {
+        if (pending.isEmpty()) break
+        val unlocked = try {
+            unlock(code, listed)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (limited: ApiError.RateLimited) {
+            break
+        } catch (_: Throwable) {
+            continue
+        }
+        for (key_set in unlocked) {
+            if (key_set.inactive_vault_id !in pending) continue
+            var recovery_key: ByteArray? = null
+            try {
+                recovery_key = open_key(code, key_set)
+                rewraps.add(ArchivedKeySetRewrap(key_set.inactive_vault_id, rewrap(recovery_key)))
+                pending.remove(key_set.inactive_vault_id)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                continue
+            } finally {
+                recovery_key?.fill(0)
+            }
+        }
+    }
+
+    return ArchivedKeySetMove(rewraps, pending.toList())
+}
+
+fun open_archived_recovery_key(code: String, key_set: InactiveKeySetCodeUnlock): ByteArray {
+    val decoder = java.util.Base64.getDecoder()
+    return open_recovery_key_with_code(
+        code,
+        decoder.decode(key_set.encrypted_recovery_key),
+        decoder.decode(key_set.recovery_key_nonce),
+        decoder.decode(key_set.code_salt),
+    )
+}
+
+suspend fun <T> retry_once_after_archived_pending(
+    write: suspend () -> T,
+    exhausted: () -> Throwable,
+): T {
+    try {
+        return write()
+    } catch (refused: ApiError.Conflict) {
+        if (!is_archived_key_sets_pending(refused)) throw refused
+    }
+    try {
+        return write()
+    } catch (refused: ApiError.Conflict) {
+        if (!is_archived_key_sets_pending(refused)) throw refused
+        throw exhausted()
+    }
+}

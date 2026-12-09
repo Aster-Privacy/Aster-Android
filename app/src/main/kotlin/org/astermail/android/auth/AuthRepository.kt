@@ -1654,6 +1654,7 @@ class AuthRepository @Inject constructor(
             register_resp.user_id,
             vault_envelope.encrypted_vault,
         )
+        org.astermail.android.crypto.VaultOpenFloor.note_written(VaultKdf.DEFAULT_ITERATIONS, register_resp.user_id)
         session_key_store.put_user_email(canonical_email)
         val stored_identity = pgp_keys.armored_private_key
         session_key_store.put_identity_key(stored_identity)
@@ -1826,6 +1827,31 @@ class AuthRepository @Inject constructor(
         runCatching { account_store.remove(account_id) }
     }
 
+    private suspend fun open_vault_history(password: ByteArray): List<org.json.JSONObject>? {
+        val entries = try {
+            keys_api.get_vault_history()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            null
+        }
+        return open_history_entries(entries) { entry ->
+            val plain = CryptoNative.unwrap_vault(
+                base64_decode(entry.encrypted_vault),
+                base64_decode(entry.vault_nonce),
+                password,
+                null,
+                allow_unbound = true,
+                own_vault = false,
+            ).plaintext
+            try {
+                org.json.JSONObject(String(plain, Charsets.UTF_8))
+            } finally {
+                plain.fill(0)
+            }
+        }
+    }
+
     suspend fun change_password(
         current_password: String,
         new_password: String,
@@ -1923,6 +1949,19 @@ class AuthRepository @Inject constructor(
                 generation_floor,
             )
 
+            val archived_history = open_vault_history(current_password_bytes)
+            val history_covered = archived_history?.let { archived ->
+                fold_vault_history(vault_obj, archived, java.time.Instant.now().toString())
+                val history_passphrase = passphrase_chars(current_password_bytes)
+                try {
+                    runCatching {
+                        history_covered_by(vault_obj, archived, { key -> pgp_key_unlocks(key, history_passphrase) })
+                    }.getOrDefault(false)
+                } finally {
+                    history_passphrase.fill(' ')
+                }
+            } == true
+
             val sent_mail_conversion = password_change_sent_mail.convert_before_change(
                 vault_obj.optString("identity_key", "").ifBlank { vault_obj.optString("identity_private_key", "") },
                 current_password_bytes,
@@ -1962,6 +2001,8 @@ class AuthRepository @Inject constructor(
 
             org.astermail.android.mail.ratchet.fold_local_ratchet_keys_into_vault(vault_obj, session_key_store)
             val vault_key_fingerprints = org.astermail.android.mail.ratchet.collect_vault_key_fingerprints(vault_obj)
+            val history_absorbed = history_covered && archived_history != null &&
+                runCatching { history_kept_by(vault_obj, archived_history) }.getOrDefault(false)
 
             val updated_vault_bytes = vault_obj.toString().toByteArray(Charsets.UTF_8)
             var vault_iterations = VaultKdf.LEVEL2_ITERATIONS
@@ -2008,6 +2049,7 @@ class AuthRepository @Inject constructor(
                     vault_kdf_iterations = VaultKdf.to_server(vault_iterations),
                     expected_vault_sha256 = expected_vault_sha256(server_vault),
                     storage_key_ids = org.astermail.android.crypto.storage_rotation.collect_storage_key_ids(vault_obj),
+                    vault_history_absorbed = vault_history_absorbed_field(history_absorbed),
                 )
                 val response = try {
                     send_change(request)
@@ -2038,6 +2080,7 @@ class AuthRepository @Inject constructor(
                     new_envelope.bound,
                     encrypted_vault = new_envelope.encrypted_vault,
                 )
+                org.astermail.android.crypto.VaultOpenFloor.note_written(vault_iterations)
 
                 session_key_store.put_data_kek(preserved_data_kek)
                 session_key_store.put_legacy_keks(
@@ -2247,6 +2290,7 @@ class AuthRepository @Inject constructor(
             true
         }
         if (!cleared) return null
+        runCatching { current_id?.let { org.astermail.android.crypto.VaultOpenFloor.forget(it) } }
         runCatching { org.astermail.android.notifications.PersistentPushService.stop(context) }
         runCatching { org.astermail.android.folders.folder_lock_store.lock_all() }
         runCatching { mail_repository.clear_account_data() }
@@ -2457,6 +2501,7 @@ class AuthRepository @Inject constructor(
                             old_password_bytes,
                             fetched.vault_kdf_iterations,
                             allow_unbound = true,
+                            own_vault = false,
                         ).plaintext
                     }.getOrNull() ?: continue
 
@@ -3789,6 +3834,7 @@ class AuthRepository @Inject constructor(
             var refused_generation = 0L
             var vault_generation = 0L
             val verifier_salt = generate_verifier_salt()
+            var previous_codes = emptyList<String>()
             val shares = kotlinx.coroutines.coroutineScope {
                 codes.map { code ->
                     async(recovery_share_dispatcher) {
@@ -3808,6 +3854,7 @@ class AuthRepository @Inject constructor(
                             )
                         }
                         vault_generation = RecoveryBackupVaultFields.generation(draft.vault)
+                        previous_codes = org.astermail.android.crypto.storage_rotation.vault_recovery_codes(draft.vault)
                         val plan = apply_rotated_codes(
                             draft.vault,
                             codes,
@@ -3823,6 +3870,17 @@ class AuthRepository @Inject constructor(
                         org.astermail.android.crypto.storage_rotation.VaultEdit.CHANGED
                     },
                     send = { vault_obj, sealed, snapshot ->
+                        val archived_move = build_archived_key_set_move(
+                            old_codes = previous_codes,
+                            list = { recovery_api.list_inactive_key_sets() },
+                            unlock = { old_code, listed -> unlock_archived_key_sets(old_code, listed) },
+                            open_key = ::open_archived_recovery_key,
+                            rewrap = { archived_key ->
+                                codes.map { code ->
+                                    generate_recovery_share(code, archived_key, verifier_salt, include_code_hash)
+                                }
+                            },
+                        )
                         val backup_plain = backup_vault_bytes(vault_obj, passphrase.copyOf())
                         val vault_backup = encrypt_vault_backup(backup_plain, recovery_key, backup_binding, backup_format_v2)
                         backup_plain.fill(0)
@@ -3845,6 +3903,8 @@ class AuthRepository @Inject constructor(
                                     org.astermail.android.crypto.storage_rotation.backup_key_fingerprints(vault_obj),
                                 storage_key_ids =
                                     org.astermail.android.crypto.storage_rotation.collect_storage_key_ids(vault_obj),
+                                archived_key_set_rewraps = archived_move.archived_key_set_rewraps,
+                                archived_key_sets_kept = archived_move.archived_key_sets_kept,
                             )
                         recovery_api.backup(backup_request)
                         org.astermail.android.crypto.storage_rotation.StorageRekeyService.note_backup_written(
@@ -3864,29 +3924,34 @@ class AuthRepository @Inject constructor(
                     )
                 }
             }
-            val outcome = org.astermail.android.crypto.storage_rotation.retry_once_after_backup_refusal(
-                write_backup,
-            ) { outdated ->
-                if (outdated.code == org.astermail.android.crypto.storage_rotation.RECOVERY_BACKUP_OUTDATED_CODE) {
-                    refused_generation = backup_binding.generation
-                }
-                server_generation = refused_backup_floor_of(outdated.details, outdated.fields) ?: try {
-                    recovery_api.codes_status().backup_generation ?: 0L
-                } catch (t: Throwable) {
-                    if (t is kotlinx.coroutines.CancellationException) throw t
-                    server_generation
-                }
-                if (!recovery_backup_floors.reaches_server_floor(
-                        user_id,
-                        session_key_store.get_user_email(),
-                        vault_generation,
-                        server_generation,
-                        refused_generation,
-                    )
-                ) {
-                    throw ApiError.UnknownError(context.getString(R.string.recovery_codes_backup_ahead))
-                }
-            }
+            val outcome = retry_once_after_archived_pending(
+                write = {
+                    org.astermail.android.crypto.storage_rotation.retry_once_after_backup_refusal(
+                        write_backup,
+                    ) { outdated ->
+                        if (outdated.code == org.astermail.android.crypto.storage_rotation.RECOVERY_BACKUP_OUTDATED_CODE) {
+                            refused_generation = backup_binding.generation
+                        }
+                        server_generation = refused_backup_floor_of(outdated.details, outdated.fields) ?: try {
+                            recovery_api.codes_status().backup_generation ?: 0L
+                        } catch (t: Throwable) {
+                            if (t is kotlinx.coroutines.CancellationException) throw t
+                            server_generation
+                        }
+                        if (!recovery_backup_floors.reaches_server_floor(
+                                user_id,
+                                session_key_store.get_user_email(),
+                                vault_generation,
+                                server_generation,
+                                refused_generation,
+                            )
+                        ) {
+                            throw ApiError.UnknownError(context.getString(R.string.recovery_codes_backup_ahead))
+                        }
+                    }
+                },
+                exhausted = { ApiError.UnknownError(context.getString(R.string.recovery_codes_archived_pending)) },
+            )
             if (outcome !is org.astermail.android.crypto.storage_rotation.VaultUpdateOutcome.Written) {
                 throw ApiError.UnknownError(context.getString(R.string.error_generic))
             }
@@ -3905,6 +3970,23 @@ class AuthRepository @Inject constructor(
             recovery_key.fill(0)
             passphrase.fill(0)
         }
+    }
+
+    private suspend fun unlock_archived_key_sets(
+        code: String,
+        listed: org.astermail.android.api.recovery.ListInactiveKeySetsResponse,
+    ): List<org.astermail.android.api.recovery.InactiveKeySetCodeUnlock> {
+        val code_hash = hash_recovery_code(canonicalize_recovery_code(code))
+        val candidates = withContext(Dispatchers.Default) {
+            build_verifier_candidates(code, listed.verifier_salts)
+        }
+        val omit_code_hash = candidates.isNotEmpty() && listed.code_hash_optional == true
+        return recovery_api.unlock_inactive_key_sets_with_code(
+            UnlockInactiveWithCodeRequest(
+                code_hash = if (omit_code_hash) "" else code_hash,
+                candidates = candidates,
+            ),
+        ).key_sets
     }
 
     private fun backup_vault_bytes(vault: org.json.JSONObject, passphrase: ByteArray): ByteArray {

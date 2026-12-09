@@ -160,6 +160,7 @@ fun note_vault_written(sealed: SealedVault) {
         sealed.bound,
         encrypted_vault = decode_b64(sealed.encrypted_vault),
     )
+    org.astermail.android.crypto.VaultOpenFloor.note_written(sealed.kdf_iterations)
 }
 
 fun absorb_vault_markers(store: SessionKeyStore, vault: JSONObject) {

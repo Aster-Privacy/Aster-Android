@@ -118,6 +118,22 @@ fun is_outdated_recovery_code(code: String): Boolean {
     return canonicalize_recovery_code(code).split("-").size - 1 < CURRENT_RECOVERY_CODE_SEGMENTS
 }
 
+enum class RecoveryCodeEntry { accepted, malformed, retired }
+
+fun recovery_code_entry(
+    code: String,
+    refuse_short: Boolean = org.astermail.android.BuildConfig.REFUSE_SHORT_RECOVERY_CODES,
+): RecoveryCodeEntry = when {
+    !is_valid_recovery_code(code) -> RecoveryCodeEntry.malformed
+    refuse_short && is_outdated_recovery_code(code) -> RecoveryCodeEntry.retired
+    else -> RecoveryCodeEntry.accepted
+}
+
+fun is_accepted_recovery_code(
+    code: String,
+    refuse_short: Boolean = org.astermail.android.BuildConfig.REFUSE_SHORT_RECOVERY_CODES,
+): Boolean = recovery_code_entry(code, refuse_short) == RecoveryCodeEntry.accepted
+
 fun has_outdated_recovery_codes(codes: List<String>?): Boolean =
     codes.orEmpty().any { is_outdated_recovery_code(it) }
 

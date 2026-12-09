@@ -213,7 +213,10 @@ fun read_vault_backup(
     }
 }
 
-class RecoveryBackupFloors(private val prefs: SharedPreferences?) {
+class RecoveryBackupFloors(
+    private val prefs: SharedPreferences?,
+    private val refuse_ungenerated: () -> Boolean = { org.astermail.android.BuildConfig.REFUSE_UNGENERATED_RECOVERY_BACKUP },
+) {
 
     fun floor(user_id: String?, email: String? = null): Long {
         val by_user = user_id?.takeIf { it.isNotBlank() }?.let { read_long(USER_FLOOR_PREFIX + it) } ?: 0L
@@ -314,6 +317,10 @@ class RecoveryBackupFloors(private val prefs: SharedPreferences?) {
         val opened = read_vault_backup(encrypted, nonce, salt, recovery_key)
         val expected = user_for_email(email)
         if (expected != null && opened.user_id.isNotEmpty() && opened.user_id != expected) {
+            opened.plain.fill(0)
+            throw RecoveryBackupStaleException()
+        }
+        if (opened.generation == 0L && refuse_ungenerated()) {
             opened.plain.fill(0)
             throw RecoveryBackupStaleException()
         }

@@ -54,6 +54,16 @@ internal fun recovery_held_state(s: RecoveryUiState, t: Throwable): RecoveryUiSt
     return s.copy(step = RecoveryStep.password, is_loading = false, held = notice, error = null, processing_status = "")
 }
 
+internal const val RECOVERY_BACKUP_OLDER_CODE = "RECOVERY_VAULT_DOWNGRADE"
+
+internal fun is_recovery_backup_older(t: Throwable): Boolean =
+    t is ApiError.Conflict && t.code == RECOVERY_BACKUP_OLDER_CODE
+
+internal fun recovery_older_backup_state(s: RecoveryUiState, t: Throwable, message: String): RecoveryUiState? {
+    if (!is_recovery_backup_older(t)) return null
+    return s.copy(step = RecoveryStep.password, is_loading = false, error = message, processing_status = "")
+}
+
 enum class RecoveryStep {
     email,
     other_ways,
@@ -259,9 +269,16 @@ class RecoveryViewModel @Inject constructor(
     fun verify_code(code: String) {
         if (_state.value.is_loading) return
         val normalized = canonicalize_recovery_code(code)
-        if (!is_valid_recovery_code(normalized)) {
-            _state.value = _state.value.copy(error = ctx.getString(R.string.error_invalid_recovery_code))
-            return
+        when (recovery_code_entry(normalized)) {
+            RecoveryCodeEntry.malformed -> {
+                _state.value = _state.value.copy(error = ctx.getString(R.string.error_invalid_recovery_code))
+                return
+            }
+            RecoveryCodeEntry.retired -> {
+                _state.value = _state.value.copy(error = ctx.getString(R.string.recovery_code_retired))
+                return
+            }
+            RecoveryCodeEntry.accepted -> Unit
         }
         _state.value = _state.value.copy(is_loading = true, error = null)
         viewModelScope.launch {
@@ -479,6 +496,7 @@ class RecoveryViewModel @Inject constructor(
                 try {
                     adopt_recovered_address(recovery_api.complete(complete_request).account_address)
                     org.astermail.android.crypto.VaultBindingFloor.note_written(new_envelope.bound, encrypted_vault = new_envelope.encrypted_vault)
+                    org.astermail.android.crypto.VaultOpenFloor.note_written(VaultKdf.LEVEL2_ITERATIONS)
                 } catch (error: ApiError.Conflict) {
                     if (!is_level2_not_admitted(error)) throw error
                     val fallback = withContext(compute_dispatcher) {
@@ -499,6 +517,7 @@ class RecoveryViewModel @Inject constructor(
                         ).account_address,
                     )
                     org.astermail.android.crypto.VaultBindingFloor.note_written(fallback.bound, encrypted_vault = fallback.encrypted_vault)
+                    org.astermail.android.crypto.VaultOpenFloor.note_written(VaultKdf.DEFAULT_ITERATIONS)
                 } finally {
                     retry_plain.fill(0)
                 }
@@ -544,6 +563,15 @@ class RecoveryViewModel @Inject constructor(
                     _state.value = held_state
                     return@launch
                 }
+                val older_backup_state = recovery_older_backup_state(
+                    _state.value,
+                    t,
+                    ctx.getString(R.string.error_recovery_backup_older),
+                )
+                if (older_backup_state != null) {
+                    _state.value = older_backup_state
+                    return@launch
+                }
                 val restart_message = recovery_restart_message(t)
                 if (restart_message != null) {
                     reset_recovery_session()
@@ -570,6 +598,7 @@ class RecoveryViewModel @Inject constructor(
     private fun recovery_restart_message(t: Throwable): String? = when {
         is_client_upgrade_error(t) -> null
         t is ApiError.Conflict && t.code == "VAULT_CHANGED" -> null
+        is_recovery_backup_older(t) -> null
         else -> recovery_restart_reason(t)
     }
 
