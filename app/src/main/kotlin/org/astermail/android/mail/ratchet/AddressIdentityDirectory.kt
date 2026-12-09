@@ -67,6 +67,7 @@ open class AddressIdentityDirectory @Inject constructor(
     private val owner_keys: AddressOwnerKeys? = null,
     private val lane_keys: RecoveryLaneKeyStore? = null,
     private val token_store: TokenStore? = null,
+    private val refusals: AddressRefusalStore? = null,
 ) {
     private val owner_source = PublishOwnerSource(session_key_store, token_store)
 
@@ -90,9 +91,31 @@ open class AddressIdentityDirectory @Inject constructor(
 
     private val known_addresses = HashMap<String, List<String>>()
 
+    private val refused_forms = HashMap<String, Long>()
+
+    private fun refusal_key(form: String): String =
+        AddressRefusalStore.key_of(session_key_store.get_user_id().orEmpty(), form)
+
+    private fun refused_until(form: String): Long {
+        val key = refusal_key(form)
+        val local = synchronized(refused_forms) { refused_forms[key] } ?: 0L
+        val stored = refusals?.refused_until(key) ?: 0L
+        return maxOf(local, stored)
+    }
+
+    private fun is_refused(form: String): Boolean = now_ms() < refused_until(form)
+
+    private fun record_refusal(form: String) {
+        val key = refusal_key(form)
+        val until = now_ms() + REJECTED_HOLD_MS
+        synchronized(refused_forms) { refused_forms[key] = until }
+        refusals?.refuse(key, until, now_ms())
+    }
+
     fun clear() {
         synchronized(published_states) { published_states.clear() }
         synchronized(known_addresses) { known_addresses.clear() }
+        synchronized(refused_forms) { refused_forms.clear() }
         unsupported_until = 0L
         AddressIdentity.clear_cache()
     }
@@ -205,7 +228,10 @@ open class AddressIdentityDirectory @Inject constructor(
                 unsupported_until = now_ms() + INACTIVE_RETRY_MS
                 UploadOutcome(AddressEntryState.INACTIVE, INACTIVE_RETRY_MS)
             }
-            AddressBundleUpload.Rejected -> UploadOutcome(AddressEntryState.INACTIVE, REJECTED_HOLD_MS)
+            AddressBundleUpload.Rejected -> {
+                record_refusal(form)
+                UploadOutcome(AddressEntryState.INACTIVE, REJECTED_HOLD_MS)
+            }
             AddressBundleUpload.Failed -> UploadOutcome(AddressEntryState.FAILED, 0L)
         }
     }
@@ -214,9 +240,14 @@ open class AddressIdentityDirectory @Inject constructor(
         val forms = AddressIdentity.entry_forms(exact)
         val first = forms.firstOrNull() ?: return AddressEntryState.INACTIVE
         val result = try {
-            val outcome = upload_entry(first)
+            val outcome = if (is_refused(first)) {
+                UploadOutcome(AddressEntryState.INACTIVE, (refused_until(first) - now_ms()).coerceAtLeast(INACTIVE_RETRY_MS))
+            } else {
+                upload_entry(first)
+            }
             for (form in forms.drop(1)) {
                 if (now_ms() < unsupported_until) break
+                if (is_refused(form)) continue
                 try {
                     upload_entry(form)
                 } catch (c: CancellationException) {
