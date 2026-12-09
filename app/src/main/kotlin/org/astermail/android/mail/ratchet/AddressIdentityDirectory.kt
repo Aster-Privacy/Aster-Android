@@ -205,7 +205,7 @@ open class AddressIdentityDirectory @Inject constructor(
                 unsupported_until = now_ms() + INACTIVE_RETRY_MS
                 UploadOutcome(AddressEntryState.INACTIVE, INACTIVE_RETRY_MS)
             }
-            AddressBundleUpload.Rejected -> UploadOutcome(AddressEntryState.INACTIVE, INACTIVE_RETRY_MS)
+            AddressBundleUpload.Rejected -> UploadOutcome(AddressEntryState.INACTIVE, REJECTED_HOLD_MS)
             AddressBundleUpload.Failed -> UploadOutcome(AddressEntryState.FAILED, 0L)
         }
     }
@@ -606,5 +606,6 @@ open class AddressIdentityDirectory @Inject constructor(
         const val ADDRESS_IDENTITY_VERSION: Int = 1
         const val INACTIVE_RETRY_MS: Long = 10L * 60 * 1000
         const val ACTIVE_REFRESH_MS: Long = 6L * 60 * 60 * 1000
+        const val REJECTED_HOLD_MS: Long = 6L * 60 * 60 * 1000
     }
 }
