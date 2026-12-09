@@ -1918,7 +1918,9 @@ class BillingViewModel @Inject constructor(
                     _state.value = _state.value.copy(
                         is_acting = false,
                         acting_action = null,
-                        error = ctx.getString(R.string.default_payment_still_due),
+                        error = ctx.getString(
+                            response.decline_reason?.let { checkout_decline_res(it) } ?: R.string.default_payment_still_due,
+                        ),
                         payment_methods = methods,
                     )
                     return@launch

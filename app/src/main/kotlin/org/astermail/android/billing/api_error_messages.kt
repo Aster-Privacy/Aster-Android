@@ -31,6 +31,7 @@ import org.astermail.android.localized_server_code
 fun localized_api_error(context: Context, t: Throwable, fallback: String): String {
     if (t is CancellationException) throw t
     localized_server_code(context, t)?.let { return it }
+    billing_decline_res(t)?.let { return context.getString(it) }
     server_supplied_detail(t)?.let { return it }
     return when (t) {
         is ApiError.NetworkError -> context.getString(R.string.error_network)
@@ -52,6 +53,11 @@ fun localized_api_error(context: Context, t: Throwable, fallback: String): Strin
         is ApiError.UnknownError -> fallback
         else -> fallback
     }
+}
+
+fun billing_decline_res(t: Throwable?): Int? {
+    val conflict = t as? ApiError.Conflict ?: return null
+    return billing_server_code_res(conflict.code, conflict.details["reason"])
 }
 
 fun is_upgrade_error(t: Throwable?, plan_code: String? = null): Boolean {

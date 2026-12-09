@@ -786,6 +786,8 @@ data class SubscriptionInfo(
     val payment_provider: String? = null,
     val has_stripe_subscription: Boolean? = null,
     val is_lifetime: Boolean = false,
+    val payment_action_required: Boolean = false,
+    val pay_url: String? = null,
 ) {
     val effective_price_cents: Int
         get() = if (amount > 0) amount else (plan?.price_cents ?: 0)
