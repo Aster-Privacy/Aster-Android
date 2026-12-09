@@ -21,6 +21,7 @@
 
 package org.astermail.android.mail
 
+import org.astermail.android.api.ApiError
 import org.astermail.android.storage.search.BodyBackfillRow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -42,6 +43,20 @@ class BodyBackfillMemoryTest {
     @Test
     fun network_failure_on_a_thread_fetch_is_left_for_a_retry() {
         assertNull(body_rows_after_fetch_failure(listOf("a"), IOException("reset"), 42L))
+    }
+
+    @Test
+    fun missing_thread_on_a_fetch_stores_placeholders_so_it_is_not_fetched_again() {
+        val rows = body_rows_after_fetch_failure(listOf("a", "b"), ApiError.NotFoundError, 42L)
+        requireNotNull(rows)
+        assertEquals(listOf("a", "b"), rows.map { it.message_id })
+        assertTrue(rows.all { it.body.isEmpty() && it.indexed_at == 42L })
+    }
+
+    @Test
+    fun server_or_network_errors_on_a_thread_fetch_are_left_for_a_retry() {
+        assertNull(body_rows_after_fetch_failure(listOf("a"), ApiError.NetworkError, 42L))
+        assertNull(body_rows_after_fetch_failure(listOf("a"), ApiError.ServerError(503), 42L))
     }
 
     @Test

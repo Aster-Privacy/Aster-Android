@@ -21,6 +21,7 @@
 
 package org.astermail.android.mail
 
+import org.astermail.android.api.ApiError
 import org.astermail.android.storage.search.BodyBackfillRow
 import org.astermail.android.storage.search.MessageBodyIndexEntity
 import org.astermail.android.ui.search.fold_text
@@ -126,7 +127,11 @@ fun body_rows_after_fetch_failure(
     error: Throwable,
     now: Long,
 ): List<MessageBodyIndexEntity>? =
-    if (error is OutOfMemoryError) placeholder_index_rows(ids.distinct(), now) else null
+    if (error is OutOfMemoryError || error is ApiError.NotFoundError) {
+        placeholder_index_rows(ids.distinct(), now)
+    } else {
+        null
+    }
 
 fun body_index_thread_rows(
     messages: List<ThreadMessageDecrypted>,
