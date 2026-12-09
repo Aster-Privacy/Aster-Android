@@ -171,4 +171,22 @@ class HandshakeFloorTest {
         assertTrue(refused is HandshakeFloorRefusedException)
         assertFalse(sealed_with_pgp)
     }
+    @Test
+    fun `a refused handshake leaves no derived material behind`() {
+        val result = X3dh.SenderResult(
+            shared_secret = ByteArray(32) { 7 },
+            ephemeral_public_raw = ByteArray(32) { 8 },
+            pq_ciphertext = ByteArray(16) { 9 },
+            pq_key_id = 1,
+            session_binding = ByteArray(32) { 10 },
+        )
+        HandshakeFloor.discard_started(result)
+        assertTrue(result.shared_secret.all { it == 0.toByte() })
+        assertTrue(result.ephemeral_public_raw.all { it == 0.toByte() })
+        assertTrue(result.pq_ciphertext!!.all { it == 0.toByte() })
+        assertTrue(result.session_binding!!.all { it == 0.toByte() })
+        val source = java.io.File("src/main/kotlin/org/astermail/android/mail/ratchet/RatchetEncryptor.kt").readText()
+        val refusal = source.substringAfter("HandshakeFloor.refuses_started_version(").substringBefore("DoubleRatchet.init_sender(")
+        assertTrue(refusal.contains("HandshakeFloor.discard_started(x3dh_result)"))
+    }
 }

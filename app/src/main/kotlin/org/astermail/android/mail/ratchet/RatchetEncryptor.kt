@@ -1087,7 +1087,7 @@ class RatchetEncryptor @Inject constructor(
                     identity_pins.highest_advertised_x3dh_version(recipient_email, conversation_id),
                 )
             ) {
-                x3dh_result.shared_secret.fill(0)
+                HandshakeFloor.discard_started(x3dh_result)
                 throw HandshakeFloorRefusedException(recipient_email)
             }
 
