@@ -182,6 +182,33 @@ class MultiAccountBackgroundSyncTest {
     }
 
     @Test
+    fun other_account_check_runs_again_when_periodic_runs_are_ten_minutes_apart() = runBlocking {
+        register(active_id)
+        var calls = 0
+
+        MailPollingWorker.check_other_accounts(application, now_ms = 1_000_000L) { calls++; 0 }
+        MailPollingWorker.check_other_accounts(application, now_ms = 1_000_000L + 10L * 60_000L) { calls++; 0 }
+
+        assertTrue(calls == 2)
+    }
+
+    @Test
+    fun cancelled_other_account_check_does_not_skip_the_next_window() = runBlocking {
+        register(active_id)
+        var calls = 0
+
+        runCatching {
+            MailPollingWorker.check_other_accounts(application, now_ms = 1_000_000L) {
+                calls++
+                throw kotlinx.coroutines.CancellationException("stopped")
+            }
+        }
+        MailPollingWorker.check_other_accounts(application, now_ms = 1_000_000L + 60_000L) { calls++; 0 }
+
+        assertTrue(calls == 2)
+    }
+
+    @Test
     fun registered_other_account_is_not_polled() = runBlocking {
         register(active_id)
         register(other_id)

@@ -797,7 +797,7 @@ class MailPollingWorker(
         private const val KEY_PUSH_ENABLED = "push_notifications_enabled"
         private const val KEY_OTHER_ACCOUNTS_CHECK_MS = "other_accounts_check_ms"
         private const val KEY_OTHER_ACCOUNT_NOTIFIABLE_PREFIX = "other_account_notifiable_"
-        const val OTHER_ACCOUNTS_CHECK_INTERVAL_MS = 14L * 60_000L
+        const val OTHER_ACCOUNTS_CHECK_INTERVAL_MS = 9L * 60_000L
         private const val OTHER_ACCOUNT_FETCH_TIMEOUT_MS = 20_000L
         private const val KEY_LAST_NOTIFIED_COUNT = "last_notified_notifiable_count"
         private const val KEY_NOTIFIED_ITEM_IDS = "notified_item_ids"
@@ -1535,7 +1535,6 @@ class MailPollingWorker(
             if (!prefs.getBoolean(KEY_PUSH_ENABLED, true)) return
             val last_check_ms = prefs.getLong(KEY_OTHER_ACCOUNTS_CHECK_MS, 0L)
             if (last_check_ms != 0L && now_ms - last_check_ms in 0 until OTHER_ACCOUNTS_CHECK_INTERVAL_MS) return
-            prefs.edit().putLong(KEY_OTHER_ACCOUNTS_CHECK_MS, now_ms).apply()
             val accounts = runCatching { UnifiedPushState.unregistered_other_accounts(context) }
                 .getOrDefault(emptyList())
             val kept_keys = accounts.map { other_account_baseline_key(it) }.toSet()
@@ -1563,6 +1562,7 @@ class MailPollingWorker(
                 }
                 prefs.edit().putInt(baseline_key, notifiable).apply()
             }
+            prefs.edit().putLong(KEY_OTHER_ACCOUNTS_CHECK_MS, now_ms).apply()
         }
 
         private suspend fun fetch_other_account_notifiable(context: Context, account_id: String): Int? {

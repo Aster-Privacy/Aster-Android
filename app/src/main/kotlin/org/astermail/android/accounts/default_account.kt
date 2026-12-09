@@ -24,8 +24,7 @@ package org.astermail.android.accounts
 import org.astermail.android.storage.StoredAccount
 
 fun default_badge_account_id(accounts: List<StoredAccount>, explicit_default: String?): String? {
-    if (explicit_default != null && accounts.any { it.id == explicit_default }) return explicit_default
-    return accounts.minByOrNull { it.added_at }?.id
+    return explicit_default?.takeIf { id -> accounts.any { it.id == id } }
 }
 
 fun cold_start_account_id(explicit_default: String?, current_id: String?, account_ids: List<String>): String? {

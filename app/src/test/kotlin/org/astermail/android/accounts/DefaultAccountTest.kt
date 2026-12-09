@@ -25,6 +25,7 @@ import org.astermail.android.storage.AccountStore
 import org.astermail.android.storage.StoredAccount
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DefaultAccountTest {
@@ -34,8 +35,8 @@ class DefaultAccountTest {
     private val accounts = listOf(second, first)
 
     @Test
-    fun badge_falls_back_to_the_first_added_account_when_unset() {
-        assertEquals("first", default_badge_account_id(accounts, null))
+    fun badge_is_hidden_when_no_default_is_set() {
+        assertNull(default_badge_account_id(accounts, null))
     }
 
     @Test
@@ -44,8 +45,16 @@ class DefaultAccountTest {
     }
 
     @Test
-    fun badge_falls_back_when_the_explicit_default_was_removed() {
-        assertEquals("first", default_badge_account_id(accounts, "gone"))
+    fun badge_is_hidden_when_the_explicit_default_was_removed() {
+        assertNull(default_badge_account_id(accounts, "gone"))
+    }
+
+    @Test
+    fun unbadged_oldest_account_matches_cold_start_opening_the_last_used_account() {
+        val badge = default_badge_account_id(accounts, null)
+        assertNull(badge)
+        assertNull(cold_start_account_id(null, "second", accounts.map { it.id }))
+        assertTrue(accounts.all { it.id != badge })
     }
 
     @Test
