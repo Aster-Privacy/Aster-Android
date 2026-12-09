@@ -83,6 +83,8 @@ object RecoveryBackupVaultFields {
 
 class RecoveryBackupStaleException : IllegalStateException("recovery backup is older than one this device has seen")
 
+class RecoveryBackupOtherAccountException : IllegalStateException("recovery backup belongs to another account")
+
 class RecoveryBackupBindingUnavailableException : IllegalStateException("recovery backup cannot be bound right now")
 
 private class BackupHeader(val bytes: ByteArray, val generation: Long, val user_id: String)
@@ -318,7 +320,7 @@ class RecoveryBackupFloors(
         val expected = user_for_email(email)
         if (expected != null && opened.user_id.isNotEmpty() && opened.user_id != expected) {
             opened.plain.fill(0)
-            throw RecoveryBackupStaleException()
+            throw RecoveryBackupOtherAccountException()
         }
         if (opened.generation == 0L && refuse_ungenerated()) {
             opened.plain.fill(0)

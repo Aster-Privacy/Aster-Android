@@ -3955,4 +3955,6 @@
     <string name="recovery_codes_archived_rate_limited">Non è stato possibile rinnovare i suoi codici di recupero perché ci sono stati troppi tentativi con codici di recupero sul suo account. Attenda 30 minuti, quindi riprovi.</string>
     <string name="recovery_codes_archived_unreachable">Non è stato possibile rinnovare i suoi codici di recupero perché alcune chiavi precedenti del suo account non possono essere trasferite ai nuovi codici. I suoi codici di recupero attuali funzionano ancora. Contatti l\'assistenza per ricevere aiuto.</string>
     <string name="error_recovery_backup_older">Questo backup di recupero è precedente alle chiavi del suo account, quindi non può ripristinarlo. Usi un codice del suo set più recente o contatti l\'assistenza.</string>
+    <string name="error_recovery_backup_newer">Questo backup di recupero è più recente di quello salvato per il suo account, quindi non può ripristinare l\'account. Contatti l\'assistenza per ricevere aiuto.</string>
+    <string name="error_recovery_backup_other_account">Questo backup di recupero appartiene a un altro account. Controlli l\'indirizzo email, quindi inserisca un codice di recupero di quell\'account.</string>
 </resources>

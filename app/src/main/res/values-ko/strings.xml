@@ -3897,4 +3897,6 @@
     <string name="recovery_codes_archived_rate_limited">계정에서 복구 코드 시도 횟수가 너무 많아 복구 코드를 갱신할 수 없습니다. 30분 후에 다시 시도하세요.</string>
     <string name="recovery_codes_archived_unreachable">계정의 일부 이전 키를 새 코드로 옮길 수 없어 복구 코드를 갱신할 수 없습니다. 현재 복구 코드는 계속 사용할 수 있습니다. 지원팀에 문의하세요.</string>
     <string name="error_recovery_backup_older">이 복구 백업은 계정의 키보다 오래되어 계정을 복원할 수 없습니다. 최신 세트의 코드를 사용하거나 지원팀에 문의하세요.</string>
+    <string name="error_recovery_backup_newer">이 복구 백업은 계정에 저장된 백업보다 최신이므로 계정을 복원할 수 없습니다. 지원팀에 문의하세요.</string>
+    <string name="error_recovery_backup_other_account">이 복구 백업은 다른 계정의 백업입니다. 이메일 주소를 확인한 후 해당 계정의 복구 코드를 입력하세요.</string>
 </resources>

@@ -3997,4 +3997,6 @@
     <string name="recovery_codes_archived_rate_limited">Nie udało się odnowić kodów odzyskiwania, ponieważ na Twoim koncie było zbyt wiele prób użycia kodów odzyskiwania. Odczekaj 30 minut, a następnie spróbuj ponownie.</string>
     <string name="recovery_codes_archived_unreachable">Nie udało się odnowić kodów odzyskiwania, ponieważ niektórych starszych kluczy na Twoim koncie nie można przenieść do nowych kodów. Twoje obecne kody odzyskiwania nadal działają. Skontaktuj się z pomocą techniczną.</string>
     <string name="error_recovery_backup_older">Ta kopia odzyskiwania jest starsza niż klucze na Twoim koncie, więc nie może przywrócić konta. Użyj kodu z najnowszego zestawu lub skontaktuj się z pomocą techniczną.</string>
+    <string name="error_recovery_backup_newer">Ta kopia zapasowa odzyskiwania jest nowsza niż kopia zapisana dla konta, więc nie może przywrócić konta. Proszę skontaktować się z pomocą techniczną.</string>
+    <string name="error_recovery_backup_other_account">Ta kopia zapasowa odzyskiwania należy do innego konta. Proszę sprawdzić adres e-mail, a następnie wpisać kod odzyskiwania dla tego konta.</string>
 </resources>

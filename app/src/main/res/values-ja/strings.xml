@@ -3904,4 +3904,6 @@
     <string name="recovery_codes_archived_rate_limited">アカウントでリカバリーコードの試行回数が多すぎるため、リカバリーコードを更新できませんでした。30分待ってから、もう一度お試しください。</string>
     <string name="recovery_codes_archived_unreachable">アカウントの一部の古いキーを新しいコードに移せないため、リカバリーコードを更新できませんでした。現在のリカバリーコードは引き続き使用できます。サポートにお問い合わせください。</string>
     <string name="error_recovery_backup_older">この復旧バックアップはアカウントのキーより古いため、アカウントを復元できません。最新のセットのコードを使用するか、サポートにお問い合わせください。</string>
+    <string name="error_recovery_backup_newer">この復旧バックアップは、アカウントに保存されているものより新しいため、アカウントを復元できません。サポートにお問い合わせください。</string>
+    <string name="error_recovery_backup_other_account">この復旧バックアップは別のアカウントのものです。メールアドレスを確認してから、そのアカウントの復旧コードを入力してください。</string>
 </resources>

@@ -3956,4 +3956,6 @@
     <string name="recovery_codes_archived_rate_limited">No se pudieron renovar tus códigos de recuperación porque hubo demasiados intentos con códigos de recuperación en tu cuenta. Espera 30 minutos y vuelve a intentarlo.</string>
     <string name="recovery_codes_archived_unreachable">No se pudieron renovar tus códigos de recuperación porque algunas claves antiguas de tu cuenta no se pueden pasar a los códigos nuevos. Tus códigos de recuperación actuales siguen funcionando. Ponte en contacto con el soporte para obtener ayuda.</string>
     <string name="error_recovery_backup_older">Esta copia de recuperación es anterior a las claves de tu cuenta, por lo que no puede restaurarla. Usa un código de tu conjunto más reciente o ponte en contacto con el soporte.</string>
+    <string name="error_recovery_backup_newer">Esta copia de seguridad de recuperación es más reciente que la guardada para su cuenta, por lo que no puede restaurar su cuenta. Póngase en contacto con el soporte para obtener ayuda.</string>
+    <string name="error_recovery_backup_other_account">Esta copia de seguridad de recuperación pertenece a otra cuenta. Compruebe la dirección de correo electrónico e introduzca un código de recuperación de esa cuenta.</string>
 </resources>

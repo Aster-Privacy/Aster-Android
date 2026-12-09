@@ -3984,4 +3984,6 @@
     <string name="recovery_codes_archived_rate_limited">Vos codes de récupération n\'ont pas pu être renouvelés, car il y a eu trop de tentatives avec des codes de récupération sur votre compte. Attendez 30 minutes, puis réessayez.</string>
     <string name="recovery_codes_archived_unreachable">Vos codes de récupération n\'ont pas pu être renouvelés, car certaines anciennes clés de votre compte ne peuvent pas être transférées vers les nouveaux codes. Vos codes de récupération actuels fonctionnent toujours. Contactez l\'assistance pour obtenir de l\'aide.</string>
     <string name="error_recovery_backup_older">Cette sauvegarde de récupération est plus ancienne que les clés de votre compte et ne peut donc pas le restaurer. Utilisez un code de votre jeu le plus récent ou contactez l\'assistance.</string>
+    <string name="error_recovery_backup_newer">Cette sauvegarde de récupération est plus récente que celle enregistrée pour votre compte. Elle ne peut donc pas restaurer votre compte. Contactez l\'assistance pour obtenir de l\'aide.</string>
+    <string name="error_recovery_backup_other_account">Cette sauvegarde de récupération appartient à un autre compte. Vérifiez l\'adresse e-mail, puis saisissez un code de récupération de ce compte.</string>
 </resources>

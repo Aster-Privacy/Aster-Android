@@ -3930,4 +3930,6 @@
     <string name="recovery_codes_archived_rate_limited">Ihre Wiederherstellungscodes konnten nicht erneuert werden, weil es zu viele Versuche mit Wiederherstellungscodes für Ihr Konto gab. Warten Sie 30 Minuten und versuchen Sie es dann erneut.</string>
     <string name="recovery_codes_archived_unreachable">Ihre Wiederherstellungscodes konnten nicht erneuert werden, weil einige ältere Schlüssel Ihres Kontos nicht auf neue Codes übertragen werden können. Ihre aktuellen Wiederherstellungscodes funktionieren weiterhin. Wenden Sie sich an den Support.</string>
     <string name="error_recovery_backup_older">Diese Wiederherstellungssicherung ist älter als die Schlüssel in Ihrem Konto und kann Ihr Konto daher nicht wiederherstellen. Verwenden Sie einen Code aus Ihrem neuesten Satz, oder wenden Sie sich an den Support.</string>
+    <string name="error_recovery_backup_newer">Diese Wiederherstellungssicherung ist neuer als die für Ihr Konto gespeicherte und kann Ihr Konto daher nicht wiederherstellen. Wenden Sie sich an den Support.</string>
+    <string name="error_recovery_backup_other_account">Diese Wiederherstellungssicherung gehört zu einem anderen Konto. Prüfen Sie die E-Mail-Adresse und geben Sie dann einen Wiederherstellungscode für dieses Konto ein.</string>
 </resources>

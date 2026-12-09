@@ -50,4 +50,26 @@ class RecoveryOlderBackupTest {
         assertNull(recovery_older_backup_state(RecoveryUiState(), ApiError.Conflict("used", null), "m"))
         assertNull(recovery_older_backup_state(RecoveryUiState(), RuntimeException("x"), "m"))
     }
+
+    private val newer = ApiError.Conflict("newer backup", "RECOVERY_BACKUP_GENERATION_TOO_FAR")
+
+    @Test
+    fun `a newer backup stays on the password step with its own message`() {
+        val start = RecoveryUiState(step = RecoveryStep.password, is_loading = true, processing_status = "x")
+        val next = recovery_newer_backup_state(start, newer, "newer message")
+
+        assertEquals(RecoveryStep.password, next?.step)
+        assertEquals("newer message", next?.error)
+        assertFalse(next!!.is_loading)
+        assertTrue(is_recovery_backup_newer(newer))
+        assertFalse(is_recovery_backup_older(newer))
+        assertFalse(is_recovery_backup_newer(older))
+        assertNull(recovery_newer_backup_state(RecoveryUiState(), ApiError.Conflict("used", null), "m"))
+    }
+
+    @Test
+    fun `a backup from another account gets its own message`() {
+        assertEquals("other", recovery_backup_refusal_message(RecoveryBackupOtherAccountException(), "other", "fallback"))
+        assertEquals("fallback", recovery_backup_refusal_message(RecoveryBackupStaleException(), "other", "fallback"))
+    }
 }

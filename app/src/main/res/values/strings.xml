@@ -3982,4 +3982,6 @@
     <string name="recovery_codes_archived_rate_limited">Your recovery codes could not be renewed because there were too many recovery code attempts on your account. Wait 30 minutes, then try again.</string>
     <string name="recovery_codes_archived_unreachable">Your recovery codes could not be renewed because some older keys on your account cannot move to new codes. Your current recovery codes still work. Contact support for help.</string>
     <string name="error_recovery_backup_older">This recovery backup is older than the keys on your account, so it can\'t restore your account. Use a code from your newest set, or contact support.</string>
+    <string name="error_recovery_backup_newer">This recovery backup is newer than the one saved for your account, so it cannot restore your account. Contact support for help.</string>
+    <string name="error_recovery_backup_other_account">This recovery backup belongs to a different account. Check the email address, then enter a recovery code for that account.</string>
 </resources>

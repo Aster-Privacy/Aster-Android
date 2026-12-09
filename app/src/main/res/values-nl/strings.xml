@@ -3929,4 +3929,6 @@
     <string name="recovery_codes_archived_rate_limited">Je herstelcodes konden niet worden vernieuwd, omdat er te veel pogingen met herstelcodes op je account zijn gedaan. Wacht 30 minuten en probeer het daarna opnieuw.</string>
     <string name="recovery_codes_archived_unreachable">Je herstelcodes konden niet worden vernieuwd, omdat sommige oudere sleutels van je account niet naar nieuwe codes kunnen worden overgezet. Je huidige herstelcodes werken nog steeds. Neem contact op met ondersteuning voor hulp.</string>
     <string name="error_recovery_backup_older">Deze herstelback-up is ouder dan de sleutels van je account en kan je account daarom niet herstellen. Gebruik een code uit je nieuwste set of neem contact op met support.</string>
+    <string name="error_recovery_backup_newer">Deze herstelback-up is nieuwer dan de back-up die voor uw account is opgeslagen en kan uw account daarom niet herstellen. Neem contact op met ondersteuning voor hulp.</string>
+    <string name="error_recovery_backup_other_account">Deze herstelback-up hoort bij een ander account. Controleer het e-mailadres en voer daarna een herstelcode voor dat account in.</string>
 </resources>

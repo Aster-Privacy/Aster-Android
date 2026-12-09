@@ -3929,4 +3929,6 @@
     <string name="recovery_codes_archived_rate_limited">Hesabınızda çok fazla kurtarma kodu denemesi yapıldığı için kurtarma kodlarınız yenilenemedi. 30 dakika bekleyin, ardından tekrar deneyin.</string>
     <string name="recovery_codes_archived_unreachable">Hesabınızdaki bazı eski anahtarlar yeni kodlara taşınamadığı için kurtarma kodlarınız yenilenemedi. Mevcut kurtarma kodlarınız çalışmaya devam ediyor. Yardım için destek ekibiyle iletişime geçin.</string>
     <string name="error_recovery_backup_older">Bu kurtarma yedeği hesabınızdaki anahtarlardan daha eski olduğu için hesabınızı geri yükleyemez. En yeni setinizdeki bir kodu kullanın veya destek ekibiyle iletişime geçin.</string>
+    <string name="error_recovery_backup_newer">Bu kurtarma yedeği, hesabınız için kayıtlı yedekten daha yeni olduğundan hesabınızı geri yükleyemez. Yardım için lütfen destek ekibiyle iletişime geçin.</string>
+    <string name="error_recovery_backup_other_account">Bu kurtarma yedeği başka bir hesaba ait. Lütfen e-posta adresini kontrol edin, ardından o hesaba ait bir kurtarma kodu girin.</string>
 </resources>
