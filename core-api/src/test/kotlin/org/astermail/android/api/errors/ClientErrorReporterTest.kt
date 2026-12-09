@@ -26,6 +26,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ClientErrorReporterTest {
+    @Test
+    fun feature_of_path_drops_contact_address_segments() {
+        assertEquals("crypto_ratchet", feature_of_path("/api/crypto/v1/ratchet/k1n9o8p5@example.org/history"))
+        assertEquals("crypto_ratchet", feature_of_path("/api/crypto/v1/ratchet/alice/history"))
+        assertEquals("crypto_keys", feature_of_path("/api/crypto/v1/keys/pgp/bob%40example.org"))
+        assertEquals("mail_messages", feature_of_path("/api/mail/v1/messages/stats?x=1"))
+        assertEquals("sync", feature_of_path("/api/sync/v1"))
+    }
+
     private fun with_frames(error: Throwable, vararg classes: String): Throwable {
         error.stackTrace = classes.map { StackTraceElement(it, "run", "File.kt", 1) }.toTypedArray()
         return error

@@ -38,6 +38,7 @@ private const val REPORT_PATH = "/api/core/v1/client-errors"
 private const val CRASH_REPORT_WAIT_MS = 2_500L
 private const val APP_PACKAGE_PREFIX = "org.astermail."
 private const val MAX_FRAME_DEPTH = 24
+private const val FEATURE_SEGMENTS = 2
 
 private val SLUG = Regex("^[a-z0-9_.-]{1,64}$")
 private val ROUTE = Regex("^/[a-z0-9_.:*/-]{0,127}$")
@@ -56,7 +57,7 @@ fun feature_of_path(path: String): String {
             .filterNot { ID_SEGMENT.containsMatchIn(it) }
             .map { it.lowercase().filter { c -> c.isLetterOrDigit() || c == '_' || c == '.' || c == '-' } }
             .filter { it.isNotEmpty() }
-            .take(3)
+            .take(FEATURE_SEGMENTS)
             .joinToString("_")
             .take(64)
         if (SLUG.matches(slug)) slug else "request"
