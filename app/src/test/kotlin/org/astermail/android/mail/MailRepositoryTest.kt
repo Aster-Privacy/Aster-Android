@@ -1053,6 +1053,38 @@ class MailRepositoryTest {
     }
 
     @Test
+    fun `a list fetch without envelopes skips envelope backfill and marks rows for refill`() = runTest {
+        coEvery { mail_api.list_messages(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
+            MailItemsListResponse(items = listOf(MailItem(id = "m1", item_type = "received")), has_more = false, next_cursor = null, total = 1)
+
+        val page = repo.fetch_inbox(include_envelope = false).getOrThrow()
+
+        assertTrue(page.items.single().is_envelope_missing)
+        coVerify(exactly = 1) {
+            mail_api.list_messages(
+                limit = any(),
+                cursor = any(),
+                offset = any(),
+                item_type = any(),
+                is_starred = any(),
+                is_trashed = any(),
+                is_archived = any(),
+                is_spam = any(),
+                label_token = any(),
+                tag_token = any(),
+                group_by_thread = any(),
+                is_snoozed = any(),
+                routing_token = any(),
+                order = any(),
+                skip_total = any(),
+                include_envelope = false,
+                pinned_first = any(),
+            )
+        }
+        coVerify(exactly = 0) { mail_api.batch_messages(any()) }
+    }
+
+    @Test
     fun `fetch_inbox for label does not force archived filter`() = runTest {
         coEvery { mail_api.list_messages(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
             MailItemsListResponse(items = emptyList(), has_more = false, next_cursor = null, total = 0)

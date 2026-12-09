@@ -141,7 +141,7 @@ class InboxCountFollowTest {
 
     private fun serve(vararg pages: () -> Result<InboxPage>): () -> Int {
         var calls = 0
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } answers {
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } answers {
             val next = pages[calls.coerceAtMost(pages.size - 1)]
             calls += 1
             next()

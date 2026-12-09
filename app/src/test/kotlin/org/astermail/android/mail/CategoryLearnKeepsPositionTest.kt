@@ -117,9 +117,9 @@ class CategoryLearnKeepsPositionTest {
     private val second_page = (4..6).map { row(it) }
 
     private fun kotlinx.coroutines.test.TestScope.load_two_pages() {
-        coEvery { repository.fetch_inbox(any(), cursor = isNull(), any(), any()) } returns
+        coEvery { repository.fetch_inbox(any(), cursor = isNull(), any(), any(), include_envelope = any()) } returns
             Result.success(InboxPage(first_page, has_more = true, next_cursor = "page_2", total = 6))
-        coEvery { repository.fetch_inbox(any(), cursor = eq("page_2"), any(), any()) } returns
+        coEvery { repository.fetch_inbox(any(), cursor = eq("page_2"), any(), any(), include_envelope = any()) } returns
             Result.success(InboxPage(second_page, has_more = false, next_cursor = null, total = 6))
         vm.load_inbox()
         advanceUntilIdle()

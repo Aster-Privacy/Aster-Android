@@ -215,7 +215,7 @@ class MailViewModelTest {
     @Test
     fun `load_inbox sets loading then populates items`() = runTest {
         val page = fake_inbox_page(3)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
 
         vm.load_inbox()
         assertTrue(vm.inbox_state.value.is_loading)
@@ -231,7 +231,7 @@ class MailViewModelTest {
 
     @Test
     fun `load_inbox error sets error message`() = runTest {
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns
             Result.failure(RuntimeException("network failure"))
 
         vm.load_inbox(force = true)
@@ -246,7 +246,7 @@ class MailViewModelTest {
     @Test
     fun `load_inbox skips if already loaded same folder`() = runTest {
         val page = fake_inbox_page(2)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
 
         vm.load_inbox()
         advanceUntilIdle()
@@ -256,14 +256,14 @@ class MailViewModelTest {
         advanceUntilIdle()
 
         clear_dispatcher_records()
-        coVerify(exactly = 1) { repository.fetch_inbox(any(), any(), any(), any()) }
+        coVerify(exactly = 1) { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) }
     }
 
     @Test
     fun `load_inbox force reloads even when items exist`() = runTest {
         val page1 = fake_inbox_page(2)
         val page2 = fake_inbox_page(5)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returnsMany
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returnsMany
             listOf(Result.success(page1), Result.success(page2))
 
         vm.load_inbox()
@@ -280,8 +280,8 @@ class MailViewModelTest {
         val inbox_page = fake_inbox_page(3)
         val sent_page = fake_inbox_page(1)
 
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(inbox_page)
-        coEvery { repository.fetch_sent(any(), any()) } returns Result.success(sent_page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(inbox_page)
+        coEvery { repository.fetch_sent(any(), any(), include_envelope = any()) } returns Result.success(sent_page)
 
         vm.load_inbox("inbox")
         advanceUntilIdle()
@@ -296,7 +296,7 @@ class MailViewModelTest {
 
     @Test
     fun `a sent load that never answers still clears the skeleton`() = runTest {
-        coEvery { repository.fetch_sent(any(), any()) } coAnswers {
+        coEvery { repository.fetch_sent(any(), any(), include_envelope = any()) } coAnswers {
             kotlinx.coroutines.awaitCancellation()
         }
 
@@ -315,7 +315,7 @@ class MailViewModelTest {
         coEvery { search_index_manager.get_warm_items(any()) } coAnswers {
             kotlinx.coroutines.awaitCancellation()
         }
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(fake_inbox_page(3))
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(fake_inbox_page(3))
 
         vm.load_inbox("inbox", force = true)
         advanceTimeBy(WARM_CACHE_READ_TIMEOUT_MS - 1)
@@ -331,7 +331,7 @@ class MailViewModelTest {
 
     @Test
     fun `a sent load cancelled by refresh resolves the skeleton`() = runTest {
-        coEvery { repository.fetch_sent(any(), any()) } coAnswers {
+        coEvery { repository.fetch_sent(any(), any(), include_envelope = any()) } coAnswers {
             kotlinx.coroutines.awaitCancellation()
         }
 
@@ -348,7 +348,7 @@ class MailViewModelTest {
     @Test
     fun `a refresh that supersedes a cold load clears cache_pending`() = runTest {
         coEvery { folder_cache_store.rows(any(), any()) } coAnswers { kotlinx.coroutines.awaitCancellation() }
-        coEvery { repository.fetch_sent(any(), any()) } returns Result.success(fake_inbox_page(3))
+        coEvery { repository.fetch_sent(any(), any(), include_envelope = any()) } returns Result.success(fake_inbox_page(3))
 
         vm.load_inbox("sent")
         assertTrue(vm.inbox_state.value.cache_pending)
@@ -400,7 +400,7 @@ class MailViewModelTest {
     @Test
     fun `load_more appends items and updates cursor`() = runTest {
         val page1 = fake_inbox_page(3, has_more = true, next_cursor = "cursor_1")
-        coEvery { repository.fetch_inbox(any(), cursor = isNull(), any(), any()) } returns Result.success(page1)
+        coEvery { repository.fetch_inbox(any(), cursor = isNull(), any(), any(), include_envelope = any()) } returns Result.success(page1)
 
         vm.load_inbox()
         advanceUntilIdle()
@@ -422,7 +422,7 @@ class MailViewModelTest {
             next_cursor = null,
             total = 4,
         )
-        coEvery { repository.fetch_inbox(any(), cursor = eq("cursor_1"), any(), any()) } returns Result.success(page2)
+        coEvery { repository.fetch_inbox(any(), cursor = eq("cursor_1"), any(), any(), include_envelope = any()) } returns Result.success(page2)
 
         vm.load_more()
         advanceUntilIdle()
@@ -437,14 +437,14 @@ class MailViewModelTest {
     @Test
     fun `load_more continues past pages of already-loaded items`() = runTest {
         val page1 = fake_inbox_page(3, has_more = true, next_cursor = "c1")
-        coEvery { repository.fetch_inbox(any(), cursor = isNull(), any(), any()) } returns Result.success(page1)
+        coEvery { repository.fetch_inbox(any(), cursor = isNull(), any(), any(), include_envelope = any()) } returns Result.success(page1)
 
         vm.load_inbox()
         advanceUntilIdle()
         assertEquals(3, vm.inbox_state.value.items.size)
 
         val duplicate_page = InboxPage(page1.items, has_more = true, next_cursor = "c2", total = 5)
-        coEvery { repository.fetch_inbox(any(), cursor = eq("c1"), any(), any()) } returns Result.success(duplicate_page)
+        coEvery { repository.fetch_inbox(any(), cursor = eq("c1"), any(), any(), include_envelope = any()) } returns Result.success(duplicate_page)
         val fresh_items = (4..5).map { i ->
             InboxItem(
                 id = "id_$i", thread_token = "t$i", thread_message_count = 1,
@@ -456,7 +456,7 @@ class MailViewModelTest {
             )
         }
         val fresh_page = InboxPage(fresh_items, has_more = false, next_cursor = null, total = 5)
-        coEvery { repository.fetch_inbox(any(), cursor = eq("c2"), any(), any()) } returns Result.success(fresh_page)
+        coEvery { repository.fetch_inbox(any(), cursor = eq("c2"), any(), any(), include_envelope = any()) } returns Result.success(fresh_page)
 
         vm.load_more()
         advanceUntilIdle()
@@ -480,7 +480,7 @@ class MailViewModelTest {
         )
 
         val page1 = InboxPage(listOf(mk(1), mk(2), mk(3)), has_more = true, next_cursor = "c1", total = 9)
-        coEvery { repository.fetch_inbox(any(), cursor = isNull(), any(), any()) } returns Result.success(page1)
+        coEvery { repository.fetch_inbox(any(), cursor = isNull(), any(), any(), include_envelope = any()) } returns Result.success(page1)
 
         vm.load_inbox()
         advanceUntilIdle()
@@ -488,9 +488,9 @@ class MailViewModelTest {
         assertTrue(vm.inbox_state.value.has_more)
 
         val page2 = InboxPage(listOf(mk(4), mk(5), mk(6)), has_more = true, next_cursor = "c2", total = 9)
-        coEvery { repository.fetch_inbox(any(), cursor = eq("c1"), any(), any()) } returns Result.success(page2)
+        coEvery { repository.fetch_inbox(any(), cursor = eq("c1"), any(), any(), include_envelope = any()) } returns Result.success(page2)
         val page3 = InboxPage(listOf(mk(7), mk(8), mk(9)), has_more = false, next_cursor = null, total = 9)
-        coEvery { repository.fetch_inbox(any(), cursor = eq("c2"), any(), any()) } returns Result.success(page3)
+        coEvery { repository.fetch_inbox(any(), cursor = eq("c2"), any(), any(), include_envelope = any()) } returns Result.success(page3)
 
         vm.load_all_remaining()
         advanceUntilIdle()
@@ -504,7 +504,7 @@ class MailViewModelTest {
     @Test
     fun `load_all_remaining fires completion callback`() = runTest {
         val page = fake_inbox_page(2, has_more = false)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
 
         vm.load_inbox()
         advanceUntilIdle()
@@ -542,7 +542,7 @@ class MailViewModelTest {
         coEvery {
             repository.fetch_inbox(
                 any(), any(), any(), label_token = eq("big_folder"), any(),
-                any(), any(), any(), any(), any(),
+                any(), any(), any(), any(), any(), include_envelope = any(),
             )
         } answers {
             val offset = arg<Int?>(5) ?: 0
@@ -590,7 +590,7 @@ class MailViewModelTest {
         coEvery {
             repository.fetch_inbox(
                 any(), any(), any(), label_token = eq("huge_folder"), any(),
-                any(), any(), any(), any(), any(),
+                any(), any(), any(), any(), any(), include_envelope = any(),
             )
         } answers {
             val offset = arg<Int?>(5) ?: 0
@@ -637,7 +637,7 @@ class MailViewModelTest {
         coEvery {
             repository.fetch_inbox(
                 any(), any(), any(), label_token = eq("flaky_folder"), any(),
-                any(), any(), any(), any(), any(),
+                any(), any(), any(), any(), any(), include_envelope = any(),
             )
         } answers {
             val offset = arg<Int?>(5) ?: 0
@@ -666,14 +666,14 @@ class MailViewModelTest {
     @Test
     fun `a cancelled load_more page is not counted as a load failure`() = runTest {
         val page1 = fake_inbox_page(3, has_more = true, next_cursor = "c1")
-        coEvery { repository.fetch_inbox(any(), cursor = isNull(), any(), any()) } returns
+        coEvery { repository.fetch_inbox(any(), cursor = isNull(), any(), any(), include_envelope = any()) } returns
             Result.success(page1)
 
         vm.load_inbox()
         advanceUntilIdle()
         assertEquals(3, vm.inbox_state.value.items.size)
 
-        coEvery { repository.fetch_inbox(any(), cursor = eq("c1"), any(), any()) } returns
+        coEvery { repository.fetch_inbox(any(), cursor = eq("c1"), any(), any(), include_envelope = any()) } returns
             Result.failure(kotlinx.coroutines.CancellationException("scope closed"))
 
         repeat(3) {
@@ -696,7 +696,7 @@ class MailViewModelTest {
             next_cursor = null,
             total = 4,
         )
-        coEvery { repository.fetch_inbox(any(), cursor = eq("c1"), any(), any()) } returns
+        coEvery { repository.fetch_inbox(any(), cursor = eq("c1"), any(), any(), include_envelope = any()) } returns
             Result.success(next_page)
 
         vm.load_more()
@@ -711,13 +711,13 @@ class MailViewModelTest {
     @Test
     fun `load_more retries again once the failure cooldown has passed`() = runTest {
         val page1 = fake_inbox_page(3, has_more = true, next_cursor = "c1")
-        coEvery { repository.fetch_inbox(any(), cursor = isNull(), any(), any()) } returns
+        coEvery { repository.fetch_inbox(any(), cursor = isNull(), any(), any(), include_envelope = any()) } returns
             Result.success(page1)
 
         vm.load_inbox()
         advanceUntilIdle()
 
-        coEvery { repository.fetch_inbox(any(), cursor = eq("c1"), any(), any()) } returns
+        coEvery { repository.fetch_inbox(any(), cursor = eq("c1"), any(), any(), include_envelope = any()) } returns
             Result.failure(RuntimeException("offline"))
 
         repeat(3) {
@@ -741,7 +741,7 @@ class MailViewModelTest {
             next_cursor = null,
             total = 4,
         )
-        coEvery { repository.fetch_inbox(any(), cursor = eq("c1"), any(), any()) } returns
+        coEvery { repository.fetch_inbox(any(), cursor = eq("c1"), any(), any(), include_envelope = any()) } returns
             Result.success(next_page)
 
         vm.load_more()
@@ -758,7 +758,7 @@ class MailViewModelTest {
     @Test
     fun `load_more does nothing when no more pages`() = runTest {
         val page = fake_inbox_page(2, has_more = false)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
 
         vm.load_inbox()
         advanceUntilIdle()
@@ -767,13 +767,13 @@ class MailViewModelTest {
         advanceUntilIdle()
 
         clear_dispatcher_records()
-        coVerify(exactly = 1) { repository.fetch_inbox(any(), any(), any(), any()) }
+        coVerify(exactly = 1) { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) }
     }
 
     @Test
     fun `load_more keeps has_more when a page returns only duplicate items`() = runTest {
         val page1 = fake_inbox_page(3, has_more = true, next_cursor = "cursor_1")
-        coEvery { repository.fetch_inbox(any(), cursor = isNull(), any(), any()) } returns Result.success(page1)
+        coEvery { repository.fetch_inbox(any(), cursor = isNull(), any(), any(), include_envelope = any()) } returns Result.success(page1)
 
         vm.load_inbox()
         advanceUntilIdle()
@@ -785,7 +785,7 @@ class MailViewModelTest {
             next_cursor = "cursor_2",
             total = 6,
         )
-        coEvery { repository.fetch_inbox(any(), cursor = eq("cursor_1"), any(), any()) } returns
+        coEvery { repository.fetch_inbox(any(), cursor = eq("cursor_1"), any(), any(), include_envelope = any()) } returns
             Result.success(duplicate_page)
 
         vm.load_more()
@@ -811,7 +811,7 @@ class MailViewModelTest {
             next_cursor = null,
             total = 4,
         )
-        coEvery { repository.fetch_inbox(any(), cursor = eq("cursor_2"), any(), any()) } returns
+        coEvery { repository.fetch_inbox(any(), cursor = eq("cursor_2"), any(), any(), include_envelope = any()) } returns
             Result.success(page3)
 
         vm.load_more()
@@ -825,12 +825,12 @@ class MailViewModelTest {
     @Test
     fun `load_more does nothing when already loading more`() = runTest {
         val page = fake_inbox_page(2, has_more = true, next_cursor = "c1")
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
 
         vm.load_inbox()
         advanceUntilIdle()
 
-        coEvery { repository.fetch_inbox(any(), cursor = eq("c1"), any(), any()) } coAnswers {
+        coEvery { repository.fetch_inbox(any(), cursor = eq("c1"), any(), any(), include_envelope = any()) } coAnswers {
             kotlinx.coroutines.delay(5000)
             Result.success(fake_inbox_page(1))
         }
@@ -840,13 +840,13 @@ class MailViewModelTest {
         advanceUntilIdle()
 
         clear_dispatcher_records()
-        coVerify(exactly = 1) { repository.fetch_inbox(any(), cursor = eq("c1"), any(), any()) }
+        coVerify(exactly = 1) { repository.fetch_inbox(any(), cursor = eq("c1"), any(), any(), include_envelope = any()) }
     }
 
     @Test
     fun `mark_read updates state and calls repository`() = runTest {
         val page = fake_inbox_page(3)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
         coEvery { repository.mark_read("id_1", true, any()) } returns Result.success(Unit)
 
         vm.load_inbox()
@@ -863,7 +863,7 @@ class MailViewModelTest {
     @Test
     fun `mark_unread updates state and calls repository`() = runTest {
         val page = fake_inbox_page(3)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
         coEvery { repository.mark_read("id_2", false, any()) } returns Result.success(Unit)
 
         vm.load_inbox()
@@ -880,7 +880,7 @@ class MailViewModelTest {
     @Test
     fun `mark_read survives a stale refetch that still reports unread`() = runTest {
         val page = fake_inbox_page(3)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
         coEvery { repository.mark_read("id_1", true, any()) } returns Result.success(Unit)
 
         vm.load_inbox()
@@ -898,7 +898,7 @@ class MailViewModelTest {
     @Test
     fun `mark_unread survives a stale refetch that still reports read`() = runTest {
         val page = fake_inbox_page(3)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
         coEvery { repository.mark_read("id_2", false, any()) } returns Result.success(Unit)
 
         vm.load_inbox()
@@ -916,7 +916,7 @@ class MailViewModelTest {
     @Test
     fun `snooze_until removes the item immediately and keeps it removed on success`() = runTest {
         val page = fake_inbox_page(3)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
         coEvery { repository.snooze("id_1", any()) } returns Result.success(Unit)
 
         vm.load_inbox()
@@ -933,7 +933,7 @@ class MailViewModelTest {
     @Test
     fun `snooze_until restores the item when the request fails`() = runTest {
         val page = fake_inbox_page(3)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
         coEvery { repository.snooze("id_1", any()) } returns Result.failure(RuntimeException("offline"))
 
         vm.load_inbox()
@@ -949,7 +949,7 @@ class MailViewModelTest {
     @Test
     fun `snooze_bulk sends the whole selection in one repository call`() = runTest {
         val page = fake_inbox_page(5)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
         val bulk_calls = mutableListOf<List<String>>()
         var single_calls = 0
         coEvery { repository.snooze_bulk(any(), any()) } answers {
@@ -976,7 +976,7 @@ class MailViewModelTest {
     @Test
     fun `snooze_bulk restores only the ids the server rejected`() = runTest {
         val page = fake_inbox_page(5)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
         coEvery { repository.snooze_bulk(any(), any()) } returns
             Result.success(MailRepository.SnoozeBulkOutcome(failed_ids = setOf("id_2")))
 
@@ -995,7 +995,7 @@ class MailViewModelTest {
     @Test
     fun `unsnooze_bulk sends the whole selection in one repository call`() = runTest {
         val page = fake_inbox_page(5)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
         val bulk_calls = mutableListOf<List<String>>()
         var single_calls = 0
         coEvery { repository.unsnooze_bulk(any()) } answers {
@@ -1022,7 +1022,7 @@ class MailViewModelTest {
     @Test
     fun `delete_permanent_bulk sends a small selection in one bulk request`() = runTest {
         val page = fake_inbox_page(5)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
         val bulk_calls = mutableListOf<List<String>>()
         var single_calls = 0
         coEvery { repository.bulk_delete_permanent(any()) } answers {
@@ -1071,7 +1071,7 @@ class MailViewModelTest {
     @Test
     fun `delete_permanent_bulk restores only the items of a failed chunk`() = runTest {
         val page = fake_inbox_page(5)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
         coEvery { repository.bulk_delete_permanent(any()) } answers {
             val chunk = firstArg<List<String>>()
             if ("id_2" in chunk) Result.failure<Int>(RuntimeException("delete failed")) else Result.success(chunk.size)
@@ -1095,7 +1095,7 @@ class MailViewModelTest {
     @Test
     fun `toggle_star flips star state and calls repository`() = runTest {
         val page = fake_inbox_page(2)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
 
         vm.load_inbox()
         advanceUntilIdle()
@@ -1117,7 +1117,7 @@ class MailViewModelTest {
     @Test
     fun `toggle_star on nonexistent item does nothing`() = runTest {
         val page = fake_inbox_page(1)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
 
         vm.load_inbox()
         advanceUntilIdle()
@@ -1132,7 +1132,7 @@ class MailViewModelTest {
     @Test
     fun `archive removes items from state and calls repository`() = runTest {
         val page = fake_inbox_page(5)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
         coEvery { repository.archive(any(), any()) } returns Result.success(Unit)
 
         vm.load_inbox()
@@ -1152,7 +1152,7 @@ class MailViewModelTest {
     @Test
     fun `trash removes items from state and calls repository`() = runTest {
         val page = fake_inbox_page(4)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
         coEvery { repository.trash(any(), any()) } returns Result.success(Unit)
 
         vm.load_inbox()
@@ -1218,7 +1218,7 @@ class MailViewModelTest {
     @Test
     fun `mark_spam removes items from state and calls repository`() = runTest {
         val page = fake_inbox_page(3)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
         coEvery { repository.mark_spam(any(), any()) } returns Result.success(Unit)
 
         vm.load_inbox()
@@ -1236,7 +1236,7 @@ class MailViewModelTest {
     @Test
     fun `mark_spam on a thread reports every message in the conversation`() = runTest {
         val page = fake_inbox_page(1).let { p -> p.copy(items = p.items.map { it.copy(thread_message_count = 3) }) }
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
         coEvery { repository.mark_spam(any(), any(), any()) } returns Result.success(Unit)
 
         vm.load_inbox()
@@ -1252,7 +1252,7 @@ class MailViewModelTest {
     @Test
     fun `mark_spam on one message leaves the rest of the conversation alone`() = runTest {
         val page = fake_inbox_page(1).let { p -> p.copy(items = p.items.map { it.copy(thread_message_count = 3) }) }
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
         coEvery { repository.mark_spam(any(), any(), any()) } returns Result.success(Unit)
 
         vm.load_inbox()
@@ -1268,7 +1268,7 @@ class MailViewModelTest {
     @Test
     fun `unmark_spam on one message leaves the rest of the conversation alone`() = runTest {
         val page = fake_inbox_page(1).let { p -> p.copy(items = p.items.map { it.copy(thread_message_count = 3, is_spam = true) }) }
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
         coEvery { repository.unmark_spam(any(), any()) } returns Result.failure(RuntimeException("x"))
 
         vm.load_inbox()
@@ -1284,7 +1284,7 @@ class MailViewModelTest {
     @Test
     fun `report_phishing in spam keeps the item and reports the sender`() = runTest {
         val page = fake_inbox_page(3)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
         coEvery { repository.report_spam_senders(any()) } returns Unit
 
         vm.load_inbox()
@@ -1304,7 +1304,7 @@ class MailViewModelTest {
     @Test
     fun `report_phishing outside spam moves the item to spam`() = runTest {
         val page = fake_inbox_page(3)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
         coEvery { repository.mark_spam(any(), any(), any()) } returns Result.success(Unit)
 
         vm.load_inbox()
@@ -1322,7 +1322,7 @@ class MailViewModelTest {
     @Test
     fun `mark_read_bulk marks multiple items read and calls repository`() = runTest {
         val page = fake_inbox_page(5)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
         coEvery { repository.mark_read_bulk(any()) } returns Result.success(BulkScopeResponse(affected_count =3))
 
         vm.load_inbox()
@@ -1340,7 +1340,7 @@ class MailViewModelTest {
     @Test
     fun `archive empty list does not crash`() = runTest {
         val page = fake_inbox_page(2)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
 
         vm.load_inbox()
         advanceUntilIdle()
@@ -1356,7 +1356,7 @@ class MailViewModelTest {
     @Test
     fun `trash all items results in empty list`() = runTest {
         val page = fake_inbox_page(3)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
         coEvery { repository.trash(any(), any()) } returns Result.success(Unit)
 
         vm.load_inbox()
@@ -1448,7 +1448,7 @@ class MailViewModelTest {
     @Test
     fun `refresh reloads inbox and stats`() = runTest {
         val page = fake_inbox_page(2)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
         coEvery { repository.get_stats() } returns Result.success(
             MailUserStatsResponse(total_items = 2, unread = 1, starred = 0),
         )
@@ -1457,17 +1457,17 @@ class MailViewModelTest {
         advanceUntilIdle()
 
         assertEquals(2, vm.inbox_state.value.items.size)
-        coVerify { repository.fetch_inbox(any(), any(), any(), any()) }
+        coVerify { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) }
         coVerify { repository.get_stats() }
     }
 
     @Test
     fun `load_inbox folder routing calls correct repository methods`() = runTest {
         coEvery { repository.fetch_drafts(any(), any()) } returns Result.success(fake_inbox_page(1))
-        coEvery { repository.fetch_starred(any(), any()) } returns Result.success(fake_inbox_page(2))
-        coEvery { repository.fetch_trash(any(), any()) } returns Result.success(fake_inbox_page(3))
-        coEvery { repository.fetch_spam(any(), any()) } returns Result.success(fake_inbox_page(4))
-        coEvery { repository.fetch_archive(any(), any()) } returns Result.success(fake_inbox_page(5))
+        coEvery { repository.fetch_starred(any(), any(), include_envelope = any()) } returns Result.success(fake_inbox_page(2))
+        coEvery { repository.fetch_trash(any(), any(), include_envelope = any()) } returns Result.success(fake_inbox_page(3))
+        coEvery { repository.fetch_spam(any(), any(), include_envelope = any()) } returns Result.success(fake_inbox_page(4))
+        coEvery { repository.fetch_archive(any(), any(), include_envelope = any()) } returns Result.success(fake_inbox_page(5))
 
         vm.load_inbox("drafts", force = true)
         advanceUntilIdle()
@@ -1492,20 +1492,20 @@ class MailViewModelTest {
 
     @Test
     fun `load_inbox label folder passes label_token`() = runTest {
-        coEvery { repository.fetch_inbox(any(), any(), any(), label_token = eq("lbl_123")) } returns
+        coEvery { repository.fetch_inbox(any(), any(), any(), label_token = eq("lbl_123"), include_envelope = any()) } returns
             Result.success(fake_inbox_page(2))
 
         vm.load_inbox("label:lbl_123", force = true)
         advanceUntilIdle()
 
         assertEquals(2, vm.inbox_state.value.items.size)
-        coVerify { repository.fetch_inbox(any(), any(), any(), label_token = "lbl_123") }
+        coVerify { repository.fetch_inbox(any(), any(), any(), label_token = "lbl_123", include_envelope = any()) }
     }
 
     @Test
     fun `load_inbox label folder does not force item_type received`() = runTest {
         coEvery {
-            repository.fetch_inbox(any(), any(), item_type = isNull(), label_token = eq("lbl_123"))
+            repository.fetch_inbox(any(), any(), item_type = isNull(), label_token = eq("lbl_123"), include_envelope = any())
         } returns Result.success(fake_inbox_page(2))
 
         vm.load_inbox("label:lbl_123", force = true)
@@ -1513,14 +1513,14 @@ class MailViewModelTest {
 
         assertEquals(2, vm.inbox_state.value.items.size)
         coVerify {
-            repository.fetch_inbox(any(), any(), item_type = null, label_token = "lbl_123")
+            repository.fetch_inbox(any(), any(), item_type = null, label_token = "lbl_123", include_envelope = any())
         }
     }
 
     @Test
     fun `load_inbox tag folder does not force item_type received`() = runTest {
         coEvery {
-            repository.fetch_inbox(any(), any(), item_type = isNull(), tag_token = eq("tag_123"))
+            repository.fetch_inbox(any(), any(), item_type = isNull(), tag_token = eq("tag_123"), include_envelope = any())
         } returns Result.success(fake_inbox_page(2))
 
         vm.load_inbox("tag:tag_123", force = true)
@@ -1528,14 +1528,14 @@ class MailViewModelTest {
 
         assertEquals(2, vm.inbox_state.value.items.size)
         coVerify {
-            repository.fetch_inbox(any(), any(), item_type = null, tag_token = "tag_123")
+            repository.fetch_inbox(any(), any(), item_type = null, tag_token = "tag_123", include_envelope = any())
         }
     }
 
     @Test
     fun `load_inbox custom folder does not force item_type received`() = runTest {
         coEvery {
-            repository.fetch_inbox(any(), any(), item_type = isNull(), label_token = eq("Y3VzdG9tRm9sZGVy"))
+            repository.fetch_inbox(any(), any(), item_type = isNull(), label_token = eq("Y3VzdG9tRm9sZGVy"), include_envelope = any())
         } returns Result.success(fake_inbox_page(2))
 
         vm.load_inbox("Y3VzdG9tRm9sZGVy", force = true)
@@ -1543,7 +1543,7 @@ class MailViewModelTest {
 
         assertEquals(2, vm.inbox_state.value.items.size)
         coVerify {
-            repository.fetch_inbox(any(), any(), item_type = null, label_token = "Y3VzdG9tRm9sZGVy")
+            repository.fetch_inbox(any(), any(), item_type = null, label_token = "Y3VzdG9tRm9sZGVy", include_envelope = any())
         }
     }
 
@@ -2006,7 +2006,7 @@ class MailViewModelTest {
 
     @Test
     fun `a seeded message that fails to load shows an error instead of a skeleton`() = runTest {
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns
             Result.success(fake_inbox_page(1))
         vm.load_inbox()
         advanceUntilIdle()
@@ -2025,14 +2025,14 @@ class MailViewModelTest {
     @Test
     fun `load_more stops after an auth failure instead of retrying`() = runTest {
         val page1 = fake_inbox_page(3, has_more = true, next_cursor = "c1")
-        coEvery { repository.fetch_inbox(any(), cursor = isNull(), any(), any()) } returns
+        coEvery { repository.fetch_inbox(any(), cursor = isNull(), any(), any(), include_envelope = any()) } returns
             Result.success(page1)
 
         vm.load_inbox()
         advanceUntilIdle()
 
         var page_requests = 0
-        coEvery { repository.fetch_inbox(any(), cursor = eq("c1"), any(), any()) } answers {
+        coEvery { repository.fetch_inbox(any(), cursor = eq("c1"), any(), any(), include_envelope = any()) } answers {
             page_requests += 1
             Result.failure(org.astermail.android.api.ApiError.UnauthorizedError)
         }
@@ -2112,14 +2112,14 @@ class MailViewModelTest {
     fun `an inbox loaded before the identity key reloads when the key arrives`() = runTest {
         val events = kotlinx.coroutines.flow.MutableStateFlow(0L)
         every { repository.has_identity_key() } returns false
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns
             Result.failure(RuntimeException("no key"))
         val target = key_watching_vm(events)
         target.load_inbox(force = true)
         advanceUntilIdle()
         assertTrue(target.inbox_state.value.items.isEmpty())
 
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(fake_inbox_page(2))
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(fake_inbox_page(2))
         every { repository.has_identity_key() } returns true
         events.value = 1L
         advanceUntilIdle()
@@ -2136,7 +2136,7 @@ class MailViewModelTest {
         val events = kotlinx.coroutines.flow.MutableStateFlow(0L)
         every { repository.has_identity_key() } returns true
         var fetches = 0
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } answers {
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } answers {
             fetches++
             Result.success(fake_inbox_page(2))
         }
@@ -2219,7 +2219,7 @@ class MailViewModelTest {
         every { repository.is_conversation_grouping_enabled } returns false
         stub_thread_read_sync()
         coEvery { repository.mark_read(any(), any(), any()) } returns Result.success(Unit)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(shared_thread_page())
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(shared_thread_page())
         vm.load_inbox()
         advanceUntilIdle()
 
@@ -2238,7 +2238,7 @@ class MailViewModelTest {
     fun `opening a message with conversations on marks the rest of its conversation read`() = runTest {
         stub_thread_read_sync()
         coEvery { repository.mark_read(any(), any(), any()) } returns Result.success(Unit)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(shared_thread_page())
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(shared_thread_page())
         vm.load_inbox()
         advanceUntilIdle()
 
@@ -2259,7 +2259,7 @@ class MailViewModelTest {
     @Test
     fun `trash with conversations off moves only the chosen message`() = runTest {
         every { repository.is_conversation_grouping_enabled } returns false
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(unloaded_thread_page())
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(unloaded_thread_page())
         coEvery { repository.trash(any(), any(), any(), any()) } returns Result.success(Unit)
         vm.load_inbox()
         advanceUntilIdle()
@@ -2273,7 +2273,7 @@ class MailViewModelTest {
 
     @Test
     fun `trash with conversations on moves the whole conversation`() = runTest {
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(unloaded_thread_page())
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(unloaded_thread_page())
         coEvery { repository.trash(any(), any(), any(), any()) } returns Result.success(Unit)
         vm.load_inbox()
         advanceUntilIdle()
@@ -2369,7 +2369,7 @@ class MailViewModelTest {
     @Test
     fun `a reopened message shows its cached attachments at once`() = runTest {
         val inbox_item = fake_inbox_page(1).items[0].copy(has_attachments = true)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(fake_inbox_page(1))
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(fake_inbox_page(1))
         every { repository.cached_attachment_metas(match { "id_1" in it }) } returns
             mapOf("id_1" to listOf(report_attachment("id_1")))
         coEvery { repository.fetch_single_message("id_1") } coAnswers {
@@ -2450,21 +2450,21 @@ class MailViewModelTest {
     @Test
     fun `load_inbox sent folder calls fetch_sent`() = runTest {
         val page = fake_inbox_page(2)
-        coEvery { repository.fetch_sent(any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_sent(any(), any(), include_envelope = any()) } returns Result.success(page)
 
         vm.load_inbox("sent", force = true)
         advanceUntilIdle()
 
         assertEquals(2, vm.inbox_state.value.items.size)
         assertEquals("sent", vm.inbox_state.value.current_folder)
-        coVerify { repository.fetch_sent(any(), any()) }
+        coVerify { repository.fetch_sent(any(), any(), include_envelope = any()) }
     }
 
     @Test
     fun `load_inbox all folder calls fetch_inbox with all type`() = runTest {
         val page = fake_inbox_page(4)
         coEvery {
-            repository.fetch_inbox(any(), any(), item_type = eq("all"), any(), any(), any(), any(), any(), any(), any())
+            repository.fetch_inbox(any(), any(), item_type = eq("all"), any(), any(), any(), any(), any(), any(), any(), include_envelope = any())
         } returns Result.success(page)
 
         vm.load_inbox("all", force = true)
@@ -2477,7 +2477,7 @@ class MailViewModelTest {
     @Test
     fun `load_inbox unknown folder falls back to fetch_inbox`() = runTest {
         val page = fake_inbox_page(1)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
 
         vm.load_inbox("dW5rbm93bkZvbGRlcg==", force = true)
         advanceUntilIdle()
@@ -2488,7 +2488,7 @@ class MailViewModelTest {
 
     @Test
     fun `load_inbox skips when already loading`() = runTest {
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } coAnswers {
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } coAnswers {
             kotlinx.coroutines.delay(5000)
             Result.success(fake_inbox_page(3))
         }
@@ -2499,13 +2499,13 @@ class MailViewModelTest {
         advanceUntilIdle()
 
         clear_dispatcher_records()
-        coVerify(exactly = 1) { repository.fetch_inbox(any(), any(), any(), any()) }
+        coVerify(exactly = 1) { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) }
     }
 
     @Test
     fun `load_inbox initial false with items skips fetch`() = runTest {
         val page = fake_inbox_page(3)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
 
         vm.load_inbox()
         advanceUntilIdle()
@@ -2515,13 +2515,13 @@ class MailViewModelTest {
         advanceUntilIdle()
 
         clear_dispatcher_records()
-        coVerify(exactly = 1) { repository.fetch_inbox(any(), any(), any(), any()) }
+        coVerify(exactly = 1) { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) }
     }
 
     @Test
     fun `refresh calls load_inbox with force and preserves folder`() = runTest {
         val sent_page = fake_inbox_page(2)
-        coEvery { repository.fetch_sent(any(), any()) } returns Result.success(sent_page)
+        coEvery { repository.fetch_sent(any(), any(), include_envelope = any()) } returns Result.success(sent_page)
         coEvery { repository.get_stats() } returns Result.success(
             MailUserStatsResponse(total_items = 10, unread = 3, starred = 1),
         )
@@ -2531,19 +2531,19 @@ class MailViewModelTest {
         assertEquals("sent", vm.inbox_state.value.current_folder)
 
         val new_page = fake_inbox_page(4)
-        coEvery { repository.fetch_sent(any(), any()) } returns Result.success(new_page)
+        coEvery { repository.fetch_sent(any(), any(), include_envelope = any()) } returns Result.success(new_page)
 
         vm.refresh()
         advanceUntilIdle()
 
         assertEquals("sent", vm.inbox_state.value.current_folder)
-        coVerify(atLeast = 2) { repository.fetch_sent(any(), any()) }
+        coVerify(atLeast = 2) { repository.fetch_sent(any(), any(), include_envelope = any()) }
     }
 
     @Test
     fun `mark_read on nonexistent item still calls repository`() = runTest {
         val page = fake_inbox_page(2)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
         coEvery { repository.mark_read(any(), any()) } returns Result.success(Unit)
 
         vm.load_inbox()
@@ -2559,7 +2559,7 @@ class MailViewModelTest {
     @Test
     fun `mark_unread on nonexistent item still calls repository`() = runTest {
         val page = fake_inbox_page(2)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
         coEvery { repository.mark_read(any(), any()) } returns Result.success(Unit)
 
         vm.load_inbox()
@@ -2574,7 +2574,7 @@ class MailViewModelTest {
     @Test
     fun `archive with nonexistent ids does not remove existing items`() = runTest {
         val page = fake_inbox_page(3)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
         coEvery { repository.archive(any(), any()) } returns Result.success(Unit)
 
         vm.load_inbox()
@@ -2589,7 +2589,7 @@ class MailViewModelTest {
     @Test
     fun `trash with nonexistent ids does not remove existing items`() = runTest {
         val page = fake_inbox_page(3)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
         coEvery { repository.trash(any(), any()) } returns Result.success(Unit)
 
         vm.load_inbox()
@@ -2604,7 +2604,7 @@ class MailViewModelTest {
     @Test
     fun `mark_spam with nonexistent ids does not remove existing items`() = runTest {
         val page = fake_inbox_page(3)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
         coEvery { repository.mark_spam(any(), any()) } returns Result.success(Unit)
 
         vm.load_inbox()
@@ -2618,14 +2618,14 @@ class MailViewModelTest {
 
     @Test
     fun `load_inbox error clears on subsequent success`() = runTest {
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns
             Result.failure(RuntimeException("first failure"))
 
         vm.load_inbox(force = true)
         advanceUntilIdle()
         assertEquals("Something went wrong", vm.inbox_state.value.error)
 
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns
             Result.success(fake_inbox_page(2))
 
         vm.load_inbox(force = true)
@@ -2667,7 +2667,7 @@ class MailViewModelTest {
     @Test
     fun `empty inbox has correct state`() = runTest {
         val page = InboxPage(items = emptyList(), has_more = false, next_cursor = null, total = 0)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
 
         vm.load_inbox()
         advanceUntilIdle()
@@ -2682,12 +2682,12 @@ class MailViewModelTest {
     @Test
     fun `load_more error does not crash and resets loading_more`() = runTest {
         val page = fake_inbox_page(3, has_more = true, next_cursor = "c1")
-        coEvery { repository.fetch_inbox(any(), cursor = isNull(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), cursor = isNull(), any(), any(), include_envelope = any()) } returns Result.success(page)
 
         vm.load_inbox()
         advanceUntilIdle()
 
-        coEvery { repository.fetch_inbox(any(), cursor = eq("c1"), any(), any()) } returns
+        coEvery { repository.fetch_inbox(any(), cursor = eq("c1"), any(), any(), include_envelope = any()) } returns
             Result.failure(RuntimeException("load more failed"))
 
         vm.load_more()
@@ -2700,7 +2700,7 @@ class MailViewModelTest {
     @Test
     fun `load_more with null next_cursor does nothing`() = runTest {
         val page = fake_inbox_page(3, has_more = true, next_cursor = null)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
 
         vm.load_inbox()
         advanceUntilIdle()
@@ -2709,7 +2709,7 @@ class MailViewModelTest {
         advanceUntilIdle()
 
         clear_dispatcher_records()
-        coVerify(exactly = 1) { repository.fetch_inbox(any(), any(), any(), any()) }
+        coVerify(exactly = 1) { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) }
     }
 
     @Test
@@ -2730,7 +2730,7 @@ class MailViewModelTest {
     @Test
     fun `toggle_star twice returns to original state`() = runTest {
         val page = fake_inbox_page(1)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
 
         vm.load_inbox()
         advanceUntilIdle()
@@ -2747,7 +2747,7 @@ class MailViewModelTest {
     @Test
     fun `mark_read_bulk on empty list does not crash`() = runTest {
         val page = fake_inbox_page(3)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
         coEvery { repository.mark_read_bulk(any()) } returns Result.success(BulkScopeResponse(affected_count = 0))
 
         vm.load_inbox()
@@ -2768,7 +2768,7 @@ class MailViewModelTest {
             next_cursor = "c1",
             total = 150,
         )
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
 
         vm.load_inbox()
         advanceUntilIdle()
@@ -2779,7 +2779,7 @@ class MailViewModelTest {
     @Test
     fun `load_inbox reconciles cache window with returned ids and min timestamp`() = runTest {
         val page = fake_inbox_page(3)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
 
         vm.load_inbox()
         advanceUntilIdle()
@@ -2800,7 +2800,7 @@ class MailViewModelTest {
         val page = fake_inbox_page(3)
         val reconciled = mutableListOf<String>()
 
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
         coEvery {
             search_index_manager.reconcile_inbox_window(any(), any(), capture(reconciled), any(), any())
         } returns Unit
@@ -2840,14 +2840,14 @@ class MailViewModelTest {
         val e = item("e", 5)
 
         val initial_page = InboxPage(listOf(e, d, c, b, a), has_more = false, next_cursor = null, total = 5)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(initial_page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(initial_page)
 
         vm.load_inbox()
         advanceUntilIdle()
         assertEquals(listOf("e", "d", "c", "b", "a"), vm.inbox_state.value.items.map { it.id })
 
         val revalidate_page = InboxPage(listOf(e, d, b), has_more = true, next_cursor = "rc1", total = 4)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(revalidate_page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(revalidate_page)
 
         vm.load_inbox(force = true)
         advanceUntilIdle()
@@ -2860,7 +2860,7 @@ class MailViewModelTest {
     @Test
     fun `reload keeps an item the server returned but the client filtered when it is in raw_ids`() = runTest {
         val page1 = fake_inbox_page(3)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page1)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page1)
 
         vm.load_inbox()
         advanceUntilIdle()
@@ -2873,7 +2873,7 @@ class MailViewModelTest {
             total = 3,
             raw_ids = setOf("id_1", "id_2", "id_3"),
         )
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(filtered_page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(filtered_page)
 
         vm.load_inbox(force = true)
         advanceUntilIdle()
@@ -2885,7 +2885,7 @@ class MailViewModelTest {
     @Test
     fun `reload that carries deeper items preserves the prior cursor`() = runTest {
         val page1 = fake_inbox_page(3, has_more = true, next_cursor = "c1")
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page1)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page1)
 
         vm.load_inbox()
         advanceUntilIdle()
@@ -2906,7 +2906,7 @@ class MailViewModelTest {
             total = 4,
             raw_ids = setOf("id_9"),
         )
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(shallow_page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(shallow_page)
 
         vm.load_inbox(force = true)
         advanceUntilIdle()
@@ -2934,7 +2934,7 @@ class MailViewModelTest {
     fun `new_mail signal triggers silent revalidate of current folder`() = runTest {
         val new_mail = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 4)
         every { repository.new_mail_events } returns new_mail
-        coEvery { repository.fetch_inbox(any(), any(), any(), any(), any(), any()) } returns
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), any(), any(), include_envelope = any()) } returns
             Result.success(InboxPage(items = emptyList(), has_more = false, next_cursor = null, total = 0))
         vm = tracked(MailViewModel(
             context,
@@ -2954,13 +2954,13 @@ class MailViewModelTest {
         new_mail.tryEmit(Unit)
         advanceUntilIdle()
 
-        coVerify(atLeast = 1) { repository.fetch_inbox(any(), any(), any(), any(), any(), any()) }
+        coVerify(atLeast = 1) { repository.fetch_inbox(any(), any(), any(), any(), any(), any(), include_envelope = any()) }
     }
 
     @Test
     fun `undo archive restores the item, the search index and the folder`() = runTest {
         val page = fake_inbox_page(3)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
         coEvery { repository.archive(any(), any()) } returns Result.success(Unit)
         coEvery { repository.unarchive(any(), any()) } returns Result.success(BulkScopeResponse(affected_count = 1))
 
@@ -2984,7 +2984,7 @@ class MailViewModelTest {
     @Test
     fun `undo trash clears the trashed flag in the search index`() = runTest {
         val page = fake_inbox_page(3)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
         coEvery { repository.trash(any(), any()) } returns Result.success(Unit)
         coEvery { repository.restore_trash(any()) } returns Result.success(BulkScopeResponse(affected_count = 1))
 
@@ -3007,7 +3007,7 @@ class MailViewModelTest {
     @Test
     fun `a restored item survives the next page load`() = runTest {
         val page = fake_inbox_page(3)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
         coEvery { repository.archive(any(), any()) } returns Result.success(Unit)
         coEvery { repository.unarchive(any(), any()) } returns Result.success(BulkScopeResponse(affected_count = 1))
 
@@ -3023,7 +3023,7 @@ class MailViewModelTest {
             next_cursor = null,
             total = 3,
         )
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns
             Result.success(without_restored)
 
         vm.batch_action_state.value?.on_undo?.invoke()
@@ -3044,7 +3044,7 @@ class MailViewModelTest {
     @Test
     fun `immediate open marks read synchronously while the server call hangs`() = runTest {
         stub_thread_read_sync()
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(fake_inbox_page(3))
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(fake_inbox_page(3))
         coEvery { repository.get_stats() } returns Result.success(MailUserStatsResponse(unread = 2))
         coEvery { repository.mark_read(any(), any(), any()) } coAnswers { kotlinx.coroutines.awaitCancellation() }
         vm.load_inbox()
@@ -3067,7 +3067,7 @@ class MailViewModelTest {
     @Test
     fun `timed open starts the timer at open and never does nothing`() = runTest {
         stub_thread_read_sync()
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(fake_inbox_page(3))
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(fake_inbox_page(3))
         coEvery { repository.mark_read(any(), any(), any()) } returns Result.success(Unit)
         vm.load_inbox()
         advanceUntilIdle()
@@ -3088,7 +3088,7 @@ class MailViewModelTest {
     @Test
     fun `open before the read preference loads does not mark read`() = runTest {
         stub_thread_read_sync()
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(fake_inbox_page(3))
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(fake_inbox_page(3))
         var mark_read_calls = 0
         coEvery { repository.mark_read(any(), any(), any()) } coAnswers {
             mark_read_calls++
@@ -3108,7 +3108,7 @@ class MailViewModelTest {
     fun `a stale fetch after thirty seconds cannot restore unread and a server failure rolls back`() = runTest {
         var now = 1_000_000L
         vm.override_clock_ms = { now }
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(fake_inbox_page(3))
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(fake_inbox_page(3))
         val gate = kotlinx.coroutines.CompletableDeferred<Result<Unit>>()
         coEvery { repository.mark_read("id_1", true, any()) } coAnswers { gate.await() }
         vm.load_inbox()
@@ -3128,7 +3128,7 @@ class MailViewModelTest {
 
     @Test
     fun `a stats refresh cannot bump the badge over a pending read`() = runTest {
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(fake_inbox_page(3))
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(fake_inbox_page(3))
         coEvery { repository.get_stats() } returns Result.success(MailUserStatsResponse(unread = 2))
         coEvery { repository.mark_read(any(), any(), any()) } coAnswers { kotlinx.coroutines.awaitCancellation() }
         vm.load_inbox()
@@ -3146,7 +3146,7 @@ class MailViewModelTest {
 
     @Test
     fun `set_page_size with items keeps them and sets no loading state`() = runTest {
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(fake_inbox_page(3))
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(fake_inbox_page(3))
         vm.load_inbox()
         advanceUntilIdle()
 
@@ -3163,7 +3163,7 @@ class MailViewModelTest {
         assertFalse(after.initial)
         assertFalse(after.is_loading)
         io.mockk.unmockkStatic(Dispatchers::class)
-        coVerify(atLeast = 2) { repository.fetch_inbox(any(), any(), any(), any()) }
+        coVerify(atLeast = 2) { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) }
     }
 
     @Test
@@ -3196,7 +3196,7 @@ class MailViewModelTest {
     @Test
     fun `the search index sees a pending read and loses it after rollback`() = runTest {
         val overlay = captured_index_overlay()
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(fake_inbox_page(3))
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(fake_inbox_page(3))
         val gate = kotlinx.coroutines.CompletableDeferred<Result<Unit>>()
         coEvery { repository.mark_read("id_1", true, any()) } coAnswers { gate.await() }
         vm.load_inbox()
@@ -3218,7 +3218,7 @@ class MailViewModelTest {
     @Test
     fun `bulk scope mark read records pending reads and rolls back on failure`() = runTest {
         val overlay = captured_index_overlay()
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(fake_inbox_page(3))
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(fake_inbox_page(3))
         coEvery { repository.get_stats() } returns Result.success(MailUserStatsResponse(unread = 2))
         val gate = kotlinx.coroutines.CompletableDeferred<Result<BulkScopeResponse>>()
         coEvery { repository.bulk_scope_action("inbox", "mark_read") } coAnswers { gate.await() }
@@ -3249,7 +3249,7 @@ class MailViewModelTest {
 
     @Test
     fun `a read that settles after an account switch never touches the next account`() = runTest {
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(fake_inbox_page(3))
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(fake_inbox_page(3))
         coEvery { repository.get_stats() } returns Result.success(MailUserStatsResponse(unread = 2))
         val gate = kotlinx.coroutines.CompletableDeferred<Result<Unit>>()
         var mark_read_calls = 0
@@ -3283,7 +3283,7 @@ class MailViewModelTest {
     @Test
     fun `mail that never opens goes back to unread and reads once it loads`() = runTest {
         stub_thread_read_sync()
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(fake_inbox_page(3))
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(fake_inbox_page(3))
         coEvery { repository.get_stats() } returns Result.success(MailUserStatsResponse(unread = 2))
         coEvery { repository.mark_read(any(), any(), any()) } returns Result.success(Unit)
         coEvery { repository.fetch_single_message("id_1") } returns Result.failure(RuntimeException("offline"))
@@ -3311,7 +3311,7 @@ class MailViewModelTest {
 
     @Test
     fun `archive failure calls the repository and restores the items`() = runTest {
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(fake_inbox_page(3))
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(fake_inbox_page(3))
         coEvery { repository.archive(any(), any()) } returns Result.failure(RuntimeException("offline"))
         vm.load_inbox()
         advanceUntilIdle()
@@ -3327,7 +3327,7 @@ class MailViewModelTest {
 
     @Test
     fun `trash failure removes the row at once and restores it when the server refuses`() = runTest {
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(fake_inbox_page(3))
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(fake_inbox_page(3))
         coEvery { repository.trash(any(), any(), any(), any()) } returns Result.failure(RuntimeException("offline"))
         vm.load_inbox()
         advanceUntilIdle()
@@ -3347,7 +3347,7 @@ class MailViewModelTest {
 
     @Test
     fun `star failure calls the repository and rolls back`() = runTest {
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(fake_inbox_page(3))
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(fake_inbox_page(3))
         coEvery { repository.toggle_star("id_1", true, any()) } returns Result.failure(RuntimeException("offline"))
         vm.load_inbox()
         advanceUntilIdle()
@@ -3364,7 +3364,7 @@ class MailViewModelTest {
     @Test
     fun `a stale next page cannot bring an archived item back`() = runTest {
         val page = fake_inbox_page(3, has_more = true, next_cursor = "cursor_1")
-        coEvery { repository.fetch_inbox(any(), cursor = isNull(), any(), any()) } returns
+        coEvery { repository.fetch_inbox(any(), cursor = isNull(), any(), any(), include_envelope = any()) } returns
             Result.success(page)
         coEvery { repository.archive(any(), any()) } returns Result.success(Unit)
 
@@ -3381,7 +3381,7 @@ class MailViewModelTest {
             next_cursor = null,
             total = 3,
         )
-        coEvery { repository.fetch_inbox(any(), cursor = eq("cursor_1"), any(), any()) } returns
+        coEvery { repository.fetch_inbox(any(), cursor = eq("cursor_1"), any(), any(), include_envelope = any()) } returns
             Result.success(stale_page)
 
         vm.load_more()
@@ -3394,7 +3394,7 @@ class MailViewModelTest {
     @Test
     fun `an undone archive still returns on the next page`() = runTest {
         val page = fake_inbox_page(3, has_more = true, next_cursor = "cursor_1")
-        coEvery { repository.fetch_inbox(any(), cursor = isNull(), any(), any()) } returns
+        coEvery { repository.fetch_inbox(any(), cursor = isNull(), any(), any(), include_envelope = any()) } returns
             Result.success(page)
         coEvery { repository.archive(any(), any()) } returns Result.success(Unit)
         coEvery { repository.unarchive(any(), any()) } returns
@@ -3418,7 +3418,7 @@ class MailViewModelTest {
             next_cursor = null,
             total = 3,
         )
-        coEvery { repository.fetch_inbox(any(), cursor = eq("cursor_1"), any(), any()) } returns
+        coEvery { repository.fetch_inbox(any(), cursor = eq("cursor_1"), any(), any(), include_envelope = any()) } returns
             Result.success(next_page)
 
         vm.load_more()
@@ -3443,7 +3443,7 @@ class MailViewModelTest {
     @Test
     fun `a thread fetch that started before mark_unread keeps the message unread`() = runTest {
         val page = fake_inbox_page(3)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
         coEvery { repository.mark_read("id_2", false, any()) } returns Result.success(Unit)
         val stale_item = page.items[1].copy(is_read = true)
         coEvery { repository.fetch_single_message("id_2") } coAnswers {
@@ -3468,7 +3468,7 @@ class MailViewModelTest {
     @Test
     fun `a thread fetch that started before mark_read keeps the message read`() = runTest {
         val page = fake_inbox_page(3)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
         coEvery { repository.mark_read("id_1", true, any()) } returns Result.success(Unit)
         val stale_item = page.items[0].copy(is_read = false)
         coEvery { repository.fetch_single_message("id_1") } coAnswers {
@@ -3492,7 +3492,7 @@ class MailViewModelTest {
     @Test
     fun `a superseded single read write is skipped and the latest toggle wins`() = runTest {
         val page = fake_inbox_page(3)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
         coEvery { repository.mark_read("id_1", true, any()) } coAnswers {
             kotlinx.coroutines.delay(1_000)
             Result.success(Unit)
@@ -3516,7 +3516,7 @@ class MailViewModelTest {
     @Test
     fun `a failed single write does not revert a newer toggle`() = runTest {
         val page = fake_inbox_page(3)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
         var unread_calls = 0
         coEvery { repository.mark_read("id_2", false, any()) } coAnswers {
             unread_calls += 1
@@ -3540,7 +3540,7 @@ class MailViewModelTest {
     @Test
     fun `a superseded bulk failure does not revert the newest bulk toggle`() = runTest {
         val page = fake_inbox_page(3)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
         var unread_calls = 0
         coEvery { repository.mark_unread_bulk(any()) } coAnswers {
             unread_calls += 1
@@ -3571,7 +3571,7 @@ class MailViewModelTest {
     @Test
     fun `a failed bulk write still reverts when nothing newer happened`() = runTest {
         val page = fake_inbox_page(3)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
         coEvery { repository.mark_unread_bulk(any()) } returns Result.failure(RuntimeException("offline"))
 
         vm.load_inbox()
@@ -3585,7 +3585,7 @@ class MailViewModelTest {
     @Test
     fun `bulk mark unread cancels a pending mark as read from opening the message`() = runTest {
         val page = fake_inbox_page(3)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
         coEvery { repository.mark_unread_bulk(any()) } returns
             Result.success(BulkScopeResponse(affected_count = 1))
 
@@ -3603,7 +3603,7 @@ class MailViewModelTest {
     @Test
     fun `mark_unread right after opening skips the thread wide read`() = runTest {
         val page = fake_inbox_page(3)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
         coEvery { repository.mark_read("id_1", true, any()) } coAnswers {
             kotlinx.coroutines.delay(1_000)
             Result.success(Unit)
@@ -3628,7 +3628,7 @@ class MailViewModelTest {
     @Test
     fun `mark all unread cancels a pending mark as read and wins over it`() = runTest {
         val page = fake_inbox_page(3)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(page)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
         every { repository.folder_supports_bulk_scope(any()) } returns true
         coEvery { repository.mark_all_unread_scope(any()) } returns
             Result.success(BulkScopeResponse(affected_count = 3))
@@ -3669,13 +3669,13 @@ class MailViewModelTest {
     @Test
     fun `removing custom categories replaces rows still sorted by the old categories`() = runTest {
         val old_rows = rows_in_category("old", 30, "custom:politics", day = 20, has_more = true, next_cursor = "c1")
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(old_rows)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(old_rows)
         vm.load_inbox()
         advanceUntilIdle()
         assertEquals(30, vm.inbox_state.value.items.size)
 
         val fresh = rows_in_category("fresh", 3, "promotions", day = 26, has_more = true, next_cursor = "c2")
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(fresh)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(fresh)
         every { repository.set_custom_categories(any()) } returns true
         every { repository.custom_categories_fingerprint } returns 1
 
@@ -3695,12 +3695,12 @@ class MailViewModelTest {
         var clears = 0
         coEvery { folder_cache_store.clear_all() } coAnswers { clears++ }
         val old_rows = rows_in_category("old", 30, "custom:politics", day = 20, has_more = true, next_cursor = "c1")
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(old_rows)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(old_rows)
         vm.load_inbox()
         advanceUntilIdle()
 
         val fresh = rows_in_category("fresh", 3, "updates", day = 26, has_more = true, next_cursor = "c2")
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(fresh)
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(fresh)
         every { repository.set_custom_categories(any()) } returns false
         every { repository.custom_categories_fingerprint } returns 5
         every { folder_cache_store.categories_signature() } returns "9"
@@ -3720,7 +3720,7 @@ class MailViewModelTest {
         coEvery { folder_cache_store.clear_all() } coAnswers { clears++ }
         var fetches = 0
         val rows = rows_in_category("kept", 30, "primary", day = 20, has_more = true, next_cursor = "c1")
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } coAnswers {
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } coAnswers {
             fetches++
             Result.success(rows)
         }
@@ -3742,7 +3742,7 @@ class MailViewModelTest {
 
     private fun count_inbox_fetches(): () -> Int {
         var fetches = 0
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } coAnswers {
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } coAnswers {
             fetches++
             Result.success(fake_inbox_page(3))
         }
@@ -3807,7 +3807,7 @@ class MailViewModelTest {
         vm.foreground_check = { true }
         var fetches = 0
         val gate = kotlinx.coroutines.CompletableDeferred<Result<InboxPage>>()
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } coAnswers {
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } coAnswers {
             fetches++
             if (secondArg<String?>() == "c1") gate.await() else Result.success(fake_inbox_page(3, has_more = true, next_cursor = "c1"))
         }
@@ -3834,7 +3834,7 @@ class MailViewModelTest {
     fun `live event is ignored while the app is locked`() = runTest {
         vm.foreground_check = { true }
         var fetches = 0
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } coAnswers {
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } coAnswers {
             fetches++
             Result.success(fake_inbox_page(3))
         }
@@ -3854,7 +3854,7 @@ class MailViewModelTest {
     fun `live sync poll revalidates the list when idle`() = runTest {
         vm.foreground_check = { true }
         var fetches = 0
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } coAnswers {
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } coAnswers {
             fetches++
             Result.success(fake_inbox_page(3))
         }
@@ -3876,7 +3876,7 @@ class MailViewModelTest {
         vm.foreground_check = { true }
         var fetches = 0
         var fail = false
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } coAnswers {
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } coAnswers {
             fetches++
             if (fail) Result.failure(RuntimeException("offline")) else Result.success(fake_inbox_page(3))
         }
@@ -4016,7 +4016,7 @@ class MailViewModelTest {
         var clock = 1_000_000L
         vm.override_clock_ms = { clock }
         var list_fetches = 0
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } answers {
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } answers {
             list_fetches += 1
             Result.success(fake_inbox_page(3))
         }
@@ -4043,7 +4043,7 @@ class MailViewModelTest {
         var clock = 1_000_000L
         vm.override_clock_ms = { clock }
         var list_fetches = 0
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } answers {
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } answers {
             list_fetches += 1
             Result.success(fake_inbox_page(3))
         }
@@ -4066,7 +4066,7 @@ class MailViewModelTest {
         var clock = 1_000_000L
         vm.override_clock_ms = { clock }
         var list_fetches = 0
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } answers {
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } answers {
             list_fetches += 1
             Result.success(fake_inbox_page(3))
         }
@@ -4112,7 +4112,7 @@ class MailViewModelTest {
         var clock = 1_000_000L
         vm.override_clock_ms = { clock }
         var list_fetches = 0
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } answers {
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } answers {
             list_fetches += 1
             Result.success(fake_inbox_page(3))
         }
@@ -4140,7 +4140,7 @@ class MailViewModelTest {
         var clock = 1_000_000L
         vm.override_clock_ms = { clock }
         var list_fetches = 0
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } answers {
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } answers {
             list_fetches += 1
             Result.success(fake_inbox_page(3))
         }
@@ -4165,7 +4165,7 @@ class MailViewModelTest {
     fun `process start after a long background marks the list count stale until the list lands`() = runTest {
         var clock = 1_000_000L
         vm.override_clock_ms = { clock }
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(fake_inbox_page(3))
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(fake_inbox_page(3))
         coEvery { repository.get_stats() } returns Result.success(
             MailUserStatsResponse(total_items = 3, unread = 7, starred = 0),
         )
@@ -4175,7 +4175,7 @@ class MailViewModelTest {
         assertFalse(list_count_refreshing(vm.inbox_state.value))
 
         val list_gate = kotlinx.coroutines.CompletableDeferred<Result<InboxPage>>()
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } coAnswers { list_gate.await() }
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } coAnswers { list_gate.await() }
         vm.on_process_background()
         clock += 10 * 60_000L
         vm.on_process_foreground()
@@ -4195,7 +4195,7 @@ class MailViewModelTest {
     fun `a failed list refresh after a long background stops marking the count stale`() = runTest {
         var clock = 1_000_000L
         vm.override_clock_ms = { clock }
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(fake_inbox_page(3))
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(fake_inbox_page(3))
         coEvery { repository.get_stats() } returns Result.success(
             MailUserStatsResponse(total_items = 3, unread = 7, starred = 0),
         )
@@ -4203,7 +4203,7 @@ class MailViewModelTest {
         vm.load_stats(force = true)
         advanceUntilIdle()
 
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.failure(java.io.IOException("offline"))
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.failure(java.io.IOException("offline"))
         vm.on_process_background()
         clock += 10 * 60_000L
         vm.on_process_foreground()
@@ -4225,7 +4225,7 @@ class MailViewModelTest {
             labels = listOf("work_token"),
             is_undecryptable = true,
         )
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns
             Result.success(InboxPage(listOf(failed), false, null, 1))
         coEvery { repository.fetch_single_message("id_1") } returns Result.success(good.copy(is_read = false))
         coEvery { repository.fetch_thread(any()) } returns Result.success(emptyList())
@@ -4249,7 +4249,7 @@ class MailViewModelTest {
     fun `opening a message that still fails keeps the existing row`() = runTest {
         val good = fake_inbox_page(1).items[0]
         val failed = good.copy(sender_email = "", subject = "", preview = "", is_undecryptable = true)
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns
             Result.success(InboxPage(listOf(good), false, null, 1))
         coEvery { repository.fetch_single_message("id_1") } returns Result.success(failed)
         coEvery { repository.fetch_thread(any()) } returns Result.success(emptyList())
@@ -4266,7 +4266,7 @@ class MailViewModelTest {
 
     @Test
     fun `pull to refresh forgets remembered decrypt failures`() = runTest {
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } returns Result.success(fake_inbox_page(1))
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(fake_inbox_page(1))
 
         vm.load_inbox()
         advanceUntilIdle()
@@ -4288,7 +4288,7 @@ class MailViewModelTest {
     }
 
     private fun serve_inbox(server: MutableList<InboxItem>, failing_cursor: () -> Boolean = { false }) {
-        coEvery { repository.fetch_inbox(any(), any(), any(), any()) } coAnswers {
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } coAnswers {
             val size = firstArg<Int>()
             val cursor = secondArg<String?>()
             if (cursor != null && failing_cursor()) {
