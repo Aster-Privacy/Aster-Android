@@ -97,6 +97,39 @@ suspend fun request_level2_admission(api: ResealApi): Boolean {
     return reply.data.as_object().bool("level2_admitted") == true
 }
 
+const val LEVEL2_REFUSED_UNTIL_KEY = "level2_refused_until_"
+
+fun is_definitive_admission_refusal(reply: ApiReply): Boolean {
+    if (!reply.error) return true
+    val status = reply.status ?: return false
+    return status != 429 && status < 500
+}
+
+suspend fun request_level2_admission_paced(
+    api: ResealApi,
+    paused_until: () -> Long,
+    pause_until: (Long) -> Unit,
+    now_ms: () -> Long = System::currentTimeMillis,
+): Boolean {
+    val now = now_ms()
+    if (now < paused_until()) return false
+    val reply = try {
+        api.post(ENVELOPE_V2_PATH, JsonObject(emptyMap()))
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Throwable) {
+        return false
+    }
+    if (!reply.error && reply.data.as_object().bool("level2_admitted") == true) {
+        runCatching { pause_until(0L) }
+        return true
+    }
+    if (is_definitive_admission_refusal(reply)) {
+        runCatching { pause_until(now + REKEY_NOT_ADMITTED_WAIT_SECS * 1000L) }
+    }
+    return false
+}
+
 interface EnvelopeV2Crypto {
     fun is_v2(sealed_b64: String): Boolean
     fun open_v1(sealed_b64: String): ByteArray?
