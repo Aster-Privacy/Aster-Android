@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="deselect">Odznacz</string>
-    <string name="discard_drafts_confirm_message">Odrzucone szkice trafiają do kosza, skąd możesz je przywrócić.</string>
+    <string name="discard_drafts_confirm_message">Odrzuconych szkiców nie można przywrócić.</string>
     <plurals name="discard_drafts_confirm_title">
         <item quantity="one">Odrzucić %d szkic?</item>
         <item quantity="few">Odrzucić %d szkice?</item>

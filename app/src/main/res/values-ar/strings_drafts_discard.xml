@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="deselect">إلغاء التحديد</string>
-    <string name="discard_drafts_confirm_message">تنتقل المسودات المحذوفة إلى سلة المهملات حيث يمكنك استعادتها.</string>
+    <string name="discard_drafts_confirm_message">لا يمكنك استعادة المسودات المحذوفة.</string>
     <plurals name="discard_drafts_confirm_title">
         <item quantity="zero">تجاهل %d مسودة؟</item>
         <item quantity="one">تجاهل مسودة واحدة؟</item>

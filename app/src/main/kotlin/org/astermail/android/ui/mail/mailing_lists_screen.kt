@@ -21,6 +21,7 @@
 
 package org.astermail.android.ui.mail
 
+import androidx.compose.ui.text.style.TextAlign
 import compose.icons.TablerIcons
 import compose.icons.tablericons.*
 
@@ -1160,6 +1161,7 @@ private fun subscription_empty_state(title: String, hint: String?, modifier: Mod
                 color = colors.text_primary,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
             )
             if (hint != null) {
                 Spacer(Modifier.height(AsterSpacing.xs))
@@ -1167,6 +1169,7 @@ private fun subscription_empty_state(title: String, hint: String?, modifier: Mod
                     text = hint,
                     color = colors.text_tertiary,
                     fontSize = 13.sp,
+                    textAlign = TextAlign.Center,
                 )
             }
         }

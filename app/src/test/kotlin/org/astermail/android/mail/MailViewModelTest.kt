@@ -35,6 +35,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -3908,41 +3909,79 @@ class MailViewModelTest {
         return deleted
     }
 
-    @Test
-    fun `discarding a server draft moves it to trash and never deletes it`() = runTest {
-        val deleted = record_draft_deletes()
+    private fun defer_durable_work() {
+        every { repository.durable_async<Any?>(any()) } answers {
+            val block = firstArg<suspend () -> Any?>()
+            kotlinx.coroutines.CoroutineScope(dispatcher).async { block() }
+        }
+    }
+
+    private suspend fun TestScope.open_drafts_with_one_counted(): MutableList<MailViewModel.ToastEvent> {
+        defer_durable_work()
+        every { repository.server_draft_id_for(any(), any()) } answers { firstArg() }
+        coEvery { repository.get_stats() } returns Result.success(MailUserStatsResponse(drafts = 2))
         coEvery { repository.fetch_drafts(any(), any()) } returns Result.success(fake_inbox_page(2))
-        coEvery { repository.trash(any(), any(), any(), any()) } returns Result.success(Unit)
         vm.load_inbox("drafts", force = true)
+        vm.load_stats(force = true)
         advanceUntilIdle()
-
-        vm.trash(listOf("id_1"))
-        advanceUntilIdle()
-
-        coVerify { repository.trash(eq(listOf("id_1")), any(), any(), any()) }
-        assertEquals(emptyList<String>(), deleted)
-        assertEquals(1, vm.inbox_state.value.items.size)
+        val toasts = mutableListOf<MailViewModel.ToastEvent>()
+        backgroundScope.launch { vm.toast_events.collect { toasts.add(it) } }
+        runCurrent()
+        return toasts
     }
 
     @Test
-    fun `undoing a draft discard restores the draft from trash`() = runTest {
+    fun `discarding a server draft deletes it from drafts and lowers the drafts count`() = runTest {
         val deleted = record_draft_deletes()
-        coEvery { repository.fetch_drafts(any(), any()) } returns Result.success(fake_inbox_page(2))
-        coEvery { repository.trash(any(), any(), any(), any()) } returns Result.success(Unit)
-        coEvery { repository.restore_trash(any()) } returns Result.success(BulkScopeResponse(affected_count = 1))
-        vm.load_inbox("drafts", force = true)
-        advanceUntilIdle()
+        val toasts = open_drafts_with_one_counted()
+        coEvery { repository.get_stats() } returns Result.success(MailUserStatsResponse(drafts = 1))
+        val trashed = java.util.Collections.synchronizedList(mutableListOf<List<String>>())
+        coEvery { repository.trash(any(), any(), any(), any()) } answers {
+            trashed.add(firstArg())
+            Result.success(Unit)
+        }
 
         vm.trash(listOf("id_1"))
-        advanceUntilIdle()
-        val undo = vm.batch_action_state.value?.on_undo
-        assertNotNull(undo)
-        undo!!.invoke()
+        runCurrent()
+        assertEquals(1, vm.inbox_state.value.stats?.drafts)
+        toasts.last().on_timeout!!.invoke()
         advanceUntilIdle()
 
-        coVerify { repository.restore_trash(listOf("id_1")) }
+        assertEquals(emptyList<List<String>>(), trashed)
+        assertEquals(listOf("id_1"), deleted)
+        assertEquals(1, vm.inbox_state.value.items.size)
+        assertEquals(1, vm.inbox_state.value.stats?.drafts)
+    }
+
+    @Test
+    fun `undoing a draft discard keeps the draft and its count`() = runTest {
+        val deleted = record_draft_deletes()
+        val toasts = open_drafts_with_one_counted()
+
+        vm.trash(listOf("id_1"))
+        runCurrent()
+        toasts.last().on_undo!!.invoke()
+        toasts.last().on_timeout?.invoke()
+        advanceUntilIdle()
+
         assertEquals(emptyList<String>(), deleted)
         assertEquals(2, vm.inbox_state.value.items.size)
+        assertEquals(2, vm.inbox_state.value.stats?.drafts)
+    }
+
+    @Test
+    fun `a failed draft discard restores the drafts count`() = runTest {
+        val toasts = open_drafts_with_one_counted()
+        coEvery { repository.delete_draft(any()) } returns Result.failure(IllegalStateException("offline"))
+        coEvery { repository.get_stats() } returns Result.failure(IllegalStateException("offline"))
+
+        vm.trash(listOf("id_1"))
+        runCurrent()
+        toasts.last().on_timeout!!.invoke()
+        advanceUntilIdle()
+
+        assertEquals(2, vm.inbox_state.value.items.size)
+        assertEquals(2, vm.inbox_state.value.stats?.drafts)
     }
 
     private suspend fun index_search_results(tags: Map<String, List<String>>) {

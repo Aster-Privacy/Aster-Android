@@ -23,6 +23,8 @@ package org.astermail.android.ui.mail
 
 import org.astermail.android.ui.common.aster_modal_sheet
 import org.astermail.android.ui.common.vertical_scroll_with_indicator
+import org.astermail.android.ui.common.empty_state_message
+import org.astermail.android.ui.common.empty_state_title
 import compose.icons.TablerIcons
 import compose.icons.tablericons.*
 
@@ -5243,7 +5245,7 @@ private fun folder_retention_banner(days: Int, trash: Boolean) {
 }
 
 @Composable
-private fun empty_category_state(
+internal fun empty_category_state(
     category_label: String? = null,
     on_load_more: (() -> Unit)? = null,
 ) {
@@ -5266,23 +5268,20 @@ private fun empty_category_state(
                 tint = colors.text_muted,
                 modifier = Modifier.size(48.dp),
             )
-            Text(
+            empty_state_title(
                 text = if (category_label != null) {
                     stringResource(R.string.nothing_in_category, category_label)
                 } else {
                     stringResource(R.string.nothing_in_this_tab)
                 },
-                style = MaterialTheme.typography.titleMedium,
                 color = colors.text_primary,
-                fontWeight = FontWeight.SemiBold,
             )
-            Text(
+            empty_state_message(
                 text = if (category_label != null) {
                     stringResource(R.string.other_categories_have_mail)
                 } else {
                     stringResource(R.string.other_tabs_have_mail)
                 },
-                style = MaterialTheme.typography.bodyMedium,
                 color = colors.text_muted,
             )
             if (on_load_more != null) {
@@ -5329,13 +5328,7 @@ private fun empty_filter_state(
                 tint = colors.text_muted,
                 modifier = Modifier.size(48.dp),
             )
-            Text(
-                text = stringResource(R.string.inbox_filter_no_matches),
-                style = MaterialTheme.typography.titleMedium,
-                color = colors.text_primary,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            )
+            empty_state_title(text = stringResource(R.string.inbox_filter_no_matches), color = colors.text_primary)
             TextButton(
                 onClick = on_clear,
                 modifier = Modifier.testTag("filter_clear"),
@@ -5365,7 +5358,7 @@ private fun empty_filter_state(
 }
 
 @Composable
-private fun empty_inbox_state(folder: String = "inbox") {
+internal fun empty_inbox_state(folder: String = "inbox") {
     val colors = AsterMaterial.colors
     val icon = remember(folder) {
         when (folder) {
@@ -5423,17 +5416,8 @@ private fun empty_inbox_state(folder: String = "inbox") {
                 tint = colors.text_muted,
                 modifier = Modifier.size(48.dp),
             )
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = colors.text_primary,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.text_muted,
-            )
+            empty_state_title(text = title, color = colors.text_primary)
+            empty_state_message(text = subtitle, color = colors.text_muted)
         }
     }
 }
