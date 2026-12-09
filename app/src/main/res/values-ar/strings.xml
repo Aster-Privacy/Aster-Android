@@ -3923,6 +3923,9 @@
     <string name="search_status_partial">قد تكون النتائج غير مكتملة</string>
     <string name="search_status_count">%1$s من %2$s</string>
     <string name="search_status_indexed_count">تمت فهرسة %1$s</string>
+    <string name="search_indexing_body">قد لا تكون الرسائل الأقدم قابلة للبحث بعد.</string>
+    <string name="search_limited_title">لا توجد نتائج مطابقة في البريد المفهرس</string>
+    <string name="search_limited_body">قد لا تكون الرسائل الأقدم قابلة للبحث.</string>
     <string name="search_refine_placeholder">البحث ضمن النتائج</string>
     <string name="mail_key_upgrade_title">جارٍ تحديث بريدك المحفوظ</string>
     <string name="mail_key_upgrade_running">يعيد Aster Mail تشفير رسائلك المحفوظة باستخدام مفاتيحك الحالية. أبقِ هذه النافذة مفتوحة حتى تنتهي العملية.</string>

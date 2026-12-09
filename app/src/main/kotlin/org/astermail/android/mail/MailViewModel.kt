@@ -1294,6 +1294,7 @@ class MailViewModel @Inject constructor(
         _inbox_state.value = InboxUiState()
         _thread_state.value = ThreadUiState()
         _search_state.value = SearchUiState()
+        _search_walk_active.value = false
         _inbox_attachment_ids.value = emptySet()
         inbox_attachment_probed.clear()
         search_attachment_cache.clear()
@@ -6045,36 +6046,34 @@ class MailViewModel @Inject constructor(
     }
 
     private fun remove_search_items(item_ids: List<String>): List<InboxItem> {
-        val current = _search_state.value.all_items
-        val removed = current.filter { it.id in item_ids }
-        if (removed.isNotEmpty()) {
-            _search_state.value = _search_state.value.copy(
-                all_items = current.filter { it.id !in item_ids },
-            )
+        val ids = item_ids.toHashSet()
+        var removed: List<InboxItem> = emptyList()
+        _search_state.update { state ->
+            removed = state.all_items.filter { it.id in ids }
+            if (removed.isEmpty()) state else state.copy(all_items = state.all_items.filter { it.id !in ids })
         }
         return removed
     }
 
     private fun flag_search_items(item_ids: List<String>, change: (InboxItem) -> InboxItem): List<InboxItem> {
         val ids = item_ids.toHashSet()
-        val current = _search_state.value.all_items
-        val before = current.filter { it.id in ids }
-        if (before.isNotEmpty()) {
-            _search_state.value = _search_state.value.copy(
-                all_items = current.map { if (it.id in ids) change(it) else it },
-            )
+        var before: List<InboxItem> = emptyList()
+        _search_state.update { state ->
+            before = state.all_items.filter { it.id in ids }
+            if (before.isEmpty()) state else state.copy(all_items = state.all_items.map { if (it.id in ids) change(it) else it })
         }
         return before
     }
 
     private fun undo_search_restore(removed: List<InboxItem>) {
         if (removed.isEmpty()) return
-        val current = _search_state.value.all_items
         val restored = removed.associateBy { it.id }
-        val current_ids = current.map { it.id }.toHashSet()
-        _search_state.value = _search_state.value.copy(
-            all_items = current.map { restored[it.id] ?: it } + removed.filter { it.id !in current_ids },
-        )
+        _search_state.update { state ->
+            val current_ids = state.all_items.map { it.id }.toHashSet()
+            state.copy(
+                all_items = state.all_items.map { restored[it.id] ?: it } + removed.filter { it.id !in current_ids },
+            )
+        }
     }
 
     private fun protect_restored(item_ids: List<String>) {
@@ -7045,33 +7044,57 @@ class MailViewModel @Inject constructor(
 
     fun build_search_index(force: Boolean = false) {
         val current = _search_state.value
-        if (current.is_indexing) return
+        if (current.is_indexing || _search_walk_active.value) return
         if (current.is_indexed && !force) return
         _search_state.value = current.copy(is_indexing = true, error = null)
+        val gen = account_generation
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val cached = search_index_manager.get_cached_items()
+                if (gen != account_generation) return@launch
                 if (cached.isNotEmpty() && !force) {
-                    _search_state.value = SearchUiState(
-                        all_items = carry_search_folder_items(
-                            apply_read_overrides(cached.map { it.to_inbox_item() }),
-                            _search_state.value.all_items,
-                        ),
-                        is_indexed = true,
-                    )
-                    search_index_manager.refresh_index_and_wait()
+                    val building = !search_index_manager.is_index_complete()
+                    if (gen == account_generation) _search_walk_active.value = building
+                    try {
+                        _search_state.update { state ->
+                            if (gen != account_generation) {
+                                state
+                            } else {
+                                SearchUiState(
+                                    all_items = carry_search_folder_items(
+                                        apply_read_overrides(cached.map { it.to_inbox_item() }),
+                                        state.all_items,
+                                    ),
+                                    is_indexed = true,
+                                )
+                            }
+                        }
+                        search_index_manager.refresh_index_and_wait()
+                    } finally {
+                        if (gen == account_generation) _search_walk_active.value = false
+                    }
                     val refreshed = search_index_manager.get_cached_items()
-                    if (refreshed.isNotEmpty() && refreshed != cached) {
-                        _search_state.value = _search_state.value.copy(
-                            all_items = carry_search_folder_items(
-                                apply_read_overrides(refreshed.map { it.to_inbox_item() }),
-                                _search_state.value.all_items,
-                            ),
-                        )
+                    _search_state.update { state ->
+                        if (gen != account_generation) {
+                            state
+                        } else {
+                            state.copy(
+                                all_items = if (refreshed.isNotEmpty() && refreshed != cached) {
+                                    carry_search_folder_items(
+                                        apply_read_overrides(refreshed.map { it.to_inbox_item() }),
+                                        state.all_items,
+                                    )
+                                } else {
+                                    state.all_items
+                                },
+                            )
+                        }
                     }
                 } else {
                     search_index_manager.ensure_index_built()
-                    repository.fetch_all_for_search().fold(
+                    val loaded = repository.fetch_all_for_search()
+                    if (gen != account_generation) return@launch
+                    loaded.fold(
                         onSuccess = { items ->
                             search_index_manager.on_items_loaded(apply_read_overrides(items))
                             _search_state.value = SearchUiState(
@@ -7100,10 +7123,10 @@ class MailViewModel @Inject constructor(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (t: Throwable) {
-                _search_state.value = search_state_after_index_failure(
-                    _search_state.value,
-                    org.astermail.android.localized_api_error(context, t, context.getString(R.string.something_went_wrong)),
-                )
+                val message = org.astermail.android.localized_api_error(context, t, context.getString(R.string.something_went_wrong))
+                _search_state.update { state ->
+                    if (gen != account_generation) state else search_state_after_index_failure(state, message)
+                }
             }
         }
     }
@@ -7442,6 +7465,13 @@ class MailViewModel @Inject constructor(
     }
 
     val search_index_progress: StateFlow<IndexProgress?> = search_index_manager.index_progress
+
+    val search_index_complete: StateFlow<Boolean> = search_index_manager.index_complete
+
+    private val _search_walk_active = MutableStateFlow(false)
+    val search_walk_active: StateFlow<Boolean> = _search_walk_active.asStateFlow()
+
+    val search_body_index_complete: StateFlow<Boolean> = search_index_manager.body_index_complete
 
     val search_index_paused: StateFlow<Boolean> = search_index_manager.index_paused
 
