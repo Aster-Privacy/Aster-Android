@@ -54,10 +54,26 @@ class sender_logo_source_test {
     }
 
     @Test
-    fun `brand tile is the fallback when the logo cannot load`() {
+    fun `brand tile is the fallback when logos are off`() {
         for (email in catalog_senders) {
             assertEquals(email, sender_logo_source.brand_tile, source_for(email, logo_allowed = false))
-            assertEquals(email, sender_logo_source.brand_tile, source_for(email, recently_missed = true))
+        }
+    }
+
+    @Test
+    fun `a logo that failed or was too small falls back to letters`() {
+        for (email in catalog_senders) {
+            assertEquals(email, sender_logo_source.initials, source_for(email, recently_missed = true))
+        }
+    }
+
+    @Test
+    fun `personal mail senders show letters and never request a logo`() {
+        for (email in listOf("a@gmail.com", "a@googlemail.com", "a@outlook.de", "a@me.com", "a@proton.me")) {
+            val root = inbox_logo_root_domain(extract_domain(email))
+            val personal = is_personal_mail_domain(extract_domain(email))
+            assertEquals(email, sender_logo_source.initials, sender_logo_source_for(root, true, false, null, personal))
+            assertEquals(email, sender_logo_source.initials, sender_logo_source_for(root, false, false, sender_brand_for(root), personal))
         }
     }
 

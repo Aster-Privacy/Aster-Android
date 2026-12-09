@@ -48,7 +48,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-private const val FAVICON_PATH_MARKER = "/api/images/v1/favicon/"
+private const val FAVICON_PATH_MARKER = "/api/images/v2/favicon/"
 
 private const val OK_DOMAIN = "avatarok.example"
 private const val FLAKY_DOMAIN = "avatarflaky.example"
@@ -67,7 +67,7 @@ class SenderAvatarFaviconTest {
     private val hits = ConcurrentHashMap<String, AtomicInteger>()
 
     private fun png_bytes(): ByteArray {
-        val bitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+        val bitmap = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888)
         bitmap.eraseColor(android.graphics.Color.MAGENTA)
         val out = ByteArrayOutputStream()
         bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)

@@ -337,10 +337,36 @@ class NotificationAvatarPlanTest {
         assertEquals(2, logo_sample_size(400, 400, 160))
         assertEquals(16, logo_sample_size(4096, 4096, 160))
         assertEquals(1, logo_sample_size(0, 10, 160))
-        assertTrue(is_acceptable_logo_bounds(16, 16))
+        assertTrue(is_acceptable_logo_bounds(192, 192))
+        assertTrue(is_acceptable_logo_bounds(120, 120))
         assertFalse(is_acceptable_logo_bounds(0, 16))
         assertFalse(is_acceptable_logo_bounds(-1, -1))
-        assertFalse(is_acceptable_logo_bounds(NOTIFICATION_LOGO_MAX_SOURCE_PX + 1, 16))
+        assertFalse(is_acceptable_logo_bounds(NOTIFICATION_LOGO_MAX_SOURCE_PX + 1, 192))
+    }
+
+    @Test
+    fun small_logos_are_rejected_so_the_notification_shows_letters() {
+        assertFalse(is_acceptable_logo_bounds(16, 16))
+        assertFalse(is_acceptable_logo_bounds(32, 32))
+        assertFalse(is_acceptable_logo_bounds(119, 192))
+        assertFalse(is_acceptable_logo_bounds(192, 64))
+    }
+
+    @Test
+    fun personal_mail_senders_get_no_logo_in_notifications() {
+        for (email in listOf("friend@gmail.com", "friend@hotmail.co.uk", "friend@yahoo.co.jp", "friend@gmx.net", "friend@mail.ru")) {
+            val plan = plan_notification_avatar(facts(email = email, name = "Friend"))
+            assertTrue(email, plan is NotificationAvatarPlan.Picture)
+            plan as NotificationAvatarPlan.Picture
+            assertNull(email, plan.root_domain)
+            assertFalse(email, plan.allow_network)
+        }
+    }
+
+    @Test
+    fun business_senders_still_get_a_logo_in_notifications() {
+        val plan = plan_notification_avatar(facts(email = "news@liveperson.com", name = "News")) as NotificationAvatarPlan.Picture
+        assertEquals("liveperson.com", plan.root_domain)
     }
 
     @Test

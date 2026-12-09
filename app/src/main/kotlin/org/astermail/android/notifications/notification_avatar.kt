@@ -76,12 +76,15 @@ import org.astermail.android.ui.mail.inbox_item_trust_message
 import org.astermail.android.ui.mail.is_aster_system_address
 import org.astermail.android.ui.mail.is_definitive_favicon_miss
 import org.astermail.android.ui.mail.is_system_local_part
-import org.astermail.android.ui.mail.logo_backdrop_inset
-import org.astermail.android.ui.mail.logo_contrast_backdrop
+import org.astermail.android.ui.mail.SENDER_LOGO_CACHE_VERSION
+import org.astermail.android.ui.mail.SENDER_LOGO_MIN_PX
+import org.astermail.android.ui.mail.is_personal_mail_domain
+import org.astermail.android.ui.mail.sender_logo_disk_key
+import org.astermail.android.ui.mail.sender_logo_padding_ratio
+import org.astermail.android.ui.mail.sender_logo_plate
 import org.astermail.android.ui.mail.note_favicon_hit
 import org.astermail.android.ui.mail.note_favicon_definitive_miss
 import org.astermail.android.ui.mail.read_skeleton_geometry
-import org.astermail.android.ui.mail.sender_logo_backdrop
 import java.net.URI
 import java.text.BreakIterator
 import java.util.concurrent.ConcurrentHashMap
@@ -178,7 +181,7 @@ fun plan_notification_avatar(facts: NotificationAvatarFacts): NotificationAvatar
     if (!facts.trust_context_ready) return initials
     if (email.isEmpty() || !email.contains('@')) return initials
     if (domain.isNotBlank() && is_shared_tenant_sender_domain(domain)) return initials
-    val logo_domain = if (domain.isBlank() || aster_domain) null else sender_logo_domain(domain)
+    val logo_domain = if (domain.isBlank() || aster_domain || is_personal_mail_domain(domain)) null else sender_logo_domain(domain)
     return NotificationAvatarPlan.Picture(
         email = email,
         root_domain = logo_domain,
@@ -344,7 +347,7 @@ fun logo_sample_size(width: Int, height: Int, target_px: Int): Int {
 }
 
 fun is_acceptable_logo_bounds(width: Int, height: Int): Boolean =
-    width in 1..NOTIFICATION_LOGO_MAX_SOURCE_PX && height in 1..NOTIFICATION_LOGO_MAX_SOURCE_PX
+    width in SENDER_LOGO_MIN_PX..NOTIFICATION_LOGO_MAX_SOURCE_PX && height in SENDER_LOGO_MIN_PX..NOTIFICATION_LOGO_MAX_SOURCE_PX
 
 class NotificationLogoRejected : IllegalStateException("logo rejected")
 
@@ -535,14 +538,14 @@ object NotificationAvatars {
         budget: NotificationAvatarBudget,
     ): Bitmap? {
         val dark = is_dark(context)
-        val cache_key = "logo:$root_domain:$dark"
+        val cache_key = "logo:v$SENDER_LOGO_CACHE_VERSION:$root_domain:$dark"
         rendered.get(cache_key)?.let { return it }
         if (favicon_recently_missed(root_domain) || logo_misses.is_blocked(root_domain)) return null
         val allowance = budget.allowance()
         if (allowance <= 0L) return null
         val request = ImageRequest.Builder(context)
             .data(get_favicon_url(root_domain))
-            .diskCacheKey("favicon:$root_domain")
+            .diskCacheKey(sender_logo_disk_key(root_domain))
             .memoryCachePolicy(CachePolicy.DISABLED)
             .diskCachePolicy(CachePolicy.ENABLED)
             .networkCachePolicy(if (allow_network) CachePolicy.ENABLED else CachePolicy.DISABLED)
@@ -579,10 +582,8 @@ object NotificationAvatars {
     private fun toned_circle(context: Context, source: Bitmap): Bitmap? {
         val software = software_bitmap(source) ?: return null
         val tone = logo_tone_of(software)
-        val dark = is_dark(context)
-        val backdrop = sender_logo_backdrop(tone, dark).toArgb()
-        val inset = if (logo_contrast_backdrop(tone, dark) != null) logo_backdrop_inset else 0f
-        return circle_bitmap(context, software, backdrop, inset)
+        val backdrop = sender_logo_plate(tone).toArgb()
+        return circle_bitmap(context, software, backdrop, sender_logo_padding_ratio)
     }
 
     private fun system_logo_bitmap(context: Context): Bitmap? {
@@ -639,8 +640,8 @@ object NotificationAvatars {
             fill.color = backdrop
             canvas.drawCircle(center, center, center, fill)
         }
-        val radius = center * (1f - 2f * inset)
-        val scale = maxOf(2f * radius / source.width, 2f * radius / source.height)
+        val box = size * (1f - 2f * inset)
+        val scale = minOf(box / source.width, box / source.height, 1f)
         val matrix = Matrix()
         matrix.setScale(scale, scale)
         matrix.postTranslate(center - source.width * scale / 2f, center - source.height * scale / 2f)
@@ -648,7 +649,13 @@ object NotificationAvatars {
         shader.setLocalMatrix(matrix)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         paint.shader = shader
-        canvas.drawCircle(center, center, radius, paint)
+        canvas.drawRect(
+            center - source.width * scale / 2f,
+            center - source.height * scale / 2f,
+            center + source.width * scale / 2f,
+            center + source.height * scale / 2f,
+            paint,
+        )
         return output
     }
 
