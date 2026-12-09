@@ -251,7 +251,7 @@ class SearchIndexManager @Inject constructor(
     }
 
     private suspend fun refresh_body_complete(expected_epoch: Int? = null) {
-        val complete = runCatching { body_dao.unindexed_head(1).isEmpty() }.getOrDefault(false)
+        val complete = runCatching { body_dao().unindexed_head(1).isEmpty() }.getOrDefault(false)
         mutex.withLock {
             if (expected_epoch == null || epoch.get() == expected_epoch) _body_index_complete.value = complete
         }
