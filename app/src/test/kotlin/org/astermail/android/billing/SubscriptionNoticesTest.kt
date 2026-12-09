@@ -267,4 +267,67 @@ class SubscriptionNoticesTest {
         assertNull(save_offer_for("too_expensive", SaveOfferStatusResponse(eligible = true, percent_off = 50, months = 0)))
         assertNull(save_offer_for("too_expensive", SaveOfferStatusResponse(eligible = true, percent_off = 50, months = 13)))
     }
+
+    private val invoice_url = "https://invoice.stripe.com/i/acct_1/test_abc"
+
+    @Test
+    fun `past due notice stays while an invoice is owed after cancelling`() {
+        val due = payment_failed_due_date(
+            status = "past_due",
+            payment_failed_at = "2026-08-20T10:00:00Z",
+            grace_period_end = "2026-08-27T10:00:00Z",
+            current_period_end = "2026-09-01T10:00:00Z",
+            cancel_at_period_end = true,
+            pay_url = invoice_url,
+        )
+        assertEquals("2026-08-27", due)
+        assertEquals(invoice_url, overdue_invoice_pay_url(due, invoice_url))
+    }
+
+    @Test
+    fun `untrusted pay url does not keep a cancelled notice or offer pay now`() {
+        assertNull(
+            payment_failed_due_date(
+                status = "past_due",
+                payment_failed_at = "2026-08-20T10:00:00Z",
+                grace_period_end = null,
+                current_period_end = "2026-09-01T10:00:00Z",
+                cancel_at_period_end = true,
+                pay_url = "https://evil.example/pay",
+            ),
+        )
+        assertNull(overdue_invoice_pay_url("2026-08-27", "http://invoice.stripe.com/i/x"))
+        assertNull(overdue_invoice_pay_url(null, invoice_url))
+    }
+
+    @Test
+    fun `unpaid status with an open invoice shows pay now`() {
+        val due = payment_failed_due_date("unpaid", null, null, "2026-09-01T10:00:00Z", pay_url = invoice_url)
+        assertEquals("2026-09-01", due)
+        assertNull(payment_failed_due_date("unpaid", null, null, "2026-09-01T10:00:00Z"))
+    }
+
+    @Test
+    fun `pay url decodes from the subscription and survives the settings mapping`() {
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        val response = json.decodeFromString(
+            org.astermail.android.api.billing.SubscriptionResponse.serializer(),
+            """{"plan":{"code":"star","name":"Star"},"status":"past_due","cancel_at_period_end":true,""" +
+                """"payment_failed_at":"2026-08-20T10:00:00Z","grace_period_end":"2026-08-27T10:00:00Z",""" +
+                """"pay_url":"$invoice_url","some_new_field":1}""",
+        )
+        assertEquals(invoice_url, response.pay_url)
+        assertEquals("2026-08-27T10:00:00Z", response.grace_period_end)
+        val info = response.to_subscription_info()
+        assertEquals(invoice_url, info?.pay_url)
+        val due = payment_failed_due_date(
+            status = info?.status,
+            payment_failed_at = info?.payment_failed_at,
+            grace_period_end = info?.grace_period_end,
+            current_period_end = info?.current_period_end,
+            cancel_at_period_end = info?.cancel_at_period_end ?: false,
+            pay_url = info?.pay_url,
+        )
+        assertEquals(invoice_url, overdue_invoice_pay_url(due, info?.pay_url))
+    }
 }

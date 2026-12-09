@@ -23,4 +23,7 @@
     <string name="yearly_switch_title">Passa al piano annuale e risparmia %1$s all\'anno</string>
     <string name="yearly_switch_body">Adesso paghi %1$s al mese. Con il piano annuale corrisponde a %2$s al mese e la prossima fattura tiene conto del periodo già pagato.</string>
     <string name="yearly_switch_action">Passa al piano annuale</string>
+    <string name="billing_pay_now">Paga ora</string>
+    <string name="billing_update_payment_method">Aggiorna metodo di pagamento</string>
+    <string name="payment_failed_banner_pay_now">L\'ultimo pagamento non è andato a buon fine. Paga ora per mantenere %1$s.</string>
 </resources>

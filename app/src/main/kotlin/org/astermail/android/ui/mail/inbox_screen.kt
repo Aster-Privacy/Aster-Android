@@ -721,9 +721,20 @@ fun InboxScreen(
             grace_period_end = sub.grace_period_end,
             current_period_end = sub.current_period_end,
             cancel_at_period_end = sub.cancel_at_period_end,
+            pay_url = sub.pay_url,
         )
     }
     val show_payment_failed_banner = payment_failed_due != null
+    val pay_now_blocked = org.astermail.android.billing.remember_play_install() ||
+        org.astermail.android.billing.is_crypto_provider(settings_state.subscription?.payment_provider)
+    val pay_now_url = org.astermail.android.billing.overdue_invoice_pay_url(
+        payment_failed_due,
+        settings_state.subscription?.pay_url,
+    )?.takeUnless { pay_now_blocked }
+    val open_pay_now = org.astermail.android.ui.common.remember_pay_now_opener {
+        settings_vm.load_subscription(force = true)
+        billing_vm.load_subscription()
+    }
     val renewal_approval_url = org.astermail.android.billing.payment_approval_url(
         settings_state.subscription,
         payment_failed = payment_failed_due != null,
@@ -2934,6 +2945,7 @@ fun InboxScreen(
                                             payment_failed_due,
                                             java.time.LocalDate.now().toString(),
                                         ),
+                                        on_pay_now = pay_now_url?.let { url -> { open_pay_now(url) } },
                                     )
                                 }
                             }

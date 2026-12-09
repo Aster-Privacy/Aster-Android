@@ -23,4 +23,7 @@
     <string name="yearly_switch_title">بدّل إلى الخطة السنوية ووفّر %1$s في السنة</string>
     <string name="yearly_switch_body">تدفع الآن %1$s شهريًا. مع الخطة السنوية يصبح ذلك %2$s شهريًا، وتُعدّل فاتورتك التالية حسب المدة التي دفعت ثمنها بالفعل.</string>
     <string name="yearly_switch_action">التبديل إلى الخطة السنوية</string>
+    <string name="billing_pay_now">ادفع الآن</string>
+    <string name="billing_update_payment_method">تحديث طريقة الدفع</string>
+    <string name="payment_failed_banner_pay_now">لم تتم دفعتك الأخيرة. ادفع الآن للاحتفاظ بخطة %1$s.</string>
 </resources>

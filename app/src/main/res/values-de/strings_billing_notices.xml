@@ -23,4 +23,7 @@
     <string name="yearly_switch_title">Wechseln Sie zur Jahreszahlung und sparen Sie %1$s pro Jahr</string>
     <string name="yearly_switch_body">Sie zahlen derzeit %1$s pro Monat. Im Jahrestarif entspricht das %2$s pro Monat, und Ihre nächste Rechnung wird um den bereits bezahlten Zeitraum angepasst.</string>
     <string name="yearly_switch_action">Jährlich zahlen</string>
+    <string name="billing_pay_now">Jetzt bezahlen</string>
+    <string name="billing_update_payment_method">Zahlungsmethode aktualisieren</string>
+    <string name="payment_failed_banner_pay_now">Ihre letzte Zahlung war nicht erfolgreich. Bezahlen Sie jetzt, um %1$s zu behalten.</string>
 </resources>

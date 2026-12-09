@@ -23,4 +23,7 @@
     <string name="yearly_switch_title">Switch to yearly and save %1$s a year</string>
     <string name="yearly_switch_body">You pay %1$s a month now. On the yearly plan that works out to %2$s a month, and your next invoice is adjusted for the time you already paid for.</string>
     <string name="yearly_switch_action">Switch to yearly</string>
+    <string name="billing_pay_now">Pay now</string>
+    <string name="billing_update_payment_method">Update payment method</string>
+    <string name="payment_failed_banner_pay_now">Your last payment didn\'t go through. Pay now to keep %1$s.</string>
 </resources>
