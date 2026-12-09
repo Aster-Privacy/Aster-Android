@@ -166,6 +166,22 @@ data class RatchetIdentityHistoryResponse(
     val entries: List<RatchetIdentityHistoryEntry> = emptyList(),
 )
 
+class RatchetLookupThrottledException(val retry_after_ms: Long?) : java.io.IOException("ratchet lookup throttled")
+
+const val MAX_RETRY_AFTER_MS: Long = 60L * 60L * 1000L
+
+fun parse_retry_after_ms(value: String?, now_ms: Long = System.currentTimeMillis()): Long? {
+    val text = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    text.toLongOrNull()?.let { seconds ->
+        if (seconds < 0) return null
+        return if (seconds >= MAX_RETRY_AFTER_MS / 1000L) MAX_RETRY_AFTER_MS else seconds * 1000L
+    }
+    val at = runCatching {
+        java.time.ZonedDateTime.parse(text, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli()
+    }.getOrNull() ?: return null
+    return (at - now_ms).coerceIn(0L, MAX_RETRY_AFTER_MS)
+}
+
 sealed class OwnRatchetIdentityLookup {
     data class Found(val identity: RatchetIdentityResponse) : OwnRatchetIdentityLookup()
     object NotFound : OwnRatchetIdentityLookup()
@@ -469,6 +485,7 @@ class RatchetApiImpl(private val client: ApiClient) : RatchetApi {
         val username_enc = java.net.URLEncoder.encode(username, "UTF-8").replace("+", "%20")
         val email_enc = java.net.URLEncoder.encode(email, "UTF-8").replace("+", "%20")
         val response = client.http.get("${client.base_url}/api/crypto/v1/ratchet/identity/$username_enc?email=$email_enc")
+        if (response.status.value == 429) throw RatchetLookupThrottledException(parse_retry_after_ms(response.headers["Retry-After"]))
         if (response.status.value == 404) return OwnRatchetIdentityLookup.NotFound
         if (response.status.value !in 200..299) return OwnRatchetIdentityLookup.Unavailable
         return try {
@@ -482,6 +499,7 @@ class RatchetApiImpl(private val client: ApiClient) : RatchetApi {
         val username_enc = java.net.URLEncoder.encode(username, "UTF-8").replace("+", "%20")
         val email_enc = java.net.URLEncoder.encode(email, "UTF-8").replace("+", "%20")
         val response = client.http.get("${client.base_url}/api/crypto/v1/ratchet/prekey-bundle/$username_enc/history?email=$email_enc")
+        if (response.status.value == 429) throw RatchetLookupThrottledException(parse_retry_after_ms(response.headers["Retry-After"]))
         if (response.status.value !in 200..299) return null
         return try {
             response.body<RatchetIdentityHistoryResponse>().entries

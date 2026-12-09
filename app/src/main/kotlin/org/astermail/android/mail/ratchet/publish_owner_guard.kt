@@ -147,5 +147,6 @@ internal suspend fun publish_signed_bundle(
     } catch (error: Throwable) {
         return RatchetBootstrapOutcome.Failed("upload_prekey_bundle threw ${error.javaClass.simpleName}")
     }
+    if (uploaded) SenderKeyInvalidation.invalidate_all()
     return if (uploaded) null else RatchetBootstrapOutcome.Failed("upload_prekey_bundle rejected")
 }
