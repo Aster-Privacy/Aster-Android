@@ -31,5 +31,7 @@
     <string name="app_lock_biometric_needs_app_lock">لاستخدام القياسات الحيوية، شغّل قفل التطبيق.</string>
     <string name="app_lock_biometric_needs_enrollment">لاستخدام القياسات الحيوية، أضف بصمة إصبع أو وجهًا في إعدادات هاتفك.</string>
     <string name="app_lock_biometric_needs_update">لاستخدام القياسات الحيوية، ثبّت أحدث تحديث أمان على هاتفك.</string>
+    <string name="app_lock_biometric_needs_strong_enrollment">فتح القفل بالوجه على هذا الهاتف ليس آمنًا بما يكفي لقفل التطبيق. لاستخدام القياسات الحيوية، أضف بصمة إصبع في إعدادات هاتفك.</string>
+    <string name="app_lock_biometric_weak_only">القياسات الحيوية على هذا الهاتف ليست آمنة بما يكفي لقفل التطبيق. استخدم رمز PIN أو قفل الشاشة بدلاً من ذلك.</string>
     <string name="app_lock_biometric_enroll_failed">تعذّر تشغيل فتح القفل بالقياسات الحيوية. حاول مرة أخرى.</string>
 </resources>

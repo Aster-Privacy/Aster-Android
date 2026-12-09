@@ -31,5 +31,7 @@
     <string name="app_lock_biometric_needs_app_lock">Aktivieren Sie die App-Sperre, um biometrische Daten zu verwenden.</string>
     <string name="app_lock_biometric_needs_enrollment">Fügen Sie in den Einstellungen Ihres Telefons einen Fingerabdruck oder ein Gesicht hinzu, um biometrische Daten zu verwenden.</string>
     <string name="app_lock_biometric_needs_update">Installieren Sie das neueste Sicherheitsupdate auf Ihrem Telefon, um biometrische Daten zu verwenden.</string>
+    <string name="app_lock_biometric_needs_strong_enrollment">Die Gesichtserkennung auf diesem Telefon ist für die App-Sperre nicht sicher genug. Fügen Sie in den Einstellungen Ihres Telefons einen Fingerabdruck hinzu, um biometrische Daten zu verwenden.</string>
+    <string name="app_lock_biometric_weak_only">Die Biometrie auf diesem Telefon ist für die App-Sperre nicht sicher genug. Verwenden Sie stattdessen Ihre PIN oder Displaysperre.</string>
     <string name="app_lock_biometric_enroll_failed">Die biometrische Entsperrung konnte nicht aktiviert werden. Versuchen Sie es erneut.</string>
 </resources>

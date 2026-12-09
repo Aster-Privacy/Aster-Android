@@ -185,7 +185,11 @@ private fun app_lock_rows(store: AppLockStore) {
     }
 
     fun enroll_biometric() {
-        val activity = host() ?: return
+        val activity = host()
+        if (activity == null) {
+            toast(biometric_enroll_failed_str)
+            return
+        }
         launch_biometric_enroll(
             activity = activity,
             origin = BiometricEnrollOrigin.SETTINGS_AFTER_PIN,
@@ -249,6 +253,8 @@ private fun app_lock_rows(store: AppLockStore) {
                     when (biometric_toggle) {
                         BiometricToggleState.NEEDS_APP_LOCK -> R.string.app_lock_biometric_needs_app_lock
                         BiometricToggleState.NEEDS_ENROLLMENT -> R.string.app_lock_biometric_needs_enrollment
+                        BiometricToggleState.NEEDS_STRONG_ENROLLMENT -> R.string.app_lock_biometric_needs_strong_enrollment
+                        BiometricToggleState.WEAK_ONLY -> R.string.app_lock_biometric_weak_only
                         BiometricToggleState.NEEDS_UPDATE -> R.string.app_lock_biometric_needs_update
                         else -> R.string.app_lock_biometric_subtitle
                     },
