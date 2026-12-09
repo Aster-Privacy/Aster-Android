@@ -60,6 +60,8 @@ object UnifiedPushState {
     private const val KEY_LAST_SUBSCRIBED_AT = "last_subscribed_at"
     private const val KEY_LAST_REGISTER_ATTEMPT_AT = "last_register_attempt_at"
     private const val KEY_LAST_SUBSCRIBE_ATTEMPT_AT = "last_subscribe_attempt_at"
+    private const val KEY_SUBSCRIBE_REFUSED_ENDPOINT = "subscribe_refused_endpoint"
+    private const val KEY_SUBSCRIBE_REFUSED_UNTIL = "subscribe_refused_until"
     private const val KEY_VAPID_PUBLIC_KEY = "vapid_public_key"
     private const val KEY_VAPID_FETCHED_AT = "vapid_fetched_at"
     private const val KEY_DEVICE_ID = "push_device_id"
@@ -230,6 +232,8 @@ object UnifiedPushState {
             .remove(key(instance, KEY_LAST_SUBSCRIBED_AT))
             .remove(key(instance, KEY_LAST_REGISTER_ATTEMPT_AT))
             .remove(key(instance, KEY_LAST_SUBSCRIBE_ATTEMPT_AT))
+            .remove(key(instance, KEY_SUBSCRIBE_REFUSED_ENDPOINT))
+            .remove(key(instance, KEY_SUBSCRIBE_REFUSED_UNTIL))
             .apply()
     }
 
@@ -243,6 +247,8 @@ object UnifiedPushState {
             .remove(key(instance, KEY_LAST_SUBSCRIBED_AT))
             .remove(key(instance, KEY_LAST_REGISTER_ATTEMPT_AT))
             .remove(key(instance, KEY_LAST_SUBSCRIBE_ATTEMPT_AT))
+            .remove(key(instance, KEY_SUBSCRIBE_REFUSED_ENDPOINT))
+            .remove(key(instance, KEY_SUBSCRIBE_REFUSED_UNTIL))
             .apply()
     }
 
@@ -532,8 +538,15 @@ object UnifiedPushState {
         auth: String,
     ) {
         val instance = target.instance
-        if (cooldown_active(context, KEY_LAST_SUBSCRIBE_ATTEMPT_AT, instance, SUBSCRIBE_COOLDOWN_MS)) return
         val prefs = push_prefs(context)
+        if (subscribe_paused(
+                prefs.getString(key(instance, KEY_SUBSCRIBE_REFUSED_ENDPOINT), null),
+                prefs.getLong(key(instance, KEY_SUBSCRIBE_REFUSED_UNTIL), 0L),
+                endpoint_url,
+                System.currentTimeMillis(),
+            )
+        ) return
+        if (cooldown_active(context, KEY_LAST_SUBSCRIBE_ATTEMPT_AT, instance, SUBSCRIBE_COOLDOWN_MS)) return
         val previous_endpoint = prefs.getString(key(instance, KEY_REGISTERED_ENDPOINT), null)
         scope.launch {
             runCatching {
@@ -550,8 +563,11 @@ object UnifiedPushState {
                         setBody(request)
                     }
                     if (!response.status.isSuccess()) {
+                        val refused_until = subscribe_refused_until(response.status.value, System.currentTimeMillis())
                         prefs.edit()
                             .putLong(key(instance, KEY_LAST_SUBSCRIBE_ATTEMPT_AT), attempt_stamp_after(false, 0L))
+                            .putString(key(instance, KEY_SUBSCRIBE_REFUSED_ENDPOINT), endpoint_url)
+                            .putLong(key(instance, KEY_SUBSCRIBE_REFUSED_UNTIL), refused_until)
                             .apply()
                     }
                     if (response.status.isSuccess()) {
@@ -560,6 +576,8 @@ object UnifiedPushState {
                             .putString(key(instance, KEY_REGISTERED_P256DH), p256dh)
                             .putString(key(instance, KEY_REGISTERED_AUTH), auth)
                             .putLong(key(instance, KEY_LAST_SUBSCRIBED_AT), System.currentTimeMillis())
+                            .remove(key(instance, KEY_SUBSCRIBE_REFUSED_ENDPOINT))
+                            .remove(key(instance, KEY_SUBSCRIBE_REFUSED_UNTIL))
                             .apply()
                         if (!previous_endpoint.isNullOrBlank() && previous_endpoint != endpoint_url) {
                             runCatching {
