@@ -215,7 +215,7 @@ fun fold_pgp_history(
 fun history_covered_by(
     vault: JSONObject,
     archived: List<JSONObject>,
-    unlocks: (String) -> Boolean,
+    @Suppress("UNUSED_PARAMETER") unlocks: (String) -> Boolean,
     identity: (String) -> String = ::pgp_key_identity,
     pgp_history_limited: Boolean = false,
 ): Boolean {
@@ -227,8 +227,7 @@ fun history_covered_by(
     for (source in archived) {
         for (key in archived_pgp_keys(source)) {
             val fingerprint = private_key_fingerprint(key, identity) ?: continue
-            if (fingerprint in known_pgp) continue
-            if (unlocks(key)) return false
+            if (fingerprint !in known_pgp) return false
         }
     }
     return true

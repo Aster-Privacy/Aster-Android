@@ -141,7 +141,17 @@ class VaultHistoryFoldTest {
         val archived = listOf(JSONObject().put("previous_keys", JSONArray().put(pgp("BB"))))
 
         assertFalse(history_covered_by(vault, archived, { true }, identity))
-        assertTrue(history_covered_by(vault, archived, { false }, identity))
+    }
+
+    @Test
+    fun `an older key missing from the new vault blocks the flag even when it does not unlock`() {
+        val vault = JSONObject().put("identity_key", pgp("AA"))
+        val archived = listOf(JSONObject().put("previous_keys", JSONArray().put(pgp("BB"))))
+
+        assertFalse(history_covered_by(vault, archived, { false }, identity))
+        assertFalse(fold_and_check_history(vault, archived, now, { false }, identity = identity))
+        assertNull(vault_history_absorbed_field(false))
+        assertTrue(fold_and_check_history(vault, archived, now, { false }, pgp_history_limited = true, identity = identity))
     }
 
     @Test
