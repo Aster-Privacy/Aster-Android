@@ -2250,7 +2250,7 @@ private fun request_confirmed(
     if (needs_confirm) pending.value = kind to guarded else guarded()
 }
 
-private class detail_screen_flags(
+internal class detail_screen_flags(
     val show_action_sheet: MutableState<Boolean>,
     val show_topbar_menu: MutableState<Boolean>,
     val show_message_details: MutableState<Boolean>,
@@ -2279,7 +2279,7 @@ private class detail_screen_flags(
 )
 
 @Composable
-private fun detail_top_bar(
+internal fun detail_top_bar(
     flags: detail_screen_flags,
     on_back: () -> Unit,
     on_archive: () -> Unit,
@@ -2437,232 +2437,201 @@ private fun detail_top_bar(
                 }
             }
         }
-        val spam_in_bottom_toolbar = remember { "spam" in load_toolbar_actions(context) }
-        Row(
+        detail_overflow_menu(
+            expanded = show_topbar_menu,
+            on_open = { show_topbar_menu = true },
+            on_dismiss = { show_topbar_menu = false },
             modifier = Modifier.align(Alignment.CenterEnd),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (!spam_in_bottom_toolbar && report_target != null && offers_spam_toggle(report_target, is_spam)) {
-                AsterIconButton(
-                    icon = spam_action_icon(is_spam),
-                    content_description = if (is_spam) {
-                        stringResource(R.string.swipe_not_spam)
-                    } else {
-                        stringResource(R.string.report_spam)
-                    },
-                    onClick = toggle_thread_spam,
-                    modifier = Modifier.testTag(if (is_spam) "topbar_not_spam" else "topbar_report_spam"),
-                )
-            }
-            Box {
-            AsterIconButton(
-                icon = TablerIcons.DotsVertical,
-                content_description = stringResource(R.string.more),
-                onClick = { show_topbar_menu = true },
-                modifier = Modifier.testTag("more"),
-            )
-            aster_menu(
-                expanded = show_topbar_menu,
-                on_dismiss = { show_topbar_menu = false },
-                offset = DpOffset(0.dp, 8.dp),
-                min_width = 260.dp,
+            val is_pinned = api_item?.raw_item?.metadata?.is_pinned == true
+            detail_menu_action(
+                icon = if (is_archived) TablerIcons.Inbox else TablerIcons.Archive,
+                text = if (is_archived) stringResource(R.string.swipe_move_to_inbox) else stringResource(R.string.archive_action),
+                tint = colors.text_primary,
+                test_tag = "archive",
             ) {
-                val is_pinned = api_item?.raw_item?.metadata?.is_pinned == true
-                detail_menu_action(
-                    icon = if (is_archived) TablerIcons.Inbox else TablerIcons.Archive,
-                    text = if (is_archived) stringResource(R.string.swipe_move_to_inbox) else stringResource(R.string.archive_action),
-                    tint = colors.text_primary,
-                    test_tag = "archive",
-                ) {
-                    show_topbar_menu = false
-                    if (is_archived) {
-                        if (mail_vm.begin_detail_action()) {
-                            mail_vm.unarchive(listOf(email_id))
-                            on_archive()
-                        }
-                    } else {
-                        request_confirmed(settings_state.preferences, "archive", flags.pending_confirm, mail_vm::begin_detail_action) {
-                            mail_vm.archive(listOf(email_id))
-                            on_archive()
-                        }
+                show_topbar_menu = false
+                if (is_archived) {
+                    if (mail_vm.begin_detail_action()) {
+                        mail_vm.unarchive(listOf(email_id))
+                        on_archive()
+                    }
+                } else {
+                    request_confirmed(settings_state.preferences, "archive", flags.pending_confirm, mail_vm::begin_detail_action) {
+                        mail_vm.archive(listOf(email_id))
+                        on_archive()
                     }
                 }
+            }
+            detail_menu_action(
+                icon = mail_unread_icon,
+                text = stringResource(R.string.mark_as_unread),
+                tint = colors.text_primary,
+            ) {
+                show_topbar_menu = false
+                if (!left_after_unread) {
+                    left_after_unread = true
+                    mail_vm.mark_unread(email_id)
+                    show_toast(context.getString(R.string.marked_as_unread))
+                    on_back()
+                }
+            }
+            detail_menu_action(
+                icon = if (is_pinned) pin_icon_filled else pin_icon,
+                text = if (is_pinned) stringResource(R.string.unpin) else stringResource(R.string.pin_to_top),
+                tint = colors.text_primary,
+            ) {
+                show_topbar_menu = false
+                mail_vm.toggle_pin(email_id)
+            }
+            detail_menu_action(
+                icon = TablerIcons.Moon,
+                text = stringResource(R.string.snooze),
+                tint = colors.text_primary,
+            ) {
+                show_topbar_menu = false
+                show_snooze_sheet = true
+            }
+            detail_menu_divider()
+            detail_menu_action(
+                icon = TablerIcons.Folder,
+                text = stringResource(R.string.move_to_folder),
+                tint = colors.text_primary,
+            ) {
+                show_topbar_menu = false
+                settings_vm.load_labels()
+                show_folder_sheet = true
+            }
+            detail_menu_action(
+                icon = TablerIcons.Tag,
+                text = stringResource(R.string.add_label),
+                tint = colors.text_primary,
+            ) {
+                show_topbar_menu = false
+                settings_vm.load_tags()
+                show_label_sheet = true
+            }
+            if (can_move_to_category(api_item, categories_enabled)) {
                 detail_menu_action(
-                    icon = mail_unread_icon,
-                    text = stringResource(R.string.mark_as_unread),
+                    icon = TablerIcons.LayoutGrid,
+                    text = stringResource(R.string.move_to_category),
                     tint = colors.text_primary,
+                    test_tag = "move_to_category",
                 ) {
                     show_topbar_menu = false
-                    if (!left_after_unread) {
-                        left_after_unread = true
-                        mail_vm.mark_unread(email_id)
-                        show_toast(context.getString(R.string.marked_as_unread))
+                    show_category_sheet = true
+                }
+            }
+            detail_menu_action(
+                icon = TablerIcons.Printer,
+                text = stringResource(R.string.print),
+                tint = colors.text_primary,
+            ) {
+                show_topbar_menu = false
+                val msg = messages.lastOrNull()
+                if (msg != null) {
+                    val print_subject = email?.subject.orEmpty()
+                    val print_allow_external = message_loads_remote_content(
+                        blocked = block_external_images,
+                        granted = msg.id in allow_external_ids,
+                        grant_allowed = image_grant_allowed,
+                        is_system_sender = is_aster_system_sender(msg),
+                    )
+                    val print_sanitize_options =
+                        remote_content_sanitize_options(settings_state.preferences)
+                    scope.launch {
+                        print_email(
+                            context = context,
+                            msg = msg,
+                            subject = print_subject,
+                            allow_external = print_allow_external,
+                            sanitize_options = print_sanitize_options,
+                        ) {
+                            show_toast(context.getString(R.string.print_failed))
+                        }
+                    }
+                } else {
+                    show_toast(context.getString(R.string.nothing_to_print))
+                }
+            }
+            detail_menu_action(
+                icon = TablerIcons.InfoCircle,
+                text = stringResource(R.string.message_details),
+                tint = colors.text_primary,
+                test_tag = "message_details",
+            ) {
+                show_topbar_menu = false
+                show_message_details = true
+            }
+            detail_menu_action(
+                icon = TablerIcons.Code,
+                text = stringResource(R.string.detail_view_raw_source),
+                tint = colors.text_primary,
+            ) {
+                show_topbar_menu = false
+                show_raw_source_dialog = true
+            }
+            detail_menu_divider()
+            if (report_target != null && offers_spam_toggle(report_target, is_spam)) detail_spam_menu_item(is_spam) {
+                show_topbar_menu = false
+                toggle_thread_spam()
+            }
+            val reported_phishing by mail_vm.reported_phishing_ids.collectAsStateWithLifecycle()
+            if (report_target != null && offers_phishing_report(report_target) && email_id !in reported_phishing) {
+                detail_menu_action(
+                    icon = TablerIcons.ShieldX,
+                    text = stringResource(R.string.report_phishing),
+                    tint = colors.danger,
+                    test_tag = "report_phishing",
+                ) {
+                    show_topbar_menu = false
+                    mail_vm.report_phishing(
+                        listOf(report_target.item_id ?: email_id),
+                        sender_emails_hint = listOfNotNull(report_target.sender_email),
+                        in_spam = is_spam,
+                    )
+                    if (!is_spam) {
+                        is_spam_override = true
                         on_back()
                     }
                 }
+            }
+            val block_candidate = messages.lastOrNull()?.sender_email ?: api_item?.sender_email
+            if (block_sender_offered(messages, api_item, block_candidate)) {
                 detail_menu_action(
-                    icon = if (is_pinned) pin_icon_filled else pin_icon,
-                    text = if (is_pinned) stringResource(R.string.unpin) else stringResource(R.string.pin_to_top),
-                    tint = colors.text_primary,
-                ) {
-                    show_topbar_menu = false
-                    mail_vm.toggle_pin(email_id)
-                }
-                detail_menu_action(
-                    icon = TablerIcons.Moon,
-                    text = stringResource(R.string.snooze),
-                    tint = colors.text_primary,
-                ) {
-                    show_topbar_menu = false
-                    show_snooze_sheet = true
-                }
-                detail_menu_divider()
-                detail_menu_action(
-                    icon = TablerIcons.Folder,
-                    text = stringResource(R.string.move_to_folder),
-                    tint = colors.text_primary,
-                ) {
-                    show_topbar_menu = false
-                    settings_vm.load_labels()
-                    show_folder_sheet = true
-                }
-                detail_menu_action(
-                    icon = TablerIcons.Tag,
-                    text = stringResource(R.string.add_label),
-                    tint = colors.text_primary,
-                ) {
-                    show_topbar_menu = false
-                    settings_vm.load_tags()
-                    show_label_sheet = true
-                }
-                if (can_move_to_category(api_item, categories_enabled)) {
-                    detail_menu_action(
-                        icon = TablerIcons.LayoutGrid,
-                        text = stringResource(R.string.move_to_category),
-                        tint = colors.text_primary,
-                        test_tag = "move_to_category",
-                    ) {
-                        show_topbar_menu = false
-                        show_category_sheet = true
-                    }
-                }
-                detail_menu_action(
-                    icon = TablerIcons.Printer,
-                    text = stringResource(R.string.print),
-                    tint = colors.text_primary,
-                ) {
-                    show_topbar_menu = false
-                    val msg = messages.lastOrNull()
-                    if (msg != null) {
-                        val print_subject = email?.subject.orEmpty()
-                        val print_allow_external = message_loads_remote_content(
-                            blocked = block_external_images,
-                            granted = msg.id in allow_external_ids,
-                            grant_allowed = image_grant_allowed,
-                            is_system_sender = is_aster_system_sender(msg),
-                        )
-                        val print_sanitize_options =
-                            remote_content_sanitize_options(settings_state.preferences)
-                        scope.launch {
-                            print_email(
-                                context = context,
-                                msg = msg,
-                                subject = print_subject,
-                                allow_external = print_allow_external,
-                                sanitize_options = print_sanitize_options,
-                            ) {
-                                show_toast(context.getString(R.string.print_failed))
-                            }
-                        }
-                    } else {
-                        show_toast(context.getString(R.string.nothing_to_print))
-                    }
-                }
-                detail_menu_action(
-                    icon = TablerIcons.InfoCircle,
-                    text = stringResource(R.string.message_details),
-                    tint = colors.text_primary,
-                    test_tag = "message_details",
-                ) {
-                    show_topbar_menu = false
-                    show_message_details = true
-                }
-                detail_menu_action(
-                    icon = TablerIcons.Code,
-                    text = stringResource(R.string.detail_view_raw_source),
-                    tint = colors.text_primary,
-                ) {
-                    show_topbar_menu = false
-                    show_raw_source_dialog = true
-                }
-                detail_menu_divider()
-                if (report_target != null && offers_spam_toggle(report_target, is_spam)) detail_menu_action(
-                    icon = spam_action_icon(is_spam),
-                    text = if (is_spam) stringResource(R.string.swipe_not_spam) else stringResource(R.string.report_spam),
-                    tint = if (is_spam) colors.accent_blue else colors.danger,
-                    test_tag = if (is_spam) "not_spam" else "report_spam",
-                ) {
-                    show_topbar_menu = false
-                    toggle_thread_spam()
-                }
-                val reported_phishing by mail_vm.reported_phishing_ids.collectAsStateWithLifecycle()
-                if (report_target != null && offers_phishing_report(report_target) && email_id !in reported_phishing) {
-                    detail_menu_action(
-                        icon = TablerIcons.ShieldX,
-                        text = stringResource(R.string.report_phishing),
-                        tint = colors.danger,
-                        test_tag = "report_phishing",
-                    ) {
-                        show_topbar_menu = false
-                        mail_vm.report_phishing(
-                            listOf(report_target.item_id ?: email_id),
-                            sender_emails_hint = listOfNotNull(report_target.sender_email),
-                            in_spam = is_spam,
-                        )
-                        if (!is_spam) {
-                            is_spam_override = true
-                            on_back()
-                        }
-                    }
-                }
-                val block_candidate = messages.lastOrNull()?.sender_email ?: api_item?.sender_email
-                if (block_sender_offered(messages, api_item, block_candidate)) {
-                    detail_menu_action(
-                        icon = TablerIcons.Ban,
-                        text = stringResource(R.string.block_sender),
-                        tint = colors.danger,
-                    ) {
-                        show_topbar_menu = false
-                        val sender = messages.lastOrNull()?.sender_email
-                        if (!sender.isNullOrBlank()) {
-                            pending_block_sender = sender
-                        }
-                    }
-                }
-                detail_menu_action(
-                    icon = if (is_trashed) TablerIcons.TrashOff else TablerIcons.Trash,
-                    text = if (is_trashed) {
-                        stringResource(R.string.swipe_delete_forever)
-                    } else {
-                        stringResource(R.string.delete_action)
-                    },
+                    icon = TablerIcons.Ban,
+                    text = stringResource(R.string.block_sender),
                     tint = colors.danger,
                 ) {
                     show_topbar_menu = false
-                    if (is_trashed) {
-                        pending_delete_permanent = org.astermail.android.mail.permanent_delete_targets(
-                            email_id,
-                            message_scope = false,
-                            thread_trash_flags = thread_trash_flags,
-                        )
-                    } else {
-                        request_confirmed(settings_state.preferences, "delete", flags.pending_confirm, mail_vm::begin_detail_action) {
-                            mail_vm.trash(listOf(email_id))
-                            on_delete()
-                        }
+                    val sender = messages.lastOrNull()?.sender_email
+                    if (!sender.isNullOrBlank()) {
+                        pending_block_sender = sender
                     }
                 }
             }
+            detail_menu_action(
+                icon = if (is_trashed) TablerIcons.TrashOff else TablerIcons.Trash,
+                text = if (is_trashed) {
+                    stringResource(R.string.swipe_delete_forever)
+                } else {
+                    stringResource(R.string.delete_action)
+                },
+                tint = colors.danger,
+            ) {
+                show_topbar_menu = false
+                if (is_trashed) {
+                    pending_delete_permanent = org.astermail.android.mail.permanent_delete_targets(
+                        email_id,
+                        message_scope = false,
+                        thread_trash_flags = thread_trash_flags,
+                    )
+                } else {
+                    request_confirmed(settings_state.preferences, "delete", flags.pending_confirm, mail_vm::begin_detail_action) {
+                        mail_vm.trash(listOf(email_id))
+                        on_delete()
+                    }
+                }
             }
         }
     }
@@ -10290,6 +10259,43 @@ private fun androidx.compose.foundation.layout.RowScope.bottom_action(
             )
         }
     }
+}
+
+@Composable
+internal fun detail_overflow_menu(
+    expanded: Boolean,
+    on_open: () -> Unit,
+    on_dismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
+    Box(modifier = modifier) {
+        AsterIconButton(
+            icon = TablerIcons.DotsVertical,
+            content_description = stringResource(R.string.more),
+            onClick = on_open,
+            modifier = Modifier.testTag("more"),
+        )
+        aster_menu(
+            expanded = expanded,
+            on_dismiss = on_dismiss,
+            offset = DpOffset(0.dp, 8.dp),
+            min_width = 260.dp,
+            content = content,
+        )
+    }
+}
+
+@Composable
+internal fun detail_spam_menu_item(is_spam: Boolean, on_click: () -> Unit) {
+    val colors = AsterMaterial.colors
+    detail_menu_action(
+        icon = spam_action_icon(is_spam),
+        text = if (is_spam) stringResource(R.string.swipe_not_spam) else stringResource(R.string.report_spam),
+        tint = if (is_spam) colors.accent_blue else colors.danger,
+        test_tag = if (is_spam) "not_spam" else "report_spam",
+        onClick = on_click,
+    )
 }
 
 @Composable
