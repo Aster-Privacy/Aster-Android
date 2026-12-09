@@ -23,13 +23,16 @@ package org.astermail.android.mail
 
 import org.astermail.android.R
 import org.astermail.android.api.ApiError
+import org.astermail.android.mail.ratchet.HandshakeFloorRefusedException
 import org.astermail.android.mail.ratchet.PinIdentity
+import org.astermail.android.mail.ratchet.PostQuantumCoverage
 import org.astermail.android.mail.ratchet.trim_lookup_address
 
 const val MAX_REACTION_RECIPIENTS = 20
 const val MAX_REACTION_EMOJIS = 20
 const val MAX_OWN_REACTIONS = 2
 const val REACTION_LIMIT_REACHED_CODE = "REACTION_LIMIT_REACHED"
+private const val MAX_REFUSAL_CAUSE_DEPTH = 8
 
 enum class ReactionRestriction {
     disabled,
@@ -180,3 +183,13 @@ fun reaction_restriction(
     }
     return null
 }
+
+fun is_handshake_floor_refusal(error: Throwable): Boolean =
+    generateSequence(error) { it.cause }.take(MAX_REFUSAL_CAUSE_DEPTH).any { it is HandshakeFloorRefusedException }
+
+fun reaction_refusal_message(error: Throwable, coverage: PostQuantumCoverage? = null): Int? =
+    if (is_handshake_floor_refusal(error) || coverage?.refused?.isNotEmpty() == true) {
+        R.string.e2e_handshake_floor_refused
+    } else {
+        null
+    }
