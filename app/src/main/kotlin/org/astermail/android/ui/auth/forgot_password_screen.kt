@@ -101,6 +101,7 @@ import org.astermail.android.design.aster_reduce_motion
 import org.astermail.android.design.aster_shared_axis_slide_px
 import org.astermail.android.design.aster_shared_axis_x
 import org.astermail.android.design.components.AsterButton
+import org.astermail.android.design.components.AsterSecondaryButton
 import org.astermail.android.design.components.AsterIconButton
 import org.astermail.android.design.components.AsterTextField
 import org.astermail.android.design.components.AsterTopBar
@@ -168,7 +169,6 @@ fun ForgotPasswordScreen(
             ) { step ->
                 auth_centered_column(
                     horizontal_alignment = Alignment.Start,
-                    vertical_arrangement = Arrangement.Top,
                 ) {
                     val change_account = { view_model.go_to_email_step() }
                     when (step) {
@@ -273,32 +273,39 @@ private fun recovery_step_header(
 ) {
     val colors = AsterMaterial.colors
 
-    if (show_logo) {
-        Image(
-            painter = org.astermail.android.ui.common.cached_raster_painter(R.drawable.aster_wordmark),
-            contentDescription = null,
-            modifier = Modifier.height(auth_logo_height),
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (show_logo) {
+            Image(
+                painter = org.astermail.android.ui.common.cached_raster_painter(R.drawable.aster_wordmark),
+                contentDescription = null,
+                modifier = Modifier.height(auth_logo_height),
+            )
+            Spacer(Modifier.height(AsterSpacing.xxl))
+        }
+        Text(
+            text = title,
+            color = colors.text_primary,
+            fontSize = 24.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = (-0.3).sp,
+            lineHeight = 30.sp,
+            textAlign = TextAlign.Center,
         )
-        Spacer(Modifier.height(AsterSpacing.xxl))
-    }
-    Text(
-        text = title,
-        color = colors.text_primary,
-        fontSize = 26.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = (-0.2).sp,
-        lineHeight = 32.sp,
-    )
-    Spacer(Modifier.height(AsterSpacing.sm))
-    Text(
-        text = description,
-        color = colors.text_secondary,
-        fontSize = 15.sp,
-        lineHeight = 22.sp,
-    )
-    if (email.isNotBlank()) {
-        Spacer(Modifier.height(AsterSpacing.lg))
-        account_chip(email = email, on_click = on_change_account)
+        Spacer(Modifier.height(AsterSpacing.sm))
+        Text(
+            text = description,
+            color = colors.text_secondary,
+            fontSize = 15.sp,
+            lineHeight = 22.sp,
+            textAlign = TextAlign.Center,
+        )
+        if (email.isNotBlank()) {
+            Spacer(Modifier.height(AsterSpacing.lg))
+            account_chip(email = email, on_click = on_change_account)
+        }
     }
 }
 
@@ -396,9 +403,9 @@ private fun text_link(
     val colors = AsterMaterial.colors
     Text(
         text = label,
-        color = if (enabled) colors.accent_blue else colors.text_muted,
+        color = if (enabled) colors.text_secondary else colors.text_muted,
         fontSize = 14.sp,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Medium,
         modifier = Modifier
             .clip(AsterShapes.item)
             .clickable(enabled = enabled, onClick = on_click)
@@ -492,20 +499,19 @@ internal fun email_step(
             imeAction = ImeAction.Done,
         ),
         keyboard_actions = KeyboardActions(onDone = { submit() }),
+        trailing_icon = {
+            domain_picker(
+                selected = email_domain,
+                on_select = {
+                    email_domain = it
+                    if (error != null) on_clear_error()
+                },
+            )
+        },
         content_type = ContentType.Username,
     )
 
-    Spacer(Modifier.height(AsterSpacing.md))
-
-    domain_toggle(
-        selected = email_domain,
-        on_select = {
-            email_domain = it
-            if (error != null) on_clear_error()
-        },
-    )
-
-    Spacer(Modifier.height(AsterSpacing.xxxl))
+    Spacer(Modifier.height(AsterSpacing.xl))
 
     recovery_actions(
         primary_label = stringResource(R.string.continue_action),
@@ -537,13 +543,6 @@ internal fun email_sent_step(
         email = email,
         on_change_account = on_change_account,
     )
-    Spacer(Modifier.height(AsterSpacing.lg))
-    Text(
-        text = stringResource(R.string.reset_link_sent_next),
-        color = colors.text_secondary,
-        fontSize = 15.sp,
-        lineHeight = 22.sp,
-    )
 
     Spacer(Modifier.height(AsterSpacing.xxl))
 
@@ -552,25 +551,26 @@ internal fun email_sent_step(
         Spacer(Modifier.height(AsterSpacing.lg))
     }
 
-    text_link(
-        label = stringResource(R.string.use_recovery_code_instead),
+    AsterButton(
+        label = stringResource(R.string.back_to_sign_in),
+        onClick = on_sign_in,
         enabled = !is_loading,
-        on_click = on_use_code,
     )
-
-    Spacer(Modifier.height(AsterSpacing.xxl))
-
-    recovery_actions(
-        primary_label = stringResource(R.string.back_to_sign_in),
-        on_primary = on_sign_in,
-        primary_enabled = !is_loading,
-        secondary_label = if (resend_seconds > 0) {
+    Spacer(Modifier.height(AsterSpacing.md))
+    AsterSecondaryButton(
+        label = if (resend_seconds > 0) {
             stringResource(R.string.resend_reset_link_in, resend_seconds)
         } else {
             stringResource(R.string.resend_reset_link)
         },
-        on_secondary = on_resend,
-        secondary_enabled = !is_loading && resend_seconds == 0,
+        onClick = on_resend,
+        enabled = !is_loading && resend_seconds == 0,
+    )
+    Spacer(Modifier.height(AsterSpacing.lg))
+    centered_link(
+        label = stringResource(R.string.use_recovery_code_instead),
+        enabled = !is_loading,
+        on_click = on_use_code,
     )
 }
 
@@ -582,8 +582,11 @@ internal fun code_step(
     on_verify: (String) -> Unit,
     on_other_ways: () -> Unit,
     on_change_account: () -> Unit,
+    initial_code: String = "",
 ) {
-    var code by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf(initial_code) }
+    val code_at_error = remember(error) { code }
+    val visible_error = error?.takeIf { code == code_at_error }
 
     recovery_step_header(
         title = stringResource(R.string.enter_recovery_code),
@@ -594,16 +597,12 @@ internal fun code_step(
 
     Spacer(Modifier.height(AsterSpacing.xxl))
 
-    if (error != null) {
-        error_banner(message = error)
-        Spacer(Modifier.height(AsterSpacing.lg))
-    }
-
     AsterTextField(
         value = code,
         onValueChange = { code = it.uppercase() },
         label = stringResource(R.string.recovery_code),
         placeholder = stringResource(R.string.recovery_code_placeholder),
+        error_text = visible_error,
         enabled = !is_loading,
         keyboard_options = KeyboardOptions(
             keyboardType = KeyboardType.Text,
@@ -1071,37 +1070,34 @@ private fun compute_strength(password: String): Int {
 @Composable
 internal fun processing_step(status: String) {
     val colors = AsterMaterial.colors
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        org.astermail.android.design.components.aster_spinner(
-            modifier = Modifier.size(48.dp),
-            color = colors.accent_blue,
-            stroke_width = 3.dp,
-        )
-        Spacer(Modifier.height(AsterSpacing.xl))
-        Text(
-            text = stringResource(R.string.recovering_your_account),
-            color = colors.text_primary,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = status,
-            color = colors.text_tertiary,
-            fontSize = 14.sp,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(AsterSpacing.xl))
-        Text(
-            text = stringResource(R.string.please_dont_close_app),
-            color = colors.text_muted,
-            fontSize = 13.sp,
-            textAlign = TextAlign.Center,
-        )
+
+    recovery_step_header(
+        title = stringResource(R.string.recovering_your_account),
+        description = stringResource(R.string.please_dont_close_app),
+    )
+
+    Spacer(Modifier.height(AsterSpacing.xxl))
+
+    recovery_island {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = AsterSpacing.lg, vertical = AsterSpacing.lg),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            org.astermail.android.design.components.aster_spinner(
+                modifier = Modifier.size(20.dp),
+                color = colors.accent_blue,
+                stroke_width = 2.dp,
+            )
+            Spacer(Modifier.width(AsterSpacing.md))
+            Text(
+                text = status,
+                color = colors.text_primary,
+                fontSize = 14.5.sp,
+                lineHeight = 20.sp,
+            )
+        }
     }
 }
 
@@ -1256,7 +1252,7 @@ private fun download_forgot_password_codes(context: Context, codes: List<String>
 private fun review_row(
     text: String,
     icon: ImageVector = TablerIcons.Check,
-    tint: androidx.compose.ui.graphics.Color = AsterMaterial.colors.success,
+    tint: androidx.compose.ui.graphics.Color = AsterMaterial.colors.text_secondary,
 ) {
     val colors = AsterMaterial.colors
 

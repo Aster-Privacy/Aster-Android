@@ -104,8 +104,7 @@
     <string name="email_address">Indirizzo email</string>
     <string name="back_to_sign_in">Torna all\'accesso</string>
     <string name="recovery_email_sent">Controlla la tua email</string>
-    <string name="recovery_email_sent_description">Se questo account ha un\'email di recupero verificata, Aster Mail vi ha inviato un link di reimpostazione. Il link scade tra 30 minuti. Se non vedi l\'email, controlla la cartella spam.</string>
-    <string name="reset_link_sent_next">Dopo aver scelto una nuova password, torna in questa app e accedi.</string>
+    <string name="recovery_email_sent_description">Se questo account ha un\'email di recupero verificata, Aster vi ha inviato un link di reimpostazione. Il link scade tra 30 minuti. Se non vedi l\'email, controlla la cartella spam.</string>
     <string name="use_recovery_code_instead">Usa un codice di recupero</string>
     <string name="resend_reset_link">Invia di nuovo il link</string>
     <string name="resend_reset_link_in">Invia di nuovo tra %1$d s</string>
@@ -124,7 +123,7 @@
     <string name="strength_good">Buona</string>
     <string name="strength_strong">Forte</string>
     <string name="recovering_your_account">Recupero del tuo account</string>
-    <string name="please_dont_close_app">Non chiudere l\'app</string>
+    <string name="please_dont_close_app">Tieni aperta l\'app mentre Aster recupera il tuo account.</string>
     <string name="save_new_recovery_codes">Salva nuovi codici di recupero</string>
     <string name="old_codes_invalidated">I tuoi vecchi codici di recupero non funzionano più. Conservali in un luogo sicuro, come un gestore di password o una copia stampata. Ogni codice funziona una sola volta.</string>
     <string name="show_codes">Mostra codici</string>
@@ -3439,11 +3438,11 @@
     <string name="i_saved_these_codes">Ho salvato questi codici</string>
     <string name="other_way_code_desc">Inserisci uno dei codici che hai salvato. Tutta la tua posta resta leggibile.</string>
     <string name="other_way_code_title">Usa un codice di recupero</string>
-    <string name="other_way_email_desc">Aster Mail invia un link alla tua email di recupero per farti scegliere una nuova password.</string>
+    <string name="other_way_email_desc">Aster invia un link alla tua email di recupero per farti scegliere una nuova password.</string>
     <string name="other_way_email_title">Reimposta con la tua email di recupero</string>
     <string name="other_way_none_desc">Contatta l\'assistenza e ti aiutiamo con i passaggi successivi.</string>
     <string name="support_step_title">Contatta l\'assistenza</string>
-    <string name="support_step_desc">Aster Mail non può leggere i tuoi dati crittografati, quindi nessuno può sbloccarli senza un codice di recupero o la tua email di recupero. L\'assistenza può controllare il tuo account e aiutarti con i passaggi successivi.</string>
+    <string name="support_step_desc">Aster non può leggere i tuoi dati crittografati, quindi nessuno può sbloccarli senza un codice di recupero o la tua email di recupero. L\'assistenza può controllare il tuo account e aiutarti con i passaggi successivi.</string>
     <string name="support_email_action">Scrivi all\'assistenza</string>
     <string name="support_help_center">Vai al centro assistenza</string>
     <string name="other_way_none_title">Non ho nessuna di queste opzioni</string>
@@ -3455,7 +3454,7 @@
     <string name="recovery_codes_print_title">Codici di recupero di Aster Mail</string>
     <string name="recovery_codes_unavailable">I tuoi codici non sono salvati su questo dispositivo. Ottieni nuovi codici per vederli.</string>
     <string name="recovery_codes_view_desc">Ogni codice funziona una sola volta. I codici usati sono barrati.</string>
-    <string name="reset_account_desc">Aster Mail invia un link alla tua email di recupero. Aprilo per scegliere una nuova password. Le tue email precedenti restano crittografate finché non le sblocchi con un codice di recupero o con la password precedente.</string>
+    <string name="reset_account_desc">Aster invia un link alla tua email di recupero. Aprilo per scegliere una nuova password. Le tue email precedenti restano crittografate finché non le sblocchi con un codice di recupero o con la password precedente.</string>
     <string name="review_devices_signed_out">Gli altri dispositivi sono stati disconnessi.</string>
     <string name="review_no_recovery_email">Nessuna email di recupero.</string>
     <string name="review_recovery_email_kept">La tua email di recupero è ancora impostata.</string>
@@ -3944,7 +3943,7 @@
     <string name="onboarding_plan_value_subtitle">Ogni piano mantiene la tua posta cifrata e senza pubblicità. I piani a pagamento aggiungono spazio, alias e domini personali.</string>
     <string name="signup_plan_free_includes">Free include 10 GB di spazio, 5 alias e 1 dominio personalizzato.</string>
     <string name="onboarding_address_label">Il tuo indirizzo Aster</string>
-    <string name="onboarding_address_subtitle">Scegli l\'indirizzo con cui invii e ricevi la posta. Puoi aggiungere altri indirizzi in seguito.</string>
+    <string name="onboarding_address_subtitle">Scegli il tuo indirizzo. Un unico account Aster per tutti i servizi Aster.</string>
     <string name="setup_stage_keys">Creazione delle chiavi di crittografia</string>
     <string name="setup_stage_lock">Protezione con la tua password</string>
     <string name="setup_stage_inbox">Configurazione della posta in arrivo</string>

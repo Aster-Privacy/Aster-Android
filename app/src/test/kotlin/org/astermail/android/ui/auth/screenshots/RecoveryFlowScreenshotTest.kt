@@ -27,7 +27,6 @@ import android.view.View
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
@@ -61,7 +60,7 @@ import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-private const val sample_email = "alex@astermail.org"
+private const val sample_email = "alex.morgan@astermail.org"
 
 private val sample_codes = listOf(
     "ASTER-7K2M-QW9P-X4TB-R8NC",
@@ -100,7 +99,7 @@ class RecoveryFlowScreenshotTest(private val dark: Boolean) {
         file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    private fun shoot(name: String, content: @Composable ColumnScope.() -> Unit) {
+    private fun shoot(name: String, show_back: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
         var root: View? = null
         var scroll: ScrollState? = null
         compose_rule.mainClock.autoAdvance = false
@@ -112,12 +111,11 @@ class RecoveryFlowScreenshotTest(private val dark: Boolean) {
                 scroll = scroll_state
                 Box(Modifier.fillMaxSize().page_surface(colors)) {
                     Column(Modifier.fillMaxSize()) {
-                        AsterTopBar(title = "", on_back = {})
+                        AsterTopBar(title = "", on_back = if (show_back) ({}) else null)
                         auth_centered_column(
                             modifier = Modifier.weight(1f),
                             scroll_state = scroll_state,
                             horizontal_alignment = Alignment.Start,
-                            vertical_arrangement = Arrangement.Top,
                             content = content,
                         )
                     }
@@ -202,16 +200,16 @@ class RecoveryFlowScreenshotTest(private val dark: Boolean) {
 
     @Test
     fun s10_code_error() = shoot("10_code_error") {
-        code_step(sample_email, false, androidx.compose.ui.res.stringResource(org.astermail.android.R.string.error_invalid_code), {}, {}, {})
+        code_step(sample_email, false, androidx.compose.ui.res.stringResource(org.astermail.android.R.string.error_invalid_code), {}, {}, {}, initial_code = "ASTER-7KQ2-M9XD-4TPL-8WQA")
     }
 
     @Test
-    fun s11_processing() = shoot("11_processing") {
+    fun s11_processing() = shoot("11_processing", show_back = false) {
         processing_step("Re-encrypting your keys")
     }
 
     @Test
-    fun s12_new_codes() = shoot("12_new_codes") {
+    fun s12_new_codes() = shoot("12_new_codes", show_back = false) {
         new_codes_step(sample_codes, sample_email, {})
     }
 
