@@ -161,7 +161,7 @@ class VaultOpenFloorTest {
         val opened = unwrap(seal(plaintext, bound = true, iterations = VaultKdf.LEVEL2_ITERATIONS), reported = VaultKdf.LEVEL2_ITERATIONS)
         assertEquals(VaultKdf.LEVEL2_ITERATIONS, opened.iterations)
         assertThrows(VaultKdfBelowFloorException::class.java) {
-            unwrap(seal(plaintext, bound = true, iterations = VaultKdf.DEFAULT_ITERATIONS))
+            unwrap(seal(plaintext, bound = true, iterations = VaultKdf.DEFAULT_ITERATIONS), reported = VaultKdf.LEVEL2_ITERATIONS)
         }
     }
 
@@ -170,17 +170,45 @@ class VaultOpenFloorTest {
         VaultOpenFloor.enforced = true
         VaultOpenFloor.note_written(VaultKdf.LEVEL2_ITERATIONS)
         assertThrows(VaultKdfBelowFloorException::class.java) {
-            unwrap(seal(plaintext, bound = true, iterations = VaultKdf.DEFAULT_ITERATIONS))
+            unwrap(seal(plaintext, bound = true, iterations = VaultKdf.DEFAULT_ITERATIONS), reported = VaultKdf.LEVEL2_ITERATIONS)
         }
         account = "user-b"
-        val other = unwrap(seal(plaintext, bound = true, iterations = VaultKdf.DEFAULT_ITERATIONS))
+        val other = unwrap(seal(plaintext, bound = true, iterations = VaultKdf.DEFAULT_ITERATIONS), reported = VaultKdf.LEVEL2_ITERATIONS)
         assertEquals(VaultKdf.DEFAULT_ITERATIONS, other.iterations)
+    }
+
+    @Test
+    fun a_recovered_vault_at_the_older_strength_still_opens() {
+        VaultOpenFloor.enforced = true
+        VaultOpenFloor.note_written(VaultKdf.LEVEL2_ITERATIONS)
+        val recovered = unwrap(seal(plaintext, bound = true, iterations = VaultKdf.DEFAULT_ITERATIONS))
+        assertEquals(VaultKdf.DEFAULT_ITERATIONS, recovered.iterations)
+        assertArrayEquals(plaintext, recovered.plaintext)
+        val reset = unwrap(
+            seal(plaintext, bound = true, iterations = VaultKdf.DEFAULT_ITERATIONS),
+            reported = VaultKdf.DEFAULT_ITERATIONS,
+        )
+        assertEquals(VaultKdf.DEFAULT_ITERATIONS, reset.iterations)
+    }
+
+    @Test
+    fun the_current_strength_reported_and_opened_is_admitted() {
+        VaultOpenFloor.enforced = true
+        VaultOpenFloor.note_written(VaultKdf.LEVEL2_ITERATIONS)
+        val opened = unwrap(
+            seal(plaintext, bound = true, iterations = VaultKdf.LEVEL2_ITERATIONS),
+            reported = VaultKdf.LEVEL2_ITERATIONS,
+        )
+        assertEquals(VaultKdf.LEVEL2_ITERATIONS, opened.iterations)
     }
 
     @Test
     fun opens_the_older_strength_with_the_switch_off() {
         VaultOpenFloor.note_written(VaultKdf.LEVEL2_ITERATIONS)
-        val opened = unwrap(seal(plaintext, bound = true, iterations = VaultKdf.DEFAULT_ITERATIONS))
+        val opened = unwrap(
+            seal(plaintext, bound = true, iterations = VaultKdf.DEFAULT_ITERATIONS),
+            reported = VaultKdf.LEVEL2_ITERATIONS,
+        )
         assertEquals(VaultKdf.DEFAULT_ITERATIONS, opened.iterations)
     }
 
@@ -191,7 +219,7 @@ class VaultOpenFloorTest {
         VaultOpenFloor.note_format_retired()
         VaultOpenFloor.forget("user-a")
         assertFalse(VaultOpenFloor.refuses_unbound())
-        assertFalse(VaultOpenFloor.refuses_iterations(VaultKdf.DEFAULT_ITERATIONS))
+        assertFalse(VaultOpenFloor.refuses_iterations(VaultKdf.DEFAULT_ITERATIONS, VaultKdf.LEVEL2_ITERATIONS))
     }
 
     @Test
@@ -252,7 +280,7 @@ class VaultOpenFloorTest {
         VaultOpenFloor.note_written(VaultKdf.LEVEL2_ITERATIONS)
         restart_with(store)
         assertThrows(VaultKdfBelowFloorException::class.java) {
-            unwrap(seal(plaintext, bound = true, iterations = VaultKdf.DEFAULT_ITERATIONS))
+            unwrap(seal(plaintext, bound = true, iterations = VaultKdf.DEFAULT_ITERATIONS), reported = VaultKdf.LEVEL2_ITERATIONS)
         }
         account = "user-b"
         assertEquals(VaultKdf.DEFAULT_ITERATIONS, unwrap(seal(plaintext, bound = true)).iterations)
@@ -296,6 +324,6 @@ class VaultOpenFloorTest {
         VaultOpenFloor.forget("user-a")
         restart_with(store)
         assertFalse(VaultOpenFloor.refuses_unbound())
-        assertFalse(VaultOpenFloor.refuses_iterations(VaultKdf.DEFAULT_ITERATIONS))
+        assertFalse(VaultOpenFloor.refuses_iterations(VaultKdf.DEFAULT_ITERATIONS, VaultKdf.LEVEL2_ITERATIONS))
     }
 }

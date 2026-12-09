@@ -73,11 +73,12 @@ object VaultOpenFloor {
         return persisted
     }
 
-    fun refuses_iterations(iterations: Int): Boolean {
+    fun refuses_iterations(iterations: Int, reported_iterations: Int?): Boolean {
         if (!enforced) return false
+        if (reported_iterations != VaultKdf.LEVEL2_ITERATIONS) return false
+        if (iterations != VaultKdf.DEFAULT_ITERATIONS) return false
         val account = current_account() ?: return false
-        return floor_iterations(account) == VaultKdf.LEVEL2_ITERATIONS &&
-            iterations != VaultKdf.LEVEL2_ITERATIONS
+        return floor_iterations(account) == VaultKdf.LEVEL2_ITERATIONS
     }
 
     fun note_opened(iterations: Int, plaintext: ByteArray? = null) {

@@ -1828,6 +1828,7 @@ class AuthRepository @Inject constructor(
         runCatching { identity_pins.get().clear_account(account_id) }
         runCatching { session_snapshot_store.remove(account_id) }
         runCatching { account_store.remove(account_id) }
+        runCatching { org.astermail.android.crypto.VaultOpenFloor.forget(account_id) }
     }
 
     private fun pgp_history_is_limited(): Boolean {
@@ -3161,6 +3162,7 @@ class AuthRepository @Inject constructor(
                 account_store.remove(current_id)
                 runCatching { session_snapshot_store.remove(current_id) }
                 runCatching { UnifiedPushState.remove_account(context, current_id) }
+                runCatching { org.astermail.android.crypto.VaultOpenFloor.forget(current_id) }
             }
             runCatching {
                 wipe_orphaned_outbox_attachments(context.filesDir, database().pending_send_dao().get_all().map { it.id })

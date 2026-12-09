@@ -511,7 +511,7 @@ class RecoveryViewModel @Inject constructor(
                 try {
                     adopt_recovered_address(recovery_api.complete(complete_request).account_address)
                     org.astermail.android.crypto.VaultBindingFloor.note_written(new_envelope.bound, encrypted_vault = new_envelope.encrypted_vault)
-                    org.astermail.android.crypto.VaultOpenFloor.note_written(VaultKdf.LEVEL2_ITERATIONS)
+                    org.astermail.android.crypto.VaultOpenFloor.note_written(VaultKdf.LEVEL2_ITERATIONS, backup_binding.user_id)
                 } catch (error: ApiError.Conflict) {
                     if (!is_level2_not_admitted(error)) throw error
                     val fallback = withContext(compute_dispatcher) {
@@ -532,7 +532,7 @@ class RecoveryViewModel @Inject constructor(
                         ).account_address,
                     )
                     org.astermail.android.crypto.VaultBindingFloor.note_written(fallback.bound, encrypted_vault = fallback.encrypted_vault)
-                    org.astermail.android.crypto.VaultOpenFloor.note_written(VaultKdf.DEFAULT_ITERATIONS)
+                    org.astermail.android.crypto.VaultOpenFloor.note_written(VaultKdf.DEFAULT_ITERATIONS, backup_binding.user_id)
                 } finally {
                     retry_plain.fill(0)
                 }

@@ -152,12 +152,12 @@ object CryptoNative {
         val second = if (first == VaultKdf.LEVEL2_ITERATIONS) VaultKdf.DEFAULT_ITERATIONS else VaultKdf.LEVEL2_ITERATIONS
         val refuse_unbound = own_vault && VaultOpenFloor.refuses_unbound()
         val unwrapped = try {
-            open_at(encrypted_vault, vault_nonce, password, first, allow_unbound, own_vault, refuse_unbound)
+            open_at(encrypted_vault, vault_nonce, password, first, reported_iterations, allow_unbound, own_vault, refuse_unbound)
         } catch (refused: VaultOpenRefusedException) {
             throw refused
         } catch (primary: Exception) {
             try {
-                open_at(encrypted_vault, vault_nonce, password, second, allow_unbound, own_vault, refuse_unbound)
+                open_at(encrypted_vault, vault_nonce, password, second, reported_iterations, allow_unbound, own_vault, refuse_unbound)
             } catch (refused: VaultOpenRefusedException) {
                 throw refused
             } catch (_: Exception) {
@@ -197,6 +197,7 @@ object CryptoNative {
         vault_nonce: ByteArray,
         password: ByteArray,
         iterations: Int,
+        reported_iterations: Int?,
         allow_unbound: Boolean?,
         own_vault: Boolean,
         refuse_unbound: Boolean,
@@ -212,7 +213,7 @@ object CryptoNative {
             opened.plaintext.fill(0)
             throw UnboundVaultRefusedException()
         }
-        if (own_vault && VaultOpenFloor.refuses_iterations(iterations)) {
+        if (own_vault && VaultOpenFloor.refuses_iterations(iterations, reported_iterations)) {
             opened.plaintext.fill(0)
             throw VaultKdfBelowFloorException()
         }
