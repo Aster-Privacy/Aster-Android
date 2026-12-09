@@ -229,8 +229,8 @@ class VaultHistoryFoldTest {
 
         val covered = fold_and_check_history(vault, archived, now, { pgp_key_unlocks(it, old_password) })
 
-        assertTrue(covered)
-        assertEquals(true, vault_history_absorbed_field(covered))
+        assertFalse(covered)
+        assertNull(vault_history_absorbed_field(covered))
         reprotect_vault_pgp_keys(vault, old_password, new_password)
 
         val folded = json_strings(vault.getJSONArray("previous_keys"))
