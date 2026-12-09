@@ -53,14 +53,78 @@ class VaultHistoryFoldTest {
 
     private fun entry(id: String) = VaultHistoryEntry(encrypted_vault = id, vault_nonce = "n")
 
+    private fun stored(fill: Int) = VaultHistoryEntry(Base64.getEncoder().encodeToString(byteArrayOf(fill.toByte(), 7, 7)), "bm9uY2U=")
+
+    private fun digest(entry: VaultHistoryEntry): String = Base64.getEncoder().encodeToString(
+        java.security.MessageDigest.getInstance("SHA-256").digest(Base64.getDecoder().decode(entry.encrypted_vault)),
+    )
+
     @Test
-    fun `history that cannot all be opened gives no result`() {
+    fun `only the history rows that open are returned`() {
         val opened = JSONObject().put("data_kek", key(1))
-        assertNull(open_history_entries(null) { opened })
-        assertNull(open_history_entries(listOf(entry("a"), entry("b"))) { if (it.encrypted_vault == "b") error("wrong password") else opened })
-        assertNull(open_history_entries(listOf(entry("a"))) { null })
-        assertEquals(0, open_history_entries(emptyList()) { opened }!!.size)
-        assertEquals(2, open_history_entries(listOf(entry("a"), entry("b"))) { opened }!!.size)
+        assertNull(open_history_rows(null) { opened })
+        val rows = open_history_rows(listOf(entry("a"), entry("b"), entry("c"))) {
+            when (it.encrypted_vault) {
+                "b" -> error("wrong password")
+                "c" -> null
+                else -> opened
+            }
+        }!!
+        assertEquals(listOf("a"), rows.map { it.entry.encrypted_vault })
+        assertEquals(0, open_history_rows(emptyList()) { opened }!!.size)
+        assertEquals(2, open_history_rows(listOf(entry("a"), entry("b"))) { opened }!!.size)
+    }
+
+    @Test
+    fun `rows that open are folded and listed while rows that do not open are left out`() {
+        val vault = ratchet_vault("current").put("data_kek", key(1))
+        val good = stored(1)
+        val locked = stored(2)
+        val rows = open_history_rows(listOf(good, locked)) {
+            if (it == locked) error("wrong password") else ratchet_vault("older").put("data_kek", key(2))
+        }!!
+
+        val covered = fold_and_cover_history_rows(vault, rows, now, { false }, identity = identity)
+
+        assertTrue(known_ratchet_identities(vault).contains("older"))
+        assertEquals(listOf(digest(good)), absorbed_history_rows_field(covered) { history_kept_by(vault, listOf(it)) })
+        assertEquals(true, vault_history_absorbed_field(absorbed_history_rows_field(covered) { true } != null))
+    }
+
+    @Test
+    fun `a limited history lists only rows whose keys are carried or beyond a full limit`() {
+        val carried = stored(1)
+        val beyond = stored(2)
+        val dead = stored(3)
+        val opened = mapOf(
+            carried to JSONObject().put("identity_key", pgp("AA")),
+            beyond to JSONObject().put("previous_keys", JSONArray().put(pgp("BB"))),
+            dead to JSONObject().put("previous_keys", JSONArray().put(pgp("CC"))),
+        )
+        val unlocks = { armored: String -> !armored.endsWith("CC") }
+
+        val full = JSONObject().put("identity_key", pgp("AA"))
+        val full_rows = fold_and_cover_history_rows(full, open_history_rows(opened.keys.toList()) { opened.getValue(it) }!!, now, unlocks, 1, identity)
+        assertFalse(full.has("previous_keys"))
+        assertEquals(listOf(digest(carried), digest(beyond)), absorbed_history_rows_field(full_rows) { history_kept_by(full, listOf(it)) })
+
+        val open_slot = JSONObject().put("identity_key", pgp("AA"))
+        val open_rows = fold_and_cover_history_rows(open_slot, open_history_rows(opened.keys.toList()) { opened.getValue(it) }!!, now, unlocks, 5, identity)
+        assertEquals(listOf(digest(carried)), absorbed_history_rows_field(open_rows) { history_kept_by(open_slot, listOf(it)) })
+
+        val nothing = JSONObject().put("identity_key", pgp("ZZ"))
+        val none = fold_and_cover_history_rows(nothing, open_history_rows(listOf(dead)) { opened.getValue(it) }!!, now, unlocks, 1, identity)
+        assertNull(absorbed_history_rows_field(none) { true })
+        assertNull(vault_history_absorbed_field(absorbed_history_rows_field(none) { true } != null))
+    }
+
+    @Test
+    fun `a change sends only the digests of rows it proved covered`() {
+        val source = java.io.File("src/main/kotlin/org/astermail/android/auth/AuthRepository.kt").readText()
+        assertTrue(source.contains("vault_history_absorbed_sha256 = absorbed_history_digests,"))
+        assertTrue(source.contains("vault_history_absorbed = vault_history_absorbed_field(absorbed_history_digests != null),"))
+        assertTrue(source.contains("absorbed_history_rows_field(covered_history_rows)"))
+        assertFalse(source.contains("open_history_entries("))
     }
 
     @Test
@@ -151,7 +215,7 @@ class VaultHistoryFoldTest {
         assertFalse(history_covered_by(vault, archived, { false }, identity))
         assertFalse(fold_and_check_history(vault, archived, now, { false }, identity = identity))
         assertNull(vault_history_absorbed_field(false))
-        assertTrue(fold_and_check_history(vault, archived, now, { false }, pgp_history_limited = true, identity = identity))
+        assertFalse(fold_and_check_history(vault, archived, now, { false }, key_history_limit = 1, identity = identity))
     }
 
     @Test
@@ -197,18 +261,27 @@ class VaultHistoryFoldTest {
         assertFalse(vault.has("previous_keys"))
         assertNull(vault_history_absorbed_field(covered))
 
-        val unopened = open_history_entries(listOf(entry("a"))) { error("wrong password") }
-        assertNull(vault_history_absorbed_field(unopened?.let { fold_and_check_history(vault, it, now, { true }) } == true))
+        val unopened = open_history_rows(listOf(entry("a"))) { error("wrong password") }!!
+        assertNull(absorbed_history_rows_field(fold_and_cover_history_rows(vault, unopened, now, { true })) { true })
     }
 
     @Test
-    fun `a limited key history skips older keys and still sends the flag`() {
+    fun `a full key history limit skips older keys and still sends the flag`() {
         val vault = JSONObject().put("identity_key", pgp("AA"))
         val archived = listOf(JSONObject().put("previous_keys", JSONArray().put(pgp("BB"))))
 
-        val covered = fold_and_check_history(vault, archived, now, { true }, pgp_history_limited = true, identity = identity)
+        val covered = fold_and_check_history(vault, archived, now, { true }, key_history_limit = 1, identity = identity)
 
         assertTrue(covered)
+        assertFalse(vault.has("previous_keys"))
+    }
+
+    @Test
+    fun `a limit with room left does not count a skipped key as covered`() {
+        val vault = JSONObject().put("identity_key", pgp("AA"))
+        val archived = listOf(JSONObject().put("previous_keys", JSONArray().put(pgp("BB"))))
+
+        assertFalse(fold_and_check_history(vault, archived, now, { true }, key_history_limit = 3, identity = identity))
         assertFalse(vault.has("previous_keys"))
     }
 
@@ -247,24 +320,24 @@ class VaultHistoryFoldTest {
     @Test
     fun `with the history switch off a password change never fetches history`() = kotlinx.coroutines.runBlocking {
         var opened = 0
-        val history = vault_history_for_change(false) { opened += 1; listOf(JSONObject()) }
+        val history = vault_history_for_change<List<JSONObject>>(false) { opened += 1; listOf(JSONObject()) }
         assertNull(history)
         assertEquals(0, opened)
         assertNull(vault_history_absorbed_field(false))
         val source = java.io.File("src/main/kotlin/org/astermail/android/auth/AuthRepository.kt").readText()
-        assertTrue(source.contains("vault_history_for_change(fold_vault_history()) { open_vault_history(current_password_bytes, opened_history_entries) }"))
+        assertTrue(source.contains("vault_history_for_change(fold_vault_history()) { open_vault_history(current_password_bytes) }"))
         assertEquals(1, Regex("""open_vault_history\(""").findAll(source).count() - 1)
     }
 
     @Test
     fun `with the history switch on a password change fetches history once`() = kotlinx.coroutines.runBlocking {
         var opened = 0
-        val history = vault_history_for_change(true) { opened += 1; listOf(JSONObject()) }
+        val history = vault_history_for_change<List<JSONObject>>(true) { opened += 1; listOf(JSONObject()) }
         assertEquals(1, history?.size)
         assertEquals(1, opened)
     }
     @Test
-    fun `an absorbed history lists the digest of every stored row it replaced`() {
+    fun `an absorbed history lists the digest of every covered row it replaced`() {
         val first = byteArrayOf(1, 2, 3)
         val second = byteArrayOf(4, 5, 6)
         val rows = listOf(
@@ -275,11 +348,13 @@ class VaultHistoryFoldTest {
         val sha = { raw: ByteArray ->
             java.util.Base64.getEncoder().encodeToString(java.security.MessageDigest.getInstance("SHA-256").digest(raw))
         }
-        assertEquals(listOf(sha(first), sha(second)), vault_history_absorbed_digests_field(true, rows))
-        assertNull(vault_history_absorbed_digests_field(false, rows))
-        assertNull(vault_history_absorbed_digests_field(true, emptyList()))
-        assertNull(vault_history_absorbed_digests_field(true, listOf(VaultHistoryEntry("not base64 %", "bm9uY2U="))))
-        assertNull(vault_history_absorbed_digests_field(true, List(101) { rows[0] }))
+        val opened = { list: List<VaultHistoryEntry> -> list.map { OpenedHistoryRow(it, JSONObject()) } }
+        assertEquals(listOf(sha(first), sha(second)), absorbed_history_rows_field(opened(rows)) { true })
+        assertNull(absorbed_history_rows_field(opened(rows)) { false })
+        assertEquals(listOf(sha(first)), absorbed_history_rows_field(opened(rows.take(1))) { true })
+        assertNull(absorbed_history_rows_field(emptyList()) { true })
+        assertNull(absorbed_history_rows_field(opened(listOf(VaultHistoryEntry("not base64 %", "bm9uY2U=")))) { true })
+        assertNull(absorbed_history_rows_field(opened(List(101) { rows[0] })) { true })
     }
 
     @Test
@@ -294,7 +369,7 @@ class VaultHistoryFoldTest {
                 new_encrypted_vault = "d",
                 new_vault_nonce = "e",
                 vault_history_absorbed = vault_history_absorbed_field(false),
-                vault_history_absorbed_sha256 = vault_history_absorbed_digests_field(false, emptyList()),
+                vault_history_absorbed_sha256 = absorbed_history_rows_field(emptyList()) { true },
             ),
         )
         assertFalse(body.contains("vault_history_absorbed"))

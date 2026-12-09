@@ -1831,17 +1831,14 @@ class AuthRepository @Inject constructor(
         runCatching { org.astermail.android.crypto.VaultOpenFloor.forget(account_id) }
     }
 
-    private fun pgp_history_is_limited(): Boolean {
+    private fun key_history_limit(): Int {
         val account = session_key_store.get_user_id()?.takeIf { it.isNotBlank() }
             ?: account_store.get_current_id()?.takeIf { it.isNotBlank() }
-        val raw = runCatching { preferences_cache.read(account) }.getOrNull() ?: return false
-        return runCatching { org.json.JSONObject(raw).optInt("key_history_limit", 0) > 0 }.getOrDefault(false)
+        val raw = runCatching { preferences_cache.read(account) }.getOrNull() ?: return 0
+        return runCatching { org.json.JSONObject(raw).optInt("key_history_limit", 0).coerceAtLeast(0) }.getOrDefault(0)
     }
 
-    private suspend fun open_vault_history(
-        password: ByteArray,
-        opened_entries: MutableList<org.astermail.android.api.keys.VaultHistoryEntry>,
-    ): List<org.json.JSONObject>? {
+    private suspend fun open_vault_history(password: ByteArray): List<OpenedHistoryRow>? {
         val entries = try {
             keys_api.get_vault_history()
         } catch (cancelled: CancellationException) {
@@ -1849,7 +1846,7 @@ class AuthRepository @Inject constructor(
         } catch (_: Throwable) {
             null
         }
-        val opened = open_history_entries(entries) { entry ->
+        return open_history_rows(entries) { entry ->
             val plain = CryptoNative.unwrap_vault(
                 base64_decode(entry.encrypted_vault),
                 base64_decode(entry.vault_nonce),
@@ -1864,8 +1861,6 @@ class AuthRepository @Inject constructor(
                 plain.fill(0)
             }
         }
-        if (opened != null && entries != null) opened_entries.addAll(entries)
-        return opened
     }
 
     suspend fun change_password(
@@ -1972,22 +1967,21 @@ class AuthRepository @Inject constructor(
                 generation_floor,
             )
 
-            val opened_history_entries = mutableListOf<org.astermail.android.api.keys.VaultHistoryEntry>()
-            val archived_history = vault_history_for_change(fold_vault_history()) { open_vault_history(current_password_bytes, opened_history_entries) }
-            val history_covered = archived_history?.let { archived ->
+            val opened_history_rows = vault_history_for_change(fold_vault_history()) { open_vault_history(current_password_bytes) }
+            val covered_history_rows = opened_history_rows?.let { rows ->
                 val history_passphrase = passphrase_chars(current_password_bytes)
                 try {
-                    fold_and_check_history(
+                    fold_and_cover_history_rows(
                         vault_obj,
-                        archived,
+                        rows,
                         java.time.Instant.now().toString(),
                         { key -> pgp_key_unlocks(key, history_passphrase) },
-                        pgp_history_is_limited(),
+                        key_history_limit(),
                     )
                 } finally {
                     history_passphrase.fill(' ')
                 }
-            } == true
+            }.orEmpty()
 
             val sent_mail_conversion = password_change_sent_mail.convert_before_change(
                 vault_obj.optString("identity_key", "").ifBlank { vault_obj.optString("identity_private_key", "") },
@@ -2028,8 +2022,9 @@ class AuthRepository @Inject constructor(
 
             org.astermail.android.mail.ratchet.fold_local_ratchet_keys_into_vault(vault_obj, session_key_store)
             val vault_key_fingerprints = org.astermail.android.mail.ratchet.collect_vault_key_fingerprints(vault_obj)
-            val history_absorbed = history_covered && archived_history != null &&
-                runCatching { history_kept_by(vault_obj, archived_history) }.getOrDefault(false)
+            val absorbed_history_digests = absorbed_history_rows_field(covered_history_rows) { row ->
+                history_kept_by(vault_obj, listOf(row))
+            }
 
             val updated_vault_bytes = vault_obj.toString().toByteArray(Charsets.UTF_8)
             var vault_iterations = VaultKdf.LEVEL2_ITERATIONS
@@ -2076,8 +2071,8 @@ class AuthRepository @Inject constructor(
                     vault_kdf_iterations = VaultKdf.to_server(vault_iterations),
                     expected_vault_sha256 = expected_vault_sha256(server_vault),
                     storage_key_ids = org.astermail.android.crypto.storage_rotation.collect_storage_key_ids(vault_obj),
-                    vault_history_absorbed = vault_history_absorbed_field(history_absorbed),
-                    vault_history_absorbed_sha256 = vault_history_absorbed_digests_field(history_absorbed, opened_history_entries),
+                    vault_history_absorbed = vault_history_absorbed_field(absorbed_history_digests != null),
+                    vault_history_absorbed_sha256 = absorbed_history_digests,
                 )
                 val response = try {
                     send_change(request)

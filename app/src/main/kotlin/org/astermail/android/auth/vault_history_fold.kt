@@ -31,16 +31,16 @@ private const val STORAGE_KEY_LENGTH = 32
 private const val RETIRED_STORAGE_KEK_DOMAIN = "aster-retired-storage-kek-v1"
 private const val PGP_PRIVATE_KEY_HEADER = "-----BEGIN PGP PRIVATE KEY"
 
-fun open_history_entries(
+class OpenedHistoryRow(val entry: VaultHistoryEntry, val vault: JSONObject)
+
+fun open_history_rows(
     entries: List<VaultHistoryEntry>?,
     open: (VaultHistoryEntry) -> JSONObject?,
-): List<JSONObject>? {
+): List<OpenedHistoryRow>? {
     if (entries == null) return null
-    val archived = mutableListOf<JSONObject>()
-    for (entry in entries) {
-        archived.add(runCatching { open(entry) }.getOrNull() ?: return null)
+    return entries.mapNotNull { entry ->
+        runCatching { open(entry) }.getOrNull()?.let { OpenedHistoryRow(entry, it) }
     }
-    return archived
 }
 
 fun known_ratchet_identities(vault: JSONObject): Set<String> {
@@ -169,12 +169,27 @@ fun fold_and_check_history(
     archived: List<JSONObject>,
     now: String,
     unlocks: (String) -> Boolean,
-    pgp_history_limited: Boolean = false,
+    key_history_limit: Int = 0,
     identity: (String) -> String = ::pgp_key_identity,
 ): Boolean {
-    fold_vault_history(vault, archived, now, identity, unlocks, pgp_history_limited)
-    return runCatching { history_covered_by(vault, archived, unlocks, identity, pgp_history_limited) }
+    fold_vault_history(vault, archived, now, identity, unlocks, key_history_limit > 0)
+    return runCatching { history_covered_by(vault, archived, unlocks, identity, key_history_limit) }
         .getOrDefault(false)
+}
+
+fun fold_and_cover_history_rows(
+    vault: JSONObject,
+    rows: List<OpenedHistoryRow>,
+    now: String,
+    unlocks: (String) -> Boolean,
+    key_history_limit: Int = 0,
+    identity: (String) -> String = ::pgp_key_identity,
+): List<OpenedHistoryRow> {
+    if (rows.isEmpty()) return emptyList()
+    fold_vault_history(vault, rows.map { it.vault }, now, identity, unlocks, key_history_limit > 0)
+    return rows.filter { row ->
+        runCatching { row_covered_by(vault, row.vault, unlocks, identity, key_history_limit) }.getOrDefault(false)
+    }
 }
 
 private fun archived_pgp_keys(vault: JSONObject): List<String> =
@@ -215,20 +230,32 @@ fun fold_pgp_history(
 fun history_covered_by(
     vault: JSONObject,
     archived: List<JSONObject>,
-    @Suppress("UNUSED_PARAMETER") unlocks: (String) -> Boolean,
+    unlocks: (String) -> Boolean,
     identity: (String) -> String = ::pgp_key_identity,
-    pgp_history_limited: Boolean = false,
+    key_history_limit: Int = 0,
+): Boolean = archived.all { row_covered_by(vault, it, unlocks, identity, key_history_limit) }
+
+private fun kept_pgp_key_count(vault: JSONObject): Int =
+    (if (vault_identity_key(vault).isNotEmpty()) 1 else 0) + json_strings(vault.optJSONArray("previous_keys")).size
+
+fun row_covered_by(
+    vault: JSONObject,
+    row: JSONObject,
+    unlocks: (String) -> Boolean,
+    identity: (String) -> String = ::pgp_key_identity,
+    key_history_limit: Int = 0,
 ): Boolean {
-    if (archived.isEmpty()) return true
-    if (!history_kept_by(vault, archived)) return false
-    if (missing_same_key_texts(vault, archived, identity).isNotEmpty()) return false
-    if (pgp_history_limited) return true
-    val known_pgp = archived_pgp_keys(vault).mapNotNull { private_key_fingerprint(it, identity) }.toSet()
-    for (source in archived) {
-        for (key in archived_pgp_keys(source)) {
-            val fingerprint = private_key_fingerprint(key, identity) ?: continue
-            if (fingerprint !in known_pgp) return false
-        }
+    if (!history_kept_by(vault, listOf(row))) return false
+    if (missing_same_key_texts(vault, listOf(row), identity).isNotEmpty()) return false
+    val known_texts = archived_pgp_keys(vault).toSet()
+    val known_pgp = known_texts.mapNotNull { private_key_fingerprint(it, identity) }.toSet()
+    val limit_is_full = key_history_limit > 0 && kept_pgp_key_count(vault) >= key_history_limit
+    for (key in archived_pgp_keys(row)) {
+        if (key in known_texts) continue
+        val fingerprint = private_key_fingerprint(key, identity) ?: return false
+        if (fingerprint in known_pgp) continue
+        if (!limit_is_full) return false
+        if (!runCatching { unlocks(key) }.getOrDefault(false)) return false
     }
     return true
 }
@@ -257,10 +284,13 @@ fun absorbed_history_digests(entries: List<VaultHistoryEntry>): List<String>? {
     return digests.toList()
 }
 
-fun vault_history_absorbed_digests_field(covered: Boolean, entries: List<VaultHistoryEntry>): List<String>? =
-    if (covered) absorbed_history_digests(entries) else null
+fun absorbed_history_rows_field(rows: List<OpenedHistoryRow>, still_kept: (JSONObject) -> Boolean): List<String>? {
+    val kept = rows.filter { row -> runCatching { still_kept(row.vault) }.getOrDefault(false) }
+    if (kept.isEmpty()) return null
+    return absorbed_history_digests(kept.map { it.entry })
+}
 
-suspend fun vault_history_for_change(
+suspend fun <T> vault_history_for_change(
     enabled: Boolean,
-    open: suspend () -> List<org.json.JSONObject>?,
-): List<org.json.JSONObject>? = if (enabled) open() else null
+    open: suspend () -> T?,
+): T? = if (enabled) open() else null
