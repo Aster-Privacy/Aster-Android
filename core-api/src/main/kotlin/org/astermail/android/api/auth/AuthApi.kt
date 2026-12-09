@@ -355,6 +355,7 @@ data class VaultResponse(
     val encrypted_vault: String,
     val vault_nonce: String,
     val vault_kdf_iterations: Int? = null,
+    val vault_recovered_write_count: Long? = null,
 )
 
 interface AuthApi {

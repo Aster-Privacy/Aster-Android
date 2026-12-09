@@ -89,7 +89,7 @@ object CryptoNative {
         val nonce = ByteArray(gcm_nonce_bytes)
         secure_random.nextBytes(nonce)
         val key_bytes = pbkdf2(password, salt, VaultKdf.require_allowed(iterations))
-        val sealed_bound = bound
+        val sealed_bound = bound || VaultOpenFloor.plaintext_retires_unbound(plaintext)
         val ciphertext = try {
             AesGcm.encrypt(key_bytes, nonce, plaintext, if (sealed_bound) vault_aad else null)
         } finally {
@@ -151,7 +151,7 @@ object CryptoNative {
             VaultKdf.DEFAULT_ITERATIONS
         }
         val second = if (first == VaultKdf.LEVEL2_ITERATIONS) VaultKdf.DEFAULT_ITERATIONS else VaultKdf.LEVEL2_ITERATIONS
-        val refuse_unbound = own_vault && VaultOpenFloor.refuses_unbound()
+        val refuse_unbound = own_vault && VaultOpenFloor.refuses_unbound(recovered_write_count)
         val unwrapped = try {
             open_at(encrypted_vault, vault_nonce, password, first, reported_iterations, allow_unbound, own_vault, refuse_unbound, recovered_write_count)
         } catch (refused: VaultOpenRefusedException) {
@@ -166,7 +166,7 @@ object CryptoNative {
             }
         }
         VaultBindingFloor.note_opened(unwrapped.bound)
-        if (own_vault) VaultOpenFloor.note_opened(unwrapped.iterations, unwrapped.plaintext, recovered_write_count)
+        if (own_vault) VaultOpenFloor.note_opened(unwrapped.iterations, unwrapped.plaintext, recovered_write_count, unwrapped.bound)
         return unwrapped
     }
 

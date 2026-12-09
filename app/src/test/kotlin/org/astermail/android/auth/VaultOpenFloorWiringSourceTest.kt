@@ -72,4 +72,15 @@ class VaultOpenFloorWiringSourceTest {
         assertTrue("login_resp.vault_recovered_write_count" in source)
         assertTrue("?.vault_recovered_write_count" in source)
     }
+
+    @Test
+    fun the_vault_refresh_passes_the_recovered_write_count_and_never_saves_a_refused_vault() {
+        val body = body_of(read("AuthRepository.kt"), "suspend fun try_refresh_vault_keys(")
+        assertTrue("recovered_write_count = vault.vault_recovered_write_count" in body)
+        val opened_at = body.indexOf("CryptoNative.unwrap_vault(")
+        val saved_after = body.indexOf("store_server_vault()", opened_at)
+        assertTrue("the refreshed vault must be saved only after it opens", opened_at in 0 until saved_after)
+        val refused_at = body.indexOf("catch (refused: org.astermail.android.crypto.VaultOpenRefusedException)")
+        assertTrue("a refused vault must not be saved", refused_at > opened_at && body.indexOf("throw refused", refused_at) > refused_at)
+    }
 }

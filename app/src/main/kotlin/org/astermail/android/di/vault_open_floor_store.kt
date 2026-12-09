@@ -44,6 +44,9 @@ class SecureVaultOpenFloorStore(
     override fun save_unbound_retired(account: String): Boolean =
         write { putBoolean(retired_key(account), true) }
 
+    override fun clear_unbound_retired(account: String): Boolean =
+        write { remove(retired_key(account)) }
+
     override fun forget(account: String): Boolean =
         write { remove(iterations_key(account)).remove(retired_key(account)).remove(recovery_seen_key(account)) }
 

@@ -74,15 +74,7 @@ suspend fun build_archived_key_set_move(
     val usable = old_codes.distinct().filter { it !in used }
     for (chunk in usable.chunked(MAX_CODES_PER_ARCHIVED_UNLOCK)) {
         if (pending.isEmpty()) break
-        val unlocked = try {
-            unlock(chunk, listed)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: ApiError.RateLimited) {
-            throw ArchivedKeySetsRateLimitedException()
-        } catch (_: Throwable) {
-            continue
-        }
+        val unlocked = unlock_archived_chunk(chunk, listed, unlock)
         for (key_set in unlocked) {
             if (key_set.inactive_vault_id !in pending) continue
             val index = key_set.code_index
@@ -106,6 +98,26 @@ suspend fun build_archived_key_set_move(
     }
 
     return ArchivedKeySetMove(rewraps, pending.toList())
+}
+
+private const val ARCHIVED_UNLOCK_ATTEMPTS = 2
+
+private suspend fun unlock_archived_chunk(
+    chunk: List<String>,
+    listed: ListInactiveKeySetsResponse,
+    unlock: suspend (List<String>, ListInactiveKeySetsResponse) -> List<InactiveKeySetCodeUnlock>,
+): List<InactiveKeySetCodeUnlock> {
+    repeat(ARCHIVED_UNLOCK_ATTEMPTS) {
+        try {
+            return unlock(chunk, listed)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: ApiError.RateLimited) {
+            throw ArchivedKeySetsRateLimitedException()
+        } catch (_: Throwable) {
+        }
+    }
+    throw ArchivedKeySetsListUnavailableException()
 }
 
 class ArchivedKeySetMoveOnce(

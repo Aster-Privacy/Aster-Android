@@ -3041,19 +3041,33 @@ class AuthRepository @Inject constructor(
         if (secrets_locked()) return false
         return try {
             val vault = auth_api.get_vault()
-            session_key_store.put_encrypted_vault(
-                vault.encrypted_vault,
-                vault.vault_nonce,
-                reported_vault_kdf(vault.vault_kdf_iterations),
-            )
-            val passphrase = session_key_store.get_passphrase() ?: return false
+            val store_server_vault = {
+                session_key_store.put_encrypted_vault(
+                    vault.encrypted_vault,
+                    vault.vault_nonce,
+                    reported_vault_kdf(vault.vault_kdf_iterations),
+                )
+            }
+            val passphrase = session_key_store.get_passphrase() ?: run {
+                store_server_vault()
+                return false
+            }
             try {
-                val vault_plain = CryptoNative.unwrap_vault(
-                    base64_decode(vault.encrypted_vault),
-                    base64_decode(vault.vault_nonce),
-                    passphrase,
-                    vault.vault_kdf_iterations,
-                ).plaintext
+                val vault_plain = try {
+                    CryptoNative.unwrap_vault(
+                        base64_decode(vault.encrypted_vault),
+                        base64_decode(vault.vault_nonce),
+                        passphrase,
+                        vault.vault_kdf_iterations,
+                        recovered_write_count = vault.vault_recovered_write_count,
+                    ).plaintext
+                } catch (refused: org.astermail.android.crypto.VaultOpenRefusedException) {
+                    throw refused
+                } catch (failed: Throwable) {
+                    store_server_vault()
+                    throw failed
+                }
+                store_server_vault()
                 val vault_json = String(vault_plain, Charsets.UTF_8)
                 vault_plain.fill(0)
                 val vault_obj = org.json.JSONObject(vault_json)

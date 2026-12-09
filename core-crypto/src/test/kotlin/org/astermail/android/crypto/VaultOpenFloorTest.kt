@@ -116,6 +116,43 @@ class VaultOpenFloorTest {
     }
 
     @Test
+    fun seals_a_vault_that_retires_the_unbound_format_as_bound() {
+        assertTrue(seal(retiring_plaintext, bound = false).bound)
+        retire_unbound()
+        val opened = unwrap(seal(retiring_plaintext, bound = false))
+        assertTrue(opened.bound)
+    }
+
+    @Test
+    fun opens_an_unbound_vault_after_a_reset_on_every_later_sign_in() {
+        retire_unbound()
+        val reset = seal(plaintext, bound = false)
+        assertArrayEquals(plaintext, unwrap(reset, recovered = 5).plaintext)
+        assertFalse(VaultOpenFloor.refuses_unbound(5))
+        assertArrayEquals(plaintext, unwrap(reset, recovered = 5).plaintext)
+    }
+
+    @Test
+    fun refuses_an_unbound_vault_when_no_new_recovery_is_reported() {
+        retire_unbound()
+        unwrap(seal(plaintext, bound = true), recovered = 5)
+        assertThrows(UnboundVaultRefusedException::class.java) {
+            unwrap(seal(plaintext, bound = false), recovered = 5)
+        }
+    }
+
+    @Test
+    fun a_recovery_count_seen_with_the_switch_off_is_not_new_once_enforced() {
+        unwrap(seal(plaintext, bound = true), recovered = 5)
+        retire_unbound()
+        assertTrue(VaultOpenFloor.refuses_unbound(5))
+        assertThrows(UnboundVaultRefusedException::class.java) {
+            unwrap(seal(plaintext, bound = false), recovered = 5)
+        }
+        assertArrayEquals(plaintext, unwrap(seal(plaintext, bound = false), recovered = 6).plaintext)
+    }
+
+    @Test
     fun opens_a_bound_vault_once_enforced() {
         retire_unbound()
         val opened = unwrap(seal(plaintext, bound = true))

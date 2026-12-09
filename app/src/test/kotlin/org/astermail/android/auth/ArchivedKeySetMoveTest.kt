@@ -202,7 +202,7 @@ class ArchivedKeySetMoveTest {
     }
 
     @Test
-    fun `a failed batch keeps its sets and the next batch is still tried`() = runBlocking {
+    fun `a batch that fails once is sent again and its sets still move`() = runBlocking {
         val calls = mutableListOf<List<String>>()
         val codes = (0 until 17).map { "OLD-$it" }
         val move = build_archived_key_set_move(
@@ -210,16 +210,40 @@ class ArchivedKeySetMoveTest {
             list = { listed("set-1", "set-2") },
             unlock = { chunk, _ ->
                 calls.add(chunk)
-                if (calls.size == 1) throw ApiError.NetworkError
-                listOf(unlocked("set-2", 0))
+                when (calls.size) {
+                    1 -> throw ApiError.NetworkError
+                    2 -> listOf(unlocked("set-1", 0))
+                    else -> listOf(unlocked("set-2", 0))
+                }
             },
             open_key = { _, _ -> ByteArray(32) },
             rewrap = { emptyList() },
         )
 
+        assertEquals(3, calls.size)
+        assertEquals(calls[0], calls[1])
+        assertEquals(listOf("set-1", "set-2"), move.archived_key_set_rewraps.map { it.inactive_vault_id })
+        assertEquals(emptyList<String>(), move.archived_key_sets_kept)
+    }
+
+    @Test
+    fun `a batch that keeps failing refuses the renewal instead of keeping its sets`() = runBlocking {
+        val calls = mutableListOf<List<String>>()
+        try {
+            build_archived_key_set_move(
+                old_codes = (0 until 17).map { "OLD-$it" },
+                list = { listed("set-1", "set-2") },
+                unlock = { chunk, _ ->
+                    calls.add(chunk)
+                    throw ApiError.NetworkError
+                },
+                open_key = { _, _ -> ByteArray(32) },
+                rewrap = { emptyList() },
+            )
+            org.junit.Assert.fail("a failed batch was treated as no match")
+        } catch (_: ArchivedKeySetsListUnavailableException) {
+        }
         assertEquals(2, calls.size)
-        assertEquals(listOf("set-2"), move.archived_key_set_rewraps.map { it.inactive_vault_id })
-        assertEquals(listOf("set-1"), move.archived_key_sets_kept)
     }
 
     @Test
