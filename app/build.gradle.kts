@@ -39,10 +39,12 @@ android {
         create("full") {
             dimension = "distribution"
             buildConfigField("boolean", "SPECIAL_OFFER", "true")
+            buildConfigField("boolean", "ENFORCE_REMEMBERED_HANDSHAKE_FLOOR", "false")
         }
         create("fdroid") {
             dimension = "distribution"
             buildConfigField("boolean", "SPECIAL_OFFER", "false")
+            buildConfigField("boolean", "ENFORCE_REMEMBERED_HANDSHAKE_FLOOR", "false")
         }
     }
 
