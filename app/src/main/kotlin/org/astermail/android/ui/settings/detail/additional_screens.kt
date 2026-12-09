@@ -877,12 +877,14 @@ private fun referral_empty_history() {
                 color = colors.text_primary,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(2.dp))
             Text(
                 text = stringResource(R.string.referral_history_empty_hint),
                 color = colors.text_tertiary,
                 fontSize = 13.sp,
+                textAlign = TextAlign.Center,
             )
         }
     }

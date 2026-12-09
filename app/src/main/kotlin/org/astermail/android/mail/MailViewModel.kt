@@ -5543,12 +5543,11 @@ class MailViewModel @Inject constructor(
     }
 
     fun trash(all_item_ids: List<String>, thread_count: Int = 1, message_scope: Boolean = false) {
-        val in_drafts = _inbox_state.value.current_folder == "drafts"
-        val local_drafts = if (in_drafts) all_item_ids.filter { is_local_draft_id(it) } else emptyList()
-        if (local_drafts.isNotEmpty()) delete_draft_items(local_drafts)
-        val target_ids = all_item_ids.filter { it !in local_drafts }
-        if (target_ids.isEmpty()) return
-        @Suppress("NAME_SHADOWING") val message_scope = message_scope || in_drafts
+        if (_inbox_state.value.current_folder == "drafts") {
+            delete_draft_items(all_item_ids)
+            return
+        }
+        val target_ids = all_item_ids
         val had_demo = DEMO_PHISH_ITEM_ID in target_ids
         val item_ids = handle_demo_in(target_ids)
         if (item_ids.isEmpty()) {
@@ -5726,7 +5725,7 @@ class MailViewModel @Inject constructor(
                         load_stats()
                     }
                     false -> {
-                        confirm_stats_delta(stats_change)
+                        revert_stats_delta(stats_change)
                         undo_local_restore(removed_items)
                         emit_toast(context.getString(R.string.failed_to_delete_draft))
                     }
