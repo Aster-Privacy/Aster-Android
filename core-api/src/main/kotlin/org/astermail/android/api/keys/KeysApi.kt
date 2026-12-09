@@ -59,6 +59,7 @@ data class CurrentVaultResponse(
     val updated_at: String? = null,
     val vault_kdf_iterations: Int? = null,
     val vault_sha256: String? = null,
+    val vault_recovered_write_count: Long? = null,
 )
 
 @Serializable
@@ -94,6 +95,7 @@ sealed class CurrentVaultResult {
         val vault_nonce: String,
         val vault_kdf_iterations: Int? = null,
         val vault_sha256: String? = null,
+        val vault_recovered_write_count: Long? = null,
     ) : CurrentVaultResult()
     object Missing : CurrentVaultResult()
     object Unavailable : CurrentVaultResult()
@@ -294,7 +296,13 @@ class KeysApiImpl(private val client: ApiClient) : KeysApi {
         return when (response.status.value) {
             in 200..299 -> runCatching<CurrentVaultResult> {
                 val body: CurrentVaultResponse = response.body()
-                CurrentVaultResult.Available(body.encrypted_vault, body.vault_nonce, body.vault_kdf_iterations, body.vault_sha256)
+                CurrentVaultResult.Available(
+                    body.encrypted_vault,
+                    body.vault_nonce,
+                    body.vault_kdf_iterations,
+                    body.vault_sha256,
+                    body.vault_recovered_write_count,
+                )
             }.getOrDefault(CurrentVaultResult.Unavailable)
             404, 405 -> CurrentVaultResult.Missing
             else -> CurrentVaultResult.Unavailable

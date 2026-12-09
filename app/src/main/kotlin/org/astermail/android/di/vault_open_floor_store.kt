@@ -45,7 +45,16 @@ class SecureVaultOpenFloorStore(
         write { putBoolean(retired_key(account), true) }
 
     override fun forget(account: String): Boolean =
-        write { remove(iterations_key(account)).remove(retired_key(account)) }
+        write { remove(iterations_key(account)).remove(retired_key(account)).remove(recovery_seen_key(account)) }
+
+    override fun recovery_seen(account: String): Long? = runCatching {
+        val opened = prefs() ?: return@runCatching null
+        val key = recovery_seen_key(account)
+        if (opened.contains(key)) opened.getLong(key, 0L).takeIf { it >= 0 } else null
+    }.getOrNull()
+
+    override fun save_recovery_seen(account: String, count: Long): Boolean =
+        write { putLong(recovery_seen_key(account), count) }
 
     private fun write(change: SharedPreferences.Editor.() -> SharedPreferences.Editor): Boolean = runCatching {
         val editor = prefs()?.edit() ?: return@runCatching false
@@ -58,5 +67,7 @@ class SecureVaultOpenFloorStore(
         fun iterations_key(account: String): String = "iterations_$account"
 
         fun retired_key(account: String): String = "unbound_retired_$account"
+
+        fun recovery_seen_key(account: String): String = "recovery_seen_$account"
     }
 }

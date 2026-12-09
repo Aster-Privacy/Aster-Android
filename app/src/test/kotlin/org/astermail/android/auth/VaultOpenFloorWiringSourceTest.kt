@@ -65,4 +65,11 @@ class VaultOpenFloorWiringSourceTest {
         val body = body_of(read("AuthRepository.kt"), "private suspend fun sign_out_internal(")
         assertTrue("sign-out must keep the floor", "VaultOpenFloor.forget" !in body)
     }
+
+    @Test
+    fun sign_in_and_password_change_pass_the_recovered_write_count() {
+        val source = read("AuthRepository.kt")
+        assertTrue("login_resp.vault_recovered_write_count" in source)
+        assertTrue("?.vault_recovered_write_count" in source)
+    }
 }

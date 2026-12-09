@@ -69,6 +69,7 @@ data class LoginResponse(
     val switch_token_expires_at: String? = null,
     val is_suspended: Boolean? = null,
     val vault_kdf_iterations: Int? = null,
+    val vault_recovered_write_count: Long? = null,
 )
 
 @Serializable

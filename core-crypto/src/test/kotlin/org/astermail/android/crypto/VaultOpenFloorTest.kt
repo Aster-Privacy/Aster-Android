@@ -74,6 +74,7 @@ class VaultOpenFloorTest {
         secret: ByteArray = password,
         own_vault: Boolean = true,
         reported: Int? = null,
+        recovered: Long? = null,
     ): CryptoNative.UnwrappedVault =
         CryptoNative.unwrap_vault(
             envelope.encrypted_vault,
@@ -82,6 +83,7 @@ class VaultOpenFloorTest {
             reported,
             allow_unbound = true,
             own_vault = own_vault,
+            recovered_write_count = recovered,
         )
 
     private fun retire_unbound() {
@@ -181,14 +183,59 @@ class VaultOpenFloorTest {
     fun a_recovered_vault_at_the_older_strength_still_opens() {
         VaultOpenFloor.enforced = true
         VaultOpenFloor.note_written(VaultKdf.LEVEL2_ITERATIONS)
-        val recovered = unwrap(seal(plaintext, bound = true, iterations = VaultKdf.DEFAULT_ITERATIONS))
+        val recovered = unwrap(seal(plaintext, bound = true, iterations = VaultKdf.DEFAULT_ITERATIONS), recovered = 4)
         assertEquals(VaultKdf.DEFAULT_ITERATIONS, recovered.iterations)
         assertArrayEquals(plaintext, recovered.plaintext)
         val reset = unwrap(
             seal(plaintext, bound = true, iterations = VaultKdf.DEFAULT_ITERATIONS),
             reported = VaultKdf.DEFAULT_ITERATIONS,
+            recovered = 4,
         )
         assertEquals(VaultKdf.DEFAULT_ITERATIONS, reset.iterations)
+    }
+
+    @Test
+    fun the_older_strength_is_refused_whatever_strength_the_server_reports() {
+        VaultOpenFloor.enforced = true
+        unwrap(seal(plaintext, bound = true, iterations = VaultKdf.LEVEL2_ITERATIONS), reported = VaultKdf.LEVEL2_ITERATIONS)
+        val older = seal(plaintext, bound = true, iterations = VaultKdf.DEFAULT_ITERATIONS)
+        assertThrows(VaultKdfBelowFloorException::class.java) { unwrap(older, reported = VaultKdf.DEFAULT_ITERATIONS) }
+        assertThrows(VaultKdfBelowFloorException::class.java) { unwrap(older, reported = null) }
+    }
+
+    @Test
+    fun a_recovered_write_count_already_seen_does_not_lower_the_floor() {
+        VaultOpenFloor.enforced = true
+        unwrap(
+            seal(plaintext, bound = true, iterations = VaultKdf.LEVEL2_ITERATIONS),
+            reported = VaultKdf.LEVEL2_ITERATIONS,
+            recovered = 3,
+        )
+        val older = seal(plaintext, bound = true, iterations = VaultKdf.DEFAULT_ITERATIONS)
+        assertThrows(VaultKdfBelowFloorException::class.java) { unwrap(older, recovered = 3) }
+        assertThrows(VaultKdfBelowFloorException::class.java) { unwrap(older, recovered = 2) }
+        assertEquals(VaultKdf.DEFAULT_ITERATIONS, unwrap(older, recovered = 4).iterations)
+        assertEquals(VaultKdf.DEFAULT_ITERATIONS, unwrap(older, recovered = 4).iterations)
+        assertFalse(VaultOpenFloor.refuses_iterations(VaultKdf.DEFAULT_ITERATIONS, null))
+    }
+
+    @Test
+    fun a_vault_always_at_the_older_strength_is_never_refused() {
+        VaultOpenFloor.enforced = true
+        val older = seal(plaintext, bound = true, iterations = VaultKdf.DEFAULT_ITERATIONS)
+        assertEquals(VaultKdf.DEFAULT_ITERATIONS, unwrap(older).iterations)
+        assertEquals(VaultKdf.DEFAULT_ITERATIONS, unwrap(older, reported = VaultKdf.LEVEL2_ITERATIONS).iterations)
+        assertEquals(VaultKdf.DEFAULT_ITERATIONS, unwrap(older, recovered = 0).iterations)
+    }
+
+    @Test
+    fun a_wrong_password_with_a_recovered_write_keeps_the_floor() {
+        VaultOpenFloor.enforced = true
+        VaultOpenFloor.note_written(VaultKdf.LEVEL2_ITERATIONS)
+        val older = seal(plaintext, bound = true, iterations = VaultKdf.DEFAULT_ITERATIONS)
+        assertTrue(runCatching { unwrap(older, secret = wrong_password, recovered = 2) }.isFailure)
+        assertTrue(VaultOpenFloor.refuses_iterations(VaultKdf.DEFAULT_ITERATIONS, null))
+        assertEquals(VaultKdf.DEFAULT_ITERATIONS, unwrap(older, recovered = 2).iterations)
     }
 
     @Test
@@ -233,7 +280,16 @@ class VaultOpenFloorTest {
     private class MemoryFloorStore : VaultOpenFloorStore {
         val saved_iterations = HashMap<String, Int>()
         val retired = HashSet<String>()
+        val seen = HashMap<String, Long>()
         var writes = 0
+
+        override fun recovery_seen(account: String): Long? = seen[account]
+
+        override fun save_recovery_seen(account: String, count: Long): Boolean {
+            writes += 1
+            seen[account] = count
+            return true
+        }
 
         override fun iterations(account: String): Int? = saved_iterations[account]
 
@@ -254,6 +310,7 @@ class VaultOpenFloorTest {
             writes += 1
             saved_iterations.remove(account)
             retired.remove(account)
+            seen.remove(account)
             return true
         }
     }
@@ -284,6 +341,21 @@ class VaultOpenFloorTest {
         }
         account = "user-b"
         assertEquals(VaultKdf.DEFAULT_ITERATIONS, unwrap(seal(plaintext, bound = true)).iterations)
+    }
+
+    @Test
+    fun the_seen_recovered_write_survives_a_restart() {
+        val store = MemoryFloorStore()
+        restart_with(store)
+        unwrap(
+            seal(plaintext, bound = true, iterations = VaultKdf.LEVEL2_ITERATIONS),
+            reported = VaultKdf.LEVEL2_ITERATIONS,
+            recovered = 5,
+        )
+        restart_with(store)
+        assertThrows(VaultKdfBelowFloorException::class.java) {
+            unwrap(seal(plaintext, bound = true, iterations = VaultKdf.DEFAULT_ITERATIONS), recovered = 5)
+        }
     }
 
     @Test

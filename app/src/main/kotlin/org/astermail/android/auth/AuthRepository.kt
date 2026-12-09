@@ -984,6 +984,7 @@ class AuthRepository @Inject constructor(
                     nonce_bytes,
                     password_bytes,
                     login_resp.vault_kdf_iterations,
+                    login_resp.vault_recovered_write_count,
                 )
                 if (unwrapped.iterations != session_key_store.get_vault_kdf_iterations()) {
                     session_key_store.put_encrypted_vault(
@@ -1931,6 +1932,7 @@ class AuthRepository @Inject constructor(
                     base64_decode(vault_nonce_b64),
                     current_password_bytes,
                     reported_iterations,
+                    recovered_write_count = (server_vault as? CurrentVaultResult.Available)?.vault_recovered_write_count,
                 ).also { opened_iterations = it.iterations }.plaintext
             } catch (cancelled: CancellationException) {
                 current_password_bytes.fill(0)
