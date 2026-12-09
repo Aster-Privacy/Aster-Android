@@ -506,7 +506,16 @@ fun SubscriptionsScreen(
             grace_period_end = it.grace_period_end,
             current_period_end = it.current_period_end,
             cancel_at_period_end = it.cancel_at_period_end,
+            pay_url = it.pay_url ?: billing_sub?.pay_url,
         )
+    }
+    val pay_now_url = org.astermail.android.billing.overdue_invoice_pay_url(
+        payment_failed_due,
+        sub?.pay_url ?: billing_sub?.pay_url,
+    )?.takeUnless { play_install || is_crypto_sub }
+    val open_pay_now = org.astermail.android.ui.common.remember_pay_now_opener {
+        vm.load_subscription(force = true)
+        billing_vm.load_subscription()
     }
 
     var plans_section_offset by remember { mutableStateOf(0f) }
@@ -614,6 +623,7 @@ fun SubscriptionsScreen(
                     payment_failed_due,
                     java.time.LocalDate.now().toString(),
                 ),
+                on_pay_now = pay_now_url?.let { url -> { open_pay_now(url) } },
             )
             v_gap(AsterSpacing.md)
         }

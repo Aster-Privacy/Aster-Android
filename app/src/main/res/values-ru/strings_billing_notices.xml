@@ -23,4 +23,7 @@
     <string name="yearly_switch_title">Перейдите на годовую оплату и сэкономьте %1$s в год</string>
     <string name="yearly_switch_body">Сейчас вы платите %1$s в месяц. При годовой оплате это %2$s в месяц, а следующий счет будет скорректирован с учетом уже оплаченного периода.</string>
     <string name="yearly_switch_action">Перейти на годовую оплату</string>
+    <string name="billing_pay_now">Оплатить сейчас</string>
+    <string name="billing_update_payment_method">Обновить способ оплаты</string>
+    <string name="payment_failed_banner_pay_now">Последний платёж не прошёл. Оплатите сейчас, чтобы сохранить тариф %1$s.</string>
 </resources>

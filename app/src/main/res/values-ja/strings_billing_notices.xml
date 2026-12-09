@@ -23,4 +23,7 @@
     <string name="yearly_switch_title">年額プランに切り替えて年間 %1$s 節約できます</string>
     <string name="yearly_switch_body">現在は月額 %1$s をお支払いです。年額プランなら月あたり %2$s になり、次回の請求はお支払い済みの期間分が調整されます。</string>
     <string name="yearly_switch_action">年額プランに切り替える</string>
+    <string name="billing_pay_now">今すぐ支払う</string>
+    <string name="billing_update_payment_method">支払い方法を更新</string>
+    <string name="payment_failed_banner_pay_now">前回のお支払いが完了しませんでした。%1$s を継続するには、今すぐお支払いください。</string>
 </resources>

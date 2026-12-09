@@ -23,4 +23,7 @@
     <string name="yearly_switch_title">Yıllık plana geçin ve yılda %1$s tasarruf edin</string>
     <string name="yearly_switch_body">Şu anda ayda %1$s ödüyorsunuz. Yıllık planda bu ayda %2$s eder ve bir sonraki faturanız halihazırda ödediğiniz süreye göre düzeltilir.</string>
     <string name="yearly_switch_action">Yıllık plana geç</string>
+    <string name="billing_pay_now">Şimdi öde</string>
+    <string name="billing_update_payment_method">Ödeme yöntemini güncelle</string>
+    <string name="payment_failed_banner_pay_now">Son ödemeniz gerçekleşmedi. %1$s planınızı korumak için şimdi ödeyin.</string>
 </resources>

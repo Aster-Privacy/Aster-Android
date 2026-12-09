@@ -23,4 +23,7 @@
     <string name="yearly_switch_title">सालाना प्लान पर जाएं और हर साल %1$s बचाएं</string>
     <string name="yearly_switch_body">अभी आप हर महीने %1$s देते हैं। सालाना प्लान में यह हर महीने %2$s पड़ता है, और आपके अगले बिल में पहले से चुकाई गई अवधि का समायोजन हो जाता है।</string>
     <string name="yearly_switch_action">सालाना प्लान पर जाएं</string>
+    <string name="billing_pay_now">अभी भुगतान करें</string>
+    <string name="billing_update_payment_method">भुगतान का तरीका अपडेट करें</string>
+    <string name="payment_failed_banner_pay_now">आपका पिछला भुगतान पूरा नहीं हुआ। %1$s बनाए रखने के लिए अभी भुगतान करें।</string>
 </resources>

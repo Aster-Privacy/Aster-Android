@@ -23,4 +23,7 @@
     <string name="yearly_switch_title">改用年付，每年节省 %1$s</string>
     <string name="yearly_switch_body">您现在每月支付 %1$s。改用年付后相当于每月 %2$s，下一张账单会按已付费的时间进行抵扣。</string>
     <string name="yearly_switch_action">改用年付</string>
+    <string name="billing_pay_now">立即付款</string>
+    <string name="billing_update_payment_method">更新付款方式</string>
+    <string name="payment_failed_banner_pay_now">您的上一笔付款未成功。立即付款以保留 %1$s。</string>
 </resources>

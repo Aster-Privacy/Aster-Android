@@ -23,4 +23,7 @@
     <string name="yearly_switch_title">Mude para o plano anual e economize %1$s por ano</string>
     <string name="yearly_switch_body">Você paga %1$s por mês. No plano anual, isso equivale a %2$s por mês, e a próxima fatura é ajustada pelo período que você já pagou.</string>
     <string name="yearly_switch_action">Mudar para o plano anual</string>
+    <string name="billing_pay_now">Pagar agora</string>
+    <string name="billing_update_payment_method">Atualizar forma de pagamento</string>
+    <string name="payment_failed_banner_pay_now">Seu último pagamento não foi concluído. Pague agora para manter o %1$s.</string>
 </resources>

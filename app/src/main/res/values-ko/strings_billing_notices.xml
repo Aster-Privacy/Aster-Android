@@ -23,4 +23,7 @@
     <string name="yearly_switch_title">연간 요금제로 바꾸고 매년 %1$s을 아끼세요</string>
     <string name="yearly_switch_body">지금은 매월 %1$s을 결제합니다. 연간 요금제에서는 월 %2$s 수준이며, 다음 청구서는 이미 결제한 기간만큼 조정됩니다.</string>
     <string name="yearly_switch_action">연간 요금제로 바꾸기</string>
+    <string name="billing_pay_now">지금 결제</string>
+    <string name="billing_update_payment_method">결제 수단 업데이트</string>
+    <string name="payment_failed_banner_pay_now">마지막 결제가 완료되지 않았습니다. %1$s 요금제를 유지하려면 지금 결제하세요.</string>
 </resources>

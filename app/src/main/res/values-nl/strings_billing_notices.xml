@@ -23,4 +23,7 @@
     <string name="yearly_switch_title">Stap over op jaarlijks en bespaar %1$s per jaar</string>
     <string name="yearly_switch_body">Je betaalt nu %1$s per maand. Met het jaarabonnement komt dat neer op %2$s per maand, en je volgende factuur wordt aangepast voor de periode die je al hebt betaald.</string>
     <string name="yearly_switch_action">Overstappen op jaarlijks</string>
+    <string name="billing_pay_now">Nu betalen</string>
+    <string name="billing_update_payment_method">Betaalmethode bijwerken</string>
+    <string name="payment_failed_banner_pay_now">Je laatste betaling is niet gelukt. Betaal nu om %1$s te behouden.</string>
 </resources>

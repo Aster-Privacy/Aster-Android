@@ -23,4 +23,7 @@
     <string name="yearly_switch_title">Passez au paiement annuel et économisez %1$s par an</string>
     <string name="yearly_switch_body">Vous payez %1$s par mois. Avec la formule annuelle, cela revient à %2$s par mois, et votre prochaine facture tient compte de la période déjà payée.</string>
     <string name="yearly_switch_action">Passer au paiement annuel</string>
+    <string name="billing_pay_now">Payer maintenant</string>
+    <string name="billing_update_payment_method">Mettre à jour le moyen de paiement</string>
+    <string name="payment_failed_banner_pay_now">Votre dernier paiement n\'a pas abouti. Payez maintenant pour conserver %1$s.</string>
 </resources>

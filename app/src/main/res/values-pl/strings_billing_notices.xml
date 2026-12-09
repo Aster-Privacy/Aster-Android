@@ -23,4 +23,7 @@
     <string name="yearly_switch_title">Przejdź na plan roczny i zaoszczędź %1$s rocznie</string>
     <string name="yearly_switch_body">Teraz płacisz %1$s miesięcznie. W planie rocznym to %2$s miesięcznie, a następna faktura zostanie skorygowana o już opłacony okres.</string>
     <string name="yearly_switch_action">Przejdź na plan roczny</string>
+    <string name="billing_pay_now">Zapłać teraz</string>
+    <string name="billing_update_payment_method">Zaktualizuj metodę płatności</string>
+    <string name="payment_failed_banner_pay_now">Twoja ostatnia płatność nie powiodła się. Zapłać teraz, aby zachować plan %1$s.</string>
 </resources>
