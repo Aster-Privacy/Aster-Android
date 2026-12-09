@@ -328,6 +328,7 @@ private fun app_lock_content(store: AppLockStore, on_sign_out: () -> Unit) {
                 if (store.complete_biometric_unlock(result.cryptoObject?.cipher ?: cipher, unlock_session = false)) {
                     reveal_app()
                 } else {
+                    if (BiometricUnlockGate.uses_strongbox(context)) BiometricUnlockGate.decline_strongbox(context)
                     BiometricUnlockGate.invalidate(context)
                     biometric_enrolled = false
                     error_msg = biometric_reset_str

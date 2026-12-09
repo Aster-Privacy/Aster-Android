@@ -31,5 +31,7 @@
     <string name="app_lock_biometric_needs_app_lock">To use biometrics, turn on App Lock.</string>
     <string name="app_lock_biometric_needs_enrollment">To use biometrics, add a fingerprint or face in your phone\'s settings.</string>
     <string name="app_lock_biometric_needs_update">To use biometrics, install the latest security update on your phone.</string>
+    <string name="app_lock_biometric_needs_strong_enrollment">Face unlock on this phone isn\'t secure enough for App Lock. To use biometrics, add a fingerprint in your phone\'s settings.</string>
+    <string name="app_lock_biometric_weak_only">The biometrics on this phone aren\'t secure enough for App Lock. Use your PIN or screen lock instead.</string>
     <string name="app_lock_biometric_enroll_failed">Biometric unlock couldn\'t be turned on. Try again.</string>
 </resources>

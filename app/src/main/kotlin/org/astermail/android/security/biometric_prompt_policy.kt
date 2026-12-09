@@ -63,7 +63,36 @@ fun should_retry_biometric_enroll_without_strongbox(
     strongbox_available: Boolean,
     error_code: Int,
 ): Boolean = allowed_strongbox && strongbox_available &&
-    biometric_error_outcome(error_code) == BiometricErrorOutcome.SHOW_MESSAGE &&
-    error_code != BiometricPrompt.ERROR_CANCELED &&
-    error_code != BiometricPrompt.ERROR_LOCKOUT &&
-    error_code != BiometricPrompt.ERROR_LOCKOUT_PERMANENT
+    biometric_error_outcome(error_code) != BiometricErrorOutcome.IGNORE &&
+    error_code !in ENROLL_ERRORS_UNRELATED_TO_KEY
+
+private val ENROLL_ERRORS_UNRELATED_TO_KEY = setOf(
+    BiometricPrompt.ERROR_CANCELED,
+    BiometricPrompt.ERROR_LOCKOUT,
+    BiometricPrompt.ERROR_LOCKOUT_PERMANENT,
+    BiometricPrompt.ERROR_TIMEOUT,
+    BiometricPrompt.ERROR_NO_BIOMETRICS,
+    BiometricPrompt.ERROR_HW_NOT_PRESENT,
+    BiometricPrompt.ERROR_NO_DEVICE_CREDENTIAL,
+    BiometricPrompt.ERROR_SECURITY_UPDATE_REQUIRED,
+)
+
+enum class BiometricEnrollStep { QUIET, REPORT, RETRY, RETRY_WITHOUT_STRONGBOX }
+
+fun biometric_enroll_error_step(
+    error_code: Int,
+    allowed_strongbox: Boolean,
+    strongbox_available: Boolean,
+    cancel_retry_left: Boolean,
+    host_resumed: Boolean,
+): BiometricEnrollStep = when {
+    biometric_error_outcome(error_code) == BiometricErrorOutcome.IGNORE -> BiometricEnrollStep.QUIET
+    error_code == BiometricPrompt.ERROR_CANCELED -> when {
+        !host_resumed -> BiometricEnrollStep.QUIET
+        cancel_retry_left -> BiometricEnrollStep.RETRY
+        else -> BiometricEnrollStep.REPORT
+    }
+    should_retry_biometric_enroll_without_strongbox(allowed_strongbox, strongbox_available, error_code) ->
+        BiometricEnrollStep.RETRY_WITHOUT_STRONGBOX
+    else -> BiometricEnrollStep.REPORT
+}

@@ -63,6 +63,7 @@ open class KeystoreTokenGate(
         private const val KEY_REBIND_PENDING = "rebind_pending"
         private const val KEY_TIME_BOUND = "time_bound"
         private const val KEY_ALIAS_SLOT = "alias_slot"
+        private const val KEY_STRONGBOX_DECLINED = "strongbox_declined"
         private const val ALTERNATE_ALIAS_SUFFIX = "_b"
         private const val TOKEN_BYTES = 32
         private const val GCM_TAG_BITS = 128
@@ -92,7 +93,7 @@ open class KeystoreTokenGate(
         rules: (KeyGenParameterSpec.Builder) -> KeyGenParameterSpec.Builder,
     ): SecretKey =
         StrongBoxKeys.create(
-            available = allow_strongbox && StrongBoxKeys.available(context),
+            available = allow_strongbox && uses_strongbox(context),
             probe = { key -> StrongBoxKeys.starts_operation(key) },
             discard = { delete_key(alias) },
         ) { strongbox -> create_key_with(alias, strongbox, rules) }
@@ -272,7 +273,16 @@ open class KeystoreTokenGate(
         BiometricGatePreparation.Unavailable
     }
 
-    fun uses_strongbox(context: Context): Boolean = StrongBoxKeys.available(context)
+    fun uses_strongbox(context: Context): Boolean =
+        biometric_key_requests_strongbox(
+            allowed = true,
+            available = StrongBoxKeys.available(context),
+            declined = runCatching { prefs(context).getBoolean(KEY_STRONGBOX_DECLINED, false) }.getOrDefault(false),
+        )
+
+    fun decline_strongbox(context: Context) {
+        runCatching { prefs(context).edit().putBoolean(KEY_STRONGBOX_DECLINED, true).commit() }
+    }
 
     fun prepare_enroll(context: Context, allow_strongbox: Boolean = true): BiometricGatePreparation = try {
         drop_binding(context, rebind_pending = false)

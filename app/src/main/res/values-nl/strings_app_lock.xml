@@ -31,5 +31,7 @@
     <string name="app_lock_biometric_needs_app_lock">Zet de appvergrendeling aan om biometrie te gebruiken.</string>
     <string name="app_lock_biometric_needs_enrollment">Voeg in de instellingen van je telefoon een vingerafdruk of gezicht toe om biometrie te gebruiken.</string>
     <string name="app_lock_biometric_needs_update">Installeer de nieuwste beveiligingsupdate op je telefoon om biometrie te gebruiken.</string>
+    <string name="app_lock_biometric_needs_strong_enrollment">Ontgrendelen met je gezicht is op deze telefoon niet veilig genoeg voor de app-vergrendeling. Voeg een vingerafdruk toe in de instellingen van je telefoon om biometrie te gebruiken.</string>
+    <string name="app_lock_biometric_weak_only">De biometrie op deze telefoon is niet veilig genoeg voor de app-vergrendeling. Gebruik in plaats daarvan je pincode of schermvergrendeling.</string>
     <string name="app_lock_biometric_enroll_failed">Biometrisch ontgrendelen kon niet worden aangezet. Probeer het opnieuw.</string>
 </resources>

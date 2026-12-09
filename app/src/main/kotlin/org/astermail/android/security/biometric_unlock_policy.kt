@@ -66,3 +66,6 @@ fun should_offer_biometric_unlock(biometric_available: Boolean, state: Biometric
 
 fun should_rebind_after_pin(rebind_pending: Boolean, biometric_available: Boolean): Boolean =
     rebind_pending && biometric_available
+
+fun biometric_key_requests_strongbox(allowed: Boolean, available: Boolean, declined: Boolean): Boolean =
+    allowed && available && !declined

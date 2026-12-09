@@ -31,5 +31,7 @@
     <string name="app_lock_biometric_needs_app_lock">Per usare la biometria, attiva il blocco app.</string>
     <string name="app_lock_biometric_needs_enrollment">Per usare la biometria, aggiungi un\'impronta o un volto nelle impostazioni del telefono.</string>
     <string name="app_lock_biometric_needs_update">Per usare la biometria, installa l\'ultimo aggiornamento di sicurezza sul telefono.</string>
+    <string name="app_lock_biometric_needs_strong_enrollment">Lo sblocco con il volto su questo telefono non è abbastanza sicuro per il blocco dell\'app. Per usare la biometria, aggiungi un\'impronta digitale nelle impostazioni del telefono.</string>
+    <string name="app_lock_biometric_weak_only">La biometria su questo telefono non è abbastanza sicura per il blocco dell\'app. Usa invece il PIN o il blocco schermo.</string>
     <string name="app_lock_biometric_enroll_failed">Impossibile attivare lo sblocco biometrico. Riprova.</string>
 </resources>

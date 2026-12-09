@@ -26,15 +26,31 @@ import android.os.Looper
 import androidx.fragment.app.FragmentActivity
 
 private const val PROMPT_HANDOFF_STEP_MS = 50L
-private const val PROMPT_HANDOFF_MAX_STEPS = 40
+const val PROMPT_HANDOFF_MAX_STEPS = 40
 
 private fun FragmentActivity.prompt_still_attached(): Boolean =
     runCatching {
         supportFragmentManager.fragments.any { it.javaClass.name.startsWith("androidx.biometric.") }
     }.getOrDefault(false)
 
-fun FragmentActivity.after_prompt_closed(action: () -> Unit) {
-    if (!prompt_still_attached()) {
+fun prompt_handoff_should_wait(
+    prompt_attached: Boolean,
+    window_focused: Boolean,
+    wait_for_focus: Boolean,
+    steps: Int,
+    finishing: Boolean,
+): Boolean = !finishing && steps < PROMPT_HANDOFF_MAX_STEPS &&
+    (prompt_attached || (wait_for_focus && !window_focused))
+
+fun FragmentActivity.after_prompt_closed(wait_for_focus: Boolean = false, action: () -> Unit) {
+    fun waiting(steps: Int) = prompt_handoff_should_wait(
+        prompt_attached = prompt_still_attached(),
+        window_focused = hasWindowFocus(),
+        wait_for_focus = wait_for_focus,
+        steps = steps,
+        finishing = isFinishing,
+    )
+    if (!waiting(0)) {
         action()
         return
     }
@@ -43,7 +59,7 @@ fun FragmentActivity.after_prompt_closed(action: () -> Unit) {
     val check = object : Runnable {
         override fun run() {
             steps += 1
-            if (prompt_still_attached() && steps < PROMPT_HANDOFF_MAX_STEPS && !isFinishing) {
+            if (waiting(steps)) {
                 handler.postDelayed(this, PROMPT_HANDOFF_STEP_MS)
             } else {
                 action()
