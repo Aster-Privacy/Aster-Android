@@ -3978,5 +3978,7 @@
     <string name="onboarding_rule_match">Passwords match</string>
     <string name="recovery_code_retired">This recovery code is from an older set that no longer works. Enter a code from your newest set.</string>
     <string name="recovery_codes_archived_pending">Your recovery codes could not be saved because older keys on your account changed during the save. Try again.</string>
+    <string name="recovery_codes_archived_rate_limited">Your recovery codes could not be renewed because there were too many recovery code attempts on your account. Wait 30 minutes, then try again.</string>
+    <string name="recovery_codes_archived_unreachable">Your recovery codes could not be renewed because some older keys on your account cannot move to new codes. Your current recovery codes still work. Contact support for help.</string>
     <string name="error_recovery_backup_older">This recovery backup is older than the keys on your account, so it can\'t restore your account. Use a code from your newest set, or contact support.</string>
 </resources>

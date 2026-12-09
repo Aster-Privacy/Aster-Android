@@ -4060,5 +4060,7 @@
     <string name="onboarding_rule_match">كلمتا المرور متطابقتان</string>
     <string name="recovery_code_retired">رمز الاسترداد هذا من مجموعة أقدم لم تعد تعمل. أدخل رمزًا من أحدث مجموعة لديك.</string>
     <string name="recovery_codes_archived_pending">تعذّر حفظ رموز الاسترداد لأن مفاتيح أقدم في حسابك تغيّرت أثناء الحفظ. حاول مرة أخرى.</string>
+    <string name="recovery_codes_archived_rate_limited">تعذّر تجديد رموز الاسترداد بسبب كثرة محاولات إدخال رموز الاسترداد على حسابك. انتظر 30 دقيقة، ثم حاول مرة أخرى.</string>
+    <string name="recovery_codes_archived_unreachable">تعذّر تجديد رموز الاسترداد لأن بعض المفاتيح الأقدم في حسابك لا يمكن نقلها إلى الرموز الجديدة. لا تزال رموز الاسترداد الحالية تعمل. تواصل مع الدعم للحصول على المساعدة.</string>
     <string name="error_recovery_backup_older">نسخة الاسترداد الاحتياطية هذه أقدم من المفاتيح الموجودة في حسابك، لذا لا يمكنها استعادة حسابك. استخدم رمزًا من أحدث مجموعة لديك، أو تواصل مع الدعم.</string>
 </resources>

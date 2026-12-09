@@ -3925,5 +3925,7 @@
     <string name="onboarding_rule_match">Wachtwoorden komen overeen</string>
     <string name="recovery_code_retired">Deze herstelcode hoort bij een oudere set die niet meer werkt. Voer een code uit je nieuwste set in.</string>
     <string name="recovery_codes_archived_pending">Je herstelcodes konden niet worden opgeslagen, omdat oudere sleutels van je account tijdens het opslaan zijn gewijzigd. Probeer het opnieuw.</string>
+    <string name="recovery_codes_archived_rate_limited">Je herstelcodes konden niet worden vernieuwd, omdat er te veel pogingen met herstelcodes op je account zijn gedaan. Wacht 30 minuten en probeer het daarna opnieuw.</string>
+    <string name="recovery_codes_archived_unreachable">Je herstelcodes konden niet worden vernieuwd, omdat sommige oudere sleutels van je account niet naar nieuwe codes kunnen worden overgezet. Je huidige herstelcodes werken nog steeds. Neem contact op met ondersteuning voor hulp.</string>
     <string name="error_recovery_backup_older">Deze herstelback-up is ouder dan de sleutels van je account en kan je account daarom niet herstellen. Gebruik een code uit je nieuwste set of neem contact op met support.</string>
 </resources>

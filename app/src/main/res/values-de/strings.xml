@@ -3926,5 +3926,7 @@
     <string name="onboarding_rule_match">Passwörter stimmen überein</string>
     <string name="recovery_code_retired">Dieser Wiederherstellungscode stammt aus einem älteren Satz, der nicht mehr gilt. Geben Sie einen Code aus Ihrem neuesten Satz ein.</string>
     <string name="recovery_codes_archived_pending">Ihre Wiederherstellungscodes konnten nicht gespeichert werden, weil sich ältere Schlüssel Ihres Kontos während des Speicherns geändert haben. Versuchen Sie es erneut.</string>
+    <string name="recovery_codes_archived_rate_limited">Ihre Wiederherstellungscodes konnten nicht erneuert werden, weil es zu viele Versuche mit Wiederherstellungscodes für Ihr Konto gab. Warten Sie 30 Minuten und versuchen Sie es dann erneut.</string>
+    <string name="recovery_codes_archived_unreachable">Ihre Wiederherstellungscodes konnten nicht erneuert werden, weil einige ältere Schlüssel Ihres Kontos nicht auf neue Codes übertragen werden können. Ihre aktuellen Wiederherstellungscodes funktionieren weiterhin. Wenden Sie sich an den Support.</string>
     <string name="error_recovery_backup_older">Diese Wiederherstellungssicherung ist älter als die Schlüssel in Ihrem Konto und kann Ihr Konto daher nicht wiederherstellen. Verwenden Sie einen Code aus Ihrem neuesten Satz, oder wenden Sie sich an den Support.</string>
 </resources>

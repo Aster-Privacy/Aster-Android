@@ -42,6 +42,7 @@ android {
             buildConfigField("boolean", "ENFORCE_VAULT_OPEN_FLOOR", "false")
             buildConfigField("boolean", "REFUSE_UNGENERATED_RECOVERY_BACKUP", "false")
             buildConfigField("boolean", "REFUSE_SHORT_RECOVERY_CODES", "false")
+            buildConfigField("boolean", "MOVE_ARCHIVED_CODE_WRAPS", "false")
         }
         create("fdroid") {
             dimension = "distribution"
@@ -49,6 +50,7 @@ android {
             buildConfigField("boolean", "ENFORCE_VAULT_OPEN_FLOOR", "false")
             buildConfigField("boolean", "REFUSE_UNGENERATED_RECOVERY_BACKUP", "false")
             buildConfigField("boolean", "REFUSE_SHORT_RECOVERY_CODES", "false")
+            buildConfigField("boolean", "MOVE_ARCHIVED_CODE_WRAPS", "false")
         }
     }
 

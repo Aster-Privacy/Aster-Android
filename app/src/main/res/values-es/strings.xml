@@ -3952,5 +3952,7 @@
     <string name="onboarding_rule_match">Las contraseñas coinciden</string>
     <string name="recovery_code_retired">Este código de recuperación pertenece a un conjunto anterior que ya no funciona. Introduce un código de tu conjunto más reciente.</string>
     <string name="recovery_codes_archived_pending">No se pudieron guardar tus códigos de recuperación porque las claves antiguas de tu cuenta cambiaron durante el guardado. Inténtalo de nuevo.</string>
+    <string name="recovery_codes_archived_rate_limited">No se pudieron renovar tus códigos de recuperación porque hubo demasiados intentos con códigos de recuperación en tu cuenta. Espera 30 minutos y vuelve a intentarlo.</string>
+    <string name="recovery_codes_archived_unreachable">No se pudieron renovar tus códigos de recuperación porque algunas claves antiguas de tu cuenta no se pueden pasar a los códigos nuevos. Tus códigos de recuperación actuales siguen funcionando. Ponte en contacto con el soporte para obtener ayuda.</string>
     <string name="error_recovery_backup_older">Esta copia de recuperación es anterior a las claves de tu cuenta, por lo que no puede restaurarla. Usa un código de tu conjunto más reciente o ponte en contacto con el soporte.</string>
 </resources>
