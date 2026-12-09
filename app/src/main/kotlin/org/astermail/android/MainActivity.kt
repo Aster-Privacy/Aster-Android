@@ -271,6 +271,12 @@ class MainActivity :
             consume_open_email_extra(intent)
             consume_share_intent(intent)
         }
+        if (saved_instance_state == null &&
+            intent?.action == Intent.ACTION_MAIN &&
+            !pending_launch.has_pending_target()
+        ) {
+            pending_launch.cold_start_default.value = true
+        }
         if (saved_instance_state == null) org.astermail.android.ui.common.first_frame_gate.arm()
         if (app_lock_store.is_locked.value) org.astermail.android.ui.common.first_frame_gate.mark_ready()
         apply_boot_background()
@@ -645,6 +651,7 @@ class pending_launch_state {
     val pending_share = mutableStateOf<org.astermail.android.share.SharePayload?>(null)
     val pending_share_token = mutableStateOf("")
     val launch_folder = mutableStateOf<String?>(null)
+    val cold_start_default = mutableStateOf(false)
 
     fun has_pending_target(): Boolean =
         pending_open_email_id.value != null ||
@@ -999,6 +1006,14 @@ private fun AsterNavHost() {
     val pending_guard = pending.pending_guard_target.value
     val guard_accounts_vm: org.astermail.android.accounts.AccountsViewModel = hiltViewModel()
     val guard_switch_settings_vm = org.astermail.android.settings.shared_settings_view_model()
+    val cold_start_default = pending.cold_start_default.value
+    androidx.compose.runtime.LaunchedEffect(cold_start_default, is_signed_in_state, is_locked) {
+        if (!cold_start_default || !is_signed_in_state || is_locked) return@LaunchedEffect
+        pending.cold_start_default.value = false
+        if (pending.has_pending_target()) return@LaunchedEffect
+        val target = guard_accounts_vm.cold_start_target() ?: return@LaunchedEffect
+        pending.pending_open_account_id.value = target
+    }
     val pending_open_account = pending.pending_open_account_id.value
     androidx.compose.runtime.LaunchedEffect(pending_open_account, is_signed_in_state, is_locked) {
         if (pending_open_account.isNullOrBlank() || !is_signed_in_state || is_locked) return@LaunchedEffect

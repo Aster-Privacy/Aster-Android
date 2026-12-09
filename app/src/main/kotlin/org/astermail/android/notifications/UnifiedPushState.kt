@@ -194,13 +194,29 @@ object UnifiedPushState {
 
     fun has_pending_registration(context: Context): Boolean {
         if (distributor_missing(context)) return true
-        val prefs = push_prefs(context)
         val pending = targets(context).ifEmpty { listOf(push_target(LEGACY_PUSH_INSTANCE, null)) }
-        return pending.any {
-            val endpoint = prefs.getString(key(it.instance, KEY_ENDPOINT), null)
-            val registered = prefs.getString(key(it.instance, KEY_REGISTERED_ENDPOINT), null)
-            endpoint == null || endpoint != registered
-        }
+        return pending.any { registration_pending(context, it.instance) }
+    }
+
+    fun active_registration_pending(context: Context): Boolean {
+        if (distributor_missing(context)) return true
+        val instance = active_target(context)?.instance ?: LEGACY_PUSH_INSTANCE
+        return registration_pending(context, instance)
+    }
+
+    fun unregistered_other_accounts(context: Context): List<String> {
+        val current_id = stored_accounts(context)?.second
+        val missing = distributor_missing(context)
+        return targets(context)
+            .mapNotNull { it.account_id }
+            .filter { it != current_id && (missing || registration_pending(context, push_instance_for(it))) }
+    }
+
+    private fun registration_pending(context: Context, instance: String): Boolean {
+        val prefs = push_prefs(context)
+        val endpoint = prefs.getString(key(instance, KEY_ENDPOINT), null)
+        val registered = prefs.getString(key(instance, KEY_REGISTERED_ENDPOINT), null)
+        return endpoint == null || endpoint != registered
     }
 
     fun save_endpoint(

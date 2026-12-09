@@ -3477,6 +3477,7 @@
     <string name="profile_menu_sign_out_all">Esci da tutti gli account</string>
     <string name="profile_menu_session_expired">Sessione scaduta</string>
     <string name="profile_menu_default_account">Predefinito</string>
+    <string name="profile_menu_set_default_account">Imposta come predefinito</string>
     <string name="profile_menu_storage_of_used">%1$s di %2$s usati</string>
     <string name="plan_badge_star">Speciale</string>
     <string name="plan_badge_nova">Nova</string>

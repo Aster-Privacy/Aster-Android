@@ -46,6 +46,7 @@ data class StoredAccount(
 data class AccountsData(
     val accounts: List<StoredAccount> = emptyList(),
     val current_account_id: String? = null,
+    val default_account_id: String? = null,
 )
 
 class AccountStore(context: Context? = null) {
@@ -105,6 +106,18 @@ class AccountStore(context: Context? = null) {
         return snapshot.accounts.filter { it.id != id }
     }
 
+    fun get_default_id(): String? = data.default_account_id?.takeIf { id -> data.accounts.any { it.id == id } }
+
+    fun set_default(account_id: String): Boolean {
+        synchronized(lock) {
+            if (data.accounts.none { it.id == account_id }) return false
+            if (data.default_account_id == account_id) return true
+            data = data.copy(default_account_id = account_id)
+        }
+        schedule_persist()
+        return true
+    }
+
     fun count(): Int = data.accounts.size
 
     fun get_max_accounts(): Int = plan_max_accounts
@@ -137,14 +150,14 @@ class AccountStore(context: Context? = null) {
                     return AddResult.Success
                 }
                 accounts[existing_index] = merged
-                data = AccountsData(accounts.toList(), account.id)
+                data = data.copy(accounts = accounts.toList(), current_account_id = account.id)
                 emit_current()
             } else {
                 if (max_accounts != unlimited_accounts && accounts.size >= max_accounts) {
                     return AddResult.LimitReached(max_accounts)
                 }
                 accounts.add(account)
-                data = AccountsData(accounts.toList(), account.id)
+                data = data.copy(accounts = accounts.toList(), current_account_id = account.id)
                 emit_current()
             }
         }
@@ -180,7 +193,8 @@ class AccountStore(context: Context? = null) {
             } else {
                 data.current_account_id
             }
-            data = AccountsData(accounts.toList(), new_current)
+            val new_default = data.default_account_id?.takeIf { it != account_id }
+            data = AccountsData(accounts.toList(), new_current, new_default)
             emit_current()
             RemoveResult(removed = true, switched_to = switched_to)
         }

@@ -3509,6 +3509,7 @@
     <string name="profile_menu_sign_out_all">Выйти из всех аккаунтов</string>
     <string name="profile_menu_session_expired">Сессия истекла</string>
     <string name="profile_menu_default_account">По умолчанию</string>
+    <string name="profile_menu_set_default_account">Сделать основным</string>
     <string name="profile_menu_storage_of_used">%1$s из %2$s использовано</string>
     <string name="plan_badge_star">Отметить звёздочкой</string>
     <string name="plan_badge_nova">Nova</string>

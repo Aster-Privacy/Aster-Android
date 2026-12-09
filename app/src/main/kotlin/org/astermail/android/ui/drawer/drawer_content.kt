@@ -2376,7 +2376,11 @@ internal fun workspace_switcher_sheet(
     val other_accounts = accounts.filter { it.id != current_account_id }
     val personal_count = accounts.size.coerceAtLeast(1)
     val display_max = if (max_accounts > 0) maxOf(max_accounts, personal_count) else personal_count
-    val default_account_id = accounts.minByOrNull { it.added_at }?.id
+    val accounts_state by accounts_vm.state.collectAsStateWithLifecycle()
+    val default_account_id = org.astermail.android.accounts.default_badge_account_id(
+        accounts,
+        accounts_state.default_account_id,
+    )
     val display_name = current_name.ifBlank { current_email.substringBefore('@') }
     val greeting = stringResource(
         profile_menu_greeting_res(java.time.LocalTime.now().hour),
@@ -2573,78 +2577,105 @@ internal fun workspace_switcher_sheet(
                 val name = account.display_name?.takeIf { it.isNotBlank() }
                     ?: account.email.substringBefore('@')
                 val expired = needs_sign_in(account)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(60.dp)
-                        .clip(RoundedCornerShape(AsterRadius.island))
-                        .background(card)
-                        .clickable { on_switch(account) }
-                        .padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        modifier = if (paid_other_ids.isEmpty()) {
-                            Modifier
-                        } else {
-                            Modifier.size(32.dp + (plan_ring_stroke + plan_ring_gap) * 2)
-                        },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        plan_ring(size = 32.dp, enabled = account.id in paid_other_ids) {
-                            SenderAvatar(
-                                email = account.email,
-                                name = name,
-                                size = 32.dp,
-                                profile_picture_url = account.profile_picture,
-                                profile_color = account.profile_color,
-                                use_contact_photo = false,
+                val can_set_default = !expired && account.id != default_account_id
+                var account_menu_open by remember(account.id) { mutableStateOf(false) }
+                Box {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(60.dp)
+                            .clip(RoundedCornerShape(AsterRadius.island))
+                            .background(card)
+                            .combinedClickable(
+                                onClick = { on_switch(account) },
+                                onLongClick = if (can_set_default) {
+                                    { account_menu_open = true }
+                                } else {
+                                    null
+                                },
                             )
-                        }
-                    }
-                    Spacer(Modifier.width(14.dp))
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                            .testTag("profile_menu_account_row")
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = name,
-                            color = colors.text_primary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = account.email,
-                            color = colors.text_secondary,
-                            fontSize = 13.sp,
-                            maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (expired) {
-                        Spacer(Modifier.width(8.dp))
-                        profile_menu_account_badge(stringResource(R.string.profile_menu_session_expired), muted = true)
-                        Spacer(Modifier.width(4.dp))
                         Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .clickable { pending_remove_account = account }
-                                .testTag("profile_menu_remove_account"),
+                            modifier = if (paid_other_ids.isEmpty()) {
+                                Modifier
+                            } else {
+                                Modifier.size(32.dp + (plan_ring_stroke + plan_ring_gap) * 2)
+                            },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(
-                                imageVector = TablerIcons.Trash,
-                                contentDescription = stringResource(R.string.profile_menu_remove_account),
-                                tint = colors.text_secondary,
-                                modifier = Modifier.size(18.dp),
+                            plan_ring(size = 32.dp, enabled = account.id in paid_other_ids) {
+                                SenderAvatar(
+                                    email = account.email,
+                                    name = name,
+                                    size = 32.dp,
+                                    profile_picture_url = account.profile_picture,
+                                    profile_color = account.profile_color,
+                                    use_contact_photo = false,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = name,
+                                color = colors.text_primary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = account.email,
+                                color = colors.text_secondary,
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             )
                         }
-                    } else if (account.id == default_account_id) {
-                        Spacer(Modifier.width(8.dp))
-                        profile_menu_account_badge(stringResource(R.string.profile_menu_default_account), muted = false)
+                        if (expired) {
+                            Spacer(Modifier.width(8.dp))
+                            profile_menu_account_badge(stringResource(R.string.profile_menu_session_expired), muted = true)
+                            Spacer(Modifier.width(4.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .clickable { pending_remove_account = account }
+                                    .testTag("profile_menu_remove_account"),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = TablerIcons.Trash,
+                                    contentDescription = stringResource(R.string.profile_menu_remove_account),
+                                    tint = colors.text_secondary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        } else if (account.id == default_account_id) {
+                            Spacer(Modifier.width(8.dp))
+                            profile_menu_account_badge(stringResource(R.string.profile_menu_default_account), muted = false)
+                        }
+                    }
+                    aster_menu(
+                        expanded = account_menu_open,
+                        on_dismiss = { account_menu_open = false },
+                        modifier = Modifier.testTag("profile_menu_account_actions"),
+                    ) {
+                        aster_menu_item(
+                            label = stringResource(R.string.profile_menu_set_default_account),
+                            icon = TablerIcons.CircleCheck,
+                            test_tag = "profile_menu_set_default_account",
+                            on_click = {
+                                account_menu_open = false
+                                accounts_vm.set_default_account(account.id)
+                            },
+                        )
                     }
                 }
             }
