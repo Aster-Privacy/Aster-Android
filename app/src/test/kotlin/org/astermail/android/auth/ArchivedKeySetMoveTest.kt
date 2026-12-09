@@ -114,7 +114,7 @@ class ArchivedKeySetMoveTest {
     }
 
     @Test
-    fun `only one answered unlock attempt is made per renewal`() = runBlocking {
+    fun `every remaining code is tried while a set is still pending`() = runBlocking {
         val tried = mutableListOf<String>()
         try {
             build_archived_key_set_move(
@@ -127,7 +127,30 @@ class ArchivedKeySetMoveTest {
             fail()
         } catch (_: ArchivedKeySetsUnreachableException) {
         }
-        assertEquals(listOf("OLD-A"), tried)
+        assertEquals(listOf("OLD-A", "OLD-B", "OLD-C"), tried)
+    }
+
+    @Test
+    fun `sets split across older codes all move`() = runBlocking {
+        val tried = mutableListOf<String>()
+        val move = build_archived_key_set_move(
+            old_codes = listOf("OLD-A", "OLD-B", "OLD-C", "OLD-D"),
+            list = { listed("set-1", "set-2", "set-3") },
+            unlock = { code, _ ->
+                tried.add(code)
+                when (code) {
+                    "OLD-A" -> listOf(unlocked("set-1"))
+                    "OLD-B" -> emptyList()
+                    "OLD-C" -> listOf(unlocked("set-2"), unlocked("set-3"))
+                    else -> fail().let { emptyList() }
+                }
+            },
+            open_key = { _, _ -> ByteArray(32) },
+            rewrap = { emptyList() },
+        )!!
+
+        assertEquals(listOf("set-1", "set-2", "set-3"), move.archived_key_set_rewraps.map { it.inactive_vault_id })
+        assertEquals(listOf("OLD-A", "OLD-B", "OLD-C"), tried)
     }
 
     @Test

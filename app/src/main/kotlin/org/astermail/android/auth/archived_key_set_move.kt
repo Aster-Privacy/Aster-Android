@@ -91,7 +91,7 @@ suspend fun build_archived_key_set_move(
                 recovery_key?.fill(0)
             }
         }
-        break
+        if (pending.isEmpty()) break
     }
 
     if (pending.isNotEmpty()) throw ArchivedKeySetsUnreachableException(pending.size)
