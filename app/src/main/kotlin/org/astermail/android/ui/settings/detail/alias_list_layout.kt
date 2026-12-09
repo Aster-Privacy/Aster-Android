@@ -65,6 +65,8 @@ import org.astermail.android.design.AsterMaterial
 import org.astermail.android.design.AsterSpacing
 import org.astermail.android.design.components.AsterButton
 import org.astermail.android.design.components.AsterCard
+import org.astermail.android.ui.upgrade.UpgradeLimitKey
+import org.astermail.android.ui.upgrade.UpgradeStore
 
 data class AliasListGroups<T>(val pinned: List<T>, val others: List<T>)
 
@@ -94,6 +96,8 @@ internal fun alias_upgrade_hint(
     if (star.name.isBlank() || star.max_email_aliases <= (current_limit ?: 0)) return null
     return AliasUpgradeHint(star.name, star.max_email_aliases)
 }
+
+internal fun alias_create_opens_upgrade(level: AliasUsageLevel): Boolean = level == AliasUsageLevel.Full
 
 internal fun alias_usage_fraction(used: Int, limit: Int?): Float {
     if (limit == null || limit <= 0) return 0f
@@ -136,9 +140,11 @@ internal fun alias_plan_usage_card(
     on_upgrade: () -> Unit,
     modifier: Modifier = Modifier,
     upgrade_hint: AliasUpgradeHint? = null,
+    on_limit_reached: () -> Unit = { UpgradeStore.show_plan_limit_for(UpgradeLimitKey.MaxEmailAliases, null) },
 ) {
     val colors = AsterMaterial.colors
     val level = alias_usage_level(used, limit)
+    val opens_upgrade = alias_create_opens_upgrade(level)
     val shown_hint = upgrade_hint?.takeIf { level == AliasUsageLevel.Full }
     val fraction = alias_usage_fraction(used, limit)
     val fill = when (level) {
@@ -225,8 +231,7 @@ internal fun alias_plan_usage_card(
             ) {
                 AsterButton(
                     label = stringResource(R.string.alias_create_action),
-                    onClick = on_create,
-                    enabled = level != AliasUsageLevel.Full,
+                    onClick = if (opens_upgrade) on_limit_reached else on_create,
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)
@@ -239,7 +244,7 @@ internal fun alias_plan_usage_card(
                         } else {
                             stringResource(R.string.upgrade)
                         },
-                        on_click = on_upgrade,
+                        on_click = if (opens_upgrade) on_limit_reached else on_upgrade,
                         modifier = Modifier.testTag("alias_usage_upgrade"),
                     )
                 }

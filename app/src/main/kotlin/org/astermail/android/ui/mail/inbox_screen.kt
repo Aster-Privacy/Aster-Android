@@ -724,6 +724,10 @@ fun InboxScreen(
         )
     }
     val show_payment_failed_banner = payment_failed_due != null
+    val renewal_approval_url = org.astermail.android.billing.payment_approval_url(
+        settings_state.subscription,
+        payment_failed = payment_failed_due != null,
+    )
     val storage_nudge_used = settings_state.storage?.used_bytes?.takeIf { it > 0L }
         ?: inbox_state.stats?.storage_used_bytes ?: 0L
     val storage_nudge_total = settings_state.storage?.total_bytes?.takeIf { it > 0L }
@@ -742,11 +746,11 @@ fun InboxScreen(
         !is_storage_nudge_dismissed(storage_nudge_stored, storage_nudge_level, System.currentTimeMillis())
     val found_us = org.astermail.android.ui.survey.found_us_host(
         account_id = settings_state.user?.user_id,
-        is_blocked = show_payment_failed_banner || show_storage_nudge || show_locked_data_banner || show_external_account_banner,
+        is_blocked = show_payment_failed_banner || renewal_approval_url != null || show_storage_nudge || show_locked_data_banner || show_external_account_banner,
     )
     val two_factor_reminder = org.astermail.android.ui.onboarding.two_factor_banner_host(
         account_id = settings_state.user?.user_id,
-        is_blocked = current_folder != "inbox" || found_us.is_banner_visible || show_payment_failed_banner,
+        is_blocked = current_folder != "inbox" || found_us.is_banner_visible || show_payment_failed_banner || renewal_approval_url != null,
         settings_vm = settings_vm,
         on_turn_on = on_open_two_factor,
     )
@@ -2927,6 +2931,16 @@ fun InboxScreen(
                                             payment_failed_due,
                                             java.time.LocalDate.now().toString(),
                                         ),
+                                    )
+                                }
+                            }
+                        }
+                        if (renewal_approval_url != null && !select_mode) {
+                            item(key = "_renewal_approval_banner", contentType = "renewal_approval_banner") {
+                                Box(modifier = Modifier.fillMaxWidth().then(if (list_items_animate) Modifier.animateItem(fadeInSpec = row_fade_in_spec) else Modifier)) {
+                                    org.astermail.android.ui.common.renewal_approval_banner(
+                                        on_approve = { org.astermail.android.billing.open_billing_tab(banner_context, renewal_approval_url) },
+                                        modifier = Modifier.padding(horizontal = AsterSpacing.md, vertical = AsterSpacing.xs),
                                     )
                                 }
                             }

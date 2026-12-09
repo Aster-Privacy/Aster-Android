@@ -118,4 +118,13 @@ class AliasListLayoutTest {
         assertNull(alias_upgrade_hint("free", 15, plans))
         assertNull(alias_upgrade_hint("free", 5, listOf(AvailablePlan(code = "star", name = "", max_email_aliases = 15))))
     }
+
+    @Test
+    fun create_opens_upgrade_only_when_full() {
+        assertEquals(true, alias_create_opens_upgrade(alias_usage_level(5, 5)))
+        assertEquals(true, alias_create_opens_upgrade(alias_usage_level(6, 5)))
+        assertEquals(false, alias_create_opens_upgrade(alias_usage_level(4, 5)))
+        assertEquals(false, alias_create_opens_upgrade(alias_usage_level(0, 5)))
+        assertEquals(false, alias_create_opens_upgrade(alias_usage_level(40, null)))
+    }
 }
