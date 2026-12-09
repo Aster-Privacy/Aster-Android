@@ -1,0 +1,196 @@
+//
+// Aster Communications Inc.
+//
+// Copyright (c) 2026 Aster Communications Inc.
+//
+// This file is part of this project.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+
+package org.astermail.android.crypto
+
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+class VaultOpenFloorTest {
+
+    private val password = "correct horse battery staple".toByteArray(Charsets.UTF_8)
+    private val wrong_password = "not the password".toByteArray(Charsets.UTF_8)
+    private val plaintext = "{\"identity_key\":\"test\"}".toByteArray(Charsets.UTF_8)
+    private val retiring_plaintext = JSONObject()
+        .put("identity_key", "test")
+        .put(
+            "format_retirements",
+            JSONObject().put("v", 1).put(
+                "classes",
+                JSONObject().put("vault_unbound", JSONObject().put("v", 1).put("at", "2026-12-08T00:00:00Z")),
+            ),
+        )
+        .toString()
+        .toByteArray(Charsets.UTF_8)
+    private var account: String? = null
+
+    @Before
+    fun set_up() {
+        VaultBindingFloor.reset()
+        VaultOpenFloor.reset()
+        account = "user-a"
+        VaultBindingFloor.bind_account_source { account }
+        VaultOpenFloor.bind_account_source { account }
+    }
+
+    @After
+    fun tear_down() {
+        VaultBindingFloor.reset()
+        VaultOpenFloor.reset()
+        VaultBindingFloor.bind_account_source { null }
+        VaultOpenFloor.bind_account_source { null }
+    }
+
+    private fun seal(body: ByteArray, bound: Boolean, iterations: Int = VaultKdf.DEFAULT_ITERATIONS) =
+        CryptoNative.encrypt_vault_with_password(body, password, iterations, bound)
+
+    private fun unwrap(
+        envelope: CryptoNative.VaultEnvelope,
+        secret: ByteArray = password,
+        own_vault: Boolean = true,
+        reported: Int? = null,
+    ): CryptoNative.UnwrappedVault =
+        CryptoNative.unwrap_vault(
+            envelope.encrypted_vault,
+            envelope.vault_nonce,
+            secret,
+            reported,
+            allow_unbound = true,
+            own_vault = own_vault,
+        )
+
+    private fun retire_unbound() {
+        VaultOpenFloor.enforced = true
+        unwrap(seal(retiring_plaintext, bound = true))
+    }
+
+    @Test
+    fun opens_an_unbound_vault_with_the_switch_off() {
+        VaultOpenFloor.note_format_retired()
+        val opened = unwrap(seal(plaintext, bound = false))
+        assertArrayEquals(plaintext, opened.plaintext)
+        assertFalse(opened.bound)
+    }
+
+    @Test
+    fun refuses_an_unbound_own_vault_once_enforced_and_retired() {
+        retire_unbound()
+        assertTrue(VaultOpenFloor.refuses_unbound())
+        assertThrows(UnboundVaultRefusedException::class.java) { unwrap(seal(plaintext, bound = false)) }
+    }
+
+    @Test
+    fun refusal_is_not_swallowed_by_the_sign_in_fallback() {
+        retire_unbound()
+        val legacy = seal(plaintext, bound = false)
+        assertThrows(UnboundVaultRefusedException::class.java) {
+            CryptoNative.unwrap_vault_after_password_sign_in(legacy.encrypted_vault, legacy.vault_nonce, password, null)
+        }
+    }
+
+    @Test
+    fun opens_a_bound_vault_once_enforced() {
+        retire_unbound()
+        val opened = unwrap(seal(plaintext, bound = true))
+        assertArrayEquals(plaintext, opened.plaintext)
+        assertTrue(opened.bound)
+    }
+
+    @Test
+    fun a_wrong_password_is_not_the_refusal() {
+        retire_unbound()
+        val error = runCatching { unwrap(seal(plaintext, bound = false), secret = wrong_password) }.exceptionOrNull()
+        assertTrue(error != null)
+        assertFalse(error is VaultOpenRefusedException)
+    }
+
+    @Test
+    fun opens_an_unbound_vault_that_is_not_the_own_vault() {
+        retire_unbound()
+        val opened = unwrap(seal(plaintext, bound = false), own_vault = false)
+        assertArrayEquals(plaintext, opened.plaintext)
+    }
+
+    @Test
+    fun the_retirement_marker_needs_a_valid_record() {
+        assertTrue(VaultOpenFloor.vault_retires_unbound(JSONObject(String(retiring_plaintext, Charsets.UTF_8))))
+        val missing_at = JSONObject().put(
+            "format_retirements",
+            JSONObject().put("v", 1).put("classes", JSONObject().put("vault_unbound", JSONObject().put("v", 1))),
+        )
+        val fractional = JSONObject().put(
+            "format_retirements",
+            JSONObject().put("v", 1.5).put(
+                "classes",
+                JSONObject().put("vault_unbound", JSONObject().put("v", 1).put("at", "x")),
+            ),
+        )
+        assertFalse(VaultOpenFloor.vault_retires_unbound(missing_at))
+        assertFalse(VaultOpenFloor.vault_retires_unbound(fractional))
+        assertFalse(VaultOpenFloor.vault_retires_unbound(JSONObject()))
+    }
+
+    @Test
+    fun refuses_the_older_strength_after_the_current_strength_was_seen() {
+        VaultOpenFloor.enforced = true
+        val opened = unwrap(seal(plaintext, bound = true, iterations = VaultKdf.LEVEL2_ITERATIONS), reported = VaultKdf.LEVEL2_ITERATIONS)
+        assertEquals(VaultKdf.LEVEL2_ITERATIONS, opened.iterations)
+        assertThrows(VaultKdfBelowFloorException::class.java) {
+            unwrap(seal(plaintext, bound = true, iterations = VaultKdf.DEFAULT_ITERATIONS))
+        }
+    }
+
+    @Test
+    fun a_written_current_strength_also_sets_the_floor() {
+        VaultOpenFloor.enforced = true
+        VaultOpenFloor.note_written(VaultKdf.LEVEL2_ITERATIONS)
+        assertThrows(VaultKdfBelowFloorException::class.java) {
+            unwrap(seal(plaintext, bound = true, iterations = VaultKdf.DEFAULT_ITERATIONS))
+        }
+        account = "user-b"
+        val other = unwrap(seal(plaintext, bound = true, iterations = VaultKdf.DEFAULT_ITERATIONS))
+        assertEquals(VaultKdf.DEFAULT_ITERATIONS, other.iterations)
+    }
+
+    @Test
+    fun opens_the_older_strength_with_the_switch_off() {
+        VaultOpenFloor.note_written(VaultKdf.LEVEL2_ITERATIONS)
+        val opened = unwrap(seal(plaintext, bound = true, iterations = VaultKdf.DEFAULT_ITERATIONS))
+        assertEquals(VaultKdf.DEFAULT_ITERATIONS, opened.iterations)
+    }
+
+    @Test
+    fun forgetting_the_account_clears_its_floor() {
+        VaultOpenFloor.enforced = true
+        VaultOpenFloor.note_written(VaultKdf.LEVEL2_ITERATIONS)
+        VaultOpenFloor.note_format_retired()
+        VaultOpenFloor.forget("user-a")
+        assertFalse(VaultOpenFloor.refuses_unbound())
+        assertFalse(VaultOpenFloor.refuses_iterations(VaultKdf.DEFAULT_ITERATIONS))
+    }
+}
