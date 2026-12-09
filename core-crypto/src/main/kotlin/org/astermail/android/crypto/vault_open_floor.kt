@@ -24,11 +24,19 @@ package org.astermail.android.crypto
 import java.util.concurrent.ConcurrentHashMap
 import org.json.JSONObject
 
-open class VaultOpenRefusedException(message: String) : IllegalStateException(message)
+open class VaultOpenRefusedException(message: String) : RuntimeException(message)
 
 class UnboundVaultRefusedException : VaultOpenRefusedException("unbound vault refused")
 
 class VaultKdfBelowFloorException : VaultOpenRefusedException("vault kdf below floor")
+
+interface VaultOpenFloorStore {
+    fun iterations(account: String): Int?
+    fun save_iterations(account: String, iterations: Int): Boolean
+    fun unbound_retired(account: String): Boolean
+    fun save_unbound_retired(account: String): Boolean
+    fun forget(account: String): Boolean
+}
 
 object VaultOpenFloor {
     const val UNBOUND_FORMAT_CLASS = "vault_unbound"
@@ -45,50 +53,80 @@ object VaultOpenFloor {
 
     private val unbound_retired: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
+    @Volatile
+    private var store: VaultOpenFloorStore? = null
+
     fun bind_account_source(source: () -> String?) {
         account_source = source
+    }
+
+    fun bind_store(floor_store: VaultOpenFloorStore?) {
+        store = floor_store
     }
 
     fun refuses_unbound(): Boolean {
         if (!enforced) return false
         val account = current_account() ?: return false
-        return account in unbound_retired
+        if (account in unbound_retired) return true
+        val persisted = runCatching { store?.unbound_retired(account) }.getOrNull() == true
+        if (persisted) unbound_retired.add(account)
+        return persisted
     }
 
     fun refuses_iterations(iterations: Int): Boolean {
         if (!enforced) return false
         val account = current_account() ?: return false
-        return current_iterations[account] == VaultKdf.LEVEL2_ITERATIONS &&
+        return floor_iterations(account) == VaultKdf.LEVEL2_ITERATIONS &&
             iterations != VaultKdf.LEVEL2_ITERATIONS
     }
 
     fun note_opened(iterations: Int, plaintext: ByteArray? = null) {
         val account = current_account() ?: return
-        if (iterations == VaultKdf.LEVEL2_ITERATIONS || !current_iterations.containsKey(account)) {
-            current_iterations[account] = iterations
+        val known = if (enforced) floor_iterations(account) else current_iterations[account]
+        if (iterations == VaultKdf.LEVEL2_ITERATIONS || known == null) {
+            record_iterations(account, iterations)
         }
         if (plaintext != null && enforced) note_markers(account, plaintext)
     }
 
     fun note_written(iterations: Int, account: String? = null) {
         val target = account?.takeIf { it.isNotBlank() } ?: current_account() ?: return
-        current_iterations[target] = iterations
+        record_iterations(target, iterations)
     }
 
     fun note_format_retired(account: String? = null) {
         val target = account?.takeIf { it.isNotBlank() } ?: current_account() ?: return
-        unbound_retired.add(target)
+        record_unbound_retired(target)
     }
 
     fun forget(account: String) {
         current_iterations.remove(account)
         unbound_retired.remove(account)
+        if (enforced) runCatching { store?.forget(account) }
     }
 
     fun reset() {
         current_iterations.clear()
         unbound_retired.clear()
+        store = null
         enforced = false
+    }
+
+    private fun floor_iterations(account: String): Int? {
+        current_iterations[account]?.let { return it }
+        val persisted = runCatching { store?.iterations(account) }.getOrNull() ?: return null
+        current_iterations.putIfAbsent(account, persisted)
+        return current_iterations[account]
+    }
+
+    private fun record_iterations(account: String, iterations: Int) {
+        current_iterations[account] = iterations
+        if (enforced) runCatching { store?.save_iterations(account, iterations) }
+    }
+
+    private fun record_unbound_retired(account: String) {
+        unbound_retired.add(account)
+        if (enforced) runCatching { store?.save_unbound_retired(account) }
     }
 
     fun vault_retires_unbound(vault: JSONObject): Boolean {
@@ -110,7 +148,7 @@ object VaultOpenFloor {
 
     private fun note_markers(account: String, plaintext: ByteArray) {
         val vault = runCatching { JSONObject(String(plaintext, Charsets.UTF_8)) }.getOrNull() ?: return
-        if (vault_retires_unbound(vault)) unbound_retired.add(account)
+        if (vault_retires_unbound(vault)) record_unbound_retired(account)
     }
 
     private fun current_account(): String? =

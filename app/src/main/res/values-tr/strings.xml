@@ -1217,6 +1217,7 @@
     <string name="failed_sign_out_other_sessions">Diğer oturumlardan çıkış yapılamadı</string>
     <string name="scan_complete">Tarama tamamlandı</string>
     <string name="current_password_incorrect">Mevcut parola yanlış</string>
+    <string name="password_change_vault_refused">Hesap anahtarlarınız bu cihazda güvenli şekilde yüklenemediği için şifreniz değiştirilmedi. Lütfen daha sonra tekrar deneyin. Sorun devam ederse destek ekibiyle iletişime geçin.</string>
     <string name="password_change_background_reencrypt_failed">Parolanız değişti. Aster Mail gönderilen postalarınızın bir kısmını yeniden şifreliyor ve bunu arka planda tamamlıyor.</string>
     <string name="locked_data_banner_message">Eski şifreli verilerinizin bir kısmı kilitli.</string>
     <string name="locked_data_banner_action">Verileri kurtar</string>
@@ -3926,5 +3927,9 @@
     <string name="onboarding_rule_match">Parolalar eşleşiyor</string>
     <string name="recovery_code_retired">Bu kurtarma kodu artık çalışmayan eski bir sete ait. En yeni setinizdeki bir kodu girin.</string>
     <string name="recovery_codes_archived_pending">Kaydetme sırasında hesabınızdaki eski anahtarlar değiştiği için kurtarma kodlarınız kaydedilemedi. Tekrar deneyin.</string>
+    <string name="recovery_codes_archived_rate_limited">Hesabınızda çok fazla kurtarma kodu denemesi yapıldığı için kurtarma kodlarınız yenilenemedi. 30 dakika bekleyin, ardından tekrar deneyin.</string>
+    <string name="recovery_codes_archived_unreachable">Hesabınızdaki bazı eski anahtarlar yeni kodlara taşınamadığı için kurtarma kodlarınız yenilenemedi. Mevcut kurtarma kodlarınız çalışmaya devam ediyor. Yardım için destek ekibiyle iletişime geçin.</string>
     <string name="error_recovery_backup_older">Bu kurtarma yedeği hesabınızdaki anahtarlardan daha eski olduğu için hesabınızı geri yükleyemez. En yeni setinizdeki bir kodu kullanın veya destek ekibiyle iletişime geçin.</string>
+    <string name="error_recovery_backup_newer">Bu kurtarma yedeği, hesabınız için kayıtlı yedekten daha yeni olduğundan hesabınızı geri yükleyemez. Yardım için lütfen destek ekibiyle iletişime geçin.</string>
+    <string name="error_recovery_backup_other_account">Bu kurtarma yedeği başka bir hesaba ait. Lütfen e-posta adresini kontrol edin, ardından o hesaba ait bir kurtarma kodu girin.</string>
 </resources>

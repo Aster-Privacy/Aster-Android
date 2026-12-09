@@ -29,11 +29,16 @@ import org.astermail.android.api.recovery.ListInactiveKeySetsResponse
 import org.astermail.android.api.recovery.RecoveryShareData
 
 const val ARCHIVED_KEY_SETS_PENDING_CODE = "archived_key_sets_pending"
+const val MAX_ARCHIVED_KEY_SET_MOVES = 32
 
 data class ArchivedKeySetMove(
     val archived_key_set_rewraps: List<ArchivedKeySetRewrap> = emptyList(),
     val archived_key_sets_kept: List<String> = emptyList(),
 )
+
+class ArchivedKeySetsRateLimitedException : Exception("archived key sets rate limited")
+
+class ArchivedKeySetsUnreachableException(val count: Int) : Exception("archived key sets unreachable")
 
 fun is_archived_key_sets_pending(t: Throwable): Boolean =
     t is ApiError.Conflict && t.code == ARCHIVED_KEY_SETS_PENDING_CODE
@@ -44,26 +49,30 @@ suspend fun build_archived_key_set_move(
     unlock: suspend (String, ListInactiveKeySetsResponse) -> List<InactiveKeySetCodeUnlock>,
     open_key: (String, InactiveKeySetCodeUnlock) -> ByteArray,
     rewrap: suspend (ByteArray) -> List<RecoveryShareData>,
-): ArchivedKeySetMove {
+    used_codes: () -> Set<String> = { emptySet() },
+): ArchivedKeySetMove? {
     val listed = try {
         list()
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: Throwable) {
-        return ArchivedKeySetMove()
+        return null
     }
     val pending = linkedSetOf<String>().apply { addAll(listed.inactive_key_sets.map { it.id }) }
     if (pending.isEmpty()) return ArchivedKeySetMove()
+    if (pending.size > MAX_ARCHIVED_KEY_SET_MOVES) {
+        throw ArchivedKeySetsUnreachableException(pending.size - MAX_ARCHIVED_KEY_SET_MOVES)
+    }
     val rewraps = mutableListOf<ArchivedKeySetRewrap>()
 
-    for (code in old_codes.distinct()) {
-        if (pending.isEmpty()) break
+    val used = used_codes()
+    for (code in old_codes.distinct().filter { it !in used }) {
         val unlocked = try {
             unlock(code, listed)
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (limited: ApiError.RateLimited) {
-            break
+        } catch (_: ApiError.RateLimited) {
+            throw ArchivedKeySetsRateLimitedException()
         } catch (_: Throwable) {
             continue
         }
@@ -82,9 +91,31 @@ suspend fun build_archived_key_set_move(
                 recovery_key?.fill(0)
             }
         }
+        break
     }
 
-    return ArchivedKeySetMove(rewraps, pending.toList())
+    if (pending.isNotEmpty()) throw ArchivedKeySetsUnreachableException(pending.size)
+    return ArchivedKeySetMove(rewraps, emptyList())
+}
+
+class ArchivedKeySetMoveOnce(
+    private val build: suspend () -> ArchivedKeySetMove?,
+) {
+    private var built = false
+    private var move: ArchivedKeySetMove? = null
+
+    suspend fun get(): ArchivedKeySetMove? {
+        if (!built) {
+            move = build()
+            built = true
+        }
+        return move
+    }
+
+    fun invalidate() {
+        built = false
+        move = null
+    }
 }
 
 fun open_archived_recovery_key(code: String, key_set: InactiveKeySetCodeUnlock): ByteArray {
@@ -100,12 +131,14 @@ fun open_archived_recovery_key(code: String, key_set: InactiveKeySetCodeUnlock):
 suspend fun <T> retry_once_after_archived_pending(
     write: suspend () -> T,
     exhausted: () -> Throwable,
+    on_pending: () -> Unit = {},
 ): T {
     try {
         return write()
     } catch (refused: ApiError.Conflict) {
         if (!is_archived_key_sets_pending(refused)) throw refused
     }
+    on_pending()
     try {
         return write()
     } catch (refused: ApiError.Conflict) {

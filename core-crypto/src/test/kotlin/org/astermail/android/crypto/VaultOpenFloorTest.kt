@@ -193,4 +193,109 @@ class VaultOpenFloorTest {
         assertFalse(VaultOpenFloor.refuses_unbound())
         assertFalse(VaultOpenFloor.refuses_iterations(VaultKdf.DEFAULT_ITERATIONS))
     }
+
+    @Test
+    fun a_refusal_is_its_own_type_and_not_a_state_error() {
+        retire_unbound()
+        val error = runCatching { unwrap(seal(plaintext, bound = false)) }.exceptionOrNull()
+        assertTrue(error is VaultOpenRefusedException)
+        assertFalse(error is IllegalStateException)
+    }
+
+    private class MemoryFloorStore : VaultOpenFloorStore {
+        val saved_iterations = HashMap<String, Int>()
+        val retired = HashSet<String>()
+        var writes = 0
+
+        override fun iterations(account: String): Int? = saved_iterations[account]
+
+        override fun save_iterations(account: String, iterations: Int): Boolean {
+            writes += 1
+            saved_iterations[account] = iterations
+            return true
+        }
+
+        override fun unbound_retired(account: String): Boolean = account in retired
+
+        override fun save_unbound_retired(account: String): Boolean {
+            writes += 1
+            return retired.add(account)
+        }
+
+        override fun forget(account: String): Boolean {
+            writes += 1
+            saved_iterations.remove(account)
+            retired.remove(account)
+            return true
+        }
+    }
+
+    private class BrokenFloorStore : VaultOpenFloorStore {
+        override fun iterations(account: String): Int? = throw IllegalStateException("unreadable")
+        override fun save_iterations(account: String, iterations: Int): Boolean = throw IllegalStateException("unwritable")
+        override fun unbound_retired(account: String): Boolean = throw IllegalStateException("unreadable")
+        override fun save_unbound_retired(account: String): Boolean = throw IllegalStateException("unwritable")
+        override fun forget(account: String): Boolean = throw IllegalStateException("unwritable")
+    }
+
+    private fun restart_with(store: VaultOpenFloorStore) {
+        VaultOpenFloor.reset()
+        VaultOpenFloor.bind_account_source { account }
+        VaultOpenFloor.bind_store(store)
+        VaultOpenFloor.enforced = true
+    }
+
+    @Test
+    fun the_strength_floor_survives_a_restart() {
+        val store = MemoryFloorStore()
+        restart_with(store)
+        VaultOpenFloor.note_written(VaultKdf.LEVEL2_ITERATIONS)
+        restart_with(store)
+        assertThrows(VaultKdfBelowFloorException::class.java) {
+            unwrap(seal(plaintext, bound = true, iterations = VaultKdf.DEFAULT_ITERATIONS))
+        }
+        account = "user-b"
+        assertEquals(VaultKdf.DEFAULT_ITERATIONS, unwrap(seal(plaintext, bound = true)).iterations)
+    }
+
+    @Test
+    fun the_retired_format_survives_a_restart() {
+        val store = MemoryFloorStore()
+        restart_with(store)
+        unwrap(seal(retiring_plaintext, bound = true))
+        restart_with(store)
+        assertThrows(UnboundVaultRefusedException::class.java) { unwrap(seal(plaintext, bound = false)) }
+    }
+
+    @Test
+    fun an_unreadable_floor_store_never_refuses() {
+        restart_with(BrokenFloorStore())
+        VaultOpenFloor.note_written(VaultKdf.DEFAULT_ITERATIONS)
+        assertArrayEquals(plaintext, unwrap(seal(plaintext, bound = false)).plaintext)
+        assertEquals(VaultKdf.DEFAULT_ITERATIONS, unwrap(seal(plaintext, bound = true)).iterations)
+        VaultOpenFloor.forget("user-a")
+    }
+
+    @Test
+    fun with_the_switch_off_nothing_is_persisted() {
+        val store = MemoryFloorStore()
+        VaultOpenFloor.bind_store(store)
+        VaultOpenFloor.note_written(VaultKdf.LEVEL2_ITERATIONS)
+        unwrap(seal(retiring_plaintext, bound = true, iterations = VaultKdf.LEVEL2_ITERATIONS), reported = VaultKdf.LEVEL2_ITERATIONS)
+        VaultOpenFloor.note_format_retired()
+        VaultOpenFloor.forget("user-a")
+        assertEquals(0, store.writes)
+    }
+
+    @Test
+    fun forgetting_the_account_clears_its_saved_floor() {
+        val store = MemoryFloorStore()
+        restart_with(store)
+        VaultOpenFloor.note_written(VaultKdf.LEVEL2_ITERATIONS)
+        VaultOpenFloor.note_format_retired()
+        VaultOpenFloor.forget("user-a")
+        restart_with(store)
+        assertFalse(VaultOpenFloor.refuses_unbound())
+        assertFalse(VaultOpenFloor.refuses_iterations(VaultKdf.DEFAULT_ITERATIONS))
+    }
 }

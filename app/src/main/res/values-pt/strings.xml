@@ -1218,6 +1218,7 @@
     <string name="failed_sign_out_other_sessions">Não foi possível terminar as outras sessões</string>
     <string name="scan_complete">Análise concluída</string>
     <string name="current_password_incorrect">A palavra-passe atual está incorreta</string>
+    <string name="password_change_vault_refused">Não foi possível carregar as chaves da sua conta com segurança neste dispositivo, por isso sua senha não foi alterada. Tente novamente mais tarde. Se isso continuar acontecendo, entre em contato com o suporte.</string>
     <string name="password_change_background_reencrypt_failed">A sua palavra-passe foi alterada. O Aster Mail ainda está a reencriptar parte do seu correio enviado e termina esse processo em segundo plano.</string>
     <string name="locked_data_banner_message">Alguns dos seus dados encriptados mais antigos estão bloqueados.</string>
     <string name="locked_data_banner_action">Recuperar dados</string>
@@ -3952,5 +3953,9 @@
     <string name="onboarding_rule_match">As palavras-passe coincidem</string>
     <string name="recovery_code_retired">Este código de recuperação pertence a um conjunto antigo que já não funciona. Introduza um código do seu conjunto mais recente.</string>
     <string name="recovery_codes_archived_pending">Não foi possível guardar os seus códigos de recuperação porque chaves antigas da sua conta mudaram durante a gravação. Tente novamente.</string>
+    <string name="recovery_codes_archived_rate_limited">Não foi possível renovar os seus códigos de recuperação porque houve demasiadas tentativas com códigos de recuperação na sua conta. Aguarde 30 minutos e tente novamente.</string>
+    <string name="recovery_codes_archived_unreachable">Não foi possível renovar os seus códigos de recuperação porque algumas chaves antigas da sua conta não podem ser transferidas para os novos códigos. Os seus códigos de recuperação atuais continuam a funcionar. Contacte o suporte para obter ajuda.</string>
     <string name="error_recovery_backup_older">Esta cópia de recuperação é mais antiga do que as chaves da sua conta, por isso não pode restaurar a sua conta. Utilize um código do seu conjunto mais recente ou contacte o suporte.</string>
+    <string name="error_recovery_backup_newer">Este backup de recuperação é mais recente que o salvo para sua conta, por isso não pode restaurar sua conta. Entre em contato com o suporte para obter ajuda.</string>
+    <string name="error_recovery_backup_other_account">Este backup de recuperação pertence a outra conta. Verifique o endereço de e-mail e digite um código de recuperação dessa conta.</string>
 </resources>

@@ -215,7 +215,7 @@ fun fold_pgp_history(
 fun history_covered_by(
     vault: JSONObject,
     archived: List<JSONObject>,
-    unlocks: (String) -> Boolean,
+    @Suppress("UNUSED_PARAMETER") unlocks: (String) -> Boolean,
     identity: (String) -> String = ::pgp_key_identity,
     pgp_history_limited: Boolean = false,
 ): Boolean {
@@ -227,8 +227,7 @@ fun history_covered_by(
     for (source in archived) {
         for (key in archived_pgp_keys(source)) {
             val fingerprint = private_key_fingerprint(key, identity) ?: continue
-            if (fingerprint in known_pgp) continue
-            if (unlocks(key)) return false
+            if (fingerprint !in known_pgp) return false
         }
     }
     return true
@@ -245,3 +244,23 @@ fun history_kept_by(vault: JSONObject, archived: List<JSONObject>): Boolean {
 }
 
 fun vault_history_absorbed_field(covered: Boolean): Boolean? = if (covered) true else null
+
+private const val ABSORBED_HISTORY_DIGESTS_MAX = 100
+
+fun absorbed_history_digests(entries: List<VaultHistoryEntry>): List<String>? {
+    if (entries.isEmpty() || entries.size > ABSORBED_HISTORY_DIGESTS_MAX) return null
+    val digests = LinkedHashSet<String>()
+    for (entry in entries) {
+        val raw = runCatching { Base64.getDecoder().decode(entry.encrypted_vault.trim()) }.getOrNull() ?: return null
+        digests.add(Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(raw)))
+    }
+    return digests.toList()
+}
+
+fun vault_history_absorbed_digests_field(covered: Boolean, entries: List<VaultHistoryEntry>): List<String>? =
+    if (covered) absorbed_history_digests(entries) else null
+
+suspend fun vault_history_for_change(
+    enabled: Boolean,
+    open: suspend () -> List<org.json.JSONObject>?,
+): List<org.json.JSONObject>? = if (enabled) open() else null

@@ -147,7 +147,7 @@ class RecoveryBackupFormatTest {
         floors.raise("user-1", 10L, "user@astermail.org")
         val foreign = seal_vault_backup(vault("foreign"), key, RecoveryBackupBinding("user-2", 500L))
 
-        assertThrows(RecoveryBackupStaleException::class.java) {
+        assertThrows(RecoveryBackupOtherAccountException::class.java) {
             floors.open_for_recovery(foreign.encrypted_data, foreign.nonce, foreign.salt, key, "user@astermail.org")
         }
     }

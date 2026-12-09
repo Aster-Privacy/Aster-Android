@@ -31,6 +31,7 @@ import io.mockk.unmockkAll
 import kotlinx.coroutines.runBlocking
 import org.astermail.android.api.ApiError
 import org.astermail.android.api.recovery.CodesStatusResponse
+import org.astermail.android.api.recovery.ListInactiveKeySetsResponse
 import org.astermail.android.api.recovery.RecoveryApi
 import org.astermail.android.api.recovery.SaveRecoveryBackupRequest
 import org.astermail.android.api.recovery.SaveRecoveryBackupResponse
@@ -51,6 +52,7 @@ import org.astermail.android.storage.SessionKeyStore
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -63,6 +65,7 @@ class RecoveryRotationRefusalTest {
 
     private val step_up_token = "step-up-once"
     private val saved_tokens = mutableListOf<String?>()
+    private val saved_requests = mutableListOf<SaveRecoveryBackupRequest>()
     private lateinit var recovery_api: RecoveryApi
 
     @Before
@@ -99,6 +102,7 @@ class RecoveryRotationRefusalTest {
         coEvery { recovery_api.backup(any()) } answers {
             val request = firstArg<SaveRecoveryBackupRequest>()
             saved_tokens += request.step_up_token
+            saved_requests += request
             if (saved_tokens.size == 1) {
                 throw ApiError.Conflict("refused", code, mapOf("backup_generation" to "3"))
             }
@@ -156,4 +160,36 @@ class RecoveryRotationRefusalTest {
     @Test
     fun `a rotation refused as too far ahead retries with the same step-up`() =
         assert_one_step_up_through_refusal(RECOVERY_BACKUP_GENERATION_TOO_FAR_CODE)
+
+    @Test
+    fun `with the key set switch off a renewal never lists archived sets`() = runBlocking {
+        val repository = repository_refusing_once_with(RECOVERY_BACKUP_OUTDATED_CODE)
+        repository.move_archived_code_wraps = { false }
+
+        repository.rotate_recovery_codes(step_up_token)
+
+        coVerify(exactly = 0) { recovery_api.list_inactive_key_sets() }
+        coVerify(exactly = 0) { recovery_api.unlock_inactive_key_sets_with_code(any()) }
+        assertEquals(2, saved_requests.size)
+        saved_requests.forEach { request ->
+            assertNull(request.archived_key_set_rewraps)
+            assertNull(request.archived_key_sets_kept)
+        }
+    }
+
+    @Test
+    fun `with the key set switch on the move is built once across a refused save`() = runBlocking {
+        val repository = repository_refusing_once_with(RECOVERY_BACKUP_OUTDATED_CODE)
+        coEvery { recovery_api.list_inactive_key_sets() } returns ListInactiveKeySetsResponse(emptyList())
+        repository.move_archived_code_wraps = { true }
+
+        repository.rotate_recovery_codes(step_up_token)
+
+        coVerify(exactly = 1) { recovery_api.list_inactive_key_sets() }
+        assertEquals(2, saved_requests.size)
+        saved_requests.forEach { request ->
+            assertEquals(emptyList<Any>(), request.archived_key_set_rewraps)
+            assertEquals(emptyList<Any>(), request.archived_key_sets_kept)
+        }
+    }
 }

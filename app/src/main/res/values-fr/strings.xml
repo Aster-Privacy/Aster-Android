@@ -1275,6 +1275,7 @@
     <string name="failed_sign_out_other_sessions">Impossible de déconnecter les autres sessions</string>
     <string name="scan_complete">Analyse terminée</string>
     <string name="current_password_incorrect">Le mot de passe actuel est incorrect</string>
+    <string name="password_change_vault_refused">Les clés de votre compte n\'ont pas pu être chargées de façon sûre sur cet appareil. Votre mot de passe n\'a donc pas été modifié. Réessayez plus tard. Si le problème persiste, contactez l\'assistance.</string>
     <string name="password_change_background_reencrypt_failed">Votre mot de passe a changé. Aster Mail rechiffre encore une partie de vos messages envoyés et termine en arrière-plan.</string>
     <string name="locked_data_banner_message">Certaines de vos anciennes données chiffrées sont verrouillées.</string>
     <string name="locked_data_banner_action">Récupérer les données</string>
@@ -3981,5 +3982,9 @@
     <string name="onboarding_rule_match">Les mots de passe correspondent</string>
     <string name="recovery_code_retired">Ce code de récupération provient d\'un ancien jeu qui ne fonctionne plus. Saisissez un code de votre jeu le plus récent.</string>
     <string name="recovery_codes_archived_pending">Vos codes de récupération n\'ont pas pu être enregistrés, car d\'anciennes clés de votre compte ont changé pendant l\'enregistrement. Réessayez.</string>
+    <string name="recovery_codes_archived_rate_limited">Vos codes de récupération n\'ont pas pu être renouvelés, car il y a eu trop de tentatives avec des codes de récupération sur votre compte. Attendez 30 minutes, puis réessayez.</string>
+    <string name="recovery_codes_archived_unreachable">Vos codes de récupération n\'ont pas pu être renouvelés, car certaines anciennes clés de votre compte ne peuvent pas être transférées vers les nouveaux codes. Vos codes de récupération actuels fonctionnent toujours. Contactez l\'assistance pour obtenir de l\'aide.</string>
     <string name="error_recovery_backup_older">Cette sauvegarde de récupération est plus ancienne que les clés de votre compte et ne peut donc pas le restaurer. Utilisez un code de votre jeu le plus récent ou contactez l\'assistance.</string>
+    <string name="error_recovery_backup_newer">Cette sauvegarde de récupération est plus récente que celle enregistrée pour votre compte. Elle ne peut donc pas restaurer votre compte. Contactez l\'assistance pour obtenir de l\'aide.</string>
+    <string name="error_recovery_backup_other_account">Cette sauvegarde de récupération appartient à un autre compte. Vérifiez l\'adresse e-mail, puis saisissez un code de récupération de ce compte.</string>
 </resources>

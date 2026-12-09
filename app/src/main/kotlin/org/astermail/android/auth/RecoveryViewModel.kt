@@ -59,6 +59,21 @@ internal const val RECOVERY_BACKUP_OLDER_CODE = "RECOVERY_VAULT_DOWNGRADE"
 internal fun is_recovery_backup_older(t: Throwable): Boolean =
     t is ApiError.Conflict && t.code == RECOVERY_BACKUP_OLDER_CODE
 
+internal fun is_recovery_backup_newer(t: Throwable): Boolean =
+    t is ApiError.Conflict &&
+        t.code == org.astermail.android.crypto.storage_rotation.RECOVERY_BACKUP_GENERATION_TOO_FAR_CODE
+
+internal fun recovery_newer_backup_state(s: RecoveryUiState, t: Throwable, message: String): RecoveryUiState? {
+    if (!is_recovery_backup_newer(t)) return null
+    return s.copy(step = RecoveryStep.password, is_loading = false, error = message, processing_status = "")
+}
+
+internal fun recovery_backup_refusal_message(
+    t: Throwable,
+    other_account: String,
+    fallback: String,
+): String = if (t is RecoveryBackupOtherAccountException) other_account else fallback
+
 internal fun recovery_older_backup_state(s: RecoveryUiState, t: Throwable, message: String): RecoveryUiState? {
     if (!is_recovery_backup_older(t)) return null
     return s.copy(step = RecoveryStep.password, is_loading = false, error = message, processing_status = "")
@@ -572,6 +587,15 @@ class RecoveryViewModel @Inject constructor(
                     _state.value = older_backup_state
                     return@launch
                 }
+                val newer_backup_state = recovery_newer_backup_state(
+                    _state.value,
+                    t,
+                    ctx.getString(R.string.error_recovery_backup_newer),
+                )
+                if (newer_backup_state != null) {
+                    _state.value = newer_backup_state
+                    return@launch
+                }
                 val restart_message = recovery_restart_message(t)
                 if (restart_message != null) {
                     reset_recovery_session()
@@ -599,6 +623,7 @@ class RecoveryViewModel @Inject constructor(
         is_client_upgrade_error(t) -> null
         t is ApiError.Conflict && t.code == "VAULT_CHANGED" -> null
         is_recovery_backup_older(t) -> null
+        is_recovery_backup_newer(t) -> null
         else -> recovery_restart_reason(t)
     }
 
@@ -672,7 +697,11 @@ class RecoveryViewModel @Inject constructor(
         is java.net.ConnectException -> ctx.getString(R.string.error_no_connection)
         is java.net.SocketTimeoutException -> ctx.getString(R.string.error_timeout)
         is javax.net.ssl.SSLException -> ctx.getString(R.string.error_ssl)
-        else -> ctx.getString(fallback)
+        else -> recovery_backup_refusal_message(
+            t,
+            ctx.getString(R.string.error_recovery_backup_other_account),
+            ctx.getString(fallback),
+        )
     }
 
     private fun lockout_message(t: ApiError.RateLimited): String {

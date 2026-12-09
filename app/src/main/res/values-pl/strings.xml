@@ -1219,6 +1219,7 @@
     <string name="failed_sign_out_other_sessions">Nie udało się wylogować z innych sesji</string>
     <string name="scan_complete">Skanowanie ukończone</string>
     <string name="current_password_incorrect">Aktualne hasło jest nieprawidłowe</string>
+    <string name="password_change_vault_refused">Nie udało się bezpiecznie wczytać kluczy konta na tym urządzeniu, więc hasło nie zostało zmienione. Proszę spróbować ponownie później. Jeśli problem się powtarza, proszę skontaktować się z pomocą techniczną.</string>
     <string name="password_change_background_reencrypt_failed">Hasło zostało zmienione. Aster Mail nadal ponownie szyfruje część wysłanych wiadomości i kończy to w tle.</string>
     <string name="locked_data_banner_message">Część Twoich starszych zaszyfrowanych danych jest zablokowana.</string>
     <string name="locked_data_banner_action">Odzyskaj dane</string>
@@ -3994,5 +3995,9 @@
     <string name="onboarding_rule_match">Hasła są zgodne</string>
     <string name="recovery_code_retired">Ten kod odzyskiwania pochodzi ze starszego zestawu, który już nie działa. Wpisz kod z najnowszego zestawu.</string>
     <string name="recovery_codes_archived_pending">Nie udało się zapisać kodów odzyskiwania, ponieważ starsze klucze na Twoim koncie zmieniły się podczas zapisywania. Spróbuj ponownie.</string>
+    <string name="recovery_codes_archived_rate_limited">Nie udało się odnowić kodów odzyskiwania, ponieważ na Twoim koncie było zbyt wiele prób użycia kodów odzyskiwania. Odczekaj 30 minut, a następnie spróbuj ponownie.</string>
+    <string name="recovery_codes_archived_unreachable">Nie udało się odnowić kodów odzyskiwania, ponieważ niektórych starszych kluczy na Twoim koncie nie można przenieść do nowych kodów. Twoje obecne kody odzyskiwania nadal działają. Skontaktuj się z pomocą techniczną.</string>
     <string name="error_recovery_backup_older">Ta kopia odzyskiwania jest starsza niż klucze na Twoim koncie, więc nie może przywrócić konta. Użyj kodu z najnowszego zestawu lub skontaktuj się z pomocą techniczną.</string>
+    <string name="error_recovery_backup_newer">Ta kopia zapasowa odzyskiwania jest nowsza niż kopia zapisana dla konta, więc nie może przywrócić konta. Proszę skontaktować się z pomocą techniczną.</string>
+    <string name="error_recovery_backup_other_account">Ta kopia zapasowa odzyskiwania należy do innego konta. Proszę sprawdzić adres e-mail, a następnie wpisać kod odzyskiwania dla tego konta.</string>
 </resources>
