@@ -1,0 +1,7 @@
+Bug fixes and improvements:
+
+- The app no longer freezes at startup on some phones.
+- Large inboxes, including imported mail, load much faster.
+- Messages that take longer to load no longer stay on Loading.
+- Search keeps indexing where it left off after a restart.
+- The advanced search sheet no longer bounces when you drag it up.
