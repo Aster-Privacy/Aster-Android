@@ -520,6 +520,7 @@ data class InboxItem(
     val is_pgp_placeholder: Boolean = false,
     val is_envelope_missing: Boolean = false,
     val is_envelope_settling: Boolean = false,
+    val is_thread_carried: Boolean = false,
 )
 
 class MetadataUndecryptableException : IllegalStateException("metadata cannot be decrypted on this device")

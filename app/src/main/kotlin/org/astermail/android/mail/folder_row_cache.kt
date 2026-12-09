@@ -244,7 +244,42 @@ fun carry_decrypted_content(item: InboxItem, previous: InboxItem?): InboxItem {
 fun folder_cache_carry_decrypted(items: List<InboxItem>, previous: List<InboxItem>): List<InboxItem> {
     if (previous.isEmpty() || items.none { it.is_undecryptable || it.is_envelope_missing }) return items
     val previous_by_id = previous.associateBy { it.id }
-    return items.map { carry_decrypted_content(it, previous_by_id[it.id]) }
+    val carried = items.map { carry_decrypted_content(it, previous_by_id[it.id]) }
+    if (carried.none(::awaits_thread_content)) return carried
+    val listed_ids = carried.mapTo(HashSet()) { it.id }
+    val previous_by_thread = HashMap<String, InboxItem>()
+    previous.forEach { row ->
+        val token = row.thread_token?.takeIf { it.isNotBlank() } ?: return@forEach
+        if (row.id in listed_ids || !can_lend_thread_content(row)) return@forEach
+        previous_by_thread.putIfAbsent(token, row)
+    }
+    if (previous_by_thread.isEmpty()) return carried
+    return carried.map { carry_thread_content(it, previous_by_thread) }
+}
+
+private fun awaits_thread_content(item: InboxItem): Boolean =
+    !item.thread_token.isNullOrBlank() && (item.is_envelope_missing || is_envelope_pending_row(item))
+
+private fun can_lend_thread_content(row: InboxItem): Boolean =
+    !row.is_undecryptable &&
+        (!row.is_envelope_missing || row.is_thread_carried) &&
+        row.sender_name.isNotBlank() &&
+        row.subject.isNotBlank() &&
+        !inbox_row_is_blank(row)
+
+fun carry_thread_content(item: InboxItem, previous_by_thread: Map<String, InboxItem>): InboxItem {
+    if (!awaits_thread_content(item)) return item
+    val previous = previous_by_thread[item.thread_token] ?: return item
+    return item.copy(
+        sender_name = previous.sender_name,
+        sender_email = previous.sender_email,
+        display_sender_name = previous.display_sender_name,
+        display_sender_email = previous.display_sender_email,
+        subject = previous.subject,
+        preview = "",
+        category = previous.category,
+        is_thread_carried = true,
+    )
 }
 
 fun inbox_row_is_blank(item: InboxItem): Boolean =
