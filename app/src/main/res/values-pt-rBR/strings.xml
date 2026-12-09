@@ -104,8 +104,7 @@
     <string name="email_address">Endereço de e-mail</string>
     <string name="back_to_sign_in">Voltar para login</string>
     <string name="recovery_email_sent">Verifique seu e-mail</string>
-    <string name="recovery_email_sent_description">Se esta conta tiver um e-mail de recuperação verificado, o Aster Mail enviou um link de redefinição para ele. O link expira em 30 minutos. Se você não encontrar o e-mail, verifique a pasta de spam.</string>
-    <string name="reset_link_sent_next">Depois de escolher uma nova senha, volte a este app e entre na sua conta.</string>
+    <string name="recovery_email_sent_description">Se esta conta tiver um e-mail de recuperação verificado, o Aster enviou um link de redefinição para ele. O link expira em 30 minutos. Se você não encontrar o e-mail, verifique a pasta de spam.</string>
     <string name="use_recovery_code_instead">Usar um código de recuperação</string>
     <string name="resend_reset_link">Reenviar link</string>
     <string name="resend_reset_link_in">Reenviar em %1$d s</string>
@@ -124,7 +123,7 @@
     <string name="strength_good">Boa</string>
     <string name="strength_strong">Forte</string>
     <string name="recovering_your_account">Recuperando sua conta</string>
-    <string name="please_dont_close_app">Não feche o aplicativo</string>
+    <string name="please_dont_close_app">Mantenha o app aberto enquanto o Aster recupera sua conta.</string>
     <string name="save_new_recovery_codes">Salvar novos códigos de recuperação</string>
     <string name="old_codes_invalidated">Seus códigos de recuperação antigos não funcionam mais. Guarde estes em um lugar seguro, como um gerenciador de senhas ou uma cópia impressa. Cada código funciona uma vez.</string>
     <string name="show_codes">Mostrar códigos</string>
@@ -3438,11 +3437,11 @@
     <string name="i_saved_these_codes">Salvei estes códigos</string>
     <string name="other_way_code_desc">Digite um dos códigos que você salvou. Todos os seus e-mails continuam legíveis.</string>
     <string name="other_way_code_title">Usar um código de recuperação</string>
-    <string name="other_way_email_desc">O Aster Mail envia um link para seu e-mail de recuperação para que você escolha uma nova senha.</string>
+    <string name="other_way_email_desc">O Aster envia um link para seu e-mail de recuperação para que você escolha uma nova senha.</string>
     <string name="other_way_email_title">Redefinir com seu e-mail de recuperação</string>
     <string name="other_way_none_desc">Fale com o suporte e ajudamos com os próximos passos.</string>
     <string name="support_step_title">Falar com o suporte</string>
-    <string name="support_step_desc">O Aster Mail não consegue ler seus dados criptografados, então ninguém os desbloqueia sem um código de recuperação ou seu e-mail de recuperação. O suporte pode verificar sua conta e ajudar com os próximos passos.</string>
+    <string name="support_step_desc">O Aster não consegue ler seus dados criptografados, então ninguém os desbloqueia sem um código de recuperação ou seu e-mail de recuperação. O suporte pode verificar sua conta e ajudar com os próximos passos.</string>
     <string name="support_email_action">Enviar e-mail ao suporte</string>
     <string name="support_help_center">Abrir o centro de ajuda</string>
     <string name="other_way_none_title">Não tenho nenhuma destas opções</string>
@@ -3454,7 +3453,7 @@
     <string name="recovery_codes_print_title">Códigos de recuperação do Aster Mail</string>
     <string name="recovery_codes_unavailable">Seus códigos não estão salvos neste dispositivo. Obtenha novos códigos para vê-los.</string>
     <string name="recovery_codes_view_desc">Cada código funciona uma vez. Os códigos usados aparecem riscados.</string>
-    <string name="reset_account_desc">O Aster Mail envia um link para seu e-mail de recuperação. Abra o link para escolher uma nova senha. Seus e-mails anteriores continuam criptografados até que você os desbloqueie com um código de recuperação ou sua senha anterior.</string>
+    <string name="reset_account_desc">O Aster envia um link para seu e-mail de recuperação. Abra o link para escolher uma nova senha. Seus e-mails anteriores continuam criptografados até que você os desbloqueie com um código de recuperação ou sua senha anterior.</string>
     <string name="review_devices_signed_out">Os outros dispositivos foram desconectados.</string>
     <string name="review_no_recovery_email">Sem e-mail de recuperação.</string>
     <string name="review_recovery_email_kept">Seu e-mail de recuperação continua configurado.</string>
@@ -3945,7 +3944,7 @@
     <string name="onboarding_plan_value_subtitle">Todos os planos mantêm seu e-mail criptografado e sem anúncios. Os planos pagos adicionam armazenamento, aliases e domínios próprios.</string>
     <string name="signup_plan_free_includes">O Free inclui 10 GB de armazenamento, 5 aliases e 1 domínio personalizado.</string>
     <string name="onboarding_address_label">Seu endereço Aster</string>
-    <string name="onboarding_address_subtitle">Escolha o endereço que você usa para enviar e receber e-mails. Você pode adicionar mais endereços depois.</string>
+    <string name="onboarding_address_subtitle">Escolha seu endereço. Uma conta Aster para todos os serviços Aster.</string>
     <string name="setup_stage_keys">Criando suas chaves de criptografia</string>
     <string name="setup_stage_lock">Protegendo-as com sua senha</string>
     <string name="setup_stage_inbox">Configurando sua caixa de entrada</string>
@@ -3953,4 +3952,6 @@
     <string name="onboarding_rule_case">Letras maiúsculas e minúsculas</string>
     <string name="onboarding_rule_number">Pelo menos um número</string>
     <string name="onboarding_rule_match">As senhas coincidem</string>
+    <string name="recovery_codes_only_way">O Aster não vê sua senha nem lê seus e-mails. Se você esquecer a senha, vai precisar destes códigos para recuperar sua conta.</string>
+    <string name="review_keys_left_locked">Suas chaves de criptografia foram mantidas, mas continuam bloqueadas com a senha anterior. Para ler seus e-mails, selecione Recuperar dados no aviso e digite essa senha.</string>
 </resources>

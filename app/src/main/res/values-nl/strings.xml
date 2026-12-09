@@ -104,8 +104,7 @@
     <string name="email_address">E-mailadres</string>
     <string name="back_to_sign_in">Terug naar inloggen</string>
     <string name="recovery_email_sent">Controleer je e-mail</string>
-    <string name="recovery_email_sent_description">Als dit account een geverifieerde herstel-e-mail heeft, heeft Aster Mail daar een link naartoe gestuurd. De link verloopt over 30 minuten. Zie je de e-mail niet, controleer dan je spammap.</string>
-    <string name="reset_link_sent_next">Nadat je een nieuw wachtwoord hebt gekozen, ga je terug naar deze app en log je in.</string>
+    <string name="recovery_email_sent_description">Als dit account een geverifieerde herstel-e-mail heeft, heeft Aster daar een link naartoe gestuurd. De link verloopt over 30 minuten. Zie je de e-mail niet, controleer dan je spammap.</string>
     <string name="use_recovery_code_instead">Gebruik in plaats daarvan een herstelcode</string>
     <string name="resend_reset_link">Link opnieuw sturen</string>
     <string name="resend_reset_link_in">Opnieuw sturen over %1$d s</string>
@@ -124,7 +123,7 @@
     <string name="strength_good">Goed</string>
     <string name="strength_strong">Sterk</string>
     <string name="recovering_your_account">Je account herstellen</string>
-    <string name="please_dont_close_app">Sluit de app niet</string>
+    <string name="please_dont_close_app">Houd de app open terwijl Aster je account herstelt.</string>
     <string name="save_new_recovery_codes">Nieuwe herstelcodes opslaan</string>
     <string name="old_codes_invalidated">Je oude herstelcodes werken niet meer. Bewaar deze op een veilige plek, zoals een wachtwoordmanager of een afdruk. Elke code werkt één keer.</string>
     <string name="show_codes">Codes tonen</string>
@@ -3413,11 +3412,11 @@
     <string name="i_saved_these_codes">Ik heb deze codes opgeslagen</string>
     <string name="other_way_code_desc">Voer een van de codes in die je hebt bewaard. Al je e-mail blijft leesbaar.</string>
     <string name="other_way_code_title">Een herstelcode gebruiken</string>
-    <string name="other_way_email_desc">Aster Mail stuurt een link naar je herstel-e-mail, zodat je een nieuw wachtwoord kunt kiezen.</string>
+    <string name="other_way_email_desc">Aster stuurt een link naar je herstel-e-mail, zodat je een nieuw wachtwoord kunt kiezen.</string>
     <string name="other_way_email_title">Opnieuw instellen met je herstel-e-mail</string>
     <string name="other_way_none_desc">Neem contact op met support, dan helpen we je met de volgende stappen.</string>
     <string name="support_step_title">Contact opnemen met support</string>
-    <string name="support_step_desc">Aster Mail kan je versleutelde gegevens niet lezen, dus niemand kan ze ontgrendelen zonder een herstelcode of je herstel-e-mail. Support kan je account controleren en je helpen met de volgende stappen.</string>
+    <string name="support_step_desc">Aster kan je versleutelde gegevens niet lezen, dus niemand kan ze ontgrendelen zonder een herstelcode of je herstel-e-mail. Support kan je account controleren en je helpen met de volgende stappen.</string>
     <string name="support_email_action">Support mailen</string>
     <string name="support_help_center">Naar het helpcentrum</string>
     <string name="other_way_none_title">Ik heb hier niets van</string>
@@ -3429,7 +3428,7 @@
     <string name="recovery_codes_print_title">Aster Mail-herstelcodes</string>
     <string name="recovery_codes_unavailable">Je codes staan niet op dit apparaat. Haal nieuwe codes op om ze te zien.</string>
     <string name="recovery_codes_view_desc">Elke code werkt één keer. Gebruikte codes zijn doorgestreept.</string>
-    <string name="reset_account_desc">Aster Mail stuurt een link naar je herstel-e-mail. Open de link om een nieuw wachtwoord te kiezen. Je eerdere e-mail blijft versleuteld totdat je die ontgrendelt met een herstelcode of je vorige wachtwoord.</string>
+    <string name="reset_account_desc">Aster stuurt een link naar je herstel-e-mail. Open de link om een nieuw wachtwoord te kiezen. Je eerdere e-mail blijft versleuteld totdat je die ontgrendelt met een herstelcode of je vorige wachtwoord.</string>
     <string name="review_devices_signed_out">Andere apparaten zijn afgemeld.</string>
     <string name="review_no_recovery_email">Geen herstel-e-mail.</string>
     <string name="review_recovery_email_kept">Je herstel-e-mail is nog ingesteld.</string>
@@ -3919,7 +3918,7 @@
     <string name="onboarding_plan_value_subtitle">Elk abonnement houdt je e-mail versleuteld en reclamevrij. Betaalde abonnementen voegen opslag, aliassen en eigen domeinen toe.</string>
     <string name="signup_plan_free_includes">Free bevat 10 GB opslag, 5 aliassen en 1 eigen domein.</string>
     <string name="onboarding_address_label">Je Aster-adres</string>
-    <string name="onboarding_address_subtitle">Kies het adres waarmee je e-mail verstuurt en ontvangt. Je kunt later meer adressen toevoegen.</string>
+    <string name="onboarding_address_subtitle">Kies je adres. Eén Aster-account voor alle Aster-diensten.</string>
     <string name="setup_stage_keys">Je versleutelingssleutels worden gemaakt</string>
     <string name="setup_stage_lock">Ze worden vergrendeld met je wachtwoord</string>
     <string name="setup_stage_inbox">Je inbox wordt ingesteld</string>
@@ -3927,4 +3926,6 @@
     <string name="onboarding_rule_case">Hoofdletters en kleine letters</string>
     <string name="onboarding_rule_number">Minimaal één cijfer</string>
     <string name="onboarding_rule_match">Wachtwoorden komen overeen</string>
+    <string name="recovery_codes_only_way">Aster kan je wachtwoord niet zien en je e-mail niet lezen. Als je je wachtwoord vergeet, heb je deze codes nodig om je account te herstellen.</string>
+    <string name="review_keys_left_locked">Je versleutelingssleutels blijven behouden, maar zijn nog vergrendeld met je vorige wachtwoord. Selecteer Gegevens herstellen in de banner en voer dat wachtwoord in om je e-mail te lezen.</string>
 </resources>

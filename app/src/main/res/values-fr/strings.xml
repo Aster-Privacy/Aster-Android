@@ -109,8 +109,7 @@
     <string name="email_address">Adresse e-mail</string>
     <string name="back_to_sign_in">Retour à la connexion</string>
     <string name="recovery_email_sent">Consultez vos e-mails</string>
-    <string name="recovery_email_sent_description">Si ce compte a un e-mail de récupération vérifié, Aster Mail y a envoyé un lien de réinitialisation. Le lien expire dans 30 minutes. Si vous ne voyez pas l\'e-mail, vérifiez votre dossier de courrier indésirable.</string>
-    <string name="reset_link_sent_next">Après avoir choisi un nouveau mot de passe, revenez dans cette app et connectez-vous.</string>
+    <string name="recovery_email_sent_description">Si ce compte a un e-mail de récupération vérifié, Aster y a envoyé un lien de réinitialisation. Le lien expire dans 30 minutes. Si vous ne voyez pas l\'e-mail, vérifiez votre dossier de courrier indésirable.</string>
     <string name="use_recovery_code_instead">Utiliser un code de récupération</string>
     <string name="resend_reset_link">Renvoyer le lien</string>
     <string name="resend_reset_link_in">Renvoyer dans %1$d s</string>
@@ -129,7 +128,7 @@
     <string name="strength_good">Bon</string>
     <string name="strength_strong">Fort</string>
     <string name="recovering_your_account">Récupération de votre compte</string>
-    <string name="please_dont_close_app">Ne fermez pas l\'application</string>
+    <string name="please_dont_close_app">Laissez l\'app ouverte pendant qu\'Aster récupère votre compte.</string>
     <string name="save_new_recovery_codes">Enregistrer les nouveaux codes de récupération</string>
     <string name="old_codes_invalidated">Vos anciens codes de récupération ne fonctionnent plus. Conservez ceux-ci en lieu sûr, par exemple dans un gestionnaire de mots de passe ou sur une copie imprimée. Chaque code fonctionne une seule fois.</string>
     <string name="show_codes">Afficher les codes</string>
@@ -3468,11 +3467,11 @@
     <string name="i_saved_these_codes">J\'ai enregistré ces codes</string>
     <string name="other_way_code_desc">Saisissez l\'un des codes que vous avez enregistrés. Tous vos e-mails restent lisibles.</string>
     <string name="other_way_code_title">Utiliser un code de récupération</string>
-    <string name="other_way_email_desc">Aster Mail envoie un lien à votre e-mail de récupération pour que vous puissiez choisir un nouveau mot de passe.</string>
+    <string name="other_way_email_desc">Aster envoie un lien à votre e-mail de récupération pour que vous puissiez choisir un nouveau mot de passe.</string>
     <string name="other_way_email_title">Réinitialiser avec votre e-mail de récupération</string>
     <string name="other_way_none_desc">Contactez l\'assistance pour obtenir de l\'aide pour la suite.</string>
     <string name="support_step_title">Contacter l\'assistance</string>
-    <string name="support_step_desc">Aster Mail ne peut pas lire vos données chiffrées, donc personne ne peut les déverrouiller sans un code de récupération ou votre e-mail de récupération. Le support peut vérifier votre compte et vous aider pour la suite.</string>
+    <string name="support_step_desc">Aster ne peut pas lire vos données chiffrées, donc personne ne peut les déverrouiller sans un code de récupération ou votre e-mail de récupération. Le support peut vérifier votre compte et vous aider pour la suite.</string>
     <string name="support_email_action">Écrire à l\'assistance</string>
     <string name="support_help_center">Ouvrir le centre d\'aide</string>
     <string name="other_way_none_title">Je n\'ai aucun de ces éléments</string>
@@ -3484,7 +3483,7 @@
     <string name="recovery_codes_print_title">Codes de récupération Aster Mail</string>
     <string name="recovery_codes_unavailable">Vos codes ne sont pas enregistrés sur cet appareil. Obtenez de nouveaux codes pour les voir.</string>
     <string name="recovery_codes_view_desc">Chaque code fonctionne une seule fois. Les codes utilisés sont barrés.</string>
-    <string name="reset_account_desc">Aster Mail envoie un lien à votre e-mail de récupération. Ouvrez-le pour choisir un nouveau mot de passe. Vos anciens e-mails restent chiffrés jusqu\'à ce que vous les déverrouilliez avec un code de récupération ou votre ancien mot de passe.</string>
+    <string name="reset_account_desc">Aster envoie un lien à votre e-mail de récupération. Ouvrez-le pour choisir un nouveau mot de passe. Vos anciens e-mails restent chiffrés jusqu\'à ce que vous les déverrouilliez avec un code de récupération ou votre ancien mot de passe.</string>
     <string name="review_devices_signed_out">Les autres appareils ont été déconnectés.</string>
     <string name="review_no_recovery_email">Aucun e-mail de récupération.</string>
     <string name="review_recovery_email_kept">Votre e-mail de récupération est toujours défini.</string>
@@ -3974,7 +3973,7 @@
     <string name="onboarding_plan_value_subtitle">Chaque forfait garde vos e-mails chiffrés et sans publicité. Les forfaits payants ajoutent du stockage, des alias et vos propres domaines.</string>
     <string name="signup_plan_free_includes">Free comprend 10 Go de stockage, 5 alias et 1 domaine personnalisé.</string>
     <string name="onboarding_address_label">Votre adresse Aster</string>
-    <string name="onboarding_address_subtitle">Choisissez l\'adresse avec laquelle vous envoyez et recevez vos e-mails. Vous pourrez en ajouter d\'autres plus tard.</string>
+    <string name="onboarding_address_subtitle">Choisissez votre adresse. Un seul compte Aster pour tous les services Aster.</string>
     <string name="setup_stage_keys">Création de vos clés de chiffrement</string>
     <string name="setup_stage_lock">Verrouillage avec votre mot de passe</string>
     <string name="setup_stage_inbox">Configuration de votre boîte de réception</string>
@@ -3982,4 +3981,6 @@
     <string name="onboarding_rule_case">Lettres majuscules et minuscules</string>
     <string name="onboarding_rule_number">Au moins un chiffre</string>
     <string name="onboarding_rule_match">Les mots de passe correspondent</string>
+    <string name="recovery_codes_only_way">Aster ne peut ni voir votre mot de passe ni lire vos e-mails. Si vous oubliez votre mot de passe, ces codes sont nécessaires pour récupérer votre compte.</string>
+    <string name="review_keys_left_locked">Vos clés de chiffrement sont conservées, mais restent verrouillées par votre ancien mot de passe. Pour lire vos e-mails, sélectionnez Récupérer les données dans la bannière et saisissez ce mot de passe.</string>
 </resources>

@@ -104,8 +104,7 @@
     <string name="email_address">E-posta adresi</string>
     <string name="back_to_sign_in">Giriş sayfasına dön</string>
     <string name="recovery_email_sent">E-postanızı kontrol edin</string>
-    <string name="recovery_email_sent_description">Bu hesabın doğrulanmış bir kurtarma e-postası varsa Aster Mail oraya bir sıfırlama bağlantısı gönderdi. Bağlantının süresi 30 dakika içinde dolar. E-postayı görmüyorsanız spam klasörünüzü kontrol edin.</string>
-    <string name="reset_link_sent_next">Yeni bir parola seçtikten sonra bu uygulamaya dönün ve oturum açın.</string>
+    <string name="recovery_email_sent_description">Bu hesabın doğrulanmış bir kurtarma e-postası varsa Aster oraya bir sıfırlama bağlantısı gönderdi. Bağlantının süresi 30 dakika içinde dolar. E-postayı görmüyorsanız spam klasörünüzü kontrol edin.</string>
     <string name="use_recovery_code_instead">Bunun yerine kurtarma kodu kullanın</string>
     <string name="resend_reset_link">Bağlantıyı yeniden gönder</string>
     <string name="resend_reset_link_in">%1$d sn sonra yeniden gönder</string>
@@ -124,7 +123,7 @@
     <string name="strength_good">İyi</string>
     <string name="strength_strong">Güçlü</string>
     <string name="recovering_your_account">Hesabınız kurtarılıyor</string>
-    <string name="please_dont_close_app">Uygulamayı kapatmayın</string>
+    <string name="please_dont_close_app">Aster hesabınızı kurtarırken uygulamayı açık tutun.</string>
     <string name="save_new_recovery_codes">Yeni kurtarma kodlarını kaydedin</string>
     <string name="old_codes_invalidated">Eski kurtarma kodlarınız artık çalışmıyor. Bunları parola yöneticisi veya çıktı gibi güvenli bir yerde saklayın. Her kod bir kez çalışır.</string>
     <string name="show_codes">Kodları göster</string>
@@ -3413,11 +3412,11 @@
     <string name="i_saved_these_codes">Bu kodları kaydettim</string>
     <string name="other_way_code_desc">Kaydettiğiniz kodlardan birini girin. Tüm postalarınız okunabilir kalır.</string>
     <string name="other_way_code_title">Kurtarma kodu kullan</string>
-    <string name="other_way_email_desc">Aster Mail, yeni bir parola seçebilmeniz için kurtarma e-postanıza bir bağlantı gönderir.</string>
+    <string name="other_way_email_desc">Aster, yeni bir parola seçebilmeniz için kurtarma e-postanıza bir bağlantı gönderir.</string>
     <string name="other_way_email_title">Kurtarma e-postanızla sıfırlayın</string>
     <string name="other_way_none_desc">Destek ile iletişime geçin, sonraki adımlarda yardımcı olalım.</string>
     <string name="support_step_title">Destek ile iletişime geçin</string>
-    <string name="support_step_desc">Aster Mail şifreli verilerinizi okuyamaz, bu yüzden kurtarma kodu veya kurtarma e-postanız olmadan kimse bunları açamaz. Destek ekibi hesabınızı kontrol edip sonraki adımlarda yardımcı olabilir.</string>
+    <string name="support_step_desc">Aster şifreli verilerinizi okuyamaz, bu yüzden kurtarma kodu veya kurtarma e-postanız olmadan kimse bunları açamaz. Destek ekibi hesabınızı kontrol edip sonraki adımlarda yardımcı olabilir.</string>
     <string name="support_email_action">Desteğe e-posta gönder</string>
     <string name="support_help_center">Yardım merkezini aç</string>
     <string name="other_way_none_title">Bunların hiçbiri bende yok</string>
@@ -3429,7 +3428,7 @@
     <string name="recovery_codes_print_title">Aster Mail kurtarma kodları</string>
     <string name="recovery_codes_unavailable">Kodlarınız bu cihazda saklanmıyor. Görmek için yeni kod alın.</string>
     <string name="recovery_codes_view_desc">Her kod bir kez çalışır. Kullanılan kodların üzeri çizilir.</string>
-    <string name="reset_account_desc">Aster Mail kurtarma e-postanıza bir bağlantı gönderir. Yeni bir parola seçmek için bağlantıyı açın. Önceki postalarınız, bir kurtarma kodu veya önceki parolanızla kilidini açana kadar şifreli kalır.</string>
+    <string name="reset_account_desc">Aster kurtarma e-postanıza bir bağlantı gönderir. Yeni bir parola seçmek için bağlantıyı açın. Önceki postalarınız, bir kurtarma kodu veya önceki parolanızla kilidini açana kadar şifreli kalır.</string>
     <string name="review_devices_signed_out">Diğer cihazların oturumu kapatıldı.</string>
     <string name="review_no_recovery_email">Kurtarma e-postası yok.</string>
     <string name="review_recovery_email_kept">Kurtarma e-postanız hâlâ ayarlı.</string>
@@ -3919,7 +3918,7 @@
     <string name="onboarding_plan_value_subtitle">Her plan e-postanızı şifreli ve reklamsız tutar. Ücretli planlar depolama, takma ad ve kendi alan adlarınızı ekler.</string>
     <string name="signup_plan_free_includes">Free planı 10 GB depolama, 5 takma ad ve 1 özel alan adı içerir.</string>
     <string name="onboarding_address_label">Aster adresiniz</string>
-    <string name="onboarding_address_subtitle">E-posta gönderip aldığınız adresi seçin. Daha sonra başka adresler ekleyebilirsiniz.</string>
+    <string name="onboarding_address_subtitle">Adresinizi seçin. Tek bir Aster hesabı tüm Aster hizmetlerinde çalışır.</string>
     <string name="setup_stage_keys">Şifreleme anahtarlarınız oluşturuluyor</string>
     <string name="setup_stage_lock">Parolanızla kilitleniyor</string>
     <string name="setup_stage_inbox">Gelen kutunuz hazırlanıyor</string>
@@ -3927,4 +3926,6 @@
     <string name="onboarding_rule_case">Büyük ve küçük harfler</string>
     <string name="onboarding_rule_number">En az bir rakam</string>
     <string name="onboarding_rule_match">Parolalar eşleşiyor</string>
+    <string name="recovery_codes_only_way">Aster parolanızı göremez ve e-postalarınızı okuyamaz. Parolanızı unutursanız hesabınızı kurtarmak için bu kodlara ihtiyacınız olur.</string>
+    <string name="review_keys_left_locked">Şifreleme anahtarlarınız korundu ancak hâlâ önceki şifrenizle kilitli. E-postalarınızı okumak için başlıkta Verileri kurtar\'ı seçip bu şifreyi girin.</string>
 </resources>

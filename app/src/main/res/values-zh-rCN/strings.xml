@@ -104,8 +104,7 @@
     <string name="email_address">邮箱地址</string>
     <string name="back_to_sign_in">返回登录</string>
     <string name="recovery_email_sent">查看您的邮箱</string>
-    <string name="recovery_email_sent_description">如果此账户有已验证的恢复邮箱，Aster Mail 已向其发送重置链接。链接将在 30 分钟后失效。如果没有看到邮件，请检查垃圾邮件文件夹。</string>
-    <string name="reset_link_sent_next">设置新密码后，请返回此应用并登录。</string>
+    <string name="recovery_email_sent_description">如果此账户有已验证的恢复邮箱，Aster 已向其发送重置链接。链接将在 30 分钟后失效。如果没有看到邮件，请检查垃圾邮件文件夹。</string>
     <string name="use_recovery_code_instead">改用恢复代码</string>
     <string name="resend_reset_link">重新发送链接</string>
     <string name="resend_reset_link_in">%1$d 秒后重新发送</string>
@@ -124,7 +123,7 @@
     <string name="strength_good">良好</string>
     <string name="strength_strong">强</string>
     <string name="recovering_your_account">正在恢复您的账户</string>
-    <string name="please_dont_close_app">请不要关闭应用</string>
+    <string name="please_dont_close_app">Aster 恢复你的账户时，请保持应用打开。</string>
     <string name="save_new_recovery_codes">保存新的恢复代码</string>
     <string name="old_codes_invalidated">您以前的恢复代码已失效。请将新代码保存在安全的地方，例如密码管理器或打印副本。每个代码只能使用一次。</string>
     <string name="show_codes">显示代码</string>
@@ -3386,11 +3385,11 @@
     <string name="i_saved_these_codes">我已保存这些代码</string>
     <string name="other_way_code_desc">请输入您保存的其中一个代码。您的所有邮件仍可阅读。</string>
     <string name="other_way_code_title">使用恢复代码</string>
-    <string name="other_way_email_desc">Aster Mail 会向您的恢复邮箱发送一个链接，供您设置新密码。</string>
+    <string name="other_way_email_desc">Aster 会向您的恢复邮箱发送一个链接，供您设置新密码。</string>
     <string name="other_way_email_title">使用恢复邮箱重置</string>
     <string name="other_way_none_desc">联系支持团队，我们会协助您完成后续步骤。</string>
     <string name="support_step_title">联系支持团队</string>
-    <string name="support_step_desc">Aster Mail 无法读取您的加密数据，因此没有恢复代码或恢复邮箱，任何人都无法解锁。支持团队可以检查您的账户并说明后续步骤。</string>
+    <string name="support_step_desc">Aster 无法读取您的加密数据，因此没有恢复代码或恢复邮箱，任何人都无法解锁。支持团队可以检查您的账户并说明后续步骤。</string>
     <string name="support_email_action">给支持团队发邮件</string>
     <string name="support_help_center">打开帮助中心</string>
     <string name="other_way_none_title">这些我都没有</string>
@@ -3402,7 +3401,7 @@
     <string name="recovery_codes_print_title">Aster Mail 恢复代码</string>
     <string name="recovery_codes_unavailable">此设备未存储您的代码。获取新代码即可查看。</string>
     <string name="recovery_codes_view_desc">每个代码只能使用一次。已使用的代码会显示删除线。</string>
-    <string name="reset_account_desc">Aster Mail 会向您的恢复邮箱发送一个链接。打开链接即可设置新密码。在您使用恢复代码或先前的密码解锁之前，之前的邮件会一直保持加密。</string>
+    <string name="reset_account_desc">Aster 会向您的恢复邮箱发送一个链接。打开链接即可设置新密码。在您使用恢复代码或先前的密码解锁之前，之前的邮件会一直保持加密。</string>
     <string name="review_devices_signed_out">其他设备已退出登录。</string>
     <string name="review_no_recovery_email">没有恢复邮箱。</string>
     <string name="review_recovery_email_kept">您的恢复邮箱仍已设置。</string>
@@ -3887,7 +3886,7 @@
     <string name="onboarding_plan_value_subtitle">每个套餐都会加密您的邮件且没有广告。付费套餐提供更多存储空间、别名和自有域名。</string>
     <string name="signup_plan_free_includes">Free 包含 10 GB 存储空间、5 个别名和 1 个自定义域名。</string>
     <string name="onboarding_address_label">你的 Aster 地址</string>
-    <string name="onboarding_address_subtitle">选择你用来收发邮件的地址。之后可以添加更多地址。</string>
+    <string name="onboarding_address_subtitle">选择你的地址。一个 Aster 账户即可使用所有 Aster 服务。</string>
     <string name="setup_stage_keys">正在创建加密密钥</string>
     <string name="setup_stage_lock">正在用你的密码锁定密钥</string>
     <string name="setup_stage_inbox">正在设置收件箱</string>
@@ -3895,4 +3894,6 @@
     <string name="onboarding_rule_case">包含大写和小写字母</string>
     <string name="onboarding_rule_number">至少一个数字</string>
     <string name="onboarding_rule_match">两次输入的密码一致</string>
+    <string name="recovery_codes_only_way">Aster 看不到你的密码，也无法读取你的邮件。如果你忘记密码，需要使用这些代码来恢复账户。</string>
+    <string name="review_keys_left_locked">你的加密密钥已保留，但仍由之前的密码锁定。要阅读邮件，请在横幅中选择“恢复数据”并输入该密码。</string>
 </resources>

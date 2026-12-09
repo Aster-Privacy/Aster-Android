@@ -104,8 +104,7 @@
     <string name="email_address">عنوان البريد الإلكتروني</string>
     <string name="back_to_sign_in">العودة إلى تسجيل الدخول</string>
     <string name="recovery_email_sent">تحقق من بريدك الإلكتروني</string>
-    <string name="recovery_email_sent_description">إذا كان لهذا الحساب بريد استرداد موثّق، فقد أرسل Aster Mail رابط إعادة التعيين إليه. تنتهي صلاحية الرابط خلال 30 دقيقة. إذا لم تجد الرسالة، فتحقق من مجلد البريد العشوائي.</string>
-    <string name="reset_link_sent_next">بعد اختيار كلمة مرور جديدة، ارجع إلى هذا التطبيق وسجّل الدخول.</string>
+    <string name="recovery_email_sent_description">إذا كان لهذا الحساب بريد استرداد موثّق، فقد أرسل Aster رابط إعادة التعيين إليه. تنتهي صلاحية الرابط خلال 30 دقيقة. إذا لم تجد الرسالة، فتحقق من مجلد البريد العشوائي.</string>
     <string name="use_recovery_code_instead">استخدام رمز استرداد بدلًا من ذلك</string>
     <string name="resend_reset_link">إعادة إرسال الرابط</string>
     <string name="resend_reset_link_in">إعادة الإرسال بعد %1$d ث</string>
@@ -124,7 +123,7 @@
     <string name="strength_good">جيدة</string>
     <string name="strength_strong">قوية</string>
     <string name="recovering_your_account">جارٍ استرداد حسابك</string>
-    <string name="please_dont_close_app">لا تغلق التطبيق</string>
+    <string name="please_dont_close_app">أبقِ التطبيق مفتوحًا بينما يستعيد Aster حسابك.</string>
     <string name="save_new_recovery_codes">احفظ رموز الاسترداد الجديدة</string>
     <string name="old_codes_invalidated">لم تعد رموز الاسترداد القديمة تعمل. احفظ هذه الرموز في مكان آمن، مثل مدير كلمات المرور أو نسخة مطبوعة. يعمل كل رمز مرة واحدة.</string>
     <string name="show_codes">إظهار الرموز</string>
@@ -3529,11 +3528,11 @@
     <string name="i_saved_these_codes">لقد حفظت هذه الرموز</string>
     <string name="other_way_code_desc">أدخل أحد الرموز التي حفظتها. يبقى كل بريدك قابلاً للقراءة.</string>
     <string name="other_way_code_title">استخدام رمز استرداد</string>
-    <string name="other_way_email_desc">يرسل Aster Mail رابطًا إلى بريد الاسترداد لتتمكن من اختيار كلمة مرور جديدة.</string>
+    <string name="other_way_email_desc">يرسل Aster رابطًا إلى بريد الاسترداد لتتمكن من اختيار كلمة مرور جديدة.</string>
     <string name="other_way_email_title">إعادة التعيين ببريد الاسترداد</string>
     <string name="other_way_none_desc">تواصل مع الدعم وسنساعدك في الخطوات التالية.</string>
     <string name="support_step_title">التواصل مع الدعم</string>
-    <string name="support_step_desc">لا يستطيع Aster Mail قراءة بياناتك المشفرة، لذلك لا أحد يفتحها بدون رمز استرداد أو بريد الاسترداد. يمكن للدعم مراجعة حسابك ومساعدتك في الخطوات التالية.</string>
+    <string name="support_step_desc">لا يستطيع Aster قراءة بياناتك المشفرة، لذلك لا أحد يفتحها بدون رمز استرداد أو بريد الاسترداد. يمكن للدعم مراجعة حسابك ومساعدتك في الخطوات التالية.</string>
     <string name="support_email_action">مراسلة الدعم</string>
     <string name="support_help_center">فتح مركز المساعدة</string>
     <string name="other_way_none_title">لا أملك أيًا من هذه</string>
@@ -3545,7 +3544,7 @@
     <string name="recovery_codes_print_title">رموز استرداد Aster Mail</string>
     <string name="recovery_codes_unavailable">رموزك غير محفوظة على هذا الجهاز. احصل على رموز جديدة لعرضها.</string>
     <string name="recovery_codes_view_desc">يعمل كل رمز مرة واحدة. تظهر الرموز المستخدمة مشطوبة.</string>
-    <string name="reset_account_desc">يرسل Aster Mail رابطًا إلى بريد الاسترداد. افتحه لاختيار كلمة مرور جديدة. يبقى بريدك السابق مشفّرًا إلى أن تفتحه برمز استرداد أو بكلمة المرور السابقة.</string>
+    <string name="reset_account_desc">يرسل Aster رابطًا إلى بريد الاسترداد. افتحه لاختيار كلمة مرور جديدة. يبقى بريدك السابق مشفّرًا إلى أن تفتحه برمز استرداد أو بكلمة المرور السابقة.</string>
     <string name="review_devices_signed_out">تم تسجيل الخروج من الأجهزة الأخرى.</string>
     <string name="review_no_recovery_email">لا يوجد بريد استرداد.</string>
     <string name="review_recovery_email_kept">لا يزال بريد الاسترداد مفعّلًا.</string>
@@ -4054,7 +4053,7 @@
     <string name="onboarding_plan_value_subtitle">تحافظ كل خطة على بريدك مشفرًا وخاليًا من الإعلانات. تضيف الخطط المدفوعة مساحة تخزين وأسماء مستعارة ونطاقاتك الخاصة.</string>
     <string name="signup_plan_free_includes">تتضمن الخطة المجانية 10 غيغابايت من التخزين و5 أسماء مستعارة ونطاقًا مخصصًا واحدًا.</string>
     <string name="onboarding_address_label">عنوان Aster الخاص بك</string>
-    <string name="onboarding_address_subtitle">اختر العنوان الذي ترسل وتستقبل به البريد. يمكنك إضافة عناوين أخرى لاحقًا.</string>
+    <string name="onboarding_address_subtitle">اختر عنوانك. حساب Aster واحد يعمل مع جميع خدمات Aster.</string>
     <string name="setup_stage_keys">جارٍ إنشاء مفاتيح التشفير</string>
     <string name="setup_stage_lock">جارٍ قفلها بكلمة مرورك</string>
     <string name="setup_stage_inbox">جارٍ إعداد صندوق الوارد</string>
@@ -4062,4 +4061,6 @@
     <string name="onboarding_rule_case">أحرف كبيرة وصغيرة</string>
     <string name="onboarding_rule_number">رقم واحد على الأقل</string>
     <string name="onboarding_rule_match">كلمتا المرور متطابقتان</string>
+    <string name="recovery_codes_only_way">لا يستطيع Aster رؤية كلمة مرورك أو قراءة بريدك. إذا نسيت كلمة المرور، فستحتاج إلى هذه الرموز لاستعادة حسابك.</string>
+    <string name="review_keys_left_locked">تم الاحتفاظ بمفاتيح التشفير لكنها لا تزال مقفلة بكلمة المرور السابقة. لقراءة بريدك، اختر استعادة البيانات في الشريط وأدخل كلمة المرور تلك.</string>
 </resources>

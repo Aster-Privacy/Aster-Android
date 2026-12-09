@@ -104,8 +104,7 @@
     <string name="email_address">メールアドレス</string>
     <string name="back_to_sign_in">サインインに戻る</string>
     <string name="recovery_email_sent">メールを確認してください</string>
-    <string name="recovery_email_sent_description">このアカウントに確認済みのリカバリーメールがある場合、Aster Mailがリセット用のリンクを送信しました。リンクは30分で期限切れになります。メールが見つからない場合は、迷惑メールフォルダを確認してください。</string>
-    <string name="reset_link_sent_next">新しいパスワードを設定したら、このアプリに戻ってサインインしてください。</string>
+    <string name="recovery_email_sent_description">このアカウントに確認済みのリカバリーメールがある場合、Asterがリセット用のリンクを送信しました。リンクは30分で期限切れになります。メールが見つからない場合は、迷惑メールフォルダを確認してください。</string>
     <string name="use_recovery_code_instead">代わりにリカバリーコードを使用</string>
     <string name="resend_reset_link">リンクを再送信</string>
     <string name="resend_reset_link_in">%1$d 秒後に再送信</string>
@@ -124,7 +123,7 @@
     <string name="strength_good">良い</string>
     <string name="strength_strong">強い</string>
     <string name="recovering_your_account">アカウントを復旧中</string>
-    <string name="please_dont_close_app">アプリを閉じないでください</string>
+    <string name="please_dont_close_app">Aster がアカウントを復元するまで、アプリを開いたままにしてください。</string>
     <string name="save_new_recovery_codes">新しいリカバリーコードを保存</string>
     <string name="old_codes_invalidated">以前のリカバリーコードは使用できなくなりました。パスワードマネージャーや印刷したコピーなど、安全な場所に保管してください。各コードは一度だけ使用できます。</string>
     <string name="show_codes">コードを表示</string>
@@ -3393,11 +3392,11 @@
     <string name="i_saved_these_codes">これらのコードを保存しました</string>
     <string name="other_way_code_desc">保存したコードのいずれかを入力してください。すべてのメールは引き続き読むことができます。</string>
     <string name="other_way_code_title">リカバリーコードを使用する</string>
-    <string name="other_way_email_desc">Aster Mailがリカバリーメールにリンクを送信し、新しいパスワードを選択できるようにします。</string>
+    <string name="other_way_email_desc">Asterがリカバリーメールにリンクを送信し、新しいパスワードを選択できるようにします。</string>
     <string name="other_way_email_title">復旧用メールでリセット</string>
     <string name="other_way_none_desc">サポートにお問い合わせください。次の手順をご案内します。</string>
     <string name="support_step_title">サポートに問い合わせる</string>
-    <string name="support_step_desc">Aster Mail は暗号化されたデータを読み取れないため、リカバリーコードまたは復旧用メールがなければ誰もロックを解除できません。サポートがアカウントを確認し、次の手順を案内します。</string>
+    <string name="support_step_desc">Aster は暗号化されたデータを読み取れないため、リカバリーコードまたは復旧用メールがなければ誰もロックを解除できません。サポートがアカウントを確認し、次の手順を案内します。</string>
     <string name="support_email_action">サポートにメールする</string>
     <string name="support_help_center">ヘルプセンターを開く</string>
     <string name="other_way_none_title">どれも持っていない</string>
@@ -3409,7 +3408,7 @@
     <string name="recovery_codes_print_title">Aster Mail のリカバリーコード</string>
     <string name="recovery_codes_unavailable">このデバイスにはコードが保存されていません。表示するには新しいコードを取得してください。</string>
     <string name="recovery_codes_view_desc">各コードは一度だけ使用できます。使用済みのコードには取り消し線が付きます。</string>
-    <string name="reset_account_desc">Aster Mailがリカバリーメールにリンクを送信します。リンクを開いて新しいパスワードを選択してください。以前のメールは、リカバリーコードまたは以前のパスワードでロックを解除するまで暗号化されたままです。</string>
+    <string name="reset_account_desc">Asterがリカバリーメールにリンクを送信します。リンクを開いて新しいパスワードを選択してください。以前のメールは、リカバリーコードまたは以前のパスワードでロックを解除するまで暗号化されたままです。</string>
     <string name="review_devices_signed_out">他のデバイスからサインアウトしました。</string>
     <string name="review_no_recovery_email">復旧用メールは設定されていません。</string>
     <string name="review_recovery_email_kept">復旧用メールは設定されたままです。</string>
@@ -3894,7 +3893,7 @@
     <string name="onboarding_plan_value_subtitle">どのプランでもメールは暗号化され、広告はありません。有料プランではストレージ、エイリアス、独自ドメインが増えます。</string>
     <string name="signup_plan_free_includes">Free には 10 GB のストレージ、エイリアス 5 個、カスタムドメイン 1 個が含まれます。</string>
     <string name="onboarding_address_label">Aster アドレス</string>
-    <string name="onboarding_address_subtitle">メールの送受信に使うアドレスを選んでください。アドレスは後から追加できます。</string>
+    <string name="onboarding_address_subtitle">アドレスを選んでください。1 つの Aster アカウントで、すべての Aster サービスを利用できます。</string>
     <string name="setup_stage_keys">暗号化キーを作成しています</string>
     <string name="setup_stage_lock">パスワードでロックしています</string>
     <string name="setup_stage_inbox">受信トレイを準備しています</string>
@@ -3902,4 +3901,6 @@
     <string name="onboarding_rule_case">大文字と小文字</string>
     <string name="onboarding_rule_number">数字を 1 文字以上</string>
     <string name="onboarding_rule_match">パスワードが一致しています</string>
+    <string name="recovery_codes_only_way">Aster はパスワードを見ることも、メールを読むこともできません。パスワードを忘れた場合、アカウントの復旧にはこれらのコードが必要です。</string>
+    <string name="review_keys_left_locked">暗号鍵は保持されていますが、以前のパスワードでロックされたままです。メールを読むには、バナーで「データを復元」を選択し、そのパスワードを入力してください。</string>
 </resources>

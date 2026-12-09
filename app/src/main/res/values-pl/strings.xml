@@ -104,8 +104,7 @@
     <string name="email_address">Adres e-mail</string>
     <string name="back_to_sign_in">Powrót do logowania</string>
     <string name="recovery_email_sent">Sprawdź pocztę</string>
-    <string name="recovery_email_sent_description">Jeśli to konto ma zweryfikowany adres odzyskiwania, Aster Mail wysłał na niego link do resetowania. Link wygasa po 30 minutach. Jeśli nie widzisz wiadomości, sprawdź folder ze spamem.</string>
-    <string name="reset_link_sent_next">Po ustawieniu nowego hasła wróć do tej aplikacji i zaloguj się.</string>
+    <string name="recovery_email_sent_description">Jeśli to konto ma zweryfikowany adres odzyskiwania, Aster wysłał na niego link do resetowania. Link wygasa po 30 minutach. Jeśli nie widzisz wiadomości, sprawdź folder ze spamem.</string>
     <string name="use_recovery_code_instead">Użyj kodu odzyskiwania</string>
     <string name="resend_reset_link">Wyślij link ponownie</string>
     <string name="resend_reset_link_in">Wyślij ponownie za %1$d s</string>
@@ -124,7 +123,7 @@
     <string name="strength_good">Dobre</string>
     <string name="strength_strong">Silne</string>
     <string name="recovering_your_account">Odzyskiwanie konta</string>
-    <string name="please_dont_close_app">Nie zamykaj aplikacji</string>
+    <string name="please_dont_close_app">Nie zamykaj aplikacji, dopóki Aster odzyskuje Twoje konto.</string>
     <string name="save_new_recovery_codes">Zapisz nowe kody odzyskiwania</string>
     <string name="old_codes_invalidated">Twoje stare kody odzyskiwania już nie działają. Przechowuj nowe w bezpiecznym miejscu, na przykład w menedżerze haseł lub na wydruku. Każdy kod działa raz.</string>
     <string name="show_codes">Pokaż kody</string>
@@ -3471,11 +3470,11 @@
     <string name="i_saved_these_codes">Mam zapisane te kody</string>
     <string name="other_way_code_desc">Wpisz jeden z zapisanych kodów. Cała twoja poczta pozostaje czytelna.</string>
     <string name="other_way_code_title">Użyj kodu odzyskiwania</string>
-    <string name="other_way_email_desc">Aster Mail wysyła link na Twój adres odzyskiwania, aby można było wybrać nowe hasło.</string>
+    <string name="other_way_email_desc">Aster wysyła link na Twój adres odzyskiwania, aby można było wybrać nowe hasło.</string>
     <string name="other_way_email_title">Zresetuj przy użyciu adresu odzyskiwania</string>
     <string name="other_way_none_desc">Skontaktuj się z pomocą techniczną, aby dowiedzieć się, co dalej.</string>
     <string name="support_step_title">Skontaktuj się z pomocą</string>
-    <string name="support_step_desc">Aster Mail nie odczytuje Twoich zaszyfrowanych danych, więc nikt ich nie odblokuje bez kodu odzyskiwania ani adresu odzyskiwania. Pomoc techniczna sprawdzi konto i podpowie, co dalej.</string>
+    <string name="support_step_desc">Aster nie odczytuje Twoich zaszyfrowanych danych, więc nikt ich nie odblokuje bez kodu odzyskiwania ani adresu odzyskiwania. Pomoc techniczna sprawdzi konto i podpowie, co dalej.</string>
     <string name="support_email_action">Napisz do pomocy technicznej</string>
     <string name="support_help_center">Otwórz centrum pomocy</string>
     <string name="other_way_none_title">Nie mam żadnej z tych opcji</string>
@@ -3487,7 +3486,7 @@
     <string name="recovery_codes_print_title">Kody odzyskiwania Aster Mail</string>
     <string name="recovery_codes_unavailable">Twoje kody nie są zapisane na tym urządzeniu. Wygeneruj nowe kody, aby je zobaczyć.</string>
     <string name="recovery_codes_view_desc">Każdy kod działa raz. Użyte kody są przekreślone.</string>
-    <string name="reset_account_desc">Aster Mail wysyła link na Twój adres odzyskiwania. Otwórz go, aby wybrać nowe hasło. Twoja wcześniejsza poczta pozostaje zaszyfrowana, dopóki nie odblokujesz jej kodem odzyskiwania lub poprzednim hasłem.</string>
+    <string name="reset_account_desc">Aster wysyła link na Twój adres odzyskiwania. Otwórz go, aby wybrać nowe hasło. Twoja wcześniejsza poczta pozostaje zaszyfrowana, dopóki nie odblokujesz jej kodem odzyskiwania lub poprzednim hasłem.</string>
     <string name="review_devices_signed_out">Inne urządzenia zostały wylogowane.</string>
     <string name="review_no_recovery_email">Brak adresu odzyskiwania.</string>
     <string name="review_recovery_email_kept">Adres odzyskiwania jest nadal ustawiony.</string>
@@ -3987,7 +3986,7 @@
     <string name="onboarding_plan_value_subtitle">Każdy plan zapewnia szyfrowaną pocztę bez reklam. Płatne plany dodają miejsce, aliasy i własne domeny.</string>
     <string name="signup_plan_free_includes">Free obejmuje 10 GB miejsca, 5 aliasów i 1 własną domenę.</string>
     <string name="onboarding_address_label">Twój adres Aster</string>
-    <string name="onboarding_address_subtitle">Wybierz adres, z którego wysyłasz i odbierasz pocztę. Więcej adresów możesz dodać później.</string>
+    <string name="onboarding_address_subtitle">Wybierz swój adres. Jedno konto Aster do wszystkich usług Aster.</string>
     <string name="setup_stage_keys">Tworzenie kluczy szyfrowania</string>
     <string name="setup_stage_lock">Zabezpieczanie ich hasłem</string>
     <string name="setup_stage_inbox">Konfigurowanie skrzynki odbiorczej</string>
@@ -3995,4 +3994,6 @@
     <string name="onboarding_rule_case">Wielkie i małe litery</string>
     <string name="onboarding_rule_number">Co najmniej jedna cyfra</string>
     <string name="onboarding_rule_match">Hasła są zgodne</string>
+    <string name="recovery_codes_only_way">Aster nie widzi Twojego hasła ani nie może czytać Twojej poczty. Jeśli zapomnisz hasła, te kody będą potrzebne do odzyskania konta.</string>
+    <string name="review_keys_left_locked">Klucze szyfrowania zostały zachowane, ale nadal są zablokowane poprzednim hasłem. Aby odczytać pocztę, wybierz Odzyskaj dane w banerze i wpisz to hasło.</string>
 </resources>

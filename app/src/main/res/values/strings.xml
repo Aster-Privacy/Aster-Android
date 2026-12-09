@@ -150,8 +150,7 @@
     <string name="email_address">Email address</string>
     <string name="back_to_sign_in">Back to sign in</string>
     <string name="recovery_email_sent">Check your email</string>
-    <string name="recovery_email_sent_description">If this account has a verified recovery email, Aster Mail sent a reset link to it. The link expires in 30 minutes. If you don\'t see the email, check your spam folder.</string>
-    <string name="reset_link_sent_next">After you choose a new password, come back to this app and sign in.</string>
+    <string name="recovery_email_sent_description">If this account has a verified recovery email, Aster sent a reset link to it. The link expires in 30 minutes. If you don\'t see the email, check your spam folder.</string>
     <string name="use_recovery_code_instead">Use a recovery code instead</string>
     <string name="resend_reset_link">Resend link</string>
     <string name="resend_reset_link_in">Resend in %1$ds</string>
@@ -161,7 +160,7 @@
     <string name="recovery_code_placeholder">ASTER-XXXX-XXXX-XXXX-XXXX</string>
     <string name="verify_code">Verify code</string>
     <string name="create_new_password">Create new password</string>
-    <string name="choose_strong_password">Choose a strong password for your account</string>
+    <string name="choose_strong_password">Choose a strong password for your account.</string>
     <string name="enter_new_password">Enter new password</string>
     <string name="confirm_new_password">Confirm new password</string>
     <string name="reset_password">Reset password</string>
@@ -170,7 +169,7 @@
     <string name="strength_good">Good</string>
     <string name="strength_strong">Strong</string>
     <string name="recovering_your_account">Recovering your account</string>
-    <string name="please_dont_close_app">Don\'t close the app</string>
+    <string name="please_dont_close_app">Keep the app open while Aster recovers your account.</string>
     <string name="save_new_recovery_codes">Save new recovery codes</string>
     <string name="old_codes_invalidated">Your old recovery codes no longer work. Store these somewhere safe, such as a password manager or a printed copy. Each code works once.</string>
     <string name="try_another_way">Try another way</string>
@@ -179,14 +178,14 @@
     <string name="other_way_code_title">Use a recovery code</string>
     <string name="other_way_code_desc">Enter one of the codes you saved. All your mail stays readable.</string>
     <string name="other_way_email_title">Reset with your recovery email</string>
-    <string name="other_way_email_desc">Aster Mail sends a link to your recovery email so you can choose a new password.</string>
+    <string name="other_way_email_desc">Aster sends a link to your recovery email so you can choose a new password.</string>
     <string name="other_way_none_title">I don\'t have any of these</string>
     <string name="other_way_none_desc">Contact support for help with what comes next.</string>
     <string name="support_step_title">Contact support</string>
-    <string name="support_step_desc">Aster Mail cannot read your encrypted data, so no one can unlock it without a recovery code or your recovery email. Support can check your account and help you with what comes next.</string>
+    <string name="support_step_desc">Aster cannot read your encrypted data, so no one can unlock it without a recovery code or your recovery email. Support can check your account and help you with what comes next.</string>
     <string name="support_email_action">Email support</string>
     <string name="support_help_center">Visit the help center</string>
-    <string name="reset_account_desc">Aster Mail sends a link to your recovery email. Open it to choose a new password. Your earlier mail stays encrypted until you unlock it with a recovery code or your previous password.</string>
+    <string name="reset_account_desc">Aster sends a link to your recovery email. Open it to choose a new password. Your earlier mail stays encrypted until you unlock it with a recovery code or your previous password.</string>
     <string name="send_reset_link">Send reset link</string>
     <string name="print_codes">Print</string>
     <string name="recovery_codes_print_title">Aster Mail recovery codes</string>
@@ -3972,7 +3971,7 @@
     <string name="onboarding_plan_value_subtitle">Every plan keeps your mail encrypted and ad-free. Paid plans add storage, aliases, and your own domains.</string>
     <string name="signup_plan_free_includes">Free includes 10 GB of storage, 5 aliases, and 1 custom domain.</string>
     <string name="onboarding_address_label">Your Aster address</string>
-    <string name="onboarding_address_subtitle">Choose the address you use to send and receive mail. You can add more addresses later.</string>
+    <string name="onboarding_address_subtitle">Choose your address. One Aster account works across all Aster services.</string>
     <string name="setup_stage_keys">Creating your encryption keys</string>
     <string name="setup_stage_lock">Locking them with your password</string>
     <string name="setup_stage_inbox">Setting up your inbox</string>
@@ -3980,4 +3979,6 @@
     <string name="onboarding_rule_case">Uppercase and lowercase letters</string>
     <string name="onboarding_rule_number">At least one number</string>
     <string name="onboarding_rule_match">Passwords match</string>
+    <string name="recovery_codes_only_way">Aster can\'t see your password or read your mail. If you forget your password, you need these codes to recover your account.</string>
+    <string name="review_keys_left_locked">Your encryption keys are kept but still locked with your previous password. To read your mail, select Recover data in the banner and enter that password.</string>
 </resources>

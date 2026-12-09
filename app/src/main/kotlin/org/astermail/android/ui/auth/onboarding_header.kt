@@ -67,7 +67,7 @@ internal fun onboarding_header(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(56.dp)
-                .padding(horizontal = AsterSpacing.xxl),
+                .padding(horizontal = AsterSpacing.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (show_back) {
