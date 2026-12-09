@@ -92,7 +92,7 @@ class VaultHistoryFoldTest {
     }
 
     @Test
-    fun `a limited history lists only rows whose keys are carried or beyond a full limit`() {
+    fun `a limited history lists only rows whose keys the new vault carries`() {
         val carried = stored(1)
         val beyond = stored(2)
         val dead = stored(3)
@@ -106,7 +106,7 @@ class VaultHistoryFoldTest {
         val full = JSONObject().put("identity_key", pgp("AA"))
         val full_rows = fold_and_cover_history_rows(full, open_history_rows(opened.keys.toList()) { opened.getValue(it) }!!, now, unlocks, 1, identity)
         assertFalse(full.has("previous_keys"))
-        assertEquals(listOf(digest(carried), digest(beyond)), absorbed_history_rows_field(full_rows) { history_kept_by(full, listOf(it)) })
+        assertEquals(listOf(digest(carried)), absorbed_history_rows_field(full_rows) { history_kept_by(full, listOf(it)) })
 
         val open_slot = JSONObject().put("identity_key", pgp("AA"))
         val open_rows = fold_and_cover_history_rows(open_slot, open_history_rows(opened.keys.toList()) { opened.getValue(it) }!!, now, unlocks, 5, identity)
@@ -266,14 +266,15 @@ class VaultHistoryFoldTest {
     }
 
     @Test
-    fun `a full key history limit skips older keys and still sends the flag`() {
+    fun `a full key history limit never counts a dropped key that unlocks as covered`() {
         val vault = JSONObject().put("identity_key", pgp("AA"))
         val archived = listOf(JSONObject().put("previous_keys", JSONArray().put(pgp("BB"))))
 
         val covered = fold_and_check_history(vault, archived, now, { true }, key_history_limit = 1, identity = identity)
 
-        assertTrue(covered)
+        assertFalse(covered)
         assertFalse(vault.has("previous_keys"))
+        assertFalse(row_covered_by(vault, archived.single(), { true }, identity, key_history_limit = 1))
     }
 
     @Test

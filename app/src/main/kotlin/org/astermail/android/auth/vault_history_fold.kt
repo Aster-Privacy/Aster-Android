@@ -235,9 +235,7 @@ fun history_covered_by(
     key_history_limit: Int = 0,
 ): Boolean = archived.all { row_covered_by(vault, it, unlocks, identity, key_history_limit) }
 
-private fun kept_pgp_key_count(vault: JSONObject): Int =
-    (if (vault_identity_key(vault).isNotEmpty()) 1 else 0) + json_strings(vault.optJSONArray("previous_keys")).size
-
+@Suppress("UNUSED_PARAMETER")
 fun row_covered_by(
     vault: JSONObject,
     row: JSONObject,
@@ -249,13 +247,10 @@ fun row_covered_by(
     if (missing_same_key_texts(vault, listOf(row), identity).isNotEmpty()) return false
     val known_texts = archived_pgp_keys(vault).toSet()
     val known_pgp = known_texts.mapNotNull { private_key_fingerprint(it, identity) }.toSet()
-    val limit_is_full = key_history_limit > 0 && kept_pgp_key_count(vault) >= key_history_limit
     for (key in archived_pgp_keys(row)) {
         if (key in known_texts) continue
         val fingerprint = private_key_fingerprint(key, identity) ?: return false
-        if (fingerprint in known_pgp) continue
-        if (!limit_is_full) return false
-        if (!runCatching { unlocks(key) }.getOrDefault(false)) return false
+        if (fingerprint !in known_pgp) return false
     }
     return true
 }
