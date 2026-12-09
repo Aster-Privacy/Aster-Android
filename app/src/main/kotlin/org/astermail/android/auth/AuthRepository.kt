@@ -2313,7 +2313,6 @@ class AuthRepository @Inject constructor(
             true
         }
         if (!cleared) return null
-        runCatching { current_id?.let { org.astermail.android.crypto.VaultOpenFloor.forget(it) } }
         runCatching { org.astermail.android.notifications.PersistentPushService.stop(context) }
         runCatching { org.astermail.android.folders.folder_lock_store.lock_all() }
         runCatching { mail_repository.clear_account_data() }

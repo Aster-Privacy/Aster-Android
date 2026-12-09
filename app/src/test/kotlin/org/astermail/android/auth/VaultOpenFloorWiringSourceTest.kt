@@ -59,4 +59,10 @@ class VaultOpenFloorWiringSourceTest {
         val body = body_of(read("AuthRepository.kt"), "suspend fun delete_account(")
         assertTrue("VaultOpenFloor.forget(current_id)" in body)
     }
+
+    @Test
+    fun signing_out_keeps_the_floor_for_the_next_sign_in() {
+        val body = body_of(read("AuthRepository.kt"), "private suspend fun sign_out_internal(")
+        assertTrue("sign-out must keep the floor", "VaultOpenFloor.forget" !in body)
+    }
 }
