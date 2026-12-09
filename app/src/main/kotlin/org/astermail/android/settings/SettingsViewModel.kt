@@ -4847,7 +4847,7 @@ class SettingsViewModel @Inject constructor(
         val store = external_pgp_key_store_provider?.get() ?: return
         viewModelScope.launch {
             try {
-                withContext(default_dispatcher) { store.load() }
+                withContext(default_dispatcher) { store.load(force = true) }
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
                 if (org.astermail.android.BuildConfig.DEBUG) android.util.Log.w("SettingsVM", "load_external_pgp_key", t)

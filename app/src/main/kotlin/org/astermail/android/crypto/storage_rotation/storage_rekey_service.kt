@@ -794,7 +794,13 @@ class StorageRekeyService @Inject constructor(
             refused_old.forEach { it.fill(0) }
         }
         runCatching { publish_retired_marker(api, vault) }
-        val admitted = request_level2_admission(api)
+        val refusal_key = LEVEL2_REFUSED_UNTIL_KEY + user_id
+        val pause_admission: (Long) -> Unit = { until -> prefs?.edit()?.putLong(refusal_key, until)?.apply() }
+        val admitted = request_level2_admission_paced(
+            api = api,
+            paused_until = { prefs?.getLong(refusal_key, 0L) ?: 0L },
+            pause_until = pause_admission,
+        )
         session_key_store.set_level2_admitted(admitted)
         if (!admitted) return@withContext after_legacy
         run_vault_work_factor_step(
@@ -810,7 +816,10 @@ class StorageRekeyService @Inject constructor(
             crypto = SessionEnvelopeV2Crypto(session_key_store),
             is_cancelled = is_cancelled,
             draft_in_use = { org.astermail.android.mail.LocalDraftActivity.is_in_use(it) },
-            on_not_admitted = { session_key_store.set_level2_admitted(false) },
+            on_not_admitted = {
+                session_key_store.set_level2_admitted(false)
+                pause_admission(System.currentTimeMillis() + REKEY_NOT_ADMITTED_WAIT_SECS * 1000L)
+            },
         )
         val envelope_clean_key = PUBLIC_CONSTANT_ENVELOPE_CLEAN + "_" + user_id
         val envelope_clean = record_envelope_pass(prefs, envelope_clean_key, sweep)

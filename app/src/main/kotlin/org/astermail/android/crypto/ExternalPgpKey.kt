@@ -242,6 +242,12 @@ class ExternalPgpKeyStore @Inject constructor(
     @Volatile
     private var generation = 0L
 
+    @Volatile
+    private var unavailable_until = 0L
+
+    @Volatile
+    internal var now_ms: () -> Long = { System.currentTimeMillis() }
+
     private val _info = MutableStateFlow(read_cached_info())
     val info: StateFlow<ExternalPgpKeyInfo?> = _info.asStateFlow()
 
@@ -249,17 +255,24 @@ class ExternalPgpKeyStore @Inject constructor(
         session_key_store.add_clear_listener { forget() }
     }
 
-    suspend fun load() {
+    suspend fun load(force: Boolean = false) {
+        if (!force && now_ms() < unavailable_until) {
+            if (_info.value == null) _info.value = read_cached_info()
+            ensure_unlocked()
+            return
+        }
         val started = session_snapshot()
         val fetched = try {
             encryption_api.get().get_external_pgp_key()
         } catch (t: CancellationException) {
             throw t
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            if (t is org.astermail.android.api.ApiError.NotFoundError) unavailable_until = now_ms() + UNAVAILABLE_RETRY_MS
             if (_info.value == null) _info.value = read_cached_info()
             ensure_unlocked()
             return
         }
+        unavailable_until = 0L
         remember(fetched, started)
     }
 
@@ -293,6 +306,7 @@ class ExternalPgpKeyStore @Inject constructor(
             generation += 1
             unlocked = null
             failed_blob_digest = null
+            unavailable_until = 0L
             _info.value = null
         }
     }
@@ -357,6 +371,7 @@ class ExternalPgpKeyStore @Inject constructor(
     }
 
     private companion object {
+        const val UNAVAILABLE_RETRY_MS: Long = 6L * 60 * 60 * 1000
         val cache_json = Json {
             ignoreUnknownKeys = true
             encodeDefaults = true

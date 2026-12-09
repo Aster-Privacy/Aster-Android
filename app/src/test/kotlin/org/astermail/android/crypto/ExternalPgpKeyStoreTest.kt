@@ -94,6 +94,33 @@ class ExternalPgpKeyStoreTest {
     }
 
     @Test
+    fun a_server_without_the_feature_is_asked_again_only_after_the_retry_window() = runTest {
+        coEvery { api.get_external_pgp_key() } throws org.astermail.android.api.ApiError.NotFoundError
+        var clock = 1_000_000L
+        val store = store().also { it.now_ms = { clock } }
+
+        repeat(5) { store.load() }
+        coVerify(exactly = 1) { api.get_external_pgp_key() }
+
+        store.load(force = true)
+        coVerify(exactly = 2) { api.get_external_pgp_key() }
+
+        clock += 6L * 60 * 60 * 1000 + 1
+        store.load()
+        coVerify(exactly = 3) { api.get_external_pgp_key() }
+    }
+
+    @Test
+    fun a_temporary_failure_does_not_pause_the_next_load() = runTest {
+        coEvery { api.get_external_pgp_key() } throws org.astermail.android.api.ApiError.NetworkError
+        val store = store()
+
+        store.load()
+        store.load()
+        coVerify(exactly = 2) { api.get_external_pgp_key() }
+    }
+
+    @Test
     fun no_external_key_means_no_signer_and_no_keys() = runTest {
         coEvery { api.get_external_pgp_key() } returns null
         val store = store()
