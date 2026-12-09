@@ -191,6 +191,7 @@ class AuthRepository @Inject constructor(
 
     private val recovery_backup_floors by lazy { RecoveryBackupFloors.of(context) }
     internal var move_archived_code_wraps: () -> Boolean = { org.astermail.android.BuildConfig.MOVE_ARCHIVED_CODE_WRAPS }
+    internal var fold_vault_history: () -> Boolean = { org.astermail.android.BuildConfig.FOLD_VAULT_HISTORY }
     private val preferences_cache by lazy { org.astermail.android.storage.PreferencesCacheStore(context) }
 
     private val _is_signed_in = MutableStateFlow(token_store.access_token != null)
@@ -1958,7 +1959,7 @@ class AuthRepository @Inject constructor(
                 generation_floor,
             )
 
-            val archived_history = open_vault_history(current_password_bytes)
+            val archived_history = vault_history_for_change(fold_vault_history()) { open_vault_history(current_password_bytes) }
             val history_covered = archived_history?.let { archived ->
                 val history_passphrase = passphrase_chars(current_password_bytes)
                 try {

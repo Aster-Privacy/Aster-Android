@@ -245,3 +245,8 @@ fun history_kept_by(vault: JSONObject, archived: List<JSONObject>): Boolean {
 }
 
 fun vault_history_absorbed_field(covered: Boolean): Boolean? = if (covered) true else null
+
+suspend fun vault_history_for_change(
+    enabled: Boolean,
+    open: suspend () -> List<org.json.JSONObject>?,
+): List<org.json.JSONObject>? = if (enabled) open() else null

@@ -233,4 +233,24 @@ class VaultHistoryFoldTest {
             },
         )
     }
+
+    @Test
+    fun `with the history switch off a password change never fetches history`() = kotlinx.coroutines.runBlocking {
+        var opened = 0
+        val history = vault_history_for_change(false) { opened += 1; listOf(JSONObject()) }
+        assertNull(history)
+        assertEquals(0, opened)
+        assertNull(vault_history_absorbed_field(false))
+        val source = java.io.File("src/main/kotlin/org/astermail/android/auth/AuthRepository.kt").readText()
+        assertTrue(source.contains("vault_history_for_change(fold_vault_history()) { open_vault_history(current_password_bytes) }"))
+        assertEquals(1, Regex("""open_vault_history\(""").findAll(source).count() - 1)
+    }
+
+    @Test
+    fun `with the history switch on a password change fetches history once`() = kotlinx.coroutines.runBlocking {
+        var opened = 0
+        val history = vault_history_for_change(true) { opened += 1; listOf(JSONObject()) }
+        assertEquals(1, history?.size)
+        assertEquals(1, opened)
+    }
 }
