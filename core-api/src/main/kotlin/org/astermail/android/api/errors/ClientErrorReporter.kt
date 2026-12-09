@@ -53,7 +53,7 @@ fun feature_of_path(path: String): String {
             .filter { it.isNotEmpty() }
             .filterNot { it.equals("api", ignoreCase = true) }
             .filterNot { VERSION_SEGMENT.matches(it) }
-            .filterNot { ID_SEGMENT.containsMatchIn(it) }
+            .takeWhile { !ID_SEGMENT.containsMatchIn(it) }
             .map { it.lowercase().filter { c -> c.isLetterOrDigit() || c == '_' || c == '.' || c == '-' } }
             .filter { it.isNotEmpty() }
             .take(3)

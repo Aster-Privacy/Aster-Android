@@ -141,4 +141,26 @@ class ClientErrorReporterTest {
         assertEquals("/app", crash_route(error))
         assertEquals("/app", crash_route(with_frames(RuntimeException())))
     }
+
+    @Test
+    fun feature_of_path_stops_before_a_recipient_in_the_path() {
+        assertEquals(
+            "crypto_ratchet",
+            feature_of_path("/api/crypto/v1/ratchet/prekey-bundle/alice?email=alice%40example.com"),
+        )
+        assertEquals(
+            "crypto_ratchet",
+            feature_of_path("/api/crypto/v1/ratchet/prekey-bundle/alice/history?email=alice%40example.com"),
+        )
+        assertEquals("crypto_ratchet_identity", feature_of_path("/api/crypto/v1/ratchet/identity/alice"))
+    }
+
+    @Test
+    fun feature_of_path_stops_at_an_id_segment() {
+        assertEquals(
+            "addresses_domains",
+            feature_of_path("/api/addresses/v1/domains/0b6f3c1e-1111-4a2b-9c3d-123456789abc/verify"),
+        )
+        assertEquals("mail_messages_threads", feature_of_path("/api/mail/v1/messages/threads"))
+    }
 }
