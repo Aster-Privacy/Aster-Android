@@ -160,6 +160,10 @@ data class ThreadUiState(
     val server_unreachable: Boolean = false,
     val requested_id: String? = null,
     val requested_thread_token: String? = null,
+    val has_more_messages: Boolean = false,
+    val more_loads_newer: Boolean = false,
+    val is_loading_more: Boolean = false,
+    val paged_ids: Set<String> = emptySet(),
 )
 
 data class SearchUiState(
@@ -724,8 +728,10 @@ class MailViewModel @Inject constructor(
 
     private fun record_thread_count(thread_token: String?, claimed: Int, loaded: List<ThreadMessageDecrypted>) {
         if (thread_token.isNullOrBlank()) return
-        val limit = org.astermail.android.api.network.thread_message_load_limit(
-            org.astermail.android.api.network.low_network_state.active(),
+        val limit = thread_page_limit(
+            org.astermail.android.api.network.thread_message_load_limit(
+                org.astermail.android.api.network.low_network_state.active(),
+            ),
         )
         val correction = org.astermail.android.ui.mail.thread_count_correction_for(claimed, loaded.map { it.id }, limit) ?: return
         _thread_count_corrections.update {
@@ -2645,6 +2651,7 @@ class MailViewModel @Inject constructor(
     fun load_draft(draft_id: String) {
         _thread_state.value = ThreadUiState(is_loading = true)
         thread_load_job?.cancel()
+        thread_more_job?.cancel()
         val thread_gen = ++thread_load_generation
         thread_load_job = viewModelScope.launch(Dispatchers.IO) {
             val draft_result = repository.fetch_draft_for_compose(draft_id)
@@ -2806,8 +2813,15 @@ class MailViewModel @Inject constructor(
                 return@update state
             }
             val next = merge_revalidated_thread(state.messages, fetched, item_id, keep_unconfirmed)
+                ?.let { keep_paged_rows(state.messages, it, state.paged_ids, state.more_loads_newer) }
             merged = next
-            if (next == null) state else apply_thread_read_overrides(state.copy(messages = next, error = null))
+            if (next == null) {
+                state
+            } else {
+                apply_thread_read_overrides(
+                    with_thread_paging(state.copy(messages = next, error = null), token),
+                )
+            }
         }
         val applied = merged ?: return
         val before_ids = start.messages.map { it.id }.toSet()
@@ -2819,6 +2833,54 @@ class MailViewModel @Inject constructor(
 
     private var thread_load_job: kotlinx.coroutines.Job? = null
     private var thread_load_generation = 0L
+
+    private var thread_more_job: Job? = null
+
+    private fun with_thread_paging(state: ThreadUiState, thread_token: String?): ThreadUiState {
+        if (thread_token.isNullOrBlank()) return state.copy(has_more_messages = false, more_loads_newer = false)
+        return state.copy(
+            has_more_messages = repository.thread_has_more_messages(thread_token),
+            more_loads_newer = repository.thread_loads_newer_messages(thread_token),
+        )
+    }
+
+    fun load_more_thread_messages() {
+        val start = _thread_state.value
+        val item = start.item ?: return
+        val token = item.thread_token?.takeIf { it.isNotBlank() } ?: return
+        if (!start.has_more_messages || start.is_loading || start.is_loading_more) return
+        if (thread_more_job?.isActive == true) return
+        val gen = thread_load_generation
+        _thread_state.update { if (it.item?.id == item.id) it.copy(is_loading_more = true) else it }
+        thread_more_job = viewModelScope.launch(Dispatchers.IO) {
+            val known = _thread_state.value.messages.mapTo(HashSet()) { it.id }
+            val fresh = withTimeoutOrNull(thread_open_timeout_ms()) {
+                repository.fetch_more_thread_messages(token, known)
+            }?.getOrNull().orEmpty()
+            if (gen != thread_load_generation) return@launch
+            var added: List<ThreadMessageDecrypted> = emptyList()
+            _thread_state.update { state ->
+                if (state.item?.id != item.id) return@update state.copy(is_loading_more = false)
+                val loads_newer = repository.thread_loads_newer_messages(token)
+                val merged = merge_paged_messages(state.messages, fresh, loads_newer)
+                val before_ids = state.messages.mapTo(HashSet()) { it.id }
+                added = merged.filter { it.id !in before_ids }
+                apply_thread_read_overrides(
+                    state.copy(
+                        messages = merged,
+                        paged_ids = state.paged_ids + added.map { it.id },
+                        has_more_messages = repository.thread_has_more_messages(token),
+                        more_loads_newer = loads_newer,
+                        is_loading_more = false,
+                    ),
+                )
+            }
+            if (added.isNotEmpty()) {
+                load_attachments_for_thread(added)
+                load_reactions(_thread_state.value.messages)
+            }
+        }
+    }
 
     private var thread_open_started_at = 0L
 
@@ -2904,6 +2966,7 @@ class MailViewModel @Inject constructor(
             ?.takeIf { it.grouped == repository.is_conversation_grouping_enabled && it.messages.isNotEmpty() }
         if (preloaded != null) {
             thread_load_job?.cancel()
+            thread_more_job?.cancel()
             offline_retry_item_id = null
             thread_open_started_at = android.os.SystemClock.elapsedRealtime()
             thread_open_painted.clear()
@@ -2927,6 +2990,7 @@ class MailViewModel @Inject constructor(
         }
         seed?.let { mark_reactions_seen(it) }
         thread_load_job?.cancel()
+        thread_more_job?.cancel()
         if (offline_retry_item_id != item_id) offline_retry_item_id = null
         thread_open_started_at = android.os.SystemClock.elapsedRealtime()
         thread_open_painted.clear()
@@ -2951,6 +3015,7 @@ class MailViewModel @Inject constructor(
             }
             val early_attachments = start_early_attachment_fetch(item_id)
             val early_thread = if (seed_token != null) {
+                repository.reset_thread_paging(seed_token)
                 async(Dispatchers.IO) {
                     withTimeoutOrNull(thread_open_timeout_ms()) { repository.fetch_thread(seed_token) }
                 }
@@ -2978,6 +3043,7 @@ class MailViewModel @Inject constructor(
                     early_thread?.cancel()
                     null
                 }
+                if (reusable == null) repository.reset_thread_paging(thread_token)
                 val result = reusable ?: withTimeoutOrNull(thread_open_timeout_ms()) {
                     repository.fetch_thread(thread_token)
                 } ?: Result.failure(Exception(context.getString(R.string.something_went_wrong)))
@@ -3004,10 +3070,13 @@ class MailViewModel @Inject constructor(
                             base
                         }
                         _thread_state.value = apply_thread_read_overrides(
-                            ThreadUiState(
-                                messages = resolved,
-                                item = retain_loaded_item(_thread_state.value.item, item),
-                                attachments = carried_attachments(item_id),
+                            with_thread_paging(
+                                ThreadUiState(
+                                    messages = resolved,
+                                    item = retain_loaded_item(_thread_state.value.item, item),
+                                    attachments = carried_attachments(item_id),
+                                ),
+                                thread_token,
                             ),
                         )
                         log_body_paint("network")
@@ -3163,10 +3232,13 @@ class MailViewModel @Inject constructor(
         resume_failed_open(item_id)
         mark_reactions_seen(item)
         _thread_state.value = apply_thread_read_overrides(
-            ThreadUiState(
-                messages = messages,
-                item = item,
-                attachments = carried_attachments(item_id),
+            with_thread_paging(
+                ThreadUiState(
+                    messages = messages,
+                    item = item,
+                    attachments = carried_attachments(item_id),
+                ),
+                preloaded.thread_token,
             ),
         )
         log_body_paint("preload")
@@ -3247,6 +3319,7 @@ class MailViewModel @Inject constructor(
         val opened = message_from_item_safe(item)
         val token = item.thread_token?.takeIf { grouping && it.isNotBlank() }
         val messages = if (token != null) {
+            repository.reset_thread_paging(token)
             val fetched = repository.fetch_thread(token, persist = false).getOrNull() ?: return null
             if (fetched.isEmpty()) listOf(opened) else include_opened_message(fetched, opened)
         } else {

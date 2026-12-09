@@ -27,4 +27,6 @@
     <string name="copy_headers">हेडर कॉपी करें</string>
     <string name="headers_copied">हेडर कॉपी हो गए</string>
     <string name="print_failed">यह ईमेल प्रिंट नहीं हो सका। फिर से कोशिश करें।</string>
+    <string name="show_older_messages">पुराने संदेश दिखाएं</string>
+    <string name="show_newer_messages">नए संदेश दिखाएं</string>
 </resources>

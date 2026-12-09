@@ -27,4 +27,6 @@
     <string name="copy_headers">Copia le intestazioni</string>
     <string name="headers_copied">Intestazioni copiate</string>
     <string name="print_failed">Impossibile stampare questa email. Riprova.</string>
+    <string name="show_older_messages">Mostra messaggi meno recenti</string>
+    <string name="show_newer_messages">Mostra messaggi più recenti</string>
 </resources>
