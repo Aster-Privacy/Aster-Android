@@ -19,6 +19,7 @@
 package org.astermail.android.auth
 
 import android.app.Application
+import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -27,6 +28,7 @@ import io.mockk.just
 import io.mockk.mockk
 import io.mockk.mockkConstructor
 import io.mockk.runs
+import io.mockk.spyk
 import io.mockk.unmockkAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -106,7 +108,10 @@ class RecoveryRotationRefusalTest {
         StorageRekeyService.install_backup_builder(null)
     }
 
-    private fun repository_refusing_once_with(code: String): AuthRepository {
+    private fun repository_refusing_once_with(
+        code: String,
+        context: Context = ApplicationProvider.getApplicationContext(),
+    ): AuthRepository {
         recovery_api = mockk(relaxed = true)
         coEvery { recovery_api.codes_status() } returns CodesStatusResponse(backup_generation = 0L)
         coEvery { recovery_api.backup(any()) } answers {
@@ -148,7 +153,7 @@ class RecoveryRotationRefusalTest {
             external_pgp_key_store = mockk(relaxed = true),
             guard_device_store = mockk(relaxed = true),
             app_lock_store = mockk(relaxed = true),
-            context = ApplicationProvider.getApplicationContext(),
+            context = context,
         )
     }
 
@@ -223,7 +228,9 @@ class RecoveryRotationRefusalTest {
 
     @Test
     fun `a failed archived listing stops the renewal before any save`() = runBlocking {
-        val repository = repository_refusing_once_with(RECOVERY_BACKUP_OUTDATED_CODE)
+        val context = spyk(ApplicationProvider.getApplicationContext<Context>())
+        every { context.getString(any()) } returns "retry"
+        val repository = repository_refusing_once_with(RECOVERY_BACKUP_OUTDATED_CODE, context)
         coEvery { recovery_api.list_inactive_key_sets() } throws ApiError.NetworkError
         repository.move_archived_code_wraps = { true }
 
