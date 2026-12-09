@@ -29,6 +29,9 @@ import io.mockk.mockkConstructor
 import io.mockk.runs
 import io.mockk.unmockkAll
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import org.astermail.android.api.ApiError
 import org.astermail.android.api.recovery.CodesStatusResponse
 import org.astermail.android.api.recovery.InactiveKeySetInfo
@@ -36,6 +39,8 @@ import org.astermail.android.api.recovery.ListInactiveKeySetsResponse
 import org.astermail.android.api.recovery.RecoveryApi
 import org.astermail.android.api.recovery.SaveRecoveryBackupRequest
 import org.astermail.android.api.recovery.SaveRecoveryBackupResponse
+import org.astermail.android.api.recovery.UnlockInactiveWithCodeRequest
+import org.astermail.android.api.recovery.UnlockInactiveWithCodeResponse
 import org.astermail.android.crypto.StorageKeyGate
 import org.astermail.android.crypto.SyncFormatReadiness
 import org.astermail.android.crypto.storage_rotation.RECOVERY_BACKUP_GENERATION_TOO_FAR_CODE
@@ -50,6 +55,7 @@ import org.astermail.android.crypto.storage_rotation.VaultUpdater
 import org.astermail.android.crypto.storage_rotation.VaultUpdates
 import org.astermail.android.crypto.sync_format_readiness
 import org.astermail.android.storage.SessionKeyStore
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -69,6 +75,7 @@ class RecoveryRotationRefusalTest {
     private val saved_tokens = mutableListOf<String?>()
     private val saved_requests = mutableListOf<SaveRecoveryBackupRequest>()
     private lateinit var recovery_api: RecoveryApi
+    private var vault_recovery_codes: List<String> = emptyList()
 
     @Before
     fun set_up() {
@@ -80,6 +87,7 @@ class RecoveryRotationRefusalTest {
             val edit = firstArg<suspend (VaultDraft) -> VaultEdit>()
             val send = secondArg<suspend (JSONObject, SealedVault, ServerVaultSnapshot) -> Boolean>()
             val vault = JSONObject()
+            if (vault_recovery_codes.isNotEmpty()) vault.put("recovery_codes", JSONArray(vault_recovery_codes))
             val snapshot = ServerVaultSnapshot("sealed", "nonce", "sha")
             edit(VaultDraft(vault, snapshot))
             val sealed = SealedVault("sealed-next", "nonce-next")
@@ -226,5 +234,28 @@ class RecoveryRotationRefusalTest {
         }
 
         assertEquals(0, saved_requests.size)
+    }
+
+    @Test
+    fun `older codes unlock archived sets in one batch request`() = runBlocking {
+        val repository = repository_refusing_once_with(RECOVERY_BACKUP_OUTDATED_CODE)
+        vault_recovery_codes = generate_recovery_codes(3)
+        val unlock_requests = mutableListOf<UnlockInactiveWithCodeRequest>()
+        coEvery { recovery_api.list_inactive_key_sets() } returns
+            ListInactiveKeySetsResponse(listOf(InactiveKeySetInfo(id = "set-1")))
+        coEvery { recovery_api.unlock_inactive_key_sets_with_code(any()) } answers {
+            unlock_requests += firstArg<UnlockInactiveWithCodeRequest>()
+            UnlockInactiveWithCodeResponse()
+        }
+        repository.move_archived_code_wraps = { true }
+
+        repository.rotate_recovery_codes(step_up_token)
+
+        assertEquals(1, unlock_requests.size)
+        val body = Json { encodeDefaults = true; explicitNulls = false }
+            .encodeToJsonElement(UnlockInactiveWithCodeRequest.serializer(), unlock_requests.single())
+            .jsonObject
+        assertEquals(3, body["codes"]!!.jsonArray.size)
+        saved_requests.forEach { request -> assertEquals(listOf("set-1"), request.archived_key_sets_kept) }
     }
 }

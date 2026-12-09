@@ -36,7 +36,7 @@ class ArchivedKeySetMoveTest {
     private fun listed(vararg ids: String) =
         ListInactiveKeySetsResponse(inactive_key_sets = ids.map { InactiveKeySetInfo(id = it) })
 
-    private fun unlocked(id: String) = InactiveKeySetCodeUnlock(
+    private fun unlocked(id: String, code_index: Int? = null) = InactiveKeySetCodeUnlock(
         inactive_vault_id = id,
         encrypted_recovery_key = "k-$id",
         recovery_key_nonce = "n",
@@ -44,6 +44,7 @@ class ArchivedKeySetMoveTest {
         encrypted_vault_backup = "",
         vault_backup_nonce = "",
         recovery_key_salt = "",
+        code_index = code_index,
     )
 
     private fun share(tag: String) = RecoveryShareData(
@@ -59,7 +60,7 @@ class ArchivedKeySetMoveTest {
         val move = build_archived_key_set_move(
             old_codes = listOf("OLD-A", "OLD-B", "OLD-A"),
             list = { listed("set-1", "set-2") },
-            unlock = { code, _ -> if (code == "OLD-A") listOf(unlocked("set-1"), unlocked("set-2"), unlocked("other")) else fail().let { emptyList() } },
+            unlock = { codes, _ -> assertEquals(listOf("OLD-A", "OLD-B"), codes); listOf(unlocked("set-1", 0), unlocked("set-2", 0), unlocked("other", 0)) },
             open_key = { _, _ -> ByteArray(32) { 7 }.also { opened_keys.add(it) } },
             rewrap = { key -> listOf(share("new-${key[0]}")) },
         )
@@ -121,43 +122,44 @@ class ArchivedKeySetMoveTest {
             build_archived_key_set_move(
                 old_codes = listOf("OLD-A", "OLD-B"),
                 list = { listed("set-1") },
-                unlock = { code, _ -> tried.add(code); throw ApiError.RateLimited() },
+                unlock = { codes, _ -> tried.addAll(codes); throw ApiError.RateLimited() },
                 open_key = { _, _ -> ByteArray(32) },
                 rewrap = { emptyList() },
             )
             fail()
         } catch (_: ArchivedKeySetsRateLimitedException) {
         }
-        assertEquals(listOf("OLD-A"), tried)
+        assertEquals(listOf("OLD-A", "OLD-B"), tried)
     }
 
     @Test
     fun `every remaining code is tried while a set is still pending`() = runBlocking {
-        val tried = mutableListOf<String>()
+        val calls = mutableListOf<List<String>>()
+        val codes = (0 until 20).map { "OLD-$it" }
         val move = build_archived_key_set_move(
-            old_codes = listOf("OLD-A", "OLD-B", "OLD-C"),
+            old_codes = codes,
             list = { listed("set-1") },
-            unlock = { code, _ -> tried.add(code); emptyList() },
+            unlock = { chunk, _ -> calls.add(chunk); emptyList() },
             open_key = { _, _ -> ByteArray(32) },
             rewrap = { emptyList() },
         )
 
-        assertEquals(listOf("OLD-A", "OLD-B", "OLD-C"), tried)
+        assertEquals(listOf(codes.take(16), codes.drop(16)), calls)
         assertEquals(listOf("set-1"), move.archived_key_sets_kept)
     }
 
     @Test
-    fun `sets split across older codes all move`() = runBlocking {
-        val tried = mutableListOf<String>()
+    fun `older codes go to the server sixteen at a time and stop once every set opens`() = runBlocking {
+        val calls = mutableListOf<List<String>>()
+        val codes = (0 until 40).map { "OLD-$it" }
         val move = build_archived_key_set_move(
-            old_codes = listOf("OLD-A", "OLD-B", "OLD-C", "OLD-D"),
+            old_codes = codes,
             list = { listed("set-1", "set-2", "set-3") },
-            unlock = { code, _ ->
-                tried.add(code)
-                when (code) {
-                    "OLD-A" -> listOf(unlocked("set-1"))
-                    "OLD-B" -> emptyList()
-                    "OLD-C" -> listOf(unlocked("set-2"), unlocked("set-3"))
+            unlock = { chunk, _ ->
+                calls.add(chunk)
+                when (calls.size) {
+                    1 -> listOf(unlocked("set-1", 3))
+                    2 -> listOf(unlocked("set-2", 0), unlocked("set-3", 15))
                     else -> fail().let { emptyList() }
                 }
             },
@@ -165,8 +167,59 @@ class ArchivedKeySetMoveTest {
             rewrap = { emptyList() },
         )
 
+        assertEquals(listOf(codes.take(16), codes.subList(16, 32)), calls)
         assertEquals(listOf("set-1", "set-2", "set-3"), move.archived_key_set_rewraps.map { it.inactive_vault_id })
-        assertEquals(listOf("OLD-A", "OLD-B", "OLD-C"), tried)
+        assertTrue(move.archived_key_sets_kept.isEmpty())
+    }
+
+    @Test
+    fun `the code index picks the code that opens a set`() = runBlocking {
+        val opened_with = mutableListOf<String>()
+        build_archived_key_set_move(
+            old_codes = listOf("OLD-A", "OLD-B", "OLD-C"),
+            list = { listed("set-1") },
+            unlock = { _, _ -> listOf(unlocked("set-1", 2)) },
+            open_key = { code, _ -> opened_with.add(code); ByteArray(32) },
+            rewrap = { emptyList() },
+        )
+
+        assertEquals(listOf("OLD-C"), opened_with)
+    }
+
+    @Test
+    fun `without a code index each code in the batch is tried until one opens the set`() = runBlocking {
+        val opened_with = mutableListOf<String>()
+        val move = build_archived_key_set_move(
+            old_codes = listOf("OLD-A", "OLD-B", "OLD-C"),
+            list = { listed("set-1") },
+            unlock = { _, _ -> listOf(unlocked("set-1")) },
+            open_key = { code, _ -> opened_with.add(code); if (code == "OLD-B") ByteArray(32) else error("wrong code") },
+            rewrap = { emptyList() },
+        )
+
+        assertEquals(listOf("OLD-A", "OLD-B"), opened_with)
+        assertEquals(listOf("set-1"), move.archived_key_set_rewraps.map { it.inactive_vault_id })
+    }
+
+    @Test
+    fun `a failed batch keeps its sets and the next batch is still tried`() = runBlocking {
+        val calls = mutableListOf<List<String>>()
+        val codes = (0 until 17).map { "OLD-$it" }
+        val move = build_archived_key_set_move(
+            old_codes = codes,
+            list = { listed("set-1", "set-2") },
+            unlock = { chunk, _ ->
+                calls.add(chunk)
+                if (calls.size == 1) throw ApiError.NetworkError
+                listOf(unlocked("set-2", 0))
+            },
+            open_key = { _, _ -> ByteArray(32) },
+            rewrap = { emptyList() },
+        )
+
+        assertEquals(2, calls.size)
+        assertEquals(listOf("set-2"), move.archived_key_set_rewraps.map { it.inactive_vault_id })
+        assertEquals(listOf("set-1"), move.archived_key_sets_kept)
     }
 
     @Test
@@ -175,7 +228,7 @@ class ArchivedKeySetMoveTest {
         val move = build_archived_key_set_move(
             old_codes = listOf("OLD-A", "OLD-B"),
             list = { listed("set-1") },
-            unlock = { code, _ -> tried.add(code); listOf(unlocked("set-1")) },
+            unlock = { codes, _ -> tried.addAll(codes); listOf(unlocked("set-1")) },
             open_key = { _, _ -> ByteArray(32) },
             rewrap = { emptyList() },
             used_codes = { setOf("OLD-A") },

@@ -260,6 +260,13 @@ data class ConsumeInactiveKeySetResponse(
 data class UnlockInactiveWithCodeRequest(
     val code_hash: String,
     val candidates: List<VerifierCandidate> = emptyList(),
+    val codes: List<UnlockInactiveCodeEntry>? = null,
+)
+
+@Serializable
+data class UnlockInactiveCodeEntry(
+    val code_hash: String,
+    val candidates: List<VerifierCandidate> = emptyList(),
 )
 
 @Serializable
@@ -271,6 +278,7 @@ data class InactiveKeySetCodeUnlock(
     val encrypted_vault_backup: String,
     val vault_backup_nonce: String,
     val recovery_key_salt: String,
+    val code_index: Int? = null,
 )
 
 @Serializable

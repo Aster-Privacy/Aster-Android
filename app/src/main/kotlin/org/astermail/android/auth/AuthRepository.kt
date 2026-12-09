@@ -3875,7 +3875,7 @@ class AuthRepository @Inject constructor(
                     build_archived_key_set_move(
                         old_codes = previous_codes,
                         list = { recovery_api.list_inactive_key_sets() },
-                        unlock = { old_code, listed -> unlock_archived_key_sets(old_code, listed) },
+                        unlock = { old_codes, listed -> unlock_archived_key_sets(old_codes, listed) },
                         open_key = ::open_archived_recovery_key,
                         rewrap = { archived_key ->
                             codes.map { code ->
@@ -4019,19 +4019,22 @@ class AuthRepository @Inject constructor(
     }
 
     private suspend fun unlock_archived_key_sets(
-        code: String,
+        codes: List<String>,
         listed: org.astermail.android.api.recovery.ListInactiveKeySetsResponse,
     ): List<org.astermail.android.api.recovery.InactiveKeySetCodeUnlock> {
-        val code_hash = hash_recovery_code(canonicalize_recovery_code(code))
-        val candidates = withContext(Dispatchers.Default) {
-            build_verifier_candidates(code, listed.verifier_salts)
-        }
-        val omit_code_hash = candidates.isNotEmpty() && listed.code_hash_optional == true
-        return recovery_api.unlock_inactive_key_sets_with_code(
-            UnlockInactiveWithCodeRequest(
+        val entries = codes.map { code ->
+            val code_hash = hash_recovery_code(canonicalize_recovery_code(code))
+            val candidates = withContext(Dispatchers.Default) {
+                build_verifier_candidates(code, listed.verifier_salts)
+            }
+            val omit_code_hash = candidates.isNotEmpty() && listed.code_hash_optional == true
+            org.astermail.android.api.recovery.UnlockInactiveCodeEntry(
                 code_hash = if (omit_code_hash) "" else code_hash,
                 candidates = candidates,
-            ),
+            )
+        }
+        return recovery_api.unlock_inactive_key_sets_with_code(
+            UnlockInactiveWithCodeRequest(code_hash = "", codes = entries),
         ).key_sets
     }
 

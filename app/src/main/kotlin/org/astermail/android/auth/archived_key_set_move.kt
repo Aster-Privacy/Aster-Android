@@ -30,6 +30,7 @@ import org.astermail.android.api.recovery.RecoveryShareData
 
 const val ARCHIVED_KEY_SETS_PENDING_CODE = "archived_key_sets_pending"
 const val MAX_ARCHIVED_KEY_SET_MOVES = 32
+const val MAX_CODES_PER_ARCHIVED_UNLOCK = 16
 
 data class ArchivedKeySetMove(
     val archived_key_set_rewraps: List<ArchivedKeySetRewrap> = emptyList(),
@@ -48,7 +49,7 @@ fun is_archived_key_sets_pending(t: Throwable): Boolean =
 suspend fun build_archived_key_set_move(
     old_codes: List<String>,
     list: suspend () -> ListInactiveKeySetsResponse,
-    unlock: suspend (String, ListInactiveKeySetsResponse) -> List<InactiveKeySetCodeUnlock>,
+    unlock: suspend (List<String>, ListInactiveKeySetsResponse) -> List<InactiveKeySetCodeUnlock>,
     open_key: (String, InactiveKeySetCodeUnlock) -> ByteArray,
     rewrap: suspend (ByteArray) -> List<RecoveryShareData>,
     used_codes: () -> Set<String> = { emptySet() },
@@ -70,9 +71,11 @@ suspend fun build_archived_key_set_move(
     val rewraps = mutableListOf<ArchivedKeySetRewrap>()
 
     val used = used_codes()
-    for (code in old_codes.distinct().filter { it !in used }) {
+    val usable = old_codes.distinct().filter { it !in used }
+    for (chunk in usable.chunked(MAX_CODES_PER_ARCHIVED_UNLOCK)) {
+        if (pending.isEmpty()) break
         val unlocked = try {
-            unlock(code, listed)
+            unlock(chunk, listed)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: ApiError.RateLimited) {
@@ -82,20 +85,24 @@ suspend fun build_archived_key_set_move(
         }
         for (key_set in unlocked) {
             if (key_set.inactive_vault_id !in pending) continue
-            var recovery_key: ByteArray? = null
-            try {
-                recovery_key = open_key(code, key_set)
-                rewraps.add(ArchivedKeySetRewrap(key_set.inactive_vault_id, rewrap(recovery_key)))
-                pending.remove(key_set.inactive_vault_id)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Throwable) {
-                continue
-            } finally {
-                recovery_key?.fill(0)
+            val index = key_set.code_index
+            val tried = if (index != null && index in chunk.indices) listOf(chunk[index]) else chunk
+            for (code in tried) {
+                var recovery_key: ByteArray? = null
+                try {
+                    recovery_key = open_key(code, key_set)
+                    rewraps.add(ArchivedKeySetRewrap(key_set.inactive_vault_id, rewrap(recovery_key)))
+                    pending.remove(key_set.inactive_vault_id)
+                    break
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Throwable) {
+                    continue
+                } finally {
+                    recovery_key?.fill(0)
+                }
             }
         }
-        if (pending.isEmpty()) break
     }
 
     return ArchivedKeySetMove(rewraps, pending.toList())
