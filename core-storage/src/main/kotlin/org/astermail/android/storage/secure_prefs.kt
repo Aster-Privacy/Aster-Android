@@ -33,6 +33,11 @@ private const val key_material_lost_flag = "key_material_lost"
 private const val shared_prefs_dir_name = "shared_prefs"
 private const val quarantine_marker = ".quarantine."
 private const val master_key_alias = "aster_prefs_master_v2"
+private const val tee_master_key_alias = "aster_prefs_master_v3"
+private const val keystore_uri_prefix = "android-keystore://"
+private const val tee_wrapped_key_prefix = "tee_v3_"
+private const val pref_key_keyset_name = "__androidx_security_crypto_encrypted_prefs_key_keyset__"
+private const val pref_value_keyset_name = "__androidx_security_crypto_encrypted_prefs_value_keyset__"
 private const val migration_prefs_name = "aster_secure_prefs_migration"
 private const val rekeyed_key_prefix = "rekeyed_v2_"
 private const val rekey_attempts_prefix = "rekey_attempts_"
@@ -41,14 +46,28 @@ const val rekey_max_attempts = 3
 
 internal val create_retry_delays_ms = longArrayOf(150L, 450L)
 
-internal const val warm_parallelism = 4
-
 internal const val rekeyed_suffix = "_v2"
 
 private const val index_prefs_name = "aster_secure_prefs_index"
 private const val index_key = "names"
 
 const val warm_index_limit = 64
+
+val prefs_keyset_names: List<String> = listOf(pref_key_keyset_name, pref_value_keyset_name)
+
+fun rewrap_keysets(
+    names: List<String>,
+    stored: (String) -> Boolean,
+    opens_with_new: (String) -> Boolean,
+    move_from_old: (String) -> Boolean,
+): Boolean {
+    for (name in names) {
+        if (!stored(name)) continue
+        if (runCatching { opens_with_new(name) }.getOrDefault(false)) continue
+        if (!runCatching { move_from_old(name) }.getOrDefault(false)) return false
+    }
+    return true
+}
 
 fun late_warm_names(
     indexed: Collection<String>,
@@ -74,6 +93,25 @@ object SecurePrefs {
     @Volatile
     private var cached_master_key: MasterKey? = null
 
+    @Volatile
+    private var cached_tee_master_key: MasterKey? = null
+
+    @Volatile
+    private var cached_old_aead: com.google.crypto.tink.Aead? = null
+
+    @Volatile
+    private var cached_new_aead: com.google.crypto.tink.Aead? = null
+
+    private val master_key_lock = Any()
+
+    private val tee_master_key_lock = Any()
+
+    private val aead_lock = Any()
+
+    @androidx.annotation.VisibleForTesting
+    @Volatile
+    var open_override: ((Context, String) -> SharedPreferences)? = null
+
     private val _warm_complete = kotlinx.coroutines.flow.MutableStateFlow(false)
     val warm_complete: kotlinx.coroutines.flow.StateFlow<Boolean> = _warm_complete
 
@@ -86,7 +124,9 @@ object SecurePrefs {
         val lock = name_locks.computeIfAbsent(name) { Any() }
         synchronized(lock) {
             opened[name]?.let { return it }
-            return open_uncached(app, name).also {
+            val override = open_override
+            val made = if (override != null) override(app, name) else open_uncached(app, name)
+            return made.also {
                 opened[name] = it
                 remember_opened(app, name)
             }
@@ -180,8 +220,10 @@ object SecurePrefs {
         try {
             val pending = names.filterNot { opened.containsKey(it) }
             if (pending.isNotEmpty()) {
-                runCatching { master_key(app) }
-                open_in_parallel(app, pending)
+                for (name in pending) {
+                    if (Thread.currentThread().isInterrupted) break
+                    runCatching { open(app, name) }
+                }
             }
             runCatching { after_first_frame() }
         } finally {
@@ -192,29 +234,6 @@ object SecurePrefs {
             runCatching { open(app, name) }
         }
         runCatching { warm_indexed(app) }
-    }
-
-    private fun open_in_parallel(app: Context, names: List<String>) {
-        val queue = java.util.concurrent.ConcurrentLinkedQueue(names)
-        val workers = (1 until minOf(warm_parallelism, names.size)).map {
-            Thread {
-                while (true) {
-                    val name = queue.poll() ?: break
-                    runCatching { open(app, name) }
-                }
-            }.apply {
-                this.name = "aster-prefs-open-$it"
-                isDaemon = true
-                start()
-            }
-        }
-        while (true) {
-            val name = queue.poll() ?: break
-            runCatching { open(app, name) }
-        }
-        for (worker in workers) {
-            runCatching { worker.join() }
-        }
     }
 
     @androidx.annotation.VisibleForTesting
@@ -301,10 +320,15 @@ object SecurePrefs {
         runCatching { health_prefs(context).edit().putBoolean(key_material_lost_flag, true).commit() }
         quarantine_prefs(context, name)
         cached_master_key = null
+        cached_tee_master_key = null
+        cached_old_aead = null
+        cached_new_aead = null
         runCatching {
             val store = java.security.KeyStore.getInstance(ANDROID_KEY_STORE).apply { load(null) }
-            if (store.containsAlias(master_key_alias)) {
-                store.deleteEntry(master_key_alias)
+            for (alias in listOf(master_key_alias, tee_master_key_alias)) {
+                if (store.containsAlias(alias)) {
+                    store.deleteEntry(alias)
+                }
             }
         }
     }
@@ -328,10 +352,16 @@ object SecurePrefs {
     private fun shared_prefs_dir(context: Context): java.io.File? =
         context.filesDir?.parentFile?.let { java.io.File(it, shared_prefs_dir_name) }
 
-    @Synchronized
     private fun master_key(context: Context): MasterKey {
         cached_master_key?.let { return it }
-        val built = StrongBoxKeys.create(
+        synchronized(master_key_lock) {
+            cached_master_key?.let { return it }
+            return build_master_key(context).also { cached_master_key = it }
+        }
+    }
+
+    private fun build_master_key(context: Context): MasterKey =
+        StrongBoxKeys.create(
             available = StrongBoxKeys.available(context),
             fresh = StrongBoxKeys.has_key(master_key_alias) == false,
             probe = { StrongBoxKeys.stored_key(master_key_alias)?.let(StrongBoxKeys::round_trips) == true },
@@ -342,8 +372,65 @@ object SecurePrefs {
                 .setRequestStrongBoxBacked(strongbox)
                 .build()
         }
-        cached_master_key = built
-        return built
+
+    private fun tee_master_key(context: Context): MasterKey {
+        cached_tee_master_key?.let { return it }
+        synchronized(tee_master_key_lock) {
+            cached_tee_master_key?.let { return it }
+            return MasterKey.Builder(context, tee_master_key_alias)
+                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                .build()
+                .also { cached_tee_master_key = it }
+        }
+    }
+
+    private fun keystore_aead(alias: String, old: Boolean): com.google.crypto.tink.Aead {
+        (if (old) cached_old_aead else cached_new_aead)?.let { return it }
+        synchronized(aead_lock) {
+            (if (old) cached_old_aead else cached_new_aead)?.let { return it }
+            val made = com.google.crypto.tink.integration.android.AndroidKeystoreKmsClient()
+                .getAead(keystore_uri_prefix + alias)
+            if (old) cached_old_aead = made else cached_new_aead = made
+            return made
+        }
+    }
+
+    private fun tee_wrapped(app: Context, file: String): Boolean =
+        runCatching { migration_prefs(app).getBoolean(tee_wrapped_key_prefix + file, false) }.getOrDefault(false)
+
+    private fun wrap_with_tee_key(app: Context, file: String): Boolean {
+        com.google.crypto.tink.daead.DeterministicAeadConfig.register()
+        com.google.crypto.tink.aead.AeadConfig.register()
+        val raw = app.getSharedPreferences(file, Context.MODE_PRIVATE)
+        val moved = rewrap_keysets(
+            names = prefs_keyset_names,
+            stored = { keyset -> raw.contains(keyset) },
+            opens_with_new = { keyset -> read_keyset(app, file, keyset, old = false) },
+            move_from_old = { keyset ->
+                val handle = com.google.crypto.tink.KeysetHandle.read(
+                    com.google.crypto.tink.integration.android.SharedPrefKeysetReader(app, keyset, file),
+                    keystore_aead(master_key_alias, old = true),
+                )
+                handle.write(
+                    com.google.crypto.tink.integration.android.SharedPrefKeysetWriter(app, keyset, file),
+                    keystore_aead(tee_master_key_alias, old = false),
+                )
+                read_keyset(app, file, keyset, old = false)
+            },
+        )
+        if (!moved) return false
+        return runCatching {
+            migration_prefs(app).edit().putBoolean(tee_wrapped_key_prefix + file, true).commit()
+        }.getOrDefault(false)
+    }
+
+    private fun read_keyset(app: Context, file: String, keyset: String, old: Boolean): Boolean {
+        val alias = if (old) master_key_alias else tee_master_key_alias
+        com.google.crypto.tink.KeysetHandle.read(
+            com.google.crypto.tink.integration.android.SharedPrefKeysetReader(app, keyset, file),
+            keystore_aead(alias, old),
+        )
+        return true
     }
 
     private fun legacy_master_key(context: Context): MasterKey =
@@ -351,8 +438,18 @@ object SecurePrefs {
             .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
             .build()
 
-    private fun create_encrypted(context: Context, file: String): SharedPreferences =
-        create_encrypted_with(context, file, master_key(context))
+    private fun create_encrypted(context: Context, file: String): SharedPreferences {
+        val wrapped = tee_wrapped(context, file)
+        val tee_key = runCatching { tee_master_key(context) }.getOrNull()
+        if (tee_key == null) {
+            if (wrapped) throw java.security.GeneralSecurityException("secure prefs key unavailable")
+            return create_encrypted_with(context, file, master_key(context))
+        }
+        if (!wrapped && !wrap_with_tee_key(context, file)) {
+            return create_encrypted_with(context, file, master_key(context))
+        }
+        return create_encrypted_with(context, file, tee_key)
+    }
 
     private fun create_encrypted_with(
         context: Context,
