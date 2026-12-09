@@ -3430,7 +3430,6 @@
     <string name="profile_menu_sign_out_all">すべてのアカウントからサインアウト</string>
     <string name="profile_menu_session_expired">セッション期限切れ</string>
     <string name="profile_menu_default_account">既定</string>
-    <string name="profile_menu_set_default_account">既定に設定</string>
     <string name="profile_menu_storage_of_used">%2$s 中 %1$s を使用</string>
     <string name="plan_badge_star">スターを付ける</string>
     <string name="plan_badge_nova">Nova</string>

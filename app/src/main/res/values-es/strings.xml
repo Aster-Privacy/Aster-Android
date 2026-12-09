@@ -3477,7 +3477,6 @@
     <string name="profile_menu_sign_out_all">Cerrar sesión en todas las cuentas</string>
     <string name="profile_menu_session_expired">Sesión caducada</string>
     <string name="profile_menu_default_account">Predeterminada</string>
-    <string name="profile_menu_set_default_account">Establecer como predeterminada</string>
     <string name="profile_menu_storage_of_used">%1$s de %2$s usados</string>
     <string name="plan_badge_star">Destacar</string>
     <string name="plan_badge_nova">Nova</string>

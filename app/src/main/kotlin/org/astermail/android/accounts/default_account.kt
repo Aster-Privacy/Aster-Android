@@ -23,12 +23,12 @@ package org.astermail.android.accounts
 
 import org.astermail.android.storage.StoredAccount
 
-fun default_badge_account_id(accounts: List<StoredAccount>, explicit_default: String?): String? {
-    return explicit_default?.takeIf { id -> accounts.any { it.id == id } }
-}
+fun default_account_id(accounts: List<StoredAccount>, is_signed_in: (StoredAccount) -> Boolean): String? =
+    accounts.withIndex()
+        .filter { is_signed_in(it.value) }
+        .minWithOrNull(compareBy({ it.value.added_at }, { it.index }))
+        ?.value
+        ?.id
 
-fun cold_start_account_id(explicit_default: String?, current_id: String?, account_ids: List<String>): String? {
-    if (explicit_default == null) return null
-    if (explicit_default == current_id) return null
-    return explicit_default.takeIf { it in account_ids }
-}
+fun cold_start_account_id(default_id: String?, current_id: String?): String? =
+    default_id?.takeIf { it != current_id }

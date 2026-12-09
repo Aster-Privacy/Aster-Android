@@ -3566,7 +3566,6 @@
     <string name="profile_menu_sign_out_all">تسجيل الخروج من كل الحسابات</string>
     <string name="profile_menu_session_expired">انتهت الجلسة</string>
     <string name="profile_menu_default_account">افتراضي</string>
-    <string name="profile_menu_set_default_account">تعيين كافتراضي</string>
     <string name="profile_menu_storage_of_used">تم استخدام %1$s من %2$s</string>
     <string name="plan_badge_star">تمييز بنجمة</string>
     <string name="plan_badge_nova">Nova</string>
