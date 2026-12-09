@@ -212,6 +212,20 @@ class SenderKeyDirectoryTest {
     }
 
     @Test
+    fun `a new key is checked again while the key history is unreachable`() = runTest {
+        val state = Published(old_key, only(old_key))
+        val api = publishing(state)
+        coEvery { api.fetch_identity_history(any(), any()) } returns null
+        val keys = directory(api, Clock())
+
+        assertEquals(SenderKeyStanding.UNAVAILABLE, keys.check(new_key))
+        state.key = new_key
+
+        assertEquals(SenderKeyStanding.CURRENT, keys.check(new_key))
+        coVerify(exactly = 2) { api.fetch_own_ratchet_identity(any(), any()) }
+    }
+
+    @Test
     fun `a failed lookup is not cached and never confirms a key`() = runTest {
         val api = publishing(Published(old_key, only(old_key)))
         coEvery { api.fetch_own_ratchet_identity(any(), any()) } returns OwnRatchetIdentityLookup.Unavailable
