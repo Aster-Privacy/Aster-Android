@@ -122,6 +122,27 @@ fun post_push_generic(
     return PushResult.Shown
 }
 
+private fun show_sign_in_alert(context: Context, push: sign_in_alert_push): PushResult =
+    handle_sign_in_alert_push(
+        push = push,
+        claim = { NotificationDedupe.claim_event(context, it) },
+        seen = { NotificationDedupe.has_event(context, it) },
+        note = {
+            NotificationDedupe.note_sign_in_alert(context, it.session_id, it.time)
+            replace_guard_notice_mail(context)
+        },
+        enqueue = {
+            LoginAlertNotifier.enqueue(
+                context = context,
+                session_id = it.session_id,
+                device = it.device,
+                browser = it.browser,
+                location = it.location,
+                time = it.time,
+            )
+        },
+    )
+
 private fun replace_guard_notice_mail(context: Context) {
     val taken = NotificationDedupe.take_system_mail(context)
     if (taken.isNotEmpty()) MailPollingWorker.cancel_notification_ids(context, taken)
@@ -180,24 +201,8 @@ fun handle_push_payload(context: Context, payload: String): PushResult {
         MailPollingWorker.show_generic(context, 1)
         return PushResult.Shown
     }
-    if (type == "login_alert") {
-        val session_id = obj.optString("session_id", "")
-        if (session_id.isBlank()) return PushResult.Ignore
-        val alert_time = obj.optString("time", "")
-        val event_key = NotificationDedupe.event_key(NotificationDedupe.LOGIN_ALERT_EVENT, session_id)
-        if (!NotificationDedupe.claim_event(context, event_key)) return PushResult.Ignore
-        NotificationDedupe.note_sign_in_alert(context, session_id, alert_time)
-        replace_guard_notice_mail(context)
-        LoginAlertNotifier.enqueue(
-            context = context,
-            session_id = session_id,
-            device = sanitize_alert_field(obj.optString("device", "")),
-            browser = sanitize_alert_field(obj.optString("browser", "")),
-            location = sanitize_alert_field(obj.optString("location", "")),
-            time = sanitize_alert_field(obj.optString("time", "")),
-        )
-        return PushResult.Shown
-    }
+    parse_login_alert_push(obj)?.let { return show_sign_in_alert(context, it) }
+    if (type == LOGIN_ALERT_PUSH_TYPE) return PushResult.Ignore
     if (type == org.astermail.android.guard.GUARD_PUSH_TYPE) {
         return org.astermail.android.guard.handle_guard_push(
             payload = obj,
@@ -210,6 +215,11 @@ fun handle_push_payload(context: Context, payload: String): PushResult {
     }
     if (type == MAIL_READ_PUSH_TYPE) return handle_read_elsewhere_push(context, obj)
     if (type != "new_mail" && type != "wake") return PushResult.Ignore
+    sign_in_notice_push(obj)?.let { push ->
+        signal_mail_refresh(context)
+        MailPollingWorker.claim_item_notification(context, obj.optString("item_id", ""))
+        return show_sign_in_alert(context, push)
+    }
     org.astermail.android.guard.guard_notice_payload(obj)?.let { guard_payload ->
         return handle_guard_notice_mail(context, obj.optString("item_id", ""), guard_payload)
     }
