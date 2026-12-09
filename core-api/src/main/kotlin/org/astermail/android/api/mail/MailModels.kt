@@ -111,6 +111,7 @@ data class MailItem(
     val message_group_id: String? = null,
     val reactions: List<ReactionSummary>? = null,
     val has_unseen_reaction: Boolean? = null,
+    val payload_unavailable: Boolean? = null,
 )
 
 @Serializable

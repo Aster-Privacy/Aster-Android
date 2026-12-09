@@ -989,18 +989,25 @@ class MailViewModel @Inject constructor(
         while (true) {
             val wait = envelope_refill_delay_ms(attempt++, decrypt_settle_delays_ms)
             withTimeoutOrNull(wait) { events.drop(1).first() }
+            if (attempt > decrypt_settle_give_up_rounds) show_unavailable_rows(envelope_pending_ids(_inbox_state.value.items))
             if (!repository.keys_settled()) {
                 withTimeoutOrNull(wait) { events.first { repository.keys_settled() } }
                 if (!repository.keys_settled()) continue
             }
             val pending = _inbox_state.value.items.filter(::is_envelope_pending_row)
             if (pending.isEmpty()) return
-            val settled = try {
-                repository.settle_pending_rows(pending)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Throwable) {
+            val from_index = indexed_rows_for(pending)
+            val remaining = pending.filter { it.id !in from_index }
+            val settled = from_index + if (remaining.isEmpty()) {
                 emptyMap()
+            } else {
+                try {
+                    repository.settle_pending_rows(remaining)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Throwable) {
+                    emptyMap()
+                }
             }
             if (settled.isNotEmpty()) {
                 _inbox_state.update { it.copy(items = replace_settled_items(it.items, settled)) }
@@ -1054,12 +1061,46 @@ class MailViewModel @Inject constructor(
     private suspend fun refill_missing_rows() {
         refill_until_settled(
             missing = { prioritize_missing_rows(_inbox_state.value.items, visible_row_ids) },
-            refill = { rows -> repository.refill_missing_envelopes(rows) },
+            refill = { rows ->
+                val from_index = indexed_rows_for(rows)
+                val remaining = rows.filter { it.id !in from_index }
+                from_index + if (remaining.isEmpty()) {
+                    emptyMap()
+                } else {
+                    try {
+                        repository.refill_missing_envelopes(remaining)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Throwable) {
+                        emptyMap()
+                    }
+                }
+            },
             apply = { refilled ->
                 _inbox_state.update { it.copy(items = replace_refilled_items(it.items, refilled)) }
             },
             wait = { ms -> withTimeoutOrNull(ms) { envelope_refill_wake.receive() } },
+            give_up = { ids -> show_unavailable_rows(ids) },
         )
+    }
+
+    private fun show_unavailable_rows(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        val sender_label = context.getString(R.string.encrypted)
+        val subject_label = context.getString(R.string.message_unavailable)
+        _inbox_state.update { it.copy(items = mark_rows_unavailable(it.items, ids, sender_label, subject_label)) }
+    }
+
+    private suspend fun indexed_rows_for(rows: List<InboxItem>): Map<String, InboxItem> {
+        if (rows.isEmpty()) return emptyMap()
+        val entities = try {
+            search_index_manager.get_items_by_ids(rows.map { it.id })
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            emptyList()
+        }
+        return index_rows_for_placeholders(rows, entities.associate { it.id to it.to_inbox_item() })
     }
 
     fun note_visible_rows(ids: List<String>) {
@@ -1122,7 +1163,10 @@ class MailViewModel @Inject constructor(
                 context.getString(R.string.encrypted),
                 context.getString(R.string.decrypt_failed_title),
                 context.getString(R.string.loading),
-            )
+            ).let { marked ->
+                val from_index = indexed_rows_for(marked.filter(::is_placeholder_row))
+                if (from_index.isEmpty()) marked else marked.map { from_index[it.id] ?: it }
+            }
             disk_probed.add(folder)
             if (rows.isNotEmpty()) disk_rows[folder] = rows
             publish_disk_rows(folder, rows)

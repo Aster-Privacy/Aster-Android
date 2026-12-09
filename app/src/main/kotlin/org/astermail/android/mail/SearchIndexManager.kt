@@ -769,6 +769,20 @@ class SearchIndexManager @Inject constructor(
         }
     }
 
+    suspend fun get_items_by_ids(ids: Collection<String>): List<DecryptedMailEntity> {
+        if (ids.isEmpty()) return emptyList()
+        val protected_tokens = org.astermail.android.folders.folder_lock_store.protected_tokens()
+        val now = System.currentTimeMillis()
+        return ids.distinct().chunked(500).flatMap { chunk ->
+            split_expired_rows(dao().get_by_ids(chunk), now).first
+        }.filterNot { row ->
+            is_index_poisoned(row.to_inbox_item()) ||
+                row.preview.startsWith(armored_prefix) ||
+                row.subject.startsWith(armored_prefix) ||
+                (protected_tokens.isNotEmpty() && row.labels.split(',').any { it.isNotBlank() && it in protected_tokens })
+        }
+    }
+
     suspend fun get_cached_items(): List<DecryptedMailEntity> {
         purge_bundle_poisoned()
         val protected_tokens = org.astermail.android.folders.folder_lock_store.protected_tokens()

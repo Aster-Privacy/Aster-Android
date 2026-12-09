@@ -35,6 +35,9 @@ interface DecryptedMailDao {
     @Query("SELECT id FROM decrypted_mail_cache")
     suspend fun get_all_ids(): List<String>
 
+    @Query("SELECT * FROM decrypted_mail_cache WHERE id IN (:ids)")
+    suspend fun get_by_ids(ids: List<String>): List<DecryptedMailEntity>
+
     @Query(
         "SELECT * FROM decrypted_mail_cache WHERE is_trashed = 0 AND is_archived = 0 AND is_spam = 0 " +
             "AND NOT (TRIM(sender_email) = '' AND TRIM(subject) = '' AND TRIM(preview) = '') " +
