@@ -21,7 +21,9 @@
 
 package org.astermail.android.ui.mail
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -139,24 +141,35 @@ private fun block_dialog_checkbox(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { on_change(!checked) }
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(org.astermail.android.design.AsterRadius.item))
+            .toggleable(value = checked, role = androidx.compose.ui.semantics.Role.Checkbox, onValueChange = on_change)
             .testTag(test_tag)
-            .padding(vertical = 6.dp),
+            .padding(horizontal = org.astermail.android.design.AsterSpacing.lg, vertical = 10.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        Checkbox(
-            checked = checked,
-            onCheckedChange = on_change,
-            colors = CheckboxDefaults.colors(
-                checkedColor = colors.accent_blue,
-                uncheckedColor = colors.text_secondary,
-            ),
-        )
-        Spacer(Modifier.width(4.dp))
-        Column(modifier = Modifier.padding(top = 12.dp)) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.material3.LocalMinimumInteractiveComponentSize provides 0.dp,
+        ) {
+            Checkbox(
+                checked = checked,
+                onCheckedChange = null,
+                modifier = Modifier.padding(top = 1.dp).size(20.dp),
+                colors = CheckboxDefaults.colors(
+                    checkedColor = colors.accent_blue,
+                    uncheckedColor = colors.text_secondary,
+                ),
+            )
+        }
+        Spacer(Modifier.width(org.astermail.android.design.AsterSpacing.md))
+        Column(modifier = Modifier.weight(1f)) {
             Text(text = label, color = colors.text_primary, fontSize = 14.sp)
             if (helper != null) {
-                Text(text = helper, color = colors.text_secondary, fontSize = 12.sp)
+                Text(
+                    text = helper,
+                    color = colors.text_secondary,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
             }
         }
     }
