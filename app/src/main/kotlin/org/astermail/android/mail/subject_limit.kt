@@ -22,7 +22,15 @@ package org.astermail.android.mail
 
 const val MAX_SUBJECT_LENGTH = 998
 
-fun clamp_subject(subject: String): String {
+private val subject_line_break_run = Regex("""\s*[\x00-\x1f\x7f-\x9f][\s\x00-\x1f\x7f-\x9f]*""")
+
+fun fold_subject_line_breaks(subject: String): String {
+    if (subject.none { Character.isISOControl(it) }) return subject
+    return subject.replace(subject_line_break_run, " ").trim()
+}
+
+fun clamp_subject(raw_subject: String): String {
+    val subject = fold_subject_line_breaks(raw_subject)
     if (subject.codePointCount(0, subject.length) <= MAX_SUBJECT_LENGTH) return subject
     return subject.substring(0, subject.offsetByCodePoints(0, MAX_SUBJECT_LENGTH)).trimEnd()
 }

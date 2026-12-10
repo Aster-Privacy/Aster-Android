@@ -5879,6 +5879,30 @@ class MailRepositoryTest {
     }
 
     @Test
+    fun `outbox mixed send still pending at the poll limit is not reported as sent`() = runTest {
+        stub_mixed_queue()
+        coEvery { send_api.queue_status("q_1") } returns
+            org.astermail.android.api.send.QueueStatusResponse(queue_id = "q_1", status = "pending")
+
+        val err = send_mixed(client_send_id = "0f8fad5b-d9cb-469f-a165-70867728950e").exceptionOrNull()
+
+        assertTrue(err is QueuedSendUnconfirmedException)
+        assertFalse(is_permanent_send_failure_cause(err))
+        coVerify(exactly = MIXED_SEND_STATUS_POLLS) { send_api.queue_status("q_1") }
+    }
+
+    @Test
+    fun `outbox mixed send with no status answer is not reported as sent`() = runTest {
+        stub_mixed_queue()
+        coEvery { send_api.queue_status("q_1") } throws
+            org.astermail.android.api.ApiError.NetworkError
+
+        val err = send_mixed(client_send_id = "0f8fad5b-d9cb-469f-a165-70867728950e").exceptionOrNull()
+
+        assertTrue(err is QueuedSendUnconfirmedException)
+    }
+
+    @Test
     fun `mixed send without a queue id skips the status lookup`() = runTest {
         stub_mixed_queue(queue_id = "")
 

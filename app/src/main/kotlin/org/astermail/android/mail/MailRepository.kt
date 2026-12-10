@@ -135,6 +135,8 @@ const val MIXED_SEND_STATUS_POLL_MS = 1_250L
 
 class QueuedSendFailedException : Exception("queued send did not go out")
 
+class QueuedSendUnconfirmedException : Exception("queued send not confirmed yet")
+
 class WeakMessagePasswordException(message: String) : Exception(message)
 
 class EncryptionRequiredException(message: String) : Exception(message)
@@ -2555,7 +2557,7 @@ class MailRepository @Inject constructor(
         return session_key_store.has_ratchet_keys()
     }
 
-    private suspend fun await_queued_send(queue_id: String): String? {
+    private suspend fun await_queued_send(queue_id: String, client_send_id: String?): String? {
         if (queue_id.isBlank()) return null
         repeat(MIXED_SEND_STATUS_POLLS) {
             kotlinx.coroutines.delay(MIXED_SEND_STATUS_POLL_MS)
@@ -2571,6 +2573,7 @@ class MailRepository @Inject constructor(
                 "failed", "cancelled" -> throw QueuedSendFailedException()
             }
         }
+        if (!client_send_id.isNullOrBlank()) throw QueuedSendUnconfirmedException()
         return null
     }
 
@@ -8142,7 +8145,7 @@ class MailRepository @Inject constructor(
             val used_acknowledgments = java.util.Collections.synchronizedList(mutableListOf<ExternalKeyAcknowledgmentUse>())
             return with_granted_post_quantum_consent(allow_non_post_quantum, post_quantum_consent) {
                 send_email_inner(
-                    to, cc, bcc, subject, body_html, sender_email, sender_display_name, thread_token, expires_at,
+                    to, cc, bcc, clamp_subject(subject), body_html, sender_email, sender_display_name, thread_token, expires_at,
                     expiry_password, attachments, sender_alias_hash, suppress_branding, allow_non_post_quantum,
                     client_send_id, force_pgp, pgp_recipients, ack_scope, used_acknowledgments,
                     MailPriorityRules.outgoing(MailPriorityRules.from_wire(priority)),
@@ -8344,7 +8347,7 @@ class MailRepository @Inject constructor(
                     priority = priority,
                 ),
             )
-            val mail_item_id = await_queued_send(queued.queue_id)
+            val mail_item_id = await_queued_send(queued.queue_id, client_send_id)
             return@runCatching SimpleSendResponse(success = true, message = "", mail_item_id = mail_item_id)
         }
 

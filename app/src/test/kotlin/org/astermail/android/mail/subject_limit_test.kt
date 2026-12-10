@@ -58,4 +58,15 @@ class subject_limit_test {
         assertTrue(forward.startsWith("Fwd: aaa"))
         assertEquals(MAX_SUBJECT_LENGTH, forward.length)
     }
+
+    @Test
+    fun reply_to_a_folded_subject_is_one_line() {
+        val reply = subject_prefix("Your review of example.com\r\n\tneeds attention", "reply")
+        assertEquals("Re: Your review of example.com needs attention", reply)
+    }
+
+    @Test
+    fun each_control_character_run_becomes_one_space() {
+        assertEquals("Re: a b c d e  f", clamp_subject("Re: a\tb\nc\u0085d\u0001e  f\n"))
+    }
 }
