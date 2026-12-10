@@ -74,7 +74,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import org.astermail.android.design.components.AsterButton
 import org.astermail.android.design.components.AsterTextField
-import org.astermail.android.ui.common.pill_toggle
 
 @Composable
 fun RegisterUsernameStep(
@@ -159,20 +158,7 @@ fun RegisterUsernameStep(
 }
 
 @Composable
-internal fun domain_toggle(
-    selected: String,
-    on_select: (String) -> Unit,
-) {
-    val options = listOf("astermail.org", "aster.cx")
-    pill_toggle(
-        labels = options.map { "@$it" },
-        selected_index = options.indexOf(selected).coerceAtLeast(0),
-        on_select = { on_select(options[it]) },
-    )
-}
-
-@Composable
-private fun domain_picker(
+internal fun domain_picker(
     selected: String,
     on_select: (String) -> Unit,
 ) {

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="block_sender_title_named">Заблокировать %1$s?</string>
+    <string name="block_mode_block_title">Заблокировать полностью</string>
+    <string name="block_mode_block_body">Сообщения от этого отправителя не доставляются. Они не появляются ни в одной папке, включая «Спам».</string>
+    <string name="block_mode_spam_title">Отправлять в «Спам»</string>
+    <string name="block_mode_spam_body">Сообщения от этого отправителя попадают в папку «Спам».</string>
+    <string name="block_move_existing">Также переместить существующие сообщения этого отправителя в корзину</string>
+    <plurals name="block_move_existing_count">
+        <item quantity="one">Также переместить %d существующее сообщение этого отправителя в корзину</item>
+        <item quantity="few">Также переместить %d существующих сообщения этого отправителя в корзину</item>
+        <item quantity="many">Также переместить %d существующих сообщений этого отправителя в корзину</item>
+        <item quantity="other">Также переместить %d существующего сообщения этого отправителя в корзину</item>
+    </plurals>
+    <string name="block_move_existing_helper">Их можно восстановить из корзины в течение 30 дней.</string>
+    <string name="block_report_spam">Также сообщить о спаме</string>
+    <string name="block_sender_system">Системные адреса Aster нельзя заблокировать.</string>
+    <string name="blocked_senders_default_mode">По умолчанию для новых блокировок</string>
+    <string name="blocked_mode_status_block">Заблокирован полностью</string>
+    <string name="blocked_mode_status_spam">Отправляется в «Спам»</string>
+    <string name="blocked_mode_change">Изменить</string>
+    <string name="blocked_senders_unblock_note">Разблокировка влияет только на новую почту.</string>
+</resources>

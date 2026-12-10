@@ -81,6 +81,9 @@ class AppLockStore @Inject constructor(
         )
         const val PBKDF2_ITERATIONS = 310_000
         const val HASH_KEY_BITS = 256
+        val seal_executor: java.util.concurrent.Executor = java.util.concurrent.Executors.newSingleThreadExecutor { task ->
+            Thread(task, "aster-lock-seal").apply { isDaemon = true }
+        }
     }
 
     private val prefs: SharedPreferences by lazy {
@@ -99,7 +102,15 @@ class AppLockStore @Inject constructor(
     private val lock_key_guard = Any()
 
     init {
-        LockKeyHolder.add_open_listener { seal_stores() }
+        LockKeyHolder.add_open_listener { seal_off_main { seal_stores() } }
+    }
+
+    private fun seal_off_main(block: () -> Unit) {
+        if (!org.astermail.android.storage.main_thread_io_guard.is_main()) {
+            block()
+            return
+        }
+        seal_executor.execute { runCatching(block) }
     }
 
     private fun seal_stores() {

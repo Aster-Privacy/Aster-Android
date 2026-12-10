@@ -105,8 +105,7 @@
     <string name="email_address">Dirección de correo</string>
     <string name="back_to_sign_in">Volver a iniciar sesión</string>
     <string name="recovery_email_sent">Revisa tu correo</string>
-    <string name="recovery_email_sent_description">Si esta cuenta tiene un correo de recuperación verificado, Aster Mail le ha enviado un enlace de restablecimiento. El enlace caduca en 30 minutos. Si no ves el mensaje, revisa tu carpeta de spam.</string>
-    <string name="reset_link_sent_next">Después de elegir una contraseña nueva, vuelve a esta app e inicia sesión.</string>
+    <string name="recovery_email_sent_description">Si esta cuenta tiene un correo de recuperación verificado, Aster le ha enviado un enlace de restablecimiento. El enlace caduca en 30 minutos. Si no ves el mensaje, revisa tu carpeta de spam.</string>
     <string name="use_recovery_code_instead">Usar un código de recuperación</string>
     <string name="resend_reset_link">Reenviar enlace</string>
     <string name="resend_reset_link_in">Reenviar en %1$d s</string>
@@ -125,7 +124,7 @@
     <string name="strength_good">Buena</string>
     <string name="strength_strong">Fuerte</string>
     <string name="recovering_your_account">Recuperando tu cuenta</string>
-    <string name="please_dont_close_app">No cierres la aplicación</string>
+    <string name="please_dont_close_app">Mantén la app abierta mientras Aster recupera tu cuenta.</string>
     <string name="save_new_recovery_codes">Guarda los nuevos códigos de recuperación</string>
     <string name="old_codes_invalidated">Tus códigos de recuperación anteriores ya no funcionan. Guarda estos en un lugar seguro, como un gestor de contraseñas o una copia impresa. Cada código funciona una vez.</string>
     <string name="show_codes">Mostrar códigos</string>
@@ -806,7 +805,7 @@
     <string name="no_blocked_senders_subtitle">Aún no has bloqueado a nadie</string>
     <string name="unblock">Desbloquear</string>
     <string name="block_a_sender">Bloquear un remitente</string>
-    <string name="block_sender_hint">Introduce una dirección de correo o un dominio. Los mensajes nuevos irán directos a spam.</string>
+    <string name="block_sender_hint">Introduce una dirección de correo o un dominio, como example.com.</string>
     <string name="block_sender_invalid">Introduce una dirección de correo o un dominio como example.com.</string>
     <string name="block_sender_placeholder">spam@example.com</string>
     <string name="block">Bloquear</string>
@@ -3442,11 +3441,11 @@
     <string name="i_saved_these_codes">He guardado estos códigos</string>
     <string name="other_way_code_desc">Introduce uno de los códigos que guardaste. Todo tu correo sigue siendo legible.</string>
     <string name="other_way_code_title">Usar un código de recuperación</string>
-    <string name="other_way_email_desc">Aster Mail envía un enlace a tu correo de recuperación para que elijas una nueva contraseña.</string>
+    <string name="other_way_email_desc">Aster envía un enlace a tu correo de recuperación para que elijas una nueva contraseña.</string>
     <string name="other_way_email_title">Restablecer con tu correo de recuperación</string>
     <string name="other_way_none_desc">Contacta con soporte y te ayudamos con los siguientes pasos.</string>
     <string name="support_step_title">Contactar con soporte</string>
-    <string name="support_step_desc">Aster Mail no puede leer tus datos cifrados, así que nadie puede desbloquearlos sin un código de recuperación o tu correo de recuperación. Soporte puede revisar tu cuenta y ayudarte con los siguientes pasos.</string>
+    <string name="support_step_desc">Aster no puede leer tus datos cifrados, así que nadie puede desbloquearlos sin un código de recuperación o tu correo de recuperación. Soporte puede revisar tu cuenta y ayudarte con los siguientes pasos.</string>
     <string name="support_email_action">Escribir a soporte</string>
     <string name="support_help_center">Ir al centro de ayuda</string>
     <string name="other_way_none_title">No tengo ninguna de estas opciones</string>
@@ -3458,7 +3457,7 @@
     <string name="recovery_codes_print_title">Códigos de recuperación de Aster Mail</string>
     <string name="recovery_codes_unavailable">Tus códigos no están guardados en este dispositivo. Obtén códigos nuevos para verlos.</string>
     <string name="recovery_codes_view_desc">Cada código funciona una vez. Los códigos usados aparecen tachados.</string>
-    <string name="reset_account_desc">Aster Mail envía un enlace a tu correo de recuperación. Ábrelo para elegir una nueva contraseña. Tu correo anterior sigue cifrado hasta que lo desbloquees con un código de recuperación o tu contraseña anterior.</string>
+    <string name="reset_account_desc">Aster envía un enlace a tu correo de recuperación. Ábrelo para elegir una nueva contraseña. Tu correo anterior sigue cifrado hasta que lo desbloquees con un código de recuperación o tu contraseña anterior.</string>
     <string name="review_devices_signed_out">Se cerró la sesión en otros dispositivos.</string>
     <string name="review_no_recovery_email">Sin correo de recuperación.</string>
     <string name="review_recovery_email_kept">Tu correo de recuperación sigue configurado.</string>
@@ -3829,6 +3828,9 @@
     <string name="search_status_partial">Es posible que los resultados estén incompletos</string>
     <string name="search_status_count">%1$s de %2$s</string>
     <string name="search_status_indexed_count">%1$s indexados</string>
+    <string name="search_indexing_body">Es posible que los mensajes más antiguos aún no se puedan buscar.</string>
+    <string name="search_limited_title">Sin coincidencias en el correo indexado</string>
+    <string name="search_limited_body">Es posible que los mensajes más antiguos no se puedan buscar.</string>
     <string name="search_refine_placeholder">Buscar en los resultados</string>
     <string name="mail_key_upgrade_title">Actualizando tu correo guardado</string>
     <string name="mail_key_upgrade_running">Aster Mail está volviendo a cifrar tus mensajes guardados con tus claves actuales. Mantén esta ventana abierta hasta que termine.</string>
@@ -3944,7 +3946,7 @@
     <string name="onboarding_plan_value_subtitle">Todos los planes mantienen tu correo cifrado y sin anuncios. Los planes de pago añaden almacenamiento, alias y tus propios dominios.</string>
     <string name="signup_plan_free_includes">Free incluye 10 GB de almacenamiento, 5 alias y 1 dominio personalizado.</string>
     <string name="onboarding_address_label">Tu dirección de Aster</string>
-    <string name="onboarding_address_subtitle">Elige la dirección con la que envías y recibes correo. Puedes añadir más direcciones después.</string>
+    <string name="onboarding_address_subtitle">Elige tu dirección. Una sola cuenta de Aster para todos los servicios de Aster.</string>
     <string name="setup_stage_keys">Creando tus claves de cifrado</string>
     <string name="setup_stage_lock">Protegiéndolas con tu contraseña</string>
     <string name="setup_stage_inbox">Preparando tu bandeja de entrada</string>
@@ -3959,4 +3961,6 @@
     <string name="error_recovery_backup_older">Esta copia de recuperación es anterior a las claves de tu cuenta, por lo que no puede restaurarla. Usa un código de tu conjunto más reciente o ponte en contacto con el soporte.</string>
     <string name="error_recovery_backup_newer">Esta copia de seguridad de recuperación es más reciente que la guardada para su cuenta, por lo que no puede restaurar su cuenta. Póngase en contacto con el soporte para obtener ayuda.</string>
     <string name="error_recovery_backup_other_account">Esta copia de seguridad de recuperación pertenece a otra cuenta. Compruebe la dirección de correo electrónico e introduzca un código de recuperación de esa cuenta.</string>
+    <string name="recovery_codes_only_way">Aster no puede ver tu contraseña ni leer tu correo. Si olvidas tu contraseña, necesitarás estos códigos para recuperar tu cuenta.</string>
+    <string name="review_keys_left_locked">Tus claves de cifrado se conservan, pero siguen bloqueadas con tu contraseña anterior. Para leer tu correo, selecciona Recuperar datos en el aviso e introduce esa contraseña.</string>
 </resources>

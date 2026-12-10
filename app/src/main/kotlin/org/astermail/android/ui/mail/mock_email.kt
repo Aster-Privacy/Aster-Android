@@ -74,6 +74,7 @@ data class Email(
     val has_unseen_reaction: Boolean = false,
     val is_trashed: Boolean = false,
     val outgoing_recipients: List<String> = emptyList(),
+    val is_placeholder: Boolean = false,
 )
 
 @Immutable
@@ -166,6 +167,7 @@ fun group_by_thread(
             }
         }
         val ordered_senders = msgs.sortedByDescending { it.received_at }
+            .filterNot { it.is_placeholder }
             .map {
                 displayed_sender_name(it.display_sender_name, it.sender_name) to
                     displayed_sender_email(it.display_sender_email, it.sender_email)
@@ -481,7 +483,7 @@ fun inbox_item_to_email(
         sender_name = display_name,
         sender_email = item.sender_email,
         subject = item.subject.ifBlank { no_subject_label },
-        preview = org.astermail.android.mail.strip_leading_css(strip_html_simple(item.preview)).ifBlank { item.subject.ifBlank { "" } },
+        preview = inbox_row_preview(item),
         received_at = ts,
         is_read = item.is_read,
         is_starred = item.is_starred,
@@ -516,8 +518,18 @@ fun inbox_item_to_email(
             item.to_addresses,
             null,
         ),
+        is_placeholder = org.astermail.android.mail.is_placeholder_row(item),
     )
 }
+
+fun inbox_row_preview(item: org.astermail.android.mail.InboxItem): String {
+    val preview = org.astermail.android.mail.strip_leading_css(strip_html_simple(item.preview))
+    if (preview.isNotBlank() || org.astermail.android.mail.is_placeholder_row(item)) return preview
+    return item.subject
+}
+
+fun avatar_identity(email: Email, shown_name: String, shown_email: String): Pair<String, String> =
+    if (email.is_placeholder) "" to "" else shown_name to shown_email
 
 fun inbox_item_trust_message(item: org.astermail.android.mail.InboxItem): SenderTrustMessage? {
     val item_type = item.raw_item.item_type ?: item.raw_item.metadata?.item_type

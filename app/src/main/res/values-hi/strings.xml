@@ -139,8 +139,7 @@
     <string name="email_address">ईमेल पता</string>
     <string name="back_to_sign_in">साइन इन पर वापस जाएं</string>
     <string name="recovery_email_sent">अपना ईमेल देखें</string>
-    <string name="recovery_email_sent_description">अगर इस खाते में सत्यापित रिकवरी ईमेल है, तो Aster Mail ने उस पर रीसेट लिंक भेजा है। लिंक 30 मिनट में समाप्त हो जाता है। अगर आपको ईमेल नहीं दिखता, तो अपना स्पैम फ़ोल्डर देखें।</string>
-    <string name="reset_link_sent_next">नया पासवर्ड चुनने के बाद, इस ऐप पर वापस आएँ और साइन इन करें।</string>
+    <string name="recovery_email_sent_description">अगर इस खाते में सत्यापित रिकवरी ईमेल है, तो Aster ने उस पर रीसेट लिंक भेजा है। लिंक 30 मिनट में समाप्त हो जाता है। अगर आपको ईमेल नहीं दिखता, तो अपना स्पैम फ़ोल्डर देखें।</string>
     <string name="use_recovery_code_instead">इसके बजाय रिकवरी कोड इस्तेमाल करें</string>
     <string name="resend_reset_link">लिंक फिर से भेजें</string>
     <string name="resend_reset_link_in">%1$d सेकंड में फिर से भेजें</string>
@@ -159,7 +158,7 @@
     <string name="strength_good">अच्छा</string>
     <string name="strength_strong">मज़बूत</string>
     <string name="recovering_your_account">आपका खाता रिकवर किया जा रहा है</string>
-    <string name="please_dont_close_app">ऐप बंद न करें</string>
+    <string name="please_dont_close_app">जब तक Aster आपका खाता रिकवर करता है, ऐप खुला रखें।</string>
     <string name="save_new_recovery_codes">नए रिकवरी कोड सहेजें</string>
     <string name="old_codes_invalidated">आपके पुराने रिकवरी कोड अब काम नहीं करते। इन्हें किसी सुरक्षित जगह रखें, जैसे पासवर्ड मैनेजर या प्रिंट की गई कॉपी। हर कोड एक बार काम करता है।</string>
     <string name="show_codes">कोड दिखाएं</string>
@@ -1125,7 +1124,7 @@
     <string name="no_blocked_senders_subtitle">आपने अभी तक किसी को ब्लॉक नहीं किया</string>
     <string name="unblock">अनब्लॉक करें</string>
     <string name="block_a_sender">किसी प्रेषक को ब्लॉक करें</string>
-    <string name="block_sender_hint">कोई ईमेल पता या डोमेन डालें। उससे आने वाली नई मेल सीधे स्पैम में जाएगी।</string>
+    <string name="block_sender_hint">कोई ईमेल पता या example.com जैसा डोमेन दर्ज करें।</string>
     <string name="block_sender_invalid">कोई ईमेल पता या example.com जैसा डोमेन दर्ज करें।</string>
     <string name="block_sender_placeholder">spam@example.com</string>
     <string name="block">ब्लॉक करें</string>
@@ -3307,11 +3306,11 @@
     <string name="i_saved_these_codes">मैंने ये कोड सेव कर लिए हैं</string>
     <string name="other_way_code_desc">अपने सहेजे हुए कोड में से एक दर्ज करें। आपकी सारी मेल पढ़ने योग्य रहती है।</string>
     <string name="other_way_code_title">रिकवरी कोड इस्तेमाल करें</string>
-    <string name="other_way_email_desc">Aster Mail आपके रिकवरी ईमेल पर एक लिंक भेजता है, ताकि आप नया पासवर्ड चुन सकें।</string>
+    <string name="other_way_email_desc">Aster आपके रिकवरी ईमेल पर एक लिंक भेजता है, ताकि आप नया पासवर्ड चुन सकें।</string>
     <string name="other_way_email_title">रिकवरी ईमेल से रीसेट करें</string>
     <string name="other_way_none_desc">सहायता से संपर्क करें, हम आगे के कदमों में मदद करेंगे।</string>
     <string name="support_step_title">सहायता से संपर्क करें</string>
-    <string name="support_step_desc">Aster Mail आपका एन्क्रिप्टेड डेटा नहीं पढ़ सकता, इसलिए रिकवरी कोड या रिकवरी ईमेल के बिना कोई उसे नहीं खोल सकता। सहायता टीम आपका खाता देख सकती है और आगे के कदमों में मदद कर सकती है।</string>
+    <string name="support_step_desc">Aster आपका एन्क्रिप्टेड डेटा नहीं पढ़ सकता, इसलिए रिकवरी कोड या रिकवरी ईमेल के बिना कोई उसे नहीं खोल सकता। सहायता टीम आपका खाता देख सकती है और आगे के कदमों में मदद कर सकती है।</string>
     <string name="support_email_action">सहायता को ईमेल करें</string>
     <string name="support_help_center">सहायता केंद्र खोलें</string>
     <string name="other_way_none_title">मेरे पास इनमें से कुछ नहीं है</string>
@@ -3323,7 +3322,7 @@
     <string name="recovery_codes_print_title">Aster Mail रिकवरी कोड</string>
     <string name="recovery_codes_unavailable">आपके कोड इस डिवाइस पर सेव नहीं हैं। उन्हें देखने के लिए नए कोड पाएं।</string>
     <string name="recovery_codes_view_desc">हर कोड एक बार काम करता है। इस्तेमाल किए गए कोड पर लाइन खिंची होती है।</string>
-    <string name="reset_account_desc">Aster Mail आपके रिकवरी ईमेल पर एक लिंक भेजता है। नया पासवर्ड चुनने के लिए उसे खोलें। आपके पहले के ईमेल तब तक एन्क्रिप्टेड रहते हैं, जब तक आप उन्हें रिकवरी कोड या अपने पिछले पासवर्ड से अनलॉक नहीं करते।</string>
+    <string name="reset_account_desc">Aster आपके रिकवरी ईमेल पर एक लिंक भेजता है। नया पासवर्ड चुनने के लिए उसे खोलें। आपके पहले के ईमेल तब तक एन्क्रिप्टेड रहते हैं, जब तक आप उन्हें रिकवरी कोड या अपने पिछले पासवर्ड से अनलॉक नहीं करते।</string>
     <string name="review_devices_signed_out">दूसरे डिवाइस से साइन आउट कर दिया गया।</string>
     <string name="review_no_recovery_email">कोई रिकवरी ईमेल नहीं।</string>
     <string name="review_recovery_email_kept">आपका रिकवरी ईमेल अब भी सेट है।</string>
@@ -3694,6 +3693,9 @@
     <string name="search_status_partial">परिणाम अधूरे हो सकते हैं</string>
     <string name="search_status_count">%2$s में से %1$s</string>
     <string name="search_status_indexed_count">%1$s अनुक्रमित</string>
+    <string name="search_indexing_body">पुराने संदेश अभी खोज में उपलब्ध नहीं हो सकते हैं।</string>
+    <string name="search_limited_title">अनुक्रमित मेल में कोई मिलान नहीं मिला</string>
+    <string name="search_limited_body">पुराने संदेश खोज में उपलब्ध नहीं हो सकते हैं।</string>
     <string name="search_refine_placeholder">परिणामों में खोजें</string>
     <string name="mail_key_upgrade_title">आपके सहेजे गए मेल अपडेट हो रहे हैं</string>
     <string name="mail_key_upgrade_running">Aster Mail आपके सहेजे गए संदेशों को आपकी मौजूदा कुंजियों से फिर से एन्क्रिप्ट कर रहा है। पूरा होने तक यह विंडो खुली रखें।</string>
@@ -3809,7 +3811,7 @@
     <string name="onboarding_plan_value_subtitle">हर प्लान आपके ईमेल को एन्क्रिप्टेड और विज्ञापन-मुक्त रखता है। पेड प्लान में ज़्यादा स्टोरेज, उपनाम और आपके अपने डोमेन मिलते हैं।</string>
     <string name="signup_plan_free_includes">Free में 10 GB स्टोरेज, 5 उपनाम और 1 कस्टम डोमेन शामिल हैं।</string>
     <string name="onboarding_address_label">आपका Aster पता</string>
-    <string name="onboarding_address_subtitle">वह पता चुनें जिससे आप ईमेल भेजते और पाते हैं। आप बाद में और पते जोड़ सकते हैं।</string>
+    <string name="onboarding_address_subtitle">अपना पता चुनें। एक Aster खाता सभी Aster सेवाओं में काम करता है।</string>
     <string name="setup_stage_keys">आपकी एन्क्रिप्शन कुंजियाँ बनाई जा रही हैं</string>
     <string name="setup_stage_lock">उन्हें आपके पासवर्ड से लॉक किया जा रहा है</string>
     <string name="setup_stage_inbox">आपका इनबॉक्स सेट किया जा रहा है</string>
@@ -3824,4 +3826,6 @@
     <string name="error_recovery_backup_older">यह रिकवरी बैकअप आपके खाते की कुंजियों से पुराना है, इसलिए यह आपका खाता बहाल नहीं कर सकता। अपने सबसे नए सेट का कोई कोड इस्तेमाल करें या सहायता से संपर्क करें।</string>
     <string name="error_recovery_backup_newer">यह रिकवरी बैकअप आपके खाते के लिए सहेजे गए बैकअप से नया है, इसलिए इससे आपका खाता बहाल नहीं किया जा सकता। सहायता के लिए सपोर्ट से संपर्क करें।</string>
     <string name="error_recovery_backup_other_account">यह रिकवरी बैकअप किसी दूसरे खाते का है। ईमेल पता जांचें, फिर उस खाते का कोई रिकवरी कोड डालें।</string>
+    <string name="recovery_codes_only_way">Aster आपका पासवर्ड नहीं देख सकता और आपके ईमेल नहीं पढ़ सकता। अगर आप पासवर्ड भूल जाते हैं, तो खाता वापस पाने के लिए आपको इन कोड की ज़रूरत होगी।</string>
+    <string name="review_keys_left_locked">आपकी एन्क्रिप्शन कुंजियां रखी गई हैं, लेकिन अब भी आपके पिछले पासवर्ड से लॉक हैं। अपना मेल पढ़ने के लिए बैनर में डेटा वापस पाएं चुनें और वह पासवर्ड डालें।</string>
 </resources>

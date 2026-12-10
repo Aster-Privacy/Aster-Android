@@ -41,6 +41,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.asContextElement
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.drop
@@ -134,6 +135,8 @@ const val MIXED_SEND_STATUS_POLL_MS = 1_250L
 
 class QueuedSendFailedException : Exception("queued send did not go out")
 
+class QueuedSendUnconfirmedException : Exception("queued send not confirmed yet")
+
 class WeakMessagePasswordException(message: String) : Exception(message)
 
 class EncryptionRequiredException(message: String) : Exception(message)
@@ -219,6 +222,7 @@ private val thread_decrypt_dispatcher = Dispatchers.IO.limitedParallelism(
 )
 
 private const val RATCHET_PREFETCH_CONCURRENCY = 8
+private val ENVELOPE_OPEN_CONCURRENCY = (Runtime.getRuntime().availableProcessors() * 2).coerceIn(8, 32)
 private const val RATCHET_PREFETCH_BUDGET_MS = 1_500L
 private const val RATCHET_BACKFILL_BUDGET_MS = 60_000L
 private const val RATCHET_INLINE_TIMEOUT_MS = 6_000L
@@ -518,6 +522,7 @@ data class InboxItem(
     val is_pgp_placeholder: Boolean = false,
     val is_envelope_missing: Boolean = false,
     val is_envelope_settling: Boolean = false,
+    val is_thread_carried: Boolean = false,
 )
 
 class MetadataUndecryptableException : IllegalStateException("metadata cannot be decrypted on this device")
@@ -1320,6 +1325,13 @@ class MailRepository @Inject constructor(
         val public_indices: Set<Int> = emptySet(),
     )
     @Volatile private var cached_metadata: MetadataKeySet? = null
+
+    private class DecryptBatchSnapshot(val legacy_retired: Boolean)
+
+    private val decrypt_batch_snapshot = ThreadLocal<DecryptBatchSnapshot?>()
+
+    private fun mail_legacy_retired_now(): Boolean =
+        decrypt_batch_snapshot.get()?.legacy_retired ?: session_key_store.mail_legacy_retired()
     @Volatile private var cached_sent_folder_token: String? = null
     private val draft_item_cache =
         java.util.Collections.synchronizedMap(
@@ -2545,7 +2557,7 @@ class MailRepository @Inject constructor(
         return session_key_store.has_ratchet_keys()
     }
 
-    private suspend fun await_queued_send(queue_id: String): String? {
+    private suspend fun await_queued_send(queue_id: String, client_send_id: String?): String? {
         if (queue_id.isBlank()) return null
         repeat(MIXED_SEND_STATUS_POLLS) {
             kotlinx.coroutines.delay(MIXED_SEND_STATUS_POLL_MS)
@@ -2561,6 +2573,7 @@ class MailRepository @Inject constructor(
                 "failed", "cancelled" -> throw QueuedSendFailedException()
             }
         }
+        if (!client_send_id.isNullOrBlank()) throw QueuedSendUnconfirmedException()
         return null
     }
 
@@ -3747,7 +3760,11 @@ class MailRepository @Inject constructor(
         thread_page_states.remove(thread_token)
     }
 
-    suspend fun fetch_thread(thread_token: String, persist: Boolean = true): Result<List<ThreadMessageDecrypted>> = runCatching {
+    suspend fun fetch_thread(
+        thread_token: String,
+        persist: Boolean = true,
+        on_partial: ((ThreadDecryptProgress<ThreadMessageDecrypted>) -> Unit)? = null,
+    ): Result<List<ThreadMessageDecrypted>> = runCatching {
         val page_limit = current_thread_page_limit()
         val response = mail_api.get_thread_page(thread_token, page_limit)
         if (thread_page_states[thread_token]?.has_progressed != true) {
@@ -3755,11 +3772,8 @@ class MailRepository @Inject constructor(
         }
         val unique = response.messages.distinctBy { it.id }
         val capped = if (unique.size > page_limit) unique.takeLast(page_limit) else unique
-        val refilled = refill_thread_envelopes(capped, ::fetch_envelope_single)
         withContext(Dispatchers.IO) {
-            val decrypted = refilled.map { msg ->
-                async(thread_decrypt_dispatcher) { decrypt_thread_message(msg) }
-            }.awaitAll()
+            val decrypted = decrypt_thread_items(capped, on_partial)
             val healed = heal_undecryptable_thread_messages(decrypted)
             if (persist) {
                 store_message_bodies(healed)
@@ -3769,6 +3783,21 @@ class MailRepository @Inject constructor(
             healed
         }
     }
+
+    private suspend fun decrypt_thread_items(
+        messages: List<ThreadMessageItem>,
+        on_partial: ((ThreadDecryptProgress<ThreadMessageDecrypted>) -> Unit)?,
+    ): List<ThreadMessageDecrypted> = decrypt_thread_progressively(
+        messages = messages,
+        needs_refill = ::needs_thread_envelope_refill,
+        refill = { waiting -> refill_thread_envelopes(waiting, ::fetch_envelope_single) },
+        decrypt = { msg -> decrypt_thread_message(msg) },
+        shows_early = { msg -> !msg.is_undecryptable && !msg.is_pgp_placeholder && !msg.is_body_pending },
+        on_partial = on_partial,
+        decrypt_context = thread_decrypt_dispatcher,
+        decrypt_deadline_ms = THREAD_MESSAGE_DECRYPT_DEADLINE_MS,
+        on_late = ::late_thread_message,
+    )
 
     suspend fun fetch_more_thread_messages(
         thread_token: String,
@@ -3789,11 +3818,8 @@ class MailRepository @Inject constructor(
         val fresh = page.messages.distinctBy { it.id }.filter { it.id !in known_ids }
         state.advance(page, fresh.size)
         if (fresh.isEmpty()) return@runCatching emptyList()
-        val refilled = refill_thread_envelopes(fresh, ::fetch_envelope_single)
         withContext(Dispatchers.IO) {
-            val decrypted = refilled.map { msg ->
-                async(thread_decrypt_dispatcher) { decrypt_thread_message(msg) }
-            }.awaitAll()
+            val decrypted = decrypt_thread_items(fresh, null)
             val healed = heal_undecryptable_thread_messages(decrypted)
             store_message_bodies(healed)
             healed
@@ -5214,11 +5240,18 @@ class MailRepository @Inject constructor(
         source: List<MailItem>,
         backfill_budget_ms: Long = 0L,
         body_rows: java.util.concurrent.ConcurrentHashMap<String, MessageBodyIndexEntity>? = null,
-    ): DecryptBatch =
-        withContext(Dispatchers.IO) {
+    ): DecryptBatch {
+        val snapshot = DecryptBatchSnapshot(legacy_retired = session_key_store.mail_legacy_retired())
+        return withContext(Dispatchers.IO + decrypt_batch_snapshot.asContextElement(snapshot)) {
             val items = if (backfill_budget_ms > 0L) {
                 try {
-                    backfill_missing_envelopes(source, ::fetch_envelope_batch, budget_ms = backfill_budget_ms)
+                    backfill_missing_envelopes(
+                        source,
+                        ::fetch_envelope_batch,
+                        attempts = envelope_inline_backfill_attempts,
+                        budget_ms = backfill_budget_ms,
+                        skip_server_unavailable = true,
+                    )
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Throwable) {
@@ -5229,22 +5262,29 @@ class MailRepository @Inject constructor(
             }
             val key_sets = lazy { inbound_ratchet_key_sets() }
             val base_envelopes = java.util.concurrent.ConcurrentHashMap<String, DecryptedEnvelope>()
-            val overrides = prefetch_ratchet_plaintexts(items, key_sets, base_envelopes)
+            open_base_envelopes(items, key_sets, base_envelopes)
+            val ratchet_items = items.filter { item ->
+                base_envelopes[item.id]?.let { ratchet_body_candidate(it) != null } ?: false
+            }
+            val overrides = prefetch_ratchet_plaintexts(ratchet_items, key_sets, base_envelopes)
+            val gate = kotlinx.coroutines.sync.Semaphore(ENVELOPE_OPEN_CONCURRENCY)
             val decrypted = items.map { item ->
                 async(Dispatchers.IO) {
-                    val readiness = capture_decrypt_readiness(session_key_store)
-                    try {
-                        decrypt_inbox_item(
-                            item,
-                            overrides[item.id],
-                            key_sets,
-                            base_envelopes[item.id],
-                            body_rows?.let { rows -> { row -> rows[row.message_id] = row } },
-                        )
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (error: Throwable) {
-                        fallback_undecryptable_item(item, readiness, error)
+                    gate.withPermit {
+                        val readiness = capture_decrypt_readiness(session_key_store)
+                        try {
+                            decrypt_inbox_item(
+                                item,
+                                overrides[item.id],
+                                key_sets,
+                                base_envelopes[item.id],
+                                body_rows?.let { rows -> { row -> rows[row.message_id] = row } },
+                            )
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Throwable) {
+                            fallback_undecryptable_item(item, readiness, error)
+                        }
                     }
                 }
             }.awaitAll().filterNotNull()
@@ -5261,6 +5301,36 @@ class MailRepository @Inject constructor(
             val server_ids = items.asSequence().map { it.id }.filterNot { it in locked_ids }.toHashSet()
             DecryptBatch(visible, server_ids)
         }
+    }
+
+    private suspend fun open_base_envelopes(
+        items: List<MailItem>,
+        key_sets: Lazy<List<InboundRatchetKeySet>>,
+        base_envelopes: java.util.concurrent.ConcurrentHashMap<String, DecryptedEnvelope>,
+    ) {
+        if (items.isEmpty()) return
+        val gate = kotlinx.coroutines.sync.Semaphore(ENVELOPE_OPEN_CONCURRENCY)
+        coroutineScope {
+            items.forEach { item ->
+                launch(Dispatchers.IO) {
+                    gate.withPermit {
+                        runCatching {
+                            try_decrypt_envelope(
+                                item.encrypted_envelope,
+                                item.envelope_nonce,
+                                item.id,
+                                received_at = item.created_at,
+                                decrypt_body_fields = false,
+                                key_sets = key_sets,
+                                base_sink = base_envelopes,
+                                allow_external_pgp = ExternalPgpKeyCodec.allows_item_type(item.item_type ?: item.metadata?.item_type),
+                            )
+                        }.onFailure { if (it is CancellationException) throw it }
+                    }
+                }
+            }
+        }
+    }
 
     private fun prefetch_sender_profiles(emails: List<String>) {
         val addresses = emails.filter { it.isNotBlank() }
@@ -5650,7 +5720,7 @@ class MailRepository @Inject constructor(
                     }
                 }
                 else -> {
-                    val allow_legacy = !session_key_store.mail_legacy_retired()
+                    val allow_legacy = !mail_legacy_retired_now()
                     (if (own_authored_only) open_with_draft_write_key(encrypted_envelope, nonce_bytes) else null)
                         ?: decrypt_inbound_envelope(encrypted_envelope, nonce_bytes, key_sets?.value)
                         ?.also { opened ->
@@ -5810,7 +5880,7 @@ class MailRepository @Inject constructor(
 
     private fun decrypt_envelope_pbkdf2(
         encrypted_b64: String,
-        allow_legacy: Boolean = !session_key_store.mail_legacy_retired(),
+        allow_legacy: Boolean = !mail_legacy_retired_now(),
     ): ByteArray {
         val data = android.util.Base64.decode(encrypted_b64, android.util.Base64.DEFAULT)
         val salt = data.sliceArray(0 until 16)
@@ -5975,7 +6045,7 @@ class MailRepository @Inject constructor(
     internal fun decrypt_envelope_identity_key(
         encrypted_b64: String,
         nonce: ByteArray,
-        allow_legacy: Boolean = !session_key_store.mail_legacy_retired(),
+        allow_legacy: Boolean = !mail_legacy_retired_now(),
     ): ByteArray {
         val ciphertext = android.util.Base64.decode(encrypted_b64, android.util.Base64.DEFAULT)
         if (!allow_legacy) return decrypt_envelope_current_keys(ciphertext, nonce)
@@ -6182,7 +6252,7 @@ class MailRepository @Inject constructor(
         data_kek?.fill(0)
         return encoded + "|" + session_key_store.get_storage_kdf_version() + "|" +
             StorageWriteKey.with_public_fallback(session_key_store.get_decrypt_keks(), session_key_store.public_constants_retired()).joinToString(",") + "|" +
-            session_key_store.mail_legacy_retired() + "|" + session_key_store.legacy_storage_keys_retired() + "|" +
+            mail_legacy_retired_now() + "|" + session_key_store.legacy_storage_keys_retired() + "|" +
             session_key_store.public_constants_retired()
     }
 
@@ -6193,7 +6263,7 @@ class MailRepository @Inject constructor(
         val write_master = StorageWriteKey.write_key(session_key_store)
         val masters = ArrayList<ByteArray>()
         write_master?.let { masters.add(it) }
-        if (!session_key_store.mail_legacy_retired()) {
+        if (!mail_legacy_retired_now()) {
             masters.addAll(StorageWriteKey.read_keys(session_key_store))
             kek_candidates().filter { it.size == 32 }.forEach { masters.add(it.copyOf()) }
             StorageWriteKey.unverified_login_proof_key(session_key_store)?.let { masters.add(it) }
@@ -7527,6 +7597,7 @@ class MailRepository @Inject constructor(
             received_at = item.created_at,
             decrypt_body_fields = false,
             key_sets = key_sets,
+            base_envelope = base_envelopes?.get(item.id),
             base_sink = base_envelopes,
             allow_external_pgp = ExternalPgpKeyCodec.allows_item_type(item.item_type ?: item.metadata?.item_type),
         ) ?: return null
@@ -8087,7 +8158,7 @@ class MailRepository @Inject constructor(
             val used_acknowledgments = java.util.Collections.synchronizedList(mutableListOf<ExternalKeyAcknowledgmentUse>())
             return with_granted_post_quantum_consent(allow_non_post_quantum, post_quantum_consent) {
                 send_email_inner(
-                    to, cc, bcc, subject, body_html, sender_email, sender_display_name, thread_token, expires_at,
+                    to, cc, bcc, clamp_subject(subject), body_html, sender_email, sender_display_name, thread_token, expires_at,
                     expiry_password, attachments, sender_alias_hash, suppress_branding, allow_non_post_quantum,
                     client_send_id, force_pgp, pgp_recipients, ack_scope, used_acknowledgments,
                     MailPriorityRules.outgoing(MailPriorityRules.from_wire(priority)),
@@ -8289,7 +8360,7 @@ class MailRepository @Inject constructor(
                     priority = priority,
                 ),
             )
-            val mail_item_id = await_queued_send(queued.queue_id)
+            val mail_item_id = await_queued_send(queued.queue_id, client_send_id)
             return@runCatching SimpleSendResponse(success = true, message = "", mail_item_id = mail_item_id)
         }
 

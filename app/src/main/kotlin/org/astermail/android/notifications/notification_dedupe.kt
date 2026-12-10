@@ -120,6 +120,17 @@ object NotificationDedupe {
     }
 
     @Synchronized
+    fun has_event(
+        context: Context,
+        key: String,
+        now_ms: Long = System.currentTimeMillis(),
+    ): Boolean {
+        if (key.isBlank()) return false
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return is_seen(parse_seen(prefs.getString(KEY_SEEN_EVENTS, "").orEmpty()), key, now_ms)
+    }
+
+    @Synchronized
     fun forget_event(context: Context, key: String) {
         if (key.isBlank()) return
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

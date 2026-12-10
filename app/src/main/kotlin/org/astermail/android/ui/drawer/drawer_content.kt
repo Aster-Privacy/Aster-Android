@@ -2376,7 +2376,7 @@ internal fun workspace_switcher_sheet(
     val other_accounts = accounts.filter { it.id != current_account_id }
     val personal_count = accounts.size.coerceAtLeast(1)
     val display_max = if (max_accounts > 0) maxOf(max_accounts, personal_count) else personal_count
-    val default_account_id = accounts.minByOrNull { it.added_at }?.id
+    val default_account_id = org.astermail.android.accounts.default_account_id(accounts) { !needs_sign_in(it) }
     val display_name = current_name.ifBlank { current_email.substringBefore('@') }
     val greeting = stringResource(
         profile_menu_greeting_res(java.time.LocalTime.now().hour),
@@ -2467,6 +2467,13 @@ internal fun workspace_switcher_sheet(
                             if (plan_badge_res(plan_code) != null) {
                                 Spacer(Modifier.width(6.dp))
                                 profile_menu_plan_badge(plan_code)
+                            }
+                            if (other_accounts.isNotEmpty() && current_account_id == default_account_id) {
+                                Spacer(Modifier.width(6.dp))
+                                profile_menu_account_badge(
+                                    stringResource(R.string.profile_menu_default_account),
+                                    muted = false,
+                                )
                             }
                         }
                         Text(

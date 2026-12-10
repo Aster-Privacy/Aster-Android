@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="block_sender_title_named">Bloquer %1$s ?</string>
+    <string name="block_mode_block_title">Bloquer complètement</string>
+    <string name="block_mode_block_body">Les messages de cet expéditeur ne sont pas distribués. Ils n\'apparaissent dans aucun dossier, y compris Indésirables.</string>
+    <string name="block_mode_spam_title">Envoyer dans Indésirables</string>
+    <string name="block_mode_spam_body">Les messages de cet expéditeur vont dans votre dossier Indésirables.</string>
+    <string name="block_move_existing">Déplacer aussi les messages existants de cet expéditeur dans la Corbeille</string>
+    <plurals name="block_move_existing_count">
+        <item quantity="one">Déplacer aussi %d message existant de cet expéditeur dans la Corbeille</item>
+        <item quantity="many">Déplacer aussi %d messages existants de cet expéditeur dans la Corbeille</item>
+        <item quantity="other">Déplacer aussi %d messages existants de cet expéditeur dans la Corbeille</item>
+    </plurals>
+    <string name="block_move_existing_helper">Vous pouvez les restaurer depuis la Corbeille pendant 30 jours.</string>
+    <string name="block_report_spam">Signaler aussi comme spam</string>
+    <string name="block_sender_system">Vous ne pouvez pas bloquer les adresses système d\'Aster.</string>
+    <string name="blocked_senders_default_mode">Par défaut pour les nouveaux blocages</string>
+    <string name="blocked_mode_status_block">Bloqué complètement</string>
+    <string name="blocked_mode_status_spam">Envoyé dans Indésirables</string>
+    <string name="blocked_mode_change">Modifier</string>
+    <string name="blocked_senders_unblock_note">Le déblocage s\'applique uniquement aux nouveaux e-mails.</string>
+</resources>

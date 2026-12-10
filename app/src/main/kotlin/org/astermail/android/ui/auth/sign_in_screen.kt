@@ -30,6 +30,8 @@ import org.astermail.android.design.AsterFadeThrough
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -80,6 +82,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.Role
@@ -293,6 +296,18 @@ fun SignInScreen(
         on_register = on_register,
     )
 
+    sign_in_layout(fields, callbacks, email_focus, password_focus, on_back)
+}
+
+@Composable
+internal fun sign_in_layout(
+    fields: SignInFieldState,
+    callbacks: SignInCallbacks,
+    email_focus: FocusRequester,
+    password_focus: FocusRequester,
+    on_back: () -> Unit,
+) {
+    val colors = AsterMaterial.colors
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -300,28 +315,30 @@ fun SignInScreen(
             .systemBarsPadding()
             .imePadding(),
     ) {
-        auth_centered_column(horizontal_padding = 0.dp) {
-            Image(
-                painter = org.astermail.android.ui.common.cached_raster_painter(R.drawable.aster_wordmark),
-                contentDescription = null,
-                modifier = Modifier.height(auth_logo_height),
+        Column(modifier = Modifier.fillMaxSize()) {
+            AsterTopBar(
+                title = "",
+                on_back = on_back,
             )
 
-            Spacer(Modifier.height(AsterSpacing.xl))
+            auth_centered_column {
+                Image(
+                    painter = org.astermail.android.ui.common.cached_raster_painter(R.drawable.aster_wordmark),
+                    contentDescription = null,
+                    modifier = Modifier.height(auth_logo_height),
+                )
 
-            aster_variant_body(fields, callbacks, email_focus, password_focus)
+                Spacer(Modifier.height(AsterSpacing.xxxl))
+
+                aster_variant_body(fields, callbacks, email_focus, password_focus)
+            }
         }
-
-        AsterTopBar(
-            title = "",
-            on_back = on_back,
-        )
 
         debug_build_banner()
     }
 }
 
-private data class SignInFieldState(
+internal data class SignInFieldState(
     val email: String,
     val password: String,
     val password_visible: Boolean,
@@ -336,7 +353,7 @@ private data class SignInFieldState(
     val remember_me: Boolean,
 )
 
-private class SignInCallbacks(
+internal class SignInCallbacks(
     val on_email_change: (String) -> Unit,
     val on_password_change: (String) -> Unit,
     val on_toggle_password_visible: () -> Unit,
@@ -360,19 +377,17 @@ private fun aster_variant_body(
 ) {
     val colors = AsterMaterial.colors
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = AsterSpacing.xxl),
+        modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Spacer(Modifier.height(AsterSpacing.xl))
-
         Text(
             text = stringResource(R.string.sign_in_title),
             color = colors.text_primary,
-            fontSize = 30.sp,
-            fontWeight = FontWeight.ExtraBold,
+            fontSize = 24.sp,
+            lineHeight = 30.sp,
+            fontWeight = FontWeight.SemiBold,
             letterSpacing = (-0.3).sp,
+            textAlign = TextAlign.Center,
         )
 
         Spacer(Modifier.height(AsterSpacing.xl))
@@ -399,22 +414,14 @@ private fun aster_variant_body(
             keyboard_actions = KeyboardActions(
                 onNext = { password_focus.requestFocus() },
             ),
-            leading_icon = {
-                Icon(
-                    imageVector = TablerIcons.User,
-                    contentDescription = null,
-                    tint = colors.text_muted,
+            trailing_icon = {
+                domain_picker(
+                    selected = fields.email_domain,
+                    on_select = cb.on_domain_select,
                 )
             },
             content_type = ContentType.Username,
             modifier = Modifier.focusRequester(email_focus),
-        )
-
-        Spacer(Modifier.height(AsterSpacing.md))
-
-        domain_toggle(
-            selected = fields.email_domain,
-            on_select = cb.on_domain_select,
         )
 
         Spacer(Modifier.height(AsterSpacing.lg))
@@ -437,13 +444,6 @@ private fun aster_variant_body(
             keyboard_actions = KeyboardActions(
                 onDone = { cb.on_submit() },
             ),
-            leading_icon = {
-                Icon(
-                    imageVector = TablerIcons.Lock,
-                    contentDescription = null,
-                    tint = colors.text_muted,
-                )
-            },
             trailing_icon = {
                 AsterIconButton(
                     icon = if (fields.password_visible) TablerIcons.EyeOff else TablerIcons.Eye,
@@ -462,10 +462,15 @@ private fun aster_variant_body(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End,
         ) {
-            AsterGhostButton(
-                label = stringResource(R.string.forgot_password),
-                onClick = cb.on_forgot_password,
-                enabled = !fields.is_loading,
+            Text(
+                text = stringResource(R.string.forgot_password),
+                color = colors.text_secondary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(enabled = !fields.is_loading, onClick = cb.on_forgot_password)
+                    .padding(horizontal = AsterSpacing.xs, vertical = AsterSpacing.md),
             )
         }
 

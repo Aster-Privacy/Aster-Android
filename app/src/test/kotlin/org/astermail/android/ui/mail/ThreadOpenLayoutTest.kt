@@ -24,6 +24,7 @@ package org.astermail.android.ui.mail
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -295,5 +296,27 @@ class ThreadOpenLayoutTest {
     @Test
     fun layout_keeps_when_new_message_is_from_someone_else() {
         assertFalse(thread_layout_needs_refresh(setOf("m1", "m2"), listOf("m1", "m2", "m3"), setOf("s1")))
+    }
+
+    @Test
+    fun a_late_message_joins_the_collapsed_run_it_belongs_to() {
+        val partial = (2..12).map { "m%02d".format(it) }
+        val layout = initial_thread_layout(partial, "m12")
+        val full = listOf("m01") + partial.take(3) + "m04b" + partial.drop(3)
+
+        val absorbed = absorb_late_thread_messages(layout, full, "m12")
+
+        assertTrue("m04b" in absorbed.hidden_ids)
+        assertFalse("m01" in absorbed.hidden_ids)
+        assertTrue(absorbed.known_ids.containsAll(full.dropLast(1)))
+    }
+
+    @Test
+    fun a_late_newest_message_still_opens_expanded() {
+        val layout = initial_thread_layout(listOf("m1", "m2", "m3"), "m3")
+        val absorbed = absorb_late_thread_messages(layout, listOf("m1", "m2", "m3", "m4"), "m3")
+
+        assertSame(layout, absorbed)
+        assertTrue(thread_message_is_expanded("m4", true, 4, absorbed.expanded_ids, absorbed.known_ids))
     }
 }

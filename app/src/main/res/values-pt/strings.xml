@@ -104,8 +104,7 @@
     <string name="email_address">Endereço de e-mail</string>
     <string name="back_to_sign_in">Voltar ao início de sessão</string>
     <string name="recovery_email_sent">Verifique o seu e-mail</string>
-    <string name="recovery_email_sent_description">Se esta conta tiver um e-mail de recuperação verificado, o Aster Mail enviou-lhe uma ligação de reposição. A ligação expira dentro de 30 minutos. Se não vir o e-mail, verifique a pasta de spam.</string>
-    <string name="reset_link_sent_next">Depois de escolher uma nova palavra-passe, volte a esta app e inicie sessão.</string>
+    <string name="recovery_email_sent_description">Se esta conta tiver um e-mail de recuperação verificado, o Aster enviou-lhe uma ligação de reposição. A ligação expira dentro de 30 minutos. Se não vir o e-mail, verifique a pasta de spam.</string>
     <string name="use_recovery_code_instead">Utilizar um código de recuperação</string>
     <string name="resend_reset_link">Reenviar ligação</string>
     <string name="resend_reset_link_in">Reenviar em %1$d s</string>
@@ -124,7 +123,7 @@
     <string name="strength_good">Boa</string>
     <string name="strength_strong">Forte</string>
     <string name="recovering_your_account">A recuperar a sua conta</string>
-    <string name="please_dont_close_app">Não feche a aplicação</string>
+    <string name="please_dont_close_app">Mantenha a app aberta enquanto o Aster recupera a sua conta.</string>
     <string name="save_new_recovery_codes">Guardar novos códigos de recuperação</string>
     <string name="old_codes_invalidated">Os seus códigos de recuperação antigos já não funcionam. Guarde estes num local seguro, como um gestor de palavras-passe ou uma cópia impressa. Cada código funciona uma vez.</string>
     <string name="show_codes">Mostrar códigos</string>
@@ -805,7 +804,7 @@
     <string name="no_blocked_senders_subtitle">Ainda não bloqueou ninguém</string>
     <string name="unblock">Desbloquear</string>
     <string name="block_a_sender">Bloquear um remetente</string>
-    <string name="block_sender_hint">Introduza um endereço de e-mail ou um domínio. O correio novo destes remetentes vai diretamente para o Spam.</string>
+    <string name="block_sender_hint">Introduza um endereço de email ou um domínio, como example.com.</string>
     <string name="block_sender_invalid">Introduza um endereço de email ou um domínio como example.com.</string>
     <string name="block_sender_placeholder">spam@example.com</string>
     <string name="block">Bloquear</string>
@@ -3441,11 +3440,11 @@
     <string name="i_saved_these_codes">Guardei estes códigos</string>
     <string name="other_way_code_desc">Introduza um dos códigos que guardou. Todo o seu correio permanece legível.</string>
     <string name="other_way_code_title">Utilizar um código de recuperação</string>
-    <string name="other_way_email_desc">O Aster Mail envia uma ligação para o seu e-mail de recuperação para que possa escolher uma nova palavra-passe.</string>
+    <string name="other_way_email_desc">O Aster envia uma ligação para o seu e-mail de recuperação para que possa escolher uma nova palavra-passe.</string>
     <string name="other_way_email_title">Repor com o seu e-mail de recuperação</string>
     <string name="other_way_none_desc">Fale com o suporte e ajudamos com os próximos passos.</string>
     <string name="support_step_title">Falar com o suporte</string>
-    <string name="support_step_desc">O Aster Mail não consegue ler os seus dados encriptados, por isso ninguém os desbloqueia sem um código de recuperação ou o seu e-mail de recuperação. O suporte pode verificar a sua conta e ajudar com os próximos passos.</string>
+    <string name="support_step_desc">O Aster não consegue ler os seus dados encriptados, por isso ninguém os desbloqueia sem um código de recuperação ou o seu e-mail de recuperação. O suporte pode verificar a sua conta e ajudar com os próximos passos.</string>
     <string name="support_email_action">Enviar e-mail ao suporte</string>
     <string name="support_help_center">Abrir o centro de ajuda</string>
     <string name="other_way_none_title">Não tenho nenhuma destas opções</string>
@@ -3457,7 +3456,7 @@
     <string name="recovery_codes_print_title">Códigos de recuperação do Aster Mail</string>
     <string name="recovery_codes_unavailable">Os seus códigos não estão guardados neste dispositivo. Obtenha novos códigos para os ver.</string>
     <string name="recovery_codes_view_desc">Cada código funciona uma vez. Os códigos usados aparecem riscados.</string>
-    <string name="reset_account_desc">O Aster Mail envia uma ligação para o seu e-mail de recuperação. Abra-a para escolher uma nova palavra-passe. O seu correio anterior continua encriptado até o desbloquear com um código de recuperação ou a sua palavra-passe anterior.</string>
+    <string name="reset_account_desc">O Aster envia uma ligação para o seu e-mail de recuperação. Abra-a para escolher uma nova palavra-passe. O seu correio anterior continua encriptado até o desbloquear com um código de recuperação ou a sua palavra-passe anterior.</string>
     <string name="review_devices_signed_out">Os outros dispositivos terminaram sessão.</string>
     <string name="review_no_recovery_email">Sem e-mail de recuperação.</string>
     <string name="review_recovery_email_kept">O seu e-mail de recuperação continua definido.</string>
@@ -3828,6 +3827,9 @@
     <string name="search_status_partial">Os resultados podem estar incompletos</string>
     <string name="search_status_count">%1$s de %2$s</string>
     <string name="search_status_indexed_count">%1$s indexados</string>
+    <string name="search_indexing_body">As mensagens mais antigas podem ainda não ser pesquisáveis.</string>
+    <string name="search_limited_title">Sem correspondências no correio indexado</string>
+    <string name="search_limited_body">As mensagens mais antigas podem não ser pesquisáveis.</string>
     <string name="search_refine_placeholder">Pesquisar nos resultados</string>
     <string name="mail_key_upgrade_title">A atualizar o seu correio guardado</string>
     <string name="mail_key_upgrade_running">O Aster Mail está a encriptar novamente as suas mensagens guardadas com as suas chaves atuais. Mantenha esta janela aberta até terminar.</string>
@@ -3943,7 +3945,7 @@
     <string name="onboarding_plan_value_subtitle">Todos os planos mantêm o seu correio encriptado e sem anúncios. Os planos pagos acrescentam armazenamento, aliases e domínios próprios.</string>
     <string name="signup_plan_free_includes">O Free inclui 10 GB de armazenamento, 5 aliases e 1 domínio personalizado.</string>
     <string name="onboarding_address_label">O seu endereço Aster</string>
-    <string name="onboarding_address_subtitle">Escolha o endereço com que envia e recebe e-mail. Pode adicionar mais endereços depois.</string>
+    <string name="onboarding_address_subtitle">Escolha seu endereço. Uma conta Aster para todos os serviços Aster.</string>
     <string name="setup_stage_keys">A criar as suas chaves de encriptação</string>
     <string name="setup_stage_lock">A protegê-las com a sua palavra-passe</string>
     <string name="setup_stage_inbox">A configurar a sua caixa de entrada</string>
@@ -3958,4 +3960,6 @@
     <string name="error_recovery_backup_older">Esta cópia de recuperação é mais antiga do que as chaves da sua conta, por isso não pode restaurar a sua conta. Utilize um código do seu conjunto mais recente ou contacte o suporte.</string>
     <string name="error_recovery_backup_newer">Este backup de recuperação é mais recente que o salvo para sua conta, por isso não pode restaurar sua conta. Entre em contato com o suporte para obter ajuda.</string>
     <string name="error_recovery_backup_other_account">Este backup de recuperação pertence a outra conta. Verifique o endereço de e-mail e digite um código de recuperação dessa conta.</string>
+    <string name="recovery_codes_only_way">O Aster não vê a sua palavra-passe nem lê o seu correio. Se se esquecer da palavra-passe, precisa destes códigos para recuperar a conta.</string>
+    <string name="review_keys_left_locked">As suas chaves de encriptação são mantidas, mas continuam bloqueadas com a palavra-passe anterior. Para ler o seu correio, selecione Recuperar dados no aviso e introduza essa palavra-passe.</string>
 </resources>

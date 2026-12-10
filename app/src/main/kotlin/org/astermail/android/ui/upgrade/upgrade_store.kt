@@ -76,6 +76,11 @@ object UpgradeStore {
     fun is_uncapped(resource: String?): Boolean =
         !resource.isNullOrBlank() && resource.trim().lowercase() in uncapped_resources
 
+    internal fun preferred_plan_for(key: UpgradeLimitKey): String? = when (key) {
+        UpgradeLimitKey.MaxEmailAliases -> "star"
+        else -> null
+    }
+
     private fun resolve_key(resource: String?): UpgradeLimitKey {
         if (resource.isNullOrBlank()) return UpgradeLimitKey.Generic
         return resource_to_key[resource.trim().lowercase()] ?: UpgradeLimitKey.Generic
@@ -83,12 +88,14 @@ object UpgradeStore {
 
     fun show_plan_limit(resource: String?, message: String?) {
         if (is_uncapped(resource)) return
+        val key = resolve_key(resource)
         _state.value = UpgradeState(
             is_open = true,
             reason = UpgradeReason.PlanLimit,
-            limit_key = resolve_key(resource),
+            limit_key = key,
             resource_label = resource,
             server_message = message,
+            preferred_plan_code = preferred_plan_for(key),
         )
     }
 
@@ -99,6 +106,7 @@ object UpgradeStore {
             limit_key = key,
             resource_label = resource_label,
             server_message = null,
+            preferred_plan_code = preferred_plan_for(key),
         )
     }
 

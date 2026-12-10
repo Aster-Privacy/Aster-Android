@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="block_sender_title_named">%1$s をブロックしますか？</string>
+    <string name="block_mode_block_title">完全にブロック</string>
+    <string name="block_mode_block_body">この送信者からのメッセージは配信されません。スパムを含め、どのフォルダにも表示されません。</string>
+    <string name="block_mode_spam_title">スパムに送る</string>
+    <string name="block_mode_spam_body">この送信者からのメッセージはスパムフォルダに入ります。</string>
+    <string name="block_move_existing">この送信者からの既存のメッセージもゴミ箱に移動する</string>
+    <plurals name="block_move_existing_count">
+        <item quantity="other">この送信者からの既存のメッセージ %d 件もゴミ箱に移動する</item>
+    </plurals>
+    <string name="block_move_existing_helper">30日間はゴミ箱から復元できます。</string>
+    <string name="block_report_spam">スパムとして報告する</string>
+    <string name="block_sender_system">Aster のシステムアドレスはブロックできません。</string>
+    <string name="blocked_senders_default_mode">新しいブロックのデフォルト</string>
+    <string name="blocked_mode_status_block">完全にブロック中</string>
+    <string name="blocked_mode_status_spam">スパムに送信中</string>
+    <string name="blocked_mode_change">変更</string>
+    <string name="blocked_senders_unblock_note">ブロック解除は新しいメールにのみ適用されます。</string>
+</resources>

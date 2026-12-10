@@ -23,6 +23,36 @@ package org.astermail.android.ui.mail
 
 private const val MIN_MEASURABLE_WIDTH_DP = 120f
 
+internal const val BODY_WINDOW_MAX_PX = 200_000
+internal const val BODY_TOTAL_MAX_PX = 12_000_000
+
+internal fun body_height_limit_dp(density: Float): Int =
+    (BODY_TOTAL_MAX_PX / density.coerceAtLeast(1f)).toInt()
+
+internal fun body_window_px(full_px: Int, max_window_px: Int = BODY_WINDOW_MAX_PX): Int =
+    full_px.coerceIn(0, max_window_px.coerceAtLeast(1))
+
+internal fun body_is_windowed(full_px: Int, max_window_px: Int = BODY_WINDOW_MAX_PX): Boolean =
+    full_px > max_window_px.coerceAtLeast(1)
+
+internal fun body_window_offset_px(
+    full_px: Int,
+    window_px: Int,
+    visible_top_px: Int,
+    viewport_px: Int,
+    current_px: Int,
+): Int {
+    if (window_px <= 0 || full_px <= window_px) return 0
+    val max_offset = full_px - window_px
+    val current = current_px.coerceIn(0, max_offset)
+    val viewport = viewport_px.coerceIn(1, window_px)
+    val margin = ((window_px - viewport) / 4).coerceAtLeast(0)
+    val need_top = (visible_top_px - margin).coerceAtLeast(0)
+    val need_bottom = (visible_top_px + viewport + margin).coerceAtMost(full_px)
+    if (need_top >= current && need_bottom <= current + window_px) return current
+    return (visible_top_px + viewport / 2 - window_px / 2).coerceIn(0, max_offset)
+}
+
 internal fun body_overflows_vertically(content_px: Int, view_px: Int, slack_px: Int): Boolean =
     view_px > 0 && content_px > view_px + slack_px.coerceAtLeast(0)
 

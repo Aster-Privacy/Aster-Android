@@ -681,6 +681,8 @@ internal fun choice_option_row(
     label_font_family: FontFamily? = null,
     test_tag: String? = null,
     leading: (@Composable () -> Unit)? = null,
+    shape: androidx.compose.ui.graphics.Shape = androidx.compose.ui.graphics.RectangleShape,
+    bordered: Boolean = false,
     on_click: () -> Unit,
 ) {
     val colors = AsterMaterial.colors
@@ -693,7 +695,18 @@ internal fun choice_option_row(
         modifier = Modifier
             .settings_search_anchor(label, subtitle)
             .fillMaxWidth()
-            .clip(androidx.compose.ui.graphics.RectangleShape)
+            .clip(shape)
+            .then(
+                if (bordered) {
+                    Modifier.border(
+                        1.dp,
+                        aster_animate_color(if (selected) colors.accent_blue else colors.border_secondary, "choice_row_border").value,
+                        shape,
+                    )
+                } else {
+                    Modifier
+                },
+            )
             .then(interaction)
             .background(aster_animate_color(choice_row_fill(colors, selected), "choice_row_fill").value)
             .then(if (test_tag != null) Modifier.testTag(test_tag) else Modifier)

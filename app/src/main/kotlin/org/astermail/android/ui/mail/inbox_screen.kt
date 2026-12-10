@@ -216,11 +216,7 @@ fun build_thread_rows(
     }
     val resolved = HashMap<String, List<Pair<String, String>>>(grouped_raw.size)
     val grouped = grouped_raw.map { row ->
-        val candidates = listOfNotNull(
-            sticky_participants[row.thread_id],
-            row.participants,
-        )
-        val merged = candidates.maxByOrNull { it.size } ?: row.participants
+        val merged = merge_sticky_participants(sticky_participants[row.thread_id], row.participants)
         resolved[row.thread_id] = merged
         if (merged === row.participants) row else row.copy(participants = merged)
     }
@@ -239,6 +235,14 @@ fun build_thread_rows(
         )
     }
     return ThreadRowResult(sorted, resolved)
+}
+
+internal fun merge_sticky_participants(
+    sticky: List<Pair<String, String>>?,
+    fresh: List<Pair<String, String>>,
+): List<Pair<String, String>> {
+    val known = sticky?.filter { it.second.isNotBlank() }.orEmpty()
+    return if (known.size > fresh.size) known else fresh
 }
 
 fun emails_in_category_tab(
@@ -717,9 +721,24 @@ fun InboxScreen(
             grace_period_end = sub.grace_period_end,
             current_period_end = sub.current_period_end,
             cancel_at_period_end = sub.cancel_at_period_end,
+            pay_url = sub.pay_url,
         )
     }
     val show_payment_failed_banner = payment_failed_due != null
+    val pay_now_blocked = org.astermail.android.billing.remember_play_install() ||
+        org.astermail.android.billing.is_crypto_provider(settings_state.subscription?.payment_provider)
+    val pay_now_url = org.astermail.android.billing.overdue_invoice_pay_url(
+        payment_failed_due,
+        settings_state.subscription?.pay_url,
+    )?.takeUnless { pay_now_blocked }
+    val open_pay_now = org.astermail.android.ui.common.remember_pay_now_opener {
+        settings_vm.load_subscription(force = true)
+        billing_vm.load_subscription()
+    }
+    val renewal_approval_url = org.astermail.android.billing.payment_approval_url(
+        settings_state.subscription,
+        payment_failed = payment_failed_due != null,
+    )
     val storage_nudge_used = settings_state.storage?.used_bytes?.takeIf { it > 0L }
         ?: inbox_state.stats?.storage_used_bytes ?: 0L
     val storage_nudge_total = settings_state.storage?.total_bytes?.takeIf { it > 0L }
@@ -738,11 +757,11 @@ fun InboxScreen(
         !is_storage_nudge_dismissed(storage_nudge_stored, storage_nudge_level, System.currentTimeMillis())
     val found_us = org.astermail.android.ui.survey.found_us_host(
         account_id = settings_state.user?.user_id,
-        is_blocked = show_payment_failed_banner || show_storage_nudge || show_locked_data_banner || show_external_account_banner,
+        is_blocked = show_payment_failed_banner || renewal_approval_url != null || show_storage_nudge || show_locked_data_banner || show_external_account_banner,
     )
     val two_factor_reminder = org.astermail.android.ui.onboarding.two_factor_banner_host(
         account_id = settings_state.user?.user_id,
-        is_blocked = current_folder != "inbox" || found_us.is_banner_visible || show_payment_failed_banner,
+        is_blocked = current_folder != "inbox" || found_us.is_banner_visible || show_payment_failed_banner || renewal_approval_url != null,
         settings_vm = settings_vm,
         on_turn_on = on_open_two_factor,
     )
@@ -1127,6 +1146,7 @@ fun InboxScreen(
     var show_bulk_delete_permanent_dialog by remember { mutableStateOf(false) }
     var bulk_delete_permanent_is_scope by remember { mutableStateOf(false) }
     var show_selection_overflow by remember { mutableStateOf(false) }
+    var pending_inbox_block_sender by remember { mutableStateOf<String?>(null) }
     var scheduled_sheet_item by remember { mutableStateOf<org.astermail.android.mail.InboxItem?>(null) }
     var show_bulk_folder_sheet by remember { mutableStateOf(false) }
     var show_bulk_label_sheet by remember { mutableStateOf(false) }
@@ -1260,6 +1280,9 @@ fun InboxScreen(
     }
     var tab_rows by remember { mutableStateOf(initial_tab_rows) }
     val threads = tab_rows_for(tab_rows, categories_enabled, active_category)
+    val current_tab_filter by rememberUpdatedState(
+        inbox_tab_filter(categories_enabled, active_category, active_tabs),
+    )
     var threads_pending by remember {
         mutableStateOf(tab_rows_for(initial_tab_rows, categories_enabled, active_category).isEmpty())
     }
@@ -1572,7 +1595,7 @@ fun InboxScreen(
                 s.next_cursor != null &&
                 s.current_folder == current_folder
         }.distinctUntilChanged().collect { should_load_more ->
-            if (should_load_more) mail_vm.load_more()
+            if (should_load_more) mail_vm.load_more(current_tab_filter)
         }
     }
 
@@ -1618,7 +1641,7 @@ fun InboxScreen(
                     s.items.size,
                 )
             ) {
-                mail_vm.load_more()
+                mail_vm.load_more(current_tab_filter)
             }
         }
     }
@@ -2500,7 +2523,7 @@ fun InboxScreen(
                 val refill_pending = emptied_by_action &&
                     (inbox_state.is_loading || inbox_state.is_loading_more || threads_pending || inbox_state.has_more)
                 LaunchedEffect(emptied_by_action, inbox_state.has_more, inbox_state.is_loading_more) {
-                    if (emptied_by_action && inbox_state.has_more && !inbox_state.is_loading_more) mail_vm.load_more()
+                    if (emptied_by_action && inbox_state.has_more && !inbox_state.is_loading_more) mail_vm.load_more(current_tab_filter)
                 }
                 var removal_quiet by remember(current_folder, active_category_label) { mutableStateOf(false) }
                 val shown_count = threads.size
@@ -2578,7 +2601,7 @@ fun InboxScreen(
                         empty_category_state(
                             category_label = active_category_label,
                             on_load_more = if (inbox_state.has_more) {
-                                { mail_vm.load_more() }
+                                { mail_vm.load_more(current_tab_filter) }
                             } else {
                                 null
                             },
@@ -2599,7 +2622,7 @@ fun InboxScreen(
                         empty_filter_state(
                             on_clear = { active_filter = inbox_filter_all },
                             on_load_more = if (inbox_filter_can_load_more(inbox_state.has_more, inbox_state.is_loading, inbox_state.is_loading_more)) {
-                                { mail_vm.load_more() }
+                                { mail_vm.load_more(current_tab_filter) }
                             } else {
                                 null
                             },
@@ -2923,6 +2946,17 @@ fun InboxScreen(
                                             payment_failed_due,
                                             java.time.LocalDate.now().toString(),
                                         ),
+                                        on_pay_now = pay_now_url?.let { url -> { open_pay_now(url) } },
+                                    )
+                                }
+                            }
+                        }
+                        if (renewal_approval_url != null && !select_mode) {
+                            item(key = "_renewal_approval_banner", contentType = "renewal_approval_banner") {
+                                Box(modifier = Modifier.fillMaxWidth().then(if (list_items_animate) Modifier.animateItem(fadeInSpec = row_fade_in_spec) else Modifier)) {
+                                    org.astermail.android.ui.common.renewal_approval_banner(
+                                        on_approve = { org.astermail.android.billing.open_billing_tab(banner_context, renewal_approval_url) },
+                                        modifier = Modifier.padding(horizontal = AsterSpacing.md, vertical = AsterSpacing.xs),
                                     )
                                 }
                             }
@@ -3088,7 +3122,7 @@ fun InboxScreen(
                                 ) {
                                     Spacer(Modifier.height(AsterSpacing.sm))
                                     TextButton(
-                                        onClick = { mail_vm.load_more() },
+                                        onClick = { mail_vm.load_more(current_tab_filter) },
                                         modifier = Modifier.testTag("filtered_load_more"),
                                     ) {
                                         Text(
@@ -3354,12 +3388,22 @@ fun InboxScreen(
         }
 
         if (show_selection_overflow) {
+            val single_block_sender = if (selection_all_system || scope_selection) {
+                null
+            } else {
+                selection_block_sender(emails, selected_ids)
+            }
             selection_overflow_sheet(
                 on_close = { show_selection_overflow = false },
                 on_action = { id ->
                     show_selection_overflow = false
-                    run_selection_action(id)
+                    if (id == "block") {
+                        pending_inbox_block_sender = single_block_sender
+                    } else {
+                        run_selection_action(id)
+                    }
                 },
+                show_block = single_block_sender != null,
                 show_unsnooze = current_folder == "snoozed",
                 current_folder = selection_folder,
                 selection_all_starred = selection_all_starred,
@@ -3368,6 +3412,25 @@ fun InboxScreen(
                 on_customize = {
                     show_selection_overflow = false
                     on_customize_toolbar()
+                },
+            )
+        }
+
+        pending_inbox_block_sender?.let { block_raw ->
+            block_sender_flow(
+                raw_sender = block_raw,
+                settings_vm = settings_vm,
+                mail_vm = mail_vm,
+                on_dismiss = { pending_inbox_block_sender = null },
+                on_result = { ok, target ->
+                    org.astermail.android.ui.common.app_toast.show(
+                        if (ok) {
+                            toast_context.getString(R.string.sender_blocked_named, target.value)
+                        } else {
+                            toast_context.getString(R.string.failed_block_sender)
+                        },
+                    )
+                    if (ok) exit_select_mode()
                 },
             )
         }
@@ -4593,6 +4656,7 @@ internal fun selection_overflow_sheet(
     show_category: Boolean = false,
     delete_is_permanent: Boolean = current_folder == "trash",
     report_blocked: Boolean = false,
+    show_block: Boolean = false,
 ) {
     val colors = AsterMaterial.colors
     val state = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -4662,6 +4726,9 @@ internal fun selection_overflow_sheet(
             }
             if (reportable) {
                 overflow_sheet_row("phishing", TablerIcons.ShieldX, stringResource(R.string.report_phishing), colors.danger) { on_action("phishing") }
+            }
+            if (show_block && reportable) {
+                overflow_sheet_row("block", TablerIcons.Ban, stringResource(R.string.block_sender), colors.danger) { on_action("block") }
             }
             if (on_customize != null) {
                 AsterDivider()
@@ -5578,6 +5645,17 @@ internal fun unread_filter_rows_missing(
 internal fun scope_selection_allowed(select_all_active: Boolean, filter_active: Boolean): Boolean =
     select_all_active && !filter_active
 
+internal fun inbox_tab_filter(
+    categories_enabled: Boolean,
+    active_category: String,
+    active_tabs: List<String>,
+): ((org.astermail.android.mail.InboxItem) -> Boolean)? =
+    if (!categories_enabled) {
+        null
+    } else {
+        { item -> org.astermail.android.mail.category_for_tab(item.category, active_tabs) == active_category }
+    }
+
 internal fun inbox_auto_fill_wanted(
     active_filter: String,
     visible_rows: Int,
@@ -5702,4 +5780,16 @@ private fun confirm_action_dialog(
         confirm_style = org.astermail.android.design.components.DialogConfirmStyle.destructive,
         on_confirm = on_confirm,
     )
+}
+
+internal fun selection_block_sender(emails: List<Email>, selected_ids: Collection<String>): String? {
+    if (selected_ids.isEmpty()) return null
+    val ids = selected_ids.toHashSet()
+    val picked = emails.filter { it.id in ids || it.thread_id in ids }
+    if (picked.isEmpty()) return null
+    if (picked.any { org.astermail.android.mail.is_report_exempt(it.system_origin, it.is_external, it.sender_email, it.trust_message?.sender_verification) }) return null
+    val senders = picked.mapNotNull { org.astermail.android.settings.normalize_block_sender(it.sender_email)?.value }.distinct()
+    val only = senders.singleOrNull() ?: return null
+    if (org.astermail.android.settings.is_aster_system_sender(only)) return null
+    return only
 }

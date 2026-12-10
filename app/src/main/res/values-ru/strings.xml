@@ -104,8 +104,7 @@
     <string name="email_address">Адрес электронной почты</string>
     <string name="back_to_sign_in">Вернуться ко входу</string>
     <string name="recovery_email_sent">Проверьте почту</string>
-    <string name="recovery_email_sent_description">Если у этого аккаунта есть подтвержденный резервный адрес, Aster Mail отправил на него ссылку для сброса. Ссылка действует 30 минут. Если письма нет, проверьте папку со спамом.</string>
-    <string name="reset_link_sent_next">После того как вы выберете новый пароль, вернитесь в это приложение и войдите.</string>
+    <string name="recovery_email_sent_description">Если у этого аккаунта есть подтвержденный резервный адрес, Aster отправил на него ссылку для сброса. Ссылка действует 30 минут. Если письма нет, проверьте папку со спамом.</string>
     <string name="use_recovery_code_instead">Использовать код восстановления</string>
     <string name="resend_reset_link">Отправить ссылку ещё раз</string>
     <string name="resend_reset_link_in">Отправить ещё раз через %1$d с</string>
@@ -124,7 +123,7 @@
     <string name="strength_good">Хороший</string>
     <string name="strength_strong">Надёжный</string>
     <string name="recovering_your_account">Восстановление вашего аккаунта</string>
-    <string name="please_dont_close_app">Не закрывайте приложение</string>
+    <string name="please_dont_close_app">Не закрывайте приложение, пока Aster восстанавливает ваш аккаунт.</string>
     <string name="save_new_recovery_codes">Сохраните новые коды восстановления</string>
     <string name="old_codes_invalidated">Прежние коды восстановления больше не работают. Храните новые в надежном месте, например в менеджере паролей или в распечатанном виде. Каждый код работает один раз.</string>
     <string name="show_codes">Показать коды</string>
@@ -805,7 +804,7 @@
     <string name="no_blocked_senders_subtitle">Вы ещё никого не заблокировали</string>
     <string name="unblock">Разблокировать</string>
     <string name="block_a_sender">Заблокировать отправителя</string>
-    <string name="block_sender_hint">Укажите адрес электронной почты или домен. Новые письма будут сразу попадать в спам.</string>
+    <string name="block_sender_hint">Введите адрес эл. почты или домен, например example.com.</string>
     <string name="block_sender_invalid">Введите адрес электронной почты или домен, например example.com.</string>
     <string name="block_sender_placeholder">spam@example.com</string>
     <string name="block">Заблокировать</string>
@@ -3473,11 +3472,11 @@
     <string name="i_saved_these_codes">Коды сохранены</string>
     <string name="other_way_code_desc">Введите один из сохранённых кодов. Вся ваша почта останется доступной для чтения.</string>
     <string name="other_way_code_title">Использовать код восстановления</string>
-    <string name="other_way_email_desc">Aster Mail отправляет ссылку на ваш резервный адрес, чтобы вы могли выбрать новый пароль.</string>
+    <string name="other_way_email_desc">Aster отправляет ссылку на ваш резервный адрес, чтобы вы могли выбрать новый пароль.</string>
     <string name="other_way_email_title">Сбросить через резервный адрес</string>
     <string name="other_way_none_desc">Свяжитесь с поддержкой, и мы подскажем, что делать дальше.</string>
     <string name="support_step_title">Связаться с поддержкой</string>
-    <string name="support_step_desc">Aster Mail не может прочитать ваши зашифрованные данные, поэтому никто не откроет их без кода восстановления или резервного адреса. Поддержка проверит аккаунт и подскажет, что делать дальше.</string>
+    <string name="support_step_desc">Aster не может прочитать ваши зашифрованные данные, поэтому никто не откроет их без кода восстановления или резервного адреса. Поддержка проверит аккаунт и подскажет, что делать дальше.</string>
     <string name="support_email_action">Написать в поддержку</string>
     <string name="support_help_center">Открыть центр помощи</string>
     <string name="other_way_none_title">У меня нет ничего из этого</string>
@@ -3489,7 +3488,7 @@
     <string name="recovery_codes_print_title">Коды восстановления Aster Mail</string>
     <string name="recovery_codes_unavailable">Ваши коды не сохранены на этом устройстве. Получите новые коды, чтобы увидеть их.</string>
     <string name="recovery_codes_view_desc">Каждый код работает один раз. Использованные коды зачеркнуты.</string>
-    <string name="reset_account_desc">Aster Mail отправляет ссылку на ваш резервный адрес. Откройте ее, чтобы выбрать новый пароль. Ваша прежняя почта остается зашифрованной, пока вы не разблокируете ее с помощью кода восстановления или предыдущего пароля.</string>
+    <string name="reset_account_desc">Aster отправляет ссылку на ваш резервный адрес. Откройте ее, чтобы выбрать новый пароль. Ваша прежняя почта остается зашифрованной, пока вы не разблокируете ее с помощью кода восстановления или предыдущего пароля.</string>
     <string name="review_devices_signed_out">Другие устройства вышли из аккаунта.</string>
     <string name="review_no_recovery_email">Резервный адрес не указан.</string>
     <string name="review_recovery_email_kept">Резервный адрес по-прежнему указан.</string>
@@ -3864,6 +3863,9 @@
     <string name="search_status_partial">Результаты могут быть неполными</string>
     <string name="search_status_count">%1$s из %2$s</string>
     <string name="search_status_indexed_count">Проиндексировано: %1$s</string>
+    <string name="search_indexing_body">Старые письма могут быть пока недоступны для поиска.</string>
+    <string name="search_limited_title">Нет совпадений в проиндексированной почте</string>
+    <string name="search_limited_body">Старые письма могут быть недоступны для поиска.</string>
     <string name="search_refine_placeholder">Искать в результатах</string>
     <string name="mail_key_upgrade_title">Обновление сохранённой почты</string>
     <string name="mail_key_upgrade_running">Aster Mail повторно шифрует ваши сохранённые сообщения текущими ключами. Не закрывайте это окно до завершения.</string>
@@ -3985,7 +3987,7 @@
     <string name="onboarding_plan_value_subtitle">Любой тариф хранит вашу почту зашифрованной и без рекламы. Платные тарифы добавляют место, псевдонимы и собственные домены.</string>
     <string name="signup_plan_free_includes">Free включает 10 ГБ хранилища, 5 псевдонимов и 1 собственный домен.</string>
     <string name="onboarding_address_label">Ваш адрес Aster</string>
-    <string name="onboarding_address_subtitle">Выберите адрес, с которого вы отправляете и получаете почту. Другие адреса можно добавить позже.</string>
+    <string name="onboarding_address_subtitle">Выберите адрес. Один аккаунт Aster для всех сервисов Aster.</string>
     <string name="setup_stage_keys">Создаём ключи шифрования</string>
     <string name="setup_stage_lock">Защищаем их вашим паролем</string>
     <string name="setup_stage_inbox">Настраиваем почтовый ящик</string>
@@ -4000,4 +4002,6 @@
     <string name="error_recovery_backup_older">Эта резервная копия для восстановления старше ключей вашей учетной записи, поэтому восстановить учетную запись с ее помощью нельзя. Используйте код из самого нового набора или обратитесь в поддержку.</string>
     <string name="error_recovery_backup_newer">Эта резервная копия для восстановления новее копии, сохраненной для вашей учетной записи, поэтому она не может восстановить учетную запись. Обратитесь в службу поддержки.</string>
     <string name="error_recovery_backup_other_account">Эта резервная копия для восстановления принадлежит другой учетной записи. Проверьте адрес электронной почты и введите код восстановления для этой учетной записи.</string>
+    <string name="recovery_codes_only_way">Aster не видит ваш пароль и не может читать вашу почту. Если вы забудете пароль, эти коды понадобятся для восстановления аккаунта.</string>
+    <string name="review_keys_left_locked">Ключи шифрования сохранены, но всё ещё заблокированы прежним паролем. Чтобы читать почту, выберите «Восстановить данные» в баннере и введите этот пароль.</string>
 </resources>

@@ -25,6 +25,7 @@ import org.astermail.android.api.billing.AvailablePlan
 import org.astermail.android.api.billing.BillingHistoryItem
 
 private val ACTIVE_STATUSES = setOf("active", "trialing", "past_due")
+private val OVERDUE_STATUSES = setOf("past_due", "unpaid")
 private val GOOD_STANDING_STATUSES = setOf("active", "trialing")
 private val CRYPTO_PROVIDERS = setOf("stripe_crypto", "crypto_native")
 
@@ -55,13 +56,18 @@ fun payment_failed_due_date(
     grace_period_end: String?,
     current_period_end: String?,
     cancel_at_period_end: Boolean = false,
+    pay_url: String? = null,
 ): String? {
-    if (cancel_at_period_end) return null
-    if (status !in ACTIVE_STATUSES) return null
-    if (payment_failed_at.isNullOrBlank() && status != "past_due") return null
+    val invoice_owed = trusted_invoice_pay_url(pay_url) != null
+    if (cancel_at_period_end && !invoice_owed) return null
+    if (status !in ACTIVE_STATUSES && !(status == "unpaid" && invoice_owed)) return null
+    if (payment_failed_at.isNullOrBlank() && status !in OVERDUE_STATUSES) return null
     val raw = grace_period_end?.takeIf { it.isNotBlank() } ?: current_period_end?.takeIf { it.isNotBlank() }
     return raw?.take(10) ?: ""
 }
+
+fun overdue_invoice_pay_url(payment_failed_due: String?, pay_url: String?): String? =
+    if (payment_failed_due == null) null else trusted_invoice_pay_url(pay_url)
 
 fun payment_failure_key(status: String?, payment_failed_at: String?, current_period_end: String?): String? {
     if (status !in ACTIVE_STATUSES) return null

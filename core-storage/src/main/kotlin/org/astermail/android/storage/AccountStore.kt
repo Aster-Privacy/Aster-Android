@@ -137,14 +137,14 @@ class AccountStore(context: Context? = null) {
                     return AddResult.Success
                 }
                 accounts[existing_index] = merged
-                data = AccountsData(accounts.toList(), account.id)
+                data = data.copy(accounts = accounts.toList(), current_account_id = account.id)
                 emit_current()
             } else {
                 if (max_accounts != unlimited_accounts && accounts.size >= max_accounts) {
                     return AddResult.LimitReached(max_accounts)
                 }
                 accounts.add(account)
-                data = AccountsData(accounts.toList(), account.id)
+                data = data.copy(accounts = accounts.toList(), current_account_id = account.id)
                 emit_current()
             }
         }

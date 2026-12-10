@@ -79,6 +79,21 @@ object ContactSyncAccounts {
     val setup_requested: StateFlow<Boolean> = setup_requests.asStateFlow()
     private var watching = false
 
+    @androidx.annotation.VisibleForTesting
+    @Volatile
+    internal var account_state_source: (Context) -> ContactSyncAccountState = { app ->
+        contact_sync_entry_point(app).auth_repository().let { auth ->
+            ContactSyncAccountState(auth.is_signed_in, auth.active_account_id)
+        }
+    }
+
+    @androidx.annotation.VisibleForTesting
+    @Synchronized
+    internal fun reset_for_test() {
+        watching = false
+        enabled_state.value = null
+    }
+
     fun account_type(context: Context): String = context.getString(R.string.contact_sync_account_type)
 
     private fun prefs(context: Context) =
@@ -143,7 +158,6 @@ object ContactSyncAccounts {
         if (watching) return
         watching = true
         val app = context.applicationContext
-        val auth = contact_sync_entry_point(app).auth_repository()
         scope.launch {
             local_changes.collectLatest {
                 delay(LOCAL_CHANGE_SETTLE_MS)
@@ -151,6 +165,7 @@ object ContactSyncAccounts {
             }
         }
         scope.launch {
+            val auth = account_state_source(app)
             combine(auth.is_signed_in, auth.active_account_id) { signed_in, id -> signed_in to id }
                 .distinctUntilChanged()
                 .collectLatest { (_, id) ->
@@ -320,3 +335,8 @@ internal fun sync_accounts_to_add(
     if (!sync_active) return emptyMap()
     return eligible.filterKeys { it !in declined && it !in present }
 }
+
+class ContactSyncAccountState(
+    val is_signed_in: kotlinx.coroutines.flow.Flow<Boolean>,
+    val active_account_id: kotlinx.coroutines.flow.Flow<String?>,
+)

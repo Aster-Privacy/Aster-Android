@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="block_sender_title_named">%1$s 님을 차단할까요?</string>
+    <string name="block_mode_block_title">완전히 차단</string>
+    <string name="block_mode_block_body">이 발신자의 메시지는 전달되지 않습니다. 스팸을 포함해 어떤 폴더에도 표시되지 않습니다.</string>
+    <string name="block_mode_spam_title">스팸으로 보내기</string>
+    <string name="block_mode_spam_body">이 발신자의 메시지는 스팸 폴더로 이동합니다.</string>
+    <string name="block_move_existing">이 발신자의 기존 메시지도 휴지통으로 이동</string>
+    <plurals name="block_move_existing_count">
+        <item quantity="other">이 발신자의 기존 메시지 %d개도 휴지통으로 이동</item>
+    </plurals>
+    <string name="block_move_existing_helper">30일 동안 휴지통에서 복원할 수 있습니다.</string>
+    <string name="block_report_spam">스팸으로도 신고</string>
+    <string name="block_sender_system">Aster 시스템 주소는 차단할 수 없습니다.</string>
+    <string name="blocked_senders_default_mode">새 차단의 기본값</string>
+    <string name="blocked_mode_status_block">완전히 차단됨</string>
+    <string name="blocked_mode_status_spam">스팸으로 보냄</string>
+    <string name="blocked_mode_change">변경</string>
+    <string name="blocked_senders_unblock_note">차단 해제는 새 메일에만 적용됩니다.</string>
+</resources>

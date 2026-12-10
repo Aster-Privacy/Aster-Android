@@ -461,6 +461,7 @@ class AsterApplication : Application(), ImageLoaderFactory, androidx.work.Config
     @InstallIn(SingletonComponent::class)
     interface ImageLoaderEntryPoint {
         fun token_store(): TokenStore
+        fun lazy_token_store(): dagger.Lazy<TokenStore>
         fun account_store(): org.astermail.android.storage.AccountStore
         fun session_key_store(): org.astermail.android.storage.SessionKeyStore
         fun database(): dagger.Lazy<org.astermail.android.storage.search.AsterDatabase>
@@ -481,7 +482,7 @@ class AsterApplication : Application(), ImageLoaderFactory, androidx.work.Config
 
     override fun newImageLoader(): ImageLoader {
         val ep = EntryPointAccessors.fromApplication(this, ImageLoaderEntryPoint::class.java)
-        val token_store = ep.token_store()
+        val token_store = ep.lazy_token_store()
         org.astermail.android.mail.AsterProfileResolverHolder.shared = ep.aster_profile_resolver()
 
         val api_host = runCatching { java.net.URI(ApiBuildConfig.API_BASE_URL).host.orEmpty() }
@@ -544,14 +545,14 @@ class AsterApplication : Application(), ImageLoaderFactory, androidx.work.Config
             chain.proceed(request)
         }
 
-    private fun bearer_interceptor(token_store: TokenStore, api_host: String): Interceptor =
+    private fun bearer_interceptor(token_store: dagger.Lazy<TokenStore>, api_host: String): Interceptor =
         Interceptor { chain ->
             val request = chain.request()
             val host = request.url.host
             val should_auth = api_host.isNotEmpty() &&
                 (host == api_host || host.endsWith(".$api_host"))
             if (!should_auth) return@Interceptor chain.proceed(request)
-            val token = token_store.access_token ?: return@Interceptor chain.proceed(request)
+            val token = token_store.get().access_token ?: return@Interceptor chain.proceed(request)
             val authed = request.newBuilder()
                 .header("Authorization", "Bearer $token")
                 .header(org.astermail.android.api.VAULT_LEVEL_HEADER, org.astermail.android.api.VAULT_LEVEL)

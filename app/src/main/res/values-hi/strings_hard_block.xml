@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="block_sender_title_named">%1$s को ब्लॉक करें?</string>
+    <string name="block_mode_block_title">पूरी तरह ब्लॉक करें</string>
+    <string name="block_mode_block_body">इस प्रेषक के संदेश डिलीवर नहीं होते। वे स्पैम सहित किसी भी फ़ोल्डर में नहीं दिखते।</string>
+    <string name="block_mode_spam_title">स्पैम में भेजें</string>
+    <string name="block_mode_spam_body">इस प्रेषक के संदेश आपके स्पैम फ़ोल्डर में जाते हैं।</string>
+    <string name="block_move_existing">इस प्रेषक के मौजूदा संदेश भी ट्रैश में ले जाएं</string>
+    <plurals name="block_move_existing_count">
+        <item quantity="one">इस प्रेषक का %d मौजूदा संदेश भी ट्रैश में ले जाएं</item>
+        <item quantity="other">इस प्रेषक के %d मौजूदा संदेश भी ट्रैश में ले जाएं</item>
+    </plurals>
+    <string name="block_move_existing_helper">आप उन्हें 30 दिनों तक ट्रैश से वापस ला सकते हैं।</string>
+    <string name="block_report_spam">स्पैम के रूप में भी रिपोर्ट करें</string>
+    <string name="block_sender_system">आप Aster के सिस्टम पते ब्लॉक नहीं कर सकते।</string>
+    <string name="blocked_senders_default_mode">नए ब्लॉक के लिए डिफ़ॉल्ट</string>
+    <string name="blocked_mode_status_block">पूरी तरह ब्लॉक किया गया</string>
+    <string name="blocked_mode_status_spam">स्पैम में भेजा जाता है</string>
+    <string name="blocked_mode_change">बदलें</string>
+    <string name="blocked_senders_unblock_note">अनब्लॉक करने का असर केवल नए मेल पर होता है।</string>
+</resources>

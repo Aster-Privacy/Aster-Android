@@ -54,6 +54,8 @@ fun SubscriptionResponse.to_subscription_info(): SubscriptionInfo? {
         payment_provider = payment_provider,
         has_stripe_subscription = has_stripe_subscription,
         is_lifetime = is_lifetime,
+        pay_url = pay_url,
+        payment_action_required = payment_action_required,
     )
 }
 

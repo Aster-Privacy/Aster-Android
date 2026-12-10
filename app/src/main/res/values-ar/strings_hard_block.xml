@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="block_sender_title_named">هل تريد حظر %1$s؟</string>
+    <string name="block_mode_block_title">حظر كامل</string>
+    <string name="block_mode_block_body">لا تُسلَّم الرسائل من هذا المرسل، ولا تظهر في أي مجلد، بما في ذلك البريد المزعج.</string>
+    <string name="block_mode_spam_title">إرسال إلى البريد المزعج</string>
+    <string name="block_mode_spam_body">تنتقل الرسائل من هذا المرسل إلى مجلد البريد المزعج.</string>
+    <string name="block_move_existing">نقل الرسائل الحالية من هذا المرسل إلى المهملات أيضًا</string>
+    <plurals name="block_move_existing_count">
+        <item quantity="zero">نقل %d رسالة حالية من هذا المرسل إلى المهملات أيضًا</item>
+        <item quantity="one">نقل رسالة حالية واحدة من هذا المرسل إلى المهملات أيضًا</item>
+        <item quantity="two">نقل رسالتين حاليتين من هذا المرسل إلى المهملات أيضًا</item>
+        <item quantity="few">نقل %d رسائل حالية من هذا المرسل إلى المهملات أيضًا</item>
+        <item quantity="many">نقل %d رسالة حالية من هذا المرسل إلى المهملات أيضًا</item>
+        <item quantity="other">نقل %d رسالة حالية من هذا المرسل إلى المهملات أيضًا</item>
+    </plurals>
+    <string name="block_move_existing_helper">يمكنك استعادتها من المهملات خلال 30 يومًا.</string>
+    <string name="block_report_spam">الإبلاغ عنه كبريد مزعج أيضًا</string>
+    <string name="block_sender_system">لا يمكنك حظر عناوين نظام Aster.</string>
+    <string name="blocked_senders_default_mode">الإعداد الافتراضي لعمليات الحظر الجديدة</string>
+    <string name="blocked_mode_status_block">محظور بالكامل</string>
+    <string name="blocked_mode_status_spam">يُرسل إلى البريد المزعج</string>
+    <string name="blocked_mode_change">تغيير</string>
+    <string name="blocked_senders_unblock_note">إلغاء الحظر يؤثر في البريد الجديد فقط.</string>
+</resources>

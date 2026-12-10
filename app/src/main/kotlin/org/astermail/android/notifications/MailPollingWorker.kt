@@ -151,6 +151,12 @@ class MailPollingWorker(
             if (t is kotlinx.coroutines.CancellationException) throw t
             Result.retry()
         }
+        try {
+            check_other_accounts(context)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+        }
         check_billing_state(prefs, client)
         notifier.reconcile_active_notifications()
         return result
@@ -789,6 +795,10 @@ class MailPollingWorker(
         const val BASELINE_SLACK_MS = 15L * 60_000L
         const val FORCED_FETCH_LIMIT = 5
         private const val KEY_PUSH_ENABLED = "push_notifications_enabled"
+        private const val KEY_OTHER_ACCOUNTS_CHECK_MS = "other_accounts_check_ms"
+        private const val KEY_OTHER_ACCOUNT_NOTIFIABLE_PREFIX = "other_account_notifiable_"
+        const val OTHER_ACCOUNTS_CHECK_INTERVAL_MS = 9L * 60_000L
+        private const val OTHER_ACCOUNT_FETCH_TIMEOUT_MS = 20_000L
         private const val KEY_LAST_NOTIFIED_COUNT = "last_notified_notifiable_count"
         private const val KEY_NOTIFIED_ITEM_IDS = "notified_item_ids"
         private const val NOTIFIED_ITEM_IDS_MAX = 100
@@ -1227,7 +1237,7 @@ class MailPollingWorker(
             val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             if (!prefs.getBoolean(KEY_PUSH_ENABLED, true)) return
             val chain_needed = org.astermail.android.api.network.should_chain_polls(
-                push_registered = !UnifiedPushState.has_pending_registration(context),
+                push_registered = !UnifiedPushState.active_registration_pending(context),
                 socket_live = PersistentPushService.socket_live,
             )
             if (!chain_needed) return
@@ -1511,6 +1521,59 @@ class MailPollingWorker(
             manager.notify(NOTIFICATION_ID, notification)
             post_group_summary(context, manager, NOTIFICATION_ID)
             return true
+        }
+
+        private fun other_account_baseline_key(account_id: String): String =
+            KEY_OTHER_ACCOUNT_NOTIFIABLE_PREFIX + account_tag(account_id)
+
+        suspend fun check_other_accounts(
+            context: Context,
+            now_ms: Long = System.currentTimeMillis(),
+            fetch_notifiable: suspend (String) -> Int? = { fetch_other_account_notifiable(context, it) },
+        ) {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            if (!prefs.getBoolean(KEY_PUSH_ENABLED, true)) return
+            val last_check_ms = prefs.getLong(KEY_OTHER_ACCOUNTS_CHECK_MS, 0L)
+            if (last_check_ms != 0L && now_ms - last_check_ms in 0 until OTHER_ACCOUNTS_CHECK_INTERVAL_MS) return
+            val accounts = runCatching { UnifiedPushState.unregistered_other_accounts(context) }
+                .getOrDefault(emptyList())
+            val kept_keys = accounts.map { other_account_baseline_key(it) }.toSet()
+            val stale_keys = prefs.all.keys.filter {
+                it.startsWith(KEY_OTHER_ACCOUNT_NOTIFIABLE_PREFIX) && it !in kept_keys
+            }
+            if (stale_keys.isNotEmpty()) {
+                val editor = prefs.edit()
+                stale_keys.forEach { editor.remove(it) }
+                editor.apply()
+            }
+            for (account_id in accounts) {
+                val notifiable = try {
+                    fetch_notifiable(account_id)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Throwable) {
+                    null
+                } ?: continue
+                val baseline_key = other_account_baseline_key(account_id)
+                val rose = prefs.contains(baseline_key) && notifiable > prefs.getInt(baseline_key, notifiable)
+                if (rose && is_quiet_hours_now(context)) continue
+                if (rose && (is_notify_new_email(context) || is_notify_replies(context))) {
+                    show_account_generic(context, account_id, UnifiedPushState.account_label(context, account_id))
+                }
+                prefs.edit().putInt(baseline_key, notifiable).apply()
+            }
+            prefs.edit().putLong(KEY_OTHER_ACCOUNTS_CHECK_MS, now_ms).apply()
+        }
+
+        private suspend fun fetch_other_account_notifiable(context: Context, account_id: String): Int? {
+            val session = org.astermail.android.contacts.sync.open_contact_sync_session(context, account_id)
+                ?: return null
+            return session.use {
+                val stats = kotlinx.coroutines.withTimeout(OTHER_ACCOUNT_FETCH_TIMEOUT_MS) {
+                    MailApiImpl(it.client).get_stats()
+                }
+                stats.notifiable ?: stats.inbox
+            }
         }
 
         fun account_generic_notification_id(account_id: String): Int =

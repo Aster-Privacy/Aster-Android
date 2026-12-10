@@ -164,6 +164,14 @@ class AccountsViewModel @Inject constructor(
 
     fun current_account_id(): String? = account_store.get_current_id()
 
+    fun cold_start_target(): String? {
+        val current_id = account_store.get_current_id()
+        val default_id = default_account_id(account_store.get_all()) { account ->
+            account.id == current_id || has_stored_session(account.id)
+        }
+        return cold_start_account_id(default_id, current_id)
+    }
+
     private companion object {
         const val limit_key_max_multi_accounts = "max_multi_accounts"
         const val profile_refresh_interval_ms = 60_000L

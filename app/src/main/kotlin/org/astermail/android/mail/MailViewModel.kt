@@ -164,6 +164,8 @@ data class ThreadUiState(
     val more_loads_newer: Boolean = false,
     val is_loading_more: Boolean = false,
     val paged_ids: Set<String> = emptySet(),
+    val is_partial: Boolean = false,
+    val pending_message_count: Int = 0,
 )
 
 data class SearchUiState(
@@ -793,6 +795,8 @@ class MailViewModel @Inject constructor(
     @Volatile private var filtered_list_time = 0L
     @Volatile
     private var account_generation = 0
+    private val stuck_row_deadlines = StuckRowDeadlines()
+    private val stuck_row_clock = DelayAwareClock()
     private val star_overrides = TimedOverrides(OVERRIDE_TTL_MS)
     private val pin_overrides = TimedOverrides(OVERRIDE_TTL_MS)
     private val category_overrides = java.util.concurrent.ConcurrentHashMap<String, CategoryOverride>()
@@ -864,6 +868,12 @@ class MailViewModel @Inject constructor(
                 .map { envelope_pending_ids(it.items) }
                 .distinctUntilChanged()
                 .collectLatest { ids -> if (ids.isNotEmpty()) settle_pending_rows() }
+        }
+        viewModelScope.launch {
+            _inbox_state
+                .map { state -> state.items.filter(::is_stuck_row).map { it.id to it.subject }.toSet() }
+                .distinctUntilChanged()
+                .collectLatest { stuck -> if (stuck.isNotEmpty()) settle_stuck_rows() }
         }
         viewModelScope.launch {
             _thread_state
@@ -993,23 +1003,44 @@ class MailViewModel @Inject constructor(
         while (true) {
             val wait = envelope_refill_delay_ms(attempt++, decrypt_settle_delays_ms)
             withTimeoutOrNull(wait) { events.drop(1).first() }
+            if (attempt > decrypt_settle_give_up_rounds) show_unavailable_rows(envelope_pending_ids(_inbox_state.value.items))
             if (!repository.keys_settled()) {
                 withTimeoutOrNull(wait) { events.first { repository.keys_settled() } }
                 if (!repository.keys_settled()) continue
             }
             val pending = _inbox_state.value.items.filter(::is_envelope_pending_row)
             if (pending.isEmpty()) return
-            val settled = try {
-                repository.settle_pending_rows(pending)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Throwable) {
+            val from_index = indexed_rows_for(pending)
+            val remaining = pending.filter { it.id !in from_index }
+            val settled = from_index + if (remaining.isEmpty()) {
                 emptyMap()
+            } else {
+                try {
+                    repository.settle_pending_rows(remaining)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Throwable) {
+                    emptyMap()
+                }
             }
             if (settled.isNotEmpty()) {
                 _inbox_state.update { it.copy(items = replace_settled_items(it.items, settled)) }
             }
             if (_inbox_state.value.items.none(::is_envelope_pending_row)) return
+        }
+    }
+
+    private suspend fun settle_stuck_rows() {
+        val sender_label = context.getString(R.string.encrypted)
+        val subject_label = context.getString(R.string.message_unavailable)
+        while (true) {
+            val now = stuck_row_clock.now()
+            _inbox_state.update { state ->
+                val items = settle_stuck_row_labels(state.items, stuck_row_deadlines, now, sender_label, subject_label)
+                if (items === state.items) state else state.copy(items = items)
+            }
+            val next = stuck_row_deadlines.next_deadline_in(_inbox_state.value.items, stuck_row_clock.now()) ?: return
+            stuck_row_clock.sleep(next + 1)
         }
     }
 
@@ -1058,12 +1089,46 @@ class MailViewModel @Inject constructor(
     private suspend fun refill_missing_rows() {
         refill_until_settled(
             missing = { prioritize_missing_rows(_inbox_state.value.items, visible_row_ids) },
-            refill = { rows -> repository.refill_missing_envelopes(rows) },
+            refill = { rows ->
+                val from_index = indexed_rows_for(rows)
+                val remaining = rows.filter { it.id !in from_index }
+                from_index + if (remaining.isEmpty()) {
+                    emptyMap()
+                } else {
+                    try {
+                        repository.refill_missing_envelopes(remaining)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Throwable) {
+                        emptyMap()
+                    }
+                }
+            },
             apply = { refilled ->
                 _inbox_state.update { it.copy(items = replace_refilled_items(it.items, refilled)) }
             },
             wait = { ms -> withTimeoutOrNull(ms) { envelope_refill_wake.receive() } },
+            give_up = { ids -> show_unavailable_rows(ids) },
         )
+    }
+
+    private fun show_unavailable_rows(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        val sender_label = context.getString(R.string.encrypted)
+        val subject_label = context.getString(R.string.message_unavailable)
+        _inbox_state.update { it.copy(items = mark_rows_unavailable(it.items, ids, sender_label, subject_label)) }
+    }
+
+    private suspend fun indexed_rows_for(rows: List<InboxItem>): Map<String, InboxItem> {
+        if (rows.isEmpty()) return emptyMap()
+        val entities = try {
+            search_index_manager.get_items_by_ids(rows.map { it.id })
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            emptyList()
+        }
+        return index_rows_for_placeholders(rows, entities.associate { it.id to it.to_inbox_item() })
     }
 
     fun note_visible_rows(ids: List<String>) {
@@ -1126,7 +1191,10 @@ class MailViewModel @Inject constructor(
                 context.getString(R.string.encrypted),
                 context.getString(R.string.decrypt_failed_title),
                 context.getString(R.string.loading),
-            )
+            ).let { marked ->
+                val from_index = indexed_rows_for(marked.filter(::is_placeholder_row))
+                if (from_index.isEmpty()) marked else marked.map { from_index[it.id] ?: it }
+            }
             disk_probed.add(folder)
             if (rows.isNotEmpty()) disk_rows[folder] = rows
             publish_disk_rows(folder, rows)
@@ -1251,6 +1319,7 @@ class MailViewModel @Inject constructor(
 
     fun reset_for_account_switch() {
         account_generation++
+        stuck_row_deadlines.reset()
         org.astermail.android.ui.search.clear_search_screen_cache()
         list_scroll_anchors.clear()
         consumed_scroll_top_token = 0
@@ -1298,6 +1367,7 @@ class MailViewModel @Inject constructor(
         _inbox_state.value = InboxUiState()
         _thread_state.value = ThreadUiState()
         _search_state.value = SearchUiState()
+        _search_walk_active.value = false
         _inbox_attachment_ids.value = emptySet()
         inbox_attachment_probed.clear()
         search_attachment_cache.clear()
@@ -1381,6 +1451,11 @@ class MailViewModel @Inject constructor(
         val started = override_clock_ms()
         last_wake_sync_at = started
         run_wake_sync(folder)
+        schedule_sync_retries(folder, started)
+        return true
+    }
+
+    private fun schedule_sync_retries(folder: String, started: Long) {
         wake_retry_job?.cancel()
         wake_retry_job = viewModelScope.launch {
             for (wait in WAKE_SYNC_RETRY_DELAYS_MS) {
@@ -1394,7 +1469,13 @@ class MailViewModel @Inject constructor(
                 run_wake_sync(folder)
             }
         }
-        return true
+    }
+
+    private fun ensure_first_sync(folder: String) {
+        val started = override_clock_ms()
+        val busy = inbox_load_job?.isActive == true || silent_revalidate_job?.isActive == true
+        if (!busy) silent_revalidate(folder)
+        if (wake_retry_job?.isActive != true) schedule_sync_retries(folder, started)
     }
 
     private fun run_wake_sync(folder: String) {
@@ -1876,11 +1957,11 @@ class MailViewModel @Inject constructor(
             if (shown_list_needs_first_sync(
                     list_loaded_at = current.list_loaded_at,
                     is_refreshing = current.is_refreshing,
-                    load_active = inbox_load_job?.isActive == true,
-                    revalidate_active = silent_revalidate_job?.isActive == true,
+                    load_active = false,
+                    revalidate_active = false,
                 )
             ) {
-                silent_revalidate(folder)
+                ensure_first_sync(folder)
             }
             return
         }
@@ -2049,6 +2130,7 @@ class MailViewModel @Inject constructor(
                 },
                 onFailure = { t ->
                     val keep_items = _inbox_state.value.items.isNotEmpty()
+                    if (keep_items && wake_retry_job?.isActive != true) schedule_sync_retries(folder, override_clock_ms())
                     val known_empty = is_offline_failure(t) && folder_known_empty(folder, _inbox_state.value.stats)
                     _inbox_state.value = _inbox_state.value.copy(
                         is_loading = false,
@@ -2421,7 +2503,7 @@ class MailViewModel @Inject constructor(
         return protected_ids
     }
 
-    fun load_more() {
+    fun load_more(tab_filter: ((InboxItem) -> Boolean)? = null) {
         val state = _inbox_state.value
         if (state.is_loading || !state.has_more) return
         if (state.is_loading_more && load_more_job?.isActive == true) return
@@ -2442,13 +2524,22 @@ class MailViewModel @Inject constructor(
         } ?: return
         _inbox_state.update { it.copy(is_loading_more = true) }
         val load_more_gen = ++load_more_generation
+        val scan_limit = if (tab_filter != null) {
+            org.astermail.android.api.network.effective_inbox_page_size(
+                configured_page_size = org.astermail.android.api.network.MAX_INBOX_PAGE_SIZE,
+                low_network = org.astermail.android.api.network.low_network_state.active(),
+            )
+        } else {
+            page_size
+        }
         load_more_job = viewModelScope.launch {
             var pages_scanned = 0
+            var tab_rows_added = 0
             while (true) {
                 var fetch_cancelled = false
                 var auth_failed = false
                 val page = try {
-                    val result = fetch_for_folder(started_folder, cursor, is_read = is_read)
+                    val result = fetch_for_folder(started_folder, cursor, limit = scan_limit, is_read = is_read)
                     if (result.exceptionOrNull() is kotlinx.coroutines.CancellationException) {
                         fetch_cancelled = true
                         null
@@ -2510,9 +2601,16 @@ class MailViewModel @Inject constructor(
                     ),
                 )
                 val effective_has_more = page.has_more && cursor_advanced
+                if (tab_filter != null) tab_rows_added += new_items.count(tab_filter)
+                val keep_scanning = tab_scan_continues(
+                    tab_filter != null,
+                    tab_rows_added,
+                    pages_scanned,
+                    effective_has_more,
+                )
                 _inbox_state.value = _inbox_state.value.copy(
                     items = combined,
-                    is_loading_more = false,
+                    is_loading_more = keep_scanning,
                     has_more = effective_has_more,
                     next_cursor = if (effective_has_more) page.next_cursor else null,
                 )
@@ -2521,6 +2619,10 @@ class MailViewModel @Inject constructor(
                     folder_cache_time[started_folder] = System.currentTimeMillis()
                 }
                 search_index_manager.on_items_loaded(apply_read_overrides(page.items))
+                if (keep_scanning) {
+                    cursor = page.next_cursor!!
+                    continue
+                }
                 return@launch
             }
         }
@@ -3030,10 +3132,26 @@ class MailViewModel @Inject constructor(
                 return@launch
             }
             val early_attachments = start_early_attachment_fetch(item_id)
+            val show_partial: (ThreadDecryptProgress<ThreadMessageDecrypted>) -> Unit = { progress ->
+                if (thread_gen == thread_load_generation) {
+                    _thread_state.update { current ->
+                        if (current.item?.id != item_id || !current.is_loading) return@update current
+                        val partial = show_partial_thread(current.messages, progress)
+                            ?: return@update current
+                        current.copy(
+                            messages = partial.messages,
+                            is_partial = true,
+                            pending_message_count = partial.pending,
+                        )
+                    }
+                }
+            }
             val early_thread = if (seed_token != null) {
                 repository.reset_thread_paging(seed_token)
                 async(Dispatchers.IO) {
-                    withTimeoutOrNull(thread_open_timeout_ms()) { repository.fetch_thread(seed_token) }
+                    withTimeoutOrNull(thread_open_timeout_ms()) {
+                        repository.fetch_thread(seed_token, on_partial = show_partial)
+                    }
                 }
             } else {
                 null
@@ -3061,7 +3179,7 @@ class MailViewModel @Inject constructor(
                 }
                 if (reusable == null) repository.reset_thread_paging(thread_token)
                 val result = reusable ?: withTimeoutOrNull(thread_open_timeout_ms()) {
-                    repository.fetch_thread(thread_token)
+                    repository.fetch_thread(thread_token, on_partial = show_partial)
                 } ?: Result.failure(Exception(context.getString(R.string.something_went_wrong)))
                 if (thread_gen != thread_load_generation) return@launch
                 val previous = if (cur_thread.item?.id == item_id) cur_thread.messages else emptyList()
@@ -3184,7 +3302,13 @@ class MailViewModel @Inject constructor(
             } finally {
                 early_thread?.cancel()
                 if (thread_gen == thread_load_generation) {
-                    _thread_state.update { if (it.is_loading) it.copy(is_loading = false) else it }
+                    _thread_state.update {
+                        if (it.is_loading || it.is_partial) {
+                            it.copy(is_loading = false, is_partial = false, pending_message_count = 0)
+                        } else {
+                            it
+                        }
+                    }
                 }
             }
         }
@@ -5546,11 +5670,59 @@ class MailViewModel @Inject constructor(
         return targets
     }
 
+    data class BlockedSenderMatches(val ids: List<String>, val sender_emails: List<String>, val index_complete: Boolean)
+
+    suspend fun find_blocked_sender_messages(
+        target: org.astermail.android.settings.NormalizedSender,
+    ): BlockedSenderMatches {
+        val indexed = runCatching { search_index_manager.get_cached_items() }.getOrDefault(emptyList())
+        val memory = _inbox_state.value.items +
+            folder_cache.values.flatMap { it.items } +
+            _search_state.value.all_items
+        val candidates = indexed.map {
+            org.astermail.android.settings.BlockTrashCandidate(it.id, it.sender_email, it.is_trashed)
+        } + memory.map {
+            org.astermail.android.settings.BlockTrashCandidate(it.id, it.sender_email, it.is_trashed)
+        }
+        val trashed_ids = candidates.filter { it.is_trashed }.map { it.id }.toHashSet()
+        val ids = org.astermail.android.settings.select_block_trash_ids(candidates, target)
+            .filter { it !in trashed_ids && it !in pending_removed_ids }
+        val id_set = ids.toHashSet()
+        val sender_emails = candidates.asSequence()
+            .filter { it.id in id_set }
+            .mapNotNull { org.astermail.android.settings.normalize_block_sender(it.sender_email)?.value }
+            .distinct()
+            .toList()
+        return BlockedSenderMatches(ids, sender_emails, search_index_manager.is_index_complete())
+    }
+
+    fun apply_block_follow_up(
+        target: org.astermail.android.settings.NormalizedSender,
+        move_to_trash: Boolean,
+        report_spam: Boolean,
+    ) {
+        if (!move_to_trash && !report_spam) return
+        viewModelScope.launch {
+            val matches = find_blocked_sender_messages(target)
+            if (move_to_trash && matches.ids.isNotEmpty()) {
+                trash_items(matches.ids, thread_count = matches.ids.size, message_scope = true)
+            }
+            if (report_spam) {
+                val emails = if (target.is_domain) matches.sender_emails else listOf(target.value)
+                if (emails.isNotEmpty()) repository.report_spam_senders(emails)
+            }
+        }
+    }
+
     fun trash(all_item_ids: List<String>, thread_count: Int = 1, message_scope: Boolean = false) {
         if (_inbox_state.value.current_folder == "drafts") {
             delete_draft_items(all_item_ids)
             return
         }
+        trash_items(all_item_ids, thread_count, message_scope)
+    }
+
+    private fun trash_items(all_item_ids: List<String>, thread_count: Int, message_scope: Boolean) {
         val target_ids = all_item_ids
         val had_demo = DEMO_PHISH_ITEM_ID in target_ids
         val item_ids = handle_demo_in(target_ids)
@@ -6049,36 +6221,34 @@ class MailViewModel @Inject constructor(
     }
 
     private fun remove_search_items(item_ids: List<String>): List<InboxItem> {
-        val current = _search_state.value.all_items
-        val removed = current.filter { it.id in item_ids }
-        if (removed.isNotEmpty()) {
-            _search_state.value = _search_state.value.copy(
-                all_items = current.filter { it.id !in item_ids },
-            )
+        val ids = item_ids.toHashSet()
+        var removed: List<InboxItem> = emptyList()
+        _search_state.update { state ->
+            removed = state.all_items.filter { it.id in ids }
+            if (removed.isEmpty()) state else state.copy(all_items = state.all_items.filter { it.id !in ids })
         }
         return removed
     }
 
     private fun flag_search_items(item_ids: List<String>, change: (InboxItem) -> InboxItem): List<InboxItem> {
         val ids = item_ids.toHashSet()
-        val current = _search_state.value.all_items
-        val before = current.filter { it.id in ids }
-        if (before.isNotEmpty()) {
-            _search_state.value = _search_state.value.copy(
-                all_items = current.map { if (it.id in ids) change(it) else it },
-            )
+        var before: List<InboxItem> = emptyList()
+        _search_state.update { state ->
+            before = state.all_items.filter { it.id in ids }
+            if (before.isEmpty()) state else state.copy(all_items = state.all_items.map { if (it.id in ids) change(it) else it })
         }
         return before
     }
 
     private fun undo_search_restore(removed: List<InboxItem>) {
         if (removed.isEmpty()) return
-        val current = _search_state.value.all_items
         val restored = removed.associateBy { it.id }
-        val current_ids = current.map { it.id }.toHashSet()
-        _search_state.value = _search_state.value.copy(
-            all_items = current.map { restored[it.id] ?: it } + removed.filter { it.id !in current_ids },
-        )
+        _search_state.update { state ->
+            val current_ids = state.all_items.map { it.id }.toHashSet()
+            state.copy(
+                all_items = state.all_items.map { restored[it.id] ?: it } + removed.filter { it.id !in current_ids },
+            )
+        }
     }
 
     private fun protect_restored(item_ids: List<String>) {
@@ -7049,33 +7219,57 @@ class MailViewModel @Inject constructor(
 
     fun build_search_index(force: Boolean = false) {
         val current = _search_state.value
-        if (current.is_indexing) return
+        if (current.is_indexing || _search_walk_active.value) return
         if (current.is_indexed && !force) return
         _search_state.value = current.copy(is_indexing = true, error = null)
+        val gen = account_generation
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val cached = search_index_manager.get_cached_items()
+                if (gen != account_generation) return@launch
                 if (cached.isNotEmpty() && !force) {
-                    _search_state.value = SearchUiState(
-                        all_items = carry_search_folder_items(
-                            apply_read_overrides(cached.map { it.to_inbox_item() }),
-                            _search_state.value.all_items,
-                        ),
-                        is_indexed = true,
-                    )
-                    search_index_manager.refresh_index_and_wait()
+                    val building = !search_index_manager.is_index_complete()
+                    if (gen == account_generation) _search_walk_active.value = building
+                    try {
+                        _search_state.update { state ->
+                            if (gen != account_generation) {
+                                state
+                            } else {
+                                SearchUiState(
+                                    all_items = carry_search_folder_items(
+                                        apply_read_overrides(cached.map { it.to_inbox_item() }),
+                                        state.all_items,
+                                    ),
+                                    is_indexed = true,
+                                )
+                            }
+                        }
+                        search_index_manager.refresh_index_and_wait()
+                    } finally {
+                        if (gen == account_generation) _search_walk_active.value = false
+                    }
                     val refreshed = search_index_manager.get_cached_items()
-                    if (refreshed.isNotEmpty() && refreshed != cached) {
-                        _search_state.value = _search_state.value.copy(
-                            all_items = carry_search_folder_items(
-                                apply_read_overrides(refreshed.map { it.to_inbox_item() }),
-                                _search_state.value.all_items,
-                            ),
-                        )
+                    _search_state.update { state ->
+                        if (gen != account_generation) {
+                            state
+                        } else {
+                            state.copy(
+                                all_items = if (refreshed.isNotEmpty() && refreshed != cached) {
+                                    carry_search_folder_items(
+                                        apply_read_overrides(refreshed.map { it.to_inbox_item() }),
+                                        state.all_items,
+                                    )
+                                } else {
+                                    state.all_items
+                                },
+                            )
+                        }
                     }
                 } else {
                     search_index_manager.ensure_index_built()
-                    repository.fetch_all_for_search().fold(
+                    val loaded = repository.fetch_all_for_search()
+                    if (gen != account_generation) return@launch
+                    loaded.fold(
                         onSuccess = { items ->
                             search_index_manager.on_items_loaded(apply_read_overrides(items))
                             _search_state.value = SearchUiState(
@@ -7104,10 +7298,10 @@ class MailViewModel @Inject constructor(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (t: Throwable) {
-                _search_state.value = search_state_after_index_failure(
-                    _search_state.value,
-                    org.astermail.android.localized_api_error(context, t, context.getString(R.string.something_went_wrong)),
-                )
+                val message = org.astermail.android.localized_api_error(context, t, context.getString(R.string.something_went_wrong))
+                _search_state.update { state ->
+                    if (gen != account_generation) state else search_state_after_index_failure(state, message)
+                }
             }
         }
     }
@@ -7446,6 +7640,13 @@ class MailViewModel @Inject constructor(
     }
 
     val search_index_progress: StateFlow<IndexProgress?> = search_index_manager.index_progress
+
+    val search_index_complete: StateFlow<Boolean> = search_index_manager.index_complete
+
+    private val _search_walk_active = MutableStateFlow(false)
+    val search_walk_active: StateFlow<Boolean> = _search_walk_active.asStateFlow()
+
+    val search_body_index_complete: StateFlow<Boolean> = search_index_manager.body_index_complete
 
     val search_index_paused: StateFlow<Boolean> = search_index_manager.index_paused
 
@@ -8002,6 +8203,16 @@ private val CURSOR_PAGED_FOLDERS = setOf("inbox", "sent", "drafts", "starred", "
 
 internal fun resume_retry_due(loaded_at: Long?, resumed_at: Long): Boolean =
     loaded_at == null || loaded_at < resumed_at
+
+internal const val TAB_SCAN_MIN_ROWS = 10
+internal const val TAB_SCAN_MAX_PAGES = 8
+
+internal fun tab_scan_continues(
+    tab_filtered: Boolean,
+    tab_rows_added: Int,
+    pages_scanned: Int,
+    has_more: Boolean,
+): Boolean = tab_filtered && has_more && tab_rows_added < TAB_SCAN_MIN_ROWS && pages_scanned < TAB_SCAN_MAX_PAGES
 
 internal fun list_refresh_include_envelope(shown: List<InboxItem>): Boolean? =
     if (shown.any(::inbox_row_is_settled)) false else null

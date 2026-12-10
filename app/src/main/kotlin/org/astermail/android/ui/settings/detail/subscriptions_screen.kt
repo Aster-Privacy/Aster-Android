@@ -506,7 +506,16 @@ fun SubscriptionsScreen(
             grace_period_end = it.grace_period_end,
             current_period_end = it.current_period_end,
             cancel_at_period_end = it.cancel_at_period_end,
+            pay_url = it.pay_url ?: billing_sub?.pay_url,
         )
+    }
+    val pay_now_url = org.astermail.android.billing.overdue_invoice_pay_url(
+        payment_failed_due,
+        sub?.pay_url ?: billing_sub?.pay_url,
+    )?.takeUnless { play_install || is_crypto_sub }
+    val open_pay_now = org.astermail.android.ui.common.remember_pay_now_opener {
+        vm.load_subscription(force = true)
+        billing_vm.load_subscription()
     }
 
     var plans_section_offset by remember { mutableStateOf(0f) }
@@ -614,7 +623,20 @@ fun SubscriptionsScreen(
                     payment_failed_due,
                     java.time.LocalDate.now().toString(),
                 ),
+                on_pay_now = pay_now_url?.let { url -> { open_pay_now(url) } },
             )
+            v_gap(AsterSpacing.md)
+        }
+        val approval_url = org.astermail.android.billing.payment_approval_url(billing_sub, payment_failed_due != null)
+        if (approval_url != null) {
+            org.astermail.android.ui.common.renewal_approval_banner(
+                on_approve = { org.astermail.android.billing.open_billing_tab(context, approval_url) },
+            )
+            v_gap(AsterSpacing.md)
+        }
+        val card_decline = billing_sub?.last_card_decline
+        if (payment_failed_due != null && card_decline != null && !is_play_sub && !is_crypto_sub && !play_install) {
+            card_decline_notice(card_decline.reason)
             v_gap(AsterSpacing.md)
         }
         val refresh_error = when {
@@ -998,6 +1020,16 @@ fun SubscriptionsScreen(
                 } else {
                     null
                 },
+            )
+        }
+        val yearly_offer = org.astermail.android.billing.yearly_switch_offer_for(billing_sub, is_play_sub)
+        if (yearly_offer != null && !play_install) {
+            v_gap(AsterSpacing.md)
+            yearly_switch_card(
+                offer = yearly_offer,
+                currency = billing_sub?.currency ?: detected_currency,
+                enabled = !billing_state.is_acting,
+                on_switch = { show_switch_yearly = true },
             )
         }
         if (billing_state.limits == null && billing_state.limits_failed) {
@@ -1616,7 +1648,10 @@ fun SubscriptionsScreen(
     }
 
     if (show_switch_yearly) {
-        val yearly_price = format_price(api_yearly_cents ?: 0, detected_currency)
+        val yearly_price = format_price(
+            api_yearly_cents ?: billing_sub?.yearly_switch_offer?.yearly_price_cents?.takeIf { it > 0 } ?: 0,
+            detected_currency,
+        )
         LaunchedEffect(current_code) { billing_vm.load_plan_change_preview(current_code, "year") }
         DisposableEffect(Unit) { onDispose { billing_vm.clear_plan_change_preview() } }
         val preview = billing_state.plan_change_preview

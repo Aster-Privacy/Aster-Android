@@ -271,6 +271,12 @@ class MainActivity :
             consume_open_email_extra(intent)
             consume_share_intent(intent)
         }
+        if (saved_instance_state == null &&
+            intent?.action == Intent.ACTION_MAIN &&
+            !pending_launch.has_pending_target()
+        ) {
+            pending_launch.cold_start_default.value = true
+        }
         if (saved_instance_state == null) org.astermail.android.ui.common.first_frame_gate.arm()
         if (app_lock_store.is_locked.value) org.astermail.android.ui.common.first_frame_gate.mark_ready()
         apply_boot_background()
@@ -645,6 +651,7 @@ class pending_launch_state {
     val pending_share = mutableStateOf<org.astermail.android.share.SharePayload?>(null)
     val pending_share_token = mutableStateOf("")
     val launch_folder = mutableStateOf<String?>(null)
+    val cold_start_default = mutableStateOf(false)
 
     fun has_pending_target(): Boolean =
         pending_open_email_id.value != null ||
@@ -676,6 +683,21 @@ private fun AsterRoot() {
             AsterNavHost()
         }
     }
+}
+
+private val special_offer_hidden_routes = setOf(
+    routes.onboarding,
+    routes.welcome,
+    routes.sign_in,
+    routes.register,
+    routes.forgot_password,
+    routes.guard_approve.substringBefore('/'),
+)
+
+internal fun special_offer_allowed_on(route: String?): Boolean {
+    if (route == null) return true
+    val base = route.substringBefore('?').substringBefore('/')
+    return base !in special_offer_hidden_routes
 }
 
 private object routes {
@@ -984,6 +1006,14 @@ private fun AsterNavHost() {
     val pending_guard = pending.pending_guard_target.value
     val guard_accounts_vm: org.astermail.android.accounts.AccountsViewModel = hiltViewModel()
     val guard_switch_settings_vm = org.astermail.android.settings.shared_settings_view_model()
+    val cold_start_default = pending.cold_start_default.value
+    androidx.compose.runtime.LaunchedEffect(cold_start_default, is_signed_in_state, is_locked) {
+        if (!cold_start_default || !is_signed_in_state || is_locked) return@LaunchedEffect
+        pending.cold_start_default.value = false
+        if (pending.has_pending_target()) return@LaunchedEffect
+        val target = guard_accounts_vm.cold_start_target() ?: return@LaunchedEffect
+        pending.pending_open_account_id.value = target
+    }
     val pending_open_account = pending.pending_open_account_id.value
     androidx.compose.runtime.LaunchedEffect(pending_open_account, is_signed_in_state, is_locked) {
         if (pending_open_account.isNullOrBlank() || !is_signed_in_state || is_locked) return@LaunchedEffect
@@ -2110,8 +2140,13 @@ private fun AsterNavHost() {
                 },
             )
         }
-        composable(routes.settings_detail("blocked")) {
-            BlockedSendersScreen(on_back = { back(); Unit })
+        composable(routes.settings_detail("blocked")) { entry ->
+            val blocked_inbox_entry = remember(entry) {
+                try { nav_controller.getBackStackEntry(routes.inbox) } catch (_: Throwable) { null }
+            }
+            val blocked_mail_vm: org.astermail.android.mail.MailViewModel =
+                if (blocked_inbox_entry != null) hiltViewModel(blocked_inbox_entry) else hiltViewModel()
+            BlockedSendersScreen(on_back = { back(); Unit }, mail_vm = blocked_mail_vm)
         }
         composable(routes.settings_detail("allowlist")) {
             AllowListScreen(on_back = { back(); Unit })
@@ -2293,9 +2328,9 @@ composable(routes.settings_detail("family")) {
 
     if (is_signed_in_state) {
         val offer_allowed by remember(nav_controller) {
-            nav_controller.currentBackStackEntryFlow.map { it.destination.route != routes.register }
-        }.collectAsState(initial = true)
-        if (!is_locked && offer_allowed) {
+            nav_controller.currentBackStackEntryFlow.map { special_offer_allowed_on(it.destination.route) }
+        }.collectAsState(initial = special_offer_allowed_on(nav_controller.currentDestination?.route))
+        if (!is_locked && offer_allowed && pending.pending_account_link.value == null) {
             if (BuildConfig.SPECIAL_OFFER) org.astermail.android.ui.upgrade.SpecialOfferHost()
         }
     }

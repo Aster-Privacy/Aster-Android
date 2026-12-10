@@ -76,6 +76,24 @@ data class SubscriptionResponse(
     val paid_until: String? = null,
     val active_discount_description: String? = null,
     val is_lifetime: Boolean = false,
+    val pay_url: String? = null,
+    val payment_action_required: Boolean = false,
+    val last_card_decline: CardDecline? = null,
+    val yearly_switch_offer: YearlySwitchOffer? = null,
+)
+
+@Serializable
+data class CardDecline(
+    val reason: String = "",
+    val at: String? = null,
+)
+
+@Serializable
+data class YearlySwitchOffer(
+    val plan_code: String = "",
+    val monthly_price_cents: Int = 0,
+    val yearly_price_cents: Int = 0,
+    val saving_cents: Int = 0,
 )
 
 @Serializable
@@ -339,6 +357,7 @@ data class PaymentMethodActionResponse(
     val success: Boolean = true,
     val retry_attempted: Boolean = false,
     val retry_succeeded: Boolean = false,
+    val decline_reason: String? = null,
 )
 
 @Serializable

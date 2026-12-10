@@ -46,6 +46,7 @@ import org.astermail.android.R
 import org.astermail.android.design.AsterMaterial
 import org.astermail.android.design.AsterShapes
 import org.astermail.android.design.AsterSpacing
+import org.astermail.android.design.components.AsterButton
 import org.astermail.android.design.components.AsterSecondaryButton
 import org.astermail.android.design.tonal_surface_color
 
@@ -57,9 +58,12 @@ fun payment_failed_banner(
     on_update_card: (() -> Unit)?,
     modifier: Modifier = Modifier,
     days_left: Int? = null,
+    on_pay_now: (() -> Unit)? = null,
 ) {
     val colors = AsterMaterial.colors
-    val message = if (days_left != null && due_date.isNotBlank()) {
+    val message = if (on_pay_now != null) {
+        stringResource(R.string.payment_failed_banner_pay_now, plan_name)
+    } else if (days_left != null && due_date.isNotBlank()) {
         stringResource(R.string.payment_failed_banner_message, due_date, plan_name)
     } else {
         stringResource(R.string.payment_failed_banner_overdue, plan_name)
@@ -103,13 +107,47 @@ fun payment_failed_banner(
                 modifier = Modifier.padding(start = 28.dp),
             )
         }
+        if (on_pay_now != null) {
+            Spacer(Modifier.height(AsterSpacing.xs))
+            AsterButton(
+                label = stringResource(R.string.billing_pay_now),
+                onClick = on_pay_now,
+            )
+        }
         if (on_update_card != null) {
             Spacer(Modifier.height(AsterSpacing.xs))
             AsterSecondaryButton(
-                label = if (is_loading) stringResource(R.string.loading) else stringResource(R.string.payment_failed_update_card),
+                label = when {
+                    is_loading -> stringResource(R.string.loading)
+                    on_pay_now != null -> stringResource(R.string.billing_update_payment_method)
+                    else -> stringResource(R.string.payment_failed_update_card)
+                },
                 onClick = on_update_card,
                 enabled = !is_loading,
             )
+        }
+    }
+}
+
+@Composable
+fun remember_pay_now_opener(on_return: () -> Unit): (String) -> Unit {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val lifecycle_owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val latest_on_return = androidx.compose.runtime.rememberUpdatedState(on_return)
+    val awaiting = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.runtime.DisposableEffect(lifecycle_owner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME && awaiting.value) {
+                awaiting.value = false
+                latest_on_return.value()
+            }
+        }
+        lifecycle_owner.lifecycle.addObserver(observer)
+        onDispose { lifecycle_owner.lifecycle.removeObserver(observer) }
+    }
+    return androidx.compose.runtime.remember(context) {
+        { url: String ->
+            if (org.astermail.android.billing.open_billing_tab(context, url)) awaiting.value = true
         }
     }
 }

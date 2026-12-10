@@ -74,6 +74,8 @@ class SessionKeyStore(context: Context? = null) {
 
     private val mail_legacy_retired_owners = HashSet<String>()
 
+    private val mail_legacy_unretired_owners = HashSet<String>()
+
     private val folder_key_pin_file = KeyPinFile(pin_context, folder_key_pins_prefs_name)
 
     private val folder_key_pin_prefs: SharedPreferences?
@@ -88,6 +90,8 @@ class SessionKeyStore(context: Context? = null) {
     private val public_constants_retired_file = KeyPinFile(pin_context, public_constants_retired_prefs_name)
 
     private val public_constants_retired_owners = HashSet<String>()
+
+    private val public_constants_unretired_owners = HashSet<String>()
 
     private val vault_generation_floor_file = KeyPinFile(pin_context, vault_generation_floor_prefs_name)
 
@@ -563,6 +567,7 @@ class SessionKeyStore(context: Context? = null) {
     fun pin_mail_legacy_retired(owner_id: String) {
         if (owner_id.isBlank()) return
         synchronized(lock) {
+            mail_legacy_unretired_owners.remove(owner_id)
             if (!mail_legacy_retired_owners.add(owner_id)) return
             mail_legacy_retired_file.readable()
             val saved = runCatching { mail_legacy_retired_prefs?.edit()?.putBoolean(owner_id, true)?.commit() == true }
@@ -576,9 +581,11 @@ class SessionKeyStore(context: Context? = null) {
             if (!mail_legacy_retired_file.readable()) return true
             val owner_id = user_id?.takeIf { it.isNotBlank() } ?: return any_mail_legacy_retired()
             if (owner_id in mail_legacy_retired_owners) return true
-            val pinned = runCatching { mail_legacy_retired_prefs?.getBoolean(owner_id, false) == true }
-                .getOrDefault(false)
+            if (owner_id in mail_legacy_unretired_owners) return false
+            val read = runCatching { mail_legacy_retired_prefs?.getBoolean(owner_id, false) == true }
+            val pinned = read.getOrDefault(false)
             if (pinned) mail_legacy_retired_owners.add(owner_id)
+            else if (read.isSuccess && mail_legacy_retired_prefs != null) mail_legacy_unretired_owners.add(owner_id)
             return pinned
         }
     }
@@ -598,6 +605,7 @@ class SessionKeyStore(context: Context? = null) {
     fun mark_key_pins_restored_from_vault() {
         synchronized(lock) {
             mail_legacy_retired_file.restore()
+            mail_legacy_unretired_owners.clear()
             folder_key_pin_file.restore()
             scheduled_untagged_file.restore()
         }
@@ -1151,6 +1159,7 @@ class SessionKeyStore(context: Context? = null) {
                 android.util.Log.w("SessionKeyStore", "public constant retirement not saved")
                 return false
             }
+            public_constants_unretired_owners.remove(owner_id)
             public_constants_retired_owners.add(owner_id)
             return true
         }
@@ -1160,10 +1169,12 @@ class SessionKeyStore(context: Context? = null) {
         synchronized(lock) {
             val owner_id = user_id?.takeIf { it.isNotBlank() } ?: return false
             if (owner_id in public_constants_retired_owners) return true
+            if (owner_id in public_constants_unretired_owners) return false
             if (!public_constants_retired_file.readable()) return false
-            val pinned = runCatching { public_constants_retired_file.prefs?.getBoolean(owner_id, false) == true }
-                .getOrDefault(false)
+            val read = runCatching { public_constants_retired_file.prefs?.getBoolean(owner_id, false) == true }
+            val pinned = read.getOrDefault(false)
             if (pinned) public_constants_retired_owners.add(owner_id)
+            else if (read.isSuccess && public_constants_retired_file.prefs != null) public_constants_unretired_owners.add(owner_id)
             return pinned
         }
     }
@@ -1330,6 +1341,8 @@ class SessionKeyStore(context: Context? = null) {
             password_salt?.fill(0)
             password_salt = null
             user_id = null
+            mail_legacy_unretired_owners.clear()
+            public_constants_unretired_owners.clear()
             account_session_epoch += 1
             user_email = null
             recovery_codes = null

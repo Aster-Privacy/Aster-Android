@@ -1,0 +1,7 @@
+Bug fixes and improvements:
+
+- The app no longer freezes at startup on some phones.
+- Your inbox refreshes when you open the app and loads much faster.
+- New replies show their conversation right away instead of Loading.
+- You get one notification for each new sign-in instead of two.
+- Search keeps indexing where it left off after a restart.
