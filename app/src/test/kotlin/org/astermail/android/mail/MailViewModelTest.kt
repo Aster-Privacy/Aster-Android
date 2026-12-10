@@ -1881,7 +1881,7 @@ class MailViewModelTest {
         )
 
         coEvery { repository.fetch_single_message("id_1") } returns Result.success(inbox_item)
-        coEvery { repository.fetch_thread("thread_1") } returns Result.success(thread_messages)
+        coEvery { repository.fetch_thread("thread_1", any(), any()) } returns Result.success(thread_messages)
         coEvery { repository.decrypt_single_thread_message(any()) } returns thread_messages[0]
 
         vm.load_thread("id_1")
@@ -1919,7 +1919,7 @@ class MailViewModelTest {
             to_addresses = listOf("me@astermail.org"),
         )
         coEvery { repository.fetch_single_message("id_1") } returns Result.success(inbox_item)
-        coEvery { repository.fetch_thread(any()) } returns Result.success(listOf(message))
+        coEvery { repository.fetch_thread(any(), any(), any()) } returns Result.success(listOf(message))
         coEvery { repository.decrypt_single_thread_message(any()) } returns message
         vm.load_thread("id_1")
         advanceUntilIdle()
@@ -1963,7 +1963,7 @@ class MailViewModelTest {
             to_addresses = listOf("friend@astermail.org\u001c", "me@astermail.org"),
         )
         coEvery { repository.fetch_single_message("id_1") } returns Result.success(inbox_item)
-        coEvery { repository.fetch_thread(any()) } returns Result.success(listOf(message))
+        coEvery { repository.fetch_thread(any(), any(), any()) } returns Result.success(listOf(message))
         coEvery { repository.decrypt_single_thread_message(any()) } returns message
         vm.load_thread("id_1")
         advanceUntilIdle()
@@ -2011,7 +2011,7 @@ class MailViewModelTest {
             to_addresses = to_addresses,
         )
         coEvery { repository.fetch_single_message("id_1") } returns Result.success(inbox_item)
-        coEvery { repository.fetch_thread(any()) } returns Result.success(listOf(message))
+        coEvery { repository.fetch_thread(any(), any(), any()) } returns Result.success(listOf(message))
         coEvery { repository.decrypt_single_thread_message(any()) } returns message
         vm.load_thread("id_1")
         advanceUntilIdle()
@@ -2150,7 +2150,7 @@ class MailViewModelTest {
             ),
         )
         coEvery { repository.fetch_single_message("id_1") } returns Result.success(inbox_item)
-        coEvery { repository.fetch_thread("thread_1") } returns Result.success(thread_messages)
+        coEvery { repository.fetch_thread("thread_1", any(), any()) } returns Result.success(thread_messages)
         coEvery { repository.decrypt_single_thread_message(any()) } returns thread_messages[0]
 
         vm.load_thread("id_1")
@@ -2220,7 +2220,7 @@ class MailViewModelTest {
     fun `load_thread fetch_thread failure falls back to single message`() = runTest {
         val item = fake_inbox_page(1).items[0]
         coEvery { repository.fetch_single_message("id_1") } returns Result.success(item)
-        coEvery { repository.fetch_thread("thread_1") } returns
+        coEvery { repository.fetch_thread("thread_1", any(), any()) } returns
             Result.failure(org.astermail.android.api.ApiError.UnknownError("thread api down"))
         coEvery { repository.decrypt_single_thread_message(any()) } returns ThreadMessageDecrypted(
             id = "id_1",
@@ -2258,7 +2258,7 @@ class MailViewModelTest {
         assertEquals(listOf("id_1"), state.messages.map { it.id })
         assertNull(state.error)
         io.mockk.unmockkStatic(Dispatchers::class)
-        coVerify(exactly = 0) { repository.fetch_thread(any()) }
+        coVerify(exactly = 0) { repository.fetch_thread(any(), any(), any()) }
     }
 
     private fun key_watching_vm(events: kotlinx.coroutines.flow.MutableStateFlow<Long>): MailViewModel {
@@ -2371,7 +2371,7 @@ class MailViewModelTest {
 
         io.mockk.unmockkStatic(Dispatchers::class)
         coVerify(exactly = 0) { repository.fetch_single_message(any()) }
-        coVerify(exactly = 0) { repository.fetch_thread(any()) }
+        coVerify(exactly = 0) { repository.fetch_thread(any(), any(), any()) }
         assertEquals(listOf("id_1"), vm.thread_state.value.messages.map { it.id })
     }
 
@@ -2470,7 +2470,7 @@ class MailViewModelTest {
     private suspend fun load_thread_with_attachment_failure(): MailViewModel {
         val inbox_item = fake_inbox_page(1).items[0].copy(has_attachments = true)
         coEvery { repository.fetch_single_message("id_1") } returns Result.success(inbox_item)
-        coEvery { repository.fetch_thread("thread_1") } returns
+        coEvery { repository.fetch_thread("thread_1", any(), any()) } returns
             Result.success(listOf(thread_message("msg_1", true)))
         coEvery { repository.fetch_raw_attachment_metas(any()) } returns
             Result.failure(RuntimeException("meta api down"))
@@ -2505,7 +2505,7 @@ class MailViewModelTest {
             order.add("message")
             Result.success(inbox_item)
         }
-        coEvery { repository.fetch_thread("thread_1") } coAnswers {
+        coEvery { repository.fetch_thread("thread_1", any(), any()) } coAnswers {
             order.add("thread")
             Result.success(listOf(thread_message("id_1", true)))
         }
@@ -3455,7 +3455,7 @@ class MailViewModelTest {
         coEvery { repository.get_stats() } returns Result.success(MailUserStatsResponse(unread = 2))
         coEvery { repository.mark_read(any(), any(), any()) } returns Result.success(Unit)
         coEvery { repository.fetch_single_message("id_1") } returns Result.failure(RuntimeException("offline"))
-        coEvery { repository.fetch_thread(any()) } returns Result.success(emptyList())
+        coEvery { repository.fetch_thread(any(), any(), any()) } returns Result.success(emptyList())
         vm.load_inbox()
         vm.load_stats()
         advanceUntilIdle()
@@ -3618,7 +3618,7 @@ class MailViewModelTest {
             kotlinx.coroutines.delay(1_000)
             Result.success(stale_item)
         }
-        coEvery { repository.fetch_thread("thread_2") } returns
+        coEvery { repository.fetch_thread("thread_2", any(), any()) } returns
             Result.success(listOf(read_state_message("id_2", true)))
 
         vm.load_inbox()
@@ -3643,7 +3643,7 @@ class MailViewModelTest {
             kotlinx.coroutines.delay(1_000)
             Result.success(stale_item)
         }
-        coEvery { repository.fetch_thread("thread_1") } returns
+        coEvery { repository.fetch_thread("thread_1", any(), any()) } returns
             Result.success(listOf(read_state_message("id_1", false)))
 
         vm.load_inbox()
@@ -4434,7 +4434,7 @@ class MailViewModelTest {
         coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns
             Result.success(InboxPage(listOf(failed), false, null, 1))
         coEvery { repository.fetch_single_message("id_1") } returns Result.success(good.copy(is_read = false))
-        coEvery { repository.fetch_thread(any()) } returns Result.success(emptyList())
+        coEvery { repository.fetch_thread(any(), any(), any()) } returns Result.success(emptyList())
 
         vm.load_inbox()
         advanceUntilIdle()
@@ -4458,7 +4458,7 @@ class MailViewModelTest {
         coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns
             Result.success(InboxPage(listOf(good), false, null, 1))
         coEvery { repository.fetch_single_message("id_1") } returns Result.success(failed)
-        coEvery { repository.fetch_thread(any()) } returns Result.success(emptyList())
+        coEvery { repository.fetch_thread(any(), any(), any()) } returns Result.success(emptyList())
 
         vm.load_inbox()
         advanceUntilIdle()
