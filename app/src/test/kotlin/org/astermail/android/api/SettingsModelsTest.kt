@@ -25,6 +25,9 @@ import org.astermail.android.api.settings.AliasInfo
 import org.astermail.android.api.settings.AliasListResponse
 import org.astermail.android.api.settings.BlockedSenderInfo
 import org.astermail.android.api.settings.BlockedSendersResponse
+import org.astermail.android.api.settings.BlockSenderRequest
+import org.astermail.android.api.settings.BlockedSenderPreferences
+import org.astermail.android.api.settings.UpdateBlockedSenderRequest
 import org.astermail.android.api.settings.ChangePasswordRequest
 import org.astermail.android.api.settings.ChangePasswordResponse
 import org.astermail.android.api.settings.CustomDomain
@@ -643,5 +646,65 @@ class SettingsModelsTest {
         assertFalse(decode("").is_aster_managed)
         assertTrue(decode(",\"is_purchased\":true").is_aster_managed)
         assertTrue(decode(",\"purchased\":true").is_aster_managed)
+    }
+
+    private val wire_json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        explicitNulls = false
+    }
+
+    @Test
+    fun `BlockSenderRequest sends the chosen mode`() {
+        val body = wire_json.encodeToString(
+            BlockSenderRequest.serializer(),
+            BlockSenderRequest(
+                sender_token = "t",
+                sender_hash = "a".repeat(64),
+                encrypted_sender_data = "c",
+                sender_data_nonce = "n",
+                integrity_hash = "i",
+                is_domain = true,
+                mode = "block",
+            ),
+        )
+        assertTrue(body.contains("\"mode\":\"block\""))
+        assertTrue(body.contains("\"is_domain\":true"))
+    }
+
+    @Test
+    fun `UpdateBlockedSenderRequest omits fields that are not set`() {
+        val mode_only = wire_json.encodeToString(
+            UpdateBlockedSenderRequest.serializer(),
+            UpdateBlockedSenderRequest(sender_token = "t", mode = "spam"),
+        )
+        assertEquals("{\"sender_token\":\"t\",\"mode\":\"spam\"}", mode_only)
+        val heal = wire_json.encodeToString(
+            UpdateBlockedSenderRequest.serializer(),
+            UpdateBlockedSenderRequest(sender_token = "t", sender_hash = "h", is_domain = true),
+        )
+        assertFalse(heal.contains("mode"))
+        assertTrue(heal.contains("\"sender_hash\":\"h\""))
+    }
+
+    @Test
+    fun `BlockedSenderInfo parses mode and sender hash`() {
+        val info = json.decodeFromString(
+            BlockedSenderInfo.serializer(),
+            "{\"sender_token\":\"t\",\"action\":\"spam\",\"mode\":\"block\",\"sender_hash\":null}",
+        )
+        assertEquals("block", info.mode)
+        assertNull(info.sender_hash)
+        val legacy = json.decodeFromString(BlockedSenderInfo.serializer(), "{\"sender_token\":\"t\",\"action\":\"delete\"}")
+        assertNull(legacy.mode)
+        assertEquals("delete", legacy.action)
+    }
+
+    @Test
+    fun `BlockedSenderPreferences round trips the default mode`() {
+        val prefs = wire_json.decodeFromString(BlockedSenderPreferences.serializer(), "{\"default_mode\":\"spam\"}")
+        assertEquals("spam", prefs.default_mode)
+        assertEquals("block", BlockedSenderPreferences().default_mode)
+        assertEquals("{\"default_mode\":\"block\"}", wire_json.encodeToString(BlockedSenderPreferences.serializer(), BlockedSenderPreferences()))
     }
 }

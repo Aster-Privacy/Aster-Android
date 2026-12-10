@@ -21,7 +21,7 @@
 
 package org.astermail.android.subscriptions
 
-import java.util.Locale
+import org.astermail.android.settings.normalize_block_sender
 
 data class BlockedSenderIndex(
     val addresses: Set<String> = emptySet(),
@@ -30,33 +30,31 @@ data class BlockedSenderIndex(
     val is_empty: Boolean get() = addresses.isEmpty() && domains.isEmpty()
 }
 
-private fun normalize_blocked_value(value: String): String =
-    value.trim().lowercase(Locale.ROOT)
-
 fun build_blocked_sender_index(blocked: List<Pair<String, Boolean>>): BlockedSenderIndex {
     val addresses = mutableSetOf<String>()
     val domains = mutableSetOf<String>()
     for ((raw, is_domain) in blocked) {
-        val value = normalize_blocked_value(raw)
-        if (value.isEmpty()) continue
-        if (is_domain || !value.contains('@') || value.startsWith("@")) {
-            val domain = value.removePrefix("@")
-            if (domain.isNotEmpty()) domains.add(domain)
+        val normalized = normalize_block_sender(raw) ?: continue
+        if (is_domain || normalized.is_domain) {
+            domains.add(normalized.domain)
         } else {
-            addresses.add(value)
+            addresses.add(normalized.value)
         }
     }
     return BlockedSenderIndex(addresses, domains)
 }
 
 fun is_sender_in_blocked_index(sender_email: String, index: BlockedSenderIndex): Boolean {
-    val address = normalize_blocked_value(sender_email)
-    if (address.isEmpty()) return false
-    if (address in index.addresses) return true
-    val at_index = address.lastIndexOf('@')
-    if (at_index == -1) return false
-    val domain = address.substring(at_index + 1)
-    return domain.isNotEmpty() && domain in index.domains
+    val normalized = normalize_block_sender(sender_email) ?: return false
+    if (normalized.is_domain) return false
+    if (normalized.value in index.addresses) return true
+    var domain = normalized.domain
+    while (true) {
+        if (domain in index.domains) return true
+        val dot = domain.indexOf('.')
+        if (dot == -1) return false
+        domain = domain.substring(dot + 1)
+    }
 }
 
 fun <T> without_blocked_senders(

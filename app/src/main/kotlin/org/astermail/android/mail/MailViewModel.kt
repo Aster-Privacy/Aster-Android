@@ -5666,11 +5666,59 @@ class MailViewModel @Inject constructor(
         return targets
     }
 
+    data class BlockedSenderMatches(val ids: List<String>, val sender_emails: List<String>, val index_complete: Boolean)
+
+    suspend fun find_blocked_sender_messages(
+        target: org.astermail.android.settings.NormalizedSender,
+    ): BlockedSenderMatches {
+        val indexed = runCatching { search_index_manager.get_cached_items() }.getOrDefault(emptyList())
+        val memory = _inbox_state.value.items +
+            folder_cache.values.flatMap { it.items } +
+            _search_state.value.all_items
+        val candidates = indexed.map {
+            org.astermail.android.settings.BlockTrashCandidate(it.id, it.sender_email, it.is_trashed)
+        } + memory.map {
+            org.astermail.android.settings.BlockTrashCandidate(it.id, it.sender_email, it.is_trashed)
+        }
+        val trashed_ids = candidates.filter { it.is_trashed }.map { it.id }.toHashSet()
+        val ids = org.astermail.android.settings.select_block_trash_ids(candidates, target)
+            .filter { it !in trashed_ids && it !in pending_removed_ids }
+        val id_set = ids.toHashSet()
+        val sender_emails = candidates.asSequence()
+            .filter { it.id in id_set }
+            .mapNotNull { org.astermail.android.settings.normalize_block_sender(it.sender_email)?.value }
+            .distinct()
+            .toList()
+        return BlockedSenderMatches(ids, sender_emails, search_index_manager.is_index_complete())
+    }
+
+    fun apply_block_follow_up(
+        target: org.astermail.android.settings.NormalizedSender,
+        move_to_trash: Boolean,
+        report_spam: Boolean,
+    ) {
+        if (!move_to_trash && !report_spam) return
+        viewModelScope.launch {
+            val matches = find_blocked_sender_messages(target)
+            if (move_to_trash && matches.ids.isNotEmpty()) {
+                trash_items(matches.ids, thread_count = matches.ids.size, message_scope = true)
+            }
+            if (report_spam) {
+                val emails = if (target.is_domain) matches.sender_emails else listOf(target.value)
+                if (emails.isNotEmpty()) repository.report_spam_senders(emails)
+            }
+        }
+    }
+
     fun trash(all_item_ids: List<String>, thread_count: Int = 1, message_scope: Boolean = false) {
         if (_inbox_state.value.current_folder == "drafts") {
             delete_draft_items(all_item_ids)
             return
         }
+        trash_items(all_item_ids, thread_count, message_scope)
+    }
+
+    private fun trash_items(all_item_ids: List<String>, thread_count: Int, message_scope: Boolean) {
         val target_ids = all_item_ids
         val had_demo = DEMO_PHISH_ITEM_ID in target_ids
         val item_ids = handle_demo_in(target_ids)

@@ -1271,7 +1271,7 @@
     <string name="no_blocked_senders_subtitle">You haven\'t blocked anyone yet</string>
     <string name="unblock">Unblock</string>
     <string name="block_a_sender">Block a sender</string>
-    <string name="block_sender_hint">Enter an email address or a domain. New mail from them goes straight to spam.</string>
+    <string name="block_sender_hint">Enter an email address or a domain, such as example.com.</string>
     <string name="block_sender_invalid">Enter an email address or a domain like example.com.</string>
     <string name="block_sender_placeholder">spam@example.com</string>
     <string name="block">Block</string>

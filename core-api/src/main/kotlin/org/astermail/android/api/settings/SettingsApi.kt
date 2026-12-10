@@ -121,6 +121,20 @@ data class BlockSenderRequest(
     val integrity_hash: String,
     val is_domain: Boolean = false,
     val action: String = "spam",
+    val mode: String? = null,
+)
+
+@Serializable
+data class UpdateBlockedSenderRequest(
+    val sender_token: String,
+    val mode: String? = null,
+    val sender_hash: String? = null,
+    val is_domain: Boolean? = null,
+)
+
+@Serializable
+data class BlockedSenderPreferences(
+    val default_mode: String = "block",
 )
 
 @Serializable
@@ -132,6 +146,8 @@ data class BlockedSenderInfo(
     val integrity_hash: String = "",
     val is_domain: Boolean = false,
     val action: String = "spam",
+    val mode: String? = null,
+    val sender_hash: String? = null,
     val created_at: String? = null,
 )
 
@@ -843,6 +859,9 @@ interface SettingsApi {
     suspend fun logout_others()
     suspend fun list_blocked_senders(): BlockedSendersResponse
     suspend fun block_sender(request: BlockSenderRequest)
+    suspend fun update_blocked_sender(request: UpdateBlockedSenderRequest): BlockedSenderInfo
+    suspend fun get_blocked_sender_preferences(): BlockedSenderPreferences
+    suspend fun set_blocked_sender_preferences(preferences: BlockedSenderPreferences)
     suspend fun unblock_sender(sender_token: String)
     suspend fun list_allowed_senders(limit: Int = 500, offset: Int = 0): AllowedSendersResponse
     suspend fun allow_sender(request: AllowSenderRequest)
@@ -985,6 +1004,31 @@ class SettingsApiImpl(private val client: ApiClient) : SettingsApi {
             contentType(ContentType.Application.Json)
             client.get_csrf()?.let { header("X-CSRF-Token", it) }
             setBody(request)
+        }
+        if (response.status.value !in 200..299) {
+            throw client.map_http_status(response.status.value, "")
+        }
+    }
+
+    override suspend fun update_blocked_sender(request: UpdateBlockedSenderRequest): BlockedSenderInfo {
+        val response = client.http.patch("${client.base_url}/api/contacts/v1/blocked_senders") {
+            contentType(ContentType.Application.Json)
+            client.get_csrf()?.let { header("X-CSRF-Token", it) }
+            setBody(request)
+        }
+        return decode_or_throw(response)
+    }
+
+    override suspend fun get_blocked_sender_preferences(): BlockedSenderPreferences {
+        val response = client.http.get("${client.base_url}/api/contacts/v1/blocked_senders/preferences")
+        return decode_or_throw(response)
+    }
+
+    override suspend fun set_blocked_sender_preferences(preferences: BlockedSenderPreferences) {
+        val response = client.http.put("${client.base_url}/api/contacts/v1/blocked_senders/preferences") {
+            contentType(ContentType.Application.Json)
+            client.get_csrf()?.let { header("X-CSRF-Token", it) }
+            setBody(preferences)
         }
         if (response.status.value !in 200..299) {
             throw client.map_http_status(response.status.value, "")

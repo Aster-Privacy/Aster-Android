@@ -81,7 +81,14 @@ class BlockedSubscriptionsTest {
     fun does_not_match_a_domain_that_only_ends_the_same_way() {
         val index = build_blocked_sender_index(listOf("shop.example" to true))
         assertFalse(is_sender_in_blocked_index("news@myshop.example", index))
-        assertFalse(is_sender_in_blocked_index("news@mail.shop.example", index))
+    }
+
+    @Test
+    fun a_blocked_domain_also_matches_its_subdomains() {
+        val index = build_blocked_sender_index(listOf("@Shop.Example." to false))
+        assertTrue(is_sender_in_blocked_index("news@mail.shop.example", index))
+        assertTrue(is_sender_in_blocked_index("<News@SHOP.example>", index))
+        assertFalse(is_sender_in_blocked_index("news@myshop.example", index))
     }
 
     @Test

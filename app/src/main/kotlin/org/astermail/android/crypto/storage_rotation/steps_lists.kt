@@ -263,7 +263,20 @@ private fun build_sender_item(
             return null
         }
         val is_domain = row.bool("is_domain") ?: (record.bool("is_domain") == true)
-        val token_input = if (is_domain) {
+        val normalized = if (email_prefix.isEmpty()) {
+            org.astermail.android.settings.normalize_block_sender(email)
+        } else {
+            null
+        }
+        val token_input = if (normalized != null) {
+            org.astermail.android.settings.block_sender_token_input(
+                if (is_domain && !normalized.is_domain) {
+                    org.astermail.android.settings.NormalizedSender(normalized.domain, true)
+                } else {
+                    normalized
+                },
+            )
+        } else if (is_domain) {
             "domain:${lists_trim(email.lowercase())}"
         } else {
             "$email_prefix${lists_trim(email.lowercase())}"
