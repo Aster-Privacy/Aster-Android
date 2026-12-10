@@ -78,6 +78,7 @@ import org.astermail.android.ui.mail.is_definitive_favicon_miss
 import org.astermail.android.ui.mail.is_system_local_part
 import org.astermail.android.ui.mail.SENDER_LOGO_CACHE_VERSION
 import org.astermail.android.ui.mail.SENDER_LOGO_MIN_PX
+import org.astermail.android.ui.mail.crisp_logo_scale
 import org.astermail.android.ui.mail.is_personal_mail_domain
 import org.astermail.android.ui.mail.sender_logo_disk_key
 import org.astermail.android.ui.mail.sender_logo_padding_ratio
@@ -641,13 +642,14 @@ object NotificationAvatars {
             canvas.drawCircle(center, center, center, fill)
         }
         val box = size * (1f - 2f * inset)
-        val scale = minOf(box / source.width, box / source.height, 1f)
+        val crisp_scale = crisp_logo_scale(source.width, source.height, box)
+        val scale = crisp_scale?.toFloat() ?: minOf(box / source.width, box / source.height, 1f)
         val matrix = Matrix()
         matrix.setScale(scale, scale)
         matrix.postTranslate(center - source.width * scale / 2f, center - source.height * scale / 2f)
         val shader = BitmapShader(source, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
         shader.setLocalMatrix(matrix)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        val paint = if (crisp_scale != null) Paint() else Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         paint.shader = shader
         canvas.drawRect(
             center - source.width * scale / 2f,

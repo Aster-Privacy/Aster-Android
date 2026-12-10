@@ -23,8 +23,8 @@ package org.astermail.android.ui.mail
 
 import org.astermail.android.security.SenderTrust
 
-internal const val SENDER_LOGO_MIN_PX = 120
-internal const val SENDER_LOGO_CACHE_VERSION = 2
+internal const val SENDER_LOGO_MIN_PX = 16
+internal const val SENDER_LOGO_CACHE_VERSION = 3
 internal const val sender_logo_padding_ratio = 0.14f
 
 private val personal_mail_domains = setOf(
@@ -84,6 +84,13 @@ internal fun is_personal_mail_domain(domain: String): Boolean {
 
 internal fun sender_logo_large_enough(width: Int, height: Int): Boolean =
     width >= SENDER_LOGO_MIN_PX && height >= SENDER_LOGO_MIN_PX
+
+internal fun crisp_logo_scale(width: Int, height: Int, box_px: Float): Int? {
+    if (width <= 0 || height <= 0 || !(box_px > 0f)) return null
+    val longest = maxOf(width, height)
+    if (longest >= box_px) return null
+    return maxOf(1, kotlin.math.floor(box_px / longest).toInt())
+}
 
 internal fun sender_logo_disk_key(root_domain: String): String =
     "favicon:v$SENDER_LOGO_CACHE_VERSION:$root_domain"

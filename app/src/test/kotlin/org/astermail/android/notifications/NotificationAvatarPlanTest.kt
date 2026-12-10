@@ -345,11 +345,12 @@ class NotificationAvatarPlanTest {
     }
 
     @Test
-    fun small_logos_are_rejected_so_the_notification_shows_letters() {
-        assertFalse(is_acceptable_logo_bounds(16, 16))
-        assertFalse(is_acceptable_logo_bounds(32, 32))
-        assertFalse(is_acceptable_logo_bounds(119, 192))
-        assertFalse(is_acceptable_logo_bounds(192, 64))
+    fun small_logos_are_kept_so_the_notification_shows_the_brand() {
+        assertTrue(is_acceptable_logo_bounds(16, 16))
+        assertTrue(is_acceptable_logo_bounds(32, 32))
+        assertTrue(is_acceptable_logo_bounds(119, 192))
+        assertFalse(is_acceptable_logo_bounds(15, 15))
+        assertFalse(is_acceptable_logo_bounds(192, 8))
     }
 
     @Test
