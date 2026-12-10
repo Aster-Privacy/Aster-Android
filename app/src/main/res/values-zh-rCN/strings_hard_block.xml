@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="block_sender_title_named">要屏蔽 %1$s 吗？</string>
+    <string name="block_mode_block_title">完全屏蔽</string>
+    <string name="block_mode_block_body">来自此发件人的邮件不会送达，也不会出现在任何文件夹中，包括垃圾邮件。</string>
+    <string name="block_mode_spam_title">移至垃圾邮件</string>
+    <string name="block_mode_spam_body">来自此发件人的邮件会进入你的垃圾邮件文件夹。</string>
+    <string name="block_move_existing">同时将此发件人的现有邮件移至回收站</string>
+    <plurals name="block_move_existing_count">
+        <item quantity="other">同时将此发件人的 %d 封现有邮件移至回收站</item>
+    </plurals>
+    <string name="block_move_existing_helper">你可以在 30 天内从回收站恢复它们。</string>
+    <string name="block_report_spam">同时报告为垃圾邮件</string>
+    <string name="block_sender_system">你无法屏蔽 Aster 系统地址。</string>
+    <string name="blocked_senders_default_mode">新屏蔽的默认方式</string>
+    <string name="blocked_mode_status_block">已完全屏蔽</string>
+    <string name="blocked_mode_status_spam">移至垃圾邮件</string>
+    <string name="blocked_mode_change">更改</string>
+    <string name="blocked_senders_unblock_note">取消屏蔽仅影响新邮件。</string>
+</resources>

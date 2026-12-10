@@ -804,7 +804,7 @@
     <string name="no_blocked_senders_subtitle">Nikt nie jest jeszcze zablokowany</string>
     <string name="unblock">Odblokuj</string>
     <string name="block_a_sender">Zablokuj nadawcę</string>
-    <string name="block_sender_hint">Podaj adres e-mail lub domenę. Nowe wiadomości trafią prosto do spamu.</string>
+    <string name="block_sender_hint">Wpisz adres e-mail lub domenę, np. example.com.</string>
     <string name="block_sender_invalid">Wpisz adres e-mail lub domenę, np. example.com.</string>
     <string name="block_sender_placeholder">spam@example.com</string>
     <string name="block">Zablokuj</string>

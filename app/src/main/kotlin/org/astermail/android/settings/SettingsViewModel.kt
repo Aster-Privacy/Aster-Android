@@ -156,6 +156,8 @@ import org.astermail.android.api.settings.BulkAddAddressesRequest
 import org.astermail.android.api.settings.BulkCreateAliasItem
 import org.astermail.android.api.settings.BulkCreateAliasRequest
 import org.astermail.android.api.settings.BlockedSenderInfo
+import org.astermail.android.api.settings.BlockedSenderPreferences
+import org.astermail.android.api.settings.UpdateBlockedSenderRequest
 import org.astermail.android.api.settings.CheckAliasAvailabilityRequest
 import org.astermail.android.api.settings.RekeyAliasEntry
 import org.astermail.android.api.settings.RekeyAliasesRequest
@@ -194,6 +196,7 @@ data class BlockedSenderView(
     val address: String,
     val is_domain: Boolean,
     val created_at: String?,
+    val mode: BlockMode = BlockMode.spam,
 )
 
 data class AllowedSenderView(
@@ -223,6 +226,7 @@ data class SettingsUiState(
     val labels_loaded_types: Set<String> = emptySet(),
     val tags_loaded: Boolean = false,
     val blocked_senders_error: String? = null,
+    val blocked_senders_default_mode: BlockMode = BlockMode.default_mode,
     val allowed_senders: List<AllowedSenderView> = emptyList(),
     val allowed_senders_loading: Boolean = false,
     val allowed_senders_loaded: Boolean = false,
@@ -1158,17 +1162,23 @@ class SettingsViewModel @Inject constructor(
     fun load_blocked_senders() {
         viewModelScope.launch {
             _state.update { it.copy(blocked_senders_loading = true, blocked_senders_error = null) }
+            launch { refresh_blocked_sender_preferences() }
             try {
                 val response = settings_api.list_blocked_senders()
+                val heals = mutableListOf<BlockedSenderHeal>()
                 val decrypted = withContext(default_dispatcher) {
                     response.blocked_senders.mapNotNull { item ->
                         val address = decrypt_blocked_sender_address(item) ?: return@mapNotNull null
+                        blocked_sender_heal(item.sender_token, item.sender_hash, item.is_domain, address)
+                            ?.let { heals.add(it) }
+                        val normalized = normalize_block_sender(address)
                         BlockedSenderView(
                             id = item.id,
                             sender_token = item.sender_token,
-                            address = address,
-                            is_domain = item.is_domain,
+                            address = normalized?.value ?: address,
+                            is_domain = normalized?.is_domain ?: item.is_domain,
                             created_at = item.created_at,
+                            mode = BlockMode.from_item(item.mode, item.action),
                         )
                     }
                 }
@@ -1179,6 +1189,7 @@ class SettingsViewModel @Inject constructor(
                         blocked_senders_loaded = true,
                     )
                 }
+                heal_blocked_senders(heals)
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
                 _state.update {
@@ -1192,17 +1203,94 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun block_sender(address: String, on_result: (Boolean) -> Unit = {}) {
+    private val healed_blocked_tokens = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
+    private suspend fun heal_blocked_senders(heals: List<BlockedSenderHeal>) {
+        for (heal in heals) {
+            if (!healed_blocked_tokens.add(heal.sender_token)) continue
+            try {
+                settings_api.update_blocked_sender(
+                    UpdateBlockedSenderRequest(
+                        sender_token = heal.sender_token,
+                        sender_hash = heal.sender_hash,
+                        is_domain = heal.is_domain,
+                    ),
+                )
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+            }
+        }
+    }
+
+    fun load_blocked_sender_preferences() {
+        viewModelScope.launch { refresh_blocked_sender_preferences() }
+    }
+
+    private suspend fun refresh_blocked_sender_preferences() {
+        try {
+            val preferences = settings_api.get_blocked_sender_preferences()
+            val mode = BlockMode.from_wire(preferences.default_mode) ?: return
+            _state.update { it.copy(blocked_senders_default_mode = mode) }
+        } catch (t: Throwable) {
+            if (t is kotlinx.coroutines.CancellationException) throw t
+        }
+    }
+
+    fun set_blocked_sender_default_mode(mode: BlockMode) {
+        val previous = _state.value.blocked_senders_default_mode
+        if (previous == mode) return
+        _state.update { it.copy(blocked_senders_default_mode = mode) }
         viewModelScope.launch {
-            val normalized = address.trim().lowercase(java.util.Locale.ROOT)
-            if (normalized.isEmpty()) {
+            try {
+                settings_api.set_blocked_sender_preferences(BlockedSenderPreferences(default_mode = mode.wire))
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                _state.update {
+                    it.copy(
+                        blocked_senders_default_mode = previous,
+                        action_result = localized_api_error(context, t, context.getString(R.string.something_went_wrong)),
+                    )
+                }
+            }
+        }
+    }
+
+    fun set_blocked_sender_mode(sender_token: String, mode: BlockMode) {
+        val previous = _state.value.blocked_senders
+        if (previous.none { it.sender_token == sender_token && it.mode != mode }) return
+        _state.update { s ->
+            s.copy(
+                blocked_senders = s.blocked_senders.map {
+                    if (it.sender_token == sender_token) it.copy(mode = mode) else it
+                },
+            )
+        }
+        viewModelScope.launch {
+            try {
+                settings_api.update_blocked_sender(UpdateBlockedSenderRequest(sender_token = sender_token, mode = mode.wire))
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                _state.update { s ->
+                    s.copy(
+                        blocked_senders = previous,
+                        action_result = localized_api_error(context, t, context.getString(R.string.something_went_wrong)),
+                    )
+                }
+            }
+        }
+    }
+
+    fun block_sender(address: String, mode: BlockMode? = null, on_result: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val normalized = normalize_block_sender(address)
+            if (normalized == null || is_aster_system_sender(normalized.value)) {
                 on_result(false)
                 return@launch
             }
+            val chosen = mode ?: _state.value.blocked_senders_default_mode
             try {
-                val is_domain = !normalized.contains('@')
                 val request = withContext(default_dispatcher) {
-                    build_block_sender_request(normalized, is_domain)
+                    build_block_sender_request(normalized, chosen)
                 }
                 settings_api.block_sender(request)
                 _state.update { s ->
@@ -1211,11 +1299,12 @@ class SettingsViewModel @Inject constructor(
                             BlockedSenderView(
                                 id = request.sender_token,
                                 sender_token = request.sender_token,
-                                address = normalized,
-                                is_domain = is_domain,
+                                address = normalized.value,
+                                is_domain = normalized.is_domain,
                                 created_at = null,
+                                mode = chosen,
                             ),
-                        ) + s.blocked_senders.filter { it.address != normalized },
+                        ) + s.blocked_senders.filter { it.address != normalized.value },
                     )
                 }
                 on_result(true)
@@ -1298,14 +1387,13 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    private suspend fun build_block_sender_request(normalized: String, is_domain: Boolean): BlockSenderRequest {
+    private suspend fun build_block_sender_request(sender: NormalizedSender, mode: BlockMode): BlockSenderRequest {
+        val normalized = sender.value
+        val is_domain = sender.is_domain
         val hmac_key = blocked_senders_hmac_key()
         try {
-            val prefix = if (is_domain) "domain:" else ""
-            val sender_token = hmac_b64(hmac_key, (prefix + normalized).toByteArray(Charsets.UTF_8))
-            val sender_hash = MessageDigest.getInstance("SHA-256")
-                .digest(normalized.toByteArray(Charsets.UTF_8))
-                .joinToString("") { "%02x".format(it) }
+            val sender_token = hmac_b64(hmac_key, block_sender_token_input(sender).toByteArray(Charsets.UTF_8))
+            val sender_hash = block_sender_hash(sender)
             val blocked_at = java.time.format.DateTimeFormatter.ISO_INSTANT
                 .format(java.time.Instant.now())
             val payload = buildJsonObject {
@@ -1333,6 +1421,7 @@ class SettingsViewModel @Inject constructor(
                         sender_data_nonce,
                     ),
                     is_domain = is_domain,
+                    mode = mode.wire,
                 )
             } finally {
                 key.fill(0)

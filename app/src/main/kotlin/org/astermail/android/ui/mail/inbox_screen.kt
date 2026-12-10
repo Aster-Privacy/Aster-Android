@@ -1146,6 +1146,7 @@ fun InboxScreen(
     var show_bulk_delete_permanent_dialog by remember { mutableStateOf(false) }
     var bulk_delete_permanent_is_scope by remember { mutableStateOf(false) }
     var show_selection_overflow by remember { mutableStateOf(false) }
+    var pending_inbox_block_sender by remember { mutableStateOf<String?>(null) }
     var scheduled_sheet_item by remember { mutableStateOf<org.astermail.android.mail.InboxItem?>(null) }
     var show_bulk_folder_sheet by remember { mutableStateOf(false) }
     var show_bulk_label_sheet by remember { mutableStateOf(false) }
@@ -3387,12 +3388,22 @@ fun InboxScreen(
         }
 
         if (show_selection_overflow) {
+            val single_block_sender = if (selection_all_system || scope_selection) {
+                null
+            } else {
+                selection_block_sender(emails, selected_ids)
+            }
             selection_overflow_sheet(
                 on_close = { show_selection_overflow = false },
                 on_action = { id ->
                     show_selection_overflow = false
-                    run_selection_action(id)
+                    if (id == "block") {
+                        pending_inbox_block_sender = single_block_sender
+                    } else {
+                        run_selection_action(id)
+                    }
                 },
+                show_block = single_block_sender != null,
                 show_unsnooze = current_folder == "snoozed",
                 current_folder = selection_folder,
                 selection_all_starred = selection_all_starred,
@@ -3401,6 +3412,25 @@ fun InboxScreen(
                 on_customize = {
                     show_selection_overflow = false
                     on_customize_toolbar()
+                },
+            )
+        }
+
+        pending_inbox_block_sender?.let { block_raw ->
+            block_sender_flow(
+                raw_sender = block_raw,
+                settings_vm = settings_vm,
+                mail_vm = mail_vm,
+                on_dismiss = { pending_inbox_block_sender = null },
+                on_result = { ok, target ->
+                    org.astermail.android.ui.common.app_toast.show(
+                        if (ok) {
+                            toast_context.getString(R.string.sender_blocked_named, target.value)
+                        } else {
+                            toast_context.getString(R.string.failed_block_sender)
+                        },
+                    )
+                    if (ok) exit_select_mode()
                 },
             )
         }
@@ -4626,6 +4656,7 @@ internal fun selection_overflow_sheet(
     show_category: Boolean = false,
     delete_is_permanent: Boolean = current_folder == "trash",
     report_blocked: Boolean = false,
+    show_block: Boolean = false,
 ) {
     val colors = AsterMaterial.colors
     val state = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -4695,6 +4726,9 @@ internal fun selection_overflow_sheet(
             }
             if (reportable) {
                 overflow_sheet_row("phishing", TablerIcons.ShieldX, stringResource(R.string.report_phishing), colors.danger) { on_action("phishing") }
+            }
+            if (show_block && reportable) {
+                overflow_sheet_row("block", TablerIcons.Ban, stringResource(R.string.block_sender), colors.danger) { on_action("block") }
             }
             if (on_customize != null) {
                 AsterDivider()
@@ -5746,4 +5780,16 @@ private fun confirm_action_dialog(
         confirm_style = org.astermail.android.design.components.DialogConfirmStyle.destructive,
         on_confirm = on_confirm,
     )
+}
+
+internal fun selection_block_sender(emails: List<Email>, selected_ids: Collection<String>): String? {
+    if (selected_ids.isEmpty()) return null
+    val ids = selected_ids.toHashSet()
+    val picked = emails.filter { it.id in ids || it.thread_id in ids }
+    if (picked.isEmpty()) return null
+    if (picked.any { org.astermail.android.mail.is_report_exempt(it.system_origin, it.is_external, it.sender_email, it.trust_message?.sender_verification) }) return null
+    val senders = picked.mapNotNull { org.astermail.android.settings.normalize_block_sender(it.sender_email)?.value }.distinct()
+    val only = senders.singleOrNull() ?: return null
+    if (org.astermail.android.settings.is_aster_system_sender(only)) return null
+    return only
 }

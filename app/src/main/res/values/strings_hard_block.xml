@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="block_sender_title_named">Block %1$s?</string>
+    <string name="block_mode_block_title">Block completely</string>
+    <string name="block_mode_block_body">Messages from this sender aren\'t delivered. They don\'t appear in any folder, including Spam.</string>
+    <string name="block_mode_spam_title">Send to Spam</string>
+    <string name="block_mode_spam_body">Messages from this sender go to your Spam folder.</string>
+    <string name="block_move_existing">Also move existing messages from this sender to Trash</string>
+    <plurals name="block_move_existing_count">
+        <item quantity="one">Also move %d existing message from this sender to Trash</item>
+        <item quantity="other">Also move %d existing messages from this sender to Trash</item>
+    </plurals>
+    <string name="block_move_existing_helper">You can restore them from Trash for 30 days.</string>
+    <string name="block_report_spam">Also report as spam</string>
+    <string name="block_sender_system">You can\'t block Aster system addresses.</string>
+    <string name="blocked_senders_default_mode">Default for new blocks</string>
+    <string name="blocked_mode_status_block">Blocked completely</string>
+    <string name="blocked_mode_status_spam">Sent to Spam</string>
+    <string name="blocked_mode_change">Change</string>
+    <string name="blocked_senders_unblock_note">Unblocking affects new mail only.</string>
+</resources>

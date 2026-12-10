@@ -805,7 +805,7 @@
     <string name="no_blocked_senders_subtitle">Sie haben noch niemanden blockiert</string>
     <string name="unblock">Entsperren</string>
     <string name="block_a_sender">Absender blockieren</string>
-    <string name="block_sender_hint">Geben Sie eine E-Mail-Adresse oder eine Domain ein. Neue E-Mails von dort landen direkt im Spam.</string>
+    <string name="block_sender_hint">Gib eine E-Mail-Adresse oder eine Domain ein, z. B. example.com.</string>
     <string name="block_sender_invalid">Geben Sie eine E-Mail-Adresse oder eine Domain wie example.com ein.</string>
     <string name="block_sender_placeholder">spam@example.com</string>
     <string name="block">Blockieren</string>

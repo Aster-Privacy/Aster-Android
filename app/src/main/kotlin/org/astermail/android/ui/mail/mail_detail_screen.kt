@@ -3399,32 +3399,18 @@ private fun detail_overlays(
 
     val block_target = pending_block_sender
     if (block_target != null) {
-        org.astermail.android.design.components.AsterAlertDialog(
+        block_sender_flow(
+            raw_sender = block_target,
+            settings_vm = settings_vm,
+            mail_vm = mail_vm,
             on_dismiss = { pending_block_sender = null },
-            title = stringResource(R.string.block_sender),
-            message = stringResource(R.string.block_sender_confirm_message),
-            confirm_label = stringResource(R.string.block_sender),
-            cancel_label = stringResource(R.string.cancel),
-            confirm_style = org.astermail.android.design.components.DialogConfirmStyle.destructive,
-            on_confirm = {
-                pending_block_sender = null
-                settings_vm.block_sender(block_target) { ok ->
-                    if (ok) {
-                        show_toast(context.getString(R.string.sender_blocked_named, block_target))
-                    } else {
-                        show_toast(context.getString(R.string.failed_block_sender))
-                    }
+            on_result = { ok, target ->
+                if (ok) {
+                    show_toast(context.getString(R.string.sender_blocked_named, target.value))
+                    on_back()
+                } else {
+                    show_toast(context.getString(R.string.failed_block_sender))
                 }
-                on_back()
-            },
-            extra_content = {
-                Text(
-                    text = block_target,
-                    color = colors.accent_blue,
-                    fontSize = 13.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
             },
         )
     }

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="block_sender_title_named">%1$s blokkeren?</string>
+    <string name="block_mode_block_title">Volledig blokkeren</string>
+    <string name="block_mode_block_body">Berichten van deze afzender worden niet afgeleverd. Ze verschijnen in geen enkele map, ook niet in Spam.</string>
+    <string name="block_mode_spam_title">Naar Spam sturen</string>
+    <string name="block_mode_spam_body">Berichten van deze afzender gaan naar je map Spam.</string>
+    <string name="block_move_existing">Bestaande berichten van deze afzender ook naar de Prullenbak verplaatsen</string>
+    <plurals name="block_move_existing_count">
+        <item quantity="one">Ook %d bestaand bericht van deze afzender naar de Prullenbak verplaatsen</item>
+        <item quantity="other">Ook %d bestaande berichten van deze afzender naar de Prullenbak verplaatsen</item>
+    </plurals>
+    <string name="block_move_existing_helper">Je kunt ze 30 dagen lang terugzetten vanuit de Prullenbak.</string>
+    <string name="block_report_spam">Ook als spam melden</string>
+    <string name="block_sender_system">Je kunt geen systeemadressen van Aster blokkeren.</string>
+    <string name="blocked_senders_default_mode">Standaard voor nieuwe blokkeringen</string>
+    <string name="blocked_mode_status_block">Volledig geblokkeerd</string>
+    <string name="blocked_mode_status_spam">Naar Spam gestuurd</string>
+    <string name="blocked_mode_change">Wijzigen</string>
+    <string name="blocked_senders_unblock_note">Deblokkeren geldt alleen voor nieuwe e-mail.</string>
+</resources>

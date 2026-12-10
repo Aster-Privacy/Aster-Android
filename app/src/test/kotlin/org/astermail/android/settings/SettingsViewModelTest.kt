@@ -105,6 +105,9 @@ import org.astermail.android.api.settings.AliasListResponse
 import org.astermail.android.api.settings.AllDomainAddressesResponse
 import org.astermail.android.api.settings.BlockedSenderInfo
 import org.astermail.android.api.settings.BlockedSendersResponse
+import org.astermail.android.api.settings.BlockSenderRequest
+import org.astermail.android.api.settings.BlockedSenderPreferences
+import org.astermail.android.api.settings.UpdateBlockedSenderRequest
 import org.astermail.android.api.settings.CheckAliasAvailabilityRequest
 import org.astermail.android.api.settings.CheckAliasAvailabilityResponse
 import org.astermail.android.api.settings.CreateAliasRequest
@@ -565,6 +568,119 @@ class SettingsViewModelTest {
         assertEquals(1, vm.state.value.blocked_senders.size)
         assertEquals("keep@evil.com", vm.state.value.blocked_senders[0].address)
         coVerify { settings_api.unblock_sender(blocked_sender_token("spam@evil.com")) }
+    }
+
+    private fun sha256_hex(value: String): String =
+        MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+
+    @Test
+    fun `block_sender treats a leading at sign as a domain and sends the mode`() = runTest {
+        val request = slot<BlockSenderRequest>()
+        coEvery { settings_api.block_sender(capture(request)) } returns Unit
+
+        vm.block_sender("@Example.COM.", BlockMode.spam)
+        advanceUntilIdle()
+
+        assertTrue(request.captured.is_domain)
+        assertEquals("spam", request.captured.mode)
+        assertEquals(sha256_hex("example.com"), request.captured.sender_hash)
+        assertEquals(blocked_sender_token("example.com", is_domain = true), request.captured.sender_token)
+        val view = vm.state.value.blocked_senders.single()
+        assertEquals("example.com", view.address)
+        assertTrue(view.is_domain)
+        assertEquals(BlockMode.spam, view.mode)
+    }
+
+    @Test
+    fun `block_sender uses the default mode when none is chosen`() = runTest {
+        val request = slot<BlockSenderRequest>()
+        coEvery { settings_api.block_sender(capture(request)) } returns Unit
+
+        vm.block_sender("<Spam+Tag@Evil.com>")
+        advanceUntilIdle()
+
+        assertEquals("block", request.captured.mode)
+        assertFalse(request.captured.is_domain)
+        assertEquals(sha256_hex("spam+tag@evil.com"), request.captured.sender_hash)
+        assertEquals(blocked_sender_token("spam+tag@evil.com"), request.captured.sender_token)
+    }
+
+    @Test
+    fun `block_sender refuses Aster system senders`() = runTest {
+        var result: Boolean? = null
+        vm.block_sender("noreply@astermail.org") { result = it }
+        advanceUntilIdle()
+
+        assertEquals(false, result)
+        coVerify(exactly = 0) { settings_api.block_sender(any()) }
+    }
+
+    @Test
+    fun `load_blocked_senders heals a stale hash once and never sends a mode`() = runTest {
+        val broken = encrypted_blocked_sender("@example.com").copy(action = "delete", mode = null, sender_hash = null)
+        coEvery { settings_api.list_blocked_senders() } returns BlockedSendersResponse(listOf(broken))
+        val patches = mutableListOf<UpdateBlockedSenderRequest>()
+        coEvery { settings_api.update_blocked_sender(capture(patches)) } returns broken
+
+        vm.load_blocked_senders()
+        advanceUntilIdle()
+        vm.load_blocked_senders()
+        advanceUntilIdle()
+
+        assertEquals(1, patches.size)
+        assertEquals(broken.sender_token, patches[0].sender_token)
+        assertEquals(sha256_hex("example.com"), patches[0].sender_hash)
+        assertEquals(true, patches[0].is_domain)
+        assertNull(patches[0].mode)
+        val view = vm.state.value.blocked_senders.single()
+        assertEquals("example.com", view.address)
+        assertTrue(view.is_domain)
+        assertEquals(BlockMode.block, view.mode)
+    }
+
+    @Test
+    fun `load_blocked_senders does not patch a healthy entry`() = runTest {
+        val healthy = encrypted_blocked_sender("spam@evil.com").copy(mode = "spam", sender_hash = sha256_hex("spam@evil.com"))
+        coEvery { settings_api.list_blocked_senders() } returns BlockedSendersResponse(listOf(healthy))
+
+        vm.load_blocked_senders()
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { settings_api.update_blocked_sender(any()) }
+        assertEquals(BlockMode.spam, vm.state.value.blocked_senders.single().mode)
+    }
+
+    @Test
+    fun `set_blocked_sender_mode patches only the mode`() = runTest {
+        val entry = encrypted_blocked_sender("spam@evil.com").copy(mode = "spam", sender_hash = sha256_hex("spam@evil.com"))
+        coEvery { settings_api.list_blocked_senders() } returns BlockedSendersResponse(listOf(entry))
+        val patch = slot<UpdateBlockedSenderRequest>()
+        coEvery { settings_api.update_blocked_sender(capture(patch)) } returns entry
+        vm.load_blocked_senders()
+        advanceUntilIdle()
+
+        vm.set_blocked_sender_mode(entry.sender_token, BlockMode.block)
+        advanceUntilIdle()
+
+        assertEquals(UpdateBlockedSenderRequest(sender_token = entry.sender_token, mode = "block"), patch.captured)
+        assertEquals(BlockMode.block, vm.state.value.blocked_senders.single().mode)
+    }
+
+    @Test
+    fun `default mode loads from preferences and saves with put`() = runTest {
+        coEvery { settings_api.get_blocked_sender_preferences() } returns BlockedSenderPreferences(default_mode = "spam")
+        val saved = slot<BlockedSenderPreferences>()
+        coEvery { settings_api.set_blocked_sender_preferences(capture(saved)) } returns Unit
+
+        vm.load_blocked_sender_preferences()
+        advanceUntilIdle()
+        assertEquals(BlockMode.spam, vm.state.value.blocked_senders_default_mode)
+
+        vm.set_blocked_sender_default_mode(BlockMode.block)
+        advanceUntilIdle()
+        assertEquals("block", saved.captured.default_mode)
+        assertEquals(BlockMode.block, vm.state.value.blocked_senders_default_mode)
     }
 
     @Test

@@ -2140,8 +2140,13 @@ private fun AsterNavHost() {
                 },
             )
         }
-        composable(routes.settings_detail("blocked")) {
-            BlockedSendersScreen(on_back = { back(); Unit })
+        composable(routes.settings_detail("blocked")) { entry ->
+            val blocked_inbox_entry = remember(entry) {
+                try { nav_controller.getBackStackEntry(routes.inbox) } catch (_: Throwable) { null }
+            }
+            val blocked_mail_vm: org.astermail.android.mail.MailViewModel =
+                if (blocked_inbox_entry != null) hiltViewModel(blocked_inbox_entry) else hiltViewModel()
+            BlockedSendersScreen(on_back = { back(); Unit }, mail_vm = blocked_mail_vm)
         }
         composable(routes.settings_detail("allowlist")) {
             AllowListScreen(on_back = { back(); Unit })

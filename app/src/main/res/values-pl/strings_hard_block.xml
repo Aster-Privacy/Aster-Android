@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="block_sender_title_named">Zablokować %1$s?</string>
+    <string name="block_mode_block_title">Zablokuj całkowicie</string>
+    <string name="block_mode_block_body">Wiadomości od tego nadawcy nie są dostarczane. Nie pojawiają się w żadnym folderze, także w folderze Spam.</string>
+    <string name="block_mode_spam_title">Przenoś do folderu Spam</string>
+    <string name="block_mode_spam_body">Wiadomości od tego nadawcy trafiają do folderu Spam.</string>
+    <string name="block_move_existing">Przenieś też istniejące wiadomości od tego nadawcy do Kosza</string>
+    <plurals name="block_move_existing_count">
+        <item quantity="one">Przenieś też %d istniejącą wiadomość od tego nadawcy do Kosza</item>
+        <item quantity="few">Przenieś też %d istniejące wiadomości od tego nadawcy do Kosza</item>
+        <item quantity="many">Przenieś też %d istniejących wiadomości od tego nadawcy do Kosza</item>
+        <item quantity="other">Przenieś też %d istniejącej wiadomości od tego nadawcy do Kosza</item>
+    </plurals>
+    <string name="block_move_existing_helper">Możesz je przywrócić z Kosza przez 30 dni.</string>
+    <string name="block_report_spam">Zgłoś też jako spam</string>
+    <string name="block_sender_system">Nie możesz blokować adresów systemowych Aster.</string>
+    <string name="blocked_senders_default_mode">Domyślnie dla nowych blokad</string>
+    <string name="blocked_mode_status_block">Zablokowany całkowicie</string>
+    <string name="blocked_mode_status_spam">Przenoszony do folderu Spam</string>
+    <string name="blocked_mode_change">Zmień</string>
+    <string name="blocked_senders_unblock_note">Odblokowanie dotyczy tylko nowej poczty.</string>
+</resources>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="block_sender_title_named">¿Bloquear a %1$s?</string>
+    <string name="block_mode_block_title">Bloquear por completo</string>
+    <string name="block_mode_block_body">Los mensajes de este remitente no se entregan. No aparecen en ninguna carpeta, ni siquiera en Correo no deseado.</string>
+    <string name="block_mode_spam_title">Enviar a Correo no deseado</string>
+    <string name="block_mode_spam_body">Los mensajes de este remitente van a tu carpeta de Correo no deseado.</string>
+    <string name="block_move_existing">Mover también a la Papelera los mensajes existentes de este remitente</string>
+    <plurals name="block_move_existing_count">
+        <item quantity="one">Mover también %d mensaje existente de este remitente a la Papelera</item>
+        <item quantity="many">Mover también %d mensajes existentes de este remitente a la Papelera</item>
+        <item quantity="other">Mover también %d mensajes existentes de este remitente a la Papelera</item>
+    </plurals>
+    <string name="block_move_existing_helper">Puedes restaurarlos desde la Papelera durante 30 días.</string>
+    <string name="block_report_spam">Denunciar también como spam</string>
+    <string name="block_sender_system">No puedes bloquear las direcciones del sistema de Aster.</string>
+    <string name="blocked_senders_default_mode">Opción predeterminada para nuevos bloqueos</string>
+    <string name="blocked_mode_status_block">Bloqueado por completo</string>
+    <string name="blocked_mode_status_spam">Enviado a Correo no deseado</string>
+    <string name="blocked_mode_change">Cambiar</string>
+    <string name="blocked_senders_unblock_note">Desbloquear solo afecta al correo nuevo.</string>
+</resources>
