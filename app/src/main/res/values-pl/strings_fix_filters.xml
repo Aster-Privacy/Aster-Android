@@ -6,7 +6,7 @@
     <string name="fix_filters_clear_search">Wyczyść wyszukiwanie</string>
     <string name="fix_filters_no_results_title">Brak wyników</string>
     <string name="fix_filters_no_results_body">Spróbuj innego wyszukiwania.</string>
-    <string name="fix_filters_blocked_description">Poczta od tych nadawców nigdy nie trafia do Twojej skrzynki odbiorczej.</string>
+    <string name="fix_filters_blocked_description">Poczta od zablokowanych nadawców i domen nie jest dostarczana albo trafia do folderu Spam, zależnie od opcji wybranej dla każdego z nich. Zablokowanie domeny blokuje też jej subdomeny.</string>
     <string name="fix_filters_allowed_description">Poczta od tych nadawców zawsze trafia do Twojej skrzynki odbiorczej, nawet jeśli wygląda na spam.</string>
     <string name="fix_filters_blocked_empty_body">Zablokuj nadawcę, aby jego poczta nie trafiała do skrzynki odbiorczej.</string>
     <string name="fix_filters_allowed_empty_body">Dodaj nadawcę, aby jego poczta nie trafiała do spamu.</string>

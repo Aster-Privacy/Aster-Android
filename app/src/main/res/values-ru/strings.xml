@@ -804,7 +804,7 @@
     <string name="no_blocked_senders_subtitle">Вы ещё никого не заблокировали</string>
     <string name="unblock">Разблокировать</string>
     <string name="block_a_sender">Заблокировать отправителя</string>
-    <string name="block_sender_hint">Укажите адрес электронной почты или домен. Новые письма будут сразу попадать в спам.</string>
+    <string name="block_sender_hint">Введите адрес эл. почты или домен, например example.com.</string>
     <string name="block_sender_invalid">Введите адрес электронной почты или домен, например example.com.</string>
     <string name="block_sender_placeholder">spam@example.com</string>
     <string name="block">Заблокировать</string>

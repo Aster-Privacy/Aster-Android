@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="block_sender_title_named">Bloquear %1$s?</string>
+    <string name="block_mode_block_title">Bloquear completamente</string>
+    <string name="block_mode_block_body">As mensagens deste remetente não são entregues. Não aparecem em nenhuma pasta, incluindo Spam.</string>
+    <string name="block_mode_spam_title">Enviar para Spam</string>
+    <string name="block_mode_spam_body">As mensagens deste remetente vão para a sua pasta Spam.</string>
+    <string name="block_move_existing">Mover também as mensagens existentes deste remetente para o Lixo</string>
+    <plurals name="block_move_existing_count">
+        <item quantity="one">Mover também %d mensagem existente deste remetente para o Lixo</item>
+        <item quantity="many">Mover também %d mensagens existentes deste remetente para o Lixo</item>
+        <item quantity="other">Mover também %d mensagens existentes deste remetente para o Lixo</item>
+    </plurals>
+    <string name="block_move_existing_helper">Pode restaurá-las a partir do Lixo durante 30 dias.</string>
+    <string name="block_report_spam">Denunciar também como spam</string>
+    <string name="block_sender_system">Não pode bloquear endereços de sistema do Aster.</string>
+    <string name="blocked_senders_default_mode">Predefinição para novos bloqueios</string>
+    <string name="blocked_mode_status_block">Bloqueado completamente</string>
+    <string name="blocked_mode_status_spam">Enviado para Spam</string>
+    <string name="blocked_mode_change">Alterar</string>
+    <string name="blocked_senders_unblock_note">Desbloquear afeta apenas o correio novo.</string>
+</resources>

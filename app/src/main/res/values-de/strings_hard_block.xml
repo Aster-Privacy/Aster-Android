@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="block_sender_title_named">%1$s blockieren?</string>
+    <string name="block_mode_block_title">Vollständig blockieren</string>
+    <string name="block_mode_block_body">Nachrichten von diesem Absender werden nicht zugestellt. Sie erscheinen in keinem Ordner, auch nicht in Spam.</string>
+    <string name="block_mode_spam_title">In Spam verschieben</string>
+    <string name="block_mode_spam_body">Nachrichten von diesem Absender landen in deinem Spam-Ordner.</string>
+    <string name="block_move_existing">Vorhandene Nachrichten von diesem Absender ebenfalls in den Papierkorb verschieben</string>
+    <plurals name="block_move_existing_count">
+        <item quantity="one">Auch %d vorhandene Nachricht von diesem Absender in den Papierkorb verschieben</item>
+        <item quantity="other">Auch %d vorhandene Nachrichten von diesem Absender in den Papierkorb verschieben</item>
+    </plurals>
+    <string name="block_move_existing_helper">Du kannst sie 30 Tage lang aus dem Papierkorb wiederherstellen.</string>
+    <string name="block_report_spam">Auch als Spam melden</string>
+    <string name="block_sender_system">Aster-Systemadressen können nicht blockiert werden.</string>
+    <string name="blocked_senders_default_mode">Standard für neue Blockierungen</string>
+    <string name="blocked_mode_status_block">Vollständig blockiert</string>
+    <string name="blocked_mode_status_spam">In Spam verschoben</string>
+    <string name="blocked_mode_change">Ändern</string>
+    <string name="blocked_senders_unblock_note">Das Aufheben einer Blockierung gilt nur für neue E-Mails.</string>
+</resources>

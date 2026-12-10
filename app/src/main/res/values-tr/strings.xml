@@ -804,7 +804,7 @@
     <string name="no_blocked_senders_subtitle">Henüz kimseyi engellemediniz</string>
     <string name="unblock">Engeli kaldır</string>
     <string name="block_a_sender">Bir göndereni engelle</string>
-    <string name="block_sender_hint">Bir e-posta adresi veya alan adı girin. Yeni iletiler doğrudan spam klasörüne gider.</string>
+    <string name="block_sender_hint">Bir e-posta adresi veya example.com gibi bir alan adı girin.</string>
     <string name="block_sender_invalid">Bir e-posta adresi veya example.com gibi bir alan adı girin.</string>
     <string name="block_sender_placeholder">spam@example.com</string>
     <string name="block">Engelle</string>

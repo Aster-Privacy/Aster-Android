@@ -804,7 +804,7 @@
     <string name="no_blocked_senders_subtitle">まだ誰もブロックしていません</string>
     <string name="unblock">ブロック解除</string>
     <string name="block_a_sender">送信者をブロック</string>
-    <string name="block_sender_hint">メールアドレスまたはドメインを入力してください。以降のメールはスパムに直接振り分けられます。</string>
+    <string name="block_sender_hint">メールアドレスまたは example.com のようなドメインを入力してください。</string>
     <string name="block_sender_invalid">メールアドレスまたは example.com のようなドメインを入力してください。</string>
     <string name="block_sender_placeholder">spam@example.com</string>
     <string name="block">ブロック</string>

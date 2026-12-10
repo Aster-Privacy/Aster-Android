@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="block_sender_title_named">%1$s engellensin mi?</string>
+    <string name="block_mode_block_title">Tamamen engelle</string>
+    <string name="block_mode_block_body">Bu gönderenden gelen iletiler teslim edilmez. Önemsiz dahil hiçbir klasörde görünmez.</string>
+    <string name="block_mode_spam_title">Önemsiz klasörüne gönder</string>
+    <string name="block_mode_spam_body">Bu gönderenden gelen iletiler Önemsiz klasörünüze gider.</string>
+    <string name="block_move_existing">Bu gönderenden gelen mevcut iletileri de Çöp kutusuna taşı</string>
+    <plurals name="block_move_existing_count">
+        <item quantity="one">Bu gönderenden gelen %d mevcut iletiyi de Çöp kutusuna taşı</item>
+        <item quantity="other">Bu gönderenden gelen %d mevcut iletiyi de Çöp kutusuna taşı</item>
+    </plurals>
+    <string name="block_move_existing_helper">Bunları 30 gün boyunca Çöp kutusundan geri yükleyebilirsiniz.</string>
+    <string name="block_report_spam">Ayrıca spam olarak bildir</string>
+    <string name="block_sender_system">Aster sistem adreslerini engelleyemezsiniz.</string>
+    <string name="blocked_senders_default_mode">Yeni engellemeler için varsayılan</string>
+    <string name="blocked_mode_status_block">Tamamen engellendi</string>
+    <string name="blocked_mode_status_spam">Önemsiz klasörüne gönderiliyor</string>
+    <string name="blocked_mode_change">Değiştir</string>
+    <string name="blocked_senders_unblock_note">Engeli kaldırmak yalnızca yeni postaları etkiler.</string>
+</resources>

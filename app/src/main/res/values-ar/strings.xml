@@ -804,7 +804,7 @@
     <string name="no_blocked_senders_subtitle">لم تقم بحظر أي شخص بعد</string>
     <string name="unblock">إلغاء الحظر</string>
     <string name="block_a_sender">حظر مُرسِل</string>
-    <string name="block_sender_hint">أدخل عنوان بريد إلكتروني أو نطاقًا. سينتقل البريد الجديد منهم مباشرة إلى الرسائل المزعجة.</string>
+    <string name="block_sender_hint">أدخل عنوان بريد إلكتروني أو نطاقًا، مثل example.com.</string>
     <string name="block_sender_invalid">أدخل عنوان بريد إلكتروني أو نطاقًا مثل example.com.</string>
     <string name="block_sender_placeholder">spam@example.com</string>
     <string name="block">حظر</string>

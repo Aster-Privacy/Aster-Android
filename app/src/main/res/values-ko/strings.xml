@@ -804,7 +804,7 @@
     <string name="no_blocked_senders_subtitle">아직 아무도 차단하지 않았습니다</string>
     <string name="unblock">차단 해제</string>
     <string name="block_a_sender">발신자 차단</string>
-    <string name="block_sender_hint">이메일 주소 또는 도메인을 입력하세요. 해당 주소에서 오는 새 메일은 바로 스팸으로 이동합니다.</string>
+    <string name="block_sender_hint">이메일 주소 또는 example.com 같은 도메인을 입력하세요.</string>
     <string name="block_sender_invalid">이메일 주소 또는 example.com 같은 도메인을 입력하세요.</string>
     <string name="block_sender_placeholder">spam@example.com</string>
     <string name="block">차단</string>

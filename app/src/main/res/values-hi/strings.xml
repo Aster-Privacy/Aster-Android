@@ -1124,7 +1124,7 @@
     <string name="no_blocked_senders_subtitle">आपने अभी तक किसी को ब्लॉक नहीं किया</string>
     <string name="unblock">अनब्लॉक करें</string>
     <string name="block_a_sender">किसी प्रेषक को ब्लॉक करें</string>
-    <string name="block_sender_hint">कोई ईमेल पता या डोमेन डालें। उससे आने वाली नई मेल सीधे स्पैम में जाएगी।</string>
+    <string name="block_sender_hint">कोई ईमेल पता या example.com जैसा डोमेन दर्ज करें।</string>
     <string name="block_sender_invalid">कोई ईमेल पता या example.com जैसा डोमेन दर्ज करें।</string>
     <string name="block_sender_placeholder">spam@example.com</string>
     <string name="block">ब्लॉक करें</string>

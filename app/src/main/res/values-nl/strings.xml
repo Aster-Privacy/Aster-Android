@@ -804,7 +804,7 @@
     <string name="no_blocked_senders_subtitle">Je hebt nog niemand geblokkeerd</string>
     <string name="unblock">Deblokkeren</string>
     <string name="block_a_sender">Afzender blokkeren</string>
-    <string name="block_sender_hint">Voer een e-mailadres of domein in. Nieuwe berichten gaan direct naar spam.</string>
+    <string name="block_sender_hint">Voer een e-mailadres of een domein in, zoals example.com.</string>
     <string name="block_sender_invalid">Voer een e-mailadres of een domein zoals example.com in.</string>
     <string name="block_sender_placeholder">spam@example.com</string>
     <string name="block">Blokkeren</string>

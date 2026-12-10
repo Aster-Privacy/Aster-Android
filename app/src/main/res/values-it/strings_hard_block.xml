@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="block_sender_title_named">Bloccare %1$s?</string>
+    <string name="block_mode_block_title">Blocca completamente</string>
+    <string name="block_mode_block_body">I messaggi di questo mittente non vengono recapitati. Non compaiono in nessuna cartella, nemmeno in Spam.</string>
+    <string name="block_mode_spam_title">Sposta in Spam</string>
+    <string name="block_mode_spam_body">I messaggi di questo mittente finiscono nella cartella Spam.</string>
+    <string name="block_move_existing">Sposta anche i messaggi esistenti di questo mittente nel Cestino</string>
+    <plurals name="block_move_existing_count">
+        <item quantity="one">Sposta anche %d messaggio esistente di questo mittente nel Cestino</item>
+        <item quantity="many">Sposta anche %d messaggi esistenti di questo mittente nel Cestino</item>
+        <item quantity="other">Sposta anche %d messaggi esistenti di questo mittente nel Cestino</item>
+    </plurals>
+    <string name="block_move_existing_helper">Puoi ripristinarli dal Cestino per 30 giorni.</string>
+    <string name="block_report_spam">Segnala anche come spam</string>
+    <string name="block_sender_system">Non puoi bloccare gli indirizzi di sistema di Aster.</string>
+    <string name="blocked_senders_default_mode">Predefinito per i nuovi blocchi</string>
+    <string name="blocked_mode_status_block">Bloccato completamente</string>
+    <string name="blocked_mode_status_spam">Spostato in Spam</string>
+    <string name="blocked_mode_change">Cambia</string>
+    <string name="blocked_senders_unblock_note">Lo sblocco riguarda solo la nuova posta.</string>
+</resources>

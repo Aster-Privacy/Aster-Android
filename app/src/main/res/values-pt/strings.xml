@@ -804,7 +804,7 @@
     <string name="no_blocked_senders_subtitle">Ainda não bloqueou ninguém</string>
     <string name="unblock">Desbloquear</string>
     <string name="block_a_sender">Bloquear um remetente</string>
-    <string name="block_sender_hint">Introduza um endereço de e-mail ou um domínio. O correio novo destes remetentes vai diretamente para o Spam.</string>
+    <string name="block_sender_hint">Introduza um endereço de email ou um domínio, como example.com.</string>
     <string name="block_sender_invalid">Introduza um endereço de email ou um domínio como example.com.</string>
     <string name="block_sender_placeholder">spam@example.com</string>
     <string name="block">Bloquear</string>

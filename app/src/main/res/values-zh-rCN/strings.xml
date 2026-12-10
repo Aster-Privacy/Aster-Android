@@ -804,7 +804,7 @@
     <string name="no_blocked_senders_subtitle">您还没有屏蔽任何人</string>
     <string name="unblock">取消屏蔽</string>
     <string name="block_a_sender">屏蔽发件人</string>
-    <string name="block_sender_hint">输入邮箱地址或域名。之后来自对方的新邮件将直接进入垃圾邮件。</string>
+    <string name="block_sender_hint">输入电子邮件地址或域名，例如 example.com。</string>
     <string name="block_sender_invalid">请输入电子邮件地址或域名，例如 example.com。</string>
     <string name="block_sender_placeholder">spam@example.com</string>
     <string name="block">屏蔽</string>
