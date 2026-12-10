@@ -28,6 +28,7 @@ import org.astermail.android.security.SenderTrustMessage
 import org.astermail.android.security.sender_trust_for
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -74,19 +75,41 @@ class sender_logo_policy_test {
     }
 
     @Test
-    fun `logos under the size floor fall back to letters`() {
+    fun `small brand logos are kept instead of falling back to letters`() {
         assertTrue(sender_logo_large_enough(192, 192))
-        assertTrue(sender_logo_large_enough(120, 120))
-        assertFalse(sender_logo_large_enough(16, 16))
-        assertFalse(sender_logo_large_enough(64, 64))
-        assertFalse(sender_logo_large_enough(119, 192))
-        assertFalse(sender_logo_large_enough(192, 119))
+        assertTrue(sender_logo_large_enough(32, 32))
+        assertTrue(sender_logo_large_enough(16, 16))
+        assertFalse(sender_logo_large_enough(15, 15))
+        assertFalse(sender_logo_large_enough(8, 192))
+    }
+
+    @Test
+    fun `small logos are drawn at a whole multiple of their pixels`() {
+        assertEquals(3, crisp_logo_scale(16, 16, 50.4f))
+        assertEquals(1, crisp_logo_scale(32, 32, 50.4f))
+        assertEquals(2, crisp_logo_scale(32, 32, 79.2f))
+        assertEquals(1, crisp_logo_scale(32, 16, 50.4f))
+        assertNull(crisp_logo_scale(192, 192, 79.2f))
+        assertNull(crisp_logo_scale(180, 180, 100.8f))
+        assertNull(crisp_logo_scale(0, 16, 50f))
+        assertNull(crisp_logo_scale(16, 16, 0f))
+    }
+
+    @Test
+    fun `a crisp logo never grows past its box`() {
+        for (side in listOf(16, 24, 32, 48, 64, 120)) {
+            for (box in listOf(20f, 33.6f, 50.4f, 79.2f, 100.8f, 151.2f)) {
+                val scale = crisp_logo_scale(side, side, box) ?: continue
+                assertTrue(side * scale <= box)
+                assertTrue(side * (scale + 1) > box)
+            }
+        }
     }
 
     @Test
     fun `logo requests use the new endpoint and cache keys`() {
         assertTrue(get_favicon_url("example.com").endsWith("/api/images/v2/favicon/example.com"))
-        assertEquals("favicon:v2:example.com", sender_logo_disk_key("example.com"))
+        assertEquals("favicon:v3:example.com", sender_logo_disk_key("example.com"))
     }
 
     @Test

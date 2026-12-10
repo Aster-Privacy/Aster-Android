@@ -378,6 +378,13 @@ fun SenderAvatar(
     var logo_drawable by remember(url) { mutableStateOf<android.graphics.drawable.Drawable?>(null) }
     val logo_tone = remember_logo_tone(url, logo_drawable)
     val logo_inset = size * sender_logo_padding_ratio
+    var logo_pixels by remember(url) { mutableStateOf<Pair<Int, Int>?>(null) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val logo_box_px = with(density) { (size - logo_inset * 2).toPx() }
+    val crisp_scale = logo_pixels?.let { (w, h) -> crisp_logo_scale(w, h, logo_box_px) }
+    val crisp_size = logo_pixels?.takeIf { crisp_scale != null }?.let { (w, h) ->
+        with(density) { androidx.compose.ui.unit.DpSize((w * crisp_scale!!).toDp(), (h * crisp_scale).toDp()) }
+    }
 
     if (pending_attempt > attempt) {
         LaunchedEffect(url, pending_attempt) {
@@ -412,8 +419,12 @@ fun SenderAvatar(
         AsyncImage(
             model = request,
             contentDescription = null,
-            contentScale = ContentScale.Inside,
-            filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
+            contentScale = if (crisp_size != null) ContentScale.FillBounds else ContentScale.Inside,
+            filterQuality = if (crisp_size != null) {
+                androidx.compose.ui.graphics.FilterQuality.None
+            } else {
+                androidx.compose.ui.graphics.FilterQuality.High
+            },
             onState = { state ->
                 if (state is coil.compose.AsyncImagePainter.State.Success) {
                     val dimensions = sender_logo_drawable_size(state.result.drawable)
@@ -423,6 +434,7 @@ fun SenderAvatar(
                         mark_favicon_definitive_miss(root_domain)
                         return@AsyncImage
                     }
+                    logo_pixels = dimensions
                 }
                 loaded = state is coil.compose.AsyncImagePainter.State.Success
                 if (state is coil.compose.AsyncImagePainter.State.Success) logo_drawable = state.result.drawable
@@ -443,7 +455,7 @@ fun SenderAvatar(
                     }
                 }
             },
-            modifier = Modifier.size(size).padding(logo_inset),
+            modifier = if (crisp_size != null) Modifier.size(crisp_size) else Modifier.size(size).padding(logo_inset),
         )
     }
 }
