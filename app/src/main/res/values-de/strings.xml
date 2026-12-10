@@ -1217,6 +1217,7 @@
     <string name="failed_sign_out_other_sessions">Andere Sitzungen konnten nicht abgemeldet werden</string>
     <string name="scan_complete">Scan abgeschlossen</string>
     <string name="current_password_incorrect">Aktuelles Passwort ist falsch</string>
+    <string name="password_change_vault_refused">Die Schlüssel Ihres Kontos konnten auf diesem Gerät nicht sicher geladen werden, daher wurde Ihr Passwort nicht geändert. Versuchen Sie es später erneut. Wenn das Problem weiterhin besteht, wenden Sie sich an den Support.</string>
     <string name="password_change_background_reencrypt_failed">Ihr Passwort wurde geändert. Aster Mail verschlüsselt einen Teil Ihrer gesendeten Nachrichten noch neu und schließt das im Hintergrund ab.</string>
     <string name="locked_data_banner_message">Einige Ihrer älteren verschlüsselten Daten sind gesperrt.</string>
     <string name="locked_data_banner_action">Daten wiederherstellen</string>
@@ -3194,6 +3195,7 @@
     <string name="alias_pinned_toast">Alias angeheftet</string>
     <string name="alias_unpinned_toast">Alias gelöst</string>
     <string name="e2e_identity_changed_blocked">Die Nachricht konnte nicht gesendet werden, da sich der Verschlüsselungsschlüssel eines Empfängers geändert hat. Bestätigen Sie die Änderung in Ihrem Posteingang und senden Sie sie dann erneut.</string>
+    <string name="e2e_handshake_floor_refused">Die Nachricht konnte nicht gesendet werden, da die Schlüssel eines Empfängers nicht mehr den Schutz bieten, den Ihre bisherigen Nachrichten verwendet haben. Versuchen Sie es später erneut.</string>
     <string name="link_device_fingerprint_label">Gerätefingerabdruck</string>
     <string name="link_device_fingerprint_placeholder">XXXX XXXX XXXX XXXX XXXX</string>
     <string name="link_device_fingerprint_hint">Geben Sie den Gerätefingerabdruck ein, der in der App angezeigt wird, die Sie verknüpfen. Manche Apps nennen ihn Bestätigungscode.</string>
@@ -3926,6 +3928,13 @@
     <string name="onboarding_rule_case">Groß- und Kleinbuchstaben</string>
     <string name="onboarding_rule_number">Mindestens eine Ziffer</string>
     <string name="onboarding_rule_match">Passwörter stimmen überein</string>
+    <string name="recovery_code_retired">Dieser Wiederherstellungscode stammt aus einem älteren Satz, der nicht mehr gilt. Geben Sie einen Code aus Ihrem neuesten Satz ein.</string>
+    <string name="recovery_codes_archived_pending">Ihre Wiederherstellungscodes konnten nicht gespeichert werden, weil sich ältere Schlüssel Ihres Kontos während des Speicherns geändert haben. Versuchen Sie es erneut.</string>
+    <string name="recovery_codes_archived_rate_limited">Ihre Wiederherstellungscodes konnten nicht erneuert werden, weil es zu viele Versuche mit Wiederherstellungscodes für Ihr Konto gab. Warten Sie 30 Minuten und versuchen Sie es dann erneut.</string>
+    <string name="recovery_codes_archived_unreachable">Ihre Wiederherstellungscodes konnten nicht erneuert werden, weil einige ältere Schlüssel Ihres Kontos nicht auf neue Codes übertragen werden können. Ihre aktuellen Wiederherstellungscodes funktionieren weiterhin. Wenden Sie sich an den Support.</string>
+    <string name="error_recovery_backup_older">Diese Wiederherstellungssicherung ist älter als die Schlüssel in Ihrem Konto und kann Ihr Konto daher nicht wiederherstellen. Verwenden Sie einen Code aus Ihrem neuesten Satz, oder wenden Sie sich an den Support.</string>
+    <string name="error_recovery_backup_newer">Diese Wiederherstellungssicherung ist neuer als die für Ihr Konto gespeicherte und kann Ihr Konto daher nicht wiederherstellen. Wenden Sie sich an den Support.</string>
+    <string name="error_recovery_backup_other_account">Diese Wiederherstellungssicherung gehört zu einem anderen Konto. Prüfen Sie die E-Mail-Adresse und geben Sie dann einen Wiederherstellungscode für dieses Konto ein.</string>
     <string name="recovery_codes_only_way">Aster kann dein Passwort nicht sehen und deine E-Mails nicht lesen. Wenn du dein Passwort vergisst, brauchst du diese Codes, um dein Konto wiederherzustellen.</string>
     <string name="review_keys_left_locked">Deine Verschlüsselungsschlüssel bleiben erhalten, sind aber noch mit deinem vorherigen Passwort gesperrt. Um deine E-Mails zu lesen, wähle im Banner Daten wiederherstellen und gib dieses Passwort ein.</string>
 </resources>

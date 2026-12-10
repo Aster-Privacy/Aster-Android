@@ -66,6 +66,7 @@ data class PostQuantumCoverage(
     val unavailable: List<String> = emptyList(),
     val unverified: List<String> = emptyList(),
     val identities: Map<String, String> = emptyMap(),
+    val refused: List<String> = emptyList(),
 ) {
     fun consent(): Map<String, String> = missing.associate { recipient ->
         val key = consent_recipient_key(recipient)
@@ -201,6 +202,7 @@ class RatchetEncryptor @Inject constructor(
         if (sender_email.isBlank()) return PostQuantumCoverage()
 
         val missing = mutableListOf<String>()
+        val refused = mutableListOf<String>()
         val downgraded = mutableListOf<String>()
         val unavailable = mutableListOf<String>()
         val unverified = mutableListOf<String>()
@@ -292,6 +294,7 @@ class RatchetEncryptor @Inject constructor(
             }
             if (status == PostQuantumRecipientStatus.SUPPORTED) continue
             missing.add(recipient_email)
+            if (refuses_classical_fallback(sender_email, recipient_email)) refused.add(recipient_email)
             val established = runCatching {
                 post_quantum_expected(X3dh.derive_conversation_id(sender_email, recipient_email), recipient_email)
             }.getOrDefault(false)
@@ -309,7 +312,17 @@ class RatchetEncryptor @Inject constructor(
             unavailable = unavailable,
             unverified = unverified,
             identities = identities,
+            refused = refused,
         )
+    }
+
+    fun refuses_classical_fallback(sender_email: String, recipient_email: String): Boolean {
+        if (!HandshakeFloorSwitch.enforced) return false
+        val is_own = AddressIdentity.normalize(recipient_email) == AddressIdentity.normalize(sender_email)
+        val seen = runCatching {
+            identity_pins.is_pq_signature_seen(recipient_email, X3dh.derive_conversation_id(sender_email, recipient_email))
+        }.getOrDefault(true)
+        return HandshakeFloor.refuses_classical(true, is_own, seen)
     }
 
     private fun floored_status(
@@ -389,6 +402,9 @@ class RatchetEncryptor @Inject constructor(
             if (!encryption.post_quantum_signed) unsigned_recipients[key] = encryption.identity_key
         }
 
+        unsigned_recipients.keys.firstOrNull { key -> refuses_classical_fallback(sender_email, key) }?.let { key ->
+            throw HandshakeFloorRefusedException(key)
+        }
         val refused = post_quantum_refusals(unsigned_recipients, allow_non_post_quantum, current_post_quantum_consent())
         if (refused.isNotEmpty()) {
             throw PostQuantumUnavailableException(
@@ -966,6 +982,7 @@ class RatchetEncryptor @Inject constructor(
                     identity_pins.highest_advertised_x3dh_version(recipient_email, conversation_id),
                 )
             } catch (_: HandshakeDowngradeException) {
+                if (HandshakeFloorSwitch.enforced) throw HandshakeFloorRefusedException(recipient_email)
                 throw UnverifiedPrekeyBundleException(recipient_email)
             }
 
@@ -994,12 +1011,17 @@ class RatchetEncryptor @Inject constructor(
                 signature_covers_pq_identity || account_binding != null,
                 pq_identity_raw,
             )
-            if (required_identity == null && (
-                    signed_pq_identity_dropped(identity_pins.is_pq_signature_seen(recipient_email, conversation_id), signs_pq) ||
-                        bundle_below_signed_key_policy(X3dh.require_signed_ratchet_keys, signs_pq)
-                    )
-            ) {
-                throw UnverifiedPrekeyBundleException(recipient_email)
+            if (required_identity == null) {
+                val pq_dropped = signed_pq_identity_dropped(
+                    identity_pins.is_pq_signature_seen(recipient_email, conversation_id),
+                    signs_pq,
+                )
+                if (pq_dropped && HandshakeFloorSwitch.enforced) {
+                    throw HandshakeFloorRefusedException(recipient_email)
+                }
+                if (pq_dropped || bundle_below_signed_key_policy(X3dh.require_signed_ratchet_keys, signs_pq)) {
+                    throw UnverifiedPrekeyBundleException(recipient_email)
+                }
             }
             if (signs_pq) runCatching { identity_pins.record_pq_signature_seen(recipient_email, conversation_id) }
 
@@ -1007,12 +1029,16 @@ class RatchetEncryptor @Inject constructor(
                 resolved_bundle.x3dh_max_version,
                 identity_pins.highest_advertised_x3dh_version(recipient_email, conversation_id),
             )
-            runCatching {
-                identity_pins.record_advertised_x3dh_version(
-                    recipient_email,
-                    conversation_id,
-                    if (account_binding != null) HandshakeV5.VERSION else negotiated_x3dh_version,
-                )
+            val remembered_version = HandshakeFloor.version_to_remember(
+                HandshakeFloorSwitch.enforced,
+                account_binding != null,
+                signs_pq,
+                negotiated_x3dh_version,
+            )
+            if (remembered_version != null) {
+                runCatching {
+                    identity_pins.record_advertised_x3dh_version(recipient_email, conversation_id, remembered_version)
+                }
             }
 
             val one_time_prekey_pair = resolved_bundle.ec_one_time_prekey
@@ -1055,6 +1081,15 @@ class RatchetEncryptor @Inject constructor(
                 advertised_x3dh_version = resolved_bundle.x3dh_max_version,
                 account_binding = account_binding,
             )
+            if (HandshakeFloor.refuses_started_version(
+                    HandshakeFloorSwitch.enforced,
+                    x3dh_result.x3dh_version,
+                    identity_pins.highest_advertised_x3dh_version(recipient_email, conversation_id),
+                )
+            ) {
+                HandshakeFloor.discard_started(x3dh_result)
+                throw HandshakeFloorRefusedException(recipient_email)
+            }
 
             try {
                 state = DoubleRatchet.init_sender(

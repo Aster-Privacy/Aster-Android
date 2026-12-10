@@ -65,4 +65,26 @@ class RecoveryCodeTest {
         assertFalse(is_valid_recovery_code("NOTACODE"))
         assertFalse(is_valid_recovery_code(""))
     }
+
+    @Test
+    fun `short codes stay accepted while the switch is off`() {
+        listOf("ASTER-ABCD-EFGH-JKLM", "asterabcdefghjklm").forEach {
+            assertEquals(RecoveryCodeEntry.accepted, recovery_code_entry(it, refuse_short = false))
+            assertTrue(is_accepted_recovery_code(it, refuse_short = false))
+        }
+    }
+
+    @Test
+    fun `short codes are retired once the switch is on`() {
+        listOf("ASTER-ABCD-EFGH-JKLM", "asterabcdefghjklm").forEach {
+            assertEquals(RecoveryCodeEntry.retired, recovery_code_entry(it, refuse_short = true))
+            assertFalse(is_accepted_recovery_code(it, refuse_short = true))
+        }
+        listOf("ASTER-ABCD-EFGH-JKLM-NPQR", "asterabcdefghjklmnpqr").forEach {
+            assertEquals(RecoveryCodeEntry.accepted, recovery_code_entry(it, refuse_short = true))
+            assertTrue(is_accepted_recovery_code(it, refuse_short = true))
+        }
+        assertEquals(RecoveryCodeEntry.malformed, recovery_code_entry("not a code", refuse_short = true))
+        assertEquals(RecoveryCodeEntry.malformed, recovery_code_entry("not a code", refuse_short = false))
+    }
 }

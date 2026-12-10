@@ -149,6 +149,7 @@ fun recover_data_dialog(
         LockedDataRecoveryOutcome.PARTIAL -> R.string.recover_data_partial
         LockedDataRecoveryOutcome.NO_MATCH -> R.string.recover_data_no_match
         LockedDataRecoveryOutcome.CODE_NO_MATCH -> R.string.recover_data_code_no_match
+        LockedDataRecoveryOutcome.CODE_RETIRED -> R.string.recovery_code_retired
         LockedDataRecoveryOutcome.RATE_LIMITED -> R.string.recover_data_rate_limited
         LockedDataRecoveryOutcome.FAILED -> R.string.recover_data_failed
         LockedDataRecoveryOutcome.SUCCESS, null -> null

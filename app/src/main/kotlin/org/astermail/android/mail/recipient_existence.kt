@@ -48,6 +48,7 @@ sealed interface PostQuantumSendGate {
     data class NotOnAster(val recipients: List<String>) : PostQuantumSendGate
     data class Prompt(val coverage: PostQuantumCoverage) : PostQuantumSendGate
     data class Unavailable(val recipients: List<String>) : PostQuantumSendGate
+    data class Refused(val recipients: List<String>) : PostQuantumSendGate
 }
 
 fun is_existence_checkable(email: String): Boolean {
@@ -92,6 +93,7 @@ suspend fun post_quantum_send_gate(
     find_unregistered: suspend (List<String>) -> List<String>,
 ): PostQuantumSendGate {
     if (coverage.unavailable.isNotEmpty()) return PostQuantumSendGate.Unavailable(coverage.unavailable)
+    if (coverage.refused.isNotEmpty()) return PostQuantumSendGate.Refused(coverage.refused)
     if (coverage.missing.isEmpty()) return PostQuantumSendGate.Proceed
     val unregistered = find_unregistered(coverage.missing)
     if (unregistered.isNotEmpty()) return PostQuantumSendGate.NotOnAster(unregistered)

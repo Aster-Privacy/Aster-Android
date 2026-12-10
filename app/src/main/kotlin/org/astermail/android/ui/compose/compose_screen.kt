@@ -2624,6 +2624,12 @@ private fun compose_screen_content(
                         send_error = context.getString(R.string.send_problem_failed_message)
                         return@launch
                     }
+                    is org.astermail.android.mail.PostQuantumSendGate.Refused -> {
+                        is_sending = false
+                        send_lock.set(false)
+                        send_error = context.getString(R.string.e2e_handshake_floor_refused)
+                        return@launch
+                    }
                     org.astermail.android.mail.PostQuantumSendGate.Proceed -> Unit
                 }
             }

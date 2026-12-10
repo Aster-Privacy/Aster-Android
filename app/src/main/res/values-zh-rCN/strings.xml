@@ -1215,6 +1215,7 @@
     <string name="failed_sign_out_other_sessions">退出其他会话失败</string>
     <string name="scan_complete">扫描完成</string>
     <string name="current_password_incorrect">当前密码不正确</string>
+    <string name="password_change_vault_refused">无法在此设备上安全加载您的账户密钥，因此您的密码未更改。请稍后重试。如果问题仍然存在，请联系支持团队。</string>
     <string name="password_change_background_reencrypt_failed">密码已更改。Aster Mail 仍在重新加密部分已发送邮件，并会在后台完成。</string>
     <string name="locked_data_banner_message">您的部分较早的加密数据已锁定。</string>
     <string name="locked_data_banner_action">恢复数据</string>
@@ -3168,6 +3169,7 @@
     <string name="alias_pinned_toast">别名已置顶</string>
     <string name="alias_unpinned_toast">别名已取消置顶</string>
     <string name="e2e_identity_changed_blocked">某位收件人的加密密钥已更改，无法发送邮件。请在收件箱中确认此更改，然后重新发送。</string>
+    <string name="e2e_handshake_floor_refused">某位收件人的密钥已不再提供您之前邮件所使用的保护，无法发送邮件。请稍后重试。</string>
     <string name="link_device_fingerprint_label">设备指纹</string>
     <string name="link_device_fingerprint_placeholder">XXXX XXXX XXXX XXXX XXXX</string>
     <string name="link_device_fingerprint_hint">输入要关联的应用中显示的设备指纹。有些应用将其称为验证码。</string>
@@ -3893,6 +3895,13 @@
     <string name="onboarding_rule_case">包含大写和小写字母</string>
     <string name="onboarding_rule_number">至少一个数字</string>
     <string name="onboarding_rule_match">两次输入的密码一致</string>
+    <string name="recovery_code_retired">此恢复代码来自已失效的旧代码组。请输入最新一组中的代码。</string>
+    <string name="recovery_codes_archived_pending">保存期间你账户中的旧密钥发生了变化，因此无法保存恢复代码。请重试。</string>
+    <string name="recovery_codes_archived_rate_limited">你的账户恢复代码尝试次数过多，因此无法更新恢复代码。请等待 30 分钟后重试。</string>
+    <string name="recovery_codes_archived_unreachable">你账户中的部分旧密钥无法转移到新代码，因此无法更新恢复代码。你当前的恢复代码仍然有效。请联系支持团队获取帮助。</string>
+    <string name="error_recovery_backup_older">此恢复备份早于你账户中的密钥，因此无法恢复你的账户。请使用最新一组中的代码，或联系支持团队。</string>
+    <string name="error_recovery_backup_newer">此恢复备份比您账户中保存的备份新，因此无法恢复您的账户。请联系支持团队获取帮助。</string>
+    <string name="error_recovery_backup_other_account">此恢复备份属于另一个账户。请检查电子邮件地址，然后输入该账户的恢复代码。</string>
     <string name="recovery_codes_only_way">Aster 看不到你的密码，也无法读取你的邮件。如果你忘记密码，需要使用这些代码来恢复账户。</string>
     <string name="review_keys_left_locked">你的加密密钥已保留，但仍由之前的密码锁定。要阅读邮件，请在横幅中选择“恢复数据”并输入该密码。</string>
 </resources>

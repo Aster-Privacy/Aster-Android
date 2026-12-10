@@ -125,6 +125,7 @@ suspend fun seal_internal_body(
     warn: (String) -> Unit = {},
     is_known_recipient: (String) -> Boolean = { false },
     current_identities: suspend () -> Map<String, String> = { emptyMap() },
+    refuses_classical: suspend (String) -> Boolean = { false },
 ): String? {
     return try {
         try {
@@ -147,6 +148,7 @@ suspend fun seal_internal_body(
             throw e
         }
         if (recipients.any { is_known_recipient(it) }) throw e
+        recipients.firstOrNull { refuses_classical(it) }?.let { throw HandshakeFloorRefusedException(it) }
         val consent = if (allow_non_post_quantum) current_post_quantum_consent() else null
         val shown = if (consent == null) {
             recipients.associate { consent_recipient_key(it) to NO_BUNDLE_IDENTITY }

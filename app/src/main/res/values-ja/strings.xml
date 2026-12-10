@@ -1215,6 +1215,7 @@
     <string name="failed_sign_out_other_sessions">他のセッションをサインアウトできませんでした</string>
     <string name="scan_complete">スキャン完了</string>
     <string name="current_password_incorrect">現在のパスワードが正しくありません</string>
+    <string name="password_change_vault_refused">このデバイスでアカウントの鍵を安全に読み込めなかったため、パスワードは変更されていません。しばらくしてからもう一度お試しください。問題が続く場合は、サポートにお問い合わせください。</string>
     <string name="password_change_background_reencrypt_failed">パスワードが変更されました。Aster Mail は送信済みメールの一部を再暗号化中で、バックグラウンドで完了します。</string>
     <string name="locked_data_banner_message">以前の暗号化データの一部がロックされています。</string>
     <string name="locked_data_banner_action">データを復元</string>
@@ -3170,6 +3171,7 @@
     <string name="alias_pinned_toast">エイリアスをピン留めしました</string>
     <string name="alias_unpinned_toast">エイリアスのピン留めを解除しました</string>
     <string name="e2e_identity_changed_blocked">受信者の暗号化キーが変更されたため、メッセージを送信できませんでした。受信トレイで変更を確認してから、もう一度送信してください。</string>
+    <string name="e2e_handshake_floor_refused">受信者のキーが以前のメッセージで使用していた保護を提供しなくなったため、メッセージを送信できませんでした。しばらくしてからもう一度お試しください。</string>
     <string name="link_device_fingerprint_label">デバイスのフィンガープリント</string>
     <string name="link_device_fingerprint_placeholder">XXXX XXXX XXXX XXXX XXXX</string>
     <string name="link_device_fingerprint_hint">リンクするアプリに表示されているデバイスのフィンガープリントを入力してください。アプリによっては確認コードと表示されます。</string>
@@ -3900,6 +3902,13 @@
     <string name="onboarding_rule_case">大文字と小文字</string>
     <string name="onboarding_rule_number">数字を 1 文字以上</string>
     <string name="onboarding_rule_match">パスワードが一致しています</string>
+    <string name="recovery_code_retired">この復旧コードは、現在は使えない古いセットのものです。最新のセットのコードを入力してください。</string>
+    <string name="recovery_codes_archived_pending">保存中にアカウントの古いキーが変更されたため、リカバリーコードを保存できませんでした。もう一度お試しください。</string>
+    <string name="recovery_codes_archived_rate_limited">アカウントでリカバリーコードの試行回数が多すぎるため、リカバリーコードを更新できませんでした。30分待ってから、もう一度お試しください。</string>
+    <string name="recovery_codes_archived_unreachable">アカウントの一部の古いキーを新しいコードに移せないため、リカバリーコードを更新できませんでした。現在のリカバリーコードは引き続き使用できます。サポートにお問い合わせください。</string>
+    <string name="error_recovery_backup_older">この復旧バックアップはアカウントのキーより古いため、アカウントを復元できません。最新のセットのコードを使用するか、サポートにお問い合わせください。</string>
+    <string name="error_recovery_backup_newer">この復旧バックアップは、アカウントに保存されているものより新しいため、アカウントを復元できません。サポートにお問い合わせください。</string>
+    <string name="error_recovery_backup_other_account">この復旧バックアップは別のアカウントのものです。メールアドレスを確認してから、そのアカウントの復旧コードを入力してください。</string>
     <string name="recovery_codes_only_way">Aster はパスワードを見ることも、メールを読むこともできません。パスワードを忘れた場合、アカウントの復旧にはこれらのコードが必要です。</string>
     <string name="review_keys_left_locked">暗号鍵は保持されていますが、以前のパスワードでロックされたままです。メールを読むには、バナーで「データを復元」を選択し、そのパスワードを入力してください。</string>
 </resources>

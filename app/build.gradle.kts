@@ -39,10 +39,22 @@ android {
         create("full") {
             dimension = "distribution"
             buildConfigField("boolean", "SPECIAL_OFFER", "true")
+            buildConfigField("boolean", "ENFORCE_VAULT_OPEN_FLOOR", "false")
+            buildConfigField("boolean", "REFUSE_UNGENERATED_RECOVERY_BACKUP", "false")
+            buildConfigField("boolean", "REFUSE_SHORT_RECOVERY_CODES", "false")
+            buildConfigField("boolean", "ENFORCE_REMEMBERED_HANDSHAKE_FLOOR", "false")
+            buildConfigField("boolean", "MOVE_ARCHIVED_CODE_WRAPS", "false")
+            buildConfigField("boolean", "FOLD_VAULT_HISTORY", "false")
         }
         create("fdroid") {
             dimension = "distribution"
             buildConfigField("boolean", "SPECIAL_OFFER", "false")
+            buildConfigField("boolean", "ENFORCE_VAULT_OPEN_FLOOR", "false")
+            buildConfigField("boolean", "REFUSE_UNGENERATED_RECOVERY_BACKUP", "false")
+            buildConfigField("boolean", "REFUSE_SHORT_RECOVERY_CODES", "false")
+            buildConfigField("boolean", "ENFORCE_REMEMBERED_HANDSHAKE_FLOOR", "false")
+            buildConfigField("boolean", "MOVE_ARCHIVED_CODE_WRAPS", "false")
+            buildConfigField("boolean", "FOLD_VAULT_HISTORY", "false")
         }
     }
 

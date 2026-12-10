@@ -1216,6 +1216,7 @@
     <string name="failed_sign_out_other_sessions">Andere sessies uitloggen mislukt</string>
     <string name="scan_complete">Scan voltooid</string>
     <string name="current_password_incorrect">Huidig wachtwoord is onjuist</string>
+    <string name="password_change_vault_refused">De sleutels van uw account konden niet veilig worden geladen op dit apparaat, dus uw wachtwoord is niet gewijzigd. Probeer het later opnieuw. Neem contact op met ondersteuning als dit blijft gebeuren.</string>
     <string name="password_change_background_reencrypt_failed">Je wachtwoord is gewijzigd. Aster Mail versleutelt een deel van je verzonden e-mail opnieuw en rondt dat op de achtergrond af.</string>
     <string name="locked_data_banner_message">Een deel van je oudere versleutelde gegevens is vergrendeld.</string>
     <string name="locked_data_banner_action">Gegevens herstellen</string>
@@ -3193,6 +3194,7 @@
     <string name="alias_pinned_toast">Alias vastgezet</string>
     <string name="alias_unpinned_toast">Alias losgemaakt</string>
     <string name="e2e_identity_changed_blocked">Het bericht kon niet worden verzonden, omdat de versleutelingssleutel van een ontvanger is gewijzigd. Bevestig de wijziging in je inbox en verstuur het bericht opnieuw.</string>
+    <string name="e2e_handshake_floor_refused">Het bericht kon niet worden verzonden, omdat de sleutels van een ontvanger niet meer de bescherming bieden die je eerdere berichten gebruikten. Probeer het later opnieuw.</string>
     <string name="link_device_fingerprint_label">Apparaatvingerafdruk</string>
     <string name="link_device_fingerprint_placeholder">XXXX XXXX XXXX XXXX XXXX</string>
     <string name="link_device_fingerprint_hint">Voer de apparaatvingerafdruk in die in de app staat die je koppelt. Sommige apps noemen dit een verificatiecode.</string>
@@ -3925,6 +3927,13 @@
     <string name="onboarding_rule_case">Hoofdletters en kleine letters</string>
     <string name="onboarding_rule_number">Minimaal één cijfer</string>
     <string name="onboarding_rule_match">Wachtwoorden komen overeen</string>
+    <string name="recovery_code_retired">Deze herstelcode hoort bij een oudere set die niet meer werkt. Voer een code uit je nieuwste set in.</string>
+    <string name="recovery_codes_archived_pending">Je herstelcodes konden niet worden opgeslagen, omdat oudere sleutels van je account tijdens het opslaan zijn gewijzigd. Probeer het opnieuw.</string>
+    <string name="recovery_codes_archived_rate_limited">Je herstelcodes konden niet worden vernieuwd, omdat er te veel pogingen met herstelcodes op je account zijn gedaan. Wacht 30 minuten en probeer het daarna opnieuw.</string>
+    <string name="recovery_codes_archived_unreachable">Je herstelcodes konden niet worden vernieuwd, omdat sommige oudere sleutels van je account niet naar nieuwe codes kunnen worden overgezet. Je huidige herstelcodes werken nog steeds. Neem contact op met ondersteuning voor hulp.</string>
+    <string name="error_recovery_backup_older">Deze herstelback-up is ouder dan de sleutels van je account en kan je account daarom niet herstellen. Gebruik een code uit je nieuwste set of neem contact op met support.</string>
+    <string name="error_recovery_backup_newer">Deze herstelback-up is nieuwer dan de back-up die voor uw account is opgeslagen en kan uw account daarom niet herstellen. Neem contact op met ondersteuning voor hulp.</string>
+    <string name="error_recovery_backup_other_account">Deze herstelback-up hoort bij een ander account. Controleer het e-mailadres en voer daarna een herstelcode voor dat account in.</string>
     <string name="recovery_codes_only_way">Aster kan je wachtwoord niet zien en je e-mail niet lezen. Als je je wachtwoord vergeet, heb je deze codes nodig om je account te herstellen.</string>
     <string name="review_keys_left_locked">Je versleutelingssleutels blijven behouden, maar zijn nog vergrendeld met je vorige wachtwoord. Selecteer Gegevens herstellen in de banner en voer dat wachtwoord in om je e-mail te lezen.</string>
 </resources>

@@ -59,6 +59,7 @@ data class CurrentVaultResponse(
     val updated_at: String? = null,
     val vault_kdf_iterations: Int? = null,
     val vault_sha256: String? = null,
+    val vault_recovered_write_count: Long? = null,
 )
 
 @Serializable
@@ -94,6 +95,7 @@ sealed class CurrentVaultResult {
         val vault_nonce: String,
         val vault_kdf_iterations: Int? = null,
         val vault_sha256: String? = null,
+        val vault_recovered_write_count: Long? = null,
     ) : CurrentVaultResult()
     object Missing : CurrentVaultResult()
     object Unavailable : CurrentVaultResult()
@@ -173,6 +175,18 @@ data class AcknowledgeFingerprintChangeRequest(
 @Serializable
 data class AcknowledgeFingerprintChangeResponse(val acknowledged: Boolean = false)
 
+@Serializable
+data class VaultHistoryEntry(
+    val encrypted_vault: String,
+    val vault_nonce: String,
+    val archived_at: String? = null,
+)
+
+@Serializable
+data class VaultHistoryResponse(
+    val entries: List<VaultHistoryEntry> = emptyList(),
+)
+
 interface KeysApi {
     suspend fun get_recipient_public_key(username: String, email: String? = null): PublicKeyResponse
     suspend fun discover_external_key(email: String): ExternalKeyInfo
@@ -183,6 +197,7 @@ interface KeysApi {
         new_fingerprint: String,
     ): Boolean
     suspend fun fetch_current_vault(): CurrentVaultResult
+    suspend fun get_vault_history(): List<VaultHistoryEntry>? = null
     suspend fun get_account_key_token(): AccountKeyTokenResponse? = null
     suspend fun get_account_key_token_history(): List<AccountKeyTokenHistoryEntry> = emptyList()
     suspend fun get_account_key_token_history_or_null(): List<AccountKeyTokenHistoryEntry>? = null
@@ -281,11 +296,24 @@ class KeysApiImpl(private val client: ApiClient) : KeysApi {
         return when (response.status.value) {
             in 200..299 -> runCatching<CurrentVaultResult> {
                 val body: CurrentVaultResponse = response.body()
-                CurrentVaultResult.Available(body.encrypted_vault, body.vault_nonce, body.vault_kdf_iterations, body.vault_sha256)
+                CurrentVaultResult.Available(
+                    body.encrypted_vault,
+                    body.vault_nonce,
+                    body.vault_kdf_iterations,
+                    body.vault_sha256,
+                    body.vault_recovered_write_count,
+                )
             }.getOrDefault(CurrentVaultResult.Unavailable)
             404, 405 -> CurrentVaultResult.Missing
             else -> CurrentVaultResult.Unavailable
         }
+    }
+
+    override suspend fun get_vault_history(): List<VaultHistoryEntry>? {
+        val response = runCatching { client.http.get("${client.base_url}$base/vault/history") }
+            .getOrNull() ?: return null
+        if (response.status.value !in 200..299) return null
+        return runCatching { response.body<VaultHistoryResponse>().entries }.getOrNull()
     }
 
     override suspend fun get_account_key_token(): AccountKeyTokenResponse? {

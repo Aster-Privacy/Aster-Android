@@ -38,14 +38,18 @@ class VaultBindingFloorTest {
     @Before
     fun set_up() {
         VaultBindingFloor.reset()
+        VaultOpenFloor.reset()
         account = "user-a"
         VaultBindingFloor.bind_account_source { account }
+        VaultOpenFloor.bind_account_source { account }
     }
 
     @After
     fun tear_down() {
         VaultBindingFloor.reset()
+        VaultOpenFloor.reset()
         VaultBindingFloor.bind_account_source { null }
+        VaultOpenFloor.bind_account_source { null }
     }
 
     private fun unbound(): CryptoNative.VaultEnvelope =
@@ -423,5 +427,36 @@ class VaultBindingFloorTest {
         val opened = CryptoNative.open_vault_with_password(sealed.encrypted_vault, sealed.vault_nonce, password)
         assertTrue(opened.bound)
         assertTrue(VaultBindingFloor.allow_unbound())
+    }
+
+    private fun unwrap_reporting(envelope: CryptoNative.VaultEnvelope, recovered: Long?): CryptoNative.UnwrappedVault =
+        CryptoNative.unwrap_vault(
+            envelope.encrypted_vault,
+            envelope.vault_nonce,
+            password,
+            null,
+            recovered_write_count = recovered,
+        )
+
+    @Test
+    fun an_unbound_vault_below_the_floor_is_refused_with_its_own_type() {
+        unwrap_reporting(bound(), 2)
+        val stale = unbound()
+        assertThrows(UnboundVaultBelowBindingFloorException::class.java) { unwrap_reporting(stale, 2) }
+        assertThrows(javax.crypto.AEADBadTagException::class.java) {
+            CryptoNative.unwrap_vault(stale.encrypted_vault, stale.vault_nonce, "wrong".toByteArray(), null)
+        }
+    }
+
+    @Test
+    fun a_reset_reported_by_the_server_opens_below_the_floor_and_stays_readable() {
+        unwrap_reporting(bound(), 2)
+        val reset = unbound()
+        assertThrows(UnboundVaultBelowBindingFloorException::class.java) { unwrap_reporting(reset, null) }
+        val opened = unwrap_reporting(reset, 3)
+        assertArrayEquals(plaintext, opened.plaintext)
+        assertFalse(opened.bound)
+        assertArrayEquals(plaintext, unwrap_reporting(reset, 3).plaintext)
+        assertArrayEquals(plaintext, unwrap(reset).plaintext)
     }
 }

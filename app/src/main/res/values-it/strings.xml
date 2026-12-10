@@ -1217,6 +1217,7 @@
     <string name="failed_sign_out_other_sessions">Impossibile disconnettere le altre sessioni</string>
     <string name="scan_complete">Scansione completata</string>
     <string name="current_password_incorrect">La password attuale non è corretta</string>
+    <string name="password_change_vault_refused">Non è stato possibile caricare in modo sicuro le chiavi del suo account su questo dispositivo, quindi la password non è stata modificata. Riprovi più tardi. Se il problema persiste, contatti l\'assistenza.</string>
     <string name="password_change_background_reencrypt_failed">La tua password è cambiata. Aster Mail sta ancora ricifrando parte della posta inviata e completa questa operazione in background.</string>
     <string name="locked_data_banner_message">Alcuni dei tuoi dati cifrati meno recenti sono bloccati.</string>
     <string name="locked_data_banner_action">Recupera dati</string>
@@ -3218,6 +3219,7 @@
     <string name="alias_pinned_toast">Alias fissato</string>
     <string name="alias_unpinned_toast">Alias sbloccato</string>
     <string name="e2e_identity_changed_blocked">Impossibile inviare il messaggio perché la chiave di crittografia di un destinatario è cambiata. Conferma la modifica nella tua casella di posta, poi invia di nuovo.</string>
+    <string name="e2e_handshake_floor_refused">Impossibile inviare il messaggio perché le chiavi di un destinatario non offrono più la protezione usata dai tuoi messaggi precedenti. Riprova più tardi.</string>
     <string name="link_device_fingerprint_label">Impronta digitale del dispositivo</string>
     <string name="link_device_fingerprint_placeholder">XXXX XXXX XXXX XXXX XXXX</string>
     <string name="link_device_fingerprint_hint">Inserisci l\'impronta digitale del dispositivo mostrata nell\'app che stai collegando. Alcune app la chiamano codice di verifica.</string>
@@ -3951,6 +3953,13 @@
     <string name="onboarding_rule_case">Lettere maiuscole e minuscole</string>
     <string name="onboarding_rule_number">Almeno un numero</string>
     <string name="onboarding_rule_match">Le password corrispondono</string>
+    <string name="recovery_code_retired">Questo codice di recupero appartiene a un set precedente che non funziona più. Inserisca un codice del suo set più recente.</string>
+    <string name="recovery_codes_archived_pending">Non è stato possibile salvare i suoi codici di recupero perché le chiavi precedenti del suo account sono cambiate durante il salvataggio. Riprovi.</string>
+    <string name="recovery_codes_archived_rate_limited">Non è stato possibile rinnovare i suoi codici di recupero perché ci sono stati troppi tentativi con codici di recupero sul suo account. Attenda 30 minuti, quindi riprovi.</string>
+    <string name="recovery_codes_archived_unreachable">Non è stato possibile rinnovare i suoi codici di recupero perché alcune chiavi precedenti del suo account non possono essere trasferite ai nuovi codici. I suoi codici di recupero attuali funzionano ancora. Contatti l\'assistenza per ricevere aiuto.</string>
+    <string name="error_recovery_backup_older">Questo backup di recupero è precedente alle chiavi del suo account, quindi non può ripristinarlo. Usi un codice del suo set più recente o contatti l\'assistenza.</string>
+    <string name="error_recovery_backup_newer">Questo backup di recupero è più recente di quello salvato per il suo account, quindi non può ripristinare l\'account. Contatti l\'assistenza per ricevere aiuto.</string>
+    <string name="error_recovery_backup_other_account">Questo backup di recupero appartiene a un altro account. Controlli l\'indirizzo email, quindi inserisca un codice di recupero di quell\'account.</string>
     <string name="recovery_codes_only_way">Aster non può vedere la tua password né leggere la tua posta. Se dimentichi la password, ti servono questi codici per recuperare l’account.</string>
     <string name="review_keys_left_locked">Le chiavi di crittografia vengono conservate, ma restano bloccate con la password precedente. Per leggere la posta, seleziona Recupera dati nel banner e inserisci quella password.</string>
 </resources>

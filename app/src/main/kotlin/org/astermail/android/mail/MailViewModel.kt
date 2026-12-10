@@ -641,7 +641,10 @@ class MailViewModel @Inject constructor(
                                     identities = missing_pq.identities,
                                     unverified = if (missing_pq.keys_unverified) missing_pq.recipients else emptyList(),
                                 )
-                            kotlinx.coroutines.withContext(Dispatchers.Main) { on_post_quantum_missing(coverage) }
+                            val refusal = reaction_refusal_message(missing_pq, coverage)
+                            kotlinx.coroutines.withContext(Dispatchers.Main) {
+                                if (refusal != null) on_result(context.getString(refusal)) else on_post_quantum_missing(coverage)
+                            }
                         }
                     } else {
                         deliver(reaction_error_text(outcome.error, R.string.reaction_failed))
@@ -712,6 +715,7 @@ class MailViewModel @Inject constructor(
 
     private fun reaction_error_text(error: Throwable, fallback: Int): String = when {
         error is kotlinx.coroutines.CancellationException -> throw error
+        is_handshake_floor_refusal(error) -> context.getString(R.string.e2e_handshake_floor_refused)
         is_reaction_limit_error(error) -> context.getString(R.string.cannot_react_limit)
         error is org.astermail.android.api.ApiError.RateLimited &&
             error.detail.isNotBlank() && error.detail != "rate limited" -> error.detail

@@ -160,6 +160,24 @@ fun relock_with_unlocked_keys(
     }
 }
 
+fun open_recovery_key_with_code(
+    code: String,
+    encrypted_recovery_key: ByteArray,
+    recovery_key_nonce: ByteArray,
+    code_salt: ByteArray,
+): ByteArray {
+    val code_key = PasswordKdf.derive_aes_key(
+        canonicalize_recovery_code(code),
+        code_salt,
+        RECOVERY_CODE_PBKDF2_ITERATIONS,
+    )
+    return try {
+        AesGcm.decrypt(code_key, recovery_key_nonce, encrypted_recovery_key)
+    } finally {
+        code_key.fill(0)
+    }
+}
+
 fun open_recovery_vault_backup(
     code: String,
     encrypted_recovery_key: ByteArray,
@@ -169,16 +187,7 @@ fun open_recovery_vault_backup(
     vault_backup_nonce: ByteArray,
     recovery_key_salt: ByteArray,
 ): JSONObject {
-    val code_key = PasswordKdf.derive_aes_key(
-        canonicalize_recovery_code(code),
-        code_salt,
-        RECOVERY_CODE_PBKDF2_ITERATIONS,
-    )
-    val recovery_key = try {
-        AesGcm.decrypt(code_key, recovery_key_nonce, encrypted_recovery_key)
-    } finally {
-        code_key.fill(0)
-    }
+    val recovery_key = open_recovery_key_with_code(code, encrypted_recovery_key, recovery_key_nonce, code_salt)
 
     val plain = try {
         read_vault_backup(encrypted_vault_backup, vault_backup_nonce, recovery_key_salt, recovery_key).plain

@@ -38,7 +38,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.astermail.android.storage.SessionKeyStore
 
-enum class LockedDataRecoveryOutcome { SUCCESS, PARTIAL, NO_MATCH, CODE_NO_MATCH, RATE_LIMITED, FAILED }
+enum class LockedDataRecoveryOutcome { SUCCESS, PARTIAL, NO_MATCH, CODE_NO_MATCH, CODE_RETIRED, RATE_LIMITED, FAILED }
 
 fun locked_data_recovery_outcome(result: LockedDataRecovery): LockedDataRecoveryOutcome = when {
     result.rate_limited -> LockedDataRecoveryOutcome.RATE_LIMITED
@@ -109,6 +109,11 @@ class LockedDataViewModel @Inject constructor(
 
     fun recover_with_code(code: String) {
         if (_state.value.recovering || code.isBlank()) return
+        if (org.astermail.android.auth.recovery_code_entry(code) == org.astermail.android.auth.RecoveryCodeEntry.retired) {
+            _state.update { it.copy(last_outcome = LockedDataRecoveryOutcome.CODE_RETIRED) }
+            _outcomes.trySend(LockedDataRecoveryOutcome.CODE_RETIRED)
+            return
+        }
         run_recovery(::locked_data_code_recovery_outcome) { service.recover_locked_data_with_code(it, code) }
     }
 

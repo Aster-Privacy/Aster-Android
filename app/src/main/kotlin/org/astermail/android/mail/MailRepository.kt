@@ -8607,8 +8607,13 @@ class MailRepository @Inject constructor(
                     current_identities = {
                         ratchet_encryptor.check_post_quantum_coverage(from_addr, recipients).identities
                     },
+                    refuses_classical = { recipient ->
+                        ratchet_encryptor.refuses_classical_fallback(from_addr, recipient)
+                    },
                 )
             }
+        } catch (t: org.astermail.android.mail.ratchet.HandshakeFloorRefusedException) {
+            throw E2eEncryptionException(context.getString(R.string.e2e_handshake_floor_refused), t)
         } catch (t: org.astermail.android.mail.ratchet.PostQuantumUnavailableException) {
             throw not_on_aster_failure(t, recipients, from_addr) ?: t
         } catch (t: org.astermail.android.mail.ratchet.RatchetIdentityPinException) {

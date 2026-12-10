@@ -412,6 +412,7 @@
     <string name="e2e_no_key_description">This message is encrypted with a key this device doesn\'t have yet. To read it, open it in the Aster web app.</string>
     <string name="e2e_encryption_failed">Couldn\'t send the message because end-to-end encryption failed.</string>
     <string name="e2e_identity_changed_blocked">Couldn\'t send the message because a recipient\'s encryption key changed. Confirm the change in your inbox, then send again.</string>
+    <string name="e2e_handshake_floor_refused">Couldn\'t send the message because a recipient\'s keys no longer offer the protection your earlier messages used. Try again later.</string>
     <string name="attachment_prepare_failed">Couldn\'t send the message because "%1$s" couldn\'t be prepared.</string>
     <string name="e2e_keys_not_ready">Couldn\'t send the message because your encryption keys aren\'t ready yet.</string>
     <string name="e2e_recipient_key_missing">Couldn\'t send the message because a recipient has no encryption key.</string>
@@ -1776,6 +1777,7 @@
     <string name="failed_sign_out_other_sessions">Couldn\'t sign out other sessions</string>
     <string name="scan_complete">Scan complete</string>
     <string name="current_password_incorrect">Current password is incorrect</string>
+    <string name="password_change_vault_refused">Your account keys could not be loaded safely on this device, so your password was not changed. Try again later. If this keeps happening, contact support.</string>
     <string name="password_change_background_reencrypt_failed">Your password changed. Aster Mail is still re-encrypting some of your sent mail and finishes that in the background.</string>
     <string name="locked_data_banner_message">Some of your older encrypted data is locked.</string>
     <string name="locked_data_banner_action">Recover data</string>
@@ -3978,6 +3980,13 @@
     <string name="onboarding_rule_case">Uppercase and lowercase letters</string>
     <string name="onboarding_rule_number">At least one number</string>
     <string name="onboarding_rule_match">Passwords match</string>
+    <string name="recovery_code_retired">This recovery code is from an older set that no longer works. Enter a code from your newest set.</string>
+    <string name="recovery_codes_archived_pending">Your recovery codes could not be saved because older keys on your account changed during the save. Try again.</string>
+    <string name="recovery_codes_archived_rate_limited">Your recovery codes could not be renewed because there were too many recovery code attempts on your account. Wait 30 minutes, then try again.</string>
+    <string name="recovery_codes_archived_unreachable">Your recovery codes could not be renewed because some older keys on your account cannot move to new codes. Your current recovery codes still work. Contact support for help.</string>
+    <string name="error_recovery_backup_older">This recovery backup is older than the keys on your account, so it can\'t restore your account. Use a code from your newest set, or contact support.</string>
+    <string name="error_recovery_backup_newer">This recovery backup is newer than the one saved for your account, so it cannot restore your account. Contact support for help.</string>
+    <string name="error_recovery_backup_other_account">This recovery backup belongs to a different account. Check the email address, then enter a recovery code for that account.</string>
     <string name="recovery_codes_only_way">Aster can\'t see your password or read your mail. If you forget your password, you need these codes to recover your account.</string>
     <string name="review_keys_left_locked">Your encryption keys are kept but still locked with your previous password. To read your mail, select Recover data in the banner and enter that password.</string>
 </resources>

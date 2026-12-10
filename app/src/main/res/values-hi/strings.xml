@@ -1572,6 +1572,7 @@
     <string name="failed_sign_out_other_sessions">दूसरे सत्र साइन आउट नहीं हो सके</string>
     <string name="scan_complete">जांच पूरी हुई</string>
     <string name="current_password_incorrect">मौजूदा पासवर्ड सही नहीं है</string>
+    <string name="password_change_vault_refused">इस डिवाइस पर आपके खाते की कुंजियां सुरक्षित रूप से लोड नहीं हो सकीं, इसलिए आपका पासवर्ड नहीं बदला गया। बाद में फिर से कोशिश करें। अगर यह समस्या बनी रहती है, तो सपोर्ट से संपर्क करें।</string>
     <string name="password_change_background_reencrypt_failed">आपका पासवर्ड बदल गया। Aster Mail अब भी आपके कुछ भेजे गए मेल को फिर से एन्क्रिप्ट कर रहा है और यह काम बैकग्राउंड में पूरा कर लेगा।</string>
     <string name="locked_data_banner_message">आपका कुछ पुराना एन्क्रिप्टेड डेटा लॉक है।</string>
     <string name="locked_data_banner_action">डेटा वापस पाएं</string>
@@ -3085,6 +3086,7 @@
     <string name="alias_pinned_toast">एलियास पिन हो गया</string>
     <string name="alias_unpinned_toast">एलियास से पिन हट गया</string>
     <string name="e2e_identity_changed_blocked">संदेश नहीं भेजा जा सका, क्योंकि किसी प्राप्तकर्ता की एन्क्रिप्शन कुंजी बदल गई है। अपने इनबॉक्स में बदलाव की पुष्टि करें, फिर दोबारा भेजें।</string>
+    <string name="e2e_handshake_floor_refused">संदेश नहीं भेजा जा सका, क्योंकि किसी प्राप्तकर्ता की कुंजियाँ अब वह सुरक्षा नहीं देतीं जो आपके पिछले संदेशों में इस्तेमाल हुई थी। बाद में फिर से कोशिश करें।</string>
     <string name="link_device_fingerprint_label">डिवाइस फ़िंगरप्रिंट</string>
     <string name="link_device_fingerprint_placeholder">XXXX XXXX XXXX XXXX XXXX</string>
     <string name="link_device_fingerprint_hint">जिस ऐप को आप लिंक कर रहे हैं, उसमें दिख रहा डिवाइस फ़िंगरप्रिंट डालें। कुछ ऐप इसे सत्यापन कोड कहते हैं।</string>
@@ -3817,6 +3819,13 @@
     <string name="onboarding_rule_case">बड़े और छोटे अक्षर</string>
     <string name="onboarding_rule_number">कम से कम एक अंक</string>
     <string name="onboarding_rule_match">पासवर्ड मेल खाते हैं</string>
+    <string name="recovery_code_retired">यह रिकवरी कोड एक पुराने सेट का है जो अब काम नहीं करता। अपने सबसे नए सेट का कोई कोड डालें।</string>
+    <string name="recovery_codes_archived_pending">आपके रिकवरी कोड सेव नहीं हो सके, क्योंकि सेव करते समय आपके खाते की पुरानी कुंजियाँ बदल गईं। फिर से कोशिश करें।</string>
+    <string name="recovery_codes_archived_rate_limited">आपके रिकवरी कोड नवीनीकृत नहीं हो सके, क्योंकि आपके खाते पर रिकवरी कोड के बहुत अधिक प्रयास हुए। 30 मिनट प्रतीक्षा करें, फिर से कोशिश करें।</string>
+    <string name="recovery_codes_archived_unreachable">आपके रिकवरी कोड नवीनीकृत नहीं हो सके, क्योंकि आपके खाते की कुछ पुरानी कुंजियाँ नए कोड पर नहीं ले जाई जा सकतीं। आपके मौजूदा रिकवरी कोड अब भी काम करते हैं। सहायता के लिए सपोर्ट से संपर्क करें।</string>
+    <string name="error_recovery_backup_older">यह रिकवरी बैकअप आपके खाते की कुंजियों से पुराना है, इसलिए यह आपका खाता बहाल नहीं कर सकता। अपने सबसे नए सेट का कोई कोड इस्तेमाल करें या सहायता से संपर्क करें।</string>
+    <string name="error_recovery_backup_newer">यह रिकवरी बैकअप आपके खाते के लिए सहेजे गए बैकअप से नया है, इसलिए इससे आपका खाता बहाल नहीं किया जा सकता। सहायता के लिए सपोर्ट से संपर्क करें।</string>
+    <string name="error_recovery_backup_other_account">यह रिकवरी बैकअप किसी दूसरे खाते का है। ईमेल पता जांचें, फिर उस खाते का कोई रिकवरी कोड डालें।</string>
     <string name="recovery_codes_only_way">Aster आपका पासवर्ड नहीं देख सकता और आपके ईमेल नहीं पढ़ सकता। अगर आप पासवर्ड भूल जाते हैं, तो खाता वापस पाने के लिए आपको इन कोड की ज़रूरत होगी।</string>
     <string name="review_keys_left_locked">आपकी एन्क्रिप्शन कुंजियां रखी गई हैं, लेकिन अब भी आपके पिछले पासवर्ड से लॉक हैं। अपना मेल पढ़ने के लिए बैनर में डेटा वापस पाएं चुनें और वह पासवर्ड डालें।</string>
 </resources>

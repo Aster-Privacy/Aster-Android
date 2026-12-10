@@ -153,6 +153,14 @@ data class SaveRecoveryBackupRequest(
     val vault_kdf_iterations: Int? = null,
     val backup_key_fingerprints: List<String>? = null,
     val storage_key_ids: org.astermail.android.api.StorageKeyIdsBody? = null,
+    val archived_key_set_rewraps: List<ArchivedKeySetRewrap>? = null,
+    val archived_key_sets_kept: List<String>? = null,
+)
+
+@Serializable
+data class ArchivedKeySetRewrap(
+    val inactive_vault_id: String,
+    val recovery_shares: List<RecoveryShareData>,
 )
 
 @Serializable
@@ -252,6 +260,13 @@ data class ConsumeInactiveKeySetResponse(
 data class UnlockInactiveWithCodeRequest(
     val code_hash: String,
     val candidates: List<VerifierCandidate> = emptyList(),
+    val codes: List<UnlockInactiveCodeEntry>? = null,
+)
+
+@Serializable
+data class UnlockInactiveCodeEntry(
+    val code_hash: String,
+    val candidates: List<VerifierCandidate> = emptyList(),
 )
 
 @Serializable
@@ -263,6 +278,7 @@ data class InactiveKeySetCodeUnlock(
     val encrypted_vault_backup: String,
     val vault_backup_nonce: String,
     val recovery_key_salt: String,
+    val code_index: Int? = null,
 )
 
 @Serializable

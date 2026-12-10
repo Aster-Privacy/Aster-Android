@@ -106,6 +106,23 @@ class RecoveryBackupFormatTest {
     }
 
     @Test
+    fun `a backup written before generations is refused once the switch is on`() {
+        val key = random(32)
+        val legacy = legacy_seal(vault("legacy"), key)
+        val current = seal_vault_backup(vault("current"), key, RecoveryBackupBinding("user-1", 1L))
+        val refusing = RecoveryBackupFloors(fake_prefs(), refuse_ungenerated = { true })
+        val allowing = RecoveryBackupFloors(fake_prefs(), refuse_ungenerated = { false })
+
+        assertThrows(RecoveryBackupStaleException::class.java) {
+            refusing.open_for_recovery(legacy.encrypted_data, legacy.nonce, legacy.salt, key, "user@astermail.org")
+        }
+        val opened = refusing.open_for_recovery(current.encrypted_data, current.nonce, current.salt, key, "user@astermail.org")
+        assertEquals("current", identity(opened.plain))
+        val still_open = allowing.open_for_recovery(legacy.encrypted_data, legacy.nonce, legacy.salt, key, "user@astermail.org")
+        assertEquals("legacy", identity(still_open.plain))
+    }
+
+    @Test
     fun `the floor applies to a legacy backup once the user has a newer one`() {
         val floors = RecoveryBackupFloors(fake_prefs())
         val key = random(32)
@@ -130,7 +147,7 @@ class RecoveryBackupFormatTest {
         floors.raise("user-1", 10L, "user@astermail.org")
         val foreign = seal_vault_backup(vault("foreign"), key, RecoveryBackupBinding("user-2", 500L))
 
-        assertThrows(RecoveryBackupStaleException::class.java) {
+        assertThrows(RecoveryBackupOtherAccountException::class.java) {
             floors.open_for_recovery(foreign.encrypted_data, foreign.nonce, foreign.salt, key, "user@astermail.org")
         }
     }
