@@ -89,13 +89,18 @@ fun block_sender_dialog(
                     subtitle = stringResource(R.string.block_mode_block_body),
                     selected = mode == BlockMode.block,
                     test_tag = "block_mode_block",
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(org.astermail.android.design.AsterRadius.item),
+                    bordered = true,
                     on_click = { mode = BlockMode.block },
                 )
+                Spacer(Modifier.height(8.dp))
                 choice_option_row(
                     label = stringResource(R.string.block_mode_spam_title),
                     subtitle = stringResource(R.string.block_mode_spam_body),
                     selected = mode == BlockMode.spam,
                     test_tag = "block_mode_spam",
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(org.astermail.android.design.AsterRadius.item),
+                    bordered = true,
                     on_click = { mode = BlockMode.spam },
                 )
                 Spacer(Modifier.height(8.dp))

@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -606,13 +607,18 @@ private fun block_mode_picker_dialog(
                     subtitle = stringResource(R.string.block_mode_block_body),
                     selected = picked == org.astermail.android.settings.BlockMode.block,
                     test_tag = "picker_mode_block",
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(org.astermail.android.design.AsterRadius.item),
+                    bordered = true,
                     on_click = { picked = org.astermail.android.settings.BlockMode.block },
                 )
+                Spacer(Modifier.height(8.dp))
                 choice_option_row(
                     label = stringResource(R.string.block_mode_spam_title),
                     subtitle = stringResource(R.string.block_mode_spam_body),
                     selected = picked == org.astermail.android.settings.BlockMode.spam,
                     test_tag = "picker_mode_spam",
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(org.astermail.android.design.AsterRadius.item),
+                    bordered = true,
                     on_click = { picked = org.astermail.android.settings.BlockMode.spam },
                 )
             }
