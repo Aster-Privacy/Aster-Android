@@ -789,6 +789,8 @@ class MailViewModel @Inject constructor(
     @Volatile private var filtered_list_time = 0L
     @Volatile
     private var account_generation = 0
+    private val stuck_row_deadlines = StuckRowDeadlines()
+    private val stuck_row_clock = DelayAwareClock()
     private val star_overrides = TimedOverrides(OVERRIDE_TTL_MS)
     private val pin_overrides = TimedOverrides(OVERRIDE_TTL_MS)
     private val category_overrides = java.util.concurrent.ConcurrentHashMap<String, CategoryOverride>()
@@ -860,6 +862,12 @@ class MailViewModel @Inject constructor(
                 .map { envelope_pending_ids(it.items) }
                 .distinctUntilChanged()
                 .collectLatest { ids -> if (ids.isNotEmpty()) settle_pending_rows() }
+        }
+        viewModelScope.launch {
+            _inbox_state
+                .map { state -> state.items.filter(::is_stuck_row).map { it.id to it.subject }.toSet() }
+                .distinctUntilChanged()
+                .collectLatest { stuck -> if (stuck.isNotEmpty()) settle_stuck_rows() }
         }
         viewModelScope.launch {
             _thread_state
@@ -1013,6 +1021,20 @@ class MailViewModel @Inject constructor(
                 _inbox_state.update { it.copy(items = replace_settled_items(it.items, settled)) }
             }
             if (_inbox_state.value.items.none(::is_envelope_pending_row)) return
+        }
+    }
+
+    private suspend fun settle_stuck_rows() {
+        val sender_label = context.getString(R.string.encrypted)
+        val subject_label = context.getString(R.string.message_unavailable)
+        while (true) {
+            val now = stuck_row_clock.now()
+            _inbox_state.update { state ->
+                val items = settle_stuck_row_labels(state.items, stuck_row_deadlines, now, sender_label, subject_label)
+                if (items === state.items) state else state.copy(items = items)
+            }
+            val next = stuck_row_deadlines.next_deadline_in(_inbox_state.value.items, stuck_row_clock.now()) ?: return
+            stuck_row_clock.sleep(next + 1)
         }
     }
 
@@ -1291,6 +1313,7 @@ class MailViewModel @Inject constructor(
 
     fun reset_for_account_switch() {
         account_generation++
+        stuck_row_deadlines.reset()
         org.astermail.android.ui.search.clear_search_screen_cache()
         list_scroll_anchors.clear()
         consumed_scroll_top_token = 0
