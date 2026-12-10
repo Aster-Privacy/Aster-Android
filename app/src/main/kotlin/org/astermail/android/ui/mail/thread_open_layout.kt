@@ -110,6 +110,24 @@ fun thread_layout_needs_refresh(
     own_sent_ids: Set<String>,
 ): Boolean = display_ids.any { it !in layout_ids && it in own_sent_ids }
 
+fun absorb_late_thread_messages(
+    layout: ThreadOpenLayout,
+    message_ids: List<String>,
+    opened_id: String,
+): ThreadOpenLayout {
+    val settled_ids = message_ids.dropLast(1)
+    if (settled_ids.all { it in layout.known_ids }) return layout
+    val hidden = layout.hidden_ids.toMutableSet()
+    message_ids.forEachIndexed { index, id ->
+        if (id in layout.known_ids || id == opened_id) return@forEachIndexed
+        if (index == 0 || index == message_ids.lastIndex) return@forEachIndexed
+        val before_hidden = message_ids[index - 1] in hidden
+        val after_hidden = message_ids[index + 1] in layout.hidden_ids
+        if (before_hidden || after_hidden) hidden.add(id)
+    }
+    return layout.copy(known_ids = layout.known_ids + settled_ids, hidden_ids = hidden)
+}
+
 fun thread_message_is_expanded(
     message_id: String,
     is_last: Boolean,

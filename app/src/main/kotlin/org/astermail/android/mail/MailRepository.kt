@@ -3757,7 +3757,11 @@ class MailRepository @Inject constructor(
         thread_page_states.remove(thread_token)
     }
 
-    suspend fun fetch_thread(thread_token: String, persist: Boolean = true): Result<List<ThreadMessageDecrypted>> = runCatching {
+    suspend fun fetch_thread(
+        thread_token: String,
+        persist: Boolean = true,
+        on_partial: ((ThreadDecryptProgress<ThreadMessageDecrypted>) -> Unit)? = null,
+    ): Result<List<ThreadMessageDecrypted>> = runCatching {
         val page_limit = current_thread_page_limit()
         val response = mail_api.get_thread_page(thread_token, page_limit)
         if (thread_page_states[thread_token]?.has_progressed != true) {
@@ -3765,11 +3769,8 @@ class MailRepository @Inject constructor(
         }
         val unique = response.messages.distinctBy { it.id }
         val capped = if (unique.size > page_limit) unique.takeLast(page_limit) else unique
-        val refilled = refill_thread_envelopes(capped, ::fetch_envelope_single)
         withContext(Dispatchers.IO) {
-            val decrypted = refilled.map { msg ->
-                async(thread_decrypt_dispatcher) { decrypt_thread_message(msg) }
-            }.awaitAll()
+            val decrypted = decrypt_thread_items(capped, on_partial)
             val healed = heal_undecryptable_thread_messages(decrypted)
             if (persist) {
                 store_message_bodies(healed)
@@ -3779,6 +3780,21 @@ class MailRepository @Inject constructor(
             healed
         }
     }
+
+    private suspend fun decrypt_thread_items(
+        messages: List<ThreadMessageItem>,
+        on_partial: ((ThreadDecryptProgress<ThreadMessageDecrypted>) -> Unit)?,
+    ): List<ThreadMessageDecrypted> = decrypt_thread_progressively(
+        messages = messages,
+        needs_refill = ::needs_thread_envelope_refill,
+        refill = { waiting -> refill_thread_envelopes(waiting, ::fetch_envelope_single) },
+        decrypt = { msg -> decrypt_thread_message(msg) },
+        shows_early = { msg -> !msg.is_undecryptable && !msg.is_pgp_placeholder && !msg.is_body_pending },
+        on_partial = on_partial,
+        decrypt_context = thread_decrypt_dispatcher,
+        decrypt_deadline_ms = THREAD_MESSAGE_DECRYPT_DEADLINE_MS,
+        on_late = ::late_thread_message,
+    )
 
     suspend fun fetch_more_thread_messages(
         thread_token: String,
@@ -3799,11 +3815,8 @@ class MailRepository @Inject constructor(
         val fresh = page.messages.distinctBy { it.id }.filter { it.id !in known_ids }
         state.advance(page, fresh.size)
         if (fresh.isEmpty()) return@runCatching emptyList()
-        val refilled = refill_thread_envelopes(fresh, ::fetch_envelope_single)
         withContext(Dispatchers.IO) {
-            val decrypted = refilled.map { msg ->
-                async(thread_decrypt_dispatcher) { decrypt_thread_message(msg) }
-            }.awaitAll()
+            val decrypted = decrypt_thread_items(fresh, null)
             val healed = heal_undecryptable_thread_messages(decrypted)
             store_message_bodies(healed)
             healed
