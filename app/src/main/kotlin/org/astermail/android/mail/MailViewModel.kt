@@ -164,6 +164,8 @@ data class ThreadUiState(
     val more_loads_newer: Boolean = false,
     val is_loading_more: Boolean = false,
     val paged_ids: Set<String> = emptySet(),
+    val is_partial: Boolean = false,
+    val pending_message_count: Int = 0,
 )
 
 data class SearchUiState(
@@ -3103,10 +3105,26 @@ class MailViewModel @Inject constructor(
                 return@launch
             }
             val early_attachments = start_early_attachment_fetch(item_id)
+            val show_partial: (ThreadDecryptProgress<ThreadMessageDecrypted>) -> Unit = { progress ->
+                if (thread_gen == thread_load_generation) {
+                    _thread_state.update { current ->
+                        if (current.item?.id != item_id || !current.is_loading) return@update current
+                        val partial = show_partial_thread(current.messages, progress)
+                            ?: return@update current
+                        current.copy(
+                            messages = partial.messages,
+                            is_partial = true,
+                            pending_message_count = partial.pending,
+                        )
+                    }
+                }
+            }
             val early_thread = if (seed_token != null) {
                 repository.reset_thread_paging(seed_token)
                 async(Dispatchers.IO) {
-                    withTimeoutOrNull(thread_open_timeout_ms()) { repository.fetch_thread(seed_token) }
+                    withTimeoutOrNull(thread_open_timeout_ms()) {
+                        repository.fetch_thread(seed_token, on_partial = show_partial)
+                    }
                 }
             } else {
                 null
@@ -3134,7 +3152,7 @@ class MailViewModel @Inject constructor(
                 }
                 if (reusable == null) repository.reset_thread_paging(thread_token)
                 val result = reusable ?: withTimeoutOrNull(thread_open_timeout_ms()) {
-                    repository.fetch_thread(thread_token)
+                    repository.fetch_thread(thread_token, on_partial = show_partial)
                 } ?: Result.failure(Exception(context.getString(R.string.something_went_wrong)))
                 if (thread_gen != thread_load_generation) return@launch
                 val previous = if (cur_thread.item?.id == item_id) cur_thread.messages else emptyList()
@@ -3257,7 +3275,13 @@ class MailViewModel @Inject constructor(
             } finally {
                 early_thread?.cancel()
                 if (thread_gen == thread_load_generation) {
-                    _thread_state.update { if (it.is_loading) it.copy(is_loading = false) else it }
+                    _thread_state.update {
+                        if (it.is_loading || it.is_partial) {
+                            it.copy(is_loading = false, is_partial = false, pending_message_count = 0)
+                        } else {
+                            it
+                        }
+                    }
                 }
             }
         }

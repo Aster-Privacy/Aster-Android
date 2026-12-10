@@ -1137,11 +1137,12 @@ fun MailDetailScreen(
         val token = api_item?.thread_token ?: listed?.thread_token
         corrected_thread_count(claimed.coerceAtLeast(1), token?.let { detail_count_corrections[it] })
     }
+    val thread_showable = !thread_state.is_loading || thread_state.is_partial
     var thread_settled by remember(email_id, detail_grouping) {
-        mutableStateOf(thread_matches_email && !thread_state.is_loading && messages.isNotEmpty())
+        mutableStateOf(thread_matches_email && thread_showable && messages.isNotEmpty())
     }
-    LaunchedEffect(email_id, thread_matches_email, thread_state.is_loading, messages.size) {
-        if (thread_matches_email && !thread_state.is_loading && messages.isNotEmpty()) thread_settled = true
+    LaunchedEffect(email_id, thread_matches_email, thread_showable, messages.size) {
+        if (thread_matches_email && thread_showable && messages.isNotEmpty()) thread_settled = true
     }
     val thread_complete = email != null && thread_is_complete(
         loaded_count = display_messages.size,
@@ -1166,6 +1167,9 @@ fun MailDetailScreen(
             open_layout = initial_thread_layout(display_ids, email_id)
         } else if (!initial_scroll_done && thread_layout_needs_refresh(layout.known_ids, display_ids, own_sent_ids)) {
             open_layout = initial_thread_layout(display_ids, email_id)
+        } else {
+            val absorbed = absorb_late_thread_messages(layout, display_ids, email_id)
+            if (absorbed != layout) open_layout = absorbed
         }
     }
     val is_thread_encrypted = remember(messages) { thread_is_end_to_end_encrypted(messages) }
@@ -1797,6 +1801,14 @@ fun MailDetailScreen(
                                     },
                                 )
                             },
+                        )
+                    }
+                    if (thread_matches_email && thread_state.pending_message_count > 0) {
+                        thread_paging_row(
+                            label = "",
+                            loading = true,
+                            on_click = {},
+                            modifier = Modifier.testTag("thread_messages_pending"),
                         )
                     }
                     if (thread_matches_email && thread_state.has_more_messages && !thread_state.more_loads_newer) {
