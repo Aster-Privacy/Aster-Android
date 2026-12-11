@@ -47,6 +47,7 @@ private fun side_view_image_client(): OkHttpClient {
             .followRedirects(false)
             .followSslRedirects(false)
             .connectionPool(org.astermail.android.api.network.idle_connections.track(okhttp3.ConnectionPool()))
+            .addInterceptor(org.astermail.android.api.network.idle_connections.await_reset)
             .build()
             .also { side_view_image_client_instance = it }
     }

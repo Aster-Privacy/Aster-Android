@@ -61,6 +61,16 @@ class GuardDeviceStoreTest {
     }
 
     @Test
+    fun the_store_stays_closed_until_it_is_used() {
+        var opened = 0
+        val store = GuardDeviceStore(lazy { opened += 1; InMemoryPrefs() })
+        assertEquals(0, opened)
+        save(store)
+        assertEquals(device, store.device_id(user))
+        assertEquals(1, opened)
+    }
+
+    @Test
     fun clear_removes_every_field() {
         val prefs = InMemoryPrefs()
         val store = GuardDeviceStore(prefs)

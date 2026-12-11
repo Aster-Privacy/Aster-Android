@@ -23,17 +23,36 @@ package org.astermail.android.api.network
 
 import java.lang.ref.WeakReference
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import okhttp3.ConnectionPool
+import okhttp3.Interceptor
 import okhttp3.WebSocket
 
 const val STALE_CONNECTION_BACKGROUND_MS = 30_000L
+const val STALE_CONNECTION_RESET_WAIT_MS = 250L
 
 object idle_connections {
 
     private val pools = CopyOnWriteArrayList<WeakReference<ConnectionPool>>()
     private val sockets = CopyOnWriteArrayList<WeakReference<WebSocket>>()
     private val backgrounded_at_ms = AtomicLong(0L)
+
+    @Volatile
+    private var pending_reset: CountDownLatch? = null
+
+    val await_reset = Interceptor { chain ->
+        pending_reset?.let { latch ->
+            try {
+                latch.await(STALE_CONNECTION_RESET_WAIT_MS, TimeUnit.MILLISECONDS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+        }
+        chain.proceed(chain.request())
+    }
 
     fun track(pool: ConnectionPool): ConnectionPool {
         pools.removeAll { it.get() == null }
@@ -67,6 +86,28 @@ object idle_connections {
         val since = backgrounded_at_ms.getAndSet(0L)
         if (!stale_after_background(since, now_elapsed_ms)) return false
         drop_all()
+        return true
+    }
+
+    fun note_foreground_async(now_elapsed_ms: Long, executor: Executor): Boolean {
+        val since = backgrounded_at_ms.getAndSet(0L)
+        if (!stale_after_background(since, now_elapsed_ms)) return false
+        val latch = CountDownLatch(1)
+        pending_reset = latch
+        val finish = {
+            latch.countDown()
+            if (pending_reset === latch) pending_reset = null
+        }
+        val submitted = runCatching {
+            executor.execute {
+                try {
+                    drop_all()
+                } finally {
+                    finish()
+                }
+            }
+        }.isSuccess
+        if (!submitted) finish()
         return true
     }
 }
