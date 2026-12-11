@@ -1,0 +1,11 @@
+New: block a sender completely, or send their mail to Spam.
+
+Bug fixes:
+
+- Replies to messages with an unusual subject line send correctly.
+- A message shows as sent only after the server accepts it.
+- Rows no longer stay on Loading in your inbox.
+- Long messages show in full.
+- Small category tabs fill in when you open them.
+- All signed-in accounts check for new mail in the background.
+- If a payment is overdue, you can pay it from the app.
