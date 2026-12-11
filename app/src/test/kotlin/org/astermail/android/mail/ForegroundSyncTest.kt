@@ -93,8 +93,10 @@ class ForegroundSyncTest {
         vm = build_vm()
     }
 
+    private val view_context = mockk<android.content.Context>(relaxed = true)
+
     private fun build_vm(): MailViewModel {
-        val context = mockk<android.content.Context>(relaxed = true)
+        val context = view_context
         val folder_cache_store = mockk<FolderCacheStore>(relaxed = true)
         every { folder_cache_store.cached_stats(any()) } returns null
         coEvery { folder_cache_store.rows(any(), any()) } answers { disk_rows }
@@ -638,6 +640,93 @@ class ForegroundSyncTest {
         advanceUntilIdle()
         assertEquals(listOf("a"), vm.thread_state.value.messages.map { it.id })
         assertFalse(vm.thread_state.value.is_loading)
+    }
+
+    private fun tap_notification(vararg results: () -> Result<InboxItem>): () -> Int {
+        var fetches = 0
+        coEvery { repository.fetch_single_message("tapped") } answers {
+            results[fetches.coerceAtMost(results.lastIndex)]().also { fetches += 1 }
+        }
+        coEvery { repository.decrypt_single_thread_message(any()) } returns opened_message("tapped")
+        coEvery { repository.fetch_thread(any(), any(), any()) } returns
+            Result.success(listOf(opened_message("tapped")))
+        org.astermail.android.notifications.notification_open_marker.note("tapped")
+        vm.load_thread("tapped")
+        return { fetches }
+    }
+
+    private val not_found = Result.failure<InboxItem>(org.astermail.android.api.ApiError.NotFoundError)
+
+    @Test
+    fun `a tapped notification syncs and retries once before it reports missing mail`() = runTest {
+        val lists = serve({ Result.success(page("a")) })
+        vm.load_inbox("inbox")
+        advanceUntilIdle()
+        val lists_before = lists()
+
+        val fetches = tap_notification({ not_found }, { Result.success(row("tapped")) })
+        advanceUntilIdle()
+
+        assertEquals(2, fetches())
+        assertEquals(lists_before + 1, lists())
+        assertEquals(null, vm.thread_state.value.error)
+        assertEquals("Body tapped", vm.thread_state.value.messages.single().body_text)
+    }
+
+    @Test
+    fun `a tapped notification retries missing mail only once`() = runTest {
+        serve({ Result.success(page("a")) })
+
+        val fetches = tap_notification({ not_found })
+        advanceUntilIdle()
+
+        assertEquals(2, fetches())
+        io.mockk.verify { view_context.getString(org.astermail.android.R.string.message_replaced_or_deleted) }
+    }
+
+    @Test
+    fun `a failed retry after a notification tap is not reported as deleted mail`() = runTest {
+        serve({ Result.success(page("a")) })
+
+        val fetches = tap_notification({ not_found }, { Result.failure(java.io.IOException("offline")) })
+        advanceUntilIdle()
+
+        assertEquals(2, fetches())
+        io.mockk.verify(exactly = 0) {
+            view_context.getString(org.astermail.android.R.string.message_replaced_or_deleted)
+        }
+    }
+
+    @Test
+    fun `a tapped notification for mail in a locked folder shows nothing`() = runTest {
+        val store = org.astermail.android.folders.folder_lock_store
+        store.reset()
+        store.set_folders(
+            listOf(
+                org.astermail.android.api.labels.LabelItem(
+                    id = "label_protected",
+                    label_token = "token_protected",
+                    encrypted_name = "Private",
+                    is_password_protected = true,
+                    password_set = true,
+                ),
+            ),
+        )
+        try {
+            var closed = 0
+            val collector = launch { vm.thread_locked_away.collect { closed += 1 } }
+            runCurrent()
+
+            tap_notification({ Result.success(row("tapped").copy(labels = listOf("token_protected"))) })
+            advanceUntilIdle()
+
+            assertEquals(1, closed)
+            assertEquals(null, vm.thread_state.value.item)
+            assertTrue(vm.thread_state.value.messages.isEmpty())
+            collector.cancel()
+        } finally {
+            store.reset()
+        }
     }
 
     private fun opened_message(id: String) = ThreadMessageDecrypted(

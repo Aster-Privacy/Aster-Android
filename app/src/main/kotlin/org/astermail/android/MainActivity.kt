@@ -532,8 +532,11 @@ class MainActivity :
             }
         }
         val email_id = intent?.getStringExtra(EXTRA_OPEN_EMAIL_ID)?.takeIf { it.isNotBlank() } ?: return
+        val account_tag = intent.getStringExtra(org.astermail.android.notifications.MailPollingWorker.EXTRA_NOTIFIED_ACCOUNT)
         intent.removeExtra(EXTRA_OPEN_EMAIL_ID)
+        intent.removeExtra(org.astermail.android.notifications.MailPollingWorker.EXTRA_NOTIFIED_ACCOUNT)
         if (!trusted) return
+        pending_launch.pending_open_email_account.value = account_tag
         pending_launch.pending_open_email_id.value = email_id
         pending_launch.pending_reveal_email_id.value = email_id
         pending_launch.pending_reveal_folder_tokens.value = null
@@ -639,6 +642,7 @@ private fun request_notification_permission(should_request: Boolean) {
 
 class pending_launch_state {
     val pending_open_email_id = mutableStateOf<String?>(null)
+    val pending_open_email_account = mutableStateOf<String?>(null)
     val pending_open_account_id = mutableStateOf<String?>(null)
     val pending_open_sessions = mutableStateOf(false)
     val pending_open_contact_sync = mutableStateOf(false)
@@ -946,15 +950,6 @@ private fun AsterNavHost() {
         onDispose { lifecycle_owner.lifecycle.removeObserver(observer) }
     }
 
-    val pending_open_email = pending.pending_open_email_id.value
-    androidx.compose.runtime.LaunchedEffect(pending_open_email, is_signed_in_state, is_locked) {
-        if (pending_open_email.isNullOrBlank() || !is_signed_in_state || is_locked) return@LaunchedEffect
-        pending.pending_open_email_id.value = null
-        nav_controller.navigate(routes.mail_detail_for(pending_open_email)) {
-            launchSingleTop = true
-        }
-    }
-
     val pending_share = pending.pending_share.value
     val pending_share_token = pending.pending_share_token.value
     androidx.compose.runtime.LaunchedEffect(pending_share_token, is_signed_in_state, is_locked) {
@@ -1031,6 +1026,38 @@ private fun AsterNavHost() {
             guard_switch_settings_vm.load_signature()
             nav_controller.navigate(routes.inbox) {
                 popUpTo(0) { inclusive = true }
+            }
+        }
+    }
+    val pending_open_email = pending.pending_open_email_id.value
+    androidx.compose.runtime.LaunchedEffect(pending_open_email, is_signed_in_state, is_locked) {
+        if (pending_open_email.isNullOrBlank() || !is_signed_in_state || is_locked) return@LaunchedEffect
+        val target = guard_accounts_vm.mail_launch_target(pending.pending_open_email_account.value)
+        pending.pending_open_email_id.value = null
+        pending.pending_open_email_account.value = null
+        val open_email = {
+            org.astermail.android.notifications.notification_open_marker.note(pending_open_email)
+            nav_controller.navigate(routes.mail_detail_for(pending_open_email)) {
+                launchSingleTop = true
+            }
+        }
+        val switch_to = target.account_id
+        when {
+            target.route == org.astermail.android.guard.guard_launch_route.current -> open_email()
+            target.route == org.astermail.android.guard.guard_launch_route.ignore || switch_to == null ->
+                pending.pending_reveal_email_id.value = null
+            else -> guard_accounts_vm.switch_account(switch_to) { restored ->
+                if (!restored) {
+                    pending.pending_reveal_email_id.value = null
+                    return@switch_account
+                }
+                guard_switch_settings_vm.reset_for_account_switch()
+                guard_switch_settings_vm.load_preferences(force = true)
+                guard_switch_settings_vm.load_signature()
+                nav_controller.navigate(routes.inbox) {
+                    popUpTo(0) { inclusive = true }
+                }
+                open_email()
             }
         }
     }

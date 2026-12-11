@@ -164,6 +164,14 @@ class AccountsViewModel @Inject constructor(
 
     fun current_account_id(): String? = account_store.get_current_id()
 
+    fun mail_launch_target(account_tag: String?): org.astermail.android.notifications.mail_launch_target =
+        org.astermail.android.notifications.mail_launch_target_for(
+            account_tag,
+            current_account_id(),
+            account_store.get_all().map { it.id },
+            ::has_stored_session,
+        )
+
     fun cold_start_target(): String? {
         val current_id = account_store.get_current_id()
         val default_id = default_account_id(account_store.get_all()) { account ->

@@ -3181,6 +3181,7 @@ class MailViewModel @Inject constructor(
         val seed = find_item(item_id)
         val preloaded = message_preloader.take(item_id)
             ?.takeIf { it.grouped == repository.is_conversation_grouping_enabled && it.messages.isNotEmpty() }
+        if (close_if_locked(preloaded?.item ?: seed, item_id)) return
         if (preloaded != null) {
             thread_load_job?.cancel()
             thread_more_job?.cancel()
@@ -3227,6 +3228,7 @@ class MailViewModel @Inject constructor(
             }
             if (thread_gen != thread_load_generation) return@launch
             if (in_flight != null) {
+                if (close_if_locked(in_flight.item, item_id)) return@launch
                 apply_preloaded_thread(item_id, in_flight, null)
                 return@launch
             }
@@ -3256,14 +3258,21 @@ class MailViewModel @Inject constructor(
                 null
             }
             try {
-            val item_result = withTimeoutOrNull(thread_open_timeout_ms()) {
-                repository.fetch_single_message(item_id)
-            } ?: Result.failure(java.net.SocketTimeoutException(context.getString(R.string.something_went_wrong)))
+            var item_result = fetch_opened_message(item_id)
+            if (
+                item_result.exceptionOrNull() is org.astermail.android.api.ApiError.NotFoundError &&
+                thread_gen == thread_load_generation &&
+                org.astermail.android.notifications.notification_open_marker.take(item_id)
+            ) {
+                sync_for_opened_notification()
+                if (thread_gen == thread_load_generation) item_result = fetch_opened_message(item_id)
+            }
             if (thread_gen != thread_load_generation) {
                 early_thread?.cancel()
                 return@launch
             }
             val item = item_result.getOrNull()?.let { apply_tag_override(it) }
+            if (item != null && close_if_locked(item, item_id)) return@launch
             if (item != null) adopt_opened_item(item)
             if (item != null) resume_failed_open(item_id)
             if (item != null) mark_reactions_seen(item)
@@ -3412,6 +3421,29 @@ class MailViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    private suspend fun fetch_opened_message(item_id: String): Result<InboxItem> =
+        withTimeoutOrNull(thread_open_timeout_ms()) {
+            repository.fetch_single_message(item_id)
+        } ?: Result.failure(java.net.SocketTimeoutException(context.getString(R.string.something_went_wrong)))
+
+    private suspend fun sync_for_opened_notification() {
+        withTimeoutOrNull(NOTIFICATION_SYNC_WAIT_MS) {
+            val job = kotlinx.coroutines.withContext(Dispatchers.Main) {
+                silent_revalidate(_inbox_state.value.current_folder)
+                if (_inbox_state.value.is_refreshing) refresh_job else silent_revalidate_job
+            }
+            job?.join()
+        }
+    }
+
+    private fun close_if_locked(item: InboxItem?, item_id: String): Boolean {
+        if (!org.astermail.android.folders.is_thread_in_locked_folder(item, item_id)) return false
+        ++thread_load_generation
+        _thread_state.value = ThreadUiState()
+        _thread_locked_away.tryEmit(Unit)
+        return true
     }
 
     private fun shown_thread_rows(item_id: String): List<ThreadMessageDecrypted> =
@@ -8342,6 +8374,7 @@ internal fun tab_scan_continues(
 
 internal const val NEW_ROW_FILL_BUDGET_MS = 4_000L
 internal const val PRELOAD_JOIN_WAIT_MS = 1_000L
+internal const val NOTIFICATION_SYNC_WAIT_MS = 10_000L
 
 internal fun list_refresh_include_envelope(shown: List<InboxItem>): Boolean? =
     if (shown.any(::inbox_row_is_settled)) false else null
