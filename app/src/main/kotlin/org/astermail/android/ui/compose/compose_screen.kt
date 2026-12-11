@@ -1356,6 +1356,7 @@ private fun compose_screen_content(
     }
     var draft_status by remember { mutableStateOf(draft_save_status.idle) }
     var draft_save_job by remember { mutableStateOf<Job?>(null) }
+    val pending_images = remember { PendingImageInserts() }
     var preparing_draft_exit by remember { mutableStateOf(false) }
     var draft_loaded by rememberSaveable { mutableStateOf(false) }
     var current_draft_id by rememberSaveable { mutableStateOf(if (mode == "draft") draft_id.orEmpty() else "") }
@@ -1737,8 +1738,7 @@ private fun compose_screen_content(
         }
     }
 
-    val try_back: () -> Unit = {
-        dismiss_keyboard()
+    fun leave_compose() {
         when (compose_back_action_for(draft_save_mode, has_unsaved_changes())) {
             compose_back_action.leave -> on_back()
             compose_back_action.ask -> show_discard_dialog = true
@@ -1752,6 +1752,11 @@ private fun compose_screen_content(
                 }
             }
         }
+    }
+
+    val try_back: () -> Unit = {
+        dismiss_keyboard()
+        pending_images.then(scope, BACK_IMAGE_WAIT_MS) { leave_compose() }
     }
 
     fun draft_has_content(): Boolean =
@@ -1817,17 +1822,19 @@ private fun compose_screen_content(
     }
 
     fun insert_images(uris: List<Uri>, skip_other_types: Boolean = false) {
-        scope.launch {
+        pending_images.start(scope) {
             var inserted = false
+            var failed = false
             val type_of = { uri: Uri -> runCatching { context.contentResolver.getType(uri) }.getOrNull() }
             val images = load_image_attachments(uris, type_of.takeIf { skip_other_types }) {
                 build_attachment_from_uri(context, it)
             }
             if (images.isEmpty()) send_error = context.getString(R.string.image_insert_failed)
             for ((uri, image) in images) {
-                if (insert_image_inline(uri, image)) inserted = true
+                if (insert_image_inline(uri, image)) inserted = true else failed = true
             }
             if (inserted) schedule_draft_save()
+            inserted && !failed
         }
     }
 
@@ -2304,11 +2311,11 @@ private fun compose_screen_content(
         }
     }
 
-    fun do_send(
-        skip_from_guard: Boolean = false,
-        allow_non_post_quantum: Boolean = false,
-        allow_key_change: Boolean = false,
-        post_quantum_consent: Map<String, String> = emptyMap(),
+    fun send_prepared_message(
+        skip_from_guard: Boolean,
+        allow_non_post_quantum: Boolean,
+        allow_key_change: Boolean,
+        post_quantum_consent: Map<String, String>,
     ) {
         when (
             send_gate(
@@ -2760,6 +2767,22 @@ private fun compose_screen_content(
                     snap_pgp_recipients,
                 )
             }
+        }
+    }
+
+    fun do_send(
+        skip_from_guard: Boolean = false,
+        allow_non_post_quantum: Boolean = false,
+        allow_key_change: Boolean = false,
+        post_quantum_consent: Map<String, String> = emptyMap(),
+    ) {
+        pending_images.then(scope) {
+            send_prepared_message(
+                skip_from_guard = skip_from_guard,
+                allow_non_post_quantum = allow_non_post_quantum,
+                allow_key_change = allow_key_change,
+                post_quantum_consent = post_quantum_consent,
+            )
         }
     }
 
