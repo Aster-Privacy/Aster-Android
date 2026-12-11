@@ -21,12 +21,14 @@
 
 package org.astermail.android.mail
 
+import androidx.lifecycle.viewModelScope
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -107,6 +109,7 @@ class InboxCountFollowTest {
     @After
     fun teardown() {
         live_sync_hub.unregister(vm)
+        vm.viewModelScope.cancel()
         io.mockk.unmockkStatic(android.util.Log::class)
         io.mockk.unmockkStatic(Dispatchers::class)
         Dispatchers.resetMain()

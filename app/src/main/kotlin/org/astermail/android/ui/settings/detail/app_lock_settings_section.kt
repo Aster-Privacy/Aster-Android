@@ -68,6 +68,7 @@ import org.astermail.android.ui.security.has_secure_screen_lock
 import org.astermail.android.ui.security.launch_biometric_enroll
 import org.astermail.android.ui.security.launch_device_lock_setup
 import org.astermail.android.ui.security.launch_device_unlock
+import org.astermail.android.util.run_off_main_in_order
 
 private enum class AppLockSettingsModal { setup, verify_to_change, change, verify }
 
@@ -224,8 +225,7 @@ private fun app_lock_rows(store: AppLockStore) {
                     if (!store.can_setup()) toast(setup_failed_str) else modal = AppLockSettingsModal.setup
                 } else {
                     authenticate(if (device_mode) disable_device_str else disable_str) {
-                        store.disable()
-                        refresh()
+                        run_off_main_in_order({ store.disable() }) { refresh() }
                     }
                 }
             },
@@ -267,8 +267,7 @@ private fun app_lock_rows(store: AppLockStore) {
                         authenticate(if (device_mode) enable_biometric_device_str else enable_biometric_str) { enroll_biometric() }
                     } else {
                         authenticate(settings_change_str) {
-                            BiometricUnlockGate.reset(context)
-                            biometric_enabled = false
+                            run_off_main_in_order({ BiometricUnlockGate.reset(context) }) { biometric_enabled = false }
                         }
                     }
                 },
@@ -283,12 +282,10 @@ private fun app_lock_rows(store: AppLockStore) {
                 test_tag = "app_lock_hide_notifications_toggle",
                 on_change = { want ->
                     if (want) {
-                        store.set_notification_content_hidden(true)
-                        hide_notifications = true
+                        run_off_main_in_order({ store.set_notification_content_hidden(true) }) { hide_notifications = true }
                     } else {
                         authenticate(settings_change_str) {
-                            store.set_notification_content_hidden(false)
-                            hide_notifications = false
+                            run_off_main_in_order({ store.set_notification_content_hidden(false) }) { hide_notifications = false }
                         }
                     }
                 },
@@ -308,7 +305,7 @@ private fun app_lock_rows(store: AppLockStore) {
                             on_click = {
                                 if (option != timeout) {
                                     authenticate(settings_change_str) {
-                                        if (store.set_timeout(option)) timeout = option
+                                        run_off_main_in_order({ store.set_timeout(option) }) { saved -> if (saved) timeout = option }
                                         timeout_expanded = false
                                     }
                                 }

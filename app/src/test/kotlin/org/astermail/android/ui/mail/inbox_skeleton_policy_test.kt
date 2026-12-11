@@ -97,7 +97,12 @@ class inbox_skeleton_policy_test {
     @Test
     fun a_cold_load_with_nothing_cached_shows_the_skeleton() {
         assertTrue(wanted(loading_without_rows = true))
-        assertTrue(wanted(cache_pending = true))
+    }
+
+    @Test
+    fun reading_the_saved_list_never_starts_the_skeleton() {
+        assertFalse(wanted(cache_pending = true, loading_without_rows = true, waiting_for_rows = true))
+        assertTrue(wanted(cache_pending = true, loading_without_rows = true, skeleton_showing = true))
     }
 
     @Test

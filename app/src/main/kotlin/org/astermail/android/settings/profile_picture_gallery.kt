@@ -165,6 +165,7 @@ class ProfilePictureGallery(
     private val base_urls: List<String> = gallery_base_urls(base_url, fallback_base_url)
     private val http: OkHttpClient = client ?: gallery_http_builder(base_urls)
         .connectionPool(org.astermail.android.api.network.idle_connections.track(okhttp3.ConnectionPool()))
+        .addInterceptor(org.astermail.android.api.network.idle_connections.await_reset)
         .build()
 
     private val mutex = Mutex()

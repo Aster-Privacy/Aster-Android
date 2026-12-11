@@ -45,6 +45,7 @@ import java.security.interfaces.ECPublicKey
 import java.security.spec.ECGenParameterSpec
 import java.util.UUID
 import kotlin.coroutines.resume
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -219,7 +220,9 @@ suspend fun guard_sign(
         return@withContext guard_sign_result.no_lock_screen
     }
     val prep = try {
-        GuardActionKey.prepare_signature(alias)
+        withContext(Dispatchers.IO) { GuardActionKey.prepare_signature(alias) }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
     } catch (t: Throwable) {
         return@withContext guard_sign_result.failed(t.javaClass.simpleName)
     }
@@ -234,14 +237,14 @@ suspend fun guard_sign(
         .setAllowedAuthenticators(authenticators)
         .setConfirmationRequired(false)
         .build()
-    suspendCancellableCoroutine { cont ->
+    val outcome = suspendCancellableCoroutine<guard_prompt_outcome> { cont ->
         val callback = object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                if (cont.isActive) cont.resume(finish_sign(alias, ready, result, message))
+                if (cont.isActive) cont.resume(guard_prompt_outcome.unlocked(result))
             }
 
             override fun onAuthenticationError(code: Int, msg: CharSequence) {
-                if (cont.isActive) cont.resume(map_prompt_error(code))
+                if (cont.isActive) cont.resume(guard_prompt_outcome.stopped(map_prompt_error(code)))
             }
         }
         val prompt = BiometricPrompt(activity, ContextCompat.getMainExecutor(activity), callback)
@@ -252,10 +255,22 @@ suspend fun guard_sign(
                 prompt.authenticate(info)
             }
         } catch (t: Throwable) {
-            if (cont.isActive) cont.resume(guard_sign_result.failed(t.javaClass.simpleName))
+            if (cont.isActive) {
+                cont.resume(guard_prompt_outcome.stopped(guard_sign_result.failed(t.javaClass.simpleName)))
+            }
         }
         cont.invokeOnCancellation { runCatching { prompt.cancelAuthentication() } }
     }
+    when (outcome) {
+        is guard_prompt_outcome.stopped -> outcome.result
+        is guard_prompt_outcome.unlocked ->
+            withContext(Dispatchers.IO) { finish_sign(alias, ready, outcome.result, message) }
+    }
+}
+
+private sealed interface guard_prompt_outcome {
+    class unlocked(val result: BiometricPrompt.AuthenticationResult) : guard_prompt_outcome
+    class stopped(val result: guard_sign_result) : guard_prompt_outcome
 }
 
 private fun finish_sign(

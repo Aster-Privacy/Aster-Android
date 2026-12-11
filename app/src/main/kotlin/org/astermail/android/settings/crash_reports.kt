@@ -25,6 +25,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import org.astermail.android.api.errors.ClientErrorReporter
 import org.astermail.android.security.LockdownStore
+import org.astermail.android.util.run_off_main_in_order
 
 fun crash_reports_allowed(consent: Boolean, lockdown_enabled: Boolean): Boolean =
     consent && !lockdown_enabled
@@ -53,12 +54,13 @@ object crash_reports {
             .getBoolean(KEY_ENABLED, false)
 
     fun set(context: Context, enabled: Boolean) {
-        context.applicationContext
-            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(KEY_ENABLED, enabled)
-            .commit()
-        sync_reporter(context)
+        val app = context.applicationContext
+        run_off_main_in_order({
+            app.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_ENABLED, enabled)
+                .commit()
+        }) { sync_reporter(app) }
     }
 
     private fun sync_reporter(context: Context) {

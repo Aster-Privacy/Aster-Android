@@ -30,7 +30,6 @@ import compose.icons.tablericons.*
 
 import android.content.ClipData
 import android.content.Context
-import android.content.Intent
 import android.util.Base64
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -83,7 +82,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -117,7 +115,6 @@ import org.astermail.android.settings.encryption_display_snapshot
 import org.astermail.android.settings.encryption_display_snapshot_of
 import org.astermail.android.settings.encryption_identity_display
 import org.astermail.android.storage.SessionKeyStore
-import java.io.File
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -125,6 +122,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import org.astermail.android.settings.shared_settings_view_model
 import org.astermail.android.ui.settings.join_launched
+import org.astermail.android.util.share_export_file
 
 @EntryPoint
 @InstallIn(SingletonComponent::class)
@@ -1135,56 +1133,32 @@ internal fun acknowledge_row(checked: Boolean, label: String, on_change: (Boolea
 }
 
 internal fun share_public_key(context: Context, armored: String) {
-    val shared = runCatching {
-        val export_dir = File(context.cacheDir, "exports").apply { mkdirs() }
-        val file = File(export_dir, "aster-public-key.asc")
-        file.writeText(armored, Charsets.UTF_8)
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        val title = context.getString(R.string.export_public_key)
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "application/pgp-keys"
-            putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_SUBJECT, title)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    share_export_file(
+        context = context,
+        file_name = "aster-public-key.asc",
+        bytes = armored.toByteArray(Charsets.UTF_8),
+        mime_type = "application/pgp-keys",
+        title = context.getString(R.string.export_public_key),
+    ) { shared ->
+        if (!shared) {
+            org.astermail.android.ui.common.app_toast.show(context.getString(R.string.something_went_wrong).toString())
         }
-        val started = org.astermail.android.ui.common.start_external_intent(
-            context,
-            Intent.createChooser(intent, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        )
-        if (!started) org.astermail.android.util.delete_export_file_quietly(file)
-        started
-    }.getOrDefault(false)
-    if (!shared) {
-        org.astermail.android.ui.common.app_toast.show(context.getString(R.string.something_went_wrong).toString())
     }
 }
 
 internal fun save_recovery_codes(context: Context, codes: List<String>) {
-    val saved = runCatching {
-        val export_dir = File(context.cacheDir, "exports").apply { mkdirs() }
-        val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-        val file = File(export_dir, "aster-recovery-codes-$stamp.txt")
-        val note = context.getString(R.string.fix_enc_codes_file_note)
-        file.writeText(codes.joinToString("\n") + "\n\n" + note + "\n", Charsets.UTF_8)
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        val title = context.getString(R.string.fix_enc_codes_share_title)
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_SUBJECT, title)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+    val note = context.getString(R.string.fix_enc_codes_file_note)
+    share_export_file(
+        context = context,
+        file_name = "aster-recovery-codes-$stamp.txt",
+        bytes = (codes.joinToString("\n") + "\n\n" + note + "\n").toByteArray(Charsets.UTF_8),
+        mime_type = "text/plain",
+        title = context.getString(R.string.fix_enc_codes_share_title),
+    ) { saved ->
+        if (!saved) {
+            org.astermail.android.ui.common.app_toast.show(org.astermail.android.ui.common.TopToastState(message = context.getString(R.string.fix_enc_codes_save_failed).toString(), duration_ms = org.astermail.android.ui.common.toast_action_duration_ms))
         }
-        val started = org.astermail.android.ui.common.start_external_intent(
-            context,
-            Intent.createChooser(intent, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        )
-        if (!started) org.astermail.android.util.delete_export_file_quietly(file)
-        started
-    }.getOrDefault(false)
-    if (!saved) {
-        org.astermail.android.ui.common.app_toast.show(org.astermail.android.ui.common.TopToastState(message = context.getString(R.string.fix_enc_codes_save_failed).toString(), duration_ms = org.astermail.android.ui.common.toast_action_duration_ms))
     }
 }
 

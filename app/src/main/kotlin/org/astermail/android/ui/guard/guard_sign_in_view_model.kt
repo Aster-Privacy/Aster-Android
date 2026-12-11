@@ -33,12 +33,14 @@ import java.time.Instant
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.astermail.android.api.ApiError
 import org.astermail.android.api.GUARD_CODE_INVALID_CODE
 import org.astermail.android.api.GUARD_PAUSED_CODE
@@ -75,9 +77,9 @@ fun guard_pick_number(random: SecureRandom): Int = random.nextInt(90) + 10
 interface guard_sign_in_deps {
     fun new_box_keys(): guard_box_keys
     fun new_action_alias(): String
-    fun create_action_key(alias: String): ByteArray
+    suspend fun create_action_key(alias: String): ByteArray
     fun delete_action_key(alias: String)
-    fun action_public_key(alias: String): ByteArray?
+    suspend fun action_public_key(alias: String): ByteArray?
     fun current_user_id(): UUID?
     fun device_name(): String
     fun now_ms(): Long
@@ -93,9 +95,11 @@ class default_guard_sign_in_deps(
     private val random = SecureRandom()
     override fun new_box_keys(): guard_box_keys = generate_box_keys(random)
     override fun new_action_alias(): String = GuardActionKey.new_alias()
-    override fun create_action_key(alias: String): ByteArray = GuardActionKey.create(alias)
+    override suspend fun create_action_key(alias: String): ByteArray =
+        withContext(Dispatchers.IO) { GuardActionKey.create(alias) }
     override fun delete_action_key(alias: String) = GuardActionKey.delete(alias)
-    override fun action_public_key(alias: String): ByteArray? = GuardActionKey.public_key_sec1(alias)
+    override suspend fun action_public_key(alias: String): ByteArray? =
+        withContext(Dispatchers.IO) { GuardActionKey.public_key_sec1(alias) }
     override fun current_user_id(): UUID? =
         accounts.get_current_id()?.let { runCatching { UUID.fromString(it) }.getOrNull() }
     override fun device_name(): String = org.astermail.android.guard.guard_device_label()
@@ -211,6 +215,7 @@ class GuardSignInViewModel @Inject constructor(
     private var number: Int = 0
     private var expires_at_ms: Long = 0
     private var poll_job: Job? = null
+    private var begin_job: Job? = null
     private var rescue_job: Job? = null
     private var started = false
     private var finishing = false
@@ -220,7 +225,7 @@ class GuardSignInViewModel @Inject constructor(
         started = true
         this.challenge = challenge
         this.signer = signer
-        viewModelScope.launch { begin(challenge, signer) }
+        begin_job = viewModelScope.launch { begin(challenge, signer) }
     }
 
     fun retry_resume() {
@@ -228,7 +233,7 @@ class GuardSignInViewModel @Inject constructor(
         val c = challenge ?: return
         val s = signer ?: return
         _state.value = guard_wait_state.starting
-        viewModelScope.launch { begin(c, s) }
+        begin_job = viewModelScope.launch { begin(c, s) }
     }
 
     fun restore(pending: guard_pending_sign_in) {
@@ -374,6 +379,7 @@ class GuardSignInViewModel @Inject constructor(
     }
 
     fun cancel() {
+        begin_job?.cancel()
         poll_job?.cancel()
         rescue_job?.cancel()
         store.clear_pending_sign_in()
@@ -488,7 +494,13 @@ class GuardSignInViewModel @Inject constructor(
         val alias = deps.new_action_alias()
         fresh_alias = alias
         action_alias = alias
-        val action_pk = GuardDigests.compress_p256(deps.create_action_key(alias))
+        val action_pub = try {
+            deps.create_action_key(alias)
+        } catch (t: CancellationException) {
+            deps.delete_action_key(alias)
+            throw t
+        }
+        val action_pk = GuardDigests.compress_p256(action_pub)
         keys = fresh
         return api.sign_in_begin(
             c.guard_token,

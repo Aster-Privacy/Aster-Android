@@ -101,17 +101,19 @@ class GuardSignInViewModelTest {
         val deleted_aliases = mutableListOf<String>()
         val looked_up_aliases = mutableListOf<String>()
         private var alias_counter = 0
+        var create_gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
         override fun new_box_keys() = keys
         override fun new_action_alias(): String = "fresh_alias_${++alias_counter}"
-        override fun create_action_key(alias: String): ByteArray {
+        override suspend fun create_action_key(alias: String): ByteArray {
             action_keys_created++
             created_aliases += alias
+            create_gate?.await()
             return action_pub
         }
         override fun delete_action_key(alias: String) {
             deleted_aliases += alias
         }
-        override fun action_public_key(alias: String): ByteArray? {
+        override suspend fun action_public_key(alias: String): ByteArray? {
             looked_up_aliases += alias
             return stored_action_pub
         }
@@ -210,6 +212,25 @@ class GuardSignInViewModelTest {
         assertNull(sent.captured.resume)
         assertEquals(42, store.pending_sign_in()!!.number)
         vm.cancel()
+    }
+
+    @Test
+    fun cancelling_while_the_action_key_is_created_removes_it_and_never_begins() = runTest(dispatcher) {
+        val api = api()
+        val d = deps()
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        d.create_gate = gate
+        val store = GuardDeviceStore(InMemoryPrefs())
+        val vm = GuardSignInViewModel(api, store, d)
+        vm.start(challenge(), no_signer)
+        runCurrent()
+        assertEquals(1, d.created_aliases.size)
+        vm.cancel()
+        gate.complete(Unit)
+        runCurrent()
+        assertTrue(d.deleted_aliases.containsAll(d.created_aliases))
+        coVerify(exactly = 0) { api.sign_in_begin(any(), any()) }
+        assertNull(store.pending_sign_in())
     }
 
     @Test

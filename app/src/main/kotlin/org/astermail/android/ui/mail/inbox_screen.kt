@@ -1349,9 +1349,9 @@ fun InboxScreen(
         if (built.hints_added) inbox_order_hint_version.intValue += 1
     }
 
-    val prefs_sort_oldest_first = settings_state.preferences?.let {
-        org.astermail.android.api.preferences.resolve_inbox_sort_oldest_first(it)
-    }
+    val prefs_sort_oldest_first = settings_state.preferences
+        ?.takeIf { settings_state.preferences_authoritative || settings_state.preferences_cached }
+        ?.let { org.astermail.android.api.preferences.resolve_inbox_sort_oldest_first(it) }
 
     LaunchedEffect(sort_mode, sort_mode_user_set, prefs_sort_oldest_first) {
         if (!sort_mode_user_set && prefs_sort_oldest_first == null) return@LaunchedEffect
@@ -2415,7 +2415,7 @@ fun InboxScreen(
                 val pull_indicator: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {
                     org.astermail.android.ui.common.aster_pull_refresh_indicator(
                         state = pull_state,
-                        refreshing = is_refreshing || (state_matches_folder && list_count_refreshing(inbox_state)),
+                        refreshing = is_refreshing,
                         enabled = !select_mode,
                         modifier = Modifier
                             .align(Alignment.TopCenter)
@@ -2574,13 +2574,13 @@ fun InboxScreen(
                     if (first_frame_ready) org.astermail.android.ui.common.first_frame_gate.mark_ready()
                 }
                 androidx.activity.compose.ReportDrawnWhen {
-                    !skeleton_now && !rows_deriving && skeleton_phase == SkeletonPhase.content &&
+                    !cache_pending && !skeleton_now && !rows_deriving && skeleton_phase == SkeletonPhase.content &&
                         state_matches_folder && (threads.isNotEmpty() || !inbox_state.is_loading)
                 }
                 val handoff = Modifier.skeleton_handoff(skeleton_phase)
                 val row_geometry = remember_row_geometry(skeleton_geometry_of(settings_state.preferences))
                 val record_row_height = remember_row_height_recorder()
-                if (skeleton_now || rows_deriving || skeleton_phase == SkeletonPhase.blank) {
+                if (cache_pending || skeleton_now || rows_deriving || skeleton_phase == SkeletonPhase.blank) {
                     Box(Modifier.padding(top = header_height_dp))
                 } else if (inbox_error_now) {
                     Box(Modifier.padding(top = header_height_dp).then(handoff)) {

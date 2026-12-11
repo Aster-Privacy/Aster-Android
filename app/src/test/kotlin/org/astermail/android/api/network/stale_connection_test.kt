@@ -172,6 +172,56 @@ class stale_connection_test {
     }
 
     @Test
+    fun returning_does_not_wait_for_slow_teardown_on_the_calling_thread() {
+        val pool = idle_connections.track(ConnectionPool())
+        val client = short_timeout_client(pool).newBuilder()
+            .addInterceptor(idle_connections.await_reset)
+            .build()
+        assertEquals("ok", fetch(client))
+        proxy.silence_existing_links()
+        val reset_queue = CopyOnWriteArrayList<Runnable>()
+        idle_connections.note_background(now_elapsed_ms = 1_000L)
+        assertTrue(idle_connections.note_foreground_async(1_000L + 30 * 60_000L) { reset_queue.add(it) })
+        assertEquals("the caller tore the links down itself", 1, pool.connectionCount())
+
+        Thread {
+            Thread.sleep(80)
+            reset_queue.forEach { it.run() }
+        }.apply { isDaemon = true }.start()
+        assertEquals("ok", fetch(client))
+        assertEquals(2, proxy.accepted)
+    }
+
+    @Test
+    fun a_stuck_teardown_only_delays_a_request_briefly() {
+        val client = short_timeout_client(ConnectionPool()).newBuilder()
+            .addInterceptor(idle_connections.await_reset)
+            .build()
+        val reset_queue = CopyOnWriteArrayList<Runnable>()
+        idle_connections.note_background(now_elapsed_ms = 1_000L)
+        assertTrue(idle_connections.note_foreground_async(1_000L + 30 * 60_000L) { reset_queue.add(it) })
+        val started = System.nanoTime()
+        assertEquals("ok", fetch(client))
+        val waited_ms = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
+        assertTrue("request waited $waited_ms ms", waited_ms in STALE_CONNECTION_RESET_WAIT_MS - 20..1_500)
+        reset_queue.forEach { it.run() }
+    }
+
+    @Test
+    fun a_refused_reset_does_not_hold_requests_back() {
+        val client = short_timeout_client(ConnectionPool()).newBuilder()
+            .addInterceptor(idle_connections.await_reset)
+            .build()
+        idle_connections.note_background(now_elapsed_ms = 1_000L)
+        idle_connections.note_foreground_async(1_000L + 30 * 60_000L) {
+            throw java.util.concurrent.RejectedExecutionException()
+        }
+        val started = System.nanoTime()
+        assertEquals("ok", fetch(client))
+        assertTrue(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started) < STALE_CONNECTION_RESET_WAIT_MS)
+    }
+
+    @Test
     fun a_short_trip_to_the_background_keeps_the_warm_link() {
         val pool = idle_connections.track(ConnectionPool())
         val client = short_timeout_client(pool)

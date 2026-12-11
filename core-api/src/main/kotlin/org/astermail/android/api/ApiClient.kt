@@ -315,6 +315,7 @@ class ApiClient(
                     ),
                 )
             }
+            addInterceptor(org.astermail.android.api.network.idle_connections.await_reset)
             addInterceptor(okhttp3.Interceptor { chain ->
                 val sent = System.currentTimeMillis()
                 val response = chain.proceed(chain.request())

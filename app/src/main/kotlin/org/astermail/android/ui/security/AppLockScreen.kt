@@ -101,6 +101,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.astermail.android.R
+import org.astermail.android.util.run_off_main
 import org.astermail.android.design.AsterEasing
 import org.astermail.android.design.AsterMaterial
 import org.astermail.android.design.AsterMotionSpec
@@ -150,6 +151,13 @@ fun lock_dialog_window_effect() {
     org.astermail.android.design.components.aster_popup_window_effect(full_window = true)
 }
 
+internal fun finish_biometric_unlock(store: AppLockStore, context: android.content.Context, cipher: javax.crypto.Cipher): Boolean {
+    if (store.complete_biometric_unlock(cipher, unlock_session = false)) return true
+    if (BiometricUnlockGate.uses_strongbox(context)) BiometricUnlockGate.record_strongbox_event(context, StrongBoxEnrollEvent.KEY_FAULT)
+    BiometricUnlockGate.invalidate(context)
+    return false
+}
+
 @Composable
 private fun app_lock_content(store: AppLockStore, on_sign_out: () -> Unit) {
     lock_dialog_window_effect()
@@ -172,6 +180,7 @@ private fun app_lock_content(store: AppLockStore, on_sign_out: () -> Unit) {
     var show_passphrase by remember { mutableStateOf(false) }
     var biometric_available by remember { mutableStateOf(false) }
     var auto_prompt_armed by remember { mutableStateOf(true) }
+    var biometric_preparing by remember { mutableStateOf(false) }
     var device_prompt_in_flight by remember { mutableStateOf(false) }
     val host_activity = remember(context) { context.find_host_activity() as? FragmentActivity }
     val lifecycle_owner = host_activity ?: LocalLifecycleOwner.current
@@ -226,7 +235,7 @@ private fun app_lock_content(store: AppLockStore, on_sign_out: () -> Unit) {
     LaunchedEffect(locked_out) {
         if (!locked_out) return@LaunchedEffect
         while (true) {
-            val secs = store.lockout_remaining_seconds()
+            val secs = withContext(Dispatchers.IO) { store.lockout_remaining_seconds() }
             lockout_secs = secs
             if (secs <= 0) { locked_out = false; break }
             delay(1000)
@@ -240,13 +249,14 @@ private fun app_lock_content(store: AppLockStore, on_sign_out: () -> Unit) {
             reveal_app()
             return
         }
-        BiometricUnlockGate.clear_rebind_pending(context)
-        launch_biometric_enroll(
-            activity = activity,
-            origin = BiometricEnrollOrigin.AFTER_PIN_ON_LOCK_SCREEN,
-            pin_verified = true,
-            biometric_available = biometric_available,
-        ) { reveal_app() }
+        run_off_main(work = { BiometricUnlockGate.clear_rebind_pending(context) }) {
+            launch_biometric_enroll(
+                activity = activity,
+                origin = BiometricEnrollOrigin.AFTER_PIN_ON_LOCK_SCREEN,
+                pin_verified = true,
+                biometric_available = biometric_available,
+            ) { reveal_app() }
+        }
     }
 
     fun launch_device(from_user: Boolean) {
@@ -284,6 +294,7 @@ private fun app_lock_content(store: AppLockStore, on_sign_out: () -> Unit) {
     }
 
     fun launch_biometric(from_user: Boolean) {
+        if (biometric_preparing) return
         val activity = host_activity
         val block = biometric_launch_block(
             has_host = activity != null,
@@ -306,58 +317,66 @@ private fun app_lock_content(store: AppLockStore, on_sign_out: () -> Unit) {
             }
         }
         if (activity == null) return
-        val preparation = BiometricUnlockGate.prepare_unlock(context)
-        val cipher = (preparation as? BiometricGatePreparation.Verify)?.cipher
-        if (cipher == null) {
-            biometric_enrolled = BiometricUnlockGate.is_enrolled(context)
-            error_msg = if (BiometricUnlockGate.is_rebind_pending(context)) biometric_reset_str else biometric_failed_str
-            return
-        }
-        error_msg = null
-        val executor = ContextCompat.getMainExecutor(activity)
-        val info = BiometricPrompt.PromptInfo.Builder()
-            .setTitle(activity.getString(R.string.app_lock_biometric_title))
-            .setSubtitle(activity.getString(R.string.app_lock_biometric_subtitle))
-            .setNegativeButtonText(
-                activity.getString(if (device_mode) R.string.app_lock_use_screen_lock else R.string.app_lock_use_pin),
-            )
-            .setAllowedAuthenticators(BIOMETRIC_STRONG)
-            .setConfirmationRequired(false)
-            .build()
-        val callback = object : BiometricPrompt.AuthenticationCallback() {
-            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                if (store.complete_biometric_unlock(result.cryptoObject?.cipher ?: cipher, unlock_session = false)) {
-                    reveal_app()
-                } else {
-                    if (BiometricUnlockGate.uses_strongbox(context)) BiometricUnlockGate.record_strongbox_event(context, StrongBoxEnrollEvent.KEY_FAULT)
-                    BiometricUnlockGate.invalidate(context)
-                    biometric_enrolled = false
-                    error_msg = biometric_reset_str
-                }
+        biometric_preparing = true
+        run_off_main(work = { BiometricUnlockGate.prepare_unlock(context) }) { preparation ->
+            biometric_preparing = false
+            val cipher = (preparation as? BiometricGatePreparation.Verify)?.cipher
+            if (cipher == null) {
+                biometric_enrolled = BiometricUnlockGate.is_enrolled(context)
+                error_msg = if (BiometricUnlockGate.is_rebind_pending(context)) biometric_reset_str else biometric_failed_str
+                return@run_off_main
             }
+            if (!activity.can_show_prompt()) {
+                auto_prompt_armed = true
+                return@run_off_main
+            }
+            error_msg = null
+            val executor = ContextCompat.getMainExecutor(activity)
+            val info = BiometricPrompt.PromptInfo.Builder()
+                .setTitle(activity.getString(R.string.app_lock_biometric_title))
+                .setSubtitle(activity.getString(R.string.app_lock_biometric_subtitle))
+                .setNegativeButtonText(
+                    activity.getString(if (device_mode) R.string.app_lock_use_screen_lock else R.string.app_lock_use_pin),
+                )
+                .setAllowedAuthenticators(BIOMETRIC_STRONG)
+                .setConfirmationRequired(false)
+                .build()
+            val callback = object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    val confirmed = result.cryptoObject?.cipher ?: cipher
+                    run_off_main(work = { finish_biometric_unlock(store, context, confirmed) }) { ok ->
+                        if (ok) {
+                            reveal_app()
+                        } else {
+                            biometric_enrolled = false
+                            error_msg = biometric_reset_str
+                        }
+                    }
+                }
 
-            override fun onAuthenticationError(code: Int, message: CharSequence) {
-                if (device_mode && code == BiometricPrompt.ERROR_NEGATIVE_BUTTON) {
-                    launch_device(from_user = true)
-                    return
-                }
-                when (biometric_error_outcome(code)) {
-                    BiometricErrorOutcome.IGNORE -> {}
-                    BiometricErrorOutcome.SHOW_MESSAGE -> {
-                        error_msg = biometric_error_message(message, biometric_error_str)
+                override fun onAuthenticationError(code: Int, message: CharSequence) {
+                    if (device_mode && code == BiometricPrompt.ERROR_NEGATIVE_BUTTON) {
+                        launch_device(from_user = true)
+                        return
                     }
-                    BiometricErrorOutcome.SHOW_MESSAGE_AND_HIDE -> {
-                        biometric_available = false
-                        error_msg = biometric_error_message(message, biometric_failed_str)
+                    when (biometric_error_outcome(code)) {
+                        BiometricErrorOutcome.IGNORE -> {}
+                        BiometricErrorOutcome.SHOW_MESSAGE -> {
+                            error_msg = biometric_error_message(message, biometric_error_str)
+                        }
+                        BiometricErrorOutcome.SHOW_MESSAGE_AND_HIDE -> {
+                            biometric_available = false
+                            error_msg = biometric_error_message(message, biometric_failed_str)
+                        }
                     }
                 }
             }
-        }
-        activity.after_prompt_closed {
-            try {
-                BiometricPrompt(activity, executor, callback).authenticate(info, BiometricPrompt.CryptoObject(cipher))
-            } catch (e: Exception) {
-                error_msg = biometric_error_str
+            activity.after_prompt_closed {
+                try {
+                    BiometricPrompt(activity, executor, callback).authenticate(info, BiometricPrompt.CryptoObject(cipher))
+                } catch (e: Exception) {
+                    error_msg = biometric_error_str
+                }
             }
         }
     }
@@ -397,10 +416,11 @@ private fun app_lock_content(store: AppLockStore, on_sign_out: () -> Unit) {
                 return@launch
             }
             input = ""
+            val remaining_secs = withContext(Dispatchers.IO) { store.lockout_remaining_seconds() }
             attempt_notice = store.attempt_notice()
-            if (store.is_locked_out()) {
+            if (remaining_secs > 0) {
                 locked_out = true
-                lockout_secs = store.lockout_remaining_seconds()
+                lockout_secs = remaining_secs
                 error_msg = null
             } else {
                 shake_trigger++

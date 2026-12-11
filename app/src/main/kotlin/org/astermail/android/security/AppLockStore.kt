@@ -28,6 +28,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import java.security.SecureRandom
 import org.astermail.android.crypto.PasswordKdf
 import org.astermail.android.storage.LockKeyHolder
@@ -198,7 +199,7 @@ class AppLockStore @Inject constructor(
         if (!write_marker(false)) return
         session.mark_locked()
         _is_locked.value = false
-        _config_version.value += 1
+        _config_version.update { it + 1 }
     }
 
     fun is_store_open(): Boolean = org.astermail.android.storage.SecurePrefs.is_open(PREFS_NAME)
@@ -223,7 +224,7 @@ class AppLockStore @Inject constructor(
 
     fun set_timeout(value: AppLockTimeout): Boolean {
         val stored = runCatching { prefs.edit().putString(KEY_TIMEOUT, value.key).commit() }.getOrDefault(false)
-        if (stored) _config_version.value += 1
+        if (stored) _config_version.update { it + 1 }
         return stored
     }
 
@@ -236,7 +237,7 @@ class AppLockStore @Inject constructor(
         val stored = runCatching {
             prefs.edit().putBoolean(KEY_HIDE_NOTIFICATION_CONTENT, hidden).commit()
         }.getOrDefault(false)
-        if (stored) _config_version.value += 1
+        if (stored) _config_version.update { it + 1 }
         return stored
     }
 
@@ -394,7 +395,7 @@ class AppLockStore @Inject constructor(
             }
             LockKeyHolder.open(lock_key)
             runCatching { BiometricUnlockGate.reset(context) }
-            _config_version.value += 1
+            _config_version.update { it + 1 }
             mark_session_unlocked()
             return true
         } finally {
@@ -429,7 +430,7 @@ class AppLockStore @Inject constructor(
         runCatching { DeviceCredentialUnlockGate.reset(context) }
         session.mark_locked()
         _is_locked.value = false
-        _config_version.value += 1
+        _config_version.update { it + 1 }
     }
 
     fun setup_pin(pin: String, pin_type: String, digits: Int?) {
@@ -456,7 +457,7 @@ class AppLockStore @Inject constructor(
         lock_key.fill(0)
         runCatching { BiometricUnlockGate.reset(context) }
         if (stored) runCatching { DeviceCredentialUnlockGate.reset(context) }
-        _config_version.value += 1
+        _config_version.update { it + 1 }
         mark_session_unlocked()
     }
 
@@ -523,7 +524,7 @@ class AppLockStore @Inject constructor(
         runCatching { DeviceCredentialUnlockGate.reset(context) }
         session.mark_locked()
         _is_locked.value = false
-        _config_version.value += 1
+        _config_version.update { it + 1 }
         return true
     }
 

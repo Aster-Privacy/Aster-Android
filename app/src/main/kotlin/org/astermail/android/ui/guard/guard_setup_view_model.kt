@@ -32,6 +32,7 @@ import java.security.SecureRandom
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,6 +40,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.astermail.android.api.ApiError
 import org.astermail.android.api.GUARD_ALREADY_ON_CODE
 import org.astermail.android.api.GUARD_DISABLED_CODE
@@ -176,7 +178,7 @@ interface guard_setup_deps {
     fun user_id(): UUID?
     fun new_box_keys(): guard_box_keys
     fun new_action_alias(): String
-    fun create_action_key(alias: String): ByteArray
+    suspend fun create_action_key(alias: String): ByteArray
     fun delete_action_key(alias: String)
     fun device_name(): String
     fun pick_number(): Int
@@ -193,7 +195,8 @@ class default_guard_setup_deps(
     override fun user_id(): UUID? = accounts.get_current_id()?.let { runCatching { UUID.fromString(it) }.getOrNull() }
     override fun new_box_keys(): guard_box_keys = generate_box_keys(random)
     override fun new_action_alias(): String = GuardActionKey.new_alias()
-    override fun create_action_key(alias: String): ByteArray = GuardActionKey.create(alias)
+    override suspend fun create_action_key(alias: String): ByteArray =
+        withContext(Dispatchers.IO) { GuardActionKey.create(alias) }
     override fun delete_action_key(alias: String) = GuardActionKey.delete(alias)
     override fun device_name(): String = org.astermail.android.guard.guard_device_label()
     override fun pick_number(): Int = guard_pick_number(random)

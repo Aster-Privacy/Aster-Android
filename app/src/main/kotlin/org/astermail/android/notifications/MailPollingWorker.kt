@@ -1694,13 +1694,7 @@ class MailPollingWorker(
                 .setDeleteIntent(dismiss_intent(context, message_id))
             if (large_icon != null) builder.setLargeIcon(large_icon)
             if (item_id.isNotBlank()) {
-                val open_intent = Intent(context, MainActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                        Intent.FLAG_ACTIVITY_SINGLE_TOP
-                    putExtra(MainActivity.EXTRA_OPEN_EMAIL_ID, item_id)
-                    putExtra(internal_launch_token.EXTRA_TOKEN, internal_launch_token.get(context))
-                }
+                val open_intent = mail_open_intent(context, item_id)
                 builder.setContentIntent(
                     PendingIntent.getActivity(
                         context, message_id, open_intent,
@@ -1829,6 +1823,7 @@ class MailPollingWorker(
                     this.action = action
                     putExtra(MailNotificationActionReceiver.EXTRA_ITEM_ID, item_id)
                     putExtra(MailNotificationActionReceiver.EXTRA_NOTIFICATION_ID, message_id)
+                    putExtra(EXTRA_NOTIFIED_ACCOUNT, current_account_tag(context))
                 }
                 val pending = PendingIntent.getBroadcast(
                     context,
@@ -2154,18 +2149,19 @@ class MailPollingWorker(
             else -> null
         }
 
-        fun show_action_failed(context: Context, item_id: String, action: String) {
+        fun show_action_failed(
+            context: Context,
+            item_id: String,
+            action: String,
+            notified_account: String = "",
+        ) {
             if (item_id.isBlank()) return
             if (!can_post(context)) return
             val title_res = action_failed_title_res(action) ?: return
             create_channel(context)
             val message_id = message_notification_id(item_id.hashCode())
-            val open_intent = Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP
-                putExtra(MainActivity.EXTRA_OPEN_EMAIL_ID, item_id)
-                putExtra(internal_launch_token.EXTRA_TOKEN, internal_launch_token.get(context))
+            val open_intent = mail_open_intent(context, item_id).apply {
+                if (notified_account.isNotBlank()) putExtra(EXTRA_NOTIFIED_ACCOUNT, notified_account)
             }
             val pending = PendingIntent.getActivity(
                 context, message_id, open_intent,
@@ -2208,13 +2204,7 @@ class MailPollingWorker(
                 .setGroup(GROUP_KEY_NEW_MAIL)
                 .setDeleteIntent(dismiss_intent(context, message_id))
             if (opens_target && target_item_id.isNotBlank()) {
-                val open_intent = Intent(context, MainActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                        Intent.FLAG_ACTIVITY_SINGLE_TOP
-                    putExtra(MainActivity.EXTRA_OPEN_EMAIL_ID, target_item_id)
-                    putExtra(internal_launch_token.EXTRA_TOKEN, internal_launch_token.get(context))
-                }
+                val open_intent = mail_open_intent(context, target_item_id)
                 builder.setContentIntent(
                     PendingIntent.getActivity(
                         context, message_id, open_intent,

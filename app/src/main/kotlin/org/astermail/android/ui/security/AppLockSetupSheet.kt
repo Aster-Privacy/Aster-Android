@@ -444,7 +444,7 @@ fun AppLockVerifySheet(
     LaunchedEffect(locked_out) {
         if (!locked_out) return@LaunchedEffect
         while (true) {
-            val secs = store.lockout_remaining_seconds()
+            val secs = withContext(Dispatchers.IO) { store.lockout_remaining_seconds() }
             lockout_secs = secs
             if (secs <= 0) { locked_out = false; break }
             delay(1000)
@@ -455,21 +455,26 @@ fun AppLockVerifySheet(
         if (verifying || locked_out) return
         scope.launch {
             verifying = true
-            val ok = try {
-                withContext(Dispatchers.Default) { store.verify_pin(value) }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                false
+            val failure = try {
+                val ok = try {
+                    withContext(Dispatchers.Default) { store.verify_pin(value) }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    false
+                }
+                if (ok) null else withContext(Dispatchers.IO) {
+                    Triple(store.attempt_notice(), store.is_locked_out(), store.lockout_remaining_seconds())
+                }
             } finally {
                 verifying = false
             }
-            if (ok) { on_success(); return@launch }
+            if (failure == null) { on_success(); return@launch }
             input = ""
-            attempt_notice = store.attempt_notice()
-            if (store.is_locked_out()) {
+            attempt_notice = failure.first
+            if (failure.second) {
                 locked_out = true
-                lockout_secs = store.lockout_remaining_seconds()
+                lockout_secs = failure.third
                 error_msg = null
             } else {
                 shake_trigger++

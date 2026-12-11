@@ -95,7 +95,7 @@ class GuardSetupViewModelTest {
         override fun user_id(): UUID = user
         override fun new_box_keys(): guard_box_keys = keys
         override fun new_action_alias(): String = "setup_alias_${++counter}"
-        override fun create_action_key(alias: String): ByteArray {
+        override suspend fun create_action_key(alias: String): ByteArray {
             created += alias
             return uncompressed(pair.public as ECPublicKey)
         }

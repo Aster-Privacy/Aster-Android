@@ -138,14 +138,6 @@ class AccountsViewModel @Inject constructor(
             } finally {
                 is_switching = false
             }
-            if (restored) {
-                org.astermail.android.billing.AttachmentLimits.reset()
-                org.astermail.android.billing.AvailablePlansCache.reset()
-                org.astermail.android.billing.PlanLimitsCache.reset()
-                org.astermail.android.contacts.ContactPhotoDirectory.clear()
-                org.astermail.android.notifications.NotificationAvatars.clear()
-                org.astermail.android.security.SenderTrustStore.clear_contacts()
-            }
             refresh()
             on_result(restored)
             if (restored) load_account_limit()
@@ -163,6 +155,14 @@ class AccountsViewModel @Inject constructor(
         auth_repository.has_stored_session(account_id)
 
     fun current_account_id(): String? = account_store.get_current_id()
+
+    fun mail_launch_target(account_tag: String?): org.astermail.android.notifications.mail_launch_target =
+        org.astermail.android.notifications.mail_launch_target_for(
+            account_tag,
+            current_account_id(),
+            account_store.get_all().map { it.id },
+            ::has_stored_session,
+        )
 
     fun cold_start_target(): String? {
         val current_id = account_store.get_current_id()

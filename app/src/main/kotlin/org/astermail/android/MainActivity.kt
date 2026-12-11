@@ -458,8 +458,11 @@ class MainActivity :
         }
     }
 
-    private fun share_stream_gate(intent: Intent?, from_new_intent: Boolean): (Uri) -> Boolean {
-        if (intent == null) return { false }
+    private fun share_stream_gate(
+        intent: Intent?,
+        from_new_intent: Boolean,
+    ): (Uri) -> org.astermail.android.share.share_stream_verdict {
+        if (intent == null) return { org.astermail.android.share.share_stream_verdict.refused }
         val caller = org.astermail.android.share.ShareCallerContext(
             own_package = packageName,
             has_read_grant = intent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0,
@@ -467,21 +470,42 @@ class MainActivity :
             app_reads_shared_storage = app_reads_shared_storage(),
         )
         return { uri ->
-            org.astermail.android.share.is_share_stream_allowed(
+            org.astermail.android.share.share_stream_verdict_for(
                 uri.scheme,
                 uri.authority,
                 caller,
                 share_caller_access(uri, from_new_intent),
-                org.astermail.android.share.app_owns_media_row(contentResolver, uri, packageName),
             )
         }
     }
 
+    private var share_review_job: kotlinx.coroutines.Job? = null
+
     private fun consume_share_intent(intent: Intent?, from_new_intent: Boolean = false) {
-        val payload = org.astermail.android.share.parse_share_intent(
-            intent,
-            share_stream_gate(intent, from_new_intent),
-        ) ?: return
+        val verdict_for = share_stream_gate(intent, from_new_intent)
+        val unresolved = mutableSetOf<Uri>()
+        val payload = org.astermail.android.share.parse_share_intent(intent) { uri ->
+            val verdict = verdict_for(uri)
+            if (verdict == org.astermail.android.share.share_stream_verdict.needs_owner_check) unresolved += uri
+            verdict != org.astermail.android.share.share_stream_verdict.refused
+        } ?: return
+        share_review_job?.cancel()
+        if (unresolved.isEmpty()) {
+            pending_launch.share_resolving.value = false
+            publish_share(intent, payload)
+            return
+        }
+        pending_launch.share_resolving.value = true
+        share_review_job = lifecycleScope.launch {
+            val reviewed = org.astermail.android.share.drop_owned_streams(payload, unresolved) { uri ->
+                org.astermail.android.share.app_owns_media_row(contentResolver, uri, packageName)
+            }
+            if (reviewed != null) publish_share(intent, reviewed)
+            pending_launch.share_resolving.value = false
+        }
+    }
+
+    private fun publish_share(intent: Intent?, payload: org.astermail.android.share.SharePayload) {
         intent?.action = null
         pending_launch.pending_share_token.value = android.os.SystemClock.elapsedRealtimeNanos().toString()
         pending_launch.pending_share.value = payload
@@ -532,8 +556,11 @@ class MainActivity :
             }
         }
         val email_id = intent?.getStringExtra(EXTRA_OPEN_EMAIL_ID)?.takeIf { it.isNotBlank() } ?: return
+        val account_tag = intent.getStringExtra(org.astermail.android.notifications.MailPollingWorker.EXTRA_NOTIFIED_ACCOUNT)
         intent.removeExtra(EXTRA_OPEN_EMAIL_ID)
+        intent.removeExtra(org.astermail.android.notifications.MailPollingWorker.EXTRA_NOTIFIED_ACCOUNT)
         if (!trusted) return
+        pending_launch.pending_open_email_account.value = account_tag
         pending_launch.pending_open_email_id.value = email_id
         pending_launch.pending_reveal_email_id.value = email_id
         pending_launch.pending_reveal_folder_tokens.value = null
@@ -639,6 +666,7 @@ private fun request_notification_permission(should_request: Boolean) {
 
 class pending_launch_state {
     val pending_open_email_id = mutableStateOf<String?>(null)
+    val pending_open_email_account = mutableStateOf<String?>(null)
     val pending_open_account_id = mutableStateOf<String?>(null)
     val pending_open_sessions = mutableStateOf(false)
     val pending_open_contact_sync = mutableStateOf(false)
@@ -650,6 +678,7 @@ class pending_launch_state {
     val pending_reveal_folder_tokens = mutableStateOf<List<String>?>(null)
     val pending_share = mutableStateOf<org.astermail.android.share.SharePayload?>(null)
     val pending_share_token = mutableStateOf("")
+    val share_resolving = mutableStateOf(false)
     val launch_folder = mutableStateOf<String?>(null)
     val cold_start_default = mutableStateOf(false)
 
@@ -658,6 +687,7 @@ class pending_launch_state {
             pending_open_account_id.value != null ||
             pending_reveal_email_id.value != null ||
             pending_share.value != null ||
+            share_resolving.value ||
             pending_open_sessions.value ||
             pending_open_contact_sync.value ||
             pending_open_billing.value ||
@@ -846,7 +876,9 @@ private fun AsterNavHost() {
 
     val guard_context = androidx.compose.ui.platform.LocalContext.current
     androidx.compose.runtime.LaunchedEffect(is_signed_in_state) {
-        runCatching { lock_vm.store.forget_unverifiable_lock(signed_in = is_signed_in_state) }
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { lock_vm.store.forget_unverifiable_lock(signed_in = is_signed_in_state) }
+        }
     }
 
     val start_kind = remember(is_ready) {
@@ -946,15 +978,6 @@ private fun AsterNavHost() {
         onDispose { lifecycle_owner.lifecycle.removeObserver(observer) }
     }
 
-    val pending_open_email = pending.pending_open_email_id.value
-    androidx.compose.runtime.LaunchedEffect(pending_open_email, is_signed_in_state, is_locked) {
-        if (pending_open_email.isNullOrBlank() || !is_signed_in_state || is_locked) return@LaunchedEffect
-        pending.pending_open_email_id.value = null
-        nav_controller.navigate(routes.mail_detail_for(pending_open_email)) {
-            launchSingleTop = true
-        }
-    }
-
     val pending_share = pending.pending_share.value
     val pending_share_token = pending.pending_share_token.value
     androidx.compose.runtime.LaunchedEffect(pending_share_token, is_signed_in_state, is_locked) {
@@ -997,7 +1020,12 @@ private fun AsterNavHost() {
     val guard_rescue_context = androidx.compose.ui.platform.LocalContext.current
     androidx.compose.runtime.LaunchedEffect(is_signed_in_state, is_locked) {
         if (!is_signed_in_state || is_locked) return@LaunchedEffect
-        if (!org.astermail.android.ui.guard.take_guard_setup_after_rescue(guard_rescue_context)) return@LaunchedEffect
+        val open_guard_setup = kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                org.astermail.android.ui.guard.take_guard_setup_after_rescue(guard_rescue_context)
+            }
+        }
+        if (!open_guard_setup) return@LaunchedEffect
         nav_controller.navigate(routes.settings_detail("guard") + "?rescued=true") {
             launchSingleTop = true
         }
@@ -1031,6 +1059,38 @@ private fun AsterNavHost() {
             guard_switch_settings_vm.load_signature()
             nav_controller.navigate(routes.inbox) {
                 popUpTo(0) { inclusive = true }
+            }
+        }
+    }
+    val pending_open_email = pending.pending_open_email_id.value
+    androidx.compose.runtime.LaunchedEffect(pending_open_email, is_signed_in_state, is_locked) {
+        if (pending_open_email.isNullOrBlank() || !is_signed_in_state || is_locked) return@LaunchedEffect
+        val target = guard_accounts_vm.mail_launch_target(pending.pending_open_email_account.value)
+        pending.pending_open_email_id.value = null
+        pending.pending_open_email_account.value = null
+        val open_email = {
+            org.astermail.android.notifications.notification_open_marker.note(pending_open_email)
+            nav_controller.navigate(routes.mail_detail_for(pending_open_email)) {
+                launchSingleTop = true
+            }
+        }
+        val switch_to = target.account_id
+        when {
+            target.route == org.astermail.android.guard.guard_launch_route.current -> open_email()
+            target.route == org.astermail.android.guard.guard_launch_route.ignore || switch_to == null ->
+                pending.pending_reveal_email_id.value = null
+            else -> guard_accounts_vm.switch_account(switch_to) { restored ->
+                if (!restored) {
+                    pending.pending_reveal_email_id.value = null
+                    return@switch_account
+                }
+                guard_switch_settings_vm.reset_for_account_switch()
+                guard_switch_settings_vm.load_preferences(force = true)
+                guard_switch_settings_vm.load_signature()
+                nav_controller.navigate(routes.inbox) {
+                    popUpTo(0) { inclusive = true }
+                }
+                open_email()
             }
         }
     }
@@ -2717,16 +2777,12 @@ private fun InboxWithDrawer(nav_controller: NavHostController) {
         prefs?.learned_category_senders,
         learned_categories_known,
     ) {
-        if (prefs != null) {
-            if (learned_categories_known) {
-                mail_vm.set_category_preferences(
-                    prefs.custom_categories.orEmpty(),
-                    prefs.learn_from_category_moves,
-                    prefs.learned_category_senders,
-                )
-            } else {
-                mail_vm.set_custom_categories(prefs.custom_categories.orEmpty())
-            }
+        if (prefs != null && learned_categories_known) {
+            mail_vm.set_category_preferences(
+                prefs.custom_categories.orEmpty(),
+                prefs.learn_from_category_moves,
+                prefs.learned_category_senders,
+            )
         }
     }
 
@@ -2734,8 +2790,8 @@ private fun InboxWithDrawer(nav_controller: NavHostController) {
         mail_vm.learned_category_edits.collect { settings_vm.apply_learned_category_edit(it) }
     }
 
-    androidx.compose.runtime.LaunchedEffect(prefs?.conversation_grouping) {
-        if (prefs != null) mail_vm.set_conversation_grouping(prefs.conversation_grouping)
+    androidx.compose.runtime.LaunchedEffect(prefs?.conversation_grouping, learned_categories_known) {
+        if (prefs != null && learned_categories_known) mail_vm.set_conversation_grouping(prefs.conversation_grouping)
     }
 
     androidx.compose.runtime.LaunchedEffect(prefs) {

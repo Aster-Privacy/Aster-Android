@@ -22,7 +22,6 @@
 package org.astermail.android.ui.settings.detail
 
 import compose.icons.TablerIcons
-import kotlinx.coroutines.CancellationException
 import org.astermail.android.design.acrylic
 import org.astermail.android.design.auto_mirrored
 import org.astermail.android.ui.common.show_copy_failed_toast
@@ -1048,14 +1047,13 @@ fun DeveloperScreen(on_back: () -> Unit, on_open: (id: String) -> Unit = {}) {
                     subtitle = stringResource(R.string.cache_resets_subtitle),
                     icon = TablerIcons.Trash,
                     on_click = {
-                        try {
-                            context.cacheDir.deleteRecursively()
-                            cache_cleared = true
-                            org.astermail.android.ui.common.app_toast.show(cache_cleared_text.toString())
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (_: Throwable) {
-                            org.astermail.android.ui.common.app_toast.show(cache_clear_failed_text.toString())
+                        org.astermail.android.util.run_off_main(
+                            work = { runCatching { context.cacheDir.deleteRecursively() }.isSuccess },
+                        ) { cleared ->
+                            if (cleared) cache_cleared = true
+                            org.astermail.android.ui.common.app_toast.show(
+                                (if (cleared) cache_cleared_text else cache_clear_failed_text).toString(),
+                            )
                         }
                     },
                 )
@@ -2145,11 +2143,13 @@ fun LanguageScreen(on_back: () -> Unit, on_open: (id: String) -> Unit = {}) {
                 ),
             )
         }
-        org.astermail.android.settings.app_language.store_code(context, code)
-        if (!org.astermail.android.settings.app_language.platform_managed && activity != null &&
-            !org.astermail.android.settings.app_language.refresh_in_place(activity)
-        ) {
-            activity.recreate()
+        org.astermail.android.settings.app_language.store_code(context, code) {
+            if (!org.astermail.android.settings.app_language.platform_managed && activity != null &&
+                !activity.isFinishing && !activity.isDestroyed &&
+                !org.astermail.android.settings.app_language.refresh_in_place(activity)
+            ) {
+                activity.recreate()
+            }
         }
     }
 

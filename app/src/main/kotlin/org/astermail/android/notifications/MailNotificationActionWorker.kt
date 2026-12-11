@@ -52,6 +52,11 @@ class MailNotificationActionWorker(
         val item_id = inputData.getString(KEY_ITEM_ID)?.takeIf { it.isNotBlank() } ?: return Result.success()
         val action = inputData.getString(KEY_ACTION) ?: return Result.success()
         if (action !in supported_actions) return Result.success()
+        val notified_account = inputData.getString(KEY_ACCOUNT).orEmpty()
+        if (!runs_in_account(notified_account, MailPollingWorker.current_account_tag(context))) {
+            runCatching { MailPollingWorker.show_action_failed(context, item_id, action, notified_account) }
+            return Result.failure()
+        }
         val entry_point = try {
             EntryPointAccessors.fromApplication(
                 context.applicationContext,
@@ -88,7 +93,7 @@ class MailNotificationActionWorker(
                     runCatching { search_index?.update_read(item_id, false) }
                     MailReadEvents.emit(MailReadEvents.Event.Failed(item_id))
                 }
-                runCatching { MailPollingWorker.show_action_failed(context, item_id, action) }
+                runCatching { MailPollingWorker.show_action_failed(context, item_id, action, notified_account) }
                 Result.failure()
             }
         }
@@ -104,6 +109,7 @@ class MailNotificationActionWorker(
     companion object {
         const val KEY_ITEM_ID = "mail_notification_item_id"
         const val KEY_ACTION = "mail_notification_action"
+        const val KEY_ACCOUNT = "mail_notification_account"
         const val ACTION_ARCHIVE = "archive"
         const val ACTION_TRASH = "trash"
         const val ACTION_MARK_READ = "mark_read"
@@ -119,7 +125,10 @@ class MailNotificationActionWorker(
             else -> MailActionAttempt.GiveUp
         }
 
-        fun enqueue(context: Context, item_id: String, action: String) {
+        fun runs_in_account(notified_account: String, current_account: String): Boolean =
+            notified_account.isBlank() || notified_account == current_account
+
+        fun enqueue(context: Context, item_id: String, action: String, notified_account: String) {
             if (item_id.isBlank()) return
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -130,6 +139,7 @@ class MailNotificationActionWorker(
                     Data.Builder()
                         .putString(KEY_ITEM_ID, item_id)
                         .putString(KEY_ACTION, action)
+                        .putString(KEY_ACCOUNT, notified_account)
                         .build(),
                 )
                 .setBackoffCriteria(BackoffPolicy.LINEAR, 15, TimeUnit.SECONDS)
