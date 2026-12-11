@@ -4291,7 +4291,7 @@ class MailViewModelTest {
             stats_gate.await()
         }
         vm.on_process_background()
-        clock += 10 * 60_000L
+        clock += 31 * 60_000L
         vm.on_process_foreground()
         runCurrent()
 
@@ -4383,7 +4383,7 @@ class MailViewModelTest {
         val list_gate = kotlinx.coroutines.CompletableDeferred<Result<InboxPage>>()
         coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } coAnswers { list_gate.await() }
         vm.on_process_background()
-        clock += 10 * 60_000L
+        clock += 31 * 60_000L
         vm.on_process_foreground()
         runCurrent()
 
@@ -4411,7 +4411,7 @@ class MailViewModelTest {
 
         coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.failure(java.io.IOException("offline"))
         vm.on_process_background()
-        clock += 10 * 60_000L
+        clock += 31 * 60_000L
         vm.on_process_foreground()
         advanceUntilIdle()
 

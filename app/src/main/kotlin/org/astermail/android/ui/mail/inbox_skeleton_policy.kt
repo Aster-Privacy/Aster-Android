@@ -59,7 +59,8 @@ internal fun inbox_skeleton_wanted(
     if (rows_deriving) return skeleton_showing
     if (refill_pending) return true
     if (refreshing_known_empty || emptied_by_action) return false
-    return cache_pending || loading_without_rows || (!showing_error && waiting_for_rows)
+    if (cache_pending) return skeleton_showing
+    return loading_without_rows || (!showing_error && waiting_for_rows)
 }
 
 internal fun filtered_inbox_skeleton_wanted(

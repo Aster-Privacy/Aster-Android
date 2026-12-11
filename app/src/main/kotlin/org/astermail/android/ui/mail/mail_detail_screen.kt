@@ -749,7 +749,9 @@ fun MailDetailScreen(
     }
 
     val detail_grouping = detail_conversation_grouping(
-        preference = settings_state.preferences?.conversation_grouping,
+        preference = settings_state.preferences
+            ?.takeIf { settings_state.preferences_authoritative || settings_state.preferences_cached }
+            ?.conversation_grouping,
         preferences_locked = settings_state.preferences_locked,
         fallback = mail_vm.is_conversation_grouping_enabled,
     )

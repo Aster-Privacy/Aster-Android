@@ -202,6 +202,13 @@ fun folder_cache_layout_grouping(signature: String?): Boolean? =
         else -> null
     }
 
+fun folder_cache_layout_order(signature: String?): String? =
+    signature
+        ?.split(":")
+        ?.firstOrNull { it.startsWith("o") }
+        ?.removePrefix("o")
+        ?.takeIf { it.isNotBlank() && it != "desc" }
+
 fun folder_cache_skeleton_allowed(cache_pending: Boolean, cached_count: Int): Boolean =
     !cache_pending && cached_count == 0
 

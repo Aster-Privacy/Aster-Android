@@ -52,6 +52,10 @@ class ForegroundSyncTest {
     private var foreground = true
     private var disk_rows: List<InboxItem> = emptyList()
     private val envelope_requests = mutableListOf<Boolean?>()
+    private val new_mail = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 4)
+    private var stored_layout: String? = null
+    private var stored_categories: String? = null
+    private var cache_clears = 0
 
     @Before
     fun setup() {
@@ -74,7 +78,7 @@ class ForegroundSyncTest {
             CompletableDeferred(kotlinx.coroutines.runBlocking { firstArg<suspend () -> Any?>().invoke() })
         }
         every { repository.send_result_events } returns kotlinx.coroutines.flow.MutableSharedFlow()
-        every { repository.new_mail_events } returns kotlinx.coroutines.flow.MutableSharedFlow()
+        every { repository.new_mail_events } returns new_mail
         every { repository.pending_undo_send } returns kotlinx.coroutines.flow.MutableStateFlow(null)
         every { repository.optimistic_sends } returns kotlinx.coroutines.flow.MutableStateFlow(emptyList())
         every { repository.reaction_holds } returns
@@ -94,6 +98,9 @@ class ForegroundSyncTest {
         val folder_cache_store = mockk<FolderCacheStore>(relaxed = true)
         every { folder_cache_store.cached_stats(any()) } returns null
         coEvery { folder_cache_store.rows(any(), any()) } answers { disk_rows }
+        every { folder_cache_store.layout_signature() } answers { stored_layout }
+        every { folder_cache_store.categories_signature() } answers { stored_categories }
+        coEvery { folder_cache_store.clear_all() } coAnswers { cache_clears += 1 }
         val identity_pins = mockk<org.astermail.android.mail.ratchet.RatchetIdentityPinStore>(relaxed = true)
         every { identity_pins.unacknowledged_changes } returns kotlinx.coroutines.flow.MutableStateFlow(emptyList())
         val built = MailViewModel(
@@ -150,7 +157,7 @@ class ForegroundSyncTest {
     private fun serve(vararg pages: () -> Result<InboxPage>): () -> Int {
         var calls = 0
         envelope_requests.clear()
-        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = captureNullable(envelope_requests)) } answers {
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), order = any(), include_spam = any(), include_trash = any(), include_envelope = captureNullable(envelope_requests)) } answers {
             val next = pages[calls.coerceAtMost(pages.size - 1)]
             calls += 1
             next()
@@ -427,7 +434,7 @@ class ForegroundSyncTest {
     }
 
     @Test
-    fun `a short switch after a stale sync refreshes the list`() = runTest {
+    fun `a return within 30 minutes keeps the list without fetching it`() = runTest {
         val calls = serve({ Result.success(page("a")) }, { Result.success(page("new", "a")) })
         vm.load_inbox("inbox")
         advanceUntilIdle()
@@ -436,10 +443,201 @@ class ForegroundSyncTest {
         vm.on_process_background()
         clock += 8_000L
         vm.on_process_foreground()
+        vm.refresh_on_resume("inbox")
+        vm.refresh_after_background()
+        vm.on_live_sync_event(LiveSyncEvent.connected)
+        advanceUntilIdle()
+
+        assertEquals(1, calls())
+        assertEquals(listOf("a"), vm.inbox_state.value.items.map { it.id })
+
+        clock += 31 * 60_000L
+        vm.on_process_background()
+        clock += 8_000L
+        vm.on_process_foreground()
         advanceUntilIdle()
 
         assertEquals(2, calls())
         assertEquals("new", vm.inbox_state.value.items.first().id)
+    }
+
+    @Test
+    fun `mail announced while away is fetched on return inside the cooldown`() = runTest {
+        val calls = serve({ Result.success(page("a")) }, { Result.success(page("new", "a")) })
+        vm.load_inbox("inbox")
+        advanceUntilIdle()
+
+        vm.on_process_background()
+        foreground = false
+        clock += 8_000L
+        new_mail.emit(Unit)
+        advanceUntilIdle()
+        assertEquals(1, calls())
+
+        foreground = true
+        vm.on_process_foreground()
+        advanceUntilIdle()
+
+        assertEquals(2, calls())
+        assertEquals("new", vm.inbox_state.value.items.first().id)
+    }
+
+    @Test
+    fun `changed counts on return fetch the list inside the cooldown`() = runTest {
+        val calls = serve({ Result.success(page("a", "b")) }, { Result.success(page("b")) })
+        coEvery { repository.get_stats() } returns Result.success(MailUserStatsResponse(inbox = 2, unread = 2))
+        vm.load_inbox("inbox")
+        vm.load_stats(force = true)
+        advanceUntilIdle()
+
+        coEvery { repository.get_stats() } returns Result.success(MailUserStatsResponse(inbox = 1, unread = 1))
+        vm.on_process_background()
+        clock += 10 * 60_000L
+        vm.on_process_foreground()
+        advanceUntilIdle()
+
+        assertEquals(2, calls())
+        assertEquals(listOf("b"), vm.inbox_state.value.items.map { it.id })
+    }
+
+    @Test
+    fun `cold start with saved sorting and categories keeps the cached list in place`() = runTest {
+        var fingerprint = 1
+        var rules_known = false
+        every { repository.custom_categories_fingerprint } answers { fingerprint }
+        every { repository.ensure_custom_categories_loaded() } answers {
+            rules_known = true
+            fingerprint = 9
+        }
+        every { repository.set_custom_categories(any()) } answers {
+            val changed = !rules_known
+            rules_known = true
+            fingerprint = 9
+            changed
+        }
+        stored_layout = folder_cache_layout_signature(grouping = true, list_order = "asc", custom_categories = 9)
+        stored_categories = "9"
+        start_with_disk_rows("a", "b")
+        val calls = serve({ Result.success(page("a", "b", "new")) })
+        val shown = mutableListOf<InboxUiState>()
+        backgroundScope.launch { vm.inbox_state.collect { shown += it } }
+        runCurrent()
+
+        vm.load_inbox("inbox")
+        runCurrent()
+        vm.set_custom_categories(emptyList())
+        vm.set_list_order("asc")
+        advanceUntilIdle()
+
+        val first = shown.indexOfFirst { it.items.isNotEmpty() }
+        assertTrue(shown.drop(first).all { state -> state.items.map { it.id }.containsAll(listOf("a", "b")) })
+        assertFalse(shown.any { it.is_refreshing })
+        assertEquals(0, cache_clears)
+        assertEquals(1, calls())
+    }
+
+    @Test
+    fun `changed categories at cold start refresh the cached list without a spinner`() = runTest {
+        every { repository.custom_categories_fingerprint } returns 9
+        every { repository.set_custom_categories(any()) } returns true
+        stored_categories = "5"
+        start_with_disk_rows("a", "b")
+        serve({ Result.success(page("new", "a", "b")) })
+        runCurrent()
+        val shown = mutableListOf<InboxUiState>()
+        backgroundScope.launch { vm.inbox_state.collect { shown += it } }
+        runCurrent()
+
+        vm.set_custom_categories(emptyList())
+        advanceUntilIdle()
+
+        assertFalse(shown.any { it.is_refreshing || it.items.isEmpty() })
+        assertEquals(listOf("new", "a", "b"), vm.inbox_state.value.items.map { it.id })
+    }
+
+    @Test
+    fun `switching to a folder saved on disk keeps its rows while it syncs`() = runTest {
+        serve({ Result.success(page("a")) })
+        vm.load_inbox("inbox")
+        advanceUntilIdle()
+        disk_rows = listOf(row("a"), row("b"))
+        val pending = CompletableDeferred<Result<InboxPage>>()
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), order = any(), include_spam = any(), include_trash = any(), include_envelope = any()) } coAnswers { pending.await() }
+
+        vm.load_inbox("all")
+        runCurrent()
+        assertEquals(listOf("a", "b"), vm.inbox_state.value.items.map { it.id })
+        assertFalse(vm.inbox_state.value.initial)
+
+        pending.complete(Result.success(page("new", "a", "b")))
+        advanceUntilIdle()
+        assertEquals(listOf("new", "a", "b"), vm.inbox_state.value.items.map { it.id })
+    }
+
+    @Test
+    fun `new mail from a quiet sync appears readable instead of as a placeholder`() = runTest {
+        start_with_disk_rows("a")
+        val unread_body = row("new").copy(sender_name = "Placeholder", is_envelope_missing = true, is_decrypt_pending = true)
+        serve({ Result.success(InboxPage(listOf(unread_body, row("a")), false, null, 2)) })
+        coEvery { repository.refill_missing_envelopes(any(), any()) } coAnswers {
+            kotlinx.coroutines.delay(400L)
+            mapOf("new" to row("new"))
+        }
+        val shown = mutableListOf<InboxUiState>()
+        backgroundScope.launch { vm.inbox_state.collect { shown += it } }
+        runCurrent()
+        vm.load_inbox("inbox")
+        advanceUntilIdle()
+
+        assertEquals(listOf("new", "a"), vm.inbox_state.value.items.map { it.id })
+        assertFalse(shown.any { state -> state.items.any { it.sender_name == "Placeholder" } })
+    }
+
+    @Test
+    fun `new mail is shown before older rows finish checking and the check skips envelopes`() = runTest {
+        start_with_disk_rows("a", "b")
+        val second = CompletableDeferred<Result<InboxPage>>()
+        var calls = 0
+        envelope_requests.clear()
+        coEvery {
+            repository.fetch_inbox(any(), any(), any(), any(), order = any(), include_spam = any(), include_trash = any(), include_envelope = captureNullable(envelope_requests))
+        } coAnswers {
+            calls += 1
+            if (calls == 1) Result.success(InboxPage(listOf(row("new"), row("a")), true, "next", 3)) else second.await()
+        }
+        runCurrent()
+        vm.load_inbox("inbox")
+        runCurrent()
+
+        assertEquals(2, calls)
+        assertEquals(listOf("new", "a", "b"), vm.inbox_state.value.items.map { it.id })
+
+        second.complete(Result.success(page("b")))
+        advanceUntilIdle()
+        assertEquals(listOf("new", "a", "b"), vm.inbox_state.value.items.map { it.id })
+        assertEquals(listOf<Boolean?>(false, false), envelope_requests.toList())
+    }
+
+    @Test
+    fun `an opened message is readable before the rest of its thread arrives`() = runTest {
+        serve({ Result.success(page("a")) })
+        vm.load_inbox("inbox")
+        advanceUntilIdle()
+        val rest = CompletableDeferred<Result<List<ThreadMessageDecrypted>>>()
+        coEvery { repository.fetch_thread(any(), any(), any()) } coAnswers { rest.await() }
+        coEvery { repository.fetch_single_message("a") } returns Result.success(row("a"))
+        coEvery { repository.decrypt_single_thread_message(any()) } returns opened_message("a")
+
+        vm.load_thread("a")
+        runCurrent()
+
+        assertEquals("Body a", vm.thread_state.value.messages.single().body_text)
+        assertTrue(vm.thread_state.value.is_partial)
+
+        rest.complete(Result.success(listOf(opened_message("a"))))
+        advanceUntilIdle()
+        assertEquals(listOf("a"), vm.thread_state.value.messages.map { it.id })
+        assertFalse(vm.thread_state.value.is_loading)
     }
 
     private fun opened_message(id: String) = ThreadMessageDecrypted(

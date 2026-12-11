@@ -305,7 +305,10 @@ class MailViewModel @Inject constructor(
             CategorySignatureAction.reload -> {
                 folder_cache.clear()
                 folder_cache_time.clear()
-                reload_keeping_items(replace_items = true, keep_inflight_load = true)
+                reload_keeping_items(
+                    replace_items = _inbox_state.value.list_loaded_at > 0L,
+                    keep_inflight_load = true,
+                )
                 return
             }
             CategorySignatureAction.reset -> Unit
@@ -320,7 +323,15 @@ class MailViewModel @Inject constructor(
         replace_on_revalidate = true
         replace_keeps_depth = keep_position
         refresh_job?.cancel()
-        refresh()
+        if (_inbox_state.value.items.isEmpty()) {
+            refresh()
+            return
+        }
+        inbox_load_job?.cancel()
+        _inbox_state.update {
+            it.copy(is_loading = false, initial = false, is_refreshing = false, cache_pending = false)
+        }
+        silent_revalidate(_inbox_state.value.current_folder)
     }
 
     val is_conversation_grouping_enabled: Boolean
@@ -857,8 +868,10 @@ class MailViewModel @Inject constructor(
     }
 
     init {
-        folder_cache_layout_grouping(runCatching { folder_cache_store.layout_signature() }.getOrNull())
-            ?.let { repository.set_conversation_grouping(it) }
+        val saved_layout = runCatching { folder_cache_store.layout_signature() }.getOrNull()
+        folder_cache_layout_grouping(saved_layout)?.let { repository.set_conversation_grouping(it) }
+        list_order = folder_cache_layout_order(saved_layout)
+        runCatching { repository.ensure_custom_categories_loaded() }
         search_index_manager.add_read_overlay(index_read_overlay)
         prime_folder_cache(_inbox_state.value.current_folder)
         watch_identity_key_arrival()
@@ -1248,7 +1261,7 @@ class MailViewModel @Inject constructor(
         folder_cache_time.clear()
         val signature = list_layout_signature()
         if (folder_cache_store.layout_signature() == signature) {
-            reload_keeping_items(replace_items = true)
+            reload_keeping_items(replace_items = _inbox_state.value.list_loaded_at > 0L)
             return
         }
         clear_folder_cache_store()
@@ -1408,16 +1421,25 @@ class MailViewModel @Inject constructor(
         val now = override_clock_ms()
         val long_away = resume_refresh_due(since, now)
         val s = _inbox_state.value
-        val list_due = wake_sync_due(s.list_loaded_at, 0L, now)
-        if (!long_away && !list_due) return
+        val check_due = wake_sync_due(s.list_loaded_at, 0L, now)
+        if (!long_away && !check_due && !resume_stale) return
         foreground_refresh_at_ms = now
-        if (long_away) refresh_stats_after_return(stale = true)
+        if (long_away) refresh_stats_after_return(stale = true) else refresh_stats_after_return()
+        resume_open_thread()
         if (s.is_loading_more || s.is_refreshing) return
-        if (!list_due) return
+        if (!list_sync_due(s, now)) return
+        resume_stale = false
         _inbox_state.update { it.copy(list_stale_since = now) }
         start_wake_sync(replace_stale = true)
-        resume_open_thread()
     }
+
+    private fun list_sync_due(state: InboxUiState, now: Long): Boolean = open_sync_due(
+        list_loaded_at = state.list_loaded_at,
+        announced = resume_stale,
+        has_items = state.items.isNotEmpty(),
+        has_error = state.error != null,
+        now = now,
+    )
 
     private fun resume_open_thread() {
         val thread = _thread_state.value
@@ -1492,6 +1514,7 @@ class MailViewModel @Inject constructor(
     private fun refresh_stats_after_return(
         stale: Boolean = stats_stale(_inbox_state.value.stats_loaded_at, override_clock_ms()),
     ) {
+        follow_count_change = true
         if (!stale) {
             load_stats(force = true)
             return
@@ -1500,6 +1523,8 @@ class MailViewModel @Inject constructor(
         if (_inbox_state.value.stats != null) _inbox_state.update { it.copy(stats_refreshing = true) }
         start_stats_fetch(debounce = false)
     }
+
+    @Volatile private var follow_count_change = false
 
     private fun foreground_refresh_recent(): Boolean =
         override_clock_ms() - foreground_refresh_at_ms in 0..RESUME_FRESH_MS
@@ -1876,22 +1901,48 @@ class MailViewModel @Inject constructor(
 
     @Volatile private var replace_keeps_depth = false
 
-    private suspend fun verify_loaded_rows(first: InboxPage, folder: String, is_read: Boolean?): InboxPage {
+    private suspend fun verify_loaded_rows(
+        first: InboxPage,
+        folder: String,
+        is_read: Boolean?,
+        include_envelope: Boolean?,
+        still_current: () -> Boolean,
+    ): InboxPage {
         val state = _inbox_state.value
+        val head = fill_new_rows(first, state.items)
         if (!revalidation_walks_shown_rows(replace_on_revalidate, replace_keeps_depth, state.current_folder == folder)) {
-            return first
+            return head
         }
         val now = System.currentTimeMillis()
         val shown = state.items.filter {
             folder_matches(folder, it) && !restore_protected(it.id, now) && !removal_suppressed(it.id, folder, now)
         }
+        val ascending = list_order != null
+        if (!has_unchecked_rows(head, shown, ascending)) return head
+        if (!replace_on_revalidate && still_current()) show_first_page(head, folder)
         val walk_page_size = org.astermail.android.api.network.effective_inbox_page_size(
             configured_page_size = org.astermail.android.api.network.MAX_INBOX_PAGE_SIZE,
             low_network = org.astermail.android.api.network.low_network_state.active(),
         )
-        return collect_revalidation_pages(first, shown, ascending = list_order != null) { cursor ->
-            fetch_for_folder(folder, cursor = cursor, limit = walk_page_size, is_read = is_read)
+        val walked = collect_revalidation_pages(head, shown, ascending) { cursor ->
+            fetch_for_folder(
+                folder,
+                cursor = cursor,
+                limit = walk_page_size,
+                is_read = is_read,
+                include_envelope = include_envelope,
+            )
         }
+        return fill_new_rows(walked, _inbox_state.value.items)
+    }
+
+    private fun show_first_page(page: InboxPage, folder: String) {
+        val merge = merge_with_previous(page, _inbox_state.value.items, folder)
+        val items = apply_demo_overlay(
+            apply_tag_overrides(apply_category_overrides(apply_pin_overrides(apply_star_overrides(apply_read_and_reaction_overrides(merge.items))))),
+            folder,
+        )
+        _inbox_state.update { it.copy(items = items) }
     }
 
     private fun merge_page(page: InboxPage, prior_items: List<InboxItem>, folder: String): MergeResult {
@@ -1900,6 +1951,27 @@ class MailViewModel @Inject constructor(
         replace_keeps_depth = false
         val replaced = merge_with_previous(page, emptyList(), folder)
         return replaced.copy(items = folder_cache_carry_decrypted(replaced.items, prior_items))
+    }
+
+    private suspend fun fill_new_rows(page: InboxPage, shown: List<InboxItem>): InboxPage {
+        if (shown.isEmpty()) return page
+        val shown_ids = shown.mapTo(HashSet()) { it.id }
+        val rows = page.items.filter { it.is_envelope_missing && it.id !in shown_ids }
+        if (rows.isEmpty()) return page
+        val filled = HashMap<String, InboxItem>()
+        kotlinx.coroutines.withTimeoutOrNull(NEW_ROW_FILL_BUDGET_MS) {
+            filled.putAll(indexed_rows_for(rows))
+            val remaining = rows.filter { it.id !in filled }
+            if (remaining.isEmpty()) return@withTimeoutOrNull
+            try {
+                filled.putAll(repository.refill_missing_envelopes(remaining, NEW_ROW_FILL_BUDGET_MS))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                return@withTimeoutOrNull
+            }
+        }
+        return page.copy(items = replace_refilled_items(page.items, filled))
     }
 
     private fun reload_keeping_items(replace_items: Boolean, keep_inflight_load: Boolean = false) {
@@ -2031,11 +2103,12 @@ class MailViewModel @Inject constructor(
         )
         if (!probed) prime_folder_cache(folder)
         val load_gen = ++inbox_load_generation
+        val include_envelope = list_refresh_include_envelope(seeded)
         inbox_load_job = viewModelScope.launch {
             val first_fetch = async {
                 runCatching {
                     kotlinx.coroutines.withTimeout(INBOX_FETCH_BACKSTOP_MS) {
-                        fetch_for_folder(folder).getOrThrow()
+                        fetch_for_folder(folder, include_envelope = include_envelope).getOrThrow()
                     }
                 }
             }
@@ -2087,12 +2160,18 @@ class MailViewModel @Inject constructor(
                 kotlinx.coroutines.delay(500L)
                 result = runCatching {
                     kotlinx.coroutines.withTimeout(INBOX_FETCH_BACKSTOP_MS) {
-                        fetch_for_folder(folder).getOrThrow()
+                        fetch_for_folder(folder, include_envelope = include_envelope).getOrThrow()
                     }
                 }
             }
             if (load_gen != inbox_load_generation) return@launch
-            result = result.map { verify_loaded_rows(it, folder, is_read = null) }
+            result = result.map { page ->
+                verify_loaded_rows(page, folder, is_read = null, include_envelope = include_envelope) {
+                    load_gen == inbox_load_generation &&
+                        _inbox_state.value.current_folder == folder &&
+                        read_filter_allows_cache_write(_inbox_state.value.read_filter)
+                }
+            }
             if (_inbox_state.value.current_folder != folder) return@launch
             if (load_gen != inbox_load_generation) return@launch
             if (!read_filter_allows_cache_write(_inbox_state.value.read_filter)) return@launch
@@ -2162,26 +2241,25 @@ class MailViewModel @Inject constructor(
 
     fun refresh_on_resume(folder: String) {
         val current = _inbox_state.value
-        val loaded_at = list_loaded_time(folder)
-        val age = if (loaded_at == null) Long.MAX_VALUE else System.currentTimeMillis() - loaded_at
-        val fresh = !resume_stale &&
-            current.current_folder == folder &&
-            current.items.isNotEmpty() &&
-            current.error == null &&
-            age in 0..RESUME_FRESH_MS
-        resume_stale = false
-        if (foreground_refresh_recent() && current.current_folder == folder) return
+        val same_folder = current.current_folder == folder
+        if (foreground_refresh_recent() && same_folder && !resume_stale) return
         refresh_stats_after_return()
-        if (fresh) return
-        load_inbox(folder, force = true)
+        if (same_folder && !list_sync_due(current, override_clock_ms())) return
+        resume_stale = false
+        if (same_folder && current.list_loaded_at > 0L && current.items.isNotEmpty() && !current.is_loading) {
+            silent_revalidate(folder)
+        } else {
+            load_inbox(folder, force = true)
+        }
         retry_resume_revalidate(folder)
     }
 
     fun refresh_after_background() {
-        if (foreground_refresh_recent()) return
+        if (foreground_refresh_recent() && !resume_stale) return
         refresh_stats_after_return()
         val s = _inbox_state.value
-        if (!s.initial && !s.is_loading && !s.is_loading_more && !s.is_refreshing) {
+        if (!inbox_busy(s) && list_sync_due(s, override_clock_ms())) {
+            resume_stale = false
             silent_revalidate(s.current_folder)
             retry_resume_revalidate(s.current_folder)
         }
@@ -2215,6 +2293,8 @@ class MailViewModel @Inject constructor(
 
     @Volatile private var last_live_event_at = 0L
 
+    @Volatile private var live_change_pending = false
+
     private fun sync_paused(): Boolean = runCatching { repository.session_locked() }.getOrDefault(false)
 
     private fun inbox_busy(s: InboxUiState): Boolean =
@@ -2223,6 +2303,7 @@ class MailViewModel @Inject constructor(
     override fun on_live_sync_event(event: LiveSyncEvent) {
         last_live_event_at = override_clock_ms()
         if (sync_paused()) return
+        if (event == LiveSyncEvent.connected) follow_count_change = true else live_change_pending = true
         live_sync_job?.cancel()
         live_sync_job = viewModelScope.launch {
             kotlinx.coroutines.delay(LIVE_SYNC_DEBOUNCE_MS)
@@ -2235,7 +2316,14 @@ class MailViewModel @Inject constructor(
                 } ?: return@launch
                 if (sync_paused()) return@launch
             }
-            silent_revalidate(_inbox_state.value.current_folder)
+            val s = _inbox_state.value
+            if (!live_change_pending &&
+                (silent_revalidate_job?.isActive == true || !list_sync_due(s, override_clock_ms()))
+            ) {
+                return@launch
+            }
+            live_change_pending = false
+            silent_revalidate(s.current_folder)
         }
     }
 
@@ -2287,7 +2375,15 @@ class MailViewModel @Inject constructor(
                 kotlinx.coroutines.withTimeout(INBOX_FETCH_BACKSTOP_MS) {
                     fetch_for_folder(folder, is_read = is_read, include_envelope = include_envelope).getOrThrow()
                 }
-            }.map { verify_loaded_rows(it, folder, is_read) }
+            }.map { page ->
+                verify_loaded_rows(page, folder, is_read, include_envelope) {
+                    account_generation == gen &&
+                        inbox_load_generation == load_gen &&
+                        refresh_generation == refresh_gen &&
+                        _inbox_state.value.current_folder == folder &&
+                        _inbox_state.value.read_filter == read_filter
+                }
+            }
             if (account_generation != gen) return@launch
             if (inbox_load_generation != load_gen || refresh_generation != refresh_gen) return@launch
             if (_inbox_state.value.current_folder != folder) return@launch
@@ -2729,7 +2825,10 @@ class MailViewModel @Inject constructor(
                 prune_read_flips()
                 val overlay = pending_stats_overlay(started)
                 val signal = inbox_count_signal(stats)
-                val grew = inbox_count_grew(last_inbox_count_signal, signal)
+                val previous_signal = last_inbox_count_signal
+                val moved = inbox_count_grew(previous_signal, signal) ||
+                    (follow_count_change && previous_signal != null && previous_signal != signal)
+                follow_count_change = false
                 last_inbox_count_signal = signal
                 stats_owner_account = account_id
                 if (account_id == stats_seed_blocked_account) stats_seed_blocked_account = null
@@ -2742,7 +2841,7 @@ class MailViewModel @Inject constructor(
                         stats_refreshing = false,
                     )
                 }
-                if (grew) follow_inbox_count_growth(started)
+                if (moved) follow_inbox_count_growth(started)
             }
         }
     }
@@ -3121,7 +3220,7 @@ class MailViewModel @Inject constructor(
                 paint_cached_bodies(item_id, thread_gen)
             }
             val in_flight = if (message_preloader.pending(item_id) != null) {
-                withTimeoutOrNull(thread_open_timeout_ms()) { message_preloader.await_and_take(item_id) }
+                withTimeoutOrNull(PRELOAD_JOIN_WAIT_MS) { message_preloader.await_and_take(item_id) }
                     ?.takeIf { it.grouped == grouping && it.messages.isNotEmpty() }
             } else {
                 null
@@ -3171,6 +3270,7 @@ class MailViewModel @Inject constructor(
             val thread_token = item?.thread_token?.takeIf { grouping }
             if (thread_token != null) {
                 val fallback = listOf(message_from_item_safe(item))
+                show_opened_message(item, fallback.first(), thread_gen)
                 val reusable = if (seed_token == thread_token) {
                     early_thread?.await()?.takeIf { it.isSuccess }
                 } else {
@@ -3516,6 +3616,25 @@ class MailViewModel @Inject constructor(
         val source = repository.resolve_missing_envelope(item)
         val thread_item = thread_item_from_mail_item(source.raw_item)
         return repository.decrypt_single_thread_message(thread_item)
+    }
+
+    private fun show_opened_message(item: InboxItem, opened: ThreadMessageDecrypted, thread_gen: Long) {
+        if (!opened.has_readable_body()) return
+        _thread_state.update { current ->
+            if (thread_gen != thread_load_generation || !current.is_loading) return@update current
+            if (current.item != null && current.item.id != item.id) return@update current
+            val shown = if (current.item == null) emptyList() else current.messages
+            if (shown.any { it.id == opened.id && it.has_readable_body() }) return@update current
+            val messages = include_opened_message(shown, opened)
+            apply_thread_read_overrides(
+                current.copy(
+                    messages = messages,
+                    item = retain_loaded_item(current.item, item),
+                    is_partial = true,
+                    pending_message_count = (item.thread_message_count - messages.size).coerceAtLeast(0),
+                ),
+            )
+        }
     }
 
     private suspend fun message_from_item_safe(item: InboxItem): ThreadMessageDecrypted = try {
@@ -7443,7 +7562,14 @@ class MailViewModel @Inject constructor(
                 kotlinx.coroutines.withTimeout(PULL_REFRESH_BACKSTOP_MS) {
                     fetch_for_folder(folder, is_read = is_read, include_envelope = include_envelope).getOrThrow()
                 }
-            }.map { verify_loaded_rows(it, folder, is_read) }
+            }.map { page ->
+                verify_loaded_rows(page, folder, is_read, include_envelope) {
+                    account_generation == gen &&
+                        refresh_generation == refresh_gen &&
+                        _inbox_state.value.current_folder == folder &&
+                        _inbox_state.value.read_filter == read_filter
+                }
+            }
             if (account_generation != gen) return@launch
             if (refresh_gen != refresh_generation) return@launch
             if (_inbox_state.value.current_folder != folder || _inbox_state.value.read_filter != read_filter) {
@@ -8213,6 +8339,9 @@ internal fun tab_scan_continues(
     pages_scanned: Int,
     has_more: Boolean,
 ): Boolean = tab_filtered && has_more && tab_rows_added < TAB_SCAN_MIN_ROWS && pages_scanned < TAB_SCAN_MAX_PAGES
+
+internal const val NEW_ROW_FILL_BUDGET_MS = 4_000L
+internal const val PRELOAD_JOIN_WAIT_MS = 1_000L
 
 internal fun list_refresh_include_envelope(shown: List<InboxItem>): Boolean? =
     if (shown.any(::inbox_row_is_settled)) false else null

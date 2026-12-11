@@ -2717,16 +2717,12 @@ private fun InboxWithDrawer(nav_controller: NavHostController) {
         prefs?.learned_category_senders,
         learned_categories_known,
     ) {
-        if (prefs != null) {
-            if (learned_categories_known) {
-                mail_vm.set_category_preferences(
-                    prefs.custom_categories.orEmpty(),
-                    prefs.learn_from_category_moves,
-                    prefs.learned_category_senders,
-                )
-            } else {
-                mail_vm.set_custom_categories(prefs.custom_categories.orEmpty())
-            }
+        if (prefs != null && learned_categories_known) {
+            mail_vm.set_category_preferences(
+                prefs.custom_categories.orEmpty(),
+                prefs.learn_from_category_moves,
+                prefs.learned_category_senders,
+            )
         }
     }
 
@@ -2734,8 +2730,8 @@ private fun InboxWithDrawer(nav_controller: NavHostController) {
         mail_vm.learned_category_edits.collect { settings_vm.apply_learned_category_edit(it) }
     }
 
-    androidx.compose.runtime.LaunchedEffect(prefs?.conversation_grouping) {
-        if (prefs != null) mail_vm.set_conversation_grouping(prefs.conversation_grouping)
+    androidx.compose.runtime.LaunchedEffect(prefs?.conversation_grouping, learned_categories_known) {
+        if (prefs != null && learned_categories_known) mail_vm.set_conversation_grouping(prefs.conversation_grouping)
     }
 
     androidx.compose.runtime.LaunchedEffect(prefs) {
