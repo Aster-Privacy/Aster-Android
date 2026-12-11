@@ -29,6 +29,7 @@ import java.io.ByteArrayOutputStream
 import java.math.BigInteger
 import java.security.SecureRandom
 import java.util.Locale
+import org.astermail.android.util.keep_finished_work
 import org.astermail.android.util.passphrase_chars
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -805,7 +806,7 @@ class AuthRepository @Inject constructor(
         var handed_over = false
         try {
             complete.trusted_device_token?.takeIf { it.isNotBlank() }?.let { token ->
-                trusted_device_store.put_token(challenge.email, token)
+                remember_trusted_device(challenge.email, token)
             }
             val vault_secret = passphrase ?: credentials.password_bytes
             if (vault_secret !== credentials.password_bytes) credentials.password_bytes.fill(0)
@@ -823,6 +824,12 @@ class AuthRepository @Inject constructor(
         }
     }
 
+    private suspend fun remember_trusted_device(email: String, token: String) {
+        withContext(NonCancellable) {
+            withContext(Dispatchers.IO) { trusted_device_store.put_token(email, token) }
+        }
+    }
+
     fun webauthn_origin(): String = api_client.webauthn_origin.trimEnd('/')
 
     fun login_device_label(): String = org.astermail.android.guard.guard_device_label()
@@ -834,7 +841,7 @@ class AuthRepository @Inject constructor(
     ) {
         if (trust_device) {
             outcome.trusted_device_token?.takeIf { it.isNotBlank() }?.let { token ->
-                trusted_device_store.put_token(challenge.email, token)
+                remember_trusted_device(challenge.email, token)
             }
         }
         val enroll_input = challenge.login_v3_enroll_input
@@ -865,18 +872,20 @@ class AuthRepository @Inject constructor(
         login_enrollment: PendingLoginEnrollment?,
     ) = with_wiped_login_secrets(password_bytes, password_hash_bytes) {
         try {
-            mail_repository.pause_pending_drain()
-            try {
-                complete_login_while_drain_paused(
-                    login_resp,
-                    password_bytes,
-                    password_hash_bytes,
-                    salt_bytes,
-                    user_hash,
-                    login_enrollment,
-                )
-            } finally {
-                mail_repository.resume_pending_drain()
+            keep_finished_work(Dispatchers.IO) {
+                mail_repository.pause_pending_drain()
+                try {
+                    complete_login_while_drain_paused(
+                        login_resp,
+                        password_bytes,
+                        password_hash_bytes,
+                        salt_bytes,
+                        user_hash,
+                        login_enrollment,
+                    )
+                } finally {
+                    mail_repository.resume_pending_drain()
+                }
             }
         } catch (failed: Throwable) {
             login_enrollment?.wipe()
@@ -1740,11 +1749,11 @@ class AuthRepository @Inject constructor(
     }
 
     @OptIn(coil.annotation.ExperimentalCoilApi::class)
-    suspend fun try_restore_session(account_id: String): Boolean {
-        if (secrets_locked()) return false
+    suspend fun try_restore_session(account_id: String): Boolean = keep_finished_work(Dispatchers.IO) {
+        if (secrets_locked()) return@keep_finished_work false
         mail_repository.pause_pending_drain()
         try {
-            return restore_session_while_drain_paused(account_id)
+            restore_session_while_drain_paused(account_id)
         } finally {
             mail_repository.resume_pending_drain()
         }
@@ -1796,6 +1805,12 @@ class AuthRepository @Inject constructor(
             loader.memoryCache?.clear()
             loader.diskCache?.clear()
         }
+        org.astermail.android.billing.AttachmentLimits.reset()
+        org.astermail.android.billing.AvailablePlansCache.reset()
+        org.astermail.android.billing.PlanLimitsCache.reset()
+        org.astermail.android.contacts.ContactPhotoDirectory.clear()
+        org.astermail.android.notifications.NotificationAvatars.clear()
+        org.astermail.android.security.SenderTrustStore.clear_contacts()
         _active_account_id.value = account_id
         _is_signed_in.value = true
         _session_expired.value = false
@@ -1822,14 +1837,15 @@ class AuthRepository @Inject constructor(
 
     fun has_stored_session(account_id: String): Boolean = session_snapshot_store.has(account_id)
 
-    suspend fun remove_stored_account(account_id: String) {
-        if (account_id == session_key_store.get_user_id()) return
+    suspend fun remove_stored_account(account_id: String): Unit = keep_finished_work(Dispatchers.IO) {
+        if (account_id == session_key_store.get_user_id()) return@keep_finished_work
         val email = account_store.get_all().firstOrNull { it.id == account_id }?.email
         email?.let { runCatching { trusted_device_store.clear(it) } }
         runCatching { identity_pins.get().clear_account(account_id) }
         runCatching { session_snapshot_store.remove(account_id) }
         runCatching { account_store.remove(account_id) }
         runCatching { org.astermail.android.crypto.VaultOpenFloor.forget(account_id) }
+        Unit
     }
 
     private fun key_history_limit(): Int {
@@ -1870,308 +1886,310 @@ class AuthRepository @Inject constructor(
         totp_code: String? = null,
         key_assertion: (suspend () -> org.astermail.android.api.security.StepUpKeyAssertion)? = null,
     ): Result<org.astermail.android.mail.SentMailResealSummary> = runCatching {
-        require(new_password.length >= 12) { "new password must be at least 12 characters" }
-        require(new_password.length <= 128) { "new password must be at most 128 characters" }
+        keep_finished_work(Dispatchers.Default) {
+            require(new_password.length >= 12) { "new password must be at least 12 characters" }
+            require(new_password.length <= 128) { "new password must be at most 128 characters" }
 
-        val current_password_bytes = current_password.toByteArray(Charsets.UTF_8)
-        val new_password_bytes = new_password.toByteArray(Charsets.UTF_8)
+            val current_password_bytes = current_password.toByteArray(Charsets.UTF_8)
+            val new_password_bytes = new_password.toByteArray(Charsets.UTF_8)
 
-        val step_up = step_up_salt()
-            ?: throw ApiError.UnknownError(context.getString(R.string.session_expired_sign_in))
-        val stored_salt = step_up.salt
+            val step_up = step_up_salt()
+                ?: throw ApiError.UnknownError(context.getString(R.string.session_expired_sign_in))
+            val stored_salt = step_up.salt
 
-        val current_password_hash = try {
-            derive_step_up_proof(current_password_bytes, step_up)
-        } catch (refused: SecurityException) {
-            current_password_bytes.fill(0)
-            new_password_bytes.fill(0)
-            throw refused
-        }
-        val account_on_v2 = on_pin_thread { login_pins.is_pinned(step_up.pin_keys) }
-
-        vault_commit_mutex.lock()
-        var vault_lock_held = true
-        val release_vault_lock = {
-            if (vault_lock_held) {
-                vault_lock_held = false
-                vault_commit_mutex.unlock()
-            }
-        }
-        try {
-            val server_vault = try {
-                keys_api.fetch_current_vault()
-            } catch (cancelled: CancellationException) {
+            val current_password_hash = try {
+                derive_step_up_proof(current_password_bytes, step_up)
+            } catch (refused: SecurityException) {
                 current_password_bytes.fill(0)
                 new_password_bytes.fill(0)
-                throw cancelled
-            } catch (_: Throwable) {
-                CurrentVaultResult.Unavailable
+                throw refused
             }
-            val (encrypted_vault_b64, vault_nonce_b64) = when (server_vault) {
-                is CurrentVaultResult.Available -> server_vault.encrypted_vault to server_vault.vault_nonce
-                CurrentVaultResult.Missing -> session_key_store.get_encrypted_vault()
-                CurrentVaultResult.Unavailable -> null
-            } ?: run {
-                current_password_bytes.fill(0)
-                new_password_bytes.fill(0)
-                throw if (server_vault == CurrentVaultResult.Unavailable) {
-                    ApiError.NetworkError
-                } else {
-                    ApiError.UnknownError(context.getString(R.string.session_unavailable_sign_in_again))
+            val account_on_v2 = on_pin_thread { login_pins.is_pinned(step_up.pin_keys) }
+
+            vault_commit_mutex.lock()
+            var vault_lock_held = true
+            val release_vault_lock = {
+                if (vault_lock_held) {
+                    vault_lock_held = false
+                    vault_commit_mutex.unlock()
                 }
             }
-
-            val reported_iterations = when (server_vault) {
-                is CurrentVaultResult.Available -> server_vault.vault_kdf_iterations
-                else -> session_key_store.get_vault_kdf_iterations()
-            }
-            var opened_iterations = VaultKdf.DEFAULT_ITERATIONS
-            val vault_plain = try {
-                CryptoNative.unwrap_vault(
-                    base64_decode(encrypted_vault_b64),
-                    base64_decode(vault_nonce_b64),
-                    current_password_bytes,
-                    reported_iterations,
-                    recovered_write_count = (server_vault as? CurrentVaultResult.Available)?.vault_recovered_write_count,
-                ).also { opened_iterations = it.iterations }.plaintext
-            } catch (cancelled: CancellationException) {
-                current_password_bytes.fill(0)
-                new_password_bytes.fill(0)
-                throw cancelled
-            } catch (_: org.astermail.android.crypto.VaultOpenRefusedException) {
-                current_password_bytes.fill(0)
-                new_password_bytes.fill(0)
-                throw ApiError.ValidationError(
-                    listOf(context.getString(R.string.password_change_vault_refused)),
-                    "CLIENT_MESSAGE",
-                )
-            } catch (_: Throwable) {
-                current_password_bytes.fill(0)
-                new_password_bytes.fill(0)
-                throw ApiError.ValidationError(
-                    listOf(context.getString(R.string.current_password_incorrect)),
-                    "CLIENT_MESSAGE",
-                )
-            }
-
-            val vault_obj = org.json.JSONObject(String(vault_plain, Charsets.UTF_8))
-            vault_plain.fill(0)
-            val generation_floor = session_key_store.vault_generation_floor()
-            if (org.astermail.android.crypto.storage_rotation.is_rolled_back_vault(vault_obj, generation_floor)) {
-                current_password_bytes.fill(0)
-                new_password_bytes.fill(0)
-                throw ApiError.NetworkError
-            }
-            prepare_password_change_vault(
-                vault_obj,
-                org.astermail.android.crypto.storage_rotation.local_storage_keys(session_key_store),
-                java.time.Instant.now().toString(),
-                generation_floor,
-            )
-
-            val opened_history_rows = vault_history_for_change(fold_vault_history()) { open_vault_history(current_password_bytes) }
-            val covered_history_rows = opened_history_rows?.let { rows ->
-                val history_passphrase = passphrase_chars(current_password_bytes)
-                try {
-                    fold_and_cover_history_rows(
-                        vault_obj,
-                        rows,
-                        java.time.Instant.now().toString(),
-                        { key -> pgp_key_unlocks(key, history_passphrase) },
-                        key_history_limit(),
-                    )
-                } finally {
-                    history_passphrase.fill(' ')
-                }
-            }.orEmpty()
-
-            val sent_mail_conversion = password_change_sent_mail.convert_before_change(
-                vault_obj.optString("identity_key", "").ifBlank { vault_obj.optString("identity_private_key", "") },
-                current_password_bytes,
-            )
-
-            val current_identity = vault_obj.optString("identity_private_key", "")
-            if (current_identity.isNotBlank()) {
-                retire_identity_key_into_history(vault_obj, current_identity)
-            }
-
-            val old_pgp_passphrase = passphrase_chars(current_password_bytes)
-            val new_pgp_passphrase = passphrase_chars(new_password_bytes)
             try {
-                reprotect_vault_pgp_keys(vault_obj, old_pgp_passphrase, new_pgp_passphrase)
-            } finally {
-                old_pgp_passphrase.fill(' ')
-                new_pgp_passphrase.fill(' ')
-            }
-
-            val preserved_data_kek = try {
-                ensure_master_key_vault(vault_obj, current_password_bytes)
-            } catch (_: UnsupportedVaultKdfException) {
-                current_password_bytes.fill(0)
-                new_password_bytes.fill(0)
-                throw ApiError.ValidationError(
-                    listOf(context.getString(R.string.password_change_web_required)),
-                    "CLIENT_MESSAGE",
-                )
-            }
-
-            retain_password_storage_keys(
-                vault_obj,
-                current_password_bytes,
-                ::base64_encode,
-                retired_hashes = session_key_store.retired_storage_key_hashes(),
-            )
-
-            org.astermail.android.mail.ratchet.fold_local_ratchet_keys_into_vault(vault_obj, session_key_store)
-            val vault_key_fingerprints = org.astermail.android.mail.ratchet.collect_vault_key_fingerprints(vault_obj)
-            val absorbed_history_digests = absorbed_history_rows_field(covered_history_rows) { row ->
-                history_kept_by(vault_obj, listOf(row))
-            }
-
-            val updated_vault_bytes = vault_obj.toString().toByteArray(Charsets.UTF_8)
-            var vault_iterations = VaultKdf.LEVEL2_ITERATIONS
-            var new_envelope = CryptoNative.encrypt_vault_with_password(
-                updated_vault_bytes,
-                new_password_bytes,
-                vault_iterations,
-                BoundWriteSwitches.refresh_for_vault_write(),
-            )
-            updated_vault_bytes.fill(0)
-
-            val new_salt = ByteArray(32).also { SecureRandom().nextBytes(it) }
-            val new_password_hash = CryptoNative.derive_pbkdf2_hash(
-                new_password_bytes, new_salt, pbkdf2_iterations,
-            )
-            val new_password_hash_v2 = LoginProof.derive_v2(new_password_hash)
-
-            val second_factor_code = totp_code?.trim()?.takeIf { it.isNotEmpty() }
-            var key_proof: org.astermail.android.api.security.StepUpKeyAssertion? = null
-            suspend fun send_change(body: ChangePasswordRequest): org.astermail.android.api.settings.ChangePasswordResponse {
-                val attempt = body.copy(totp_code = second_factor_code, hardware_key_assertion = key_proof)
-                return try {
-                    settings_api.change_password(attempt)
-                } catch (error: Throwable) {
-                    if (error is kotlinx.coroutines.CancellationException) throw error
-                    val wants_key = org.astermail.android.settings.reauth_demand_of(error) ==
-                        org.astermail.android.settings.ReauthDemand.security_key
-                    if (!wants_key || second_factor_code != null || key_proof != null || key_assertion == null) throw error
-                    val proof = withContext(Dispatchers.Main) { key_assertion() }
-                    key_proof = proof
-                    settings_api.change_password(attempt.copy(hardware_key_assertion = proof))
+                val server_vault = try {
+                    keys_api.fetch_current_vault()
+                } catch (cancelled: CancellationException) {
+                    current_password_bytes.fill(0)
+                    new_password_bytes.fill(0)
+                    throw cancelled
+                } catch (_: Throwable) {
+                    CurrentVaultResult.Unavailable
                 }
-            }
-            withContext(NonCancellable) {
-                val request = ChangePasswordRequest(
-                    current_password_hash = base64_encode(current_password_hash),
-                    new_password_hash = base64_encode(new_password_hash),
-                    new_password_hash_v2 = base64_encode(new_password_hash_v2),
-                    new_password_salt = base64_encode(new_salt),
-                    new_encrypted_vault = base64_encode(new_envelope.encrypted_vault),
-                    new_vault_nonce = base64_encode(new_envelope.vault_nonce),
-                    vault_format = MASTER_KEY_VAULT_FORMAT,
-                    vault_key_fingerprints = vault_key_fingerprints.takeIf { it.isNotEmpty() },
-                    vault_kdf_iterations = VaultKdf.to_server(vault_iterations),
-                    expected_vault_sha256 = expected_vault_sha256(server_vault),
-                    storage_key_ids = org.astermail.android.crypto.storage_rotation.collect_storage_key_ids(vault_obj),
-                    vault_history_absorbed = vault_history_absorbed_field(absorbed_history_digests != null),
-                    vault_history_absorbed_sha256 = absorbed_history_digests,
+                val (encrypted_vault_b64, vault_nonce_b64) = when (server_vault) {
+                    is CurrentVaultResult.Available -> server_vault.encrypted_vault to server_vault.vault_nonce
+                    CurrentVaultResult.Missing -> session_key_store.get_encrypted_vault()
+                    CurrentVaultResult.Unavailable -> null
+                } ?: run {
+                    current_password_bytes.fill(0)
+                    new_password_bytes.fill(0)
+                    throw if (server_vault == CurrentVaultResult.Unavailable) {
+                        ApiError.NetworkError
+                    } else {
+                        ApiError.UnknownError(context.getString(R.string.session_unavailable_sign_in_again))
+                    }
+                }
+
+                val reported_iterations = when (server_vault) {
+                    is CurrentVaultResult.Available -> server_vault.vault_kdf_iterations
+                    else -> session_key_store.get_vault_kdf_iterations()
+                }
+                var opened_iterations = VaultKdf.DEFAULT_ITERATIONS
+                val vault_plain = try {
+                    CryptoNative.unwrap_vault(
+                        base64_decode(encrypted_vault_b64),
+                        base64_decode(vault_nonce_b64),
+                        current_password_bytes,
+                        reported_iterations,
+                        recovered_write_count = (server_vault as? CurrentVaultResult.Available)?.vault_recovered_write_count,
+                    ).also { opened_iterations = it.iterations }.plaintext
+                } catch (cancelled: CancellationException) {
+                    current_password_bytes.fill(0)
+                    new_password_bytes.fill(0)
+                    throw cancelled
+                } catch (_: org.astermail.android.crypto.VaultOpenRefusedException) {
+                    current_password_bytes.fill(0)
+                    new_password_bytes.fill(0)
+                    throw ApiError.ValidationError(
+                        listOf(context.getString(R.string.password_change_vault_refused)),
+                        "CLIENT_MESSAGE",
+                    )
+                } catch (_: Throwable) {
+                    current_password_bytes.fill(0)
+                    new_password_bytes.fill(0)
+                    throw ApiError.ValidationError(
+                        listOf(context.getString(R.string.current_password_incorrect)),
+                        "CLIENT_MESSAGE",
+                    )
+                }
+
+                val vault_obj = org.json.JSONObject(String(vault_plain, Charsets.UTF_8))
+                vault_plain.fill(0)
+                val generation_floor = session_key_store.vault_generation_floor()
+                if (org.astermail.android.crypto.storage_rotation.is_rolled_back_vault(vault_obj, generation_floor)) {
+                    current_password_bytes.fill(0)
+                    new_password_bytes.fill(0)
+                    throw ApiError.NetworkError
+                }
+                prepare_password_change_vault(
+                    vault_obj,
+                    org.astermail.android.crypto.storage_rotation.local_storage_keys(session_key_store),
+                    java.time.Instant.now().toString(),
+                    generation_floor,
                 )
-                val response = try {
-                    send_change(request)
-                } catch (error: ApiError.Conflict) {
-                    if (!org.astermail.android.crypto.storage_rotation.is_level2_not_admitted(error)) throw error
-                    if (opened_iterations == VaultKdf.LEVEL2_ITERATIONS) throw error
-                    vault_iterations = VaultKdf.DEFAULT_ITERATIONS
-                    val fallback_bytes = vault_obj.toString().toByteArray(Charsets.UTF_8)
-                    new_envelope = try {
-                        CryptoNative.encrypt_vault_with_password(
-                            fallback_bytes,
-                            new_password_bytes,
-                            vault_iterations,
-                            BoundWriteSwitches.vault(),
+
+                val opened_history_rows = vault_history_for_change(fold_vault_history()) { open_vault_history(current_password_bytes) }
+                val covered_history_rows = opened_history_rows?.let { rows ->
+                    val history_passphrase = passphrase_chars(current_password_bytes)
+                    try {
+                        fold_and_cover_history_rows(
+                            vault_obj,
+                            rows,
+                            java.time.Instant.now().toString(),
+                            { key -> pgp_key_unlocks(key, history_passphrase) },
+                            key_history_limit(),
                         )
                     } finally {
-                        fallback_bytes.fill(0)
+                        history_passphrase.fill(' ')
                     }
-                    send_change(
-                        request.copy(
-                            new_encrypted_vault = base64_encode(new_envelope.encrypted_vault),
-                            new_vault_nonce = base64_encode(new_envelope.vault_nonce),
-                            vault_kdf_iterations = null,
-                        ),
+                }.orEmpty()
+
+                val sent_mail_conversion = password_change_sent_mail.convert_before_change(
+                    vault_obj.optString("identity_key", "").ifBlank { vault_obj.optString("identity_private_key", "") },
+                    current_password_bytes,
+                )
+
+                val current_identity = vault_obj.optString("identity_private_key", "")
+                if (current_identity.isNotBlank()) {
+                    retire_identity_key_into_history(vault_obj, current_identity)
+                }
+
+                val old_pgp_passphrase = passphrase_chars(current_password_bytes)
+                val new_pgp_passphrase = passphrase_chars(new_password_bytes)
+                try {
+                    reprotect_vault_pgp_keys(vault_obj, old_pgp_passphrase, new_pgp_passphrase)
+                } finally {
+                    old_pgp_passphrase.fill(' ')
+                    new_pgp_passphrase.fill(' ')
+                }
+
+                val preserved_data_kek = try {
+                    ensure_master_key_vault(vault_obj, current_password_bytes)
+                } catch (_: UnsupportedVaultKdfException) {
+                    current_password_bytes.fill(0)
+                    new_password_bytes.fill(0)
+                    throw ApiError.ValidationError(
+                        listOf(context.getString(R.string.password_change_web_required)),
+                        "CLIENT_MESSAGE",
                     )
                 }
-                org.astermail.android.crypto.VaultBindingFloor.note_written(
-                    new_envelope.bound,
-                    encrypted_vault = new_envelope.encrypted_vault,
-                )
-                org.astermail.android.crypto.VaultOpenFloor.note_written(vault_iterations)
 
-                session_key_store.put_data_kek(preserved_data_kek)
-                session_key_store.put_legacy_keks(
-                    append_storage_keks(session_key_store.get_legacy_keks().orEmpty(), vault_legacy_kek_values(vault_obj)),
-                )
-                session_key_store.put(if (account_on_v2) new_password_hash_v2 else new_password_hash)
-                session_key_store.put_passphrase(new_password_bytes)
-                session_key_store.get_user_id()?.let { owner_id ->
-                    if (!stored_salt.contentEquals(new_salt)) {
-                        session_key_store.retire_password_salts(owner_id, listOf(stored_salt))
-                    }
-                }
-                session_key_store.put_password_salt(new_salt)
-                runCatching { login_salt_records.put(step_up.record_keys, new_salt) }
-                session_key_store.put_encrypted_vault(
-                    base64_encode(new_envelope.encrypted_vault),
-                    base64_encode(new_envelope.vault_nonce),
-                    vault_iterations,
-                )
-                vault_identity_key(vault_obj).takeIf { it.isNotBlank() }?.let {
-                    session_key_store.put_identity_key(it)
-                }
-                absorb_previous_keys_and_keks(vault_obj)
-                org.astermail.android.crypto.PgpDecryptor.clear_caches()
-                release_vault_lock()
-                schedule_storage_rekey()
-
-                SessionRefreshGate.mutex.withLock {
-                    response.csrf_token?.let { api_client.set_csrf(it) }
-                    response.access_token?.let {
-                        token_store.save(it, response.refresh_token ?: token_store.refresh_token ?: it)
-                        api_client.invalidate_bearer_cache()
-                    }
-                }
-
-                val pgp_rewrapped = runCatching { rewrap_server_pgp_key(new_password) }.isSuccess
-
-                runCatching { session_key_store.get_user_id()?.let { save_session_snapshot(it) } }
-
-                val reseal = password_change_sent_mail.reseal_after_change(
-                    sent_mail_conversion,
+                retain_password_storage_keys(
+                    vault_obj,
                     current_password_bytes,
-                    new_password_bytes,
-                    pgp_rewrapped,
+                    ::base64_encode,
+                    retired_hashes = session_key_store.retired_storage_key_hashes(),
                 )
 
-                mail_repository.clear_caches()
-                database().decrypted_mail_dao().clear_all()
-                database().folder_row_dao().clear_all()
-                database().message_body_dao().clear_all()
-                database().message_body_index_dao().clear_all()
-                database().thread_snapshot_dao().clear_all()
-                session_key_store.get_user_email()?.let { trusted_device_store.clear(it) }
-                schedule_ratchet_bootstrap(bypass_debounce = true)
+                org.astermail.android.mail.ratchet.fold_local_ratchet_keys_into_vault(vault_obj, session_key_store)
+                val vault_key_fingerprints = org.astermail.android.mail.ratchet.collect_vault_key_fingerprints(vault_obj)
+                val absorbed_history_digests = absorbed_history_rows_field(covered_history_rows) { row ->
+                    history_kept_by(vault_obj, listOf(row))
+                }
 
-                current_password_hash.fill(0)
-                new_password_hash.fill(0)
-                new_password_hash_v2.fill(0)
-                current_password_bytes.fill(0)
-                new_password_bytes.fill(0)
-                stored_salt.fill(0)
-                preserved_data_kek.fill(0)
-                reseal
+                val updated_vault_bytes = vault_obj.toString().toByteArray(Charsets.UTF_8)
+                var vault_iterations = VaultKdf.LEVEL2_ITERATIONS
+                var new_envelope = CryptoNative.encrypt_vault_with_password(
+                    updated_vault_bytes,
+                    new_password_bytes,
+                    vault_iterations,
+                    BoundWriteSwitches.refresh_for_vault_write(),
+                )
+                updated_vault_bytes.fill(0)
+
+                val new_salt = ByteArray(32).also { SecureRandom().nextBytes(it) }
+                val new_password_hash = CryptoNative.derive_pbkdf2_hash(
+                    new_password_bytes, new_salt, pbkdf2_iterations,
+                )
+                val new_password_hash_v2 = LoginProof.derive_v2(new_password_hash)
+
+                val second_factor_code = totp_code?.trim()?.takeIf { it.isNotEmpty() }
+                var key_proof: org.astermail.android.api.security.StepUpKeyAssertion? = null
+                suspend fun send_change(body: ChangePasswordRequest): org.astermail.android.api.settings.ChangePasswordResponse {
+                    val attempt = body.copy(totp_code = second_factor_code, hardware_key_assertion = key_proof)
+                    return try {
+                        settings_api.change_password(attempt)
+                    } catch (error: Throwable) {
+                        if (error is kotlinx.coroutines.CancellationException) throw error
+                        val wants_key = org.astermail.android.settings.reauth_demand_of(error) ==
+                            org.astermail.android.settings.ReauthDemand.security_key
+                        if (!wants_key || second_factor_code != null || key_proof != null || key_assertion == null) throw error
+                        val proof = withContext(Dispatchers.Main) { key_assertion() }
+                        key_proof = proof
+                        settings_api.change_password(attempt.copy(hardware_key_assertion = proof))
+                    }
+                }
+                withContext(NonCancellable) {
+                    val request = ChangePasswordRequest(
+                        current_password_hash = base64_encode(current_password_hash),
+                        new_password_hash = base64_encode(new_password_hash),
+                        new_password_hash_v2 = base64_encode(new_password_hash_v2),
+                        new_password_salt = base64_encode(new_salt),
+                        new_encrypted_vault = base64_encode(new_envelope.encrypted_vault),
+                        new_vault_nonce = base64_encode(new_envelope.vault_nonce),
+                        vault_format = MASTER_KEY_VAULT_FORMAT,
+                        vault_key_fingerprints = vault_key_fingerprints.takeIf { it.isNotEmpty() },
+                        vault_kdf_iterations = VaultKdf.to_server(vault_iterations),
+                        expected_vault_sha256 = expected_vault_sha256(server_vault),
+                        storage_key_ids = org.astermail.android.crypto.storage_rotation.collect_storage_key_ids(vault_obj),
+                        vault_history_absorbed = vault_history_absorbed_field(absorbed_history_digests != null),
+                        vault_history_absorbed_sha256 = absorbed_history_digests,
+                    )
+                    val response = try {
+                        send_change(request)
+                    } catch (error: ApiError.Conflict) {
+                        if (!org.astermail.android.crypto.storage_rotation.is_level2_not_admitted(error)) throw error
+                        if (opened_iterations == VaultKdf.LEVEL2_ITERATIONS) throw error
+                        vault_iterations = VaultKdf.DEFAULT_ITERATIONS
+                        val fallback_bytes = vault_obj.toString().toByteArray(Charsets.UTF_8)
+                        new_envelope = try {
+                            CryptoNative.encrypt_vault_with_password(
+                                fallback_bytes,
+                                new_password_bytes,
+                                vault_iterations,
+                                BoundWriteSwitches.vault(),
+                            )
+                        } finally {
+                            fallback_bytes.fill(0)
+                        }
+                        send_change(
+                            request.copy(
+                                new_encrypted_vault = base64_encode(new_envelope.encrypted_vault),
+                                new_vault_nonce = base64_encode(new_envelope.vault_nonce),
+                                vault_kdf_iterations = null,
+                            ),
+                        )
+                    }
+                    org.astermail.android.crypto.VaultBindingFloor.note_written(
+                        new_envelope.bound,
+                        encrypted_vault = new_envelope.encrypted_vault,
+                    )
+                    org.astermail.android.crypto.VaultOpenFloor.note_written(vault_iterations)
+
+                    session_key_store.put_data_kek(preserved_data_kek)
+                    session_key_store.put_legacy_keks(
+                        append_storage_keks(session_key_store.get_legacy_keks().orEmpty(), vault_legacy_kek_values(vault_obj)),
+                    )
+                    session_key_store.put(if (account_on_v2) new_password_hash_v2 else new_password_hash)
+                    session_key_store.put_passphrase(new_password_bytes)
+                    session_key_store.get_user_id()?.let { owner_id ->
+                        if (!stored_salt.contentEquals(new_salt)) {
+                            session_key_store.retire_password_salts(owner_id, listOf(stored_salt))
+                        }
+                    }
+                    session_key_store.put_password_salt(new_salt)
+                    runCatching { login_salt_records.put(step_up.record_keys, new_salt) }
+                    session_key_store.put_encrypted_vault(
+                        base64_encode(new_envelope.encrypted_vault),
+                        base64_encode(new_envelope.vault_nonce),
+                        vault_iterations,
+                    )
+                    vault_identity_key(vault_obj).takeIf { it.isNotBlank() }?.let {
+                        session_key_store.put_identity_key(it)
+                    }
+                    absorb_previous_keys_and_keks(vault_obj)
+                    org.astermail.android.crypto.PgpDecryptor.clear_caches()
+                    release_vault_lock()
+                    schedule_storage_rekey()
+
+                    SessionRefreshGate.mutex.withLock {
+                        response.csrf_token?.let { api_client.set_csrf(it) }
+                        response.access_token?.let {
+                            token_store.save(it, response.refresh_token ?: token_store.refresh_token ?: it)
+                            api_client.invalidate_bearer_cache()
+                        }
+                    }
+
+                    val pgp_rewrapped = runCatching { rewrap_server_pgp_key(new_password) }.isSuccess
+
+                    runCatching { session_key_store.get_user_id()?.let { save_session_snapshot(it) } }
+
+                    val reseal = password_change_sent_mail.reseal_after_change(
+                        sent_mail_conversion,
+                        current_password_bytes,
+                        new_password_bytes,
+                        pgp_rewrapped,
+                    )
+
+                    mail_repository.clear_caches()
+                    database().decrypted_mail_dao().clear_all()
+                    database().folder_row_dao().clear_all()
+                    database().message_body_dao().clear_all()
+                    database().message_body_index_dao().clear_all()
+                    database().thread_snapshot_dao().clear_all()
+                    session_key_store.get_user_email()?.let { trusted_device_store.clear(it) }
+                    schedule_ratchet_bootstrap(bypass_debounce = true)
+
+                    current_password_hash.fill(0)
+                    new_password_hash.fill(0)
+                    new_password_hash_v2.fill(0)
+                    current_password_bytes.fill(0)
+                    new_password_bytes.fill(0)
+                    stored_salt.fill(0)
+                    preserved_data_kek.fill(0)
+                    reseal
+                }
+            } finally {
+                release_vault_lock()
             }
-        } finally {
-            release_vault_lock()
         }
     }
 
@@ -2215,15 +2233,17 @@ class AuthRepository @Inject constructor(
     }
 
     suspend fun logout_all(): Result<Unit> = withContext(NonCancellable) {
-        runCatching {
-            var remaining = account_store.count() + 1
-            while (remaining-- > 0) {
-                sign_out(remove_account = true)
-                if (!_is_signed_in.value) break
+        withContext(Dispatchers.IO) {
+            runCatching {
+                var remaining = account_store.count() + 1
+                while (remaining-- > 0) {
+                    sign_out(remove_account = true)
+                    if (!_is_signed_in.value) break
+                }
+                runCatching { org.astermail.android.mail.clear_folder_cache_stats(context, null) }
+                _active_account_id.value = null
+                _is_signed_in.value = false
             }
-            runCatching { org.astermail.android.mail.clear_folder_cache_stats(context, null) }
-            _active_account_id.value = null
-            _is_signed_in.value = false
         }
     }
 
@@ -3037,9 +3057,9 @@ class AuthRepository @Inject constructor(
         }
     }
 
-    suspend fun try_refresh_vault_keys(): Boolean {
-        if (secrets_locked()) return false
-        return try {
+    suspend fun try_refresh_vault_keys(): Boolean = withContext(Dispatchers.Default) {
+        if (secrets_locked()) return@withContext false
+        try {
             val vault = auth_api.get_vault()
             val store_server_vault = {
                 session_key_store.put_encrypted_vault(
@@ -3050,7 +3070,7 @@ class AuthRepository @Inject constructor(
             }
             val passphrase = session_key_store.get_passphrase() ?: run {
                 store_server_vault()
-                return false
+                return@withContext false
             }
             try {
                 val vault_plain = try {
@@ -3106,83 +3126,85 @@ class AuthRepository @Inject constructor(
             ),
         )
         withContext(NonCancellable) {
-            val current_id = session_key_store.get_user_id()
-            val current_email = session_key_store.get_user_email()
-            on_pin_thread {
-                runCatching {
-                    login_pins.unpin(LoginProof.account_pin_keys(current_id, current_email))
-                    login_pins.unpin_v3_for_account(current_id, LoginProof.account_pin_keys(null, current_email))
+            withContext(Dispatchers.IO) {
+                val current_id = session_key_store.get_user_id()
+                val current_email = session_key_store.get_user_email()
+                on_pin_thread {
+                    runCatching {
+                        login_pins.unpin(LoginProof.account_pin_keys(current_id, current_email))
+                        login_pins.unpin_v3_for_account(current_id, LoginProof.account_pin_keys(null, current_email))
+                    }
+                    runCatching { login_salt_records.remove(login_record_keys(null, current_email)) }
                 }
-                runCatching { login_salt_records.remove(login_record_keys(null, current_email)) }
-            }
-            SessionRefreshGate.mutex.withLock {
-                token_store.clear()
-                api_client.clear_csrf()
-                api_client.invalidate_bearer_cache()
-                session_key_store.clear()
-            }
-            org.astermail.android.folders.folder_lock_store.lock_all()
-            mail_repository.clear_account_data()
-            runCatching { current_id?.let { mail_repository.forget_own_authored(it) } }
-            runCatching { current_id?.let { identity_pins.get().clear_account(it) } }
-            runCatching { org.astermail.android.util.purge_sensitive_export_files(context, 0L) }
-            runCatching { org.astermail.android.ui.mail.evict_email_image_cache() }
-            runCatching { org.astermail.android.ui.mail.clear_inbox_memory_caches() }
-            runCatching { org.astermail.android.ui.mail.remote_image_cache.clear_account(context, current_id) }
-            runCatching { wipe_decrypted_caches(context.cacheDir) }
-            runCatching { theme_store.clear() }
-            runCatching { org.astermail.android.ui.theme.custom_theme_image.delete(context) }
-            runCatching { offer_preferences_store.reset() }
-            runCatching { org.astermail.android.ui.compose.compose_seed_store.clear(context) }
-            runCatching { org.astermail.android.notifications.MutedFolderSync.reset(context) }
-            runCatching { org.astermail.android.notifications.QuietHoursSync.reset(context) }
-            runCatching { org.astermail.android.imports.ExternalAccountHealthStore.reset(context) }
-            runCatching { org.astermail.android.subscriptions.forget_deleted_subscriptions(context, current_email) }
-            cancel_all_notifications()
-            runCatching {
-                val loader = coil.Coil.imageLoader(context)
-                loader.memoryCache?.clear()
-                loader.diskCache?.clear()
-            }
-            runCatching {
-                org.astermail.android.mail.AsterProfileResolverHolder.shared?.clear()
-                org.astermail.android.mail.OwnAddressAvatars.clear()
-                org.astermail.android.security.SenderTrustStore.clear()
-                org.astermail.android.mail.ratchet.RecoveryLaneKeyStore.clear()
-                org.astermail.android.mail.ratchet.SenderKeyInvalidation.invalidate_all()
-                org.astermail.android.contacts.ContactPhotoDirectory.clear()
-                org.astermail.android.notifications.NotificationAvatars.clear()
-            }
-            database().decrypted_mail_dao().clear_all()
-            database().folder_row_dao().clear_all()
-            database().message_body_dao().clear_all()
-            database().message_body_index_dao().clear_all()
-            database().thread_snapshot_dao().clear_all()
-            current_email?.let { trusted_device_store.clear(it) }
-            if (current_id != null) {
-                runCatching { forget_deleted_account_device_recovery(context, current_id) }
-                runCatching { org.astermail.android.mail.clear_folder_cache_stats(context, current_id) }
-                runCatching { mail_repository.clear_pending_actions(current_id) }
-                runCatching { database().contact_cache_dao().clear_for_account(current_id) }
-                runCatching { database().contact_group_cache_dao().clear_for_account(current_id) }
-                val outbox_ids = runCatching {
-                    database().pending_send_dao().get_for_account(current_id).map { it.id }
-                }.getOrDefault(emptyList())
-                runCatching { database().pending_send_dao().clear_for_account(current_id) }
-                runCatching { wipe_outbox_attachments(context.filesDir, outbox_ids) }
-                runCatching { forget_guard_device(current_id) }
-                account_store.remove(current_id)
-                runCatching { session_snapshot_store.remove(current_id) }
-                runCatching { UnifiedPushState.remove_account(context, current_id) }
-                runCatching { org.astermail.android.crypto.VaultOpenFloor.forget(current_id) }
-            }
-            runCatching {
-                wipe_orphaned_outbox_attachments(context.filesDir, database().pending_send_dao().get_all().map { it.id })
-            }
-            if (!restore_first_candidate(current_id)) {
-                _active_account_id.value = null
-                _is_signed_in.value = false
-                runCatching { app_lock_store.get().forget_after_last_sign_out() }
+                SessionRefreshGate.mutex.withLock {
+                    token_store.clear()
+                    api_client.clear_csrf()
+                    api_client.invalidate_bearer_cache()
+                    session_key_store.clear()
+                }
+                org.astermail.android.folders.folder_lock_store.lock_all()
+                mail_repository.clear_account_data()
+                runCatching { current_id?.let { mail_repository.forget_own_authored(it) } }
+                runCatching { current_id?.let { identity_pins.get().clear_account(it) } }
+                runCatching { org.astermail.android.util.purge_sensitive_export_files(context, 0L) }
+                runCatching { org.astermail.android.ui.mail.evict_email_image_cache() }
+                runCatching { org.astermail.android.ui.mail.clear_inbox_memory_caches() }
+                runCatching { org.astermail.android.ui.mail.remote_image_cache.clear_account(context, current_id) }
+                runCatching { wipe_decrypted_caches(context.cacheDir) }
+                runCatching { theme_store.clear() }
+                runCatching { org.astermail.android.ui.theme.custom_theme_image.delete(context) }
+                runCatching { offer_preferences_store.reset() }
+                runCatching { org.astermail.android.ui.compose.compose_seed_store.clear(context) }
+                runCatching { org.astermail.android.notifications.MutedFolderSync.reset(context) }
+                runCatching { org.astermail.android.notifications.QuietHoursSync.reset(context) }
+                runCatching { org.astermail.android.imports.ExternalAccountHealthStore.reset(context) }
+                runCatching { org.astermail.android.subscriptions.forget_deleted_subscriptions(context, current_email) }
+                cancel_all_notifications()
+                runCatching {
+                    val loader = coil.Coil.imageLoader(context)
+                    loader.memoryCache?.clear()
+                    loader.diskCache?.clear()
+                }
+                runCatching {
+                    org.astermail.android.mail.AsterProfileResolverHolder.shared?.clear()
+                    org.astermail.android.mail.OwnAddressAvatars.clear()
+                    org.astermail.android.security.SenderTrustStore.clear()
+                    org.astermail.android.mail.ratchet.RecoveryLaneKeyStore.clear()
+                    org.astermail.android.mail.ratchet.SenderKeyInvalidation.invalidate_all()
+                    org.astermail.android.contacts.ContactPhotoDirectory.clear()
+                    org.astermail.android.notifications.NotificationAvatars.clear()
+                }
+                database().decrypted_mail_dao().clear_all()
+                database().folder_row_dao().clear_all()
+                database().message_body_dao().clear_all()
+                database().message_body_index_dao().clear_all()
+                database().thread_snapshot_dao().clear_all()
+                current_email?.let { trusted_device_store.clear(it) }
+                if (current_id != null) {
+                    runCatching { forget_deleted_account_device_recovery(context, current_id) }
+                    runCatching { org.astermail.android.mail.clear_folder_cache_stats(context, current_id) }
+                    runCatching { mail_repository.clear_pending_actions(current_id) }
+                    runCatching { database().contact_cache_dao().clear_for_account(current_id) }
+                    runCatching { database().contact_group_cache_dao().clear_for_account(current_id) }
+                    val outbox_ids = runCatching {
+                        database().pending_send_dao().get_for_account(current_id).map { it.id }
+                    }.getOrDefault(emptyList())
+                    runCatching { database().pending_send_dao().clear_for_account(current_id) }
+                    runCatching { wipe_outbox_attachments(context.filesDir, outbox_ids) }
+                    runCatching { forget_guard_device(current_id) }
+                    account_store.remove(current_id)
+                    runCatching { session_snapshot_store.remove(current_id) }
+                    runCatching { UnifiedPushState.remove_account(context, current_id) }
+                    runCatching { org.astermail.android.crypto.VaultOpenFloor.forget(current_id) }
+                }
+                runCatching {
+                    wipe_orphaned_outbox_attachments(context.filesDir, database().pending_send_dao().get_all().map { it.id })
+                }
+                if (!restore_first_candidate(current_id)) {
+                    _active_account_id.value = null
+                    _is_signed_in.value = false
+                    runCatching { app_lock_store.get().forget_after_last_sign_out() }
+                }
             }
         }
     }

@@ -21,6 +21,8 @@
 
 package org.astermail.android.auth
 
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
@@ -29,10 +31,13 @@ internal class SignOutTokens(val access: String, val refresh: String?, val csrf:
 internal suspend fun <T : Any> run_sign_out(
     wipe: suspend () -> T?,
     notify_server: suspend (T) -> Unit,
+    work_context: CoroutineContext = Dispatchers.IO,
 ): Result<Unit> = withContext(NonCancellable) {
-    runCatching {
-        val captured = wipe() ?: return@runCatching
-        runCatching { notify_server(captured) }
-        Unit
+    withContext(work_context) {
+        runCatching {
+            val captured = wipe() ?: return@runCatching
+            runCatching { notify_server(captured) }
+            Unit
+        }
     }
 }

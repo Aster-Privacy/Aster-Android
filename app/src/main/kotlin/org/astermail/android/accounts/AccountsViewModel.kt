@@ -138,14 +138,6 @@ class AccountsViewModel @Inject constructor(
             } finally {
                 is_switching = false
             }
-            if (restored) {
-                org.astermail.android.billing.AttachmentLimits.reset()
-                org.astermail.android.billing.AvailablePlansCache.reset()
-                org.astermail.android.billing.PlanLimitsCache.reset()
-                org.astermail.android.contacts.ContactPhotoDirectory.clear()
-                org.astermail.android.notifications.NotificationAvatars.clear()
-                org.astermail.android.security.SenderTrustStore.clear_contacts()
-            }
             refresh()
             on_result(restored)
             if (restored) load_account_limit()
