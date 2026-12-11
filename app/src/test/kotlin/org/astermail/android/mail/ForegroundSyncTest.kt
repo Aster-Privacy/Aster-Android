@@ -21,12 +21,14 @@
 
 package org.astermail.android.mail
 
+import androidx.lifecycle.viewModelScope
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -95,6 +97,8 @@ class ForegroundSyncTest {
 
     private val view_context = mockk<android.content.Context>(relaxed = true)
 
+    private val built_models = mutableListOf<MailViewModel>()
+
     private fun build_vm(): MailViewModel {
         val context = view_context
         val folder_cache_store = mockk<FolderCacheStore>(relaxed = true)
@@ -118,12 +122,15 @@ class ForegroundSyncTest {
         )
         built.override_clock_ms = { clock }
         built.foreground_check = { foreground }
+        built_models += built
         return built
     }
 
     @After
     fun teardown() {
-        live_sync_hub.unregister(vm)
+        built_models.forEach(live_sync_hub::unregister)
+        built_models.forEach { it.viewModelScope.cancel() }
+        built_models.clear()
         io.mockk.unmockkStatic(android.util.Log::class)
         io.mockk.unmockkStatic(Dispatchers::class)
         Dispatchers.resetMain()

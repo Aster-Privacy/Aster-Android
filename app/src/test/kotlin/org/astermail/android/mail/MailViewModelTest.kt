@@ -21,6 +21,7 @@
 
 package org.astermail.android.mail
 
+import androidx.lifecycle.viewModelScope
 import app.cash.turbine.test
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -28,6 +29,7 @@ import io.mockk.every
 import io.mockk.verify
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancel
 import org.astermail.android.storage.search.DecryptedMailEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -148,6 +150,7 @@ class MailViewModelTest {
     @After
     fun teardown() {
         tracked_models.forEach(live_sync_hub::unregister)
+        tracked_models.forEach { it.viewModelScope.cancel() }
         tracked_models.clear()
         io.mockk.unmockkStatic(android.util.Log::class)
         io.mockk.unmockkStatic(Dispatchers::class)

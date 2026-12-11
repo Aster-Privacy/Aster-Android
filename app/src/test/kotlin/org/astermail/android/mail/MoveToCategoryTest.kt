@@ -21,12 +21,14 @@
 
 package org.astermail.android.mail
 
+import androidx.lifecycle.viewModelScope
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -102,6 +104,7 @@ class MoveToCategoryTest {
     @After
     fun teardown() {
         tracked_models.forEach(live_sync_hub::unregister)
+        tracked_models.forEach { it.viewModelScope.cancel() }
         tracked_models.clear()
         io.mockk.unmockkStatic(android.util.Log::class)
         io.mockk.unmockkStatic(Dispatchers::class)
