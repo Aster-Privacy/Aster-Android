@@ -1823,6 +1823,7 @@ class MailPollingWorker(
                     this.action = action
                     putExtra(MailNotificationActionReceiver.EXTRA_ITEM_ID, item_id)
                     putExtra(MailNotificationActionReceiver.EXTRA_NOTIFICATION_ID, message_id)
+                    putExtra(EXTRA_NOTIFIED_ACCOUNT, current_account_tag(context))
                 }
                 val pending = PendingIntent.getBroadcast(
                     context,
@@ -2148,13 +2149,20 @@ class MailPollingWorker(
             else -> null
         }
 
-        fun show_action_failed(context: Context, item_id: String, action: String) {
+        fun show_action_failed(
+            context: Context,
+            item_id: String,
+            action: String,
+            notified_account: String = "",
+        ) {
             if (item_id.isBlank()) return
             if (!can_post(context)) return
             val title_res = action_failed_title_res(action) ?: return
             create_channel(context)
             val message_id = message_notification_id(item_id.hashCode())
-            val open_intent = mail_open_intent(context, item_id)
+            val open_intent = mail_open_intent(context, item_id).apply {
+                if (notified_account.isNotBlank()) putExtra(EXTRA_NOTIFIED_ACCOUNT, notified_account)
+            }
             val pending = PendingIntent.getActivity(
                 context, message_id, open_intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,

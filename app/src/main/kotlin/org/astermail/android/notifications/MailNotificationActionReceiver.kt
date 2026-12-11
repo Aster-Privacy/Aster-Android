@@ -79,7 +79,12 @@ class MailNotificationActionReceiver : BroadcastReceiver() {
             }
         }
         runCatching { MailPollingWorker.mark_item_notified(context, item_id) }
-        MailNotificationActionWorker.enqueue(context, item_id, action)
+        MailNotificationActionWorker.enqueue(
+            context,
+            item_id,
+            action,
+            intent.getStringExtra(MailPollingWorker.EXTRA_NOTIFIED_ACCOUNT).orEmpty(),
+        )
     }
 
     private fun gate(context: Context, notification_id: Int, posted_with_auth: Boolean): NotificationActionGate {

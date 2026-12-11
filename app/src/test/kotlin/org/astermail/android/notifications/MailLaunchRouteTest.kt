@@ -38,6 +38,7 @@ import org.astermail.android.guard.guard_launch_route
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -123,6 +124,42 @@ class MailLaunchRouteTest {
     fun failed_action_tap_carries_the_notified_account() {
         MailPollingWorker.show_action_failed(context, item_id, MailNotificationActionWorker.ACTION_ARCHIVE)
         assert_carries_account(posted_intent())
+    }
+
+    @Test
+    fun actions_carry_the_notified_account() {
+        post_message()
+        val actions = manager.activeNotifications.map { it.notification }
+            .single { it.contentIntent != null && it.flags and Notification.FLAG_GROUP_SUMMARY == 0 }
+            .actions
+        assertTrue(actions.isNotEmpty())
+        actions.forEach {
+            assertEquals(
+                MailPollingWorker.account_tag(second),
+                shadowOf(it.actionIntent).savedIntent.getStringExtra(MailPollingWorker.EXTRA_NOTIFIED_ACCOUNT),
+            )
+        }
+    }
+
+    @Test
+    fun an_action_only_runs_in_the_notified_account() {
+        val first_tag = MailPollingWorker.account_tag(first)
+        val second_tag = MailPollingWorker.account_tag(second)
+        assertTrue(MailNotificationActionWorker.runs_in_account(first_tag, first_tag))
+        assertFalse(MailNotificationActionWorker.runs_in_account(first_tag, second_tag))
+        assertTrue(MailNotificationActionWorker.runs_in_account("", second_tag))
+    }
+
+    @Test
+    fun an_action_left_from_another_account_opens_that_account() {
+        val first_tag = MailPollingWorker.account_tag(first)
+        MailPollingWorker.show_action_failed(
+            context,
+            item_id,
+            MailNotificationActionWorker.ACTION_ARCHIVE,
+            first_tag,
+        )
+        assertEquals(first_tag, posted_intent().getStringExtra(MailPollingWorker.EXTRA_NOTIFIED_ACCOUNT))
     }
 
     @Test
