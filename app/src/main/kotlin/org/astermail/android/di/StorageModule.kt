@@ -119,9 +119,6 @@ object StorageModule {
                     },
                 ),
             )
-            org.astermail.android.mail.InboundSealOpener.RETIRED_FLOOR_PREFS_FILES.forEach { name ->
-                runCatching { context.deleteSharedPreferences(name) }
-            }
             org.astermail.android.crypto.BoundFieldRecords.bind(
                 SecureBoundFieldRecordStore {
                     runCatching {
@@ -157,13 +154,21 @@ object StorageModule {
     @Provides
     @Singleton
     fun provide_guard_device_store(@ApplicationContext context: Context): GuardDeviceStore =
-        GuardDeviceStore(SealedPrefs(SecurePrefs.open(context, GuardDeviceStore.PREFS_NAME), GuardDeviceStore.PREFS_NAME))
+        GuardDeviceStore(
+            lazy { SealedPrefs(SecurePrefs.open(context, GuardDeviceStore.PREFS_NAME), GuardDeviceStore.PREFS_NAME) },
+        )
 
     @Provides
     @Singleton
     fun provide_database(@ApplicationContext context: Context): AsterDatabase {
         org.astermail.android.storage.main_thread_io_guard.check("database open")
         return open_database(context).also { database_open_gate.opened = true }
+    }
+
+    fun delete_retired_prefs(context: Context) {
+        org.astermail.android.mail.InboundSealOpener.RETIRED_FLOOR_PREFS_FILES.forEach { name ->
+            runCatching { context.deleteSharedPreferences(name) }
+        }
     }
 
     private fun open_database(context: Context): AsterDatabase {

@@ -23,6 +23,7 @@ package org.astermail.android.auth
 
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -33,6 +34,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -52,6 +54,7 @@ class SignOutSequenceTest {
                     "tokens"
                 },
                 notify_server = { notified.set(true) },
+                work_context = EmptyCoroutineContext,
             )
         }
         advanceUntilIdle()
@@ -60,6 +63,22 @@ class SignOutSequenceTest {
         advanceUntilIdle()
         assertTrue(wiped.get())
         assertTrue(notified.get())
+    }
+
+    @Test
+    fun the_wipe_and_the_server_request_leave_the_calling_thread() = runTest {
+        val caller = Thread.currentThread()
+        var wipe_thread: Thread? = null
+        var notify_thread: Thread? = null
+        run_sign_out(
+            wipe = {
+                wipe_thread = Thread.currentThread()
+                "tokens"
+            },
+            notify_server = { notify_thread = Thread.currentThread() },
+        )
+        assertNotSame(caller, wipe_thread)
+        assertNotSame(caller, notify_thread)
     }
 
     @Test
@@ -90,6 +109,7 @@ class SignOutSequenceTest {
                     delay(60_000L)
                     notified.set(true)
                 },
+                work_context = EmptyCoroutineContext,
             )
         }
         assertTrue(wiped.get())

@@ -185,9 +185,14 @@ fun RegisterRecoveryStep(
                 icon = TablerIcons.Download,
                 on_click = {
                     request_storage_access {
-                        val saved = download_recovery_codes(context, codes)
-                        if (saved) has_saved = true
-                        org.astermail.android.ui.common.app_toast.show((if (saved) saved_message else failed_message).toString())
+                        org.astermail.android.util.save_recovery_codes_file(
+                            context,
+                            RECOVERY_CODES_FILE_NAME,
+                            codes,
+                        ) { saved ->
+                            if (saved) has_saved = true
+                            org.astermail.android.ui.common.app_toast.show((if (saved) saved_message else failed_message).toString())
+                        }
                     }
                 },
             )
@@ -242,6 +247,3 @@ private fun copy_recovery_codes(context: Context, codes: List<String>): Boolean 
     org.astermail.android.util.schedule_sensitive_clipboard_clear(context)
     return true
 }
-
-private fun download_recovery_codes(context: Context, codes: List<String>): Boolean =
-    org.astermail.android.util.save_recovery_codes_file(context, RECOVERY_CODES_FILE_NAME, codes)

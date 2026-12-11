@@ -23,6 +23,7 @@ import android.content.res.Resources
 import android.os.Build
 import android.os.LocaleList
 import java.util.Locale
+import org.astermail.android.util.run_off_main_in_order
 
 data class language_option(
     val code: String,
@@ -80,7 +81,14 @@ object app_language {
         return normalize_code(prefs(context).getString(KEY_CODE, null))
     }
 
-    fun store_code(context: Context, code: String?): Boolean {
+    fun store_code(context: Context, code: String?, on_stored: () -> Unit = {}) {
+        run_off_main_in_order({ write_code(context, code) }) {
+            apply_stored_code(context, code)
+            on_stored()
+        }
+    }
+
+    private fun write_code(context: Context, code: String?): Boolean {
         val editor = prefs(context).edit()
 
         if (code == null) {
@@ -93,8 +101,10 @@ object app_language {
 
         editor.putBoolean(KEY_LEGACY_RESET, true)
 
-        val saved = editor.commit()
+        return editor.commit()
+    }
 
+    private fun apply_stored_code(context: Context, code: String?) {
         if (platform_managed) {
             locale_manager(context)?.let { manager ->
                 manager.applicationLocales = locale_list(code)
@@ -103,8 +113,6 @@ object app_language {
         } else {
             apply_to_application(context)
         }
-
-        return saved
     }
 
     fun migrate_to_platform(context: Context) {

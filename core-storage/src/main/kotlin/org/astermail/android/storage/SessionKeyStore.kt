@@ -35,6 +35,10 @@ class SessionKeyStore(context: Context? = null) {
 
     private val lock = Any()
 
+    private val fields_lock = Any()
+
+    private inline fun <T> fields(block: () -> T): T = synchronized(fields_lock, block)
+
     private val clear_listeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
 
     fun add_clear_listener(listener: () -> Unit) {
@@ -246,7 +250,7 @@ class SessionKeyStore(context: Context? = null) {
     private fun load_persisted() {
         persisted_loading = true
         try {
-            load_persisted_fields()
+            fields { load_persisted_fields() }
             loaded_while_open = LockKeyHolder.is_open()
         } finally {
             persisted_loading = false
@@ -338,8 +342,14 @@ class SessionKeyStore(context: Context? = null) {
         signed_prekey_public_b64: String? = null,
     ) {
         synchronized(lock) {
-            ratchet_identity_jwk = identity_jwk
-            ratchet_identity_public_b64 = identity_public_b64.takeIf { it.isNotBlank() }
+            fields {
+                ratchet_identity_jwk = identity_jwk
+                ratchet_identity_public_b64 = identity_public_b64.takeIf { it.isNotBlank() }
+                if (!signed_prekey_jwk.isNullOrBlank()) ratchet_signed_prekey_jwk = signed_prekey_jwk
+                if (!signed_prekey_public_b64.isNullOrBlank()) {
+                    ratchet_signed_prekey_public_b64 = signed_prekey_public_b64
+                }
+            }
             val editor = prefs?.edit()
             editor?.putString(key_ratchet_identity_jwk, identity_jwk)
             if (ratchet_identity_public_b64 == null) {
@@ -348,11 +358,9 @@ class SessionKeyStore(context: Context? = null) {
                 editor?.putString(key_ratchet_identity_pub, ratchet_identity_public_b64)
             }
             if (!signed_prekey_jwk.isNullOrBlank()) {
-                ratchet_signed_prekey_jwk = signed_prekey_jwk
                 editor?.putString(key_ratchet_spk_jwk, signed_prekey_jwk)
             }
             if (!signed_prekey_public_b64.isNullOrBlank()) {
-                ratchet_signed_prekey_public_b64 = signed_prekey_public_b64
                 editor?.putString(key_ratchet_spk_pub, signed_prekey_public_b64)
             }
             editor?.commit()
@@ -362,7 +370,7 @@ class SessionKeyStore(context: Context? = null) {
 
     fun put_ratchet_previous_keys(previous_keys_json: String?) {
         synchronized(lock) {
-            ratchet_previous_keys_json = previous_keys_json
+            fields { ratchet_previous_keys_json = previous_keys_json }
             val editor = prefs?.edit() ?: return
             if (previous_keys_json.isNullOrBlank()) {
                 editor.remove(key_ratchet_previous_keys).commit()
@@ -374,8 +382,10 @@ class SessionKeyStore(context: Context? = null) {
 
     fun put_ratchet_pq_identity(secret_b64: String?, public_b64: String?) {
         synchronized(lock) {
-            ratchet_pq_identity_secret = secret_b64?.takeIf { it.isNotBlank() }
-            ratchet_pq_identity_public = public_b64?.takeIf { it.isNotBlank() }
+            fields {
+                ratchet_pq_identity_secret = secret_b64?.takeIf { it.isNotBlank() }
+                ratchet_pq_identity_public = public_b64?.takeIf { it.isNotBlank() }
+            }
             val editor = prefs?.edit() ?: return
             if (ratchet_pq_identity_secret == null) {
                 editor.remove(key_ratchet_pq_identity_priv)
@@ -391,15 +401,15 @@ class SessionKeyStore(context: Context? = null) {
         }
     }
 
-    fun get_ratchet_pq_identity_secret(): String? = synchronized(lock) { ratchet_pq_identity_secret }
-    fun get_ratchet_pq_identity_public(): String? = synchronized(lock) { ratchet_pq_identity_public }
+    fun get_ratchet_pq_identity_secret(): String? = fields { ratchet_pq_identity_secret }
+    fun get_ratchet_pq_identity_public(): String? = fields { ratchet_pq_identity_public }
 
-    fun get_ratchet_previous_keys_json(): String? = synchronized(lock) { ratchet_previous_keys_json }
+    fun get_ratchet_previous_keys_json(): String? = fields { ratchet_previous_keys_json }
 
-    fun get_ratchet_identity_jwk(): String? = synchronized(lock) { ratchet_identity_jwk }
-    fun get_ratchet_identity_public_b64(): String? = synchronized(lock) { ratchet_identity_public_b64 }
-    fun get_ratchet_signed_prekey_jwk(): String? = synchronized(lock) { ratchet_signed_prekey_jwk }
-    fun get_ratchet_signed_prekey_public_b64(): String? = synchronized(lock) { ratchet_signed_prekey_public_b64 }
+    fun get_ratchet_identity_jwk(): String? = fields { ratchet_identity_jwk }
+    fun get_ratchet_identity_public_b64(): String? = fields { ratchet_identity_public_b64 }
+    fun get_ratchet_signed_prekey_jwk(): String? = fields { ratchet_signed_prekey_jwk }
+    fun get_ratchet_signed_prekey_public_b64(): String? = fields { ratchet_signed_prekey_public_b64 }
 
     fun put_pq_secret(key_id: Int, secret: ByteArray) {
         synchronized(lock) {
@@ -462,7 +472,7 @@ class SessionKeyStore(context: Context? = null) {
         }
     }
 
-    fun has_ratchet_keys(): Boolean = synchronized(lock) {
+    fun has_ratchet_keys(): Boolean = fields {
         ratchet_identity_jwk != null &&
             ratchet_signed_prekey_jwk != null &&
             ratchet_signed_prekey_public_b64 != null
@@ -470,46 +480,56 @@ class SessionKeyStore(context: Context? = null) {
 
     fun put(bytes: ByteArray) {
         synchronized(lock) {
-            key_material?.let { it.fill(0) }
-            key_material = bytes.copyOf()
+            fields {
+                key_material?.let { it.fill(0) }
+                key_material = bytes.copyOf()
+            }
             prefs?.edit()?.putString(key_session_key, encode_b64(bytes))?.commit()
         }
     }
 
     fun put_passphrase(bytes: ByteArray) {
         synchronized(lock) {
-            passphrase?.let { it.fill(0) }
-            passphrase = bytes.copyOf()
+            fields {
+                passphrase?.let { it.fill(0) }
+                passphrase = bytes.copyOf()
+            }
             prefs?.edit()?.putString(key_passphrase, encode_b64(bytes))?.commit()
         }
     }
 
     fun put_pending_reseal_passphrase(bytes: ByteArray) {
         synchronized(lock) {
-            pending_reseal_passphrase?.let { it.fill(0) }
-            pending_reseal_passphrase = bytes.copyOf()
+            fields {
+                pending_reseal_passphrase?.let { it.fill(0) }
+                pending_reseal_passphrase = bytes.copyOf()
+            }
             prefs?.edit()?.putString(key_pending_reseal_pass, encode_b64(bytes))?.commit()
         }
     }
 
     fun get_pending_reseal_passphrase(): ByteArray? {
-        synchronized(lock) {
+        fields {
             return pending_reseal_passphrase?.copyOf()
         }
     }
 
     fun clear_pending_reseal_passphrase() {
         synchronized(lock) {
-            pending_reseal_passphrase?.fill(0)
-            pending_reseal_passphrase = null
+            fields {
+                pending_reseal_passphrase?.fill(0)
+                pending_reseal_passphrase = null
+            }
             prefs?.edit()?.remove(key_pending_reseal_pass)?.commit()
         }
     }
 
     fun put_identity_key(key: String) {
         synchronized(lock) {
-            if (identity_key != key) drop_account_write_keks_locked()
-            set_identity_key_locked(key)
+            fields {
+                if (identity_key != key) drop_account_write_keks_locked()
+                set_identity_key_locked(key)
+            }
             prefs?.edit()?.putString(key_identity, key)?.commit()
         }
     }
@@ -522,9 +542,11 @@ class SessionKeyStore(context: Context? = null) {
         synchronized(lock) {
             if (prefs?.drops_write(key_enc_vault) == true) return
             val iterations = sanitize_vault_kdf_iterations(kdf_iterations)
-            this.encrypted_vault = encrypted_vault_b64
-            this.vault_nonce = vault_nonce_b64
-            this.vault_kdf_iterations = iterations
+            fields {
+                this.encrypted_vault = encrypted_vault_b64
+                this.vault_nonce = vault_nonce_b64
+                this.vault_kdf_iterations = iterations
+            }
             remember_vault_salt_locked(encrypted_vault_b64)
             prefs?.edit()
                 ?.putString(key_enc_vault, encrypted_vault_b64)
@@ -535,7 +557,7 @@ class SessionKeyStore(context: Context? = null) {
     }
 
     fun get_vault_kdf_iterations(): Int {
-        synchronized(lock) {
+        fields {
             return vault_kdf_iterations
         }
     }
@@ -703,7 +725,7 @@ class SessionKeyStore(context: Context? = null) {
     }
 
     fun vouch_scheduled_write(id: String, digest: ByteArray) {
-        vouch_scheduled_write(synchronized(lock) { user_id }, id, digest)
+        vouch_scheduled_write(fields { user_id }, id, digest)
     }
 
     fun vouch_scheduled_write(owner: String?, id: String, digest: ByteArray) {
@@ -831,30 +853,34 @@ class SessionKeyStore(context: Context? = null) {
 
     fun put_password_salt(salt: ByteArray) {
         synchronized(lock) {
-            password_salt?.fill(0)
-            password_salt = salt.copyOf()
+            fields {
+                password_salt?.fill(0)
+                password_salt = salt.copyOf()
+            }
             prefs?.edit()?.putString(key_password_salt, encode_b64(salt))?.commit()
         }
     }
 
     fun put_user_id(id: String) {
         synchronized(lock) {
-            if (user_id != id) account_session_epoch += 1
-            user_id = id
+            fields {
+                if (user_id != id) account_session_epoch += 1
+                user_id = id
+            }
             prefs?.edit()?.putString(key_user_id, id)?.apply()
         }
     }
 
     fun put_user_email(email: String) {
         synchronized(lock) {
-            user_email = email
+            fields { user_email = email }
             prefs?.edit()?.putString(key_user_email, email)?.apply()
         }
     }
 
     fun put_recovery_codes(codes: List<String>) {
         synchronized(lock) {
-            recovery_codes = codes.toList()
+            fields { recovery_codes = codes.toList() }
             prefs?.edit()
                 ?.putString(key_recovery_codes, codes.joinToString("\n"))
                 ?.commit()
@@ -863,8 +889,10 @@ class SessionKeyStore(context: Context? = null) {
 
     fun put_previous_keys(keys: List<String>) {
         synchronized(lock) {
-            if (previous_keys != keys) drop_account_write_keks_locked()
-            previous_keys = keys.toList()
+            fields {
+                if (previous_keys != keys) drop_account_write_keks_locked()
+                previous_keys = keys.toList()
+            }
             val json_arr = org.json.JSONArray()
             keys.forEach { json_arr.put(it) }
             prefs?.edit()
@@ -874,14 +902,14 @@ class SessionKeyStore(context: Context? = null) {
     }
 
     fun get_previous_keys(): List<String>? {
-        synchronized(lock) {
+        fields {
             return previous_keys?.toList()
         }
     }
 
     fun put_legacy_identity_keys(keys: List<String>) {
         synchronized(lock) {
-            legacy_identity_keys = keys.toList()
+            fields { legacy_identity_keys = keys.toList() }
             val json_arr = org.json.JSONArray()
             keys.forEach { json_arr.put(it) }
             prefs?.edit()
@@ -891,14 +919,14 @@ class SessionKeyStore(context: Context? = null) {
     }
 
     fun get_legacy_identity_keys(): List<String>? {
-        synchronized(lock) {
+        fields {
             return legacy_identity_keys?.toList()
         }
     }
 
     fun put_legacy_keks(keys: List<String>) {
         synchronized(lock) {
-            legacy_keks = keys.toList()
+            fields { legacy_keks = keys.toList() }
             prefs?.edit()
                 ?.putString(key_legacy_keks, keys.joinToString("\n"))
                 ?.commit()
@@ -912,7 +940,7 @@ class SessionKeyStore(context: Context? = null) {
     }
 
     fun account_kek_generation(): Long {
-        synchronized(lock) {
+        fields {
             return account_kek_generation
         }
     }
@@ -920,7 +948,7 @@ class SessionKeyStore(context: Context? = null) {
     fun put_account_keks(keys: List<String>, generation: Long): Boolean {
         synchronized(lock) {
             if (generation != account_kek_generation) return false
-            account_keks = keys.toList()
+            fields { account_keks = keys.toList() }
             prefs?.edit()
                 ?.putString(key_account_keks, keys.joinToString("\n"))
                 ?.commit()
@@ -929,7 +957,7 @@ class SessionKeyStore(context: Context? = null) {
     }
 
     fun account_key_serial_floor(): Long {
-        synchronized(lock) {
+        fields {
             return account_key_serial_floor
         }
     }
@@ -938,7 +966,7 @@ class SessionKeyStore(context: Context? = null) {
         synchronized(lock) {
             if (generation != account_kek_generation) return false
             if (serial <= account_key_serial_floor) return true
-            account_key_serial_floor = serial
+            fields { account_key_serial_floor = serial }
             prefs?.edit()
                 ?.putString(key_account_key_serial_floor, serial.toString())
                 ?.commit()
@@ -947,16 +975,18 @@ class SessionKeyStore(context: Context? = null) {
     }
 
     fun get_account_keks(): List<String>? {
-        synchronized(lock) {
+        fields {
             return account_keks?.toList()
         }
     }
 
     fun begin_account_key_load(): AccountKeyLoadTicket {
         synchronized(lock) {
-            drop_account_write_keks_locked()
-            account_load_seq += 1
-            account_load_pending.value = true
+            fields {
+                drop_account_write_keks_locked()
+                account_load_seq += 1
+                account_load_pending.value = true
+            }
             return AccountKeyLoadTicket(account_load_seq, account_write_epoch)
         }
     }
@@ -997,13 +1027,13 @@ class SessionKeyStore(context: Context? = null) {
         synchronized(lock) {
             if (generation != account_kek_generation) return false
             if (ticket.seq != account_load_seq || ticket.write_epoch != account_write_epoch) return false
-            account_keys_ready_ticket = ticket
+            fields { account_keys_ready_ticket = ticket }
             return true
         }
     }
 
     fun account_keys_ready(): Boolean {
-        synchronized(lock) {
+        fields {
             val ticket = account_keys_ready_ticket ?: return false
             return !account_load_pending.value &&
                 ticket.seq == account_load_seq &&
@@ -1060,21 +1090,23 @@ class SessionKeyStore(context: Context? = null) {
         synchronized(lock) {
             if (generation != account_kek_generation) return false
             if (ticket.seq != account_load_seq || ticket.write_epoch != account_write_epoch) return false
-            account_write_keks.values.forEach { it.fill(0) }
-            account_write_keks.clear()
-            keys.forEach { (context, key) -> account_write_keks[context] = key.copyOf() }
+            fields {
+                account_write_keks.values.forEach { it.fill(0) }
+                account_write_keks.clear()
+                keys.forEach { (context, key) -> account_write_keks[context] = key.copyOf() }
+            }
             return true
         }
     }
 
     fun has_account_write_kek(context: String): Boolean {
-        synchronized(lock) {
+        fields {
             return account_write_keks.containsKey(context)
         }
     }
 
     fun get_account_write_kek(context: String): ByteArray? {
-        synchronized(lock) {
+        fields {
             return account_write_keks[context]?.copyOf()
         }
     }
@@ -1096,31 +1128,33 @@ class SessionKeyStore(context: Context? = null) {
 
     fun put_data_kek(kek: ByteArray) {
         synchronized(lock) {
-            data_kek?.fill(0)
-            data_kek = kek.copyOf()
+            fields {
+                data_kek?.fill(0)
+                data_kek = kek.copyOf()
+            }
             prefs?.edit()?.putString(key_data_kek, encode_b64(kek))?.commit()
         }
     }
 
     fun put_external_pgp_blob(json: String?) {
         synchronized(lock) {
-            external_pgp_blob = json
+            fields { external_pgp_blob = json }
             prefs?.edit()?.apply {
                 if (json == null) remove(key_external_pgp_blob) else putString(key_external_pgp_blob, json)
             }?.commit()
         }
     }
 
-    fun get_external_pgp_blob(): String? = synchronized(lock) { external_pgp_blob }
+    fun get_external_pgp_blob(): String? = fields { external_pgp_blob }
 
     fun put_storage_kdf_version(version: Int) {
         synchronized(lock) {
-            storage_kdf_version = version
+            fields { storage_kdf_version = version }
             prefs?.edit()?.putInt(key_storage_kdf_version, version)?.commit()
         }
     }
 
-    fun get_storage_kdf_version(): Int? = synchronized(lock) { storage_kdf_version }
+    fun get_storage_kdf_version(): Int? = fields { storage_kdf_version }
 
     fun retire_legacy_storage_keys(key_hashes: List<String>): Boolean {
         synchronized(lock) {
@@ -1134,8 +1168,10 @@ class SessionKeyStore(context: Context? = null) {
                 }.getOrDefault(false)
             } ?: true
             if (!committed) return false
-            retired_storage_key_hashes = merged
-            legacy_storage_keys_retired = true
+            fields {
+                retired_storage_key_hashes = merged
+                legacy_storage_keys_retired = true
+            }
             pin_storage_retirement_locked(merged)
             return true
         }
@@ -1238,8 +1274,10 @@ class SessionKeyStore(context: Context? = null) {
         synchronized(lock) {
             val editor = prefs?.edit()
             if (key != null && key.size == 32) {
-                prekey_seal_key?.fill(0)
-                prekey_seal_key = key.copyOf()
+                fields {
+                    prekey_seal_key?.fill(0)
+                    prekey_seal_key = key.copyOf()
+                }
                 editor?.putString(key_prekey_seal_key, encode_b64(key))
             }
             if (migrated && !prekey_seal_migrated) {
@@ -1250,12 +1288,12 @@ class SessionKeyStore(context: Context? = null) {
         }
     }
 
-    fun get_prekey_seal_key(): ByteArray? = synchronized(lock) { prekey_seal_key?.copyOf() }
+    fun get_prekey_seal_key(): ByteArray? = fields { prekey_seal_key?.copyOf() }
 
     fun prekey_seal_migrated(): Boolean = prekey_seal_migrated
 
     fun get_data_kek(): ByteArray? {
-        synchronized(lock) {
+        fields {
             return data_kek?.copyOf()
         }
     }
@@ -1267,25 +1305,25 @@ class SessionKeyStore(context: Context? = null) {
     fun is_level2_admitted(): Boolean = level2_admitted
 
     fun get(): ByteArray? {
-        synchronized(lock) {
+        fields {
             return key_material?.copyOf()
         }
     }
 
     fun get_passphrase(): ByteArray? {
-        synchronized(lock) {
+        fields {
             return passphrase?.copyOf()
         }
     }
 
     fun get_identity_key(): String? {
-        synchronized(lock) {
+        fields {
             return identity_key
         }
     }
 
     fun get_encrypted_vault(): Pair<String, String>? {
-        synchronized(lock) {
+        fields {
             val v = encrypted_vault ?: return null
             val n = vault_nonce ?: return null
             return v to n
@@ -1293,88 +1331,90 @@ class SessionKeyStore(context: Context? = null) {
     }
 
     fun get_password_salt(): ByteArray? {
-        synchronized(lock) {
+        fields {
             return password_salt?.copyOf()
         }
     }
 
     fun get_user_id(): String? {
-        synchronized(lock) {
+        fields {
             return user_id
         }
     }
 
     fun account_session_epoch(): Long {
-        synchronized(lock) {
+        fields {
             return account_session_epoch
         }
     }
 
     fun get_user_email(): String? {
-        synchronized(lock) {
+        fields {
             return user_email
         }
     }
 
     fun get_recovery_codes(): List<String>? {
-        synchronized(lock) {
+        fields {
             return recovery_codes?.toList()
         }
     }
 
     fun has(): Boolean {
-        synchronized(lock) {
+        fields {
             return key_material != null
         }
     }
 
     fun clear() {
         synchronized(lock) {
-            key_material?.fill(0)
-            key_material = null
-            passphrase?.fill(0)
-            passphrase = null
-            set_identity_key_locked(null)
-            encrypted_vault = null
-            vault_nonce = null
-            vault_kdf_iterations = default_vault_kdf_iterations
-            password_salt?.fill(0)
-            password_salt = null
-            user_id = null
-            mail_legacy_unretired_owners.clear()
-            public_constants_unretired_owners.clear()
-            account_session_epoch += 1
-            user_email = null
-            recovery_codes = null
-            previous_keys = null
-            legacy_identity_keys = null
-            legacy_keks = null
-            account_keks = null
-            account_key_serial_floor = 0L
-            account_kek_generation += 1
-            drop_account_write_keks_locked()
-            account_load_seq += 1
-            account_load_pending.value = false
-            account_keys_ready_ticket = null
-            data_kek?.fill(0)
-            data_kek = null
-            level2_admitted = false
-            storage_kdf_version = null
-            legacy_storage_keys_retired = false
-            retired_storage_key_hashes = emptyList()
-            prekey_seal_key?.fill(0)
-            prekey_seal_key = null
-            prekey_seal_migrated = false
-            pending_reseal_passphrase?.fill(0)
-            pending_reseal_passphrase = null
-            ratchet_identity_jwk = null
-            ratchet_identity_public_b64 = null
-            ratchet_signed_prekey_jwk = null
-            ratchet_signed_prekey_public_b64 = null
-            ratchet_previous_keys_json = null
-            ratchet_pq_identity_secret = null
-            ratchet_pq_identity_public = null
-            external_pgp_blob = null
+            fields {
+                key_material?.fill(0)
+                key_material = null
+                passphrase?.fill(0)
+                passphrase = null
+                set_identity_key_locked(null)
+                encrypted_vault = null
+                vault_nonce = null
+                vault_kdf_iterations = default_vault_kdf_iterations
+                password_salt?.fill(0)
+                password_salt = null
+                user_id = null
+                mail_legacy_unretired_owners.clear()
+                public_constants_unretired_owners.clear()
+                account_session_epoch += 1
+                user_email = null
+                recovery_codes = null
+                previous_keys = null
+                legacy_identity_keys = null
+                legacy_keks = null
+                account_keks = null
+                account_key_serial_floor = 0L
+                account_kek_generation += 1
+                drop_account_write_keks_locked()
+                account_load_seq += 1
+                account_load_pending.value = false
+                account_keys_ready_ticket = null
+                data_kek?.fill(0)
+                data_kek = null
+                level2_admitted = false
+                storage_kdf_version = null
+                legacy_storage_keys_retired = false
+                retired_storage_key_hashes = emptyList()
+                prekey_seal_key?.fill(0)
+                prekey_seal_key = null
+                prekey_seal_migrated = false
+                pending_reseal_passphrase?.fill(0)
+                pending_reseal_passphrase = null
+                ratchet_identity_jwk = null
+                ratchet_identity_public_b64 = null
+                ratchet_signed_prekey_jwk = null
+                ratchet_signed_prekey_public_b64 = null
+                ratchet_previous_keys_json = null
+                ratchet_pq_identity_secret = null
+                ratchet_pq_identity_public = null
+                external_pgp_blob = null
+            }
             prefs?.edit()?.clear()?.commit()
         }
         for (listener in clear_listeners) runCatching { listener() }

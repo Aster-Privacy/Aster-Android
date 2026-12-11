@@ -117,7 +117,11 @@ private data class stored_rescue(
     val account_hint: String,
 )
 
-class GuardDeviceStore(private val prefs: SharedPreferences) {
+class GuardDeviceStore(prefs_source: Lazy<SharedPreferences>) {
+
+    constructor(prefs: SharedPreferences) : this(lazyOf(prefs))
+
+    private val prefs: SharedPreferences by prefs_source
 
     private val json = Json { ignoreUnknownKeys = true }
 

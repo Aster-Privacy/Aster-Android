@@ -1169,9 +1169,14 @@ internal fun new_codes_step(
                 title = stringResource(R.string.download),
                 on_click = {
                     request_storage_access {
-                        val saved = download_forgot_password_codes(context, codes)
-                        if (saved) codes_downloaded = true
-                        org.astermail.android.ui.common.app_toast.show(if (saved) saved_message else failed_message)
+                        org.astermail.android.util.save_recovery_codes_file(
+                            context,
+                            FORGOT_PASSWORD_CODES_FILE_NAME,
+                            codes,
+                        ) { saved ->
+                            if (saved) codes_downloaded = true
+                            org.astermail.android.ui.common.app_toast.show(if (saved) saved_message else failed_message)
+                        }
                     }
                 },
             ),
@@ -1244,9 +1249,6 @@ internal fun new_codes_step(
 }
 
 private const val FORGOT_PASSWORD_CODES_FILE_NAME = "aster-recovery-codes.txt"
-
-private fun download_forgot_password_codes(context: Context, codes: List<String>): Boolean =
-    org.astermail.android.util.save_recovery_codes_file(context, FORGOT_PASSWORD_CODES_FILE_NAME, codes)
 
 @Composable
 private fun review_row(

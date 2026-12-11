@@ -54,6 +54,7 @@ object theme_manifest {
             .readTimeout(20, TimeUnit.SECONDS)
             .callTimeout(45, TimeUnit.SECONDS)
             .connectionPool(org.astermail.android.api.network.idle_connections.track(okhttp3.ConnectionPool()))
+            .addInterceptor(org.astermail.android.api.network.idle_connections.await_reset)
             .build()
     }
 

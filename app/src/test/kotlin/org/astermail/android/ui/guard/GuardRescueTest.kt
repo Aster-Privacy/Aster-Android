@@ -76,9 +76,9 @@ class GuardRescueTest {
     private class fake_deps(val keys: guard_box_keys, val now: () -> Long) : guard_sign_in_deps {
         override fun new_box_keys() = keys
         override fun new_action_alias(): String = "rescue_alias"
-        override fun create_action_key(alias: String): ByteArray = ByteArray(65).also { it[0] = 4 }
+        override suspend fun create_action_key(alias: String): ByteArray = ByteArray(65).also { it[0] = 4 }
         override fun delete_action_key(alias: String) = Unit
-        override fun action_public_key(alias: String): ByteArray? = null
+        override suspend fun action_public_key(alias: String): ByteArray? = null
         override fun current_user_id(): UUID? = null
         override fun device_name() = "Pixel"
         override fun now_ms() = now()

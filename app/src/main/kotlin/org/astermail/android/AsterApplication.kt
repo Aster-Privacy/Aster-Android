@@ -42,8 +42,6 @@ import org.astermail.android.api.BuildConfig as ApiBuildConfig
 import org.astermail.android.security.LockdownStore
 import org.astermail.android.storage.TokenStore
 
-private const val stale_connection_reset_wait_ms = 250L
-
 private val warm_ui_prefs_names = listOf(
     "aster_plan",
     org.astermail.android.ui.mail.STORAGE_NUDGE_PREFS,
@@ -310,6 +308,7 @@ class AsterApplication : Application(), ImageLoaderFactory, androidx.work.Config
             runCatching { org.astermail.android.share.clear_opened_attachments(cacheDir) }
             runCatching { org.astermail.android.auth.remove_email_image_disk_cache(cacheDir) }
             runCatching { org.astermail.android.ui.mail.purge_legacy_skeleton_rows(this) }
+            runCatching { org.astermail.android.di.StorageModule.delete_retired_prefs(this) }
             runCatching { org.astermail.android.notifications.MailPollingWorker.create_channel(this) }
             runCatching { org.astermail.android.notifications.LoginAlertNotifier.create_channel(this) }
             runCatching { org.astermail.android.notifications.MailPollingWorker.enqueue(this) }
@@ -348,9 +347,9 @@ class AsterApplication : Application(), ImageLoaderFactory, androidx.work.Config
                         connections.note_background(android.os.SystemClock.elapsedRealtime())
                     androidx.lifecycle.Lifecycle.Event.ON_START -> {
                         org.astermail.android.ui.mail.AsterTimePreferences.note_clock()
-                        val reset = Thread { connections.note_foreground(android.os.SystemClock.elapsedRealtime()) }
-                        reset.start()
-                        runCatching { reset.join(stale_connection_reset_wait_ms) }
+                        connections.note_foreground_async(android.os.SystemClock.elapsedRealtime()) { task ->
+                            Thread(task, "aster-connection-reset").start()
+                        }
                     }
                     else -> {}
                 }
@@ -500,6 +499,7 @@ class AsterApplication : Application(), ImageLoaderFactory, androidx.work.Config
             .readTimeout(java.time.Duration.ofSeconds(20))
             .callTimeout(java.time.Duration.ofSeconds(25))
             .connectionPool(org.astermail.android.api.network.idle_connections.track(okhttp3.ConnectionPool()))
+            .addInterceptor(org.astermail.android.api.network.idle_connections.await_reset)
             .addInterceptor(bearer_interceptor(token_store, api_host))
             .addInterceptor(lockdown_interceptor(api_host))
             .build()

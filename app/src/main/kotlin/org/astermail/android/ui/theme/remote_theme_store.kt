@@ -60,6 +60,7 @@ object remote_theme_store {
             .callTimeout(90, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .connectionPool(org.astermail.android.api.network.idle_connections.track(okhttp3.ConnectionPool()))
+            .addInterceptor(org.astermail.android.api.network.idle_connections.await_reset)
             .build()
     }
 
