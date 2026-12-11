@@ -151,7 +151,8 @@ private class forward_editor_bridge(
 
     @android.webkit.JavascriptInterface
     fun push_html(html: String) {
-        main_handler.post { on_html(html) }
+        val clean_html = strip_forward_editor_ink(html)
+        main_handler.post { on_html(clean_html) }
     }
 
     @android.webkit.JavascriptInterface
@@ -314,7 +315,7 @@ internal fun forward_block_editor(
                 }
                 addJavascriptInterface(
                     forward_editor_bridge(
-                        on_html = { html -> latest_on_html(strip_forward_editor_ink(html)) },
+                        on_html = { html -> latest_on_html(html) },
                         on_height = { height -> if (height > 0 && height != measured_height_dp) measured_height_dp = height },
                     ),
                     "aster_forward",

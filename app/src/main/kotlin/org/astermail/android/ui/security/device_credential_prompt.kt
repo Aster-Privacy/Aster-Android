@@ -35,6 +35,7 @@ import androidx.fragment.app.FragmentActivity
 import java.util.concurrent.atomic.AtomicInteger
 import javax.crypto.Cipher
 import org.astermail.android.security.AppLockStore
+import org.astermail.android.util.run_off_main
 import org.astermail.android.security.BiometricGatePreparation
 import org.astermail.android.security.DeviceCredentialPolicy
 import org.astermail.android.security.DeviceCredentialResult
@@ -76,8 +77,10 @@ fun launch_device_credential(
         on_result(DeviceCredentialResult.UNAVAILABLE)
         return
     }
-    fun finish(cipher: Cipher?): DeviceCredentialResult =
-        runCatching { on_confirmed(cipher) }.getOrDefault(DeviceCredentialResult.FAILED)
+    fun finish(cipher: Cipher?) = run_off_main(
+        work = { runCatching { on_confirmed(cipher) }.getOrDefault(DeviceCredentialResult.FAILED) },
+        on_done = on_result,
+    )
     val route = DeviceCredentialPolicy.route(Build.VERSION.SDK_INT)
     if (route == DeviceCredentialRoute.BIOMETRIC_PROMPT) {
         val info = BiometricPrompt.PromptInfo.Builder()
@@ -88,7 +91,7 @@ fun launch_device_credential(
         val callback = object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                 store.end_external_flow()
-                on_result(finish(if (bound_cipher == null) null else result.cryptoObject?.cipher ?: bound_cipher))
+                finish(if (bound_cipher == null) null else result.cryptoObject?.cipher ?: bound_cipher)
             }
 
             override fun onAuthenticationError(code: Int, message: CharSequence) {
@@ -125,7 +128,7 @@ fun launch_device_credential(
             on_result(DeviceCredentialResult.CANCELED)
             return@register
         }
-        on_result(finish(null))
+        finish(null)
     }
     holder[0] = launcher
     store.begin_external_flow()
@@ -146,36 +149,58 @@ fun launch_device_unlock(
     on_result: (DeviceCredentialResult) -> Unit,
 ) {
     val app_context = activity.applicationContext
-    if (!DeviceCredentialUnlockGate.is_enrolled(app_context)) {
-        on_result(DeviceCredentialResult.UNAVAILABLE)
-        return
-    }
-    fun prepare(): Cipher? =
-        (DeviceCredentialUnlockGate.prepare_unlock(app_context) as? BiometricGatePreparation.Verify)?.cipher
     val route = DeviceCredentialPolicy.route(Build.VERSION.SDK_INT)
-    val binds_cipher = DeviceCredentialPolicy.binds_cipher_to_prompt(route, DeviceCredentialUnlockGate.has_per_use_key(app_context))
-    val biometric_available = has_strong_biometric(app_context)
-    val key_accepts_biometric = DeviceCredentialUnlockGate.accepts_biometric(app_context)
-    val bound_cipher = if (binds_cipher) {
-        prepare() ?: run {
-            on_result(DeviceCredentialResult.UNAVAILABLE)
-            return
+    run_off_main(work = { prepare_device_unlock(app_context, route) }) { prepared ->
+        when {
+            prepared == null -> on_result(DeviceCredentialResult.UNAVAILABLE)
+            !activity.can_show_prompt() -> on_result(DeviceCredentialResult.CANCELED)
+            else -> show_device_unlock(activity, store, title, subtitle, unlock_session, route, prepared, on_result)
         }
-    } else {
-        null
     }
+}
+
+private class PreparedDeviceUnlock(
+    val binds_cipher: Boolean,
+    val bound_cipher: Cipher?,
+    val biometric_available: Boolean,
+    val key_accepts_biometric: Boolean,
+)
+
+private fun prepare_device_cipher(context: Context): Cipher? =
+    (DeviceCredentialUnlockGate.prepare_unlock(context) as? BiometricGatePreparation.Verify)?.cipher
+
+private fun prepare_device_unlock(context: Context, route: DeviceCredentialRoute): PreparedDeviceUnlock? {
+    if (!DeviceCredentialUnlockGate.is_enrolled(context)) return null
+    val binds_cipher = DeviceCredentialPolicy.binds_cipher_to_prompt(route, DeviceCredentialUnlockGate.has_per_use_key(context))
+    val biometric_available = has_strong_biometric(context)
+    val key_accepts_biometric = DeviceCredentialUnlockGate.accepts_biometric(context)
+    val bound_cipher = if (binds_cipher) prepare_device_cipher(context) ?: return null else null
+    return PreparedDeviceUnlock(binds_cipher, bound_cipher, biometric_available, key_accepts_biometric)
+}
+
+private fun show_device_unlock(
+    activity: FragmentActivity,
+    store: AppLockStore,
+    title: String,
+    subtitle: String?,
+    unlock_session: Boolean,
+    route: DeviceCredentialRoute,
+    prepared: PreparedDeviceUnlock,
+    on_result: (DeviceCredentialResult) -> Unit,
+) {
+    val app_context = activity.applicationContext
     launch_device_credential(
         activity = activity,
         store = store,
         title = title,
         subtitle = subtitle,
-        bound_cipher = bound_cipher,
+        bound_cipher = prepared.bound_cipher,
         on_confirmed = { confirmed ->
-            val cipher = confirmed ?: prepare()
+            val cipher = confirmed ?: prepare_device_cipher(app_context)
             when {
                 cipher == null -> DeviceCredentialResult.UNAVAILABLE
                 store.complete_device_unlock(cipher, unlock_session) -> {
-                    if (DeviceCredentialPolicy.should_rebind_with_biometric(route, key_accepts_biometric, biometric_available)) {
+                    if (DeviceCredentialPolicy.should_rebind_with_biometric(route, prepared.key_accepts_biometric, prepared.biometric_available)) {
                         runCatching { DeviceCredentialUnlockGate.rebind_with_biometric(app_context) }
                     }
                     DeviceCredentialResult.SUCCESS
@@ -186,9 +211,9 @@ fun launch_device_unlock(
         on_result = on_result,
         allowed_authenticators = DeviceCredentialPolicy.unlock_authenticators(
             route = route,
-            binds_cipher = binds_cipher,
-            key_accepts_biometric = key_accepts_biometric,
-            biometric_available = biometric_available,
+            binds_cipher = prepared.binds_cipher,
+            key_accepts_biometric = prepared.key_accepts_biometric,
+            biometric_available = prepared.biometric_available,
         ),
     )
 }
@@ -215,10 +240,15 @@ fun launch_device_lock_setup(
         on_confirmed = { finish_device_lock_setup(app_context, store, lock_key) },
         on_result = { result ->
             lock_key.fill(0)
-            if (result != DeviceCredentialResult.SUCCESS && !store.is_device_mode()) {
-                runCatching { DeviceCredentialUnlockGate.reset(app_context) }
+            if (result == DeviceCredentialResult.SUCCESS) {
+                on_result(result)
+            } else {
+                run_off_main(
+                    work = {
+                        if (!store.is_device_mode()) runCatching { DeviceCredentialUnlockGate.reset(app_context) }
+                    },
+                ) { on_result(result) }
             }
-            on_result(result)
         },
     )
 }

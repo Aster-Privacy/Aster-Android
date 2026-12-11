@@ -344,6 +344,23 @@ private fun provider_row(
     }
 }
 
+internal suspend fun import_file_details(
+    resolver: android.content.ContentResolver,
+    uri: Uri,
+): Pair<String, Long> = withContext(Dispatchers.IO) {
+    var file_name = "import.mbox"
+    var size = 0L
+    resolver.query(uri, null, null, null, null)?.use { cursor ->
+        if (cursor.moveToFirst()) {
+            val name_idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            val size_idx = cursor.getColumnIndex(OpenableColumns.SIZE)
+            if (name_idx >= 0) file_name = cursor.getString(name_idx) ?: file_name
+            if (size_idx >= 0) size = cursor.getLong(size_idx)
+        }
+    }
+    file_name to size
+}
+
 @Composable
 fun ImportScreen(
     on_back: () -> Unit,
@@ -365,19 +382,8 @@ fun ImportScreen(
     ) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         val resolver = context.contentResolver
-        var file_name = "import.mbox"
-        var size = 0L
-        resolver.query(uri, null, null, null, null)?.use { cursor ->
-            if (cursor.moveToFirst()) {
-                val name_idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                val size_idx = cursor.getColumnIndex(OpenableColumns.SIZE)
-                if (name_idx >= 0) file_name = cursor.getString(name_idx) ?: file_name
-                if (size_idx >= 0) size = cursor.getLong(size_idx)
-            }
-        }
-        val final_size = size
-        val final_name = file_name
         scope.launch {
+            val (final_name, final_size) = import_file_details(resolver, uri)
             vm.start_import(final_name, final_size, { offset, len ->
                 val bytes = ByteArray(len)
                 val stream = resolver.openInputStream(uri)

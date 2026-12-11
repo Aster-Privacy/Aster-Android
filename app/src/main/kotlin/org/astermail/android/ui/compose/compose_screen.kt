@@ -1220,8 +1220,6 @@ private fun compose_screen_content(
         return draft_html_with_forward(with_signature, is_rich || signature.isNotBlank(), quote_block)
     }
 
-    fun draft_body_for_save(): String = assemble_draft_body(body_editor_copy(), body, signature_html)
-
     suspend fun draft_body_for_save_off_main(): String {
         val editable = body_editor_copy()
         val state_snapshot = androidx.compose.runtime.snapshots.Snapshot.takeSnapshot()
@@ -1291,8 +1289,7 @@ private fun compose_screen_content(
         apply_compose_defaults(editable)
     }
 
-    val insert_image_inline: (Uri) -> Boolean = insert@{ uri ->
-        val img = build_attachment_from_uri(context, uri)
+    val insert_image_inline: (Uri, AttachmentItem?) -> Boolean = insert@{ uri, img ->
         if (img == null) {
             send_error = context.getString(R.string.image_insert_failed)
             return@insert false
@@ -1349,20 +1346,17 @@ private fun compose_screen_content(
         true
     }
 
-    val try_paste_clipboard_image: () -> Boolean = paste@{
-        val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager ?: return@paste false
-        val clip = cm.primaryClip ?: return@paste false
-        var inserted = false
-        for (i in 0 until clip.itemCount) {
-            val u = clip.getItemAt(i).uri ?: continue
-            val mime = runCatching { context.contentResolver.getType(u) }.getOrNull() ?: continue
-            if (!mime.startsWith("image/")) continue
-            if (insert_image_inline(u)) inserted = true
+    val clipboard_image_uris: () -> List<Uri> = paste@{
+        val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager ?: return@paste emptyList()
+        val clip = cm.primaryClip ?: return@paste emptyList()
+        val uris = (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
+        image_clip_uris(uris, clip.description?.hasMimeType("image/*") == true) { uri ->
+            runCatching { context.contentResolver.getType(uri) }.getOrNull()
         }
-        inserted
     }
     var draft_status by remember { mutableStateOf(draft_save_status.idle) }
     var draft_save_job by remember { mutableStateOf<Job?>(null) }
+    var preparing_draft_exit by remember { mutableStateOf(false) }
     var draft_loaded by rememberSaveable { mutableStateOf(false) }
     var current_draft_id by rememberSaveable { mutableStateOf(if (mode == "draft") draft_id.orEmpty() else "") }
     val draft_session_id = rememberSaveable { java.util.UUID.randomUUID().toString() }
@@ -1383,11 +1377,7 @@ private fun compose_screen_content(
                     initial_subject = subject
                 }
                 val stored = msg.body_html ?: msg.body_text
-                val raw = split_draft_quote(stored)?.body_html ?: stored
-                val draft_body = if (raw.contains("<") && raw.contains(">")) {
-                    android.text.Html.fromHtml(STYLE_SCRIPT_TAG_RE.replace(raw, ""), android.text.Html.FROM_HTML_MODE_LEGACY)
-                        .toString().trimEnd()
-                } else raw
+                val draft_body = withContext(Dispatchers.Default) { editable_draft_text(stored) }
                 if (body.isBlank() || body == initial_body) {
                     body = draft_body
                     initial_body = body
@@ -1702,6 +1692,51 @@ private fun compose_screen_content(
     val opened_saved_draft = mode == "draft" && !draft_id.isNullOrBlank()
     val draft_save_mode = settings_state.preferences?.draft_save_mode
 
+    fun start_draft_save(on_handed_off: () -> Unit = {}, on_complete: (Boolean) -> Unit) {
+        draft_save_job?.cancel()
+        val save_subject = subject
+        val save_sender = from_alias
+        val save_to = to_chips
+        val save_cc = cc_chips
+        val save_bcc = bcc_chips
+        val save_draft_id = current_draft_id.takeIf { it.isNotBlank() }
+        val save_attachments = attachments
+        launch_draft_handoff(scope, { draft_body_for_save_off_main() }) { draft_body_html ->
+            on_handed_off()
+            mail_vm.save_draft_and_finish(
+                subject = save_subject,
+                body_html = draft_body_html,
+                sender_email = save_sender,
+                to = save_to,
+                cc = save_cc,
+                bcc = save_bcc,
+                existing_draft_id = save_draft_id,
+                draft_type = draft_save_type,
+                reply_to_id = draft_save_reply_to,
+                thread_token = draft_save_thread_token,
+                session_id = draft_session_id,
+                attachments_loader = {
+                    draft_attachment_payloads(context, save_attachments, draft_attachment_cache)
+                },
+                on_complete = on_complete,
+            )
+        }
+    }
+
+    fun save_draft_and_leave() {
+        if (preparing_draft_exit) return
+        preparing_draft_exit = true
+        start_draft_save(on_handed_off = { preparing_draft_exit = false }) { ok ->
+            if (ok) {
+                app_toast.show(context.getString(R.string.draft_saved))
+                on_back()
+            } else {
+                draft_status = draft_save_status.failed
+                app_toast.show(context.getString(R.string.save_failed))
+            }
+        }
+    }
+
     val try_back: () -> Unit = {
         dismiss_keyboard()
         when (compose_back_action_for(draft_save_mode, has_unsaved_changes())) {
@@ -1713,32 +1748,7 @@ private fun compose_screen_content(
                 ) {
                     on_back()
                 } else {
-                    draft_save_job?.cancel()
-                    val auto_attachments = attachments
-                    mail_vm.save_draft_and_finish(
-                        subject = subject,
-                        body_html = draft_body_for_save(),
-                        sender_email = from_alias,
-                        to = to_chips,
-                        cc = cc_chips,
-                        bcc = bcc_chips,
-                        existing_draft_id = current_draft_id.takeIf { it.isNotBlank() },
-                        draft_type = draft_save_type,
-                        reply_to_id = draft_save_reply_to,
-                        thread_token = draft_save_thread_token,
-                        session_id = draft_session_id,
-                        attachments_loader = {
-                            draft_attachment_payloads(context, auto_attachments, draft_attachment_cache)
-                        },
-                    ) { ok ->
-                        if (ok) {
-                            app_toast.show(context.getString(R.string.draft_saved))
-                            on_back()
-                        } else {
-                            draft_status = draft_save_status.failed
-                            app_toast.show(context.getString(R.string.save_failed))
-                        }
-                    }
+                    save_draft_and_leave()
                 }
             }
         }
@@ -1803,6 +1813,21 @@ private fun compose_screen_content(
             } else if (isActive) {
                 draft_status = draft_save_status.failed
             }
+        }
+    }
+
+    fun insert_images(uris: List<Uri>, skip_other_types: Boolean = false) {
+        scope.launch {
+            var inserted = false
+            val type_of = { uri: Uri -> runCatching { context.contentResolver.getType(uri) }.getOrNull() }
+            val images = load_image_attachments(uris, type_of.takeIf { skip_other_types }) {
+                build_attachment_from_uri(context, it)
+            }
+            if (images.isEmpty()) send_error = context.getString(R.string.image_insert_failed)
+            for ((uri, image) in images) {
+                if (insert_image_inline(uri, image)) inserted = true
+            }
+            if (inserted) schedule_draft_save()
         }
     }
 
@@ -2007,24 +2032,7 @@ private fun compose_screen_content(
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) {
                 if (autosave_allowed() && !is_empty_new_draft()) {
-                    draft_save_job?.cancel()
-                    val pause_attachments = attachments
-                    mail_vm.save_draft_and_finish(
-                        subject = subject,
-                        body_html = draft_body_for_save(),
-                        sender_email = from_alias,
-                        to = to_chips,
-                        cc = cc_chips,
-                        bcc = bcc_chips,
-                        existing_draft_id = current_draft_id.takeIf { it.isNotBlank() },
-                        draft_type = draft_save_type,
-                        reply_to_id = draft_save_reply_to,
-                        thread_token = draft_save_thread_token,
-                        session_id = draft_session_id,
-                        attachments_loader = {
-                            draft_attachment_payloads(context, pause_attachments, draft_attachment_cache)
-                        },
-                    ) { _ -> }
+                    start_draft_save { _ -> }
                 }
             }
         }
@@ -3203,16 +3211,11 @@ private fun compose_screen_content(
                             imeOptions = EditorInfo.IME_ACTION_NONE or EditorInfo.IME_FLAG_NO_FULLSCREEN
                             minHeight = (200 * resources.displayMetrics.density).toInt()
                             apply_body_accent(this, cursor_color_argb)
-                            on_image_received = { uri ->
-                                if (insert_image_inline(uri)) {
-                                    schedule_draft_save()
-                                }
-                            }
+                            on_image_received = { uri -> insert_images(listOf(uri)) }
                             on_paste_clipboard = {
-                                if (try_paste_clipboard_image()) {
-                                    schedule_draft_save()
-                                    true
-                                } else false
+                                val image_uris = clipboard_image_uris()
+                                if (image_uris.isNotEmpty()) insert_images(image_uris, skip_other_types = true)
+                                image_uris.isNotEmpty()
                             }
                             on_selection_changed = { _, _ -> update_format_state() }
                             on_format_requested = { show_format_bar.value = !show_format_bar.value }
@@ -3994,32 +3997,7 @@ private fun compose_screen_content(
                     label = stringResource(R.string.save_draft),
                     onClick = {
                         show_discard_dialog = false
-                        draft_save_job?.cancel()
-                        val dialog_attachments = attachments
-                        mail_vm.save_draft_and_finish(
-                            subject = subject,
-                            body_html = draft_body_for_save(),
-                            sender_email = from_alias,
-                            to = to_chips,
-                            cc = cc_chips,
-                            bcc = bcc_chips,
-                            existing_draft_id = current_draft_id.takeIf { it.isNotBlank() },
-                            draft_type = draft_save_type,
-                            reply_to_id = draft_save_reply_to,
-                            thread_token = draft_save_thread_token,
-                            session_id = draft_session_id,
-                            attachments_loader = {
-                                draft_attachment_payloads(context, dialog_attachments, draft_attachment_cache)
-                            },
-                        ) { ok ->
-                            if (ok) {
-                                app_toast.show(context.getString(R.string.draft_saved))
-                                on_back()
-                            } else {
-                                draft_status = draft_save_status.failed
-                                app_toast.show(context.getString(R.string.save_failed))
-                            }
-                        }
+                        save_draft_and_leave()
                     },
                 )
             },
@@ -4694,6 +4672,24 @@ private fun format_icon_btn(
             modifier = Modifier.size(18.dp),
         )
     }
+}
+
+internal fun editable_draft_text(stored: String): String {
+    val raw = split_draft_quote(stored)?.body_html ?: stored
+    if (!raw.contains("<") || !raw.contains(">")) return raw
+    return android.text.Html.fromHtml(STYLE_SCRIPT_TAG_RE.replace(raw, ""), android.text.Html.FROM_HTML_MODE_LEGACY)
+        .toString().trimEnd()
+}
+
+internal fun image_clip_uris(uris: List<Uri>, described_as_image: Boolean, type_of: (Uri) -> String?): List<Uri> =
+    if (described_as_image) uris else uris.filter { type_of(it)?.startsWith("image/") == true }
+
+internal suspend fun load_image_attachments(
+    uris: List<Uri>,
+    type_of: ((Uri) -> String?)?,
+    load: (Uri) -> AttachmentItem?,
+): List<Pair<Uri, AttachmentItem?>> = withContext(Dispatchers.IO) {
+    uris.filter { type_of == null || type_of(it)?.startsWith("image/") == true }.map { it to load(it) }
 }
 
 private fun build_attachment_from_uri(
