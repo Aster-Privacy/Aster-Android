@@ -2,6 +2,7 @@ New: block a sender completely, or send their mail to Spam.
 
 Bug fixes:
 
+- Your inbox opens faster.
 - Replies to messages with an unusual subject line send correctly.
 - A message shows as sent only after the server accepts it.
 - Rows no longer stay on Loading in your inbox.
