@@ -2142,7 +2142,6 @@
     <string name="alias_action_add">Adicionar</string>
     <string name="alias_directory_key_label">Chave do diretório</string>
     <string name="alias_directory_key_placeholder">compras</string>
-    <string name="alias_directory_example">anything%1$s%2$s@astermail.org</string>
     <string name="alias_directory_available">Este diretório está disponível.</string>
     <string name="alias_directory_not_available">Este diretório já está em uso.</string>
     <string name="checking_availability">Verificando a disponibilidade...</string>
