@@ -32,6 +32,7 @@ private const val DIRECT_DISTANCE = 8
 private const val MAX_GAP_WORDS = 3
 private const val BLOCKING_DISTANCE = 24
 private const val TECHNICAL_MARKER_LIMIT = 2
+private const val TRAILING_KEYWORD_PENALTY = 8
 
 private const val BOUNDED_START = "(?<!(?-i:[\\p{L}\\p{N}]))"
 private const val BOUNDED_END = "(?!(?-i:[\\p{L}\\p{N}]))"
@@ -48,6 +49,7 @@ private val BOUNDARY_SCRIPTS = setOf(
 private val CODE_TOKEN = Regex("[A-Za-z0-9]+")
 private val WORD = Regex("(?-i:[\\p{L}\\p{N}])+")
 private val SENTENCE_BREAK = Regex("[.!?。！？](?:\\s|$)")
+private val CLAUSE_BREAK = Regex("[\\n,，、;；]")
 private val UNIT_SUFFIX = Regex("^[0-9]+(?:ST|ND|RD|TH|AM|PM|K|M|P|GB|MB|KB|TB|PX|MP|HZ|FPS)$")
 private val SENDER_BRACKET = Regex("<([^<>]+)>\\s*$")
 private val INTENT_PREFIX = Regex("^(?:PIN|OTP|CODE|TAN|KOD)$", RegexOption.IGNORE_CASE)
@@ -265,12 +267,29 @@ private val BLOCKING_WORDS = listOf(
     "fattura",
     "заказа?",
     "номер",
+    "dear",
+    "user",
+    "username",
+    "userid",
+    "uid",
 )
 
 private val BLOCKING_BARE = listOf(
     "订单",
     "注文",
     "快递",
+    "用户",
+    "用戶",
+    "账号",
+    "账户",
+    "帐号",
+    "帳號",
+    "帳戶",
+    "会员",
+    "會員",
+    "会員",
+    "电话",
+    "電話",
 )
 
 private val CODE_QUALIFIERS = setOf(
@@ -353,7 +372,7 @@ private val BLOCKING_PATTERN = bounded_pattern(BLOCKING_WORDS, BLOCKING_BARE)
 
 private class code_span(val start: Int, val end: Int, val value: String = "")
 
-private class code_link(val distance: Int, val words: Int)
+private class code_link(val distance: Int, val words: Int, val score: Int)
 
 private fun bounded_pattern(words: List<String>, bare: List<String>): Regex {
     val parts = mutableListOf("$BOUNDED_START(?:${words.joinToString("|")})$BOUNDED_END")
@@ -534,15 +553,18 @@ private fun link_to(text: String, candidate: code_span, spans: List<code_span>):
     var best: code_link? = null
     for (span in spans) {
         if (overlaps(span, candidate)) continue
-        val gap = if (span.end <= candidate.start) {
+        val keyword_first = span.end <= candidate.start
+        val gap = if (keyword_first) {
             text.substring(span.end, candidate.start)
         } else {
             text.substring(candidate.end, span.start)
         }
         if (has_digit(gap) || SENTENCE_BREAK.containsMatchIn(gap)) continue
+        if (!keyword_first && CLAUSE_BREAK.containsMatchIn(gap)) continue
         val words = WORD.findAll(gap).count()
         if (words > MAX_GAP_WORDS) continue
-        if (best == null || gap.length < best.distance) best = code_link(gap.length, words)
+        val score = if (keyword_first) gap.length else gap.length + TRAILING_KEYWORD_PENALTY
+        if (best == null || score < best.score) best = code_link(gap.length, words, score)
     }
     return best
 }
@@ -591,6 +613,7 @@ fun detect_verification_code(subject: String?, body: String? = null, sender: Str
 
     var best_value: String? = null
     var best_score = Int.MAX_VALUE
+    var tied = false
     for (candidate in collect_candidates(text)) {
         val strong_link = link_to(text, candidate, strong)
         val weak_link = link_to(text, candidate, weak)
@@ -602,14 +625,14 @@ fun detect_verification_code(subject: String?, body: String? = null, sender: Str
                 strong_link.distance <= DIRECT_DISTANCE && strong_link.words <= 1
             ) {
                 distance = strong_link.distance
-                score = distance
+                score = strong_link.score
             }
         } else if (strong_link != null && strong_link.distance <= STRONG_DISTANCE) {
             distance = strong_link.distance
-            score = distance
+            score = strong_link.score
         } else if (!long_body && weak_link != null && weak_link.distance <= WEAK_DISTANCE) {
             distance = weak_link.distance
-            score = STRONG_DISTANCE + distance
+            score = STRONG_DISTANCE + weak_link.score
         }
         if (distance == null) continue
         val blocking_distance = nearest_blocking(candidate, blocking)
@@ -618,9 +641,12 @@ fun detect_verification_code(subject: String?, body: String? = null, sender: Str
         if (score < best_score) {
             best_value = candidate.value
             best_score = score
+            tied = false
+        } else if (score == best_score && candidate.value != best_value) {
+            tied = true
         }
     }
-    return best_value
+    return if (tied) null else best_value
 }
 
 private fun subject_states_intent(subject: String?): Boolean {

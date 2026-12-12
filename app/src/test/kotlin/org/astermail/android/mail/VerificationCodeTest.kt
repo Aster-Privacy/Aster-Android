@@ -67,4 +67,41 @@ class VerificationCodeTest {
             ),
         )
     }
+
+    @Test
+    fun picks_the_code_after_the_keyword_not_the_user_number() {
+        assertEquals(
+            "547279",
+            detect_verification_code_for_display(
+                "[NamesLink] Dear User, Please check your code",
+                "Dear User 87109272,\nYour verification code is: 547279",
+                "security@nameslink.com",
+            ),
+        )
+    }
+
+    @Test
+    fun picks_the_code_from_the_full_user_number_message() {
+        assertEquals(
+            "547279",
+            detect_verification_code_for_display(
+                "[NamesLink] Dear User, Please check your code",
+                "Dear User 87109272,\n\nYou are performing an operation that requires verification.\n" +
+                    "Your verification code is: 547279\n" +
+                    "The code is valid for 10 minutes. Do not share it with anyone.\n\nNamesLink",
+                "security@nameslink.com",
+            ),
+        )
+    }
+
+    @Test
+    fun shows_no_code_when_only_the_user_number_is_present() {
+        assertNull(
+            detect_verification_code_for_display(
+                "[NamesLink] Dear User, Please check your code",
+                "Dear User 87109272,\nPlease check your account.",
+                "security@nameslink.com",
+            ),
+        )
+    }
 }

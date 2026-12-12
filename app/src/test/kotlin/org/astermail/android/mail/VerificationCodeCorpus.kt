@@ -1127,4 +1127,58 @@ internal val VERIFICATION_CODE_CASES = listOf(
         null,
         null,
     ),
+    verification_code_case(
+        "[NamesLink] Dear User, Please check your code",
+        "Dear User 87109272,\nYour verification code is: 547279",
+        "security@nameslink.com",
+        "547279",
+    ),
+    verification_code_case(
+        "Your code",
+        "Dear Jordan 87109272, your verification code is 547279",
+        "no-reply@example.com",
+        "547279",
+    ),
+    verification_code_case(
+        "Your code",
+        "User ID: 55512345\nYour verification code is 902114",
+        "no-reply@example.com",
+        "902114",
+    ),
+    verification_code_case(
+        "Your code",
+        "Username 66123456\nYour code: 445566",
+        "no-reply@example.com",
+        "445566",
+    ),
+    verification_code_case(
+        "验证码",
+        "尊敬的用户 87109272：\n您的验证码是：547279，10分钟内有效。",
+        "no-reply@example.cn",
+        "547279",
+    ),
+    verification_code_case(
+        "Your code",
+        "Call 55512345 if this was not you. Your code is 448812",
+        "no-reply@example.com",
+        "448812",
+    ),
+    verification_code_case(
+        "Your code",
+        "Your code is 482913, sent on 2026-12-12",
+        "no-reply@example.com",
+        "482913",
+    ),
+    verification_code_case(
+        "Your code",
+        "Your code: 482913\nYour code: 551204",
+        "no-reply@example.com",
+        null,
+    ),
+    verification_code_case(
+        "Dear user",
+        "Dear User 87109272,\nPlease check your account.",
+        "security@example.com",
+        null,
+    ),
 )
