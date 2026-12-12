@@ -5687,6 +5687,7 @@ class SettingsViewModel @Inject constructor(
         totp_code: String? = null,
         purge_contents: Boolean = false,
         on_result: ((Boolean) -> Unit)? = null,
+        on_outcome: ((org.astermail.android.folders.protected_delete_outcome) -> Unit)? = null,
     ) {
         viewModelScope.launch {
             try {
@@ -5710,12 +5711,19 @@ class SettingsViewModel @Inject constructor(
                     action_result = context.getString(R.string.item_deleted),
                 )
                 on_result?.invoke(true)
+                on_outcome?.invoke(org.astermail.android.folders.protected_delete_outcome.deleted)
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
-                _state.value = _state.value.copy(
-                    action_result = user_facing_error(t),
-                )
+                val outcome = org.astermail.android.folders.protected_delete_outcome_of(t)
+                val handled_inline = on_outcome != null &&
+                    outcome != org.astermail.android.folders.protected_delete_outcome.failed
+                if (!handled_inline) {
+                    _state.value = _state.value.copy(
+                        action_result = user_facing_error(t),
+                    )
+                }
                 on_result?.invoke(false)
+                on_outcome?.invoke(outcome)
             }
         }
     }

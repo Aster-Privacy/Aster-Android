@@ -174,7 +174,13 @@ data class folder_menu_actions(
     val on_remove_lock: (drawer_folder_item, String) -> Unit = { _, _ -> },
     val on_lock_now: (drawer_folder_item) -> Unit = {},
     val on_lock_all: () -> Unit = {},
-    val on_delete: (drawer_folder_item, String?, String?, Boolean) -> Unit = { _, _, _, _ -> },
+    val on_delete: (
+        drawer_folder_item,
+        String?,
+        String?,
+        Boolean,
+        (org.astermail.android.folders.protected_delete_outcome) -> Unit,
+    ) -> Unit = { _, _, _, _, _ -> },
 )
 
 private val dialog_focus_delay_ms = 120L
@@ -1122,9 +1128,8 @@ fun DrawerContent(
                 totp_enabled = totp_enabled,
                 purge_default = purge_locked_folder_default,
                 on_dismiss = { pending_delete = null },
-                on_confirm = { password, totp_code, purge ->
-                    folder_actions.on_delete(target, password, totp_code, purge)
-                    pending_delete = null
+                on_confirm = { password, totp_code, purge, on_outcome ->
+                    folder_actions.on_delete(target, password, totp_code, purge, on_outcome)
                 },
             )
         } else {
@@ -1145,7 +1150,7 @@ fun DrawerContent(
                     org.astermail.android.design.components.AsterDialogDestructiveButton(
                         label = stringResource(R.string.delete),
                         onClick = {
-                            folder_actions.on_delete(target, null, null, false)
+                            folder_actions.on_delete(target, null, null, false) {}
                             pending_delete = null
                         },
                     )
@@ -1779,15 +1784,24 @@ private fun protected_folder_delete_dialog(
     totp_enabled: Boolean,
     purge_default: Boolean,
     on_dismiss: () -> Unit,
-    on_confirm: (String, String?, Boolean) -> Unit,
+    on_confirm: (
+        String,
+        String?,
+        Boolean,
+        (org.astermail.android.folders.protected_delete_outcome) -> Unit,
+    ) -> Unit,
 ) {
     val colors = AsterMaterial.colors
     var password_value by remember { mutableStateOf("") }
     var totp_value by remember { mutableStateOf("") }
     var purge_contents by remember { mutableStateOf(purge_default) }
     var acknowledged by remember { mutableStateOf(false) }
-    val can_confirm = password_value.isNotBlank() &&
-        (!totp_enabled || totp_value.trim().length >= 6) &&
+    var busy by remember { mutableStateOf(false) }
+    var server_needs_code by remember { mutableStateOf(false) }
+    var inline_error by remember { mutableStateOf<Int?>(null) }
+    val show_code = org.astermail.android.folders.protected_delete_shows_code(totp_enabled, server_needs_code)
+    val can_confirm = !busy && password_value.isNotBlank() &&
+        (!show_code || totp_value.trim().length >= 6) &&
         (!purge_contents || acknowledged)
 
     org.astermail.android.design.components.AsterAlertDialog(
@@ -1797,9 +1811,30 @@ private fun protected_folder_delete_dialog(
         confirm_label = stringResource(R.string.delete),
         cancel_label = stringResource(R.string.cancel),
         confirm_enabled = can_confirm,
+        is_busy = busy,
+        dismiss_on_confirm = false,
         on_confirm = {
             if (can_confirm) {
-                on_confirm(password_value, totp_value.trim().ifBlank { null }, purge_contents)
+                busy = true
+                inline_error = null
+                on_confirm(
+                    password_value,
+                    totp_value.trim().ifBlank { null }.takeIf { show_code },
+                    purge_contents,
+                ) { outcome ->
+                    busy = false
+                    when (outcome) {
+                        org.astermail.android.folders.protected_delete_outcome.needs_code -> {
+                            server_needs_code = true
+                            inline_error = R.string.error_2fa_code_required
+                        }
+                        org.astermail.android.folders.protected_delete_outcome.wrong_code -> {
+                            totp_value = ""
+                            inline_error = R.string.error_invalid_2fa_code
+                        }
+                        else -> on_dismiss()
+                    }
+                }
             }
         },
         extra_content = {
@@ -1812,7 +1847,7 @@ private fun protected_folder_delete_dialog(
                     visual_transformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth().testTag("protected_delete_password"),
                 )
-                if (totp_enabled) {
+                if (show_code) {
                     Spacer(modifier = Modifier.height(AsterSpacing.sm))
                     org.astermail.android.design.components.AsterTextField(
                         value = totp_value,
@@ -1820,6 +1855,15 @@ private fun protected_folder_delete_dialog(
                         placeholder = stringResource(R.string.totp_code_required_label),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("protected_delete_totp"),
+                    )
+                }
+                inline_error?.let { message ->
+                    Spacer(modifier = Modifier.height(AsterSpacing.xs))
+                    Text(
+                        text = stringResource(message),
+                        color = colors.danger,
+                        fontSize = 12.sp,
+                        modifier = Modifier.testTag("protected_delete_error"),
                     )
                 }
                 Spacer(modifier = Modifier.height(AsterSpacing.md))
