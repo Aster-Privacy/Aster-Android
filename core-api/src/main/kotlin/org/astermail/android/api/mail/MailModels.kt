@@ -76,6 +76,7 @@ data class MailItem(
     val thread_token: String? = null,
     val routing_token: String? = null,
     val thread_message_count: Int? = null,
+    val thread_unread_count: Int? = null,
     val created_at: String? = null,
     val labels: List<MailItemLabel>? = null,
     val encrypted_metadata: String? = null,
