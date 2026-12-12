@@ -541,6 +541,43 @@ class MailViewModelTest {
     }
 
     @Test
+    fun `load_more in a category tab stops scanning once the time budget is spent`() = runTest {
+        coEvery { repository.fetch_inbox(any(), cursor = isNull(), any(), any(), include_envelope = any()) } returns
+            Result.success(categorized_page(1, 20, deals_every = 1000, next = "c1"))
+        vm.load_inbox()
+        advanceUntilIdle()
+
+        var now_ms = 1_000_000L
+        vm.load_more_clock_ms = { now_ms }
+        val cursors = listOf("c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "c9")
+        val requested = mutableListOf<String>()
+        cursors.forEachIndexed { index, cursor ->
+            val next = cursors.getOrNull(index + 1)
+            coEvery { repository.fetch_inbox(any(), cursor = eq(cursor), any(), any(), include_envelope = any()) } answers {
+                requested += cursor
+                now_ms += 2_000L
+                Result.success(categorized_page(100 + index * 100, 100, deals_every = 1000, next = next))
+            }
+        }
+
+        vm.load_more(tab_filter = { it.category == "deals" })
+        advanceUntilIdle()
+
+        assertEquals(listOf("c1", "c2"), requested)
+        assertFalse(vm.inbox_state.value.is_loading_more)
+        assertTrue(vm.inbox_state.value.has_more)
+    }
+
+    @Test
+    fun `tab scan counts rows waiting for envelopes as gained`() {
+        val waiting = categorized_page(1, 3, deals_every = 1000, next = null).items
+            .map { it.copy(category = "primary", is_envelope_missing = true) }
+        assertEquals(3, tab_scan_rows_gained(waiting) { it.category == "deals" })
+        assertFalse(tab_scan_continues(true, 0, 1, true, TAB_SCAN_BUDGET_MS))
+        assertTrue(tab_scan_continues(true, 0, 1, true, TAB_SCAN_BUDGET_MS - 1))
+    }
+
+    @Test
     fun `load_all_remaining pages through every page until has_more is false`() = runTest {
         fun mk(i: Int) = InboxItem(
             id = "id_$i", thread_token = "t$i", thread_message_count = 1,

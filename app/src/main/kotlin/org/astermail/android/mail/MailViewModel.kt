@@ -2631,6 +2631,7 @@ class MailViewModel @Inject constructor(
         load_more_job = viewModelScope.launch {
             var pages_scanned = 0
             var tab_rows_added = 0
+            val scan_started_at = load_more_clock_ms()
             while (true) {
                 var fetch_cancelled = false
                 var auth_failed = false
@@ -2697,12 +2698,13 @@ class MailViewModel @Inject constructor(
                     ),
                 )
                 val effective_has_more = page.has_more && cursor_advanced
-                if (tab_filter != null) tab_rows_added += new_items.count(tab_filter)
+                if (tab_filter != null) tab_rows_added += tab_scan_rows_gained(new_items, tab_filter)
                 val keep_scanning = tab_scan_continues(
                     tab_filter != null,
                     tab_rows_added,
                     pages_scanned,
                     effective_has_more,
+                    load_more_clock_ms() - scan_started_at,
                 )
                 _inbox_state.value = _inbox_state.value.copy(
                     items = combined,
@@ -8365,12 +8367,22 @@ internal fun resume_retry_due(loaded_at: Long?, resumed_at: Long): Boolean =
 internal const val TAB_SCAN_MIN_ROWS = 10
 internal const val TAB_SCAN_MAX_PAGES = 8
 
+internal const val TAB_SCAN_BUDGET_MS = 3_000L
+
 internal fun tab_scan_continues(
     tab_filtered: Boolean,
     tab_rows_added: Int,
     pages_scanned: Int,
     has_more: Boolean,
-): Boolean = tab_filtered && has_more && tab_rows_added < TAB_SCAN_MIN_ROWS && pages_scanned < TAB_SCAN_MAX_PAGES
+    elapsed_ms: Long = 0L,
+): Boolean = tab_filtered &&
+    has_more &&
+    tab_rows_added < TAB_SCAN_MIN_ROWS &&
+    pages_scanned < TAB_SCAN_MAX_PAGES &&
+    elapsed_ms < TAB_SCAN_BUDGET_MS
+
+internal fun tab_scan_rows_gained(rows: List<InboxItem>, tab_filter: (InboxItem) -> Boolean): Int =
+    rows.count { it.is_envelope_missing || tab_filter(it) }
 
 internal const val NEW_ROW_FILL_BUDGET_MS = 4_000L
 internal const val PRELOAD_JOIN_WAIT_MS = 1_000L
