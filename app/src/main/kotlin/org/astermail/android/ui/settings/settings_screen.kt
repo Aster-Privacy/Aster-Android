@@ -229,17 +229,25 @@ fun SettingsScreen(
                     initialValue = settings_vm.account_store.get_current()
                 )
                 val cached_display_name = live_account?.display_name?.takeIf { it.isNotBlank() }
+                val header_user = settings_state.user?.takeIf { user ->
+                    org.astermail.android.accounts.profile_belongs_to_current_account(user.user_id, live_account?.id)
+                }
+                val header_settings = if (header_user == null && settings_state.user != null) {
+                    org.astermail.android.settings.SettingsUiState()
+                } else {
+                    settings_state
+                }
                 profile_header(
                     account_store = settings_vm.account_store,
-                    profile_picture_url = settings_state.user?.profile_picture,
+                    profile_picture_url = header_user?.profile_picture,
                     display_name = cached_display_name
-                        ?: settings_state.user?.display_name?.ifBlank { null }
-                        ?: settings_state.user?.username
+                        ?: header_user?.display_name?.ifBlank { null }
+                        ?: header_user?.username
                         ?: "",
-                    username = settings_state.user?.username ?: live_account?.email?.substringBefore("@") ?: "",
+                    username = header_user?.username ?: live_account?.email?.substringBefore("@") ?: "",
                     email = org.astermail.android.ui.common.remember_display_address(
-                        settings_state,
-                        settings_state.user?.email ?: live_account?.email ?: "",
+                        header_settings,
+                        header_user?.email ?: live_account?.email ?: "",
                     ),
                     subscription = settings_state.subscription,
                     profile_loading = (settings_state.user == null && live_account == null) ||
