@@ -127,4 +127,13 @@ class VerificationCodeCardTest {
         val msg = message(body = "Your code is 4821.", sender_email = "hello@shop.example")
         assertNull(value(msg = msg, subject = "Your promo code inside"))
     }
+
+    @Test
+    fun `a user number before the code does not replace the code`() {
+        val msg = message(
+            body = "Dear User 87109272,\nYour verification code is: 547279",
+            sender_email = "security@nameslink.com",
+        )
+        assertEquals("547279", value(msg = msg, subject = "[NamesLink] Dear User, Please check your code"))
+    }
 }
