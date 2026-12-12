@@ -1984,6 +1984,9 @@
     <string name="force_dark_emails_subtitle">Aster がダークテーマのとき、メールの元のスタイルを上書きしてダークモードでメール内容を表示します</string>
     <string name="section_composing_replies">作成と返信</string>
     <string name="enable_undo_send">送信取り消しを有効にする</string>
+    <string name="sent_mail_section">送信済みメール</string>
+    <string name="save_sent_copies">送信済みメールを保存</string>
+    <string name="save_sent_copies_subtitle">送信したメッセージのコピーを送信済みフォルダに保存します。オフにすると、Aster Mail は配信後のメッセージのコピーを保持しません。</string>
     <string name="enable_undo_send_subtitle">送信を少し遅らせ、取り消せるようにします</string>
     <string name="cancellation_period">取り消せる時間</string>
     <string name="section_spam_filtering">スパムフィルタ</string>

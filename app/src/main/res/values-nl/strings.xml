@@ -1990,6 +1990,9 @@
     <string name="force_dark_emails_subtitle">E-mailinhoud in donkere modus weergeven zolang Aster het donkere thema gebruikt, waarbij de oorspronkelijke stijl wordt overschreven</string>
     <string name="section_composing_replies">Opstellen en beantwoorden</string>
     <string name="enable_undo_send">Verzenden ongedaan maken inschakelen</string>
+    <string name="sent_mail_section">Verzonden e-mail</string>
+    <string name="save_sent_copies">Verzonden e-mail bewaren</string>
+    <string name="save_sent_copies_subtitle">Bewaar een kopie van elk bericht dat je verstuurt in de map Verzonden. Als deze optie uit staat, bewaart Aster Mail na bezorging geen kopie van berichten.</string>
     <string name="enable_undo_send_subtitle">Stelt verzenden uit zodat je het nog kunt annuleren</string>
     <string name="cancellation_period">Annuleertijd</string>
     <string name="section_spam_filtering">Spamfilter</string>

@@ -1991,6 +1991,9 @@
     <string name="force_dark_emails_subtitle">E-Mail-Inhalte im Dunkelmodus rendern, solange Aster das dunkle Design nutzt, und das ursprüngliche Styling der E-Mail überschreiben</string>
     <string name="section_composing_replies">Verfassen &amp; Antworten</string>
     <string name="enable_undo_send">Senden rückgängig machen aktivieren</string>
+    <string name="sent_mail_section">Gesendete E-Mails</string>
+    <string name="save_sent_copies">Gesendete E-Mails speichern</string>
+    <string name="save_sent_copies_subtitle">Speichere eine Kopie jeder gesendeten Nachricht im Ordner „Gesendet“. Wenn diese Option deaktiviert ist, behält Aster Mail nach der Zustellung keine Kopie.</string>
     <string name="enable_undo_send_subtitle">Verzögert das Senden, damit Sie es noch abbrechen können</string>
     <string name="cancellation_period">Abbruchzeitraum</string>
     <string name="section_spam_filtering">Spam-Filter</string>

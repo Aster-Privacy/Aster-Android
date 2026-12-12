@@ -1984,6 +1984,9 @@
     <string name="force_dark_emails_subtitle">Aster가 다크 테마를 사용하는 동안 이메일의 원래 스타일을 무시하고 다크 모드로 이메일 콘텐츠를 렌더링합니다</string>
     <string name="section_composing_replies">작성 및 답장</string>
     <string name="enable_undo_send">보내기 취소 활성화</string>
+    <string name="sent_mail_section">보낸 메일</string>
+    <string name="save_sent_copies">보낸 메일 저장</string>
+    <string name="save_sent_copies_subtitle">보낸 모든 메시지의 사본을 보낸 편지함에 보관합니다. 이 옵션을 끄면 Aster Mail은 메시지가 전달된 후 사본을 보관하지 않습니다.</string>
     <string name="enable_undo_send_subtitle">발송을 잠시 늦춰 취소할 수 있게 합니다</string>
     <string name="cancellation_period">취소 가능 시간</string>
     <string name="section_spam_filtering">스팸 필터</string>

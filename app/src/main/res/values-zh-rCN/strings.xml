@@ -1984,6 +1984,9 @@
     <string name="force_dark_emails_subtitle">在 Aster 使用深色主题时，以深色模式渲染电子邮件内容，覆盖电子邮件的原始样式</string>
     <string name="section_composing_replies">撰写与回复</string>
     <string name="enable_undo_send">启用撤销发送</string>
+    <string name="sent_mail_section">已发送邮件</string>
+    <string name="save_sent_copies">保存已发送邮件</string>
+    <string name="save_sent_copies_subtitle">在“已发送”文件夹中保留你发送的每封邮件的副本。关闭后，邮件送达后 Aster Mail 不会保留任何副本。</string>
     <string name="enable_undo_send_subtitle">延迟发送，以便您在需要时撤销</string>
     <string name="cancellation_period">可撤销时长</string>
     <string name="section_spam_filtering">垃圾邮件过滤</string>

@@ -246,6 +246,11 @@ data class SetProductUpdatesRequest(
     val subscribed: Boolean,
 )
 
+@Serializable
+data class SentCopiesSetting(
+    val save_sent_copies: Boolean = true,
+)
+
 interface PreferencesApi {
     suspend fun get_preferences(): UserPreferences
     suspend fun get_preferences_raw(): String
@@ -257,6 +262,8 @@ interface PreferencesApi {
     suspend fun set_default_sender(request: SetDefaultSenderRequest): DefaultSenderResponse
     suspend fun get_product_updates(): ProductUpdatesResponse
     suspend fun set_product_updates(request: SetProductUpdatesRequest)
+    suspend fun get_sent_copies(): SentCopiesSetting = SentCopiesSetting()
+    suspend fun set_sent_copies(request: SentCopiesSetting): SentCopiesSetting = request
     suspend fun get_spam_settings(): SpamSettings
     suspend fun save_spam_settings(request: SpamSettings): Boolean
     suspend fun get_versioned_encrypted_preferences(): VersionedEncryptedPreferences? = null
@@ -336,6 +343,20 @@ class PreferencesApiImpl(private val client: ApiClient) : PreferencesApi {
 
     override suspend fun get_product_updates(): ProductUpdatesResponse {
         val response = client.http.get("${client.base_url}$base/product-updates")
+        return decode_or_throw(response)
+    }
+
+    override suspend fun get_sent_copies(): SentCopiesSetting {
+        val response = client.http.get("${client.base_url}$base/sent-copies")
+        return decode_or_throw(response)
+    }
+
+    override suspend fun set_sent_copies(request: SentCopiesSetting): SentCopiesSetting {
+        val response = client.http.put("${client.base_url}$base/sent-copies") {
+            contentType(ContentType.Application.Json)
+            client.get_csrf()?.let { header("X-CSRF-Token", it) }
+            setBody(request)
+        }
         return decode_or_throw(response)
     }
 

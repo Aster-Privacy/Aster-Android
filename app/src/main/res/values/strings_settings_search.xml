@@ -51,6 +51,7 @@
     <string name="search_keywords_developer">debug, dev, raw headers, cache</string>
     <string name="search_keywords_sender_logos">company, company logo, logo, logos, favicon, brand, brand logo, avatar, avatars, sender icon, icon, picture</string>
     <string name="search_keywords_undo_send">undo send, unsend, recall, cancel send, delay send</string>
+    <string name="search_keywords_sent_copies">sent folder, sent copies, keep sent mail, save sent, outbox copy</string>
     <string name="search_keywords_font">typeface, font family, text font, fonts</string>
     <string name="search_keywords_text_size">font size, text size, zoom, bigger text, larger text</string>
     <string name="search_keywords_app_lock">app lock, lock, pin, passcode, biometric, biometrics, fingerprint, face unlock, screen lock</string>

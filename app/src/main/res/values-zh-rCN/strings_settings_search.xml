@@ -51,6 +51,7 @@
     <string name="search_keywords_developer">调试, 开发者, 原始邮件头, 缓存</string>
     <string name="search_keywords_sender_logos">公司, 公司标志, 标志, 网站图标, 品牌, 头像, 发件人图标, 图片</string>
     <string name="search_keywords_undo_send">撤销发送, 取消发送, 撤回, 延迟发送</string>
+    <string name="search_keywords_sent_copies">已发送, 已发送副本, 保存已发送邮件</string>
     <string name="search_keywords_font">字体, 字体系列, 文本字体</string>
     <string name="search_keywords_text_size">字号, 文字大小, 缩放, 大字体</string>
     <string name="search_keywords_app_lock">应用锁, 锁定, PIN 码, 密码, 生物识别, 指纹, 人脸解锁</string>

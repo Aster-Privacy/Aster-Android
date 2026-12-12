@@ -1995,6 +1995,9 @@
     <string name="force_dark_emails_subtitle">Renderizar el contenido del correo en modo oscuro mientras Aster usa el tema oscuro, anulando el estilo original</string>
     <string name="section_composing_replies">Redacción y respuestas</string>
     <string name="enable_undo_send">Habilitar deshacer envío</string>
+    <string name="sent_mail_section">Correo enviado</string>
+    <string name="save_sent_copies">Guardar correo enviado</string>
+    <string name="save_sent_copies_subtitle">Guarda una copia de cada mensaje que envías en la carpeta Enviados. Si desactivas esta opción, Aster Mail no conserva ninguna copia de los mensajes después de entregarlos.</string>
     <string name="enable_undo_send_subtitle">Retrasa el envío para que puedas deshacerlo</string>
     <string name="cancellation_period">Plazo de cancelación</string>
     <string name="section_spam_filtering">Filtrado de spam</string>

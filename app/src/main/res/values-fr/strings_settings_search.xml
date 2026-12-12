@@ -51,6 +51,7 @@
     <string name="search_keywords_developer">débogage, développeur, en-têtes bruts, cache</string>
     <string name="search_keywords_sender_logos">entreprise, logo d’entreprise, logo, logos, favicon, marque, avatar, icône de l’expéditeur, image</string>
     <string name="search_keywords_undo_send">annuler l’envoi, rappeler, différer l’envoi</string>
+    <string name="search_keywords_sent_copies">envoyés, copies envoyées, enregistrer les e-mails envoyés</string>
     <string name="search_keywords_font">police, famille de police, police du texte, polices</string>
     <string name="search_keywords_text_size">taille de police, taille du texte, zoom, texte plus grand</string>
     <string name="search_keywords_app_lock">verrouillage de l’app, verrou, code PIN, code, biométrie, empreinte digitale, déverrouillage par le visage</string>

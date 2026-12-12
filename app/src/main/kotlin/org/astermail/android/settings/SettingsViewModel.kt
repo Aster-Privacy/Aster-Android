@@ -353,6 +353,8 @@ data class SettingsUiState(
     val product_updates: Boolean = true,
     val product_updates_available: Boolean = false,
     val product_updates_settled: Boolean = false,
+    val save_sent_copies: Boolean = true,
+    val save_sent_copies_available: Boolean = false,
 )
 
 enum class SaveStatus { IDLE, SAVING, SAVED, ERROR }
@@ -502,6 +504,8 @@ class SettingsViewModel @Inject constructor(
     private var last_preferences_load_ms = 0L
     private var last_default_sender_load_ms = 0L
     private var last_product_updates_load_ms = 0L
+    private var last_sent_copies_load_ms = 0L
+    private var sent_copies_generation = 0L
     private var last_profile_load_ms = 0L
     private var last_aliases_load_ms = 0L
     private var alias_key_wait: kotlinx.coroutines.Job? = null
@@ -886,6 +890,51 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun load_sent_copies(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!force && now - last_sent_copies_load_ms < PREFERENCES_TTL_MS) return
+        last_sent_copies_load_ms = now
+        val generation = sent_copies_generation
+        viewModelScope.launch {
+            try {
+                val response = preferences_api.get_sent_copies()
+                if (generation != sent_copies_generation) return@launch
+                _state.value = _state.value.copy(
+                    save_sent_copies = response.save_sent_copies,
+                    save_sent_copies_available = true,
+                )
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                last_sent_copies_load_ms = 0L
+            }
+        }
+    }
+
+    fun set_save_sent_copies(enabled: Boolean) {
+        val previous = _state.value.save_sent_copies
+        sent_copies_generation += 1
+        val generation = sent_copies_generation
+        _state.value = _state.value.copy(save_sent_copies = enabled)
+        viewModelScope.launch {
+            try {
+                val saved = preferences_api.set_sent_copies(
+                    org.astermail.android.api.preferences.SentCopiesSetting(save_sent_copies = enabled),
+                )
+                if (generation == sent_copies_generation) {
+                    _state.value = _state.value.copy(save_sent_copies = saved.save_sent_copies)
+                }
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                if (generation == sent_copies_generation) {
+                    _state.value = _state.value.copy(
+                        save_sent_copies = previous,
+                        error = user_facing_error(t),
+                    )
+                }
+            }
+        }
+    }
+
     fun set_default_sender(sender_id: String?) {
         val previous = _state.value.default_sender_id
         val previously_loaded = _state.value.default_sender_loaded
@@ -1130,6 +1179,8 @@ class SettingsViewModel @Inject constructor(
         last_preferences_load_ms = 0L
         last_default_sender_load_ms = 0L
         last_product_updates_load_ms = 0L
+        last_sent_copies_load_ms = 0L
+        sent_copies_generation += 1
         last_profile_load_ms = 0L
         last_aliases_load_ms = 0L
         last_mail_rules_load_ms = 0L

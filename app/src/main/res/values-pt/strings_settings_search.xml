@@ -51,6 +51,7 @@
     <string name="search_keywords_developer">depuração, programador, cabeçalhos em bruto, cache</string>
     <string name="search_keywords_sender_logos">empresa, logótipo da empresa, logótipo, favicon, marca, avatar, ícone do remetente, imagem</string>
     <string name="search_keywords_undo_send">anular envio, cancelar envio, recuperar, atrasar envio</string>
+    <string name="search_keywords_sent_copies">enviados, cópias enviadas, guardar correio enviado</string>
     <string name="search_keywords_font">tipo de letra, família de tipos de letra, letra do texto</string>
     <string name="search_keywords_text_size">tamanho da letra, tamanho do texto, zoom, texto maior</string>
     <string name="search_keywords_app_lock">bloqueio da app, bloqueio, PIN, código, biometria, impressão digital, desbloqueio facial</string>

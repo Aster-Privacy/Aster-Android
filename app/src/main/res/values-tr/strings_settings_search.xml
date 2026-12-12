@@ -51,6 +51,7 @@
     <string name="search_keywords_developer">hata ayıklama, geliştirici, ham başlıklar, önbellek</string>
     <string name="search_keywords_sender_logos">şirket, şirket logosu, logo, favicon, marka, avatar, gönderen simgesi, resim</string>
     <string name="search_keywords_undo_send">göndermeyi geri al, göndermeyi iptal et, geri çağır, gönderimi geciktir</string>
+    <string name="search_keywords_sent_copies">gönderilenler, gönderilen kopyaları, gönderilenleri kaydet</string>
     <string name="search_keywords_font">yazı tipi, yazı tipi ailesi, metin yazı tipi</string>
     <string name="search_keywords_text_size">yazı boyutu, metin boyutu, yakınlaştır, büyük metin</string>
     <string name="search_keywords_app_lock">uygulama kilidi, kilit, PIN, şifre, biyometrik, parmak izi, yüz tanıma</string>
