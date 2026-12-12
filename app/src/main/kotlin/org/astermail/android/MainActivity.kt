@@ -3261,12 +3261,13 @@ private fun InboxWithDrawer(nav_controller: NavHostController) {
                         }
                         settings_vm.lock_all_folders()
                     },
-                    on_delete = { item, password, totp_code, purge ->
+                    on_delete = { item, password, totp_code, purge, on_outcome ->
                         settings_vm.delete_label(
                             label_id = item.label_id,
                             password = password,
                             totp_code = totp_code,
                             purge_contents = purge,
+                            on_outcome = on_outcome,
                         )
                     },
                 ),

@@ -30,6 +30,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.filterToOne
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
@@ -252,7 +253,7 @@ class FolderContextMenuTest {
         var deleted: String? = null
         render(
             listOf(unlocked),
-            folder_menu_actions(on_delete = { item, _, _, _ -> deleted = item.label_id }),
+            folder_menu_actions(on_delete = { item, _, _, _, _ -> deleted = item.label_id }),
         )
         open_menu("Work")
 
@@ -263,6 +264,41 @@ class FolderContextMenuTest {
         compose_rule.onNodeWithText("Delete").performClick()
         compose_rule.waitForIdle()
         assertEquals("label_work", deleted)
+    }
+
+    @Test
+    fun protected_delete_shows_code_field_when_server_asks_for_it() {
+        val calls = mutableListOf<Pair<String?, String?>>()
+        render(
+            listOf(locked),
+            folder_menu_actions(on_delete = { _, password, code, _, on_outcome ->
+                calls += password to code
+                if (code == null) {
+                    on_outcome(org.astermail.android.folders.protected_delete_outcome.needs_code)
+                } else {
+                    on_outcome(org.astermail.android.folders.protected_delete_outcome.deleted)
+                }
+            }),
+        )
+        open_menu("Private")
+        compose_rule.onNodeWithText("Delete").performClick()
+        compose_rule.waitForIdle()
+
+        assertEquals(0, compose_rule.onAllNodesWithTag("protected_delete_totp").fetchSemanticsNodes().size)
+        compose_rule.onNodeWithTag("protected_delete_password").performTextInput("hunter22")
+        compose_rule.onAllNodesWithText("Delete").filterToOne(hasClickAction()).performClick()
+        compose_rule.waitForIdle()
+
+        assertEquals(listOf<Pair<String?, String?>>("hunter22" to null), calls)
+        compose_rule.onNodeWithTag("protected_delete_totp").assertIsDisplayed()
+        compose_rule.onNodeWithTag("protected_delete_error").assertIsDisplayed()
+
+        compose_rule.onNodeWithTag("protected_delete_totp").performTextInput("123456")
+        compose_rule.onAllNodesWithText("Delete").filterToOne(hasClickAction()).performClick()
+        compose_rule.waitForIdle()
+
+        assertEquals("hunter22" to "123456", calls.last())
+        assertEquals(0, compose_rule.onAllNodesWithTag("protected_delete_password").fetchSemanticsNodes().size)
     }
 
     @Test
