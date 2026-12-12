@@ -62,11 +62,17 @@ class off_main_work_test {
         val main = Thread.currentThread()
         var work_thread: Thread? = null
         var done_thread: Thread? = null
-        run_off_main({ work_thread = Thread.currentThread(); 7 }) {
+        val work_may_finish = CountDownLatch(1)
+        run_off_main({
+            work_thread = Thread.currentThread()
+            work_may_finish.await(5, TimeUnit.SECONDS)
+            7
+        }) {
             assertEquals(7, it)
             done_thread = Thread.currentThread()
         }
         assertNull(done_thread)
+        work_may_finish.countDown()
         pump_until { done_thread != null }
         assertNotSame(main, work_thread)
         assertSame(main, done_thread)
