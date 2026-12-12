@@ -23,6 +23,7 @@ package org.astermail.android.mail
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -133,6 +134,7 @@ class ThreadProgressiveDecryptTest {
                 needs_refill = { !it.has_envelope },
                 refill = { it },
                 decrypt = { msg -> if (msg.id == "m07") stuck.await() else Opened(msg.id) },
+                decrypt_context = StandardTestDispatcher(testScheduler),
                 shows_early = { it.readable },
                 decrypt_deadline_ms = 12_000L,
                 on_late = { msg -> Opened(msg.id, readable = false) },
