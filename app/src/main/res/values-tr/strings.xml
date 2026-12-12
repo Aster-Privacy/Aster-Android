@@ -1990,6 +1990,9 @@
     <string name="force_dark_emails_subtitle">Aster koyu temadayken e-posta içeriğini karanlık modda göster, orijinal stili geçersiz kılarak</string>
     <string name="section_composing_replies">Yazma ve yanıtlar</string>
     <string name="enable_undo_send">Göndermeyi geri almayı etkinleştir</string>
+    <string name="sent_mail_section">Gönderilen postalar</string>
+    <string name="save_sent_copies">Gönderilen postaları kaydet</string>
+    <string name="save_sent_copies_subtitle">Gönderdiğiniz her iletinin bir kopyasını Gönderilenler klasöründe saklayın. Bu seçenek kapalıyken Aster Mail, iletiler teslim edildikten sonra kopyalarını saklamaz.</string>
     <string name="enable_undo_send_subtitle">Gönderimi geciktirir, böylece vazgeçebilirsiniz</string>
     <string name="cancellation_period">Vazgeçme süresi</string>
     <string name="section_spam_filtering">Spam filtreleme</string>

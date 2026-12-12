@@ -1886,6 +1886,9 @@
     <string name="force_dark_emails_subtitle">जब Aster डार्क थीम में हो, तब ईमेल की सामग्री डार्क मोड में दिखाएं, चाहे ईमेल की अपनी स्टाइल कुछ भी हो</string>
     <string name="section_composing_replies">लिखना और जवाब देना</string>
     <string name="enable_undo_send">भेजना वापस लेना चालू करें</string>
+    <string name="sent_mail_section">भेजे गए ईमेल</string>
+    <string name="save_sent_copies">भेजे गए ईमेल सहेजें</string>
+    <string name="save_sent_copies_subtitle">आपके भेजे गए हर संदेश की एक कॉपी भेजे गए फ़ोल्डर में रखें। यह बंद होने पर, Aster Mail संदेश डिलीवर होने के बाद उसकी कोई कॉपी नहीं रखता।</string>
     <string name="enable_undo_send_subtitle">भेजने में देरी करें, ताकि ज़रूरत पड़ने पर आप इसे पहले जैसा कर सकें</string>
     <string name="cancellation_period">रद्दीकरण की अवधि</string>
     <string name="section_spam_filtering">स्पैम फ़िल्टरिंग</string>

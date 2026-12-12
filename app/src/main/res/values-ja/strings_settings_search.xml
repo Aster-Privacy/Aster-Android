@@ -51,6 +51,7 @@
     <string name="search_keywords_developer">デバッグ, 開発者, 生のヘッダー, キャッシュ</string>
     <string name="search_keywords_sender_logos">会社, 企業ロゴ, ロゴ, ファビコン, ブランド, アバター, 差出人アイコン, 画像</string>
     <string name="search_keywords_undo_send">送信取り消し, 送信をキャンセル, 取り消し, 送信を遅らせる</string>
+    <string name="search_keywords_sent_copies">送信済み, 送信済みのコピー, 送信済みメールを保存</string>
     <string name="search_keywords_font">書体, フォントファミリー, 文字フォント, フォント</string>
     <string name="search_keywords_text_size">フォントサイズ, 文字サイズ, ズーム, 大きな文字</string>
     <string name="search_keywords_app_lock">アプリロック, ロック, PIN, パスコード, 生体認証, 指紋, 顔認証, 画面ロック</string>

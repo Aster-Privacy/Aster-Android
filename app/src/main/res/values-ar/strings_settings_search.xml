@@ -51,6 +51,7 @@
     <string name="search_keywords_developer">تصحيح الأخطاء, مطور, ترويسات خام, ذاكرة مؤقتة</string>
     <string name="search_keywords_sender_logos">شركة, شعار الشركة, شعار, شعارات, أيقونة الموقع, علامة تجارية, صورة رمزية, أيقونة المرسل, صورة</string>
     <string name="search_keywords_undo_send">التراجع عن الإرسال, إلغاء الإرسال, استدعاء, تأخير الإرسال</string>
+    <string name="search_keywords_sent_copies">المرسل, نسخ المرسل, حفظ البريد المرسل</string>
     <string name="search_keywords_font">خط, عائلة الخط, خط النص, خطوط</string>
     <string name="search_keywords_text_size">حجم الخط, حجم النص, تكبير, نص أكبر</string>
     <string name="search_keywords_app_lock">قفل التطبيق, قفل, رمز PIN, رمز المرور, القياسات الحيوية, بصمة الإصبع, فتح بالوجه</string>

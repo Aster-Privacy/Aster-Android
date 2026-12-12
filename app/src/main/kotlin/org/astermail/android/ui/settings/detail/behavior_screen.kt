@@ -190,6 +190,7 @@ fun BehaviorScreen(
 
     LaunchedEffect(Unit) { vm.load_preferences() }
     LaunchedEffect(Unit) { vm.load_spam_settings() }
+    LaunchedEffect(Unit) { vm.load_sent_copies() }
 
     val prefs_loaded = prefs != null && state.preferences_authoritative
     var mark_read by remember(prefs_loaded) { mutableStateOf(prefs?.mark_as_read ?: "1_second") }
@@ -438,6 +439,7 @@ fun BehaviorScreen(
             vm.join_launched {
                 vm.load_preferences(force = true)
                 vm.load_spam_settings()
+                vm.load_sent_copies(force = true)
             }
         },
         refresh_enabled = save_trigger == 0,
@@ -738,6 +740,14 @@ fun BehaviorScreen(
                     }
                 }
             }
+
+            v_gap(AsterSpacing.lg)
+
+            sent_mail_section(
+                saves_sent_copies = state.save_sent_copies,
+                available = state.save_sent_copies_available,
+                on_change = { vm.set_save_sent_copies(it) },
+            )
 
             v_gap(AsterSpacing.lg)
 

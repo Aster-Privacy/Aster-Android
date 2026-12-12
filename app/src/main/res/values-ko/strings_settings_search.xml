@@ -51,6 +51,7 @@
     <string name="search_keywords_developer">디버그, 개발자, 원본 헤더, 캐시</string>
     <string name="search_keywords_sender_logos">회사, 회사 로고, 로고, 파비콘, 브랜드, 아바타, 발신자 아이콘, 사진</string>
     <string name="search_keywords_undo_send">보내기 취소, 발송 취소, 회수, 지연 발송</string>
+    <string name="search_keywords_sent_copies">보낸 편지함, 보낸 메일 사본, 보낸 메일 저장</string>
     <string name="search_keywords_font">서체, 글꼴 패밀리, 텍스트 글꼴, 글꼴</string>
     <string name="search_keywords_text_size">글꼴 크기, 텍스트 크기, 확대, 큰 텍스트</string>
     <string name="search_keywords_app_lock">앱 잠금, 잠금, PIN, 암호, 생체 인식, 지문, 얼굴 인식, 화면 잠금</string>

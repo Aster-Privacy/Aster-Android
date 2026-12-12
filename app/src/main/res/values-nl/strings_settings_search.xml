@@ -51,6 +51,7 @@
     <string name="search_keywords_developer">debuggen, ontwikkelaar, ruwe headers, cache</string>
     <string name="search_keywords_sender_logos">bedrijf, bedrijfslogo, logo, logo’s, favicon, merk, avatar, afzenderpictogram, afbeelding</string>
     <string name="search_keywords_undo_send">verzenden ongedaan maken, terughalen, verzenden annuleren, vertraagd verzenden</string>
+    <string name="search_keywords_sent_copies">verzonden, kopieën van verzonden e-mail, verzonden e-mail bewaren</string>
     <string name="search_keywords_font">lettertype, lettertypefamilie, tekstlettertype, lettertypen</string>
     <string name="search_keywords_text_size">lettergrootte, tekstgrootte, zoom, grotere tekst</string>
     <string name="search_keywords_app_lock">app-vergrendeling, vergrendeling, pincode, toegangscode, biometrie, vingerafdruk, gezichtsontgrendeling</string>

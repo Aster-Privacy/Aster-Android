@@ -51,6 +51,7 @@
     <string name="search_keywords_developer">debug, sviluppatore, intestazioni grezze, cache</string>
     <string name="search_keywords_sender_logos">azienda, logo aziendale, logo, loghi, favicon, marchio, avatar, icona mittente, immagine</string>
     <string name="search_keywords_undo_send">annulla invio, richiama, ritarda invio</string>
+    <string name="search_keywords_sent_copies">inviata, copie inviate, salva posta inviata</string>
     <string name="search_keywords_font">carattere, famiglia di caratteri, font del testo, font</string>
     <string name="search_keywords_text_size">dimensione carattere, dimensione testo, zoom, testo più grande</string>
     <string name="search_keywords_app_lock">blocco app, blocco, PIN, codice, biometria, impronta digitale, sblocco con il volto</string>

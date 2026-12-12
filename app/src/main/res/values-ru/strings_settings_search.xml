@@ -51,6 +51,7 @@
     <string name="search_keywords_developer">отладка, разработчик, исходные заголовки, кэш</string>
     <string name="search_keywords_sender_logos">компания, логотип компании, логотип, фавикон, бренд, аватар, значок отправителя, изображение</string>
     <string name="search_keywords_undo_send">отменить отправку, отозвать, задержка отправки</string>
+    <string name="search_keywords_sent_copies">отправленные, копии отправленных, сохранять отправленные</string>
     <string name="search_keywords_font">гарнитура, семейство шрифтов, шрифт текста, шрифты</string>
     <string name="search_keywords_text_size">размер шрифта, размер текста, масштаб, крупный текст</string>
     <string name="search_keywords_app_lock">блокировка приложения, блокировка, ПИН-код, код доступа, биометрия, отпечаток пальца, распознавание лица</string>

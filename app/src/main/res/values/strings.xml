@@ -2169,6 +2169,9 @@
     <string name="force_dark_emails_subtitle">Render email content in dark mode while Aster uses the dark theme, overriding the email\'s original styling</string>
     <string name="section_composing_replies">Composing &amp; replies</string>
     <string name="enable_undo_send">Enable undo send</string>
+    <string name="sent_mail_section">Sent mail</string>
+    <string name="save_sent_copies">Save sent mail</string>
+    <string name="save_sent_copies_subtitle">Keep a copy of each message you send in the Sent folder. When this is off, Aster Mail keeps no copy of messages after they\'re delivered.</string>
     <string name="enable_undo_send_subtitle">Delay sending so you can undo if needed</string>
     <string name="cancellation_period">Cancellation period</string>
     <string name="section_spam_filtering">Spam filtering</string>
