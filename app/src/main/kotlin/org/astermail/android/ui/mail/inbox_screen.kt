@@ -546,6 +546,7 @@ fun InboxScreen(
     val inbox_state by mail_vm.inbox_state.collectAsStateWithLifecycle()
     val attachment_ids by mail_vm.inbox_attachment_ids.collectAsStateWithLifecycle()
     val settings_state by settings_vm.state.collectAsStateWithLifecycle()
+    val top_bar_identity = org.astermail.android.accounts.current_account_identity(settings_state.user, stored_account)
     val locked_data_vm: org.astermail.android.mail.LockedDataViewModel = hiltViewModel()
     val locked_data_state by locked_data_vm.state.collectAsStateWithLifecycle()
     var show_recover_data_dialog by remember { mutableStateOf(false) }
@@ -3296,10 +3297,10 @@ fun InboxScreen(
                         alias_direction = alias_direction,
                         on_alias_direction_change = on_alias_direction_change,
                         on_open_account = on_open_account,
-                        account_email = settings_state.user?.email?.takeIf { it.isNotBlank() } ?: stored_account?.email.orEmpty(),
-                        account_name = settings_state.user?.display_name ?: stored_account?.display_name.orEmpty(),
-                        account_profile_picture = if (settings_state.user != null) settings_state.user?.profile_picture else stored_account?.profile_picture,
-                        account_profile_color = if (settings_state.user != null) settings_state.user?.profile_color else stored_account?.profile_color,
+                        account_email = top_bar_identity.email,
+                        account_name = top_bar_identity.display_name,
+                        account_profile_picture = top_bar_identity.profile_picture,
+                        account_profile_color = top_bar_identity.profile_color,
                     )
             scope_selection_banner(
                 offered = can_offer_scope_selection,

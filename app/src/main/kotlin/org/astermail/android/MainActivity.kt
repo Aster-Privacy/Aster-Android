@@ -1779,7 +1779,7 @@ private fun AsterNavHost() {
             val account_storage = account_storage_usage_for(account_settings_state.storage, account_stats)
             val account_user_email = account_user_email_for(account_settings_state, account_accounts_state)
             val account_display_email = org.astermail.android.ui.common.remember_display_address(
-                account_settings_state,
+                account_settings_for_display(account_settings_state, account_accounts_state),
                 account_user_email,
             )
             val account_storage_label = account_profile_storage_label(
@@ -2826,7 +2826,10 @@ private fun InboxWithDrawer(nav_controller: NavHostController) {
     }
 
     val user_email = account_user_email_for(settings_state, accounts_state)
-    val display_email = org.astermail.android.ui.common.remember_display_address(settings_state, user_email)
+    val display_email = org.astermail.android.ui.common.remember_display_address(
+        account_settings_for_display(settings_state, accounts_state),
+        user_email,
+    )
 
     var show_account_manager by remember { mutableStateOf(false) }
     if (show_account_manager) {
@@ -3939,10 +3942,28 @@ private fun account_user_email_for(
     settings_state: org.astermail.android.settings.SettingsUiState,
     accounts_state: org.astermail.android.accounts.AccountsUiState,
 ): String =
-    settings_state.user?.email
-        ?: accounts_state.accounts.firstOrNull { it.id == accounts_state.current_account_id }?.email
-        ?: accounts_state.accounts.firstOrNull()?.email
-        ?: ""
+    org.astermail.android.accounts.current_account_email(
+        profile_user_id = settings_state.user?.user_id,
+        profile_email = settings_state.user?.email,
+        accounts = accounts_state.accounts,
+        current_account_id = accounts_state.current_account_id,
+    )
+
+private fun account_settings_for_display(
+    settings_state: org.astermail.android.settings.SettingsUiState,
+    accounts_state: org.astermail.android.accounts.AccountsUiState,
+): org.astermail.android.settings.SettingsUiState =
+    if (
+        settings_state.user == null ||
+        org.astermail.android.accounts.profile_belongs_to_current_account(
+            settings_state.user.user_id,
+            accounts_state.current_account_id,
+        )
+    ) {
+        settings_state
+    } else {
+        org.astermail.android.settings.SettingsUiState()
+    }
 
 private fun switch_to_stored_account(
     account: org.astermail.android.storage.StoredAccount,
