@@ -2240,7 +2240,7 @@ private fun directories_tab(
 
     if (dir_key.isNotBlank()) {
         Text(
-            text = stringResource(R.string.alias_directory_example, dir_key, dir_domain),
+            text = directory_address(dir_key, dir_domain),
             color = colors.text_tertiary,
             fontSize = 12.sp,
         )
@@ -2311,7 +2311,7 @@ private fun directories_tab(
     confirm_delete_directory?.let { pending_directory_id ->
         val pending_directory = state.directories.firstOrNull { it.id == pending_directory_id }
         val pending_directory_address = pending_directory?.let { entry ->
-            "anything." + entry.decrypted_label.ifBlank { "\u2026" } + "@" + entry.domain
+            directory_address(entry.decrypted_label.ifBlank { "\u2026" }, entry.domain)
         } ?: ""
         org.astermail.android.design.components.AsterAlertDialog(
             on_dismiss = { confirm_delete_directory = null },
@@ -2350,7 +2350,7 @@ private fun directories_tab(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val label = dir.decrypted_label.ifBlank { "…" }
-                    val dir_address = "anything.${label}@${dir.domain}"
+                    val dir_address = directory_address(label, dir.domain)
                     Column(
                         modifier = Modifier
                             .weight(1f)
@@ -2408,6 +2408,8 @@ private fun directories_tab(
         }
     }
 }
+
+internal fun directory_address(label: String, domain: String): String = "anything.$label@$domain"
 
 private const val ALIAS_DELETE_COOLDOWN_MILLIS = 30L * 24L * 60L * 60L * 1000L
 
