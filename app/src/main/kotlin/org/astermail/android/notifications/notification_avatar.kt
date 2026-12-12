@@ -131,7 +131,7 @@ sealed interface NotificationAvatarPlan {
 
     data class Initials(val key: String, val initial: String) : NotificationAvatarPlan
 
-    data class SystemLogo(val fallback: Initials) : NotificationAvatarPlan
+    data class SystemLogo(val email: String, val fallback: Initials) : NotificationAvatarPlan
 
     data class Picture(
         val email: String,
@@ -177,7 +177,7 @@ fun plan_notification_avatar(facts: NotificationAvatarFacts): NotificationAvatar
     val root_domain = if (domain.isBlank()) "" else get_root_domain(domain)
     val aster_domain = root_domain.isNotBlank() && is_aster_domain(root_domain)
     if (aster_domain && facts.system_sender && is_system_local_part(email)) {
-        return NotificationAvatarPlan.SystemLogo(initials)
+        return NotificationAvatarPlan.SystemLogo(email, initials)
     }
     if (!facts.trust_context_ready) return initials
     if (email.isEmpty() || !email.contains('@')) return initials
@@ -470,7 +470,9 @@ object NotificationAvatars {
         when (plan) {
             NotificationAvatarPlan.AppIcon -> null
             is NotificationAvatarPlan.Initials -> initials_bitmap(context, plan)
-            is NotificationAvatarPlan.SystemLogo -> system_logo_bitmap(context) ?: initials_bitmap(context, plan.fallback)
+            is NotificationAvatarPlan.SystemLogo -> contact_photo_bitmap(context, plan.email)
+                ?: system_logo_bitmap(context)
+                ?: initials_bitmap(context, plan.fallback)
             is NotificationAvatarPlan.Picture -> sender_icon_or_initials(
                 picture = { picture_bitmap(context, plan, budget) },
                 initials = { initials_bitmap(context, plan.fallback) },

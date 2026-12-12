@@ -141,6 +141,18 @@ class NotificationAvatarPlanTest {
     }
 
     @Test
+    fun a_system_logo_plan_keeps_the_sender_so_a_saved_contact_photo_can_win() {
+        val system = facts(
+            email = "hello@astermail.org",
+            name = "Aster",
+            auth_state = SenderAuthState.internal,
+            system_sender = true,
+        )
+        val plan = plan_notification_avatar(system) as NotificationAvatarPlan.SystemLogo
+        assertEquals("hello@astermail.org", plan.email)
+    }
+
+    @Test
     fun undecryptable_mail_gets_initials() {
         assertTrue(plan_notification_avatar(facts(undecryptable = true)) is NotificationAvatarPlan.Initials)
     }
