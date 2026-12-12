@@ -51,6 +51,7 @@
     <string name="search_keywords_developer">डीबग, डेवलपर, रॉ हेडर, कैश</string>
     <string name="search_keywords_sender_logos">कंपनी, कंपनी लोगो, लोगो, फ़ेविकॉन, ब्रांड, अवतार, प्रेषक आइकन, चित्र</string>
     <string name="search_keywords_undo_send">भेजना पूर्ववत करें, भेजना रद्द करें, वापस लें, देर से भेजें</string>
+    <string name="search_keywords_sent_copies">भेजे गए, भेजी गई कॉपी, भेजे गए ईमेल सहेजें</string>
     <string name="search_keywords_font">टाइपफ़ेस, फ़ॉन्ट परिवार, टेक्स्ट फ़ॉन्ट, फ़ॉन्ट</string>
     <string name="search_keywords_text_size">फ़ॉन्ट आकार, टेक्स्ट आकार, ज़ूम, बड़ा टेक्स्ट</string>
     <string name="search_keywords_app_lock">ऐप लॉक, लॉक, पिन, पासकोड, बायोमेट्रिक, फ़िंगरप्रिंट, फ़ेस अनलॉक, स्क्रीन लॉक</string>

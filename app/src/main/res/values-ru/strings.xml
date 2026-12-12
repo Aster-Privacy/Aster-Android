@@ -2002,6 +2002,9 @@
     <string name="force_dark_emails_subtitle">Отображать содержимое писем в тёмном режиме, пока в Aster включена тёмная тема, переопределяя оригинальное оформление</string>
     <string name="section_composing_replies">Написание и ответы</string>
     <string name="enable_undo_send">Включить отмену отправки</string>
+    <string name="sent_mail_section">Отправленные</string>
+    <string name="save_sent_copies">Сохранять отправленные письма</string>
+    <string name="save_sent_copies_subtitle">Сохраняйте копию каждого отправленного письма в папке «Отправленные». Если параметр выключен, Aster Mail не хранит копии писем после доставки.</string>
     <string name="enable_undo_send_subtitle">Задерживает отправку, чтобы вы успели её отменить</string>
     <string name="cancellation_period">Время на отмену</string>
     <string name="section_spam_filtering">Фильтр спама</string>

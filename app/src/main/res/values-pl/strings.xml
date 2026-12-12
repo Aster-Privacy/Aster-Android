@@ -2002,6 +2002,9 @@
     <string name="force_dark_emails_subtitle">Renderuj treść e-maili w trybie ciemnym, gdy Aster używa ciemnego motywu, nadpisując oryginalny styl</string>
     <string name="section_composing_replies">Pisanie i odpowiedzi</string>
     <string name="enable_undo_send">Włącz cofanie wysyłania</string>
+    <string name="sent_mail_section">Wysłane wiadomości</string>
+    <string name="save_sent_copies">Zapisuj wysłane wiadomości</string>
+    <string name="save_sent_copies_subtitle">Zachowuj kopię każdej wysłanej wiadomości w folderze Wysłane. Gdy ta opcja jest wyłączona, Aster Mail nie przechowuje kopii wiadomości po ich dostarczeniu.</string>
     <string name="enable_undo_send_subtitle">Opóźnia wysyłanie, aby w razie potrzeby można było je cofnąć</string>
     <string name="cancellation_period">Czas na anulowanie</string>
     <string name="section_spam_filtering">Filtrowanie spamu</string>

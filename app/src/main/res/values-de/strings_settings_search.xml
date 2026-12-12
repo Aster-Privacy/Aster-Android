@@ -51,6 +51,7 @@
     <string name="search_keywords_developer">Debug, Entwickler, Roh-Header, Cache</string>
     <string name="search_keywords_sender_logos">Firma, Firmenlogo, Logo, Logos, Favicon, Marke, Markenlogo, Avatar, Absendersymbol, Bild</string>
     <string name="search_keywords_undo_send">Senden rückgängig, zurückrufen, Senden abbrechen, verzögert senden</string>
+    <string name="search_keywords_sent_copies">Gesendet, Kopien gesendeter E-Mails, gesendete E-Mails speichern</string>
     <string name="search_keywords_font">Schriftart, Schriftfamilie, Schrift, Schriften</string>
     <string name="search_keywords_text_size">Schriftgröße, Textgröße, Zoom, größerer Text</string>
     <string name="search_keywords_app_lock">App-Sperre, Sperre, PIN, Code, Biometrie, Fingerabdruck, Gesichtsentsperrung, Displaysperre</string>

@@ -1994,6 +1994,9 @@
     <string name="force_dark_emails_subtitle">Renderizza il contenuto delle email in modalità scura quando Aster usa il tema scuro, sovrascrivendo lo stile originale</string>
     <string name="section_composing_replies">Scrittura e risposte</string>
     <string name="enable_undo_send">Attiva annulla invio</string>
+    <string name="sent_mail_section">Posta inviata</string>
+    <string name="save_sent_copies">Salva la posta inviata</string>
+    <string name="save_sent_copies_subtitle">Conserva una copia di ogni messaggio che invii nella cartella Inviata. Se questa opzione è disattivata, Aster Mail non conserva alcuna copia dei messaggi dopo la consegna.</string>
     <string name="enable_undo_send_subtitle">Ritarda l\'invio così puoi ancora annullarlo</string>
     <string name="cancellation_period">Tempo per annullare</string>
     <string name="section_spam_filtering">Filtro antispam</string>

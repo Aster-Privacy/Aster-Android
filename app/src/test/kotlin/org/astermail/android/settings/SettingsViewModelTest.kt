@@ -387,6 +387,71 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun `sent copies setting loads from the server`() = runTest {
+        coEvery { preferences_api.get_sent_copies() } returns
+            org.astermail.android.api.preferences.SentCopiesSetting(save_sent_copies = false)
+
+        vm.load_sent_copies()
+        advanceUntilIdle()
+
+        val state = vm.state.value
+        assertTrue(state.save_sent_copies_available)
+        assertFalse(state.save_sent_copies)
+    }
+
+    @Test
+    fun `sent copies toggle stays disabled when the load fails`() = runTest {
+        coEvery { preferences_api.get_sent_copies() } throws IOException("offline")
+
+        vm.load_sent_copies()
+        advanceUntilIdle()
+
+        val state = vm.state.value
+        assertFalse(state.save_sent_copies_available)
+        assertTrue(state.save_sent_copies)
+    }
+
+    @Test
+    fun `turning off sent copies saves the choice on the server`() = runTest {
+        val saved = slot<org.astermail.android.api.preferences.SentCopiesSetting>()
+        coEvery { preferences_api.set_sent_copies(capture(saved)) } answers { saved.captured }
+
+        vm.set_save_sent_copies(false)
+        advanceUntilIdle()
+
+        assertFalse(saved.captured.save_sent_copies)
+        assertFalse(vm.state.value.save_sent_copies)
+    }
+
+    @Test
+    fun `failed sent copies save restores the previous value`() = runTest {
+        coEvery { preferences_api.set_sent_copies(any()) } throws IOException("offline")
+
+        vm.set_save_sent_copies(false)
+        advanceUntilIdle()
+
+        val state = vm.state.value
+        assertTrue(state.save_sent_copies)
+        assertNotNull(state.error)
+    }
+
+    @Test
+    fun `stale sent copies read does not undo a newer choice`() = runTest {
+        val response = CompletableDeferred<org.astermail.android.api.preferences.SentCopiesSetting>()
+        coEvery { preferences_api.get_sent_copies() } coAnswers { response.await() }
+        coEvery { preferences_api.set_sent_copies(any()) } answers { firstArg() }
+
+        vm.load_sent_copies()
+        runCurrent()
+        vm.set_save_sent_copies(false)
+        advanceUntilIdle()
+        response.complete(org.astermail.android.api.preferences.SentCopiesSetting(save_sent_copies = true))
+        advanceUntilIdle()
+
+        assertFalse(vm.state.value.save_sent_copies)
+    }
+
+    @Test
     fun `load_profile fetches user info`() = runTest {
         val user = UserInfo(
             user_id = "u1",

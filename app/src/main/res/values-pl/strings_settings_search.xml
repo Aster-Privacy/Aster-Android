@@ -51,6 +51,7 @@
     <string name="search_keywords_developer">debugowanie, programista, surowe nagłówki, pamięć podręczna</string>
     <string name="search_keywords_sender_logos">firma, logo firmy, logo, loga, favicon, marka, awatar, ikona nadawcy, obraz</string>
     <string name="search_keywords_undo_send">cofnij wysłanie, anuluj wysyłanie, wycofaj, opóźnij wysyłanie</string>
+    <string name="search_keywords_sent_copies">wysłane, kopie wysłanych, zapisuj wysłane</string>
     <string name="search_keywords_font">krój pisma, rodzina czcionek, czcionka tekstu, czcionki</string>
     <string name="search_keywords_text_size">rozmiar czcionki, rozmiar tekstu, powiększenie, większy tekst</string>
     <string name="search_keywords_app_lock">blokada aplikacji, blokada, PIN, kod, biometria, odcisk palca, rozpoznawanie twarzy</string>
