@@ -263,7 +263,7 @@ fun SenderAvatar(
         initials_circle(name, email, plain_bg, plain_fg, size, modifier)
         return
     }
-    if (use_contact_photo && !remember(email, sender_authenticated) { is_aster_system_sender(email, sender_authenticated) }) {
+    if (use_contact_photo) {
         val contact_photo = remember_contact_photo(email)
         if (contact_photo != null) {
             ContactPhotoAvatar(photo = contact_photo, name = name, size = size, modifier = modifier)
@@ -525,12 +525,6 @@ private fun ContactPhotoAvatar(
             modifier = Modifier.size(size).clip(CircleShape),
         )
     }
-}
-
-internal fun is_aster_system_sender(email: String, sender_authenticated: Boolean): Boolean {
-    if (!sender_authenticated || !is_system_local_part(email)) return false
-    val domain = extract_domain(email)
-    return domain.isNotBlank() && is_aster_domain(get_root_domain(domain))
 }
 
 internal val SYSTEM_LOCAL_PARTS = setOf(
