@@ -3877,7 +3877,7 @@ class MailRepository @Inject constructor(
     }
 
     suspend fun fetch_single_message(item_id: String): Result<InboxItem> = runCatching {
-        val item = mail_api.get_message(item_id)
+        val item = mail_api.get_message(item_id).copy(thread_unread_count = null)
         withContext(Dispatchers.IO) {
             val readiness = capture_decrypt_readiness(session_key_store)
             val decrypted = try {
@@ -5422,8 +5422,14 @@ class MailRepository @Inject constructor(
                 else -> envelope?.let { clean_preview(it.body_text, it.body_html) } ?: ""
             },
             timestamp = item.message_ts ?: item.created_at ?: "",
-            is_read = resolve_read_state(item.item_type, item.is_read, meta?.is_read) ||
-                is_message_trashed(item.is_trashed, meta?.is_trashed),
+            is_read = inbox_row_is_read(
+                item_type = item.item_type,
+                server_is_read = item.is_read,
+                meta_is_read = meta?.is_read,
+                is_trashed = is_message_trashed(item.is_trashed, meta?.is_trashed),
+                thread_unread_count = item.thread_unread_count,
+                grouped = conversation_grouping,
+            ),
             is_starred = item.is_starred ?: meta?.is_starred ?: false,
             is_encrypted = item.encrypted_envelope != null &&
                 envelope?.is_unauthenticated != true &&
