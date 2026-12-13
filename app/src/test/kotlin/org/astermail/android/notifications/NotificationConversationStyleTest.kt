@@ -34,12 +34,24 @@ import android.graphics.Bitmap
 import androidx.core.app.NotificationCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.test.core.app.ApplicationProvider
+import dagger.hilt.android.EntryPointAccessors
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.mockkStatic
+import io.mockk.unmockkAll
 import org.astermail.android.R
+import org.astermail.android.security.AppLockStore
+import org.astermail.android.storage.LockKeyHolder
+import org.astermail.android.storage.SecurePrefs
+import org.astermail.android.storage.SessionKeyStore
+import org.astermail.android.storage.SessionSnapshotStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -80,7 +92,29 @@ class NotificationConversationStyleTest {
         manager = application.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.cancelAll()
         context = stub_context(application)
+        ShortcutManagerCompat.removeAllDynamicShortcuts(context)
     }
+
+    @After
+    fun tear_down() {
+        unmockkAll()
+        LockKeyHolder.close()
+    }
+
+    private fun app_lock_off_and_private_mode_off() {
+        val lock_store = mockk<AppLockStore>()
+        every { lock_store.is_configured() } returns false
+        val entry = mockk<MailPollingWorker.MailRepositoryEntryPoint>()
+        every { entry.app_lock_store() } returns lock_store
+        mockkStatic(EntryPointAccessors::class)
+        every {
+            EntryPointAccessors.fromApplication(any(), MailPollingWorker.MailRepositoryEntryPoint::class.java)
+        } returns entry
+        MailPollingWorker.set_private_notifications(context, false)
+    }
+
+    private fun sender_shortcut_ids(): List<String> =
+        ShortcutManagerCompat.getDynamicShortcuts(context).map { it.id }.filter { it.startsWith(SENDER_SHORTCUT_PREFIX) }
 
     private fun post(large_icon: Bitmap?) {
         MailPollingWorker.show_message(
@@ -129,6 +163,7 @@ class NotificationConversationStyleTest {
 
     @Test
     fun the_conversation_is_linked_to_a_long_lived_sender_shortcut() {
+        app_lock_off_and_private_mode_off()
         post(sender_photo())
 
         val shortcut_id = posted().shortcutId
@@ -153,10 +188,59 @@ class NotificationConversationStyleTest {
 
     @Test
     fun clearing_sender_shortcuts_removes_every_conversation_shortcut() {
+        app_lock_off_and_private_mode_off()
         post(sender_photo())
+        assertTrue(sender_shortcut_ids().isNotEmpty())
 
         clear_sender_shortcuts(context)
 
         assertTrue(ShortcutManagerCompat.getDynamicShortcuts(context).none { it.id.startsWith(SENDER_SHORTCUT_PREFIX) })
+    }
+
+    @Test
+    fun private_mode_publishes_no_sender_shortcut_but_keeps_the_sender_avatar() {
+        post(sender_photo())
+
+        val notification = posted()
+        assertNull(notification.shortcutId)
+        assertTrue(sender_shortcut_ids().isEmpty())
+        val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification)
+        assertNotNull(style!!.messages.single().person?.icon)
+    }
+
+    @Test
+    fun turning_private_mode_on_clears_existing_sender_shortcuts() {
+        app_lock_off_and_private_mode_off()
+        post(sender_photo())
+        assertTrue(sender_shortcut_ids().isNotEmpty())
+
+        MailPollingWorker.set_private_notifications(context, true)
+
+        assertTrue(sender_shortcut_ids().isEmpty())
+    }
+
+    @Test
+    fun enabling_app_lock_clears_existing_sender_shortcuts() {
+        app_lock_off_and_private_mode_off()
+        post(sender_photo())
+        assertTrue(sender_shortcut_ids().isNotEmpty())
+        val prefs = context.getSharedPreferences("app_lock_test", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        mockkObject(SecurePrefs)
+        every { SecurePrefs.open(any(), any()) } returns prefs
+        val key_store = mockk<SessionKeyStore>(relaxed = true)
+        every { key_store.has_sealed_values() } returns false
+        val snapshot_store = mockk<SessionSnapshotStore>(relaxed = true)
+        every { snapshot_store.has_sealed_values() } returns false
+        val store = AppLockStore(
+            context,
+            dagger.Lazy<SessionKeyStore> { key_store },
+            dagger.Lazy<SessionSnapshotStore> { snapshot_store },
+        )
+
+        store.setup_pin("482916", "numeric", 6)
+
+        assertTrue(store.is_configured())
+        assertTrue(sender_shortcut_ids().isEmpty())
     }
 }

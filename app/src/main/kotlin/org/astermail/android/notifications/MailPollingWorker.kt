@@ -933,6 +933,7 @@ class MailPollingWorker(
                 .edit()
                 .putBoolean(KEY_PRIVATE_NOTIFICATIONS, enabled)
                 .apply()
+            if (enabled) clear_sender_shortcuts(context)
         }
 
         fun is_notify_new_email(context: Context): Boolean {
@@ -1737,7 +1738,9 @@ class MailPollingWorker(
                         ),
                     ),
             )
-            if (item_id.isNotBlank()) {
+            if (private_mode) {
+                clear_sender_shortcuts(context)
+            } else if (item_id.isNotBlank()) {
                 publish_sender_shortcut(
                     context,
                     sender_shortcut_id(current_account_tag(context), conversation_key),
