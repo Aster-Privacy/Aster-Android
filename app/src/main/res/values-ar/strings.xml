@@ -4073,4 +4073,15 @@
     <string name="error_recovery_backup_other_account">نسخة الاسترداد الاحتياطية هذه تخص حسابًا آخر. تحقق من عنوان البريد الإلكتروني، ثم أدخل رمز استرداد لذلك الحساب.</string>
     <string name="recovery_codes_only_way">لا يستطيع Aster رؤية كلمة مرورك أو قراءة بريدك. إذا نسيت كلمة المرور، فستحتاج إلى هذه الرموز لاستعادة حسابك.</string>
     <string name="review_keys_left_locked">تم الاحتفاظ بمفاتيح التشفير لكنها لا تزال مقفلة بكلمة المرور السابقة. لقراءة بريدك، اختر استعادة البيانات في الشريط وأدخل كلمة المرور تلك.</string>
+    <string name="date_headers">عناوين التاريخ</string>
+    <string name="date_headers_description">يجمع الرسائل تحت عناوين مثل اليوم وأمس والأسبوع الماضي. يمكن طي كل مجموعة من عنوانها.</string>
+    <string name="date_group_today">اليوم</string>
+    <string name="date_group_yesterday">أمس</string>
+    <string name="date_group_this_week">هذا الأسبوع</string>
+    <string name="date_group_last_week">الأسبوع الماضي</string>
+    <string name="date_group_this_month">هذا الشهر</string>
+    <string name="date_group_last_month">الشهر الماضي</string>
+    <string name="date_group_older">أقدم</string>
+    <string name="date_group_expanded">موسّع</string>
+    <string name="date_group_collapsed">مطوي</string>
 </resources>

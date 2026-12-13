@@ -4006,4 +4006,15 @@
     <string name="error_recovery_backup_other_account">Эта резервная копия для восстановления принадлежит другой учетной записи. Проверьте адрес электронной почты и введите код восстановления для этой учетной записи.</string>
     <string name="recovery_codes_only_way">Aster не видит ваш пароль и не может читать вашу почту. Если вы забудете пароль, эти коды понадобятся для восстановления аккаунта.</string>
     <string name="review_keys_left_locked">Ключи шифрования сохранены, но всё ещё заблокированы прежним паролем. Чтобы читать почту, выберите «Восстановить данные» в баннере и введите этот пароль.</string>
+    <string name="date_headers">Заголовки по датам</string>
+    <string name="date_headers_description">Группирует письма под заголовками «Сегодня», «Вчера», «Прошлая неделя» и т. д. Каждую группу можно свернуть по её заголовку.</string>
+    <string name="date_group_today">Сегодня</string>
+    <string name="date_group_yesterday">Вчера</string>
+    <string name="date_group_this_week">Эта неделя</string>
+    <string name="date_group_last_week">Прошлая неделя</string>
+    <string name="date_group_this_month">Этот месяц</string>
+    <string name="date_group_last_month">Прошлый месяц</string>
+    <string name="date_group_older">Ранее</string>
+    <string name="date_group_expanded">Развёрнуто</string>
+    <string name="date_group_collapsed">Свёрнуто</string>
 </resources>

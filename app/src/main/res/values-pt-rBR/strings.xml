@@ -3964,4 +3964,15 @@
     <string name="error_recovery_backup_other_account">Este backup de recuperação pertence a outra conta. Verifique o endereço de e-mail e digite um código de recuperação dessa conta.</string>
     <string name="recovery_codes_only_way">O Aster não vê sua senha nem lê seus e-mails. Se você esquecer a senha, vai precisar destes códigos para recuperar sua conta.</string>
     <string name="review_keys_left_locked">Suas chaves de criptografia foram mantidas, mas continuam bloqueadas com a senha anterior. Para ler seus e-mails, selecione Recuperar dados no aviso e digite essa senha.</string>
+    <string name="date_headers">Cabeçalhos de data</string>
+    <string name="date_headers_description">Agrupa os e-mails sob cabeçalhos como Hoje, Ontem e Semana passada. Cada cabeçalho pode recolher seu grupo.</string>
+    <string name="date_group_today">Hoje</string>
+    <string name="date_group_yesterday">Ontem</string>
+    <string name="date_group_this_week">Esta semana</string>
+    <string name="date_group_last_week">Semana passada</string>
+    <string name="date_group_this_month">Este mês</string>
+    <string name="date_group_last_month">Mês passado</string>
+    <string name="date_group_older">Mais antigos</string>
+    <string name="date_group_expanded">Expandido</string>
+    <string name="date_group_collapsed">Recolhido</string>
 </resources>
