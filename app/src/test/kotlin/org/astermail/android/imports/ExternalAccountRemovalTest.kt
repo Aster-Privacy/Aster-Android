@@ -63,16 +63,27 @@ class ExternalAccountRemovalTest {
         val deleted = r.run(delete_messages = true) { 1200 }
         assertEquals(1200, deleted)
         assertEquals(
-            listOf("purge", "pause", "status", "pause", "status", "pause", "status", "delete"),
+            listOf("purge", "status", "pause", "status", "pause", "status", "delete"),
             r.events,
         )
     }
 
     @Test
-    fun nothing_to_purge_skips_waiting() = runTest {
+    fun an_idle_account_is_deleted_after_one_status_check() = runTest {
         val r = Recorder()
         r.run(delete_messages = true) { 0 }
-        assertEquals(listOf("purge", "delete"), r.events)
+        assertEquals(listOf("purge", "status", "delete"), r.events)
+    }
+
+    @Test
+    fun a_retry_during_a_running_purge_waits_before_deleting() = runTest {
+        val r = Recorder(listOf("purging", "purging", "completed"))
+        val deleted = r.run(delete_messages = true) { 0 }
+        assertEquals(0, deleted)
+        assertEquals(
+            listOf("purge", "status", "pause", "status", "pause", "status", "delete"),
+            r.events,
+        )
     }
 
     @Test

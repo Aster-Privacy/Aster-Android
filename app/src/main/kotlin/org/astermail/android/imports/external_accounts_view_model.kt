@@ -44,7 +44,6 @@ import org.astermail.android.api.external_accounts.ExternalAccountSendRequest
 import org.astermail.android.api.external_accounts.ExternalAccountsApi
 import org.astermail.android.api.external_accounts.ManualImapCredentials
 import org.astermail.android.api.external_accounts.OAuthAuthorizeRequest
-import org.astermail.android.api.external_accounts.PurgeMailRequest
 import org.astermail.android.api.external_accounts.ToggleAccountRequest
 import org.astermail.android.api.external_accounts.TriggerSyncRequest
 import org.astermail.android.api.external_accounts.UpdateAccountRequest
@@ -89,6 +88,7 @@ class ExternalAccountsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val api: ExternalAccountsApi,
     private val session_keys: SessionKeyStore,
+    private val account_remover: ExternalAccountRemover,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ExternalAccountsUiState())
@@ -329,25 +329,7 @@ class ExternalAccountsViewModel @Inject constructor(
                 syncing_tokens = _state.value.syncing_tokens - account_token,
             )
             val result = try {
-                Result.success(
-                    external_account_removal.run(
-                        delete_messages = delete_messages,
-                        purge = {
-                            val res = withContext(Dispatchers.IO) {
-                                api.purge_mail(PurgeMailRequest(account_token = account_token))
-                            }
-                            if (!res.success) throw ExternalAccountPurgeFailed()
-                            res.deleted_count
-                        },
-                        purge_status = {
-                            withContext(Dispatchers.IO) { api.get_sync_progress(account_token) }.status
-                        },
-                        delete_account = {
-                            withContext(Dispatchers.IO) { api.delete_account(account_token) }
-                        },
-                        pause = { delay(external_account_removal.status_poll_interval_ms) },
-                    ),
-                )
+                Result.success(account_remover.remove(account_token, delete_messages).await())
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (t: Throwable) {

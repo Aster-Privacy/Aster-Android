@@ -46,22 +46,21 @@ object external_account_removal {
             } catch (_: Throwable) {
                 throw ExternalAccountPurgeFailed()
             }
-            if (deleted > 0) {
-                var polls = 0
-                var errors = 0
-                while (polls < max_status_polls && errors < max_status_errors) {
-                    pause()
-                    polls += 1
-                    try {
-                        val status = purge_status()
-                        errors = 0
-                        if (status != "purging") break
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Throwable) {
-                        errors += 1
-                    }
+            var polls = 0
+            var errors = 0
+            while (true) {
+                polls += 1
+                val status = try {
+                    purge_status().also { errors = 0 }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Throwable) {
+                    errors += 1
+                    null
                 }
+                if (status != null && status != "purging") break
+                if (polls >= max_status_polls || errors >= max_status_errors) break
+                pause()
             }
         }
         delete_account()
