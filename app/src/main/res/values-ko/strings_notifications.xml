@@ -43,4 +43,5 @@
     <string name="push_distributor_fallback_body">%1$s 앱이 제거되어 이제 알림에 Google Play 서비스를 사용합니다.</string>
     <string name="notif_channel_push_delivery_name">알림 전달</string>
     <string name="notif_channel_push_delivery_description">알림을 전달하는 앱이 바뀌면 알려 줍니다</string>
+    <string name="notif_conversation_self">나</string>
 </resources>

@@ -43,4 +43,5 @@
     <string name="push_distributor_fallback_body">%1$s 已被卸载，因此通知现在使用 Google Play 服务。</string>
     <string name="notif_channel_push_delivery_name">通知传递</string>
     <string name="notif_channel_push_delivery_description">在传递通知的应用发生变化时提醒您</string>
+    <string name="notif_conversation_self">您</string>
 </resources>
