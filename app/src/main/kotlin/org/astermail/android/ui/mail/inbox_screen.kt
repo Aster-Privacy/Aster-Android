@@ -1766,7 +1766,7 @@ fun InboxScreen(
     fun select_all() {
         select_mode = true
         selected_ids.clear()
-        selected_ids.addAll(listed_threads.map { it.thread_id })
+        selected_ids.addAll(visible_threads.map { it.thread_id })
         select_all_active = true
         scope_selection_confirmed = false
         select_all_loading = false
@@ -1774,7 +1774,7 @@ fun InboxScreen(
     }
 
     fun toggle_select_all() {
-        val all_selected = listed_threads.isNotEmpty() && selected_ids.size >= listed_threads.size
+        val all_selected = visible_threads.isNotEmpty() && selected_ids.size >= visible_threads.size
         if (select_all_active || all_selected) {
             select_mode = false
             select_all_active = false
@@ -2251,7 +2251,7 @@ fun InboxScreen(
     }
 
     fun toggle_date_group(group: MailDateGroup) {
-        val dropped = date_state.toggle(group, listed_threads, select_all_active)
+        val dropped = date_state.toggle(group, listed_threads, select_all_active && scope_selection_confirmed)
         if (dropped.isNotEmpty()) selected_ids.removeAll { it in dropped }
     }
 

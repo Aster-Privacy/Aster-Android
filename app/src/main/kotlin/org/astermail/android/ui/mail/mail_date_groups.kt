@@ -238,8 +238,8 @@ fun date_group_deselect_ids(
     group: MailDateGroup,
     rows: List<ThreadRow>,
     collapsing: Boolean,
-    select_all_active: Boolean,
+    folder_scope_selected: Boolean,
 ): Set<String> {
-    if (!collapsing || select_all_active) return emptySet()
+    if (!collapsing || folder_scope_selected) return emptySet()
     return rows.subList(group.start, group.end).mapTo(HashSet()) { it.thread_id }
 }

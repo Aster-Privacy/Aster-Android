@@ -337,16 +337,36 @@ class MailDateGroupsTest {
     }
 
     @Test
-    fun collapsing_deselects_the_group_unless_select_all_is_on() {
+    fun collapsing_deselects_the_group_unless_the_whole_folder_is_selected() {
         val rows = listOf(
             row("a", "2026-12-16T10:00:00Z"),
             row("b", "2026-12-16T09:00:00Z"),
             row("c", "2026-12-15T10:00:00Z"),
         )
         val today = MailDateGroup(MailDateGroupKey.today, 0, 2)
-        assertEquals(setOf("a", "b"), date_group_deselect_ids(today, rows, collapsing = true, select_all_active = false))
-        assertEquals(emptySet<String>(), date_group_deselect_ids(today, rows, collapsing = true, select_all_active = true))
-        assertEquals(emptySet<String>(), date_group_deselect_ids(today, rows, collapsing = false, select_all_active = false))
+        assertEquals(setOf("a", "b"), date_group_deselect_ids(today, rows, collapsing = true, folder_scope_selected = false))
+        assertEquals(emptySet<String>(), date_group_deselect_ids(today, rows, collapsing = true, folder_scope_selected = true))
+        assertEquals(emptySet<String>(), date_group_deselect_ids(today, rows, collapsing = false, folder_scope_selected = false))
+    }
+
+    @Test
+    fun select_all_after_collapsing_picks_only_shown_rows() {
+        val rows = listOf(
+            row("a", "2026-12-16T10:00:00Z"),
+            row("b", "2026-12-16T09:00:00Z"),
+            row("c", "2026-12-15T10:00:00Z"),
+        )
+        val collapse = MailDateGroupCollapse()
+        collapse.toggle("inbox|", MailDateGroupKey.today)
+        val layout = inbox_date_layout(rows, now, lisbon, monday, oldest_first = false)!!
+        val view = inbox_date_view(rows, layout, collapse.collapsed("inbox|"))
+        val state = InboxDateState(view.visible, view.entries, collapse, "inbox|")
+        val selected = state.visible.mapTo(HashSet()) { it.thread_id }
+        assertEquals(setOf("c"), selected)
+        val yesterday = layout.groups.first { it.key == MailDateGroupKey.yesterday }
+        val dropped = state.toggle(yesterday, rows, folder_scope_selected = false)
+        selected.removeAll(dropped)
+        assertEquals(emptySet<String>(), selected)
     }
 
     @Test

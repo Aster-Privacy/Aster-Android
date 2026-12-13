@@ -187,9 +187,9 @@ class InboxDateState(
     private val collapse: MailDateGroupCollapse,
     private val scope: String,
 ) {
-    fun toggle(group: MailDateGroup, listed: List<ThreadRow>, select_all_active: Boolean): Set<String> {
+    fun toggle(group: MailDateGroup, listed: List<ThreadRow>, folder_scope_selected: Boolean): Set<String> {
         val collapsing = group.key !in collapse.collapsed(scope)
-        val dropped = date_group_deselect_ids(group, listed, collapsing, select_all_active)
+        val dropped = date_group_deselect_ids(group, listed, collapsing, folder_scope_selected)
         collapse.toggle(scope, group.key)
         return dropped
     }
