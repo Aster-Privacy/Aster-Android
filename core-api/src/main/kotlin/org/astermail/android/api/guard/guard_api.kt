@@ -143,6 +143,7 @@ data class GuardStatus(
     val this_device: GuardThisDevice? = null,
     val devices: List<GuardDeviceInfo> = emptyList(),
     val pending_changes: List<GuardPendingChange> = emptyList(),
+    val backup_device_available: Boolean? = null,
 )
 
 @Serializable

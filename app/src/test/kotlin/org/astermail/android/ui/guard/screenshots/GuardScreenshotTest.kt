@@ -78,6 +78,7 @@ import org.astermail.android.ui.guard.guard_action_notice
 import org.astermail.android.ui.guard.guard_panic_screen
 import org.astermail.android.ui.guard.guard_panic_state
 import org.astermail.android.ui.guard.guard_security_row
+import org.astermail.android.ui.guard.guard_setup_notice
 import org.astermail.android.ui.guard.guard_setup_screen
 import org.astermail.android.ui.guard.guard_setup_step
 import org.astermail.android.ui.guard.guard_setup_ui
@@ -208,6 +209,34 @@ class GuardScreenshotTest(private val dark: Boolean) {
 
     @Test
     fun setup_06_done() = shoot("setup_06_done") { setup(guard_setup_ui(step = guard_setup_step.done)) }
+
+    @Test
+    fun setup_10_needs_backup() = shoot("setup_10_needs_backup") {
+        setup(guard_setup_ui(step = guard_setup_step.needs_backup))
+    }
+
+    @Test
+    fun setup_11_needs_backup_still_missing() = shoot("setup_11_needs_backup_still_missing") {
+        setup(guard_setup_ui(step = guard_setup_step.needs_backup, notice = guard_setup_notice.backup_still_missing))
+    }
+
+    @Test
+    fun setup_12_no_approver() = shoot("setup_12_no_approver") {
+        setup(guard_setup_ui(step = guard_setup_step.no_approver))
+    }
+
+    @Test
+    fun setup_13_code_used() = shoot("setup_13_code_used") {
+        setup(
+            guard_setup_ui(
+                step = guard_setup_step.password,
+                rescue_code = rescue_code,
+                password = typed_text,
+                show_totp = true,
+                notice = guard_setup_notice.totp_used,
+            ),
+        )
+    }
 
     @Test
     fun setup_07_join_waiting() = shoot("setup_07_join_waiting") {

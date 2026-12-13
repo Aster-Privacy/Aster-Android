@@ -31,6 +31,7 @@ import org.astermail.android.R
 import org.astermail.android.api.ApiError
 import org.astermail.android.api.GUARD_ACTION_INVALID_CODE
 import org.astermail.android.api.GUARD_ALREADY_ON_CODE
+import org.astermail.android.api.GUARD_BACKUP_DEVICE_REQUIRED_CODE
 import org.astermail.android.api.GUARD_CODE_INVALID_CODE
 import org.astermail.android.api.GUARD_DEVICE_REQUIRED_CODE
 import org.astermail.android.api.GUARD_DEVICE_TYPE_INVALID_CODE
@@ -48,6 +49,7 @@ import org.astermail.android.api.GUARD_RESCUE_CODE_INVALID_CODE
 import org.astermail.android.api.GUARD_TOO_MANY_REQUESTS_CODE
 import org.astermail.android.api.GUARD_VETO_INVALID_CODE
 import org.astermail.android.api.GUARD_WRONG_NUMBER_CODE
+import org.astermail.android.api.TOTP_CODE_REPLAYED_CODE
 import org.astermail.android.api.api_error_code
 
 const val GUARD_TIMED_RETRY_MIN_SECS = 60L
@@ -92,6 +94,8 @@ fun guard_step_up_rejection(t: Throwable, now: Instant = Instant.now()): guard_e
             guard_error_message(R.string.guard_step_up_code_wrong, attempts_left = attempts, step_up_field = guard_step_up_field.code)
         STEP_UP_TOTP_REQUIRED_CODE ->
             guard_error_message(R.string.guard_step_up_code_required, step_up_field = guard_step_up_field.code)
+        TOTP_CODE_REPLAYED_CODE ->
+            guard_error_message(R.string.guard_step_up_code_used, step_up_field = guard_step_up_field.code)
         STEP_UP_ACCOUNT_LOCKED_CODE -> {
             val ends = details["retry_after_seconds"]?.toLongOrNull()?.let { guard_retry_ends_at(it, now) }
             ends?.let { guard_error_message(R.string.guard_step_up_locked, it, step_up_field = guard_step_up_field.all) }
@@ -133,6 +137,8 @@ fun guard_error_string_res(code: String?): Int? = when (code) {
     GUARD_VETO_INVALID_CODE -> R.string.guard_veto_invalid
     GUARD_PAUSED_CODE -> R.string.guard_error_paused
     GUARD_TOO_MANY_REQUESTS_CODE -> R.string.guard_error_too_many
+    GUARD_BACKUP_DEVICE_REQUIRED_CODE -> R.string.guard_error_backup_device_required
+    TOTP_CODE_REPLAYED_CODE -> R.string.guard_step_up_code_used
     else -> null
 }
 

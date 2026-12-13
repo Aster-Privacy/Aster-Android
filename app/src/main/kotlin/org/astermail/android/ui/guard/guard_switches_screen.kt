@@ -67,7 +67,7 @@ import org.astermail.android.design.components.AsterDialogDestructiveButton
 import org.astermail.android.design.components.AsterDialogOutlineButton
 import org.astermail.android.guard.GuardHeldBanner
 import org.astermail.android.guard.guard_format_instant
-import org.astermail.android.guard.guard_parse_instant
+import org.astermail.android.guard.guard_active_pause
 import org.astermail.android.guard.guard_prompt_text
 import org.astermail.android.guard.resolve
 import org.astermail.android.ui.settings.detail.detail_row
@@ -199,7 +199,7 @@ private fun guard_switches_on_content(
         error_banner(it)
         Spacer(Modifier.height(AsterSpacing.md))
     }
-    guard_parse_instant(state.paused_until)?.let {
+    guard_active_pause(state.paused_until)?.let {
         recommendation_note(stringResource(R.string.guard_switches_paused, guard_format_instant(it)))
         Spacer(Modifier.height(AsterSpacing.md))
     }
