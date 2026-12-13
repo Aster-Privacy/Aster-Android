@@ -3999,14 +3999,19 @@ class MailViewModel @Inject constructor(
             .filter { it != item_id && it != DEMO_PHISH_ITEM_ID && it !in synced }
             .distinct()
         val thread = _thread_state.value
-        val metadata_unread = thread.messages
-            .filter { !it.is_read && it.id != item_id && it.id != DEMO_PHISH_ITEM_ID && it.id !in synced }
-            .map { it.raw_item }
+        val thread_is_opened = thread.item?.id == item_id || thread.messages.any { it.id == item_id }
+        val metadata_unread = if (thread_is_opened) {
+            thread.messages
+                .filter { !it.is_read && it.id != item_id && it.id != DEMO_PHISH_ITEM_ID && it.id !in synced }
+                .map { it.raw_item }
+        } else {
+            emptyList()
+        }
         val sync_thread = thread_key != null && thread_key !in synced
         if (extra.isEmpty() && metadata_unread.isEmpty() && !sync_thread) return
         opened_synced_ids[item_id] = synced + extra + metadata_unread.map { it.id } +
             listOfNotNull(thread_key.takeIf { sync_thread })
-        if (thread.messages.any { !it.is_read }) {
+        if (thread_is_opened && thread.messages.any { !it.is_read }) {
             _thread_state.value = thread.copy(
                 messages = thread.messages.map { if (it.is_read) it else it.copy(is_read = true) },
             )
