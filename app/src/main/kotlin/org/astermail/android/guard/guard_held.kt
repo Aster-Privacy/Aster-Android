@@ -98,6 +98,9 @@ fun guard_held_of(t: Throwable?): guard_held_notice? {
 fun guard_parse_instant(value: String?): Instant? =
     value?.takeIf { it.isNotBlank() }?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
+fun guard_active_pause(value: String?, now: Instant = Instant.now()): Instant? =
+    guard_parse_instant(value)?.takeIf { it.isAfter(now) }
+
 fun ApiError.GuardHeld.to_notice(): guard_held_notice {
     guard_local_holds.record(id)
     return guard_held_notice(id = id, kind = guard_hold_kind.from_wire(kind), apply_after = guard_parse_instant(apply_after))

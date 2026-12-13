@@ -392,4 +392,12 @@
     </plurals>
     <string name="guard_approve_unreachable_title">このリクエストを読み込めません</string>
     <string name="guard_approve_unreachable">Aster Mail がサーバーに接続できませんでした。接続を確認してから、もう一度お試しください。</string>
+    <string name="guard_step_up_code_used">このコードはすでに使用されています。認証アプリに新しいコードが表示されるまで待ってから入力してください。</string>
+    <string name="guard_error_backup_device_required">Aster Guard をオンにするには、まずコンピュータや別のスマートフォンなど、2 台目のデバイスで Aster にサインインしてください。</string>
+    <string name="guard_setup_needs_backup_title">まず 2 台目のデバイスでサインインしてください</string>
+    <string name="guard_setup_needs_backup_body">Aster Guard をオンにするには、まずコンピュータや別のスマートフォンなど、2 台目のデバイスで Aster にサインインし、サインインしたままにしてください。このスマートフォンをなくしても、そのデバイスでアクセスを取り戻せます。その後、「もう一度確認」をタップしてください。</string>
+    <string name="guard_setup_needs_backup_still">サインイン中の別のデバイスがまだ見つかりません。コンピュータまたは別のスマートフォンでサインインしてから、「もう一度確認」をタップしてください。</string>
+    <string name="guard_setup_check_again">もう一度確認</string>
+    <string name="guard_setup_no_approver_title">このスマートフォンを承認できるデバイスがありません</string>
+    <string name="guard_setup_no_approver_body">Aster Guard はオンですが、現在新しいデバイスを承認できるデバイスがありません。最近デバイスを追加した場合は、待機期間が終わると承認できるようになります。それ以外の場合は、Aster サポートにお問い合わせください。</string>
 </resources>

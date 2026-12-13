@@ -119,6 +119,7 @@ fun guard_setup_host(view_model: GuardSetupViewModel, on_back: () -> Unit) {
         on_join = { view_model.start_join(guard_prompt_signer(activity, join_prompt)) },
         on_restart_join = view_model::restart_join,
         on_retry = view_model::retry,
+        on_check_backup = view_model::recheck_backup,
         on_step_back = {
             when (state.step) {
                 guard_setup_step.choose, guard_setup_step.rescue, guard_setup_step.confirm_rescue, guard_setup_step.password ->
@@ -179,6 +180,7 @@ fun guard_setup_screen(
     on_retry: () -> Unit,
     on_step_back: () -> Unit,
     on_close: () -> Unit,
+    on_check_backup: () -> Unit = {},
 ) {
     secure_screen()
     val colors = AsterMaterial.colors
@@ -226,6 +228,25 @@ fun guard_setup_screen(
                 guard_result_block(
                     title = stringResource(R.string.guard_setup_already_on_title),
                     body = stringResource(R.string.guard_setup_already_on_body),
+                    primary_label = stringResource(R.string.done),
+                    on_primary = on_close,
+                )
+            }
+            guard_setup_step.needs_backup -> guard_wizard_result {
+                guard_result_block(
+                    title = stringResource(R.string.guard_setup_needs_backup_title),
+                    body = guard_setup_notice_text(state) ?: state.error?.resolve()
+                        ?: stringResource(R.string.guard_setup_needs_backup_body),
+                    primary_label = stringResource(R.string.guard_setup_check_again),
+                    on_primary = on_check_backup,
+                    secondary_label = stringResource(R.string.close),
+                    on_secondary = on_close,
+                )
+            }
+            guard_setup_step.no_approver -> guard_wizard_result {
+                guard_result_block(
+                    title = stringResource(R.string.guard_setup_no_approver_title),
+                    body = stringResource(R.string.guard_setup_no_approver_body),
                     primary_label = stringResource(R.string.done),
                     on_primary = on_close,
                 )
@@ -365,12 +386,14 @@ fun guard_setup_screen(
                     )
                 },
             ) {
+                val notice_text = guard_setup_notice_text(state)
+                val code_notice = guard_setup_notice_on_code(state)
                 AsterTextField(
                     value = state.password,
                     onValueChange = on_password,
                     modifier = Modifier.fillMaxWidth(),
                     label = stringResource(R.string.guard_setup_password_label),
-                    error_text = guard_setup_notice_text(state) ?: guard_passkey_failure_text(state.passkey_failure),
+                    error_text = notice_text.takeUnless { code_notice } ?: guard_passkey_failure_text(state.passkey_failure),
                     keyboard_options = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                     visual_transformation = PasswordVisualTransformation(),
                 )
@@ -381,6 +404,7 @@ fun guard_setup_screen(
                         onValueChange = on_totp,
                         modifier = Modifier.fillMaxWidth(),
                         label = stringResource(R.string.guard_setup_totp_label),
+                        error_text = notice_text.takeIf { code_notice },
                         keyboard_options = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                     )
                 }
@@ -575,6 +599,8 @@ private fun guard_setup_notice_text(state: guard_setup_ui): String? {
 private fun guard_setup_notice_text(notice: guard_setup_notice?): String? = when (notice) {
     guard_setup_notice.wrong_password -> stringResource(R.string.guard_setup_wrong_password)
     guard_setup_notice.totp_required -> stringResource(R.string.guard_setup_totp_required)
+    guard_setup_notice.totp_used -> stringResource(R.string.guard_step_up_code_used)
+    guard_setup_notice.backup_still_missing -> stringResource(R.string.guard_setup_needs_backup_still)
     guard_setup_notice.canceled -> stringResource(R.string.guard_setup_canceled)
     guard_setup_notice.no_lock_screen -> stringResource(R.string.guard_setup_no_lock_screen)
     guard_setup_notice.failed -> stringResource(R.string.guard_setup_failed)

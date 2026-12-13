@@ -25,10 +25,12 @@ import java.io.IOException
 import java.time.Instant
 import org.astermail.android.R
 import org.astermail.android.api.ApiError
+import org.astermail.android.api.GUARD_BACKUP_DEVICE_REQUIRED_CODE
 import org.astermail.android.api.GUARD_LAST_DEVICE_CODE
 import org.astermail.android.api.GUARD_PAUSED_CODE
 import org.astermail.android.api.GUARD_REQUEST_GONE_CODE
 import org.astermail.android.api.GUARD_TOO_MANY_REQUESTS_CODE
+import org.astermail.android.api.TOTP_CODE_REPLAYED_CODE
 import org.astermail.android.api.guard.GuardDeviceInfo
 import org.astermail.android.api.guard.GuardStatus
 import org.astermail.android.ui.guard.guard_removal_strands
@@ -51,6 +53,24 @@ class GuardErrorTextTest {
     fun short_retry_has_no_time() {
         val message = guard_error_message_for(ApiError.GuardRetry(GUARD_TOO_MANY_REQUESTS_CODE, 5), now)
         assertEquals(guard_error_message(R.string.guard_error_too_many), message)
+    }
+
+    @Test
+    fun setup_refusals_say_what_to_do_next() {
+        assertEquals(
+            R.string.guard_error_backup_device_required,
+            guard_error_message_for(ApiError.Conflict("backup", code = GUARD_BACKUP_DEVICE_REQUIRED_CODE), now)?.res,
+        )
+        val used = ApiError.ValidationError(listOf("used"), code = TOTP_CODE_REPLAYED_CODE)
+        assertEquals(R.string.guard_step_up_code_used, guard_error_message_for(used, now)?.res)
+        assertEquals(guard_step_up_field.code, guard_step_up_rejection(used, now)?.step_up_field)
+    }
+
+    @Test
+    fun an_ended_pause_is_not_shown() {
+        assertEquals(now.plusSeconds(60), guard_active_pause("2026-11-23T10:01:00Z", now))
+        assertNull(guard_active_pause("2026-11-23T09:59:00Z", now))
+        assertNull(guard_active_pause(null, now))
     }
 
     @Test

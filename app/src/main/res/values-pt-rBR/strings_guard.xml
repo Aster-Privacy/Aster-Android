@@ -411,4 +411,12 @@
     </plurals>
     <string name="guard_approve_unreachable_title">Não foi possível carregar esta solicitação</string>
     <string name="guard_approve_unreachable">O Aster Mail não conseguiu acessar o servidor. Verifique sua conexão e tente novamente.</string>
+    <string name="guard_step_up_code_used">Esse código já foi usado. Aguarde o app autenticador mostrar um novo código e digite-o.</string>
+    <string name="guard_error_backup_device_required">Para ativar o Aster Guard, primeiro faça login no Aster em um segundo dispositivo, como um computador ou outro celular.</string>
+    <string name="guard_setup_needs_backup_title">Faça login primeiro em um segundo dispositivo</string>
+    <string name="guard_setup_needs_backup_body">Para ativar o Aster Guard, primeiro faça login no Aster em um segundo dispositivo, como um computador ou outro celular, e continue conectado nele. Se você perder este celular, esse dispositivo ajuda você a recuperar o acesso. Depois, toque em Verificar novamente.</string>
+    <string name="guard_setup_needs_backup_still">O Aster ainda não encontrou outro dispositivo conectado. Faça login em um computador ou outro celular e toque em Verificar novamente.</string>
+    <string name="guard_setup_check_again">Verificar novamente</string>
+    <string name="guard_setup_no_approver_title">Nenhum dispositivo pode aprovar este celular</string>
+    <string name="guard_setup_no_approver_body">O Aster Guard está ativado, mas no momento nenhum dispositivo pode aprovar novos dispositivos. Se você adicionou um dispositivo recentemente, ele poderá aprovar quando o período de espera terminar. Caso contrário, entre em contato com o suporte do Aster.</string>
 </resources>

@@ -42,6 +42,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.astermail.android.api.ApiError
 import org.astermail.android.api.guard.GuardApi
+import org.astermail.android.api.guard.GuardDeviceInfo
 import org.astermail.android.api.guard.GuardHoldScope
 import org.astermail.android.api.guard.GuardJoinComplete
 import org.astermail.android.api.guard.GuardJoinRequest
@@ -165,6 +166,7 @@ class GuardSetupViewModelTest {
         switches = GuardSwitch.NEW_DEVICE_APPROVAL,
         enrolled_at = "2026-11-01T00:00:00Z",
         this_device = null,
+        devices = listOf(GuardDeviceInfo(id = "d-1", name = "Laptop", device_type = "desktop", approved_at = "2026-11-01T00:00:00Z")),
     )
 
     private fun walk_to_password(vm: GuardSetupViewModel) {
@@ -318,6 +320,71 @@ class GuardSetupViewModelTest {
         assertTrue(vm.state.value.show_totp)
         assertEquals(guard_setup_notice.totp_required, vm.state.value.notice)
         assertFalse(vm.state.value.can_submit)
+    }
+
+    @Test
+    fun missing_second_device_is_shown_before_any_step_up() = runTest(dispatcher) {
+        val api = api(GuardStatus(backup_device_available = false))
+        val vm = GuardSetupViewModel(api, GuardDeviceStore(InMemoryPrefs()), fake_deps())
+        advanceUntilIdle()
+        assertEquals(guard_setup_step.needs_backup, vm.state.value.step)
+        coEvery { api.status() } returns GuardStatus(backup_device_available = true)
+        vm.run_recheck_backup()
+        assertEquals(guard_setup_step.intro, vm.state.value.step)
+    }
+
+    @Test
+    fun backup_refusal_at_the_last_step_resumes_at_the_password_step() = runTest(dispatcher) {
+        val api = api(GuardStatus(backup_device_available = true))
+        coEvery { api.setup(any()) } throws ApiError.Conflict("backup", "GUARD_BACKUP_DEVICE_REQUIRED")
+        val deps = fake_deps()
+        val vm = GuardSetupViewModel(api, GuardDeviceStore(InMemoryPrefs()), deps)
+        advanceUntilIdle()
+        walk_to_password(vm)
+        vm.run_setup(soft_signer())
+        assertEquals(guard_setup_step.needs_backup, vm.state.value.step)
+        assertEquals(deps.created, deps.deleted)
+        coEvery { api.status() } returns GuardStatus(backup_device_available = false)
+        vm.run_recheck_backup()
+        assertEquals(guard_setup_step.needs_backup, vm.state.value.step)
+        assertEquals(guard_setup_notice.backup_still_missing, vm.state.value.notice)
+        coEvery { api.status() } returns GuardStatus(backup_device_available = true)
+        vm.run_recheck_backup()
+        assertEquals(guard_setup_step.password, vm.state.value.step)
+        assertEquals(rescue, vm.state.value.rescue_code)
+        assertTrue(vm.state.value.can_submit)
+    }
+
+    @Test
+    fun a_used_code_asks_for_the_next_one() = runTest(dispatcher) {
+        val api = api()
+        coEvery { api.setup(any()) } throws ApiError.ValidationError(listOf("used"), "TOTP_CODE_REPLAYED")
+        val vm = GuardSetupViewModel(api, GuardDeviceStore(InMemoryPrefs()), fake_deps())
+        advanceUntilIdle()
+        walk_to_password(vm)
+        vm.on_totp("123456")
+        vm.run_setup(soft_signer())
+        assertEquals(guard_setup_step.password, vm.state.value.step)
+        assertEquals(guard_setup_notice.totp_used, vm.state.value.notice)
+        assertTrue(vm.state.value.show_totp)
+        assertEquals("", vm.state.value.totp)
+        assertTrue(guard_setup_notice_on_code(vm.state.value))
+    }
+
+    @Test
+    fun a_password_notice_stays_on_the_password_field() {
+        val wrong = guard_setup_ui(step = guard_setup_step.password, show_totp = true, notice = guard_setup_notice.wrong_password)
+        assertFalse(guard_setup_notice_on_code(wrong))
+        assertFalse(guard_setup_notice_on_code(wrong.copy(notice = guard_setup_notice.totp_used, show_totp = false)))
+        assertTrue(guard_setup_notice_on_code(wrong.copy(notice = guard_setup_notice.totp_required)))
+    }
+
+    @Test
+    fun guard_on_with_no_approver_does_not_offer_a_join() = runTest(dispatcher) {
+        val api = api(on_status().copy(devices = emptyList()))
+        val vm = GuardSetupViewModel(api, GuardDeviceStore(InMemoryPrefs()), fake_deps())
+        advanceUntilIdle()
+        assertEquals(guard_setup_step.no_approver, vm.state.value.step)
     }
 
     @Test

@@ -422,4 +422,12 @@
     </plurals>
     <string name="guard_approve_unreachable_title">Не удаётся загрузить этот запрос</string>
     <string name="guard_approve_unreachable">Aster Mail не удалось подключиться к серверу. Проверьте подключение и повторите попытку.</string>
+    <string name="guard_step_up_code_used">Этот код уже использован. Дождитесь нового кода в приложении-аутентификаторе и введите его.</string>
+    <string name="guard_error_backup_device_required">Чтобы включить Aster Guard, сначала войдите в Aster на втором устройстве, например на компьютере или другом телефоне.</string>
+    <string name="guard_setup_needs_backup_title">Сначала войдите на втором устройстве</string>
+    <string name="guard_setup_needs_backup_body">Чтобы включить Aster Guard, сначала войдите в Aster на втором устройстве, например на компьютере или другом телефоне, и не выходите из аккаунта. Если вы потеряете этот телефон, это устройство поможет вернуть доступ. Затем нажмите «Проверить снова».</string>
+    <string name="guard_setup_needs_backup_still">Aster пока не находит другое устройство, на котором выполнен вход. Войдите на компьютере или другом телефоне, затем нажмите «Проверить снова».</string>
+    <string name="guard_setup_check_again">Проверить снова</string>
+    <string name="guard_setup_no_approver_title">Нет устройства, которое может подтвердить этот телефон</string>
+    <string name="guard_setup_no_approver_body">Aster Guard включен, но сейчас ни одно устройство не может подтверждать новые устройства. Если вы недавно добавили устройство, оно сможет подтверждать после окончания периода ожидания. Иначе обратитесь в поддержку Aster.</string>
 </resources>

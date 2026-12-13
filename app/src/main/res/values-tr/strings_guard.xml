@@ -402,4 +402,12 @@
     </plurals>
     <string name="guard_approve_unreachable_title">Bu istek yüklenemiyor</string>
     <string name="guard_approve_unreachable">Aster Mail sunucuya ulaşamadı. Bağlantınızı kontrol edip yeniden deneyin.</string>
+    <string name="guard_step_up_code_used">Bu kod zaten kullanıldı. Kimlik doğrulama uygulamanızın yeni bir kod göstermesini bekleyin, ardından kodu girin.</string>
+    <string name="guard_error_backup_device_required">Aster Guard\'ı açmak için önce ikinci bir cihazda, örneğin bir bilgisayarda veya başka bir telefonda Aster\'a giriş yapın.</string>
+    <string name="guard_setup_needs_backup_title">Önce ikinci bir cihazda giriş yapın</string>
+    <string name="guard_setup_needs_backup_body">Aster Guard\'ı açmak için önce ikinci bir cihazda, örneğin bir bilgisayarda veya başka bir telefonda Aster\'a giriş yapın ve oturumunuzu açık tutun. Bu telefonu kaybederseniz o cihaz yeniden erişim kazanmanıza yardımcı olur. Ardından Tekrar kontrol et\'e dokunun.</string>
+    <string name="guard_setup_needs_backup_still">Aster henüz oturum açılmış başka bir cihaz bulamıyor. Bir bilgisayarda veya başka bir telefonda giriş yapın, ardından Tekrar kontrol et\'e dokunun.</string>
+    <string name="guard_setup_check_again">Tekrar kontrol et</string>
+    <string name="guard_setup_no_approver_title">Bu telefonu onaylayabilecek cihaz yok</string>
+    <string name="guard_setup_no_approver_body">Aster Guard açık, ancak şu anda hiçbir cihaz yeni cihazları onaylayamıyor. Kısa süre önce bir cihaz eklediyseniz bekleme süresi bittikten sonra onaylayabilir. Aksi takdirde Aster destek ekibiyle iletişime geçin.</string>
 </resources>
