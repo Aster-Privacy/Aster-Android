@@ -3964,4 +3964,15 @@
     <string name="error_recovery_backup_other_account">Questo backup di recupero appartiene a un altro account. Controlli l\'indirizzo email, quindi inserisca un codice di recupero di quell\'account.</string>
     <string name="recovery_codes_only_way">Aster non può vedere la tua password né leggere la tua posta. Se dimentichi la password, ti servono questi codici per recuperare l’account.</string>
     <string name="review_keys_left_locked">Le chiavi di crittografia vengono conservate, ma restano bloccate con la password precedente. Per leggere la posta, seleziona Recupera dati nel banner e inserisci quella password.</string>
+    <string name="date_headers">Intestazioni per data</string>
+    <string name="date_headers_description">Raggruppa le email sotto intestazioni come Oggi, Ieri e Settimana scorsa. Ogni gruppo si può comprimere dalla sua intestazione.</string>
+    <string name="date_group_today">Oggi</string>
+    <string name="date_group_yesterday">Ieri</string>
+    <string name="date_group_this_week">Questa settimana</string>
+    <string name="date_group_last_week">Settimana scorsa</string>
+    <string name="date_group_this_month">Questo mese</string>
+    <string name="date_group_last_month">Mese scorso</string>
+    <string name="date_group_older">Meno recenti</string>
+    <string name="date_group_expanded">Espanso</string>
+    <string name="date_group_collapsed">Compresso</string>
 </resources>

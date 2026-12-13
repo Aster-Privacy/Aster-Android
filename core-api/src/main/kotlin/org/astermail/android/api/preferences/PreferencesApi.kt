@@ -63,6 +63,7 @@ data class UserPreferences(
     val date_format: String = "MM/DD/YYYY",
     val time_format: String = "auto",
     val relative_dates: Boolean = true,
+    val show_date_headers: Boolean = false,
     val toast_position: String = "",
     val emoji_skin_tone: String = EMOJI_SKIN_TONE_DEFAULT,
     val calendar_week_starts_on: String = "",

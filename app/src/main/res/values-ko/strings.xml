@@ -3906,4 +3906,15 @@
     <string name="error_recovery_backup_other_account">이 복구 백업은 다른 계정의 백업입니다. 이메일 주소를 확인한 후 해당 계정의 복구 코드를 입력하세요.</string>
     <string name="recovery_codes_only_way">Aster는 비밀번호를 볼 수 없고 메일을 읽을 수도 없습니다. 비밀번호를 잊어버리면 계정을 복구하는 데 이 코드가 필요합니다.</string>
     <string name="review_keys_left_locked">암호화 키는 유지되었지만 아직 이전 비밀번호로 잠겨 있습니다. 메일을 읽으려면 배너에서 데이터 복구를 선택하고 그 비밀번호를 입력하세요.</string>
+    <string name="date_headers">날짜 제목</string>
+    <string name="date_headers_description">이메일을 오늘, 어제, 지난주 같은 제목 아래로 묶습니다. 제목으로 각 그룹을 접을 수 있습니다.</string>
+    <string name="date_group_today">오늘</string>
+    <string name="date_group_yesterday">어제</string>
+    <string name="date_group_this_week">이번 주</string>
+    <string name="date_group_last_week">지난주</string>
+    <string name="date_group_this_month">이번 달</string>
+    <string name="date_group_last_month">지난달</string>
+    <string name="date_group_older">이전</string>
+    <string name="date_group_expanded">펼침</string>
+    <string name="date_group_collapsed">접힘</string>
 </resources>

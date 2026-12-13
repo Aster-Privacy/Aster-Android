@@ -85,7 +85,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Surface
@@ -1433,20 +1432,29 @@ fun InboxScreen(
             0
         }
     }
-    val visible_threads = remember(threads, filter_active, active_filter) {
+    val listed_threads = remember(threads, filter_active, active_filter) {
         if (filter_active) {
             threads.filter { thread_matches_inbox_filter(it, active_filter) }
         } else {
             threads
         }
     }
-    LaunchedEffect(visible_threads) {
+    val date_state = remember_inbox_date_state(
+        listed = listed_threads,
+        enabled = settings_state.preferences?.show_date_headers == true,
+        folder = current_folder,
+        sort_mode = sort_mode,
+        scope = "$current_folder|${if (categories_enabled) active_category else ""}",
+    )
+    val visible_threads = date_state.visible
+    val list_entries = date_state.entries
+    LaunchedEffect(listed_threads) {
         val hints_added = withContext(Dispatchers.Default) {
-            precompute_inbox_order_hints(visible_threads.map { it.newest })
+            precompute_inbox_order_hints(listed_threads.map { it.newest })
         }
         if (hints_added) inbox_order_hint_version.intValue += 1
     }
-    val visible_has_unread = remember(visible_threads) { visible_threads.any { it.has_unread } }
+    val visible_has_unread = remember(listed_threads) { listed_threads.any { it.has_unread } }
     val folder_has_unread = org.astermail.android.mail.mark_all_has_unread(
         filter_active = mark_all_uses_loaded_rows(filter_active, categories_enabled),
         loaded_has_unread = visible_has_unread,
@@ -1507,7 +1515,7 @@ fun InboxScreen(
     LaunchedEffect(select_all_active, scope_selection_confirmed, visible_order_ids) {
         if (select_all_active && scope_selection_confirmed) {
             selected_ids.clear()
-            selected_ids.addAll(visible_threads.map { it.thread_id })
+            selected_ids.addAll(listed_threads.map { it.thread_id })
         }
     }
 
@@ -1607,7 +1615,7 @@ fun InboxScreen(
         emails_fingerprint,
         threads.size,
         active_filter,
-        visible_threads.size,
+        listed_threads.size,
         folder_count,
         inbox_state.has_more,
         inbox_state.is_loading,
@@ -1623,7 +1631,7 @@ fun InboxScreen(
             s.current_folder == current_folder
         ) {
             val visible_rows = if (filter_active && threads.isNotEmpty()) {
-                visible_threads.size
+                listed_threads.size
             } else if (categories_enabled) {
                 val category_snapshot = emails.toList()
                 withContext(Dispatchers.Default) {
@@ -1637,7 +1645,7 @@ fun InboxScreen(
             if (inbox_auto_fill_wanted(
                     active_filter,
                     visible_rows,
-                    visible_threads.size,
+                    listed_threads.size,
                     folder_count,
                     s.items.size,
                 )
@@ -1658,7 +1666,7 @@ fun InboxScreen(
 
     fun mark_all_read(target_read: Boolean) {
         if (mark_all_uses_loaded_rows(filter_active, categories_enabled)) {
-            val shown = visible_threads.map { it.thread_id }.toSet()
+            val shown = listed_threads.map { it.thread_id }.toSet()
             val ids = mark_all_loaded_ids(emails, shown, grouping_enabled, target_read)
             if (ids.isEmpty()) return
             if (target_read) mail_vm.mark_read_bulk(ids) else mail_vm.mark_unread_bulk(ids)
@@ -1715,7 +1723,7 @@ fun InboxScreen(
                     quick_action_notice(quick_action_unavailable_text)
                     return
                 }
-                val read_threads = visible_threads.filter { !it.has_unread }.map { it.thread_id }.toSet()
+                val read_threads = listed_threads.filter { !it.has_unread }.map { it.thread_id }.toSet()
                 val ids = if (read_threads.isEmpty()) {
                     emptyList()
                 } else {
@@ -1737,7 +1745,7 @@ fun InboxScreen(
                 }
                 val cutoff = System.currentTimeMillis() -
                     inbox_quick_action_age_days.toLong() * 24L * 60L * 60L * 1000L
-                val old_threads = visible_threads
+                val old_threads = listed_threads
                     .filter { it.newest.received_at < cutoff }
                     .map { it.thread_id }
                     .toSet()
@@ -1758,7 +1766,7 @@ fun InboxScreen(
     fun select_all() {
         select_mode = true
         selected_ids.clear()
-        selected_ids.addAll(visible_threads.map { it.thread_id })
+        selected_ids.addAll(listed_threads.map { it.thread_id })
         select_all_active = true
         scope_selection_confirmed = false
         select_all_loading = false
@@ -1766,7 +1774,7 @@ fun InboxScreen(
     }
 
     fun toggle_select_all() {
-        val all_selected = visible_threads.isNotEmpty() && selected_ids.size >= visible_threads.size
+        val all_selected = listed_threads.isNotEmpty() && selected_ids.size >= listed_threads.size
         if (select_all_active || all_selected) {
             select_mode = false
             select_all_active = false
@@ -2236,10 +2244,15 @@ fun InboxScreen(
         scope_selection_confirmed = false
     }
 
-    LaunchedEffect(visible_threads) {
-        if (!select_mode || selected_ids.isEmpty() || visible_threads.isEmpty()) return@LaunchedEffect
-        val visible_ids = visible_threads.mapTo(HashSet()) { it.thread_id }
-        selected_ids.retainAll { it in visible_ids }
+    LaunchedEffect(listed_threads) {
+        if (!select_mode || selected_ids.isEmpty() || listed_threads.isEmpty()) return@LaunchedEffect
+        val listed_ids = listed_threads.mapTo(HashSet()) { it.thread_id }
+        selected_ids.retainAll { it in listed_ids }
+    }
+
+    fun toggle_date_group(group: MailDateGroup) {
+        val dropped = date_state.toggle(group, listed_threads, select_all_active)
+        if (dropped.isNotEmpty()) selected_ids.removeAll { it in dropped }
     }
 
     val density = LocalDensity.current
@@ -2609,13 +2622,13 @@ fun InboxScreen(
                         )
                     }
                 } else if (threads.isEmpty() &&
-                    !filter_empty_state_wanted(filter_active, server_filtered, true, visible_threads.isEmpty())
+                    !filter_empty_state_wanted(filter_active, server_filtered, true, listed_threads.isEmpty())
                 ) {
                     LaunchedEffect(Unit) { empty_state_seen = true }
                     org.astermail.android.ui.common.overscroll_stretch(
                         modifier = Modifier.padding(top = header_height_dp).then(handoff),
                     ) { empty_inbox_state(current_folder) }
-                } else if (filter_empty_state_wanted(filter_active, server_filtered, threads.isEmpty(), visible_threads.isEmpty())) {
+                } else if (filter_empty_state_wanted(filter_active, server_filtered, threads.isEmpty(), listed_threads.isEmpty())) {
                     if (threads.isEmpty()) LaunchedEffect(Unit) { empty_state_seen = true }
                     org.astermail.android.ui.common.overscroll_stretch(
                         modifier = Modifier.padding(top = header_height_dp).then(handoff),
@@ -3008,11 +3021,31 @@ fun InboxScreen(
                                 }
                             }
                         }
-                        itemsIndexed(
-                            items = visible_threads,
-                            key = { _, item -> item.thread_id },
-                            contentType = { _, _ -> "thread_row" },
-                        ) { row_index, thread ->
+                        val list_tail = list_entries.lastOrNull()
+                        items(
+                            items = list_entries,
+                            key = { entry -> entry.key },
+                            contentType = { entry ->
+                                if (entry is InboxListEntry.Header) "date_group_header" else "thread_row"
+                            },
+                        ) { entry ->
+                            if (entry is InboxListEntry.Header) {
+                                inbox_date_group_header(
+                                    entry = entry,
+                                    prefs = settings_state.preferences,
+                                    geometry = row_geometry,
+                                    on_toggle = { toggle_date_group(entry.group) },
+                                    modifier = if (list_items_animate) {
+                                        Modifier.animateItem(fadeInSpec = row_fade_in_spec, fadeOutSpec = null)
+                                    } else {
+                                        Modifier
+                                    },
+                                )
+                                return@items
+                            }
+                            val row_entry = entry as InboxListEntry.Row
+                            val thread = row_entry.thread
+                            val row_index = row_entry.row_index
                             val is_selected by remember(thread.thread_id) {
                                 derivedStateOf { select_mode && selected_ids.contains(thread.thread_id) }
                             }
@@ -3039,8 +3072,8 @@ fun InboxScreen(
                                     list_scrolling = row_list_scrolling,
                                     refresh_engaged = row_refresh_engaged,
                                     thread = thread,
-                                    is_first = row_index == 0,
-                                    is_last = row_index == visible_threads.lastIndex && !footer_skeleton_shown,
+                                    is_first = row_entry.is_first,
+                                    is_last = row_entry.is_last && !(footer_skeleton_shown && row_entry === list_tail),
                                     is_pinned = thread.is_pinned,
                                     is_selected = is_selected,
                                     select_mode = select_mode,
@@ -3140,7 +3173,7 @@ fun InboxScreen(
                             !inbox_state.has_more &&
                             !inbox_state.is_loading &&
                             !inbox_state.initial &&
-                            visible_threads.isNotEmpty()
+                            listed_threads.isNotEmpty()
                         ) {
                             item(key = "_no_more", contentType = "no_more") {
                                 Column(
@@ -3288,7 +3321,7 @@ fun InboxScreen(
                                     on_select_all = { toggle_select_all() },
                                     counting = select_all_loading,
                                     all_selected = select_all_active ||
-                                        (visible_threads.isNotEmpty() && selection_count >= visible_threads.size),
+                                        (listed_threads.isNotEmpty() && selection_count >= listed_threads.size),
                                 )
                             }
                         } else {

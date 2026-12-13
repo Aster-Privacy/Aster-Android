@@ -213,6 +213,7 @@ fun BehaviorScreen(
     var inbox_page_size by remember(prefs_loaded) { mutableIntStateOf(prefs?.inbox_page_size ?: 50) }
     var show_message_size by remember(prefs_loaded) { mutableStateOf(prefs?.show_message_size ?: false) }
     var relative_dates by remember(prefs_loaded) { mutableStateOf(prefs?.relative_dates != false) }
+    var show_date_headers by remember(prefs_loaded) { mutableStateOf(prefs?.show_date_headers == true) }
     var emoji_skin_tone by remember(prefs_loaded) {
         mutableStateOf(prefs?.emoji_skin_tone ?: org.astermail.android.api.preferences.EMOJI_SKIN_TONE_DEFAULT)
     }
@@ -305,6 +306,7 @@ fun BehaviorScreen(
                 inbox_page_size = prefs.inbox_page_size
                 show_message_size = prefs.show_message_size
                 relative_dates = prefs.relative_dates
+                show_date_headers = prefs.show_date_headers
                 emoji_skin_tone = prefs.emoji_skin_tone
                 show_alias_indicators = prefs.show_alias_indicators
                 show_profile_pictures = prefs.show_profile_pictures
@@ -382,6 +384,7 @@ fun BehaviorScreen(
                 inbox_page_size = inbox_page_size.coerceIn(10, 100),
                 show_message_size = show_message_size,
                 relative_dates = relative_dates,
+                show_date_headers = show_date_headers,
                 emoji_skin_tone = org.astermail.android.api.preferences.normalize_emoji_skin_tone(emoji_skin_tone),
                 show_alias_indicators = show_alias_indicators,
                 show_profile_pictures = show_profile_pictures,
@@ -520,6 +523,13 @@ fun BehaviorScreen(
                     info_title = stringResource(R.string.relative_dates_info_title),
                     info_description = stringResource(R.string.relative_dates_info_desc),
                     on_change = { relative_dates = it; save_trigger++ },
+                )
+                settings_row_gap(modifier = Modifier)
+                behavior_toggle(
+                    title = stringResource(R.string.date_headers),
+                    subtitle = stringResource(R.string.date_headers_description),
+                    checked = show_date_headers,
+                    on_change = { show_date_headers = it; save_trigger++ },
                 )
                 settings_row_gap(modifier = Modifier)
                 emoji_skin_tone_row(

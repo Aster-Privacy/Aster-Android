@@ -3939,4 +3939,15 @@
     <string name="error_recovery_backup_other_account">Diese Wiederherstellungssicherung gehört zu einem anderen Konto. Prüfen Sie die E-Mail-Adresse und geben Sie dann einen Wiederherstellungscode für dieses Konto ein.</string>
     <string name="recovery_codes_only_way">Aster kann dein Passwort nicht sehen und deine E-Mails nicht lesen. Wenn du dein Passwort vergisst, brauchst du diese Codes, um dein Konto wiederherzustellen.</string>
     <string name="review_keys_left_locked">Deine Verschlüsselungsschlüssel bleiben erhalten, sind aber noch mit deinem vorherigen Passwort gesperrt. Um deine E-Mails zu lesen, wähle im Banner Daten wiederherstellen und gib dieses Passwort ein.</string>
+    <string name="date_headers">Datumsüberschriften</string>
+    <string name="date_headers_description">Gruppiert E-Mails unter Überschriften wie Heute, Gestern und Letzte Woche. Jede Gruppe lässt sich über ihre Überschrift einklappen.</string>
+    <string name="date_group_today">Heute</string>
+    <string name="date_group_yesterday">Gestern</string>
+    <string name="date_group_this_week">Diese Woche</string>
+    <string name="date_group_last_week">Letzte Woche</string>
+    <string name="date_group_this_month">Dieser Monat</string>
+    <string name="date_group_last_month">Letzter Monat</string>
+    <string name="date_group_older">Älter</string>
+    <string name="date_group_expanded">Ausgeklappt</string>
+    <string name="date_group_collapsed">Eingeklappt</string>
 </resources>
