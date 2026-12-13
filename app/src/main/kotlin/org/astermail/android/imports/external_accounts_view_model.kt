@@ -328,19 +328,31 @@ class ExternalAccountsViewModel @Inject constructor(
             _state.value = _state.value.copy(
                 syncing_tokens = _state.value.syncing_tokens - account_token,
             )
-            if (delete_messages) {
-                val purged = runCatching {
-                    withContext(Dispatchers.IO) {
-                        api.purge_mail(PurgeMailRequest(account_token = account_token))
-                    }
-                }
-                if (purged.isFailure || purged.getOrNull()?.success == false) {
-                    _state.value = _state.value.copy(error = ExternalAccountsError.DELETE_FAILED)
-                    on_result?.invoke(false)
-                    return@launch
-                }
+            val result = try {
+                Result.success(
+                    external_account_removal.run(
+                        delete_messages = delete_messages,
+                        purge = {
+                            val res = withContext(Dispatchers.IO) {
+                                api.purge_mail(PurgeMailRequest(account_token = account_token))
+                            }
+                            if (!res.success) throw ExternalAccountPurgeFailed()
+                            res.deleted_count
+                        },
+                        purge_status = {
+                            withContext(Dispatchers.IO) { api.get_sync_progress(account_token) }.status
+                        },
+                        delete_account = {
+                            withContext(Dispatchers.IO) { api.delete_account(account_token) }
+                        },
+                        pause = { delay(external_account_removal.status_poll_interval_ms) },
+                    ),
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (t: Throwable) {
+                Result.failure(t)
             }
-            val result = runCatching { withContext(Dispatchers.IO) { api.delete_account(account_token) } }
             if (result.isFailure) {
                 _state.value = _state.value.copy(error = ExternalAccountsError.DELETE_FAILED)
                 on_result?.invoke(false)
