@@ -3833,6 +3833,74 @@ class MailViewModelTest {
         coVerify(exactly = 1) { repository.mark_read("id_1", false, any()) }
     }
 
+    private fun unread_open_message(id: String) = read_state_message(id, false).copy(
+        raw_item = ThreadMessageItem(id = id),
+    )
+
+    private fun stub_open_flow(page: InboxPage) {
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
+        page.items.forEach { item ->
+            coEvery { repository.fetch_single_message(item.id) } returns Result.success(item)
+            coEvery { repository.fetch_thread(item.thread_token!!, any(), any()) } returns
+                Result.success(listOf(unread_open_message(item.id)))
+        }
+        coEvery { repository.mark_read(any(), any(), any()) } returns Result.success(Unit)
+        coEvery { repository.mark_thread_read_all(any()) } returns Result.success(Unit)
+        coEvery { repository.mark_thread_message_read(any(), any()) } coAnswers {
+            if (secondArg<Boolean>()) sibling_reads += firstArg<ThreadMessageItem>().id
+            Result.success(Unit)
+        }
+        coEvery { repository.mark_read_bulk(any()) } returns Result.success(BulkScopeResponse(affected_count = 1))
+    }
+
+    private val sibling_reads = mutableListOf<String>()
+
+    private fun TestScope.open_then_mark_unread_then_open_next(mark_as_read: String) {
+        vm.load_inbox()
+        advanceUntilIdle()
+        vm.on_user_opened_mail("id_1", mark_as_read)
+        vm.load_thread("id_1")
+        advanceUntilIdle()
+        vm.on_opened_thread_known("id_1", emptyList())
+        vm.mark_unread("id_1")
+        vm.on_opened_thread_known("id_1", listOf("id_1"))
+        vm.cancel_opened_mail("id_1")
+        advanceUntilIdle()
+        vm.on_user_opened_mail("id_3", mark_as_read)
+        vm.load_thread("id_3")
+        advanceUntilIdle()
+        vm.cancel_opened_mail("id_3")
+        vm.load_inbox(force = true)
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `opening another message right after mark_unread keeps the first one unread`() = runTest {
+        stub_open_flow(fake_inbox_page(3))
+
+        open_then_mark_unread_then_open_next("immediate")
+
+        assertFalse(vm.inbox_state.value.items.single { it.id == "id_1" }.is_read)
+        assertTrue(vm.inbox_state.value.items.single { it.id == "id_3" }.is_read)
+        io.mockk.unmockkStatic(Dispatchers::class)
+        assertFalse(sibling_reads.contains("id_1"))
+        coVerify(exactly = 1) { repository.mark_read("id_1", true, any()) }
+        coVerify(exactly = 1) { repository.mark_read("id_1", false, any()) }
+    }
+
+    @Test
+    fun `opening another message after mark_unread with a read delay keeps the first one unread`() = runTest {
+        stub_open_flow(fake_inbox_page(3))
+
+        open_then_mark_unread_then_open_next("1_second")
+
+        assertFalse(vm.inbox_state.value.items.single { it.id == "id_1" }.is_read)
+        assertTrue(vm.inbox_state.value.items.single { it.id == "id_3" }.is_read)
+        io.mockk.unmockkStatic(Dispatchers::class)
+        assertFalse(sibling_reads.contains("id_1"))
+        coVerify(exactly = 1) { repository.mark_read("id_1", false, any()) }
+    }
+
     @Test
     fun `mark all unread cancels a pending mark as read and wins over it`() = runTest {
         val page = fake_inbox_page(3)
