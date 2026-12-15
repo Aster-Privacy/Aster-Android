@@ -172,4 +172,45 @@ class AttachmentPrefetchTest {
         assertNull(row.encrypted_data)
         assertNull(row.session_key)
     }
+
+    @Test
+    fun keeps_a_loaded_part_only_when_it_is_the_part_that_was_asked_for() = runBlocking {
+        val logo = att("logo", 40 * 1024).copy(
+            content_id = "<logo@mail>",
+            content_type = "image/png",
+            mail_item_id = "big",
+            seq_num = 1,
+        )
+        val pdf = att("pdf", 50 * mb).copy(mail_item_id = "big", seq_num = 0)
+        val results = prefetch_thread_attachments(
+            plan = AttachmentPrefetchPlan(emptyList(), mapOf("big" to listOf("logo"))),
+            metas = mapOf("big" to listOf(pdf, logo)),
+            fetch_message = { Result.success(emptyList()) },
+            fetch_attachment = { _, _ ->
+                Result.success(logo.copy(encrypted_data = "other", data_nonce = "n", session_key = "k", seq_num = 0))
+            },
+        )
+        val row = results.getValue("big").single { it.id == "logo" }
+        assertNull(row.encrypted_data)
+        assertNull(row.session_key)
+    }
+
+    @Test
+    fun a_settled_body_drops_rows_its_sealed_list_does_not_name() {
+        InboundAttachmentKeyStore.clear()
+        try {
+            val manifest = org.json.JSONArray().put(
+                org.json.JSONObject().put("seq", 0).put("key", "a2V5").put("filename", "plan.pdf"),
+            )
+            assertTrue(InboundAttachmentKeyStore.register_sealed_manifest("m1", manifest))
+            val listed = att("listed", 10).copy(mail_item_id = "m1", seq_num = 0)
+            val unlisted = att("unlisted", 10).copy(mail_item_id = "m1", seq_num = 3)
+
+            val shown = settled_attachments(mapOf("m1" to listOf(listed, unlisted)), setOf("m1"))
+
+            assertEquals(listOf("listed"), shown.getValue("m1").map { it.id })
+        } finally {
+            InboundAttachmentKeyStore.clear()
+        }
+    }
 }

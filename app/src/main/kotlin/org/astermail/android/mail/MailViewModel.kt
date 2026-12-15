@@ -1092,7 +1092,7 @@ class MailViewModel @Inject constructor(
                             messages = current.messages.map { message ->
                                 if (message.is_body_pending) settled[message.id] ?: message else message
                             },
-                            attachments = DecryptedMimeAttachments.reconcile(current.attachments, settled.keys),
+                            attachments = settled_attachments(current.attachments, settled.keys),
                         )
                     }
                 }
@@ -3799,7 +3799,8 @@ class MailViewModel @Inject constructor(
                         if (attachment_id_is_shared(_thread_state.value.attachments + metas, id)) {
                             Result.failure(IllegalStateException("attachment id is shared by more than one message"))
                         } else {
-                            repository.fetch_attachment(id, message_id)
+                            val seq_num = metas[message_id]?.firstOrNull { it.id == id }?.seq_num
+                            repository.fetch_attachment(id, message_id, seq_num)
                         }
                     },
                 )
@@ -3862,7 +3863,7 @@ class MailViewModel @Inject constructor(
                 null
             }
             val result = inline?.takeIf { it.isSuccess }
-                ?: repository.download_attachment(attachment.id, owner_id)
+                ?: repository.download_attachment(attachment.id, owner_id, attachment.seq_num)
             kotlinx.coroutines.withContext(Dispatchers.Main) {
                 on_result(result)
             }

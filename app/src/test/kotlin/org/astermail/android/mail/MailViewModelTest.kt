@@ -2716,7 +2716,7 @@ class MailViewModelTest {
         val shown = report_attachment("id_1").copy(id = "att_moved", mail_item_id = "id_other")
         open_thread_with_attachment_rows(cached = listOf(shown), listed = listOf(shown), prefetched = emptyList())
         val asked = java.util.Collections.synchronizedList(mutableListOf<Pair<String, String?>>())
-        coEvery { repository.download_attachment(any(), any()) } coAnswers {
+        coEvery { repository.download_attachment(any(), any(), any()) } coAnswers {
             asked.add(firstArg<String>() to secondArg<String?>())
             Result.failure(AttachmentKeyUnavailableException())
         }
@@ -2753,7 +2753,7 @@ class MailViewModelTest {
 
     private fun answer_downloads_for_sibling(sibling: MessageAttachment): MutableList<Pair<String, String?>> {
         val asked = java.util.Collections.synchronizedList(mutableListOf<Pair<String, String?>>())
-        coEvery { repository.download_attachment(any(), any()) } coAnswers {
+        coEvery { repository.download_attachment(any(), any(), any()) } coAnswers {
             asked.add(firstArg<String>() to secondArg<String?>())
             if (secondArg<String?>() == "id_2") {
                 Result.success(sibling to "planted".toByteArray())
@@ -2844,7 +2844,7 @@ class MailViewModelTest {
         val sibling = report_attachment("id_2").copy(id = "att_shared", filename = "planted.png")
         open_thread_with_shared_row(listOf(large, logo), listOf(sibling))
         val fetched = java.util.Collections.synchronizedList(mutableListOf<Pair<String, String?>>())
-        coEvery { repository.fetch_attachment(any(), any()) } coAnswers {
+        coEvery { repository.fetch_attachment(any(), any(), any()) } coAnswers {
             fetched.add(firstArg<String>() to secondArg<String?>())
             Result.success(
                 sibling.copy(encrypted_data = "cGxhbnRlZA==", data_nonce = "bm9uY2U=", session_key = "a2V5"),
@@ -2860,6 +2860,49 @@ class MailViewModelTest {
     }
 
     @Test
+    fun `opening a row asks for the part that was tapped`() = runTest {
+        val shown = report_attachment("id_1").copy(id = "att_second", seq_num = 1)
+        open_thread_with_attachment_rows(cached = listOf(shown), listed = listOf(shown), prefetched = emptyList())
+        val asked = java.util.Collections.synchronizedList(mutableListOf<Int?>())
+        coEvery { repository.download_attachment(any(), any(), any()) } coAnswers {
+            asked.add(thirdArg<Int?>())
+            Result.failure(AttachmentKeyUnavailableException())
+        }
+        vm.load_thread("id_1")
+        settle()
+
+        vm.download_attachment(shown, "id_1") {}
+        settle()
+
+        assertEquals(listOf<Int?>(1), asked.toList())
+    }
+
+    @Test
+    fun `inline prefetch asks for the part the row lists`() = runTest {
+        val large = report_attachment("id_1").copy(
+            id = "att_large",
+            size_bytes = THREAD_PREFETCH_MAX_ATTACHMENT_BYTES + 1,
+        )
+        val logo = report_attachment("id_1").copy(
+            id = "att_logo",
+            filename = "logo.png",
+            content_type = "image/png",
+            content_id = "<logo@mail>",
+            seq_num = 1,
+        )
+        open_thread_with_shared_row(listOf(large, logo), emptyList())
+        val asked = java.util.Collections.synchronizedList(mutableListOf<Triple<String, String?, Int?>>())
+        coEvery { repository.fetch_attachment(any(), any(), any()) } coAnswers {
+            asked.add(Triple(firstArg<String>(), secondArg<String?>(), thirdArg<Int?>()))
+            Result.failure(AttachmentKeyUnavailableException())
+        }
+        vm.load_thread("id_1")
+        settle()
+
+        assertEquals(listOf(Triple<String, String?, Int?>("att_logo", "id_1", 1)), asked.toList())
+    }
+
+    @Test
     fun `download_attachment surfaces the repository failure to the caller`() = runTest {
         val attachment = MessageAttachment(
             id = "att_1",
@@ -2870,7 +2913,7 @@ class MailViewModelTest {
             seq_num = 0,
         )
         val cause = AttachmentKeyUnavailableException()
-        coEvery { repository.download_attachment("att_1", "msg_1") } returns Result.failure(cause)
+        coEvery { repository.download_attachment("att_1", "msg_1", 0) } returns Result.failure(cause)
 
         var seen: Result<Pair<MessageAttachment, ByteArray>>? = null
         vm.download_attachment(attachment, "msg_1") { seen = it }

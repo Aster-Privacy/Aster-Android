@@ -6848,10 +6848,14 @@ class MailRepository @Inject constructor(
     private suspend fun fetch_owned_attachment(
         attachment_id: String,
         expected_mail_item_id: String?,
+        expected_seq_num: Int?,
     ): org.astermail.android.api.mail.AttachmentResponse {
         val att = mail_api.get_attachment(attachment_id)
         if (expected_mail_item_id != null && att.mail_item_id != expected_mail_item_id) {
             throw IllegalStateException("attachment belongs to another message")
+        }
+        if (att.id != attachment_id || (expected_seq_num != null && att.seq_num != expected_seq_num)) {
+            throw IllegalStateException("attachment is not the requested part")
         }
         restore_sealed_list(att.mail_item_id)
         if (!InboundAttachmentKeyStore.is_row_listed(att.mail_item_id, att.seq_num)) {
@@ -6953,6 +6957,7 @@ class MailRepository @Inject constructor(
     suspend fun fetch_attachment(
         attachment_id: String,
         expected_mail_item_id: String? = null,
+        expected_seq_num: Int? = null,
     ): Result<org.astermail.android.ui.mail.MessageAttachment> {
         if (DecryptedMimeAttachments.is_local(attachment_id)) {
             if (!DecryptedMimeAttachments.owned_by(attachment_id, expected_mail_item_id)) {
@@ -6963,7 +6968,7 @@ class MailRepository @Inject constructor(
                 ?: Result.failure(NoSuchElementException())
         }
         return try {
-            val att = fetch_owned_attachment(attachment_id, expected_mail_item_id)
+            val att = fetch_owned_attachment(attachment_id, expected_mail_item_id, expected_seq_num)
             val meta = resolve_single_attachment_meta(att)
             Result.success(
                 org.astermail.android.ui.mail.MessageAttachment(
@@ -7002,6 +7007,7 @@ class MailRepository @Inject constructor(
     suspend fun download_attachment(
         attachment_id: String,
         expected_mail_item_id: String? = null,
+        expected_seq_num: Int? = null,
     ): Result<Pair<org.astermail.android.ui.mail.MessageAttachment, ByteArray>> {
         if (DecryptedMimeAttachments.is_local(attachment_id)) {
             if (!DecryptedMimeAttachments.owned_by(attachment_id, expected_mail_item_id)) {
@@ -7010,7 +7016,7 @@ class MailRepository @Inject constructor(
             return read_local_attachment(attachment_id)
         }
         return try {
-            val att = fetch_owned_attachment(attachment_id, expected_mail_item_id)
+            val att = fetch_owned_attachment(attachment_id, expected_mail_item_id, expected_seq_num)
             val (meta, data) = with_attachment_key_recovery(
                 att.mail_item_id,
                 rehydrate = { owner -> fetch_single_message(owner) },

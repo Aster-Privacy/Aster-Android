@@ -108,7 +108,7 @@ suspend fun prefetch_thread_attachments(
                 val base = metas[message_id] ?: return@mapNotNull null
                 val by_id = fetched.filter { it.mail_item_id == message_id }.associateBy { it.id }
                 message_id to base.map { meta ->
-                    val loaded = by_id[meta.id] ?: return@map meta
+                    val loaded = by_id[meta.id]?.takeIf { it.seq_num == meta.seq_num } ?: return@map meta
                     meta.copy(
                         encrypted_data = loaded.encrypted_data,
                         data_nonce = loaded.data_nonce,
@@ -119,6 +119,12 @@ suspend fun prefetch_thread_attachments(
         full + inline
     }
 }
+
+fun settled_attachments(
+    attachments: Map<String, List<MessageAttachment>>,
+    settled_ids: Collection<String>,
+): Map<String, List<MessageAttachment>> =
+    drop_unlisted_attachments(DecryptedMimeAttachments.reconcile(attachments, settled_ids), settled_ids)
 
 fun drop_unlisted_attachments(
     attachments: Map<String, List<MessageAttachment>>,

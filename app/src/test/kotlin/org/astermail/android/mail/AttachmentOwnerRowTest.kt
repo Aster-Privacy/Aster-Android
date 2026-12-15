@@ -187,4 +187,31 @@ class AttachmentOwnerRowTest {
 
         assertEquals(shown_id, fetched.mail_item_id)
     }
+
+    @Test
+    fun a_single_attachment_answered_with_another_part_id_is_refused() = runBlocking {
+        coEvery { mail_api.get_attachment("att-a") } returns row(shown_id, 1, id = "att-b")
+
+        assertTrue(repo.fetch_attachment("att-a", shown_id, 0).isFailure)
+        assertTrue(repo.download_attachment("att-a", shown_id, 0).isFailure)
+    }
+
+    @Test
+    fun a_single_attachment_answered_with_another_part_under_the_same_id_is_refused() = runBlocking {
+        coEvery { mail_api.get_attachment("att-a") } returns row(shown_id, 1, id = "att-a")
+
+        assertTrue(repo.fetch_attachment("att-a", shown_id, 0).isFailure)
+        assertTrue(repo.download_attachment("att-a", shown_id, 0).isFailure)
+    }
+
+    @Test
+    fun a_single_attachment_that_matches_the_tapped_part_opens() = runBlocking {
+        coEvery { mail_api.get_attachment("att-a") } returns row(shown_id, 1, id = "att-a")
+
+        val fetched = repo.fetch_attachment("att-a", shown_id, 1).getOrThrow()
+
+        assertEquals("att-a", fetched.id)
+        assertEquals(1, fetched.seq_num)
+    }
 }
+
