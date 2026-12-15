@@ -3237,6 +3237,7 @@
     <string name="special_offer_countdown_minutes">%1$d分钟</string>
     <string name="special_offer_cta_claim">领取 %1$d%% 优惠</string>
     <string name="special_offer_holiday_title">节日优惠:%2$d 个月立减 %1$d%%</string>
+    <string name="special_offer_terms">前 %2$d 个月享 %1$d%% 折扣</string>
     <string name="special_offer_holiday_body">任何年付套餐,或除 Star 以外的任何月付套餐,前 %2$d 个月均可享受 %1$d%% 优惠。</string>
     <string name="special_offer_holiday_off">优惠</string>
     <string name="special_offer_holiday_first_months">前 %1$d 个月</string>

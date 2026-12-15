@@ -3263,6 +3263,7 @@
     <string name="special_offer_countdown_minutes">%1$d Min.</string>
     <string name="special_offer_cta_claim">%1$d %% Rabatt sichern</string>
     <string name="special_offer_holiday_title">Feiertagsangebot: %1$d %% Rabatt für %2$d Monate</string>
+    <string name="special_offer_terms">%1$d %% Rabatt auf die ersten %2$d Monate</string>
     <string name="special_offer_holiday_body">Sichern Sie sich %1$d %% Rabatt auf die ersten %2$d Monate für jeden Jahrestarif oder jeden Monatstarif außer Star.</string>
     <string name="special_offer_holiday_off">RABATT</string>
     <string name="special_offer_holiday_first_months">für die ersten %1$d Monate</string>

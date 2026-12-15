@@ -3287,6 +3287,7 @@
     <string name="special_offer_countdown_minutes">%1$d min</string>
     <string name="special_offer_cta_claim">Ottieni il %1$d%% di sconto</string>
     <string name="special_offer_holiday_title">Offerta per le feste: %1$d%% di sconto per %2$d mesi</string>
+    <string name="special_offer_terms">%1$d%% di sconto sui primi %2$d mesi</string>
     <string name="special_offer_holiday_body">Ottieni il %1$d%% di sconto sui primi %2$d mesi con qualsiasi piano annuale, o con qualsiasi piano mensile tranne Star.</string>
     <string name="special_offer_holiday_off">SCONTO</string>
     <string name="special_offer_holiday_first_months">per i primi %1$d mesi</string>

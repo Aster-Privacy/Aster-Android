@@ -3154,6 +3154,7 @@
     <string name="special_offer_countdown_minutes">%1$d मिनट</string>
     <string name="special_offer_cta_claim">%1$d%% छूट पाएं</string>
     <string name="special_offer_holiday_title">छुट्टियों का ऑफ़र: %2$d महीने के लिए %1$d%% की छूट</string>
+    <string name="special_offer_terms">पहले %2$d महीनों पर %1$d%% की छूट</string>
     <string name="special_offer_holiday_body">किसी भी वार्षिक प्लान, या Star को छोड़कर किसी भी मासिक प्लान पर अपने पहले %2$d महीनों के लिए %1$d%% की छूट पाएँ।</string>
     <string name="special_offer_holiday_off">छूट</string>
     <string name="special_offer_holiday_first_months">अपने पहले %1$d महीनों के लिए</string>

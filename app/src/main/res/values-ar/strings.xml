@@ -3370,6 +3370,7 @@
     <string name="special_offer_countdown_minutes">%1$d د</string>
     <string name="special_offer_cta_claim">احصل على خصم %1$d%%</string>
     <string name="special_offer_holiday_title">عرض العطلات: خصم %1$d%% لمدة %2$d شهرًا</string>
+    <string name="special_offer_terms">خصم %1$d%% على أول %2$d شهرًا</string>
     <string name="special_offer_holiday_body">احصل على خصم %1$d%% خلال أول %2$d شهرًا على أي خطة سنوية، أو أي خطة شهرية باستثناء Star.</string>
     <string name="special_offer_holiday_off">خصم</string>
     <string name="special_offer_holiday_first_months">خلال أول %1$d شهرًا</string>
