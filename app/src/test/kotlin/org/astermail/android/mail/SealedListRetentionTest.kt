@@ -60,6 +60,7 @@ class SealedListRetentionTest {
         val editor = mockk<android.content.SharedPreferences.Editor>(relaxed = true)
         every { prefs.contains(any()) } answers { saved.containsKey(firstArg()) }
         every { prefs.all } answers { HashMap(saved) }
+        every { prefs.getLong(any(), any()) } answers { (saved[firstArg()] as? Long) ?: secondArg() }
         every { prefs.edit() } returns editor
         every { editor.putLong(any(), any()) } answers {
             saved[firstArg()] = secondArg<Long>()
@@ -196,13 +197,15 @@ class SealedListRetentionTest {
         InboundAttachmentKeyStore.clear()
         repo.forget_seal_marks("user-a")
 
+        assertTrue(saved.keys.none { it.startsWith("user-a:") })
+        InboundAttachmentKeyStore.note_body_checked(target)
         assertFalse(InboundAttachmentKeyStore.is_sealed(target))
-        assertTrue(saved.isEmpty())
     }
 
     @Test
     fun old_mail_without_a_list_keeps_its_files() {
         fill_other_lists()
+        InboundAttachmentKeyStore.note_body_checked("legacy-item")
 
         assertFalse(InboundAttachmentKeyStore.is_sealed("legacy-item"))
         assertTrue(InboundAttachmentKeyStore.is_row_listed("legacy-item", 0))
@@ -270,5 +273,66 @@ class SealedListRetentionTest {
         assertTrue(InboundAttachmentKeyStore.is_row_listed(target, 1))
         assertEquals(listed_key, InboundAttachmentKeyStore.key(target, 1))
         assertTrue(saved.containsKey("user-a:$target"))
+    }
+
+    @Test
+    fun sealed_mail_opened_before_the_update_refuses_server_keys() {
+        InboundAttachmentKeyStore.register(target, 0, b64(ByteArray(32) { 1 }))
+
+        assertTrue(InboundAttachmentKeyStore.needs_sealed_list(target))
+        assertFalse(InboundAttachmentKeyStore.is_row_listed(target, 0))
+        assertNull(InboundAttachmentKeyStore.key(target, 0))
+        assertNull(InboundAttachmentKeyStore.entry(target, 0))
+        assert_refused(target)
+        assertTrue(saved.containsKey("marks_since"))
+    }
+
+    @Test
+    fun the_first_run_state_outlives_a_restart() {
+        assertTrue(InboundAttachmentKeyStore.is_sealed(target))
+        val since = saved["marks_since"]
+        InboundAttachmentKeyStore.clear()
+        MailRepository(
+            mail_api = mail_api,
+            send_api = mockk(relaxed = true),
+            snooze_api = mockk(relaxed = true),
+            labels_api = mockk(relaxed = true),
+            keys_api = mockk(relaxed = true),
+            session_key_store = mockk<SessionKeyStore>(relaxed = true).also {
+                every { it.get_user_id() } returns "user-a"
+            },
+            scheduled_api = mockk(relaxed = true),
+            ratchet_decryptor = mockk(relaxed = true),
+            ratchet_encryptor = mockk(relaxed = true),
+            ratchet_plaintext_cache = mockk(relaxed = true),
+            system_folder_bootstrap = mockk(relaxed = true),
+            pending_send_dao_provider = dagger.Lazy { mockk(relaxed = true) },
+            message_body_dao_provider = dagger.Lazy { mockk(relaxed = true) },
+            thread_snapshot_dao_provider = dagger.Lazy { mockk(relaxed = true) },
+            context = mockk<android.content.Context>(relaxed = true).also {
+                val prefs = fake_prefs()
+                every { it.getSharedPreferences(any(), any()) } returns prefs
+            },
+            auth_repository = dagger.Lazy { mockk<AuthRepository>(relaxed = true) },
+        )
+
+        InboundAttachmentKeyStore.register(target, 0, b64(ByteArray(32) { 1 }))
+
+        assertTrue(InboundAttachmentKeyStore.is_sealed(target))
+        assertNull(InboundAttachmentKeyStore.key(target, 0))
+        assertEquals(since, saved["marks_since"])
+    }
+
+    @Test
+    fun old_mail_keeps_its_files_once_its_body_is_read() {
+        val key = b64(ByteArray(32) { 4 })
+        InboundAttachmentKeyStore.register("legacy-item", 0, key)
+        assertNull(InboundAttachmentKeyStore.key("legacy-item", 0))
+
+        InboundAttachmentKeyStore.note_body_checked("legacy-item")
+
+        assertFalse(InboundAttachmentKeyStore.is_sealed("legacy-item"))
+        assertTrue(InboundAttachmentKeyStore.is_row_listed("legacy-item", 0))
+        assertEquals(key, InboundAttachmentKeyStore.key("legacy-item", 0))
     }
 }

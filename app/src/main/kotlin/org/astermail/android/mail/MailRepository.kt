@@ -1496,14 +1496,19 @@ class MailRepository @Inject constructor(
     private val seal_mark_writes = java.util.concurrent.atomic.AtomicInteger()
 
     @Volatile
-    private var seal_marks_pruned: Boolean? = null
+    private var seal_marks_partial: Boolean? = null
 
     private fun seal_marks_incomplete(): Boolean {
-        seal_marks_pruned?.let { return it }
+        seal_marks_partial?.let { return it }
         val prefs = seal_mark_prefs ?: return false
-        val pruned = runCatching { prefs.contains(SEAL_MARK_PRUNED_KEY) }.getOrDefault(true)
-        seal_marks_pruned = pruned
-        return pruned
+        val partial = runCatching {
+            if (!prefs.contains(SEAL_MARK_SINCE_KEY)) {
+                prefs.edit().putLong(SEAL_MARK_SINCE_KEY, System.currentTimeMillis().coerceAtLeast(1L)).apply()
+            }
+            prefs.getLong(SEAL_MARK_SINCE_KEY, 0L) != 0L || prefs.getLong(SEAL_MARK_PRUNED_KEY, 0L) != 0L
+        }.getOrDefault(true)
+        seal_marks_partial = partial
+        return partial
     }
 
     private fun is_seal_marked(mail_item_id: String): Boolean {
@@ -1527,13 +1532,13 @@ class MailRepository @Inject constructor(
         if (entries.size <= SEAL_MARK_MAX_ENTRIES) return
         val editor = prefs.edit()
         entries.entries
-            .filter { it.key != SEAL_MARK_PRUNED_KEY }
+            .filter { it.key != SEAL_MARK_PRUNED_KEY && it.key != SEAL_MARK_SINCE_KEY }
             .sortedBy { (it.value as? Long) ?: 0L }
             .take(entries.size - SEAL_MARK_MAX_ENTRIES)
             .forEach { editor.remove(it.key) }
         editor.putLong(SEAL_MARK_PRUNED_KEY, Long.MAX_VALUE)
         editor.apply()
-        seal_marks_pruned = true
+        seal_marks_partial = true
     }
 
     fun forget_seal_marks(user_id: String) {
@@ -10301,6 +10306,7 @@ class MailRepository @Inject constructor(
         private const val SEAL_MARK_PREFS = "aster_sealed_lists"
         private const val SEAL_MARK_MAX_ENTRIES = 50000
         private const val SEAL_MARK_PRUNED_KEY = "pruned_before"
+        private const val SEAL_MARK_SINCE_KEY = "marks_since"
 
 
         private val ACTIVE_SCHEDULED_STATUSES = setOf("pending", "sending", "failed")

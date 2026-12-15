@@ -119,3 +119,20 @@ suspend fun prefetch_thread_attachments(
         full + inline
     }
 }
+
+fun drop_unlisted_attachments(
+    attachments: Map<String, List<MessageAttachment>>,
+    message_ids: Collection<String>,
+): Map<String, List<MessageAttachment>> {
+    var result = attachments
+    for (message_id in message_ids) {
+        val rows = attachments[message_id] ?: continue
+        if (!InboundAttachmentKeyStore.has_sealed_list(message_id)) continue
+        val kept = rows.filter { row ->
+            row.id.startsWith(DecryptedMimeAttachments.ID_PREFIX) ||
+                (row.mail_item_id == message_id && InboundAttachmentKeyStore.is_row_listed(message_id, row.seq_num))
+        }
+        if (kept.size != rows.size) result = result + (message_id to kept)
+    }
+    return result
+}

@@ -3776,11 +3776,12 @@ class MailViewModel @Inject constructor(
                 }
                 _thread_state.update { state ->
                     if (state.messages.none { it.id in expected_ids }) return@update state
+                    val current = drop_unlisted_attachments(state.attachments, expected_ids)
                     val fresh = metas.filterKeys { k ->
-                        state.attachments[k].orEmpty().none { a -> a.encrypted_data != null }
+                        current[k].orEmpty().none { a -> a.encrypted_data != null }
                     }
                     state.copy(
-                        attachments = DecryptedMimeAttachments.reconcile(state.attachments + fresh, fresh.keys),
+                        attachments = DecryptedMimeAttachments.reconcile(current + fresh, fresh.keys),
                         attachments_failed = false,
                         attachments_loading = state.attachments_loading - loading_ids,
                         attachments_settled = state.attachments_settled + expected_ids,
