@@ -607,16 +607,30 @@ open class AddressIdentityDirectory @Inject constructor(
         sender_identity_key: String,
         known_fingerprints: List<String>,
         account_fingerprints: List<String> = known_fingerprints,
-    ): Boolean {
-        if (sender_identity_key.isBlank() || known_fingerprints.isEmpty()) return false
+    ): Boolean = sender_entry_vouch(
+        username,
+        sender_email,
+        sender_identity_key,
+        known_fingerprints,
+        account_fingerprints,
+    ) != EntryVouch.NONE
+
+    suspend fun sender_entry_vouch(
+        username: String,
+        sender_email: String,
+        sender_identity_key: String,
+        known_fingerprints: List<String>,
+        account_fingerprints: List<String> = known_fingerprints,
+    ): EntryVouch {
+        if (sender_identity_key.isBlank() || known_fingerprints.isEmpty()) return EntryVouch.NONE
         val entry = try {
             ratchet_api.fetch_address_prekey_bundle(username, sender_email)
         } catch (c: CancellationException) {
             throw c
         } catch (_: Throwable) {
             null
-        } ?: return false
-        if (entry.address_scoped != true || entry.kem_identity_key != sender_identity_key) return false
+        } ?: return EntryVouch.NONE
+        if (entry.address_scoped != true || entry.kem_identity_key != sender_identity_key) return EntryVouch.NONE
         val verification = AddressIdentity.verify_entry(
             AddressIdentity.normalize(sender_email),
             entry.kem_identity_key,
@@ -624,18 +638,22 @@ open class AddressIdentityDirectory @Inject constructor(
             entry.signed_prekey_signature,
             entry.pq_kem_public_key,
         )
-        if (!verification.valid) return false
-        if (verification.endorsers.any { identity_pins.fingerprint_of(it) in known_fingerprints }) return true
-        if (account_fingerprints.isEmpty()) return false
+        if (!verification.valid) return EntryVouch.NONE
+        if (verification.endorsers.any { identity_pins.fingerprint_of(it) in known_fingerprints }) return EntryVouch.ENDORSED
+        if (account_fingerprints.isEmpty()) return EntryVouch.NONE
         val account = try {
             ratchet_api.fetch_prekey_bundle(username, sender_email)
         } catch (c: CancellationException) {
             throw c
         } catch (_: Throwable) {
             null
-        } ?: return false
-        if (account.address_scoped == true) return false
-        return identity_pins.fingerprint_of(account.kem_identity_key) in account_fingerprints
+        } ?: return EntryVouch.NONE
+        if (account.address_scoped == true) return EntryVouch.NONE
+        return if (identity_pins.fingerprint_of(account.kem_identity_key) in account_fingerprints) {
+            EntryVouch.ACCOUNT
+        } else {
+            EntryVouch.NONE
+        }
     }
 
     companion object {
@@ -645,3 +663,5 @@ open class AddressIdentityDirectory @Inject constructor(
         const val REJECTED_HOLD_MS: Long = 6L * 60 * 60 * 1000
     }
 }
+
+enum class EntryVouch { NONE, ENDORSED, ACCOUNT }

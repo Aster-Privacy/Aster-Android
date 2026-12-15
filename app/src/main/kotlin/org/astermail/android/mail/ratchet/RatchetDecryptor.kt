@@ -762,11 +762,15 @@ class RatchetDecryptor @Inject constructor(
             }
             val retired_sender_key = SenderKeyRetirement.is_retired(standing)
             val continuity = demote_retired(stored_continuity, standing)
+            val history_retired = runCatching {
+                identity_pins.is_retired_identity(conversation_id, sender_email, identity_key)
+            }.getOrDefault(false)
             val bootstrap_unconfirmed = bootstrapped &&
                 continuity == SenderIdentityContinuity.KNOWN &&
                 !SenderKeyRetirement.confirms(standing) &&
                 !(final_state.remote_identity_key != null && is_own_identity_key(identity_key, listOf(sender_email, matched_address)))
-            val directory_confirmed = continuity != SenderIdentityContinuity.KNOWN &&
+            val directory_confirmed = !history_retired &&
+                continuity != SenderIdentityContinuity.KNOWN &&
                 SenderKeyRetirement.confirms(standing)
             if (bootstrapped) {
                 final_state.account_unbound = final_state.session_binding == null && opened_with_account_keys
@@ -807,11 +811,18 @@ class RatchetDecryptor @Inject constructor(
             val unconfirmed_sender = continuity != SenderIdentityContinuity.KNOWN ||
                 floor_verdict != AccountBoundFloorVerdict.CLEAN ||
                 bootstrap_unconfirmed ||
-                dropped_at_cap
+                dropped_at_cap ||
+                history_retired
             val sender_held = retired_sender_key ||
+                history_retired ||
                 bootstrap_unconfirmed ||
                 dropped_at_cap ||
                 (continuity != SenderIdentityContinuity.KNOWN && !directory_confirmed)
+            if (!chained && history_retired) {
+                flag_sender_rotation(conversation_id, sender_email, identity_key)
+                settle(resolved, true, null, downgraded_from_account_bound, held = true)
+                return@with_lock resolved
+            }
             if (!chained && state_loaded_locally &&
                 (bootstrap_claim != BootstrapClaim.FIRST || recipient.header.dh_public in loaded_dh_chains)
             ) {
@@ -1125,12 +1136,19 @@ class RatchetDecryptor @Inject constructor(
         sender_email: String,
         sender_identity_key: String,
     ): Boolean {
+        val pinned = try {
+            identity_pins.pinned_fingerprint(conversation_id)
+        } catch (c: CancellationException) {
+            throw c
+        } catch (_: Throwable) {
+            return false
+        }
         val basis = try {
             RatchetIdentityPinRules.entry_endorsement_basis(
-                pinned_fingerprint = identity_pins.pinned_fingerprint(conversation_id),
+                pinned_fingerprint = pinned,
                 remembered_fingerprints = identity_pins.remembered_sender_fingerprints(sender_email),
-                retired_fingerprints = identity_pins.retired_fingerprints(conversation_id),
-                has_history = identity_pins.has_identity_history(conversation_id),
+                retired_fingerprints = identity_pins.retired_fingerprints(conversation_id, sender_email),
+                has_history = identity_pins.has_identity_history(conversation_id, sender_email),
                 candidate_fingerprint = identity_pins.fingerprint_of(sender_identity_key),
             )
         } catch (c: CancellationException) {
@@ -1139,8 +1157,8 @@ class RatchetDecryptor @Inject constructor(
             return false
         } ?: return false
         val username = recipient_lookup_username(sender_email).ifEmpty { return false }
-        val endorsed = try {
-            address_directory.is_sender_entry_endorsed(
+        val vouch = try {
+            address_directory.sender_entry_vouch(
                 username,
                 sender_email,
                 sender_identity_key,
@@ -1150,19 +1168,22 @@ class RatchetDecryptor @Inject constructor(
         } catch (c: CancellationException) {
             throw c
         } catch (_: Throwable) {
-            false
+            EntryVouch.NONE
         }
-        if (endorsed) {
-            runCatching {
-                identity_pins.adopt_endorsed_identity(
-                    conversation_id = conversation_id,
-                    peer_email = sender_email,
-                    identity_key_b64 = sender_identity_key,
-                    observed_at = System.currentTimeMillis(),
-                )
-            }
+        if (vouch == EntryVouch.NONE) return false
+        val adopted = runCatching {
+            identity_pins.adopt_endorsed_identity(
+                conversation_id = conversation_id,
+                peer_email = sender_email,
+                identity_key_b64 = sender_identity_key,
+                observed_at = System.currentTimeMillis(),
+                endorsed_by_pin = vouch == EntryVouch.ENDORSED && !pinned.isNullOrBlank(),
+            )
         }
-        return endorsed
+        if (adopted.isFailure) return false
+        return runCatching {
+            identity_pins.pinned_fingerprint(conversation_id) == identity_pins.fingerprint_of(sender_identity_key)
+        }.getOrDefault(false)
     }
 
     private fun is_own_identity_key(sender_identity_key: String, addresses: List<String> = emptyList()): Boolean {

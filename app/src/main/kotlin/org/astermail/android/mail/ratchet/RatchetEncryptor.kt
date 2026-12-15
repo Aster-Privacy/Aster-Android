@@ -807,7 +807,7 @@ class RatchetEncryptor @Inject constructor(
                 true
             }
             DirectoryTrust.ENDORSED -> {
-                if (identity_pins.fingerprint_of(bundle.kem_identity_key) in identity_pins.retired_fingerprints(conversation_id)) {
+                if (identity_pins.fingerprint_of(bundle.kem_identity_key) in identity_pins.retired_fingerprints(conversation_id, recipient_email)) {
                     reject_directory_bundle(conversation_id, recipient_email, bundle)
                 }
                 if (!address_directory.commit_owner_pin(recipient_email, resolved)) {
@@ -819,6 +819,9 @@ class RatchetEncryptor @Inject constructor(
                     identity_key_b64 = bundle.kem_identity_key,
                     observed_at = System.currentTimeMillis(),
                 )
+                if (identity_pins.pinned_fingerprint(conversation_id) != identity_pins.fingerprint_of(bundle.kem_identity_key)) {
+                    reject_directory_bundle(conversation_id, recipient_email, bundle)
+                }
                 runCatching { identity_pins.mark_address_rooted(conversation_id, recipient_email) }
                 true
             }
