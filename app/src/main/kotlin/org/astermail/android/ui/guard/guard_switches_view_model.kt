@@ -39,6 +39,7 @@ import kotlinx.coroutines.launch
 import org.astermail.android.R
 import org.astermail.android.api.ApiError
 import org.astermail.android.api.guard.GuardApi
+import org.astermail.android.api.guard.GuardDeviceInfo
 import org.astermail.android.api.guard.GuardStatus
 import org.astermail.android.api.guard.GuardSwitch
 import org.astermail.android.crypto.guard.GuardActionCode
@@ -78,9 +79,12 @@ fun guard_removal_strands(status: GuardStatus?, device_id: String): Boolean {
 
 val guard_approver_types: Set<String> = setOf("web", "desktop", "mobile")
 
+fun guard_approver_count(devices: List<GuardDeviceInfo>): Int =
+    devices.count { it.device_type in guard_approver_types }
+
 fun guard_single_approver(status: GuardStatus?): Boolean {
     if (status == null || status.switches == 0) return false
-    return status.devices.count { it.device_type in guard_approver_types } == 1
+    return guard_approver_count(status.devices) == 1
 }
 
 fun guard_action_notice_for(t: Throwable): guard_action_notice = when (t) {

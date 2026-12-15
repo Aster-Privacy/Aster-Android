@@ -140,6 +140,16 @@ class GuardSwitchesViewModelTest {
     }
 
     @Test
+    fun approver_count_leaves_out_mail_app_devices() {
+        val devices = listOf(
+            GuardDeviceInfo(id = this_id, name = "Pixel", device_type = "mobile"),
+            GuardDeviceInfo(id = other_id, name = "Bridge", device_type = "bridge"),
+            GuardDeviceInfo(id = "c1c2c3c4-d1d2-e1e2-f1f2-a1a2a3a4a5a6", name = "Extension", device_type = "extension"),
+        )
+        assertEquals(1, guard_approver_count(devices))
+    }
+
+    @Test
     fun not_found_hides_the_screen() = runTest(dispatcher) {
         val api: GuardApi = mockk(relaxed = true) { coEvery { status() } throws ApiError.NotFoundError }
         val model = vm(api)
