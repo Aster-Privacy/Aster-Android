@@ -1061,4 +1061,80 @@ class RatchetIdentityContactHistoryTest {
         assertFalse(fp(minted.kem_identity_key) in store.sibling_fingerprints(peer_alias))
         assertEquals(fp(account.identity_public), store.pinned_fingerprint(first_conversation))
     }
+
+    private val self_alias = "me.alias@aster.cx"
+
+    private fun self_conversation(): String = X3dh.derive_conversation_id(self_alias, self_alias)
+
+    private fun own_alias_key(own: AddressKeySource): String =
+        checkNotNull(AddressIdentity.derive_sender_identity(own.identity_jwk, self_alias)).identity_public
+
+    private suspend fun load_own_addresses(own: AddressKeySource) {
+        every { session_key_store.get_ratchet_identity_jwk() } returns own.identity_jwk
+        AddressIdentityDirectory(session_key_store, ratchet_api, store, owner_keys)
+            .publish_own_addresses("aliases", listOf(self_alias))
+    }
+
+    private suspend fun new_contact_sibling_accepted(): Boolean {
+        val account = new_source()
+        serve_account(account)
+        serve_owner_key()
+        send_binding(send_encryptor(), first_conversation, owner_signed_account_bundle(account))
+        store.pin_if_absent(first_conversation, peer_alias, account.identity_public)
+        val minted = sibling_entry(new_source(), peer_alias)
+        serve_at(peer_alias, minted)
+        val accepted = rotation_accepted(first_conversation, minted.kem_identity_key)
+        assertEquals(accepted, fp(minted.kem_identity_key) in store.sibling_fingerprints(peer_alias))
+        assertEquals(fp(account.identity_public), store.pinned_fingerprint(first_conversation))
+        return accepted
+    }
+
+    @Test
+    fun `sending to your own address leaves a new contact owner key able to vouch for new keys`() = runTest {
+        val own_key = own_alias_key(new_source())
+        store.replace_pin(self_conversation(), own_key, self_alias)
+
+        assertTrue(fp(own_key) in store.remembered_sender_fingerprints(self_alias))
+        assertTrue(new_contact_sibling_accepted())
+    }
+
+    @Test
+    fun `an own address key saved without history is credited when your addresses load`() = runTest {
+        val own = new_source()
+        values["pin_${self_conversation()}"] = fp(own_alias_key(own))
+
+        load_own_addresses(own)
+
+        assertTrue(fp(own_alias_key(own)) in store.remembered_sender_fingerprints(self_alias))
+        assertTrue(new_contact_sibling_accepted())
+    }
+
+    @Test
+    fun `crediting your own addresses leaves an older contact key without history in force`() = runTest {
+        val own = new_source()
+        val older = fp(new_source().identity_public)
+        values["pin_${self_conversation()}"] = fp(own_alias_key(own))
+        values["pin_conv-older"] = older
+        store.replace_pin(self_conversation(), own_alias_key(own), self_alias)
+
+        load_own_addresses(own)
+
+        assertTrue(fp(own_alias_key(own)) in store.remembered_sender_fingerprints(self_alias))
+        assertFalse(older in store.remembered_sender_fingerprints(self_alias))
+        assertFalse(new_contact_sibling_accepted())
+    }
+
+    @Test
+    fun `a key served for your own address that you never derived is not credited`() = runTest {
+        val own = new_source()
+        val served = fp(new_source().identity_public)
+        values["pin_${self_conversation()}"] = served
+
+        load_own_addresses(own)
+        assertTrue(store.remembered_sender_fingerprints(self_alias).isEmpty())
+
+        store.replace_pin(self_conversation(), own_alias_key(own), self_alias)
+        assertEquals(listOf(fp(own_alias_key(own))), store.remembered_sender_fingerprints(self_alias))
+        assertTrue(new_contact_sibling_accepted())
+    }
 }

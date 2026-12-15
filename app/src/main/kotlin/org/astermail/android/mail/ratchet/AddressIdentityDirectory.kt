@@ -331,12 +331,42 @@ open class AddressIdentityDirectory @Inject constructor(
 
     suspend fun publish_own_addresses(source: String, addresses: List<String>) {
         synchronized(known_addresses) { known_addresses[source] = addresses.toList() }
+        attribute_own_pins(addresses)
         publish_address_entries(addresses)
+    }
+
+    private suspend fun attribute_own_pins(addresses: List<String>) {
+        try {
+            val owned = own_address_pins(addresses)
+            if (owned.isNotEmpty()) identity_pins.attribute_own_pins(owned)
+        } catch (c: CancellationException) {
+            throw c
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun own_address_pins(addresses: List<String>): List<OwnAddressPins> {
+        val account_jwk = session_key_store.get_ratchet_identity_jwk()
+        return addresses.filter { it.isNotBlank() }.distinct().mapNotNull { address ->
+            val forms = (listOf(address.trim()) + AddressIdentity.entry_forms(address))
+                .map { it.lowercase(java.util.Locale.ROOT) }
+                .filter { it.isNotEmpty() }
+                .distinct()
+            val derived = runCatching { AddressIdentity.derive_sender_identity(account_jwk, address) }.getOrNull()
+            val keys = (receiver_key_sets(address).map { it.identity_public } + listOfNotNull(derived?.identity_public))
+                .filter { it.isNotBlank() }
+                .distinct()
+            if (forms.isEmpty() || keys.isEmpty()) return@mapNotNull null
+            val conversations = forms.flatMap { a -> forms.map { b -> X3dh.derive_conversation_id(a, b) } }.toSet()
+            OwnAddressPins(address, conversations, keys)
+        }
     }
 
     suspend fun publish_known_addresses() {
         val addresses = synchronized(known_addresses) { known_addresses.values.flatten() }
-        if (addresses.isNotEmpty()) publish_address_entries(addresses)
+        if (addresses.isEmpty()) return
+        attribute_own_pins(addresses)
+        publish_address_entries(addresses)
     }
 
     fun account_sender_identity(): DerivedAddressKey? {

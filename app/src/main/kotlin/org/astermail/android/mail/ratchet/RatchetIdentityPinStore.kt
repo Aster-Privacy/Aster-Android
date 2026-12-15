@@ -49,6 +49,12 @@ data class IdentityChange(
     val observed_at: Long,
 )
 
+data class OwnAddressPins(
+    val address: String,
+    val conversation_ids: Set<String>,
+    val identity_keys: List<String>,
+)
+
 @Singleton
 class RatchetIdentityPinStore @Inject constructor(
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: Context,
@@ -559,12 +565,28 @@ class RatchetIdentityPinStore @Inject constructor(
             editor.commit()
             indexed_names = null
         }
+        contact?.let { append_history(scope, it, current) }
         synchronized(pending_guard) {
             val updated = pending.value.filterNot { it.conversation_id == conversation_id }
             if (updated.size != pending.value.size) {
                 prefs.edit().putString(scoped(scope, pending_key), encode_pending(updated)).commit()
                 pending.value = updated
             }
+        }
+    }
+
+    suspend fun attribute_own_pins(owned: List<OwnAddressPins>): Unit = mutex.withLock {
+        if (owned.isEmpty()) return@withLock
+        val scope = refresh_scope()
+        for (own in owned) {
+            val contact = contact_of(own.address) ?: continue
+            val keys = own.identity_keys.mapNotNull { fingerprint(it) }.toSet()
+            if (keys.isEmpty()) continue
+            own.conversation_ids
+                .filter { it.isNotBlank() }
+                .mapNotNull { read_string(scope, pin_key(it))?.takeIf { pinned -> pinned in keys } }
+                .distinct()
+                .forEach { append_history(scope, contact, it) }
         }
     }
 
