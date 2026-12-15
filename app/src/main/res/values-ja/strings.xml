@@ -3924,4 +3924,14 @@
     <string name="date_group_older">それ以前</string>
     <string name="date_group_expanded">展開</string>
     <string name="date_group_collapsed">折りたたみ</string>
+    <string name="display_address_title">表示アドレス</string>
+    <string name="display_address_description">エイリアスまたはドメインのアドレスをアカウントに表示します。</string>
+    <string name="display_address_no_addresses">表示アドレスを選ぶには、エイリアスまたはカスタムドメインのアドレスを追加してください。</string>
+    <string name="display_address_locked_description">Supernova プランと Family プランで利用できます。</string>
+    <string name="signs_in_as">Aster アドレス: %1$s</string>
+    <string name="display_address_info">アカウントに表示するエイリアスまたはドメインのアドレスを選択します。サインインには引き続き Aster アドレスを使います。Supernova プランと Family プランで利用できます。</string>
+    <string name="display_address_load_failed">現在アドレスを表示できません。接続を確認してから、もう一度お試しください。</string>
+    <string name="copy_display_address">表示アドレスをコピー</string>
+    <string name="copy_aster_address">Aster アドレスをコピー</string>
+    <string name="plan_required_for_display_address">表示アドレスを選ぶには %1$s プランが必要です</string>
 </resources>

@@ -44,6 +44,9 @@ data class compose_identity_snapshot(
     val alias_display_names: Map<String, String> = emptyMap(),
     val ghost_addresses: List<String> = emptyList(),
     val alias_ids: Map<String, String> = emptyMap(),
+    val default_sender_set: Boolean = true,
+    val display_sender_email: String = "",
+    val sending_disabled_keys: Set<String> = emptySet(),
 ) {
     val is_ready: Boolean
         get() = user_email.isNotBlank() && alias_options.isNotEmpty()
@@ -183,9 +186,15 @@ fun build_compose_initial_state(
     val from_resolution = resolve_from_alias_tiered(
         received_on,
         ghost_match,
-        identity.primary_sender_email,
+        pinned_sender_email(identity.default_sender_set, identity.primary_sender_email),
         alias_options,
         args.selected_alias,
+        usable_display_sender(
+            identity.display_sender_email,
+            alias_options,
+            identity.ghost_addresses,
+            identity.sending_disabled_keys,
+        ),
     )
     val from_address = from_resolution.address
 

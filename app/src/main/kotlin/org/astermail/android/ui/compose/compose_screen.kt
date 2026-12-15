@@ -394,6 +394,7 @@ private fun compose_screen_content(
     LaunchedEffect(Unit) {
         settings_vm.load_profile()
         settings_vm.load_default_sender()
+        settings_vm.load_display_address()
         settings_vm.load_aliases()
         settings_vm.load_sending_blocks()
         settings_vm.load_custom_domain_addresses()
@@ -624,6 +625,34 @@ private fun compose_screen_content(
         }
     }
 
+    val default_sender_set = if (settings_state.default_sender_loaded) {
+        !settings_state.default_sender_id.isNullOrBlank()
+    } else {
+        seed_identity.is_ready && seed_identity.default_sender_set && seed_identity.primary_sender_email.isNotBlank()
+    }
+    val pinned_sender = pinned_sender_email(default_sender_set, primary_sender_email)
+    val display_settled = compose_display_settled(settings_state)
+    val display_sender = remember(
+        display_settled,
+        settings_state.display_sender_id,
+        settings_state.display_address_entitled,
+        settings_state.aliases,
+        settings_state.ghost_aliases,
+        settings_state.custom_domain_addresses,
+        settings_state.domains,
+        settings_state.sending_blocked_primary,
+        settings_state.sending_blocked_alias_ids,
+        settings_state.sending_blocked_domain_address_ids,
+        alias_options,
+        user_email,
+    ) {
+        if (display_settled) {
+            compose_display_sender_email(settings_state, user_email, alias_options)
+        } else {
+            seeded_display_sender(seed_identity, settings_state, user_email, alias_options)
+        }
+    }
+
     val live_identity = remember(
         user_email,
         settings_state.user,
@@ -633,6 +662,8 @@ private fun compose_screen_content(
         settings_state.ghost_aliases,
         settings_state.aliases,
         settings_state.custom_domain_addresses,
+        default_sender_set,
+        display_sender,
     ) {
         compose_identity_snapshot(
             user_email = user_email,
@@ -642,6 +673,8 @@ private fun compose_screen_content(
             alias_display_names = alias_display_name_map,
             ghost_addresses = settings_state.ghost_aliases.map { it.address },
             alias_ids = alias_id_map(settings_state),
+            default_sender_set = default_sender_set,
+            display_sender_email = display_sender.orEmpty(),
         )
     }
     LaunchedEffect(live_identity) {
@@ -676,6 +709,8 @@ private fun compose_screen_content(
                 primary_sender_email = primary_sender_email,
                 alias_display_names = alias_display_name_map,
                 ghost_addresses = settings_state.ghost_aliases.map { it.address },
+                default_sender_set = default_sender_set,
+                display_sender_email = display_sender.orEmpty(),
             )
         }
         build_compose_initial_state(
@@ -701,9 +736,10 @@ private fun compose_screen_content(
             resolve_from_alias_tiered(
                 received_on_alias,
                 thread_ghost_match,
-                primary_sender_email,
+                pinned_sender,
                 alias_options,
                 gated_selected_alias,
+                display_sender,
             )
         }
     }
@@ -712,16 +748,17 @@ private fun compose_screen_content(
     var from_manually_selected by rememberSaveable { mutableStateOf(false) }
     var pending_draft_from by rememberSaveable { mutableStateOf("") }
 
-    LaunchedEffect(alias_options, received_on_alias, thread_ghost_match, primary_sender_email, gated_selected_alias) {
+    LaunchedEffect(alias_options, received_on_alias, thread_ghost_match, pinned_sender, gated_selected_alias, display_sender) {
         val next = next_from_alias(
             current = from_alias,
             current_tier = from_alias_tier,
             resolved = resolve_from_alias_tiered(
                 received_on_alias,
                 thread_ghost_match,
-                primary_sender_email,
+                pinned_sender,
                 alias_options,
                 gated_selected_alias,
+                display_sender,
             ),
             alias_options = alias_options,
             manually_selected = from_manually_selected,
@@ -1654,9 +1691,10 @@ private fun compose_screen_content(
         resolved = resolve_from_alias_tiered(
             received_on_alias,
             thread_ghost_match,
-            primary_sender_email,
+            pinned_sender,
             alias_options,
             gated_selected_alias,
+            display_sender,
         ),
         alias_options = alias_options,
         manually_selected = from_manually_selected,

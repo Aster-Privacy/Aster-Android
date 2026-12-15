@@ -350,6 +350,11 @@ data class SettingsUiState(
     val muted_categories_override: List<String>? = null,
     val default_sender_id: String? = null,
     val default_sender_loaded: Boolean = false,
+    val display_sender_id: String? = null,
+    val display_address_entitled: Boolean = false,
+    val display_address_loaded: Boolean = false,
+    val display_address_saving: Boolean = false,
+    val display_address_load_failed: Boolean = false,
     val product_updates: Boolean = true,
     val product_updates_available: Boolean = false,
     val product_updates_settled: Boolean = false,
@@ -407,6 +412,13 @@ private const val SUBSCRIPTION_TTL_MS = 300_000L
 private const val TAGS_TTL_MS = 60_000L
 private const val SYNC_RELOAD_DEBOUNCE_MS = 300L
 private const val PREFERENCES_TTL_MS = 30_000L
+private const val DISPLAY_ADDRESS_MAX_AGE_MS = 30_000L
+
+internal fun display_address_reload_due(
+    last_load_ms: Long,
+    now_ms: Long,
+    max_age_ms: Long = DISPLAY_ADDRESS_MAX_AGE_MS,
+): Boolean = last_load_ms <= 0L || now_ms - last_load_ms >= max_age_ms
 private const val PROFILE_TTL_MS = 60_000L
 private const val LIST_TTL_MS = 60_000L
 private const val KEY_SETTLE_POLL_MS = 60_000L
@@ -460,6 +472,7 @@ class SettingsViewModel @Inject constructor(
 ) : ViewModel() {
 
     internal var default_dispatcher: CoroutineDispatcher = Dispatchers.Default
+    internal var now_ms: () -> Long = { System.currentTimeMillis() }
     internal var bound_folder_writes_ready: suspend () -> Boolean = {
         org.astermail.android.crypto.stored_key_readiness.is_ready(session_key_store.get_user_id())
     }
@@ -503,6 +516,8 @@ class SettingsViewModel @Inject constructor(
     private var load_preferences_job: kotlinx.coroutines.Job? = null
     private var last_preferences_load_ms = 0L
     private var last_default_sender_load_ms = 0L
+    private var last_display_address_load_ms = 0L
+    private var display_address_generation = 0
     private var last_product_updates_load_ms = 0L
     private var last_sent_copies_load_ms = 0L
     private var sent_copies_generation = 0L
@@ -697,6 +712,7 @@ class SettingsViewModel @Inject constructor(
             now - last_profile_load_ms < PROFILE_TTL_MS
         ) {
             load_default_sender()
+            load_display_address()
             return
         }
         viewModelScope.launch {
@@ -715,6 +731,7 @@ class SettingsViewModel @Inject constructor(
             }
         }
         load_default_sender()
+        load_display_address()
     }
 
     fun load_badges() {
@@ -931,6 +948,91 @@ class SettingsViewModel @Inject constructor(
                         error = user_facing_error(t),
                     )
                 }
+            }
+        }
+    }
+
+    fun refresh_display_address_picker() {
+        load_display_address(force = true)
+        load_profile(force = true)
+        load_aliases(force = true)
+        load_custom_domain_addresses(force = true)
+        load_domains(prefetch_dns = false)
+    }
+
+    fun refresh_display_address_if_stale() {
+        if (display_address_reload_due(last_display_address_load_ms, now_ms())) {
+            load_display_address(force = true)
+        }
+    }
+
+    fun load_display_address(force: Boolean = false) {
+        val now = now_ms()
+        if (!force && now - last_display_address_load_ms < PREFERENCES_TTL_MS) return
+        last_display_address_load_ms = now
+        val generation = display_address_generation
+        if (_state.value.display_address_load_failed) {
+            _state.value = _state.value.copy(display_address_load_failed = false)
+        }
+        viewModelScope.launch {
+            try {
+                val response = preferences_api.get_display_address()
+                if (generation != display_address_generation) return@launch
+                _state.value = _state.value.copy(
+                    display_sender_id = response.display_sender_id?.takeIf { it.isNotBlank() },
+                    display_address_entitled = response.entitled,
+                    display_address_loaded = true,
+                    display_address_load_failed = false,
+                )
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                if (generation == display_address_generation) {
+                    last_display_address_load_ms = 0L
+                    if (!_state.value.display_address_loaded) {
+                        _state.value = _state.value.copy(display_address_load_failed = true)
+                    }
+                }
+                if (org.astermail.android.BuildConfig.DEBUG) android.util.Log.w("SettingsVM", "load_display_address", t)
+            }
+        }
+    }
+
+    fun set_display_address(display_sender_id: String?) {
+        val requested = display_sender_id?.trim()?.takeIf {
+            it.isNotEmpty() && it != org.astermail.android.api.preferences.DISPLAY_ADDRESS_PRIMARY_ID
+        }
+        val previous = _state.value
+        display_address_generation += 1
+        val generation = display_address_generation
+        _state.value = previous.copy(
+            display_sender_id = requested,
+            display_address_saving = true,
+        )
+        viewModelScope.launch {
+            try {
+                val response = preferences_api.set_display_address(
+                    org.astermail.android.api.preferences.SetDisplayAddressRequest(
+                        display_sender_id = requested ?: org.astermail.android.api.preferences.DISPLAY_ADDRESS_PRIMARY_ID,
+                    ),
+                )
+                if (generation != display_address_generation) return@launch
+                last_display_address_load_ms = now_ms()
+                _state.value = _state.value.copy(
+                    display_sender_id = response.display_sender_id?.takeIf { it.isNotBlank() },
+                    display_address_entitled = response.entitled,
+                    display_address_loaded = true,
+                    display_address_saving = false,
+                )
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                if (generation != display_address_generation) return@launch
+                _state.value = _state.value.copy(
+                    display_sender_id = previous.display_sender_id,
+                    display_address_entitled = previous.display_address_entitled,
+                    display_address_loaded = previous.display_address_loaded,
+                    display_address_saving = false,
+                    action_result = user_facing_error(t),
+                )
             }
         }
     }
@@ -1178,6 +1280,8 @@ class SettingsViewModel @Inject constructor(
         last_tags_load_ms = 0L
         last_preferences_load_ms = 0L
         last_default_sender_load_ms = 0L
+        last_display_address_load_ms = 0L
+        display_address_generation += 1
         last_product_updates_load_ms = 0L
         last_sent_copies_load_ms = 0L
         sent_copies_generation += 1

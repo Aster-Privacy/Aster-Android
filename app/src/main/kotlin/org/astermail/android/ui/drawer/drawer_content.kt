@@ -29,6 +29,8 @@ import org.astermail.android.api.preferences.SIDEBAR_SECTION_MAIL
 import org.astermail.android.api.preferences.is_sidebar_item_hidden
 import org.astermail.android.api.preferences.resolve_sidebar_section_order
 import org.astermail.android.ui.common.aster_modal_sheet
+import org.astermail.android.ui.common.copy_address_on_tap
+import org.astermail.android.ui.common.copy_display_address_on_tap
 import org.astermail.android.ui.common.vertical_scroll_with_indicator
 import compose.icons.TablerIcons
 import compose.icons.tablericons.*
@@ -2526,23 +2528,22 @@ internal fun workspace_switcher_sheet(
                             fontSize = 13.sp,
                             maxLines = 1,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp))
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = androidx.compose.material3.ripple(),
-                                ) {
-                                    if (current_display_email.isNotBlank()) {
-                                        copy_action(
-                                            email_clip_label,
-                                            current_display_email,
-                                            org.astermail.android.ui.common.copied_toast_text(
-                                                copy_toast_context,
-                                                current_display_email,
-                                            ),
-                                        )
-                                    }
-                                },
+                            modifier = Modifier.copy_address_on_tap(
+                                address = current_display_email,
+                                click_label = stringResource(
+                                    if (org.astermail.android.ui.common.shows_signs_in_line(current_display_email, current_email)) {
+                                        R.string.copy_display_address
+                                    } else {
+                                        R.string.copy_address
+                                    },
+                                ),
+                            ),
+                        )
+                        org.astermail.android.ui.common.signs_in_as_line(
+                            display_email = current_display_email,
+                            account_email = current_email,
+                            color = colors.text_muted,
+                            font_size = 12.sp,
                         )
                     }
                 }
@@ -2627,11 +2628,11 @@ internal fun workspace_switcher_sheet(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(60.dp)
+                        .heightIn(min = 60.dp)
                         .clip(RoundedCornerShape(AsterRadius.island))
                         .background(card)
                         .clickable { on_switch(account) }
-                        .padding(horizontal = 14.dp),
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
@@ -2666,12 +2667,20 @@ internal fun workspace_switcher_sheet(
                             maxLines = 1,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         )
+                        val account_display_email = org.astermail.android.ui.common.remember_cached_display_email(account.email)
                         Text(
-                            text = account.email,
+                            text = account_display_email,
                             color = colors.text_secondary,
                             fontSize = 13.sp,
                             maxLines = 1,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            modifier = Modifier.copy_display_address_on_tap(account_display_email, account.email),
+                        )
+                        org.astermail.android.ui.common.signs_in_as_line(
+                            display_email = account_display_email,
+                            account_email = account.email,
+                            color = colors.text_muted,
+                            font_size = 12.sp,
                         )
                     }
                     if (expired) {
@@ -2812,6 +2821,13 @@ private fun workspace_header(
                     fontSize = 12.sp,
                     maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.copy_display_address_on_tap(current_address, account_email),
+                )
+                org.astermail.android.ui.common.signs_in_as_line(
+                    display_email = current_address,
+                    account_email = account_email,
+                    color = colors.text_muted,
+                    font_size = 11.sp,
                 )
             }
             Icon(

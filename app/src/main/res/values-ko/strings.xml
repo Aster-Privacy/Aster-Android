@@ -3917,4 +3917,14 @@
     <string name="date_group_older">이전</string>
     <string name="date_group_expanded">펼침</string>
     <string name="date_group_collapsed">접힘</string>
+    <string name="display_address_title">표시 주소</string>
+    <string name="display_address_description">계정에 별칭이나 도메인 주소를 표시합니다.</string>
+    <string name="display_address_no_addresses">표시 주소를 선택하려면 별칭이나 맞춤 도메인 주소를 추가하세요.</string>
+    <string name="display_address_locked_description">Supernova 및 Family 요금제에서 사용할 수 있습니다.</string>
+    <string name="signs_in_as">Aster 주소: %1$s</string>
+    <string name="display_address_info">계정에 표시할 별칭이나 도메인 주소를 선택합니다. 로그인은 계속 Aster 주소로 합니다. Supernova 및 Family 요금제에서 사용할 수 있습니다.</string>
+    <string name="display_address_load_failed">지금은 주소를 표시할 수 없습니다. 연결을 확인한 후 다시 시도하세요.</string>
+    <string name="copy_display_address">표시 주소 복사</string>
+    <string name="copy_aster_address">Aster 주소 복사</string>
+    <string name="plan_required_for_display_address">표시 주소를 선택하려면 %1$s 요금제가 필요합니다</string>
 </resources>

@@ -4002,4 +4002,14 @@
     <string name="date_group_older">Older</string>
     <string name="date_group_expanded">Expanded</string>
     <string name="date_group_collapsed">Collapsed</string>
+    <string name="display_address_title">Display address</string>
+    <string name="display_address_description">Show an alias or domain address on your account.</string>
+    <string name="display_address_no_addresses">Add an alias or a custom domain address to choose a display address.</string>
+    <string name="display_address_locked_description">Available on Supernova and Family plans.</string>
+    <string name="signs_in_as">Aster address: %1$s</string>
+    <string name="display_address_info">Choose the alias or domain address your account shows. You still sign in with your Aster address. Available on Supernova and Family plans.</string>
+    <string name="display_address_load_failed">Your addresses aren\'t available right now. Check your connection, then try again.</string>
+    <string name="copy_display_address">Copy display address</string>
+    <string name="copy_aster_address">Copy Aster address</string>
+    <string name="plan_required_for_display_address">%1$s plan required for choosing a display address</string>
 </resources>

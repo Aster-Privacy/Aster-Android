@@ -4004,4 +4004,14 @@
     <string name="date_group_older">Plus anciens</string>
     <string name="date_group_expanded">Développé</string>
     <string name="date_group_collapsed">Réduit</string>
+    <string name="display_address_title">Adresse affichée</string>
+    <string name="display_address_description">Affichez un alias ou une adresse de domaine sur votre compte.</string>
+    <string name="display_address_no_addresses">Ajoutez un alias ou une adresse de domaine personnalisé pour choisir une adresse affichée.</string>
+    <string name="display_address_locked_description">Disponible avec les forfaits Supernova et Family.</string>
+    <string name="signs_in_as">Adresse Aster\u00A0: %1$s</string>
+    <string name="display_address_info">Choisissez l\'alias ou l\'adresse de domaine que votre compte affiche. Vous vous connectez toujours avec votre adresse Aster. Disponible avec les forfaits Supernova et Family.</string>
+    <string name="display_address_load_failed">Vos adresses ne sont pas disponibles pour le moment. Vérifiez votre connexion, puis réessayez.</string>
+    <string name="copy_display_address">Copier l’adresse affichée</string>
+    <string name="copy_aster_address">Copier l’adresse Aster</string>
+    <string name="plan_required_for_display_address">Forfait %1$s requis pour choisir une adresse affichée</string>
 </resources>

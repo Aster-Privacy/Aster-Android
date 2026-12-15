@@ -1961,6 +1961,9 @@ private fun AsterNavHost() {
         composable(routes.settings_detail("default_sender")) {
             DefaultSenderScreen(on_back = { back(); Unit })
         }
+        composable(routes.settings_detail("display_address")) {
+            org.astermail.android.ui.settings.detail.DisplayAddressScreen(on_back = { back(); Unit })
+        }
         composable(routes.settings_detail("signature")) {
             SignatureScreen(on_back = { back(); Unit }, on_open = open_detail)
         }
@@ -2583,6 +2586,11 @@ private fun InboxWithDrawer(nav_controller: NavHostController) {
         settings_state.custom_domain_addresses,
         settings_state.ghost_aliases,
         settings_state.default_sender_id,
+        settings_state.display_sender_id,
+        settings_state.display_address_entitled,
+        settings_state.display_address_loaded,
+        settings_state.sending_blocked_alias_ids,
+        settings_state.sending_blocked_domain_address_ids,
     ) {
         org.astermail.android.ui.compose.publish_compose_identity_seed(
             drawer_context,
@@ -2617,7 +2625,19 @@ private fun InboxWithDrawer(nav_controller: NavHostController) {
             settings_vm.load_tags()
             settings_vm.load_aliases()
             settings_vm.load_custom_domain_addresses()
+            settings_vm.refresh_display_address_if_stale()
         }
+    }
+
+    val display_lifecycle_owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(display_lifecycle_owner, settings_vm) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                settings_vm.refresh_display_address_if_stale()
+            }
+        }
+        display_lifecycle_owner.lifecycle.addObserver(observer)
+        onDispose { display_lifecycle_owner.lifecycle.removeObserver(observer) }
     }
 
     val pending_reveal_tokens = pending.pending_reveal_folder_tokens.value
@@ -3953,17 +3973,7 @@ private fun account_settings_for_display(
     settings_state: org.astermail.android.settings.SettingsUiState,
     accounts_state: org.astermail.android.accounts.AccountsUiState,
 ): org.astermail.android.settings.SettingsUiState =
-    if (
-        settings_state.user == null ||
-        org.astermail.android.accounts.profile_belongs_to_current_account(
-            settings_state.user.user_id,
-            accounts_state.current_account_id,
-        )
-    ) {
-        settings_state
-    } else {
-        org.astermail.android.settings.SettingsUiState()
-    }
+    org.astermail.android.ui.common.settings_for_current_account(settings_state, accounts_state.current_account_id)
 
 private fun switch_to_stored_account(
     account: org.astermail.android.storage.StoredAccount,

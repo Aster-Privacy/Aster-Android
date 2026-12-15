@@ -1841,6 +1841,7 @@ class AuthRepository @Inject constructor(
         if (account_id == session_key_store.get_user_id()) return@keep_finished_work
         val email = account_store.get_all().firstOrNull { it.id == account_id }?.email
         email?.let { runCatching { trusted_device_store.clear(it) } }
+        email?.let { runCatching { org.astermail.android.ui.common.display_address_store.forget(context, it) } }
         runCatching { identity_pins.get().clear_account(account_id) }
         runCatching { session_snapshot_store.remove(account_id) }
         runCatching { account_store.remove(account_id) }
@@ -2352,6 +2353,7 @@ class AuthRepository @Inject constructor(
         runCatching { org.astermail.android.ui.theme.custom_theme_image.delete(context) }
         runCatching { offer_preferences_store.reset() }
         runCatching { org.astermail.android.ui.compose.compose_seed_store.clear(context) }
+        runCatching { org.astermail.android.ui.common.display_address_store.forget(context, current_email) }
         runCatching { org.astermail.android.notifications.MutedFolderSync.reset(context) }
         runCatching { org.astermail.android.notifications.QuietHoursSync.reset(context) }
         runCatching { org.astermail.android.imports.ExternalAccountHealthStore.reset(context) }
@@ -3155,6 +3157,7 @@ class AuthRepository @Inject constructor(
                 runCatching { org.astermail.android.ui.theme.custom_theme_image.delete(context) }
                 runCatching { offer_preferences_store.reset() }
                 runCatching { org.astermail.android.ui.compose.compose_seed_store.clear(context) }
+                runCatching { org.astermail.android.ui.common.display_address_store.forget(context, current_email) }
                 runCatching { org.astermail.android.notifications.MutedFolderSync.reset(context) }
                 runCatching { org.astermail.android.notifications.QuietHoursSync.reset(context) }
                 runCatching { org.astermail.android.imports.ExternalAccountHealthStore.reset(context) }

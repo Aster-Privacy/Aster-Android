@@ -4017,4 +4017,14 @@
     <string name="date_group_older">Starsze</string>
     <string name="date_group_expanded">Rozwinięte</string>
     <string name="date_group_collapsed">Zwinięte</string>
+    <string name="display_address_title">Adres wyświetlany</string>
+    <string name="display_address_description">Pokazuj na koncie alias lub adres z domeny.</string>
+    <string name="display_address_no_addresses">Dodaj alias lub adres z własnej domeny, aby wybrać adres wyświetlany.</string>
+    <string name="display_address_locked_description">Dostępne w planach Supernova i Family.</string>
+    <string name="signs_in_as">Adres Aster: %1$s</string>
+    <string name="display_address_info">Wybierz alias lub adres z domeny, który pokazuje Twoje konto. Nadal logujesz się adresem Aster. Dostępne w planach Supernova i Family.</string>
+    <string name="display_address_load_failed">Twoje adresy są teraz niedostępne. Sprawdź połączenie i spróbuj ponownie.</string>
+    <string name="copy_display_address">Kopiuj adres wyświetlany</string>
+    <string name="copy_aster_address">Kopiuj adres Aster</string>
+    <string name="plan_required_for_display_address">Plan %1$s jest wymagany do wyboru adresu wyświetlanego</string>
 </resources>
