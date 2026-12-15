@@ -310,7 +310,7 @@ class RatchetRecoveryLanePqTest {
     }
 
     @Test
-    fun `a dropped lane stays noted until the notice was shown and the key returns`() = runTest {
+    fun `a dropped lane clears only when the compose that showed the notice sends with the key back`() = runTest {
         serve_bundle(post_quantum = true)
         coEvery { ratchet_api.fetch_lane_key(any(), any()) } returns null
         every { identity_pins.lane_key_pin(recipient_email) } returns LaneSenderPin.PINNED
@@ -322,8 +322,14 @@ class RatchetRecoveryLanePqTest {
         send()
         assertTrue(RecoveryLaneDrops.is_dropped(recipient_email))
 
-        RecoveryLaneDrops.mark_shown(listOf(recipient_email))
+        RecoveryLaneDrops.mark_shown("compose-a", listOf(recipient_email))
         send()
+        assertTrue(RecoveryLaneDrops.is_dropped(recipient_email))
+
+        RecoveryLaneDrops.holding("compose-b", listOf(recipient_email)) { send() }
+        assertTrue(RecoveryLaneDrops.is_dropped(recipient_email))
+
+        RecoveryLaneDrops.holding("compose-a", listOf(recipient_email)) { send() }
         assertFalse(RecoveryLaneDrops.is_dropped(recipient_email))
     }
 

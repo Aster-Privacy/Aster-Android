@@ -2111,6 +2111,7 @@ class MailRepository @Inject constructor(
     }
 
     internal suspend fun undo_pending_send_now(pending_id: String): Boolean {
+        org.astermail.android.mail.ratchet.RecoveryLaneDrops.disarm(pending_id)
         val waiter = kotlinx.coroutines.CompletableDeferred<String>()
         late_safety_draft_waiters[pending_id] = waiter
         try {
@@ -2176,7 +2177,11 @@ class MailRepository @Inject constructor(
         if (optimistic_send_store.get(pending_id)?.phase != OptimisticSendPhase.SENDING) {
             optimistic_send_store.mark_phase(pending_id, OptimisticSendPhase.SENDING)
         }
-        val outcome = run_pending_send_inner(pending_id, expected_owner, attempt)
+        val outcome = try {
+            run_pending_send_inner(pending_id, expected_owner, attempt)
+        } finally {
+            org.astermail.android.mail.ratchet.RecoveryLaneDrops.disarm(pending_id)
+        }
         when (outcome) {
             PendingSendOutcome.FAILED -> optimistic_send_store.mark_phase(pending_id, failed_phase_for(pending_id))
             PendingSendOutcome.DEFERRED -> if (park_deferred_send(pending_id)) {
