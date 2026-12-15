@@ -7923,7 +7923,7 @@ class MailRepository @Inject constructor(
             carries_sealed_details(ratchet_decrypted, is_unauthenticated, is_unconfirmed_sender)
         val sealed_details = bundle.details.takeIf { sealed_fields_trusted }
         if (!is_undecryptable && !is_decrypt_pending) InboundAttachmentKeyStore.note_body_checked(message_id)
-        if (sealed_fields_trusted &&
+        if (ratchet_decrypted &&
             InboundAttachmentKeyStore.register_sealed_manifest(message_id, attachment_manifest) &&
             message_id != null
         ) {
