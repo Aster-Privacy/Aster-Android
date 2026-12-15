@@ -2340,6 +2340,7 @@ class AuthRepository @Inject constructor(
         runCatching { org.astermail.android.folders.folder_lock_store.lock_all() }
         runCatching { mail_repository.clear_account_data() }
         runCatching { current_id?.let { mail_repository.forget_own_authored(it) } }
+        runCatching { current_id?.let { mail_repository.forget_seal_marks(it) } }
         runCatching { current_id?.let { identity_pins.get().clear_account(it) } }
         runCatching { org.astermail.android.util.purge_sensitive_export_files(context, 0L) }
         runCatching { org.astermail.android.ui.mail.evict_email_image_cache() }
@@ -3147,6 +3148,7 @@ class AuthRepository @Inject constructor(
                 org.astermail.android.folders.folder_lock_store.lock_all()
                 mail_repository.clear_account_data()
                 runCatching { current_id?.let { mail_repository.forget_own_authored(it) } }
+                runCatching { current_id?.let { mail_repository.forget_seal_marks(it) } }
                 runCatching { current_id?.let { identity_pins.get().clear_account(it) } }
                 runCatching { org.astermail.android.util.purge_sensitive_export_files(context, 0L) }
                 runCatching { org.astermail.android.ui.mail.evict_email_image_cache() }

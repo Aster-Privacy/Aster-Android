@@ -2644,7 +2644,7 @@ class MailViewModelTest {
             seq_num = 0,
         )
         val cause = AttachmentKeyUnavailableException()
-        coEvery { repository.download_attachment("att_1") } returns Result.failure(cause)
+        coEvery { repository.download_attachment("att_1", "msg_1") } returns Result.failure(cause)
 
         var seen: Result<Pair<MessageAttachment, ByteArray>>? = null
         vm.download_attachment(attachment) { seen = it }

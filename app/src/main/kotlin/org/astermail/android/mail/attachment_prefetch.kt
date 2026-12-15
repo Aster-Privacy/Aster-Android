@@ -65,6 +65,9 @@ fun plan_attachment_prefetch(
     return AttachmentPrefetchPlan(full, inline)
 }
 
+fun owner_of_attachment(metas: Map<String, List<MessageAttachment>>, attachment_id: String): String? =
+    metas.entries.firstOrNull { (_, list) -> list.any { it.id == attachment_id } }?.key
+
 suspend fun prefetch_thread_attachments(
     message_ids: List<String>,
     concurrency: Int = THREAD_PREFETCH_CONCURRENCY,

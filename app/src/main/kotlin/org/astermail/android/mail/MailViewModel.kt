@@ -3791,7 +3791,7 @@ class MailViewModel @Inject constructor(
                     plan = plan_attachment_prefetch(metas),
                     metas = metas,
                     fetch_message = { id -> repository.fetch_attachments_for_message(id) },
-                    fetch_attachment = { id -> repository.fetch_attachment(id) },
+                    fetch_attachment = { id -> repository.fetch_attachment(id, owner_of_attachment(metas, id)) },
                 )
                 if (results.isEmpty()) return@launch
                 _thread_state.update { state ->
@@ -3844,7 +3844,7 @@ class MailViewModel @Inject constructor(
                 null
             }
             val result = inline?.takeIf { it.isSuccess }
-                ?: repository.download_attachment(attachment.id)
+                ?: repository.download_attachment(attachment.id, attachment.mail_item_id)
             kotlinx.coroutines.withContext(Dispatchers.Main) {
                 on_result(result)
             }
