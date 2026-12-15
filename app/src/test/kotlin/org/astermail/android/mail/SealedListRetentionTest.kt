@@ -216,4 +216,59 @@ class SealedListRetentionTest {
         assertArrayEquals(server_bytes, opened)
         assertEquals(0, saved.keys.count { it.endsWith(":legacy-item") })
     }
+
+    private fun push_out_the_oldest_saved_seal() {
+        saved["user-a:$target"] = 0L
+        for (index in 0 until 50_000) saved["user-a:old-$index"] = 1L + index
+        for (index in 0 until 256) {
+            InboundAttachmentKeyStore.register_sealed_manifest("recent-$index", JSONArray())
+        }
+        assertFalse(saved.containsKey("user-a:$target"))
+        InboundAttachmentKeyStore.clear()
+    }
+
+    @Test
+    fun a_seal_dropped_by_the_cap_still_refuses_server_keys() {
+        push_out_the_oldest_saved_seal()
+
+        InboundAttachmentKeyStore.register(target, 0, b64(ByteArray(32) { 1 }))
+
+        assertTrue(InboundAttachmentKeyStore.needs_sealed_list(target))
+        assertFalse(InboundAttachmentKeyStore.is_row_listed(target, 0))
+        assertNull(InboundAttachmentKeyStore.key(target, 0))
+        assert_refused(target)
+    }
+
+    @Test
+    fun after_the_cap_a_checked_message_without_a_list_keeps_its_files() {
+        push_out_the_oldest_saved_seal()
+        val key = b64(ByteArray(32) { 2 })
+
+        InboundAttachmentKeyStore.register("legacy-item", 0, key)
+        InboundAttachmentKeyStore.note_body_checked("legacy-item")
+
+        assertFalse(InboundAttachmentKeyStore.is_sealed("legacy-item"))
+        assertTrue(InboundAttachmentKeyStore.is_row_listed("legacy-item", 0))
+        assertEquals(key, InboundAttachmentKeyStore.key("legacy-item", 0))
+    }
+
+    @Test
+    fun after_the_cap_a_sealed_message_uses_its_list_once_decrypted_again() {
+        push_out_the_oldest_saved_seal()
+        val listed_key = b64(ByteArray(32) { 3 })
+        InboundAttachmentKeyStore.register(target, 0, b64(ByteArray(32) { 1 }))
+
+        InboundAttachmentKeyStore.note_body_checked(target)
+        assertTrue(
+            InboundAttachmentKeyStore.register_sealed_manifest(
+                target,
+                JSONArray().put(JSONObject().put("seq", 1).put("key", listed_key)),
+            ),
+        )
+
+        assertFalse(InboundAttachmentKeyStore.is_row_listed(target, 0))
+        assertTrue(InboundAttachmentKeyStore.is_row_listed(target, 1))
+        assertEquals(listed_key, InboundAttachmentKeyStore.key(target, 1))
+        assertTrue(saved.containsKey("user-a:$target"))
+    }
 }

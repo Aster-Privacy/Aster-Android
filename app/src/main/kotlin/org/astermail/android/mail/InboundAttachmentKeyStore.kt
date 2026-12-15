@@ -72,6 +72,15 @@ object InboundAttachmentKeyStore {
 
     private val sealed_marks = HashSet<String>()
 
+    private val body_checked = object : LinkedHashMap<String, Unit>(64, 0.75f, true) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<String, Unit>?,
+        ): Boolean = size > MAX_ENTRIES
+    }
+
+    @Volatile
+    private var marks_incomplete: (() -> Boolean)? = null
+
     @Volatile
     private var mark_lookup: ((String) -> Boolean)? = null
 
@@ -80,9 +89,25 @@ object InboundAttachmentKeyStore {
 
     private val lock = Any()
 
-    fun attach_seal_marks(lookup: ((String) -> Boolean)?, record: ((String) -> Unit)?) {
+    fun attach_seal_marks(
+        lookup: ((String) -> Boolean)?,
+        record: ((String) -> Unit)?,
+        incomplete: (() -> Boolean)? = null,
+    ) {
         mark_lookup = lookup
         mark_recorder = record
+        marks_incomplete = incomplete
+    }
+
+    fun note_body_checked(mail_item_id: String?) {
+        if (mail_item_id.isNullOrBlank()) return
+        synchronized(lock) { body_checked[mail_item_id] = Unit }
+    }
+
+    private fun is_unconfirmed(mail_item_id: String): Boolean {
+        val incomplete = runCatching { marks_incomplete?.invoke() == true }.getOrDefault(true)
+        if (!incomplete) return false
+        return !synchronized(lock) { body_checked.containsKey(mail_item_id) }
     }
 
     fun forget_seal_marks() {
@@ -98,7 +123,7 @@ object InboundAttachmentKeyStore {
 
     private fun sealed_entries(mail_item_id: String): Map<Int, InboundAttachmentEntry>? {
         synchronized(lock) { sealed_items[mail_item_id] }?.let { return it }
-        return if (is_marked(mail_item_id)) emptyMap() else null
+        return if (is_marked(mail_item_id) || is_unconfirmed(mail_item_id)) emptyMap() else null
     }
 
     fun has_sealed_list(mail_item_id: String?): Boolean {
@@ -107,7 +132,8 @@ object InboundAttachmentKeyStore {
     }
 
     fun needs_sealed_list(mail_item_id: String?): Boolean =
-        !mail_item_id.isNullOrBlank() && !has_sealed_list(mail_item_id) && is_marked(mail_item_id)
+        !mail_item_id.isNullOrBlank() && !has_sealed_list(mail_item_id) &&
+            (is_marked(mail_item_id) || is_unconfirmed(mail_item_id))
 
     fun note_own_authored(mail_item_id: String?) {
         if (mail_item_id.isNullOrBlank()) return
@@ -135,7 +161,7 @@ object InboundAttachmentKeyStore {
     ) {
         if (mail_item_id.isNullOrBlank() || seq_num == null || key.isNullOrBlank()) return
         val id = entry_key(mail_item_id, seq_num)
-        if (is_sealed(mail_item_id)) return
+        if (has_sealed_list(mail_item_id) || is_marked(mail_item_id)) return
         synchronized(lock) {
             if (sealed_items.containsKey(mail_item_id) || sealed_marks.contains(mail_item_id)) return
             if (unencrypted) {
@@ -200,6 +226,7 @@ object InboundAttachmentKeyStore {
         }
         val first_mark = synchronized(lock) {
             sealed_items[mail_item_id] = entries
+            body_checked[mail_item_id] = Unit
             sealed_marks.add(mail_item_id)
         }
         if (first_mark) runCatching { mark_recorder?.invoke(mail_item_id) }
@@ -209,7 +236,7 @@ object InboundAttachmentKeyStore {
     fun is_sealed(mail_item_id: String?): Boolean {
         if (mail_item_id.isNullOrBlank()) return false
         if (synchronized(lock) { sealed_items.containsKey(mail_item_id) }) return true
-        return is_marked(mail_item_id)
+        return is_marked(mail_item_id) || is_unconfirmed(mail_item_id)
     }
 
     fun is_row_listed(mail_item_id: String?, seq_num: Int?): Boolean {
@@ -286,6 +313,7 @@ object InboundAttachmentKeyStore {
             unencrypted_ids.clear()
             sealed_items.clear()
             sealed_marks.clear()
+            body_checked.clear()
             metas.clear()
             unreadable.clear()
             own_authored_ids.clear()

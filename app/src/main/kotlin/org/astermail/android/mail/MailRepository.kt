@@ -1495,6 +1495,17 @@ class MailRepository @Inject constructor(
 
     private val seal_mark_writes = java.util.concurrent.atomic.AtomicInteger()
 
+    @Volatile
+    private var seal_marks_pruned: Boolean? = null
+
+    private fun seal_marks_incomplete(): Boolean {
+        seal_marks_pruned?.let { return it }
+        val prefs = seal_mark_prefs ?: return false
+        val pruned = runCatching { prefs.contains(SEAL_MARK_PRUNED_KEY) }.getOrDefault(true)
+        seal_marks_pruned = pruned
+        return pruned
+    }
+
     private fun is_seal_marked(mail_item_id: String): Boolean {
         val prefs = seal_mark_prefs ?: return false
         val key = own_authored_key(mail_item_id) ?: return false
@@ -1516,10 +1527,13 @@ class MailRepository @Inject constructor(
         if (entries.size <= SEAL_MARK_MAX_ENTRIES) return
         val editor = prefs.edit()
         entries.entries
+            .filter { it.key != SEAL_MARK_PRUNED_KEY }
             .sortedBy { (it.value as? Long) ?: 0L }
             .take(entries.size - SEAL_MARK_MAX_ENTRIES)
             .forEach { editor.remove(it.key) }
+        editor.putLong(SEAL_MARK_PRUNED_KEY, Long.MAX_VALUE)
         editor.apply()
+        seal_marks_pruned = true
     }
 
     fun forget_seal_marks(user_id: String) {
@@ -1860,6 +1874,7 @@ class MailRepository @Inject constructor(
         InboundAttachmentKeyStore.attach_seal_marks(
             lookup = { id -> is_seal_marked(id) },
             record = { id -> remember_seal_mark(id) },
+            incomplete = { seal_marks_incomplete() },
         )
         LocalDraftActivity.attach { draft_id -> is_draft_in_use(draft_id) }
         ratchet_decryptor.use_lane_stripper { item_id -> strip_recovery_lanes(item_id) }
@@ -7894,6 +7909,7 @@ class MailRepository @Inject constructor(
         val sealed_fields_trusted =
             carries_sealed_details(ratchet_decrypted, is_unauthenticated, is_unconfirmed_sender)
         val sealed_details = bundle.details.takeIf { sealed_fields_trusted }
+        if (!is_undecryptable && !is_decrypt_pending) InboundAttachmentKeyStore.note_body_checked(message_id)
         if (sealed_fields_trusted &&
             InboundAttachmentKeyStore.register_sealed_manifest(message_id, attachment_manifest) &&
             message_id != null
@@ -10284,6 +10300,8 @@ class MailRepository @Inject constructor(
         private const val OWN_AUTHORED_PRUNE_EVERY = 256
         private const val SEAL_MARK_PREFS = "aster_sealed_lists"
         private const val SEAL_MARK_MAX_ENTRIES = 50000
+        private const val SEAL_MARK_PRUNED_KEY = "pruned_before"
+
 
         private val ACTIVE_SCHEDULED_STATUSES = setOf("pending", "sending", "failed")
         private const val SCHEDULED_SNAPSHOT_MAX_PAGES = 50
