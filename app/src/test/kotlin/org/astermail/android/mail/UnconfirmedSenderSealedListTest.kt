@@ -318,6 +318,19 @@ class UnconfirmedSenderSealedListTest {
         assert_refused(id, 1)
     }
 
+    @Test
+    fun another_body_after_many_other_messages_still_hides_every_row() {
+        val id = "flushed"
+        open_message(id, listing = listOf(1), unconfirmed = true)
+        for (index in 0 until 1100) {
+            InboundAttachmentKeyStore.register_sealed_manifest("flood-$index", JSONArray(), "flood-source-$index")
+        }
+        open_message(id, listing = listOf(0), unconfirmed = true, served = other_candidate)
+
+        assertEquals(emptyList<String>(), shown_rows(id))
+        assert_refused(id)
+    }
+
     companion object {
         private val owner_keys: PgpKeyPairResult by lazy {
             PgpKeyGenerator.generate("Owner", "me@astermail.org", "pw".toCharArray())

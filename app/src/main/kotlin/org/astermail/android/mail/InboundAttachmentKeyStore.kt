@@ -46,11 +46,7 @@ object InboundAttachmentKeyStore {
         ): Boolean = size > MAX_SEALED_ITEMS
     }
 
-    private val manifest_sources = object : LinkedHashMap<String, String>(64, 0.75f, true) {
-        override fun removeEldestEntry(
-            eldest: MutableMap.MutableEntry<String, String>?,
-        ): Boolean = size > MAX_SEALED_ITEMS
-    }
+    private val manifest_sources = HashMap<String, String>()
 
     private val conflicted_items = HashSet<String>()
 
