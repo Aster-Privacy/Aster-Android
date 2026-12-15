@@ -1125,22 +1125,27 @@ class RatchetDecryptor @Inject constructor(
         sender_email: String,
         sender_identity_key: String,
     ): Boolean {
-        val known = try {
-            (identity_pins.remembered_sender_fingerprints(sender_email) +
-                listOfNotNull(identity_pins.pinned_fingerprint(conversation_id))).distinct()
+        val basis = try {
+            RatchetIdentityPinRules.entry_endorsement_basis(
+                pinned_fingerprint = identity_pins.pinned_fingerprint(conversation_id),
+                remembered_fingerprints = identity_pins.remembered_sender_fingerprints(sender_email),
+                retired_fingerprints = identity_pins.retired_fingerprints(conversation_id),
+                has_history = identity_pins.has_identity_history(conversation_id),
+                candidate_fingerprint = identity_pins.fingerprint_of(sender_identity_key),
+            )
         } catch (c: CancellationException) {
             throw c
         } catch (_: Throwable) {
             return false
-        }
-        if (known.isEmpty()) return false
+        } ?: return false
         val username = recipient_lookup_username(sender_email).ifEmpty { return false }
         val endorsed = try {
             address_directory.is_sender_entry_endorsed(
                 username,
                 sender_email,
                 sender_identity_key,
-                known,
+                basis.endorsers,
+                basis.account_fingerprints,
             )
         } catch (c: CancellationException) {
             throw c

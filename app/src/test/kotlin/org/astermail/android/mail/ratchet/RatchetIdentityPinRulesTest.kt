@@ -22,6 +22,7 @@ package org.astermail.android.mail.ratchet
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -277,5 +278,63 @@ class RatchetIdentityPinRulesTest {
         assertTrue(RatchetIdentityPinRules.ec_prekey_accepts("", "eph-a"))
         assertTrue(RatchetIdentityPinRules.ec_prekey_accepts("eph-a", "eph-a"))
         assertFalse(RatchetIdentityPinRules.ec_prekey_accepts("eph-a", "eph-b"))
+    }
+
+    @Test
+    fun retired_keys_exclude_the_pin_and_keep_the_newest() {
+        val many = (1..40).map { "fp-$it" }
+        val retired = RatchetIdentityPinRules.retire_fingerprints(many, "fp-40", listOf("fp-41", null))
+        assertEquals(RatchetIdentityPinRules.max_retired_identities, retired.size)
+        assertFalse("fp-40" in retired)
+        assertEquals("fp-41", retired.last())
+        assertEquals(
+            listOf("fp-a"),
+            RatchetIdentityPinRules.retire_fingerprints(emptyList(), "fp-b", listOf("fp-a", "fp-b")),
+        )
+    }
+
+    @Test
+    fun confirmed_pins_count_as_history() {
+        assertTrue(RatchetIdentityPinRules.has_identity_history(false, true, emptyList()))
+        assertTrue(RatchetIdentityPinRules.has_identity_history(true, false, emptyList()))
+        assertTrue(RatchetIdentityPinRules.has_identity_history(false, false, listOf("fp-a")))
+        assertFalse(RatchetIdentityPinRules.has_identity_history(false, false, emptyList()))
+    }
+
+    @Test
+    fun retired_candidate_has_no_endorsement_basis() {
+        assertNull(
+            RatchetIdentityPinRules.entry_endorsement_basis("fp-b", listOf("fp-a", "fp-b"), listOf("fp-a"), true, "fp-a"),
+        )
+        assertNull(RatchetIdentityPinRules.entry_endorsement_basis(null, emptyList(), emptyList(), false, "fp-a"))
+        assertNull(RatchetIdentityPinRules.entry_endorsement_basis("fp-a", emptyList(), emptyList(), false, null))
+    }
+
+    @Test
+    fun pinned_key_is_the_only_endorser() {
+        val basis = RatchetIdentityPinRules.entry_endorsement_basis(
+            "fp-b",
+            listOf("fp-a", "fp-b"),
+            listOf("fp-a"),
+            true,
+            "fp-c",
+        )
+        assertEquals(listOf("fp-b"), basis?.endorsers)
+        assertEquals(emptyList<String>(), basis?.account_fingerprints)
+    }
+
+    @Test
+    fun account_fallback_applies_only_without_history() {
+        val fresh = RatchetIdentityPinRules.entry_endorsement_basis("fp-a", emptyList(), emptyList(), false, "fp-c")
+        assertEquals(listOf("fp-a"), fresh?.account_fingerprints)
+        val unpinned = RatchetIdentityPinRules.entry_endorsement_basis(
+            null,
+            listOf("fp-a", "fp-b"),
+            listOf("fp-a"),
+            false,
+            "fp-c",
+        )
+        assertEquals(listOf("fp-b"), unpinned?.endorsers)
+        assertEquals(listOf("fp-b"), unpinned?.account_fingerprints)
     }
 }

@@ -606,6 +606,7 @@ open class AddressIdentityDirectory @Inject constructor(
         sender_email: String,
         sender_identity_key: String,
         known_fingerprints: List<String>,
+        account_fingerprints: List<String> = known_fingerprints,
     ): Boolean {
         if (sender_identity_key.isBlank() || known_fingerprints.isEmpty()) return false
         val entry = try {
@@ -625,6 +626,7 @@ open class AddressIdentityDirectory @Inject constructor(
         )
         if (!verification.valid) return false
         if (verification.endorsers.any { identity_pins.fingerprint_of(it) in known_fingerprints }) return true
+        if (account_fingerprints.isEmpty()) return false
         val account = try {
             ratchet_api.fetch_prekey_bundle(username, sender_email)
         } catch (c: CancellationException) {
@@ -633,7 +635,7 @@ open class AddressIdentityDirectory @Inject constructor(
             null
         } ?: return false
         if (account.address_scoped == true) return false
-        return identity_pins.fingerprint_of(account.kem_identity_key) in known_fingerprints
+        return identity_pins.fingerprint_of(account.kem_identity_key) in account_fingerprints
     }
 
     companion object {

@@ -807,6 +807,9 @@ class RatchetEncryptor @Inject constructor(
                 true
             }
             DirectoryTrust.ENDORSED -> {
+                if (identity_pins.fingerprint_of(bundle.kem_identity_key) in identity_pins.retired_fingerprints(conversation_id)) {
+                    reject_directory_bundle(conversation_id, recipient_email, bundle)
+                }
                 if (!address_directory.commit_owner_pin(recipient_email, resolved)) {
                     throw RatchetEncryptionException(recipient_email, "recipient owner key pin unavailable")
                 }

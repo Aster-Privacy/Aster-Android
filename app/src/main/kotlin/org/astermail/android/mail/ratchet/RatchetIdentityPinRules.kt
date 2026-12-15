@@ -60,9 +60,51 @@ enum class SavedKeyCheck {
     UNREADABLE,
 }
 
+data class EntryEndorsementBasis(
+    val endorsers: List<String>,
+    val account_fingerprints: List<String>,
+)
+
 object RatchetIdentityPinRules {
 
     private const val account_prefix = "acct/"
+
+    const val max_retired_identities = 32
+
+    fun retire_fingerprints(
+        retired_fingerprints: List<String>,
+        pinned_fingerprint: String?,
+        replaced_fingerprints: List<String?>,
+    ): List<String> {
+        val pinned = pinned_fingerprint?.takeIf { it.isNotBlank() }
+        return merge_remembered(listOf(retired_fingerprints, replaced_fingerprints.filterNotNull()), Int.MAX_VALUE)
+            .filter { it != pinned }
+            .takeLast(max_retired_identities)
+    }
+
+    fun has_identity_history(rooted: Boolean, confirmed: Boolean, retired_fingerprints: List<String>): Boolean =
+        rooted || confirmed || retired_fingerprints.isNotEmpty()
+
+    fun entry_endorsement_basis(
+        pinned_fingerprint: String?,
+        remembered_fingerprints: List<String>,
+        retired_fingerprints: List<String>,
+        has_history: Boolean,
+        candidate_fingerprint: String?,
+    ): EntryEndorsementBasis? {
+        if (candidate_fingerprint.isNullOrBlank()) return null
+        if (candidate_fingerprint in retired_fingerprints) return null
+        val pinned = pinned_fingerprint?.takeIf { it.isNotBlank() }
+        if (pinned != null) {
+            return EntryEndorsementBasis(
+                endorsers = listOf(pinned),
+                account_fingerprints = if (has_history) emptyList() else listOf(pinned),
+            )
+        }
+        val known = remembered_fingerprints.filter { it.isNotBlank() && it !in retired_fingerprints }.distinct()
+        if (known.isEmpty()) return null
+        return EntryEndorsementBasis(endorsers = known, account_fingerprints = known)
+    }
 
     fun records_identity(sighting: IdentitySighting, bootstrap_already_accepted: Boolean): Boolean = when (sighting) {
         IdentitySighting.CHAINED -> false
