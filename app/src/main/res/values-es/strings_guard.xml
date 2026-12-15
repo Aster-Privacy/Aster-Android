@@ -203,6 +203,7 @@
     <string name="guard_switches_turns_off_later">Se desactiva después del período de espera.</string>
     <string name="guard_switches_paused">Las solicitudes de inicio de sesión están en pausa hasta el %1$s.</string>
     <string name="guard_switches_missing_rescue">No tienes código de rescate. Para conservar una forma de volver a tu cuenta, crea uno.</string>
+    <string name="guard_switches_single_approver">Solo un dispositivo puede aprobar los inicios de sesión. Si lo pierdes, necesitarás tu código de rescate para volver a entrar. Para no perder el acceso a tu cuenta, añade un segundo dispositivo Guard y guarda tu código de rescate en un lugar seguro.</string>
     <string name="guard_switches_not_guard_device">Para cambiar estos ajustes, usa uno de tus dispositivos Guard.</string>
     <string name="guard_switches_canceled">Tus cambios no se guardaron. Para guardarlos, verifica tu identidad.</string>
     <string name="guard_switches_code_subtitle">Aprobar un inicio de sesión sin notificación</string>

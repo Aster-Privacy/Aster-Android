@@ -76,6 +76,13 @@ fun guard_removal_strands(status: GuardStatus?, device_id: String): Boolean {
     return devices.none { it.id != device_id }
 }
 
+val guard_approver_types: Set<String> = setOf("web", "desktop", "mobile")
+
+fun guard_single_approver(status: GuardStatus?): Boolean {
+    if (status == null || status.switches == 0) return false
+    return status.devices.count { it.device_type in guard_approver_types } == 1
+}
+
 fun guard_action_notice_for(t: Throwable): guard_action_notice = when (t) {
     is GuardKeyLostException -> guard_action_notice.key_lost
     is GuardNoLockScreenException -> guard_action_notice.no_lock_screen
@@ -105,6 +112,7 @@ data class guard_switches_ui(
         get() = status != null && (draft_switches != status.switches || draft_scopes != status.hold_scopes)
     val can_save: Boolean get() = dirty && !saving && is_guard_device && valid_switches(draft_switches, draft_scopes)
     val missing_rescue: Boolean get() = guard_on && status?.has_rescue_code == false
+    val single_approver: Boolean get() = guard_single_approver(status)
 }
 
 @HiltViewModel

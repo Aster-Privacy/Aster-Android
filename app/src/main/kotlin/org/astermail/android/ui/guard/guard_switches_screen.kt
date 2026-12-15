@@ -207,6 +207,10 @@ private fun guard_switches_on_content(
         recommendation_note(stringResource(R.string.guard_switches_missing_rescue))
         Spacer(Modifier.height(AsterSpacing.md))
     }
+    if (state.single_approver) {
+        recommendation_note(stringResource(R.string.guard_switches_single_approver))
+        Spacer(Modifier.height(AsterSpacing.md))
+    }
     if (!state.is_guard_device) {
         recommendation_note(stringResource(R.string.guard_switches_not_guard_device))
         Spacer(Modifier.height(AsterSpacing.sm))

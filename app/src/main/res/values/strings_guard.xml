@@ -188,6 +188,7 @@
     <string name="guard_switches_turns_off_later">This turns off after the waiting period.</string>
     <string name="guard_switches_paused">Sign-in prompts are paused until %1$s.</string>
     <string name="guard_switches_missing_rescue">You have no rescue code. To keep a way back into your account, create one.</string>
+    <string name="guard_switches_single_approver">Only one device can approve sign-ins. If you lose it, you need your rescue code to get back in. To keep access to your account, add a second Guard device and store your rescue code somewhere safe.</string>
     <string name="guard_switches_not_guard_device">To change these settings, use one of your Guard devices.</string>
     <string name="guard_switches_canceled">Your changes weren\'t saved. To save them, verify it\'s you.</string>
     <string name="guard_switches_tools_section">Tools</string>

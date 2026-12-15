@@ -206,6 +206,7 @@
     <string name="guard_switches_turns_off_later">يتوقف بعد فترة الانتظار.</string>
     <string name="guard_switches_paused">طلبات تسجيل الدخول متوقفة مؤقتًا حتى %1$s.</string>
     <string name="guard_switches_missing_rescue">ليس لديك رمز إنقاذ. أنشئ رمزًا لتكون لديك دائمًا طريقة للعودة إلى حسابك.</string>
+    <string name="guard_switches_single_approver">يمكن لجهاز واحد فقط الموافقة على عمليات تسجيل الدخول. إذا فقدته، فستحتاج إلى رمز الإنقاذ للعودة إلى حسابك. للحفاظ على الوصول إلى حسابك، أضف جهاز Guard ثانيًا واحفظ رمز الإنقاذ في مكان آمن.</string>
     <string name="guard_switches_not_guard_device">لتغيير هذه الإعدادات، استخدم أحد أجهزة Guard لديك.</string>
     <string name="guard_switches_canceled">لم يتم حفظ تغييراتك. لحفظها، أكّد هويتك.</string>
     <string name="guard_switches_code_subtitle">الموافقة على تسجيل دخول دون إشعار</string>

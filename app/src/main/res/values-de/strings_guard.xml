@@ -202,6 +202,7 @@
     <string name="guard_switches_turns_off_later">Wird nach der Wartezeit deaktiviert.</string>
     <string name="guard_switches_paused">Anmeldeaufforderungen sind bis %1$s pausiert.</string>
     <string name="guard_switches_missing_rescue">Sie haben keinen Rettungscode. Erstellen Sie einen, damit Sie immer einen Weg zurück in Ihr Konto haben.</string>
+    <string name="guard_switches_single_approver">Nur ein Gerät kann Anmeldungen bestätigen. Wenn Sie es verlieren, brauchen Sie Ihren Rettungscode, um wieder in Ihr Konto zu gelangen. Damit Sie den Zugriff auf Ihr Konto behalten, fügen Sie ein zweites Guard-Gerät hinzu und bewahren Sie Ihren Rettungscode an einem sicheren Ort auf.</string>
     <string name="guard_switches_not_guard_device">Verwenden Sie eines Ihrer Guard-Geräte, um diese Einstellungen zu ändern.</string>
     <string name="guard_switches_canceled">Deine Änderungen wurden nicht gespeichert. Bestätige deine Identität, um sie zu speichern.</string>
     <string name="guard_switches_code_subtitle">Anmeldung ohne Benachrichtigung bestätigen</string>

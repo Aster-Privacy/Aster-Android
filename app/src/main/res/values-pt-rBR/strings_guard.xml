@@ -203,6 +203,7 @@
     <string name="guard_switches_turns_off_later">Será desativado após o período de espera.</string>
     <string name="guard_switches_paused">As solicitações de login estão pausadas até %1$s.</string>
     <string name="guard_switches_missing_rescue">Você não tem um código de resgate. Para manter uma forma de voltar à sua conta, crie um.</string>
+    <string name="guard_switches_single_approver">Apenas um dispositivo pode aprovar entradas. Se você perdê-lo, vai precisar do seu código de resgate para voltar a entrar. Para manter o acesso à sua conta, adicione um segundo dispositivo Guard e guarde seu código de resgate em um lugar seguro.</string>
     <string name="guard_switches_not_guard_device">Para alterar essas configurações, use um dos seus dispositivos Guard.</string>
     <string name="guard_switches_canceled">Suas alterações não foram salvas. Para salvá-las, confirme sua identidade.</string>
     <string name="guard_switches_code_subtitle">Aprovar um login sem notificação</string>

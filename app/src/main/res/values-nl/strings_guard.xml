@@ -202,6 +202,7 @@
     <string name="guard_switches_turns_off_later">Gaat uit na de wachttijd.</string>
     <string name="guard_switches_paused">Aanmeldverzoeken zijn gepauzeerd tot %1$s.</string>
     <string name="guard_switches_missing_rescue">Je hebt geen herstelcode. Maak er een aan, zodat je altijd een manier hebt om terug in je account te komen.</string>
+    <string name="guard_switches_single_approver">Maar één apparaat kan aanmeldingen goedkeuren. Als je het kwijtraakt, heb je je herstelcode nodig om er weer in te komen. Voeg een tweede Guard-apparaat toe en bewaar je herstelcode op een veilige plek, zodat je toegang tot je account houdt.</string>
     <string name="guard_switches_not_guard_device">Gebruik een van je Guard-apparaten om deze instellingen te wijzigen.</string>
     <string name="guard_switches_canceled">Je wijzigingen zijn niet opgeslagen. Bevestig dat jij het bent om ze op te slaan.</string>
     <string name="guard_switches_code_subtitle">Een aanmelding goedkeuren zonder melding</string>
