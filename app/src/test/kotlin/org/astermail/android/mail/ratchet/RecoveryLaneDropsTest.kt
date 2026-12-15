@@ -209,4 +209,42 @@ class RecoveryLaneDropsTest {
 
         assertFalse(RecoveryLaneDrops.is_dropped(owner, bob))
     }
+
+    @Test
+    fun `account ids match drops regardless of case or padding`() {
+        RecoveryLaneDrops.note_drop("Account-A", bob)
+
+        assertTrue(RecoveryLaneDrops.is_dropped(" account-a ", bob))
+        assertEquals(listOf(bob), RecoveryLaneDrops.dropped_among("ACCOUNT-A", listOf(bob), RecoveryLaneDrops.drops.value))
+
+        RecoveryLaneDrops.clear_account("account-a")
+
+        assertFalse(RecoveryLaneDrops.is_dropped("Account-A", bob))
+    }
+
+    @Test
+    fun `a drop with no account shows in every account until it is cleared`() {
+        RecoveryLaneDrops.note_drop(null, bob)
+
+        assertTrue(RecoveryLaneDrops.is_dropped(owner, bob))
+        assertTrue(RecoveryLaneDrops.is_dropped(other, bob))
+        assertEquals(listOf(bob), RecoveryLaneDrops.dropped_among(owner, listOf(bob), RecoveryLaneDrops.drops.value))
+
+        RecoveryLaneDrops.clear_account(owner)
+
+        assertFalse(RecoveryLaneDrops.is_dropped(other, bob))
+    }
+
+    @Test
+    fun `a drop with no account clears only through a send that saw it`() {
+        RecoveryLaneDrops.note_drop("  ", bob)
+        RecoveryLaneDrops.note_key_present(owner, bob)
+        assertTrue(RecoveryLaneDrops.is_dropped(owner, bob))
+
+        RecoveryLaneDrops.mark_shown(owner, "compose-a", listOf(bob))
+        RecoveryLaneDrops.arm(owner, "compose-a", listOf(bob))
+        RecoveryLaneDrops.note_key_present(owner, bob)
+
+        assertFalse(RecoveryLaneDrops.is_dropped(other, bob))
+    }
 }

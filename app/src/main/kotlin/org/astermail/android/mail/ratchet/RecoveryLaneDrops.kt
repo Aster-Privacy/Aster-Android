@@ -29,6 +29,7 @@ object RecoveryLaneDrops {
     const val SHOWN_AFTER_MS = 2_000L
     const val ARM_HOLD_MS = 120_000L
     const val MAX_VIEWERS = 16
+    private const val UNOWNED = ""
 
     data class Drop(
         val seen_by: Set<String> = emptySet(),
@@ -50,15 +51,15 @@ object RecoveryLaneDrops {
     fun note_key_present(account: String?, recipient_email: String) {
         val key = normalize(recipient_email) ?: return
         val now = clock()
-        update_account(account) { current ->
-            val drop = current[key] ?: return@update_account current
+        update_buckets(account) { current ->
+            val drop = current[key] ?: return@update_buckets current
             if (drop.armed_until.values.any { it > now }) current - key else current
         }
     }
 
     fun mark_shown(account: String?, viewer: String, recipient_emails: Collection<String>) {
         val keys = recipient_emails.mapNotNull { normalize(it) }.toSet()
-        update_account(account) { current ->
+        update_buckets(account) { current ->
             current.mapValues { (email, drop) ->
                 if (email !in keys || viewer in drop.seen_by) {
                     drop
@@ -78,7 +79,7 @@ object RecoveryLaneDrops {
     fun arm(account: String?, viewer: String, recipient_emails: Collection<String>) {
         val keys = recipient_emails.mapNotNull { normalize(it) }.toSet()
         val until = clock() + ARM_HOLD_MS
-        update_account(account) { current ->
+        update_buckets(account) { current ->
             current.mapValues { (email, drop) ->
                 if (email in keys && viewer in drop.seen_by) {
                     drop.copy(armed_until = drop.armed_until + (viewer to until))
@@ -118,17 +119,18 @@ object RecoveryLaneDrops {
 
     fun dismiss(account: String?, recipient_email: String) {
         val key = normalize(recipient_email) ?: return
-        update_account(account) { current -> current - key }
+        update_buckets(account) { current -> current - key }
     }
 
     fun is_dropped(account: String?, recipient_email: String): Boolean {
         val key = normalize(recipient_email) ?: return false
-        return state.value[account_key(account)]?.containsKey(key) == true
+        val current = state.value
+        return buckets(account).any { current[it]?.containsKey(key) == true }
     }
 
     fun clear_account(account: String?) {
-        val owner = account_key(account)
-        state.update { current -> current - owner }
+        val owners = buckets(account)
+        state.update { current -> current - owners.toSet() }
     }
 
     internal fun clear_all() {
@@ -140,7 +142,7 @@ object RecoveryLaneDrops {
         recipients: Collection<String>,
         drops: Map<String, Map<String, Drop>>,
     ): List<String> {
-        val own = drops[account_key(account)].orEmpty()
+        val own = buckets(account).flatMap { drops[it].orEmpty().keys }.toSet()
         if (own.isEmpty()) return emptyList()
         return recipients.mapNotNull { normalize(it) }.distinct().filter { it in own }
     }
@@ -153,13 +155,28 @@ object RecoveryLaneDrops {
         }
     }
 
+    private inline fun update_buckets(account: String?, transform: (Map<String, Drop>) -> Map<String, Drop>) {
+        val owners = buckets(account)
+        state.update { current ->
+            owners.fold(current) { acc, owner ->
+                val next = transform(acc[owner].orEmpty())
+                if (next.isEmpty()) acc - owner else acc + (owner to next)
+            }
+        }
+    }
+
     private inline fun update_every_account(transform: (String, Drop) -> Drop) {
         state.update { current ->
             current.mapValues { (_, drops) -> drops.mapValues { (email, drop) -> transform(email, drop) } }
         }
     }
 
-    private fun account_key(account: String?): String = account?.trim().orEmpty()
+    private fun account_key(account: String?): String = account?.trim()?.lowercase(java.util.Locale.ROOT).orEmpty()
+
+    private fun buckets(account: String?): List<String> {
+        val owner = account_key(account)
+        return if (owner.isEmpty()) listOf(UNOWNED) else listOf(owner, UNOWNED)
+    }
 
     private fun normalize(recipient: String): String? {
         val trimmed = recipient.trim()
