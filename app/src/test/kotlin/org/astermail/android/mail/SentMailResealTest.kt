@@ -108,6 +108,47 @@ class SentMailResealTest {
     }
 
     @Test
+    fun loads_the_full_item_when_the_listing_left_out_its_envelope() = runTest {
+        val api = mail_api()
+        val listed = MailItem(
+            id = "a",
+            item_type = "sent",
+            encrypted_envelope = "",
+            envelope_nonce = SentMailResealCrypto.sentinel_nonce_b64(),
+            payload_unavailable = true,
+        )
+        coEvery { api.list_messages(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
+            MailItemsListResponse(items = listOf(listed), has_more = false)
+        coEvery { api.get_message("a") } returns sent_item("a", SentMailResealCrypto.seal("a".toByteArray(), old_pass))
+        val written = mutableMapOf<String, UpdateMailItemEnvelopeRequest>()
+        coEvery { api.update_envelope("a", any()) } answers { written[firstArg()] = secondArg() }
+
+        val summary = SentMailResealer(api).run(old_pass, new_pass)
+
+        assertEquals(SentMailResealSummary(checked = 1, rewritten = 1), summary)
+        assertArrayEquals("a".toByteArray(), SentMailResealCrypto.open(written.getValue("a").encrypted_envelope, new_pass))
+    }
+
+    @Test
+    fun counts_an_item_as_failed_when_its_envelope_cannot_be_loaded() = runTest {
+        val api = mail_api()
+        val listed = MailItem(
+            id = "a",
+            item_type = "sent",
+            encrypted_envelope = "",
+            envelope_nonce = SentMailResealCrypto.sentinel_nonce_b64(),
+            payload_unavailable = true,
+        )
+        coEvery { api.list_messages(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
+            MailItemsListResponse(items = listOf(listed), has_more = false)
+        coEvery { api.get_message("a") } throws IllegalStateException("too large")
+
+        val summary = SentMailResealer(api).run(old_pass, new_pass)
+
+        assertEquals(SentMailResealSummary(checked = 1, failed = 1), summary)
+    }
+
+    @Test
     fun reseals_sender_attachment_meta_with_the_envelope() = runTest {
         val api = mail_api()
         coEvery { api.list_messages(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns

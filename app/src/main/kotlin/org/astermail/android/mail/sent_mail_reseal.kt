@@ -246,7 +246,24 @@ class SentMailResealer @Inject constructor(
         throw last ?: IllegalStateException("sent mail listing failed")
     }
 
-    private suspend fun reseal_item(item: MailItem, old_passphrase: ByteArray, new_passphrase: ByteArray): Outcome {
+    private fun listing_dropped_envelope(item: MailItem): Boolean =
+        item.payload_unavailable == true ||
+            (item.encrypted_envelope.isNullOrBlank() && SentMailResealCrypto.is_sentinel_nonce(item.envelope_nonce))
+
+    private suspend fun load_full_item(item: MailItem): MailItem? = try {
+        mail_api.get_message(item.id).takeUnless { it.encrypted_envelope.isNullOrBlank() }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Throwable) {
+        null
+    }
+
+    private suspend fun reseal_item(listed: MailItem, old_passphrase: ByteArray, new_passphrase: ByteArray): Outcome {
+        val item = if (listing_dropped_envelope(listed)) {
+            load_full_item(listed) ?: return Outcome.FAILED
+        } else {
+            listed
+        }
         val sealed = item.encrypted_envelope
         if (sealed.isNullOrBlank() || !SentMailResealCrypto.is_sentinel_nonce(item.envelope_nonce)) {
             return reseal_converted_item_meta(item, old_passphrase, new_passphrase)
