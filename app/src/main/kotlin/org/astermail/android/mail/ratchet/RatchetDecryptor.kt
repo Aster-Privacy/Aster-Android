@@ -625,6 +625,7 @@ class RatchetDecryptor @Inject constructor(
                 saved_state: RatchetState?,
                 downgraded: Boolean = false,
                 held: Boolean = false,
+                key_held: Boolean = false,
             ) {
                 if (bootstrapped && !withContext(NonCancellable) { record_one_time_prekey_use(recipient) }) {
                     withContext(NonCancellable) {
@@ -643,6 +644,7 @@ class RatchetDecryptor @Inject constructor(
                         floor_pending = floor_unknown,
                         held = held,
                         opening_key = opened_by,
+                        key_held = key_held,
                     )
                     saved_state?.let { state_store.save(it) }
                     if (bootstrapped) {
@@ -817,15 +819,27 @@ class RatchetDecryptor @Inject constructor(
                 dropped_at_cap ||
                 continuity == SenderIdentityContinuity.CHANGED ||
                 (continuity != SenderIdentityContinuity.KNOWN && !directory_confirmed)
+            val key_change_held = !dropped_at_cap && !bootstrap_unconfirmed && !retired_sender_key
             if (!chained && history_retired) {
                 flag_sender_rotation(conversation_id, sender_email, identity_key)
-                settle(resolved, true, null, downgraded_from_account_bound, held = true)
+                settle(resolved, true, null, downgraded_from_account_bound, held = true, key_held = key_change_held)
                 return@with_lock resolved
             }
             if (!chained && state_loaded_locally &&
                 (bootstrap_claim != BootstrapClaim.FIRST || recipient.header.dh_public in loaded_dh_chains)
             ) {
-                settle(resolved, unconfirmed_sender, null, downgraded_from_account_bound, sender_held)
+                settle(
+                    resolved,
+                    unconfirmed_sender,
+                    null,
+                    downgraded_from_account_bound,
+                    sender_held,
+                    key_held = key_change_held && (
+                        history_retired ||
+                            continuity == SenderIdentityContinuity.CHANGED ||
+                            (continuity != SenderIdentityContinuity.KNOWN && !directory_confirmed)
+                        ),
+                )
                 return@with_lock resolved
             }
             if (!chained && state_loaded_locally &&
@@ -839,7 +853,7 @@ class RatchetDecryptor @Inject constructor(
                 )
             ) {
                 flag_sender_rotation(conversation_id, sender_email, identity_key)
-                settle(resolved, true, null, downgraded_from_account_bound, held = true)
+                settle(resolved, true, null, downgraded_from_account_bound, held = true, key_held = key_change_held)
                 return@with_lock resolved
             }
             if (chained && final_state.remote_identity_key == null && continuity == SenderIdentityContinuity.KNOWN) {
@@ -951,6 +965,7 @@ class RatchetDecryptor @Inject constructor(
         floor_pending: Boolean = false,
         held: Boolean = false,
         opening_key: String? = null,
+        key_held: Boolean = false,
     ) {
         if (message_id.isNullOrBlank()) return
         if (downgraded) runCatching { plaintext_cache.mark_downgraded(message_id) }
@@ -960,6 +975,27 @@ class RatchetDecryptor @Inject constructor(
             runCatching { plaintext_cache.is_downgraded(message_id) }.getOrDefault(true)
         runCatching { plaintext_cache.put(message_id, plaintext, sender_unauthenticated, unconfirmed, binding) }
         runCatching { plaintext_cache.record_opening_key(message_id, binding, opening_fingerprint(opening_key)) }
+        if (held && key_held && opening_key != null) {
+            runCatching { plaintext_cache.record_held_identity(message_id, identity_pins.fingerprint_of(opening_key)) }
+        }
+    }
+
+    suspend fun release_acknowledged(changes: List<IdentityChange>) {
+        val accepted = changes.filter { it.conversation_id.isNotBlank() && !it.conversation_id.startsWith("owner:") }
+        if (accepted.isEmpty()) return
+        val held_ids = runCatching { plaintext_cache.held_ids() }.getOrDefault(emptySet())
+        if (held_ids.isEmpty()) return
+        for (change in accepted) {
+            val pinned = runCatching { identity_pins.pinned_fingerprint(change.conversation_id) }.getOrNull()
+            if (pinned.isNullOrBlank() || pinned != change.current_fingerprint) continue
+            for (message_id in held_ids) {
+                if (plaintext_cache.held_identity(message_id) != pinned) continue
+                val bound = runCatching { plaintext_cache.get_bound(message_id) }.getOrNull()?.second ?: continue
+                if (bound.conversation_id != change.conversation_id) continue
+                runCatching { plaintext_cache.release_sender_held(message_id) }
+                runCatching { plaintext_cache.confirm_sender(message_id) }
+            }
+        }
     }
 
     private fun opening_fingerprint(identity_key: String?): String? {
@@ -1146,19 +1182,6 @@ class RatchetDecryptor @Inject constructor(
         } catch (_: Throwable) {
             return false
         }
-        val basis = try {
-            RatchetIdentityPinRules.entry_endorsement_basis(
-                pinned_fingerprint = pinned,
-                remembered_fingerprints = identity_pins.remembered_sender_fingerprints(sender_email),
-                retired_fingerprints = identity_pins.retired_fingerprints(conversation_id, sender_email),
-                has_history = identity_pins.has_identity_history(conversation_id, sender_email),
-                candidate_fingerprint = identity_pins.fingerprint_of(sender_identity_key),
-            )
-        } catch (c: CancellationException) {
-            throw c
-        } catch (_: Throwable) {
-            return false
-        } ?: return false
         val username = recipient_lookup_username(sender_email).ifEmpty { return false }
         val sibling = try {
             address_directory.sender_owner_sibling(username, sender_email, sender_identity_key)
@@ -1176,6 +1199,19 @@ class RatchetDecryptor @Inject constructor(
                 false
             }
         }
+        val basis = try {
+            RatchetIdentityPinRules.entry_endorsement_basis(
+                pinned_fingerprint = pinned,
+                remembered_fingerprints = identity_pins.remembered_sender_fingerprints(sender_email),
+                retired_fingerprints = identity_pins.retired_fingerprints(conversation_id, sender_email),
+                has_history = identity_pins.has_identity_history(conversation_id, sender_email),
+                candidate_fingerprint = identity_pins.fingerprint_of(sender_identity_key),
+            )
+        } catch (c: CancellationException) {
+            throw c
+        } catch (_: Throwable) {
+            return false
+        } ?: return false
         val vouch = try {
             address_directory.sender_entry_vouch(
                 username,

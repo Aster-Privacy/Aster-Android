@@ -642,10 +642,9 @@ open class AddressIdentityDirectory @Inject constructor(
         if (!verification.valid) return false
         val signature = entry.owner_signature?.takeIf { it.isNotBlank() } ?: return false
         return try {
-            val pinned = identity_pins.owner_key_pin(sender_email)?.takeIf { it.isNotBlank() } ?: return false
             val owner_key = keys.account_public_key(username, sender_email) ?: return false
             val served = PrekeyBindingVerifier.owner_fingerprint(owner_key) ?: return false
-            if (!pinned.equals(served, ignoreCase = true)) return false
+            if (!identity_pins.owner_key_authorizes_siblings(sender_email, served)) return false
             PrekeyBindingVerifier.verify_text(
                 signature,
                 owner_key,

@@ -507,7 +507,7 @@ class RatchetEncryptor @Inject constructor(
                     android.util.Log.w("AsterRatchet", "prekey bundle signature could not be checked: $result")
                 }
             }
-            OwnerKeyDecision.PIN_FIRST -> if (commit) {
+            OwnerKeyDecision.PIN_FIRST -> if (commit && !contact_identity_known(conversation_id, recipient_email)) {
                 if (!identity_pins.pin_owner_key_if_absent(recipient_email, served_owner.orEmpty())) {
                     throw RatchetEncryptionException(recipient_email, "recipient owner key pin unavailable")
                 }
@@ -559,6 +559,18 @@ class RatchetEncryptor @Inject constructor(
         )
         if (!accepted) reject_directory_bundle(conversation_id, recipient_email, bundle)
     }
+
+    private fun contact_identity_known(conversation_id: String, recipient_email: String): Boolean = try {
+        identity_pins.is_peer_pinned(recipient_email) ||
+            !identity_pins.pinned_fingerprint(conversation_id).isNullOrBlank()
+    } catch (c: kotlinx.coroutines.CancellationException) {
+        throw c
+    } catch (_: Throwable) {
+        true
+    }
+
+    private fun late_owner_pin(conversation_id: String, recipient_email: String, resolved: ResolvedRecipientBundle): Boolean =
+        resolved.owner_pin == OwnerPinStatus.FIRST && contact_identity_known(conversation_id, recipient_email)
 
     private suspend fun verify_identity_pin(
         conversation_id: String,
@@ -799,8 +811,9 @@ class RatchetEncryptor @Inject constructor(
             DirectoryTrust.REPLACED, DirectoryTrust.INVALID ->
                 reject_directory_bundle(conversation_id, recipient_email, bundle)
             DirectoryTrust.ENTRY -> {
+                val late_owner = late_owner_pin(conversation_id, recipient_email, resolved)
                 verify_identity_pin(conversation_id, recipient_email, bundle)
-                if (!address_directory.commit_owner_pin(recipient_email, resolved)) {
+                if (!late_owner && !address_directory.commit_owner_pin(recipient_email, resolved)) {
                     throw RatchetEncryptionException(recipient_email, "recipient owner key pin unavailable")
                 }
                 runCatching { identity_pins.mark_address_rooted(conversation_id, recipient_email) }
@@ -809,6 +822,10 @@ class RatchetEncryptor @Inject constructor(
             DirectoryTrust.ENDORSED -> {
                 if (identity_pins.fingerprint_of(bundle.kem_identity_key) in identity_pins.retired_fingerprints(conversation_id, recipient_email)) {
                     reject_directory_bundle(conversation_id, recipient_email, bundle)
+                }
+                if (late_owner_pin(conversation_id, recipient_email, resolved)) {
+                    verify_identity_pin(conversation_id, recipient_email, bundle)
+                    return true
                 }
                 if (!address_directory.commit_owner_pin(recipient_email, resolved)) {
                     throw RatchetEncryptionException(recipient_email, "recipient owner key pin unavailable")
@@ -916,6 +933,7 @@ class RatchetEncryptor @Inject constructor(
             if (state != null && reused_entry != null &&
                 (reused_entry.trust == DirectoryTrust.ENTRY || reused_entry.trust == DirectoryTrust.ENDORSED) &&
                 reused_entry.bundle.kem_identity_key == boot.recipient_identity_key &&
+                !late_owner_pin(conversation_id, recipient_email, reused_entry) &&
                 !address_directory.commit_owner_pin(recipient_email, reused_entry)
             ) {
                 throw RatchetEncryptionException(recipient_email, "recipient owner key pin unavailable")

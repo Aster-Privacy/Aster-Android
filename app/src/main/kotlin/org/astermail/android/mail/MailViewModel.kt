@@ -211,7 +211,12 @@ class MailViewModel @Inject constructor(
         identity_pins.unacknowledged_changes
 
     fun acknowledge_identity_change(sender_email: String) {
-        identity_pins.acknowledge_sender(sender_email)
+        release_acknowledged(identity_pins.acknowledge_sender(sender_email))
+    }
+
+    private fun release_acknowledged(changes: List<org.astermail.android.mail.ratchet.IdentityChange>) {
+        if (changes.isEmpty()) return
+        viewModelScope.launch { runCatching { repository.release_acknowledged_identity(changes) } }
     }
 
     val sender_alias_backfill_status: StateFlow<MailRepository.SenderAliasBackfillStatus> =
@@ -7853,7 +7858,7 @@ class MailViewModel @Inject constructor(
     }
 
     fun trust_new_keys_and_retry(pending_id: String, recipients: List<String>) {
-        recipients.forEach { identity_pins.acknowledge_sender(it) }
+        release_acknowledged(recipients.flatMap { identity_pins.acknowledge_sender(it) })
         retry_failed_send(pending_id)
     }
 
