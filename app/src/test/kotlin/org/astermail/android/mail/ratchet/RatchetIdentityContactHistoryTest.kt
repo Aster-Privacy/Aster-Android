@@ -33,6 +33,7 @@ import io.mockk.unmockkStatic
 import kotlinx.coroutines.test.runTest
 import org.astermail.android.api.ratchet.PrekeyBundleResponse
 import org.astermail.android.api.ratchet.RatchetApi
+import org.astermail.android.crypto.PgpKeyGenerator
 import org.astermail.android.crypto.ratchet.AddressIdentity
 import org.astermail.android.crypto.ratchet.AddressKeySource
 import org.astermail.android.crypto.ratchet.RatchetCrypto
@@ -64,6 +65,11 @@ class RatchetIdentityContactHistoryTest {
     private lateinit var session_key_store: SessionKeyStore
     private lateinit var store: RatchetIdentityPinStore
     private lateinit var decryptor: RatchetDecryptor
+    private lateinit var owner_keys: AddressOwnerKeys
+    private val owner_passphrase = "owner-sibling-fixture"
+    private val owner_pair by lazy {
+        PgpKeyGenerator.generate("Peer", peer_alias, owner_passphrase.toCharArray())
+    }
 
     private fun new_editor(): SharedPreferences.Editor {
         val staged = mutableListOf<(MutableMap<String, Any?>) -> Unit>()
@@ -231,6 +237,63 @@ class RatchetIdentityContactHistoryTest {
         assertEquals(fp(alias_key(second)), store.pinned_fingerprint(first_conversation))
     }
 
+    private fun serve_owner_key() {
+        coEvery { owner_keys.account_public_key(any(), any()) } returns owner_pair.armored_public_key
+    }
+
+    private suspend fun trust_owner() {
+        serve_owner_key()
+        val owner_fp = checkNotNull(PrekeyBindingVerifier.owner_fingerprint(owner_pair.armored_public_key))
+        assertTrue(store.pin_owner_key_if_absent(peer_alias, owner_fp))
+    }
+
+    private fun owner_signature_for(entry: PrekeyBundleResponse, form: String): String {
+        val text = AddressIdentity.owner_binding_text(
+            form,
+            entry.kem_identity_key,
+            entry.signed_prekey,
+            entry.pq_kem_public_key,
+        )
+        val armored = PrekeyBindingSigner.sign_cleartext(
+            owner_pair.armored_private_key,
+            owner_passphrase.toCharArray(),
+            text,
+        )
+        return java.util.Base64.getEncoder().encodeToString(armored.toByteArray(Charsets.UTF_8))
+    }
+
+    private fun address_entry(source: AddressKeySource, address: String): PrekeyBundleResponse {
+        val entry = checkNotNull(AddressIdentity.sign_entry(source, emptyList(), address))
+        return PrekeyBundleResponse(
+            user_id = "u_peer",
+            kem_identity_key = entry.kem_identity_key,
+            signed_prekey = entry.signed_prekey,
+            signed_prekey_signature = entry.signed_prekey_signature,
+            pq_kem_public_key = entry.pq_kem_public_key,
+            address_scoped = true,
+        )
+    }
+
+    private fun sibling_entry(account: AddressKeySource, address: String): PrekeyBundleResponse {
+        val entry = address_entry(account, address)
+        return entry.copy(owner_signature = owner_signature_for(entry, address))
+    }
+
+    private fun serve_at(address: String, entry: PrekeyBundleResponse) {
+        coEvery { ratchet_api.fetch_address_prekey_bundle(any(), address) } returns entry
+    }
+
+    private suspend fun continuity_for(
+        conversation_id: String,
+        sender: String,
+        key: String,
+    ): SenderIdentityContinuity =
+        call_private(
+            "sender_continuity",
+            listOf(String::class.java, String::class.java, String::class.java, Boolean::class.javaPrimitiveType!!, String::class.java),
+            listOf(conversation_id, sender, key, false, own_address),
+        ) as SenderIdentityContinuity
+
     @Before
     fun setup() {
         mockkObject(SecurePrefs)
@@ -262,7 +325,9 @@ class RatchetIdentityContactHistoryTest {
         every { session_key_store.get_user_email() } returns own_address
         every { session_key_store.get_ratchet_previous_keys_json() } returns null
         store = RatchetIdentityPinStore(mockk(relaxed = true), SessionKeyStore(null))
-        val directory = AddressIdentityDirectory(session_key_store, ratchet_api, store)
+        owner_keys = mockk()
+        coEvery { owner_keys.account_public_key(any(), any()) } returns null
+        val directory = AddressIdentityDirectory(session_key_store, ratchet_api, store, owner_keys)
         decryptor = RatchetDecryptor(
             state_store = mockk(relaxed = true),
             session_key_store = session_key_store,
@@ -378,7 +443,7 @@ class RatchetIdentityContactHistoryTest {
     }
 
     @Test
-    fun `a contact moved by the account bundle refuses a further move until acknowledged`() = runTest {
+    fun `the account bundle never moves a pinned contact on its own`() = runTest {
         val account = new_source()
         val moved = new_source()
         val next = new_source()
@@ -386,17 +451,13 @@ class RatchetIdentityContactHistoryTest {
         serve_account(account)
         val by_account = entry_for(moved, emptyList())
         serve(by_account)
-        assertTrue(rotation_accepted(first_conversation, by_account.kem_identity_key))
-        assertEquals(fp(by_account.kem_identity_key), store.pinned_fingerprint(first_conversation))
+        assertFalse(rotation_accepted(first_conversation, by_account.kem_identity_key))
+        assertEquals(fp(account.identity_public), store.pinned_fingerprint(first_conversation))
 
         val onward = entry_for(next, listOf(moved))
         serve(onward)
         assertFalse(rotation_accepted(first_conversation, onward.kem_identity_key))
-        assertEquals(fp(by_account.kem_identity_key), store.pinned_fingerprint(first_conversation))
-
-        store.acknowledge_sender(peer_alias)
-        assertTrue(rotation_accepted(first_conversation, onward.kem_identity_key))
-        assertEquals(fp(onward.kem_identity_key), store.pinned_fingerprint(first_conversation))
+        assertEquals(fp(account.identity_public), store.pinned_fingerprint(first_conversation))
     }
 
     @Test
@@ -543,7 +604,7 @@ class RatchetIdentityContactHistoryTest {
     }
 
     @Test
-    fun `a sighting of a replaced key raises no notice that could restore it`() = runTest {
+    fun `a held sighting of a replaced key raises a notice that cannot restore it`() = runTest {
         val first = new_source()
         val second = new_source()
         rotate_in_first_conversation(first, second)
@@ -554,8 +615,12 @@ class RatchetIdentityContactHistoryTest {
         store.flag_identity_change(first_conversation, peer_alias, alias_key(first), 3L)
         store.flag_sender_rotation(second_conversation, peer_alias, alias_key(first), 4L)
 
-        assertTrue(store.unacknowledged_changes.value.isEmpty())
+        val notices = store.unacknowledged_changes.value
+        assertTrue(notices.isNotEmpty())
+        assertTrue(notices.all { it.current_fingerprint == fp(alias_key(first)) })
+        assertTrue(notices.any { it.conversation_id == first_conversation })
         store.acknowledge_sender(peer_alias)
+        assertTrue(store.unacknowledged_changes.value.isEmpty())
         assertEquals(fp(alias_key(second)), store.pinned_fingerprint(first_conversation))
         assertTrue(fp(alias_key(first)) in store.retired_fingerprints(first_conversation, peer_alias))
     }
@@ -644,5 +709,134 @@ class RatchetIdentityContactHistoryTest {
             store.evaluate(first_conversation, peer_alias, alias_key(second)),
         )
         assertTrue(runCatching { store.is_retired_identity(first_conversation, peer_alias, alias_key(second)) }.isFailure)
+    }
+
+    @Test
+    fun `a contact alternating between the account key and an owner signed alias key keeps both`() = runTest {
+        val account = new_source()
+        trust_owner()
+        val alias_entry = sibling_entry(account, peer_alias)
+        val alias_identity = alias_entry.kem_identity_key
+        serve_at(peer_alias, alias_entry)
+        serve_account(account)
+        store.pin_if_absent(first_conversation, peer_alias, account.identity_public)
+        store.remember_sender_identity(peer_alias, account.identity_public)
+
+        assertEquals(SenderIdentityContinuity.KNOWN, continuity_for(first_conversation, peer_alias, alias_identity))
+        assertEquals(IdentityPinOutcome.UNCHANGED, store.record(first_conversation, peer_alias, alias_identity, 1L))
+        assertEquals(SenderIdentityContinuity.KNOWN, continuity_for(first_conversation, peer_alias, account.identity_public))
+        assertEquals(IdentityPinOutcome.UNCHANGED, store.record(first_conversation, peer_alias, account.identity_public, 2L))
+        assertEquals(SenderIdentityContinuity.KNOWN, continuity_for(first_conversation, peer_alias, alias_identity))
+        assertEquals(IdentityPinOutcome.UNCHANGED, store.record(first_conversation, peer_alias, alias_identity, 3L))
+
+        assertEquals(SenderIdentityContinuity.KNOWN, continuity_for(second_conversation, peer_alias, alias_identity))
+        assertEquals(IdentityPinOutcome.FIRST_CONTACT, store.record(second_conversation, peer_alias, alias_identity, 4L))
+        assertEquals(SenderIdentityContinuity.KNOWN, continuity_for(second_conversation, peer_alias, account.identity_public))
+        assertEquals(IdentityPinOutcome.UNCHANGED, store.record(second_conversation, peer_alias, account.identity_public, 5L))
+
+        assertEquals(fp(account.identity_public), store.pinned_fingerprint(first_conversation))
+        for (conversation in listOf(first_conversation, second_conversation)) {
+            val retired = store.retired_fingerprints(conversation, peer_alias)
+            assertFalse(fp(account.identity_public) in retired)
+            assertFalse(fp(alias_identity) in retired)
+        }
+        assertTrue(store.unacknowledged_changes.value.isEmpty())
+        assertEquals(IdentityPinOutcome.UNCHANGED, store.evaluate(first_conversation, peer_alias, alias_identity))
+    }
+
+    @Test
+    fun `owner signed keys for each alias spelling live side by side`() = runTest {
+        val account = new_source()
+        trust_owner()
+        serve_account(account)
+        store.pin_if_absent(first_conversation, peer_alias, account.identity_public)
+        store.remember_sender_identity(peer_alias, account.identity_public)
+        val spellings = listOf("peer.side@aster.cx", "peerside@aster.cx", "peer.side+news@aster.cx")
+        val keys = spellings.associateWith { form ->
+            sibling_entry(account, form).also { serve_at(form, it) }.kem_identity_key
+        }
+        assertEquals(spellings.size, keys.values.distinct().size)
+
+        for (form in spellings) {
+            val conversation = "conv-$form"
+            assertEquals(SenderIdentityContinuity.KNOWN, continuity_for(conversation, form, keys.getValue(form)))
+            assertEquals(IdentityPinOutcome.FIRST_CONTACT, store.record(conversation, form, keys.getValue(form), 1L))
+        }
+        val every_key = keys.values + account.identity_public
+        for (form in spellings) {
+            val conversation = "conv-$form"
+            for (key in every_key) {
+                assertEquals(SenderIdentityContinuity.KNOWN, continuity_for(conversation, form, key))
+                assertEquals(IdentityPinOutcome.UNCHANGED, store.record(conversation, form, key, 2L))
+            }
+            val retired = store.retired_fingerprints(conversation, form)
+            assertTrue(every_key.none { fp(it) in retired })
+            assertEquals(fp(keys.getValue(form)), store.pinned_fingerprint(conversation))
+        }
+        assertTrue(store.unacknowledged_changes.value.isEmpty())
+    }
+
+    @Test
+    fun `an alias key is a sibling only with an owner signature over its exact address`() = runTest {
+        val account = new_source()
+        serve_account(account)
+        store.pin_if_absent(first_conversation, peer_alias, account.identity_public)
+        val signed = sibling_entry(account, peer_alias)
+
+        serve_owner_key()
+        serve_at(peer_alias, signed)
+        assertFalse(rotation_accepted(first_conversation, signed.kem_identity_key))
+
+        trust_owner()
+        val unsigned = address_entry(account, peer_alias)
+        serve_at(peer_alias, unsigned)
+        assertFalse(rotation_accepted(first_conversation, unsigned.kem_identity_key))
+
+        val other_form = unsigned.copy(owner_signature = owner_signature_for(unsigned, "peerside@aster.cx"))
+        serve_at(peer_alias, other_form)
+        assertFalse(rotation_accepted(first_conversation, other_form.kem_identity_key))
+
+        val stranger = address_entry(new_source(), peer_alias)
+        val replayed = stranger.copy(owner_signature = signed.owner_signature)
+        serve_at(peer_alias, replayed)
+        assertFalse(rotation_accepted(first_conversation, replayed.kem_identity_key))
+
+        assertEquals(fp(account.identity_public), store.pinned_fingerprint(first_conversation))
+        assertFalse(fp(account.identity_public) in store.retired_fingerprints(first_conversation, peer_alias))
+
+        serve_at(peer_alias, signed)
+        assertTrue(rotation_accepted(first_conversation, signed.kem_identity_key))
+        assertEquals(fp(account.identity_public), store.pinned_fingerprint(first_conversation))
+        assertFalse(fp(account.identity_public) in store.retired_fingerprints(first_conversation, peer_alias))
+        assertTrue(store.unacknowledged_changes.value.isEmpty())
+    }
+
+    @Test
+    fun `a replayed account bundle does not vouch for a new key in a pinned conversation without history`() = runTest {
+        val account = new_source()
+        store.pin_if_absent(first_conversation, peer_alias, account.identity_public)
+        serve_account(account)
+        val chosen = address_entry(new_source(), peer_alias)
+        serve_at(peer_alias, chosen)
+
+        assertFalse(rotation_accepted(first_conversation, chosen.kem_identity_key))
+        assertEquals(fp(account.identity_public), store.pinned_fingerprint(first_conversation))
+        assertNotEquals(SenderIdentityContinuity.KNOWN, inbound_continuity(first_conversation, chosen.kem_identity_key))
+        assertTrue(store.unacknowledged_changes.value.isEmpty())
+    }
+
+    @Test
+    fun `a new conversation is not pinned to a third key while a move awaits review`() = runTest {
+        val first = new_source()
+        val second = new_source()
+        val third = new_source()
+        rotate_in_first_conversation(first, second)
+        assertTrue(store.unacknowledged_changes.value.isNotEmpty())
+
+        store.pin_if_absent(second_conversation, peer_alias, alias_key(third))
+        assertNull(store.pinned_fingerprint(second_conversation))
+
+        store.pin_if_absent(second_conversation, peer_alias, alias_key(second))
+        assertEquals(fp(alias_key(second)), store.pinned_fingerprint(second_conversation))
     }
 }

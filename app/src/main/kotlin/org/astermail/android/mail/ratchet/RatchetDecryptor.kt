@@ -815,6 +815,7 @@ class RatchetDecryptor @Inject constructor(
                 history_retired ||
                 bootstrap_unconfirmed ||
                 dropped_at_cap ||
+                continuity == SenderIdentityContinuity.CHANGED ||
                 (continuity != SenderIdentityContinuity.KNOWN && !directory_confirmed)
             if (!chained && history_retired) {
                 flag_sender_rotation(conversation_id, sender_email, identity_key)
@@ -1159,6 +1160,22 @@ class RatchetDecryptor @Inject constructor(
             return false
         } ?: return false
         val username = recipient_lookup_username(sender_email).ifEmpty { return false }
+        val sibling = try {
+            address_directory.sender_owner_sibling(username, sender_email, sender_identity_key)
+        } catch (c: CancellationException) {
+            throw c
+        } catch (_: Throwable) {
+            false
+        }
+        if (sibling) {
+            return try {
+                identity_pins.adopt_sibling_identity(sender_email, sender_identity_key)
+            } catch (c: CancellationException) {
+                throw c
+            } catch (_: Throwable) {
+                false
+            }
+        }
         val vouch = try {
             address_directory.sender_entry_vouch(
                 username,

@@ -615,6 +615,54 @@ open class AddressIdentityDirectory @Inject constructor(
         account_fingerprints,
     ) != EntryVouch.NONE
 
+    suspend fun sender_owner_sibling(
+        username: String,
+        sender_email: String,
+        sender_identity_key: String,
+    ): Boolean {
+        if (sender_identity_key.isBlank()) return false
+        val keys = owner_keys ?: return false
+        val form = AddressIdentity.normalize(sender_email)
+        if (form.isBlank()) return false
+        val entry = try {
+            ratchet_api.fetch_address_prekey_bundle(username, sender_email)
+        } catch (c: CancellationException) {
+            throw c
+        } catch (_: Throwable) {
+            null
+        } ?: return false
+        if (entry.address_scoped != true || entry.kem_identity_key != sender_identity_key) return false
+        val verification = AddressIdentity.verify_entry(
+            form,
+            entry.kem_identity_key,
+            entry.signed_prekey,
+            entry.signed_prekey_signature,
+            entry.pq_kem_public_key,
+        )
+        if (!verification.valid) return false
+        val signature = entry.owner_signature?.takeIf { it.isNotBlank() } ?: return false
+        return try {
+            val pinned = identity_pins.owner_key_pin(sender_email)?.takeIf { it.isNotBlank() } ?: return false
+            val owner_key = keys.account_public_key(username, sender_email) ?: return false
+            val served = PrekeyBindingVerifier.owner_fingerprint(owner_key) ?: return false
+            if (!pinned.equals(served, ignoreCase = true)) return false
+            PrekeyBindingVerifier.verify_text(
+                signature,
+                owner_key,
+                AddressIdentity.owner_binding_text(
+                    form,
+                    entry.kem_identity_key,
+                    entry.signed_prekey,
+                    entry.pq_kem_public_key,
+                ),
+            ) == PrekeyBindingResult.VERIFIED
+        } catch (c: CancellationException) {
+            throw c
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     suspend fun sender_entry_vouch(
         username: String,
         sender_email: String,

@@ -103,7 +103,7 @@ object RatchetIdentityPinRules {
         if (pinned != null) {
             return EntryEndorsementBasis(
                 endorsers = listOf(pinned),
-                account_fingerprints = if (has_history) emptyList() else listOf(pinned),
+                account_fingerprints = emptyList(),
             )
         }
         val known = remembered_fingerprints.filter { it.isNotBlank() && it !in retired_fingerprints }.distinct()
