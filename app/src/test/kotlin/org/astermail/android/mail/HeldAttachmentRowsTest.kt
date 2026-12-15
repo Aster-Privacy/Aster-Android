@@ -85,13 +85,18 @@ class HeldAttachmentRowsTest {
 
     @Test
     fun files_read_from_the_decrypted_body_stay() {
-        val local = row(DecryptedMimeAttachments.ID_PREFIX + "0", null)
-        val held = mapOf(message to listOf(local))
+        DecryptedMimeAttachments.put(
+            message,
+            listOf(MimeAttachmentPart("a.pdf", "application/pdf", null, false, "data".toByteArray())),
+        )
+        val local = DecryptedMimeAttachments.attachments_for(message)
+        val held = mapOf(message to local)
         InboundAttachmentKeyStore.register_sealed_manifest(message, JSONArray())
 
         val shown = drop_unlisted_attachments(held, setOf(message))
+        DecryptedMimeAttachments.clear()
 
-        assertEquals(listOf(local), shown[message])
+        assertEquals(local, shown[message])
     }
 
     @Test

@@ -6955,6 +6955,9 @@ class MailRepository @Inject constructor(
         expected_mail_item_id: String? = null,
     ): Result<org.astermail.android.ui.mail.MessageAttachment> {
         if (DecryptedMimeAttachments.is_local(attachment_id)) {
+            if (!DecryptedMimeAttachments.owned_by(attachment_id, expected_mail_item_id)) {
+                return Result.failure(NoSuchElementException())
+            }
             return DecryptedMimeAttachments.attachment_for(attachment_id)
                 ?.let { Result.success(it) }
                 ?: Result.failure(NoSuchElementException())
@@ -7000,7 +7003,12 @@ class MailRepository @Inject constructor(
         attachment_id: String,
         expected_mail_item_id: String? = null,
     ): Result<Pair<org.astermail.android.ui.mail.MessageAttachment, ByteArray>> {
-        if (DecryptedMimeAttachments.is_local(attachment_id)) return read_local_attachment(attachment_id)
+        if (DecryptedMimeAttachments.is_local(attachment_id)) {
+            if (!DecryptedMimeAttachments.owned_by(attachment_id, expected_mail_item_id)) {
+                return Result.failure(NoSuchElementException())
+            }
+            return read_local_attachment(attachment_id)
+        }
         return try {
             val att = fetch_owned_attachment(attachment_id, expected_mail_item_id)
             val (meta, data) = with_attachment_key_recovery(

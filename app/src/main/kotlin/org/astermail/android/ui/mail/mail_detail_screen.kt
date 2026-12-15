@@ -625,7 +625,9 @@ internal fun inline_image_sources(
         val used = aliases.filter { it in referenced }
         if (used.isEmpty()) continue
         if (used.all { resolved.containsKey(it) }) continue
-        val local = org.astermail.android.mail.DecryptedMimeAttachments.bytes_for(att.id)
+        val is_local_part = org.astermail.android.mail.DecryptedMimeAttachments.is_local(att.id)
+        if (is_local_part && !org.astermail.android.mail.DecryptedMimeAttachments.owned_by(att.id, att.mail_item_id)) continue
+        val local = if (is_local_part) org.astermail.android.mail.DecryptedMimeAttachments.bytes_for(att.id) else null
         if (local != null) {
             if (local.isEmpty() || local.size > org.astermail.android.mail.INLINE_IMAGE_MAX_BYTES || local.size > budget) continue
             budget -= local.size

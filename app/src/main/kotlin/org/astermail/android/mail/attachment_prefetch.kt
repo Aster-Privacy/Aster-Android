@@ -129,8 +129,11 @@ fun drop_unlisted_attachments(
         val rows = attachments[message_id] ?: continue
         if (!InboundAttachmentKeyStore.has_sealed_list(message_id)) continue
         val kept = rows.filter { row ->
-            row.id.startsWith(DecryptedMimeAttachments.ID_PREFIX) ||
-                (row.mail_item_id == message_id && InboundAttachmentKeyStore.is_row_listed(message_id, row.seq_num))
+            if (DecryptedMimeAttachments.is_local(row.id)) {
+                DecryptedMimeAttachments.is_listed_for(message_id, row)
+            } else {
+                row.mail_item_id == message_id && InboundAttachmentKeyStore.is_row_listed(message_id, row.seq_num)
+            }
         }
         if (kept.size != rows.size) result = result + (message_id to kept)
     }
