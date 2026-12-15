@@ -599,6 +599,32 @@ internal fun with_intrinsic_size(tag: String, size: Pair<Int, Int>?): String {
     return tag.substring(0, end).trimEnd() + insert + tag.substring(end)
 }
 
+internal fun inline_image_candidates(
+    message_id: String,
+    own: List<MessageAttachment>,
+    thread: List<MessageAttachment>,
+    sealed: Boolean,
+): List<MessageAttachment> {
+    if (sealed) return (own + thread).filter { is_listed_inline_part(message_id, it) }
+    return (own + thread).filter { att -> att.mail_item_id.let { it == null || is_listed_inline_part(it, att) } }
+}
+
+private fun is_listed_inline_part(owner_id: String, att: MessageAttachment): Boolean {
+    if (owner_id.isBlank() || att.mail_item_id != owner_id) return false
+    if (org.astermail.android.mail.DecryptedMimeAttachments.is_local(att.id)) {
+        return org.astermail.android.mail.DecryptedMimeAttachments.is_listed_for(owner_id, att)
+    }
+    return org.astermail.android.mail.InboundAttachmentKeyStore.is_row_listed(owner_id, att.seq_num)
+}
+
+internal fun inline_image_sources(
+    body_html: String,
+    message_id: String,
+    own: List<MessageAttachment>,
+    thread: List<MessageAttachment>,
+    sealed: Boolean = org.astermail.android.mail.InboundAttachmentKeyStore.is_sealed(message_id),
+): Map<String, String> = inline_image_sources(body_html, inline_image_candidates(message_id, own, thread, sealed))
+
 internal fun inline_image_sources(
     body_html: String,
     attachments: List<MessageAttachment>,
@@ -626,7 +652,7 @@ internal fun inline_image_sources(
         if (used.isEmpty()) continue
         if (used.all { resolved.containsKey(it) }) continue
         val is_local_part = org.astermail.android.mail.DecryptedMimeAttachments.is_local(att.id)
-        if (is_local_part && !org.astermail.android.mail.DecryptedMimeAttachments.owned_by(att.id, att.mail_item_id)) continue
+        if (is_local_part && !att.mail_item_id.let { it != null && org.astermail.android.mail.DecryptedMimeAttachments.is_listed_for(it, att) }) continue
         val local = if (is_local_part) org.astermail.android.mail.DecryptedMimeAttachments.bytes_for(att.id) else null
         if (local != null) {
             if (local.isEmpty() || local.size > org.astermail.android.mail.INLINE_IMAGE_MAX_BYTES || local.size > budget) continue
@@ -4195,7 +4221,13 @@ internal fun expanded_message(
             )
         }
 
-        val inline_images_seed = remember(msg.id) { inline_images_memo.get(msg.id, msg.body_html.orEmpty()) }
+        val inline_images_seed = remember(msg.id) {
+            inline_images_memo.get(
+                msg.id,
+                msg.body_html.orEmpty(),
+                org.astermail.android.mail.InboundAttachmentKeyStore.has_sealed_list(msg.id),
+            )
+        }
         val inline_images_html = remember(msg.id) { arrayOf(if (inline_images_seed != null) msg.body_html else null) }
         val inline_images by produceState(
             initialValue = inline_images_seed ?: emptyMap(),
@@ -4204,15 +4236,13 @@ internal fun expanded_message(
             thread_attachments,
         ) {
             val html_now = msg.body_html.orEmpty()
-            val resolved = withContext(kotlinx.coroutines.Dispatchers.Default) {
-                inline_image_sources(
-                    html_now,
-                    msg.attachments + thread_attachments,
-                )
+            val (sealed_now, resolved) = withContext(kotlinx.coroutines.Dispatchers.Default) {
+                val sealed = org.astermail.android.mail.InboundAttachmentKeyStore.is_sealed(msg.id)
+                sealed to inline_image_sources(html_now, msg.id, msg.attachments, thread_attachments, sealed)
             }
-            if (!keeps_inline_images(value, resolved, inline_images_html[0] == html_now)) value = resolved
+            if (sealed_now || !keeps_inline_images(value, resolved, inline_images_html[0] == html_now)) value = resolved
             inline_images_html[0] = html_now
-            inline_images_memo.put(msg.id, html_now, value)
+            inline_images_memo.put(msg.id, html_now, value, sealed_now)
         }
 
         val body_settings_state by shared_settings_view_model().state.collectAsStateWithLifecycle()
