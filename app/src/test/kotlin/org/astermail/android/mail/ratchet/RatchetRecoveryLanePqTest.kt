@@ -72,7 +72,7 @@ class RatchetRecoveryLanePqTest {
     private lateinit var session_key_store: SessionKeyStore
     private val account_a = "account-a"
     private val account_b = "account-b"
-    private var active_account = account_a
+    private var active_account: String? = account_a
     private lateinit var ratchet_api: RatchetApi
     private lateinit var syncer: RatchetStateSyncer
     private lateinit var keys_api: KeysApi
@@ -362,13 +362,44 @@ class RatchetRecoveryLanePqTest {
     fun `a dropped lane files under the account that queued the send after a switch`() = runTest {
         serve_bundle(post_quantum = true)
         coEvery { ratchet_api.fetch_lane_key(any(), any()) } returns null
-        every { identity_pins.lane_key_pin(recipient_email) } returns LaneSenderPin.PINNED
-        active_account = account_b
+        every { identity_pins.lane_key_pin(recipient_email) } answers {
+            active_account = account_b
+            LaneSenderPin.PINNED
+        }
 
         with_queued_send_owner(account_a) { send() }
 
         assertTrue(RecoveryLaneDrops.is_dropped(account_a, recipient_email))
         assertFalse(RecoveryLaneDrops.is_dropped(account_b, recipient_email))
+    }
+
+    @Test
+    fun `a queued send is never sealed once the session holds another account`() = runTest {
+        serve_bundle(post_quantum = true)
+        coEvery { ratchet_api.fetch_lane_key(any(), any()) } returns null
+        every { identity_pins.lane_key_pin(recipient_email) } returns LaneSenderPin.PINNED
+        active_account = account_b
+
+        val refused = runCatching { with_queued_send_owner(account_a) { send() } }.exceptionOrNull()
+
+        assertTrue(refused is QueuedSendOwnerChangedException)
+        coVerify(exactly = 0) { state_store.save(any()) }
+        assertFalse(RecoveryLaneDrops.is_dropped(account_a, recipient_email))
+        assertFalse(RecoveryLaneDrops.is_dropped(account_b, recipient_email))
+    }
+
+    @Test
+    fun `a queued send still seals when the session account is unreadable or matches`() = runTest {
+        serve_bundle(post_quantum = true)
+        coEvery { ratchet_api.fetch_lane_key(any(), any()) } returns null
+        every { identity_pins.lane_key_pin(recipient_email) } returns LaneSenderPin.PINNED
+        active_account = account_a.uppercase()
+        with_queued_send_owner(account_a) { send() }
+        assertTrue(RecoveryLaneDrops.is_dropped(account_a, recipient_email))
+
+        active_account = null
+        with_queued_send_owner(account_a) { send() }
+        assertTrue(RecoveryLaneDrops.is_dropped(account_a, recipient_email))
     }
 
     @Test

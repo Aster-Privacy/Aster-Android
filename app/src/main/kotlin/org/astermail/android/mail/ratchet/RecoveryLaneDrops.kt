@@ -23,6 +23,7 @@ package org.astermail.android.mail.ratchet
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.currentCoroutineContext
+import org.astermail.android.auth.same_account
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -40,6 +41,15 @@ suspend fun <T> with_queued_send_owner(account: String?, block: suspend () -> T)
 
 suspend fun lane_drop_owner(live: () -> String?): String? =
     currentCoroutineContext()[QueuedSendOwner]?.account ?: live()
+
+class QueuedSendOwnerChangedException(recipient: String?) :
+    RatchetEncryptionException(recipient, "account changed before seal")
+
+suspend fun require_queued_send_owner(recipient: String?, live: () -> String?) {
+    val queued = currentCoroutineContext()[QueuedSendOwner]?.account ?: return
+    val current = live()?.trim()?.takeIf { it.isNotEmpty() } ?: return
+    if (!same_account(queued.trim(), current)) throw QueuedSendOwnerChangedException(recipient)
+}
 
 object RecoveryLaneDrops {
     const val SHOWN_AFTER_MS = 2_000L

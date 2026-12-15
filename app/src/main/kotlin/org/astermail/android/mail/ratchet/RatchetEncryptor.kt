@@ -1179,6 +1179,7 @@ class RatchetEncryptor @Inject constructor(
             throw RecoveryLaneDowngradeException(recipient_email)
         }
 
+        require_queued_send_owner(recipient_email) { session_key_store.get_user_id() }
         val encrypted = DoubleRatchet.encrypt(state, body)
 
         val recovery = try {

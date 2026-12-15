@@ -2572,6 +2572,10 @@ class MailRepository @Inject constructor(
             PendingSendOutcome.SENT
         } else {
             val err = result.exceptionOrNull()
+            if (has_cause(err) { it is org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException }) {
+                runCatching { pending_send_dao().mark_pending(pending_id) }
+                return bounded_retry_outcome(attempt)
+            }
             if (BuildConfig.DEBUG) {
                 android.util.Log.w(
                     "MailRepository",
@@ -8758,6 +8762,8 @@ class MailRepository @Inject constructor(
                     },
                 )
             }
+        } catch (t: org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException) {
+            throw t
         } catch (t: org.astermail.android.mail.ratchet.HandshakeFloorRefusedException) {
             throw E2eEncryptionException(context.getString(R.string.e2e_handshake_floor_refused), t)
         } catch (t: org.astermail.android.mail.ratchet.PostQuantumUnavailableException) {
@@ -10729,6 +10735,7 @@ internal fun client_send_id_for(pending_id: String): String? =
     pending_id.takeIf { client_send_id_pattern.matches(it) }
 
 internal fun is_permanent_send_failure_cause(err: Throwable?): Boolean {
+    if (has_cause(err) { it is org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException }) return false
     if (has_cause(err) { it is ExternalKeyPinUnavailableException }) return false
     if (has_cause(err) { it is org.astermail.android.mail.ratchet.RecipientLookupUnavailableException }) return false
     if (has_cause(err) { it is ExternalKeyChangedException }) return true

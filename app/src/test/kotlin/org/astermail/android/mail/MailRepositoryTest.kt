@@ -665,6 +665,15 @@ class MailRepositoryTest {
     }
 
     @Test
+    fun `a send refused for an account change is retried, not failed`() {
+        val err = IllegalStateException(
+            "wrapped",
+            org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException("kchaos@aster.cx"),
+        )
+        assertFalse(is_permanent_send_failure_cause(err))
+    }
+
+    @Test
     fun `an unreadable pin store makes a required send retry later`() = runTest {
         val passphrase = "unreadable pin passphrase".toCharArray()
         outside_key(passphrase)
