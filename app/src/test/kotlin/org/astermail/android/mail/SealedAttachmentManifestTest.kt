@@ -34,6 +34,7 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -178,7 +179,6 @@ class SealedAttachmentManifestTest {
         assertFalse(InboundAttachmentKeyStore.register_sealed_manifest(item, bad_seq))
         assertFalse(InboundAttachmentKeyStore.register_sealed_manifest(item, no_key))
         assertFalse(InboundAttachmentKeyStore.register_sealed_manifest(item, fraction))
-        assertFalse(InboundAttachmentKeyStore.register_sealed_manifest(item, JSONArray()))
         assertFalse(InboundAttachmentKeyStore.register_sealed_manifest(null, JSONArray().put(manifest_entry(0))))
         assertFalse(InboundAttachmentKeyStore.is_sealed(item))
 
@@ -285,15 +285,49 @@ class SealedAttachmentManifestTest {
     }
 
     @Test
-    fun a_bundle_without_attachments_carries_no_manifest() {
+    fun a_bundle_without_attachments_writes_an_empty_list() {
         assertNull(plan_sealed_attachments(emptyList(), ::java_decode))
 
         val text = build_subject_bundle_text("Hi", "<p>Hi</p>", null, null)
         val empty = build_subject_bundle_text("Hi", "<p>Hi</p>", null, JSONArray())
 
-        assertNull(extract_subject_bundle(text).attachment_manifest)
-        assertNull(extract_subject_bundle(empty).attachment_manifest)
-        assertFalse(InboundAttachmentKeyStore.register_sealed_manifest(item, extract_subject_bundle(text).attachment_manifest))
+        assertEquals(text, empty)
+        val payload = JSONObject(text.removePrefix(ASTER_SUBJECT_BUNDLE_PREFIX))
+        assertFalse(payload.has("details"))
+        assertEquals(0, payload.getJSONArray("attachment_manifest").length())
+        assertEquals(0, extract_subject_bundle(text).attachment_manifest?.length())
+    }
+
+    @Test
+    fun an_empty_list_keeps_every_attachment_row_out() {
+        assertTrue(InboundAttachmentKeyStore.register_sealed_manifest(item, JSONArray()))
+
+        assertTrue(InboundAttachmentKeyStore.is_sealed(item))
+        assertFalse(InboundAttachmentKeyStore.is_row_listed(item, 0))
+        assertTrue(InboundAttachmentKeyStore.listed_entries(item).isEmpty())
+        InboundAttachmentKeyStore.register(item, 0, b64(sealed_key))
+        assertNull(InboundAttachmentKeyStore.key(item, 0))
+        try {
+            open(seal(payload, sealed_key), session_key = b64(sealed_key))
+            fail("expected AttachmentKeyUnavailableException")
+        } catch (_: AttachmentKeyUnavailableException) {
+        }
+    }
+
+    @Test
+    fun details_without_a_list_keep_the_older_path() {
+        val details = build_sealed_details("Me", listOf("you@astermail.org"), emptyList())
+        val older = ASTER_SUBJECT_BUNDLE_PREFIX + JSONObject()
+            .put("s", "Hi")
+            .put("b", "<p>Hi</p>")
+            .put("details", serialize_sealed_details(details))
+            .toString()
+        val bundle = extract_subject_bundle(older)
+
+        assertNotNull(bundle.details)
+        assertNull(bundle.attachment_manifest)
+        assertFalse(InboundAttachmentKeyStore.register_sealed_manifest(item, bundle.attachment_manifest))
         assertFalse(InboundAttachmentKeyStore.is_sealed(item))
+        assertTrue(InboundAttachmentKeyStore.is_row_listed(item, 0))
     }
 }

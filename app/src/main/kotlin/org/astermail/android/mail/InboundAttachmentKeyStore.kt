@@ -153,7 +153,7 @@ object InboundAttachmentKeyStore {
     }
 
     fun register_sealed_manifest(mail_item_id: String?, manifest: org.json.JSONArray?): Boolean {
-        if (mail_item_id.isNullOrBlank() || manifest == null || manifest.length() == 0) return false
+        if (mail_item_id.isNullOrBlank() || manifest == null) return false
         val entries = LinkedHashMap<Int, InboundAttachmentEntry>()
         for (index in 0 until manifest.length()) {
             val raw = manifest.opt(index) as? org.json.JSONObject ?: return false
