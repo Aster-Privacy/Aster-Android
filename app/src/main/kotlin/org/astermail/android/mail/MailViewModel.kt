@@ -3795,7 +3795,13 @@ class MailViewModel @Inject constructor(
                     plan = plan_attachment_prefetch(metas),
                     metas = metas,
                     fetch_message = { id -> repository.fetch_attachments_for_message(id) },
-                    fetch_attachment = { id -> repository.fetch_attachment(id, owner_of_attachment(metas, id)) },
+                    fetch_attachment = { message_id, id ->
+                        if (attachment_id_is_shared(_thread_state.value.attachments + metas, id)) {
+                            Result.failure(IllegalStateException("attachment id is shared by more than one message"))
+                        } else {
+                            repository.fetch_attachment(id, message_id)
+                        }
+                    },
                 )
                 if (results.isEmpty()) return@launch
                 _thread_state.update { state ->
@@ -3823,6 +3829,7 @@ class MailViewModel @Inject constructor(
 
     fun download_attachment(
         attachment: MessageAttachment,
+        owner_id: String,
         on_result: (Result<Pair<MessageAttachment, ByteArray>>) -> Unit,
     ) {
         viewModelScope.launch(Dispatchers.IO) {
@@ -3833,14 +3840,20 @@ class MailViewModel @Inject constructor(
                 kotlinx.coroutines.withContext(Dispatchers.Main) { on_result(result) }
                 return@launch
             }
-            val owner = owner_of_attachment(_thread_state.value.attachments, attachment.id) ?: attachment.mail_item_id
+            if (attachment_id_is_shared(_thread_state.value.attachments, attachment.id)) {
+                val refused = Result.failure<Pair<MessageAttachment, ByteArray>>(
+                    IllegalStateException("attachment id is shared by more than one message"),
+                )
+                kotlinx.coroutines.withContext(Dispatchers.Main) { on_result(refused) }
+                return@launch
+            }
             val inline = if (!attachment.encrypted_data.isNullOrBlank() && !attachment.data_nonce.isNullOrBlank()) {
                 runCatching {
                     val bytes = repository.decrypt_attachment_data(
                         attachment.encrypted_data,
                         attachment.data_nonce,
                         attachment.session_key ?: "",
-                        owner,
+                        owner_id,
                         attachment.seq_num,
                     )
                     Pair(attachment, bytes)
@@ -3849,7 +3862,7 @@ class MailViewModel @Inject constructor(
                 null
             }
             val result = inline?.takeIf { it.isSuccess }
-                ?: repository.download_attachment(attachment.id, owner)
+                ?: repository.download_attachment(attachment.id, owner_id)
             kotlinx.coroutines.withContext(Dispatchers.Main) {
                 on_result(result)
             }

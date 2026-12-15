@@ -109,13 +109,15 @@ class AttachmentPrefetchTest {
                 in_flight.decrementAndGet()
                 Result.success(listOf(att("s", mb).copy(encrypted_data = "s_data", data_nonce = "n")))
             },
-            fetch_attachment = { id ->
+            fetch_attachment = { _, id ->
                 val now = in_flight.incrementAndGet()
                 peak.updateAndGet { maxOf(it, now) }
                 synchronized(fetched_attachments) { fetched_attachments += id }
                 delay(10)
                 in_flight.decrementAndGet()
-                Result.success(logo.copy(encrypted_data = "logo_data", data_nonce = "logo_nonce", session_key = "k"))
+                Result.success(
+                    logo.copy(encrypted_data = "logo_data", data_nonce = "logo_nonce", session_key = "k", mail_item_id = "big"),
+                )
             },
         )
         assertTrue(peak.get() <= 2)
@@ -127,5 +129,47 @@ class AttachmentPrefetchTest {
         assertEquals("logo_nonce", big[1].data_nonce)
         assertEquals("<logo@mail>", big[1].content_id)
         assertEquals("s_data", results.getValue("small").single().encrypted_data)
+    }
+
+    @Test
+    fun never_fetches_an_inline_part_whose_id_another_message_reuses() = runBlocking {
+        val logo = att("logo", 40 * 1024).copy(content_id = "<logo@mail>", content_type = "image/png", mail_item_id = "big")
+        val pdf = att("pdf", 50 * mb).copy(mail_item_id = "big")
+        val metas = mapOf(
+            "sibling" to listOf(att("logo", 1024).copy(mail_item_id = "sibling")),
+            "big" to listOf(pdf, logo),
+        )
+        val asked = mutableListOf<Pair<String, String>>()
+        val results = prefetch_thread_attachments(
+            plan = AttachmentPrefetchPlan(emptyList(), mapOf("big" to listOf("logo"))),
+            metas = metas,
+            fetch_message = { Result.success(emptyList()) },
+            fetch_attachment = { message_id, id ->
+                synchronized(asked) { asked += message_id to id }
+                Result.success(logo.copy(encrypted_data = "planted", data_nonce = "n", mail_item_id = "sibling"))
+            },
+        )
+        assertTrue(asked.isEmpty())
+        assertTrue("big" !in results)
+    }
+
+    @Test
+    fun keeps_a_loaded_part_only_for_the_message_it_belongs_to() = runBlocking {
+        val logo = att("logo", 40 * 1024).copy(content_id = "<logo@mail>", content_type = "image/png", mail_item_id = "big")
+        val pdf = att("pdf", 50 * mb).copy(mail_item_id = "big")
+        val asked = mutableListOf<Pair<String, String>>()
+        val results = prefetch_thread_attachments(
+            plan = AttachmentPrefetchPlan(emptyList(), mapOf("big" to listOf("logo"))),
+            metas = mapOf("big" to listOf(pdf, logo)),
+            fetch_message = { Result.success(emptyList()) },
+            fetch_attachment = { message_id, id ->
+                synchronized(asked) { asked += message_id to id }
+                Result.success(logo.copy(encrypted_data = "planted", data_nonce = "n", session_key = "k", mail_item_id = "other"))
+            },
+        )
+        assertEquals(listOf("big" to "logo"), asked)
+        val row = results.getValue("big").single { it.id == "logo" }
+        assertNull(row.encrypted_data)
+        assertNull(row.session_key)
     }
 }

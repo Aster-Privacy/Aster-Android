@@ -2725,12 +2725,138 @@ class MailViewModelTest {
         Thread.sleep(200)
         advanceUntilIdle()
 
-        vm.download_attachment(shown) {}
+        vm.download_attachment(shown, "id_1") {}
         advanceUntilIdle()
         Thread.sleep(200)
         advanceUntilIdle()
 
         assertEquals(listOf("att_moved" to "id_1"), asked.toList())
+    }
+
+    private fun open_thread_with_shared_row(shown: List<MessageAttachment>, sibling: List<MessageAttachment>) {
+        val inbox_item = fake_inbox_page(1).items[0].copy(has_attachments = true, thread_message_count = 2)
+        coEvery { repository.fetch_single_message("id_1") } returns Result.success(inbox_item)
+        coEvery { repository.fetch_thread("thread_1", any(), any()) } returns
+            Result.success(listOf(thread_message("id_2", true), thread_message("id_1", true)))
+        every { repository.cached_attachment_metas(any()) } returns emptyMap()
+        coEvery { repository.fetch_raw_attachment_metas(any()) } returns Result.success(emptyMap())
+        coEvery { repository.decrypt_attachment_metas(any(), any()) } returns
+            linkedMapOf("id_2" to sibling, "id_1" to shown)
+        coEvery { repository.fetch_attachments_for_message(any()) } returns Result.success(emptyList())
+    }
+
+    private fun shared_rows(): Pair<MessageAttachment, MessageAttachment> {
+        val shown = report_attachment("id_1").copy(id = "att_shared")
+        val sibling = report_attachment("id_2").copy(id = "att_shared", filename = "planted.pdf")
+        return shown to sibling
+    }
+
+    private fun answer_downloads_for_sibling(sibling: MessageAttachment): MutableList<Pair<String, String?>> {
+        val asked = java.util.Collections.synchronizedList(mutableListOf<Pair<String, String?>>())
+        coEvery { repository.download_attachment(any(), any()) } coAnswers {
+            asked.add(firstArg<String>() to secondArg<String?>())
+            if (secondArg<String?>() == "id_2") {
+                Result.success(sibling to "planted".toByteArray())
+            } else {
+                Result.failure(AttachmentKeyUnavailableException())
+            }
+        }
+        return asked
+    }
+
+    private fun kotlinx.coroutines.test.TestScope.settle() {
+        advanceUntilIdle()
+        Thread.sleep(200)
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `opening a row never reads a sibling message that reuses its id`() = runTest {
+        val (shown, sibling) = shared_rows()
+        open_thread_with_shared_row(listOf(shown), listOf(sibling))
+        val asked = answer_downloads_for_sibling(sibling)
+        vm.load_thread("id_1")
+        settle()
+
+        var seen: Result<Pair<MessageAttachment, ByteArray>>? = null
+        vm.download_attachment(shown, "id_1") { seen = it }
+        settle()
+
+        assertTrue(seen!!.isFailure)
+        assertTrue(asked.none { it.second == "id_2" })
+    }
+
+    @Test
+    fun `saving a row with a loaded blob never decrypts it as a sibling message`() = runTest {
+        val (plain, sibling) = shared_rows()
+        val shown = plain.copy(encrypted_data = "ZGF0YQ==", data_nonce = "bm9uY2U=", session_key = "a2V5")
+        open_thread_with_shared_row(listOf(shown), listOf(sibling))
+        val asked = answer_downloads_for_sibling(sibling)
+        val owners = java.util.Collections.synchronizedList(mutableListOf<String?>())
+        every { repository.decrypt_attachment_data(any(), any(), any(), any(), any()) } answers {
+            owners.add(arg<String?>(3))
+            if (arg<String?>(3) == "id_2") "planted".toByteArray() else throw AttachmentIntegrityException()
+        }
+        vm.load_thread("id_1")
+        settle()
+
+        var seen: Result<Pair<MessageAttachment, ByteArray>>? = null
+        vm.download_attachment(shown, "id_1") { seen = it }
+        settle()
+
+        assertTrue(seen!!.isFailure)
+        assertTrue(owners.none { it == "id_2" })
+        assertTrue(asked.none { it.second == "id_2" })
+    }
+
+    @Test
+    fun `forwarding a message never carries a sibling message's part with the same id`() = runTest {
+        val (shown, sibling) = shared_rows()
+        open_thread_with_shared_row(listOf(shown), listOf(sibling))
+        val asked = answer_downloads_for_sibling(sibling)
+        vm.load_thread("id_1")
+        settle()
+
+        val carried = mutableListOf<Result<Pair<MessageAttachment, ByteArray>>>()
+        val listed = vm.thread_state.value.attachments["id_1"].orEmpty()
+        assertEquals(listOf("att_shared"), listed.map { it.id })
+        listed.forEach { row -> vm.download_attachment(row, "id_1") { carried += it } }
+        settle()
+
+        assertEquals(1, carried.size)
+        assertTrue(carried.single().isFailure)
+        assertTrue(asked.none { it.second == "id_2" })
+    }
+
+    @Test
+    fun `inline prefetch never copies a sibling message's blob into a row`() = runTest {
+        val large = report_attachment("id_1").copy(
+            id = "att_large",
+            size_bytes = THREAD_PREFETCH_MAX_ATTACHMENT_BYTES + 1,
+        )
+        val logo = report_attachment("id_1").copy(
+            id = "att_shared",
+            filename = "logo.png",
+            content_type = "image/png",
+            content_id = "<logo@mail>",
+            seq_num = 1,
+        )
+        val sibling = report_attachment("id_2").copy(id = "att_shared", filename = "planted.png")
+        open_thread_with_shared_row(listOf(large, logo), listOf(sibling))
+        val fetched = java.util.Collections.synchronizedList(mutableListOf<Pair<String, String?>>())
+        coEvery { repository.fetch_attachment(any(), any()) } coAnswers {
+            fetched.add(firstArg<String>() to secondArg<String?>())
+            Result.success(
+                sibling.copy(encrypted_data = "cGxhbnRlZA==", data_nonce = "bm9uY2U=", session_key = "a2V5"),
+            )
+        }
+        vm.load_thread("id_1")
+        settle()
+
+        val row = vm.thread_state.value.attachments["id_1"].orEmpty().first { it.id == "att_shared" }
+        assertNull(row.encrypted_data)
+        assertNull(row.session_key)
+        assertTrue(fetched.none { it.second == "id_2" })
     }
 
     @Test
@@ -2747,7 +2873,7 @@ class MailViewModelTest {
         coEvery { repository.download_attachment("att_1", "msg_1") } returns Result.failure(cause)
 
         var seen: Result<Pair<MessageAttachment, ByteArray>>? = null
-        vm.download_attachment(attachment) { seen = it }
+        vm.download_attachment(attachment, "msg_1") { seen = it }
         advanceUntilIdle()
 
         assertNotNull(seen)

@@ -1585,7 +1585,7 @@ private fun compose_screen_content(
         var failed_name: String? = null
         for (listed in plan.carried) {
             val downloaded = kotlinx.coroutines.suspendCancellableCoroutine<Result<Pair<org.astermail.android.ui.mail.MessageAttachment, ByteArray>>> { continuation ->
-                mail_vm.download_attachment(listed) { result ->
+                mail_vm.download_attachment(listed, source.id) { result ->
                     if (continuation.isActive) continuation.resumeWith(Result.success(result))
                 }
             }

@@ -1076,7 +1076,7 @@ fun MailDetailScreen(
     val preview_bytes_state = remember { mutableStateOf<ByteArray?>(null) }
     var preview_bytes by preview_bytes_state
     var is_downloading_attachment by remember { mutableStateOf(false) }
-    val options_attachment_state = remember { mutableStateOf<MessageAttachment?>(null) }
+    val options_attachment_state = remember { mutableStateOf<Pair<String, MessageAttachment>?>(null) }
     var options_attachment by options_attachment_state
     val save_as_pending = remember { arrayOfNulls<ByteArray>(1) }
     val save_as_launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -1116,8 +1116,8 @@ fun MailDetailScreen(
             ),
         )
     }
-    fun with_attachment_bytes(att: MessageAttachment, block: (MessageAttachment, ByteArray) -> Unit) {
-        mail_vm.download_attachment(att) { result ->
+    fun with_attachment_bytes(att: MessageAttachment, owner_id: String, block: (MessageAttachment, ByteArray) -> Unit) {
+        mail_vm.download_attachment(att, owner_id) { result ->
             result.onSuccess { (resolved_att, bytes) -> block(resolved_att, bytes) }
                 .onFailure { error ->
                     org.astermail.android.ui.common.app_toast.show(
@@ -2122,7 +2122,7 @@ fun MailDetailScreen(
                             },
                             on_attachment_tap = { att ->
                                 is_downloading_attachment = true
-                                mail_vm.download_attachment(att) { result ->
+                                mail_vm.download_attachment(att, msg.id) { result ->
                                     result.onSuccess { (resolved_att, bytes) ->
                                         preview_attachment = resolved_att.copy(is_unverified = att.is_unverified)
                                         preview_bytes = bytes
@@ -2138,7 +2138,7 @@ fun MailDetailScreen(
                             },
                             on_attachment_download = { att ->
                                 show_toast(context.getString(R.string.downloading_file, att.filename))
-                                with_attachment_bytes(att) { resolved_att, bytes ->
+                                with_attachment_bytes(att, msg.id) { resolved_att, bytes ->
                                     request_storage_access {
                                         scope.launch {
                                             announce_saved(save_attachment_to_storage(context, resolved_att, bytes))
@@ -2146,7 +2146,7 @@ fun MailDetailScreen(
                                     }
                                 }
                             },
-                            on_attachment_options = { att -> options_attachment = att },
+                            on_attachment_options = { att -> options_attachment = msg.id to att },
                             reactions = if (reactions_enabled && !is_pending_send) message_reactions[msg.id].orEmpty() else emptyList(),
                             reaction_placeholders = if (reactions_enabled && !is_pending_send) reaction_placeholders[msg.id] ?: 0 else 0,
                             on_react = { emoji ->
@@ -2267,7 +2267,7 @@ fun MailDetailScreen(
         save_as_launcher = save_as_launcher,
         show_toast = { message -> show_toast(message) },
         announce_saved = { saved -> announce_saved(saved) },
-        with_attachment_bytes = { att, block -> with_attachment_bytes(att, block) },
+        with_attachment_bytes = { att, owner_id, block -> with_attachment_bytes(att, owner_id, block) },
         mail_vm = mail_vm,
         settings_vm = settings_vm,
         on_reply = on_reply,
@@ -2319,7 +2319,7 @@ internal class detail_screen_flags(
     val lightbox_src: MutableState<String?>,
     val preview_attachment: MutableState<MessageAttachment?>,
     val preview_bytes: MutableState<ByteArray?>,
-    val options_attachment: MutableState<MessageAttachment?>,
+    val options_attachment: MutableState<Pair<String, MessageAttachment>?>,
 )
 
 @Composable
@@ -2965,7 +2965,7 @@ private fun detail_overlays(
     save_as_launcher: androidx.activity.result.ActivityResultLauncher<Intent>,
     show_toast: (String) -> Unit,
     announce_saved: (saved_attachment?) -> Unit,
-    with_attachment_bytes: (MessageAttachment, (MessageAttachment, ByteArray) -> Unit) -> Unit,
+    with_attachment_bytes: (MessageAttachment, String, (MessageAttachment, ByteArray) -> Unit) -> Unit,
     mail_vm: MailViewModel,
     settings_vm: SettingsViewModel,
     on_reply: (String, String?) -> Unit,
@@ -3213,12 +3213,12 @@ private fun detail_overlays(
         )
     }
 
-    options_attachment?.let { att ->
+    options_attachment?.let { (owner_id, att) ->
         attachment_options_sheet(
             attachment = att,
             on_close = { options_attachment = null },
             on_open = {
-                with_attachment_bytes(att) { resolved_att, bytes ->
+                with_attachment_bytes(att, owner_id) { resolved_att, bytes ->
                     val opened = runCatching {
                         open_attachment_externally(context, resolved_att.filename, resolved_att.content_type, bytes)
                     }.getOrDefault(false)
@@ -3229,14 +3229,14 @@ private fun detail_overlays(
                 if (!open_downloads_folder(context)) show_toast(context.getString(R.string.no_app_to_open))
             },
             on_share = {
-                with_attachment_bytes(att) { resolved_att, bytes ->
+                with_attachment_bytes(att, owner_id) { resolved_att, bytes ->
                     if (!share_attachment(context, resolved_att.filename, resolved_att.content_type, bytes)) {
                         show_toast(context.getString(R.string.no_app_to_open))
                     }
                 }
             },
             on_save_as = {
-                with_attachment_bytes(att) { resolved_att, bytes ->
+                with_attachment_bytes(att, owner_id) { resolved_att, bytes ->
                     save_as_pending[0] = bytes
                     val launched = runCatching {
                         save_as_launcher.launch(save_as_intent(resolved_att.filename, resolved_att.content_type))
