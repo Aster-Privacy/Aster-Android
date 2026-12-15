@@ -7649,6 +7649,11 @@ class MailRepository @Inject constructor(
         }.getOrNull()
     }
 
+    private fun ratchet_body_digest(body: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(body.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+
     private fun ratchet_body_candidate(envelope: DecryptedEnvelope): String? {
         val body_text = envelope.body_text
         val body_html = envelope.body_html
@@ -7930,7 +7935,11 @@ class MailRepository @Inject constructor(
         val sealed_details = bundle.details.takeIf { sealed_fields_trusted }
         if (!is_undecryptable && !is_decrypt_pending) InboundAttachmentKeyStore.note_body_checked(message_id)
         if (ratchet_decrypted &&
-            InboundAttachmentKeyStore.register_sealed_manifest(message_id, attachment_manifest) &&
+            InboundAttachmentKeyStore.register_sealed_manifest(
+                message_id,
+                attachment_manifest,
+                ratchet_candidate?.let { ratchet_body_digest(it) },
+            ) &&
             message_id != null
         ) {
             synchronized(attachment_meta_cache) { attachment_meta_cache.remove(message_id) }

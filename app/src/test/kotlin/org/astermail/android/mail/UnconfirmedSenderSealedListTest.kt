@@ -59,6 +59,7 @@ class UnconfirmedSenderSealedListTest {
     private lateinit var repo: MailRepository
     private val sender = "ana@astermail.org"
     private val ratchet_candidate = "ratchet-envelope-candidate"
+    private val other_candidate = "ratchet-envelope-other"
     private val stored_bytes = "MZ swapped".toByteArray()
 
     private fun b64(bytes: ByteArray) = java.util.Base64.getEncoder().encodeToString(bytes)
@@ -87,7 +88,9 @@ class UnconfirmedSenderSealedListTest {
         mail_api = mockk(relaxed = true)
         ratchet_decryptor = mockk(relaxed = true)
         plaintext_cache = mockk(relaxed = true)
-        every { ratchet_decryptor.looks_like_ratchet_envelope(any()) } answers { firstArg<String>() == ratchet_candidate }
+        every { ratchet_decryptor.looks_like_ratchet_envelope(any()) } answers {
+            firstArg<String>().startsWith("ratchet-envelope")
+        }
         every { plaintext_cache.is_sender_unauthenticated(any()) } returns false
         repo = MailRepository(
             mail_api = mail_api,
@@ -142,17 +145,22 @@ class UnconfirmedSenderSealedListTest {
         }
     }.toString()
 
-    private fun envelope_json(): String = JSONObject()
+    private fun envelope_json(served: String = ratchet_candidate): String = JSONObject()
         .put("from", JSONObject().put("name", "Ana").put("email", sender))
         .put("subject", "")
-        .put("body_text", ratchet_candidate)
+        .put("body_text", served)
         .toString()
 
-    private fun open_message(id: String, listing: List<Int>?, unconfirmed: Boolean): DecryptedEnvelope {
+    private fun open_message(
+        id: String,
+        listing: List<Int>?,
+        unconfirmed: Boolean,
+        served: String = ratchet_candidate,
+    ): DecryptedEnvelope {
         coEvery { plaintext_cache.get(id, any()) } returns bundle(listing)
         every { plaintext_cache.is_sender_unconfirmed(id) } returns unconfirmed
         val armored = PgpEncryptor.encrypt_and_sign(
-            envelope_json(),
+            envelope_json(served),
             listOf(owner_keys.armored_public_key),
             owner_keys.armored_private_key,
             "pw".toCharArray(),
@@ -264,6 +272,50 @@ class UnconfirmedSenderSealedListTest {
         assertFalse(opened.details_sealed)
         assertNotNull(opened.body_text)
         assertNull(InboundAttachmentKeyStore.entry(id, 0))
+    }
+
+    @Test
+    fun the_same_body_opened_again_keeps_its_list() {
+        val id = "reopened"
+        open_message(id, listing = listOf(1), unconfirmed = true)
+        open_message(id, listing = listOf(1), unconfirmed = true)
+
+        assertEquals(listOf("att-$id-1"), shown_rows(id))
+        assertEquals("plan-1.pdf", InboundAttachmentKeyStore.entry(id, 1)?.filename)
+    }
+
+    @Test
+    fun another_body_under_the_same_message_hides_every_row() {
+        val id = "swapped"
+        open_message(id, listing = listOf(1), unconfirmed = true)
+        open_message(id, listing = listOf(0), unconfirmed = true, served = other_candidate)
+
+        assertTrue(InboundAttachmentKeyStore.is_sealed(id))
+        assertFalse(InboundAttachmentKeyStore.is_row_listed(id, 0))
+        assertFalse(InboundAttachmentKeyStore.is_row_listed(id, 1))
+        assertEquals(emptyList<String>(), shown_rows(id))
+        assert_refused(id)
+    }
+
+    @Test
+    fun the_first_body_opened_after_a_swap_stays_hidden() {
+        val id = "swapped-back"
+        open_message(id, listing = listOf(1), unconfirmed = true)
+        open_message(id, listing = listOf(0), unconfirmed = true, served = other_candidate)
+        open_message(id, listing = listOf(1), unconfirmed = true)
+
+        assertEquals(emptyList<String>(), shown_rows(id))
+        assertNull(InboundAttachmentKeyStore.entry(id, 1))
+    }
+
+    @Test
+    fun another_body_without_a_list_hides_every_row() {
+        val id = "swapped-unlisted"
+        open_message(id, listing = listOf(1), unconfirmed = false)
+        open_message(id, listing = null, unconfirmed = false, served = other_candidate)
+
+        assertEquals(emptyList<String>(), shown_rows(id))
+        assert_refused(id, 1)
     }
 
     companion object {

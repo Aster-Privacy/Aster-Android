@@ -46,6 +46,14 @@ object InboundAttachmentKeyStore {
         ): Boolean = size > MAX_SEALED_ITEMS
     }
 
+    private val manifest_sources = object : LinkedHashMap<String, String>(64, 0.75f, true) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<String, String>?,
+        ): Boolean = size > MAX_SEALED_ITEMS
+    }
+
+    private val conflicted_items = HashSet<String>()
+
     private val metas = object : LinkedHashMap<String, InboundAttachmentEntry>(64, 0.75f, true) {
         override fun removeEldestEntry(
             eldest: MutableMap.MutableEntry<String, InboundAttachmentEntry>?,
@@ -216,8 +224,29 @@ object InboundAttachmentKeyStore {
         }
     }
 
-    fun register_sealed_manifest(mail_item_id: String?, manifest: org.json.JSONArray?): Boolean {
-        if (mail_item_id.isNullOrBlank() || manifest == null) return false
+    fun register_sealed_manifest(
+        mail_item_id: String?,
+        manifest: org.json.JSONArray?,
+        source: String? = null,
+    ): Boolean {
+        if (mail_item_id.isNullOrBlank()) return false
+        val conflict_mark = synchronized(lock) {
+            val seen = manifest_sources[mail_item_id]
+            if (conflicted_items.contains(mail_item_id) || (source != null && seen != null && seen != source)) {
+                conflicted_items.add(mail_item_id)
+                sealed_items[mail_item_id] = emptyMap()
+                body_checked[mail_item_id] = Unit
+                sealed_marks.add(mail_item_id)
+            } else {
+                if (source != null) manifest_sources[mail_item_id] = source
+                null
+            }
+        }
+        if (conflict_mark != null) {
+            if (conflict_mark) runCatching { mark_recorder?.invoke(mail_item_id) }
+            return true
+        }
+        if (manifest == null) return false
         val entries = LinkedHashMap<Int, InboundAttachmentEntry>()
         for (index in 0 until manifest.length()) {
             val raw = manifest.opt(index) as? org.json.JSONObject ?: return false
@@ -312,6 +341,8 @@ object InboundAttachmentKeyStore {
             keys.clear()
             unencrypted_ids.clear()
             sealed_items.clear()
+            manifest_sources.clear()
+            conflicted_items.clear()
             sealed_marks.clear()
             body_checked.clear()
             metas.clear()
