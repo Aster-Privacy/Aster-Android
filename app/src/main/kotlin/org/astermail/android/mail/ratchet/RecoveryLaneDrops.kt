@@ -51,6 +51,12 @@ suspend fun require_queued_send_owner(recipient: String?, live: () -> String?) {
     if (!same_account(queued.trim(), current)) throw QueuedSendOwnerChangedException(recipient)
 }
 
+suspend fun queued_send_owner_is(account: String?): Boolean {
+    val queued = currentCoroutineContext()[QueuedSendOwner]?.account ?: return true
+    val current = account?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+    return same_account(queued.trim(), current)
+}
+
 object RecoveryLaneDrops {
     const val SHOWN_AFTER_MS = 2_000L
     const val ARM_HOLD_MS = 120_000L

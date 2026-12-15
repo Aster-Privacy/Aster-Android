@@ -30,6 +30,7 @@ import org.astermail.android.BuildConfig
 import org.astermail.android.api.ratchet.PostStateOutcome
 import org.astermail.android.api.ratchet.PutStateOutcome
 import org.astermail.android.api.ratchet.RatchetApi
+import org.astermail.android.auth.same_account
 import org.astermail.android.crypto.ratchet.RatchetCrypto
 
 @Singleton
@@ -177,11 +178,29 @@ class RatchetStateSyncer @Inject constructor(
         }
     }
 
+    private suspend fun owner_mismatch(keys: RatchetSyncKeys): Boolean {
+        if (queued_send_owner_is(keys.user_id)) return false
+        keys.wipe()
+        return true
+    }
+
+    private suspend fun still_bound(keys: RatchetSyncKeys): Boolean {
+        if (!queued_send_owner_is(keys.user_id)) return false
+        val live = state_store.derive_sync_keys() ?: return false
+        return try {
+            same_account(live.user_id, keys.user_id)
+        } finally {
+            live.wipe()
+        }
+    }
+
     private suspend fun fetch_remote(conversation_id: String, for_merge: Boolean = false): RemoteFetch {
         val keys = state_store.derive_sync_keys() ?: return RemoteFetch.Failed
+        if (owner_mismatch(keys)) return RemoteFetch.Failed
         return try {
             val conv_b64 = RatchetCrypto.b64_encode(conversation_id.toByteArray(Charsets.UTF_8))
             val resp = ratchet_api.fetch_state(conv_b64)
+            if (!still_bound(keys)) return RemoteFetch.Failed
             if (resp == null) {
                 missing_state_at[conversation_id] = System.currentTimeMillis()
                 return RemoteFetch.Missing
@@ -269,14 +288,17 @@ class RatchetStateSyncer @Inject constructor(
     private suspend fun absorb_remote(
         conversation_id: String,
         working: RatchetState,
+        keys: RatchetSyncKeys,
     ): Absorb {
         return when (val remote = fetch_remote(conversation_id, for_merge = true)) {
             is RemoteFetch.Found -> {
+                if (!still_bound(keys)) return Absorb.Abort
                 val merged = RatchetStateMerge.merge(working, remote.state, remote.versioned)
                 state_store.save(merged)
                 Absorb.Merged(merged)
             }
             is RemoteFetch.Retired -> if (RatchetStateMerge.shares_epoch(working, remote.state)) {
+                if (!still_bound(keys)) return Absorb.Abort
                 val merged = RatchetStateMerge.merge_retired(working, remote.state)
                 DoubleRatchet.advance_send_chain(merged, RatchetStateMerge.retired_send_target(working, remote.state))
                 state_store.save(merged)
@@ -291,6 +313,7 @@ class RatchetStateSyncer @Inject constructor(
 
     private suspend fun do_sync(conversation_id: String, state: RatchetState): Boolean {
         val keys = state_store.derive_sync_keys() ?: return false
+        if (owner_mismatch(keys)) return false
         try {
             val conv_b64 = RatchetCrypto.b64_encode(conversation_id.toByteArray(Charsets.UTF_8))
             var working = state
@@ -337,10 +360,12 @@ class RatchetStateSyncer @Inject constructor(
 
                 if (known_version == null) {
                     val existing = try { ratchet_api.fetch_state(conv_b64) } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (_: Throwable) { null }
+                    if (!still_bound(keys)) return abandon_sync(conversation_id)
                     if (existing == null) {
                         sync_vault.intend(conversation_id, sync_version)
                         when (val outcome = try_post(conv_b64, ct_b64, nonce_b64)) {
                             is PostStateOutcome.Success -> {
+                                if (!still_bound(keys)) return abandon_sync(conversation_id)
                                 state_store.raise_sync_floor(conversation_id, sync_version)
                                 sync_vault.record(conversation_id, sync_version, write_v3)
                                 if (write_v3) remote_v3_seen[conversation_id] = true
@@ -363,7 +388,7 @@ class RatchetStateSyncer @Inject constructor(
                     } else {
                         known_version = existing.state_version
                         known_versions[conversation_id] = existing.state_version
-                        when (val absorbed = absorb_remote(conversation_id, working)) {
+                        when (val absorbed = absorb_remote(conversation_id, working, keys)) {
                             is Absorb.Merged -> {
                                 working = absorbed.state
                                 fingerprint = RatchetStateContainer.state_fingerprint(working)
@@ -380,9 +405,11 @@ class RatchetStateSyncer @Inject constructor(
                 }
 
                 val current_version = known_version ?: continue
+                if (!still_bound(keys)) return abandon_sync(conversation_id)
                 sync_vault.intend(conversation_id, sync_version)
                 when (val outcome = try_put(conv_b64, ct_b64, nonce_b64, current_version)) {
                     is PutStateOutcome.Success -> {
+                        if (!still_bound(keys)) return abandon_sync(conversation_id)
                         state_store.raise_sync_floor(conversation_id, sync_version)
                         sync_vault.record(conversation_id, sync_version, write_v3)
                         if (write_v3) remote_v3_seen[conversation_id] = true
@@ -392,7 +419,7 @@ class RatchetStateSyncer @Inject constructor(
                         return true
                     }
                     PutStateOutcome.VersionConflict -> {
-                        when (val absorbed = absorb_remote(conversation_id, working)) {
+                        when (val absorbed = absorb_remote(conversation_id, working, keys)) {
                             is Absorb.Merged -> {
                                 working = absorbed.state
                                 fingerprint = RatchetStateContainer.state_fingerprint(working)
