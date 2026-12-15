@@ -3832,6 +3832,7 @@
     <string name="alias_sending_allow_a11y">Autoriser l\'envoi depuis %1$s</string>
     <string name="alias_sending_update_failed">Impossible de mettre à jour l\'envoi pour cet alias. Réessayez.</string>
     <string name="reply_from_mismatch_banner">Cet e-mail a été reçu sur %1$s, mais votre réponse sera envoyée depuis %2$s.</string>
+    <string name="recipient_lane_key_missing">Aster ne trouve pas la clé de récupération actuelle de %1$s, vos messages à cette personne n\'incluent donc pas de copie de récupération. Ils restent chiffrés de bout en bout. Si vous ne vous y attendiez pas, vérifiez avec cette personne par un autre moyen.</string>
     <string name="reply_from_mismatch_send_from">Envoyer depuis %1$s</string>
     <string name="reply_from_mismatch_dismiss">Ignorer</string>
     <string name="error_alias_sending_disabled">L\'envoi depuis cet alias est désactivé. Pour envoyer depuis cet alias, activez d\'abord l\'envoi.</string>

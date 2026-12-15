@@ -3803,6 +3803,7 @@
     <string name="alias_sending_allow_a11y">Consenti l\'invio da %1$s</string>
     <string name="alias_sending_update_failed">Impossibile aggiornare l\'invio per questo alias. Riprova.</string>
     <string name="reply_from_mismatch_banner">Questa email è stata ricevuta su %1$s, ma la risposta verrà inviata da %2$s.</string>
+    <string name="recipient_lane_key_missing">Aster non trova la chiave di recupero attuale di %1$s, quindi i tuoi messaggi a questa persona non includono una copia di recupero. Restano crittografati end-to-end. Se non te lo aspettavi, verifica con questa persona in un altro modo.</string>
     <string name="reply_from_mismatch_send_from">Invia da %1$s</string>
     <string name="reply_from_mismatch_dismiss">Ignora</string>
     <string name="error_alias_sending_disabled">L\'invio da questo alias è disattivato. Per inviare da questo alias, attiva prima l\'invio.</string>

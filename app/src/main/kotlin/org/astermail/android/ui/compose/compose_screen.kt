@@ -161,6 +161,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
@@ -3064,6 +3065,25 @@ private fun compose_screen_content(
                     on_dismiss = { mismatch_acknowledged = true },
                 )
             }
+            val lane_drops by org.astermail.android.mail.ratchet.RecoveryLaneDrops.drops.collectAsStateWithLifecycle()
+            val lane_dropped_recipients = org.astermail.android.mail.ratchet.RecoveryLaneDrops.dropped_among(
+                to_chips + cc_chips + bcc_chips,
+                lane_drops,
+            )
+            val lane_lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+            LaunchedEffect(lane_dropped_recipients, is_sending, sent) {
+                if (lane_dropped_recipients.isEmpty() || is_sending || sent) return@LaunchedEffect
+                lane_lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+                    delay(org.astermail.android.mail.ratchet.RecoveryLaneDrops.SHOWN_AFTER_MS)
+                    org.astermail.android.mail.ratchet.RecoveryLaneDrops.mark_shown(lane_dropped_recipients)
+                }
+            }
+            lane_dropped_recipients.forEach { dropped ->
+                recipient_lane_key_missing_banner(
+                    email = dropped,
+                    on_dismiss = { org.astermail.android.mail.ratchet.RecoveryLaneDrops.dismiss(dropped) },
+                )
+            }
 
             compose_field_row(
                 label = stringResource(R.string.to),
@@ -5258,6 +5278,55 @@ internal fun sender_mismatch_banner(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun recipient_lane_key_missing_banner(
+    email: String,
+    on_dismiss: () -> Unit,
+) {
+    val colors = AsterMaterial.colors
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = AsterSpacing.md, vertical = AsterSpacing.sm)
+            .acrylic(colors, AsterShapes.island, island_surface_color(colors))
+            .padding(horizontal = AsterSpacing.md, vertical = AsterSpacing.sm)
+            .testTag("recipient_lane_key_missing_banner"),
+    ) {
+        Row(verticalAlignment = Alignment.Top) {
+            Icon(
+                imageVector = TablerIcons.AlertTriangle,
+                contentDescription = null,
+                tint = colors.text_secondary,
+                modifier = Modifier
+                    .padding(top = 2.dp)
+                    .size(18.dp),
+            )
+            Spacer(Modifier.width(AsterSpacing.sm))
+            Text(
+                text = stringResource(R.string.recipient_lane_key_missing, email),
+                color = colors.text_primary,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            androidx.compose.material3.TextButton(
+                onClick = on_dismiss,
+                modifier = Modifier.testTag("recipient_lane_key_missing_dismiss"),
+            ) {
+                Text(
+                    text = stringResource(R.string.reply_from_mismatch_dismiss),
+                    color = colors.text_secondary,
+                    fontSize = 14.sp,
+                )
             }
         }
     }

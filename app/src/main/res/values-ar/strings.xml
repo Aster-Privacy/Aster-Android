@@ -3896,6 +3896,7 @@
     <string name="alias_sending_allow_a11y">السماح بالإرسال من %1$s</string>
     <string name="alias_sending_update_failed">تعذّر تحديث الإرسال لهذا الاسم المستعار. حاول مرة أخرى.</string>
     <string name="reply_from_mismatch_banner">تم استلام هذه الرسالة على %1$s، لكن ردك سيُرسل من %2$s.</string>
+    <string name="recipient_lane_key_missing">لا يمكن لـ Aster العثور على مفتاح الاسترداد الحالي لـ %1$s، لذلك لا تتضمن رسائلك إليه نسخة استرداد. تبقى الرسائل مشفرة من طرف إلى طرف. إذا لم تتوقع ذلك، فتحقق من الأمر معه بطريقة أخرى.</string>
     <string name="reply_from_mismatch_send_from">الإرسال من %1$s</string>
     <string name="reply_from_mismatch_dismiss">إغلاق</string>
     <string name="error_alias_sending_disabled">الإرسال من هذا الاسم المستعار معطّل. للإرسال منه، فعّل الإرسال أولًا.</string>

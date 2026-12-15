@@ -109,6 +109,7 @@ class RatchetRecoveryLanePqTest {
         recipient_identity_jwk = to_private_jwk(recipient_identity)
         identity_b64 = RatchetCrypto.b64_encode(recipient_identity.public_raw)
         RecoveryLaneKeyStore.clear()
+        RecoveryLaneDrops.clear()
         spk_b64 = RatchetCrypto.b64_encode(RatchetCrypto.generate_p256_keypair().public_raw)
         pq_identity_b64 = RatchetCrypto.b64_encode(RatchetCrypto.ml_kem_768_generate_keypair().public_key)
         conversation_id = X3dh.derive_conversation_id(sender_email, recipient_email)
@@ -142,6 +143,7 @@ class RatchetRecoveryLanePqTest {
     @After
     fun teardown() {
         RecoveryLaneKeyStore.clear()
+        RecoveryLaneDrops.clear()
         unmockkStatic(Base64::class)
     }
 
@@ -304,6 +306,25 @@ class RatchetRecoveryLanePqTest {
 
         assertNotNull(first.pq_ciphertext)
         assertNull(first.recovery)
+        assertTrue(RecoveryLaneDrops.is_dropped(recipient_email))
+    }
+
+    @Test
+    fun `a dropped lane stays noted until the notice was shown and the key returns`() = runTest {
+        serve_bundle(post_quantum = true)
+        coEvery { ratchet_api.fetch_lane_key(any(), any()) } returns null
+        every { identity_pins.lane_key_pin(recipient_email) } returns LaneSenderPin.PINNED
+        send()
+        assertTrue(RecoveryLaneDrops.is_dropped(recipient_email))
+
+        RecoveryLaneKeyStore.clear()
+        serve_lane_key()
+        send()
+        assertTrue(RecoveryLaneDrops.is_dropped(recipient_email))
+
+        RecoveryLaneDrops.mark_shown(listOf(recipient_email))
+        send()
+        assertFalse(RecoveryLaneDrops.is_dropped(recipient_email))
     }
 
     @Test
@@ -313,6 +334,7 @@ class RatchetRecoveryLanePqTest {
         every { identity_pins.lane_key_pin(recipient_email) } returns LaneSenderPin.UNREADABLE
 
         assertNull(send().recovery)
+        assertFalse(RecoveryLaneDrops.is_dropped(recipient_email))
     }
 
     @Test
@@ -324,6 +346,7 @@ class RatchetRecoveryLanePqTest {
 
         assertEquals(1, first.recovery?.v)
         coVerify(exactly = 0) { identity_pins.pin_lane_key(any()) }
+        assertFalse(RecoveryLaneDrops.is_dropped(recipient_email))
     }
 
     @Test

@@ -3777,6 +3777,7 @@
     <string name="alias_sending_allow_a11y">%1$s adresinden gönderime izin ver</string>
     <string name="alias_sending_update_failed">Bu takma adın gönderim ayarı güncellenemedi. Tekrar deneyin.</string>
     <string name="reply_from_mismatch_banner">Bu e-posta %1$s adresine geldi, ancak yanıtınız %2$s adresinden gönderilecek.</string>
+    <string name="recipient_lane_key_missing">Aster, %1$s için geçerli kurtarma anahtarını bulamıyor, bu nedenle bu kişiye gönderdiğiniz iletiler bir kurtarma kopyası içermiyor. İletiler uçtan uca şifreli kalır. Bunu beklemiyorsanız başka bir yolla kendisiyle doğrulayın.</string>
     <string name="reply_from_mismatch_send_from">%1$s adresinden gönder</string>
     <string name="reply_from_mismatch_dismiss">Kapat</string>
     <string name="error_alias_sending_disabled">Bu takma addan gönderim kapalı. Bu adresten göndermek için önce gönderimi etkinleştirin.</string>

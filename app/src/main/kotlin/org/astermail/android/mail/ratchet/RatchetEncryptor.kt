@@ -1259,8 +1259,16 @@ class RatchetEncryptor @Inject constructor(
         val lane_key = lane_key_store.fetch_recipient_lane_key(recipient.identity_public, recipient_email)
         if (lane_key != null) {
             identity_pins.pin_lane_key(recipient_email)
-        } else if (identity_pins.lane_key_pin(recipient_email) != LaneSenderPin.UNPINNED) {
-            return null
+            RecoveryLaneDrops.note_key_present(recipient_email)
+        } else {
+            when (identity_pins.lane_key_pin(recipient_email)) {
+                LaneSenderPin.UNPINNED -> Unit
+                LaneSenderPin.PINNED -> {
+                    RecoveryLaneDrops.note_drop(recipient_email)
+                    return null
+                }
+                LaneSenderPin.UNREADABLE -> return null
+            }
         }
         val seal = { identity_jwk: String ->
             if (lane_key != null) {
