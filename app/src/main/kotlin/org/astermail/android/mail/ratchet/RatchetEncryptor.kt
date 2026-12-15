@@ -961,7 +961,7 @@ class RatchetEncryptor @Inject constructor(
                     throw RecipientLookupUnavailableException(recipient_email, t)
                 }
                 try {
-                    identity_pins.replace_pin(conversation_id, resolved_bundle.kem_identity_key)
+                    identity_pins.replace_pin(conversation_id, resolved_bundle.kem_identity_key, recipient_email)
                     identity_pins.mark_address_rooted(conversation_id, recipient_email)
                 } catch (c: kotlinx.coroutines.CancellationException) {
                     throw c

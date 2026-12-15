@@ -100,7 +100,7 @@ class DirectoryOwnerPinOrderTest {
 
         assertEquals("recipient owner key pin unavailable", thrown?.message)
         coVerify(exactly = 1) { directory.commit_owner_pin(recipient_email, resolved) }
-        coVerify(exactly = 0) { identity_pins.adopt_endorsed_identity(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { identity_pins.adopt_endorsed_identity(any(), any(), any(), any()) }
     }
 
     private fun stored_session(): RatchetState = RatchetState(

@@ -42,6 +42,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -53,6 +54,7 @@ class RatchetIdentityContactHistoryTest {
     private val values = mutableMapOf<String, Any?>()
     private val write_log = mutableListOf<Pair<String, Set<String>>>()
     private var failing_commits = false
+    private var failing_reads = false
     private val first_conversation = "conv-first"
     private val second_conversation = "conv-second"
     private val peer_alias = "peer.side@aster.cx"
@@ -121,7 +123,10 @@ class RatchetIdentityContactHistoryTest {
         every { prefs.getInt(any(), any()) } answers { values[firstArg()] as? Int ?: secondArg<Int>() }
         every { prefs.getLong(any(), any()) } answers { values[firstArg()] as? Long ?: secondArg<Long>() }
         every { prefs.contains(any()) } answers { values.containsKey(firstArg<String>()) }
-        every { prefs.all } answers { values.toMap() }
+        every { prefs.all } answers {
+            if (failing_reads) throw IllegalStateException("storage unavailable")
+            values.toMap()
+        }
         return prefs
     }
 
@@ -479,5 +484,165 @@ class RatchetIdentityContactHistoryTest {
             IdentityPinOutcome.FIRST_CONTACT,
             store.evaluate("conv-third", peer_alias, alias_key(second)),
         )
+    }
+
+    private fun reopen(): RatchetIdentityPinStore =
+        RatchetIdentityPinStore(mockk(relaxed = true), SessionKeyStore(null))
+
+    @Test
+    fun `a new conversation does not let the account bundle replace the contact key`() = runTest {
+        val account = new_source()
+        val other = new_source()
+        store.pin_if_absent(first_conversation, peer_alias, account.identity_public)
+        store.remember_sender_identity(peer_alias, account.identity_public)
+        val entry = entry_for(other, emptyList())
+        serve(entry)
+        serve_account(account)
+
+        assertFalse(rotation_accepted(second_conversation, entry.kem_identity_key))
+        assertNull(store.pinned_fingerprint(second_conversation))
+        assertFalse(fp(entry.kem_identity_key) in store.remembered_sender_fingerprints(peer_alias))
+        assertTrue(store.unacknowledged_changes.value.isEmpty())
+    }
+
+    @Test
+    fun `repeated new conversations cannot walk the contact through new keys`() = runTest {
+        val account = new_source()
+        store.pin_if_absent(first_conversation, peer_alias, account.identity_public)
+        store.remember_sender_identity(peer_alias, account.identity_public)
+        serve_account(account)
+
+        listOf("conv-third", "conv-fourth", "conv-fifth").forEach { conversation ->
+            val entry = entry_for(new_source(), emptyList())
+            serve(entry)
+            assertFalse(rotation_accepted(conversation, entry.kem_identity_key))
+            assertNull(store.pinned_fingerprint(conversation))
+        }
+        assertEquals(listOf(fp(account.identity_public)), store.remembered_sender_fingerprints(peer_alias))
+        assertEquals(fp(account.identity_public), store.pinned_fingerprint(first_conversation))
+    }
+
+    @Test
+    fun `adopting a new key in an unpinned conversation is a move for the contact`() = runTest {
+        val first = new_source()
+        val second = new_source()
+        val third = new_source()
+        store.pin_if_absent(first_conversation, peer_alias, alias_key(first))
+        store.remember_sender_identity(peer_alias, alias_key(first))
+
+        assertTrue(store.adopt_endorsed_identity(second_conversation, peer_alias, alias_key(second), 1L))
+
+        val change = store.unacknowledged_changes.value.single()
+        assertEquals(second_conversation, change.conversation_id)
+        assertEquals(fp(alias_key(first)), change.previous_fingerprint)
+        assertEquals(fp(alias_key(second)), change.current_fingerprint)
+        assertTrue(fp(alias_key(first)) in store.retired_fingerprints(first_conversation, peer_alias))
+        assertFalse(fp(alias_key(first)) in store.remembered_sender_fingerprints(peer_alias))
+        assertFalse(store.adopt_endorsed_identity("conv-third", peer_alias, alias_key(third), 2L))
+        assertNull(store.pinned_fingerprint("conv-third"))
+    }
+
+    @Test
+    fun `a sighting of a replaced key raises no notice that could restore it`() = runTest {
+        val first = new_source()
+        val second = new_source()
+        rotate_in_first_conversation(first, second)
+        store.acknowledge_sender(peer_alias)
+        assertTrue(store.unacknowledged_changes.value.isEmpty())
+
+        store.flag_sender_rotation(first_conversation, peer_alias, alias_key(first), 2L)
+        store.flag_identity_change(first_conversation, peer_alias, alias_key(first), 3L)
+        store.flag_sender_rotation(second_conversation, peer_alias, alias_key(first), 4L)
+
+        assertTrue(store.unacknowledged_changes.value.isEmpty())
+        store.acknowledge_sender(peer_alias)
+        assertEquals(fp(alias_key(second)), store.pinned_fingerprint(first_conversation))
+        assertTrue(fp(alias_key(first)) in store.retired_fingerprints(first_conversation, peer_alias))
+    }
+
+    @Test
+    fun `acknowledging a saved notice toward a replaced key keeps the current key`() = runTest {
+        val first = new_source()
+        val second = new_source()
+        rotate_in_first_conversation(first, second)
+        store.acknowledge_sender(peer_alias)
+        values["pending_identity_changes"] =
+            "[{\"c\":\"$first_conversation\",\"s\":\"$peer_alias\",\"p\":\"${fp(alias_key(second))}\",\"n\":\"${fp(alias_key(first))}\",\"t\":5}]"
+        val reopened = reopen()
+        assertEquals(1, reopened.unacknowledged_changes.value.size)
+
+        reopened.acknowledge_sender(peer_alias)
+
+        assertTrue(reopened.unacknowledged_changes.value.isEmpty())
+        assertEquals(fp(alias_key(second)), reopened.pinned_fingerprint(first_conversation))
+        assertTrue(fp(alias_key(first)) in reopened.retired_fingerprints(first_conversation, peer_alias))
+    }
+
+    @Test
+    fun `a replaced key cannot be pinned again by a send or a first sighting`() = runTest {
+        val first = new_source()
+        val second = new_source()
+        rotate_in_first_conversation(first, second)
+
+        runCatching { store.replace_pin(first_conversation, alias_key(first)) }
+        assertEquals(fp(alias_key(second)), store.pinned_fingerprint(first_conversation))
+
+        assertEquals(
+            IdentityPinOutcome.CHANGED,
+            store.record(second_conversation, peer_alias, alias_key(first), 6L),
+        )
+        assertNull(store.pinned_fingerprint(second_conversation))
+        assertTrue(store.unacknowledged_changes.value.none { it.current_fingerprint == fp(alias_key(first)) })
+    }
+
+    @Test
+    fun `unreadable saved history is treated as a replaced key`() = runTest {
+        val first = new_source()
+        failing_reads = true
+
+        assertEquals(
+            IdentityPinOutcome.CHANGED,
+            store.record(second_conversation, peer_alias, alias_key(first), 7L),
+        )
+        assertNull(store.pinned_fingerprint(second_conversation))
+        val method = RatchetDecryptor::class.java.getDeclaredMethod(
+            "is_history_retired",
+            String::class.java,
+            String::class.java,
+            String::class.java,
+        )
+        method.isAccessible = true
+        assertEquals(true, method.invoke(decryptor, second_conversation, peer_alias, alias_key(first)))
+    }
+
+    @Test
+    fun `moving history saved by an earlier build drops the replaced key from memory`() = runTest {
+        val first = new_source()
+        val second = new_source()
+        store.remember_sender_identity(peer_alias, alias_key(first))
+        store.remember_sender_identity(peer_alias, alias_key(second))
+        store.pin_if_absent(first_conversation, peer_alias, alias_key(second))
+        values["retired_$first_conversation"] = fp(alias_key(first))
+
+        store.evaluate(first_conversation, peer_alias, alias_key(second))
+
+        assertEquals(listOf(fp(alias_key(second))), store.remembered_sender_fingerprints(peer_alias))
+    }
+
+    @Test
+    fun `a failed save while moving earlier history is not trusted`() = runTest {
+        val first = new_source()
+        val second = new_source()
+        store.remember_sender_identity(peer_alias, alias_key(first))
+        store.remember_sender_identity(peer_alias, alias_key(second))
+        store.pin_if_absent(first_conversation, peer_alias, alias_key(second))
+        values["retired_$first_conversation"] = fp(alias_key(first))
+        failing_commits = true
+
+        assertEquals(
+            IdentityPinOutcome.CHANGED,
+            store.evaluate(first_conversation, peer_alias, alias_key(second)),
+        )
+        assertTrue(runCatching { store.is_retired_identity(first_conversation, peer_alias, alias_key(second)) }.isFailure)
     }
 }

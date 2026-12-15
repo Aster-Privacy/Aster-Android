@@ -69,7 +69,7 @@ object RatchetIdentityPinRules {
 
     private const val account_prefix = "acct/"
 
-    const val max_retired_identities = 32
+    const val max_retired_identities = 64
 
     fun retire_fingerprints(
         retired_fingerprints: List<String>,
@@ -110,7 +110,7 @@ object RatchetIdentityPinRules {
         if (known.isEmpty()) return null
         return EntryEndorsementBasis(
             endorsers = known,
-            account_fingerprints = if (has_history) emptyList() else known,
+            account_fingerprints = emptyList(),
         )
     }
 

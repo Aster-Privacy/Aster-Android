@@ -282,11 +282,13 @@ class RatchetIdentityPinRulesTest {
 
     @Test
     fun retired_keys_exclude_the_pin_and_keep_the_newest() {
-        val many = (1..40).map { "fp-$it" }
-        val retired = RatchetIdentityPinRules.retire_fingerprints(many, "fp-40", listOf("fp-41", null))
-        assertEquals(RatchetIdentityPinRules.max_retired_identities, retired.size)
-        assertFalse("fp-40" in retired)
-        assertEquals("fp-41", retired.last())
+        val many = (1..80).map { "fp-$it" }
+        val retired = RatchetIdentityPinRules.retire_fingerprints(many, "fp-80", listOf("fp-81", null))
+        assertEquals(64, RatchetIdentityPinRules.max_retired_identities)
+        assertEquals(64, retired.size)
+        assertFalse("fp-80" in retired)
+        assertEquals("fp-17", retired.first())
+        assertEquals("fp-81", retired.last())
         assertEquals(
             listOf("fp-a"),
             RatchetIdentityPinRules.retire_fingerprints(emptyList(), "fp-b", listOf("fp-a", "fp-b")),
@@ -335,6 +337,6 @@ class RatchetIdentityPinRulesTest {
             "fp-c",
         )
         assertEquals(listOf("fp-b"), unpinned?.endorsers)
-        assertEquals(listOf("fp-b"), unpinned?.account_fingerprints)
+        assertEquals(emptyList<String>(), unpinned?.account_fingerprints)
     }
 }

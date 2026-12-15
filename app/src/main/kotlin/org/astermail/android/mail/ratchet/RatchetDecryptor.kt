@@ -762,9 +762,7 @@ class RatchetDecryptor @Inject constructor(
             }
             val retired_sender_key = SenderKeyRetirement.is_retired(standing)
             val continuity = demote_retired(stored_continuity, standing)
-            val history_retired = runCatching {
-                identity_pins.is_retired_identity(conversation_id, sender_email, identity_key)
-            }.getOrDefault(false)
+            val history_retired = is_history_retired(conversation_id, sender_email, identity_key)
             val bootstrap_unconfirmed = bootstrapped &&
                 continuity == SenderIdentityContinuity.KNOWN &&
                 !SenderKeyRetirement.confirms(standing) &&
@@ -1131,6 +1129,10 @@ class RatchetDecryptor @Inject constructor(
         }
     }
 
+    private fun is_history_retired(conversation_id: String, sender_email: String, identity_key: String): Boolean =
+        runCatching { identity_pins.is_retired_identity(conversation_id, sender_email, identity_key) }
+            .getOrDefault(true)
+
     private suspend fun is_endorsed_address_rotation(
         conversation_id: String,
         sender_email: String,
@@ -1177,7 +1179,6 @@ class RatchetDecryptor @Inject constructor(
                 peer_email = sender_email,
                 identity_key_b64 = sender_identity_key,
                 observed_at = System.currentTimeMillis(),
-                endorsed_by_pin = vouch == EntryVouch.ENDORSED && !pinned.isNullOrBlank(),
             )
         }
         if (adopted.isFailure) return false

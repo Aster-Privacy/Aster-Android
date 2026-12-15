@@ -230,16 +230,17 @@ class RatchetIdentityKeyHistoryTest {
     }
 
     @Test
-    fun `replacing the own pin retires the earlier key`() = runTest {
+    fun `replacing the own pin retires the earlier key and refuses it again`() = runTest {
         val first = new_key()
         val second = new_key()
         val store = open_store()
         store.pin_if_absent(conversation_id, peer, first)
 
-        store.replace_pin(conversation_id, second)
+        store.replace_pin(conversation_id, second, peer)
 
         assertEquals(listOf(store.fingerprint_of(first)), store.retired_fingerprints(conversation_id))
-        store.replace_pin(conversation_id, first)
-        assertEquals(listOf(store.fingerprint_of(second)), store.retired_fingerprints(conversation_id))
+        assertTrue(runCatching { store.replace_pin(conversation_id, first, peer) }.isFailure)
+        assertEquals(store.fingerprint_of(second), store.pinned_fingerprint(conversation_id))
+        assertEquals(listOf(store.fingerprint_of(first)), store.retired_fingerprints(conversation_id, peer))
     }
 }
