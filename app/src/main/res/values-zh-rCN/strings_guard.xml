@@ -201,6 +201,7 @@
     <string name="guard_switches_turns_off_later">将在等待期结束后关闭。</string>
     <string name="guard_switches_paused">登录请求已暂停至 %1$s。</string>
     <string name="guard_switches_missing_rescue">您没有救援代码。为确保始终能重新进入账户，请创建一个。</string>
+    <string name="guard_switches_single_approver">只有一台设备可以批准登录。如果丢失这台设备，您需要使用救援代码才能重新进入账户。为了保持对账户的访问，请添加第二台 Guard 设备，并将救援代码保存在安全的地方。</string>
     <string name="guard_switches_not_guard_device">如需更改这些设置，请使用您的一台 Guard 设备。</string>
     <string name="guard_switches_canceled">你的更改未保存。如需保存，请验证你的身份。</string>
     <string name="guard_switches_code_subtitle">在没有通知的情况下批准登录</string>

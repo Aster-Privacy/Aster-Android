@@ -203,6 +203,7 @@
     <string name="guard_switches_turns_off_later">Se désactive après la période d\'attente.</string>
     <string name="guard_switches_paused">Les demandes de connexion sont suspendues jusqu\'au %1$s.</string>
     <string name="guard_switches_missing_rescue">Vous n\'avez pas de code de secours. Pour garder un moyen de revenir dans votre compte, créez-en un.</string>
+    <string name="guard_switches_single_approver">Un seul appareil peut approuver les connexions. Si vous le perdez, vous aurez besoin de votre code de secours pour revenir dans votre compte. Pour garder l\'accès à votre compte, ajoutez un deuxième appareil Guard et conservez votre code de secours en lieu sûr.</string>
     <string name="guard_switches_not_guard_device">Pour modifier ces réglages, utilisez l\'un de vos appareils Guard.</string>
     <string name="guard_switches_canceled">Vos modifications n\'ont pas été enregistrées. Pour les enregistrer, confirmez votre identité.</string>
     <string name="guard_switches_code_subtitle">Approuver une connexion sans notification</string>

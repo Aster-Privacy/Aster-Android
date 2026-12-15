@@ -201,6 +201,7 @@
     <string name="guard_switches_turns_off_later">待機期間の後にオフになります。</string>
     <string name="guard_switches_paused">サインインリクエストは %1$s まで一時停止されています。</string>
     <string name="guard_switches_missing_rescue">レスキューコードがありません。いつでもアカウントに戻れるように、作成してください。</string>
+    <string name="guard_switches_single_approver">サインインを承認できるデバイスは 1 台だけです。そのデバイスを失うと、アカウントに戻るにはレスキューコードが必要になります。アカウントへのアクセスを維持するには、2 台目の Guard デバイスを追加し、レスキューコードを安全な場所に保管してください。</string>
     <string name="guard_switches_not_guard_device">これらの設定を変更するには、Guard デバイスのいずれかを使用してください。</string>
     <string name="guard_switches_canceled">変更は保存されていません。保存するには、本人確認を行ってください。</string>
     <string name="guard_switches_code_subtitle">通知なしでサインインを承認</string>

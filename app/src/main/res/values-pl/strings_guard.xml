@@ -204,6 +204,7 @@
     <string name="guard_switches_turns_off_later">Wyłączy się po okresie oczekiwania.</string>
     <string name="guard_switches_paused">Prośby o logowanie są wstrzymane do %1$s.</string>
     <string name="guard_switches_missing_rescue">Nie masz kodu ratunkowego. Utwórz go, aby zawsze mieć sposób na powrót do konta.</string>
+    <string name="guard_switches_single_approver">Tylko jedno urządzenie może zatwierdzać logowania. Jeśli je zgubisz, do odzyskania dostępu będziesz potrzebować kodu ratunkowego. Aby zachować dostęp do konta, dodaj drugie urządzenie Guard i przechowuj kod ratunkowy w bezpiecznym miejscu.</string>
     <string name="guard_switches_not_guard_device">Aby zmienić te ustawienia, użyj jednego z urządzeń Guard.</string>
     <string name="guard_switches_canceled">Zmiany nie zostały zapisane. Aby je zapisać, potwierdź swoją tożsamość.</string>
     <string name="guard_switches_code_subtitle">Zatwierdź logowanie bez powiadomienia</string>

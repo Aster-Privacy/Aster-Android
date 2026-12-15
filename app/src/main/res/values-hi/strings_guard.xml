@@ -202,6 +202,7 @@
     <string name="guard_switches_turns_off_later">यह प्रतीक्षा अवधि के बाद बंद होगा।</string>
     <string name="guard_switches_paused">साइन-इन अनुरोध %1$s तक रोके गए हैं।</string>
     <string name="guard_switches_missing_rescue">आपके पास रेस्क्यू कोड नहीं है। खाते में वापस आने का तरीका हमेशा पास रखने के लिए एक कोड बनाएं।</string>
+    <string name="guard_switches_single_approver">केवल एक डिवाइस साइन-इन को स्वीकृति दे सकता है। अगर आप उसे खो देते हैं, तो वापस आने के लिए आपको अपने रेस्क्यू कोड की ज़रूरत होगी। अपने खाते तक पहुंच बनाए रखने के लिए, दूसरा Guard डिवाइस जोड़ें और अपना रेस्क्यू कोड किसी सुरक्षित जगह पर रखें।</string>
     <string name="guard_switches_not_guard_device">इन सेटिंग को बदलने के लिए अपने किसी Guard डिवाइस का इस्तेमाल करें।</string>
     <string name="guard_switches_canceled">आपके बदलाव सेव नहीं हुए। उन्हें सेव करने के लिए, अपनी पहचान की पुष्टि करें।</string>
     <string name="guard_switches_code_subtitle">बिना सूचना के साइन-इन स्वीकार करें</string>

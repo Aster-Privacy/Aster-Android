@@ -204,6 +204,7 @@
     <string name="guard_switches_turns_off_later">Выключится после периода ожидания.</string>
     <string name="guard_switches_paused">Запросы на вход приостановлены до %1$s.</string>
     <string name="guard_switches_missing_rescue">У вас нет кода восстановления. Создайте его, чтобы всегда иметь способ вернуться в аккаунт.</string>
+    <string name="guard_switches_single_approver">Подтверждать входы может только одно устройство. Если вы его потеряете, для возврата в аккаунт понадобится код восстановления. Чтобы не потерять доступ к аккаунту, добавьте второе устройство Guard и храните код восстановления в надёжном месте.</string>
     <string name="guard_switches_not_guard_device">Чтобы изменить эти настройки, используйте одно из ваших устройств Guard.</string>
     <string name="guard_switches_canceled">Изменения не сохранены. Чтобы сохранить их, подтвердите свою личность.</string>
     <string name="guard_switches_code_subtitle">Одобрить вход без уведомления</string>
