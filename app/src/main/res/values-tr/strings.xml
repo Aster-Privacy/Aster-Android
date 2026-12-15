@@ -3949,4 +3949,14 @@
     <string name="date_group_older">Daha eski</string>
     <string name="date_group_expanded">Genişletildi</string>
     <string name="date_group_collapsed">Daraltıldı</string>
+    <string name="display_address_title">Görünen adres</string>
+    <string name="display_address_description">Hesabınızda bir takma ad veya alan adı adresi gösterin.</string>
+    <string name="display_address_no_addresses">Görünen adres seçmek için bir takma ad veya özel alan adı adresi ekleyin.</string>
+    <string name="display_address_locked_description">Supernova ve Family planlarında kullanılabilir.</string>
+    <string name="signs_in_as">Aster adresi: %1$s</string>
+    <string name="display_address_info">Hesabınızın gösterdiği takma adı veya alan adı adresini seçin. Oturumu yine Aster adresinizle açarsınız. Supernova ve Family planlarında kullanılabilir.</string>
+    <string name="display_address_load_failed">Adresleriniz şu anda kullanılamıyor. Bağlantınızı kontrol edip yeniden deneyin.</string>
+    <string name="copy_display_address">Görünen adresi kopyala</string>
+    <string name="copy_aster_address">Aster adresini kopyala</string>
+    <string name="plan_required_for_display_address">Görünen adres seçmek için %1$s planı gerekir</string>
 </resources>

@@ -107,6 +107,8 @@ private val all_settings_search_index: List<settings_index_entry> = listOf(
     settings_index_entry("default_sender", R.string.settings_default_sender, R.string.settings_default_sender, true),
     settings_index_entry("default_sender", R.string.settings_default_sender, R.string.default_sender_description, false),
     settings_index_entry("default_sender", R.string.settings_default_sender, R.string.default_sender_primary_note, false),
+    settings_index_entry("display_address", R.string.display_address_title, R.string.display_address_title, true),
+    settings_index_entry("display_address", R.string.display_address_title, R.string.display_address_description, false),
     settings_index_entry("signature", R.string.signature, R.string.signature, true),
     settings_index_entry("signature", R.string.signature, R.string.your_signature, false),
     settings_index_entry("signature", R.string.signature, R.string.signature_placeholder, false),

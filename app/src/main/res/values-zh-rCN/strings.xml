@@ -3917,4 +3917,14 @@
     <string name="date_group_older">更早</string>
     <string name="date_group_expanded">已展开</string>
     <string name="date_group_collapsed">已折叠</string>
+    <string name="display_address_title">显示地址</string>
+    <string name="display_address_description">在您的账户上显示别名或域名地址。</string>
+    <string name="display_address_no_addresses">添加别名或自定义域名地址后即可选择显示地址。</string>
+    <string name="display_address_locked_description">适用于 Supernova 和 Family 套餐。</string>
+    <string name="signs_in_as">Aster 地址：%1$s</string>
+    <string name="display_address_info">选择您的账户显示的别名或域名地址。您仍然使用 Aster 地址登录。适用于 Supernova 和 Family 套餐。</string>
+    <string name="display_address_load_failed">您的地址暂时无法显示。请检查网络连接，然后重试。</string>
+    <string name="copy_display_address">复制显示地址</string>
+    <string name="copy_aster_address">复制 Aster 地址</string>
+    <string name="plan_required_for_display_address">选择显示地址需要 %1$s 套餐</string>
 </resources>

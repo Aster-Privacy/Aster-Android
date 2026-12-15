@@ -3950,4 +3950,14 @@
     <string name="date_group_older">Älter</string>
     <string name="date_group_expanded">Ausgeklappt</string>
     <string name="date_group_collapsed">Eingeklappt</string>
+    <string name="display_address_title">Anzeigeadresse</string>
+    <string name="display_address_description">Zeigen Sie einen Alias oder eine Domain-Adresse in Ihrem Konto an.</string>
+    <string name="display_address_no_addresses">Fügen Sie einen Alias oder eine Adresse einer eigenen Domain hinzu, um eine Anzeigeadresse zu wählen.</string>
+    <string name="display_address_locked_description">Verfügbar mit Supernova und Family.</string>
+    <string name="signs_in_as">Aster-Adresse: %1$s</string>
+    <string name="display_address_info">Wählen Sie den Alias oder die Domain-Adresse, die Ihr Konto anzeigt. Sie melden sich weiterhin mit Ihrer Aster-Adresse an. Verfügbar mit Supernova und Family.</string>
+    <string name="display_address_load_failed">Ihre Adressen sind gerade nicht verfügbar. Prüfen Sie Ihre Verbindung und versuchen Sie es dann erneut.</string>
+    <string name="copy_display_address">Anzeigeadresse kopieren</string>
+    <string name="copy_aster_address">Aster-Adresse kopieren</string>
+    <string name="plan_required_for_display_address">%1$s-Tarif für eine Anzeigeadresse erforderlich</string>
 </resources>

@@ -157,7 +157,9 @@ const val from_tier_selected_alias = 2
 
 const val from_tier_pinned = 3
 
-const val from_tier_fallback = 4
+const val from_tier_display = 4
+
+const val from_tier_fallback = 5
 
 data class resolved_from_alias(
     val address: String,
@@ -170,6 +172,7 @@ fun resolve_from_alias_tiered(
     primary_sender_email: String,
     alias_options: List<String>,
     selected_alias: String? = null,
+    display_sender_email: String? = null,
 ): resolved_from_alias {
     received_on_alias?.takeIf { it.isNotBlank() }?.let {
         return resolved_from_alias(it, from_tier_thread)
@@ -182,6 +185,9 @@ fun resolve_from_alias_tiered(
     }
     matching_alias_option(primary_sender_email, alias_options)?.let {
         return resolved_from_alias(it, from_tier_pinned)
+    }
+    matching_alias_option(display_sender_email, alias_options)?.let {
+        return resolved_from_alias(it, from_tier_display)
     }
     return resolved_from_alias(alias_options.firstOrNull().orEmpty(), from_tier_fallback)
 }
@@ -243,6 +249,21 @@ fun selected_alias_for_new_compose(
     if (!reply_to.isNullOrBlank() || !draft_id.isNullOrBlank()) return null
     if (mode != null && mode != "new") return null
     return matching_alias_option(selected_alias, owned_senders)
+}
+
+fun pinned_sender_email(default_sender_set: Boolean, primary_sender_email: String): String =
+    if (default_sender_set) primary_sender_email else ""
+
+fun usable_display_sender(
+    display_email: String?,
+    alias_options: List<String>,
+    ghost_addresses: Collection<String>,
+    sending_disabled_keys: Set<String>,
+): String? {
+    val match = matching_alias_option(display_email, alias_options) ?: return null
+    if (ghost_addresses.any { it.trim().equals(match.trim(), ignoreCase = true) }) return null
+    if (is_sending_disabled_sender(match, sending_disabled_keys)) return null
+    return match
 }
 
 private fun matching_alias_option(value: String?, alias_options: List<String>): String? {

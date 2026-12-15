@@ -3949,4 +3949,14 @@
     <string name="date_group_older">Ouder</string>
     <string name="date_group_expanded">Uitgeklapt</string>
     <string name="date_group_collapsed">Ingeklapt</string>
+    <string name="display_address_title">Weergaveadres</string>
+    <string name="display_address_description">Toon een alias of domeinadres op je account.</string>
+    <string name="display_address_no_addresses">Voeg een alias of een adres van een eigen domein toe om een weergaveadres te kiezen.</string>
+    <string name="display_address_locked_description">Beschikbaar met Supernova en Family.</string>
+    <string name="signs_in_as">Aster-adres: %1$s</string>
+    <string name="display_address_info">Kies de alias of het domeinadres dat je account toont. Je logt nog steeds in met je Aster-adres. Beschikbaar met Supernova en Family.</string>
+    <string name="display_address_load_failed">Je adressen zijn nu niet beschikbaar. Controleer je verbinding en probeer het opnieuw.</string>
+    <string name="copy_display_address">Weergaveadres kopiëren</string>
+    <string name="copy_aster_address">Aster-adres kopiëren</string>
+    <string name="plan_required_for_display_address">%1$s-abonnement vereist om een weergaveadres te kiezen</string>
 </resources>

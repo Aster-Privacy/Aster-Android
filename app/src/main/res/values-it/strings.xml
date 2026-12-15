@@ -3975,4 +3975,14 @@
     <string name="date_group_older">Meno recenti</string>
     <string name="date_group_expanded">Espanso</string>
     <string name="date_group_collapsed">Compresso</string>
+    <string name="display_address_title">Indirizzo visualizzato</string>
+    <string name="display_address_description">Mostra un alias o un indirizzo di dominio sul tuo account.</string>
+    <string name="display_address_no_addresses">Aggiungi un alias o un indirizzo di un dominio personalizzato per scegliere un indirizzo visualizzato.</string>
+    <string name="display_address_locked_description">Disponibile con i piani Supernova e Family.</string>
+    <string name="signs_in_as">Indirizzo Aster: %1$s</string>
+    <string name="display_address_info">Scegli l\'alias o l\'indirizzo di dominio che il tuo account mostra. Continui ad accedere con il tuo indirizzo Aster. Disponibile con i piani Supernova e Family.</string>
+    <string name="display_address_load_failed">I tuoi indirizzi non sono disponibili al momento. Controlla la connessione, poi riprova.</string>
+    <string name="copy_display_address">Copia indirizzo visualizzato</string>
+    <string name="copy_aster_address">Copia indirizzo Aster</string>
+    <string name="plan_required_for_display_address">Piano %1$s richiesto per scegliere un indirizzo visualizzato</string>
 </resources>

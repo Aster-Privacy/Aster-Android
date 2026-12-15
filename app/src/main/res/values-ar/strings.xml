@@ -4084,4 +4084,14 @@
     <string name="date_group_older">أقدم</string>
     <string name="date_group_expanded">موسّع</string>
     <string name="date_group_collapsed">مطوي</string>
+    <string name="display_address_title">عنوان العرض</string>
+    <string name="display_address_description">اعرض اسمًا مستعارًا أو عنوان نطاق في حسابك.</string>
+    <string name="display_address_no_addresses">أضف اسمًا مستعارًا أو عنوانًا على نطاق مخصص لاختيار عنوان عرض.</string>
+    <string name="display_address_locked_description">متاح في خطتي Supernova وFamily.</string>
+    <string name="signs_in_as">عنوان Aster: %1$s</string>
+    <string name="display_address_info">اختر الاسم المستعار أو عنوان النطاق الذي يظهره حسابك. ستظل تسجّل الدخول بعنوان Aster الخاص بك. متاح في خطتي Supernova وFamily.</string>
+    <string name="display_address_load_failed">عناوينك غير متاحة الآن. تحقّق من اتصالك، ثم حاول مرة أخرى.</string>
+    <string name="copy_display_address">نسخ عنوان العرض</string>
+    <string name="copy_aster_address">نسخ عنوان Aster</string>
+    <string name="plan_required_for_display_address">يلزم اشتراك %1$s لاختيار عنوان عرض</string>
 </resources>

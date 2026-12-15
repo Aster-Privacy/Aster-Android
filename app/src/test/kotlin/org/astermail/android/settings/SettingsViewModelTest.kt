@@ -6272,4 +6272,44 @@ class SettingsViewModelTest {
         coVerify(exactly = 1) { security_api.list_hardware_keys() }
         assertTrue(vm.state.value.hardware_keys_loaded)
     }
+    @Test
+    fun `stale display address refresh picks up a downgrade`() = runTest {
+        var clock = 1_000_000L
+        vm.now_ms = { clock }
+        coEvery { preferences_api.get_display_address() } returnsMany listOf(
+            org.astermail.android.api.preferences.DisplayAddressResponse(display_sender_id = "alias-1", entitled = true),
+            org.astermail.android.api.preferences.DisplayAddressResponse(display_sender_id = null, entitled = false),
+        )
+
+        vm.refresh_display_address_if_stale()
+        advanceUntilIdle()
+        assertEquals("alias-1", vm.state.value.display_sender_id)
+        assertTrue(vm.state.value.display_address_entitled)
+
+        clock += 10_000L
+        vm.refresh_display_address_if_stale()
+        advanceUntilIdle()
+        coVerify(exactly = 1) { preferences_api.get_display_address() }
+
+        clock += 30_000L
+        vm.refresh_display_address_if_stale()
+        advanceUntilIdle()
+        coVerify(exactly = 2) { preferences_api.get_display_address() }
+        assertNull(vm.state.value.display_sender_id)
+        assertFalse(vm.state.value.display_address_entitled)
+    }
+
+    @Test
+    fun `display address reload is due only after the max age`() {
+        assertTrue(display_address_reload_due(last_load_ms = 0L, now_ms = 5_000L))
+        assertFalse(display_address_reload_due(last_load_ms = 100_000L, now_ms = 129_999L))
+        assertTrue(display_address_reload_due(last_load_ms = 100_000L, now_ms = 130_000L))
+    }
+    @Test
+    fun `display address picker refresh reloads domains`() = runTest {
+        vm.refresh_display_address_picker()
+        advanceUntilIdle()
+        coVerify(exactly = 1) { settings_api.list_domains() }
+        coVerify(exactly = 1) { preferences_api.get_display_address() }
+    }
 }

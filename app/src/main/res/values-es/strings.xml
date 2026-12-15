@@ -3976,4 +3976,14 @@
     <string name="date_group_older">Más antiguos</string>
     <string name="date_group_expanded">Expandido</string>
     <string name="date_group_collapsed">Contraído</string>
+    <string name="display_address_title">Dirección visible</string>
+    <string name="display_address_description">Muestra un alias o una dirección de dominio en tu cuenta.</string>
+    <string name="display_address_no_addresses">Añade un alias o una dirección de un dominio personalizado para elegir una dirección visible.</string>
+    <string name="display_address_locked_description">Disponible en los planes Supernova y Family.</string>
+    <string name="signs_in_as">Dirección de Aster: %1$s</string>
+    <string name="display_address_info">Elige el alias o la dirección de dominio que muestra tu cuenta. Sigues iniciando sesión con tu dirección de Aster. Disponible en los planes Supernova y Family.</string>
+    <string name="display_address_load_failed">Tus direcciones no están disponibles en este momento. Comprueba tu conexión y vuelve a intentarlo.</string>
+    <string name="copy_display_address">Copiar dirección visible</string>
+    <string name="copy_aster_address">Copiar dirección de Aster</string>
+    <string name="plan_required_for_display_address">Se requiere el plan %1$s para elegir una dirección visible</string>
 </resources>

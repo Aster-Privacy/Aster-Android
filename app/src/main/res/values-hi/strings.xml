@@ -3841,4 +3841,14 @@
     <string name="date_group_older">पुराने</string>
     <string name="date_group_expanded">विस्तारित</string>
     <string name="date_group_collapsed">समेटा गया</string>
+    <string name="display_address_title">प्रदर्शित पता</string>
+    <string name="display_address_description">अपने खाते पर कोई उपनाम या डोमेन पता दिखाएं।</string>
+    <string name="display_address_no_addresses">प्रदर्शित पता चुनने के लिए कोई उपनाम या कस्टम डोमेन पता जोड़ें।</string>
+    <string name="display_address_locked_description">Supernova और Family प्लान पर उपलब्ध।</string>
+    <string name="signs_in_as">Aster पता: %1$s</string>
+    <string name="display_address_info">वह उपनाम या डोमेन पता चुनें जो आपका खाता दिखाता है। आप अब भी अपने Aster पते से साइन इन करते हैं। Supernova और Family प्लान पर उपलब्ध।</string>
+    <string name="display_address_load_failed">आपके पते अभी उपलब्ध नहीं हैं. अपना कनेक्शन जांचें, फिर दोबारा कोशिश करें.</string>
+    <string name="copy_display_address">प्रदर्शित पता कॉपी करें</string>
+    <string name="copy_aster_address">Aster पता कॉपी करें</string>
+    <string name="plan_required_for_display_address">प्रदर्शित पता चुनने के लिए %1$s प्लान आवश्यक है</string>
 </resources>

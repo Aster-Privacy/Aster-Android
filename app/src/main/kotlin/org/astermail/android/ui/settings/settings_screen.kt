@@ -21,6 +21,7 @@
 
 package org.astermail.android.ui.settings
 
+import org.astermail.android.ui.common.copy_display_address_on_tap
 import org.astermail.android.ui.common.vertical_scroll_with_fade
 import compose.icons.TablerIcons
 import compose.icons.tablericons.*
@@ -249,6 +250,7 @@ fun SettingsScreen(
                         header_settings,
                         header_user?.email ?: live_account?.email ?: "",
                     ),
+                    account_email = header_user?.email ?: live_account?.email ?: "",
                     subscription = settings_state.subscription,
                     profile_loading = (settings_state.user == null && live_account == null) ||
                         (settings_state.user == null && cached_display_name == null && settings_state.is_loading),
@@ -297,6 +299,7 @@ private fun profile_header(
     display_name: String,
     username: String,
     email: String,
+    account_email: String,
     subscription: org.astermail.android.api.settings.SubscriptionInfo?,
     profile_loading: Boolean,
     plan_loading: Boolean,
@@ -367,6 +370,13 @@ private fun profile_header(
                         fontSize = 13.sp,
                         maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.copy_display_address_on_tap(email, account_email),
+                    )
+                    org.astermail.android.ui.common.signs_in_as_line(
+                        display_email = email,
+                        account_email = account_email,
+                        color = colors.text_muted,
+                        font_size = 12.sp,
                     )
                 }
             }
