@@ -2633,6 +2633,106 @@ class MailViewModelTest {
         assertEquals(listOf("report.pdf"), state.attachments["msg_1"]?.map { it.filename })
     }
 
+    private fun open_thread_with_attachment_rows(
+        cached: List<MessageAttachment>,
+        listed: List<MessageAttachment>,
+        prefetched: List<MessageAttachment>,
+    ) {
+        val inbox_item = fake_inbox_page(1).items[0].copy(has_attachments = true)
+        coEvery { repository.fetch_single_message("id_1") } returns Result.success(inbox_item)
+        coEvery { repository.fetch_thread("thread_1", any(), any()) } returns
+            Result.success(listOf(thread_message("id_1", true)))
+        every { repository.cached_attachment_metas(any()) } returns mapOf("id_1" to cached)
+        coEvery { repository.fetch_raw_attachment_metas(any()) } returns Result.success(emptyMap())
+        coEvery { repository.decrypt_attachment_metas(any(), any()) } returns mapOf("id_1" to listed)
+        coEvery { repository.fetch_attachments_for_message("id_1") } returns Result.success(prefetched)
+    }
+
+    private fun seal_list_for(message_id: String, vararg seqs: Int) {
+        val manifest = org.json.JSONArray()
+        seqs.forEach { seq ->
+            manifest.put(org.json.JSONObject().put("seq", seq).put("key", "a2V5").put("filename", "plan-$seq.pdf"))
+        }
+        assertTrue(InboundAttachmentKeyStore.register_sealed_manifest(message_id, manifest))
+    }
+
+    @Test
+    fun `a prefetched row the sealed list does not name never reaches the thread`() = runTest {
+        InboundAttachmentKeyStore.clear()
+        try {
+            seal_list_for("id_1", 0)
+            val listed = report_attachment("id_1")
+            open_thread_with_attachment_rows(
+                cached = emptyList(),
+                listed = listOf(listed),
+                prefetched = listOf(
+                    listed.copy(encrypted_data = "ZGF0YQ==", data_nonce = "bm9uY2U="),
+                    listed.copy(id = "att_unlisted", seq_num = 3),
+                    listed.copy(id = "att_foreign", mail_item_id = "id_other"),
+                ),
+            )
+
+            vm.load_thread("id_1")
+            advanceUntilIdle()
+            Thread.sleep(200)
+            advanceUntilIdle()
+
+            assertEquals(listOf("att_id_1"), vm.thread_state.value.attachments["id_1"]?.map { it.id })
+        } finally {
+            InboundAttachmentKeyStore.clear()
+        }
+    }
+
+    @Test
+    fun `a cached row the sealed list does not name is not seeded into the thread`() = runTest {
+        InboundAttachmentKeyStore.clear()
+        try {
+            seal_list_for("id_1", 0)
+            val listed = report_attachment("id_1")
+            val inbox_item = fake_inbox_page(1).items[0].copy(has_attachments = true)
+            every { repository.cached_attachment_metas(any()) } returns mapOf(
+                "id_1" to listOf(listed, listed.copy(id = "att_unlisted", seq_num = 3)),
+            )
+            coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns
+                Result.success(fake_inbox_page(1))
+            coEvery { repository.fetch_single_message("id_1") } coAnswers {
+                kotlinx.coroutines.delay(60_000)
+                Result.success(inbox_item)
+            }
+            vm.load_inbox()
+            advanceUntilIdle()
+
+            vm.load_thread("id_1")
+            runCurrent()
+
+            assertEquals(listOf("att_id_1"), vm.thread_state.value.attachments["id_1"]?.map { it.id })
+        } finally {
+            InboundAttachmentKeyStore.clear()
+        }
+    }
+
+    @Test
+    fun `download asks for the row under the message that shows it`() = runTest {
+        val shown = report_attachment("id_1").copy(id = "att_moved", mail_item_id = "id_other")
+        open_thread_with_attachment_rows(cached = listOf(shown), listed = listOf(shown), prefetched = emptyList())
+        val asked = java.util.Collections.synchronizedList(mutableListOf<Pair<String, String?>>())
+        coEvery { repository.download_attachment(any(), any()) } coAnswers {
+            asked.add(firstArg<String>() to secondArg<String?>())
+            Result.failure(AttachmentKeyUnavailableException())
+        }
+        vm.load_thread("id_1")
+        advanceUntilIdle()
+        Thread.sleep(200)
+        advanceUntilIdle()
+
+        vm.download_attachment(shown) {}
+        advanceUntilIdle()
+        Thread.sleep(200)
+        advanceUntilIdle()
+
+        assertEquals(listOf("att_moved" to "id_1"), asked.toList())
+    }
+
     @Test
     fun `download_attachment surfaces the repository failure to the caller`() = runTest {
         val attachment = MessageAttachment(
