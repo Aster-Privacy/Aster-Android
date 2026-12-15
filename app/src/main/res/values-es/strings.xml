@@ -3288,6 +3288,7 @@
     <string name="special_offer_countdown_minutes">%1$d min</string>
     <string name="special_offer_cta_claim">Obtener un %1$d %% de descuento</string>
     <string name="special_offer_holiday_title">Oferta navideña: %1$d %% de descuento durante %2$d meses</string>
+    <string name="special_offer_terms">%1$d %% de descuento en los primeros %2$d meses</string>
     <string name="special_offer_holiday_body">Consigue un %1$d %% de descuento en tus primeros %2$d meses en cualquier plan anual, o en cualquier plan mensual excepto Star.</string>
     <string name="special_offer_holiday_off">DTO.</string>
     <string name="special_offer_holiday_first_months">en tus primeros %1$d meses</string>

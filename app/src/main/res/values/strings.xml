@@ -2045,6 +2045,7 @@
     <string name="special_offer_countdown_minutes">%1$dm</string>
     <string name="special_offer_cta_claim">Claim %1$d%% off</string>
     <string name="special_offer_holiday_title">Holiday offer: %1$d%% off for %2$d months</string>
+    <string name="special_offer_terms">%1$d%% off your first %2$d months</string>
     <string name="special_offer_holiday_body">Get %1$d%% off your first %2$d months on any yearly plan, or on any monthly plan except Star.</string>
     <string name="special_offer_holiday_off">OFF</string>
     <string name="special_offer_holiday_first_months">for your first %1$d months</string>

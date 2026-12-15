@@ -3262,6 +3262,7 @@
     <string name="special_offer_countdown_minutes">%1$d dk</string>
     <string name="special_offer_cta_claim">%%%1$d indirimi alın</string>
     <string name="special_offer_holiday_title">Yılbaşı teklifi: %2$d ay boyunca %%%1$d indirim</string>
+    <string name="special_offer_terms">İlk %2$d ayda %%%1$d indirim</string>
     <string name="special_offer_holiday_body">Herhangi bir yıllık planda veya Star dışındaki herhangi bir aylık planda ilk %2$d ay için %%%1$d indirim alın.</string>
     <string name="special_offer_holiday_off">İNDİRİM</string>
     <string name="special_offer_holiday_first_months">ilk %1$d ay için</string>

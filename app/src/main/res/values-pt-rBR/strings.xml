@@ -3286,6 +3286,7 @@
     <string name="special_offer_countdown_minutes">%1$d min</string>
     <string name="special_offer_cta_claim">Obter %1$d%% de desconto</string>
     <string name="special_offer_holiday_title">Oferta de fim de ano: %1$d%% de desconto por %2$d meses</string>
+    <string name="special_offer_terms">%1$d%% de desconto nos primeiros %2$d meses</string>
     <string name="special_offer_holiday_body">Ganhe %1$d%% de desconto nos seus primeiros %2$d meses em qualquer plano anual, ou em qualquer plano mensal exceto o Star.</string>
     <string name="special_offer_holiday_off">DESC.</string>
     <string name="special_offer_holiday_first_months">nos seus primeiros %1$d meses</string>

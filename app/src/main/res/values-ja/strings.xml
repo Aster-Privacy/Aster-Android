@@ -3239,6 +3239,7 @@
     <string name="special_offer_countdown_minutes">%1$d分</string>
     <string name="special_offer_cta_claim">%1$d%%オフで始める</string>
     <string name="special_offer_holiday_title">ホリデーオファー:%2$dか月間%1$d%%オフ</string>
+    <string name="special_offer_terms">最初の%2$dか月が%1$d%%オフ</string>
     <string name="special_offer_holiday_body">年間プラン、またはStar以外の月間プランが、最初の%2$dか月間%1$d%%オフになります。</string>
     <string name="special_offer_holiday_off">オフ</string>
     <string name="special_offer_holiday_first_months">最初の%1$dか月間</string>

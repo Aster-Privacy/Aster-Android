@@ -76,6 +76,9 @@ import org.astermail.android.design.components.AsterButton
 import org.astermail.android.design.components.AsterCard
 import org.astermail.android.design.components.AsterPlanTag
 import org.astermail.android.design.mirror_in_rtl
+import org.astermail.android.ui.upgrade.resolve
+import org.astermail.android.ui.upgrade.special_offer_headline
+import org.astermail.android.ui.upgrade.special_offer_theme
 
 internal enum class billing_hero_status { free, active, ending, attention }
 
@@ -414,13 +417,15 @@ private fun billing_hero_row(action: billing_hero_action) {
 @Composable
 internal fun billing_special_offer_card(
     percent_off: Int,
+    months: Int,
+    theme: special_offer_theme,
     on_open: () -> Unit,
 ) {
     val colors = AsterMaterial.colors
     AsterCard(modifier = Modifier.fillMaxWidth()) {
         detail_row(
             title = stringResource(R.string.special_offer_entry),
-            subtitle = stringResource(R.string.special_offer_title),
+            subtitle = special_offer_headline(theme, percent_off, months).resolve(),
             icon = TablerIcons.Discount2,
             on_click = on_open,
             trailing = {

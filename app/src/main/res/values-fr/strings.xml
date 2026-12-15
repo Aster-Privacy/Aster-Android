@@ -3316,6 +3316,7 @@
     <string name="special_offer_countdown_minutes">%1$d min</string>
     <string name="special_offer_cta_claim">Profiter de %1$d %% de réduction</string>
     <string name="special_offer_holiday_title">Offre des fêtes : %1$d %% de réduction pendant %2$d mois</string>
+    <string name="special_offer_terms">%1$d %% de réduction sur les %2$d premiers mois</string>
     <string name="special_offer_holiday_body">Profitez de %1$d %% de réduction sur vos %2$d premiers mois avec n\'importe quel forfait annuel, ou n\'importe quel forfait mensuel sauf Star.</string>
     <string name="special_offer_holiday_off">DE RÉDUCTION</string>
     <string name="special_offer_holiday_first_months">sur vos %1$d premiers mois</string>

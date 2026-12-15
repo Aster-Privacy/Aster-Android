@@ -3316,6 +3316,7 @@
     <string name="special_offer_countdown_minutes">%1$d min</string>
     <string name="special_offer_cta_claim">Odbierz %1$d%% zniżki</string>
     <string name="special_offer_holiday_title">Oferta świąteczna: %1$d%% zniżki przez %2$d miesięcy</string>
+    <string name="special_offer_terms">%1$d%% zniżki przez pierwsze %2$d mies.</string>
     <string name="special_offer_holiday_body">Zapłać o %1$d%% mniej przez pierwsze %2$d miesięcy w dowolnym planie rocznym lub dowolnym planie miesięcznym poza Star.</string>
     <string name="special_offer_holiday_off">ZNIŻKI</string>
     <string name="special_offer_holiday_first_months">przez pierwsze %1$d miesięcy</string>

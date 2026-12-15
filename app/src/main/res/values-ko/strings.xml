@@ -3237,6 +3237,7 @@
     <string name="special_offer_countdown_minutes">%1$d분</string>
     <string name="special_offer_cta_claim">%1$d%% 할인 받기</string>
     <string name="special_offer_holiday_title">연말 특가: %2$d개월간 %1$d%% 할인</string>
+    <string name="special_offer_terms">첫 %2$d개월 %1$d%% 할인</string>
     <string name="special_offer_holiday_body">모든 연간 요금제 또는 Star를 제외한 모든 월간 요금제의 처음 %2$d개월을 %1$d%% 할인된 가격에 이용하세요.</string>
     <string name="special_offer_holiday_off">할인</string>
     <string name="special_offer_holiday_first_months">처음 %1$d개월 동안</string>
