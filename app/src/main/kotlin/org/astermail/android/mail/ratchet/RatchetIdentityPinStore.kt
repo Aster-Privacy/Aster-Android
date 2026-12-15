@@ -49,6 +49,12 @@ data class IdentityChange(
     val observed_at: Long,
 )
 
+data class OwnAddressPins(
+    val address: String,
+    val conversation_ids: Set<String>,
+    val identity_keys: List<String>,
+)
+
 @Singleton
 class RatchetIdentityPinStore @Inject constructor(
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: Context,
@@ -58,6 +64,7 @@ class RatchetIdentityPinStore @Inject constructor(
     private val prefs = SecurePrefs.open(context, prefs_name)
     private val mutex = Mutex()
     private val pending_guard = Any()
+    private val contact_guard = Any()
 
     @Volatile
     private var loaded_scope: String? = null
@@ -96,7 +103,14 @@ class RatchetIdentityPinStore @Inject constructor(
 
         return mutex.withLock {
             val stored = read_string(scope, pin_key(conversation_id))
-            when (RatchetIdentityPinRules.decide(stored, current)) {
+            val decision = RatchetIdentityPinRules.decide(stored, current)
+            if (decision != IdentityPinDecision.KEEP && is_retired_or_unreadable(scope, conversation_id, sender_email, current)) {
+                return@withLock IdentityPinOutcome.CHANGED
+            }
+            if (decision == IdentityPinDecision.FLAG_DRIFT && is_sibling_pair(scope, sender_email, stored, current)) {
+                return@withLock IdentityPinOutcome.UNCHANGED
+            }
+            when (decision) {
                 IdentityPinDecision.PIN_FIRST -> {
                     prefs.edit().putString(key, current).commit()
                     IdentityPinOutcome.FIRST_CONTACT
@@ -130,8 +144,14 @@ class RatchetIdentityPinStore @Inject constructor(
         val scope = refresh_scope()
         val pinned = read_string(scope, pin_key(conversation_id))
         val contact = contact_of(peer_email)
+        val retired = runCatching {
+            absorb_conversation(scope, conversation_id, contact)
+            retired_view(scope, conversation_id, contact)
+        }.getOrNull() ?: return IdentityPinOutcome.CHANGED
         val remembered = if (contact == null) emptyList() else read_history(scope, contact)
-        return RatchetIdentityPinRules.outgoing_outcome(remembered, pinned, current)
+        val siblings = contact?.let { runCatching { contact_siblings(scope, it) }.getOrNull() }.orEmpty()
+        if (current in siblings && current !in retired) return IdentityPinOutcome.UNCHANGED
+        return RatchetIdentityPinRules.outgoing_outcome(remembered, pinned, current, retired)
     }
 
     suspend fun pin_if_absent(
@@ -143,8 +163,13 @@ class RatchetIdentityPinStore @Inject constructor(
         val current = fingerprint(identity_key_b64) ?: return@withLock
         val scope = refresh_scope()
         if (read_string(scope, pin_key(conversation_id)) != null) return@withLock
+        val contact = contact_of(peer_email)
+        absorb_conversation(scope, conversation_id, contact)
+        if (contact != null && current in contact_retired(scope, contact)) return@withLock
+        val rotated_to = contact?.let { contact_marker(scope, rotated_contact_prefix, it) }
+        if (rotated_to != null && rotated_to != current) return@withLock
         prefs.edit().putString(scoped(scope, pin_key(conversation_id)), current).commit()
-        contact_of(peer_email)?.let { append_history(scope, it, current) }
+        contact?.let { append_history(scope, it, current) }
     }
 
     suspend fun flag_identity_change(
@@ -162,7 +187,10 @@ class RatchetIdentityPinStore @Inject constructor(
             .firstOrNull { it.isNotBlank() }
             ?: return@withLock
         if (stored == current) return@withLock
+        if (is_unreadable(scope, conversation_id, peer_email)) return@withLock
+        val toward_retired = is_retired_or_unreadable(scope, conversation_id, peer_email, current)
         synchronized(pending_guard) {
+            if (toward_retired && pending.value.any { it.conversation_id == conversation_id }) return@withLock
             val updated = pending.value.filterNot { it.conversation_id == conversation_id } +
                 IdentityChange(
                     conversation_id = conversation_id,
@@ -194,6 +222,294 @@ class RatchetIdentityPinStore @Inject constructor(
         return read_boolean(refresh_scope(), rooted_key(conversation_id))
     }
 
+    fun retired_fingerprints(conversation_id: String, peer_email: String? = null): List<String> {
+        val contact = peer_email?.let { contact_of(it) }
+        if (conversation_id.isBlank() && contact == null) return emptyList()
+        val scope = refresh_scope()
+        absorb_conversation(scope, conversation_id, contact)
+        return retired_view(scope, conversation_id, contact)
+    }
+
+    fun is_retired_identity(conversation_id: String, peer_email: String, identity_key_b64: String): Boolean {
+        val current = fingerprint_of(identity_key_b64) ?: return false
+        return current in retired_fingerprints(conversation_id, peer_email)
+    }
+
+    fun has_identity_history(conversation_id: String, peer_email: String? = null): Boolean {
+        val contact = peer_email?.let { contact_of(it) }
+        if (conversation_id.isBlank() && contact == null) return false
+        val scope = refresh_scope()
+        absorb_conversation(scope, conversation_id, contact)
+        val local_rooted = conversation_id.isNotBlank() && read_boolean(scope, rooted_key(conversation_id))
+        val local_confirmed = conversation_id.isNotBlank() && read_boolean(scope, confirmed_key(conversation_id))
+        return RatchetIdentityPinRules.has_identity_history(
+            rooted = local_rooted || (contact != null && read_boolean(scope, peer_rooted_key(contact.id))),
+            confirmed = local_confirmed || (contact != null && contact_marker(scope, confirmed_contact_prefix, contact) != null),
+            retired_fingerprints = retired_view(scope, conversation_id, contact),
+            rotated = contact != null && contact_marker(scope, rotated_contact_prefix, contact) != null,
+        )
+    }
+
+    private fun is_retired_or_unreadable(
+        scope: String,
+        conversation_id: String,
+        peer_email: String,
+        current: String,
+    ): Boolean {
+        val retired = runCatching { retired_view(scope, conversation_id, contact_of(peer_email)) }.getOrNull()
+            ?: return true
+        return current in retired
+    }
+
+    private fun is_unreadable(scope: String, conversation_id: String, peer_email: String): Boolean =
+        runCatching { retired_view(scope, conversation_id, contact_of(peer_email)) }.isFailure
+
+    private fun retired_view(scope: String, conversation_id: String, contact: PinContact?): List<String> {
+        val siblings = contact?.let { contact_siblings(scope, it) }.orEmpty()
+        val local = if (conversation_id.isBlank()) {
+            emptyList()
+        } else {
+            seeded_retired(scope, conversation_id, read_string(scope, pin_key(conversation_id))).filterNot { it in siblings }
+        }
+        val shared = contact?.let { contact_retired(scope, it) }.orEmpty()
+        return RatchetIdentityPinRules.merge_remembered(listOf(local, shared.filterNot { it in local }), Int.MAX_VALUE)
+    }
+
+    private fun contact_retired(scope: String, contact: PinContact): List<String> {
+        val siblings = contact_siblings(scope, contact)
+        return stored_contact_retired(scope, contact).filterNot { it in siblings }
+    }
+
+    private fun stored_contact_retired(scope: String, contact: PinContact): List<String> {
+        val stored = read_contact_strings(scope, retired_contact_prefix, contact)
+            ?: throw IllegalStateException("saved contact history unavailable")
+        return RatchetIdentityPinRules.merge_remembered(stored.map { it.second.split(separator) }, Int.MAX_VALUE)
+    }
+
+    private fun contact_replaced(scope: String, contact: PinContact): List<String> {
+        val stored = read_contact_strings(scope, replaced_contact_prefix, contact)
+            ?: throw IllegalStateException("saved contact history unavailable")
+        return RatchetIdentityPinRules.merge_remembered(stored.map { it.second.split(separator) }, Int.MAX_VALUE)
+    }
+
+    private fun record_replaced(
+        editor: android.content.SharedPreferences.Editor,
+        scope: String,
+        contact: PinContact,
+        pinned: String,
+        replaced: List<String?>,
+    ) {
+        val known = contact_replaced(scope, contact)
+        val updated = RatchetIdentityPinRules.retire_fingerprints(known, pinned, replaced.filterNot { it.isNullOrBlank() })
+        if (updated == known) return
+        write_contact_value(editor, scope, replaced_contact_prefix, contact, updated.joinToString(separator))
+    }
+
+    private fun contact_has_identity(scope: String, contact: PinContact): Boolean {
+        val history = read_history(scope, contact) ?: throw IllegalStateException("saved contact history unavailable")
+        return history.isNotEmpty() ||
+            read_boolean(scope, peer_rooted_key(contact.id)) ||
+            contact_siblings(scope, contact).isNotEmpty() ||
+            stored_contact_retired(scope, contact).isNotEmpty()
+    }
+
+    private fun may_grant_owner_authority(scope: String, contact: PinContact): Boolean =
+        !contact_has_identity(scope, contact) && !unattributed_pins_present(scope)
+
+    private fun unattributed_pins_present(scope: String): Boolean {
+        val own_prefix = if (scope.isEmpty()) null else RatchetIdentityPinRules.account_key_prefix(scope)
+        val pinned = HashSet<String>()
+        val known = HashSet<String>()
+        val attributed = listOf(history_prefix, retired_contact_prefix, sibling_contact_prefix, replaced_contact_prefix)
+        for ((stored_key, value) in prefs.all) {
+            val legacy = when {
+                own_prefix != null && stored_key.startsWith(own_prefix) -> stored_key.removePrefix(own_prefix)
+                RatchetIdentityPinRules.is_account_scoped(stored_key) -> continue
+                else -> stored_key
+            }
+            val text = (value as? String)?.takeIf { it.isNotBlank() } ?: continue
+            when {
+                legacy.startsWith(pin_key("")) -> pinned.add(text)
+                attributed.any { legacy.startsWith(it) } -> known.addAll(text.split(separator).filter { it.isNotBlank() })
+            }
+        }
+        return pinned.any { it !in known }
+    }
+
+    private fun contact_siblings(scope: String, contact: PinContact): List<String> {
+        val stored = read_contact_strings(scope, sibling_contact_prefix, contact)
+            ?: throw IllegalStateException("saved contact history unavailable")
+        return RatchetIdentityPinRules.merge_remembered(stored.map { it.second.split(separator) }, Int.MAX_VALUE)
+    }
+
+    private fun is_sibling_pair(scope: String, peer_email: String, stored: String?, current: String): Boolean {
+        val contact = contact_of(peer_email) ?: return false
+        return runCatching {
+            val siblings = contact_siblings(scope, contact)
+            val known = read_history(scope, contact).orEmpty() + siblings
+            current in siblings || (stored != null && stored in siblings && current in known)
+        }.getOrDefault(false)
+    }
+
+    suspend fun adopt_sibling_identity(peer_email: String, identity_key_b64: String): Boolean = mutex.withLock {
+        val contact = contact_of(peer_email) ?: return@withLock false
+        val current = fingerprint(identity_key_b64) ?: return@withLock false
+        val scope = refresh_scope()
+        val awaiting = synchronized(pending_guard) {
+            pending.value.any {
+                owner_change_contact_id(it.conversation_id) == contact.id ||
+                    (!it.conversation_id.startsWith(owner_change_prefix) && contact_of(it.sender_email)?.id == contact.id)
+            }
+        }
+        if (awaiting) return@withLock false
+        val saved = synchronized(contact_guard) {
+            if (current in contact_replaced(scope, contact)) return@withLock false
+            val rotated_to = contact_marker(scope, rotated_contact_prefix, contact)
+            if (rotated_to != null && rotated_to != current) return@withLock false
+            val siblings = contact_siblings(scope, contact)
+            if (current in siblings) {
+                true
+            } else {
+                val updated = (siblings + current).takeLast(max_sibling_identities)
+                val editor = prefs.edit()
+                write_contact_value(editor, scope, sibling_contact_prefix, contact, updated.joinToString(separator))
+                val committed = editor.commit()
+                indexed_names = null
+                committed
+            }
+        }
+        if (!saved) return@withLock false
+        append_history(scope, contact, current)
+        true
+    }
+
+    fun sibling_fingerprints(peer_email: String): List<String> {
+        val contact = contact_of(peer_email) ?: return emptyList()
+        return contact_siblings(refresh_scope(), contact)
+    }
+
+    private fun contact_marker(scope: String, prefix: String, contact: PinContact): String? {
+        val stored = read_contact_strings(scope, prefix, contact)
+            ?: throw IllegalStateException("saved contact history unavailable")
+        return (stored.firstOrNull { it.first == contact.id } ?: stored.firstOrNull())?.second
+    }
+
+    private fun write_contact_value(
+        editor: android.content.SharedPreferences.Editor,
+        scope: String,
+        prefix: String,
+        contact: PinContact,
+        value: String?,
+    ) {
+        val names = contact_names(scope, prefix, contact) ?: listOf(contact.id)
+        names.filter { it != contact.id }.forEach { editor.remove(scoped(scope, prefix + it)) }
+        if (value.isNullOrBlank()) {
+            editor.remove(scoped(scope, prefix + contact.id))
+        } else {
+            editor.putString(scoped(scope, prefix + contact.id), value)
+        }
+    }
+
+    private fun retire_for_contact(
+        editor: android.content.SharedPreferences.Editor,
+        scope: String,
+        contact: PinContact?,
+        pinned: String,
+        replaced: List<String?>,
+    ) {
+        if (contact == null) return
+        val siblings = contact_siblings(scope, contact)
+        record_replaced(editor, scope, contact, pinned, replaced.filterNot { it in siblings })
+        val shared = contact_retired(scope, contact)
+        val updated = RatchetIdentityPinRules.retire_fingerprints(shared, pinned, replaced.filterNot { it in siblings })
+        if (updated == shared && pinned !in shared) return
+        write_contact_value(editor, scope, retired_contact_prefix, contact, updated.joinToString(separator))
+        prune_history(editor, scope, contact, updated)
+    }
+
+    private fun prune_history(
+        editor: android.content.SharedPreferences.Editor,
+        scope: String,
+        contact: PinContact,
+        retired: List<String>,
+    ) {
+        val history = read_history(scope, contact) ?: return
+        val kept = history.filterNot { it in retired }
+        if (kept.size == history.size) return
+        write_contact_value(editor, scope, history_prefix, contact, kept.joinToString(separator).ifEmpty { null })
+    }
+
+    private fun moved_away(scope: String, conversation_id: String, pinned: String?): List<String> {
+        if (pinned.isNullOrBlank()) return emptyList()
+        val recorded = pending.value
+            .filter { it.conversation_id == conversation_id && it.previous_fingerprint != pinned }
+            .map { it.previous_fingerprint }
+        return RatchetIdentityPinRules.retire_fingerprints(stored_retired(scope, conversation_id), pinned, recorded)
+    }
+
+    private fun absorb_conversation(scope: String, conversation_id: String, contact: PinContact?) {
+        if (contact == null || conversation_id.isBlank() || conversation_id.startsWith(owner_change_prefix)) return
+        synchronized(contact_guard) {
+            val pinned = read_string(scope, pin_key(conversation_id))
+            val editor = prefs.edit()
+            var changed = false
+            val shared = contact_retired(scope, contact)
+            val siblings = contact_siblings(scope, contact)
+            val added = moved_away(scope, conversation_id, pinned).filterNot { it in shared || it in siblings }
+            if (added.isNotEmpty()) {
+                val merged = RatchetIdentityPinRules.retire_fingerprints(shared, null, added)
+                write_contact_value(editor, scope, retired_contact_prefix, contact, merged.joinToString(separator))
+                prune_history(editor, scope, contact, merged)
+                changed = true
+            }
+            if (read_boolean(scope, confirmed_key(conversation_id)) &&
+                contact_marker(scope, confirmed_contact_prefix, contact) == null
+            ) {
+                write_contact_value(editor, scope, confirmed_contact_prefix, contact, marker_value)
+                changed = true
+            }
+            if (read_boolean(scope, rooted_key(conversation_id)) &&
+                !read_boolean(scope, peer_rooted_key(contact.id))
+            ) {
+                editor.putBoolean(scoped(scope, peer_rooted_key(contact.id)), true)
+                changed = true
+            }
+            if (changed) {
+                check(editor.commit()) { "saved contact history unavailable" }
+                indexed_names = null
+            }
+        }
+    }
+
+    private fun stored_retired(scope: String, conversation_id: String): List<String> =
+        read_string(scope, retired_key(conversation_id))
+            ?.split(separator)
+            ?.filter { it.isNotBlank() }
+            .orEmpty()
+
+    private fun seeded_retired(scope: String, conversation_id: String, pinned: String?): List<String> {
+        val recorded = pending.value
+            .filter { it.conversation_id == conversation_id }
+            .map { it.previous_fingerprint }
+        return RatchetIdentityPinRules.retire_fingerprints(stored_retired(scope, conversation_id), pinned, recorded)
+    }
+
+    private fun retire_on_move(
+        editor: android.content.SharedPreferences.Editor,
+        scope: String,
+        conversation_id: String,
+        retired: List<String>,
+        pinned: String,
+        replaced: List<String?>,
+    ) {
+        val updated = RatchetIdentityPinRules.retire_fingerprints(retired, pinned, replaced)
+        if (updated.isEmpty()) {
+            editor.remove(scoped(scope, retired_key(conversation_id)))
+        } else {
+            editor.putString(scoped(scope, retired_key(conversation_id)), updated.joinToString(separator))
+        }
+    }
+
     fun is_peer_pinned(recipient_email: String): Boolean {
         val contact = contact_of(recipient_email) ?: return false
         val scope = refresh_scope()
@@ -206,6 +522,7 @@ class RatchetIdentityPinStore @Inject constructor(
         if (conversation_id.isBlank()) return@withLock
         val scope = refresh_scope()
         val contact = peer_email?.let { contact_of(it) }
+        absorb_conversation(scope, conversation_id, contact)
         val editor = prefs.edit()
         var changed = false
         if (!read_boolean(scope, rooted_key(conversation_id))) {
@@ -219,20 +536,57 @@ class RatchetIdentityPinStore @Inject constructor(
         if (changed) editor.commit()
     }
 
-    suspend fun replace_pin(conversation_id: String, identity_key_b64: String): Unit = mutex.withLock {
+    suspend fun replace_pin(
+        conversation_id: String,
+        identity_key_b64: String,
+        peer_email: String? = null,
+    ): Unit = mutex.withLock {
         if (conversation_id.isBlank()) return@withLock
         val current = fingerprint(identity_key_b64) ?: return@withLock
         val scope = refresh_scope()
-        prefs.edit()
+        val contact = peer_email?.let { contact_of(it) }
+        absorb_conversation(scope, conversation_id, contact)
+        val previous = read_string(scope, pin_key(conversation_id))
+        val siblings = contact?.let { contact_siblings(scope, it) }.orEmpty()
+        val retired = seeded_retired(scope, conversation_id, previous)
+        val shared_retired = contact?.let { contact_retired(scope, it) }.orEmpty()
+        check((current !in retired || current in siblings) && current !in shared_retired) { "identity key was replaced earlier" }
+        val rotated_to = contact?.let { contact_marker(scope, rotated_contact_prefix, it) }
+        check(rotated_to == null || rotated_to == current) { "identity key change awaits review" }
+        val editor = prefs.edit()
             .putString(scoped(scope, pin_key(conversation_id)), current)
             .remove(scoped(scope, keys_key(conversation_id)))
-            .commit()
+        val replaced = listOf(previous).filterNot { it in siblings }
+        retire_on_move(editor, scope, conversation_id, retired.filterNot { it in siblings }, current, replaced)
+        synchronized(contact_guard) {
+            if (!previous.isNullOrBlank() && previous != current && previous !in siblings) {
+                retire_for_contact(editor, scope, contact, current, listOf(previous))
+            }
+            editor.commit()
+            indexed_names = null
+        }
+        contact?.let { append_history(scope, it, current) }
         synchronized(pending_guard) {
             val updated = pending.value.filterNot { it.conversation_id == conversation_id }
             if (updated.size != pending.value.size) {
                 prefs.edit().putString(scoped(scope, pending_key), encode_pending(updated)).commit()
                 pending.value = updated
             }
+        }
+    }
+
+    suspend fun attribute_own_pins(owned: List<OwnAddressPins>): Unit = mutex.withLock {
+        if (owned.isEmpty()) return@withLock
+        val scope = refresh_scope()
+        for (own in owned) {
+            val contact = contact_of(own.address) ?: continue
+            val keys = own.identity_keys.mapNotNull { fingerprint(it) }.toSet()
+            if (keys.isEmpty()) continue
+            own.conversation_ids
+                .filter { it.isNotBlank() }
+                .mapNotNull { read_string(scope, pin_key(it))?.takeIf { pinned -> pinned in keys } }
+                .distinct()
+                .forEach { append_history(scope, contact, it) }
         }
     }
 
@@ -245,18 +599,49 @@ class RatchetIdentityPinStore @Inject constructor(
         if (conversation_id.isBlank()) return@withLock false
         val current = fingerprint(identity_key_b64) ?: return@withLock false
         val scope = refresh_scope()
-        val previous = read_string(scope, pin_key(conversation_id))
+        val contact = contact_of(peer_email)
+        absorb_conversation(scope, conversation_id, contact)
+        val previous = read_string(scope, pin_key(conversation_id))?.takeIf { it.isNotBlank() }
+        val siblings = contact?.let { contact_siblings(scope, it) }.orEmpty()
+        val retired = seeded_retired(scope, conversation_id, previous).filterNot { it in siblings }
+        if (current in retired) return@withLock false
+        val shared_retired = contact?.let { contact_retired(scope, it) }.orEmpty()
+        if (current in shared_retired) return@withLock false
+        val rotated_to = contact?.let { contact_marker(scope, rotated_contact_prefix, it) }
+        if (rotated_to != null && rotated_to != current) return@withLock false
+        val remembered = contact
+            ?.let { read_history(scope, it) ?: throw IllegalStateException("saved contact history unavailable") }
+            .orEmpty()
+        val superseded = (listOfNotNull(previous) + remembered.asReversed())
+            .filter { it != current && it !in retired && it !in shared_retired && it !in siblings }
+            .distinct()
+        val moved = previous != current &&
+            (previous != null || (current !in remembered && superseded.isNotEmpty()))
+        val replaced = (listOfNotNull(previous) + superseded).filterNot { it in siblings }
         val editor = prefs.edit().putString(scoped(scope, pin_key(conversation_id)), current)
-        if (previous != current) editor.remove(scoped(scope, keys_key(conversation_id)))
-        editor.commit()
-        contact_of(peer_email)?.let { append_history(scope, it, current) }
-        if (previous.isNullOrBlank() || previous == current) return@withLock false
+        if (previous != current) {
+            editor.remove(scoped(scope, keys_key(conversation_id)))
+            retire_on_move(editor, scope, conversation_id, retired, current, if (moved) replaced else listOf(previous))
+        }
+        val saved = synchronized(contact_guard) {
+            if (moved && contact != null) {
+                retire_for_contact(editor, scope, contact, current, replaced)
+                write_contact_value(editor, scope, rotated_contact_prefix, contact, current)
+            }
+            val committed = editor.commit()
+            indexed_names = null
+            committed
+        }
+        if (!saved) return@withLock false
+        contact?.let { append_history(scope, it, current) }
+        if (!moved) return@withLock false
+        val notice_previous = previous ?: superseded.firstOrNull() ?: return@withLock true
         synchronized(pending_guard) {
             val updated = pending.value.filterNot { it.conversation_id == conversation_id } +
                 IdentityChange(
                     conversation_id = conversation_id,
                     sender_email = peer_email,
-                    previous_fingerprint = previous,
+                    previous_fingerprint = notice_previous,
                     current_fingerprint = current,
                     observed_at = observed_at,
                 )
@@ -313,7 +698,10 @@ class RatchetIdentityPinStore @Inject constructor(
         val current = fingerprint(sender_identity_key_b64) ?: return SenderIdentityContinuity.NEW
         val scope = refresh_scope()
         val contact = contact_of(sender_email)
-        val remembered = if (contact == null) emptyList() else read_history(scope, contact)
+        absorb_conversation(scope, conversation_id, contact)
+        val retired = retired_view(scope, conversation_id, contact)
+        val siblings = contact?.let { contact_siblings(scope, it) }.orEmpty()
+        val remembered = if (contact == null) emptyList() else read_history(scope, contact)?.let { it + siblings.filterNot { s -> s in it } }
         val pinned = if (conversation_id.isBlank()) {
             Result.success(null)
         } else {
@@ -324,6 +712,7 @@ class RatchetIdentityPinStore @Inject constructor(
             pinned_fingerprint = pinned.getOrNull(),
             pin_readable = pinned.isSuccess,
             current_fingerprint = current,
+            retired_fingerprints = retired,
         )
     }
 
@@ -334,6 +723,8 @@ class RatchetIdentityPinStore @Inject constructor(
     }
 
     private fun append_history(scope: String, contact: PinContact, current: String) {
+        val retired = runCatching { contact_retired(scope, contact) }.getOrNull() ?: return
+        if (current in retired) return
         val existing = read_history(scope, contact) ?: return
         val saved = runCatching { remembered_fingerprints(scope, contact.id) }.getOrNull() ?: return
         if (existing.lastOrNull() == current && saved == existing) return
@@ -355,7 +746,10 @@ class RatchetIdentityPinStore @Inject constructor(
         val previous = (listOfNotNull(pinned) + remembered.asReversed())
             .firstOrNull { it.isNotBlank() && it != current }
             ?: return@withLock
+        if (is_unreadable(scope, conversation_id, sender_email)) return@withLock
+        val toward_retired = is_retired_or_unreadable(scope, conversation_id, sender_email, current)
         synchronized(pending_guard) {
+            if (toward_retired && pending.value.any { it.conversation_id == conversation_id }) return@withLock
             val updated = pending.value.filterNot { it.conversation_id == conversation_id } +
                 IdentityChange(
                     conversation_id = conversation_id,
@@ -488,9 +882,13 @@ class RatchetIdentityPinStore @Inject constructor(
             )
             when (check) {
                 SavedKeyCheck.FIRST -> {
-                    val saved = prefs.edit()
-                        .putString(scoped(scope, owner_key(contact.id)), served_fingerprint)
-                        .commit()
+                    val first_contact = may_grant_owner_authority(scope, contact)
+                    val editor = prefs.edit().putString(scoped(scope, owner_key(contact.id)), served_fingerprint)
+                    if (first_contact) {
+                        write_contact_value(editor, scope, owner_authorized_prefix, contact, served_fingerprint)
+                    }
+                    val saved = editor.commit()
+                    indexed_names = null
                     if (saved) SavedKeyCheck.FIRST else SavedKeyCheck.UNREADABLE
                 }
                 SavedKeyCheck.CHANGED -> {
@@ -1045,9 +1443,33 @@ class RatchetIdentityPinStore @Inject constructor(
             SavedKeyState.FOUND -> entry.values.first().equals(fingerprint, ignoreCase = true)
             SavedKeyState.CONFLICT, SavedKeyState.UNREADABLE -> false
             SavedKeyState.ABSENT -> runCatching {
-                prefs.edit().putString(scoped(scope, owner_key(contact.id)), fingerprint).commit()
+                val first_contact = may_grant_owner_authority(scope, contact)
+                val editor = prefs.edit().putString(scoped(scope, owner_key(contact.id)), fingerprint)
+                if (first_contact) write_contact_value(editor, scope, owner_authorized_prefix, contact, fingerprint)
+                val saved = editor.commit()
+                indexed_names = null
+                saved
             }.getOrDefault(false)
         }
+    }
+
+    fun owner_key_authorizes_siblings(recipient_email: String, served_fingerprint: String): Boolean {
+        val contact = contact_of(recipient_email) ?: return false
+        if (served_fingerprint.isBlank()) return false
+        return runCatching {
+            val scope = refresh_scope()
+            val entry = read_owner_entry(scope, contact)
+            if (entry.state != SavedKeyState.FOUND) return@runCatching false
+            val owner = entry.values.first()
+            val authorized = contact_marker(scope, owner_authorized_prefix, contact) ?: return@runCatching false
+            owner.equals(served_fingerprint, ignoreCase = true) && authorized.equals(owner, ignoreCase = true)
+        }.getOrDefault(false)
+    }
+
+    private fun same_fingerprint(first: String, second: String): Boolean {
+        val strip = { value: String -> value.filterNot { it.isWhitespace() || it == ':' }.uppercase(java.util.Locale.ROOT) }
+        val left = strip(first)
+        return left.isNotEmpty() && left == strip(second)
     }
 
     fun safety_number_record(recipient_email: String): SafetyNumberRecordRead {
@@ -1071,7 +1493,15 @@ class RatchetIdentityPinStore @Inject constructor(
                 val editor = prefs.edit()
                 names.filter { it != contact.id }.forEach { editor.remove(scoped(scope, safety_number_key(it))) }
                 editor.putString(scoped(scope, safety_number_key(contact.id)), encode_safety_number_record(record))
-                editor.commit()
+                val owner = read_owner_entry(scope, contact)
+                    .takeIf { it.state == SavedKeyState.FOUND }
+                    ?.values
+                    ?.first()
+                    ?.takeIf { same_fingerprint(it, record.contact_fingerprint) }
+                if (owner != null) write_contact_value(editor, scope, owner_authorized_prefix, contact, owner)
+                val saved = editor.commit()
+                indexed_names = null
+                saved
             }.getOrDefault(false)
         }
 
@@ -1156,31 +1586,41 @@ class RatchetIdentityPinStore @Inject constructor(
             ?.filter { it.isNotBlank() }
             .orEmpty()
 
-    fun acknowledge_sender(sender_email: String) {
-        val normalized = normalize_email(sender_email)?.let { PinIdentity.canonical_id(it) } ?: return
+    fun acknowledge_sender(sender_email: String): List<IdentityChange> {
+        val normalized = normalize_email(sender_email)?.let { PinIdentity.canonical_id(it) } ?: return emptyList()
         val scope = refresh_scope()
         synchronized(pending_guard) {
             val accepted = pending.value.filter { PinIdentity.canonical_id(it.sender_email) == normalized }
-            if (accepted.isEmpty()) return
+            if (accepted.isEmpty()) return emptyList()
             val updated = pending.value.filterNot { PinIdentity.canonical_id(it.sender_email) == normalized }
+            if (!adopt(scope, accepted, updated)) return emptyList()
             pending.value = updated
-            adopt(scope, accepted, updated)
+            return accepted
         }
     }
 
-    fun acknowledge_all() {
+    fun acknowledge_all(): List<IdentityChange> {
         val scope = refresh_scope()
         synchronized(pending_guard) {
             val accepted = pending.value
-            if (accepted.isEmpty()) return
+            if (accepted.isEmpty()) return emptyList()
+            if (!adopt(scope, accepted, emptyList())) return emptyList()
             pending.value = emptyList()
-            adopt(scope, accepted, emptyList())
+            return accepted
         }
     }
 
-    private fun adopt(scope: String, accepted: List<IdentityChange>, remaining: List<IdentityChange>) {
+    private fun adopt(scope: String, accepted: List<IdentityChange>, remaining: List<IdentityChange>): Boolean =
         runCatching {
-            val editor = prefs.edit()
+            synchronized(contact_guard) { adopt_locked(scope, accepted, remaining) }
+        }.getOrDefault(false)
+
+    private fun adopt_locked(scope: String, accepted: List<IdentityChange>, remaining: List<IdentityChange>): Boolean {
+        val editor = prefs.edit()
+        val contact_updates = LinkedHashMap<String, Pair<PinContact, List<String>>>()
+        val sibling_updates = HashMap<String, List<String>>()
+        val replaced_updates = HashMap<String, List<String>>()
+        run {
             if (remaining.isEmpty()) {
                 editor.remove(scoped(scope, pending_key))
             } else {
@@ -1197,15 +1637,71 @@ class RatchetIdentityPinStore @Inject constructor(
                 if (change.conversation_id.isNotBlank() && change.current_fingerprint.isNotBlank()) {
                     val pinned_keys = if (change.conversation_id.startsWith(owner_change_prefix)) {
                         val contact = PinIdentity.describe(change.conversation_id.removePrefix(owner_change_prefix))
+                        write_contact_value(editor, scope, owner_authorized_prefix, contact, null)
                         (contact_names(scope, owner_prefix, contact) ?: listOf(contact.id)).map { owner_key(it) }
                     } else {
+                        val replaced = read_string(scope, pin_key(change.conversation_id))
+                        val contact = contact_of(change.sender_email)
+                        val known_siblings = contact
+                            ?.let { sibling_updates[it.id] ?: contact_siblings(scope, it) }
+                            .orEmpty()
+                        val moved_siblings = listOfNotNull(change.previous_fingerprint, replaced)
+                            .filter { it.isNotBlank() && it != change.current_fingerprint && it in known_siblings }
+                            .distinct()
+                        val siblings = known_siblings - moved_siblings.toSet()
+                        val local_retired = seeded_retired(scope, change.conversation_id, replaced)
+                            .filterNot { it in siblings }
+                        val known_retired = contact
+                            ?.let { contact_updates[it.id]?.second ?: contact_retired(scope, it) }
+                            .orEmpty()
+                        if (change.current_fingerprint in local_retired || change.current_fingerprint in known_retired) {
+                            return@forEach
+                        }
+                        val moved_from = listOf(change.previous_fingerprint, replaced).filterNot { it in siblings }
+                        retire_on_move(
+                            editor,
+                            scope,
+                            change.conversation_id,
+                            local_retired,
+                            change.current_fingerprint,
+                            moved_from,
+                        )
+                        editor.putBoolean(scoped(scope, confirmed_key(change.conversation_id)), true)
+                        if (contact != null) {
+                            val updated_shared = RatchetIdentityPinRules.retire_fingerprints(
+                                known_retired + moved_away(scope, change.conversation_id, replaced).filterNot { it in siblings },
+                                change.current_fingerprint,
+                                moved_from,
+                            )
+                            contact_updates[contact.id] = contact to updated_shared
+                            if (moved_siblings.isNotEmpty()) sibling_updates[contact.id] = siblings
+                            replaced_updates[contact.id] = RatchetIdentityPinRules.retire_fingerprints(
+                                replaced_updates[contact.id] ?: contact_replaced(scope, contact),
+                                change.current_fingerprint,
+                                moved_from.filterNot { it.isNullOrBlank() },
+                            )
+                        }
                         listOf(pin_key(change.conversation_id))
                     }
                     pinned_keys.forEach { editor.putString(scoped(scope, it), change.current_fingerprint) }
                 }
             }
-            editor.apply()
         }
+        contact_updates.values.forEach { (contact, retired) ->
+            sibling_updates[contact.id]?.let {
+                write_contact_value(editor, scope, sibling_contact_prefix, contact, it.joinToString(separator))
+            }
+            replaced_updates[contact.id]?.let {
+                write_contact_value(editor, scope, replaced_contact_prefix, contact, it.joinToString(separator))
+            }
+            write_contact_value(editor, scope, retired_contact_prefix, contact, retired.joinToString(separator))
+            prune_history(editor, scope, contact, retired)
+            write_contact_value(editor, scope, confirmed_contact_prefix, contact, marker_value)
+            write_contact_value(editor, scope, rotated_contact_prefix, contact, null)
+        }
+        val saved = editor.commit()
+        indexed_names = null
+        return saved
     }
 
     suspend fun clear_account(account_id: String): Unit = mutex.withLock {
@@ -1322,6 +1818,11 @@ class RatchetIdentityPinStore @Inject constructor(
 
     private fun rooted_key(conversation_id: String): String = "rooted_$conversation_id"
 
+    private fun retired_key(conversation_id: String): String = "retired_$conversation_id"
+
+    private fun confirmed_key(conversation_id: String): String = "confirmed_$conversation_id"
+
+
     private fun peer_rooted_key(normalized_email: String): String = "peerrooted_$normalized_email"
 
     private fun bootstrap_key(conversation_id: String): String = "boot_$conversation_id"
@@ -1394,7 +1895,21 @@ class RatchetIdentityPinStore @Inject constructor(
         private const val lane_sender_prefix = "lanepin_"
         private const val lane_replay_prefix = "lanereplay_"
         private const val bootstrap_seen_prefix = "bootseen_"
+        private const val retired_contact_prefix = "idretired_"
+        private const val confirmed_contact_prefix = "idconfirmed_"
+        private const val rotated_contact_prefix = "idrotated_"
+        private const val sibling_contact_prefix = "idsibling_"
+        private const val replaced_contact_prefix = "idreplaced_"
+        private const val owner_authorized_prefix = "ownerauth_"
+        private const val max_sibling_identities = 32
+        private const val marker_value = "1"
         private val contact_prefixes = listOf(
+            retired_contact_prefix,
+            confirmed_contact_prefix,
+            rotated_contact_prefix,
+            sibling_contact_prefix,
+            replaced_contact_prefix,
+            owner_authorized_prefix,
             owner_prefix,
             history_prefix,
             binding_prefix,

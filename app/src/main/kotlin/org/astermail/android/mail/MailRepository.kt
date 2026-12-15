@@ -1520,6 +1520,11 @@ class MailRepository @Inject constructor(
         context.getSharedPreferences("aster_sender_alias_backfill", android.content.Context.MODE_PRIVATE)
     }
 
+    suspend fun release_acknowledged_identity(changes: List<org.astermail.android.mail.ratchet.IdentityChange>) {
+        if (changes.isEmpty()) return
+        ratchet_decryptor.release_acknowledged(changes)
+    }
+
     suspend fun backfill_sender_alias(hash_by_address: Map<String, String>) {
         if (hash_by_address.isEmpty()) return
         val user_key = session_key_store.get_user_id() ?: return

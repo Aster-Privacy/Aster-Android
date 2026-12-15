@@ -626,6 +626,49 @@ class AddressIdentityDirectoryTest {
     }
 
     @Test
+    fun `inbound entry after two rotations is endorsed by the oldest pinned key`() = runTest {
+        val newer_previous_jwk = to_private_jwk(RatchetCrypto.generate_p256_keypair())
+        val earlier = checkNotNull(AddressIdentity.derive_sender_identity(peer_previous_jwk, peer_alias))
+        val entry = peer_entry(listOf(newer_previous_jwk, peer_previous_jwk))
+        coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } returns entry
+        val endorsed = new_directory().is_sender_entry_endorsed(
+            "peer",
+            peer_alias,
+            entry.kem_identity_key,
+            listOf("fp:" + earlier.identity_public),
+            emptyList(),
+        )
+        assertTrue(endorsed)
+    }
+
+    @Test
+    fun `inbound entry is not accepted through the account key once the pin has history`() = runTest {
+        val entry = peer_entry()
+        coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } returns entry
+        coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } returns peer_account()
+        val account_fingerprint = "fp:" + peer_source.identity_public
+        val directory = new_directory()
+        assertFalse(
+            directory.is_sender_entry_endorsed(
+                "peer",
+                peer_alias,
+                entry.kem_identity_key,
+                listOf(account_fingerprint),
+                emptyList(),
+            ),
+        )
+        assertTrue(
+            directory.is_sender_entry_endorsed(
+                "peer",
+                peer_alias,
+                entry.kem_identity_key,
+                listOf(account_fingerprint),
+                listOf(account_fingerprint),
+            ),
+        )
+    }
+
+    @Test
     fun `inbound key that differs from the published entry is not accepted`() = runTest {
         val earlier = checkNotNull(AddressIdentity.derive_sender_identity(peer_previous_jwk, peer_alias))
         coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } returns peer_entry(listOf(peer_previous_jwk))

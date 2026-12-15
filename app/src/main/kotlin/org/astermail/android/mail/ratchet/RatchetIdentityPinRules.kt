@@ -60,9 +60,59 @@ enum class SavedKeyCheck {
     UNREADABLE,
 }
 
+data class EntryEndorsementBasis(
+    val endorsers: List<String>,
+    val account_fingerprints: List<String>,
+)
+
 object RatchetIdentityPinRules {
 
     private const val account_prefix = "acct/"
+
+    const val max_retired_identities = 64
+
+    fun retire_fingerprints(
+        retired_fingerprints: List<String>,
+        pinned_fingerprint: String?,
+        replaced_fingerprints: List<String?>,
+    ): List<String> {
+        val pinned = pinned_fingerprint?.takeIf { it.isNotBlank() }
+        return merge_remembered(listOf(retired_fingerprints, replaced_fingerprints.filterNotNull()), Int.MAX_VALUE)
+            .filter { it != pinned }
+            .takeLast(max_retired_identities)
+    }
+
+    fun has_identity_history(
+        rooted: Boolean,
+        confirmed: Boolean,
+        retired_fingerprints: List<String>,
+        rotated: Boolean = false,
+    ): Boolean =
+        rooted || confirmed || rotated || retired_fingerprints.isNotEmpty()
+
+    fun entry_endorsement_basis(
+        pinned_fingerprint: String?,
+        remembered_fingerprints: List<String>,
+        retired_fingerprints: List<String>,
+        has_history: Boolean,
+        candidate_fingerprint: String?,
+    ): EntryEndorsementBasis? {
+        if (candidate_fingerprint.isNullOrBlank()) return null
+        if (candidate_fingerprint in retired_fingerprints) return null
+        val pinned = pinned_fingerprint?.takeIf { it.isNotBlank() }
+        if (pinned != null) {
+            return EntryEndorsementBasis(
+                endorsers = listOf(pinned),
+                account_fingerprints = emptyList(),
+            )
+        }
+        val known = remembered_fingerprints.filter { it.isNotBlank() && it !in retired_fingerprints }.distinct()
+        if (known.isEmpty()) return null
+        return EntryEndorsementBasis(
+            endorsers = known,
+            account_fingerprints = emptyList(),
+        )
+    }
 
     fun records_identity(sighting: IdentitySighting, bootstrap_already_accepted: Boolean): Boolean = when (sighting) {
         IdentitySighting.CHAINED -> false
@@ -115,10 +165,12 @@ object RatchetIdentityPinRules {
         pinned_fingerprint: String?,
         pin_readable: Boolean,
         current_fingerprint: String?,
+        retired_fingerprints: List<String> = emptyList(),
     ): SenderIdentityContinuity {
         if (current_fingerprint.isNullOrBlank()) return SenderIdentityContinuity.NEW
+        if (current_fingerprint in retired_fingerprints) return SenderIdentityContinuity.CHANGED
         if (remembered_fingerprints != null && pin_readable) {
-            return continuity(remembered_fingerprints, pinned_fingerprint, current_fingerprint)
+            return continuity(remembered_fingerprints, pinned_fingerprint, current_fingerprint, retired_fingerprints)
         }
         val known = remembered_fingerprints.orEmpty().contains(current_fingerprint) ||
             pinned_fingerprint == current_fingerprint
@@ -129,14 +181,16 @@ object RatchetIdentityPinRules {
         remembered_fingerprints: List<String>?,
         pinned_fingerprint: String?,
         current_fingerprint: String?,
+        retired_fingerprints: List<String> = emptyList(),
     ): IdentityPinOutcome {
         if (current_fingerprint.isNullOrBlank()) return IdentityPinOutcome.CHANGED
+        if (current_fingerprint in retired_fingerprints) return IdentityPinOutcome.CHANGED
         val pinned = pinned_fingerprint?.takeIf { it.isNotBlank() }
         if (pinned != null) {
             return if (pinned == current_fingerprint) IdentityPinOutcome.UNCHANGED else IdentityPinOutcome.CHANGED
         }
         val remembered = remembered_fingerprints ?: return IdentityPinOutcome.CHANGED
-        return if (remembered.isEmpty() || current_fingerprint in remembered) {
+        return if ((remembered.isEmpty() && retired_fingerprints.isEmpty()) || current_fingerprint in remembered) {
             IdentityPinOutcome.FIRST_CONTACT
         } else {
             IdentityPinOutcome.CHANGED
@@ -150,12 +204,14 @@ object RatchetIdentityPinRules {
         remembered_fingerprints: List<String>,
         pinned_fingerprint: String?,
         current_fingerprint: String?,
+        retired_fingerprints: List<String> = emptyList(),
     ): SenderIdentityContinuity {
         if (current_fingerprint.isNullOrBlank()) return SenderIdentityContinuity.NEW
+        if (current_fingerprint in retired_fingerprints) return SenderIdentityContinuity.CHANGED
         if (current_fingerprint in remembered_fingerprints) return SenderIdentityContinuity.KNOWN
         val pinned = pinned_fingerprint?.takeIf { it.isNotBlank() }
         if (pinned == current_fingerprint) return SenderIdentityContinuity.KNOWN
-        return if (remembered_fingerprints.isNotEmpty() || pinned != null) {
+        return if (remembered_fingerprints.isNotEmpty() || pinned != null || retired_fingerprints.isNotEmpty()) {
             SenderIdentityContinuity.CHANGED
         } else {
             SenderIdentityContinuity.NEW
