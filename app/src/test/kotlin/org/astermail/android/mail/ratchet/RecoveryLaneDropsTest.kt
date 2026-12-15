@@ -30,25 +30,28 @@ import org.junit.Test
 
 class RecoveryLaneDropsTest {
     private val bob = "bob@example.org"
+    private val owner = "account-a"
+    private val other = "account-b"
     private var now = 1_000L
 
     @Before
     fun setup() {
-        RecoveryLaneDrops.clear()
+        RecoveryLaneDrops.clear_all()
         RecoveryLaneDrops.clock = { now }
     }
 
     @After
     fun teardown() {
-        RecoveryLaneDrops.clear()
+        RecoveryLaneDrops.clear_all()
         RecoveryLaneDrops.clock = { System.nanoTime() / 1_000_000L }
     }
 
     @Test
     fun `compose recipients match a noted drop regardless of case or display name`() {
-        RecoveryLaneDrops.note_drop("Bob@Example.org")
+        RecoveryLaneDrops.note_drop(owner, "Bob@Example.org")
 
         val shown = RecoveryLaneDrops.dropped_among(
+            owner,
             listOf("Bob Smith <bob@example.org>", "carol@example.org", "BOB@example.org"),
             RecoveryLaneDrops.drops.value,
         )
@@ -58,108 +61,152 @@ class RecoveryLaneDropsTest {
 
     @Test
     fun `a returning key outside a send keeps the drop`() {
-        RecoveryLaneDrops.note_drop(bob)
-        RecoveryLaneDrops.mark_shown("compose-a", listOf(bob))
+        RecoveryLaneDrops.note_drop(owner, bob)
+        RecoveryLaneDrops.mark_shown(owner, "compose-a", listOf(bob))
 
-        RecoveryLaneDrops.note_key_present(bob)
+        RecoveryLaneDrops.note_key_present(owner, bob)
 
-        assertTrue(RecoveryLaneDrops.is_dropped(bob))
+        assertTrue(RecoveryLaneDrops.is_dropped(owner, bob))
     }
 
     @Test
     fun `a send clears a drop only when its own compose saw the notice`() {
-        RecoveryLaneDrops.note_drop(bob)
-        RecoveryLaneDrops.mark_shown("compose-a", listOf(bob))
+        RecoveryLaneDrops.note_drop(owner, bob)
+        RecoveryLaneDrops.mark_shown(owner, "compose-a", listOf(bob))
 
-        RecoveryLaneDrops.arm("compose-b", listOf(bob))
-        RecoveryLaneDrops.note_key_present(bob)
-        assertTrue(RecoveryLaneDrops.is_dropped(bob))
+        RecoveryLaneDrops.arm(owner, "compose-b", listOf(bob))
+        RecoveryLaneDrops.note_key_present(owner, bob)
+        assertTrue(RecoveryLaneDrops.is_dropped(owner, bob))
 
-        RecoveryLaneDrops.arm("compose-a", listOf(bob))
-        RecoveryLaneDrops.note_key_present(bob)
-        assertFalse(RecoveryLaneDrops.is_dropped(bob))
+        RecoveryLaneDrops.arm(owner, "compose-a", listOf(bob))
+        RecoveryLaneDrops.note_key_present(owner, bob)
+        assertFalse(RecoveryLaneDrops.is_dropped(owner, bob))
     }
 
     @Test
     fun `a send releases its arm once its own seal settles`() {
-        RecoveryLaneDrops.note_drop(bob)
-        RecoveryLaneDrops.mark_shown("compose-a", listOf(bob))
+        RecoveryLaneDrops.note_drop(owner, bob)
+        RecoveryLaneDrops.mark_shown(owner, "compose-a", listOf(bob))
 
-        RecoveryLaneDrops.holding("compose-a", listOf(bob)) { }
-        RecoveryLaneDrops.note_key_present(bob)
+        RecoveryLaneDrops.holding(owner, "compose-a", listOf(bob)) { }
+        RecoveryLaneDrops.note_key_present(owner, bob)
 
-        assertTrue(RecoveryLaneDrops.is_dropped(bob))
+        assertTrue(RecoveryLaneDrops.is_dropped(owner, bob))
     }
 
     @Test
     fun `a queued send keeps the arm until its own seal settles`() {
-        RecoveryLaneDrops.note_drop(bob)
-        RecoveryLaneDrops.mark_shown("compose-a", listOf(bob))
+        RecoveryLaneDrops.note_drop(owner, bob)
+        RecoveryLaneDrops.mark_shown(owner, "compose-a", listOf(bob))
 
-        RecoveryLaneDrops.holding("compose-a", listOf(bob)) {
+        RecoveryLaneDrops.holding(owner, "compose-a", listOf(bob)) {
             RecoveryLaneDrops.hand_off("compose-a", "pending-1")
         }
-        RecoveryLaneDrops.note_key_present(bob)
+        RecoveryLaneDrops.note_key_present(owner, bob)
 
-        assertFalse(RecoveryLaneDrops.is_dropped(bob))
+        assertFalse(RecoveryLaneDrops.is_dropped(owner, bob))
     }
 
     @Test
     fun `an outbox retry after the first seal never clears the drop`() {
-        RecoveryLaneDrops.note_drop(bob)
-        RecoveryLaneDrops.mark_shown("compose-a", listOf(bob))
-        RecoveryLaneDrops.holding("compose-a", listOf(bob)) {
+        RecoveryLaneDrops.note_drop(owner, bob)
+        RecoveryLaneDrops.mark_shown(owner, "compose-a", listOf(bob))
+        RecoveryLaneDrops.holding(owner, "compose-a", listOf(bob)) {
             RecoveryLaneDrops.hand_off("compose-a", "pending-1")
         }
 
         RecoveryLaneDrops.disarm("pending-1")
-        RecoveryLaneDrops.note_key_present(bob)
+        RecoveryLaneDrops.note_key_present(owner, bob)
 
-        assertTrue(RecoveryLaneDrops.is_dropped(bob))
+        assertTrue(RecoveryLaneDrops.is_dropped(owner, bob))
     }
 
     @Test
     fun `closing a compose without sending forgets that it saw the notice`() {
-        RecoveryLaneDrops.note_drop(bob)
-        RecoveryLaneDrops.mark_shown("compose-a", listOf(bob))
+        RecoveryLaneDrops.note_drop(owner, bob)
+        RecoveryLaneDrops.mark_shown(owner, "compose-a", listOf(bob))
 
         RecoveryLaneDrops.forget_viewer("compose-a")
-        RecoveryLaneDrops.arm("compose-a", listOf(bob))
-        RecoveryLaneDrops.note_key_present(bob)
+        RecoveryLaneDrops.arm(owner, "compose-a", listOf(bob))
+        RecoveryLaneDrops.note_key_present(owner, bob)
 
-        assertTrue(RecoveryLaneDrops.is_dropped(bob))
+        assertTrue(RecoveryLaneDrops.is_dropped(owner, bob))
     }
 
     @Test
     fun `an arm that outlives the hold time no longer clears`() {
-        RecoveryLaneDrops.note_drop(bob)
-        RecoveryLaneDrops.mark_shown("compose-a", listOf(bob))
-        RecoveryLaneDrops.arm("compose-a", listOf(bob))
+        RecoveryLaneDrops.note_drop(owner, bob)
+        RecoveryLaneDrops.mark_shown(owner, "compose-a", listOf(bob))
+        RecoveryLaneDrops.arm(owner, "compose-a", listOf(bob))
 
         now += RecoveryLaneDrops.ARM_HOLD_MS + 1
-        RecoveryLaneDrops.note_key_present(bob)
+        RecoveryLaneDrops.note_key_present(owner, bob)
 
-        assertTrue(RecoveryLaneDrops.is_dropped(bob))
+        assertTrue(RecoveryLaneDrops.is_dropped(owner, bob))
     }
 
     @Test
     fun `a new drop resets earlier marks and arms`() {
-        RecoveryLaneDrops.note_drop(bob)
-        RecoveryLaneDrops.mark_shown("compose-a", listOf(bob))
-        RecoveryLaneDrops.arm("compose-a", listOf(bob))
+        RecoveryLaneDrops.note_drop(owner, bob)
+        RecoveryLaneDrops.mark_shown(owner, "compose-a", listOf(bob))
+        RecoveryLaneDrops.arm(owner, "compose-a", listOf(bob))
 
-        RecoveryLaneDrops.note_drop(bob)
-        RecoveryLaneDrops.note_key_present(bob)
+        RecoveryLaneDrops.note_drop(owner, bob)
+        RecoveryLaneDrops.note_key_present(owner, bob)
 
-        assertTrue(RecoveryLaneDrops.is_dropped(bob))
+        assertTrue(RecoveryLaneDrops.is_dropped(owner, bob))
     }
 
     @Test
     fun `dismissing removes the notice`() {
-        RecoveryLaneDrops.note_drop(bob)
-        RecoveryLaneDrops.dismiss("BOB@example.org")
+        RecoveryLaneDrops.note_drop(owner, bob)
+        RecoveryLaneDrops.dismiss(owner, "BOB@example.org")
 
-        assertFalse(RecoveryLaneDrops.is_dropped(bob))
-        assertTrue(RecoveryLaneDrops.dropped_among(listOf(bob), RecoveryLaneDrops.drops.value).isEmpty())
+        assertFalse(RecoveryLaneDrops.is_dropped(owner, bob))
+        assertTrue(RecoveryLaneDrops.dropped_among(owner, listOf(bob), RecoveryLaneDrops.drops.value).isEmpty())
+    }
+
+    @Test
+    fun `another account neither sees nor clears a drop`() {
+        RecoveryLaneDrops.note_drop(owner, bob)
+
+        assertFalse(RecoveryLaneDrops.is_dropped(other, bob))
+        assertTrue(RecoveryLaneDrops.dropped_among(other, listOf(bob), RecoveryLaneDrops.drops.value).isEmpty())
+
+        RecoveryLaneDrops.mark_shown(other, "compose-b", listOf(bob))
+        RecoveryLaneDrops.arm(other, "compose-b", listOf(bob))
+        RecoveryLaneDrops.note_key_present(other, bob)
+        RecoveryLaneDrops.dismiss(other, bob)
+
+        assertTrue(RecoveryLaneDrops.is_dropped(owner, bob))
+        assertEquals(listOf(bob), RecoveryLaneDrops.dropped_among(owner, listOf(bob), RecoveryLaneDrops.drops.value))
+    }
+
+    @Test
+    fun `a compose arm in one account does not clear the same recipient in another`() {
+        RecoveryLaneDrops.note_drop(owner, bob)
+        RecoveryLaneDrops.note_drop(other, bob)
+        RecoveryLaneDrops.mark_shown(other, "compose-b", listOf(bob))
+
+        RecoveryLaneDrops.arm(other, "compose-b", listOf(bob))
+        RecoveryLaneDrops.note_key_present(owner, bob)
+
+        assertTrue(RecoveryLaneDrops.is_dropped(owner, bob))
+        assertTrue(RecoveryLaneDrops.is_dropped(other, bob))
+    }
+
+    @Test
+    fun `signing out one account keeps the drops of the others`() {
+        RecoveryLaneDrops.note_drop(owner, bob)
+        RecoveryLaneDrops.note_drop(other, bob)
+
+        RecoveryLaneDrops.clear_account(other)
+
+        assertTrue(RecoveryLaneDrops.is_dropped(owner, bob))
+        assertFalse(RecoveryLaneDrops.is_dropped(other, bob))
+
+        RecoveryLaneDrops.clear_account(owner)
+
+        assertFalse(RecoveryLaneDrops.is_dropped(owner, bob))
     }
 }

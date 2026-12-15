@@ -1843,6 +1843,7 @@ class AuthRepository @Inject constructor(
         email?.let { runCatching { trusted_device_store.clear(it) } }
         email?.let { runCatching { org.astermail.android.ui.common.display_address_store.forget(context, it) } }
         runCatching { identity_pins.get().clear_account(account_id) }
+        runCatching { org.astermail.android.mail.ratchet.RecoveryLaneDrops.clear_account(account_id) }
         runCatching { session_snapshot_store.remove(account_id) }
         runCatching { account_store.remove(account_id) }
         runCatching { org.astermail.android.crypto.VaultOpenFloor.forget(account_id) }
@@ -2370,7 +2371,7 @@ class AuthRepository @Inject constructor(
             org.astermail.android.mail.OwnAddressAvatars.clear()
             org.astermail.android.security.SenderTrustStore.clear()
             org.astermail.android.mail.ratchet.RecoveryLaneKeyStore.clear()
-            org.astermail.android.mail.ratchet.RecoveryLaneDrops.clear()
+            org.astermail.android.mail.ratchet.RecoveryLaneDrops.clear_account(current_id)
             org.astermail.android.mail.ratchet.SenderKeyInvalidation.invalidate_all()
             org.astermail.android.contacts.ContactPhotoDirectory.clear()
             org.astermail.android.notifications.NotificationAvatars.clear()
@@ -3176,7 +3177,7 @@ class AuthRepository @Inject constructor(
                     org.astermail.android.mail.OwnAddressAvatars.clear()
                     org.astermail.android.security.SenderTrustStore.clear()
                     org.astermail.android.mail.ratchet.RecoveryLaneKeyStore.clear()
-                    org.astermail.android.mail.ratchet.RecoveryLaneDrops.clear()
+                    org.astermail.android.mail.ratchet.RecoveryLaneDrops.clear_account(current_id)
                     org.astermail.android.mail.ratchet.SenderKeyInvalidation.invalidate_all()
                     org.astermail.android.contacts.ContactPhotoDirectory.clear()
                     org.astermail.android.notifications.NotificationAvatars.clear()

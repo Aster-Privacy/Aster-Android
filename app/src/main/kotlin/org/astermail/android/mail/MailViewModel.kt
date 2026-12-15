@@ -849,6 +849,8 @@ class MailViewModel @Inject constructor(
     private fun current_account_id_or_null(): String? =
         runCatching { repository.current_account_id() }.getOrNull()
 
+    fun lane_account(): String = current_account_id_or_null()?.trim().orEmpty()
+
     private fun cached_stats_for_account(): MailUserStatsResponse? =
         runCatching { folder_cache_store.cached_stats(repository.current_account_id()) }.getOrNull()
 

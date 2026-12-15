@@ -2302,7 +2302,7 @@ private fun compose_screen_content(
                 null
             }
             claim_draft_for_send()
-            val result = org.astermail.android.mail.ratchet.RecoveryLaneDrops.holding(lane_viewer, snapshot_to + snapshot_cc + snapshot_bcc) {
+            val result = org.astermail.android.mail.ratchet.RecoveryLaneDrops.holding(mail_vm.lane_account(), lane_viewer, snapshot_to + snapshot_cc + snapshot_bcc) {
                 mail_vm.send_email(
                     to = snapshot_to,
                     cc = snapshot_cc,
@@ -2716,7 +2716,7 @@ private fun compose_screen_content(
                 }
                 val scheduled_at = chosen_scheduled_at ?: java.time.Instant.now().plus(java.time.Duration.ofMillis(DEFAULT_SCHEDULE_DELAY_MS)).toString()
                 claim_draft_for_send()
-                val result = org.astermail.android.mail.ratchet.RecoveryLaneDrops.holding(lane_viewer, snap_to + snap_cc + snap_bcc) {
+                val result = org.astermail.android.mail.ratchet.RecoveryLaneDrops.holding(mail_vm.lane_account(), lane_viewer, snap_to + snap_cc + snap_bcc) {
                     mail_vm.schedule_email(
                         to = snap_to,
                         cc = snap_cc,
@@ -2759,7 +2759,7 @@ private fun compose_screen_content(
                     null
                 }
                 claim_draft_for_send()
-                val result = org.astermail.android.mail.ratchet.RecoveryLaneDrops.holding(lane_viewer, snap_to + snap_cc + snap_bcc) {
+                val result = org.astermail.android.mail.ratchet.RecoveryLaneDrops.holding(mail_vm.lane_account(), lane_viewer, snap_to + snap_cc + snap_bcc) {
                     mail_vm.schedule_send_with_undo(
                         to = snap_to,
                         cc = snap_cc,
@@ -3075,8 +3075,10 @@ private fun compose_screen_content(
                     on_dismiss = { mismatch_acknowledged = true },
                 )
             }
+            val lane_account = mail_vm.lane_account()
             val lane_drops by org.astermail.android.mail.ratchet.RecoveryLaneDrops.drops.collectAsStateWithLifecycle()
             val lane_dropped_recipients = org.astermail.android.mail.ratchet.RecoveryLaneDrops.dropped_among(
+                lane_account,
                 to_chips + cc_chips + bcc_chips,
                 lane_drops,
             )
@@ -3085,17 +3087,17 @@ private fun compose_screen_content(
             LaunchedEffect(is_sending, sent) {
                 if (is_sending || sent) lane_has_sent = true
             }
-            LaunchedEffect(lane_dropped_recipients, is_sending, sent, lane_has_sent) {
+            LaunchedEffect(lane_account, lane_dropped_recipients, is_sending, sent, lane_has_sent) {
                 if (lane_dropped_recipients.isEmpty() || is_sending || sent || lane_has_sent) return@LaunchedEffect
                 lane_lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
                     delay(org.astermail.android.mail.ratchet.RecoveryLaneDrops.SHOWN_AFTER_MS)
-                    org.astermail.android.mail.ratchet.RecoveryLaneDrops.mark_shown(lane_viewer, lane_dropped_recipients)
+                    org.astermail.android.mail.ratchet.RecoveryLaneDrops.mark_shown(lane_account, lane_viewer, lane_dropped_recipients)
                 }
             }
             lane_dropped_recipients.forEach { dropped ->
                 recipient_lane_key_missing_banner(
                     email = dropped,
-                    on_dismiss = { org.astermail.android.mail.ratchet.RecoveryLaneDrops.dismiss(dropped) },
+                    on_dismiss = { org.astermail.android.mail.ratchet.RecoveryLaneDrops.dismiss(lane_account, dropped) },
                 )
             }
 
