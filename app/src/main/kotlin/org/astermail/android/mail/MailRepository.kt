@@ -2530,28 +2530,30 @@ class MailRepository @Inject constructor(
             row.allow_non_post_quantum,
             row.non_post_quantum_consent_json,
         )
-        val result = with_post_quantum_consent(consent) {
-            send_email(
-                to = recipients.first,
-                cc = recipients.second,
-                bcc = recipients.third,
-                subject = row.subject,
-                body_html = row.body_html,
-                sender_email = row.sender_email,
-                sender_display_name = row.sender_display_name,
-                thread_token = row.thread_token,
-                expires_at = row.expires_at,
-                expiry_password = row.expiry_password,
-                attachments = attachments,
-                sender_alias_hash = refreshed_sender_alias_hash(row.sender_alias_hash, row.sender_email),
-                suppress_branding = row.suppress_branding,
-                allow_non_post_quantum = row.allow_non_post_quantum,
-                client_send_id = client_send_id_for(pending_id),
-                force_pgp = row.force_pgp,
-                pgp_recipients = row_pgp_recipients,
-                ack_scope = pending_ack_scope(pending_id),
-                priority = row.priority,
-            )
+        val result = org.astermail.android.mail.ratchet.with_queued_send_owner(owner) {
+            with_post_quantum_consent(consent) {
+                send_email(
+                    to = recipients.first,
+                    cc = recipients.second,
+                    bcc = recipients.third,
+                    subject = row.subject,
+                    body_html = row.body_html,
+                    sender_email = row.sender_email,
+                    sender_display_name = row.sender_display_name,
+                    thread_token = row.thread_token,
+                    expires_at = row.expires_at,
+                    expiry_password = row.expiry_password,
+                    attachments = attachments,
+                    sender_alias_hash = refreshed_sender_alias_hash(row.sender_alias_hash, row.sender_email),
+                    suppress_branding = row.suppress_branding,
+                    allow_non_post_quantum = row.allow_non_post_quantum,
+                    client_send_id = client_send_id_for(pending_id),
+                    force_pgp = row.force_pgp,
+                    pgp_recipients = row_pgp_recipients,
+                    ack_scope = pending_ack_scope(pending_id),
+                    priority = row.priority,
+                )
+            }
         }
         val response = result.getOrNull()
         return if (result.isSuccess && response?.success == true) {

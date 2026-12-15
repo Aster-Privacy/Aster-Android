@@ -21,6 +21,7 @@
 
 package org.astermail.android.mail.ratchet
 
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -223,28 +224,45 @@ class RecoveryLaneDropsTest {
     }
 
     @Test
-    fun `a drop with no account shows in every account until it is cleared`() {
+    fun `a drop with no account is never noted or shown`() {
         RecoveryLaneDrops.note_drop(null, bob)
+        RecoveryLaneDrops.note_drop("  ", bob)
 
-        assertTrue(RecoveryLaneDrops.is_dropped(owner, bob))
-        assertTrue(RecoveryLaneDrops.is_dropped(other, bob))
-        assertEquals(listOf(bob), RecoveryLaneDrops.dropped_among(owner, listOf(bob), RecoveryLaneDrops.drops.value))
-
-        RecoveryLaneDrops.clear_account(owner)
-
+        assertFalse(RecoveryLaneDrops.is_dropped(owner, bob))
         assertFalse(RecoveryLaneDrops.is_dropped(other, bob))
+        assertFalse(RecoveryLaneDrops.is_dropped(null, bob))
+        assertTrue(RecoveryLaneDrops.dropped_among(owner, listOf(bob), RecoveryLaneDrops.drops.value).isEmpty())
+        assertTrue(RecoveryLaneDrops.dropped_among(null, listOf(bob), RecoveryLaneDrops.drops.value).isEmpty())
+        assertTrue(RecoveryLaneDrops.drops.value.isEmpty())
     }
 
     @Test
-    fun `a drop with no account clears only through a send that saw it`() {
-        RecoveryLaneDrops.note_drop("  ", bob)
-        RecoveryLaneDrops.note_key_present(owner, bob)
-        assertTrue(RecoveryLaneDrops.is_dropped(owner, bob))
+    fun `no account cannot mark, arm, dismiss or clear an owned drop`() {
+        RecoveryLaneDrops.note_drop(owner, bob)
 
-        RecoveryLaneDrops.mark_shown(owner, "compose-a", listOf(bob))
+        RecoveryLaneDrops.mark_shown(null, "compose-a", listOf(bob))
+        RecoveryLaneDrops.arm(null, "compose-a", listOf(bob))
         RecoveryLaneDrops.arm(owner, "compose-a", listOf(bob))
         RecoveryLaneDrops.note_key_present(owner, bob)
+        RecoveryLaneDrops.note_key_present(null, bob)
+        RecoveryLaneDrops.dismiss(" ", bob)
+        RecoveryLaneDrops.clear_account(null)
 
+        assertTrue(RecoveryLaneDrops.is_dropped(owner, bob))
+    }
+
+    @Test
+    fun `a lane note files under the account that queued the send`() = runBlocking {
+        assertEquals(other, lane_drop_owner { other })
+        val queued = with_queued_send_owner(owner) { lane_drop_owner { other } }
+        assertEquals(owner, queued)
+        assertEquals(other, with_queued_send_owner(" ") { lane_drop_owner { other } })
+
+        with_queued_send_owner(owner) {
+            RecoveryLaneDrops.note_drop(lane_drop_owner { other }, bob)
+        }
+
+        assertTrue(RecoveryLaneDrops.is_dropped(owner, bob))
         assertFalse(RecoveryLaneDrops.is_dropped(other, bob))
     }
 }

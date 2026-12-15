@@ -359,6 +359,19 @@ class RatchetRecoveryLanePqTest {
     }
 
     @Test
+    fun `a dropped lane files under the account that queued the send after a switch`() = runTest {
+        serve_bundle(post_quantum = true)
+        coEvery { ratchet_api.fetch_lane_key(any(), any()) } returns null
+        every { identity_pins.lane_key_pin(recipient_email) } returns LaneSenderPin.PINNED
+        active_account = account_b
+
+        with_queued_send_owner(account_a) { send() }
+
+        assertTrue(RecoveryLaneDrops.is_dropped(account_a, recipient_email))
+        assertFalse(RecoveryLaneDrops.is_dropped(account_b, recipient_email))
+    }
+
+    @Test
     fun `unreadable pin omits the lane`() = runTest {
         serve_bundle(post_quantum = true)
         coEvery { ratchet_api.fetch_lane_key(any(), any()) } returns null
