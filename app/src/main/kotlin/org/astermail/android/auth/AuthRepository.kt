@@ -2389,7 +2389,7 @@ class AuthRepository @Inject constructor(
         if (remove_account) {
             current_id?.let { runCatching { forget_deleted_account_device_recovery(context, it) } }
             val outbox_ids = runCatching {
-                current_id?.let { id -> database().pending_send_dao().get_for_account(id).map { it.id } }
+                current_id?.let { id -> database().pending_send_dao().get_owned_by(id).map { it.id } }
             }.getOrNull()
             runCatching {
                 current_id?.let { database().pending_send_dao().clear_for_account(it) }
@@ -3195,7 +3195,7 @@ class AuthRepository @Inject constructor(
                     runCatching { database().contact_cache_dao().clear_for_account(current_id) }
                     runCatching { database().contact_group_cache_dao().clear_for_account(current_id) }
                     val outbox_ids = runCatching {
-                        database().pending_send_dao().get_for_account(current_id).map { it.id }
+                        database().pending_send_dao().get_owned_by(current_id).map { it.id }
                     }.getOrDefault(emptyList())
                     runCatching { database().pending_send_dao().clear_for_account(current_id) }
                     runCatching { wipe_outbox_attachments(context.filesDir, outbox_ids) }

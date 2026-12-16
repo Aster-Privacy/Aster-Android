@@ -209,6 +209,7 @@ private const val DRAIN_PAUSE_WAIT_MS = 15_000L
 private const val STATUS_PENDING = "pending"
 private const val STATUS_FAILED = "failed"
 private const val STATUS_SENDING = "sending"
+private const val STATUS_UNDONE = "undone"
 private const val SEND_FAILURE_PREFS = "outbox_send_failures"
 private const val SEND_FAILURE_REASON_PREFIX = "reason_"
 private const val SEND_FAILURE_ACKNOWLEDGED_KEY = "acknowledged"
@@ -1401,6 +1402,8 @@ class MailRepository @Inject constructor(
     val undo_restored_drafts: kotlinx.coroutines.flow.SharedFlow<String> = _undo_restored_drafts
     private val _undo_send_too_late = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 4)
     val undo_send_too_late: kotlinx.coroutines.flow.SharedFlow<Unit> = _undo_send_too_late
+    private val _undo_send_held = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 4)
+    val undo_send_held: kotlinx.coroutines.flow.SharedFlow<Unit> = _undo_send_held
     val reaction_holds: ReactionHoldQueue = ReactionHoldQueue(app_scope) { session_key_store.get_user_id() }
     private val late_safety_draft_waiters =
         java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.CompletableDeferred<String>>()
@@ -2045,7 +2048,8 @@ class MailRepository @Inject constructor(
             pending_rows_for_current_account()?.firstOrNull { queued ->
                 queued.draft_id == existing_draft_id &&
                     queued.id != pending_id &&
-                    queued.status != STATUS_FAILED
+                    queued.status != STATUS_FAILED &&
+                    queued.status != STATUS_UNDONE
             }
         }
         if (already_queued != null) return already_queued.id
@@ -2105,6 +2109,7 @@ class MailRepository @Inject constructor(
                     on_id_assigned = { assigned ->
                         if (timed_out.get()) app_scope.launch { adopt_late_safety_draft(pending_id, assigned) }
                     },
+                    send_owner = owner_id?.trim()?.takeIf { it.isNotEmpty() },
                 ).getOrNull()
             }
             if (saved == null) timed_out.set(true)
@@ -2135,17 +2140,35 @@ class MailRepository @Inject constructor(
             val opened = runCatching { pending_send_dao().get_readable(pending_id) }
             val content_lost = opened.exceptionOrNull() is OutboxPayloadException
             val row = opened.getOrNull() ?: runCatching { pending_send_dao().get_by_id(pending_id) }.getOrNull()
-            val deleted = if (row == null) 0 else runCatching { pending_send_dao().delete_if_pending(pending_id) }.getOrDefault(0)
-            if (row == null || deleted == 0) {
+            val bound_owner = row?.account_id?.trim()?.takeIf { it.isNotEmpty() }
+            val owner = row?.let { bound_owner ?: adopt_ownerless_row(pending_id, it) }
+            val sessionless = row != null && owner == null && current_account_id()?.trim().isNullOrEmpty()
+            val stopped = if (row == null) 0 else runCatching { pending_send_dao().mark_undone(pending_id) }.getOrDefault(0)
+            if (row == null || stopped == 0) {
                 if (pending_id in completed_pending_ids || row?.status == STATUS_SENDING) _undo_send_too_late.tryEmit(Unit)
                 return false
             }
             runCatching { UndoSendWorker.cancel(context, pending_id) }
             optimistic_send_store.remove(pending_id)
+            if (!sessionless && (owner == null || !send_owner_holds(owner))) {
+                _undo_send_held.tryEmit(Unit)
+                return false
+            }
+            runCatching { pending_send_dao().delete_by_id(pending_id) }
             val restored_draft_id = if (content_lost) {
                 row.draft_id?.takeIf { it.isNotBlank() }
             } else {
-                restore_undone_draft(pending_id, row, waiter)
+                restore_undone_draft(pending_id, row, waiter, owner)
+            }
+            val still_owned = if (owner == null) current_account_id()?.trim().isNullOrEmpty() else send_owner_holds(owner)
+            if (!content_lost && !still_owned) {
+                runCatching {
+                    pending_send_dao().upsert(
+                        row.copy(status = STATUS_UNDONE, draft_id = restored_draft_id ?: row.draft_id),
+                    )
+                }
+                _undo_send_held.tryEmit(Unit)
+                return false
             }
             delete_outbox_attachments(pending_id)
             _draft_changes.tryEmit(Unit)
@@ -2156,10 +2179,29 @@ class MailRepository @Inject constructor(
         }
     }
 
+    private suspend fun restore_held_undo(row: PendingSendEntity) {
+        val owner = row.account_id ?: adopt_ownerless_row(row.id, row) ?: return
+        if (!send_owner_holds(owner)) return
+        val readable = runCatching { pending_send_dao().get_readable(row.id) }
+        val content = readable.getOrNull()
+        val restored = if (content == null) {
+            if (readable.exceptionOrNull() !is OutboxPayloadException) return
+            row.draft_id?.takeIf { it.isNotBlank() }
+        } else {
+            restore_undone_draft(row.id, content, null, owner)
+        }
+        if (restored == null && content != null) return
+        if (!send_owner_holds(owner)) return
+        runCatching { pending_send_dao().delete_by_id(row.id) }
+        delete_outbox_attachments(row.id)
+        _draft_changes.tryEmit(Unit)
+    }
+
     private suspend fun restore_undone_draft(
         pending_id: String,
         row: PendingSendEntity,
-        waiter: kotlinx.coroutines.CompletableDeferred<String>,
+        waiter: kotlinx.coroutines.CompletableDeferred<String>?,
+        owner: String?,
     ): String? {
         val to = runCatching { decode_outbox_recipients(outbox_json, row.to_json, "to") }.getOrDefault(emptyList())
         val cc = runCatching { decode_outbox_recipients(outbox_json, row.cc_json, "cc") }.getOrDefault(emptyList())
@@ -2176,13 +2218,16 @@ class MailRepository @Inject constructor(
             draft_type = if (row.thread_token.isNullOrBlank()) "new" else "reply",
             thread_token = row.thread_token?.takeIf { it.isNotBlank() },
             attachments = without_inline_images(attachments),
+            send_owner = owner,
         ).getOrNull()?.takeIf { it.isNotBlank() }
         row.draft_id?.takeIf { it.isNotBlank() }?.let { existing ->
             return save_sent_content(existing) ?: existing
         }
-        val late = kotlinx.coroutines.withTimeoutOrNull(UNDO_RESTORE_DRAFT_WAIT_MS) { waiter.await() }
-        if (!late.isNullOrBlank()) return late
-        undo_fallback_pending_ids.add(pending_id)
+        if (waiter != null) {
+            val late = kotlinx.coroutines.withTimeoutOrNull(UNDO_RESTORE_DRAFT_WAIT_MS) { waiter.await() }
+            if (!late.isNullOrBlank()) return late
+            undo_fallback_pending_ids.add(pending_id)
+        }
         return save_sent_content(null)
     }
 
@@ -2445,6 +2490,7 @@ class MailRepository @Inject constructor(
             if (BuildConfig.DEBUG) android.util.Log.w("MailRepository", "run_pending_send id=$pending_id GONE: no row")
             return PendingSendOutcome.GONE
         }
+        if (row.status == STATUS_UNDONE) return PendingSendOutcome.GONE
         if (session_key_store.is_locked()) return PendingSendOutcome.LOCKED
         val owner = row.account_id ?: expected_owner ?: adopt_ownerless_row(pending_id, row)
         if (owner == null || owner != session_key_store.get_user_id()) {
@@ -2659,6 +2705,7 @@ class MailRepository @Inject constructor(
                 bcc = recipients.third,
                 existing_draft_id = current_draft_id,
                 attachments = attachments,
+                send_owner = row.account_id,
             ).getOrNull()
         }.getOrNull()
         if (!saved_id.isNullOrBlank() && saved_id != current_draft_id) {
@@ -2803,6 +2850,10 @@ class MailRepository @Inject constructor(
         val rows = pending_rows_for_current_account() ?: return
         val now = System.currentTimeMillis()
         for (row in rows) {
+            if (row.status == STATUS_UNDONE) {
+                runCatching { restore_held_undo(row) }
+                continue
+            }
             runCatching { restore_optimistic_send(row) }
             if (row.status == STATUS_FAILED) continue
             val remaining = (row.fire_at_ms - now).coerceAtLeast(0L)
@@ -3740,7 +3791,7 @@ class MailRepository @Inject constructor(
     private suspend fun is_draft_leaving_thread(draft_id: String): Boolean {
         if (draft_id in retiring_draft_ids) return true
         return pending_rows_for_current_account().orEmpty().any { row ->
-            row.draft_id == draft_id && row.status != STATUS_FAILED
+            row.draft_id == draft_id && row.status != STATUS_FAILED && row.status != STATUS_UNDONE
         }
     }
 
@@ -8424,6 +8475,7 @@ class MailRepository @Inject constructor(
                 ),
                 evidence,
             )
+            org.astermail.android.mail.ratchet.require_queued_send_owner(null) { session_key_store.get_user_id() }
             return encrypt_sent_envelope(envelope)
         }
         val recipient_body_html = with_cid_image_references(body_html, with_valid_content_ids(attachments))
@@ -8505,6 +8557,7 @@ class MailRepository @Inject constructor(
                     expiry_password = null,
                 )
             }
+            org.astermail.android.mail.ratchet.require_queued_send_owner(null) { session_key_store.get_user_id() }
             val queued = send_api.queue_email(
                 QueueEmailRequest(
                     to = to,
@@ -8635,6 +8688,7 @@ class MailRepository @Inject constructor(
                     expiry_password = expiry_password,
                 )
             }
+            org.astermail.android.mail.ratchet.require_queued_send_owner(null) { session_key_store.get_user_id() }
             val result = send_api.send_external(
                 ExternalSendRequest(
                     client_send_id = client_send_id,
@@ -9373,7 +9427,9 @@ class MailRepository @Inject constructor(
         on_id_assigned: ((String) -> Unit)? = null,
         attachments: List<ExternalAttachmentPayload> = emptyList(),
         queue_offline: Boolean = false,
+        send_owner: String? = null,
     ): Result<String> = runCatching {
+        if (!send_owner_holds(send_owner)) throw org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException(null)
         fun envelope_for(list: List<ExternalAttachmentPayload>): String = build_envelope_json(
             subject = subject,
             body_html = body_html,
@@ -9406,12 +9462,14 @@ class MailRepository @Inject constructor(
                 if (session_id != null && session_id in closed_draft_sessions) {
                     throw DraftSessionClosedException()
                 }
+                if (!send_owner_holds(send_owner)) throw org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException(null)
                 val requested_id = session_id?.let { draft_session_ids[it] }
                     ?: existing_draft_id?.takeIf { it.isNotBlank() }
                 val local_key = requested_id?.takeIf { is_local_draft_id(it) }
                 val target_id = if (local_key != null) local_draft_server_id(local_key) else requested_id
                 val queue = pending_action_queue
-                val account = current_account_id()?.takeIf { it.isNotBlank() }
+                val account = send_owner?.trim()?.takeIf { it.isNotBlank() }
+                    ?: current_account_id()?.takeIf { it.isNotBlank() }
 
                 suspend fun keep_on_device(): String? {
                     if (!queue_offline || queue == null || account == null) return null
@@ -9829,9 +9887,11 @@ class MailRepository @Inject constructor(
             }
         }
 
-        org.astermail.android.mail.ratchet.require_queued_send_owner(null) { session_key_store.get_user_id() }
-        val voucher_owner = session_key_store.get_user_id()
         val voucher_digest = vouched_envelope?.let(::scheduled_envelope_digest)
+        val voucher_owner = session_key_store.get_user_id()
+        if (!org.astermail.android.mail.ratchet.queued_send_owner_is(voucher_owner)) {
+            throw org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException(null)
+        }
         val response = scheduled_api.create_scheduled(request)
         val id = response.id ?: throw IllegalStateException("no scheduled item id returned")
         if (voucher_digest != null) session_key_store.vouch_scheduled_write(voucher_owner, id, voucher_digest)

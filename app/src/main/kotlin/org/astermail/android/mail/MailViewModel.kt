@@ -8047,6 +8047,7 @@ class MailViewModel @Inject constructor(
         session_id: String? = null,
         on_id_assigned: ((String) -> Unit)? = null,
         attachments: List<ExternalAttachmentPayload> = emptyList(),
+        send_owner: String? = null,
     ): Result<String> {
         val result = repository.save_draft(
             subject = subject,
@@ -8063,6 +8064,7 @@ class MailViewModel @Inject constructor(
             on_id_assigned = on_id_assigned,
             attachments = attachments,
             queue_offline = true,
+            send_owner = send_owner,
         )
         if (result.isSuccess && repository.is_network_available()) invalidate_caches(listOf("drafts"))
         return result
@@ -8081,6 +8083,7 @@ class MailViewModel @Inject constructor(
         thread_token: String? = null,
         session_id: String? = null,
         attachments_loader: (suspend () -> List<ExternalAttachmentPayload>)? = null,
+        send_owner: String? = null,
         on_complete: (Boolean) -> Unit,
     ) {
         viewModelScope.launch {
@@ -8108,6 +8111,7 @@ class MailViewModel @Inject constructor(
                     session_id = session_id,
                     attachments = attachments,
                     queue_offline = true,
+                    send_owner = send_owner,
                 )
             }
             if (result.isSuccess) {

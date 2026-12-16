@@ -1,0 +1,59 @@
+//
+// Aster Communications Inc.
+//
+// Copyright (c) 2026 Aster Communications Inc.
+//
+// This file is part of this project.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+
+package org.astermail.android.mail
+
+import java.io.File
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class outbox_owner_scope_source_test {
+
+    private fun read(path: String): String = File(path).readText().replace("\r\n", "\n")
+
+    private val dao = read("../core-storage/src/main/kotlin/org/astermail/android/storage/outbox/PendingSendDao.kt")
+    private val auth = read("src/main/kotlin/org/astermail/android/auth/AuthRepository.kt")
+
+    private fun query_above(source: String, function: String): String {
+        val at = source.indexOf(function)
+        assertTrue("missing $function", at >= 0)
+        val query_at = source.lastIndexOf("@Query(", at)
+        assertTrue("no query for $function", query_at >= 0)
+        return source.substring(query_at, at)
+    }
+
+    @Test
+    fun signing_out_one_account_never_clears_outbox_rows_without_an_owner() {
+        val query = query_above(dao, "suspend fun clear_for_account(")
+        assertTrue(query.contains("account_id = :account_id"))
+        assertFalse(query.contains("IS NULL"))
+    }
+
+    @Test
+    fun sign_out_wipes_only_the_attachments_of_rows_the_account_owns() {
+        val query = query_above(dao, "suspend fun get_owned_by(")
+        assertTrue(query.contains("WHERE account_id = :account_id"))
+        assertFalse(query.contains("IS NULL"))
+        assertTrue(auth.contains(".get_owned_by("))
+        assertFalse(Regex("""\.get_for_account\([^)]*\)\s*\.map \{ it\.id \}""").containsMatchIn(auth))
+    }
+}

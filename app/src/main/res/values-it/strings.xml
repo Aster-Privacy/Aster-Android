@@ -298,6 +298,7 @@
     <string name="sending_in_countdown">Invio tra %d s</string>
     <string name="reaction_sent">Reazione inviata</string>
     <string name="undo_send_too_late">Il tuo messaggio è già stato inviato</string>
+    <string name="undo_send_held">Il tuo messaggio non è stato inviato. Torna al suo account per trovarlo nelle bozze.</string>
     <string name="sent_message_toast">Messaggio inviato</string>
     <string name="sent_message_view">Visualizza messaggio</string>
     <string name="undo">Annulla</string>

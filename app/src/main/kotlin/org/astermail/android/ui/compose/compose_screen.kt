@@ -1729,6 +1729,7 @@ private fun compose_screen_content(
         else -> "new"
     }
 
+    val compose_owner = remember { mail_vm.lane_account() }
     val opened_saved_draft = mode == "draft" && !draft_id.isNullOrBlank()
     val draft_save_mode = settings_state.preferences?.draft_save_mode
 
@@ -1758,6 +1759,7 @@ private fun compose_screen_content(
                 attachments_loader = {
                     draft_attachment_payloads(context, save_attachments, draft_attachment_cache)
                 },
+                send_owner = compose_owner,
                 on_complete = on_complete,
             )
         }
@@ -1850,6 +1852,7 @@ private fun compose_screen_content(
                 session_id = draft_session_id,
                 on_id_assigned = { assigned -> current_draft_id = assigned },
                 attachments = draft_payloads,
+                send_owner = compose_owner,
             )
             if (result.isSuccess) {
                 current_draft_id = result.getOrNull().orEmpty()
@@ -2224,7 +2227,6 @@ private fun compose_screen_content(
 
     val send_lock = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     val lane_viewer = remember { java.util.UUID.randomUUID().toString() }
-    val compose_owner = remember { mail_vm.lane_account() }
     androidx.compose.runtime.DisposableEffect(lane_viewer) {
         onDispose { org.astermail.android.mail.ratchet.RecoveryLaneDrops.forget_viewer(lane_viewer) }
     }

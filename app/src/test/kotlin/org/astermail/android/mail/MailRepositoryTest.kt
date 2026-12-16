@@ -97,7 +97,7 @@ class MailRepositoryTest {
         override suspend fun get_by_id(id: String): PendingSendEntity? = rows[id]
         override suspend fun get_all(): List<PendingSendEntity> = rows.values.toList()
         override suspend fun active_draft_ids(): List<String> =
-            rows.values.filter { it.status != "failed" }.mapNotNull { it.draft_id }.filter { it.isNotBlank() }
+            rows.values.filter { it.status != "failed" && it.status != "undone" }.mapNotNull { it.draft_id }.filter { it.isNotBlank() }
         override suspend fun update_draft_id(id: String, draft_id: String?) {
             rows[id]?.let { rows[id] = it.copy(draft_id = draft_id) }
         }
@@ -128,13 +128,20 @@ class MailRepositoryTest {
         override suspend fun delete_by_id(id: String) { rows.remove(id) }
         override suspend fun delete_if_pending(id: String): Int =
             if (rows[id]?.status == "pending" && rows.remove(id) != null) 1 else 0
+        override suspend fun mark_undone(id: String): Int {
+            val row = rows[id] ?: return 0
+            if (row.status != "pending") return 0
+            rows[id] = row.copy(status = "undone")
+            return 1
+        }
         override suspend fun clear_all() { rows.clear() }
         override suspend fun clear_for_account(account_id: String) {
-            rows.values.filter { it.account_id == account_id || it.account_id == null }
-                .forEach { rows.remove(it.id) }
+            rows.values.filter { it.account_id == account_id }.forEach { rows.remove(it.id) }
         }
         override suspend fun get_for_account(account_id: String): List<PendingSendEntity> =
             rows.values.filter { it.account_id == account_id || it.account_id == null }
+        override suspend fun get_owned_by(account_id: String): List<PendingSendEntity> =
+            rows.values.filter { it.account_id == account_id }
     }
 
     @Before
@@ -2281,6 +2288,49 @@ class MailRepositoryTest {
     }
 
     @Test
+    fun `an external send is not posted after a switch away from its account`() = runTest {
+        coEvery { labels_api.list_labels(include_counts = false) } returns
+            org.astermail.android.api.labels.LabelsListResponse(labels = emptyList())
+        coEvery { system_folder_bootstrap.ensure_system_folders(any()) } returns mapOf("sent" to "healed_sent_token")
+        every { session_key_store.get_user_id() } returns "user_b"
+        every { session_key_store.has_ratchet_keys() } returns true
+        coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any()) } returns "enc_ratchet_body"
+        coEvery { send_api.send_external(any()) } returns
+            org.astermail.android.api.send.ExternalSendResponse(success = true, mail_item_id = "m1")
+
+        val result = org.astermail.android.mail.ratchet.with_queued_send_owner("user_a") {
+            repo.send_email(
+                to = listOf("someone@example.com"),
+                subject = "Test",
+                body_html = "<p>Hello</p>",
+            )
+        }
+
+        assertTrue(result.isFailure)
+        coVerify(exactly = 0) { send_api.send_external(any()) }
+        coVerify(exactly = 0) { send_api.queue_email(any()) }
+    }
+
+    @Test
+    fun `a draft save for one account is refused after a switch to another`() = runTest {
+        every { session_key_store.get_user_id() } returns "user_b"
+        coEvery { mail_api.create_draft(any()) } returns
+            org.astermail.android.api.mail.CreateDraftResponse(id = "crossed_draft", success = true)
+
+        val result = repo.save_draft(
+            subject = "Hi",
+            body_html = "<p>draft</p>",
+            sender_email = "me@astermail.org",
+            to = listOf("friend@astermail.org"),
+            send_owner = "user_a",
+        )
+
+        assertTrue(result.exceptionOrNull() is org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException)
+        coVerify(exactly = 0) { mail_api.create_draft(any()) }
+        coVerify(exactly = 0) { mail_api.update_draft(any(), any()) }
+    }
+
+    @Test
     fun `a password protected external send keeps the password and the content on the device`() = runTest {
         coEvery { labels_api.list_labels(include_counts = false) } returns
             org.astermail.android.api.labels.LabelsListResponse(labels = emptyList())
@@ -3715,6 +3765,57 @@ class MailRepositoryTest {
     }
 
     @Test
+    fun `undo after an account switch keeps the message out of the other account`() = runTest {
+        val pending_id = schedule_threaded_reply()
+        var live = "user_2"
+        every { session_key_store.get_user_id() } answers { live }
+        val held = CompletableDeferred<Unit>()
+        val collector = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
+            repo.undo_send_held.first()
+            held.complete(Unit)
+        }
+        wait_until { collector.isActive }
+        Thread.sleep(50)
+
+        val undone = await_real { repo.undo_pending_send_now(pending_id) }
+
+        assertFalse(undone)
+        coVerify(exactly = 1) { mail_api.create_draft(any()) }
+        coVerify(exactly = 0) { mail_api.update_draft(any(), any()) }
+        assertEquals("undone", pending_send_dao.get_by_id(pending_id)?.status)
+        wait_until { held.isCompleted }
+        assertTrue(held.isCompleted)
+        collector.cancel()
+        coVerify(exactly = 0) { send_api.send_simple(any()) }
+        assertEquals(PendingSendOutcome.GONE, await_real { repo.run_pending_send(pending_id) })
+        coVerify(exactly = 0) { send_api.send_simple(any()) }
+
+        live = "user_1"
+        await_real { repo.reconcile_pending_sends() }
+
+        assertNull(pending_send_dao.get_by_id(pending_id))
+        coVerify(exactly = 2) { mail_api.create_draft(any()) }
+    }
+
+    @Test
+    fun `undo keeps the message when the account switches while the draft is restored`() = runTest {
+        val pending_id = schedule_threaded_reply()
+        var live = "user_1"
+        every { session_key_store.get_user_id() } answers { live }
+        coEvery { mail_api.create_draft(any()) } answers {
+            live = "user_2"
+            org.astermail.android.api.mail.CreateDraftResponse(id = "restored_reply", success = true)
+        }
+
+        val undone = await_real { repo.undo_pending_send_now(pending_id) }
+
+        assertFalse(undone)
+        val row = pending_send_dao.get_by_id(pending_id)
+        assertNotNull(row)
+        assertEquals("undone", row!!.status)
+    }
+
+    @Test
     fun `commit keeps the reply until the server copy arrives and never duplicates it`() = runTest {
         val pending_id = schedule_threaded_reply()
         every { session_key_store.has_ratchet_keys() } returns true
@@ -4957,6 +5058,49 @@ class MailRepositoryTest {
 
         assertTrue(result.isFailure)
         coVerify(exactly = 0) { scheduled_api.create_scheduled(any()) }
+    }
+
+    @Test
+    fun `a scheduled send is refused when the account switches right before it is posted`() = runTest {
+        every { session_key_store.has_ratchet_keys() } returns true
+        coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any(), any()) } returns "shared_body"
+        var reads = 0
+        var reads_at_post = -1
+        every { session_key_store.get_user_id() } answers {
+            reads += 1
+            "user_a"
+        }
+        coEvery { scheduled_api.create_scheduled(any()) } answers {
+            if (reads_at_post < 0) reads_at_post = reads
+            org.astermail.android.api.scheduled.CreateScheduledResponse(id = "sched_owner", success = true)
+        }
+        suspend fun schedule() = repo.schedule_email(
+            subject = "Later",
+            body_html = "<p>later</p>",
+            sender_email = "me@astermail.org",
+            to = listOf("to@astermail.org"),
+            scheduled_at = java.time.Instant.now().plus(java.time.Duration.ofDays(2)).toString(),
+            send_owner = "user_a",
+        )
+        assertTrue(schedule().isSuccess)
+        reads = 0
+        reads_at_post = -1
+        assertTrue(schedule().isSuccess)
+        assertTrue(reads_at_post > 0)
+        coVerify(exactly = 2) { scheduled_api.create_scheduled(any()) }
+
+        val last_read = reads_at_post
+        reads = 0
+        every { session_key_store.get_user_id() } answers {
+            reads += 1
+            if (reads >= last_read) "user_b" else "user_a"
+        }
+
+        val result = schedule()
+
+        assertTrue(result.isFailure)
+        assertEquals(last_read, reads)
+        coVerify(exactly = 2) { scheduled_api.create_scheduled(any()) }
     }
 
     @Test
