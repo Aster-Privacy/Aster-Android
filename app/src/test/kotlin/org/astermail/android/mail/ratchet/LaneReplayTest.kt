@@ -103,7 +103,6 @@ class LaneReplayTest {
         assertEquals(LaneFreshness.REPLAYED, LaneReplay.claim(stored, "k", "m", 100).freshness)
         assertEquals(LaneFreshness.REPLAYED, LaneReplay.claim(stored, "k", "m", 99).freshness)
         assertEquals(LaneFreshness.FRESH, LaneReplay.claim(stored, "k", "m", 101).freshness)
-        assertEquals(LaneFreshness.REPLAYED, LaneReplay.claim(stored, "k", "m", -1).freshness)
     }
 
     @Test
@@ -428,6 +427,39 @@ class LaneReplayTest {
         val honest = LaneReplay.sender_record(merged, "honest@example.org")
 
         assertTrue(honest.f in now..now + DAY_MS + SLACK_MS)
+    }
+
+    @Test
+    fun an_invalid_send_time_is_undecided_and_not_recorded() {
+        val stored = LaneReplayRecord(100, emptyList())
+        val claimed = LaneReplay.claim(stored, "k", "m", -1)
+
+        assertEquals(LaneFreshness.UNKNOWN, claimed.freshness)
+        assertFalse(claimed.changed)
+        assertTrue(claimed.record.e.isEmpty())
+    }
+
+    @Test
+    fun stored_entry_times_far_in_the_future_are_clamped_to_a_day_ahead() {
+        val now = System.currentTimeMillis()
+        val ahead = LaneReplayRecord(0, listOf(LaneReplayEntry("k1", "m1", now + 365 * DAY_MS)))
+
+        val settled = LaneReplay.settle_times(ahead.to_json())
+        val merged = LaneReplay.merge_maps(JSONObject().put("a@example.org", ahead.to_json()), JSONObject())
+
+        assertTrue(settled.e.single().t in now..now + DAY_MS + SLACK_MS)
+        assertTrue(LaneReplay.sender_record(merged, "a@example.org").e.single().t in now..now + DAY_MS + SLACK_MS)
+    }
+
+    @Test
+    fun merging_never_lowers_a_synced_floor() {
+        val now = System.currentTimeMillis()
+        val local = JSONObject().put("*", LaneReplayRecord(now - DAY_MS, emptyList()).to_json())
+        val synced = JSONObject().put("*", LaneReplayRecord(now - 1_000, emptyList()).to_json())
+        val ahead = JSONObject().put("*", LaneReplayRecord(now + 365 * DAY_MS, emptyList()).to_json())
+
+        assertEquals(now - 1_000, LaneReplay.global_floor(LaneReplay.merge_maps(local, synced)))
+        assertTrue(LaneReplay.global_floor(LaneReplay.merge_maps(local, ahead)) in now..now + DAY_MS + SLACK_MS)
     }
 
     private companion object {

@@ -257,7 +257,11 @@ object LaneReplay {
 
     fun settle_times(stored: Any?): LaneReplayRecord {
         val record = normalize(stored)
-        return LaneReplayRecord(minOf(record.f, horizon()), record.e)
+        val limit = horizon()
+        return LaneReplayRecord(
+            minOf(record.f, limit),
+            record.e.map { if (it.t > limit) LaneReplayEntry(it.k, it.m, limit) else it },
+        )
     }
 
     fun merge(primary: Any?, secondary: Any?): LaneReplayRecord {
@@ -329,13 +333,13 @@ object LaneReplay {
         val records = LinkedHashMap<String, LaneReplayRecord>()
         for (sender in senders) {
             if (sender.isEmpty() || sender == GLOBAL_FLOOR_KEY) continue
-            records[sender] = merge(left.opt(sender), right.opt(sender))
+            records[sender] = settle_times(merge(left.opt(sender), right.opt(sender)))
         }
-        val (kept, bounded) = bound(records, maxOf(global_floor(left), global_floor(right)))
-        val global = minOf(bounded, horizon())
+        val synced = minOf(maxOf(global_floor(left), global_floor(right)), horizon())
+        val (kept, global) = bound(records, synced)
         val merged = JSONObject()
         if (global > 0) merged.put(GLOBAL_FLOOR_KEY, LaneReplayRecord(global, emptyList()).to_json())
-        kept.forEach { (sender, record) -> merged.put(sender, settle_times(record).to_json()) }
+        kept.forEach { (sender, record) -> merged.put(sender, record.to_json()) }
         return merged
     }
 
@@ -349,10 +353,10 @@ object LaneReplay {
                 changed = false,
             )
         }
-        if (is_count(sent_at) && sent_at > horizon()) {
+        if (!is_count(sent_at) || sent_at > horizon()) {
             return LaneReplayClaim(LaneFreshness.UNKNOWN, record, changed = false)
         }
-        if (!is_count(sent_at) || (record.f > 0 && sent_at <= record.f)) {
+        if (record.f > 0 && sent_at <= record.f) {
             return LaneReplayClaim(LaneFreshness.REPLAYED, record, changed = false)
         }
         return LaneReplayClaim(
