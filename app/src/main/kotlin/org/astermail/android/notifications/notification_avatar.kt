@@ -32,7 +32,10 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
 import coil.decode.DecodeResult
@@ -493,7 +496,7 @@ object NotificationAvatars {
     private fun contact_photo_bitmap(context: Context, email: String): Bitmap? {
         val photo = runCatching { ContactPhotoDirectory.cached(email) }.getOrNull() ?: return null
         val source = runCatching { software_bitmap(photo.asAndroidBitmap()) }.getOrNull() ?: return null
-        return circle_bitmap(context, source, backdrop = 0, inset = 0f)
+        return photo_icon(context, source)
     }
 
     private suspend fun profile_picture_bitmap(
@@ -526,12 +529,12 @@ object NotificationAvatars {
             .diskCachePolicy(CachePolicy.ENABLED)
             .networkCachePolicy(if (allow_network) CachePolicy.ENABLED else CachePolicy.DISABLED)
             .allowHardware(false)
-            .size(NOTIFICATION_LOGO_DECODE_PX)
-            .decoderFactory(notification_logo_decoder(NOTIFICATION_LOGO_DECODE_PX))
+            .size(NOTIFICATION_AVATAR_MAX_PX)
+            .decoderFactory(notification_logo_decoder(NOTIFICATION_AVATAR_MAX_PX))
             .build()
         val result = coil.Coil.imageLoader(context).execute(request) as? SuccessResult ?: return null
         val source = (result.drawable as? BitmapDrawable)?.bitmap ?: return null
-        return toned_circle(context, source)
+        return photo_icon(context, source)
     }
 
     private suspend fun favicon_bitmap(
@@ -567,9 +570,9 @@ object NotificationAvatars {
                 val source = (result.drawable as? BitmapDrawable)?.bitmap ?: return null
                 note_favicon_hit(root_domain)
                 logo_misses.forget(root_domain)
-                val circle = toned_circle(context, source) ?: return null
-                rendered.put(cache_key, circle)
-                return circle
+                val logo = toned_logo(context, source) ?: return null
+                rendered.put(cache_key, logo)
+                return logo
             }
             is ErrorResult -> {
                 if (allow_network) record_notification_logo_miss(logo_misses, root_domain, result.throwable)
@@ -582,11 +585,25 @@ object NotificationAvatars {
         }
     }
 
-    private fun toned_circle(context: Context, source: Bitmap): Bitmap? {
+    fun app_icon(context: Context): Bitmap? = runCatching {
+        val cache_key = "app"
+        rendered.get(cache_key) ?: run {
+            val app_context = context.applicationContext
+            val icon = ContextCompat.getDrawable(app_context, R.mipmap.ic_launcher) ?: return@run null
+            square_app_icon_bitmap(icon, avatar_px(app_context)).also { rendered.put(cache_key, it) }
+        }
+    }.getOrNull()
+
+    private fun photo_icon(context: Context, source: Bitmap): Bitmap? {
         val software = software_bitmap(source) ?: return null
-        val tone = logo_tone_of(software)
-        val backdrop = sender_logo_plate(tone).toArgb()
-        return circle_bitmap(context, software, backdrop, sender_logo_padding_ratio)
+        val backdrop = sender_logo_plate(logo_tone_of(software)).toArgb()
+        return square_photo_bitmap(software, avatar_px(context), backdrop)
+    }
+
+    private fun toned_logo(context: Context, source: Bitmap): Bitmap? {
+        val software = software_bitmap(source) ?: return null
+        val backdrop = sender_logo_plate(logo_tone_of(software)).toArgb()
+        return square_logo_bitmap(software, avatar_px(context), backdrop, sender_logo_padding_ratio)
     }
 
     private fun system_logo_bitmap(context: Context): Bitmap? {
@@ -605,8 +622,7 @@ object NotificationAvatars {
         val output = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(output)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        paint.color = aster_system_avatar_backdrop.toArgb()
-        canvas.drawCircle(size / 2f, size / 2f, size / 2f, paint)
+        canvas.drawColor(aster_system_avatar_backdrop.toArgb())
         val left = (size - logo_px) / 2
         val top = (size - logo_h) / 2
         canvas.drawBitmap(logo, null, Rect(left, top, left + logo_px, top + logo_h), paint)
@@ -615,52 +631,8 @@ object NotificationAvatars {
     }
 
     private fun initials_bitmap(context: Context, plan: NotificationAvatarPlan.Initials): Bitmap {
-        val size = avatar_px(context)
         val (background, foreground) = avatar_colors_for(plan.key)
-        val output = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(output)
-        val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-        fill.color = background.toArgb()
-        canvas.drawCircle(size / 2f, size / 2f, size / 2f, fill)
-        val text = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
-        text.color = foreground.toArgb()
-        text.textSize = size * INITIAL_TEXT_SCALE
-        text.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-        text.textAlign = Paint.Align.CENTER
-        val bounds = Rect()
-        text.getTextBounds(plan.initial, 0, plan.initial.length, bounds)
-        canvas.drawText(plan.initial, size / 2f, size / 2f - bounds.exactCenterY(), text)
-        return output
-    }
-
-    private fun circle_bitmap(context: Context, source: Bitmap, backdrop: Int, inset: Float): Bitmap {
-        val size = avatar_px(context)
-        val output = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(output)
-        val center = size / 2f
-        if (android.graphics.Color.alpha(backdrop) != 0) {
-            val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-            fill.color = backdrop
-            canvas.drawCircle(center, center, center, fill)
-        }
-        val box = size * (1f - 2f * inset)
-        val crisp_scale = crisp_logo_scale(source.width, source.height, box)
-        val scale = crisp_scale?.toFloat() ?: minOf(box / source.width, box / source.height, 1f)
-        val matrix = Matrix()
-        matrix.setScale(scale, scale)
-        matrix.postTranslate(center - source.width * scale / 2f, center - source.height * scale / 2f)
-        val shader = BitmapShader(source, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-        shader.setLocalMatrix(matrix)
-        val paint = if (crisp_scale != null) Paint() else Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        paint.shader = shader
-        canvas.drawRect(
-            center - source.width * scale / 2f,
-            center - source.height * scale / 2f,
-            center + source.width * scale / 2f,
-            center + source.height * scale / 2f,
-            paint,
-        )
-        return output
+        return square_initials_bitmap(avatar_px(context), background.toArgb(), foreground.toArgb(), plan.initial)
     }
 
     private fun software_bitmap(source: Bitmap): Bitmap? {
@@ -682,4 +654,80 @@ object NotificationAvatars {
 
     private fun is_dark(context: Context): Boolean =
         (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+}
+
+internal fun square_photo_bitmap(source: Bitmap, size: Int, backdrop: Int): Bitmap {
+    val output = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(output)
+    if (android.graphics.Color.alpha(backdrop) != 0) canvas.drawColor(backdrop)
+    val scale = maxOf(size.toFloat() / source.width, size.toFloat() / source.height)
+    val matrix = Matrix()
+    matrix.setScale(scale, scale)
+    matrix.postTranslate((size - source.width * scale) / 2f, (size - source.height * scale) / 2f)
+    val shader = BitmapShader(source, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+    shader.setLocalMatrix(matrix)
+    val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+    paint.shader = shader
+    canvas.drawRect(0f, 0f, size.toFloat(), size.toFloat(), paint)
+    return output
+}
+
+internal fun square_logo_bitmap(source: Bitmap, size: Int, backdrop: Int, inset: Float): Bitmap {
+    val output = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(output)
+    if (android.graphics.Color.alpha(backdrop) != 0) canvas.drawColor(backdrop)
+    val center = size / 2f
+    val box = size * (1f - 2f * inset)
+    val crisp_scale = crisp_logo_scale(source.width, source.height, box)
+    val scale = crisp_scale?.toFloat() ?: minOf(box / source.width, box / source.height, 1f)
+    val matrix = Matrix()
+    matrix.setScale(scale, scale)
+    matrix.postTranslate(center - source.width * scale / 2f, center - source.height * scale / 2f)
+    val shader = BitmapShader(source, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+    shader.setLocalMatrix(matrix)
+    val paint = if (crisp_scale != null) Paint() else Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    paint.shader = shader
+    canvas.drawRect(
+        center - source.width * scale / 2f,
+        center - source.height * scale / 2f,
+        center + source.width * scale / 2f,
+        center + source.height * scale / 2f,
+        paint,
+    )
+    return output
+}
+
+internal fun square_initials_bitmap(size: Int, background: Int, foreground: Int, initial: String): Bitmap {
+    val output = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(output)
+    canvas.drawColor(background)
+    val text = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
+    text.color = foreground
+    text.textSize = size * INITIAL_TEXT_SCALE
+    text.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    text.textAlign = Paint.Align.CENTER
+    val bounds = Rect()
+    text.getTextBounds(initial, 0, initial.length, bounds)
+    canvas.drawText(initial, size / 2f, size / 2f - bounds.exactCenterY(), text)
+    return output
+}
+
+internal fun square_app_icon_bitmap(icon: Drawable, size: Int): Bitmap {
+    val output = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(output)
+    if (icon is AdaptiveIconDrawable) {
+        val bleed = 1f + 2f * AdaptiveIconDrawable.getExtraInsetFraction()
+        val layer_px = icon.intrinsicWidth.takeIf { it > 0 } ?: (size * bleed).toInt()
+        val viewport = layer_px / bleed
+        canvas.scale(size / viewport, size / viewport)
+        canvas.translate(-(layer_px - viewport) / 2f, -(layer_px - viewport) / 2f)
+        listOfNotNull(icon.background, icon.foreground).forEach { layer ->
+            layer.setBounds(0, 0, layer_px, layer_px)
+            layer.draw(canvas)
+        }
+    } else {
+        icon.setBounds(0, 0, size, size)
+        icon.draw(canvas)
+    }
+    return output
 }
