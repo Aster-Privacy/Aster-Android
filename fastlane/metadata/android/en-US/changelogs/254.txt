@@ -1,0 +1,5 @@
+Bug fixes:
+
+- If imported attachments stay locked after a password change, you can recover them in Settings > Security.
+- Recovering your data unlocks imported attachments faster.
+- A message shows only the attachments that belong to it.
