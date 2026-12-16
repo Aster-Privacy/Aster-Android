@@ -8001,7 +8001,11 @@ class MailViewModel @Inject constructor(
         ack_scope: String? = null,
         priority: String? = null,
         post_quantum_consent: Map<String, String> = emptyMap(),
+        send_owner: String? = null,
     ): Result<String> {
+        if (send_owner != null && !direct_send_owner_holds(send_owner)) {
+            return Result.failure(org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException(null))
+        }
         return repository.schedule_send_with_undo(
             to = to,
             cc = cc,
@@ -8025,6 +8029,7 @@ class MailViewModel @Inject constructor(
             ack_scope = ack_scope,
             priority = priority,
             post_quantum_consent = post_quantum_consent,
+            send_owner = send_owner,
         )
     }
 
@@ -8131,7 +8136,11 @@ class MailViewModel @Inject constructor(
         sender_alias_hash: String? = null,
         allow_non_post_quantum: Boolean = false,
         post_quantum_consent: Map<String, String> = emptyMap(),
+        send_owner: String? = null,
     ): Result<String> {
+        if (send_owner != null && !direct_send_owner_holds(send_owner)) {
+            return Result.failure(org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException(null))
+        }
         return repository.schedule_email(
             subject = subject,
             body_html = body_html,
@@ -8144,6 +8153,7 @@ class MailViewModel @Inject constructor(
             sender_alias_hash = sender_alias_hash,
             allow_non_post_quantum = allow_non_post_quantum,
             post_quantum_consent = post_quantum_consent,
+            send_owner = send_owner,
         )
     }
 

@@ -3887,6 +3887,67 @@ class MailRepositoryTest {
         assertEquals("msg_1", repo.optimistic_sends.value.single().reply_to_id)
     }
 
+    private suspend fun schedule_reply_for(send_owner: String?): Result<String> {
+        coEvery { mail_api.create_draft(any()) } returns
+            org.astermail.android.api.mail.CreateDraftResponse(id = "safety_owner", success = true)
+        return repo.schedule_send_with_undo(
+            to = listOf("friend@astermail.org"),
+            cc = emptyList(),
+            bcc = emptyList(),
+            subject = "Re: Hi",
+            body_html = "<p>thanks</p>",
+            sender_email = "me@astermail.org",
+            sender_display_name = "Me",
+            thread_token = "thread_1",
+            undo_seconds = 10,
+            draft_id = null,
+            reply_to_id = "msg_1",
+            send_owner = send_owner,
+        )
+    }
+
+    @Test
+    fun `an undo send is refused when a notification switched accounts during the reply wait`() = runTest {
+        every { session_key_store.get_user_id() } returns "user_b"
+
+        val result = schedule_reply_for("user_a")
+
+        assertTrue(result.exceptionOrNull() is org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException)
+        assertTrue(pending_send_dao.rows.isEmpty())
+        assertTrue(repo.optimistic_sends.value.isEmpty())
+        assertNull(repo.pending_undo_send.value)
+        coVerify(exactly = 0) { send_api.send_simple(any()) }
+    }
+
+    @Test
+    fun `an undo send is refused when the compose account is blank or the live account is unreadable`() = runTest {
+        every { session_key_store.get_user_id() } returns "user_a"
+        val blank = schedule_reply_for(" ")
+        every { session_key_store.get_user_id() } returns null
+        val unreadable = schedule_reply_for("user_a")
+
+        assertTrue(blank.exceptionOrNull() is org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException)
+        assertTrue(unreadable.exceptionOrNull() is org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException)
+        assertTrue(pending_send_dao.rows.isEmpty())
+    }
+
+    @Test
+    fun `an undo send stays with its account and never fires after a switch`() = runTest {
+        every { session_key_store.get_user_id() } returns "user_a"
+        val pending_id = schedule_reply_for("user_a").getOrThrow()
+        wait_until(5000L) { runBlocking { pending_send_dao.get_by_id(pending_id)?.draft_id } != null }
+        every { session_key_store.get_user_id() } returns "user_b"
+        every { session_key_store.has_ratchet_keys() } returns true
+        coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any()) } returns "enc_ratchet_body"
+
+        val outcome = await_real { repo.run_pending_send(pending_id) }
+
+        assertEquals("user_a", pending_send_dao.get_by_id(pending_id)?.account_id)
+        assertEquals("user_a", repo.optimistic_sends.value.single().account_id)
+        assertTrue(outcome != PendingSendOutcome.SENT)
+        coVerify(exactly = 0) { send_api.send_simple(any()) }
+    }
+
     @Test
     fun `reconcile does not add a reply twice`() = runTest {
         pending_send_dao.rows["p_wait"] = pending_row("p_wait").copy(thread_token = "thread_1")
@@ -4849,6 +4910,53 @@ class MailRepositoryTest {
         val request = slot<org.astermail.android.api.send.SimpleSendRequest>()
         coVerify(exactly = 1) { send_api.send_simple(capture(request)) }
         assertNull(request.captured.recipient_bodies)
+    }
+
+    @Test
+    fun `a scheduled send is refused when a notification switched accounts before it was sealed`() = runTest {
+        every { session_key_store.get_user_id() } returns "user_b"
+        every { session_key_store.has_ratchet_keys() } returns true
+        coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any(), any()) } returns "shared_body"
+        coEvery { scheduled_api.create_scheduled(any()) } returns
+            org.astermail.android.api.scheduled.CreateScheduledResponse(id = "sched_owner", success = true)
+
+        val result = repo.schedule_email(
+            subject = "Later",
+            body_html = "<p>later</p>",
+            sender_email = "me@astermail.org",
+            to = listOf("to@astermail.org"),
+            scheduled_at = java.time.Instant.now().plus(java.time.Duration.ofDays(2)).toString(),
+            send_owner = "user_a",
+        )
+
+        assertTrue(result.exceptionOrNull() is org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException)
+        coVerify(exactly = 0) { ratchet_encryptor.encrypt_envelope(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { scheduled_api.create_scheduled(any()) }
+    }
+
+    @Test
+    fun `a scheduled send is refused when the account switches while it is being sealed`() = runTest {
+        var live = "user_a"
+        every { session_key_store.get_user_id() } answers { live }
+        every { session_key_store.has_ratchet_keys() } returns true
+        coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any(), any()) } answers {
+            live = "user_b"
+            "shared_body"
+        }
+        coEvery { scheduled_api.create_scheduled(any()) } returns
+            org.astermail.android.api.scheduled.CreateScheduledResponse(id = "sched_owner", success = true)
+
+        val result = repo.schedule_email(
+            subject = "Later",
+            body_html = "<p>later</p>",
+            sender_email = "me@astermail.org",
+            to = listOf("to@astermail.org"),
+            scheduled_at = java.time.Instant.now().plus(java.time.Duration.ofDays(2)).toString(),
+            send_owner = "user_a",
+        )
+
+        assertTrue(result.isFailure)
+        coVerify(exactly = 0) { scheduled_api.create_scheduled(any()) }
     }
 
     @Test

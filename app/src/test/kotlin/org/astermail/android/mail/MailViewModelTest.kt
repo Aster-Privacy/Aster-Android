@@ -1842,6 +1842,98 @@ class MailViewModelTest {
     }
 
     @Test
+    fun `an undo send is refused when the account changed since compose opened`() = runTest {
+        var queued = 0
+        coEvery {
+            repository.schedule_send_with_undo(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+        } coAnswers {
+            queued++
+            Result.success("pend_1")
+        }
+        every { repository.current_account_id() } returns "user_b"
+
+        val result = vm.schedule_send_with_undo(
+            to = listOf("user@example.com"),
+            cc = emptyList(),
+            bcc = emptyList(),
+            subject = "Hello",
+            body_html = "<p>Hi</p>",
+            sender_email = null,
+            sender_display_name = null,
+            thread_token = "thread_1",
+            undo_seconds = 10,
+            send_owner = "user_a",
+        )
+
+        assertTrue(result.exceptionOrNull() is org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException)
+        assertEquals(0, queued)
+    }
+
+    @Test
+    fun `a scheduled send is refused when the account changed since compose opened`() = runTest {
+        var scheduled = 0
+        coEvery {
+            repository.schedule_email(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+        } coAnswers {
+            scheduled++
+            Result.success("sched_1")
+        }
+        every { repository.current_account_id() } returns "user_b"
+
+        val result = vm.schedule_email(
+            to = listOf("user@example.com"),
+            subject = "Hello",
+            body_html = "<p>Hi</p>",
+            scheduled_at = "2030-01-01T00:00:00Z",
+            send_owner = "user_a",
+        )
+
+        assertTrue(result.exceptionOrNull() is org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException)
+        assertEquals(0, scheduled)
+    }
+
+    @Test
+    fun `undo and scheduled sends carry the compose account to the repository`() = runTest {
+        var undo_owner: String? = null
+        var schedule_owner: String? = null
+        coEvery {
+            repository.schedule_send_with_undo(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+        } coAnswers {
+            undo_owner = arg(22)
+            Result.success("pend_1")
+        }
+        coEvery {
+            repository.schedule_email(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+        } coAnswers {
+            schedule_owner = arg(11)
+            Result.success("sched_1")
+        }
+        every { repository.current_account_id() } returns "User_A"
+
+        vm.schedule_send_with_undo(
+            to = listOf("user@example.com"),
+            cc = emptyList(),
+            bcc = emptyList(),
+            subject = "Hello",
+            body_html = "<p>Hi</p>",
+            sender_email = null,
+            sender_display_name = null,
+            undo_seconds = 10,
+            send_owner = "user_a",
+        )
+        vm.schedule_email(
+            to = listOf("user@example.com"),
+            subject = "Hello",
+            body_html = "<p>Hi</p>",
+            scheduled_at = "2030-01-01T00:00:00Z",
+            send_owner = "user_a",
+        )
+
+        assertEquals("user_a", undo_owner)
+        assertEquals("user_a", schedule_owner)
+    }
+
+    @Test
     fun `a direct send seals under the account that opened compose`() = runTest {
         every { repository.current_account_id() } returns "User_A"
         var sealed_owner: String? = null

@@ -1355,6 +1355,13 @@ class MailRepository @Inject constructor(
 
     fun current_account_id(): String? = session_key_store.get_user_id()
 
+    internal fun send_owner_holds(send_owner: String?): Boolean {
+        if (send_owner == null) return true
+        val owner = send_owner.trim().takeIf { it.isNotEmpty() } ?: return false
+        val live = session_key_store.get_user_id()?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+        return org.astermail.android.auth.same_account(owner, live)
+    }
+
     private val _visible_order = kotlinx.coroutines.flow.MutableStateFlow<List<String>>(emptyList())
     val visible_order: kotlinx.coroutines.flow.StateFlow<List<String>> = _visible_order
 
@@ -1918,7 +1925,12 @@ class MailRepository @Inject constructor(
         ack_scope: String? = null,
         priority: String? = null,
         post_quantum_consent: Map<String, String> = emptyMap(),
+        send_owner: String? = null,
     ): Result<String> {
+        if (!send_owner_holds(send_owner)) {
+            return Result.failure(org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException(null))
+        }
+        val owner_id = send_owner?.trim() ?: session_key_store.get_user_id()
         val delay_ms = clamp_undo_send_seconds(undo_seconds) * 1000L
         val pending_id = java.util.UUID.randomUUID().toString()
         val started_at_ms = System.currentTimeMillis()
@@ -1937,6 +1949,7 @@ class MailRepository @Inject constructor(
             body_html = body_html,
             has_attachments = attachments.isNotEmpty(),
             attachments = optimistic_send_attachment_files(attachments),
+            account_id = owner_id,
         )
         val persisted = app_scope.async {
             runCatching {
@@ -1963,6 +1976,7 @@ class MailRepository @Inject constructor(
                     pgp_recipients = pgp_recipients,
                     priority = priority,
                     post_quantum_consent = post_quantum_consent,
+                    send_owner = owner_id,
                 )
             }
         }
@@ -2023,7 +2037,10 @@ class MailRepository @Inject constructor(
         pgp_recipients: List<String> = emptyList(),
         priority: String? = null,
         post_quantum_consent: Map<String, String> = emptyMap(),
+        send_owner: String? = null,
     ): String {
+        if (!send_owner_holds(send_owner)) throw org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException(null)
+        val owner_id = send_owner?.trim() ?: session_key_store.get_user_id()
         val already_queued = draft_id?.takeIf { it.isNotBlank() }?.let { existing_draft_id ->
             pending_rows_for_current_account()?.firstOrNull { queued ->
                 queued.draft_id == existing_draft_id &&
@@ -2052,7 +2069,7 @@ class MailRepository @Inject constructor(
             fire_at_ms = now + delay_ms,
             status = STATUS_PENDING,
             created_at_ms = now,
-            account_id = session_key_store.get_user_id(),
+            account_id = owner_id,
             allow_non_post_quantum = allow_non_post_quantum,
             non_post_quantum_consent_json = if (allow_non_post_quantum) {
                 org.astermail.android.mail.ratchet.encode_post_quantum_consent(post_quantum_consent)
@@ -2101,7 +2118,7 @@ class MailRepository @Inject constructor(
             delete_outbox_attachments(pending_id)
             return pending_id
         }
-        runCatching { UndoSendWorker.enqueue(context, pending_id, delay_ms, session_key_store.get_user_id()) }
+        runCatching { UndoSendWorker.enqueue(context, pending_id, delay_ms, owner_id) }
         return pending_id
     }
 
@@ -2288,6 +2305,7 @@ class MailRepository @Inject constructor(
         body_html: String,
         has_attachments: Boolean,
         attachments: List<DraftAttachmentFile> = emptyList(),
+        account_id: String? = session_key_store.get_user_id(),
     ): Boolean {
         val token = thread_token?.takeIf { it.isNotBlank() }
         val parent = reply_to_id?.takeIf { it.isNotBlank() }
@@ -2295,7 +2313,7 @@ class MailRepository @Inject constructor(
         optimistic_send_store.add(
             OptimisticSend(
                 pending_id = pending_id,
-                account_id = session_key_store.get_user_id(),
+                account_id = account_id,
                 thread_token = token,
                 reply_to_id = parent,
                 started_at_ms = started_at_ms,
@@ -9695,11 +9713,19 @@ class MailRepository @Inject constructor(
         sender_alias_hash: String? = null,
         allow_non_post_quantum: Boolean = false,
         post_quantum_consent: Map<String, String> = emptyMap(),
-    ): Result<String> = with_granted_post_quantum_consent(allow_non_post_quantum, post_quantum_consent) {
-        schedule_email_sealed(
-            subject, body_html, sender_email, sender_display_name, to, cc, bcc, scheduled_at,
-            sender_alias_hash, allow_non_post_quantum,
-        )
+        send_owner: String? = null,
+    ): Result<String> {
+        if (!send_owner_holds(send_owner)) {
+            return Result.failure(org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException(null))
+        }
+        return org.astermail.android.mail.ratchet.with_queued_send_owner(send_owner?.trim()) {
+            with_granted_post_quantum_consent(allow_non_post_quantum, post_quantum_consent) {
+                schedule_email_sealed(
+                    subject, body_html, sender_email, sender_display_name, to, cc, bcc, scheduled_at,
+                    sender_alias_hash, allow_non_post_quantum,
+                )
+            }
+        }
     }
 
     private suspend fun schedule_email_sealed(
@@ -9716,6 +9742,7 @@ class MailRepository @Inject constructor(
     ): Result<String> = runCatching {
         val all_recipients = to + cc + bcc
         classify_recipients(all_recipients)
+        org.astermail.android.mail.ratchet.require_queued_send_owner(null) { session_key_store.get_user_id() }
         if (has_external_recipient(all_recipients) && require_encryption_enabled()) {
             throw EncryptionRequiredException(context.getString(R.string.send_requires_encryption))
         }
@@ -9802,6 +9829,7 @@ class MailRepository @Inject constructor(
             }
         }
 
+        org.astermail.android.mail.ratchet.require_queued_send_owner(null) { session_key_store.get_user_id() }
         val voucher_owner = session_key_store.get_user_id()
         val voucher_digest = vouched_envelope?.let(::scheduled_envelope_digest)
         val response = scheduled_api.create_scheduled(request)

@@ -2718,7 +2718,7 @@ private fun compose_screen_content(
                 }
                 val scheduled_at = chosen_scheduled_at ?: java.time.Instant.now().plus(java.time.Duration.ofMillis(DEFAULT_SCHEDULE_DELAY_MS)).toString()
                 claim_draft_for_send()
-                val result = org.astermail.android.mail.ratchet.RecoveryLaneDrops.holding(mail_vm.lane_account(), lane_viewer, snap_to + snap_cc + snap_bcc) {
+                val result = org.astermail.android.mail.ratchet.RecoveryLaneDrops.holding(compose_owner, lane_viewer, snap_to + snap_cc + snap_bcc) {
                     mail_vm.schedule_email(
                         to = snap_to,
                         cc = snap_cc,
@@ -2731,6 +2731,7 @@ private fun compose_screen_content(
                         sender_alias_hash = if (snap_from != user_email) alias_hash_map[snap_from]?.takeIf { it.isNotBlank() } else null,
                         allow_non_post_quantum = allow_non_post_quantum,
                         post_quantum_consent = post_quantum_consent,
+                        send_owner = compose_owner,
                     )
                 }
                 is_sending = false
@@ -2761,7 +2762,7 @@ private fun compose_screen_content(
                     null
                 }
                 claim_draft_for_send()
-                val result = org.astermail.android.mail.ratchet.RecoveryLaneDrops.holding(mail_vm.lane_account(), lane_viewer, snap_to + snap_cc + snap_bcc) {
+                val result = org.astermail.android.mail.ratchet.RecoveryLaneDrops.holding(compose_owner, lane_viewer, snap_to + snap_cc + snap_bcc) {
                     mail_vm.schedule_send_with_undo(
                         to = snap_to,
                         cc = snap_cc,
@@ -2785,6 +2786,7 @@ private fun compose_screen_content(
                         ack_scope = draft_session_id,
                         priority = org.astermail.android.mail.MailPriorityRules.outgoing(priority),
                         post_quantum_consent = post_quantum_consent,
+                        send_owner = compose_owner,
                     ).onSuccess { queued_id -> org.astermail.android.mail.ratchet.RecoveryLaneDrops.hand_off(lane_viewer, queued_id) }
                 }
                 is_sending = false
