@@ -394,24 +394,27 @@ class LaneReplayTest {
     }
 
     @Test
-    fun a_send_time_far_in_the_future_is_refused_and_not_recorded() {
+    fun a_send_time_far_in_the_future_is_undecided_and_not_recorded() {
         val now = System.currentTimeMillis()
         val ahead = LaneReplay.claim(LaneReplay.EMPTY, "k1", "m1", now + 30 * DAY_MS)
 
-        assertEquals(LaneFreshness.REPLAYED, ahead.freshness)
+        assertEquals(LaneFreshness.UNKNOWN, ahead.freshness)
         assertFalse(ahead.changed)
         assertEquals(LaneFreshness.FRESH, LaneReplay.claim(ahead.record, "k2", "m2", now).freshness)
     }
 
     @Test
-    fun a_stored_floor_far_in_the_future_is_ignored() {
-        val stored = JSONObject().put("f", System.currentTimeMillis() + 365 * DAY_MS).put("e", JSONArray())
+    fun a_stored_floor_far_in_the_future_is_clamped_to_a_day_ahead() {
+        val now = System.currentTimeMillis()
+        val stored = JSONObject().put("f", now + 365 * DAY_MS).put("e", JSONArray())
+        val claimed = LaneReplay.claim(stored, "k1", "m1", now)
 
-        assertEquals(LaneFreshness.FRESH, LaneReplay.claim(stored, "k1", "m1", System.currentTimeMillis()).freshness)
+        assertEquals(LaneFreshness.REPLAYED, claimed.freshness)
+        assertTrue(claimed.record.f in now..now + DAY_MS + SLACK_MS)
     }
 
     @Test
-    fun future_send_times_in_a_synced_copy_do_not_raise_the_floor_for_other_senders() {
+    fun future_send_times_in_a_synced_copy_raise_the_floor_at_most_a_day_ahead() {
         val now = System.currentTimeMillis()
         val crowded = JSONObject()
         for (sender in 0..LaneReplay.MAX_SENDERS) {
@@ -424,10 +427,11 @@ class LaneReplayTest {
         val merged = LaneReplay.merge_maps(crowded, JSONObject())
         val honest = LaneReplay.sender_record(merged, "honest@example.org")
 
-        assertEquals(LaneFreshness.FRESH, LaneReplay.claim(honest, "k", "m", now).freshness)
+        assertTrue(honest.f in now..now + DAY_MS + SLACK_MS)
     }
 
     private companion object {
         const val DAY_MS = 24L * 60 * 60 * 1000
+        const val SLACK_MS = 60_000L
     }
 }
