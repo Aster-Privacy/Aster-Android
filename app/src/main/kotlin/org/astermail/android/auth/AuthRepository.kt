@@ -269,7 +269,6 @@ class AuthRepository @Inject constructor(
     }
 
     init {
-        mail_repository.signed_in_account_count = { account_store.get_all().size }
         session_refresher.on_auth_failure { presented ->
             handle_refresh_auth_failure(presented)
         }
@@ -2402,6 +2401,7 @@ class AuthRepository @Inject constructor(
             runCatching {
                 wipe_outbox_attachments(context.filesDir, if (current_id == null) null else outbox_ids.orEmpty())
             }
+            if (current_id == null) runCatching { wipe_held_drafts(context.filesDir) }
             current_id?.let { runCatching { mail_repository.clear_pending_actions(it) } }
         }
         runCatching {

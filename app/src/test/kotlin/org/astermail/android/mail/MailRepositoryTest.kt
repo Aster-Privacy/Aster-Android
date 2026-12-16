@@ -93,7 +93,11 @@ class MailRepositoryTest {
 
     private class FakePendingSendDao : PendingSendDao {
         val rows = java.util.concurrent.ConcurrentHashMap<String, PendingSendEntity>()
-        override suspend fun upsert(row: PendingSendEntity) { rows[row.id] = row }
+        var after_upsert: (PendingSendEntity) -> Unit = {}
+        override suspend fun upsert(row: PendingSendEntity) {
+            rows[row.id] = row
+            after_upsert(row)
+        }
         override suspend fun get_by_id(id: String): PendingSendEntity? = rows[id]
         override suspend fun get_all(): List<PendingSendEntity> = rows.values.toList()
         override suspend fun active_draft_ids(): List<String> =
@@ -2405,11 +2409,31 @@ class MailRepositoryTest {
         coVerify(exactly = 2) { mail_api.create_draft(any()) }
     }
 
-    private suspend fun held_undo_row(id: String, draft_id: String?): PendingSendEntity {
+    private fun in_memory_prefs(name: String): android.content.SharedPreferences {
+        val values = java.util.concurrent.ConcurrentHashMap<String, String>()
+        val prefs = mockk<android.content.SharedPreferences>(relaxed = true)
+        val editor = mockk<android.content.SharedPreferences.Editor>(relaxed = true)
+        every { context.getSharedPreferences(name, any()) } returns prefs
+        every { prefs.edit() } returns editor
+        every { prefs.getString(any(), any()) } answers { values[firstArg<String>()] ?: secondArg<String?>() }
+        every { editor.putString(any(), any()) } answers {
+            values[firstArg<String>()] = secondArg<String>()
+            editor
+        }
+        every { editor.remove(any()) } answers {
+            values.remove(firstArg<String>())
+            editor
+        }
+        return prefs
+    }
+
+    private suspend fun held_undo_row(id: String, draft_id: String?, recorded_version: Int? = null): PendingSendEntity {
         every { session_key_store.get_user_id() } returns "user_1"
+        in_memory_prefs("outbox_undo_draft_versions")
         val row = pending_row(id, status = "undone", draft_id = draft_id)
             .copy(account_id = "user_1", created_at_ms = 1_000L)
         pending_send_dao.upsert(row)
+        recorded_version?.let { repo.remember_undo_draft_version(id, it) }
         coEvery { mail_api.create_draft(any()) } returns
             org.astermail.android.api.mail.CreateDraftResponse(id = "restored_copy", success = true)
         coEvery { mail_api.update_draft(any(), any()) } returns
@@ -2419,11 +2443,11 @@ class MailRepositoryTest {
 
     @Test
     fun `a held undo never overwrites a draft edited after the undo`() = runTest {
-        held_undo_row("held_newer", draft_uuid)
+        held_undo_row("held_newer", draft_uuid, recorded_version = 5)
         coEvery { mail_api.get_draft(draft_uuid) } returns org.astermail.android.api.mail.DraftItem(
             id = draft_uuid,
-            version = 5,
-            updated_at = java.time.Instant.ofEpochMilli(5_000L).toString(),
+            version = 6,
+            updated_at = java.time.Instant.ofEpochMilli(500L).toString(),
         )
 
         await_real { repo.reconcile_pending_sends() }
@@ -2434,12 +2458,12 @@ class MailRepositoryTest {
     }
 
     @Test
-    fun `a held undo restores the sent content over an older draft`() = runTest {
-        held_undo_row("held_older", draft_uuid)
+    fun `a held undo restores the sent content when the draft is unchanged since the undo`() = runTest {
+        held_undo_row("held_older", draft_uuid, recorded_version = 5)
         coEvery { mail_api.get_draft(draft_uuid) } returns org.astermail.android.api.mail.DraftItem(
             id = draft_uuid,
             version = 5,
-            updated_at = java.time.Instant.ofEpochMilli(500L).toString(),
+            updated_at = java.time.Instant.ofEpochMilli(5_000L).toString(),
         )
 
         await_real { repo.reconcile_pending_sends() }
@@ -2449,6 +2473,138 @@ class MailRepositoryTest {
         assertEquals(5, body.captured.version)
         coVerify(exactly = 0) { mail_api.create_draft(any()) }
         assertNull(pending_send_dao.get_by_id("held_older"))
+    }
+
+    @Test
+    fun `a held undo without a known draft version keeps the server draft`() = runTest {
+        held_undo_row("held_unknown", draft_uuid)
+        coEvery { mail_api.get_draft(draft_uuid) } returns org.astermail.android.api.mail.DraftItem(
+            id = draft_uuid,
+            version = 5,
+            updated_at = java.time.Instant.ofEpochMilli(500L).toString(),
+        )
+
+        await_real { repo.reconcile_pending_sends() }
+
+        coVerify(exactly = 0) { mail_api.update_draft(any(), any()) }
+        coVerify(exactly = 0) { mail_api.create_draft(any()) }
+        assertNull(pending_send_dao.get_by_id("held_unknown"))
+    }
+
+    @Test
+    fun `refused draft edits survive the app being closed`() = runTest {
+        val files_dir = java.nio.file.Files.createTempDirectory("held_drafts_test").toFile()
+        every { context.filesDir } returns files_dir
+        var live = "user_b"
+        every { session_key_store.get_user_id() } answers { live }
+        coEvery { mail_api.create_draft(any()) } returns
+            org.astermail.android.api.mail.CreateDraftResponse(id = "kept_draft", success = true)
+
+        val result = repo.save_draft(
+            subject = "Kept",
+            body_html = "<p>unsaved edits</p>",
+            sender_email = "me@astermail.org",
+            to = listOf("friend@astermail.org"),
+            send_owner = "user_a",
+        )
+        assertTrue(result.exceptionOrNull() is org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException)
+        val stored = files_dir.walkTopDown().filter { it.isFile }.toList()
+        assertTrue(stored.isNotEmpty())
+        assertTrue(stored.none { String(it.readBytes(), Charsets.ISO_8859_1).contains("unsaved edits") })
+
+        val restarted = MailRepository(
+            mail_api = mail_api,
+            send_api = send_api,
+            snooze_api = snooze_api,
+            labels_api = labels_api,
+            keys_api = keys_api,
+            session_key_store = session_key_store,
+            scheduled_api = scheduled_api,
+            ratchet_decryptor = ratchet_decryptor,
+            ratchet_encryptor = ratchet_encryptor,
+            ratchet_plaintext_cache = ratchet_plaintext_cache,
+            system_folder_bootstrap = system_folder_bootstrap,
+            pending_send_dao_provider = dagger.Lazy { pending_send_dao },
+            message_body_dao_provider = dagger.Lazy { mockk(relaxed = true) },
+            thread_snapshot_dao_provider = dagger.Lazy { mockk(relaxed = true) },
+            context = context,
+            auth_repository = dagger.Lazy { mockk(relaxed = true) },
+            encryption_api_provider = dagger.Lazy { encryption_api },
+            identity_pins_provider = dagger.Lazy { first_seen_sender_pins() },
+        )
+        restarted.outbox_file_cipher_override = OutboxFileCipher { outbox_row_key.copyOf() }
+        await_real { restarted.on_account_restored("user_b") }
+        coVerify(exactly = 0) { mail_api.create_draft(any()) }
+
+        live = "user_a"
+        await_real { restarted.on_account_restored("user_a") }
+
+        coVerify(exactly = 1) { mail_api.create_draft(any()) }
+        assertEquals(0, restarted.held_draft_count("user_a"))
+        assertTrue(files_dir.walkTopDown().none { it.isFile })
+    }
+
+    @Test
+    fun `a refused undo safety draft is not kept for a message that still sends`() = runTest {
+        var live = "user_1"
+        every { session_key_store.get_user_id() } answers { live }
+        pending_send_dao.after_upsert = { row -> if (row.id == "pend_safety") live = "user_2" }
+        coEvery { mail_api.create_draft(any()) } returns
+            org.astermail.android.api.mail.CreateDraftResponse(id = "stray_safety", success = true)
+
+        await_real {
+            repo.persist_and_schedule_undo_send(
+                pending_id = "pend_safety",
+                to = listOf("friend@astermail.org"),
+                cc = emptyList(),
+                bcc = emptyList(),
+                subject = "Hi",
+                body_html = "<p>hello</p>",
+                sender_email = "me@astermail.org",
+                sender_display_name = null,
+                thread_token = null,
+                expires_at = null,
+                expiry_password = null,
+                attachments = emptyList(),
+                sender_alias_hash = null,
+                suppress_branding = null,
+                delay_ms = 600_000L,
+                draft_id = null,
+                send_owner = "user_1",
+            )
+        }
+        pending_send_dao.after_upsert = {}
+
+        assertEquals(0, repo.held_draft_count("user_1"))
+        live = "user_1"
+        await_real { repo.on_account_restored("user_1") }
+        coVerify(exactly = 0) { mail_api.create_draft(any()) }
+    }
+
+    @Test
+    fun `held edits of a message that is still sending are not saved as a draft`() = runTest {
+        var live = "user_2"
+        every { session_key_store.get_user_id() } answers { live }
+        repo.save_draft(
+            subject = "Hi",
+            body_html = "<p>last edits</p>",
+            sender_email = "me@astermail.org",
+            to = listOf("friend@astermail.org"),
+            existing_draft_id = draft_uuid,
+            send_owner = "user_1",
+        )
+        assertEquals(1, repo.held_draft_count("user_1"))
+        pending_send_dao.upsert(
+            pending_row("pend_sending", status = "pending", draft_id = draft_uuid, fire_at_ms = Long.MAX_VALUE / 2)
+                .copy(account_id = "user_1"),
+        )
+
+        live = "user_1"
+        await_real { repo.on_account_restored("user_1") }
+
+        coVerify(exactly = 0) { mail_api.update_draft(any(), any()) }
+        coVerify(exactly = 0) { mail_api.create_draft(any()) }
+        assertEquals(0, repo.held_draft_count("user_1"))
     }
 
     @Test
@@ -2485,23 +2641,17 @@ class MailRepositoryTest {
     }
 
     @Test
-    fun `an unowned failed send from another address is not shown on a device with several accounts`() = runTest {
+    fun `an unowned failed send from another address is never shown to the signed in account`() = runTest {
         every { session_key_store.get_user_id() } returns "user_1"
         pending_send_dao.upsert(
             pending_row("orphan_failed", status = "failed").copy(sender_email = "someone@elsewhere.example"),
         )
-        repo.signed_in_account_count = { 2 }
 
         await_real { repo.reconcile_pending_sends() }
 
         assertEquals(0, repo.failed_send_count.value)
         assertNull(repo.failed_send_notice.value)
-
-        repo.signed_in_account_count = { 1 }
-        await_real { repo.reconcile_pending_sends() }
-
-        assertEquals(1, repo.failed_send_count.value)
-        assertEquals("orphan_failed", repo.failed_send_notice.value?.id)
+        assertNull(pending_send_dao.get_by_id("orphan_failed")?.account_id)
     }
 
     @Test

@@ -63,6 +63,10 @@ class outbox_owner_scope_source_test {
         assertTrue(at >= 0)
         val body = auth.substring(at, auth.indexOf("suspend fun ensure_csrf_ready(", at))
         assertTrue(body.contains("mail_repository.on_account_restored(account_id)"))
-        assertTrue(auth.contains("mail_repository.signed_in_account_count = { account_store.get_all().size }"))
+    }
+
+    @Test
+    fun signing_out_of_every_account_wipes_held_drafts() {
+        assertTrue(auth.contains("if (current_id == null) runCatching { wipe_held_drafts(context.filesDir) }"))
     }
 }
