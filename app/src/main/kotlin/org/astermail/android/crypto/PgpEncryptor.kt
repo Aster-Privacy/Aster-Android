@@ -34,13 +34,13 @@ import org.bouncycastle.openpgp.PGPCompressedDataGenerator
 import org.bouncycastle.openpgp.PGPEncryptedDataGenerator
 import org.bouncycastle.openpgp.PGPLiteralData
 import org.bouncycastle.openpgp.PGPLiteralDataGenerator
+import org.bouncycastle.openpgp.PGPMarker
 import org.bouncycastle.openpgp.PGPPublicKey
 import org.bouncycastle.openpgp.PGPPublicKeyRing
-import org.bouncycastle.openpgp.PGPPublicKeyRingCollection
 import org.bouncycastle.openpgp.PGPSignature
 import org.bouncycastle.openpgp.PGPSignatureGenerator
 import org.bouncycastle.openpgp.PGPUtil
-import org.bouncycastle.openpgp.operator.jcajce.JcaKeyFingerprintCalculator
+import org.bouncycastle.openpgp.jcajce.JcaPGPObjectFactory
 import org.bouncycastle.openpgp.operator.jcajce.JcaPGPContentSignerBuilder
 import org.bouncycastle.openpgp.operator.jcajce.JcePBESecretKeyDecryptorBuilder
 import org.bouncycastle.openpgp.operator.jcajce.JcePGPDataEncryptorBuilder
@@ -248,39 +248,32 @@ object PgpEncryptor {
         }
     }
 
-    private fun select_encryption_key(armored_public_key: String): PGPPublicKey? {
+    internal fun select_encryption_key(
+        armored_public_key: String,
+        now_ms: Long = System.currentTimeMillis(),
+    ): PGPPublicKey? {
         return try {
-            val stream = PGPUtil.getDecoderStream(
-                ByteArrayInputStream(armored_public_key.toByteArray(Charsets.UTF_8)),
-            )
-            val rings = PGPPublicKeyRingCollection(stream, JcaKeyFingerprintCalculator())
-            val now_ms = System.currentTimeMillis()
-            var master_fallback: PGPPublicKey? = null
-            for (ring in rings) {
-                val public_ring = ring as PGPPublicKeyRing
-                val master = public_ring.publicKey
-                if (PgpKeyValidity.key_revoked_at(master, master, now_ms) || is_expired(master, now_ms)) continue
-                for (key in public_ring) {
-                    if (!key.isEncryptionKey) continue
-                    if (PgpKeyValidity.key_revoked_at(master, key, now_ms)) continue
-                    if (!PgpKeyValidity.encrypts_messages(PgpKeyValidity.key_flags(master, key))) continue
-                    if (key.isMasterKey) {
-                        if (master_fallback == null) master_fallback = key
-                        continue
-                    }
-                    if (!PgpKeyValidity.has_valid_binding(master, key)) continue
-                    if (is_expired(key, now_ms)) continue
-                    return key
-                }
-            }
-            master_fallback
+            val ring = first_public_ring(armored_public_key) ?: return null
+            val primary = ring.publicKey
+            if (!PgpKeyValidity.primary_usable(primary, now_ms)) return null
+            PgpKeyValidity.bound_encryption_subkeys(ring, now_ms).maxByOrNull { it.creationTime.time }
+                ?: primary.takeIf { PgpKeyValidity.primary_encrypts(it, now_ms) }
         } catch (_: Throwable) {
             null
         }
     }
 
-    private fun is_expired(key: PGPPublicKey, now_ms: Long): Boolean {
-        val expires_at = PgpKeyValidity.expiry_ms(key.creationTime.time, key.validSeconds) ?: return false
-        return expires_at <= now_ms
+    private fun first_public_ring(armored_public_key: String): PGPPublicKeyRing? {
+        val stream = PGPUtil.getDecoderStream(
+            ByteArrayInputStream(armored_public_key.toByteArray(Charsets.UTF_8)),
+        )
+        val factory = JcaPGPObjectFactory(stream)
+        while (true) {
+            when (val next = factory.nextObject() ?: return null) {
+                is PGPPublicKeyRing -> return next
+                is PGPMarker -> continue
+                else -> return null
+            }
+        }
     }
 }
