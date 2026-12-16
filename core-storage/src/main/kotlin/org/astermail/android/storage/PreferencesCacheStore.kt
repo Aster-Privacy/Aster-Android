@@ -238,6 +238,20 @@ class PreferencesCacheStore(context: Context? = null, backing: SharedPreferences
         runCatching { prefs?.edit()?.putString(key, payload)?.apply() }
     }
 
+    fun is_checklist_dismiss_pending(account_key: String?): Boolean {
+        val key = checklist_dismiss_entry_key(account_key) ?: return false
+        return runCatching { prefs?.getString(key, null) == checklist_dismiss_pending_value }.getOrDefault(false)
+    }
+
+    fun set_checklist_dismiss_pending(account_key: String?, pending: Boolean) {
+        val key = checklist_dismiss_entry_key(account_key) ?: return
+        runCatching {
+            prefs?.edit()?.apply {
+                if (pending) putString(key, checklist_dismiss_pending_value) else remove(key)
+            }?.commit()
+        }
+    }
+
     fun read_subscription(account_key: String?): String? {
         val key = subscription_entry_key(account_key) ?: return null
         return runCatching { prefs?.getString(key, null) }.getOrNull()
@@ -360,6 +374,12 @@ class PreferencesCacheStore(context: Context? = null, backing: SharedPreferences
         return "$twin_key_prefix$id"
     }
 
+    private fun checklist_dismiss_entry_key(account_key: String?): String? {
+        val id = account_key?.trim().orEmpty()
+        if (id.isEmpty()) return null
+        return "$checklist_dismiss_key_prefix$id"
+    }
+
     private fun limits_entry_key(account_key: String?): String? {
         val id = account_key?.trim().orEmpty()
         if (id.isEmpty()) return null
@@ -413,6 +433,8 @@ class PreferencesCacheStore(context: Context? = null, backing: SharedPreferences
         const val twin_key_prefix = "twin_address_json_"
         const val storage_key_prefix = "storage_json_"
         const val limits_key_prefix = "plan_limits_json_"
+        const val checklist_dismiss_key_prefix = "checklist_dismiss_pending_"
+        const val checklist_dismiss_pending_value = "1"
         const val subscription_key_prefix = "subscription_json_"
         const val referral_key_prefix = "referral_json_"
         const val domain_health_key_prefix = "domain_health_json_"

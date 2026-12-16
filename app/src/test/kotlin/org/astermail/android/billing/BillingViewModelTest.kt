@@ -390,8 +390,30 @@ class BillingViewModelTest {
         coVerify(exactly = 2) { billing_api.get_onboarding_checklist() }
     }
 
+    private fun memory_prefs(): android.content.SharedPreferences {
+        val stored = mutableMapOf<String, Any>()
+        val prefs = mockk<android.content.SharedPreferences>(relaxed = true)
+        every { prefs.getString(any(), any()) } answers { stored[firstArg()] as? String ?: secondArg() }
+        every { prefs.edit() } answers {
+            val editor = mockk<android.content.SharedPreferences.Editor>(relaxed = true)
+            val puts = linkedMapOf<String, Any>()
+            val removals = mutableSetOf<String>()
+            every { editor.putString(any(), any()) } answers { puts[firstArg()] = secondArg<String>(); editor }
+            every { editor.remove(any()) } answers { removals.add(firstArg()); editor }
+            every { editor.commit() } answers { removals.forEach { stored.remove(it) }; stored.putAll(puts); true }
+            every { editor.apply() } answers { removals.forEach { stored.remove(it) }; stored.putAll(puts) }
+            editor
+        }
+        return prefs
+    }
+
+    private fun vm_with_cache(cache: PreferencesCacheStore): BillingViewModel {
+        val store = SessionKeyStore(null).also { it.put_user_id("user1") }
+        return BillingViewModel(application, billing_api, auth_repository, cache, store)
+    }
+
     @Test
-    fun `a failed dismissal restores the checklist`() = runTest {
+    fun `a failed dismissal keeps the checklist hidden`() = runTest {
         coEvery { billing_api.get_onboarding_checklist() } returns open_checklist
         coEvery { billing_api.dismiss_onboarding_checklist() } throws java.io.IOException("offline")
         val billing = signed_in_vm()
@@ -399,17 +421,49 @@ class BillingViewModelTest {
         advanceUntilIdle()
 
         billing.dismiss_onboarding_checklist()
+        advanceUntilIdle()
+
         assertNotNull(billing.state.value.onboarding?.dismissed_at)
-        advanceUntilIdle()
-
-        assertNull(billing.state.value.onboarding?.dismissed_at)
         assertEquals(open_checklist.tasks, billing.state.value.onboarding?.tasks)
+    }
 
-        billing.load_onboarding_checklist(force = false)
+    @Test
+    fun `a failed dismissal stays hidden after a restart and is sent again`() = runTest {
+        val cache = PreferencesCacheStore(backing = memory_prefs())
+        coEvery { billing_api.get_onboarding_checklist() } returns open_checklist
+        coEvery { billing_api.dismiss_onboarding_checklist() } throws java.io.IOException("offline")
+        val first = vm_with_cache(cache)
+        first.load_onboarding_checklist()
+        advanceUntilIdle()
+        first.dismiss_onboarding_checklist()
         advanceUntilIdle()
 
-        assertNull(billing.state.value.onboarding?.dismissed_at)
-        coVerify(exactly = 2) { billing_api.get_onboarding_checklist() }
+        coEvery { billing_api.dismiss_onboarding_checklist() } returns Unit
+        val restarted = vm_with_cache(cache)
+        restarted.load_onboarding_checklist()
+        advanceUntilIdle()
+
+        assertNotNull(restarted.state.value.onboarding?.dismissed_at)
+        coVerify(exactly = 2) { billing_api.dismiss_onboarding_checklist() }
+        assertFalse(cache.is_checklist_dismiss_pending("user1"))
+    }
+
+    @Test
+    fun `a confirmed dismissal is not sent again after a restart`() = runTest {
+        val cache = PreferencesCacheStore(backing = memory_prefs())
+        coEvery { billing_api.get_onboarding_checklist() } returns open_checklist
+        val first = vm_with_cache(cache)
+        first.load_onboarding_checklist()
+        advanceUntilIdle()
+        first.dismiss_onboarding_checklist()
+        advanceUntilIdle()
+
+        assertFalse(cache.is_checklist_dismiss_pending("user1"))
+        val restarted = vm_with_cache(cache)
+        restarted.load_onboarding_checklist()
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { billing_api.dismiss_onboarding_checklist() }
     }
 
     private val lifetime_sub = SubscriptionResponse(
