@@ -68,9 +68,10 @@
     <string name="guard_approve_place_unknown">Недоступно</string>
     <string name="guard_approve_unlock">Разблокировать</string>
     <string name="guard_approve_denied_title">Вход заблокирован</string>
-    <string name="guard_rescue_hint">Введите код восстановления, который вы сохранили при настройке Guard. Аккаунт откроется через 72 часа, и ваши устройства могут это остановить.</string>
+    <string name="guard_rescue_hint">Введите код восстановления целиком, все пять групп вместе. Аккаунт откроется через 72 часа, и ваши устройства могут это остановить.</string>
     <string name="guard_rescue_submit">Начать восстановление</string>
     <string name="guard_rescue_invalid">Этот код восстановления не подошел. Проверьте его и повторите попытку.</string>
+    <string name="guard_rescue_incomplete">Это только часть кода восстановления. Это один код из 25 символов, поэтому введите все пять групп вместе.</string>
     <string name="guard_rescue_started">Восстановление начато. Вы сможете войти после %1$s. До этого любое устройство, на котором выполнен вход, может его остановить.</string>
     <string name="guard_rescue_waiting_title">Идет восстановление</string>
     <string name="guard_rescue_applied_title">Восстановление завершено</string>
@@ -157,6 +158,7 @@
     <string name="guard_switch_recovery_wait">Ожидание восстановления</string>
     <string name="guard_switch_recovery_wait_body">Восстановление аккаунта занимает 72 часа, поэтому у вас есть время его остановить.</string>
     <string name="guard_setup_rescue_body">Если вы потеряете этот телефон, код восстановления поможет вернуться в аккаунт. Храните его в надежном месте офлайн. Aster не сможет показать его снова.</string>
+    <string name="guard_setup_rescue_one_code">Это один код, а не пять отдельных кодов. Когда будете его использовать, введите все 25 символов.</string>
     <string name="guard_setup_rescue_description">Код восстановления %1$s</string>
     <string name="guard_setup_save_file">Сохранить как файл</string>
     <string name="guard_setup_confirm_title">Подтвердите код восстановления</string>

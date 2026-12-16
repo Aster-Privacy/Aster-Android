@@ -123,6 +123,7 @@
     <string name="guard_setup_step_of">Step %1$d of %2$d</string>
     <string name="guard_setup_rescue_title">Save your rescue code</string>
     <string name="guard_setup_rescue_body">If you lose this phone, your rescue code is how you get back into your account. Keep it somewhere safe and offline. Aster can\'t show it to you again.</string>
+    <string name="guard_setup_rescue_one_code">This is one code, not five separate codes. When you use it, enter all 25 characters.</string>
     <string name="guard_setup_rescue_description">Rescue code %1$s</string>
     <string name="guard_rescue_label">Rescue code</string>
     <string name="guard_setup_save_file">Save as file</string>
@@ -303,9 +304,10 @@
     <string name="guard_approve_no_device_title">Aster Guard is off on this phone</string>
     <string name="guard_approve_not_approver_title">Sign-in needs another device</string>
     <string name="guard_approve_not_approver">This device cannot approve sign-ins. Open Aster Mail on a device you already use, or use a recovery method.</string>
-    <string name="guard_rescue_hint">Enter the rescue code you saved when you set up Guard. Your account opens after a 72-hour wait, and your devices can stop it.</string>
+    <string name="guard_rescue_hint">Enter your whole rescue code, with all five groups together. Your account opens after a 72-hour wait, and your devices can stop it.</string>
     <string name="guard_rescue_submit">Start rescue</string>
     <string name="guard_rescue_invalid">That rescue code didn\'t work. Check it and try again.</string>
+    <string name="guard_rescue_incomplete">That\'s only part of your rescue code. It\'s one code of 25 characters, so enter all five groups together.</string>
     <string name="guard_rescue_started">Rescue started. You can sign in after %1$s. Until then, any of your signed-in devices can stop it.</string>
     <string name="guard_rescue_waiting_title">Rescue in progress</string>
     <string name="guard_rescue_applied_title">Rescue complete</string>

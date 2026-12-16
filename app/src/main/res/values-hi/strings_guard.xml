@@ -68,9 +68,10 @@
     <string name="guard_approve_place_unknown">उपलब्ध नहीं</string>
     <string name="guard_approve_unlock">अनलॉक करें</string>
     <string name="guard_approve_denied_title">साइन-इन रोका गया</string>
-    <string name="guard_rescue_hint">Guard सेट अप करते समय सहेजा गया रेस्क्यू कोड डालें। 72 घंटे के इंतज़ार के बाद आपका खाता खुलता है, और आपके डिवाइस इसे रोक सकते हैं।</string>
+    <string name="guard_rescue_hint">अपना पूरा रेस्क्यू कोड डालें, पांचों समूह एक साथ। 72 घंटे के इंतज़ार के बाद आपका खाता खुलता है, और आपके डिवाइस इसे रोक सकते हैं।</string>
     <string name="guard_rescue_submit">रेस्क्यू शुरू करें</string>
     <string name="guard_rescue_invalid">यह रेस्क्यू कोड काम नहीं किया। इसे जांचें और फिर से कोशिश करें।</string>
+    <string name="guard_rescue_incomplete">यह आपके रेस्क्यू कोड का सिर्फ़ एक हिस्सा है। यह 25 अक्षरों का एक ही कोड है, इसलिए पांचों समूह एक साथ डालें।</string>
     <string name="guard_rescue_started">रेस्क्यू शुरू हो गया। आप %1$s के बाद साइन इन कर सकते हैं। तब तक, साइन इन किया हुआ आपका कोई भी डिवाइस इसे रोक सकता है।</string>
     <string name="guard_rescue_waiting_title">रेस्क्यू जारी है</string>
     <string name="guard_rescue_applied_title">रेस्क्यू पूरा हुआ</string>
@@ -157,6 +158,7 @@
     <string name="guard_switch_recovery_wait">रिकवरी इंतज़ार</string>
     <string name="guard_switch_recovery_wait_body">खाते की रिकवरी में 72 घंटे लगते हैं, ताकि आपके पास उसे रोकने का समय हो।</string>
     <string name="guard_setup_rescue_body">अगर यह फ़ोन खो जाए, तो आपका रेस्क्यू कोड आपको खाते में वापस ले आता है। इसे ऑफ़लाइन किसी सुरक्षित जगह पर रखें। Aster इसे आपको दोबारा नहीं दिखा सकता।</string>
+    <string name="guard_setup_rescue_one_code">यह एक ही कोड है, पांच अलग-अलग कोड नहीं। इसका इस्तेमाल करते समय सभी 25 अक्षर डालें।</string>
     <string name="guard_setup_rescue_description">रेस्क्यू कोड %1$s</string>
     <string name="guard_setup_save_file">फ़ाइल के रूप में सेव करें</string>
     <string name="guard_setup_confirm_title">अपने रेस्क्यू कोड की पुष्टि करें</string>

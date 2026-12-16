@@ -68,9 +68,10 @@
     <string name="guard_approve_place_unknown">غير متاح</string>
     <string name="guard_approve_unlock">إلغاء القفل</string>
     <string name="guard_approve_denied_title">تم حظر تسجيل الدخول</string>
-    <string name="guard_rescue_hint">أدخل رمز الإنقاذ الذي حفظته عند إعداد Guard. يُفتح حسابك بعد انتظار 72 ساعة، ويمكن لأجهزتك إيقاف ذلك.</string>
+    <string name="guard_rescue_hint">أدخل رمز الإنقاذ كاملًا، بمجموعاته الخمس معًا. يُفتح حسابك بعد انتظار 72 ساعة، ويمكن لأجهزتك إيقاف ذلك.</string>
     <string name="guard_rescue_submit">بدء الإنقاذ</string>
     <string name="guard_rescue_invalid">لم يعمل رمز الإنقاذ هذا. تحقّق منه وحاول مرة أخرى.</string>
+    <string name="guard_rescue_incomplete">هذا جزء فقط من رمز الإنقاذ. إنه رمز واحد من 25 حرفًا، لذا أدخل المجموعات الخمس معًا.</string>
     <string name="guard_rescue_started">بدأ الإنقاذ. يمكنك تسجيل الدخول بعد %1$s. حتى ذلك الحين، يمكن لأي من أجهزتك المسجّلة الدخول إيقافه.</string>
     <string name="guard_rescue_waiting_title">الإنقاذ قيد التنفيذ</string>
     <string name="guard_rescue_applied_title">اكتمل الإنقاذ</string>
@@ -157,6 +158,7 @@
     <string name="guard_switch_recovery_wait">فترة انتظار الاسترداد</string>
     <string name="guard_switch_recovery_wait_body">يستغرق استرداد الحساب 72 ساعة، لذا يكون لديك وقت لإيقافه.</string>
     <string name="guard_setup_rescue_body">إذا فقدت هذا الهاتف، فإن رمز الإنقاذ يعيدك إلى حسابك. احفظه في مكان آمن غير متصل بالإنترنت. لا يمكن لـ Aster إظهاره لك مرة أخرى.</string>
+    <string name="guard_setup_rescue_one_code">هذا رمز واحد، وليس خمسة رموز منفصلة. عند استخدامه، أدخل الأحرف الـ 25 كلها.</string>
     <string name="guard_setup_rescue_description">رمز الإنقاذ %1$s</string>
     <string name="guard_setup_save_file">حفظ كملف</string>
     <string name="guard_setup_confirm_title">تأكيد رمز الإنقاذ</string>

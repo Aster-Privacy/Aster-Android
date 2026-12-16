@@ -68,9 +68,10 @@
     <string name="guard_approve_place_unknown">No disponible</string>
     <string name="guard_approve_unlock">Desbloquear</string>
     <string name="guard_approve_denied_title">Inicio de sesión bloqueado</string>
-    <string name="guard_rescue_hint">Introduce el código de rescate que guardaste al configurar Guard. Tu cuenta se abre tras una espera de 72 horas, y tus dispositivos pueden detenerlo.</string>
+    <string name="guard_rescue_hint">Introduce tu código de rescate completo, con los cinco grupos juntos. Tu cuenta se abre tras una espera de 72 horas, y tus dispositivos pueden detenerlo.</string>
     <string name="guard_rescue_submit">Iniciar rescate</string>
     <string name="guard_rescue_invalid">Ese código de rescate no ha funcionado. Revísalo e inténtalo de nuevo.</string>
+    <string name="guard_rescue_incomplete">Eso es solo una parte de tu código de rescate. Es un único código de 25 caracteres, así que introduce los cinco grupos juntos.</string>
     <string name="guard_rescue_started">Rescate iniciado. Podrás iniciar sesión después del %1$s. Hasta entonces, cualquiera de tus dispositivos con sesión iniciada puede detenerlo.</string>
     <string name="guard_rescue_waiting_title">Rescate en curso</string>
     <string name="guard_rescue_applied_title">Rescate completado</string>
@@ -157,6 +158,7 @@
     <string name="guard_switch_recovery_wait">Espera de recuperación</string>
     <string name="guard_switch_recovery_wait_body">La recuperación de la cuenta tarda 72 horas, así tienes tiempo para detenerla.</string>
     <string name="guard_setup_rescue_body">Si pierdes este teléfono, tu código de rescate es la forma de volver a entrar en tu cuenta. Guárdalo en un lugar seguro y sin conexión. Aster no puede volver a mostrártelo.</string>
+    <string name="guard_setup_rescue_one_code">Este es un único código, no cinco códigos distintos. Cuando lo uses, introduce los 25 caracteres.</string>
     <string name="guard_setup_rescue_description">Código de rescate %1$s</string>
     <string name="guard_setup_save_file">Guardar como archivo</string>
     <string name="guard_setup_confirm_title">Confirma tu código de rescate</string>

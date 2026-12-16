@@ -68,9 +68,10 @@
     <string name="guard_approve_place_unknown">Nicht verfügbar</string>
     <string name="guard_approve_unlock">Entsperren</string>
     <string name="guard_approve_denied_title">Anmeldung blockiert</string>
-    <string name="guard_rescue_hint">Gib den Rettungscode ein, den du beim Einrichten von Guard gespeichert hast. Dein Konto öffnet sich nach einer Wartezeit von 72 Stunden, und deine Geräte können das stoppen.</string>
+    <string name="guard_rescue_hint">Gib deinen ganzen Rettungscode ein, alle fünf Gruppen zusammen. Dein Konto öffnet sich nach einer Wartezeit von 72 Stunden, und deine Geräte können das stoppen.</string>
     <string name="guard_rescue_submit">Rettung starten</string>
     <string name="guard_rescue_invalid">Dieser Rettungscode hat nicht funktioniert. Prüfe ihn und versuche es erneut.</string>
+    <string name="guard_rescue_incomplete">Das ist nur ein Teil deines Rettungscodes. Er ist ein einziger Code mit 25 Zeichen, also gib alle fünf Gruppen zusammen ein.</string>
     <string name="guard_rescue_started">Rettung gestartet. Du kannst dich nach dem %1$s anmelden. Bis dahin kann jedes deiner angemeldeten Geräte sie stoppen.</string>
     <string name="guard_rescue_waiting_title">Rettung läuft</string>
     <string name="guard_rescue_applied_title">Rettung abgeschlossen</string>
@@ -157,6 +158,7 @@
     <string name="guard_switch_recovery_wait">Wartezeit für die Wiederherstellung</string>
     <string name="guard_switch_recovery_wait_body">Die Kontowiederherstellung dauert 72 Stunden, damit Sie Zeit haben, sie zu stoppen.</string>
     <string name="guard_setup_rescue_body">Wenn Sie dieses Telefon verlieren, kommen Sie mit Ihrem Rettungscode wieder in Ihr Konto. Bewahren Sie ihn sicher und offline auf. Aster kann ihn Ihnen nicht noch einmal anzeigen.</string>
+    <string name="guard_setup_rescue_one_code">Das ist ein einziger Code, nicht fünf einzelne Codes. Wenn du ihn verwendest, gib alle 25 Zeichen ein.</string>
     <string name="guard_setup_rescue_description">Rettungscode %1$s</string>
     <string name="guard_setup_save_file">Als Datei speichern</string>
     <string name="guard_setup_confirm_title">Rettungscode bestätigen</string>

@@ -65,6 +65,8 @@ fun print_recovery_codes(
     account_email: String,
     codes: List<String>,
     created_at: Date = Date(),
+    title: String = context.getString(R.string.recovery_codes_print_title),
+    note: String = context.getString(R.string.recovery_codes_print_note),
     on_failure: () -> Unit,
 ) {
     val activity = find_activity(context)
@@ -74,13 +76,13 @@ fun print_recovery_codes(
         return
     }
     val content = recovery_codes_print_content(
-        title = context.getString(R.string.recovery_codes_print_title),
+        title = title,
         account_email = account_email,
         created = context.getString(
             R.string.recovery_codes_print_created,
             DateFormat.getDateInstance(DateFormat.LONG).format(created_at),
         ),
-        note = context.getString(R.string.recovery_codes_print_note),
+        note = note,
         codes = codes,
     )
     val adapter = recovery_codes_print_adapter(

@@ -68,9 +68,10 @@
     <string name="guard_approve_place_unknown">사용할 수 없음</string>
     <string name="guard_approve_unlock">잠금 해제</string>
     <string name="guard_approve_denied_title">로그인 차단됨</string>
-    <string name="guard_rescue_hint">Guard를 설정할 때 저장한 복구 코드를 입력하세요. 72시간 대기 후 계정이 열리며, 내 기기에서 이를 중지할 수 있습니다.</string>
+    <string name="guard_rescue_hint">복구 코드 전체를 다섯 그룹 모두 함께 입력하세요. 72시간 대기 후 계정이 열리며, 내 기기에서 이를 중지할 수 있습니다.</string>
     <string name="guard_rescue_submit">복구 시작</string>
     <string name="guard_rescue_invalid">복구 코드가 맞지 않습니다. 확인하고 다시 시도하세요.</string>
+    <string name="guard_rescue_incomplete">복구 코드의 일부만 입력했습니다. 복구 코드는 25자로 된 하나의 코드이므로 다섯 그룹을 모두 함께 입력하세요.</string>
     <string name="guard_rescue_started">복구가 시작되었습니다. %1$s 이후에 로그인할 수 있습니다. 그 전까지는 로그인된 기기 중 어느 기기에서든 중지할 수 있습니다.</string>
     <string name="guard_rescue_waiting_title">복구 진행 중</string>
     <string name="guard_rescue_applied_title">복구 완료</string>
@@ -157,6 +158,7 @@
     <string name="guard_switch_recovery_wait">복구 대기 기간</string>
     <string name="guard_switch_recovery_wait_body">계정 복구에는 72시간이 걸리므로 중지할 시간이 있습니다.</string>
     <string name="guard_setup_rescue_body">이 휴대전화를 잃어버리면 복구 코드로 계정에 다시 들어올 수 있습니다. 오프라인의 안전한 곳에 보관하세요. Aster는 이 코드를 다시 표시할 수 없습니다.</string>
+    <string name="guard_setup_rescue_one_code">이것은 하나의 코드이며, 다섯 개의 별도 코드가 아닙니다. 사용할 때는 25자를 모두 입력하세요.</string>
     <string name="guard_setup_rescue_description">복구 코드 %1$s</string>
     <string name="guard_setup_save_file">파일로 저장</string>
     <string name="guard_setup_confirm_title">복구 코드 확인</string>

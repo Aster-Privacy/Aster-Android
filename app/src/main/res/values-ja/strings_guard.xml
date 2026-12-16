@@ -68,9 +68,10 @@
     <string name="guard_approve_place_unknown">利用不可</string>
     <string name="guard_approve_unlock">ロック解除</string>
     <string name="guard_approve_denied_title">サインインをブロックしました</string>
-    <string name="guard_rescue_hint">Guard の設定時に保存したレスキューコードを入力してください。72 時間の待機後にアカウントが開き、お使いのデバイスで停止することもできます。</string>
+    <string name="guard_rescue_hint">レスキューコード全体を、5 つのグループすべてまとめて入力してください。72 時間の待機後にアカウントが開き、お使いのデバイスで停止することもできます。</string>
     <string name="guard_rescue_submit">レスキューを開始</string>
     <string name="guard_rescue_invalid">このレスキューコードは使用できませんでした。確認して、もう一度お試しください。</string>
+    <string name="guard_rescue_incomplete">入力されたのはレスキューコードの一部だけです。レスキューコードは 25 文字の 1 つのコードなので、5 つのグループすべてをまとめて入力してください。</string>
     <string name="guard_rescue_started">レスキューを開始しました。%1$s 以降にサインインできます。それまでは、サインイン済みのどのデバイスからでも停止できます。</string>
     <string name="guard_rescue_waiting_title">レスキュー進行中</string>
     <string name="guard_rescue_applied_title">レスキュー完了</string>
@@ -157,6 +158,7 @@
     <string name="guard_switch_recovery_wait">復旧の待機期間</string>
     <string name="guard_switch_recovery_wait_body">アカウントの復旧には 72 時間かかるため、停止する時間があります。</string>
     <string name="guard_setup_rescue_body">このスマートフォンをなくした場合、レスキューコードでアカウントに戻れます。オフラインの安全な場所に保管してください。Aster はこのコードを再表示できません。</string>
+    <string name="guard_setup_rescue_one_code">これは 1 つのコードで、5 つの別々のコードではありません。使用するときは 25 文字すべてを入力してください。</string>
     <string name="guard_setup_rescue_description">レスキューコード %1$s</string>
     <string name="guard_setup_save_file">ファイルとして保存</string>
     <string name="guard_setup_confirm_title">レスキューコードを確認</string>

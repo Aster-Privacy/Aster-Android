@@ -68,9 +68,10 @@
     <string name="guard_approve_place_unknown">Kullanılamaz</string>
     <string name="guard_approve_unlock">Kilidi aç</string>
     <string name="guard_approve_denied_title">Oturum açma engellendi</string>
-    <string name="guard_rescue_hint">Guard\'ı kurarken kaydettiğiniz kurtarma kodunu girin. Hesabınız 72 saatlik bir beklemeden sonra açılır ve cihazlarınız bunu durdurabilir.</string>
+    <string name="guard_rescue_hint">Kurtarma kodunuzun tamamını, beş grubun hepsini birlikte girin. Hesabınız 72 saatlik bir beklemeden sonra açılır ve cihazlarınız bunu durdurabilir.</string>
     <string name="guard_rescue_submit">Kurtarmayı başlat</string>
     <string name="guard_rescue_invalid">Bu kurtarma kodu çalışmadı. Kontrol edip tekrar deneyin.</string>
+    <string name="guard_rescue_incomplete">Bu, kurtarma kodunuzun yalnızca bir parçası. Kod 25 karakterden oluşan tek bir koddur, bu yüzden beş grubun hepsini birlikte girin.</string>
     <string name="guard_rescue_started">Kurtarma başladı. %1$s tarihinden sonra oturum açabilirsiniz. O zamana kadar oturum açılmış cihazlarınızdan herhangi biri bunu durdurabilir.</string>
     <string name="guard_rescue_waiting_title">Kurtarma sürüyor</string>
     <string name="guard_rescue_applied_title">Kurtarma tamamlandı</string>
@@ -157,6 +158,7 @@
     <string name="guard_switch_recovery_wait">Kurtarma bekleme süresi</string>
     <string name="guard_switch_recovery_wait_body">Hesap kurtarma 72 saat sürer, böylece durdurmak için zamanınız olur.</string>
     <string name="guard_setup_rescue_body">Bu telefonu kaybederseniz kurtarma kodunuz hesabınıza geri dönmenizi sağlar. Kodu çevrimdışı ve güvenli bir yerde saklayın. Aster bu kodu size yeniden gösteremez.</string>
+    <string name="guard_setup_rescue_one_code">Bu, beş ayrı kod değil, tek bir koddur. Kullanırken 25 karakterin hepsini girin.</string>
     <string name="guard_setup_rescue_description">Kurtarma kodu %1$s</string>
     <string name="guard_setup_save_file">Dosya olarak kaydet</string>
     <string name="guard_setup_confirm_title">Kurtarma kodunuzu onaylayın</string>

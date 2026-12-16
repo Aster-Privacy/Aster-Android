@@ -68,9 +68,10 @@
     <string name="guard_approve_place_unknown">Non disponible</string>
     <string name="guard_approve_unlock">Déverrouiller</string>
     <string name="guard_approve_denied_title">Connexion bloquée</string>
-    <string name="guard_rescue_hint">Saisissez le code de secours enregistré lors de la configuration de Guard. Votre compte s\'ouvre après un délai de 72 heures, et vos appareils peuvent l\'arrêter.</string>
+    <string name="guard_rescue_hint">Saisissez votre code de secours en entier, avec les cinq groupes à la suite. Votre compte s\'ouvre après un délai de 72 heures, et vos appareils peuvent l\'arrêter.</string>
     <string name="guard_rescue_submit">Lancer le secours</string>
     <string name="guard_rescue_invalid">Ce code de secours n\'a pas fonctionné. Vérifiez-le et réessayez.</string>
+    <string name="guard_rescue_incomplete">Ce n\'est qu\'une partie de votre code de secours. Il s\'agit d\'un seul code de 25 caractères : saisissez les cinq groupes à la suite.</string>
     <string name="guard_rescue_started">Secours lancé. Vous pourrez vous connecter après le %1$s. D\'ici là, n\'importe lequel de vos appareils connectés peut l\'arrêter.</string>
     <string name="guard_rescue_waiting_title">Secours en cours</string>
     <string name="guard_rescue_applied_title">Secours terminé</string>
@@ -157,6 +158,7 @@
     <string name="guard_switch_recovery_wait">Délai de récupération</string>
     <string name="guard_switch_recovery_wait_body">La récupération du compte prend 72 heures, ce qui vous laisse le temps de l\'arrêter.</string>
     <string name="guard_setup_rescue_body">Si vous perdez ce téléphone, votre code de secours vous permet de revenir dans votre compte. Conservez-le en lieu sûr, hors ligne. Aster ne peut pas vous le montrer à nouveau.</string>
+    <string name="guard_setup_rescue_one_code">Il s\'agit d\'un seul code, et non de cinq codes distincts. Pour l\'utiliser, saisissez les 25 caractères.</string>
     <string name="guard_setup_rescue_description">Code de secours %1$s</string>
     <string name="guard_setup_save_file">Enregistrer dans un fichier</string>
     <string name="guard_setup_confirm_title">Confirmez votre code de secours</string>

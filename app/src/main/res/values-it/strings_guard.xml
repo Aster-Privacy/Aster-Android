@@ -67,9 +67,10 @@
     <string name="guard_approve_place_unknown">Non disponibile</string>
     <string name="guard_approve_unlock">Sblocca</string>
     <string name="guard_approve_denied_title">Accesso bloccato</string>
-    <string name="guard_rescue_hint">Inserisci il codice di soccorso che hai salvato durante la configurazione di Guard. L\'account si apre dopo un\'attesa di 72 ore, e i tuoi dispositivi possono fermarlo.</string>
+    <string name="guard_rescue_hint">Inserisci il codice di soccorso completo, con tutti e cinque i gruppi insieme. L\'account si apre dopo un\'attesa di 72 ore, e i tuoi dispositivi possono fermarlo.</string>
     <string name="guard_rescue_submit">Avvia il soccorso</string>
     <string name="guard_rescue_invalid">Il codice di soccorso non ha funzionato. Controllalo e riprova.</string>
+    <string name="guard_rescue_incomplete">Questa è solo una parte del codice di soccorso. È un unico codice di 25 caratteri, quindi inserisci tutti e cinque i gruppi insieme.</string>
     <string name="guard_rescue_started">Soccorso avviato. Potrai accedere dopo il %1$s. Fino ad allora, qualsiasi dispositivo connesso può fermarlo.</string>
     <string name="guard_rescue_waiting_title">Soccorso in corso</string>
     <string name="guard_rescue_applied_title">Soccorso completato</string>
@@ -156,6 +157,7 @@
     <string name="guard_switch_recovery_wait">Attesa per il recupero</string>
     <string name="guard_switch_recovery_wait_body">Il recupero dell\'account richiede 72 ore, così hai il tempo di fermarlo.</string>
     <string name="guard_setup_rescue_body">Se perdi questo telefono, il codice di soccorso ti permette di rientrare nel tuo account. Conservalo in un luogo sicuro e offline. Aster non può mostrartelo di nuovo.</string>
+    <string name="guard_setup_rescue_one_code">Questo è un unico codice, non cinque codici separati. Quando lo usi, inserisci tutti i 25 caratteri.</string>
     <string name="guard_setup_rescue_description">Codice di soccorso %1$s</string>
     <string name="guard_setup_save_file">Salva come file</string>
     <string name="guard_setup_confirm_title">Conferma il codice di soccorso</string>
