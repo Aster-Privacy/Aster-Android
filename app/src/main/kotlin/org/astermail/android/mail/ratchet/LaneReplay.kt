@@ -349,10 +349,10 @@ object LaneReplay {
                 changed = false,
             )
         }
-        if (!is_count(sent_at) || sent_at > horizon()) {
+        if (is_count(sent_at) && sent_at > horizon()) {
             return LaneReplayClaim(LaneFreshness.UNKNOWN, record, changed = false)
         }
-        if (record.f > 0 && sent_at <= record.f) {
+        if (!is_count(sent_at) || (record.f > 0 && sent_at <= record.f)) {
             return LaneReplayClaim(LaneFreshness.REPLAYED, record, changed = false)
         }
         return LaneReplayClaim(
