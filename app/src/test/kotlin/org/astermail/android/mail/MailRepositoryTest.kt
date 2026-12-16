@@ -101,6 +101,12 @@ class MailRepositoryTest {
         override suspend fun update_draft_id(id: String, draft_id: String?) {
             rows[id]?.let { rows[id] = it.copy(draft_id = draft_id) }
         }
+        override suspend fun adopt_owner(id: String, account_id: String): Int {
+            val row = rows[id] ?: return 0
+            if (row.account_id != null) return 0
+            rows[id] = row.copy(account_id = account_id)
+            return 1
+        }
         override suspend fun mark_sending(id: String, now: Long): Int {
             val row = rows[id] ?: return 0
             if (row.status != "pending") return 0
@@ -163,6 +169,7 @@ class MailRepositoryTest {
         every { session_key_store.get_identity_key() } returns "test_identity_key"
         every { session_key_store.get_passphrase() } returns null
         every { session_key_store.get_user_email() } returns "me@astermail.org"
+        every { session_key_store.get_user_id() } returns "user_1"
         every { session_key_store.has_ratchet_keys() } returns false
         coEvery { mail_api.get_message(any()) } answers { fake_mail_item(firstArg()) }
         coEvery { labels_api.list_labels(include_counts = false) } returns
@@ -6093,6 +6100,59 @@ class MailRepositoryTest {
         assertEquals("sending", pending_send_dao.get_by_id("pend_held")?.status)
         assertFalse(repo.send_problem.value)
         assertNull(repo.failed_send_notice.value)
+    }
+
+    @Test
+    fun `an ownerless queued send from the active account is bound to it before sending`() = runTest {
+        pending_send_dao.upsert(pending_row("pend_legacy"))
+        every { session_key_store.has_ratchet_keys() } returns true
+        coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any()) } returns "enc_ratchet_body"
+        coEvery { send_api.send_simple(any()) } returns
+            SimpleSendResponse(success = true, message = "ok", mail_item_id = "sent_legacy")
+
+        val outcome = repo.run_pending_send("pend_legacy")
+
+        assertEquals(PendingSendOutcome.SENT, outcome)
+        coVerify(exactly = 1) { send_api.send_simple(any()) }
+    }
+
+    @Test
+    fun `an ownerless queued send is bound to the active account when it is drained`() = runTest {
+        pending_send_dao.upsert(pending_row("pend_legacy_bind"))
+        every { session_key_store.has_ratchet_keys() } returns true
+        coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any()) } returns "enc_ratchet_body"
+        coEvery { send_api.send_simple(any()) } coAnswers {
+            assertEquals("user_1", pending_send_dao.get_by_id("pend_legacy_bind")?.account_id)
+            SimpleSendResponse(success = true, message = "ok", mail_item_id = "sent_legacy_bind")
+        }
+
+        assertEquals(PendingSendOutcome.SENT, repo.run_pending_send("pend_legacy_bind"))
+    }
+
+    @Test
+    fun `an ownerless queued send from another account's address is held`() = runTest {
+        pending_send_dao.upsert(
+            pending_row("pend_foreign", to = "friend@example.com").copy(sender_email = "someone@astermail.org"),
+        )
+
+        val outcome = repo.run_pending_send("pend_foreign", attempt = SEND_RETRY_MAX_ATTEMPTS)
+
+        assertEquals(PendingSendOutcome.DEFERRED, outcome)
+        coVerify(exactly = 0) { send_api.send_simple(any()) }
+        coVerify(exactly = 0) { send_api.send_external(any()) }
+        assertNull(pending_send_dao.get_by_id("pend_foreign")?.account_id)
+    }
+
+    @Test
+    fun `an ownerless queued send is held when the account id is unreadable`() = runTest {
+        every { session_key_store.get_user_id() } returns "  "
+        pending_send_dao.upsert(pending_row("pend_blank", to = "friend@example.com"))
+
+        val outcome = repo.run_pending_send("pend_blank", attempt = SEND_RETRY_MAX_ATTEMPTS)
+
+        assertEquals(PendingSendOutcome.DEFERRED, outcome)
+        coVerify(exactly = 0) { send_api.send_simple(any()) }
+        assertNull(pending_send_dao.get_by_id("pend_blank")?.account_id)
     }
 
     @Test

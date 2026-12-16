@@ -200,7 +200,14 @@ class RatchetEncryptor @Inject constructor(
         recipients: List<String>,
     ): PostQuantumCoverage {
         if (sender_email.isBlank()) return PostQuantumCoverage()
+        val owner = lane_drop_owner { session_key_store.get_user_id() }?.trim()?.takeIf { it.isNotEmpty() }
+        return with_queued_send_owner(owner) { check_post_quantum_coverage_for_owner(sender_email, recipients) }
+    }
 
+    private suspend fun check_post_quantum_coverage_for_owner(
+        sender_email: String,
+        recipients: List<String>,
+    ): PostQuantumCoverage {
         val missing = mutableListOf<String>()
         val refused = mutableListOf<String>()
         val downgraded = mutableListOf<String>()
@@ -220,6 +227,7 @@ class RatchetEncryptor @Inject constructor(
                     throw RatchetEncryptionException(recipient_email, "recipient address has no username to look up")
                 }
                 val stored_state = state_store.load(conversation_id)
+                require_owner(recipient_email)
                 val bootstrap = stored_state?.bootstrap
                 if (bootstrap != null) {
                     val session_identity = bootstrap.recipient_identity_key ?: stored_state?.remote_identity_key
@@ -228,12 +236,14 @@ class RatchetEncryptor @Inject constructor(
                         ?.identity_public
                         ?: session_key_store.get_ratchet_identity_public_b64()
                     val sender_changed = bootstrap.sender_identity_key != sender_identity_public
+                    require_owner(recipient_email)
                     val entry = if (sender_changed) {
                         address_directory.resolve_recipient_bundle(
                             username,
                             lookup_email,
                             conversation_id,
                             pin_email = recipient_email,
+                            hold = true,
                         )
                     } else {
                         try {
@@ -243,9 +253,12 @@ class RatchetEncryptor @Inject constructor(
                                 conversation_id,
                                 bootstrap.recipient_identity_key,
                                 pin_email = recipient_email,
+                                hold = true,
                             )
                         } catch (c: kotlinx.coroutines.CancellationException) {
                             throw c
+                        } catch (t: QueuedSendOwnerChangedException) {
+                            throw t
                         } catch (t: Throwable) {
                             if (is_lookup_unavailable(t)) throw t
                             null
@@ -275,6 +288,7 @@ class RatchetEncryptor @Inject constructor(
                         lookup_email,
                         conversation_id,
                         pin_email = recipient_email,
+                        hold = true,
                     )
                     note_evaluated_identity(recipient_email, entry?.bundle?.kem_identity_key)
                     if (entry == null) {
@@ -286,6 +300,7 @@ class RatchetEncryptor @Inject constructor(
                 }
             }.getOrElse {
                 if (it is CancellationException) throw it
+                if (it is QueuedSendOwnerChangedException) throw it
                 if (is_lookup_unavailable(it)) null else PostQuantumRecipientStatus.UNVERIFIED
             }
             if (status == null) {

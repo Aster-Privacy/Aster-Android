@@ -2224,6 +2224,7 @@ private fun compose_screen_content(
 
     val send_lock = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     val lane_viewer = remember { java.util.UUID.randomUUID().toString() }
+    val compose_owner = remember { mail_vm.lane_account() }
     androidx.compose.runtime.DisposableEffect(lane_viewer) {
         onDispose { org.astermail.android.mail.ratchet.RecoveryLaneDrops.forget_viewer(lane_viewer) }
     }
@@ -2302,7 +2303,7 @@ private fun compose_screen_content(
                 null
             }
             claim_draft_for_send()
-            val result = org.astermail.android.mail.ratchet.RecoveryLaneDrops.holding(mail_vm.lane_account(), lane_viewer, snapshot_to + snapshot_cc + snapshot_bcc) {
+            val result = org.astermail.android.mail.ratchet.RecoveryLaneDrops.holding(compose_owner, lane_viewer, snapshot_to + snapshot_cc + snapshot_bcc) {
                 mail_vm.send_email(
                     to = snapshot_to,
                     cc = snapshot_cc,
@@ -2324,6 +2325,7 @@ private fun compose_screen_content(
                     priority = org.astermail.android.mail.MailPriorityRules.outgoing(priority),
                     reply_to_id = if (mode == "reply" || mode == "reply_all") reply_to?.takeIf { it.isNotBlank() } else null,
                     post_quantum_consent = post_quantum_consent,
+                    send_owner = compose_owner,
                 )
             }
             result.fold(

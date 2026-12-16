@@ -1804,6 +1804,77 @@ class MailViewModelTest {
     }
 
     @Test
+    fun `a direct send is refused when the account changed since compose opened`() = runTest {
+        var sends = 0
+        coEvery { repository.send_email(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } coAnswers {
+            sends++
+            Result.success(SimpleSendResponse(success = true, message = "sent", mail_item_id = "m1"))
+        }
+        every { repository.current_account_id() } returns "user_b"
+
+        val result = vm.send_email(
+            to = listOf("user@example.com"),
+            subject = "Hello",
+            body_html = "<p>Hi</p>",
+            send_owner = "user_a",
+        )
+
+        assertTrue(result.exceptionOrNull() is org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException)
+        assertEquals(0, sends)
+        verify(exactly = 0) { repository.begin_direct_optimistic_send(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `a direct send is refused when the compose owner or account is unreadable`() = runTest {
+        var sends = 0
+        coEvery { repository.send_email(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } coAnswers {
+            sends++
+            Result.success(SimpleSendResponse(success = true, message = "sent", mail_item_id = "m1"))
+        }
+        every { repository.current_account_id() } returns "user_a"
+        val blank_owner = vm.send_email(to = listOf("user@example.com"), subject = "Hello", body_html = "<p>Hi</p>", send_owner = " ")
+        every { repository.current_account_id() } returns null
+        val unreadable = vm.send_email(to = listOf("user@example.com"), subject = "Hello", body_html = "<p>Hi</p>", send_owner = "user_a")
+
+        assertTrue(blank_owner.exceptionOrNull() is org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException)
+        assertTrue(unreadable.exceptionOrNull() is org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException)
+        assertEquals(0, sends)
+    }
+
+    @Test
+    fun `a direct send seals under the account that opened compose`() = runTest {
+        every { repository.current_account_id() } returns "User_A"
+        var sealed_owner: String? = null
+        coEvery {
+            repository.send_email(
+                to = any(),
+                cc = any(),
+                bcc = any(),
+                subject = any(),
+                body_html = any(),
+                sender_email = any(),
+                sender_display_name = any(),
+                thread_token = any(),
+                expires_at = any(),
+                attachments = any(),
+            )
+        } coAnswers {
+            sealed_owner = kotlinx.coroutines.currentCoroutineContext()[org.astermail.android.mail.ratchet.QueuedSendOwner]?.account
+            Result.success(SimpleSendResponse(success = true, message = "sent", mail_item_id = "m1"))
+        }
+
+        val result = vm.send_email(
+            to = listOf("user@example.com"),
+            subject = "Hello",
+            body_html = "<p>Hi</p>",
+            send_owner = "user_a",
+        )
+
+        assertTrue(result.isSuccess)
+        assertEquals("user_a", sealed_owner)
+    }
+
+    @Test
     fun `send_email failure returns error`() = runTest {
         coEvery {
             repository.send_email(

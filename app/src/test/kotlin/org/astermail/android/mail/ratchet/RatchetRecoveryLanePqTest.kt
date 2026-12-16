@@ -465,17 +465,68 @@ class RatchetRecoveryLanePqTest {
     }
 
     @Test
-    fun `a queued send still seals when the session account is unreadable or matches`() = runTest {
+    fun `a queued send still seals when the session account matches`() = runTest {
         serve_bundle(post_quantum = true)
         coEvery { ratchet_api.fetch_lane_key(any(), any()) } returns null
         every { identity_pins.lane_key_pin(recipient_email) } returns LaneSenderPin.PINNED
         active_account = account_a.uppercase()
         with_queued_send_owner(account_a) { send() }
         assertTrue(RecoveryLaneDrops.is_dropped(account_a, recipient_email))
+    }
 
+    @Test
+    fun `a queued send is refused when the session account is unreadable`() = runTest {
+        serve_bundle(post_quantum = true)
+        serve_lane_key()
         active_account = null
-        with_queued_send_owner(account_a) { send() }
-        assertTrue(RecoveryLaneDrops.is_dropped(account_a, recipient_email))
+
+        val refused = runCatching { with_queued_send_owner(account_a) { send(granted = true) } }.exceptionOrNull()
+
+        assert_refused_before_write(refused)
+        active_account = "  "
+        val blank = runCatching { with_queued_send_owner(account_a) { send(granted = true) } }.exceptionOrNull()
+        assertTrue(blank is QueuedSendOwnerChangedException)
+        coVerify(exactly = 0) { ratchet_api.fetch_prekey_bundle(any(), recipient_email) }
+    }
+
+    @Test
+    fun `the consent check and the seal claim the recipient bundle once`() = runTest {
+        serve_bundle(post_quantum = true)
+        serve_lane_key()
+
+        send()
+
+        coVerify(exactly = 1) { ratchet_api.fetch_prekey_bundle(any(), recipient_email) }
+    }
+
+    @Test
+    fun `a switch during the consent check stops a queued send before the bundle is claimed`() = runTest {
+        serve_bundle(post_quantum = true)
+        serve_lane_key()
+        coEvery { state_store.load(any()) } answers {
+            active_account = account_b
+            states[firstArg()]
+        }
+
+        val refused = runCatching { with_queued_send_owner(account_a) { send() } }.exceptionOrNull()
+
+        assert_refused_before_write(refused)
+        coVerify(exactly = 0) { ratchet_api.fetch_prekey_bundle(any(), recipient_email) }
+    }
+
+    @Test
+    fun `a switch during the consent check stops an immediate send before the bundle is claimed`() = runTest {
+        serve_bundle(post_quantum = true)
+        serve_lane_key()
+        coEvery { state_store.load(any()) } answers {
+            active_account = account_b
+            states[firstArg()]
+        }
+
+        val refused = runCatching { send() }.exceptionOrNull()
+
+        assert_refused_before_write(refused)
+        coVerify(exactly = 0) { ratchet_api.fetch_prekey_bundle(any(), recipient_email) }
     }
 
     @Test

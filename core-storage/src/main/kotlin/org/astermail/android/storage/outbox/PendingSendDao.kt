@@ -41,6 +41,9 @@ interface PendingSendDao {
     @Query("UPDATE pending_send_queue SET draft_id = :draft_id WHERE id = :id")
     suspend fun update_draft_id(id: String, draft_id: String?)
 
+    @Query("UPDATE pending_send_queue SET account_id = :account_id WHERE id = :id AND account_id IS NULL")
+    suspend fun adopt_owner(id: String, account_id: String): Int
+
     @Query("UPDATE pending_send_queue SET status = 'sending', sending_started_at_ms = :now WHERE id = :id AND status = 'pending'")
     suspend fun mark_sending(id: String, now: Long): Int
 

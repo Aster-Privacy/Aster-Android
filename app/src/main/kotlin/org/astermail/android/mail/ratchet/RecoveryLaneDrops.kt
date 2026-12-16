@@ -47,7 +47,7 @@ class QueuedSendOwnerChangedException(recipient: String?) :
 
 suspend fun require_queued_send_owner(recipient: String?, live: () -> String?) {
     val queued = currentCoroutineContext()[QueuedSendOwner]?.account ?: return
-    val current = live()?.trim()?.takeIf { it.isNotEmpty() } ?: return
+    val current = live()?.trim()?.takeIf { it.isNotEmpty() } ?: throw QueuedSendOwnerChangedException(recipient)
     if (!same_account(queued.trim(), current)) throw QueuedSendOwnerChangedException(recipient)
 }
 

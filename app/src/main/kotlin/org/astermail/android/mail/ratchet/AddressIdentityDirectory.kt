@@ -73,6 +73,36 @@ open class AddressIdentityDirectory @Inject constructor(
 
     private val publish_api = OwnerBoundRatchetApi(ratchet_api, owner_source)
 
+    private class HeldBundle(val bundle: PrekeyBundleResponse, val held_at_ms: Long)
+
+    private val held_bundles = HashMap<String, HeldBundle>()
+
+    @Volatile
+    internal var held_clock: () -> Long = { System.currentTimeMillis() }
+
+    private suspend fun held_fetch(
+        kind: String,
+        username: String,
+        email: String,
+        hold: Boolean,
+        fetch: suspend () -> PrekeyBundleResponse?,
+    ): PrekeyBundleResponse? {
+        val owner = lane_drop_owner { session_key_store.get_user_id() }
+            ?.trim()?.lowercase(java.util.Locale.ROOT)?.takeIf { it.isNotEmpty() }
+            ?: return fetch()
+        val key = listOf(owner, kind, username.lowercase(java.util.Locale.ROOT), AddressIdentity.normalize(email))
+            .joinToString("\u0000")
+        val now = held_clock()
+        synchronized(held_bundles) {
+            held_bundles.entries.removeAll { now - it.value.held_at_ms !in 0..HELD_BUNDLE_MS }
+            val held = if (hold) held_bundles[key] else held_bundles.remove(key)
+            if (held != null) return held.bundle
+        }
+        val fetched = fetch() ?: return null
+        if (hold) synchronized(held_bundles) { held_bundles[key] = HeldBundle(fetched, now) }
+        return fetched
+    }
+
     private data class PublishedState(
         val fingerprint: String,
         val state: AddressEntryState,
@@ -598,14 +628,18 @@ open class AddressIdentityDirectory @Inject constructor(
         conversation_id: String,
         session_identity: String? = null,
         pin_email: String = email,
+        hold: Boolean = false,
     ): ResolvedRecipientBundle? {
+        val account_bundle: suspend () -> PrekeyBundleResponse? = {
+            held_fetch("account", username, email, hold) { ratchet_api.fetch_prekey_bundle(username, email) }
+        }
         val normalized = AddressIdentity.normalize(email)
         if (normalized.isEmpty()) {
-            val account = ratchet_api.fetch_prekey_bundle(username, email) ?: return null
+            val account = account_bundle() ?: return null
             return ResolvedRecipientBundle(account, scoped = false, trust = DirectoryTrust.ACCOUNT)
         }
-        val first = ratchet_api.fetch_address_prekey_bundle(username, email)
-            ?: ratchet_api.fetch_prekey_bundle(username, email)
+        val first = held_fetch("address", username, email, hold) { ratchet_api.fetch_address_prekey_bundle(username, email) }
+            ?: account_bundle()
             ?: return null
         if (first.address_scoped != true) {
             val rooted = read_pin_state(email) { identity_pins.is_address_rooted(conversation_id) }
@@ -624,7 +658,7 @@ open class AddressIdentityDirectory @Inject constructor(
                 owner_fingerprint = classification.owner_fingerprint,
             )
             Classification.Fallback -> {
-                val account = ratchet_api.fetch_prekey_bundle(username, email) ?: return null
+                val account = account_bundle() ?: return null
                 if (account.address_scoped == true) return null
                 ResolvedRecipientBundle(account, scoped = false, trust = DirectoryTrust.ACCOUNT)
             }
@@ -738,6 +772,7 @@ open class AddressIdentityDirectory @Inject constructor(
         const val INACTIVE_RETRY_MS: Long = 10L * 60 * 1000
         const val ACTIVE_REFRESH_MS: Long = 6L * 60 * 60 * 1000
         const val REJECTED_HOLD_MS: Long = 6L * 60 * 60 * 1000
+        const val HELD_BUNDLE_MS: Long = 10L * 60 * 1000
     }
 }
 

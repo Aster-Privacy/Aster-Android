@@ -2262,8 +2262,8 @@ class MailRepository @Inject constructor(
 
     private suspend fun park_deferred_send(pending_id: String): Boolean {
         val row = runCatching { pending_send_dao().get_by_id(pending_id) }.getOrNull() ?: return false
-        val owner = row.account_id
-        if (owner != null && owner != session_key_store.get_user_id()) return false
+        val owner = row.account_id ?: adopt_ownerless_row(pending_id, row) ?: return false
+        if (owner != session_key_store.get_user_id()) return false
         if (row.status != STATUS_PENDING) return false
         _send_problem.value = true
         _send_result_events.tryEmit(Result.failure(TransientSendException()))
@@ -2395,6 +2395,19 @@ class MailRepository @Inject constructor(
         }
     }
 
+    private suspend fun adopt_ownerless_row(pending_id: String, row: PendingSendEntity): String? {
+        if (row.account_id != null || session_key_store.is_locked()) return null
+        val live = session_key_store.get_user_id()?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val from = row.sender_email?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        if (!is_own_address(from, null)) return null
+        val adopted = runCatching { pending_send_dao().adopt_owner(pending_id, live) }.getOrDefault(0)
+        if (adopted == 0) {
+            val stored = runCatching { pending_send_dao().get_by_id(pending_id)?.account_id }.getOrNull()
+            return stored?.takeIf { it == live }
+        }
+        return live
+    }
+
     private suspend fun run_pending_send_inner(
         pending_id: String,
         expected_owner: String?,
@@ -2415,8 +2428,8 @@ class MailRepository @Inject constructor(
             return PendingSendOutcome.GONE
         }
         if (session_key_store.is_locked()) return PendingSendOutcome.LOCKED
-        val owner = row.account_id ?: expected_owner
-        if (owner != null && owner != session_key_store.get_user_id()) {
+        val owner = row.account_id ?: expected_owner ?: adopt_ownerless_row(pending_id, row)
+        if (owner == null || owner != session_key_store.get_user_id()) {
             if (BuildConfig.DEBUG) android.util.Log.w("MailRepository", "run_pending_send id=$pending_id RETRY: owner mismatch")
             return bounded_retry_outcome(attempt)
         }

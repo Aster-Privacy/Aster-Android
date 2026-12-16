@@ -67,6 +67,12 @@ class DraftAutoSaveInstrumentedTest {
         override suspend fun update_draft_id(id: String, draft_id: String?) {
             rows[id]?.let { rows[id] = it.copy(draft_id = draft_id) }
         }
+        override suspend fun adopt_owner(id: String, account_id: String): Int {
+            val row = rows[id] ?: return 0
+            if (row.account_id != null) return 0
+            rows[id] = row.copy(account_id = account_id)
+            return 1
+        }
         override suspend fun mark_sending(id: String, now: Long): Int {
             val row = rows[id] ?: return 0
             if (row.status != "pending") return 0
