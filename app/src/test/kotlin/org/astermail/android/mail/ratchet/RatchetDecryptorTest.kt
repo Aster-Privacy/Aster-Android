@@ -430,6 +430,41 @@ class RatchetDecryptorTest {
         assertEquals("hello kchaos", result)
     }
 
+    @Test
+    fun `a first session whose replay check cannot decide opens unverified without being adopted`() = runTest {
+        val fixture = build_fixture()
+        val enc0 = DoubleRatchet.encrypt(fixture.sender_state, "hello kchaos")
+        val body = envelope_json(fixture.sender_identity_raw, recipient_data_for(fixture, enc0))
+
+        val saved = mutableListOf<RatchetState>()
+        val state_store = stateful_store(saved)
+        val syncer = mockk<RatchetStateSyncer>(relaxed = true)
+        coEvery { syncer.fetch_from_server(any()) } returns null
+        coEvery { syncer.sync(any(), any()) } returns true
+        val identity_pins = pin_store()
+        coEvery { identity_pins.claim_bootstrap(any(), any(), any(), any(), any()) } returns BootstrapClaim.UNKNOWN
+        val plaintext_cache = mockk<RatchetPlaintextCache>(relaxed = true)
+
+        val session_key_store = SessionKeyStore(null)
+        seed_session_key_store(session_key_store, fixture.receiver_keys)
+
+        val decryptor = new_decryptor(
+            state_store,
+            session_key_store,
+            mockk(relaxed = true),
+            syncer,
+            mockk(relaxed = true),
+            plaintext_cache = plaintext_cache,
+            identity_pins = identity_pins,
+        )
+        val result = decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_unknown_claim")
+
+        assertEquals("hello kchaos", result)
+        assertTrue(saved.isEmpty())
+        coVerify(exactly = 1) { plaintext_cache.put("msg_unknown_claim", "hello kchaos", any(), true, any()) }
+        coVerify(exactly = 0) { plaintext_cache.put("msg_unknown_claim", "hello kchaos", any(), false, any()) }
+    }
+
     private suspend fun open_with_recipient_keys(keys: List<String>, with_ratchet_keys: Boolean): Pair<String, MessageEscrow> {
         val fixture = build_fixture()
         val enc0 = DoubleRatchet.encrypt(fixture.sender_state, "hello kchaos")

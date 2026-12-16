@@ -825,6 +825,10 @@ class RatchetDecryptor @Inject constructor(
                 settle(resolved, true, null, downgraded_from_account_bound, held = true, key_held = key_change_held)
                 return@with_lock resolved
             }
+            if (bootstrap_claim == BootstrapClaim.UNKNOWN) {
+                settle(resolved, true, null, downgraded_from_account_bound)
+                return@with_lock resolved
+            }
             if (!chained && state_loaded_locally &&
                 (bootstrap_claim != BootstrapClaim.FIRST || recipient.header.dh_public in loaded_dh_chains)
             ) {
