@@ -276,6 +276,15 @@ object LaneReplay {
         )
     }
 
+    fun has_future_times(map: Any?): Boolean {
+        val json = map as? JSONObject ?: return false
+        val limit = horizon()
+        return json.keys().asSequence().any { name ->
+            val record = normalize(json.opt(name))
+            record.f > limit || record.e.any { it.t > limit }
+        }
+    }
+
     fun global_floor(map: Any?): Long = normalize((map as? JSONObject)?.opt(GLOBAL_FLOOR_KEY)).f
 
     fun sender_record(map: Any?, sender_email: String): LaneReplayRecord {

@@ -626,6 +626,8 @@ class RatchetDecryptor @Inject constructor(
                 downgraded: Boolean = false,
                 held: Boolean = false,
                 key_held: Boolean = false,
+                unauthenticated: Boolean = false,
+                consume_prekeys: Boolean = true,
             ) {
                 if (bootstrapped && !withContext(NonCancellable) { record_one_time_prekey_use(recipient) }) {
                     withContext(NonCancellable) {
@@ -638,16 +640,18 @@ class RatchetDecryptor @Inject constructor(
                     cache_plaintext(
                         message_id,
                         resolved,
+                        sender_unauthenticated = unauthenticated,
                         unconfirmed_sender = unconfirmed,
                         binding = binding,
                         downgraded = downgraded,
                         floor_pending = floor_unknown,
                         held = held,
-                        opening_key = opened_by,
+                        opening_key = if (unauthenticated) null else opened_by,
                         key_held = key_held,
+                        held_key = opened_by,
                     )
                     saved_state?.let { state_store.save(it) }
-                    if (bootstrapped) {
+                    if (bootstrapped && consume_prekeys) {
                         consume_pq_prekey(recipient)
                         consume_ec_one_time_prekey(recipient)
                     }
@@ -825,8 +829,25 @@ class RatchetDecryptor @Inject constructor(
                 settle(resolved, true, null, downgraded_from_account_bound, held = true, key_held = key_change_held)
                 return@with_lock resolved
             }
-            if (bootstrap_claim == BootstrapClaim.UNKNOWN) {
-                settle(resolved, true, null, downgraded_from_account_bound)
+            val verified_follow_up = recipient.header.message_number > 0 && !unconfirmed_sender && !sender_held
+            if (bootstrap_claim == BootstrapClaim.UNKNOWN && !verified_follow_up) {
+                if (continuity == SenderIdentityContinuity.CHANGED) {
+                    flag_sender_rotation(conversation_id, sender_email, identity_key)
+                }
+                settle(
+                    resolved,
+                    true,
+                    null,
+                    downgraded_from_account_bound,
+                    sender_held,
+                    key_held = key_change_held && (
+                        history_retired ||
+                            continuity == SenderIdentityContinuity.CHANGED ||
+                            (continuity != SenderIdentityContinuity.KNOWN && !directory_confirmed)
+                        ),
+                    unauthenticated = true,
+                    consume_prekeys = false,
+                )
                 return@with_lock resolved
             }
             if (!chained && state_loaded_locally &&
@@ -970,6 +991,7 @@ class RatchetDecryptor @Inject constructor(
         held: Boolean = false,
         opening_key: String? = null,
         key_held: Boolean = false,
+        held_key: String? = opening_key,
     ) {
         if (message_id.isNullOrBlank()) return
         if (downgraded) runCatching { plaintext_cache.mark_downgraded(message_id) }
@@ -979,8 +1001,8 @@ class RatchetDecryptor @Inject constructor(
             runCatching { plaintext_cache.is_downgraded(message_id) }.getOrDefault(true)
         runCatching { plaintext_cache.put(message_id, plaintext, sender_unauthenticated, unconfirmed, binding) }
         runCatching { plaintext_cache.record_opening_key(message_id, binding, opening_fingerprint(opening_key)) }
-        if (held && key_held && opening_key != null) {
-            runCatching { plaintext_cache.record_held_identity(message_id, identity_pins.fingerprint_of(opening_key)) }
+        if (held && key_held && held_key != null) {
+            runCatching { plaintext_cache.record_held_identity(message_id, identity_pins.fingerprint_of(held_key)) }
         }
     }
 
