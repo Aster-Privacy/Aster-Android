@@ -298,7 +298,7 @@
     <string name="sending_in_countdown">Wysyłanie za %d s</string>
     <string name="reaction_sent">Reakcja wysłana</string>
     <string name="undo_send_too_late">Twoja wiadomość została już wysłana</string>
-    <string name="undo_send_held">Wiadomość nie została wysłana. Jest w wersjach roboczych jej konta.</string>
+    <string name="undo_send_held">Nie wysłano. Wiadomość jest w szkicach jej konta.</string>
     <string name="sent_message_toast">Wiadomość wysłana</string>
     <string name="sent_message_view">Wyświetl wiadomość</string>
     <string name="undo">Cofnij</string>
