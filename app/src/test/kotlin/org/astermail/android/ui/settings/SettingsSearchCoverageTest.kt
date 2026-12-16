@@ -56,6 +56,7 @@ class SettingsSearchCoverageTest {
         "mail_rules_color", "rules_when_title", "rules_then_title", "mail_rules_match_case",
         "app_lock_biometric_needs_app_lock", "app_lock_biometric_needs_enrollment", "app_lock_biometric_needs_update",
         "app_lock_biometric_needs_strong_enrollment", "app_lock_biometric_weak_only",
+        "recover_data_title", "locked_data_banner_message",
     )
 
     private val locales = listOf(

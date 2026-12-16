@@ -438,6 +438,57 @@ class SentMailResealTest {
         coVerify(exactly = 1) { api.list_imported_password_meta("imp-a", any()) }
     }
 
+    @Test
+    fun reseals_several_imported_rows_at_the_same_time() = runTest {
+        val api = mail_api()
+        coEvery { api.list_messages(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
+            MailItemsListResponse(items = emptyList(), has_more = false)
+        val nonce = "AQIDBAUGBwgJCgsM"
+        coEvery { api.list_imported_password_meta(null, any()) } returns ImportedPasswordMetaPage(
+            attachments = (1..6).map { imported_row("imp-$it", SentMailResealCrypto.seal("{}".toByteArray(), old_pass), nonce) },
+            next_cursor = null,
+        )
+        val in_flight = java.util.concurrent.atomic.AtomicInteger(0)
+        val peak = java.util.concurrent.atomic.AtomicInteger(0)
+        coEvery { api.update_attachment_meta(any(), any()) } coAnswers {
+            val now = in_flight.incrementAndGet()
+            peak.accumulateAndGet(now) { a, b -> maxOf(a, b) }
+            Thread.sleep(150)
+            in_flight.decrementAndGet()
+            Unit
+        }
+
+        val summary = SentMailResealer(api).run(old_pass, new_pass)
+
+        assertEquals(SentMailResealSummary(rewritten = 6), summary)
+        assertTrue("peak ${peak.get()}", peak.get() > 1)
+        assertTrue("peak ${peak.get()}", peak.get() <= SentMailResealer.IMPORTED_RESEAL_CONCURRENCY)
+    }
+
+    @Test
+    fun probe_reports_imported_rows_the_current_password_cannot_open() = runTest {
+        val nonce = "AQIDBAUGBwgJCgsM"
+        val locked_api = mail_api()
+        coEvery { locked_api.list_imported_password_meta(null, SentMailResealer.IMPORTED_PROBE_SIZE) } returns
+            ImportedPasswordMetaPage(
+                attachments = listOf(
+                    imported_row("imp-a", SentMailResealCrypto.seal("{}".toByteArray(), new_pass), nonce),
+                    imported_row("imp-b", SentMailResealCrypto.seal("{}".toByteArray(), old_pass), nonce),
+                ),
+            )
+        val open_api = mail_api()
+        coEvery { open_api.list_imported_password_meta(null, SentMailResealer.IMPORTED_PROBE_SIZE) } returns
+            ImportedPasswordMetaPage(
+                attachments = listOf(imported_row("imp-a", SentMailResealCrypto.seal("{}".toByteArray(), new_pass), nonce)),
+            )
+        val failing_api = mail_api()
+        coEvery { failing_api.list_imported_password_meta(any(), any()) } throws IllegalStateException("offline")
+
+        assertTrue(SentMailResealer(locked_api).imported_attachments_locked(new_pass))
+        assertFalse(SentMailResealer(open_api).imported_attachments_locked(new_pass))
+        assertFalse(SentMailResealer(failing_api).imported_attachments_locked(new_pass))
+    }
+
     private fun mail_api(): MailApi = mockk<MailApi>().also {
         coEvery { it.list_imported_password_meta(any(), any()) } returns ImportedPasswordMetaPage()
     }

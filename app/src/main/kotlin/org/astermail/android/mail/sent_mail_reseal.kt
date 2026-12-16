@@ -27,6 +27,12 @@ import java.util.Base64
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import org.astermail.android.api.mail.AttachmentMetaItem
 import org.astermail.android.api.mail.MailApi
 import org.astermail.android.api.mail.MailItem
@@ -153,6 +159,29 @@ class SentMailResealer @Inject constructor(
         return reseal_imported_attachments(old_passphrase, new_passphrase, summary, on_progress)
     }
 
+    suspend fun reseal_imported_only(
+        old_passphrase: ByteArray,
+        new_passphrase: ByteArray,
+    ): SentMailResealSummary = reseal_imported_attachments(old_passphrase, new_passphrase, SentMailResealSummary(), null)
+
+    suspend fun imported_attachments_locked(passphrase: ByteArray): Boolean {
+        val page = try {
+            retry(3) { mail_api.list_imported_password_meta(null, IMPORTED_PROBE_SIZE) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            return false
+        }
+        return page.attachments.take(IMPORTED_PROBE_SIZE).any { row -> imported_row_locked(row, passphrase) }
+    }
+
+    private fun imported_row_locked(row: AttachmentMetaItem, passphrase: ByteArray): Boolean {
+        val sealed = row.encrypted_meta
+        if (sealed.isEmpty() || SentMailResealCrypto.is_pgp_armored_b64(sealed)) return false
+        if (opens_as_level2(sealed)) return false
+        return !SentMailResealCrypto.opens_with(sealed, passphrase)
+    }
+
     private suspend fun reseal_imported_attachments(
         old_passphrase: ByteArray,
         new_passphrase: ByteArray,
@@ -169,8 +198,9 @@ class SentMailResealer @Inject constructor(
             } catch (_: Throwable) {
                 return summary.copy(failed = summary.failed + 1)
             }
-            for (row in page.attachments) {
-                summary = when (reseal_imported_row(row, old_passphrase, new_passphrase)) {
+            val outcomes = reseal_imported_page(page.attachments, old_passphrase, new_passphrase)
+            for (outcome in outcomes) {
+                summary = when (outcome) {
                     Outcome.REWRITTEN -> summary.copy(rewritten = summary.rewritten + 1)
                     Outcome.UNREADABLE -> summary.copy(locked_attachments = summary.locked_attachments + 1)
                     Outcome.FAILED -> summary.copy(failed = summary.failed + 1)
@@ -183,6 +213,19 @@ class SentMailResealer @Inject constructor(
             after = next
         }
         return summary
+    }
+
+    private suspend fun reseal_imported_page(
+        rows: List<AttachmentMetaItem>,
+        old_passphrase: ByteArray,
+        new_passphrase: ByteArray,
+    ): List<Outcome> = coroutineScope {
+        val permits = Semaphore(IMPORTED_RESEAL_CONCURRENCY)
+        rows.map { row ->
+            async(Dispatchers.Default) {
+                permits.withPermit { reseal_imported_row(row, old_passphrase, new_passphrase) }
+            }
+        }.awaitAll()
     }
 
     private suspend fun reseal_imported_row(
@@ -381,7 +424,9 @@ class SentMailResealer @Inject constructor(
 
     private enum class Outcome { REWRITTEN, SKIPPED, UNREADABLE, FAILED }
 
-    private companion object {
-        const val PAGE_SIZE = 100
+    companion object {
+        private const val PAGE_SIZE = 100
+        const val IMPORTED_PROBE_SIZE = 5
+        const val IMPORTED_RESEAL_CONCURRENCY = 4
     }
 }

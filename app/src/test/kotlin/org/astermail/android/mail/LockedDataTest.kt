@@ -47,6 +47,8 @@ class LockedDataTest {
         var code_restore = 0
         var repair = 0
         var reseal_old: String? = null
+        var imported_reseal = 0
+        var imported_forgotten = 0
     }
 
     private fun service(
@@ -60,6 +62,8 @@ class LockedDataTest {
         restore_with_code: suspend (String) -> CodeRestoreResult = { CodeRestoreResult() },
         pgp_locked: Boolean = false,
         repair: suspend (String) -> Int = { 0 },
+        imported_locked: suspend (String) -> Boolean = { false },
+        imported_reseal: SentMailResealSummary = SentMailResealSummary(),
     ) = LockedDataService(
         list_inactive_key_set_ids = { ids },
         locked_counts = counts,
@@ -86,6 +90,12 @@ class LockedDataTest {
         repair_vault_pgp_keys = {
             calls.repair++
             repair(it)
+        },
+        imported_attachments_locked = imported_locked,
+        forget_imported_probe = { calls.imported_forgotten++ },
+        reseal_imported_attachments = { _, _ ->
+            calls.imported_reseal++
+            imported_reseal
         },
     )
 
@@ -403,5 +413,54 @@ class LockedDataTest {
         assertEquals(1, calls.restore)
         assertEquals(1, result.restored_key_sets)
         assertTrue(result.failed)
+    }
+
+    @Test
+    fun locked_imported_attachments_alone_show_the_settings_recover_data_row() {
+        val status = locked_data_status(emptyList(), 0, locked_imported_attachments = true)
+
+        assertTrue(has_locked_data(status))
+        assertEquals("||imported", status.signature)
+        assertTrue(should_show_recover_data_row(status, vault_unlocked = true))
+        assertFalse(should_show_recover_data_row(status, vault_unlocked = false))
+        assertFalse(should_show_recover_data_row(locked_data_status(emptyList(), 0), vault_unlocked = true))
+        assertTrue(should_show_locked_data_banner(status, true, true, "|"))
+    }
+
+    @Test
+    fun status_reports_locked_imported_attachments_even_when_the_key_set_list_fails() = runTest {
+        val status = service(ids = null, imported_locked = { it == "acct" }).status("acct")
+
+        assertTrue(status!!.locked_imported_attachments)
+        assertFalse(service().status("acct")!!.locked_imported_attachments)
+    }
+
+    @Test
+    fun recovery_reseals_imported_attachments_the_conversion_left_locked() = runTest {
+        val calls = Calls()
+
+        val result = service(
+            calls = calls,
+            conversion = { _, _ -> AccountDataConversionSummary(converted = 2) },
+            imported_locked = { true },
+            imported_reseal = SentMailResealSummary(rewritten = 40),
+        ).recover_locked_data("acct", "old pass")
+
+        assertEquals(LockedDataRecovery(0, 42, false), result)
+        assertEquals(1, calls.imported_reseal)
+        assertTrue(calls.imported_forgotten >= 2)
+        assertEquals(LockedDataRecoveryOutcome.SUCCESS, locked_data_recovery_outcome(result))
+    }
+
+    @Test
+    fun recovery_skips_the_imported_reseal_when_nothing_is_locked() = runTest {
+        val calls = Calls()
+
+        service(
+            calls = calls,
+            conversion = { _, _ -> AccountDataConversionSummary(converted = 2) },
+        ).recover_locked_data("acct", "old pass")
+
+        assertEquals(0, calls.imported_reseal)
     }
 }
