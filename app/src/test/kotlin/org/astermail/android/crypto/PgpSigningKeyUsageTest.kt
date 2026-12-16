@@ -270,15 +270,31 @@ class PgpSigningKeyUsageTest {
         return out.toString(Charsets.UTF_8.name())
     }
 
-    private fun status_of(key: sender, signer: BcPGPKeyPair): PgpSignatureStatus {
+    private fun status_of(key: sender, signer: BcPGPKeyPair): PgpSignatureStatus = status_with(armored(key.ring), signer)
+
+    private fun status_with(armored_sender_key: String, signer: BcPGPKeyPair): PgpSignatureStatus {
         val result = PgpDecryptor.decrypt_with_status(
             signed_message(signer, "hello"),
             recipient.armored_private_key,
             passphrase,
-            armored(key.ring),
+            armored_sender_key,
         )
         assertEquals("hello", result.plaintext)
         return result.signature
+    }
+
+    private fun armored_together(vararg rings: PGPPublicKeyRing): String {
+        val out = ByteArrayOutputStream()
+        ArmoredOutputStream(out).use { armor -> rings.forEach { it.encode(armor) } }
+        return out.toString(Charsets.UTF_8.name())
+    }
+
+    private fun without_self_certifications(key: sender): sender {
+        var primary = key.ring.publicKey
+        primary.userIDs.asSequence().toList().forEach { user_id ->
+            primary = PGPPublicKey.removeCertification(primary, user_id) ?: primary
+        }
+        return sender(PGPPublicKeyRing.insertPublicKey(key.ring, primary), key.primary, key.sub)
     }
 
     @Test
@@ -386,6 +402,31 @@ class PgpSigningKeyUsageTest {
             back_signed = true,
             at = Date(created.time - hour_ms),
         )
+        assertNotEquals(PgpSignatureStatus.VALID, status_of(key, key.sub))
+    }
+
+    @Test
+    fun a_primary_from_an_appended_certificate_is_not_valid() {
+        val owner = build_sender(sign_flags, KeyFlags.SIGN_DATA, back_signed = true)
+        val other = build_sender(sign_flags, KeyFlags.SIGN_DATA, back_signed = true)
+        val served = armored_together(owner.ring, other.ring)
+        assertNotEquals(PgpSignatureStatus.VALID, status_with(served, other.primary))
+        assertEquals(PgpSignatureStatus.VALID, status_with(served, owner.primary))
+    }
+
+    @Test
+    fun a_signing_subkey_from_an_appended_certificate_is_not_valid() {
+        val owner = build_sender(sign_flags, KeyFlags.SIGN_DATA, back_signed = true)
+        val other = build_sender(sign_flags, KeyFlags.SIGN_DATA, back_signed = true)
+        val served = armored_together(owner.ring, other.ring)
+        assertNotEquals(PgpSignatureStatus.VALID, status_with(served, other.sub))
+        assertEquals(PgpSignatureStatus.VALID, status_with(served, owner.sub))
+    }
+
+    @Test
+    fun a_primary_without_self_certifications_is_not_valid() {
+        val key = without_self_certifications(build_sender(sign_flags, KeyFlags.SIGN_DATA, back_signed = true))
+        assertNotEquals(PgpSignatureStatus.VALID, status_of(key, key.primary))
         assertNotEquals(PgpSignatureStatus.VALID, status_of(key, key.sub))
     }
 }

@@ -174,7 +174,7 @@ object PgpKeyValidity {
 
     fun primary_usable(primary: PGPPublicKey, at_ms: Long): Boolean {
         if (revoked_at(verified_revocations(primary, primary), at_ms)) return false
-        val newest = newest_at(verified_self_certifications(primary), primary, at_ms) ?: return true
+        val newest = newest_at(verified_self_certifications(primary), primary, at_ms) ?: return false
         return !key_expired(primary, newest, at_ms)
     }
 

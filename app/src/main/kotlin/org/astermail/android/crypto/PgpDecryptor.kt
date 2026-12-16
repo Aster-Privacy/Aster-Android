@@ -433,10 +433,7 @@ object PgpDecryptor {
     }
 
     private fun load_public_keys(armored: String): PGPPublicKeyRingCollection =
-        PGPPublicKeyRingCollection(
-            PGPUtil.getDecoderStream(ByteArrayInputStream(armored.toByteArray(Charsets.UTF_8))),
-            JcaKeyFingerprintCalculator(),
-        )
+        PGPPublicKeyRingCollection(listOf(requireNotNull(PgpEncryptor.first_public_ring(armored))))
 
     private class SignatureTracker(private val keys: PGPPublicKeyRingCollection?) {
         private var one_pass: PGPOnePassSignature? = null

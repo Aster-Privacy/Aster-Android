@@ -263,7 +263,7 @@ object PgpEncryptor {
         }
     }
 
-    private fun first_public_ring(armored_public_key: String): PGPPublicKeyRing? {
+    internal fun first_public_ring(armored_public_key: String): PGPPublicKeyRing? {
         val stream = PGPUtil.getDecoderStream(
             ByteArrayInputStream(armored_public_key.toByteArray(Charsets.UTF_8)),
         )

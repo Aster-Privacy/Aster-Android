@@ -22,10 +22,15 @@
 package org.astermail.android.crypto
 
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.security.Security
+import org.bouncycastle.bcpg.ArmoredOutputStream
 import org.bouncycastle.jce.provider.BouncyCastleProvider
 import org.bouncycastle.openpgp.PGPEncryptedDataList
+import org.bouncycastle.openpgp.PGPPublicKey
+import org.bouncycastle.openpgp.PGPPublicKeyRing
 import org.bouncycastle.openpgp.PGPPublicKeyEncryptedData
+import org.bouncycastle.openpgp.PGPSignature
 import org.bouncycastle.openpgp.PGPUtil
 import org.bouncycastle.openpgp.jcajce.JcaPGPObjectFactory
 import org.json.JSONObject
@@ -88,6 +93,40 @@ class EncryptionSubkeyBindingTest {
         assertNull(name, PgpEncryptor.encrypt_to_keys("hello", listOf(armored)))
         assertNull(name, PgpEncryptor.encrypt_bytes_binary(byteArrayOf(1, 2, 3), listOf(armored)))
     }
+
+    private fun without_self_signatures(armored_key: String): String {
+        val stream = PGPUtil.getDecoderStream(ByteArrayInputStream(armored_key.toByteArray(Charsets.UTF_8)))
+        val ring = JcaPGPObjectFactory(stream).nextObject() as PGPPublicKeyRing
+        val stripped = ring.publicKeys.asSequence().map { original ->
+            var key = original
+            original.signatures.asSequence().filterIsInstance<PGPSignature>().toList().forEach { signature ->
+                key = PGPPublicKey.removeCertification(key, signature) ?: key
+            }
+            original.userIDs.asSequence().toList().forEach { user_id ->
+                key = PGPPublicKey.removeCertification(key, user_id) ?: key
+            }
+            key
+        }.toList()
+        val out = ByteArrayOutputStream()
+        ArmoredOutputStream(out).use { PGPPublicKeyRing(stripped).encode(it) }
+        return out.toString(Charsets.UTF_8.name())
+    }
+
+    private fun assert_refuses_stripped(name: String) {
+        val armored = without_self_signatures(key(name))
+        assertNull(name, PgpEncryptor.select_encryption_key(armored))
+        assertFalse(name, PgpEncryptor.can_encrypt_to(armored))
+        assertNull(name, PgpEncryptor.encrypt_to_keys("hello", listOf(armored)))
+    }
+
+    @Test
+    fun gnupg_rsa_key_stripped_of_self_signatures_is_refused() = assert_refuses_stripped("rsa_sha1_binding")
+
+    @Test
+    fun rsa_primary_stripped_of_self_signatures_is_refused() = assert_refuses_stripped("rsa_primary_without_subkeys")
+
+    @Test
+    fun web_curve25519_key_stripped_of_self_signatures_is_refused() = assert_refuses_stripped("web_honest_web_curve25519")
 
     @Test
     fun web_curve25519_key_encrypts_to_its_bound_subkey() = assert_encrypts("web_honest_web_curve25519")
