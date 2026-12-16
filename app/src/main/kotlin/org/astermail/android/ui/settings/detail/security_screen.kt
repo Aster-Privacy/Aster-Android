@@ -209,6 +209,36 @@ fun SecurityScreen(
     val guard_entry by guard_entry_vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { guard_entry_vm.refresh() }
 
+    val locked_data_vm: org.astermail.android.mail.LockedDataViewModel = hiltViewModel()
+    val locked_data_state by locked_data_vm.state.collectAsStateWithLifecycle()
+    var show_recover_data_dialog by remember { mutableStateOf(false) }
+    LaunchedEffect(locked_data_vm) { locked_data_vm.refresh() }
+    LaunchedEffect(locked_data_vm) {
+        locked_data_vm.outcomes.collect { outcome ->
+            if (outcome == org.astermail.android.mail.LockedDataRecoveryOutcome.SUCCESS) {
+                show_recover_data_dialog = false
+                org.astermail.android.ui.common.app_toast.show(context.getString(R.string.recover_data_success))
+            }
+        }
+    }
+    if (show_recover_data_dialog) {
+        org.astermail.android.ui.mail.recover_data_dialog(
+            is_recovering = locked_data_state.recovering,
+            outcome = locked_data_state.last_outcome,
+            on_recover = { password -> locked_data_vm.recover(password) },
+            on_recover_with_code = { code -> locked_data_vm.recover_with_code(code) },
+            on_clear_outcome = { locked_data_vm.clear_outcome() },
+            on_dismiss = {
+                show_recover_data_dialog = false
+                locked_data_vm.clear_outcome()
+            },
+        )
+    }
+    val show_recover_data_row = org.astermail.android.mail.should_show_recover_data_row(
+        status = locked_data_state.status,
+        vault_unlocked = locked_data_state.vault_unlocked,
+    )
+
     LaunchedEffect(Unit) {
         vm.load_security_status()
         vm.load_login_alerts()
@@ -930,6 +960,10 @@ fun SecurityScreen(
                 icon = TablerIcons.At,
                 on_click = { on_open("recovery_email") },
             )
+            if (show_recover_data_row) {
+                settings_row_gap()
+                recover_data_settings_row(on_click = { show_recover_data_dialog = true })
+            }
         }
 
         v_gap(AsterSpacing.lg)
@@ -2007,4 +2041,14 @@ private fun security_loading_skeleton(show_banner: Boolean) {
     section_label(stringResource(R.string.section_recent_activity))
     skeleton_card_list(rows = 4, leading_circle = true)
     v_gap(AsterSpacing.xxl)
+}
+
+@Composable
+internal fun recover_data_settings_row(on_click: () -> Unit) {
+    detail_row(
+        title = stringResource(R.string.recover_data_title),
+        subtitle = stringResource(R.string.locked_data_banner_message),
+        icon = TablerIcons.Lock,
+        on_click = on_click,
+    )
 }

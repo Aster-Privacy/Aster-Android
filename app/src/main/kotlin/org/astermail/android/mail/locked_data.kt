@@ -31,6 +31,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.astermail.android.api.ApiError
 import org.astermail.android.api.recovery.RecoveryApi
@@ -81,11 +83,51 @@ class LockedSentMailStore @Inject constructor(
     }
 }
 
+@Singleton
+class ImportedAttachmentLockProbe @Inject constructor(
+    private val resealer: SentMailResealer,
+    private val session_key_store: SessionKeyStore,
+) {
+    private val results = mutableMapOf<String, Pair<Boolean, Long>>()
+    private val lock = Mutex()
+
+    suspend fun locked(account_id: String): Boolean {
+        if (account_id.isEmpty()) return false
+        return lock.withLock {
+            val now = System.currentTimeMillis()
+            results[account_id]?.takeIf { now - it.second < PROBE_TTL_MS }?.first ?: run {
+                val passphrase = session_key_store.get_passphrase()
+                if (passphrase == null || passphrase.isEmpty()) return@withLock false
+                val locked = try {
+                    withContext(Dispatchers.Default) { resealer.imported_attachments_locked(passphrase) }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Throwable) {
+                    false
+                } finally {
+                    passphrase.fill(0)
+                }
+                results[account_id] = locked to now
+                locked
+            }
+        }
+    }
+
+    suspend fun forget(account_id: String) {
+        lock.withLock { results.remove(account_id) }
+    }
+
+    private companion object {
+        const val PROBE_TTL_MS = 10 * 60 * 1000L
+    }
+}
+
 data class LockedDataStatus(
     val inactive_key_sets: Int,
     val locked_sent_mail: Int,
     val signature: String,
     val locked_pgp_keys: Boolean = false,
+    val locked_imported_attachments: Boolean = false,
 )
 
 data class LockedDataRecovery(
@@ -100,29 +142,41 @@ fun locked_data_signature(
     inactive_key_set_ids: List<String>,
     locked_sent_mail: Int,
     locked_pgp_keys: Boolean = false,
+    locked_imported_attachments: Boolean = false,
 ): String {
     val ids = inactive_key_set_ids.filter { it.isNotEmpty() }.sorted()
     val base = ids.joinToString(",") + "|" + if (locked_sent_mail > 0) "sent" else ""
-    return if (locked_pgp_keys) "$base|keys" else base
+    val with_keys = if (locked_pgp_keys) "$base|keys" else base
+    return if (locked_imported_attachments) "$with_keys|imported" else with_keys
 }
 
 fun locked_data_status(
     inactive_key_set_ids: List<String>,
     locked_sent_mail: Int,
     locked_pgp_keys: Boolean = false,
+    locked_imported_attachments: Boolean = false,
 ): LockedDataStatus {
     val ids = inactive_key_set_ids.filter { it.isNotEmpty() }
     val locked = locked_sent_mail.coerceAtLeast(0)
     return LockedDataStatus(
         inactive_key_sets = ids.size,
         locked_sent_mail = locked,
-        signature = locked_data_signature(ids, locked, locked_pgp_keys),
+        signature = locked_data_signature(ids, locked, locked_pgp_keys, locked_imported_attachments),
         locked_pgp_keys = locked_pgp_keys,
+        locked_imported_attachments = locked_imported_attachments,
     )
 }
 
 fun has_locked_data(status: LockedDataStatus?): Boolean =
-    status != null && (status.inactive_key_sets > 0 || status.locked_sent_mail > 0 || status.locked_pgp_keys)
+    status != null && (
+        status.inactive_key_sets > 0 ||
+            status.locked_sent_mail > 0 ||
+            status.locked_pgp_keys ||
+            status.locked_imported_attachments
+        )
+
+fun should_show_recover_data_row(status: LockedDataStatus?, vault_unlocked: Boolean): Boolean =
+    vault_unlocked && has_locked_data(status)
 
 fun message_locked_by_reset(sealed_to_missing_keys: Boolean, status: LockedDataStatus?): Boolean =
     sealed_to_missing_keys && status != null && status.inactive_key_sets > 0
@@ -149,6 +203,10 @@ class LockedDataService internal constructor(
     private val restore_inactive_key_sets_with_code: suspend (String) -> CodeRestoreResult = { CodeRestoreResult() },
     private val vault_pgp_keys_locked: () -> Boolean = { false },
     private val repair_vault_pgp_keys: suspend (String) -> Int = { 0 },
+    private val imported_attachments_locked: suspend (String) -> Boolean = { false },
+    private val forget_imported_probe: suspend (String) -> Unit = {},
+    private val reseal_imported_attachments: suspend (ByteArray, ByteArray) -> SentMailResealSummary =
+        { _, _ -> SentMailResealSummary() },
 ) {
     @Inject
     constructor(
@@ -158,6 +216,7 @@ class LockedDataService internal constructor(
         auth_repository: AuthRepository,
         conversion: AccountDataConversion,
         resealer: SentMailResealer,
+        imported_probe: ImportedAttachmentLockProbe,
     ) : this(
         list_inactive_key_set_ids = {
             kotlin.runCatching { recovery_api.list_inactive_key_sets().inactive_key_sets.map { it.id } }.getOrNull()
@@ -173,6 +232,9 @@ class LockedDataService internal constructor(
         restore_inactive_key_sets_with_code = { auth_repository.restore_inactive_key_sets_with_code(it) },
         vault_pgp_keys_locked = { auth_repository.vault_pgp_keys_locked() },
         repair_vault_pgp_keys = { auth_repository.repair_vault_pgp_keys(it) },
+        imported_attachments_locked = { imported_probe.locked(it) },
+        forget_imported_probe = { imported_probe.forget(it) },
+        reseal_imported_attachments = { old, current -> resealer.reseal_imported_only(old, current) },
     )
 
     suspend fun status(account_id: String): LockedDataStatus? {
@@ -187,8 +249,15 @@ class LockedDataService internal constructor(
         val pgp_locked = withContext(Dispatchers.Default) {
             runCatching { vault_pgp_keys_locked() }.getOrDefault(false)
         }
-        if (ids == null && !pgp_locked) return null
-        return locked_data_status(ids.orEmpty(), locked_counts.read(account_id), pgp_locked)
+        val imported_locked = try {
+            imported_attachments_locked(account_id)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            false
+        }
+        if (ids == null && !pgp_locked && !imported_locked) return null
+        return locked_data_status(ids.orEmpty(), locked_counts.read(account_id), pgp_locked, imported_locked)
     }
 
     suspend fun recover_locked_data(account_id: String, password: String): LockedDataRecovery {
@@ -223,6 +292,7 @@ class LockedDataService internal constructor(
             failed = true
         }
 
+        runCatching { forget_imported_probe(account_id) }
         runCatching { on_changed() }
         return LockedDataRecovery(restored, recovered, failed)
     }
@@ -256,6 +326,16 @@ class LockedDataService internal constructor(
         )
     }
 
+    private suspend fun reseal_still_locked_imported(
+        account_id: String,
+        old: ByteArray,
+        current: ByteArray,
+    ): SentMailResealSummary {
+        forget_imported_probe(account_id)
+        if (!imported_attachments_locked(account_id)) return SentMailResealSummary()
+        return reseal_imported_attachments(old, current)
+    }
+
     private suspend fun recover_sent_mail(account_id: String, password: String): Pair<Int, Boolean> {
         val current = current_passphrase()
         if (current == null || current.isEmpty()) return 0 to true
@@ -263,7 +343,10 @@ class LockedDataService internal constructor(
         try {
             if (old.contentEquals(current)) return 0 to false
             val converted = recover_with_conversion(account_id, password)
-            if (converted != null) return converted.converted to (converted.failed > 0)
+            if (converted != null) {
+                val imported = reseal_still_locked_imported(account_id, old, current)
+                return (converted.converted + imported.rewritten) to (converted.failed > 0 || imported.failed > 0)
+            }
             val summary = reseal_sent_mail(old, current)
             locked_counts.write(account_id, summary.locked_after_reseal())
             return summary.rewritten to (summary.failed > 0)
