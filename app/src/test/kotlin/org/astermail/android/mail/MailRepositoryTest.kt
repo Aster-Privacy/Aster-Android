@@ -2809,6 +2809,145 @@ class MailRepositoryTest {
     }
 
     @Test
+    fun `a draft save refused by a sign-out never writes the account's draft back`() = runTest {
+        val files_dir = java.nio.file.Files.createTempDirectory("held_drafts_test").toFile()
+        every { context.filesDir } returns files_dir
+        var live = "user_a"
+        every { session_key_store.get_user_id() } answers { live }
+        coEvery { mail_api.get_draft(draft_uuid) } answers {
+            live = "user_b"
+            repo.forget_held_drafts("user_a")
+            org.astermail.android.api.mail.DraftItem(id = draft_uuid, version = 3)
+        }
+
+        val in_flight = repo.save_draft(
+            subject = "Held",
+            body_html = "<p>in flight at sign-out</p>",
+            sender_email = "me@astermail.org",
+            to = listOf("friend@astermail.org"),
+            existing_draft_id = draft_uuid,
+            send_owner = "user_a",
+        )
+        val after = repo.save_draft(
+            subject = "Held",
+            body_html = "<p>after sign-out</p>",
+            sender_email = "me@astermail.org",
+            to = listOf("friend@astermail.org"),
+            existing_draft_id = draft_uuid,
+            send_owner = "user_a",
+        )
+
+        assertTrue(in_flight.exceptionOrNull() is org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException)
+        assertTrue(after.exceptionOrNull() is org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException)
+        assertEquals(0, repo.held_draft_count("user_a"))
+        assertTrue(files_dir.walkTopDown().none { it.isFile })
+        assertEquals(0, restarted_repo(outbox_row_key).held_draft_count("user_a"))
+    }
+
+    @Test
+    fun `a held undo restored into a new draft updates that draft on the next restore`() = runTest {
+        held_undo_row("held_repeat", draft_uuid)
+        val restored_id = java.util.UUID.randomUUID().toString()
+        var live = "user_1"
+        every { session_key_store.get_user_id() } answers { live }
+        coEvery { mail_api.get_draft(draft_uuid) } returns
+            org.astermail.android.api.mail.DraftItem(id = draft_uuid, version = 5)
+        coEvery { mail_api.get_draft(restored_id) } returns
+            org.astermail.android.api.mail.DraftItem(id = restored_id, version = 2)
+        coEvery { mail_api.create_draft(any()) } answers {
+            live = "user_2"
+            org.astermail.android.api.mail.CreateDraftResponse(id = restored_id, version = 2)
+        }
+
+        await_real { repo.reconcile_pending_sends() }
+        assertTrue(pending_send_dao.get_by_id("held_repeat") != null)
+        live = "user_1"
+        await_real { repo.reconcile_pending_sends() }
+
+        coVerify(exactly = 1) { mail_api.create_draft(any()) }
+        coVerify(exactly = 1) { mail_api.update_draft(restored_id, any()) }
+        assertNull(pending_send_dao.get_by_id("held_repeat"))
+    }
+
+    @Test
+    fun `an older held copy on disk does not replace a newer hold saved while the file was unreadable`() = runTest {
+        val files_dir = java.nio.file.Files.createTempDirectory("held_drafts_test").toFile()
+        every { context.filesDir } returns files_dir
+        var live = "user_b"
+        every { session_key_store.get_user_id() } answers { live }
+        repo.save_draft(
+            subject = "Held",
+            body_html = "<p>older</p>",
+            sender_email = "me@astermail.org",
+            to = listOf("friend@astermail.org"),
+            session_id = "held_session",
+            send_owner = "user_a",
+        )
+        val restarted = restarted_repo(ByteArray(32) { 7 })
+        restarted.save_draft(
+            subject = "Held",
+            body_html = "<p>newer</p>",
+            sender_email = "me@astermail.org",
+            to = listOf("friend@astermail.org"),
+            session_id = "held_session",
+            send_owner = "user_a",
+        )
+        coEvery { mail_api.create_draft(any()) } returns
+            org.astermail.android.api.mail.CreateDraftResponse(id = "saved_draft", success = true)
+
+        live = "user_a"
+        await_real { restarted.on_account_restored("user_a") }
+        coVerify(exactly = 1) { mail_api.create_draft(any()) }
+        restarted.outbox_file_cipher_override = OutboxFileCipher { outbox_row_key.copyOf() }
+        await_real { restarted.on_account_restored("user_a") }
+
+        coVerify(exactly = 1) { mail_api.create_draft(any()) }
+        assertEquals(0, restarted.held_draft_count("user_a"))
+        assertTrue(files_dir.walkTopDown().none { it.isFile })
+    }
+
+    @Test
+    fun `a held draft that keeps failing never overwrites later edits of that draft`() = runTest {
+        val files_dir = java.nio.file.Files.createTempDirectory("held_drafts_test").toFile()
+        every { context.filesDir } returns files_dir
+        var live = "user_b"
+        every { session_key_store.get_user_id() } answers { live }
+        repo.save_draft(
+            subject = "Held",
+            body_html = "<p>held edits</p>",
+            sender_email = "me@astermail.org",
+            to = listOf("friend@astermail.org"),
+            existing_draft_id = draft_uuid,
+            send_owner = "user_a",
+        )
+        assertEquals(1, repo.held_draft_count("user_a"))
+        var server_version = 3
+        coEvery { mail_api.get_draft(draft_uuid) } answers {
+            org.astermail.android.api.mail.DraftItem(id = draft_uuid, version = server_version)
+        }
+        val seen = java.util.concurrent.CopyOnWriteArrayList<Int>()
+        coEvery { mail_api.update_draft(draft_uuid, any()) } answers {
+            val body = secondArg<org.astermail.android.api.mail.UpdateDraftRequestBody>()
+            seen.add(body.version)
+            when {
+                seen.size == 1 -> throw IllegalStateException("rejected")
+                body.version == server_version -> org.astermail.android.api.mail.UpdateDraftResponse(success = true, version = server_version + 1)
+                else -> org.astermail.android.api.mail.UpdateDraftResponse(success = false, current_version = server_version)
+            }
+        }
+
+        live = "user_a"
+        await_real { repo.on_account_restored("user_a") }
+        assertEquals(1, repo.held_draft_count("user_a"))
+        server_version = 4
+        await_real { repo.on_account_restored("user_a") }
+
+        assertTrue(seen.none { it == 4 })
+        coVerify(exactly = 0) { mail_api.create_draft(any()) }
+        assertEquals(0, repo.held_draft_count("user_a"))
+    }
+
+    @Test
     fun `held draft edits are written off the calling thread`() = runTest {
         val files_dir = java.nio.file.Files.createTempDirectory("held_drafts_test").toFile()
         every { context.filesDir } returns files_dir

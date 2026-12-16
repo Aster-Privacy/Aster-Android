@@ -1362,11 +1362,25 @@ class MailRepository @Inject constructor(
 
     fun current_account_id(): String? = session_key_store.get_user_id()
 
+    private val held_draft_epoch = java.util.concurrent.atomic.AtomicLong()
+    private val held_draft_sign_outs = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val held_draft_live_marks = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    private fun held_mark_key(account_id: String): String = account_id.trim().lowercase()
+
     internal fun send_owner_holds(send_owner: String?): Boolean {
         if (send_owner == null) return true
         val owner = send_owner.trim().takeIf { it.isNotEmpty() } ?: return false
+        val epoch = held_draft_epoch.get()
         val live = session_key_store.get_user_id()?.trim()?.takeIf { it.isNotEmpty() } ?: return false
-        return org.astermail.android.auth.same_account(owner, live)
+        if (!org.astermail.android.auth.same_account(owner, live)) return false
+        held_draft_live_marks.merge(held_mark_key(owner), epoch) { old, new -> maxOf(old, new) }
+        return true
+    }
+
+    private fun held_drafts_allowed(owner: String): Boolean {
+        val key = held_mark_key(owner)
+        return (held_draft_live_marks[key] ?: 0L) >= (held_draft_sign_outs[key] ?: 0L)
     }
 
     private val _visible_order = kotlinx.coroutines.flow.MutableStateFlow<List<String>>(emptyList())
@@ -2232,6 +2246,10 @@ class MailRepository @Inject constructor(
             restore_undone_draft(row.id, target, null, owner, strict_version = into_server_draft)
         }
         if (restored == null && content != null) return@withLock
+        if (restored != null && restored != row.draft_id && is_uuid(restored)) {
+            draft_versions[restored]?.let { remember_undo_draft_version(row.id, it) }
+            runCatching { pending_send_dao().update_draft_id(row.id, restored) }
+        }
         if (!send_owner_holds(owner)) return@withLock
         drop_row()
     }
@@ -9600,6 +9618,7 @@ class MailRepository @Inject constructor(
     }.onFailure { error ->
         if (error !is org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException || !hold_if_refused) return@onFailure
         val owner = send_owner?.trim()?.takeIf { it.isNotEmpty() } ?: return@onFailure
+        val held_draft_id = (session_id?.let { draft_session_ids[it] } ?: existing_draft_id)?.takeIf { it.isNotBlank() }
         hold_refused_draft(
             owner,
             HeldDraft(
@@ -9610,11 +9629,13 @@ class MailRepository @Inject constructor(
                 to = to,
                 cc = cc,
                 bcc = bcc,
-                existing_draft_id = (session_id?.let { draft_session_ids[it] } ?: existing_draft_id)?.takeIf { it.isNotBlank() },
+                existing_draft_id = held_draft_id,
                 draft_type = draft_type,
                 reply_to_id = reply_to_id,
                 thread_token = thread_token,
                 attachments = attachments,
+                held_version = held_draft_id?.takeIf { is_uuid(it) }?.let { known_draft_version(it) },
+                held_at = held_draft_clock.incrementAndGet(),
             ),
         )
     }
@@ -9633,10 +9654,14 @@ class MailRepository @Inject constructor(
         val reply_to_id: String?,
         val thread_token: String?,
         val attachments: List<ExternalAttachmentPayload>,
+        val held_version: Int? = null,
+        val held_at: Long = 0L,
     )
 
     private val held_drafts = java.util.concurrent.ConcurrentHashMap<String, LinkedHashMap<String, HeldDraft>>()
     private val unreadable_held_drafts = java.util.concurrent.ConcurrentHashMap<String, LinkedHashMap<String, HeldDraft>>()
+    private val released_unreadable_held_drafts = java.util.concurrent.ConcurrentHashMap<String, MutableMap<String, Long>>()
+    private val held_draft_clock = java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis())
 
     private fun held_drafts_file(owner: String): java.io.File? = runCatching {
         java.io.File(java.io.File(context.filesDir, HELD_DRAFTS_DIR_NAME), "${sha256_hex(owner)}.json")
@@ -9683,10 +9708,17 @@ class MailRepository @Inject constructor(
     private fun held_drafts_for(owner: String): LinkedHashMap<String, HeldDraft>? {
         held_drafts[owner]?.let { return it }
         val loaded = read_held_drafts(owner) ?: return null
-        unreadable_held_drafts.remove(owner)?.let { unread ->
-            unread.forEach { (key, draft) ->
-                loaded.remove(key)
-                loaded[key] = draft
+        val released = released_unreadable_held_drafts.remove(owner)
+        val unread = unreadable_held_drafts.remove(owner)
+        if (released != null || unread != null) {
+            released?.forEach { (key, released_at) ->
+                if ((loaded[key]?.held_at ?: Long.MAX_VALUE) <= released_at) loaded.remove(key)
+            }
+            unread?.forEach { (key, draft) ->
+                if ((loaded[key]?.held_at ?: Long.MIN_VALUE) <= draft.held_at) {
+                    loaded.remove(key)
+                    loaded[key] = draft
+                }
             }
             while (loaded.size > HELD_DRAFT_LIMIT) loaded.remove(loaded.keys.first())
             write_held_drafts(owner, loaded.values)
@@ -9701,11 +9733,19 @@ class MailRepository @Inject constructor(
 
     private fun update_held_drafts(owner: String, change: (LinkedHashMap<String, HeldDraft>) -> Unit) {
         synchronized(held_drafts) {
+            if (!held_drafts_allowed(owner)) return
             val loaded = held_drafts_for(owner)
-            val kept = LinkedHashMap(loaded ?: unreadable_held_drafts[owner] ?: LinkedHashMap())
+            val before = loaded ?: unreadable_held_drafts[owner] ?: LinkedHashMap()
+            val kept = LinkedHashMap(before)
             change(kept)
             while (kept.size > HELD_DRAFT_LIMIT) kept.remove(kept.keys.first())
             if (loaded == null) {
+                before.forEach { (key, draft) ->
+                    if (kept[key] != draft) {
+                        released_unreadable_held_drafts.getOrPut(owner) { java.util.concurrent.ConcurrentHashMap() }
+                            .merge(key, draft.held_at) { old, new -> maxOf(old, new) }
+                    }
+                }
                 if (kept.isEmpty()) unreadable_held_drafts.remove(owner) else unreadable_held_drafts[owner] = kept
                 return
             }
@@ -9737,9 +9777,24 @@ class MailRepository @Inject constructor(
 
     fun forget_held_drafts(account_id: String) {
         synchronized(held_drafts) {
+            held_draft_sign_outs[held_mark_key(account_id)] = held_draft_epoch.incrementAndGet()
             held_drafts.remove(account_id)
             unreadable_held_drafts.remove(account_id)
+            released_unreadable_held_drafts.remove(account_id)
             runCatching { held_drafts_file(account_id)?.delete() }
+        }
+    }
+
+    fun forget_all_held_drafts() {
+        synchronized(held_drafts) {
+            val epoch = held_draft_epoch.incrementAndGet()
+            (held_draft_live_marks.keys + held_drafts.keys + unreadable_held_drafts.keys).forEach {
+                held_draft_sign_outs[held_mark_key(it)] = epoch
+            }
+            held_drafts.clear()
+            unreadable_held_drafts.clear()
+            released_unreadable_held_drafts.clear()
+            runCatching { org.astermail.android.auth.wipe_held_drafts(context.filesDir) }
         }
     }
 
@@ -9767,6 +9822,9 @@ class MailRepository @Inject constructor(
                 release_held_draft(owner, draft)
                 continue
             }
+            val entry = pin_held_draft_version(owner, draft) ?: continue
+            val pinned_id = entry.existing_draft_id?.takeIf { is_uuid(it) && entry.held_version != null }
+            entry.held_version?.let { version -> pinned_id?.let { draft_versions[it] = version } }
             val saved = save_draft(
                 subject = draft.subject,
                 body_html = draft.body_html,
@@ -9781,11 +9839,30 @@ class MailRepository @Inject constructor(
                 attachments = draft.attachments,
                 queue_offline = true,
                 send_owner = owner,
+                strict_version = pinned_id != null,
                 hold_if_refused = false,
             )
-            if (saved.isSuccess) release_held_draft(owner, draft)
+            if (saved.isSuccess || saved.exceptionOrNull() is HeldUndoDraftChangedException) release_held_draft(owner, entry)
         }
         if (held.isNotEmpty()) _draft_changes.tryEmit(Unit)
+    }
+
+    private suspend fun pin_held_draft_version(owner: String, draft: HeldDraft): HeldDraft? {
+        if (draft.held_version != null) return draft
+        val server_id = draft.existing_draft_id?.takeIf { is_uuid(it) } ?: return draft
+        val current = try {
+            mail_api.get_draft(server_id).version
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            return if (error is org.astermail.android.api.ApiError.NotFoundError) draft else null
+        }
+        if (!send_owner_holds(owner)) return null
+        val pinned = draft.copy(held_version = current)
+        update_held_drafts_off_main(owner) { kept ->
+            if (kept[draft.key] == draft) kept[draft.key] = pinned
+        }
+        return pinned
     }
 
     suspend fun on_account_restored(account_id: String) {

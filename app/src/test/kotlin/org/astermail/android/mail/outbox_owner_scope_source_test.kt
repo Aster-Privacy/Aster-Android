@@ -68,7 +68,7 @@ class outbox_owner_scope_source_test {
 
     @Test
     fun signing_out_of_every_account_wipes_held_drafts() {
-        assertTrue(auth.contains("if (current_id == null) runCatching { wipe_held_drafts(context.filesDir) }"))
+        assertTrue(auth.contains("if (current_id == null) runCatching { mail_repository.forget_all_held_drafts() }"))
     }
 
     @Test
