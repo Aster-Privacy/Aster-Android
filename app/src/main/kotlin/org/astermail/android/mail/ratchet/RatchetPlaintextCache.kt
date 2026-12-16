@@ -77,7 +77,12 @@ class RatchetPlaintextCache @Inject constructor(
 
     fun mark_undecided(message_id: String) {
         if (message_id.isBlank()) return
-        set_flag(undecided, undecided_key, message_id, true)
+        synchronized(flag_lock) {
+            val next = (undecided.value - message_id + message_id).toList().takeLast(max_undecided).toSet()
+            if (next == undecided.value) return
+            prefs.edit().putString(undecided_key, next.joinToString(index_separator)).commit()
+            undecided.value = next
+        }
     }
 
     fun mark_sender_held(message_id: String) {
@@ -283,7 +288,6 @@ class RatchetPlaintextCache @Inject constructor(
         val next_held = held.value - evicted_ids
         val next_pending = floor_pending.value - evicted_ids
         val next_downgraded = downgraded.value - evicted_ids
-        val next_undecided = undecided.value - evicted_ids
 
         val editor = prefs.edit()
         evicted.forEach {
@@ -300,16 +304,12 @@ class RatchetPlaintextCache @Inject constructor(
         if (next_downgraded != downgraded.value) {
             editor.putString(downgraded_key, next_downgraded.joinToString(index_separator))
         }
-        if (next_undecided != undecided.value) {
-            editor.putString(undecided_key, next_undecided.joinToString(index_separator))
-        }
         editor.commit()
         unauthenticated.value = next_flagged
         unconfirmed.value = next_unconfirmed
         held.value = next_held
         floor_pending.value = next_pending
         downgraded.value = next_downgraded
-        undecided.value = next_undecided
     }
 
     private fun flag_unauthenticated(message_id: String) = synchronized(flag_lock) {
@@ -389,5 +389,6 @@ class RatchetPlaintextCache @Inject constructor(
         private const val index_separator = "\u001F"
         private const val bound_marker = "b1|"
         internal const val max_entries = 2000
+        internal const val max_undecided = 4000
     }
 }

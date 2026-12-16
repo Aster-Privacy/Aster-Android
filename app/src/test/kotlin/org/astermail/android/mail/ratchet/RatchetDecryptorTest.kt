@@ -294,8 +294,9 @@ class RatchetDecryptorTest {
         coEvery { identity_pins.record(any(), any(), any(), any()) } returns IdentityPinOutcome.UNCHANGED
         every { identity_pins.lane_sender_pin(any()) } returns LaneSenderPin.UNPINNED
         every { identity_pins.account_bound_floor_at(any(), any()) } returns 0L
-        coEvery { identity_pins.claim_lane_nonce(any(), any(), any(), any(), any(), any()) } returns
+        coEvery { identity_pins.claim_lane_nonce(any(), any(), any(), any(), any(), any(), any()) } returns
             LaneReplayClaim(LaneFreshness.FRESH, LaneReplay.EMPTY, false)
+        coEvery { identity_pins.seed_lane_nonce(any(), any(), any(), any(), any(), any(), any()) } returns null
         return identity_pins
     }
 
@@ -1110,6 +1111,61 @@ class RatchetDecryptorTest {
         val store = real_pin_store()
         store.remember_sender_identity(sender_email, RatchetCrypto.b64_encode(fixture.sender_identity_raw))
         return store
+    }
+
+    private fun lane_body_with_live_state(fixture: Fixture): Triple<String, RatchetState, RatchetState> {
+        val enc0 = DoubleRatchet.encrypt(fixture.sender_state, "first message")
+        val receiver_state = receiver_state_from(fixture)
+        assertEquals("first message", DoubleRatchet.decrypt(receiver_state, recipient_data_for(fixture, enc0)))
+        val stale_state = deep_copy(receiver_state)
+        val corrupt_kp = RatchetCrypto.generate_p256_keypair()
+        stale_state.dh_keypair = stale_state.dh_keypair.copy(
+            secret_key = RatchetCrypto.b64_encode(RatchetCrypto.private_to_raw_d(corrupt_kp.private_key)),
+        )
+        val reply_state = deep_copy(receiver_state)
+        val enc_reply = DoubleRatchet.encrypt(reply_state, "reply from kchaos")
+        DoubleRatchet.decrypt(fixture.sender_state, recipient_data_for(fixture, enc_reply))
+        val enc2 = DoubleRatchet.encrypt(fixture.sender_state, "third message")
+        val body = envelope_json(
+            fixture.sender_identity_raw,
+            recipient_data_for(fixture, enc2).copy(recovery = lane_for(fixture, enc2, RecoveryLaneBinding.TRANSCRIPT)),
+        )
+        return Triple(body, deep_copy(receiver_state), stale_state)
+    }
+
+    @Test
+    fun `a message opened through the session is a replay when its lane opens under another item`() = runTest {
+        val fixture = build_fixture()
+        val (body, live_state, stale_state) = lane_body_with_live_state(fixture)
+        val plaintext_cache = mockk<RatchetPlaintextCache>(relaxed = true)
+        val store = known_sender_store(fixture)
+        val lane_vault = MemoryLaneReplayVault()
+        val live = lane_decryptor(fixture, live_state, plaintext_cache, escrow_returning(null), store, lane_vault)
+
+        assertEquals("third message", live.try_decrypt(body, listOf(recipient_email), sender_email, "msg_live"))
+
+        val stale = lane_decryptor(fixture, stale_state, plaintext_cache, escrow_returning(null), store, lane_vault)
+
+        assertEquals("third message", stale.try_decrypt(body, listOf(recipient_email), sender_email, "msg_copy"))
+
+        coVerify(exactly = 0) { plaintext_cache.put("msg_live", "third message", true, any(), any()) }
+        coVerify(exactly = 1) { plaintext_cache.put("msg_copy", "third message", true, any(), any()) }
+        coVerify(exactly = 0) { plaintext_cache.put("msg_copy", "third message", false, any(), any()) }
+    }
+
+    @Test
+    fun `a lane for a message whose session start was undecided opens unverified and stays marked`() = runTest {
+        val fixture = build_fixture()
+        val (body, stale_state) = lane_only_body(fixture, RecoveryLaneBinding.TRANSCRIPT)
+        val marks = OpeningMarks()
+        marks.undecided += "msg_lane"
+        val decryptor = lane_decryptor(fixture, stale_state, tracking_cache(marks), escrow_returning(null), known_sender_store(fixture))
+
+        assertEquals("third message", decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_lane"))
+
+        assertEquals(true, marks.unauthenticated["msg_lane"])
+        assertEquals(true, marks.unconfirmed["msg_lane"])
+        assertTrue("msg_lane" in marks.undecided)
     }
 
     @Test

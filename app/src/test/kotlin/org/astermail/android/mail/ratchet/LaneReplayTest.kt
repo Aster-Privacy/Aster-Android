@@ -303,7 +303,13 @@ class LaneReplayTest {
         val unconfirmed = LaneReplay.claim_bootstrap(record, "k-new", "m-new", 5_000, may_evict = false)
 
         assertEquals(BootstrapClaim.UNKNOWN, unconfirmed.claim)
-        assertFalse(unconfirmed.changed)
+        assertTrue(unconfirmed.changed)
+        assertEquals(0L, unconfirmed.record.f)
+        assertTrue(LaneReplay.holds_pending(unconfirmed.record, "m-new"))
+        assertEquals(
+            BootstrapClaim.UNKNOWN,
+            LaneReplay.claim_bootstrap(unconfirmed.record.to_json().toString(), "k-new", "m-new", 6_000, may_evict = false).claim,
+        )
         assertEquals(
             BootstrapClaim.REPLAYED,
             LaneReplay.claim_bootstrap(unconfirmed.record, "k0", "m-other", 6_000).claim,
@@ -482,5 +488,83 @@ class LaneReplayTest {
     private companion object {
         const val DAY_MS = 24L * 60 * 60 * 1000
         const val SLACK_MS = 60_000L
+    }
+
+    @Test
+    fun a_message_seen_through_the_session_is_a_replay_under_another_item() {
+        val seeded = LaneReplay.seed(LaneReplay.EMPTY, "k", "m", 10)
+
+        assertEquals(LaneSeed.RECORDED, seeded.seed)
+        assertTrue(seeded.changed)
+        val stored = seeded.record.to_json().toString()
+        assertEquals(LaneFreshness.FRESH, LaneReplay.claim(stored, "k", "m", 10).freshness)
+        assertEquals(LaneFreshness.REPLAYED, LaneReplay.claim(stored, "k", "other", 10).freshness)
+        assertEquals(LaneSeed.SAME, LaneReplay.seed(stored, "k", "m", 10).seed)
+        assertEquals(LaneSeed.CONFLICT, LaneReplay.seed(stored, "k", "other", 10).seed)
+        assertEquals(LaneSeed.BELOW_FLOOR, LaneReplay.seed(LaneReplayRecord(50, emptyList()), "k", "m", 50).seed)
+    }
+
+    @Test
+    fun openings_from_an_unvouched_key_never_raise_the_floor_or_push_out_vouched_entries() {
+        var record: Any? = LaneReplay.EMPTY
+        for (index in 0 until LaneReplay.MAX_ENTRIES) {
+            record = LaneReplay.claim(record, "v$index", "m$index", 10L + index).record
+        }
+        for (index in 0 until 3 * LaneReplay.MAX_ENTRIES) {
+            record = LaneReplay.claim_bootstrap(record, "f$index", "x$index", 50_000L + index, may_evict = false).record
+            record = LaneReplay.claim(record, "g$index", "y$index", 60_000L + index, vouched = false).record
+        }
+        val flooded = LaneReplay.normalize((record as LaneReplayRecord).to_json().toString())
+
+        assertEquals(0L, flooded.f)
+        assertEquals(LaneReplay.MAX_ENTRIES, flooded.e.count { !it.u })
+        assertTrue(flooded.e.size <= LaneReplay.MAX_ENTRIES + LaneReplay.UNVOUCHED_SLACK)
+        assertEquals(LaneFreshness.REPLAYED, LaneReplay.claim(flooded, "v0", "other", 10).freshness)
+        assertEquals(LaneFreshness.FRESH, LaneReplay.claim(flooded, "honest", "m", 20).freshness)
+    }
+
+    @Test
+    fun pending_markers_outlast_resolved_entries_when_the_record_is_full() {
+        val pending = LaneReplayEntry("p", LaneReplay.pending("mp"), 1)
+        val record = LaneReplayRecord(0, listOf(pending) + full_record(LaneReplay.MAX_ENTRIES).e)
+
+        val capped = LaneReplay.claim(record, "new", "m", 5_000).record
+
+        assertTrue(capped.e.any { it.k == "p" })
+        assertFalse(capped.e.any { it.k == "k2" })
+        assertEquals(2L, capped.f)
+    }
+
+    @Test
+    fun the_total_bound_drops_unvouched_entries_first_without_raising_a_floor() {
+        val honest = LaneReplayRecord(0, (1..LaneReplay.MAX_ENTRIES).map { LaneReplayEntry("h$it", "m$it", it.toLong()) })
+        val senders = LinkedHashMap<String, LaneReplayRecord>()
+        senders["honest@x"] = honest
+        for (sender in 0 until 4) {
+            senders["s$sender@x"] = LaneReplayRecord(
+                0,
+                (1..LaneReplay.MAX_ENTRIES).map { LaneReplayEntry("u$sender-$it", "m$it", 100_000L + it, u = true) },
+            )
+        }
+
+        val (kept, _) = LaneReplay.bound(senders, 0)
+
+        assertEquals(0L, kept.getValue("honest@x").f)
+        assertEquals(LaneReplay.MAX_ENTRIES, kept.getValue("honest@x").e.size)
+        kept.filterKeys { it != "honest@x" }.values.forEach { assertEquals(0L, it.f) }
+    }
+
+    @Test
+    fun dropping_a_sender_seen_only_through_unvouched_openings_leaves_the_global_floor() {
+        val senders = LinkedHashMap<String, LaneReplayRecord>()
+        senders["forged@x"] = LaneReplayRecord(0, listOf(LaneReplayEntry("f", "m", 5, u = true)))
+        for (index in 0 until LaneReplay.MAX_SENDERS) {
+            senders["s$index@x"] = LaneReplayRecord(0, listOf(LaneReplayEntry("k$index", "m", 100L + index)))
+        }
+
+        val (kept, global) = LaneReplay.bound(senders, 0)
+
+        assertFalse(kept.containsKey("forged@x"))
+        assertEquals(0L, global)
     }
 }

@@ -986,6 +986,7 @@ class RatchetIdentityPinStore @Inject constructor(
         message_id: String,
         sent_at: Long,
         vault_record: LaneReplayRecord? = LaneReplay.EMPTY,
+        vouched: Boolean = true,
     ): LaneReplayClaim? {
         if (conversation_id.isBlank() || snonce.isBlank() || message_id.isBlank()) return null
         val contact = contact_of(sender_email) ?: return null
@@ -998,9 +999,55 @@ class RatchetIdentityPinStore @Inject constructor(
                     ?: return@withLock null
                 ).record
             if (vault_record == null && stored == null) return@withLock null
-            val claim = LaneReplay.claim(LaneReplay.merge(stored, vault_record ?: LaneReplay.EMPTY), key, message, sent_at)
+            val claim = LaneReplay.claim(
+                LaneReplay.merge(stored, vault_record ?: LaneReplay.EMPTY),
+                key,
+                message,
+                sent_at,
+                vouched,
+            )
             prefs.edit().putString(scoped(scope, lane_replay_key(contact.id)), claim.record.to_json().toString()).commit()
             claim
+        }
+    }
+
+    suspend fun seed_lane_nonce(
+        sender_email: String,
+        conversation_id: String,
+        snonce: String,
+        message_id: String,
+        sent_at: Long,
+        vault_record: LaneReplayRecord? = LaneReplay.EMPTY,
+        vouched: Boolean = true,
+    ): LaneSeedOutcome? {
+        if (conversation_id.isBlank() || snonce.isBlank() || message_id.isBlank()) return null
+        val contact = contact_of(sender_email) ?: return null
+        val key = LaneReplay.key(conversation_id, snonce)
+        val message = LaneReplay.message(message_id)
+        return mutex.withLock {
+            try {
+                val scope = refresh_scope()
+                val stored = stored_lane_records(scope, lane_replay_prefix, lane_contacts(sender_email, contact))
+                    ?: return@withLock LaneSeedOutcome(LaneSeed.FAILED, LaneReplay.EMPTY, changed = false)
+                val outcome = LaneReplay.seed(
+                    LaneReplay.merge(stored.record, vault_record ?: LaneReplay.EMPTY),
+                    key,
+                    message,
+                    sent_at,
+                    vouched,
+                )
+                if (outcome.changed &&
+                    !prefs.edit().putString(scoped(scope, lane_replay_key(contact.id)), outcome.record.to_json().toString()).commit()
+                ) {
+                    LaneSeedOutcome(LaneSeed.FAILED, outcome.record, changed = false)
+                } else {
+                    outcome
+                }
+            } catch (c: kotlinx.coroutines.CancellationException) {
+                throw c
+            } catch (_: Throwable) {
+                LaneSeedOutcome(LaneSeed.FAILED, LaneReplay.EMPTY, changed = false)
+            }
         }
     }
 
