@@ -84,11 +84,12 @@ object DecryptedMimeAttachments {
         server: List<MessageAttachment>,
     ): List<MessageAttachment> {
         val local = attachments_for(mail_item_id)
+        val from_server = server.filterNot { is_local(it.id) }
         if (local.isEmpty()) {
             val was_read = synchronized(store) { read_without_files.containsKey(mail_item_id) }
-            return if (was_read) server.filterNot { is_wrapper_row(it) } else server
+            return if (was_read) from_server.filterNot { is_wrapper_row(it) } else from_server
         }
-        return server.filterNot { is_local(it.id) || is_wrapper_row(it) } + local
+        return from_server.filterNot { is_wrapper_row(it) } + local
     }
 
     fun reconcile(
@@ -104,6 +105,14 @@ object DecryptedMimeAttachments {
     }
 
     fun is_local(attachment_id: String): Boolean = attachment_id.startsWith(ID_PREFIX)
+
+    fun owned_by(attachment_id: String, mail_item_id: String?): Boolean =
+        is_local(attachment_id) && !mail_item_id.isNullOrBlank() && mail_item_id_of(attachment_id) == mail_item_id
+
+    fun is_listed_for(mail_item_id: String, attachment: MessageAttachment): Boolean =
+        owned_by(attachment.id, mail_item_id) &&
+            attachment.mail_item_id == mail_item_id &&
+            attachments_for(mail_item_id).any { it.id == attachment.id }
 
     fun bytes_for(attachment_id: String): ByteArray? {
         if (!is_local(attachment_id)) return null

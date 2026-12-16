@@ -179,9 +179,7 @@ internal fun build_subject_bundle_text(
     return ASTER_SUBJECT_BUNDLE_PREFIX + JSONObject().apply {
         put("s", subject.ifBlank { existing.subject.orEmpty() })
         put("b", existing.body)
-        if (attachment_manifest != null && attachment_manifest.length() > 0) {
-            put("attachment_manifest", attachment_manifest)
-        }
+        put("attachment_manifest", attachment_manifest ?: JSONArray())
         if (details != null) put("details", serialize_sealed_details(details))
     }.toString()
 }

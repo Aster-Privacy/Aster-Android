@@ -1092,7 +1092,7 @@ class MailViewModel @Inject constructor(
                             messages = current.messages.map { message ->
                                 if (message.is_body_pending) settled[message.id] ?: message else message
                             },
-                            attachments = DecryptedMimeAttachments.reconcile(current.attachments, settled.keys),
+                            attachments = settled_attachments(current.attachments, settled.keys),
                         )
                     }
                 }
@@ -3136,7 +3136,7 @@ class MailViewModel @Inject constructor(
                 state
             } else {
                 apply_thread_read_overrides(
-                    state.copy(messages = cached, attachments = cached_attachments + state.attachments),
+                    state.copy(messages = cached, attachments = listed_only(cached_attachments + state.attachments)),
                 )
             }
         }
@@ -3207,7 +3207,7 @@ class MailViewModel @Inject constructor(
                     is_loading = true,
                     item = seed,
                     messages = listOf(seed_message_from_inbox_item(seed)),
-                    attachments = repository.cached_attachment_metas(listOf(item_id)),
+                    attachments = listed_only(repository.cached_attachment_metas(listOf(item_id))),
                 )
             } else {
                 ThreadUiState(is_loading = true)
@@ -3726,8 +3726,11 @@ class MailViewModel @Inject constructor(
     private fun carried_attachments(item_id: String): Map<String, List<MessageAttachment>> {
         val state = _thread_state.value
         val current = if (state.item?.id == item_id) state.attachments else emptyMap()
-        return repository.cached_attachment_metas(listOf(item_id)) + current
+        return listed_only(repository.cached_attachment_metas(listOf(item_id)) + current)
     }
+
+    private fun listed_only(attachments: Map<String, List<MessageAttachment>>): Map<String, List<MessageAttachment>> =
+        drop_unlisted_attachments(attachments, attachments.keys)
 
     private fun load_attachments_for_thread(
         messages: List<ThreadMessageDecrypted>,
@@ -3748,7 +3751,7 @@ class MailViewModel @Inject constructor(
                     _thread_state.update { state ->
                         if (state.messages.none { it.id in expected_ids }) return@update state
                         val missing = known.filterKeys { state.attachments[it].isNullOrEmpty() }
-                        if (missing.isEmpty()) state else state.copy(attachments = state.attachments + missing)
+                        if (missing.isEmpty()) state else state.copy(attachments = listed_only(state.attachments + missing))
                     }
                 }
                 val early_rows = early?.let { fetch ->
@@ -3776,11 +3779,12 @@ class MailViewModel @Inject constructor(
                 }
                 _thread_state.update { state ->
                     if (state.messages.none { it.id in expected_ids }) return@update state
+                    val current = drop_unlisted_attachments(state.attachments, expected_ids)
                     val fresh = metas.filterKeys { k ->
-                        state.attachments[k].orEmpty().none { a -> a.encrypted_data != null }
+                        current[k].orEmpty().none { a -> a.encrypted_data != null }
                     }
                     state.copy(
-                        attachments = DecryptedMimeAttachments.reconcile(state.attachments + fresh, fresh.keys),
+                        attachments = DecryptedMimeAttachments.reconcile(current + fresh, fresh.keys),
                         attachments_failed = false,
                         attachments_loading = state.attachments_loading - loading_ids,
                         attachments_settled = state.attachments_settled + expected_ids,
@@ -3791,12 +3795,19 @@ class MailViewModel @Inject constructor(
                     plan = plan_attachment_prefetch(metas),
                     metas = metas,
                     fetch_message = { id -> repository.fetch_attachments_for_message(id) },
-                    fetch_attachment = { id -> repository.fetch_attachment(id) },
+                    fetch_attachment = { message_id, id ->
+                        if (attachment_id_is_shared(_thread_state.value.attachments + metas, id)) {
+                            Result.failure(IllegalStateException("attachment id is shared by more than one message"))
+                        } else {
+                            val seq_num = metas[message_id]?.firstOrNull { it.id == id }?.seq_num
+                            repository.fetch_attachment(id, message_id, seq_num)
+                        }
+                    },
                 )
                 if (results.isEmpty()) return@launch
                 _thread_state.update { state ->
                     if (state.messages.none { it.id in expected_ids }) return@update state
-                    state.copy(attachments = state.attachments + results)
+                    state.copy(attachments = drop_unlisted_attachments(state.attachments + results, results.keys))
                 }
             } finally {
                 _thread_state.update { state ->
@@ -3819,6 +3830,7 @@ class MailViewModel @Inject constructor(
 
     fun download_attachment(
         attachment: MessageAttachment,
+        owner_id: String,
         on_result: (Result<Pair<MessageAttachment, ByteArray>>) -> Unit,
     ) {
         viewModelScope.launch(Dispatchers.IO) {
@@ -3829,13 +3841,20 @@ class MailViewModel @Inject constructor(
                 kotlinx.coroutines.withContext(Dispatchers.Main) { on_result(result) }
                 return@launch
             }
+            if (attachment_id_is_shared(_thread_state.value.attachments, attachment.id)) {
+                val refused = Result.failure<Pair<MessageAttachment, ByteArray>>(
+                    IllegalStateException("attachment id is shared by more than one message"),
+                )
+                kotlinx.coroutines.withContext(Dispatchers.Main) { on_result(refused) }
+                return@launch
+            }
             val inline = if (!attachment.encrypted_data.isNullOrBlank() && !attachment.data_nonce.isNullOrBlank()) {
                 runCatching {
                     val bytes = repository.decrypt_attachment_data(
                         attachment.encrypted_data,
                         attachment.data_nonce,
                         attachment.session_key ?: "",
-                        attachment.mail_item_id,
+                        owner_id,
                         attachment.seq_num,
                     )
                     Pair(attachment, bytes)
@@ -3844,7 +3863,7 @@ class MailViewModel @Inject constructor(
                 null
             }
             val result = inline?.takeIf { it.isSuccess }
-                ?: repository.download_attachment(attachment.id)
+                ?: repository.download_attachment(attachment.id, owner_id, attachment.seq_num)
             kotlinx.coroutines.withContext(Dispatchers.Main) {
                 on_result(result)
             }

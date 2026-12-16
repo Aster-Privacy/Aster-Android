@@ -1487,6 +1487,71 @@ class MailRepository @Inject constructor(
         editor.apply()
     }
 
+    private val seal_mark_prefs: android.content.SharedPreferences? by lazy {
+        runCatching {
+            context.getSharedPreferences(SEAL_MARK_PREFS, android.content.Context.MODE_PRIVATE)
+        }.getOrNull()
+    }
+
+    private val seal_mark_writes = java.util.concurrent.atomic.AtomicInteger()
+
+    @Volatile
+    private var seal_marks_partial: Boolean? = null
+
+    private fun seal_marks_incomplete(): Boolean {
+        seal_marks_partial?.let { return it }
+        val prefs = seal_mark_prefs ?: return false
+        val partial = runCatching {
+            if (!prefs.contains(SEAL_MARK_SINCE_KEY)) {
+                prefs.edit().putLong(SEAL_MARK_SINCE_KEY, System.currentTimeMillis().coerceAtLeast(1L)).apply()
+            }
+            prefs.getLong(SEAL_MARK_SINCE_KEY, 0L) != 0L || prefs.getLong(SEAL_MARK_PRUNED_KEY, 0L) != 0L
+        }.getOrDefault(true)
+        seal_marks_partial = partial
+        return partial
+    }
+
+    private fun is_seal_marked(mail_item_id: String): Boolean {
+        val prefs = seal_mark_prefs ?: return false
+        val key = own_authored_key(mail_item_id) ?: return false
+        return runCatching { prefs.contains(key) }.getOrDefault(false)
+    }
+
+    private fun remember_seal_mark(mail_item_id: String) {
+        val prefs = seal_mark_prefs ?: return
+        runCatching {
+            val key = own_authored_key(mail_item_id) ?: return
+            if (prefs.contains(key)) return
+            prefs.edit().putLong(key, System.currentTimeMillis()).apply()
+            if (seal_mark_writes.incrementAndGet() % OWN_AUTHORED_PRUNE_EVERY == 0) prune_seal_marks(prefs)
+        }
+    }
+
+    private fun prune_seal_marks(prefs: android.content.SharedPreferences) {
+        val entries = prefs.all
+        if (entries.size <= SEAL_MARK_MAX_ENTRIES) return
+        val editor = prefs.edit()
+        entries.entries
+            .filter { it.key != SEAL_MARK_PRUNED_KEY && it.key != SEAL_MARK_SINCE_KEY }
+            .sortedBy { (it.value as? Long) ?: 0L }
+            .take(entries.size - SEAL_MARK_MAX_ENTRIES)
+            .forEach { editor.remove(it.key) }
+        editor.putLong(SEAL_MARK_PRUNED_KEY, Long.MAX_VALUE)
+        editor.apply()
+        seal_marks_partial = true
+    }
+
+    fun forget_seal_marks(user_id: String) {
+        InboundAttachmentKeyStore.forget_seal_marks()
+        if (user_id.isBlank()) return
+        val prefs = seal_mark_prefs ?: return
+        runCatching {
+            val editor = prefs.edit()
+            prefs.all.keys.filter { it.startsWith("$user_id:") }.forEach { editor.remove(it) }
+            editor.apply()
+        }
+    }
+
     fun forget_own_authored(user_id: String) {
         if (user_id.isBlank()) return
         val prefs = own_authored_prefs ?: return
@@ -1811,6 +1876,11 @@ class MailRepository @Inject constructor(
     }
 
     init {
+        InboundAttachmentKeyStore.attach_seal_marks(
+            lookup = { id -> is_seal_marked(id) },
+            record = { id -> remember_seal_mark(id) },
+            incomplete = { seal_marks_incomplete() },
+        )
         LocalDraftActivity.attach { draft_id -> is_draft_in_use(draft_id) }
         ratchet_decryptor.use_lane_stripper { item_id -> strip_recovery_lanes(item_id) }
         app_scope.launch { runCatching { reconcile_pending_sends() } }
@@ -6746,7 +6816,7 @@ class MailRepository @Inject constructor(
                     content_id = meta.content_id,
                     mail_item_id = att.mail_item_id,
                     seq_num = att.seq_num,
-                    is_unverified = meta.verification_failed,
+                    is_unverified = attachment_row_unverified(att.mail_item_id, att.seq_num, meta),
                 )
             }
         }
@@ -6754,16 +6824,51 @@ class MailRepository @Inject constructor(
             DecryptedMimeAttachments.merge_into(id, server[id].orEmpty())
         }
         synchronized(attachment_meta_cache) {
-            merged.forEach { (id, list) -> attachment_meta_cache[id] = list }
+            merged.forEach { (id, list) ->
+                if (!InboundAttachmentKeyStore.needs_sealed_list(id)) attachment_meta_cache[id] = list
+            }
         }
         return merged.filterValues { it.isNotEmpty() }
+    }
+
+    private fun belongs_to_message(row_mail_item_id: String?, seq_num: Int?, shown_mail_item_id: String): Boolean =
+        row_mail_item_id == shown_mail_item_id && InboundAttachmentKeyStore.is_row_listed(row_mail_item_id, seq_num)
+
+    private fun attachment_row_unverified(mail_item_id: String?, seq_num: Int?, meta: AttachmentMeta): Boolean {
+        if (meta.verification_failed) return true
+        if (!InboundAttachmentKeyStore.is_sealed(mail_item_id)) return false
+        return InboundAttachmentKeyStore.entry(mail_item_id, seq_num)?.sealed != true
+    }
+
+    private suspend fun restore_sealed_list(mail_item_id: String?) {
+        if (!InboundAttachmentKeyStore.needs_sealed_list(mail_item_id)) return
+        runCatching { fetch_single_message(mail_item_id!!) }
+    }
+
+    private suspend fun fetch_owned_attachment(
+        attachment_id: String,
+        expected_mail_item_id: String?,
+        expected_seq_num: Int?,
+    ): org.astermail.android.api.mail.AttachmentResponse {
+        val att = mail_api.get_attachment(attachment_id)
+        if (expected_mail_item_id != null && att.mail_item_id != expected_mail_item_id) {
+            throw IllegalStateException("attachment belongs to another message")
+        }
+        if (att.id != attachment_id || (expected_seq_num != null && att.seq_num != expected_seq_num)) {
+            throw IllegalStateException("attachment is not the requested part")
+        }
+        restore_sealed_list(att.mail_item_id)
+        if (!InboundAttachmentKeyStore.is_row_listed(att.mail_item_id, att.seq_num)) {
+            throw IllegalStateException("attachment is not listed by its message")
+        }
+        return att
     }
 
     private fun decrypt_batch_attachment_metas(
         items: Map<String, List<org.astermail.android.api.mail.AttachmentMetaItem>>,
     ): Map<String, List<Pair<org.astermail.android.api.mail.AttachmentMetaItem, AttachmentMeta>>> =
-        items.mapValues { (_, rows) ->
-            rows.filter { InboundAttachmentKeyStore.is_row_listed(it.mail_item_id, it.seq_num) }.map { att ->
+        items.mapValues { (parent_id, rows) ->
+            rows.filter { belongs_to_message(it.mail_item_id, it.seq_num, parent_id) }.map { att ->
                 att to decrypt_attachment_meta(
                     att.encrypted_meta,
                     att.meta_nonce,
@@ -6778,9 +6883,10 @@ class MailRepository @Inject constructor(
         mail_item_id: String,
     ): Result<List<org.astermail.android.ui.mail.MessageAttachment>> {
         return try {
+            restore_sealed_list(mail_item_id)
             val api_response = mail_api.list_attachments(mail_item_id)
             val api_attachments = api_response.attachments
-                .filter { InboundAttachmentKeyStore.is_row_listed(it.mail_item_id, it.seq_num) }
+                .filter { belongs_to_message(it.mail_item_id, it.seq_num, mail_item_id) }
             var metas = api_attachments.map { att ->
                 decrypt_attachment_meta(
                     att.encrypted_meta,
@@ -6815,7 +6921,7 @@ class MailRepository @Inject constructor(
                     content_id = meta.content_id,
                     mail_item_id = att.mail_item_id,
                     seq_num = att.seq_num,
-                    is_unverified = meta.verification_failed,
+                    is_unverified = attachment_row_unverified(att.mail_item_id, att.seq_num, meta),
                 )
             }
             Result.success(DecryptedMimeAttachments.merge_into(mail_item_id, resolved))
@@ -6850,14 +6956,19 @@ class MailRepository @Inject constructor(
 
     suspend fun fetch_attachment(
         attachment_id: String,
+        expected_mail_item_id: String? = null,
+        expected_seq_num: Int? = null,
     ): Result<org.astermail.android.ui.mail.MessageAttachment> {
         if (DecryptedMimeAttachments.is_local(attachment_id)) {
+            if (!DecryptedMimeAttachments.owned_by(attachment_id, expected_mail_item_id)) {
+                return Result.failure(NoSuchElementException())
+            }
             return DecryptedMimeAttachments.attachment_for(attachment_id)
                 ?.let { Result.success(it) }
                 ?: Result.failure(NoSuchElementException())
         }
         return try {
-            val att = mail_api.get_attachment(attachment_id)
+            val att = fetch_owned_attachment(attachment_id, expected_mail_item_id, expected_seq_num)
             val meta = resolve_single_attachment_meta(att)
             Result.success(
                 org.astermail.android.ui.mail.MessageAttachment(
@@ -6871,7 +6982,7 @@ class MailRepository @Inject constructor(
                     content_id = meta.content_id,
                     mail_item_id = att.mail_item_id,
                     seq_num = att.seq_num,
-                    is_unverified = meta.verification_failed,
+                    is_unverified = attachment_row_unverified(att.mail_item_id, att.seq_num, meta),
                 ),
             )
         } catch (t: kotlin.coroutines.cancellation.CancellationException) {
@@ -6895,10 +7006,17 @@ class MailRepository @Inject constructor(
 
     suspend fun download_attachment(
         attachment_id: String,
+        expected_mail_item_id: String? = null,
+        expected_seq_num: Int? = null,
     ): Result<Pair<org.astermail.android.ui.mail.MessageAttachment, ByteArray>> {
-        if (DecryptedMimeAttachments.is_local(attachment_id)) return read_local_attachment(attachment_id)
+        if (DecryptedMimeAttachments.is_local(attachment_id)) {
+            if (!DecryptedMimeAttachments.owned_by(attachment_id, expected_mail_item_id)) {
+                return Result.failure(NoSuchElementException())
+            }
+            return read_local_attachment(attachment_id)
+        }
         return try {
-            val att = mail_api.get_attachment(attachment_id)
+            val att = fetch_owned_attachment(attachment_id, expected_mail_item_id, expected_seq_num)
             val (meta, data) = with_attachment_key_recovery(
                 att.mail_item_id,
                 rehydrate = { owner -> fetch_single_message(owner) },
@@ -6921,7 +7039,7 @@ class MailRepository @Inject constructor(
                     session_key = meta.session_key,
                     mail_item_id = att.mail_item_id,
                     seq_num = att.seq_num,
-                    is_unverified = meta.verification_failed,
+                    is_unverified = attachment_row_unverified(att.mail_item_id, att.seq_num, meta),
                 ),
                 data,
             ).let { Result.success(it) }
@@ -7531,6 +7649,11 @@ class MailRepository @Inject constructor(
         }.getOrNull()
     }
 
+    private fun ratchet_body_digest(body: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(body.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+
     private fun ratchet_body_candidate(envelope: DecryptedEnvelope): String? {
         val body_text = envelope.body_text
         val body_html = envelope.body_html
@@ -7810,8 +7933,13 @@ class MailRepository @Inject constructor(
         val sealed_fields_trusted =
             carries_sealed_details(ratchet_decrypted, is_unauthenticated, is_unconfirmed_sender)
         val sealed_details = bundle.details.takeIf { sealed_fields_trusted }
-        if (sealed_fields_trusted &&
-            InboundAttachmentKeyStore.register_sealed_manifest(message_id, attachment_manifest) &&
+        if (!is_undecryptable && !is_decrypt_pending) InboundAttachmentKeyStore.note_body_checked(message_id)
+        if (ratchet_decrypted &&
+            InboundAttachmentKeyStore.register_sealed_manifest(
+                message_id,
+                attachment_manifest,
+                ratchet_candidate?.let { ratchet_body_digest(it) },
+            ) &&
             message_id != null
         ) {
             synchronized(attachment_meta_cache) { attachment_meta_cache.remove(message_id) }
@@ -10198,6 +10326,11 @@ class MailRepository @Inject constructor(
         private const val OWN_AUTHORED_PREFS = "aster_own_authored"
         private const val OWN_AUTHORED_MAX_ENTRIES = 20000
         private const val OWN_AUTHORED_PRUNE_EVERY = 256
+        private const val SEAL_MARK_PREFS = "aster_sealed_lists"
+        private const val SEAL_MARK_MAX_ENTRIES = 50000
+        private const val SEAL_MARK_PRUNED_KEY = "pruned_before"
+        private const val SEAL_MARK_SINCE_KEY = "marks_since"
+
 
         private val ACTIVE_SCHEDULED_STATUSES = setOf("pending", "sending", "failed")
         private const val SCHEDULED_SNAPSHOT_MAX_PAGES = 50
