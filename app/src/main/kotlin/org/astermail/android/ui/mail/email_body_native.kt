@@ -1030,6 +1030,14 @@ internal fun reply_without_quote(body: String): String? = try {
     null
 }
 
+private const val NESTING_QUOTE_SELECTOR =
+    "blockquote, .aster_quote, .gmail_quote, .yahoo_quoted, .protonmail_quote"
+
+private fun outermost_quote(root: Element, selector: String): Element? =
+    root.select(selector).firstOrNull { candidate ->
+        candidate.parents().none { it.`is`(NESTING_QUOTE_SELECTOR) }
+    }
+
 private fun collapse_quoted_content(root: Element, forwarded_label: String) {
     collapse_first_quote(root, forwarded_label)
     reveal_orphaned_quotes(root)
@@ -1042,7 +1050,7 @@ private fun collapse_first_quote(root: Element, forwarded_label: String) {
         return
     }
     if (!already_collapsed(root)) {
-        root.selectFirst("div.aster_quote, div.gmail_quote")?.let { collapse_element(it) }
+        outermost_quote(root, "div.aster_quote, div.gmail_quote")?.let { collapse_element(it) }
     }
     if (!already_collapsed(root)) collapse_by_text_marker(root)
     if (!already_collapsed(root)) {
