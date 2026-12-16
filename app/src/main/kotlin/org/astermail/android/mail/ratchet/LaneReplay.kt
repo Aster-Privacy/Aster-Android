@@ -51,6 +51,7 @@ object LaneReplay {
     const val MAX_TOTAL_ENTRIES = 4096
     const val MAX_SENDERS = 256
     const val GLOBAL_FLOOR_KEY = "*"
+    const val FUTURE_MS = 24L * 60 * 60 * 1000
     private const val DIGEST_BYTES = 16
     private const val MAX_SAFE_INTEGER = 9_007_199_254_740_991L
     private val OPENING_RECORD_LABEL = "aster-bridge-opening-v2".toByteArray(Charsets.UTF_8)
@@ -252,6 +253,16 @@ object LaneReplay {
         )
     }
 
+    private fun horizon(): Long = System.currentTimeMillis() + FUTURE_MS
+
+    fun settle_times(stored: Any?): LaneReplayRecord {
+        val record = normalize(stored)
+        val limit = horizon()
+        val entries = record.e.filter { it.t <= limit }
+        val floor = if (record.f > limit) 1 else record.f
+        return LaneReplayRecord(if (entries.size < record.e.size) maxOf(floor, 1) else floor, entries)
+    }
+
     fun merge(primary: Any?, secondary: Any?): LaneReplayRecord {
         val first = normalize(primary)
         val second = normalize(secondary)
@@ -321,9 +332,12 @@ object LaneReplay {
         val records = LinkedHashMap<String, LaneReplayRecord>()
         for (sender in senders) {
             if (sender.isEmpty() || sender == GLOBAL_FLOOR_KEY) continue
-            records[sender] = merge(left.opt(sender), right.opt(sender))
+            records[sender] = settle_times(merge(left.opt(sender), right.opt(sender)))
         }
-        val (kept, global) = bound(records, maxOf(global_floor(left), global_floor(right)))
+        val (kept, global) = bound(
+            records,
+            settle_times(LaneReplayRecord(maxOf(global_floor(left), global_floor(right)), emptyList())).f,
+        )
         val merged = JSONObject()
         if (global > 0) merged.put(GLOBAL_FLOOR_KEY, LaneReplayRecord(global, emptyList()).to_json())
         kept.forEach { (sender, record) -> merged.put(sender, record.to_json()) }
@@ -331,7 +345,7 @@ object LaneReplay {
     }
 
     fun claim(stored: Any?, key: String, message: String, sent_at: Long): LaneReplayClaim {
-        val record = normalize(stored)
+        val record = settle_times(stored)
         val prior = record.e.firstOrNull { it.k == key }
         if (prior != null) {
             return LaneReplayClaim(
@@ -340,7 +354,7 @@ object LaneReplay {
                 changed = false,
             )
         }
-        if (!is_count(sent_at) || (record.f > 0 && sent_at <= record.f)) {
+        if (!is_count(sent_at) || sent_at > horizon() || (record.f > 0 && sent_at <= record.f)) {
             return LaneReplayClaim(LaneFreshness.REPLAYED, record, changed = false)
         }
         return LaneReplayClaim(

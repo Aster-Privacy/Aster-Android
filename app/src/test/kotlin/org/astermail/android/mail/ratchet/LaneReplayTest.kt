@@ -392,4 +392,42 @@ class LaneReplayTest {
         assertEquals(setOf("k-dotted"), vault.record_with_legacy_spelling("a.b@corp.example")?.e?.map { it.k }?.toSet())
         assertEquals(emptySet<String>(), vault.record_with_legacy_spelling("ab@corp.example")?.e?.map { it.k }?.toSet())
     }
+
+    @Test
+    fun a_send_time_far_in_the_future_is_refused_and_not_recorded() {
+        val now = System.currentTimeMillis()
+        val ahead = LaneReplay.claim(LaneReplay.EMPTY, "k1", "m1", now + 30 * DAY_MS)
+
+        assertEquals(LaneFreshness.REPLAYED, ahead.freshness)
+        assertFalse(ahead.changed)
+        assertEquals(LaneFreshness.FRESH, LaneReplay.claim(ahead.record, "k2", "m2", now).freshness)
+    }
+
+    @Test
+    fun a_stored_floor_far_in_the_future_is_ignored() {
+        val stored = JSONObject().put("f", System.currentTimeMillis() + 365 * DAY_MS).put("e", JSONArray())
+
+        assertEquals(LaneFreshness.FRESH, LaneReplay.claim(stored, "k1", "m1", System.currentTimeMillis()).freshness)
+    }
+
+    @Test
+    fun future_send_times_in_a_synced_copy_do_not_raise_the_floor_for_other_senders() {
+        val now = System.currentTimeMillis()
+        val crowded = JSONObject()
+        for (sender in 0..LaneReplay.MAX_SENDERS) {
+            crowded.put(
+                "s$sender@example.org",
+                LaneReplayRecord(0, listOf(LaneReplayEntry("k$sender", "m$sender", now + 3650 * DAY_MS))).to_json(),
+            )
+        }
+
+        val merged = LaneReplay.merge_maps(crowded, JSONObject())
+        val honest = LaneReplay.sender_record(merged, "honest@example.org")
+
+        assertEquals(LaneFreshness.FRESH, LaneReplay.claim(honest, "k", "m", now).freshness)
+    }
+
+    private companion object {
+        const val DAY_MS = 24L * 60 * 60 * 1000
+    }
 }
