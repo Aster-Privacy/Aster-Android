@@ -849,6 +849,14 @@ class MailViewModel @Inject constructor(
     private fun current_account_id_or_null(): String? =
         runCatching { repository.current_account_id() }.getOrNull()
 
+    fun lane_account(): String = current_account_id_or_null()?.trim().orEmpty()
+
+    internal fun direct_send_owner_holds(send_owner: String): Boolean {
+        val owner = send_owner.trim().takeIf { it.isNotEmpty() } ?: return false
+        val live = lane_account().takeIf { it.isNotEmpty() } ?: return false
+        return org.astermail.android.auth.same_account(owner, live)
+    }
+
     private fun cached_stats_for_account(): MailUserStatsResponse? =
         runCatching { folder_cache_store.cached_stats(repository.current_account_id()) }.getOrNull()
 
@@ -7748,7 +7756,11 @@ class MailViewModel @Inject constructor(
         priority: String? = null,
         reply_to_id: String? = null,
         post_quantum_consent: Map<String, String> = emptyMap(),
+        send_owner: String? = null,
     ): Result<org.astermail.android.api.send.SimpleSendResponse> = repository.durable_async {
+        if (send_owner != null && !direct_send_owner_holds(send_owner)) {
+            return@durable_async Result.failure(org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException(null))
+        }
         val optimistic_id = repository.begin_direct_optimistic_send(
             thread_token = thread_token,
             reply_to_id = reply_to_id,
@@ -7765,11 +7777,13 @@ class MailViewModel @Inject constructor(
         var delivered = false
         var mail_item_id: String? = null
         try {
-            val result = send_email_direct(
-                to, cc, bcc, subject, body_html, sender_email, sender_display_name, thread_token, expires_at,
-                expiry_password, attachments, sender_alias_hash, suppress_branding, allow_non_post_quantum,
-                force_pgp, pgp_recipients, ack_scope, priority, post_quantum_consent,
-            )
+            val result = org.astermail.android.mail.ratchet.with_queued_send_owner(send_owner) {
+                send_email_direct(
+                    to, cc, bcc, subject, body_html, sender_email, sender_display_name, thread_token, expires_at,
+                    expiry_password, attachments, sender_alias_hash, suppress_branding, allow_non_post_quantum,
+                    force_pgp, pgp_recipients, ack_scope, priority, post_quantum_consent,
+                )
+            }
             val response = result.getOrNull()
             delivered = result.isSuccess && response?.success == true
             mail_item_id = response?.mail_item_id
@@ -7987,7 +8001,11 @@ class MailViewModel @Inject constructor(
         ack_scope: String? = null,
         priority: String? = null,
         post_quantum_consent: Map<String, String> = emptyMap(),
+        send_owner: String? = null,
     ): Result<String> {
+        if (send_owner != null && !direct_send_owner_holds(send_owner)) {
+            return Result.failure(org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException(null))
+        }
         return repository.schedule_send_with_undo(
             to = to,
             cc = cc,
@@ -8011,6 +8029,7 @@ class MailViewModel @Inject constructor(
             ack_scope = ack_scope,
             priority = priority,
             post_quantum_consent = post_quantum_consent,
+            send_owner = send_owner,
         )
     }
 
@@ -8028,6 +8047,7 @@ class MailViewModel @Inject constructor(
         session_id: String? = null,
         on_id_assigned: ((String) -> Unit)? = null,
         attachments: List<ExternalAttachmentPayload> = emptyList(),
+        send_owner: String? = null,
     ): Result<String> {
         val result = repository.save_draft(
             subject = subject,
@@ -8044,6 +8064,7 @@ class MailViewModel @Inject constructor(
             on_id_assigned = on_id_assigned,
             attachments = attachments,
             queue_offline = true,
+            send_owner = send_owner,
         )
         if (result.isSuccess && repository.is_network_available()) invalidate_caches(listOf("drafts"))
         return result
@@ -8062,6 +8083,7 @@ class MailViewModel @Inject constructor(
         thread_token: String? = null,
         session_id: String? = null,
         attachments_loader: (suspend () -> List<ExternalAttachmentPayload>)? = null,
+        send_owner: String? = null,
         on_complete: (Boolean) -> Unit,
     ) {
         viewModelScope.launch {
@@ -8089,6 +8111,7 @@ class MailViewModel @Inject constructor(
                     session_id = session_id,
                     attachments = attachments,
                     queue_offline = true,
+                    send_owner = send_owner,
                 )
             }
             if (result.isSuccess) {
@@ -8117,7 +8140,11 @@ class MailViewModel @Inject constructor(
         sender_alias_hash: String? = null,
         allow_non_post_quantum: Boolean = false,
         post_quantum_consent: Map<String, String> = emptyMap(),
+        send_owner: String? = null,
     ): Result<String> {
+        if (send_owner != null && !direct_send_owner_holds(send_owner)) {
+            return Result.failure(org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException(null))
+        }
         return repository.schedule_email(
             subject = subject,
             body_html = body_html,
@@ -8130,6 +8157,7 @@ class MailViewModel @Inject constructor(
             sender_alias_hash = sender_alias_hash,
             allow_non_post_quantum = allow_non_post_quantum,
             post_quantum_consent = post_quantum_consent,
+            send_owner = send_owner,
         )
     }
 

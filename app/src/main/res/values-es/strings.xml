@@ -299,6 +299,7 @@
     <string name="sending_in_countdown">Enviando en %d s</string>
     <string name="reaction_sent">Reacción enviada</string>
     <string name="undo_send_too_late">Tu mensaje ya se envió</string>
+    <string name="undo_send_held">Tu mensaje no se envió. Está en Borradores de su cuenta.</string>
     <string name="sent_message_toast">Mensaje enviado</string>
     <string name="sent_message_view">Ver mensaje</string>
     <string name="undo">Deshacer</string>
@@ -3804,6 +3805,7 @@
     <string name="alias_sending_allow_a11y">Permitir el envío desde %1$s</string>
     <string name="alias_sending_update_failed">No se pudo actualizar el envío de este alias. Inténtalo de nuevo.</string>
     <string name="reply_from_mismatch_banner">Este correo se recibió en %1$s, pero tu respuesta se enviará desde %2$s.</string>
+    <string name="recipient_lane_key_missing">Aster no encuentra la clave de recuperación actual de %1$s, así que tus mensajes para esta persona no incluyen una copia de recuperación. Siguen cifrados de extremo a extremo. Si no esperabas esto, confírmalo con esta persona por otro medio.</string>
     <string name="reply_from_mismatch_send_from">Enviar desde %1$s</string>
     <string name="reply_from_mismatch_dismiss">Descartar</string>
     <string name="error_alias_sending_disabled">El envío desde este alias está desactivado. Para enviar desde él, activa primero el envío.</string>

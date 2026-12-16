@@ -93,6 +93,11 @@ fun undo_send_events(
             app_toast.show(context.getString(R.string.undo_send_too_late))
         }
     }
+    LaunchedEffect(undo_vm) {
+        undo_vm.undo_send_held.collect {
+            app_toast.show(context.getString(R.string.undo_send_held))
+        }
+    }
 }
 
 private const val SENT_MESSAGE_TOAST_MS = 6_000L

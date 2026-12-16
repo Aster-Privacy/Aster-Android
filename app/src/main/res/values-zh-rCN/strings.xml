@@ -298,6 +298,7 @@
     <string name="sending_in_countdown">%d 秒后发送</string>
     <string name="reaction_sent">已发送回应</string>
     <string name="undo_send_too_late">你的邮件已发送</string>
+    <string name="undo_send_held">邮件未发送。它在所属账户的草稿中。</string>
     <string name="sent_message_toast">邮件已发送</string>
     <string name="sent_message_view">查看邮件</string>
     <string name="undo">撤销</string>
@@ -3749,6 +3750,7 @@
     <string name="alias_sending_allow_a11y">允许从 %1$s 发送</string>
     <string name="alias_sending_update_failed">无法更新此别名的发送设置。请重试。</string>
     <string name="reply_from_mismatch_banner">这封邮件是通过 %1$s 收到的，但你的回复将从 %2$s 发送。</string>
+    <string name="recipient_lane_key_missing">Aster 找不到 %1$s 当前的恢复密钥，因此你发给对方的邮件不包含恢复副本。邮件仍然是端到端加密的。如果你没有预料到这种情况，请通过其他方式与对方确认。</string>
     <string name="reply_from_mismatch_send_from">从 %1$s 发送</string>
     <string name="reply_from_mismatch_dismiss">关闭</string>
     <string name="error_alias_sending_disabled">已停用从此别名发送。要从此别名发送，请先启用发送。</string>

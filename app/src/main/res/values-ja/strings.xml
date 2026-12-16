@@ -298,6 +298,7 @@
     <string name="sending_in_countdown">%d秒後に送信</string>
     <string name="reaction_sent">リアクションを送信しました</string>
     <string name="undo_send_too_late">メッセージはすでに送信されました</string>
+    <string name="undo_send_held">メッセージは送信されていません。元のアカウントの下書きにあります。</string>
     <string name="sent_message_toast">メッセージを送信しました</string>
     <string name="sent_message_view">メッセージを表示</string>
     <string name="undo">元に戻す</string>
@@ -3756,6 +3757,7 @@
     <string name="alias_sending_allow_a11y">%1$s からの送信を許可</string>
     <string name="alias_sending_update_failed">このエイリアスの送信設定を更新できませんでした。もう一度お試しください。</string>
     <string name="reply_from_mismatch_banner">このメールは %1$s で受信されましたが、返信は %2$s から送信されます。</string>
+    <string name="recipient_lane_key_missing">Aster は %1$s の現在の復旧キーを見つけられないため、この相手へのメッセージには復旧用コピーが含まれません。メッセージはエンドツーエンドで暗号化されたままです。心当たりがない場合は、別の方法で相手に確認してください。</string>
     <string name="reply_from_mismatch_send_from">%1$s から送信</string>
     <string name="reply_from_mismatch_dismiss">閉じる</string>
     <string name="error_alias_sending_disabled">このエイリアスからの送信は無効になっています。このエイリアスから送信するには、先に送信を有効にしてください。</string>

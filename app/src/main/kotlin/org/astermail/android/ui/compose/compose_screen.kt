@@ -161,6 +161,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.hilt.navigation.compose.hiltViewModel
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
@@ -1728,6 +1729,7 @@ private fun compose_screen_content(
         else -> "new"
     }
 
+    val compose_owner = remember { mail_vm.lane_account() }
     val opened_saved_draft = mode == "draft" && !draft_id.isNullOrBlank()
     val draft_save_mode = settings_state.preferences?.draft_save_mode
 
@@ -1757,6 +1759,7 @@ private fun compose_screen_content(
                 attachments_loader = {
                     draft_attachment_payloads(context, save_attachments, draft_attachment_cache)
                 },
+                send_owner = compose_owner,
                 on_complete = on_complete,
             )
         }
@@ -1849,6 +1852,7 @@ private fun compose_screen_content(
                 session_id = draft_session_id,
                 on_id_assigned = { assigned -> current_draft_id = assigned },
                 attachments = draft_payloads,
+                send_owner = compose_owner,
             )
             if (result.isSuccess) {
                 current_draft_id = result.getOrNull().orEmpty()
@@ -2222,6 +2226,10 @@ private fun compose_screen_content(
     }
 
     val send_lock = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
+    val lane_viewer = remember { java.util.UUID.randomUUID().toString() }
+    androidx.compose.runtime.DisposableEffect(lane_viewer) {
+        onDispose { org.astermail.android.mail.ratchet.RecoveryLaneDrops.forget_viewer(lane_viewer) }
+    }
     suspend fun claim_draft_for_send() {
         val claimed = mail_vm.claim_draft_session_for_send(draft_session_id, current_draft_id)
         if (!claimed.isNullOrBlank()) current_draft_id = claimed
@@ -2297,28 +2305,31 @@ private fun compose_screen_content(
                 null
             }
             claim_draft_for_send()
-            val result = mail_vm.send_email(
-                to = snapshot_to,
-                cc = snapshot_cc,
-                bcc = snapshot_bcc,
-                subject = snapshot_subject,
-                body_html = body_html,
-                sender_email = snapshot_from,
-                sender_display_name = display_name,
-                thread_token = resolved_thread_token,
-                expires_at = expires_at_iso,
-                expiry_password = expiry_password,
-                attachments = attachment_payloads,
-                sender_alias_hash = if (snapshot_from != user_email) alias_hash_map[snapshot_from]?.takeIf { it.isNotBlank() } else null,
-                suppress_branding = suppress_branding,
-                allow_non_post_quantum = allow_non_post_quantum,
-                force_pgp = snapshot_force_pgp,
-                pgp_recipients = snapshot_pgp_recipients,
-                ack_scope = draft_session_id,
-                priority = org.astermail.android.mail.MailPriorityRules.outgoing(priority),
-                reply_to_id = if (mode == "reply" || mode == "reply_all") reply_to?.takeIf { it.isNotBlank() } else null,
-                post_quantum_consent = post_quantum_consent,
-            )
+            val result = org.astermail.android.mail.ratchet.RecoveryLaneDrops.holding(compose_owner, lane_viewer, snapshot_to + snapshot_cc + snapshot_bcc) {
+                mail_vm.send_email(
+                    to = snapshot_to,
+                    cc = snapshot_cc,
+                    bcc = snapshot_bcc,
+                    subject = snapshot_subject,
+                    body_html = body_html,
+                    sender_email = snapshot_from,
+                    sender_display_name = display_name,
+                    thread_token = resolved_thread_token,
+                    expires_at = expires_at_iso,
+                    expiry_password = expiry_password,
+                    attachments = attachment_payloads,
+                    sender_alias_hash = if (snapshot_from != user_email) alias_hash_map[snapshot_from]?.takeIf { it.isNotBlank() } else null,
+                    suppress_branding = suppress_branding,
+                    allow_non_post_quantum = allow_non_post_quantum,
+                    force_pgp = snapshot_force_pgp,
+                    pgp_recipients = snapshot_pgp_recipients,
+                    ack_scope = draft_session_id,
+                    priority = org.astermail.android.mail.MailPriorityRules.outgoing(priority),
+                    reply_to_id = if (mode == "reply" || mode == "reply_all") reply_to?.takeIf { it.isNotBlank() } else null,
+                    post_quantum_consent = post_quantum_consent,
+                    send_owner = compose_owner,
+                )
+            }
             result.fold(
                 onSuccess = { resp ->
                     is_sending = false
@@ -2709,19 +2720,22 @@ private fun compose_screen_content(
                 }
                 val scheduled_at = chosen_scheduled_at ?: java.time.Instant.now().plus(java.time.Duration.ofMillis(DEFAULT_SCHEDULE_DELAY_MS)).toString()
                 claim_draft_for_send()
-                val result = mail_vm.schedule_email(
-                    to = snap_to,
-                    cc = snap_cc,
-                    bcc = snap_bcc,
-                    subject = snap_subject,
-                    body_html = body_html,
-                    sender_email = snap_from,
-                    sender_display_name = resolve_sender_display_name(snap_from),
-                    scheduled_at = scheduled_at,
-                    sender_alias_hash = if (snap_from != user_email) alias_hash_map[snap_from]?.takeIf { it.isNotBlank() } else null,
-                    allow_non_post_quantum = allow_non_post_quantum,
-                    post_quantum_consent = post_quantum_consent,
-                )
+                val result = org.astermail.android.mail.ratchet.RecoveryLaneDrops.holding(compose_owner, lane_viewer, snap_to + snap_cc + snap_bcc) {
+                    mail_vm.schedule_email(
+                        to = snap_to,
+                        cc = snap_cc,
+                        bcc = snap_bcc,
+                        subject = snap_subject,
+                        body_html = body_html,
+                        sender_email = snap_from,
+                        sender_display_name = resolve_sender_display_name(snap_from),
+                        scheduled_at = scheduled_at,
+                        sender_alias_hash = if (snap_from != user_email) alias_hash_map[snap_from]?.takeIf { it.isNotBlank() } else null,
+                        allow_non_post_quantum = allow_non_post_quantum,
+                        post_quantum_consent = post_quantum_consent,
+                        send_owner = compose_owner,
+                    )
+                }
                 is_sending = false
                 send_lock.set(false)
                 result.fold(
@@ -2750,30 +2764,33 @@ private fun compose_screen_content(
                     null
                 }
                 claim_draft_for_send()
-                val result = mail_vm.schedule_send_with_undo(
-                    to = snap_to,
-                    cc = snap_cc,
-                    bcc = snap_bcc,
-                    subject = snap_subject,
-                    body_html = body_html,
-                    sender_email = snap_from,
-                    sender_display_name = resolve_sender_display_name(snap_from),
-                    thread_token = resolved_thread_token,
-                    expires_at = expires_at_iso,
-                    expiry_password = expiry_password,
-                    attachments = attachment_payloads,
-                    sender_alias_hash = if (snap_from != user_email) alias_hash_map[snap_from]?.takeIf { it.isNotBlank() } else null,
-                    suppress_branding = suppress_branding,
-                    undo_seconds = undo_send_seconds,
-                    draft_id = current_draft_id.takeIf { it.isNotBlank() },
-                    allow_non_post_quantum = allow_non_post_quantum,
-                    reply_to_id = if (mode == "reply" || mode == "reply_all") reply_to?.takeIf { it.isNotBlank() } else null,
-                    force_pgp = snap_force_pgp,
-                    pgp_recipients = snap_pgp_recipients,
-                    ack_scope = draft_session_id,
-                    priority = org.astermail.android.mail.MailPriorityRules.outgoing(priority),
-                    post_quantum_consent = post_quantum_consent,
-                )
+                val result = org.astermail.android.mail.ratchet.RecoveryLaneDrops.holding(compose_owner, lane_viewer, snap_to + snap_cc + snap_bcc) {
+                    mail_vm.schedule_send_with_undo(
+                        to = snap_to,
+                        cc = snap_cc,
+                        bcc = snap_bcc,
+                        subject = snap_subject,
+                        body_html = body_html,
+                        sender_email = snap_from,
+                        sender_display_name = resolve_sender_display_name(snap_from),
+                        thread_token = resolved_thread_token,
+                        expires_at = expires_at_iso,
+                        expiry_password = expiry_password,
+                        attachments = attachment_payloads,
+                        sender_alias_hash = if (snap_from != user_email) alias_hash_map[snap_from]?.takeIf { it.isNotBlank() } else null,
+                        suppress_branding = suppress_branding,
+                        undo_seconds = undo_send_seconds,
+                        draft_id = current_draft_id.takeIf { it.isNotBlank() },
+                        allow_non_post_quantum = allow_non_post_quantum,
+                        reply_to_id = if (mode == "reply" || mode == "reply_all") reply_to?.takeIf { it.isNotBlank() } else null,
+                        force_pgp = snap_force_pgp,
+                        pgp_recipients = snap_pgp_recipients,
+                        ack_scope = draft_session_id,
+                        priority = org.astermail.android.mail.MailPriorityRules.outgoing(priority),
+                        post_quantum_consent = post_quantum_consent,
+                        send_owner = compose_owner,
+                    ).onSuccess { queued_id -> org.astermail.android.mail.ratchet.RecoveryLaneDrops.hand_off(lane_viewer, queued_id) }
+                }
                 is_sending = false
                 send_lock.set(false)
                 result.fold(
@@ -3062,6 +3079,31 @@ private fun compose_screen_content(
                         mismatch_acknowledged = true
                     },
                     on_dismiss = { mismatch_acknowledged = true },
+                )
+            }
+            val lane_account = mail_vm.lane_account()
+            val lane_drops by org.astermail.android.mail.ratchet.RecoveryLaneDrops.drops.collectAsStateWithLifecycle()
+            val lane_dropped_recipients = org.astermail.android.mail.ratchet.RecoveryLaneDrops.dropped_among(
+                lane_account,
+                to_chips + cc_chips + bcc_chips,
+                lane_drops,
+            )
+            val lane_lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+            var lane_has_sent by remember { mutableStateOf(false) }
+            LaunchedEffect(is_sending, sent) {
+                if (is_sending || sent) lane_has_sent = true
+            }
+            LaunchedEffect(lane_account, lane_dropped_recipients, is_sending, sent, lane_has_sent) {
+                if (lane_dropped_recipients.isEmpty() || is_sending || sent || lane_has_sent) return@LaunchedEffect
+                lane_lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+                    delay(org.astermail.android.mail.ratchet.RecoveryLaneDrops.SHOWN_AFTER_MS)
+                    org.astermail.android.mail.ratchet.RecoveryLaneDrops.mark_shown(lane_account, lane_viewer, lane_dropped_recipients)
+                }
+            }
+            lane_dropped_recipients.forEach { dropped ->
+                recipient_lane_key_missing_banner(
+                    email = dropped,
+                    on_dismiss = { org.astermail.android.mail.ratchet.RecoveryLaneDrops.dismiss(lane_account, dropped) },
                 )
             }
 
@@ -5258,6 +5300,55 @@ internal fun sender_mismatch_banner(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun recipient_lane_key_missing_banner(
+    email: String,
+    on_dismiss: () -> Unit,
+) {
+    val colors = AsterMaterial.colors
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = AsterSpacing.md, vertical = AsterSpacing.sm)
+            .acrylic(colors, AsterShapes.island, island_surface_color(colors))
+            .padding(horizontal = AsterSpacing.md, vertical = AsterSpacing.sm)
+            .testTag("recipient_lane_key_missing_banner"),
+    ) {
+        Row(verticalAlignment = Alignment.Top) {
+            Icon(
+                imageVector = TablerIcons.AlertTriangle,
+                contentDescription = null,
+                tint = colors.text_secondary,
+                modifier = Modifier
+                    .padding(top = 2.dp)
+                    .size(18.dp),
+            )
+            Spacer(Modifier.width(AsterSpacing.sm))
+            Text(
+                text = stringResource(R.string.recipient_lane_key_missing, email),
+                color = colors.text_primary,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            androidx.compose.material3.TextButton(
+                onClick = on_dismiss,
+                modifier = Modifier.testTag("recipient_lane_key_missing_dismiss"),
+            ) {
+                Text(
+                    text = stringResource(R.string.reply_from_mismatch_dismiss),
+                    color = colors.text_secondary,
+                    fontSize = 14.sp,
+                )
             }
         }
     }

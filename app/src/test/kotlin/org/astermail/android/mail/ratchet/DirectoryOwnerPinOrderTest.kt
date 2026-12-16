@@ -94,7 +94,7 @@ class DirectoryOwnerPinOrderTest {
     @Test
     fun `an endorsed key change is not adopted when the owner pin cannot be saved`() = runTest {
         val resolved = ResolvedRecipientBundle(bundle, true, DirectoryTrust.ENDORSED, OwnerPinStatus.FIRST, "owner")
-        coEvery { directory.resolve_recipient_bundle(any(), recipient_email, conversation_id, any()) } returns resolved
+        coEvery { directory.resolve_recipient_bundle(any(), recipient_email, conversation_id, any(), any(), any()) } returns resolved
 
         val thrown = send()
 
@@ -119,7 +119,7 @@ class DirectoryOwnerPinOrderTest {
         coEvery { state_store.load(conversation_id) } returns stored_session()
         val resolved = ResolvedRecipientBundle(bundle, true, DirectoryTrust.ENTRY, OwnerPinStatus.FIRST, "owner")
         coEvery {
-            directory.resolve_recipient_bundle(any(), recipient_email, conversation_id, "peer-identity")
+            directory.resolve_recipient_bundle(any(), recipient_email, conversation_id, "peer-identity", any(), any())
         } returns resolved
 
         val thrown = send()
@@ -138,7 +138,7 @@ class DirectoryOwnerPinOrderTest {
             OwnerPinStatus.FIRST,
             "owner",
         )
-        coEvery { directory.resolve_recipient_bundle(any(), recipient_email, conversation_id, any()) } returns other
+        coEvery { directory.resolve_recipient_bundle(any(), recipient_email, conversation_id, any(), any(), any()) } returns other
 
         send()
 

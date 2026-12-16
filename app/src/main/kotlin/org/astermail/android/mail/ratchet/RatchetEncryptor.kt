@@ -200,7 +200,14 @@ class RatchetEncryptor @Inject constructor(
         recipients: List<String>,
     ): PostQuantumCoverage {
         if (sender_email.isBlank()) return PostQuantumCoverage()
+        val owner = lane_drop_owner { session_key_store.get_user_id() }?.trim()?.takeIf { it.isNotEmpty() }
+        return with_queued_send_owner(owner) { check_post_quantum_coverage_for_owner(sender_email, recipients) }
+    }
 
+    private suspend fun check_post_quantum_coverage_for_owner(
+        sender_email: String,
+        recipients: List<String>,
+    ): PostQuantumCoverage {
         val missing = mutableListOf<String>()
         val refused = mutableListOf<String>()
         val downgraded = mutableListOf<String>()
@@ -220,6 +227,7 @@ class RatchetEncryptor @Inject constructor(
                     throw RatchetEncryptionException(recipient_email, "recipient address has no username to look up")
                 }
                 val stored_state = state_store.load(conversation_id)
+                require_owner(recipient_email)
                 val bootstrap = stored_state?.bootstrap
                 if (bootstrap != null) {
                     val session_identity = bootstrap.recipient_identity_key ?: stored_state?.remote_identity_key
@@ -228,12 +236,14 @@ class RatchetEncryptor @Inject constructor(
                         ?.identity_public
                         ?: session_key_store.get_ratchet_identity_public_b64()
                     val sender_changed = bootstrap.sender_identity_key != sender_identity_public
+                    require_owner(recipient_email)
                     val entry = if (sender_changed) {
                         address_directory.resolve_recipient_bundle(
                             username,
                             lookup_email,
                             conversation_id,
                             pin_email = recipient_email,
+                            hold = true,
                         )
                     } else {
                         try {
@@ -243,9 +253,12 @@ class RatchetEncryptor @Inject constructor(
                                 conversation_id,
                                 bootstrap.recipient_identity_key,
                                 pin_email = recipient_email,
+                                hold = true,
                             )
                         } catch (c: kotlinx.coroutines.CancellationException) {
                             throw c
+                        } catch (t: QueuedSendOwnerChangedException) {
+                            throw t
                         } catch (t: Throwable) {
                             if (is_lookup_unavailable(t)) throw t
                             null
@@ -275,6 +288,7 @@ class RatchetEncryptor @Inject constructor(
                         lookup_email,
                         conversation_id,
                         pin_email = recipient_email,
+                        hold = true,
                     )
                     note_evaluated_identity(recipient_email, entry?.bundle?.kem_identity_key)
                     if (entry == null) {
@@ -286,6 +300,7 @@ class RatchetEncryptor @Inject constructor(
                 }
             }.getOrElse {
                 if (it is CancellationException) throw it
+                if (it is QueuedSendOwnerChangedException) throw it
                 if (is_lookup_unavailable(it)) null else PostQuantumRecipientStatus.UNVERIFIED
             }
             if (status == null) {
@@ -350,6 +365,24 @@ class RatchetEncryptor @Inject constructor(
         without_one_time: Boolean = false,
     ): String? {
         if (recipients.isEmpty()) return null
+        val owner = lane_drop_owner { session_key_store.get_user_id() }
+        return with_queued_send_owner(owner) {
+            encrypt_envelope_for_owner(sender_email, recipients, body, allow_non_post_quantum, without_one_time)
+        }
+    }
+
+    private suspend fun require_owner(recipient: String?) {
+        require_queued_send_owner(recipient) { session_key_store.get_user_id() }
+    }
+
+    private suspend fun encrypt_envelope_for_owner(
+        sender_email: String,
+        recipients: List<String>,
+        body: String,
+        allow_non_post_quantum: Boolean,
+        without_one_time: Boolean,
+    ): String? {
+        require_owner(null)
         session_key_store.get_ratchet_identity_public_b64()
             ?: throw RatchetEncryptionException(null, "missing ratchet identity public key")
         session_key_store.get_ratchet_identity_jwk()
@@ -361,6 +394,7 @@ class RatchetEncryptor @Inject constructor(
         } catch (t: Throwable) {
             throw RatchetEncryptionException(null, "sender address identity unavailable", t)
         } ?: throw RatchetEncryptionException(null, "sender address identity unavailable")
+        require_owner(null)
         val sender_identity_public = sender_identity.identity_public
         val sender_identity_jwk = sender_identity.identity_jwk
         val own_address_identity = address_directory.own_address_identity(sender_email, sender_identity)
@@ -418,6 +452,7 @@ class RatchetEncryptor @Inject constructor(
             sender_identity_key = sender_identity_public,
             recipients = per_recipient,
         )
+        require_owner(null)
         return json.encodeToString(envelope)
     }
 
@@ -873,6 +908,7 @@ class RatchetEncryptor @Inject constructor(
         without_one_time: Boolean = false,
         sender_email: String = "",
     ): RecipientEncryption? {
+        require_owner(recipient_email)
         var state = state_store.load(conversation_id)
         if (state != null && state.bootstrap == null) {
             state = null
@@ -892,6 +928,7 @@ class RatchetEncryptor @Inject constructor(
             val sender_changed = boot.sender_identity_key != sender_identity_public
             var recipient_changed = false
             if (!sender_changed) {
+                require_owner(recipient_email)
                 resolved = try {
                     address_directory.resolve_recipient_bundle(
                         username,
@@ -950,7 +987,9 @@ class RatchetEncryptor @Inject constructor(
         var post_quantum_signed = false
 
         if (state == null) {
+            require_owner(recipient_email)
             val local_bundle = required_identity?.let { address_directory.local_address_bundle(recipient_email, it) }
+            if (local_bundle == null) require_owner(recipient_email)
             val directory_entry = if (local_bundle != null) null else try {
                 address_directory.resolve_recipient_bundle(
                     username,
@@ -1093,6 +1132,7 @@ class RatchetEncryptor @Inject constructor(
                 }
             }
 
+            require_owner(recipient_email)
             val x3dh_result = X3dh.perform_sender(
                 sender_identity_jwk = sender_identity_jwk,
                 recipient_identity_raw = recipient_identity_raw,
@@ -1179,6 +1219,7 @@ class RatchetEncryptor @Inject constructor(
             throw RecoveryLaneDowngradeException(recipient_email)
         }
 
+        require_owner(recipient_email)
         val encrypted = DoubleRatchet.encrypt(state, body)
 
         val recovery = try {
@@ -1200,6 +1241,8 @@ class RatchetEncryptor @Inject constructor(
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (changed: QueuedSendOwnerChangedException) {
+            throw changed
         } catch (unavailable: RecipientLookupUnavailableException) {
             throw unavailable
         } catch (refused: RecipientLaneKeyRejectedException) {
@@ -1210,7 +1253,9 @@ class RatchetEncryptor @Inject constructor(
             encrypted.message_key.fill(0)
         }
 
+        require_owner(recipient_email)
         state_store.save(state)
+        require_owner(recipient_email)
         syncer.sync(conversation_id, state)
 
         val data = RatchetRecipientData(
@@ -1257,10 +1302,20 @@ class RatchetEncryptor @Inject constructor(
         heal_sender_jwk: suspend () -> String?,
     ): RecoveryLane.Data? {
         val lane_key = lane_key_store.fetch_recipient_lane_key(recipient.identity_public, recipient_email)
+        require_owner(recipient_email)
+        val lane_owner = lane_drop_owner { session_key_store.get_user_id() }
         if (lane_key != null) {
             identity_pins.pin_lane_key(recipient_email)
-        } else if (identity_pins.lane_key_pin(recipient_email) != LaneSenderPin.UNPINNED) {
-            return null
+            RecoveryLaneDrops.note_key_present(lane_owner, recipient_email)
+        } else {
+            when (identity_pins.lane_key_pin(recipient_email)) {
+                LaneSenderPin.UNPINNED -> Unit
+                LaneSenderPin.PINNED -> {
+                    RecoveryLaneDrops.note_drop(lane_owner, recipient_email)
+                    return null
+                }
+                LaneSenderPin.UNREADABLE -> return null
+            }
         }
         val seal = { identity_jwk: String ->
             if (lane_key != null) {
@@ -1274,6 +1329,7 @@ class RatchetEncryptor @Inject constructor(
         } catch (_: RecoveryLane.SenderKeyMissingException) {
         }
         val healed = heal_sender_jwk() ?: return null
+        require_owner(recipient_email)
         return try {
             seal(healed)
         } catch (_: RecoveryLane.SenderKeyMissingException) {

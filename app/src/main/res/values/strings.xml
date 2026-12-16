@@ -573,6 +573,7 @@
     <string name="sending_in_countdown">Sending in %ds</string>
     <string name="reaction_sent">Reaction sent</string>
     <string name="undo_send_too_late">Your message was already sent</string>
+    <string name="undo_send_held">Your message wasn\'t sent. It\'s in Drafts for its account.</string>
     <string name="sent_message_toast">Message sent</string>
     <string name="sent_message_view">View message</string>
     <string name="save_draft">Save draft</string>
@@ -3828,6 +3829,7 @@
     <string name="alias_sending_allow_a11y">Allow sending from %1$s</string>
     <string name="alias_sending_update_failed">Couldn\'t update sending for this alias. Try again.</string>
     <string name="reply_from_mismatch_banner">This email was received on %1$s, but your reply is set to send from %2$s.</string>
+    <string name="recipient_lane_key_missing">Aster can\'t find the current recovery key for %1$s, so your messages to them don\'t include a recovery copy. They stay end-to-end encrypted. If you didn\'t expect this, check with them another way.</string>
     <string name="reply_from_mismatch_send_from">Send from %1$s</string>
     <string name="reply_from_mismatch_dismiss">Dismiss</string>
     <string name="error_alias_sending_disabled">Sending from this alias is disabled. To send from it, enable sending first.</string>

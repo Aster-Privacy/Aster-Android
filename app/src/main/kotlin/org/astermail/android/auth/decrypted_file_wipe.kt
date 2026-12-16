@@ -52,6 +52,9 @@ fun remove_email_image_disk_cache(cache_dir: File): Boolean =
 fun wipe_decrypted_caches(cache_dir: File): Int =
     DECRYPTED_CACHE_DIR_NAMES.sumOf { delete_children(File(cache_dir, it)) }
 
+fun wipe_held_drafts(files_dir: File): Int =
+    delete_children(File(files_dir, org.astermail.android.mail.HELD_DRAFTS_DIR_NAME))
+
 fun wipe_outbox_attachments(files_dir: File, pending_ids: Collection<String>?): Int {
     val dir = File(files_dir, OUTBOX_ATTACHMENTS_DIR_NAME)
     if (pending_ids == null) return delete_children(dir)

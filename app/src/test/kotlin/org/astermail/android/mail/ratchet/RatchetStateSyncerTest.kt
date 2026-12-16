@@ -28,6 +28,7 @@ import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import org.astermail.android.api.ratchet.PostStateOutcome
 import org.astermail.android.api.ratchet.PutStateOutcome
 import org.astermail.android.api.ratchet.RatchetApi
 import org.astermail.android.api.ratchet.RatchetStateResponse
@@ -210,5 +211,64 @@ class RatchetStateSyncerTest {
         val restored = RatchetStateSyncer(state_store, ratchet_api).fetch_from_server(conversation_id)
 
         assertEquals("remote", restored?.root_key)
+    }
+
+    @Test
+    fun `a sync for a queued send is refused when the session keys belong to another account`() = runTest {
+        coEvery { ratchet_api.fetch_state(any()) } returns null
+        coEvery { ratchet_api.post_state(any(), any(), any()) } returns PostStateOutcome.Success(stored(1))
+
+        val synced = with_queued_send_owner("user-2") {
+            RatchetStateSyncer(state_store, ratchet_api).sync(conversation_id, sample_state(conversation_id, "local"))
+        }
+
+        assertFalse(synced)
+        coVerify(exactly = 0) { ratchet_api.fetch_state(any()) }
+        coVerify(exactly = 0) { ratchet_api.post_state(any(), any(), any()) }
+        coVerify(exactly = 0) { ratchet_api.put_state(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `an account switch while the server state loads stops the first write`() = runTest {
+        var live_user = "user-1"
+        every { state_store.derive_sync_keys() } answers {
+            RatchetSyncKeys(sync_key.copyOf(), device_key.copyOf(), live_user)
+        }
+        coEvery { ratchet_api.fetch_state(any()) } coAnswers {
+            live_user = "user-2"
+            null
+        }
+        coEvery { ratchet_api.post_state(any(), any(), any()) } returns PostStateOutcome.Success(stored(1))
+
+        val synced = RatchetStateSyncer(state_store, ratchet_api)
+            .sync(conversation_id, sample_state(conversation_id, "local"))
+
+        assertFalse(synced)
+        coVerify(exactly = 0) { ratchet_api.post_state(any(), any(), any()) }
+        coVerify(exactly = 0) { state_store.raise_sync_floor(any(), any()) }
+    }
+
+    @Test
+    fun `an account switch while a conflicting state loads never merges it into the new account`() = runTest {
+        var live_user = "user-1"
+        every { state_store.derive_sync_keys() } answers {
+            RatchetSyncKeys(sync_key.copyOf(), device_key.copyOf(), live_user)
+        }
+        val readable = server_state(device_key, conversation_id, sample_state(conversation_id, "remote"))
+        var fetches = 0
+        coEvery { ratchet_api.fetch_state(any()) } coAnswers {
+            fetches += 1
+            if (fetches == 2) live_user = "user-2"
+            readable
+        }
+        coEvery { ratchet_api.put_state(any(), any(), any(), any()) } returns PutStateOutcome.Success(stored(4))
+
+        val synced = with_queued_send_owner("user-1") {
+            RatchetStateSyncer(state_store, ratchet_api).sync(conversation_id, sample_state(conversation_id, "local"))
+        }
+
+        assertFalse(synced)
+        coVerify(exactly = 0) { state_store.save(any()) }
+        coVerify(exactly = 0) { ratchet_api.put_state(any(), any(), any(), any()) }
     }
 }

@@ -298,6 +298,7 @@
     <string name="sending_in_countdown">Отправка через %d с</string>
     <string name="reaction_sent">Реакция отправлена</string>
     <string name="undo_send_too_late">Ваше сообщение уже отправлено</string>
+    <string name="undo_send_held">Сообщение не отправлено. Оно в черновиках своего аккаунта.</string>
     <string name="sent_message_toast">Сообщение отправлено</string>
     <string name="sent_message_view">Открыть сообщение</string>
     <string name="undo">Отменить</string>
@@ -3837,6 +3838,7 @@
     <string name="alias_sending_allow_a11y">Разрешить отправку с %1$s</string>
     <string name="alias_sending_update_failed">Не удалось обновить отправку для этого псевдонима. Повторите попытку.</string>
     <string name="reply_from_mismatch_banner">Это письмо получено на %1$s, но ваш ответ будет отправлен с %2$s.</string>
+    <string name="recipient_lane_key_missing">Aster не может найти текущий ключ восстановления для %1$s, поэтому ваши сообщения этому человеку отправляются без копии для восстановления. Они остаются защищены сквозным шифрованием. Если вы этого не ожидали, уточните это у него другим способом.</string>
     <string name="reply_from_mismatch_send_from">Отправить с %1$s</string>
     <string name="reply_from_mismatch_dismiss">Закрыть</string>
     <string name="error_alias_sending_disabled">Отправка с этого псевдонима отключена. Чтобы отправлять с него письма, сначала включите отправку.</string>
