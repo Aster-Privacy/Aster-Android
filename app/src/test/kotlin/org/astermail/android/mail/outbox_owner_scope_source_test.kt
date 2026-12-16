@@ -32,6 +32,7 @@ class outbox_owner_scope_source_test {
 
     private val dao = read("../core-storage/src/main/kotlin/org/astermail/android/storage/outbox/PendingSendDao.kt")
     private val auth = read("src/main/kotlin/org/astermail/android/auth/AuthRepository.kt")
+    private val mail = read("src/main/kotlin/org/astermail/android/mail/MailRepository.kt")
 
     private fun query_above(source: String, function: String): String {
         val at = source.indexOf(function)
@@ -68,5 +69,16 @@ class outbox_owner_scope_source_test {
     @Test
     fun signing_out_of_every_account_wipes_held_drafts() {
         assertTrue(auth.contains("if (current_id == null) runCatching { wipe_held_drafts(context.filesDir) }"))
+    }
+
+    @Test
+    fun held_draft_encoding_cannot_escape_as_an_uncaught_error() {
+        val at = mail.indexOf("private fun write_held_drafts(")
+        assertTrue(at >= 0)
+        val body = mail.substring(at, mail.indexOf("\n    }\n", at))
+        val guard = body.indexOf("runCatching {\n")
+        val encode = body.indexOf("encodeToString(")
+        assertTrue(encode >= 0)
+        assertTrue(guard in 0 until encode)
     }
 }

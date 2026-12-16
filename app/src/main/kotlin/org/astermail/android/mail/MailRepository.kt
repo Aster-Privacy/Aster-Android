@@ -2126,7 +2126,7 @@ class MailRepository @Inject constructor(
         if (!safety_draft_id.isNullOrBlank()) {
             runCatching { pending_send_dao().update_draft_id(pending_id, safety_draft_id) }
         }
-        safety_draft_id?.let { draft_versions[it] }?.let { remember_undo_draft_version(pending_id, it) }
+        safety_draft_id?.let { known_draft_version(it) }?.let { remember_undo_draft_version(pending_id, it) }
         if (clear_undo_canceled(pending_id)) {
             runCatching { pending_send_dao().delete_by_id(pending_id) }
             delete_outbox_attachments(pending_id)
@@ -2159,7 +2159,7 @@ class MailRepository @Inject constructor(
             }
             runCatching { UndoSendWorker.cancel(context, pending_id) }
             optimistic_send_store.remove(pending_id)
-            row.draft_id?.let { draft_versions[it] }?.let { remember_undo_draft_version(pending_id, it) }
+            row.draft_id?.let { known_draft_version(it) }?.let { remember_undo_draft_version(pending_id, it) }
             if (!sessionless && (owner == null || !send_owner_holds(owner))) {
                 _undo_send_held.tryEmit(Unit)
                 return false
@@ -2201,6 +2201,7 @@ class MailRepository @Inject constructor(
             delete_outbox_attachments(row.id)
             _draft_changes.tryEmit(Unit)
         }
+        val recorded_version = undo_draft_version(row.id)
         val server_draft = row.draft_id?.takeIf { is_uuid(it) }
         if (server_draft != null) {
             val current = try {
@@ -2212,24 +2213,31 @@ class MailRepository @Inject constructor(
                 return@withLock
             }
             if (!send_owner_holds(owner)) return@withLock
-            if (current.version != undo_draft_version(row.id)) {
-                drop_row()
-                return@withLock
+            if (recorded_version != null) {
+                if (current.version != recorded_version) {
+                    drop_row()
+                    return@withLock
+                }
+                draft_versions[server_draft] = current.version
             }
-            draft_versions[server_draft] = current.version
         }
+        val into_server_draft = server_draft != null && recorded_version != null
         val readable = runCatching { pending_send_dao().get_readable(row.id) }
         val content = readable.getOrNull()
         val restored = if (content == null) {
             if (readable.exceptionOrNull() !is OutboxPayloadException) return@withLock
             row.draft_id?.takeIf { it.isNotBlank() }
         } else {
-            restore_undone_draft(row.id, content, null, owner, strict_version = server_draft != null)
+            val target = if (server_draft != null && !into_server_draft) content.copy(draft_id = null) else content
+            restore_undone_draft(row.id, target, null, owner, strict_version = into_server_draft)
         }
         if (restored == null && content != null) return@withLock
         if (!send_owner_holds(owner)) return@withLock
         drop_row()
     }
+
+    private fun known_draft_version(draft_id: String): Int? =
+        draft_versions[draft_id] ?: draft_item_cache[draft_id]?.version
 
     private val undo_draft_version_prefs by lazy {
         context.getSharedPreferences(UNDO_DRAFT_VERSION_PREFS, android.content.Context.MODE_PRIVATE)
@@ -2965,12 +2973,15 @@ class MailRepository @Inject constructor(
         )
     }
 
-    private suspend fun refresh_failed_send_count() {
-        val rows = pending_rows_for_current_account() ?: return
-        val failed = rows
+    private suspend fun owned_failed_rows(): List<PendingSendEntity>? {
+        val rows = pending_rows_for_current_account() ?: return null
+        return rows
             .filter { it.status == STATUS_FAILED }
             .filter { row -> !row.account_id.isNullOrBlank() || adopt_ownerless_row(row.id, row) != null }
-            .sortedBy { it.created_at_ms }
+    }
+
+    private suspend fun refresh_failed_send_count() {
+        val failed = (owned_failed_rows() ?: return).sortedBy { it.created_at_ms }
         _failed_send_count.value = failed.size
         val acknowledged = acknowledged_failure_ids()
         val open = failed.filterNot { it.id in acknowledged }
@@ -2989,6 +3000,7 @@ class MailRepository @Inject constructor(
             settle_send_problem()
             return
         }
+        if (owned_failed_rows()?.any { it.id == pending_id } != true) return
         val readable = if (allow_non_post_quantum) {
             runCatching { pending_send_dao().get_readable(pending_id) }.getOrNull()
         } else {
@@ -3070,9 +3082,8 @@ class MailRepository @Inject constructor(
     }
 
     suspend fun retry_failed_sends() {
-        val rows = pending_rows_for_current_account() ?: return
+        val rows = owned_failed_rows() ?: return
         for (row in rows) {
-            if (row.status != STATUS_FAILED) continue
             runCatching { pending_send_dao().mark_pending(row.id) }
             forget_send_failure(row.id)
             optimistic_send_store.mark_phase(row.id, OptimisticSendPhase.SENDING, send_at_ms = System.currentTimeMillis())
@@ -3084,9 +3095,8 @@ class MailRepository @Inject constructor(
     }
 
     suspend fun discard_failed_sends() {
-        val rows = pending_rows_for_current_account() ?: return
+        val rows = owned_failed_rows() ?: return
         for (row in rows) {
-            if (row.status != STATUS_FAILED) continue
             runCatching { UndoSendWorker.cancel(context, row.id) }
             runCatching { pending_send_dao().delete_by_id(row.id) }
             delete_outbox_attachments(row.id)
@@ -9626,105 +9636,138 @@ class MailRepository @Inject constructor(
     )
 
     private val held_drafts = java.util.concurrent.ConcurrentHashMap<String, LinkedHashMap<String, HeldDraft>>()
+    private val unreadable_held_drafts = java.util.concurrent.ConcurrentHashMap<String, LinkedHashMap<String, HeldDraft>>()
 
     private fun held_drafts_file(owner: String): java.io.File? = runCatching {
         java.io.File(java.io.File(context.filesDir, HELD_DRAFTS_DIR_NAME), "${sha256_hex(owner)}.json")
     }.getOrNull()
 
-    private fun read_held_drafts(owner: String): LinkedHashMap<String, HeldDraft> {
-        val kept = LinkedHashMap<String, HeldDraft>()
-        val file = held_drafts_file(owner) ?: return kept
-        val stored = runCatching { if (file.isFile) file.readBytes() else null }.getOrNull() ?: return kept
-        val plaintext = runCatching { outbox_file_cipher.open(file.name, stored) }.getOrNull() ?: return kept
+    private fun read_held_drafts(owner: String): LinkedHashMap<String, HeldDraft>? {
+        val file = held_drafts_file(owner) ?: return null
+        val present = runCatching { file.exists() }.getOrNull() ?: return null
+        if (!present) return LinkedHashMap()
+        val stored = runCatching { file.readBytes() }.getOrNull() ?: return null
+        val plaintext = runCatching { outbox_file_cipher.open(file.name, stored) }.getOrNull() ?: return null
         try {
-            runCatching { outbox_json.decodeFromString<List<HeldDraft>>(String(plaintext, Charsets.UTF_8)) }
-                .getOrNull()
-                ?.forEach { kept[it.key] = it }
+            val decoded = runCatching {
+                outbox_json.decodeFromString<List<HeldDraft>>(String(plaintext, Charsets.UTF_8))
+            }.getOrNull() ?: return null
+            val kept = LinkedHashMap<String, HeldDraft>()
+            decoded.forEach { kept[it.key] = it }
+            return kept
         } finally {
             plaintext.fill(0)
         }
-        return kept
     }
 
-    private fun write_held_drafts(owner: String, drafts: Collection<HeldDraft>) {
-        val file = held_drafts_file(owner) ?: return
-        val dir = file.parentFile ?: return
-        if (drafts.isEmpty()) {
-            runCatching { file.delete() }
-            return
-        }
-        val plaintext = outbox_json.encodeToString(drafts.toList()).toByteArray(Charsets.UTF_8)
-        try {
-            runCatching {
+    private fun write_held_drafts(owner: String, drafts: Collection<HeldDraft>): Boolean {
+        val file = held_drafts_file(owner) ?: return false
+        val dir = file.parentFile ?: return false
+        if (drafts.isEmpty()) return runCatching { !file.exists() || file.delete() }.getOrDefault(false)
+        return runCatching {
+            val plaintext = outbox_json.encodeToString(drafts.toList()).toByteArray(Charsets.UTF_8)
+            try {
                 dir.mkdirs()
                 val staged = java.io.File(dir, "${file.name}.tmp")
                 staged.writeBytes(outbox_file_cipher.seal(file.name, plaintext))
                 if (!staged.renameTo(file)) {
                     file.delete()
-                    staged.renameTo(file)
+                    check(staged.renameTo(file))
                 }
+            } finally {
+                plaintext.fill(0)
             }
-        } finally {
-            plaintext.fill(0)
-        }
+        }.isSuccess
     }
 
-    private fun held_drafts_for(owner: String): LinkedHashMap<String, HeldDraft> =
-        held_drafts.computeIfAbsent(owner) { read_held_drafts(it) }
+    private fun held_drafts_for(owner: String): LinkedHashMap<String, HeldDraft>? {
+        held_drafts[owner]?.let { return it }
+        val loaded = read_held_drafts(owner) ?: return null
+        unreadable_held_drafts.remove(owner)?.let { unread ->
+            unread.forEach { (key, draft) ->
+                loaded.remove(key)
+                loaded[key] = draft
+            }
+            while (loaded.size > HELD_DRAFT_LIMIT) loaded.remove(loaded.keys.first())
+            write_held_drafts(owner, loaded.values)
+        }
+        held_drafts[owner] = loaded
+        return loaded
+    }
+
+    private fun held_drafts_snapshot(owner: String): List<HeldDraft> = synchronized(held_drafts) {
+        (held_drafts_for(owner) ?: unreadable_held_drafts[owner])?.values?.toList().orEmpty()
+    }
 
     private fun update_held_drafts(owner: String, change: (LinkedHashMap<String, HeldDraft>) -> Unit) {
         synchronized(held_drafts) {
-            val kept = LinkedHashMap(held_drafts_for(owner))
+            val loaded = held_drafts_for(owner)
+            val kept = LinkedHashMap(loaded ?: unreadable_held_drafts[owner] ?: LinkedHashMap())
             change(kept)
             while (kept.size > HELD_DRAFT_LIMIT) kept.remove(kept.keys.first())
+            if (loaded == null) {
+                if (kept.isEmpty()) unreadable_held_drafts.remove(owner) else unreadable_held_drafts[owner] = kept
+                return
+            }
             held_drafts[owner] = kept
             write_held_drafts(owner, kept.values)
         }
     }
 
-    private fun hold_refused_draft(owner: String, draft: HeldDraft) {
-        update_held_drafts(owner) { kept ->
+    private suspend fun update_held_drafts_off_main(owner: String, change: (LinkedHashMap<String, HeldDraft>) -> Unit) {
+        withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
+            runCatching { update_held_drafts(owner, change) }
+        }
+    }
+
+    private suspend fun hold_refused_draft(owner: String, draft: HeldDraft) {
+        update_held_drafts_off_main(owner) { kept ->
             kept.remove(draft.key)
             kept[draft.key] = draft
         }
     }
 
-    internal fun held_draft_count(owner: String): Int = synchronized(held_drafts) { held_drafts_for(owner).size }
+    private suspend fun release_held_draft(owner: String, draft: HeldDraft) {
+        update_held_drafts_off_main(owner) { kept ->
+            if (kept[draft.key] == draft) kept.remove(draft.key)
+        }
+    }
+
+    internal fun held_draft_count(owner: String): Int = held_drafts_snapshot(owner).size
 
     fun forget_held_drafts(account_id: String) {
         synchronized(held_drafts) {
             held_drafts.remove(account_id)
+            unreadable_held_drafts.remove(account_id)
             runCatching { held_drafts_file(account_id)?.delete() }
         }
     }
 
-    private fun drop_held_drafts_of_sent(owner: String?, draft_ids: Collection<String?>) {
+    private suspend fun drop_held_drafts_of_sent(owner: String?, draft_ids: Collection<String?>) {
         val account = owner?.trim()?.takeIf { it.isNotEmpty() } ?: return
         val sent = draft_ids.mapNotNull { it?.trim()?.takeIf { id -> id.isNotEmpty() } }.toSet()
         if (sent.isEmpty()) return
-        update_held_drafts(account) { kept ->
+        update_held_drafts_off_main(account) { kept ->
             kept.values.removeAll { it.existing_draft_id in sent || it.key in sent }
         }
     }
 
-    private suspend fun flush_held_drafts(owner: String) {
-        val held = synchronized(held_drafts) {
-            val taken = held_drafts_for(owner).values.toList()
-            held_drafts[owner] = LinkedHashMap()
-            write_held_drafts(owner, emptyList())
-            taken
+    private suspend fun is_held_draft_sending(owner: String, draft: HeldDraft): Boolean {
+        val draft_id = draft.existing_draft_id?.takeIf { it.isNotBlank() } ?: return false
+        return pending_rows_for_current_account().orEmpty().any {
+            it.account_id == owner && it.draft_id == draft_id && it.status != STATUS_UNDONE && it.status != STATUS_FAILED
         }
-        val sending = pending_rows_for_current_account().orEmpty()
-            .filter { it.account_id == owner && it.status != STATUS_UNDONE && it.status != STATUS_FAILED }
-            .mapNotNull { it.draft_id?.takeIf { id -> id.isNotBlank() } }
-            .toSet()
+    }
+
+    private suspend fun flush_held_drafts(owner: String) {
+        val held = held_drafts_snapshot(owner)
         for (draft in held) {
-            if (draft.existing_draft_id != null && draft.existing_draft_id in sending) continue
-            if (!send_owner_holds(owner)) {
-                hold_refused_draft(owner, draft)
+            if (!send_owner_holds(owner)) break
+            if (is_held_draft_sending(owner, draft)) {
+                release_held_draft(owner, draft)
                 continue
             }
-            save_draft(
+            val saved = save_draft(
                 subject = draft.subject,
                 body_html = draft.body_html,
                 sender_email = draft.sender_email,
@@ -9738,7 +9781,9 @@ class MailRepository @Inject constructor(
                 attachments = draft.attachments,
                 queue_offline = true,
                 send_owner = owner,
+                hold_if_refused = false,
             )
+            if (saved.isSuccess) release_held_draft(owner, draft)
         }
         if (held.isNotEmpty()) _draft_changes.tryEmit(Unit)
     }
