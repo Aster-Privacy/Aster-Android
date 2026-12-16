@@ -1018,13 +1018,7 @@ class RatchetIdentityPinStore @Inject constructor(
             return BootstrapClaim.UNKNOWN
         }
         val contact = contact_of(sender_email) ?: return BootstrapClaim.UNKNOWN
-        val key = LaneReplay.bootstrap_key(
-            sender_identity_key,
-            ephemeral,
-            recipient.pq_ciphertext,
-            recipient.header.dh_public,
-            recipient.header.message_number,
-        )
+        val keys = LaneReplay.bootstrap_record_keys(sender_identity_key, recipient) ?: return BootstrapClaim.UNKNOWN
         val message = LaneReplay.message(message_id)
         return mutex.withLock {
             try {
@@ -1036,7 +1030,7 @@ class RatchetIdentityPinStore @Inject constructor(
                     ).record
                 val outcome = LaneReplay.claim_bootstrap(
                     stored ?: LaneReplay.EMPTY,
-                    key,
+                    keys,
                     message,
                     System.currentTimeMillis(),
                     may_evict = sender_known,

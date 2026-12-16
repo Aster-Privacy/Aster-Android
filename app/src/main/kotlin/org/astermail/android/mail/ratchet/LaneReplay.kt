@@ -24,6 +24,8 @@ package org.astermail.android.mail.ratchet
 import org.astermail.android.crypto.ratchet.RatchetCrypto
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
 
 data class LaneReplayEntry(val k: String, val m: String, val t: Long)
 
@@ -51,6 +53,7 @@ object LaneReplay {
     const val GLOBAL_FLOOR_KEY = "*"
     private const val DIGEST_BYTES = 16
     private const val MAX_SAFE_INTEGER = 9_007_199_254_740_991L
+    private val OPENING_RECORD_LABEL = "aster-bridge-opening-v2".toByteArray(Charsets.UTF_8)
 
     val EMPTY = LaneReplayRecord(0, emptyList())
 
@@ -65,12 +68,12 @@ object LaneReplay {
 
     fun message(message_id: String): String = short_digest(message_id)
 
-    fun bootstrap_key(
+    fun legacy_bootstrap_key(
         sender_identity_key: String,
         ephemeral_key: String,
         pq_ciphertext: String?,
         dh_public: String,
-        message_number: Int,
+        message_number: String,
     ): String = short_digest(
         listOf(
             "bootstrap",
@@ -78,9 +81,67 @@ object LaneReplay {
             ephemeral_key,
             pq_ciphertext.orEmpty(),
             dh_public,
-            message_number.toString(),
+            message_number,
         ).joinToString("\n"),
     )
+
+    private fun decoded_part(value: String?): ByteArray? {
+        if (value.isNullOrEmpty()) return null
+        return runCatching { RatchetCrypto.b64_decode(value) }.getOrNull()
+    }
+
+    private fun canonical_text(value: String): String =
+        decoded_part(value)?.let { RatchetCrypto.b64_encode(it) } ?: value
+
+    private fun wire_message_number(value: Int): Long? = if (value < 0) null else value.toLong()
+
+    fun opening_record_key(sender_identity_key: String, recipient: RatchetRecipientData): String? {
+        val framed = ByteArrayOutputStream()
+        framed.write(OPENING_RECORD_LABEL)
+        for (value in listOf(
+            sender_identity_key,
+            recipient.ephemeral_key,
+            recipient.header.dh_public,
+            recipient.nonce,
+            recipient.ciphertext,
+        )) {
+            val part = decoded_part(value) ?: return null
+            framed.write(ByteBuffer.allocate(Long.SIZE_BYTES).putLong(part.size.toLong()).array())
+            framed.write(part)
+        }
+        val message_number = wire_message_number(recipient.header.message_number) ?: return null
+        framed.write(ByteBuffer.allocate(Int.SIZE_BYTES).putInt(message_number.toInt()).array())
+        return RatchetCrypto.b64_encode(
+            RatchetCrypto.sha256(framed.toByteArray()).copyOfRange(0, DIGEST_BYTES),
+        )
+    }
+
+    fun bootstrap_record_keys(sender_identity_key: String, recipient: RatchetRecipientData): List<String>? {
+        val key = opening_record_key(sender_identity_key, recipient) ?: return null
+        val ephemeral_key = recipient.ephemeral_key ?: return null
+        val message_number = wire_message_number(recipient.header.message_number) ?: return null
+        val as_sent = legacy_bootstrap_key(
+            sender_identity_key,
+            ephemeral_key,
+            recipient.pq_ciphertext,
+            recipient.header.dh_public,
+            recipient.header.message_number.toString(),
+        )
+        val pq_ciphertext = recipient.pq_ciphertext
+        val handshake_pq = if (recipient.pq_key_id != null && !pq_ciphertext.isNullOrEmpty()) {
+            canonical_text(pq_ciphertext)
+        } else {
+            null
+        }
+        val as_encoded = legacy_bootstrap_key(
+            canonical_text(sender_identity_key),
+            canonical_text(ephemeral_key),
+            handshake_pq,
+            canonical_text(recipient.header.dh_public),
+            message_number.toString(),
+        )
+        return listOf(key, as_sent, as_encoded).distinct()
+    }
 
     fun claim_bootstrap(
         stored: Any?,
@@ -88,14 +149,40 @@ object LaneReplay {
         message: String,
         now: Long,
         may_evict: Boolean = true,
+    ): BootstrapRecordClaim = claim_bootstrap(stored, listOf(key), message, now, may_evict)
+
+    fun claim_bootstrap(
+        stored: Any?,
+        keys: List<String>,
+        message: String,
+        now: Long,
+        may_evict: Boolean = true,
     ): BootstrapRecordClaim {
         val record = normalize(stored)
+        val key = keys.firstOrNull() ?: return BootstrapRecordClaim(BootstrapClaim.UNKNOWN, record, changed = false)
         val prior = record.e.firstOrNull { it.k == key }
         if (prior != null) {
             return BootstrapRecordClaim(
                 if (prior.m == message) BootstrapClaim.SAME_MESSAGE else BootstrapClaim.REPLAYED,
                 record,
                 changed = false,
+            )
+        }
+        val legacy = keys.drop(1).filter { it != key }
+        val old_entries = record.e.filter { it.k in legacy }
+        if (old_entries.map { it.m }.toSet().size > 1) {
+            return BootstrapRecordClaim(BootstrapClaim.REPLAYED, record, changed = false)
+        }
+        val old = old_entries.firstOrNull()
+        if (old != null) {
+            val claim = if (old.m == message) BootstrapClaim.SAME_MESSAGE else BootstrapClaim.REPLAYED
+            if (!may_evict && record.e.size >= MAX_ENTRIES) {
+                return BootstrapRecordClaim(claim, record, changed = false)
+            }
+            return BootstrapRecordClaim(
+                claim,
+                cap(LaneReplayRecord(record.f, record.e + LaneReplayEntry(key, old.m, old.t))),
+                changed = true,
             )
         }
         if (!may_evict && record.e.size >= MAX_ENTRIES) {
