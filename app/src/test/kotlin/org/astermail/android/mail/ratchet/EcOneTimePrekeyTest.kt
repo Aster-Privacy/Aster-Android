@@ -235,6 +235,7 @@ class EcOneTimePrekeyTest {
         ids: Iterator<Int>? = null,
         signing_key: DerivedAddressKey? = null,
         advertise: Boolean = false,
+        retired: Set<Int> = emptySet(),
     ) = EcOneTimePrekeyService(
         store = store(storage, api),
         ratchet_api = api,
@@ -247,6 +248,7 @@ class EcOneTimePrekeyTest {
         },
         bundle_signing_key = { signing_key },
         advertise_handshake_v5 = advertise,
+        retired_key_id = { it in retired },
     )
 
     private fun accepted(available: Int = 0, target: Int = 3, max_upload: Int = 100) =
@@ -612,6 +614,16 @@ class EcOneTimePrekeyTest {
         assertEquals(2, service(storage, api, ids = ids).replenish())
 
         assertEquals(listOf(6, 7), api.uploads.single().prekeys.map { it.key_id })
+    }
+
+    @Test
+    fun refill_never_reuses_a_key_id_already_used_by_an_opening() = runTest {
+        val api = EcPrekeyFakeApi(status = accepted(target = 2))
+        val ids = listOf(6, 8, 7).iterator()
+
+        assertEquals(2, service(MemoryEcSecretStorage(), api, ids = ids, retired = setOf(6)).replenish())
+
+        assertEquals(listOf(8, 7), api.uploads.single().prekeys.map { it.key_id })
     }
 
     @Test

@@ -1051,6 +1051,24 @@ class RatchetIdentityPinStore @Inject constructor(
         }
     }
 
+    suspend fun bootstrap_pending(sender_email: String, message_id: String?): Boolean {
+        if (message_id.isNullOrBlank()) return false
+        val contact = contact_of(sender_email) ?: return false
+        val message = LaneReplay.message(message_id)
+        return mutex.withLock {
+            try {
+                val scope = refresh_scope()
+                val stored = stored_lane_records(scope, bootstrap_seen_prefix, lane_contacts(sender_email, contact))
+                    ?: return@withLock true
+                LaneReplay.holds_pending(stored.record, message)
+            } catch (c: kotlinx.coroutines.CancellationException) {
+                throw c
+            } catch (_: Throwable) {
+                true
+            }
+        }
+    }
+
     fun highest_x3dh_version(conversation_id: String): Int {
         if (conversation_id.isBlank()) return 0
         return read_int(refresh_scope(), x3dh_key(conversation_id))

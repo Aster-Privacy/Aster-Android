@@ -459,4 +459,33 @@ class RatchetOwnerKeyPinTest {
             store.claim_bootstrap("bob@astermail.org", identity, opening(" \r\n\t$dh"), "m1"),
         )
     }
+
+    @Test
+    fun `an undecided opening read again after its cached copy is gone stays undecided`() = runTest {
+        mockkStatic(android.util.Base64::class)
+        every { android.util.Base64.encodeToString(any(), any()) } answers {
+            java.util.Base64.getEncoder().encodeToString(firstArg())
+        }
+        every { android.util.Base64.decode(any<String>(), any()) } answers {
+            java.util.Base64.getDecoder().decode(firstArg<String>().filterNot { it.isWhitespace() })
+        }
+        val recipient = RatchetRecipientData(
+            ephemeral_key = "BAICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=",
+            header = MessageHeader(
+                dh_public = "BAMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=",
+                previous_chain_length = 0,
+                message_number = 0,
+            ),
+            ciphertext = "BgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgY=",
+            nonce = "BQUFBQUFBQUFBQUF",
+        )
+        val identity = "BAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
+        values["bootseen_bob@astermail.org"] = LaneReplayRecord(5L, emptyList()).to_json().toString()
+
+        assertEquals(BootstrapClaim.UNKNOWN, store.claim_bootstrap("bob@astermail.org", identity, recipient, "m1"))
+        assertEquals(BootstrapClaim.UNKNOWN, store.claim_bootstrap("bob@astermail.org", identity, recipient, "m1"))
+        assertTrue(store.bootstrap_pending("bob@astermail.org", "m1"))
+        assertFalse(store.bootstrap_pending("bob@astermail.org", "m2"))
+        assertEquals(BootstrapClaim.REPLAYED, store.claim_bootstrap("bob@astermail.org", identity, recipient, "m2"))
+    }
 }

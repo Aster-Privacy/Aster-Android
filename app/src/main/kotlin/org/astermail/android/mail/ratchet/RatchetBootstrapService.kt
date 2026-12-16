@@ -65,6 +65,7 @@ class RatchetBootstrapService @Inject constructor(
     private val token_store: TokenStore,
     private val address_directory: javax.inject.Provider<AddressIdentityDirectory>? = null,
     private val lane_key_store: javax.inject.Provider<RecoveryLaneKeyStore>? = null,
+    private val identity_pins: javax.inject.Provider<RatchetIdentityPinStore>? = null,
 ) {
 
     private val in_flight = AtomicBoolean(false)
@@ -97,6 +98,9 @@ class RatchetBootstrapService @Inject constructor(
             rotate_identity = { rotate_and_republish_identity() },
             bundle_signing_key = {
                 HandshakeV5.derive_bundle_signing_key(session_key_store.get_ratchet_identity_jwk())
+            },
+            retired_key_id = { key_id ->
+                runCatching { identity_pins?.get()?.ec_prekey_consumer(key_id) != null }.getOrDefault(false)
             },
         )
     }

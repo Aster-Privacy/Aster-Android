@@ -244,6 +244,23 @@ class LaneReplayTest {
     }
 
     @Test
+    fun an_undecided_start_read_again_stays_undecided() {
+        val first = LaneReplay.claim_bootstrap(LaneReplayRecord(5, emptyList()), "k", "m", 10)
+
+        assertEquals(BootstrapClaim.UNKNOWN, first.claim)
+        assertTrue(first.changed)
+
+        val again = LaneReplay.claim_bootstrap(first.record.to_json().toString(), "k", "m", 20)
+
+        assertEquals(BootstrapClaim.UNKNOWN, again.claim)
+        assertFalse(again.changed)
+        assertEquals(
+            BootstrapClaim.REPLAYED,
+            LaneReplay.claim_bootstrap(again.record, "k", "other", 30).claim,
+        )
+    }
+
+    @Test
     fun session_start_records_are_kept_past_a_year() {
         val stored = LaneReplay.claim_bootstrap(LaneReplay.EMPTY, "k", "m", 10).record
         val later = 11 + 2 * 365L * 24 * 60 * 60 * 1000

@@ -51,6 +51,7 @@ object LaneReplay {
     const val MAX_TOTAL_ENTRIES = 4096
     const val MAX_SENDERS = 256
     const val GLOBAL_FLOOR_KEY = "*"
+    const val PENDING_PREFIX = "?"
     const val FUTURE_MS = 24L * 60 * 60 * 1000
     private const val DIGEST_BYTES = 16
     private const val MAX_SAFE_INTEGER = 9_007_199_254_740_991L
@@ -170,11 +171,12 @@ object LaneReplay {
         val key = keys.firstOrNull() ?: return BootstrapRecordClaim(BootstrapClaim.UNKNOWN, record, changed = false)
         val prior = record.e.firstOrNull { it.k == key }
         if (prior != null) {
-            return BootstrapRecordClaim(
-                if (prior.m == message) BootstrapClaim.SAME_MESSAGE else BootstrapClaim.REPLAYED,
-                record,
-                changed = false,
-            )
+            val claim = when (prior.m) {
+                message -> BootstrapClaim.SAME_MESSAGE
+                pending(message) -> BootstrapClaim.UNKNOWN
+                else -> BootstrapClaim.REPLAYED
+            }
+            return BootstrapRecordClaim(claim, record, changed = false)
         }
         val legacy = keys.drop(1).filter { it != key }
         val old_entries = record.e.filter { it.k in legacy }
@@ -197,11 +199,19 @@ object LaneReplay {
             return BootstrapRecordClaim(BootstrapClaim.UNKNOWN, record, changed = false)
         }
         val claim = if (record.f > 0) BootstrapClaim.UNKNOWN else BootstrapClaim.FIRST
+        val stored_message = if (claim == BootstrapClaim.UNKNOWN) pending(message) else message
         return BootstrapRecordClaim(
             claim,
-            cap(LaneReplayRecord(record.f, record.e + LaneReplayEntry(key, message, maxOf(now, 1)))),
+            cap(LaneReplayRecord(record.f, record.e + LaneReplayEntry(key, stored_message, maxOf(now, 1)))),
             changed = true,
         )
+    }
+
+    fun pending(message: String): String = PENDING_PREFIX + message
+
+    fun holds_pending(stored: Any?, message: String): Boolean {
+        val marker = pending(message)
+        return normalize(stored).e.any { it.m == marker }
     }
 
     fun is_count(value: Long): Boolean = value in 0..MAX_SAFE_INTEGER

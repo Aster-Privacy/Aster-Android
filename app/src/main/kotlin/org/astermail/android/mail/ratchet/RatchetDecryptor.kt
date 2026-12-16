@@ -217,6 +217,12 @@ class RatchetDecryptor @Inject constructor(
         candidates: List<Pair<String, RatchetRecipientData>>,
     ): Boolean = candidates.any { (_, recipient) -> account_bound_sender_refused(sender_email, recipient) }
 
+    private suspend fun undecided_opening(sender_email: String, message_id: String?): Boolean {
+        if (message_id.isNullOrBlank()) return false
+        if (plaintext_cache.is_undecided(message_id)) return true
+        return identity_pins.bootstrap_pending(sender_email, message_id)
+    }
+
     private suspend fun cache_escrowed(
         message_id: String?,
         recipient: RatchetRecipientData,
@@ -226,6 +232,22 @@ class RatchetDecryptor @Inject constructor(
         received_at_us: Long?,
         sender_unauthenticated: Boolean = false,
     ) {
+        if (undecided_opening(sender_email, message_id)) {
+            cache_plaintext(
+                message_id,
+                escrowed.plaintext,
+                sender_unauthenticated = true,
+                unconfirmed_sender = true,
+                binding = binding,
+                downgraded = escrowed.flagged,
+                floor_pending = false,
+                held = false,
+                opening_key = null,
+                key_held = false,
+            )
+            if (!message_id.isNullOrBlank()) runCatching { plaintext_cache.mark_undecided(message_id) }
+            return
+        }
         val judged = !escrowed.account_bound
         val initial_floor = if (judged) {
             account_bound_floor_verdict(sender_email, received_at_us)
@@ -306,6 +328,7 @@ class RatchetDecryptor @Inject constructor(
     ) {
         if (message_id.isNullOrBlank()) return
         if (!plaintext_cache.is_sender_unauthenticated(message_id)) return
+        if (plaintext_cache.is_undecided(message_id)) return
         if (message_id in escrow_upgrade_attempted) return
         background.launch {
             runCatching { upgrade_from_escrow(body, our_addresses, sender_email, message_id, received_at_us) }
@@ -321,6 +344,7 @@ class RatchetDecryptor @Inject constructor(
     ): String? {
         if (message_id.isNullOrBlank()) return null
         if (!plaintext_cache.is_sender_unauthenticated(message_id)) return null
+        if (undecided_opening(sender_email, message_id)) return null
         if (!escrow_upgrade_attempted.add(message_id)) return null
         if (!looks_like_ratchet_envelope(body)) return null
         val envelope = parse_envelope(body) ?: return null
@@ -627,7 +651,7 @@ class RatchetDecryptor @Inject constructor(
                 held: Boolean = false,
                 key_held: Boolean = false,
                 unauthenticated: Boolean = false,
-                consume_prekeys: Boolean = true,
+                undecided: Boolean = false,
             ) {
                 if (bootstrapped && !withContext(NonCancellable) { record_one_time_prekey_use(recipient) }) {
                     withContext(NonCancellable) {
@@ -653,8 +677,11 @@ class RatchetDecryptor @Inject constructor(
                     if (unauthenticated && held && key_held && held_key != null && !message_id.isNullOrBlank()) {
                         runCatching { plaintext_cache.record_held_identity(message_id, identity_pins.fingerprint_of(held_key)) }
                     }
+                    if (undecided && !message_id.isNullOrBlank()) {
+                        runCatching { plaintext_cache.mark_undecided(message_id) }
+                    }
                     saved_state?.let { state_store.save(it) }
-                    if (bootstrapped && consume_prekeys) {
+                    if (bootstrapped) {
                         consume_pq_prekey(recipient)
                         consume_ec_one_time_prekey(recipient)
                     }
@@ -832,8 +859,7 @@ class RatchetDecryptor @Inject constructor(
                 settle(resolved, true, null, downgraded_from_account_bound, held = true, key_held = key_change_held)
                 return@with_lock resolved
             }
-            val verified_follow_up = recipient.header.message_number > 0 && !unconfirmed_sender && !sender_held
-            if (bootstrap_claim == BootstrapClaim.UNKNOWN && !verified_follow_up) {
+            if (bootstrap_claim == BootstrapClaim.UNKNOWN) {
                 if (continuity == SenderIdentityContinuity.CHANGED) {
                     flag_sender_rotation(conversation_id, sender_email, identity_key)
                 }
@@ -849,7 +875,7 @@ class RatchetDecryptor @Inject constructor(
                             (continuity != SenderIdentityContinuity.KNOWN && !directory_confirmed)
                         ),
                     unauthenticated = true,
-                    consume_prekeys = false,
+                    undecided = true,
                 )
                 return@with_lock resolved
             }
