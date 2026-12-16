@@ -931,7 +931,7 @@ class RatchetIdentityPinStore @Inject constructor(
     suspend fun is_replayed_bootstrap(conversation_id: String, ephemeral_key_b64: String): Boolean {
         if (conversation_id.isBlank() || ephemeral_key_b64.isBlank()) return false
         return mutex.withLock {
-            seen_bootstraps(refresh_scope(), conversation_id).contains(ephemeral_key_b64)
+            seen_bootstraps(refresh_scope(), conversation_id).any { LaneReplay.same_key_text(it, ephemeral_key_b64) }
         }
     }
 
@@ -939,7 +939,7 @@ class RatchetIdentityPinStore @Inject constructor(
         if (conversation_id.isBlank() || ephemeral_key_b64.isBlank()) return@withLock
         val scope = refresh_scope()
         val existing = seen_bootstraps(scope, conversation_id)
-        if (existing.contains(ephemeral_key_b64)) return@withLock
+        if (existing.any { LaneReplay.same_key_text(it, ephemeral_key_b64) }) return@withLock
         val updated = (existing + ephemeral_key_b64).takeLast(max_tracked_bootstraps)
         prefs.edit().putString(scoped(scope, bootstrap_key(conversation_id)), updated.joinToString(separator)).commit()
     }
@@ -1018,13 +1018,7 @@ class RatchetIdentityPinStore @Inject constructor(
             return BootstrapClaim.UNKNOWN
         }
         val contact = contact_of(sender_email) ?: return BootstrapClaim.UNKNOWN
-        val key = LaneReplay.bootstrap_key(
-            sender_identity_key,
-            ephemeral,
-            recipient.pq_ciphertext,
-            recipient.header.dh_public,
-            recipient.header.message_number,
-        )
+        val keys = LaneReplay.bootstrap_record_keys(sender_identity_key, recipient) ?: return BootstrapClaim.UNKNOWN
         val message = LaneReplay.message(message_id)
         return mutex.withLock {
             try {
@@ -1036,7 +1030,7 @@ class RatchetIdentityPinStore @Inject constructor(
                     ).record
                 val outcome = LaneReplay.claim_bootstrap(
                     stored ?: LaneReplay.EMPTY,
-                    key,
+                    keys,
                     message,
                     System.currentTimeMillis(),
                     may_evict = sender_known,
