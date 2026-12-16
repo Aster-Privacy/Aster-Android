@@ -269,6 +269,7 @@ class AuthRepository @Inject constructor(
     }
 
     init {
+        mail_repository.signed_in_account_count = { account_store.get_all().size }
         session_refresher.on_auth_failure { presented ->
             handle_refresh_auth_failure(presented)
         }
@@ -1822,6 +1823,9 @@ class AuthRepository @Inject constructor(
         background_scope.launch { runCatching { system_folder_bootstrap.ensure_system_folders() } }
         background_scope.launch(kotlinx.coroutines.Dispatchers.IO) {
             runCatching { org.astermail.android.notifications.AccountSwitchNotifications.resubscribe_for_new_account(context) }
+        }
+        background_scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { mail_repository.on_account_restored(account_id) }
         }
         return true
     }

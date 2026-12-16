@@ -2331,6 +2331,180 @@ class MailRepositoryTest {
     }
 
     @Test
+    fun `a refused draft save keeps the edits and saves them once its account is back`() = runTest {
+        var live = "user_b"
+        every { session_key_store.get_user_id() } answers { live }
+        coEvery { mail_api.create_draft(any()) } returns
+            org.astermail.android.api.mail.CreateDraftResponse(id = "kept_draft", success = true)
+
+        val result = repo.save_draft(
+            subject = "Kept",
+            body_html = "<p>edits</p>",
+            sender_email = "me@astermail.org",
+            to = listOf("friend@astermail.org"),
+            send_owner = "user_a",
+        )
+
+        assertTrue(result.exceptionOrNull() is org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException)
+        assertEquals(1, repo.held_draft_count("user_a"))
+        await_real { repo.on_account_restored("user_b") }
+        coVerify(exactly = 0) { mail_api.create_draft(any()) }
+        assertEquals(1, repo.held_draft_count("user_a"))
+
+        live = "user_a"
+        await_real { repo.on_account_restored("user_a") }
+
+        coVerify(exactly = 1) { mail_api.create_draft(any()) }
+        assertEquals(0, repo.held_draft_count("user_a"))
+    }
+
+    @Test
+    fun `a draft save is not posted when the account switches during its network calls`() = runTest {
+        var live = "user_a"
+        every { session_key_store.get_user_id() } answers { live }
+        coEvery { mail_api.get_draft(draft_uuid) } answers {
+            live = "user_b"
+            org.astermail.android.api.mail.DraftItem(id = draft_uuid, version = 3)
+        }
+        coEvery { mail_api.update_draft(any(), any()) } returns
+            org.astermail.android.api.mail.UpdateDraftResponse(success = true, version = 4)
+        coEvery { mail_api.create_draft(any()) } returns
+            org.astermail.android.api.mail.CreateDraftResponse(id = "crossed_draft", success = true)
+
+        val result = repo.save_draft(
+            subject = "Hi",
+            body_html = "<p>draft</p>",
+            sender_email = "me@astermail.org",
+            to = listOf("friend@astermail.org"),
+            existing_draft_id = draft_uuid,
+            send_owner = "user_a",
+        )
+
+        assertTrue(result.exceptionOrNull() is org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException)
+        coVerify(exactly = 0) { mail_api.update_draft(any(), any()) }
+        coVerify(exactly = 0) { mail_api.create_draft(any()) }
+        assertEquals(1, repo.held_draft_count("user_a"))
+    }
+
+    @Test
+    fun `a held undo is restored when you switch back to its account`() = runTest {
+        val pending_id = schedule_threaded_reply()
+        var live = "user_2"
+        every { session_key_store.get_user_id() } answers { live }
+
+        val undone = await_real { repo.undo_pending_send_now(pending_id) }
+
+        assertFalse(undone)
+        assertEquals("undone", pending_send_dao.get_by_id(pending_id)?.status)
+        coVerify(exactly = 1) { mail_api.create_draft(any()) }
+
+        live = "user_1"
+        await_real { repo.on_account_restored("user_1") }
+
+        assertNull(pending_send_dao.get_by_id(pending_id))
+        coVerify(exactly = 2) { mail_api.create_draft(any()) }
+    }
+
+    private suspend fun held_undo_row(id: String, draft_id: String?): PendingSendEntity {
+        every { session_key_store.get_user_id() } returns "user_1"
+        val row = pending_row(id, status = "undone", draft_id = draft_id)
+            .copy(account_id = "user_1", created_at_ms = 1_000L)
+        pending_send_dao.upsert(row)
+        coEvery { mail_api.create_draft(any()) } returns
+            org.astermail.android.api.mail.CreateDraftResponse(id = "restored_copy", success = true)
+        coEvery { mail_api.update_draft(any(), any()) } returns
+            org.astermail.android.api.mail.UpdateDraftResponse(success = true, version = 9)
+        return row
+    }
+
+    @Test
+    fun `a held undo never overwrites a draft edited after the undo`() = runTest {
+        held_undo_row("held_newer", draft_uuid)
+        coEvery { mail_api.get_draft(draft_uuid) } returns org.astermail.android.api.mail.DraftItem(
+            id = draft_uuid,
+            version = 5,
+            updated_at = java.time.Instant.ofEpochMilli(5_000L).toString(),
+        )
+
+        await_real { repo.reconcile_pending_sends() }
+
+        coVerify(exactly = 0) { mail_api.update_draft(any(), any()) }
+        coVerify(exactly = 0) { mail_api.create_draft(any()) }
+        assertNull(pending_send_dao.get_by_id("held_newer"))
+    }
+
+    @Test
+    fun `a held undo restores the sent content over an older draft`() = runTest {
+        held_undo_row("held_older", draft_uuid)
+        coEvery { mail_api.get_draft(draft_uuid) } returns org.astermail.android.api.mail.DraftItem(
+            id = draft_uuid,
+            version = 5,
+            updated_at = java.time.Instant.ofEpochMilli(500L).toString(),
+        )
+
+        await_real { repo.reconcile_pending_sends() }
+
+        val body = slot<org.astermail.android.api.mail.UpdateDraftRequestBody>()
+        coVerify(exactly = 1) { mail_api.update_draft(draft_uuid, capture(body)) }
+        assertEquals(5, body.captured.version)
+        coVerify(exactly = 0) { mail_api.create_draft(any()) }
+        assertNull(pending_send_dao.get_by_id("held_older"))
+    }
+
+    @Test
+    fun `a held undo does not bring back a draft that is already gone`() = runTest {
+        held_undo_row("held_gone", draft_uuid)
+        coEvery { mail_api.get_draft(draft_uuid) } throws org.astermail.android.api.ApiError.NotFoundError
+
+        await_real { repo.reconcile_pending_sends() }
+
+        coVerify(exactly = 0) { mail_api.update_draft(any(), any()) }
+        coVerify(exactly = 0) { mail_api.create_draft(any()) }
+        assertNull(pending_send_dao.get_by_id("held_gone"))
+    }
+
+    @Test
+    fun `two restores of one held undo create a single draft`() = runTest {
+        held_undo_row("held_twice", null)
+        coEvery { mail_api.create_draft(any()) } coAnswers {
+            kotlinx.coroutines.delay(150)
+            org.astermail.android.api.mail.CreateDraftResponse(id = "restored_once", success = true)
+        }
+
+        await_real {
+            kotlinx.coroutines.coroutineScope {
+                val first = async(kotlinx.coroutines.Dispatchers.Default) { repo.reconcile_pending_sends() }
+                val second = async(kotlinx.coroutines.Dispatchers.Default) { repo.reconcile_pending_sends() }
+                first.await()
+                second.await()
+            }
+        }
+
+        coVerify(exactly = 1) { mail_api.create_draft(any()) }
+        assertNull(pending_send_dao.get_by_id("held_twice"))
+    }
+
+    @Test
+    fun `an unowned failed send from another address is not shown on a device with several accounts`() = runTest {
+        every { session_key_store.get_user_id() } returns "user_1"
+        pending_send_dao.upsert(
+            pending_row("orphan_failed", status = "failed").copy(sender_email = "someone@elsewhere.example"),
+        )
+        repo.signed_in_account_count = { 2 }
+
+        await_real { repo.reconcile_pending_sends() }
+
+        assertEquals(0, repo.failed_send_count.value)
+        assertNull(repo.failed_send_notice.value)
+
+        repo.signed_in_account_count = { 1 }
+        await_real { repo.reconcile_pending_sends() }
+
+        assertEquals(1, repo.failed_send_count.value)
+        assertEquals("orphan_failed", repo.failed_send_notice.value?.id)
+    }
+
+    @Test
     fun `a password protected external send keeps the password and the content on the device`() = runTest {
         coEvery { labels_api.list_labels(include_counts = false) } returns
             org.astermail.android.api.labels.LabelsListResponse(labels = emptyList())

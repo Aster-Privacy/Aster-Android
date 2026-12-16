@@ -56,4 +56,13 @@ class outbox_owner_scope_source_test {
         assertTrue(auth.contains(".get_owned_by("))
         assertFalse(Regex("""\.get_for_account\([^)]*\)\s*\.map \{ it\.id \}""").containsMatchIn(auth))
     }
+
+    @Test
+    fun switching_back_to_an_account_restores_its_held_undos_and_drafts() {
+        val at = auth.indexOf("private suspend fun restore_session_while_drain_paused(")
+        assertTrue(at >= 0)
+        val body = auth.substring(at, auth.indexOf("suspend fun ensure_csrf_ready(", at))
+        assertTrue(body.contains("mail_repository.on_account_restored(account_id)"))
+        assertTrue(auth.contains("mail_repository.signed_in_account_count = { account_store.get_all().size }"))
+    }
 }
