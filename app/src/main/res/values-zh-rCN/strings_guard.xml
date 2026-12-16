@@ -68,9 +68,10 @@
     <string name="guard_approve_place_unknown">不可用</string>
     <string name="guard_approve_unlock">解锁</string>
     <string name="guard_approve_denied_title">登录已阻止</string>
-    <string name="guard_rescue_hint">输入您设置 Guard 时保存的救援代码。您的账户将在 72 小时等待后打开，您的设备可以阻止此操作。</string>
+    <string name="guard_rescue_hint">请完整输入救援代码，五组一起输入。您的账户将在 72 小时等待后打开，您的设备可以阻止此操作。</string>
     <string name="guard_rescue_submit">开始救援</string>
     <string name="guard_rescue_invalid">该救援代码无效。请检查后重试。</string>
+    <string name="guard_rescue_incomplete">这只是救援代码的一部分。救援代码是一个 25 个字符的完整代码，请将五组一起输入。</string>
     <string name="guard_rescue_started">救援已开始。您可以在 %1$s 之后登录。在此之前，您任何已登录的设备都可以阻止它。</string>
     <string name="guard_rescue_waiting_title">救援进行中</string>
     <string name="guard_rescue_applied_title">救援已完成</string>
@@ -157,6 +158,7 @@
     <string name="guard_switch_recovery_wait">恢复等待期</string>
     <string name="guard_switch_recovery_wait_body">账户恢复需要 72 小时，让您有时间将其停止。</string>
     <string name="guard_setup_rescue_body">如果您丢失了这台手机，救援代码是您重新进入账户的方式。请将其离线保存在安全的地方。Aster 无法再次向您显示此代码。</string>
+    <string name="guard_setup_rescue_one_code">这是一个代码，而不是五个单独的代码。使用时，请输入全部 25 个字符。</string>
     <string name="guard_setup_rescue_description">救援代码 %1$s</string>
     <string name="guard_setup_save_file">另存为文件</string>
     <string name="guard_setup_confirm_title">确认您的救援代码</string>

@@ -85,6 +85,7 @@ import org.astermail.android.ui.guard.guard_setup_ui
 import org.astermail.android.ui.guard.guard_switches_screen
 import org.astermail.android.ui.guard.guard_switches_ui
 import org.astermail.android.ui.guard.guard_resume_block
+import org.astermail.android.ui.guard.guard_rescue_notice
 import org.astermail.android.ui.guard.guard_wait_state
 import org.astermail.android.ui.guard.guard_waiting_screen
 import org.astermail.android.ui.guard.guard_veto_screen
@@ -271,6 +272,15 @@ class GuardScreenshotTest(private val dark: Boolean) {
             on_back = {},
             on_rescue = {},
             initial_show_code = true,
+        )
+    }
+
+    @Test
+    fun waiting_07_rescue_incomplete() = shoot("waiting_07_rescue_incomplete") {
+        guard_waiting_screen(
+            state = guard_wait_state.rescue_entry(guard_rescue_notice.incomplete),
+            on_submit_code = {},
+            on_back = {},
         )
     }
 

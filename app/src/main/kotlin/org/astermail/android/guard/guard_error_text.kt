@@ -45,6 +45,7 @@ import org.astermail.android.api.GUARD_NOT_ALLOWED_CODE
 import org.astermail.android.api.GUARD_PAUSED_CODE
 import org.astermail.android.api.GUARD_REQUEST_CONFLICT_CODE
 import org.astermail.android.api.GUARD_REQUEST_GONE_CODE
+import org.astermail.android.api.GUARD_RESCUE_CODE_INCOMPLETE_CODE
 import org.astermail.android.api.GUARD_RESCUE_CODE_INVALID_CODE
 import org.astermail.android.api.GUARD_TOO_MANY_REQUESTS_CODE
 import org.astermail.android.api.GUARD_VETO_INVALID_CODE
@@ -133,6 +134,7 @@ fun guard_error_string_res(code: String?): Int? = when (code) {
     GUARD_WRONG_NUMBER_CODE -> R.string.guard_approve_wrong_number
     GUARD_DISABLED_CODE -> R.string.guard_error_disabled
     GUARD_RESCUE_CODE_INVALID_CODE -> R.string.guard_rescue_invalid
+    GUARD_RESCUE_CODE_INCOMPLETE_CODE -> R.string.guard_rescue_incomplete
     GUARD_CODE_INVALID_CODE -> R.string.guard_wait_wrong_code
     GUARD_VETO_INVALID_CODE -> R.string.guard_veto_invalid
     GUARD_PAUSED_CODE -> R.string.guard_error_paused

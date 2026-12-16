@@ -68,9 +68,10 @@
     <string name="guard_approve_place_unknown">Niet beschikbaar</string>
     <string name="guard_approve_unlock">Ontgrendelen</string>
     <string name="guard_approve_denied_title">Aanmelding geblokkeerd</string>
-    <string name="guard_rescue_hint">Voer de herstelcode in die je hebt bewaard toen je Guard instelde. Je account opent na een wachttijd van 72 uur, en je apparaten kunnen dat stoppen.</string>
+    <string name="guard_rescue_hint">Voer je volledige herstelcode in, met alle vijf groepen samen. Je account opent na een wachttijd van 72 uur, en je apparaten kunnen dat stoppen.</string>
     <string name="guard_rescue_submit">Herstel starten</string>
     <string name="guard_rescue_invalid">Die herstelcode werkte niet. Controleer de code en probeer het opnieuw.</string>
+    <string name="guard_rescue_incomplete">Dat is maar een deel van je herstelcode. Het is één code van 25 tekens, dus voer alle vijf groepen samen in.</string>
     <string name="guard_rescue_started">Herstel gestart. Je kunt je aanmelden na %1$s. Tot die tijd kan elk aangemeld apparaat het stoppen.</string>
     <string name="guard_rescue_waiting_title">Herstel bezig</string>
     <string name="guard_rescue_applied_title">Herstel voltooid</string>
@@ -157,6 +158,7 @@
     <string name="guard_switch_recovery_wait">Wachttijd voor herstel</string>
     <string name="guard_switch_recovery_wait_body">Accountherstel duurt 72 uur, zodat je tijd hebt om het te stoppen.</string>
     <string name="guard_setup_rescue_body">Als je deze telefoon kwijtraakt, kom je met je herstelcode weer in je account. Bewaar de code offline op een veilige plek. Aster kan de code niet nog een keer tonen.</string>
+    <string name="guard_setup_rescue_one_code">Dit is één code, geen vijf aparte codes. Als je de code gebruikt, voer je alle 25 tekens in.</string>
     <string name="guard_setup_rescue_description">Herstelcode %1$s</string>
     <string name="guard_setup_save_file">Opslaan als bestand</string>
     <string name="guard_setup_confirm_title">Bevestig je herstelcode</string>

@@ -65,5 +65,13 @@ object GuardCode {
         return cleaned
     }
 
+    fun rescue_problem(input: String): RescueProblem? {
+        val cleaned = input.uppercase(Locale.ROOT).filter { it != '-' && !it.isWhitespace() }
+        if (cleaned.length < RESCUE_LEN) return RescueProblem.incomplete
+        return if (normalize_rescue(cleaned) == null) RescueProblem.invalid else null
+    }
+
     fun format_rescue(code: String): String = code.chunked(RESCUE_GROUP).joinToString("-")
 }
+
+enum class RescueProblem { incomplete, invalid }

@@ -283,6 +283,7 @@ fun guard_waiting_screen(
                         label = stringResource(R.string.guard_rescue_label),
                         error_text = when (val n = state.notice) {
                             guard_rescue_notice.invalid -> stringResource(R.string.guard_rescue_invalid)
+                            guard_rescue_notice.incomplete -> stringResource(R.string.guard_rescue_incomplete)
                             is guard_rescue_notice.retry -> stringResource(
                                 R.string.guard_wait_retry,
                                 guard_format_duration(n.retry_after_secs),

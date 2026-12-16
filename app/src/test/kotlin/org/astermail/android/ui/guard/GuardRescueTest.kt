@@ -36,6 +36,8 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.astermail.android.api.ApiError
+import org.astermail.android.R
+import org.astermail.android.api.GUARD_RESCUE_CODE_INCOMPLETE_CODE
 import org.astermail.android.api.GUARD_VETO_INVALID_CODE
 import org.astermail.android.api.guard.GuardApi
 import org.astermail.android.api.guard.GuardRescueStarted
@@ -135,6 +137,42 @@ class GuardRescueTest {
         runCurrent()
         coVerify(exactly = 1) { api.sign_in_rescue(token, "BCDFGHJKMNPQRTVWXY2345678") }
         vm.cancel()
+    }
+
+    @Test
+    fun one_group_of_the_rescue_code_asks_for_the_whole_code() = runTest(dispatcher) {
+        val api = api()
+        val vm = waiting(api, GuardDeviceStore(InMemoryPrefs()))
+        vm.open_rescue()
+        for (partial in listOf("BCDFG", "pqrtv", "BCDFG-HJKMN")) {
+            vm.submit_rescue(partial)
+            runCurrent()
+            assertEquals(guard_wait_state.rescue_entry(guard_rescue_notice.incomplete), vm.state.value)
+        }
+        coVerify(exactly = 0) { api.sign_in_rescue(any(), any()) }
+        vm.cancel()
+    }
+
+    @Test
+    fun server_partial_code_answer_asks_for_the_whole_code() = runTest(dispatcher) {
+        val api = api()
+        coEvery { api.sign_in_rescue(any(), any()) } throws
+            ApiError.ValidationError(listOf("incomplete"), GUARD_RESCUE_CODE_INCOMPLETE_CODE)
+        val vm = waiting(api, GuardDeviceStore(InMemoryPrefs()))
+        vm.open_rescue()
+        vm.submit_rescue("BCDFGHJKMNPQRTVWXY2345678")
+        runCurrent()
+        assertEquals(guard_wait_state.rescue_entry(guard_rescue_notice.incomplete), vm.state.value)
+        vm.cancel()
+    }
+
+    @Test
+    fun saved_rescue_file_says_it_is_one_code() {
+        assertEquals(
+            listOf("BCDFG-HJKMN-PQRTV-WXY23-45678", "", "one code"),
+            guard_rescue_file_lines("BCDFGHJKMNPQRTVWXY2345678", "one code"),
+        )
+        assertEquals(R.string.guard_rescue_incomplete, org.astermail.android.guard.guard_error_string_res(GUARD_RESCUE_CODE_INCOMPLETE_CODE))
     }
 
     @Test

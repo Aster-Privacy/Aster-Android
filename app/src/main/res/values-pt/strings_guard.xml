@@ -68,9 +68,10 @@
     <string name="guard_approve_place_unknown">Não disponível</string>
     <string name="guard_approve_unlock">Desbloquear</string>
     <string name="guard_approve_denied_title">Início de sessão bloqueado</string>
-    <string name="guard_rescue_hint">Introduza o código de resgate que guardou ao configurar o Guard. A sua conta abre após uma espera de 72 horas, e os seus dispositivos podem impedi-lo.</string>
+    <string name="guard_rescue_hint">Introduza o código de resgate completo, com os cinco grupos juntos. A sua conta abre após uma espera de 72 horas, e os seus dispositivos podem impedi-lo.</string>
     <string name="guard_rescue_submit">Iniciar resgate</string>
     <string name="guard_rescue_invalid">Esse código de resgate não funcionou. Verifique-o e tente novamente.</string>
+    <string name="guard_rescue_incomplete">Isso é apenas uma parte do seu código de resgate. É um único código de 25 caracteres, por isso introduza os cinco grupos juntos.</string>
     <string name="guard_rescue_started">Resgate iniciado. Pode iniciar sessão depois de %1$s. Até lá, qualquer dispositivo com sessão iniciada pode pará-lo.</string>
     <string name="guard_rescue_waiting_title">Resgate em curso</string>
     <string name="guard_rescue_applied_title">Resgate concluído</string>
@@ -157,6 +158,7 @@
     <string name="guard_switch_recovery_wait">Espera de recuperação</string>
     <string name="guard_switch_recovery_wait_body">A recuperação da conta demora 72 horas, para ter tempo de a parar.</string>
     <string name="guard_setup_rescue_body">Se perder este telemóvel, o seu código de resgate é a forma de voltar a entrar na sua conta. Guarde-o num local seguro e offline. A Aster não o pode mostrar novamente.</string>
+    <string name="guard_setup_rescue_one_code">Este é um único código, não cinco códigos separados. Quando o utilizar, introduza todos os 25 caracteres.</string>
     <string name="guard_setup_rescue_description">Código de resgate %1$s</string>
     <string name="guard_setup_save_file">Guardar como ficheiro</string>
     <string name="guard_setup_confirm_title">Confirme o seu código de resgate</string>

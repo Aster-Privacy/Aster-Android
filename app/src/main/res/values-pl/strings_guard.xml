@@ -68,9 +68,10 @@
     <string name="guard_approve_place_unknown">Niedostępne</string>
     <string name="guard_approve_unlock">Odblokuj</string>
     <string name="guard_approve_denied_title">Logowanie zablokowane</string>
-    <string name="guard_rescue_hint">Wpisz kod ratunkowy zapisany podczas konfiguracji Guard. Konto otworzy się po 72 godzinach oczekiwania, a Twoje urządzenia mogą to zatrzymać.</string>
+    <string name="guard_rescue_hint">Wpisz cały kod ratunkowy, wszystkie pięć grup razem. Konto otworzy się po 72 godzinach oczekiwania, a Twoje urządzenia mogą to zatrzymać.</string>
     <string name="guard_rescue_submit">Rozpocznij odzyskiwanie</string>
     <string name="guard_rescue_invalid">Ten kod ratunkowy nie zadziałał. Sprawdź go i spróbuj ponownie.</string>
+    <string name="guard_rescue_incomplete">To tylko część kodu ratunkowego. To jeden kod składający się z 25 znaków, więc wpisz wszystkie pięć grup razem.</string>
     <string name="guard_rescue_started">Odzyskiwanie rozpoczęte. Zalogujesz się po %1$s. Do tego czasu każde zalogowane urządzenie może je zatrzymać.</string>
     <string name="guard_rescue_waiting_title">Trwa odzyskiwanie</string>
     <string name="guard_rescue_applied_title">Odzyskiwanie zakończone</string>
@@ -157,6 +158,7 @@
     <string name="guard_switch_recovery_wait">Okres oczekiwania na odzyskanie</string>
     <string name="guard_switch_recovery_wait_body">Odzyskiwanie konta trwa 72 godziny, więc masz czas, aby je zatrzymać.</string>
     <string name="guard_setup_rescue_body">Jeśli zgubisz ten telefon, kod ratunkowy pozwoli Ci wrócić na konto. Przechowuj go offline w bezpiecznym miejscu. Aster nie może pokazać go ponownie.</string>
+    <string name="guard_setup_rescue_one_code">To jeden kod, a nie pięć osobnych kodów. Gdy go używasz, wpisz wszystkie 25 znaków.</string>
     <string name="guard_setup_rescue_description">Kod ratunkowy %1$s</string>
     <string name="guard_setup_save_file">Zapisz jako plik</string>
     <string name="guard_setup_confirm_title">Potwierdź kod ratunkowy</string>
