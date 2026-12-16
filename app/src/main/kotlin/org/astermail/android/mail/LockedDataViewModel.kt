@@ -66,6 +66,7 @@ class LockedDataViewModel @Inject constructor(
     private val service: LockedDataService,
     private val session_key_store: SessionKeyStore,
     locked_sent_mail_store: LockedSentMailStore,
+    private val sightings: LockedItemSightingStore,
 ) : ViewModel() {
     private val _state = MutableStateFlow(LockedDataUiState())
     val state: StateFlow<LockedDataUiState> = _state.asStateFlow()
@@ -92,6 +93,14 @@ class LockedDataViewModel @Inject constructor(
             val status = if (unlocked) service.status(account_id) else null
             _state.update { it.copy(status = status, vault_unlocked = unlocked) }
         }
+    }
+
+    fun note_locked_item(item_id: String) {
+        sightings.note(session_key_store.get_user_id().orEmpty(), item_id)
+    }
+
+    fun note_item_opened(item_id: String) {
+        sightings.opened(session_key_store.get_user_id().orEmpty(), item_id)
     }
 
     fun mark_dismissed(signature: String) {
