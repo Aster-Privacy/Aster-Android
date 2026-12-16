@@ -298,7 +298,7 @@
     <string name="sending_in_countdown">Enviando em %d s</string>
     <string name="reaction_sent">Reação enviada</string>
     <string name="undo_send_too_late">Sua mensagem já foi enviada</string>
-    <string name="undo_send_held">Sua mensagem não foi enviada. Volte para a conta dela para encontrá-la em Rascunhos.</string>
+    <string name="undo_send_held">Mensagem não enviada. Ela está em Rascunhos da conta dela.</string>
     <string name="sent_message_toast">Mensagem enviada</string>
     <string name="sent_message_view">Ver mensagem</string>
     <string name="undo">Desfazer</string>

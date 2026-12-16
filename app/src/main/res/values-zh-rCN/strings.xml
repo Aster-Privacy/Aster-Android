@@ -298,7 +298,7 @@
     <string name="sending_in_countdown">%d 秒后发送</string>
     <string name="reaction_sent">已发送回应</string>
     <string name="undo_send_too_late">你的邮件已发送</string>
-    <string name="undo_send_held">你的邮件未发送。切换回其所属账户即可在草稿中找到它。</string>
+    <string name="undo_send_held">邮件未发送。它在所属账户的草稿中。</string>
     <string name="sent_message_toast">邮件已发送</string>
     <string name="sent_message_view">查看邮件</string>
     <string name="undo">撤销</string>

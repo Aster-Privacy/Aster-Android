@@ -573,7 +573,7 @@
     <string name="sending_in_countdown">Sending in %ds</string>
     <string name="reaction_sent">Reaction sent</string>
     <string name="undo_send_too_late">Your message was already sent</string>
-    <string name="undo_send_held">Your message wasn\'t sent. Switch back to its account to find it in Drafts.</string>
+    <string name="undo_send_held">Your message wasn\'t sent. It\'s in Drafts for its account.</string>
     <string name="sent_message_toast">Message sent</string>
     <string name="sent_message_view">View message</string>
     <string name="save_draft">Save draft</string>

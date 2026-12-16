@@ -298,7 +298,7 @@
     <string name="sending_in_countdown">الإرسال خلال %d ث</string>
     <string name="reaction_sent">تم إرسال التفاعل</string>
     <string name="undo_send_too_late">تم إرسال رسالتك بالفعل</string>
-    <string name="undo_send_held">لم يتم إرسال رسالتك. عُد إلى حسابها للعثور عليها في المسودات.</string>
+    <string name="undo_send_held">لم تُرسل رسالتك. ستجدها في مسودات حسابها.</string>
     <string name="sent_message_toast">تم إرسال الرسالة</string>
     <string name="sent_message_view">عرض الرسالة</string>
     <string name="undo">تراجع</string>

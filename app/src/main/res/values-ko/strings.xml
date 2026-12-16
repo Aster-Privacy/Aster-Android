@@ -298,7 +298,7 @@
     <string name="sending_in_countdown">%d초 후 전송</string>
     <string name="reaction_sent">반응을 보냈습니다</string>
     <string name="undo_send_too_late">메시지가 이미 전송되었습니다</string>
-    <string name="undo_send_held">메시지가 전송되지 않았습니다. 해당 계정으로 돌아가면 임시보관함에서 찾을 수 있습니다.</string>
+    <string name="undo_send_held">메시지가 전송되지 않았습니다. 해당 계정의 임시보관함에 있습니다.</string>
     <string name="sent_message_toast">메시지를 보냈습니다</string>
     <string name="sent_message_view">메시지 보기</string>
     <string name="undo">실행 취소</string>
