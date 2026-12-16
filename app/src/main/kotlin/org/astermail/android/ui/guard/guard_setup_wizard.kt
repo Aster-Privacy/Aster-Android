@@ -111,7 +111,7 @@ fun guard_setup_host(view_model: GuardSetupViewModel, on_back: () -> Unit) {
         on_copy = { guard_copy_rescue(context, state.rescue_code) },
         on_to_confirm = view_model::to_confirm_rescue,
         on_confirm_input = view_model::on_confirm_input,
-        on_confirm = { view_model.confirm_rescue() },
+        on_confirm = { view_model.confirm_rescue(guard_prompt_signer(activity, setup_prompt)) },
         on_password = view_model::on_password,
         on_totp = view_model::on_totp,
         on_submit = { view_model.submit(guard_prompt_signer(activity, setup_prompt)) },
@@ -340,13 +340,16 @@ fun guard_setup_screen(
                 on_close = close,
                 bottom = {
                     AsterButton(
-                        label = stringResource(R.string.guard_setup_continue),
+                        label = stringResource(
+                            if (state.activation_pending) R.string.guard_setup_turn_on else R.string.guard_setup_continue,
+                        ),
                         onClick = on_confirm,
                         modifier = Modifier.fillMaxWidth(),
                         enabled = state.confirm_input.isNotBlank(),
                     )
                 },
             ) {
+                guard_setup_notice_text(state)?.let { error_banner(it) }
                 AsterTextField(
                     value = state.confirm_input,
                     onValueChange = on_confirm_input,
