@@ -285,6 +285,24 @@ class GuardApiTest {
     }
 
     @Test
+    fun setup_asks_the_server_to_wait_for_activation() = runBlocking {
+        server.enqueue(ok("""{"device_id":"d1","code_secret_sealed":"c1"}"""))
+        api.setup(
+            GuardSetupRequest(
+                device = GuardDeviceKeys(ed25519_pk = "e", mlkem_pk = "m", x25519_pk = "x", action_pk = "a", name = "Pixel"),
+                nonce = "n1",
+                possession_signature = "s1",
+                rescue_code = "BCDFGHJKMN23456789BCDFGHJ",
+                switches = 3,
+                hold_scopes = 7,
+                proof = StepUpProof.Password("h", null),
+            ),
+        )
+        val body = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
+        assertEquals("true", body["confirm_activation"]?.jsonPrimitive?.content)
+    }
+
+    @Test
     fun rotate_rescue_posts_code_and_action() = runBlocking {
         server.enqueue(ok("""{"status":"applied","id":"r1"}"""))
         api.rotate_rescue("BCDFGHJKMN23456789BCDFGHJ", action)
