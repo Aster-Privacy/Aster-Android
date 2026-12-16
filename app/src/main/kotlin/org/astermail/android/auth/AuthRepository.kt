@@ -977,6 +977,7 @@ class AuthRepository @Inject constructor(
             session_key_store.put_password_salt(salt_bytes)
             runCatching { login_salt_records.put(login_record_keys(user_hash, login_resp.email), salt_bytes) }
             session_key_store.put_user_id(login_resp.user_id)
+            mail_repository.mark_account_live(login_resp.user_id)
             session_key_store.put_user_email(login_resp.email)
             session_key_store.put_encrypted_vault(
                 login_resp.encrypted_vault,
@@ -1662,6 +1663,7 @@ class AuthRepository @Inject constructor(
         session_key_store.put_passphrase(password.toByteArray(Charsets.UTF_8))
         session_key_store.put_password_salt(salt_bytes)
         session_key_store.put_user_id(register_resp.user_id)
+        mail_repository.mark_account_live(register_resp.user_id)
         org.astermail.android.crypto.VaultBindingFloor.note_written(
             vault_envelope.bound,
             register_resp.user_id,
@@ -1782,6 +1784,7 @@ class AuthRepository @Inject constructor(
                 snapshot.identity_key?.let { session_key_store.put_identity_key(it) }
                 snapshot.password_salt?.let { session_key_store.put_password_salt(it) }
                 session_key_store.put_user_id(snapshot.user_id ?: account_id)
+                mail_repository.mark_account_live(snapshot.user_id ?: account_id)
                 snapshot.user_email?.let { session_key_store.put_user_email(it) }
                 seed_login_salt_record_from_session()
                 val ev = snapshot.encrypted_vault
@@ -1847,6 +1850,7 @@ class AuthRepository @Inject constructor(
         email?.let { runCatching { org.astermail.android.ui.common.display_address_store.forget(context, it) } }
         runCatching { identity_pins.get().clear_account(account_id) }
         runCatching { org.astermail.android.mail.ratchet.RecoveryLaneDrops.clear_account(account_id) }
+        runCatching { mail_repository.clear_pending_actions(account_id) }
         runCatching { session_snapshot_store.remove(account_id) }
         runCatching { account_store.remove(account_id) }
         runCatching { org.astermail.android.crypto.VaultOpenFloor.forget(account_id) }

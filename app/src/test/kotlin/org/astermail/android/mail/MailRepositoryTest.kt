@@ -2688,6 +2688,37 @@ class MailRepositoryTest {
         assertNull(pending_send_dao.get_by_id("held_twice"))
     }
 
+    @Test
+    fun `an account that signs back in keeps a draft typed before its first save`() = runTest {
+        val files_dir = java.nio.file.Files.createTempDirectory("held_drafts_test").toFile()
+        every { context.filesDir } returns files_dir
+        var live = "user_a"
+        every { session_key_store.get_user_id() } answers { live }
+        repo.clear_pending_actions("user_a")
+        repo.mark_account_live("user_a")
+
+        live = "user_b"
+        val refused = repo.save_draft(
+            subject = "Typed",
+            body_html = "<p>typed after signing back in</p>",
+            sender_email = "me@astermail.org",
+            to = listOf("friend@astermail.org"),
+            session_id = "typed_session",
+            send_owner = "user_a",
+        )
+        assertTrue(refused.exceptionOrNull() is org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException)
+        assertEquals(1, repo.held_draft_count("user_a"))
+        assertEquals(1, restarted_repo(outbox_row_key).held_draft_count("user_a"))
+
+        coEvery { mail_api.create_draft(any()) } returns
+            org.astermail.android.api.mail.CreateDraftResponse(id = "saved_draft", success = true)
+        live = "user_a"
+        await_real { repo.on_account_restored("user_a") }
+
+        coVerify(exactly = 1) { mail_api.create_draft(any()) }
+        assertEquals(0, repo.held_draft_count("user_a"))
+    }
+
     private fun restarted_repo(key: ByteArray): MailRepository = MailRepository(
         mail_api = mail_api,
         send_api = send_api,

@@ -67,6 +67,24 @@ class outbox_owner_scope_source_test {
     }
 
     @Test
+    fun every_session_install_marks_the_account_live_for_held_drafts() {
+        val installs = Regex("""session_key_store\.put_user_id\((.+)\)\n""").findAll(auth).toList()
+        assertTrue(installs.size >= 3)
+        installs.forEach { install ->
+            val next_line = auth.substring(install.range.last + 1).lineSequence().first().trim()
+            assertTrue(next_line, next_line == "mail_repository.mark_account_live(${install.groupValues[1]})")
+        }
+    }
+
+    @Test
+    fun removing_a_stored_account_forgets_its_held_drafts_and_queued_actions() {
+        val at = auth.indexOf("suspend fun remove_stored_account(")
+        assertTrue(at >= 0)
+        val body = auth.substring(at, auth.indexOf("\n    }\n", at))
+        assertTrue(body.contains("mail_repository.clear_pending_actions(account_id)"))
+    }
+
+    @Test
     fun signing_out_of_every_account_wipes_held_drafts() {
         assertTrue(auth.contains("if (current_id == null) runCatching { mail_repository.forget_all_held_drafts() }"))
     }

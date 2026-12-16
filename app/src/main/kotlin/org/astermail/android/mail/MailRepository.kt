@@ -1378,6 +1378,10 @@ class MailRepository @Inject constructor(
         return true
     }
 
+    fun mark_account_live(account_id: String) {
+        send_owner_holds(account_id)
+    }
+
     private fun held_drafts_allowed(owner: String): Boolean {
         val key = held_mark_key(owner)
         return (held_draft_live_marks[key] ?: 0L) >= (held_draft_sign_outs[key] ?: 0L)
