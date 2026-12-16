@@ -186,13 +186,13 @@ fun guard_waiting_screen(
                 is guard_wait_state.waiting -> guard_wizard_scaffold(
                     step = 0,
                     title = stringResource(R.string.guard_wait_title),
-                    body = stringResource(R.string.guard_wait_body),
+                    body = stringResource(if (state.can_approve) R.string.guard_wait_body else R.string.guard_wait_no_approver_body),
                     on_back = on_back,
                     on_close = null,
                     back_closes = true,
                     centered = true,
                     bottom = {
-                        if (show_code) {
+                        if (show_code || !state.can_approve) {
                             AsterButton(
                                 label = stringResource(R.string.guard_wait_code_submit),
                                 onClick = { on_submit_code(code) },
@@ -206,7 +206,7 @@ fun guard_waiting_screen(
                                 modifier = Modifier.fillMaxWidth().testTag("guard_wait_code_action"),
                             )
                         }
-                        if (on_rescue != null && guard_wait_offers_rescue(show_code, state.notice)) {
+                        if (on_rescue != null && guard_wait_offers_rescue(show_code || !state.can_approve, state.notice, state.can_approve)) {
                             AsterGhostButton(
                                 label = stringResource(R.string.guard_wait_rescue_action),
                                 onClick = on_rescue,
@@ -216,8 +216,10 @@ fun guard_waiting_screen(
                     },
                 ) {
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        guard_number_tiles(state.number, stringResource(R.string.guard_number_description, state.number))
-                        Spacer(Modifier.height(AsterSpacing.lg))
+                        if (state.can_approve) {
+                            guard_number_tiles(state.number, stringResource(R.string.guard_number_description, state.number))
+                            Spacer(Modifier.height(AsterSpacing.lg))
+                        }
                         guard_chip(
                             text = if (state.expires_at_ms > 0L) {
                                 stringResource(
@@ -232,7 +234,7 @@ fun guard_waiting_screen(
                             color = guard_expiry_tone(colors, state.seconds_left),
                         )
                     }
-                    AsterExpandVisibility(visible = show_code) {
+                    AsterExpandVisibility(visible = show_code || !state.can_approve) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             Spacer(Modifier.height(AsterSpacing.xxl))
                             AsterTextField(
@@ -326,7 +328,8 @@ fun guard_waiting_screen(
 
 internal data class guard_wait_result(val title: Int, val body: Int, val action: Int = R.string.guard_wait_back)
 
-internal fun guard_wait_offers_rescue(code_open: Boolean, notice: guard_wait_notice?): Boolean = code_open || notice != null
+internal fun guard_wait_offers_rescue(code_open: Boolean, notice: guard_wait_notice?, can_approve: Boolean = true): Boolean =
+    !can_approve || code_open || notice != null
 
 internal fun guard_wait_result_for(state: guard_wait_state): guard_wait_result = when (state) {
     is guard_wait_state.retry -> guard_wait_result(R.string.guard_wait_retry_title, R.string.guard_wait_retry)

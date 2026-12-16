@@ -88,6 +88,7 @@
     <string name="guard_rescue_banner">Quelqu\'un a lancé un secours qui désactive Aster Guard.</string>
     <string name="guard_rescue_banner_stop">Arrêter le secours</string>
     <string name="guard_wait_body">Ouvrez Aster sur un appareil où Aster Guard est activé, comme le navigateur ou l\'app de bureau que vous avez utilisés pour l\'activer. Ouvrez-y la demande et saisissez ce nombre pour l\'approuver.</string>
+    <string name="guard_wait_no_approver_body">None of your devices can approve this sign-in. Enter a code from Aster Guard on one of your devices, or use your rescue code.</string>
     <string name="guard_wait_expired">Cette demande a expiré. Pour continuer, reconnectez-vous.</string>
     <string name="guard_wait_denied">Cette connexion a été refusée sur un autre appareil.</string>
     <string name="guard_wait_held">Vous pourrez terminer la connexion sur ce téléphone après %1$s.</string>
@@ -416,6 +417,8 @@
     <string name="guard_approve_unreachable">Aster Mail n\'a pas pu joindre le serveur. Vérifiez votre connexion, puis réessayez.</string>
     <string name="guard_step_up_code_used">Ce code a déjà été utilisé. Attendez que votre app d’authentification affiche un nouveau code, puis saisissez-le.</string>
     <string name="guard_error_backup_device_required">Pour activer Aster Guard, connectez-vous d’abord à Aster sur un deuxième appareil, comme un ordinateur ou un autre téléphone.</string>
+    <string name="guard_error_no_approver">None of your Aster Guard devices can approve this. Sign out, sign in again, and use your rescue code.</string>
+    <string name="guard_error_phone_device_required">To turn on this setting, first add your phone to Aster Guard in the Aster Mail app.</string>
     <string name="guard_setup_needs_backup_title">Connectez-vous d’abord sur un deuxième appareil</string>
     <string name="guard_setup_needs_backup_body">Pour activer Aster Guard, connectez-vous d’abord à Aster sur un deuxième appareil, comme un ordinateur ou un autre téléphone, et restez connecté. Si vous perdez ce téléphone, cet appareil vous aide à récupérer l’accès. Touchez ensuite Vérifier à nouveau.</string>
     <string name="guard_setup_needs_backup_still">Aster ne trouve pas encore d’autre appareil connecté. Connectez-vous sur un ordinateur ou un autre téléphone, puis touchez Vérifier à nouveau.</string>

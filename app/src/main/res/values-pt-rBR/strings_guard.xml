@@ -88,6 +88,7 @@
     <string name="guard_rescue_banner">Alguém iniciou um resgate que desativa o Aster Guard.</string>
     <string name="guard_rescue_banner_stop">Interromper resgate</string>
     <string name="guard_wait_body">Abra o Aster em um dispositivo com o Aster Guard ativado, como o navegador ou o app para computador que você usou para ativá-lo. Abra a solicitação lá e digite este número para aprová-la.</string>
+    <string name="guard_wait_no_approver_body">None of your devices can approve this sign-in. Enter a code from Aster Guard on one of your devices, or use your rescue code.</string>
     <string name="guard_wait_expired">Esta solicitação expirou. Para continuar, entre novamente.</string>
     <string name="guard_wait_denied">Este login foi negado em outro dispositivo.</string>
     <string name="guard_wait_held">Você pode concluir o login neste celular depois de %1$s.</string>
@@ -416,6 +417,8 @@
     <string name="guard_approve_unreachable">O Aster Mail não conseguiu acessar o servidor. Verifique sua conexão e tente novamente.</string>
     <string name="guard_step_up_code_used">Esse código já foi usado. Aguarde o app autenticador mostrar um novo código e digite-o.</string>
     <string name="guard_error_backup_device_required">Para ativar o Aster Guard, primeiro faça login no Aster em um segundo dispositivo, como um computador ou outro celular.</string>
+    <string name="guard_error_no_approver">None of your Aster Guard devices can approve this. Sign out, sign in again, and use your rescue code.</string>
+    <string name="guard_error_phone_device_required">To turn on this setting, first add your phone to Aster Guard in the Aster Mail app.</string>
     <string name="guard_setup_needs_backup_title">Faça login primeiro em um segundo dispositivo</string>
     <string name="guard_setup_needs_backup_body">Para ativar o Aster Guard, primeiro faça login no Aster em um segundo dispositivo, como um computador ou outro celular, e continue conectado nele. Se você perder este celular, esse dispositivo ajuda você a recuperar o acesso. Depois, toque em Verificar novamente.</string>
     <string name="guard_setup_needs_backup_still">O Aster ainda não encontrou outro dispositivo conectado. Faça login em um computador ou outro celular e toque em Verificar novamente.</string>

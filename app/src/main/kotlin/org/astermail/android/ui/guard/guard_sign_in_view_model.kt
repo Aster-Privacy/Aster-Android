@@ -172,6 +172,7 @@ sealed interface guard_wait_state {
         val seconds_left: Long,
         val notice: guard_wait_notice? = null,
         val expires_at_ms: Long = 0L,
+        val can_approve: Boolean = true,
     ) : guard_wait_state
     data class retry(val retry_after_secs: Long) : guard_wait_state
     data class paused(val retry_after_secs: Long, val ends_at_ms: Long) : guard_wait_state
@@ -189,6 +190,11 @@ sealed interface guard_wait_state {
     data object rescue_applied : guard_wait_state
     data object rescue_stopped : guard_wait_state
 }
+
+internal fun guard_methods_allow_approval(methods: List<String>): Boolean =
+    methods.isEmpty() || GUARD_METHOD_APPROVE in methods
+
+private const val GUARD_METHOD_APPROVE = "approve"
 
 const val GUARD_POLL_INTERVAL_MS = 2_000L
 const val GUARD_RESCUE_POLL_INTERVAL_MS = 60_000L
@@ -685,7 +691,8 @@ class GuardSignInViewModel @Inject constructor(
         if (current is guard_wait_state.waiting) _state.value = current.copy(notice = notice)
     }
 
-    private fun waiting_state(notice: guard_wait_notice?) = guard_wait_state.waiting(number, seconds_left(), notice, expires_at_ms)
+    private fun waiting_state(notice: guard_wait_notice?) =
+        guard_wait_state.waiting(number, seconds_left(), notice, expires_at_ms, guard_methods_allow_approval(challenge?.methods.orEmpty()))
 
     private fun seconds_left(): Long = ((expires_at_ms - deps.now_ms()) / 1000).coerceAtLeast(0)
 

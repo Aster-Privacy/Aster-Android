@@ -88,6 +88,7 @@
     <string name="guard_rescue_banner">Alguém iniciou um resgate que desativa o Aster Guard.</string>
     <string name="guard_rescue_banner_stop">Parar resgate</string>
     <string name="guard_wait_body">Abra o Aster num dispositivo com o Aster Guard ativado, como o navegador ou a app para computador que usou para o ativar. Abra lá o pedido e introduza este número para o aprovar.</string>
+    <string name="guard_wait_no_approver_body">None of your devices can approve this sign-in. Enter a code from Aster Guard on one of your devices, or use your rescue code.</string>
     <string name="guard_wait_expired">Este pedido expirou. Para continuar, inicie sessão novamente.</string>
     <string name="guard_wait_denied">Este início de sessão foi recusado noutro dispositivo.</string>
     <string name="guard_wait_held">Pode concluir o início de sessão neste telemóvel depois de %1$s.</string>
@@ -416,6 +417,8 @@
     <string name="guard_approve_unreachable">O Aster Mail não conseguiu contactar o servidor. Verifique a sua ligação e tente novamente.</string>
     <string name="guard_step_up_code_used">Esse código já foi utilizado. Aguarde que a app de autenticação mostre um novo código e introduza-o.</string>
     <string name="guard_error_backup_device_required">Para ativar o Aster Guard, inicie primeiro sessão no Aster num segundo dispositivo, como um computador ou outro telemóvel.</string>
+    <string name="guard_error_no_approver">None of your Aster Guard devices can approve this. Sign out, sign in again, and use your rescue code.</string>
+    <string name="guard_error_phone_device_required">To turn on this setting, first add your phone to Aster Guard in the Aster Mail app.</string>
     <string name="guard_setup_needs_backup_title">Inicie sessão primeiro num segundo dispositivo</string>
     <string name="guard_setup_needs_backup_body">Para ativar o Aster Guard, inicie primeiro sessão no Aster num segundo dispositivo, como um computador ou outro telemóvel, e mantenha a sessão iniciada. Se perder este telemóvel, esse dispositivo ajuda-o a recuperar o acesso. Depois, toque em Verificar novamente.</string>
     <string name="guard_setup_needs_backup_still">O Aster ainda não encontra outro dispositivo com sessão iniciada. Inicie sessão num computador ou noutro telemóvel e toque em Verificar novamente.</string>

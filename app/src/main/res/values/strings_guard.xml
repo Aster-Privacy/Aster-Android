@@ -22,6 +22,7 @@
 <resources>
     <string name="guard_wait_title">Approve this sign-in</string>
     <string name="guard_wait_body">Open Aster on a device where Aster Guard is on, such as the browser or desktop app you used to turn it on. Open the request there and enter this number to approve it.</string>
+    <string name="guard_wait_no_approver_body">None of your devices can approve this sign-in. Enter a code from Aster Guard on one of your devices, or use your rescue code.</string>
     <string name="guard_wait_code_action">Use a Guard code instead</string>
     <string name="guard_wait_rescue_action">Use your rescue code</string>
     <string name="guard_wait_expired">This request expired. To continue, sign in again.</string>
@@ -428,6 +429,8 @@
     </plurals>
     <string name="guard_step_up_code_used">That code was already used. Wait for your authenticator app to show a new code, then enter it.</string>
     <string name="guard_error_backup_device_required">To turn on Aster Guard, first sign in to Aster on a second device, such as a computer or another phone.</string>
+    <string name="guard_error_no_approver">None of your Aster Guard devices can approve this. Sign out, sign in again, and use your rescue code.</string>
+    <string name="guard_error_phone_device_required">To turn on this setting, first add your phone to Aster Guard in the Aster Mail app.</string>
     <string name="guard_setup_needs_backup_title">Sign in on a second device first</string>
     <string name="guard_setup_needs_backup_body">To turn on Aster Guard, first sign in to Aster on a second device, such as a computer or another phone, and stay signed in there. If you lose this phone, that device helps you get back in. Then tap Check again.</string>
     <string name="guard_setup_needs_backup_still">Aster can\'t find another signed-in device yet. Sign in on a computer or another phone, then tap Check again.</string>

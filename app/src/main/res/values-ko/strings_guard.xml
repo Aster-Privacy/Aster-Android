@@ -88,6 +88,7 @@
     <string name="guard_rescue_banner">누군가 Aster Guard를 끄는 복구를 시작했습니다.</string>
     <string name="guard_rescue_banner_stop">복구 중지</string>
     <string name="guard_wait_body">Aster Guard가 켜진 기기(예: Guard를 켤 때 사용한 브라우저나 데스크톱 앱)에서 Aster를 여세요. 그곳에서 요청을 열고 이 번호를 입력해 승인하세요.</string>
+    <string name="guard_wait_no_approver_body">None of your devices can approve this sign-in. Enter a code from Aster Guard on one of your devices, or use your rescue code.</string>
     <string name="guard_wait_expired">이 요청이 만료되었습니다. 계속하려면 다시 로그인하세요.</string>
     <string name="guard_wait_denied">이 로그인은 다른 기기에서 거부되었습니다.</string>
     <string name="guard_wait_held">%1$s 이후에 이 휴대전화에서 로그인을 완료할 수 있습니다.</string>
@@ -397,6 +398,8 @@
     <string name="guard_approve_unreachable">Aster Mail이 서버에 연결하지 못했습니다. 연결을 확인한 후 다시 시도하세요.</string>
     <string name="guard_step_up_code_used">이 코드는 이미 사용되었습니다. 인증 앱에 새 코드가 표시될 때까지 기다린 후 입력하세요.</string>
     <string name="guard_error_backup_device_required">Aster Guard를 켜려면 먼저 컴퓨터나 다른 휴대폰 같은 두 번째 기기에서 Aster에 로그인하세요.</string>
+    <string name="guard_error_no_approver">None of your Aster Guard devices can approve this. Sign out, sign in again, and use your rescue code.</string>
+    <string name="guard_error_phone_device_required">To turn on this setting, first add your phone to Aster Guard in the Aster Mail app.</string>
     <string name="guard_setup_needs_backup_title">먼저 두 번째 기기에서 로그인하세요</string>
     <string name="guard_setup_needs_backup_body">Aster Guard를 켜려면 먼저 컴퓨터나 다른 휴대폰 같은 두 번째 기기에서 Aster에 로그인하고 로그인 상태를 유지하세요. 이 휴대폰을 잃어버려도 그 기기로 다시 접근할 수 있습니다. 그런 다음 다시 확인을 탭하세요.</string>
     <string name="guard_setup_needs_backup_still">아직 로그인된 다른 기기를 찾을 수 없습니다. 컴퓨터나 다른 휴대폰에서 로그인한 다음 다시 확인을 탭하세요.</string>

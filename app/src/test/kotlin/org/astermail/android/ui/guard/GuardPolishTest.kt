@@ -92,6 +92,14 @@ class GuardPolishTest {
     }
 
     @Test
+    fun no_approver_offers_code_and_rescue_instead_of_a_number() {
+        assertTrue(guard_wait_offers_rescue(code_open = false, notice = null, can_approve = false))
+        assertFalse(guard_methods_allow_approval(listOf("code", "rescue")))
+        assertTrue(guard_methods_allow_approval(listOf("approve", "code")))
+        assertTrue(guard_methods_allow_approval(emptyList()))
+    }
+
+    @Test
     fun wait_results_have_titles() {
         assertEquals(R.string.guard_wait_denied_title, guard_wait_result_for(guard_wait_state.denied).title)
         assertEquals(R.string.guard_wait_expired_title, guard_wait_result_for(guard_wait_state.expired).title)

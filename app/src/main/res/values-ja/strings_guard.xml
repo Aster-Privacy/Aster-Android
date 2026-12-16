@@ -88,6 +88,7 @@
     <string name="guard_rescue_banner">Aster Guard をオフにするレスキューが開始されました。</string>
     <string name="guard_rescue_banner_stop">レスキューを停止</string>
     <string name="guard_wait_body">Aster Guard がオンのデバイス（オンにするときに使ったブラウザやデスクトップアプリなど）で Aster を開いてください。そこでリクエストを開き、この番号を入力して承認します。</string>
+    <string name="guard_wait_no_approver_body">None of your devices can approve this sign-in. Enter a code from Aster Guard on one of your devices, or use your rescue code.</string>
     <string name="guard_wait_expired">このリクエストは期限切れです。続けるには、もう一度サインインしてください。</string>
     <string name="guard_wait_denied">このサインインは別のデバイスで拒否されました。</string>
     <string name="guard_wait_held">%1$s 以降に、このスマートフォンでサインインを完了できます。</string>
@@ -397,6 +398,8 @@
     <string name="guard_approve_unreachable">Aster Mail がサーバーに接続できませんでした。接続を確認してから、もう一度お試しください。</string>
     <string name="guard_step_up_code_used">このコードはすでに使用されています。認証アプリに新しいコードが表示されるまで待ってから入力してください。</string>
     <string name="guard_error_backup_device_required">Aster Guard をオンにするには、まずコンピュータや別のスマートフォンなど、2 台目のデバイスで Aster にサインインしてください。</string>
+    <string name="guard_error_no_approver">None of your Aster Guard devices can approve this. Sign out, sign in again, and use your rescue code.</string>
+    <string name="guard_error_phone_device_required">To turn on this setting, first add your phone to Aster Guard in the Aster Mail app.</string>
     <string name="guard_setup_needs_backup_title">まず 2 台目のデバイスでサインインしてください</string>
     <string name="guard_setup_needs_backup_body">Aster Guard をオンにするには、まずコンピュータや別のスマートフォンなど、2 台目のデバイスで Aster にサインインし、サインインしたままにしてください。このスマートフォンをなくしても、そのデバイスでアクセスを取り戻せます。その後、「もう一度確認」をタップしてください。</string>
     <string name="guard_setup_needs_backup_still">サインイン中の別のデバイスがまだ見つかりません。コンピュータまたは別のスマートフォンでサインインしてから、「もう一度確認」をタップしてください。</string>
