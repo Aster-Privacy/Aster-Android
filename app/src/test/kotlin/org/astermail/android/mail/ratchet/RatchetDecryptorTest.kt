@@ -491,10 +491,10 @@ class RatchetDecryptorTest {
         return cache
     }
 
-    private fun undecided_pins(continuity: SenderIdentityContinuity): RatchetIdentityPinStore =
+    private fun undecided_pins(continuity: SenderIdentityContinuity, floor: Long? = null): RatchetIdentityPinStore =
         pin_store(continuity = continuity).also { mocked ->
             coEvery { mocked.claim_bootstrap(any(), any(), any(), any(), any()) } returns BootstrapClaim.UNKNOWN
-            every { mocked.account_bound_floor_at(any(), any()) } returns null
+            every { mocked.account_bound_floor_at(any(), any()) } returns floor
         }
 
     private fun undecided_decryptor(
@@ -567,13 +567,13 @@ class RatchetDecryptorTest {
         val plaintext_cache = mockk<RatchetPlaintextCache>(relaxed = true)
         val decryptor = undecided_decryptor(fixture, mutableListOf(), identity_pins, plaintext_cache, account)
 
+        val sender_identity = RatchetCrypto.b64_encode(fixture.sender_identity_raw)
+
         assertEquals("hello kchaos", decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_changed"))
 
         verify(exactly = 1) { plaintext_cache.mark_sender_held("msg_changed") }
         verify(exactly = 1) { plaintext_cache.record_held_identity("msg_changed", any()) }
-        coVerify(exactly = 1) {
-            identity_pins.flag_sender_rotation(any(), sender_email, RatchetCrypto.b64_encode(fixture.sender_identity_raw), any())
-        }
+        coVerify(exactly = 1) { identity_pins.flag_sender_rotation(any(), sender_email, sender_identity, any()) }
     }
 
     @Test
@@ -596,7 +596,7 @@ class RatchetDecryptorTest {
         val decryptor = undecided_decryptor(
             fixture,
             saved,
-            undecided_pins(SenderIdentityContinuity.KNOWN),
+            undecided_pins(SenderIdentityContinuity.KNOWN, floor = 0L),
             tracking_cache(marks),
             account,
         )
