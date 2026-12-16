@@ -175,4 +175,30 @@ class OpeningRecordKeyTest {
         assertEquals(BootstrapClaim.SAME_MESSAGE, outcome.claim)
         assertEquals(BootstrapClaim.REPLAYED, claim(outcome.record, opening(dh_public = padded_dh), "m2").claim)
     }
+
+    @Test
+    fun a_reseen_older_opening_keeps_one_slot() {
+        val stored = LaneReplayRecord(0, listOf(LaneReplayEntry(raw_key(dh_one), "m1", 10)))
+
+        val outcome = claim(stored, opening(), "m1")
+
+        assertEquals(BootstrapClaim.SAME_MESSAGE, outcome.claim)
+        assertEquals(listOf(LaneReplayEntry(keys()[0], "m1", 10)), outcome.record.e)
+        val again = claim(outcome.record, opening(), "m1")
+        assertEquals(BootstrapClaim.SAME_MESSAGE, again.claim)
+        assertEquals(1, again.record.e.size)
+        assertEquals(BootstrapClaim.REPLAYED, claim(again.record, opening(dh_public = padded_dh), "m2").claim)
+    }
+
+    @Test
+    fun a_respelled_ephemeral_key_is_the_same_key() {
+        val spare_bits = ephemeral.dropLast(2) + "J="
+
+        assertTrue(LaneReplay.same_key_text(ephemeral, " \r\n\t$ephemeral"))
+        assertTrue(LaneReplay.same_key_text(ephemeral, spare_bits))
+        assertFalse(LaneReplay.same_key_text(ephemeral, dh_one))
+        assertTrue(RatchetIdentityPinRules.pq_prekey_accepts(ephemeral, " \r\n\t$ephemeral"))
+        assertTrue(RatchetIdentityPinRules.pq_prekey_accepts(ephemeral, spare_bits))
+        assertFalse(RatchetIdentityPinRules.pq_prekey_accepts(ephemeral, dh_one))
+    }
 }

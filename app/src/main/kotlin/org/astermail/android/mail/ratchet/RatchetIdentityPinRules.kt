@@ -222,7 +222,7 @@ object RatchetIdentityPinRules {
         (remembered_fingerprints.filter { it != fingerprint } + fingerprint).takeLast(limit)
 
     fun pq_prekey_accepts(consumed_by_ephemeral_key: String?, ephemeral_key: String): Boolean =
-        consumed_by_ephemeral_key.isNullOrBlank() || consumed_by_ephemeral_key == ephemeral_key
+        consumed_by_ephemeral_key.isNullOrBlank() || LaneReplay.same_key_text(consumed_by_ephemeral_key, ephemeral_key)
 
     fun scoped_key(account_id: String?, legacy_key: String): String {
         val scope = account_id?.trim().orEmpty()

@@ -90,6 +90,13 @@ object LaneReplay {
         return runCatching { RatchetCrypto.b64_decode(value) }.getOrNull()
     }
 
+    fun same_key_text(left: String, right: String): Boolean {
+        if (left == right) return true
+        val first = decoded_part(left)?.takeIf { it.isNotEmpty() } ?: return false
+        val second = decoded_part(right)?.takeIf { it.isNotEmpty() } ?: return false
+        return first.contentEquals(second)
+    }
+
     private fun canonical_text(value: String): String =
         decoded_part(value)?.let { RatchetCrypto.b64_encode(it) } ?: value
 
@@ -181,7 +188,7 @@ object LaneReplay {
             }
             return BootstrapRecordClaim(
                 claim,
-                cap(LaneReplayRecord(record.f, record.e + LaneReplayEntry(key, old.m, old.t))),
+                cap(LaneReplayRecord(record.f, record.e.filterNot { it.k in legacy } + LaneReplayEntry(key, old.m, old.t))),
                 changed = true,
             )
         }
