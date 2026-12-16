@@ -1503,11 +1503,16 @@ class BillingViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val fetched = billing_api.get_onboarding_checklist()
-                val checklist = if (fetched.dismissed_at == null && is_locally_dismissed(account)) {
+                val pending = preferences_cache.is_checklist_dismiss_pending(account)
+                if (fetched.dismissed_at != null && pending) {
+                    preferences_cache.set_checklist_dismiss_pending(account, false)
+                }
+                val checklist = if (fetched.dismissed_at == null && (pending || is_locally_dismissed(account))) {
                     fetched.copy(dismissed_at = local_dismissed_marker)
                 } else {
                     fetched
                 }
+                if (fetched.dismissed_at == null && pending) send_checklist_dismissal(account)
                 _state.update { it.copy(onboarding = checklist) }
                 val finished = checklist.dismissed_at != null ||
                     (checklist.tasks.isNotEmpty() && checklist.tasks.values.all { it })
@@ -1522,25 +1527,21 @@ class BillingViewModel @Inject constructor(
     fun dismiss_onboarding_checklist() {
         val current = _state.value.onboarding ?: return
         val account = cache_account_key()
-        val previous_dismissed_at = current.dismissed_at
-        val previous_finished_for = onboarding_finished_for
         locally_dismissed = true
         locally_dismissed_for = account
         onboarding_finished_for = account
+        preferences_cache.set_checklist_dismiss_pending(account, true)
         _state.update { it.copy(onboarding = current.copy(dismissed_at = local_dismissed_marker)) }
+        send_checklist_dismissal(account)
+    }
+
+    private fun send_checklist_dismissal(account: String?) {
         viewModelScope.launch {
             try {
                 billing_api.dismiss_onboarding_checklist()
+                preferences_cache.set_checklist_dismiss_pending(account, false)
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
-                if (is_locally_dismissed(account)) {
-                    locally_dismissed = false
-                    locally_dismissed_for = null
-                }
-                if (cache_account_key() == account) {
-                    _state.update { it.copy(onboarding = it.onboarding?.copy(dismissed_at = previous_dismissed_at)) }
-                    if (onboarding_finished_for == account) onboarding_finished_for = previous_finished_for
-                }
                 if (BuildConfig.DEBUG) android.util.Log.w("BillingVM", "dismiss_onboarding_checklist failed", t)
             }
         }
