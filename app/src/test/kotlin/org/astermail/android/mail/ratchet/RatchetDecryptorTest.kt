@@ -297,6 +297,7 @@ class RatchetDecryptorTest {
         coEvery { identity_pins.claim_lane_nonce(any(), any(), any(), any(), any(), any(), any()) } returns
             LaneReplayClaim(LaneFreshness.FRESH, LaneReplay.EMPTY, false)
         coEvery { identity_pins.seed_lane_nonce(any(), any(), any(), any(), any(), any(), any()) } returns null
+        coEvery { identity_pins.judge_delivery(any(), any(), any(), any(), any()) } returns DeliveryVerdict.FIRST
         return identity_pins
     }
 
@@ -1151,6 +1152,87 @@ class RatchetDecryptorTest {
         coVerify(exactly = 0) { plaintext_cache.put("msg_live", "third message", true, any(), any()) }
         coVerify(exactly = 1) { plaintext_cache.put("msg_copy", "third message", true, any(), any()) }
         coVerify(exactly = 0) { plaintext_cache.put("msg_copy", "third message", false, any(), any()) }
+    }
+
+    private fun with_lane(body: String, change: (RecoveryLaneData?) -> RecoveryLaneData?): String {
+        val envelope = json.decodeFromString<RatchetEnvelope>(body)
+        return json.encodeToString(
+            envelope.copy(recipients = envelope.recipients.mapValues { (_, data) -> data.copy(recovery = change(data.recovery)) }),
+        )
+    }
+
+    private suspend fun session_open_then_lane_copy(first_delivery: (String) -> String): OpeningMarks {
+        val fixture = build_fixture()
+        val (body, live_state, stale_state) = lane_body_with_live_state(fixture)
+        val marks = OpeningMarks()
+        val store = known_sender_store(fixture)
+        val lane_vault = MemoryLaneReplayVault()
+        val live = lane_decryptor(fixture, live_state, tracking_cache(marks), escrow_returning(null), store, lane_vault)
+
+        assertEquals("third message", live.try_decrypt(first_delivery(body), listOf(recipient_email), sender_email, "msg_live"))
+        assertEquals(false, marks.unauthenticated["msg_live"])
+
+        val stale = lane_decryptor(fixture, stale_state, tracking_cache(marks), escrow_returning(null), store, lane_vault)
+
+        assertEquals("third message", stale.try_decrypt(body, listOf(recipient_email), sender_email, "msg_copy"))
+        return marks
+    }
+
+    @Test
+    fun `a message opened through the session without its lane is a repeat when the full copy arrives under another item`() = runTest {
+        val marks = session_open_then_lane_copy { body -> with_lane(body) { null } }
+
+        assertEquals(true, marks.unauthenticated["msg_copy"])
+        assertEquals(true, marks.unconfirmed["msg_copy"])
+    }
+
+    @Test
+    fun `a message opened through the session with a changed lane is a repeat when the full copy arrives under another item`() = runTest {
+        val changed = RatchetCrypto.b64_encode(ByteArray(24) { 7 })
+        val marks = session_open_then_lane_copy { body -> with_lane(body) { it?.copy(snonce = changed) } }
+
+        assertEquals(true, marks.unauthenticated["msg_copy"])
+        assertEquals(true, marks.unconfirmed["msg_copy"])
+    }
+
+    @Test
+    fun `the same sealed message opened through the session under another item reads as a repeat`() = runTest {
+        val fixture = build_fixture()
+        val (body, live_state, _) = lane_body_with_live_state(fixture)
+        val stripped = with_lane(body) { null }
+        val marks = OpeningMarks()
+        val store = known_sender_store(fixture)
+        val first = lane_decryptor(fixture, deep_copy(live_state), tracking_cache(marks), escrow_returning(null), store)
+        val second = lane_decryptor(fixture, deep_copy(live_state), tracking_cache(marks), escrow_returning(null), store)
+
+        assertEquals("third message", first.try_decrypt(stripped, listOf(recipient_email), sender_email, "msg_a"))
+        assertEquals("third message", second.try_decrypt(stripped, listOf(recipient_email), sender_email, "msg_b"))
+
+        assertEquals(false, marks.unauthenticated["msg_a"])
+        assertEquals(true, marks.unauthenticated["msg_b"])
+        assertEquals(true, marks.unconfirmed["msg_b"])
+    }
+
+    @Test
+    fun `an undecided session start records its lane as unvouched`() = runTest {
+        val keys = FixtureKeys()
+        val account = account_keys_of(keys)
+        val fixture = build_fixture(x3dh_version = X3dh.VERSION_KEY_BOUND, keys = keys)
+        val enc0 = DoubleRatchet.encrypt(fixture.sender_state, "hello kchaos")
+        val body = envelope_json(
+            fixture.sender_identity_raw,
+            recipient_data_for(fixture, enc0).copy(
+                x3dh_v = X3dh.VERSION_KEY_BOUND,
+                recovery = lane_for(fixture, enc0, RecoveryLaneBinding.TRANSCRIPT),
+            ),
+        )
+        val pins = undecided_pins(SenderIdentityContinuity.KNOWN)
+        val decryptor = undecided_decryptor(fixture, mutableListOf(), pins, tracking_cache(OpeningMarks()), account)
+
+        assertEquals("hello kchaos", decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_undecided"))
+
+        coVerify(exactly = 1) { pins.seed_lane_nonce(any(), any(), any(), any(), any(), any(), false) }
+        coVerify(exactly = 0) { pins.seed_lane_nonce(any(), any(), any(), any(), any(), any(), true) }
     }
 
     @Test

@@ -1051,6 +1051,31 @@ class RatchetIdentityPinStore @Inject constructor(
         }
     }
 
+    suspend fun judge_delivery(
+        key: String,
+        item: String,
+        sender: String,
+        now_seconds: Long,
+        record: Boolean,
+    ): DeliveryVerdict = mutex.withLock {
+        try {
+            val scope = refresh_scope()
+            val entries = DeliveryLog.read(prefs.getString(scoped(scope, delivery_log_key), null))
+            val judgment = DeliveryLog.judge(entries, key, item, sender, now_seconds, record)
+            if (judgment.changed &&
+                !prefs.edit().putString(scoped(scope, delivery_log_key), DeliveryLog.write(judgment.entries)).commit()
+            ) {
+                DeliveryVerdict.FAILED
+            } else {
+                judgment.verdict
+            }
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            throw c
+        } catch (_: Throwable) {
+            DeliveryVerdict.FAILED
+        }
+    }
+
     suspend fun claim_bootstrap(
         sender_email: String,
         sender_identity_key: String,
@@ -1953,6 +1978,7 @@ class RatchetIdentityPinStore @Inject constructor(
         private const val contact_pq_signed_prefix = "pqsigc_"
         private const val lane_sender_prefix = "lanepin_"
         private const val lane_replay_prefix = "lanereplay_"
+        private const val delivery_log_key = "deliverylog"
         private const val bootstrap_seen_prefix = "bootseen_"
         private const val retired_contact_prefix = "idretired_"
         private const val confirmed_contact_prefix = "idconfirmed_"

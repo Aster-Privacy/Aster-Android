@@ -642,6 +642,8 @@ class RatchetDecryptor @Inject constructor(
             val bootstrapped = bootstrap_claim != null
             var floor_unknown = false
             var opened_by: String? = null
+            var replayed_delivery = false
+            var delivery_sender: String? = null
 
             suspend fun settle(
                 resolved: String,
@@ -650,9 +652,10 @@ class RatchetDecryptor @Inject constructor(
                 downgraded: Boolean = false,
                 held: Boolean = false,
                 key_held: Boolean = false,
-                unauthenticated: Boolean = false,
+                opened_unauthenticated: Boolean = false,
                 undecided: Boolean = false,
             ) {
+                val unauthenticated = opened_unauthenticated || replayed_delivery
                 if (bootstrapped && !withContext(NonCancellable) { record_one_time_prekey_use(recipient) }) {
                     withContext(NonCancellable) {
                         consume_pq_prekey(recipient)
@@ -679,6 +682,9 @@ class RatchetDecryptor @Inject constructor(
                     }
                     if (undecided && !message_id.isNullOrBlank()) {
                         runCatching { plaintext_cache.mark_undecided(message_id) }
+                    }
+                    if (!unauthenticated) {
+                        delivery_sender?.let { judge_delivery(recipient, message_id, it, record = true) }
                     }
                     saved_state?.let { state_store.save(it) }
                     if (bootstrapped) {
@@ -764,11 +770,19 @@ class RatchetDecryptor @Inject constructor(
                     }
                     val lane_floor = effective_floor(lane_initial_floor, lane_noted)
                     val lane_dropped_at_cap = lane_noted == UnboundNoteResult.DROPPED
+                    val lane_sender = envelope.sender_identity_key.takeUnless {
+                        is_own_identity_key(it, listOf(sender_email, matched_address))
+                    }
+                    val lane_trusted = !lane_undecided && verdict == RecoveryLaneVerdict.CONFIRMED
+                    val lane_replayed = lane_sender != null &&
+                        judge_delivery(recipient, message_id, lane_sender, record = lane_trusted).let {
+                            it == DeliveryVerdict.REPEAT || it == DeliveryVerdict.FAILED
+                        }
                     cache_plaintext(
                         message_id,
                         final_recovery.plaintext,
-                        sender_unauthenticated = lane_undecided || verdict != RecoveryLaneVerdict.CONFIRMED,
-                        unconfirmed_sender = lane_undecided || lane_floor == AccountBoundFloorVerdict.UNKNOWN || lane_dropped_at_cap,
+                        sender_unauthenticated = lane_replayed || !lane_trusted,
+                        unconfirmed_sender = lane_replayed || lane_undecided || lane_floor == AccountBoundFloorVerdict.UNKNOWN || lane_dropped_at_cap,
                         binding = binding,
                         downgraded = lane_floor == AccountBoundFloorVerdict.AFTER_FLOOR,
                         floor_pending = lane_floor == AccountBoundFloorVerdict.UNKNOWN,
@@ -803,15 +817,21 @@ class RatchetDecryptor @Inject constructor(
             val retired_sender_key = SenderKeyRetirement.is_retired(standing)
             val continuity = demote_retired(stored_continuity, standing)
             val history_retired = is_history_retired(conversation_id, sender_email, identity_key)
+            delivery_sender = identity_key.takeUnless { is_own_identity_key(it, listOf(sender_email, matched_address)) }
+            replayed_delivery = delivery_sender?.let {
+                judge_delivery(recipient, message_id, it, record = false).let { verdict ->
+                    verdict == DeliveryVerdict.REPEAT || verdict == DeliveryVerdict.FAILED
+                }
+            } ?: false
             val lane_repeat = withContext(NonCancellable) {
                 seed_lane_replay(
                     sender_email,
                     conversation_id,
                     message_id,
                     recipient,
-                    vouched = continuity == SenderIdentityContinuity.KNOWN,
+                    vouched = continuity == SenderIdentityContinuity.KNOWN && bootstrap_claim != BootstrapClaim.UNKNOWN,
                 )
-            }
+            } || replayed_delivery
             val bootstrap_unconfirmed = bootstrapped &&
                 continuity == SenderIdentityContinuity.KNOWN &&
                 !SenderKeyRetirement.confirms(standing) &&
@@ -889,7 +909,7 @@ class RatchetDecryptor @Inject constructor(
                             continuity == SenderIdentityContinuity.CHANGED ||
                             (continuity != SenderIdentityContinuity.KNOWN && !directory_confirmed)
                         ),
-                    unauthenticated = true,
+                    opened_unauthenticated = true,
                     undecided = true,
                 )
                 return@with_lock resolved
@@ -972,6 +992,25 @@ class RatchetDecryptor @Inject constructor(
             )
             syncer.sync(conversation_id, final_state)
             resolved
+        }
+    }
+
+    private suspend fun judge_delivery(
+        recipient: RatchetRecipientData,
+        message_id: String?,
+        sender_identity_key: String,
+        record: Boolean,
+    ): DeliveryVerdict? {
+        if (message_id.isNullOrBlank()) return null
+        val key = DeliveryLog.key(recipient.nonce, recipient.ciphertext) ?: return null
+        return withContext(NonCancellable) {
+            identity_pins.judge_delivery(
+                key,
+                DeliveryLog.item(message_id),
+                DeliveryLog.sender_tag(sender_identity_key),
+                System.currentTimeMillis() / 1000,
+                record,
+            )
         }
     }
 
