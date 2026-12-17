@@ -88,6 +88,8 @@
     <string name="guard_rescue_banner">有人发起了将关闭 Aster Guard 的救援。</string>
     <string name="guard_rescue_banner_stop">停止救援</string>
     <string name="guard_wait_body">在已开启 Aster Guard 的设备上打开 Aster，例如你开启它时使用的浏览器或桌面应用。在那里打开请求并输入此数字以批准。</string>
+    <string name="guard_wait_no_approver_title">验证此次登录</string>
+    <string name="guard_wait_no_approver_body">您的设备均无法批准此次登录。请输入您某台设备上 Aster Guard 显示的代码，或使用您的救援代码。</string>
     <string name="guard_wait_expired">此请求已过期。要继续，请重新登录。</string>
     <string name="guard_wait_denied">此次登录已在另一台设备上被拒绝。</string>
     <string name="guard_wait_held">您可以在 %1$s 之后在此手机上完成登录。</string>
@@ -397,6 +399,8 @@
     <string name="guard_approve_unreachable">Aster Mail 无法连接到服务器。请检查网络连接，然后重试。</string>
     <string name="guard_step_up_code_used">该验证码已被使用。请等待身份验证器应用显示新的验证码，然后输入。</string>
     <string name="guard_error_backup_device_required">要开启 Aster Guard，请先在第二台设备（例如电脑或另一部手机）上登录 Aster。</string>
+    <string name="guard_error_no_approver">您的 Aster Guard 设备均无法批准此操作。请退出登录，再重新登录并使用您的救援代码。</string>
+    <string name="guard_error_phone_device_required">要开启此设置，请先在 Aster Mail 应用中将您的手机添加到 Aster Guard。</string>
     <string name="guard_setup_needs_backup_title">请先在第二台设备上登录</string>
     <string name="guard_setup_needs_backup_body">要开启 Aster Guard，请先在第二台设备（例如电脑或另一部手机）上登录 Aster，并保持登录状态。如果你丢失了这部手机，那台设备可以帮助你重新获得访问权限。然后轻点“再次检查”。</string>
     <string name="guard_setup_needs_backup_still">Aster 尚未找到其他已登录的设备。请在电脑或另一部手机上登录，然后轻点“再次检查”。</string>

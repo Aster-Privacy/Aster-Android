@@ -88,6 +88,8 @@
     <string name="guard_rescue_banner">Biri Aster Guard\'ı kapatan bir kurtarma başlattı.</string>
     <string name="guard_rescue_banner_stop">Kurtarmayı durdur</string>
     <string name="guard_wait_body">Aster\'ı, Aster Guard\'ın açık olduğu bir cihazda açın; örneğin onu açmak için kullandığınız tarayıcıda veya masaüstü uygulamasında. İsteği orada açın ve onaylamak için bu sayıyı girin.</string>
+    <string name="guard_wait_no_approver_title">Bu oturum açmayı doğrulayın</string>
+    <string name="guard_wait_no_approver_body">Cihazlarınızın hiçbiri bu oturum açmayı onaylayamıyor. Cihazlarınızdan birindeki Aster Guard kodunu girin veya kurtarma kodunuzu kullanın.</string>
     <string name="guard_wait_expired">Bu isteğin süresi doldu. Devam etmek için tekrar oturum açın.</string>
     <string name="guard_wait_denied">Bu oturum açma işlemi başka bir cihazda reddedildi.</string>
     <string name="guard_wait_held">Bu telefonda oturum açmayı %1$s sonrasında tamamlayabilirsiniz.</string>
@@ -407,6 +409,8 @@
     <string name="guard_approve_unreachable">Aster Mail sunucuya ulaşamadı. Bağlantınızı kontrol edip yeniden deneyin.</string>
     <string name="guard_step_up_code_used">Bu kod zaten kullanıldı. Kimlik doğrulama uygulamanızın yeni bir kod göstermesini bekleyin, ardından kodu girin.</string>
     <string name="guard_error_backup_device_required">Aster Guard\'ı açmak için önce ikinci bir cihazda, örneğin bir bilgisayarda veya başka bir telefonda Aster\'a giriş yapın.</string>
+    <string name="guard_error_no_approver">Aster Guard cihazlarınızın hiçbiri bunu onaylayamıyor. Oturumu kapatın, yeniden oturum açın ve kurtarma kodunuzu kullanın.</string>
+    <string name="guard_error_phone_device_required">Bu ayarı açmak için önce Aster Mail uygulamasında telefonunuzu Aster Guard\'a ekleyin.</string>
     <string name="guard_setup_needs_backup_title">Önce ikinci bir cihazda giriş yapın</string>
     <string name="guard_setup_needs_backup_body">Aster Guard\'ı açmak için önce ikinci bir cihazda, örneğin bir bilgisayarda veya başka bir telefonda Aster\'a giriş yapın ve oturumunuzu açık tutun. Bu telefonu kaybederseniz o cihaz yeniden erişim kazanmanıza yardımcı olur. Ardından Tekrar kontrol et\'e dokunun.</string>
     <string name="guard_setup_needs_backup_still">Aster henüz oturum açılmış başka bir cihaz bulamıyor. Bir bilgisayarda veya başka bir telefonda giriş yapın, ardından Tekrar kontrol et\'e dokunun.</string>
