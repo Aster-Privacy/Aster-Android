@@ -120,8 +120,8 @@ internal fun session_reused_for_send(
     return bundle == null || bundle.kem_identity_key == bootstrap.recipient_identity_key
 }
 
-internal fun session_uses_unsigned_pq_prekey(bootstrap: BootstrapData): Boolean =
-    bootstrap.pq_ciphertext != null && bootstrap.pq_key_id != X3dh.PQ_IDENTITY_KEY_ID
+internal fun session_uses_signed_pq_key(bootstrap: BootstrapData): Boolean =
+    bootstrap.pq_ciphertext != null && bootstrap.pq_key_id == X3dh.PQ_IDENTITY_KEY_ID
 
 internal fun session_restarts_for_signed_pq_key(
     bootstrap: BootstrapData,
@@ -130,7 +130,7 @@ internal fun session_restarts_for_signed_pq_key(
 ): Boolean =
     signature_covers_pq_identity &&
         !advertised_pq_identity.isNullOrBlank() &&
-        session_uses_unsigned_pq_prekey(bootstrap)
+        !session_uses_signed_pq_key(bootstrap)
 
 internal fun session_post_quantum_status(
     bootstrap: BootstrapData,
@@ -237,6 +237,7 @@ class RatchetEncryptor @Inject constructor(
                         ?: session_key_store.get_ratchet_identity_public_b64()
                     val sender_changed = bootstrap.sender_identity_key != sender_identity_public
                     require_owner(recipient_email)
+                    var check_failed = false
                     val entry = if (sender_changed) {
                         address_directory.resolve_recipient_bundle(
                             username,
@@ -261,12 +262,17 @@ class RatchetEncryptor @Inject constructor(
                             throw t
                         } catch (t: Throwable) {
                             if (is_lookup_unavailable(t)) throw t
+                            check_failed = true
                             null
                         }
                     }
                     if (entry == null) {
                         note_evaluated_identity(recipient_email, session_identity)
-                        return@runCatching PostQuantumRecipientStatus.UNSUPPORTED
+                        return@runCatching if (check_failed) {
+                            PostQuantumRecipientStatus.UNVERIFIED
+                        } else {
+                            PostQuantumRecipientStatus.UNSUPPORTED
+                        }
                     }
                     val bundle = entry.bundle
                     val covers = pq_binding_covered(conversation_id, recipient_email, entry, commit = false)
@@ -310,11 +316,14 @@ class RatchetEncryptor @Inject constructor(
             if (status == PostQuantumRecipientStatus.SUPPORTED) continue
             missing.add(recipient_email)
             if (refuses_classical_fallback(sender_email, recipient_email)) refused.add(recipient_email)
+            if (status == PostQuantumRecipientStatus.UNVERIFIED) {
+                unverified.add(recipient_email)
+                continue
+            }
             val established = runCatching {
                 post_quantum_expected(X3dh.derive_conversation_id(sender_email, recipient_email), recipient_email)
             }.getOrDefault(false)
             if (status == PostQuantumRecipientStatus.DOWNGRADED || established) downgraded.add(recipient_email)
-            if (status == PostQuantumRecipientStatus.UNVERIFIED) unverified.add(recipient_email)
         }
         if (without_bundle.isNotEmpty()) {
             for (recipient_email in recipients) {
@@ -350,6 +359,9 @@ class RatchetEncryptor @Inject constructor(
         val pq_identity_raw = bundle.pq_kem_public_key
             ?.takeIf { it.isNotBlank() }
             ?.let { runCatching { RatchetCrypto.b64_decode(it) }.getOrNull() }
+        if (status == PostQuantumRecipientStatus.UNVERIFIED && pq_identity_raw?.size == X3dh.ML_KEM_768_EK_LEN) {
+            return status
+        }
         val dropped = signed_pq_identity_dropped(
             runCatching { identity_pins.is_pq_signature_seen(recipient_email, conversation_id) }.getOrDefault(true),
             bundle_signs_pq_identity(covers, pq_identity_raw),
@@ -468,6 +480,7 @@ class RatchetEncryptor @Inject constructor(
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (t: Throwable) {
+        if (!commit && is_lookup_unavailable(t)) throw t
         false
     }
 
@@ -515,7 +528,7 @@ class RatchetEncryptor @Inject constructor(
             return false to null
         }
 
-        val verifying_key = fetch_verifying_key(recipient_email)
+        val verifying_key = fetch_verifying_key(recipient_email, report_unavailable = !commit)
         val verdict = when {
             !signed -> PrekeyBindingVerdict(PrekeyBindingResult.UNSIGNED_LEGACY, false)
             verifying_key == null -> PrekeyBindingVerdict(PrekeyBindingResult.UNVERIFIABLE, false)
@@ -639,20 +652,22 @@ class RatchetEncryptor @Inject constructor(
         }
     }
 
-    private suspend fun fetch_verifying_key(recipient_email: String): String? {
+    private suspend fun fetch_verifying_key(recipient_email: String, report_unavailable: Boolean = false): String? {
         val lookup_email = recipient_lookup_address(recipient_email)
         val cache_key = lookup_email.lowercase(java.util.Locale.ROOT)
         verifying_key_cache[cache_key]?.let { return it }
         val username = recipient_lookup_username(lookup_email).ifEmpty { return null }
+        var unavailable: Throwable? = null
         repeat(2) {
             val key = runCatching {
                 keys_api.get_recipient_public_key(username, lookup_email).public_key
-            }.getOrNull()
+            }.onFailure { unavailable = it.takeIf(::is_lookup_unavailable) }.getOrNull()
             if (!key.isNullOrBlank()) {
                 verifying_key_cache[cache_key] = key
                 return key
             }
         }
+        if (report_unavailable) unavailable?.let { throw it }
         return null
     }
 
@@ -949,10 +964,7 @@ class RatchetEncryptor @Inject constructor(
                     recipient_changed =
                         boot.recipient_identity_key != advertised.kem_identity_key ||
                             RecoveryLanePolicy.session_lacks_advertised_pq_key(boot, advertised.pq_kem_public_key)
-                    if (!recipient_changed &&
-                        boot.pq_ciphertext != null &&
-                        !advertised.pq_kem_public_key.isNullOrBlank()
-                    ) {
+                    if (!recipient_changed && !advertised.pq_kem_public_key.isNullOrBlank()) {
                         val covers = pq_binding_covered(conversation_id, recipient_email, advertised_entry)
                         recipient_changed = session_restarts_for_signed_pq_key(boot, advertised.pq_kem_public_key, covers)
                         session_pq_signed = session_post_quantum_status(boot, advertised.pq_kem_public_key, covers) ==

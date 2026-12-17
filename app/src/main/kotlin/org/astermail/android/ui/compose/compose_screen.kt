@@ -563,11 +563,15 @@ private fun compose_screen_content(
     }
 
     val resolve_sender_display_name: (String) -> String? = { from ->
-        if (from == user_email) {
-            settings_state.user?.display_name?.trim()?.takeIf { it.isNotBlank() }
-        } else {
-            alias_display_name_map[from]
-        }
+        sender_display_name(
+            from = from,
+            user_email = user_email,
+            account_name = settings_state.user?.display_name,
+            account_loaded = settings_state.user != null,
+            aliases = settings_state.aliases,
+            domain_addresses = settings_state.custom_domain_addresses,
+            saved = seed_identity,
+        )
     }
 
     val alias_picture_map = remember(

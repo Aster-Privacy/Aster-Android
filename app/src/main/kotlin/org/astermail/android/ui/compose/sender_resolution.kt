@@ -46,6 +46,34 @@ fun same_sender_address(left: String?, right: String?): Boolean {
     return canonical_sender_key(left) == canonical_sender_key(right)
 }
 
+fun sender_display_name(
+    from: String,
+    user_email: String,
+    account_name: String?,
+    account_loaded: Boolean,
+    aliases: List<AliasInfo>,
+    domain_addresses: List<CustomDomainAddressInfo>,
+    saved: compose_identity_snapshot,
+): String? {
+    if (from == user_email || same_sender_address(from, user_email)) {
+        val name = if (account_loaded) account_name else saved.display_name
+        return name?.trim()?.takeIf { it.isNotBlank() }
+    }
+    val alias = aliases.firstOrNull { same_sender_address(it.address, from) }
+    val domain_address = domain_addresses.firstOrNull { same_sender_address(it.address, from) }
+    val loaded_name = listOf(alias?.encrypted_display_name, domain_address?.encrypted_display_name)
+        .firstNotNullOfOrNull { name -> name?.trim()?.takeIf { it.isNotBlank() } }
+    if (loaded_name != null) return loaded_name
+    val has_loaded_row = alias != null || domain_address != null
+    val name_failed = alias?.display_name_failed == true || domain_address?.display_name_failed == true
+    if (has_loaded_row && !name_failed) return null
+    return saved.alias_display_names.entries
+        .firstOrNull { same_sender_address(it.key, from) }
+        ?.value
+        ?.trim()
+        ?.takeIf { it.isNotBlank() }
+}
+
 private fun strip_plus_tag(address: String): String? {
     val trimmed = address.trim()
     val at = trimmed.lastIndexOf('@')

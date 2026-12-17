@@ -344,4 +344,56 @@ class sender_resolution_test {
         val mismatch = sender_mismatch(true, true, "shop@d.com", primary)
         assertEquals(send_gate_action.confirm_mismatch, send_gate(false, false, false, mismatch))
     }
+
+    private val named_domain = CustomDomainAddressInfo(
+        id = "d1",
+        domain_name = "custom.example",
+        encrypted_local_part = "hello",
+        encrypted_display_name = "Custom Name",
+    )
+
+    private fun name_for(
+        from: String,
+        account_name: String? = "Account Name",
+        account_loaded: Boolean = true,
+        aliases: List<AliasInfo> = emptyList(),
+        domains: List<CustomDomainAddressInfo> = emptyList(),
+        seed: compose_identity_snapshot = compose_identity_snapshot(
+            user_email = primary,
+            display_name = "Saved Account",
+            alias_display_names = mapOf("hello@custom.example" to "Saved Name"),
+        ),
+    ) = sender_display_name(from, primary, account_name, account_loaded, aliases, domains, seed)
+
+    @Test
+    fun a_loaded_address_sends_with_its_own_name() {
+        assertEquals("Custom Name", name_for("hello@custom.example", domains = listOf(named_domain)))
+        assertEquals("Custom Name", name_for("Hello@Custom.Example", domains = listOf(named_domain)))
+    }
+
+    @Test
+    fun an_address_that_is_not_loaded_yet_sends_with_its_saved_name() {
+        assertEquals("Saved Name", name_for("hello@custom.example"))
+        assertEquals("Saved Name", name_for("HELLO@custom.example"))
+        assertNull(name_for("other@custom.example"))
+    }
+
+    @Test
+    fun a_name_that_could_not_be_opened_falls_back_to_the_saved_name() {
+        val failed = named_domain.copy(encrypted_display_name = null, display_name_failed = true)
+        assertEquals("Saved Name", name_for("hello@custom.example", domains = listOf(failed)))
+    }
+
+    @Test
+    fun a_removed_name_does_not_return_from_the_saved_copy() {
+        val cleared = named_domain.copy(encrypted_display_name = null)
+        assertNull(name_for("hello@custom.example", domains = listOf(cleared)))
+    }
+
+    @Test
+    fun the_primary_address_uses_the_account_name_and_waits_on_the_saved_one() {
+        assertEquals("Account Name", name_for(primary))
+        assertEquals("Saved Account", name_for(primary, account_name = null, account_loaded = false))
+        assertNull(name_for(primary, account_name = "", account_loaded = true))
+    }
 }

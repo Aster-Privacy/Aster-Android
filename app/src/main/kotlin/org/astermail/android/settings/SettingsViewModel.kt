@@ -1833,10 +1833,16 @@ class SettingsViewModel @Inject constructor(
                 }
                 val readiness_before = capture_decrypt_readiness(session_key_store)
                 var decrypted = decrypt_all()
-                if (decrypted.any { it.decryption_failed } && auth_repository.try_refresh_vault_keys()) {
+                if (decrypted.any { it.decryption_failed || it.display_name_failed } &&
+                    auth_repository.try_refresh_vault_keys()
+                ) {
                     decrypted = decrypt_all()
                 }
-                val keys_pending = decrypted.any { it.decryption_failed } &&
+                val known_names = _state.value.aliases.associate { it.id to it.encrypted_display_name }
+                decrypted = decrypted.map { row ->
+                    if (row.display_name_failed) row.copy(encrypted_display_name = known_names[row.id]) else row
+                }
+                val keys_pending = decrypted.any { it.decryption_failed || it.display_name_failed } &&
                     classify_decrypt_failure(readiness_before, capture_decrypt_readiness(session_key_store)) ==
                     DecryptVerdict.pending
                 val shown = if (keys_pending) {
@@ -1883,27 +1889,45 @@ class SettingsViewModel @Inject constructor(
             try {
                 val response = settings_api.list_all_domain_addresses()
                 val readiness_before = capture_decrypt_readiness(session_key_store)
-                val decrypted = withContext(default_dispatcher) {
-                    response.addresses.map { addr ->
-                        if (addr.encrypted_local_part.isBlank()) return@map addr
-                        val local_part = try {
-                            decrypt_custom_domain_address_local_part(addr, ::decrypt_alias_field)
-                        } catch (t: Throwable) {
-                            if (t is kotlinx.coroutines.CancellationException) throw t
-                            return@map addr.copy(encrypted_local_part = "", decryption_failed = true)
-                        }
-                        val display_name = addr.encrypted_display_name
-                            ?.takeIf { it.isNotBlank() && !addr.display_name_nonce.isNullOrBlank() }
-                            ?.let {
-                                try {
-                                    decrypt_alias_field(it, addr.display_name_nonce.orEmpty())
-                                } catch (t: Throwable) {
-                                    if (t is kotlinx.coroutines.CancellationException) throw t
-                                    null
-                                }
+                val decrypt_all: suspend () -> List<CustomDomainAddressInfo> = {
+                    withContext(default_dispatcher) {
+                        response.addresses.map { addr ->
+                            if (addr.encrypted_local_part.isBlank()) return@map addr
+                            val local_part = try {
+                                decrypt_custom_domain_address_local_part(addr, ::decrypt_alias_field)
+                            } catch (t: Throwable) {
+                                if (t is kotlinx.coroutines.CancellationException) throw t
+                                return@map addr.copy(encrypted_local_part = "", decryption_failed = true)
                             }
-                        addr.copy(encrypted_local_part = local_part, encrypted_display_name = display_name)
+                            var display_name_failed = false
+                            val display_name = addr.encrypted_display_name
+                                ?.takeIf { it.isNotBlank() && !addr.display_name_nonce.isNullOrBlank() }
+                                ?.let {
+                                    try {
+                                        decrypt_alias_field(it, addr.display_name_nonce.orEmpty())
+                                    } catch (t: Throwable) {
+                                        if (t is kotlinx.coroutines.CancellationException) throw t
+                                        display_name_failed = true
+                                        null
+                                    }
+                                }
+                            addr.copy(
+                                encrypted_local_part = local_part,
+                                encrypted_display_name = display_name,
+                                display_name_failed = display_name_failed,
+                            )
+                        }
                     }
+                }
+                var decrypted = decrypt_all()
+                if (decrypted.any { it.decryption_failed || it.display_name_failed } &&
+                    auth_repository.try_refresh_vault_keys()
+                ) {
+                    decrypted = decrypt_all()
+                }
+                val known_names = _state.value.custom_domain_addresses.associate { it.id to it.encrypted_display_name }
+                decrypted = decrypted.map { row ->
+                    if (row.display_name_failed) row.copy(encrypted_display_name = known_names[row.id]) else row
                 }
                 val with_websites = apply_domain_address_websites(
                     addresses = decrypted,
@@ -1912,7 +1936,7 @@ class SettingsViewModel @Inject constructor(
                     domain_id_of = ::domain_address_domain_id,
                     decrypt = ::decrypt_alias_field,
                 )
-                val keys_pending = decrypted.any { it.decryption_failed } &&
+                val keys_pending = decrypted.any { it.decryption_failed || it.display_name_failed } &&
                     classify_decrypt_failure(readiness_before, capture_decrypt_readiness(session_key_store)) ==
                     DecryptVerdict.pending
                 val shown = if (keys_pending) {
@@ -1938,6 +1962,7 @@ class SettingsViewModel @Inject constructor(
                 }
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
+                last_domain_addresses_load_ms = 0L
                 _state.update { it.copy(custom_domain_addresses_settled = true) }
                 if (org.astermail.android.BuildConfig.DEBUG) {
                     android.util.Log.w("SettingsVM", "load_custom_domain_addresses failed", t)
@@ -8854,15 +8879,18 @@ class SettingsViewModel @Inject constructor(
                 encrypted_display_name = null,
                 encrypted_note = null,
                 decryption_failed = retained.isEmpty(),
+                display_name_failed = !alias.encrypted_display_name.isNullOrBlank(),
             )
         }
         val enc_name = alias.encrypted_display_name
         val name_nonce = alias.display_name_nonce
+        var display_name_failed = false
         val display_name = if (!enc_name.isNullOrBlank() && !name_nonce.isNullOrBlank()) {
             try {
                 decrypt_alias_field(enc_name, name_nonce)
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
+                display_name_failed = true
                 null
             }
         } else {
@@ -8898,6 +8926,7 @@ class SettingsViewModel @Inject constructor(
             encrypted_note = note,
             encrypted_websites = website_list.joinToString(", ").ifBlank { null },
             websites = website_list,
+            display_name_failed = display_name_failed,
         )
     }
 
