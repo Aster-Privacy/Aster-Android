@@ -43,4 +43,5 @@
     <string name="push_distributor_fallback_body">%1$s was uninstalled, so notifications now use Google Play services.</string>
     <string name="notif_channel_push_delivery_name">Notification delivery</string>
     <string name="notif_channel_push_delivery_description">Tells you when the app that delivers your notifications changes</string>
+    <string name="notif_conversation_self">You</string>
 </resources>

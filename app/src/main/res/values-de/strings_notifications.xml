@@ -43,4 +43,5 @@
     <string name="push_distributor_fallback_body">%1$s wurde deinstalliert, daher nutzen Benachrichtigungen jetzt Google Play-Dienste.</string>
     <string name="notif_channel_push_delivery_name">Zustellung von Benachrichtigungen</string>
     <string name="notif_channel_push_delivery_description">Informiert dich, wenn sich die App ändert, die deine Benachrichtigungen zustellt</string>
+    <string name="notif_conversation_self">Du</string>
 </resources>

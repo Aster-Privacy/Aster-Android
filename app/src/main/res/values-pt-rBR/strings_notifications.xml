@@ -43,4 +43,5 @@
     <string name="push_distributor_fallback_body">%1$s foi desinstalado, então as notificações agora usam o Google Play Services.</string>
     <string name="notif_channel_push_delivery_name">Entrega de notificações</string>
     <string name="notif_channel_push_delivery_description">Avisa quando o app que entrega suas notificações muda</string>
+    <string name="notif_conversation_self">Você</string>
 </resources>

@@ -43,4 +43,5 @@
     <string name="push_distributor_fallback_body">%1$s がアンインストールされたため、通知は Google Play 開発者サービスを使用するようになりました。</string>
     <string name="notif_channel_push_delivery_name">通知の配信</string>
     <string name="notif_channel_push_delivery_description">通知を届けるアプリが変わったときにお知らせします</string>
+    <string name="notif_conversation_self">自分</string>
 </resources>

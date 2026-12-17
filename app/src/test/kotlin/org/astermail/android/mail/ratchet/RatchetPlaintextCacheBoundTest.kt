@@ -395,4 +395,15 @@ class RatchetPlaintextCacheBoundTest {
         assertTrue(cache.is_sender_unconfirmed("kept"))
         assertTrue(cache.is_downgraded("ghost_${RatchetPlaintextCache.max_entries - 1}"))
     }
+
+    @Test
+    fun `an undecided mark outlives the cached plaintext and a reopen`() = runTest {
+        cache.put("message_0", "body", sender_unauthenticated = true)
+        cache.mark_undecided("message_0")
+        repeat(RatchetPlaintextCache.max_entries + 5) { index -> cache.put("filler_$index", "body") }
+
+        assertNull(cache.get("message_0"))
+        assertTrue(cache.is_undecided("message_0"))
+        assertTrue(RatchetPlaintextCache(mockk(relaxed = true), state_store).is_undecided("message_0"))
+    }
 }

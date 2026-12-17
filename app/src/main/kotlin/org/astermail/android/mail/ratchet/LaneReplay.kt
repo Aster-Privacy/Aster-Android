@@ -27,7 +27,7 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 
-data class LaneReplayEntry(val k: String, val m: String, val t: Long)
+data class LaneReplayEntry(val k: String, val m: String, val t: Long, val u: Boolean = false)
 
 data class LaneReplayRecord(val f: Long, val e: List<LaneReplayEntry>) {
     fun to_json(): JSONObject = JSONObject()
@@ -35,7 +35,11 @@ data class LaneReplayRecord(val f: Long, val e: List<LaneReplayEntry>) {
         .put(
             "e",
             JSONArray().apply {
-                e.forEach { put(JSONObject().put("k", it.k).put("m", it.m).put("t", it.t)) }
+                e.forEach {
+                    val entry = JSONObject().put("k", it.k).put("m", it.m).put("t", it.t)
+                    if (it.u) entry.put("u", 1)
+                    put(entry)
+                }
             },
         )
 }
@@ -46,11 +50,18 @@ enum class BootstrapClaim { FIRST, SAME_MESSAGE, REPLAYED, UNKNOWN }
 
 data class BootstrapRecordClaim(val claim: BootstrapClaim, val record: LaneReplayRecord, val changed: Boolean)
 
+enum class LaneSeed { RECORDED, SAME, CONFLICT, BELOW_FLOOR, FAILED }
+
+data class LaneSeedOutcome(val seed: LaneSeed, val record: LaneReplayRecord, val changed: Boolean)
+
 object LaneReplay {
     const val MAX_ENTRIES = 1024
     const val MAX_TOTAL_ENTRIES = 4096
     const val MAX_SENDERS = 256
+    const val UNVOUCHED_SLACK = 256
     const val GLOBAL_FLOOR_KEY = "*"
+    const val PENDING_PREFIX = "?"
+    const val FUTURE_MS = 24L * 60 * 60 * 1000
     private const val DIGEST_BYTES = 16
     private const val MAX_SAFE_INTEGER = 9_007_199_254_740_991L
     private val OPENING_RECORD_LABEL = "aster-bridge-opening-v2".toByteArray(Charsets.UTF_8)
@@ -169,11 +180,12 @@ object LaneReplay {
         val key = keys.firstOrNull() ?: return BootstrapRecordClaim(BootstrapClaim.UNKNOWN, record, changed = false)
         val prior = record.e.firstOrNull { it.k == key }
         if (prior != null) {
-            return BootstrapRecordClaim(
-                if (prior.m == message) BootstrapClaim.SAME_MESSAGE else BootstrapClaim.REPLAYED,
-                record,
-                changed = false,
-            )
+            val claim = when (prior.m) {
+                message -> BootstrapClaim.SAME_MESSAGE
+                pending(message) -> BootstrapClaim.UNKNOWN
+                else -> BootstrapClaim.REPLAYED
+            }
+            return BootstrapRecordClaim(claim, record, changed = false)
         }
         val legacy = keys.drop(1).filter { it != key }
         val old_entries = record.e.filter { it.k in legacy }
@@ -182,25 +194,42 @@ object LaneReplay {
         }
         val old = old_entries.firstOrNull()
         if (old != null) {
-            val claim = if (old.m == message) BootstrapClaim.SAME_MESSAGE else BootstrapClaim.REPLAYED
+            val claim = when (old.m) {
+                message -> BootstrapClaim.SAME_MESSAGE
+                pending(message) -> BootstrapClaim.UNKNOWN
+                else -> BootstrapClaim.REPLAYED
+            }
             if (!may_evict && record.e.size >= MAX_ENTRIES) {
                 return BootstrapRecordClaim(claim, record, changed = false)
             }
             return BootstrapRecordClaim(
                 claim,
-                cap(LaneReplayRecord(record.f, record.e.filterNot { it.k in legacy } + LaneReplayEntry(key, old.m, old.t))),
+                cap(LaneReplayRecord(record.f, record.e.filterNot { it.k in legacy } + old.copy(k = key))),
                 changed = true,
             )
         }
-        if (!may_evict && record.e.size >= MAX_ENTRIES) {
-            return BootstrapRecordClaim(BootstrapClaim.UNKNOWN, record, changed = false)
+        val claim = if (record.f > 0 || (!may_evict && record.e.size >= MAX_ENTRIES)) {
+            BootstrapClaim.UNKNOWN
+        } else {
+            BootstrapClaim.FIRST
         }
-        val claim = if (record.f > 0) BootstrapClaim.UNKNOWN else BootstrapClaim.FIRST
+        val stored_message = if (claim == BootstrapClaim.UNKNOWN) pending(message) else message
         return BootstrapRecordClaim(
             claim,
-            cap(LaneReplayRecord(record.f, record.e + LaneReplayEntry(key, message, maxOf(now, 1)))),
+            cap(
+                LaneReplayRecord(record.f, record.e + LaneReplayEntry(key, stored_message, maxOf(now, 1), u = !may_evict)),
+            ),
             changed = true,
         )
+    }
+
+    fun pending(message: String): String = PENDING_PREFIX + message
+
+    fun is_pending(stored_message: String): Boolean = stored_message.startsWith(PENDING_PREFIX)
+
+    fun holds_pending(stored: Any?, message: String): Boolean {
+        val marker = pending(message)
+        return normalize(stored).e.any { it.m == marker }
     }
 
     fun is_count(value: Long): Boolean = value in 0..MAX_SAFE_INTEGER
@@ -235,7 +264,8 @@ object LaneReplay {
                 val m = entry.opt("m") as? String
                 val t = count_of(entry.opt("t"))
                 if (k.isNullOrEmpty() || m.isNullOrEmpty() || t == null || !seen.add(k)) continue
-                entries.add(LaneReplayEntry(k, m, t))
+                val u = entry.opt("u").let { it == true || (it as? Number)?.toInt() == 1 }
+                entries.add(LaneReplayEntry(k, m, t, u))
             }
         }
         return LaneReplayRecord(count_of(record.opt("f")) ?: 0, entries)
@@ -243,12 +273,39 @@ object LaneReplay {
 
     fun cap(record: LaneReplayRecord): LaneReplayRecord {
         val sorted = record.e.sortedWith(entry_order)
-        if (sorted.size <= MAX_ENTRIES) return LaneReplayRecord(record.f, sorted)
-        val dropped = sorted.subList(0, sorted.size - MAX_ENTRIES)
-        val highest = dropped.maxOf { it.t }
+        val loose_pending = sorted.filter { it.u && is_pending(it.m) }
+        if (sorted.size <= MAX_ENTRIES + minOf(loose_pending.size, UNVOUCHED_SLACK)) {
+            return LaneReplayRecord(record.f, sorted)
+        }
+        val quiet = ArrayList<LaneReplayEntry>()
+        var excess = sorted.size - MAX_ENTRIES - minOf(loose_pending.size, UNVOUCHED_SLACK)
+        val loose = sorted.filter { it.u && !is_pending(it.m) }.take(excess)
+        quiet.addAll(loose)
+        excess -= loose.size
+        val spare = loose_pending.size - UNVOUCHED_SLACK
+        if (spare > 0) quiet.addAll(loose_pending.take(spare))
+        val held = sorted.size - quiet.size
+        val room = MAX_ENTRIES + minOf(loose_pending.size - maxOf(spare, 0), UNVOUCHED_SLACK)
+        val raising = if (held > room) {
+            val vouched_resolved = sorted.filter { !it.u && !is_pending(it.m) }
+            val vouched_pending = sorted.filter { !it.u && is_pending(it.m) }
+            (vouched_resolved + vouched_pending).take(held - room)
+        } else {
+            emptyList()
+        }
+        val dropped = (quiet + raising).mapTo(HashSet()) { it.k }
+        val floor = raising.maxOfOrNull { it.t }?.let { maxOf(record.f, it, 1) } ?: record.f
+        return LaneReplayRecord(floor, sorted.filterNot { it.k in dropped })
+    }
+
+    private fun horizon(): Long = System.currentTimeMillis() + FUTURE_MS
+
+    fun settle_times(stored: Any?): LaneReplayRecord {
+        val record = normalize(stored)
+        val limit = horizon()
         return LaneReplayRecord(
-            maxOf(record.f, highest, 1),
-            sorted.subList(sorted.size - MAX_ENTRIES, sorted.size).toList(),
+            minOf(record.f, limit),
+            record.e.map { if (it.t > limit) it.copy(t = limit) else it },
         )
     }
 
@@ -256,12 +313,23 @@ object LaneReplay {
         val first = normalize(primary)
         val second = normalize(secondary)
         val keys = first.e.mapTo(HashSet()) { it.k }
+        val vouched = second.e.filter { !it.u }.associate { it.k to it.m }
         return cap(
             LaneReplayRecord(
                 maxOf(first.f, second.f),
-                first.e + second.e.filterNot { it.k in keys },
+                first.e.map { if (it.u && vouched[it.k] == it.m) it.copy(u = false) else it } +
+                    second.e.filterNot { it.k in keys },
             ),
         )
+    }
+
+    fun has_future_times(map: Any?): Boolean {
+        val json = map as? JSONObject ?: return false
+        val limit = horizon()
+        return json.keys().asSequence().any { name ->
+            val record = normalize(json.opt(name))
+            record.f > limit || record.e.any { it.t > limit }
+        }
     }
 
     fun global_floor(map: Any?): Long = normalize((map as? JSONObject)?.opt(GLOBAL_FLOOR_KEY)).f
@@ -276,7 +344,10 @@ object LaneReplay {
 
     private fun recency(record: LaneReplayRecord): Long = maxOf(record.f, record.e.maxOfOrNull { it.t } ?: 0)
 
-    private fun holds_anything(record: LaneReplayRecord): Boolean = record.f > 0 || record.e.isNotEmpty()
+    private fun vouched_recency(record: LaneReplayRecord): Long =
+        maxOf(record.f, record.e.filterNot { it.u }.maxOfOrNull { it.t } ?: 0)
+
+    private fun holds_vouched(record: LaneReplayRecord): Boolean = record.f > 0 || record.e.any { !it.u }
 
     fun bound(records: Map<String, LaneReplayRecord>, floor: Long): Pair<Map<String, LaneReplayRecord>, Long> {
         var global = floor
@@ -285,7 +356,7 @@ object LaneReplay {
         val kept = LinkedHashMap<String, LaneReplayRecord>()
         ranked.forEachIndexed { index, (sender, record) ->
             if (index < excess) {
-                if (holds_anything(record)) global = maxOf(global, recency(record), 1)
+                if (holds_vouched(record)) global = maxOf(global, vouched_recency(record), 1)
             } else {
                 kept[sender] = record
             }
@@ -293,20 +364,25 @@ object LaneReplay {
         val all = kept.flatMap { (sender, record) -> record.e.map { sender to it } }
         if (all.size > MAX_TOTAL_ENTRIES) {
             val dropped = all.sortedWith(
-                compareBy<Pair<String, LaneReplayEntry>>({ it.second.t }, { it.first }, { it.second.k }, { it.second.m }),
+                compareBy<Pair<String, LaneReplayEntry>>(
+                    { !it.second.u },
+                    { is_pending(it.second.m) },
+                    { it.second.t },
+                    { it.first },
+                    { it.second.k },
+                    { it.second.m },
+                ),
             ).subList(0, all.size - MAX_TOTAL_ENTRIES)
             val raised = HashMap<String, Long>()
             val cut = HashMap<String, HashSet<String>>()
             for ((sender, entry) in dropped) {
-                raised[sender] = maxOf(raised[sender] ?: 0, entry.t)
+                if (!entry.u) raised[sender] = maxOf(raised[sender] ?: 0, entry.t)
                 cut.getOrPut(sender) { HashSet() }.add(entry.k)
             }
             for ((sender, keys) in cut) {
                 val record = kept.getValue(sender)
-                kept[sender] = LaneReplayRecord(
-                    maxOf(record.f, raised.getValue(sender), 1),
-                    record.e.filterNot { it.k in keys },
-                )
+                val floor = raised[sender]?.let { maxOf(record.f, it, 1) } ?: record.f
+                kept[sender] = LaneReplayRecord(floor, record.e.filterNot { it.k in keys })
             }
         }
         return kept to global
@@ -321,17 +397,18 @@ object LaneReplay {
         val records = LinkedHashMap<String, LaneReplayRecord>()
         for (sender in senders) {
             if (sender.isEmpty() || sender == GLOBAL_FLOOR_KEY) continue
-            records[sender] = merge(left.opt(sender), right.opt(sender))
+            records[sender] = settle_times(merge(left.opt(sender), right.opt(sender)))
         }
-        val (kept, global) = bound(records, maxOf(global_floor(left), global_floor(right)))
+        val synced = minOf(maxOf(global_floor(left), global_floor(right)), horizon())
+        val (kept, global) = bound(records, synced)
         val merged = JSONObject()
         if (global > 0) merged.put(GLOBAL_FLOOR_KEY, LaneReplayRecord(global, emptyList()).to_json())
         kept.forEach { (sender, record) -> merged.put(sender, record.to_json()) }
         return merged
     }
 
-    fun claim(stored: Any?, key: String, message: String, sent_at: Long): LaneReplayClaim {
-        val record = normalize(stored)
+    fun claim(stored: Any?, key: String, message: String, sent_at: Long, vouched: Boolean = true): LaneReplayClaim {
+        val record = settle_times(stored)
         val prior = record.e.firstOrNull { it.k == key }
         if (prior != null) {
             return LaneReplayClaim(
@@ -340,12 +417,30 @@ object LaneReplay {
                 changed = false,
             )
         }
-        if (!is_count(sent_at) || (record.f > 0 && sent_at <= record.f)) {
+        if (!is_count(sent_at) || sent_at > horizon()) {
+            return LaneReplayClaim(LaneFreshness.UNKNOWN, record, changed = false)
+        }
+        if (record.f > 0 && sent_at <= record.f) {
             return LaneReplayClaim(LaneFreshness.REPLAYED, record, changed = false)
         }
         return LaneReplayClaim(
             LaneFreshness.FRESH,
-            cap(LaneReplayRecord(record.f, record.e + LaneReplayEntry(key, message, sent_at))),
+            cap(LaneReplayRecord(record.f, record.e + LaneReplayEntry(key, message, sent_at, u = !vouched))),
+            changed = true,
+        )
+    }
+
+    fun seed(stored: Any?, key: String, message: String, sent_at: Long, vouched: Boolean = true): LaneSeedOutcome {
+        val record = settle_times(stored)
+        val prior = record.e.firstOrNull { it.k == key }
+        if (prior != null) {
+            return LaneSeedOutcome(if (prior.m == message) LaneSeed.SAME else LaneSeed.CONFLICT, record, changed = false)
+        }
+        val at = minOf(maxOf(sent_at, 1), horizon())
+        if (record.f > 0 && at <= record.f) return LaneSeedOutcome(LaneSeed.BELOW_FLOOR, record, changed = false)
+        return LaneSeedOutcome(
+            LaneSeed.RECORDED,
+            cap(LaneReplayRecord(record.f, record.e + LaneReplayEntry(key, message, at, u = !vouched))),
             changed = true,
         )
     }

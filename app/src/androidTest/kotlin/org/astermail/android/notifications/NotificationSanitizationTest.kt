@@ -25,6 +25,7 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
+import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -109,12 +110,20 @@ class NotificationSanitizationTest {
                 Notification.EXTRA_INFO_TEXT,
             ).forEach { key -> extras.getCharSequence(key)?.let { out.add(it.toString()) } }
             extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.forEach { out.add(it.toString()) }
+            NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(target)?.messages?.forEach { message ->
+                message.text?.let { out.add(it.toString()) }
+                message.person?.name?.let { out.add(it.toString()) }
+            }
             target.tickerText?.let { out.add(it.toString()) }
             collect(target.publicVersion)
         }
         collect(notification)
         return out
     }
+
+    private fun conversation_lines(notification: Notification): List<String> =
+        NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification)
+            ?.messages?.flatMap { it.text?.toString().orEmpty().lines() }.orEmpty()
 
     private fun assert_clean(notification: Notification, label: String) {
         val strings = visible_strings(notification)
@@ -250,8 +259,7 @@ class NotificationSanitizationTest {
             context.getString(R.string.notif_new_message),
             notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
         )
-        val lines = notification.extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
-        assertTrue("no preview line when the body is ciphertext", lines == null || lines.isEmpty())
+        assertEquals(listOf(context.getString(R.string.notif_new_message)), conversation_lines(notification))
     }
 
     @Test
@@ -268,7 +276,7 @@ class NotificationSanitizationTest {
         val notification = await_notification(id)
         assertTrue("show_message must post", notification != null)
         assert_clean(notification!!, "raw html preview")
-        val lines = notification.extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.map { it.toString() }.orEmpty()
+        val lines = conversation_lines(notification)
         assertTrue("html must be stripped to text, got $lines", lines.contains("Hello there"))
     }
 
@@ -310,7 +318,6 @@ class NotificationSanitizationTest {
         val notification = await_notification(id)
         assertTrue("show_message must post", notification != null)
         assert_clean(notification!!, "pgp armor preview")
-        val lines = notification.extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
-        assertTrue("no preview line for pgp armor", lines == null || lines.isEmpty())
+        assertEquals(listOf("Encrypted"), conversation_lines(notification))
     }
 }

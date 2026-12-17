@@ -43,4 +43,5 @@
     <string name="push_distributor_fallback_body">%1$s is verwijderd, dus meldingen gebruiken nu Google Play-services.</string>
     <string name="notif_channel_push_delivery_name">Bezorging van meldingen</string>
     <string name="notif_channel_push_delivery_description">Laat je weten wanneer de app die je meldingen bezorgt verandert</string>
+    <string name="notif_conversation_self">Jij</string>
 </resources>

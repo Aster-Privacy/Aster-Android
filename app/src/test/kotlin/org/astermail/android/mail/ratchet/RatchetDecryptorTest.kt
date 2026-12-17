@@ -294,8 +294,10 @@ class RatchetDecryptorTest {
         coEvery { identity_pins.record(any(), any(), any(), any()) } returns IdentityPinOutcome.UNCHANGED
         every { identity_pins.lane_sender_pin(any()) } returns LaneSenderPin.UNPINNED
         every { identity_pins.account_bound_floor_at(any(), any()) } returns 0L
-        coEvery { identity_pins.claim_lane_nonce(any(), any(), any(), any(), any(), any()) } returns
+        coEvery { identity_pins.claim_lane_nonce(any(), any(), any(), any(), any(), any(), any()) } returns
             LaneReplayClaim(LaneFreshness.FRESH, LaneReplay.EMPTY, false)
+        coEvery { identity_pins.seed_lane_nonce(any(), any(), any(), any(), any(), any(), any()) } returns null
+        coEvery { identity_pins.judge_delivery(any(), any(), any(), any(), any()) } returns DeliveryVerdict.FIRST
         return identity_pins
     }
 
@@ -430,6 +432,249 @@ class RatchetDecryptorTest {
         assertEquals("hello kchaos", result)
     }
 
+    @Test
+    fun `a first session whose replay check cannot decide opens unverified without being adopted`() = runTest {
+        val fixture = build_fixture()
+        val enc0 = DoubleRatchet.encrypt(fixture.sender_state, "hello kchaos")
+        val body = envelope_json(fixture.sender_identity_raw, recipient_data_for(fixture, enc0))
+
+        val saved = mutableListOf<RatchetState>()
+        val state_store = stateful_store(saved)
+        val syncer = mockk<RatchetStateSyncer>(relaxed = true)
+        coEvery { syncer.fetch_from_server(any()) } returns null
+        coEvery { syncer.sync(any(), any()) } returns true
+        val identity_pins = pin_store()
+        coEvery { identity_pins.claim_bootstrap(any(), any(), any(), any(), any()) } returns BootstrapClaim.UNKNOWN
+        val plaintext_cache = mockk<RatchetPlaintextCache>(relaxed = true)
+
+        val session_key_store = SessionKeyStore(null)
+        seed_session_key_store(session_key_store, fixture.receiver_keys)
+
+        val decryptor = new_decryptor(
+            state_store,
+            session_key_store,
+            mockk(relaxed = true),
+            syncer,
+            mockk(relaxed = true),
+            plaintext_cache = plaintext_cache,
+            identity_pins = identity_pins,
+        )
+        val result = decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_unknown_claim")
+
+        assertEquals("hello kchaos", result)
+        assertTrue(saved.isEmpty())
+        coVerify(exactly = 1) { plaintext_cache.put("msg_unknown_claim", "hello kchaos", any(), true, any()) }
+        coVerify(exactly = 0) { plaintext_cache.put("msg_unknown_claim", "hello kchaos", any(), false, any()) }
+    }
+
+    private class OpeningMarks {
+        val unauthenticated = HashMap<String, Boolean>()
+        val unconfirmed = HashMap<String, Boolean>()
+        val openers = HashMap<String, String?>()
+        val confirmed = ArrayList<String>()
+        val undecided = HashSet<String>()
+    }
+
+    private fun tracking_cache(marks: OpeningMarks): RatchetPlaintextCache {
+        val cache = mockk<RatchetPlaintextCache>(relaxed = true)
+        coEvery { cache.put(any(), any(), any(), any(), any()) } answers {
+            val id = firstArg<String>()
+            marks.unauthenticated[id] = thirdArg()
+            marks.unconfirmed[id] = arg(3)
+        }
+        every { cache.is_sender_unauthenticated(any()) } answers { marks.unauthenticated[firstArg<String?>()] == true }
+        every { cache.is_sender_unconfirmed(any()) } answers { marks.unconfirmed[firstArg<String?>()] == true }
+        coEvery { cache.record_opening_key(any(), any(), any()) } answers { marks.openers[firstArg()] = thirdArg() }
+        every { cache.opening_key(any()) } answers { marks.openers[firstArg<String?>()] }
+        every { cache.confirm_sender(any()) } answers {
+            val id = firstArg<String>()
+            marks.confirmed += id
+            marks.unconfirmed[id] = false
+        }
+        every { cache.mark_undecided(any()) } answers { marks.undecided += firstArg<String>() }
+        every { cache.is_undecided(any()) } answers { firstArg<String?>() in marks.undecided }
+        return cache
+    }
+
+    private fun undecided_pins(continuity: SenderIdentityContinuity, floor: Long? = null): RatchetIdentityPinStore =
+        pin_store(continuity = continuity).also { mocked ->
+            coEvery { mocked.claim_bootstrap(any(), any(), any(), any(), any()) } returns BootstrapClaim.UNKNOWN
+            every { mocked.account_bound_floor_at(any(), any()) } returns floor
+        }
+
+    private fun undecided_decryptor(
+        fixture: Fixture,
+        saved: MutableList<RatchetState>,
+        identity_pins: RatchetIdentityPinStore,
+        plaintext_cache: RatchetPlaintextCache,
+        account: ReceiverKeys,
+        escrow: MessageEscrow = escrow_returning(null),
+    ): RatchetDecryptor {
+        val syncer = mockk<RatchetStateSyncer>(relaxed = true)
+        coEvery { syncer.fetch_from_server(any()) } returns null
+        coEvery { syncer.sync(any(), any()) } returns true
+        val session_key_store = SessionKeyStore(null)
+        seed_session_key_store(session_key_store, account)
+        return new_decryptor(
+            stateful_store(saved),
+            session_key_store,
+            directory_publishing(RatchetCrypto.b64_encode(fixture.sender_identity_raw)),
+            syncer,
+            mockk(relaxed = true),
+            plaintext_cache = plaintext_cache,
+            identity_pins = identity_pins,
+            escrow = escrow,
+        )
+    }
+
+    @Test
+    fun `an undecided session start stays unverified on every later read`() = runTest {
+        val keys = FixtureKeys()
+        val account = account_keys_of(keys)
+        val fixture = build_fixture(x3dh_version = X3dh.VERSION_KEY_BOUND, keys = keys)
+        val enc0 = DoubleRatchet.encrypt(fixture.sender_state, "hello kchaos")
+        val body = envelope_json(
+            fixture.sender_identity_raw,
+            recipient_data_for(fixture, enc0).copy(x3dh_v = X3dh.VERSION_KEY_BOUND),
+        )
+        val saved = mutableListOf<RatchetState>()
+        val marks = OpeningMarks()
+        val decryptor = undecided_decryptor(
+            fixture,
+            saved,
+            undecided_pins(SenderIdentityContinuity.KNOWN),
+            tracking_cache(marks),
+            account,
+        )
+
+        assertEquals("hello kchaos", decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_undecided"))
+        assertTrue(saved.isEmpty())
+        val bound_identity = RatchetCrypto.b64_encode(fixture.sender_identity_raw)
+        saved += receiver_state_from(fixture).apply { remote_identity_key = bound_identity }
+        decryptor.settle_cached_sender(body, listOf(recipient_email), sender_email, "msg_undecided")
+        decryptor.settle_cached_sender(body, listOf(recipient_email), sender_email, "msg_undecided")
+
+        assertTrue(marks.confirmed.isEmpty())
+        assertEquals(true, marks.unconfirmed["msg_undecided"])
+        assertEquals(true, marks.unauthenticated["msg_undecided"])
+        assertNull(marks.openers["msg_undecided"])
+    }
+
+    @Test
+    fun `an undecided session start under a changed key stays held and flags the rotation`() = runTest {
+        val keys = FixtureKeys()
+        val account = account_keys_of(keys)
+        val fixture = build_fixture(x3dh_version = X3dh.VERSION_KEY_BOUND, keys = keys)
+        val enc0 = DoubleRatchet.encrypt(fixture.sender_state, "hello kchaos")
+        val body = envelope_json(
+            fixture.sender_identity_raw,
+            recipient_data_for(fixture, enc0).copy(x3dh_v = X3dh.VERSION_KEY_BOUND),
+        )
+        val identity_pins = undecided_pins(SenderIdentityContinuity.CHANGED)
+        val plaintext_cache = mockk<RatchetPlaintextCache>(relaxed = true)
+        val decryptor = undecided_decryptor(fixture, mutableListOf(), identity_pins, plaintext_cache, account)
+
+        val sender_identity = RatchetCrypto.b64_encode(fixture.sender_identity_raw)
+
+        assertEquals("hello kchaos", decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_changed"))
+
+        verify(exactly = 1) { plaintext_cache.mark_sender_held("msg_changed") }
+        verify(exactly = 1) { plaintext_cache.record_held_identity("msg_changed", any()) }
+        coVerify(exactly = 1) { identity_pins.flag_sender_rotation(any(), sender_email, sender_identity, any()) }
+    }
+
+    @Test
+    fun `a later message of an undecided session start stays unverified and is not kept`() = runTest {
+        val keys = FixtureKeys()
+        val account = account_keys_of(keys)
+        val fixture = build_fixture(x3dh_version = X3dh.VERSION_KEY_BOUND, keys = keys)
+        val enc0 = DoubleRatchet.encrypt(fixture.sender_state, "first message")
+        val enc1 = DoubleRatchet.encrypt(fixture.sender_state, "second message")
+        val first_body = envelope_json(
+            fixture.sender_identity_raw,
+            recipient_data_for(fixture, enc0).copy(x3dh_v = X3dh.VERSION_KEY_BOUND),
+        )
+        val second_body = envelope_json(
+            fixture.sender_identity_raw,
+            recipient_data_for(fixture, enc1).copy(x3dh_v = X3dh.VERSION_KEY_BOUND),
+        )
+        val saved = mutableListOf<RatchetState>()
+        val marks = OpeningMarks()
+        val decryptor = undecided_decryptor(
+            fixture,
+            saved,
+            undecided_pins(SenderIdentityContinuity.KNOWN, floor = 0L),
+            tracking_cache(marks),
+            account,
+        )
+
+        assertEquals("first message", decryptor.try_decrypt(first_body, listOf(recipient_email), sender_email, "msg_first"))
+        assertTrue(saved.isEmpty())
+        assertEquals("second message", decryptor.try_decrypt(second_body, listOf(recipient_email), sender_email, "msg_second"))
+
+        assertTrue(saved.isEmpty())
+        assertEquals(true, marks.unauthenticated["msg_first"])
+        assertEquals(true, marks.unauthenticated["msg_second"])
+        assertEquals(true, marks.unconfirmed["msg_second"])
+        assertNull(marks.openers["msg_second"])
+    }
+
+    @Test
+    fun `an escrow copy never upgrades an undecided session start`() = runTest {
+        val keys = FixtureKeys()
+        val account = account_keys_of(keys)
+        val fixture = build_fixture(x3dh_version = X3dh.VERSION_KEY_BOUND, keys = keys)
+        val enc0 = DoubleRatchet.encrypt(fixture.sender_state, "hello kchaos")
+        val body = envelope_json(
+            fixture.sender_identity_raw,
+            recipient_data_for(fixture, enc0).copy(x3dh_v = X3dh.VERSION_KEY_BOUND),
+        )
+        val marks = OpeningMarks()
+        val decryptor = undecided_decryptor(
+            fixture,
+            mutableListOf(),
+            undecided_pins(SenderIdentityContinuity.KNOWN),
+            tracking_cache(marks),
+            account,
+            escrow_returning("hello kchaos"),
+        )
+
+        assertEquals("hello kchaos", decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_undecided"))
+        assertNull(decryptor.upgrade_from_escrow(body, listOf(recipient_email), sender_email, "msg_undecided"))
+
+        assertEquals(true, marks.unauthenticated["msg_undecided"])
+        assertEquals(true, marks.unconfirmed["msg_undecided"])
+    }
+
+    @Test
+    fun `an escrow copy never upgrades an undecided session start after its cache marks are gone`() = runTest {
+        val keys = FixtureKeys()
+        val account = account_keys_of(keys)
+        val fixture = build_fixture(x3dh_version = X3dh.VERSION_KEY_BOUND, keys = keys)
+        val enc0 = DoubleRatchet.encrypt(fixture.sender_state, "hello kchaos")
+        val body = envelope_json(
+            fixture.sender_identity_raw,
+            recipient_data_for(fixture, enc0).copy(x3dh_v = X3dh.VERSION_KEY_BOUND),
+        )
+        val marks = OpeningMarks()
+        val identity_pins = undecided_pins(SenderIdentityContinuity.KNOWN)
+        coEvery { identity_pins.bootstrap_pending(sender_email, "msg_undecided") } returns true
+        val decryptor = undecided_decryptor(
+            fixture,
+            mutableListOf(),
+            identity_pins,
+            tracking_cache(marks),
+            account,
+            escrow_returning("hello kchaos"),
+        )
+
+        assertEquals("hello kchaos", decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_undecided"))
+        marks.undecided.clear()
+        assertNull(decryptor.upgrade_from_escrow(body, listOf(recipient_email), sender_email, "msg_undecided"))
+
+        assertEquals(true, marks.unauthenticated["msg_undecided"])
+    }
+
     private suspend fun open_with_recipient_keys(keys: List<String>, with_ratchet_keys: Boolean): Pair<String, MessageEscrow> {
         val fixture = build_fixture()
         val enc0 = DoubleRatchet.encrypt(fixture.sender_state, "hello kchaos")
@@ -496,6 +741,99 @@ class RatchetDecryptorTest {
         val result = decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_escrow")
 
         assertEquals("from escrow", result)
+    }
+
+    @Test
+    fun `saved copies claiming one identity key are grouped by their own senders`() = runTest {
+        val fixture = build_fixture()
+        val enc0 = DoubleRatchet.encrypt(fixture.sender_state, "from escrow")
+        val body = envelope_json(fixture.sender_identity_raw, recipient_data_for(fixture, enc0))
+        val identity_pins = pin_store()
+        val tags = mutableListOf<String>()
+        coEvery { identity_pins.judge_delivery(any(), any(), capture(tags), any(), any()) } returns DeliveryVerdict.FIRST
+
+        val decryptor = new_decryptor(
+            mockk(relaxed = true),
+            SessionKeyStore(null),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            identity_pins = identity_pins,
+            escrow = escrow_returning("from escrow"),
+        )
+        decryptor.try_decrypt(body, listOf(recipient_email), "first@example.org", "msg_group_a")
+        decryptor.try_decrypt(body, listOf(recipient_email), "second@example.org", "msg_group_b")
+
+        assertEquals(2, tags.size)
+        assertTrue(tags[0] != tags[1])
+    }
+
+    @Test
+    fun `a message opened from its saved copy records its delivery`() = runTest {
+        val fixture = build_fixture()
+        val enc0 = DoubleRatchet.encrypt(fixture.sender_state, "from escrow")
+        val body = envelope_json(fixture.sender_identity_raw, recipient_data_for(fixture, enc0))
+        val identity_pins = pin_store()
+
+        val decryptor = new_decryptor(
+            mockk(relaxed = true),
+            SessionKeyStore(null),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            identity_pins = identity_pins,
+            escrow = escrow_returning("from escrow"),
+        )
+        assertEquals("from escrow", decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_escrow"))
+
+        coVerify { identity_pins.judge_delivery(any(), DeliveryLog.item("msg_escrow"), any(), any(), true) }
+    }
+
+    @Test
+    fun `a saved copy claiming our own identity key still records its delivery`() = runTest {
+        val fixture = build_fixture()
+        val enc0 = DoubleRatchet.encrypt(fixture.sender_state, "from escrow")
+        val own_identity_raw = RatchetCrypto.b64_decode(fixture.receiver_keys.identity_public_b64)
+        val body = envelope_json(own_identity_raw, recipient_data_for(fixture, enc0))
+        val identity_pins = pin_store()
+        val session_key_store = SessionKeyStore(null).also { seed_session_key_store(it, fixture.receiver_keys) }
+
+        val decryptor = new_decryptor(
+            mockk(relaxed = true),
+            session_key_store,
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            identity_pins = identity_pins,
+            escrow = escrow_returning("from escrow"),
+        )
+        assertEquals("from escrow", decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_escrow_own"))
+
+        coVerify { identity_pins.judge_delivery(any(), DeliveryLog.item("msg_escrow_own"), DeliveryLog.group_tag(null, sender_email), any(), true) }
+    }
+
+    @Test
+    fun `a saved copy whose sealed bytes arrived under another item reads unverified`() = runTest {
+        val fixture = build_fixture()
+        val enc0 = DoubleRatchet.encrypt(fixture.sender_state, "from escrow")
+        val body = envelope_json(fixture.sender_identity_raw, recipient_data_for(fixture, enc0))
+        val identity_pins = pin_store()
+        coEvery { identity_pins.judge_delivery(any(), any(), any(), any(), any()) } returns DeliveryVerdict.REPEAT
+        val marks = OpeningMarks()
+
+        val decryptor = new_decryptor(
+            mockk(relaxed = true),
+            SessionKeyStore(null),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            plaintext_cache = tracking_cache(marks),
+            identity_pins = identity_pins,
+            escrow = escrow_returning("from escrow"),
+        )
+        assertEquals("from escrow", decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_moved"))
+
+        assertEquals(true, marks.unauthenticated["msg_moved"])
     }
 
     @Test
@@ -688,6 +1026,7 @@ class RatchetDecryptorTest {
         fixture: Fixture,
         binding: RecoveryLaneBinding = RecoveryLaneBinding.NONE,
         reshape: (RatchetRecipientData) -> RatchetRecipientData = { it },
+        lane_sender: String = RatchetCrypto.b64_encode(fixture.sender_identity_raw),
     ): Pair<String, RatchetState> {
         val enc0 = DoubleRatchet.encrypt(fixture.sender_state, "first message")
         val receiver_state = receiver_state_from(fixture)
@@ -706,7 +1045,7 @@ class RatchetDecryptorTest {
         val enc2 = DoubleRatchet.encrypt(fixture.sender_state, "third message")
         val body = envelope_json(
             fixture.sender_identity_raw,
-            reshape(recipient_data_for(fixture, enc2).copy(recovery = lane_for(fixture, enc2, binding))),
+            reshape(recipient_data_for(fixture, enc2).copy(recovery = lane_for(fixture, enc2, binding, lane_sender))),
         )
         return body to stale_state
     }
@@ -867,6 +1206,159 @@ class RatchetDecryptorTest {
         val store = real_pin_store()
         store.remember_sender_identity(sender_email, RatchetCrypto.b64_encode(fixture.sender_identity_raw))
         return store
+    }
+
+    private fun lane_body_with_live_state(fixture: Fixture): Triple<String, RatchetState, RatchetState> {
+        val enc0 = DoubleRatchet.encrypt(fixture.sender_state, "first message")
+        val receiver_state = receiver_state_from(fixture)
+        assertEquals("first message", DoubleRatchet.decrypt(receiver_state, recipient_data_for(fixture, enc0)))
+        val stale_state = deep_copy(receiver_state)
+        val corrupt_kp = RatchetCrypto.generate_p256_keypair()
+        stale_state.dh_keypair = stale_state.dh_keypair.copy(
+            secret_key = RatchetCrypto.b64_encode(RatchetCrypto.private_to_raw_d(corrupt_kp.private_key)),
+        )
+        val reply_state = deep_copy(receiver_state)
+        val enc_reply = DoubleRatchet.encrypt(reply_state, "reply from kchaos")
+        DoubleRatchet.decrypt(fixture.sender_state, recipient_data_for(fixture, enc_reply))
+        val enc2 = DoubleRatchet.encrypt(fixture.sender_state, "third message")
+        val body = envelope_json(
+            fixture.sender_identity_raw,
+            recipient_data_for(fixture, enc2).copy(recovery = lane_for(fixture, enc2, RecoveryLaneBinding.TRANSCRIPT)),
+        )
+        return Triple(body, deep_copy(receiver_state), stale_state)
+    }
+
+    @Test
+    fun `a message opened through the session is a replay when its lane opens under another item`() = runTest {
+        val fixture = build_fixture()
+        val (body, live_state, stale_state) = lane_body_with_live_state(fixture)
+        val plaintext_cache = mockk<RatchetPlaintextCache>(relaxed = true)
+        val store = known_sender_store(fixture)
+        val lane_vault = MemoryLaneReplayVault()
+        val live = lane_decryptor(fixture, live_state, plaintext_cache, escrow_returning(null), store, lane_vault)
+
+        assertEquals("third message", live.try_decrypt(body, listOf(recipient_email), sender_email, "msg_live"))
+
+        val stale = lane_decryptor(fixture, stale_state, plaintext_cache, escrow_returning(null), store, lane_vault)
+
+        assertEquals("third message", stale.try_decrypt(body, listOf(recipient_email), sender_email, "msg_copy"))
+
+        coVerify(exactly = 0) { plaintext_cache.put("msg_live", "third message", true, any(), any()) }
+        coVerify(exactly = 1) { plaintext_cache.put("msg_copy", "third message", true, any(), any()) }
+        coVerify(exactly = 0) { plaintext_cache.put("msg_copy", "third message", false, any(), any()) }
+    }
+
+    @Test
+    fun `a lane claiming our own identity key is still judged against earlier deliveries`() = runTest {
+        val fixture = build_fixture()
+        val (body, stale_state) = lane_only_body(fixture, lane_sender = fixture.receiver_keys.identity_public_b64)
+        val envelope = json.decodeFromString<RatchetEnvelope>(body)
+        val claimed = json.encodeToString(envelope.copy(sender_identity_key = fixture.receiver_keys.identity_public_b64))
+        val identity_pins = spyk(known_sender_store(fixture))
+        val stale = chain_lane_decryptor(fixture, stale_state, identity_pins)
+
+        assertEquals("third message", stale.try_decrypt(claimed, listOf(recipient_email), sender_email, "msg_lane_own"))
+
+        coVerify { identity_pins.judge_delivery(any(), DeliveryLog.item("msg_lane_own"), any(), any(), any()) }
+    }
+
+    private fun chain_lane_decryptor(fixture: Fixture, stale_state: RatchetState, identity_pins: RatchetIdentityPinStore): RatchetDecryptor =
+        lane_decryptor(fixture, stale_state, mockk(relaxed = true), escrow_returning(null), identity_pins, MemoryLaneReplayVault())
+
+    private fun with_lane(body: String, change: (RecoveryLaneData?) -> RecoveryLaneData?): String {
+        val envelope = json.decodeFromString<RatchetEnvelope>(body)
+        return json.encodeToString(
+            envelope.copy(recipients = envelope.recipients.mapValues { (_, data) -> data.copy(recovery = change(data.recovery)) }),
+        )
+    }
+
+    private suspend fun session_open_then_lane_copy(first_delivery: (String) -> String): OpeningMarks {
+        val fixture = build_fixture()
+        val (body, live_state, stale_state) = lane_body_with_live_state(fixture)
+        val marks = OpeningMarks()
+        val store = known_sender_store(fixture)
+        val lane_vault = MemoryLaneReplayVault()
+        val live = lane_decryptor(fixture, live_state, tracking_cache(marks), escrow_returning(null), store, lane_vault)
+
+        assertEquals("third message", live.try_decrypt(first_delivery(body), listOf(recipient_email), sender_email, "msg_live"))
+        assertEquals(false, marks.unauthenticated["msg_live"])
+
+        val stale = lane_decryptor(fixture, stale_state, tracking_cache(marks), escrow_returning(null), store, lane_vault)
+
+        assertEquals("third message", stale.try_decrypt(body, listOf(recipient_email), sender_email, "msg_copy"))
+        return marks
+    }
+
+    @Test
+    fun `a message opened through the session without its lane is a repeat when the full copy arrives under another item`() = runTest {
+        val marks = session_open_then_lane_copy { body -> with_lane(body) { null } }
+
+        assertEquals(true, marks.unauthenticated["msg_copy"])
+        assertEquals(true, marks.unconfirmed["msg_copy"])
+    }
+
+    @Test
+    fun `a message opened through the session with a changed lane is a repeat when the full copy arrives under another item`() = runTest {
+        val changed = RatchetCrypto.b64_encode(ByteArray(24) { 7 })
+        val marks = session_open_then_lane_copy { body -> with_lane(body) { it?.copy(snonce = changed) } }
+
+        assertEquals(true, marks.unauthenticated["msg_copy"])
+        assertEquals(true, marks.unconfirmed["msg_copy"])
+    }
+
+    @Test
+    fun `the same sealed message opened through the session under another item reads as a repeat`() = runTest {
+        val fixture = build_fixture()
+        val (body, live_state, _) = lane_body_with_live_state(fixture)
+        val stripped = with_lane(body) { null }
+        val marks = OpeningMarks()
+        val store = known_sender_store(fixture)
+        val first = lane_decryptor(fixture, deep_copy(live_state), tracking_cache(marks), escrow_returning(null), store)
+        val second = lane_decryptor(fixture, deep_copy(live_state), tracking_cache(marks), escrow_returning(null), store)
+
+        assertEquals("third message", first.try_decrypt(stripped, listOf(recipient_email), sender_email, "msg_a"))
+        assertEquals("third message", second.try_decrypt(stripped, listOf(recipient_email), sender_email, "msg_b"))
+
+        assertEquals(false, marks.unauthenticated["msg_a"])
+        assertEquals(true, marks.unauthenticated["msg_b"])
+        assertEquals(true, marks.unconfirmed["msg_b"])
+    }
+
+    @Test
+    fun `an undecided session start records its lane as unvouched`() = runTest {
+        val keys = FixtureKeys()
+        val account = account_keys_of(keys)
+        val fixture = build_fixture(x3dh_version = X3dh.VERSION_KEY_BOUND, keys = keys)
+        val enc0 = DoubleRatchet.encrypt(fixture.sender_state, "hello kchaos")
+        val body = envelope_json(
+            fixture.sender_identity_raw,
+            recipient_data_for(fixture, enc0).copy(
+                x3dh_v = X3dh.VERSION_KEY_BOUND,
+                recovery = lane_for(fixture, enc0, RecoveryLaneBinding.TRANSCRIPT),
+            ),
+        )
+        val pins = undecided_pins(SenderIdentityContinuity.KNOWN)
+        val decryptor = undecided_decryptor(fixture, mutableListOf(), pins, tracking_cache(OpeningMarks()), account)
+
+        assertEquals("hello kchaos", decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_undecided"))
+
+        coVerify(exactly = 1) { pins.seed_lane_nonce(any(), any(), any(), any(), any(), any(), false) }
+        coVerify(exactly = 0) { pins.seed_lane_nonce(any(), any(), any(), any(), any(), any(), true) }
+    }
+
+    @Test
+    fun `a lane for a message whose session start was undecided opens unverified and stays marked`() = runTest {
+        val fixture = build_fixture()
+        val (body, stale_state) = lane_only_body(fixture, RecoveryLaneBinding.TRANSCRIPT)
+        val marks = OpeningMarks()
+        marks.undecided += "msg_lane"
+        val decryptor = lane_decryptor(fixture, stale_state, tracking_cache(marks), escrow_returning(null), known_sender_store(fixture))
+
+        assertEquals("third message", decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_lane"))
+
+        assertEquals(true, marks.unauthenticated["msg_lane"])
+        assertEquals(true, marks.unconfirmed["msg_lane"])
+        assertTrue("msg_lane" in marks.undecided)
     }
 
     @Test
@@ -1485,6 +1977,7 @@ class RatchetDecryptorTest {
         fixture: Fixture,
         enc: DoubleRatchet.EncryptResult,
         binding: RecoveryLaneBinding = RecoveryLaneBinding.NONE,
+        lane_sender: String = RatchetCrypto.b64_encode(fixture.sender_identity_raw),
     ): RecoveryLaneData {
         val recipient_keys = RecoveryLane.RecipientKeys(fixture.receiver_keys.identity_public_b64, null)
         val sealed = when (binding) {
@@ -1513,7 +2006,7 @@ class RatchetDecryptorTest {
             RecoveryLaneBinding.NONE -> RecoveryLane.seal_unbound(
                 RatchetCrypto.b64_encode(enc.message_key),
                 fixture.conversation_id,
-                RatchetCrypto.b64_encode(fixture.sender_identity_raw),
+                lane_sender,
                 recipient_keys,
             )
         }
