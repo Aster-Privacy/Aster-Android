@@ -1774,8 +1774,7 @@ fun InboxScreen(
     }
 
     fun toggle_select_all() {
-        val all_selected = visible_threads.isNotEmpty() && selected_ids.size >= visible_threads.size
-        if (select_all_active || all_selected) {
+        if (date_state.select_all_engaged(select_all_active, selected_ids.size)) {
             select_mode = false
             select_all_active = false
             select_all_loading = false
@@ -3320,8 +3319,7 @@ fun InboxScreen(
                                     on_close = { exit_select_mode() },
                                     on_select_all = { toggle_select_all() },
                                     counting = select_all_loading,
-                                    all_selected = select_all_active ||
-                                        (listed_threads.isNotEmpty() && selection_count >= listed_threads.size),
+                                    all_selected = date_state.select_all_engaged(select_all_active, selected_ids.size),
                                 )
                             }
                         } else {
