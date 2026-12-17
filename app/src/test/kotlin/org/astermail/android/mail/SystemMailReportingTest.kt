@@ -23,6 +23,7 @@ import org.astermail.android.notifications.NotificationActionChoices
 import org.astermail.android.ui.mail.Email
 import org.astermail.android.ui.mail.ThreadMessage
 import org.astermail.android.ui.mail.block_sender_offered
+import org.astermail.android.ui.mail.block_sender_target
 import org.astermail.android.ui.mail.message_report_target
 import org.astermail.android.ui.mail.offers_phishing_report
 import org.astermail.android.ui.mail.offers_spam_toggle
@@ -214,5 +215,29 @@ class SystemMailReportingTest {
             NotificationActionChoices.visible(chosen, has_code = false, system_mail = true),
         )
         assertEquals(chosen, NotificationActionChoices.visible(chosen, has_code = false))
+    }
+
+    @Test
+    fun blocking_a_conversation_targets_the_other_person_after_your_own_reply() {
+        val theirs = message("1", is_external = true, sender = "spam@example.com")
+        val mine = message("2", sender = "me@aster.cx").copy(item_type = "sent")
+        val opened = item("2", sender = "me@aster.cx")
+        assertEquals("spam@example.com", block_sender_target(listOf(theirs, mine), opened))
+    }
+
+    @Test
+    fun blocking_uses_the_opened_row_until_the_conversation_loads() {
+        val opened = item("1", is_external = true, sender = "spam@example.com")
+        assertEquals("spam@example.com", block_sender_target(emptyList(), opened))
+    }
+
+    @Test
+    fun blocking_is_not_offered_without_another_sender() {
+        val mine = message("1", sender = "me@aster.cx").copy(item_type = "sent")
+        val sent_row = item("1", sender = "me@aster.cx").let { it.copy(raw_item = it.raw_item.copy(item_type = "sent")) }
+        assertNull(block_sender_target(listOf(mine), sent_row))
+        assertNull(block_sender_target(emptyList(), sent_row))
+        assertNull(block_sender_target(listOf(message("2", system_origin = true)), null))
+        assertNull(block_sender_target(emptyList(), null))
     }
 }

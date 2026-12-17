@@ -74,7 +74,8 @@ fun block_sender_dialog(
     on_dismiss: () -> Unit,
     on_confirm: (BlockSenderChoice) -> Unit,
 ) {
-    var mode by rememberSaveable(target.value, default_mode) { mutableStateOf(default_mode) }
+    var chosen_mode by rememberSaveable(target.value) { mutableStateOf<BlockMode?>(null) }
+    val mode = chosen_mode ?: default_mode
     var move_to_trash by rememberSaveable(target.value) { mutableStateOf(true) }
     var report_spam by rememberSaveable(target.value) { mutableStateOf(false) }
     AsterAlertDialog(
@@ -93,7 +94,7 @@ fun block_sender_dialog(
                     test_tag = "block_mode_block",
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(org.astermail.android.design.AsterRadius.item),
                     bordered = true,
-                    on_click = { mode = BlockMode.block },
+                    on_click = { chosen_mode = BlockMode.block },
                 )
                 Spacer(Modifier.height(8.dp))
                 choice_option_row(
@@ -103,7 +104,7 @@ fun block_sender_dialog(
                     test_tag = "block_mode_spam",
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(org.astermail.android.design.AsterRadius.item),
                     bordered = true,
-                    on_click = { mode = BlockMode.spam },
+                    on_click = { chosen_mode = BlockMode.spam },
                 )
                 Spacer(Modifier.height(8.dp))
                 block_dialog_checkbox(
@@ -183,9 +184,13 @@ fun block_sender_flow(
     on_dismiss: () -> Unit,
     on_result: (Boolean, NormalizedSender) -> Unit,
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val target = remember(raw_sender) { normalize_block_sender(raw_sender) }
     if (target == null) {
-        LaunchedEffect(raw_sender) { on_dismiss() }
+        LaunchedEffect(raw_sender) {
+            on_dismiss()
+            org.astermail.android.ui.common.app_toast.show(context.getString(R.string.failed_block_sender))
+        }
         return
     }
     val settings_state by settings_vm.state.collectAsState()

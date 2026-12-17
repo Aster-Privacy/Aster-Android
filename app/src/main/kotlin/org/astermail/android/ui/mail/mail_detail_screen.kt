@@ -2674,18 +2674,15 @@ internal fun detail_top_bar(
                     }
                 }
             }
-            val block_candidate = messages.lastOrNull()?.sender_email ?: api_item?.sender_email
-            if (block_sender_offered(messages, api_item, block_candidate)) {
+            val block_candidate = block_sender_target(messages, api_item)
+            if (block_candidate != null) {
                 detail_menu_action(
                     icon = TablerIcons.Ban,
                     text = stringResource(R.string.block_sender),
                     tint = colors.danger,
                 ) {
                     show_topbar_menu = false
-                    val sender = messages.lastOrNull()?.sender_email
-                    if (!sender.isNullOrBlank()) {
-                        pending_block_sender = sender
-                    }
+                    pending_block_sender = block_candidate
                 }
             }
             detail_menu_action(
