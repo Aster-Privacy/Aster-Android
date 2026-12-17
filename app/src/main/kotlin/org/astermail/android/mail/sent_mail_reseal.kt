@@ -164,16 +164,14 @@ class SentMailResealer @Inject constructor(
         new_passphrase: ByteArray,
     ): SentMailResealSummary = reseal_imported_attachments(old_passphrase, new_passphrase, SentMailResealSummary(), null)
 
-    suspend fun imported_attachments_locked(passphrase: ByteArray): Boolean {
-        val page = try {
-            retry(3) { mail_api.list_imported_password_meta(null, IMPORTED_PROBE_SIZE) }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Throwable) {
-            return false
-        }
-        return page.attachments.take(IMPORTED_PROBE_SIZE).any { row -> imported_row_locked(row, passphrase) }
-    }
+    suspend fun imported_attachments_locked(passphrase: ByteArray): Boolean =
+        any_imported_row_locked(
+            fetch_page = { after ->
+                val page = retry(3) { mail_api.list_imported_password_meta(after, IMPORTED_PROBE_SIZE) }
+                ImportedProbePage(page.attachments, page.next_cursor)
+            },
+            is_locked = { row -> imported_row_locked(row, passphrase) },
+        )
 
     private fun imported_row_locked(row: AttachmentMetaItem, passphrase: ByteArray): Boolean {
         val sealed = row.encrypted_meta
@@ -426,7 +424,37 @@ class SentMailResealer @Inject constructor(
 
     companion object {
         private const val PAGE_SIZE = 100
-        const val IMPORTED_PROBE_SIZE = 5
+        const val IMPORTED_PROBE_SIZE = 100
         const val IMPORTED_RESEAL_CONCURRENCY = 4
     }
+}
+
+data class ImportedProbePage<T>(val rows: List<T>, val next_cursor: String?)
+
+const val IMPORTED_PROBE_MAX_ROWS = 200
+
+suspend fun <T> any_imported_row_locked(
+    fetch_page: suspend (String?) -> ImportedProbePage<T>,
+    is_locked: (T) -> Boolean,
+    max_rows: Int = IMPORTED_PROBE_MAX_ROWS,
+): Boolean {
+    var after: String? = null
+    var seen = 0
+    while (seen < max_rows) {
+        val page = try {
+            fetch_page(after)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            return false
+        }
+        for (row in page.rows.take(max_rows - seen)) {
+            if (is_locked(row)) return true
+            seen++
+        }
+        val next = page.next_cursor
+        if (next.isNullOrEmpty() || next == after || page.rows.isEmpty()) return false
+        after = next
+    }
+    return false
 }

@@ -795,6 +795,17 @@ fun MailDetailScreen(
         if (has_message_sealed_to_missing_keys) locked_data_vm.refresh()
     }
 
+    LaunchedEffect(thread_state.messages) {
+        thread_state.messages.forEach { message ->
+            val sighting = org.astermail.android.mail.locked_message_sighting_id(message.id)
+            if (message.is_undecryptable) {
+                locked_data_vm.note_locked_item(sighting)
+            } else if (!message.is_body_pending) {
+                locked_data_vm.note_item_opened(sighting)
+            }
+        }
+    }
+
     LaunchedEffect(locked_data_vm) {
         locked_data_vm.outcomes.collect { outcome ->
             val unlocked_some = outcome == org.astermail.android.mail.LockedDataRecoveryOutcome.SUCCESS ||
@@ -1116,15 +1127,32 @@ fun MailDetailScreen(
             ),
         )
     }
+    fun show_attachment_locked(att: MessageAttachment) {
+        locked_data_vm.note_locked_item(org.astermail.android.mail.locked_attachment_sighting_id(att.id))
+        org.astermail.android.ui.common.app_toast.show(
+            TopToastState(
+                message = context.getString(R.string.attachment_locked),
+                undo_label = context.getString(R.string.recover_data_title),
+                on_undo = { show_recover_data_dialog = true },
+                message_lines = 6,
+            ),
+        )
+    }
     fun with_attachment_bytes(att: MessageAttachment, owner_id: String, block: (MessageAttachment, ByteArray) -> Unit) {
         mail_vm.download_attachment(att, owner_id) { result ->
-            result.onSuccess { (resolved_att, bytes) -> block(resolved_att, bytes) }
+            result.onSuccess { (resolved_att, bytes) ->
+                locked_data_vm.note_item_opened(org.astermail.android.mail.locked_attachment_sighting_id(att.id))
+                block(resolved_att, bytes)
+            }
                 .onFailure { error ->
-                    org.astermail.android.ui.common.app_toast.show(
-                        if (error is AttachmentIntegrityException) context.getString(R.string.attachment_content_mismatch)
-                        else if (error is AttachmentKeyUnavailableException) context.getString(R.string.attachment_locked)
-                        else context.getString(R.string.failed_to_download, att.filename),
-                    )
+                    if (error is AttachmentKeyUnavailableException) {
+                        show_attachment_locked(att)
+                    } else {
+                        org.astermail.android.ui.common.app_toast.show(
+                            if (error is AttachmentIntegrityException) context.getString(R.string.attachment_content_mismatch)
+                            else context.getString(R.string.failed_to_download, att.filename),
+                        )
+                    }
                 }
         }
     }
@@ -2124,14 +2152,20 @@ fun MailDetailScreen(
                                 is_downloading_attachment = true
                                 mail_vm.download_attachment(att, msg.id) { result ->
                                     result.onSuccess { (resolved_att, bytes) ->
+                                        locked_data_vm.note_item_opened(
+                                            org.astermail.android.mail.locked_attachment_sighting_id(att.id),
+                                        )
                                         preview_attachment = resolved_att.copy(is_unverified = att.is_unverified)
                                         preview_bytes = bytes
                                     }.onFailure { error ->
-                                        show_toast(
-                                            if (error is AttachmentIntegrityException) context.getString(R.string.attachment_content_mismatch)
-                                            else if (error is AttachmentKeyUnavailableException) context.getString(R.string.attachment_locked)
-                                            else context.getString(R.string.failed_to_load_preview),
-                                        )
+                                        if (error is AttachmentKeyUnavailableException) {
+                                            show_attachment_locked(att)
+                                        } else {
+                                            show_toast(
+                                                if (error is AttachmentIntegrityException) context.getString(R.string.attachment_content_mismatch)
+                                                else context.getString(R.string.failed_to_load_preview),
+                                            )
+                                        }
                                     }
                                     is_downloading_attachment = false
                                 }
