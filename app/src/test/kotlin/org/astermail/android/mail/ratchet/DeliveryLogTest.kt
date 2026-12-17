@@ -114,6 +114,21 @@ class DeliveryLogTest {
     }
 
     @Test
+    fun `a log under its limit keeps every entry from one sender`() {
+        val entries = DeliveryLog.read(null)
+        val target = DeliveryLog.item("target").take(22)
+        DeliveryLog.settle(entries, DeliveryEntry(target, DeliveryLog.item("first"), "claimedA", 1L))
+        repeat(DeliveryLog.LOCAL_LIMIT / 8) { index ->
+            DeliveryLog.settle(entries, DeliveryEntry(DeliveryLog.item("copy_$index").take(22), DeliveryLog.item("c$index"), "claimedA", 100L + index))
+        }
+
+        val kept = DeliveryLog.read(DeliveryLog.write(entries))
+
+        assertTrue(target in kept)
+        assertEquals(DeliveryLog.LOCAL_LIMIT / 8 + 1, kept.size)
+    }
+
+    @Test
     fun `a full log keeps each senders newest entries`() {
         val entries = DeliveryLog.read(null)
         repeat(3) { index ->

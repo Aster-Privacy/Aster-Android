@@ -126,6 +126,7 @@ object DeliveryLog {
         val bounded = maxOf(limit, 0)
         val per_sender = maxOf(sender_limit ?: (bounded / 8), 1)
         val kept_floor = maxOf(floor ?: (bounded / 128), 1)
+        if (entries.size <= bounded) return entries.values.toList()
         val groups = entries.values.groupBy { it.s }.values.map { it.sortedWith(newest_first).take(per_sender) }
         val trimmed = groups.flatten()
         if (trimmed.size <= bounded) return trimmed
