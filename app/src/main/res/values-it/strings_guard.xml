@@ -88,7 +88,7 @@
     <string name="guard_rescue_banner_stop">Ferma soccorso</string>
     <string name="guard_wait_body">Apri Aster su un dispositivo su cui Aster Guard è attivo, come il browser o l\'app desktop che hai usato per attivarlo. Apri lì la richiesta e inserisci questo numero per approvarla.</string>
     <string name="guard_wait_no_approver_title">Verifica questo accesso</string>
-    <string name="guard_wait_no_approver_body">Nessuno dei tuoi dispositivi può approvare questo accesso. Inserisci un codice di Aster Guard da uno dei tuoi dispositivi oppure usa il tuo codice di emergenza.</string>
+    <string name="guard_wait_no_approver_body">Nessuno dei tuoi dispositivi può approvare questo accesso. Inserisci un codice di Aster Guard da uno dei tuoi dispositivi oppure usa il tuo codice di soccorso.</string>
     <string name="guard_wait_expired">Questa richiesta è scaduta. Per continuare, accedi di nuovo.</string>
     <string name="guard_wait_denied">Questo accesso è stato rifiutato su un altro dispositivo.</string>
     <string name="guard_wait_held">Potrai completare l\'accesso su questo telefono dopo %1$s.</string>
@@ -418,7 +418,7 @@
     <string name="guard_approve_unreachable">Aster Mail non è riuscito a raggiungere il server. Controlla la connessione, poi riprova.</string>
     <string name="guard_step_up_code_used">Questo codice è già stato usato. Attendi che l’app di autenticazione mostri un nuovo codice, poi inseriscilo.</string>
     <string name="guard_error_backup_device_required">Per attivare Aster Guard, accedi prima ad Aster su un secondo dispositivo, come un computer o un altro telefono.</string>
-    <string name="guard_error_no_approver">Nessuno dei tuoi dispositivi Aster Guard può approvare questa operazione. Esci, accedi di nuovo e usa il tuo codice di emergenza.</string>
+    <string name="guard_error_no_approver">Nessuno dei tuoi dispositivi Aster Guard può approvare questa operazione. Esci, accedi di nuovo e usa il tuo codice di soccorso.</string>
     <string name="guard_error_phone_device_required">Per attivare questa impostazione, aggiungi prima il telefono ad Aster Guard nell\'app Aster Mail.</string>
     <string name="guard_setup_needs_backup_title">Accedi prima su un secondo dispositivo</string>
     <string name="guard_setup_needs_backup_body">Per attivare Aster Guard, accedi prima ad Aster su un secondo dispositivo, come un computer o un altro telefono, e resta connesso. Se perdi questo telefono, quel dispositivo ti aiuta a recuperare l’accesso. Poi tocca Controlla di nuovo.</string>
