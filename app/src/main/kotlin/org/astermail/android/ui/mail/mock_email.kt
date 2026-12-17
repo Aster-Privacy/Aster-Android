@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import org.astermail.android.R
 import org.astermail.android.mail.clamp_subject
+import org.astermail.android.mail.is_reportable
 import org.astermail.android.mail.is_system_mail
 import org.astermail.android.security.EmailAuthVerdict
 import org.astermail.android.security.SenderTrustMessage
@@ -317,6 +318,22 @@ fun block_sender_offered(
     if (theirs.isNotEmpty()) return theirs.any { !it.is_system_mail }
     return item == null || !item.is_system_mail || !item.sender_email.equals(sender_email, ignoreCase = true)
 }
+
+fun block_sender_target(
+    messages: List<ThreadMessage>,
+    item: org.astermail.android.mail.InboxItem?,
+): String? {
+    val candidate = if (messages.isNotEmpty()) {
+        messages.lastOrNull { !it.is_own_copy && can_block_address(it.sender_email) && !it.is_system_mail }?.sender_email
+    } else {
+        item?.takeIf { it.is_reportable }?.sender_email
+    }
+    return candidate?.takeIf { can_block_address(it) }
+}
+
+private fun can_block_address(raw: String?): Boolean =
+    org.astermail.android.settings.normalize_block_sender(raw)
+        ?.let { !it.is_domain && !org.astermail.android.settings.is_aster_system_sender(it.value) } == true
 
 fun system_row_keys(emails: List<Email>, grouping_enabled: Boolean): Set<String> =
     emails.groupBy { if (grouping_enabled) it.thread_id.ifBlank { it.id } else it.id }
