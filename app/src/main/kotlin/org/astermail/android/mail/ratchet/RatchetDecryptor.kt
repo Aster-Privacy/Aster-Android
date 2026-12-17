@@ -206,11 +206,15 @@ class RatchetDecryptor @Inject constructor(
                 PlaintextBinding(sender_email, conversation_id),
                 received_at_us,
                 sender_unauthenticated = !escrowed.verified,
+                delivery_identity = escrow_delivery_identity(envelope, sender_email, address),
             )
             return escrowed.plaintext
         }
         return null
     }
+
+    private fun escrow_delivery_identity(envelope: RatchetEnvelope, sender_email: String, address: String): String? =
+        envelope.sender_identity_key.takeUnless { is_own_identity_key(it, listOf(sender_email, address)) }
 
     private suspend fun any_sender_refused(
         sender_email: String,
@@ -231,7 +235,12 @@ class RatchetDecryptor @Inject constructor(
         binding: PlaintextBinding,
         received_at_us: Long?,
         sender_unauthenticated: Boolean = false,
+        delivery_identity: String? = null,
     ) {
+        val replayed = delivery_identity != null &&
+            judge_delivery(recipient, message_id, delivery_identity, record = true).let {
+                it == DeliveryVerdict.REPEAT || it == DeliveryVerdict.FAILED
+            }
         if (undecided_opening(sender_email, message_id)) {
             cache_plaintext(
                 message_id,
@@ -270,8 +279,8 @@ class RatchetDecryptor @Inject constructor(
         cache_plaintext(
             message_id,
             escrowed.plaintext,
-            sender_unauthenticated = sender_unauthenticated,
-            unconfirmed_sender = escrowed.unconfirmed_sender || dropped_at_cap,
+            sender_unauthenticated = sender_unauthenticated || replayed,
+            unconfirmed_sender = escrowed.unconfirmed_sender || dropped_at_cap || replayed,
             binding = binding,
             downgraded = escrowed.flagged || floor == AccountBoundFloorVerdict.AFTER_FLOOR,
             floor_pending = floor == AccountBoundFloorVerdict.UNKNOWN,
@@ -362,6 +371,7 @@ class RatchetDecryptor @Inject constructor(
                 sender_email,
                 PlaintextBinding(sender_email, conversation_id),
                 received_at_us,
+                delivery_identity = escrow_delivery_identity(envelope, sender_email, address),
             )
             return escrowed.plaintext
         }
@@ -706,6 +716,7 @@ class RatchetDecryptor @Inject constructor(
                         binding,
                         received_at_us,
                         sender_unauthenticated = !escrowed.verified,
+                        delivery_identity = escrow_delivery_identity(envelope, sender_email, matched_address),
                     )
                     return@with_lock escrowed.plaintext
                 }

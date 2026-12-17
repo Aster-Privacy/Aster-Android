@@ -118,26 +118,7 @@ object DeliveryLog {
     fun cap(entries: Map<String, DeliveryEntry>, limit: Int): List<DeliveryEntry> {
         val all = entries.values.toList()
         if (all.size <= limit) return all
-        val groups = all.groupBy { it.s }.toSortedMap().values.map { it.toMutableList() }
-        fun kept_at(level: Int): Int = groups.sumOf { minOf(it.size, level) }
-        var low = 0
-        var high = limit
-        while (low < high) {
-            val middle = (low + high + 1) / 2
-            if (kept_at(middle) <= limit) low = middle else high = middle - 1
-        }
-        var spare = limit - kept_at(low)
-        val kept = ArrayList<DeliveryEntry>(limit)
-        for (group in groups) {
-            var share = minOf(group.size, low)
-            if (group.size > low && spare > 0) {
-                share += 1
-                spare -= 1
-            }
-            group.sortByDescending { it.t }
-            kept.addAll(group.take(share))
-        }
-        return kept
+        return all.sortedWith(compareByDescending<DeliveryEntry> { it.t }.thenBy { it.k }).take(maxOf(limit, 0))
     }
 
     fun write(entries: Map<String, DeliveryEntry>, limit: Int = LOCAL_LIMIT): String =

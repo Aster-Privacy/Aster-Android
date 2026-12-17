@@ -744,6 +744,51 @@ class RatchetDecryptorTest {
     }
 
     @Test
+    fun `a message opened from its saved copy records its delivery`() = runTest {
+        val fixture = build_fixture()
+        val enc0 = DoubleRatchet.encrypt(fixture.sender_state, "from escrow")
+        val body = envelope_json(fixture.sender_identity_raw, recipient_data_for(fixture, enc0))
+        val identity_pins = pin_store()
+
+        val decryptor = new_decryptor(
+            mockk(relaxed = true),
+            SessionKeyStore(null),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            identity_pins = identity_pins,
+            escrow = escrow_returning("from escrow"),
+        )
+        assertEquals("from escrow", decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_escrow"))
+
+        coVerify { identity_pins.judge_delivery(any(), DeliveryLog.item("msg_escrow"), any(), any(), true) }
+    }
+
+    @Test
+    fun `a saved copy whose sealed bytes arrived under another item reads unverified`() = runTest {
+        val fixture = build_fixture()
+        val enc0 = DoubleRatchet.encrypt(fixture.sender_state, "from escrow")
+        val body = envelope_json(fixture.sender_identity_raw, recipient_data_for(fixture, enc0))
+        val identity_pins = pin_store()
+        coEvery { identity_pins.judge_delivery(any(), any(), any(), any(), any()) } returns DeliveryVerdict.REPEAT
+        val marks = OpeningMarks()
+
+        val decryptor = new_decryptor(
+            mockk(relaxed = true),
+            SessionKeyStore(null),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            plaintext_cache = tracking_cache(marks),
+            identity_pins = identity_pins,
+            escrow = escrow_returning("from escrow"),
+        )
+        assertEquals("from escrow", decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_moved"))
+
+        assertEquals(true, marks.unauthenticated["msg_moved"])
+    }
+
+    @Test
     fun `a device without ratchet keys and no escrow stays undecryptable`() = runTest {
         val fixture = build_fixture()
         val enc0 = DoubleRatchet.encrypt(fixture.sender_state, "nothing")

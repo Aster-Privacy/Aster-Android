@@ -95,36 +95,40 @@ class DeliveryLogTest {
     }
 
     @Test
-    fun `one sender flooding the log keeps the newest entries of every other sender`() {
+    fun `a full log drops its oldest entries first`() {
         val entries = DeliveryLog.read(null)
-        val honest = (0 until 20).map { index -> DeliveryLog.item("honest_$index").take(22) }
-        honest.forEachIndexed { index, key ->
-            DeliveryLog.settle(entries, DeliveryEntry(key, DeliveryLog.item("h$index"), "honestAA", index.toLong()))
+        val older = (0 until 20).map { index -> DeliveryLog.item("older_$index").take(22) }
+        older.forEachIndexed { index, key ->
+            DeliveryLog.settle(entries, DeliveryEntry(key, DeliveryLog.item("o$index"), "olderAAA", index.toLong()))
         }
-        repeat(DeliveryLog.LOCAL_LIMIT) { index ->
-            val key = DeliveryLog.item("flood_$index")
-            DeliveryLog.settle(entries, DeliveryEntry(key, DeliveryLog.item("f$index"), "floodAAA", 1000L + index))
+        val newer = (0 until DeliveryLog.LOCAL_LIMIT).map { index -> DeliveryLog.item("newer_$index").take(22) }
+        newer.forEachIndexed { index, key ->
+            DeliveryLog.settle(entries, DeliveryEntry(key, DeliveryLog.item("n$index"), "newerAAA", 1000L + index))
         }
 
         val kept = DeliveryLog.read(DeliveryLog.write(entries))
 
         assertEquals(DeliveryLog.LOCAL_LIMIT, kept.size)
-        assertTrue(honest.all { it in kept })
+        assertTrue(newer.all { it in kept })
+        assertTrue(older.none { it in kept })
     }
 
     @Test
-    fun `the cap shares the log evenly across senders`() {
+    fun `many sender tags cannot push out a newer sender`() {
         val entries = DeliveryLog.read(null)
-        listOf("aaaaaaaa", "bbbbbbbb", "cccccccc").forEach { sender ->
-            repeat(10) { index ->
-                val key = DeliveryLog.item("$sender$index")
-                DeliveryLog.settle(entries, DeliveryEntry(key, DeliveryLog.item("m$sender$index"), sender, index.toLong()))
-            }
+        repeat(20) { index ->
+            val tag = "a" + index.toString().padStart(7, '0')
+            DeliveryLog.settle(entries, DeliveryEntry(DeliveryLog.item("many_$index"), DeliveryLog.item("x$index"), tag, index.toLong()))
+        }
+        val target = (0 until 5).map { index -> DeliveryLog.item("target_$index") }
+        target.forEachIndexed { index, key ->
+            DeliveryLog.settle(entries, DeliveryEntry(key, DeliveryLog.item("t$index"), "zzzzzzzz", 100L + index))
         }
 
         val kept = DeliveryLog.cap(entries, 10)
 
-        assertEquals(mapOf("aaaaaaaa" to 4, "bbbbbbbb" to 3, "cccccccc" to 3), kept.groupingBy { it.s }.eachCount())
-        assertTrue(kept.filter { it.s == "bbbbbbbb" }.all { it.t >= 7 })
+        assertEquals(10, kept.size)
+        assertTrue(target.all { key -> kept.any { it.k == key } })
+        assertTrue(kept.filter { it.s != "zzzzzzzz" }.all { it.t >= 15 })
     }
 }
