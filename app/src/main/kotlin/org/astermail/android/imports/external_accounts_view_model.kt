@@ -542,21 +542,48 @@ class ExternalAccountsViewModel @Inject constructor(
         body: String,
         attachments: List<ExternalAccountSendAttachment>,
     ): Result<Unit> = runCatching {
-        val response = withContext(Dispatchers.IO) {
-            api.send_via_account(
-                ExternalAccountSendRequest(
-                    account_token = account_token,
-                    to = to,
-                    cc = cc,
-                    bcc = bcc,
-                    subject = subject,
-                    body = body,
-                    attachments = attachments.takeIf { it.isNotEmpty() },
-                ),
-            )
-        }
+        val request = external_send_request(
+            state = _state.value,
+            account_token = account_token,
+            to = to,
+            cc = cc,
+            bcc = bcc,
+            subject = subject,
+            body = body,
+            attachments = attachments,
+        )
+        val response = withContext(Dispatchers.IO) { api.send_via_account(request) }
         if (!response.success) throw IllegalStateException(response.message)
     }
+}
+
+fun external_send_request(
+    state: ExternalAccountsUiState,
+    account_token: String,
+    to: List<String>,
+    cc: List<String>,
+    bcc: List<String>,
+    subject: String,
+    body: String,
+    attachments: List<ExternalAccountSendAttachment>,
+): ExternalAccountSendRequest = ExternalAccountSendRequest(
+    account_token = account_token,
+    to = to,
+    cc = cc,
+    bcc = bcc,
+    subject = subject,
+    body = body,
+    attachments = attachments.takeIf { it.isNotEmpty() },
+    from_name = external_sender_name(state, account_token),
+)
+
+fun external_sender_name(state: ExternalAccountsUiState, account_token: String): String? {
+    val name = state.decrypted[account_token]?.display_name?.trim().orEmpty()
+    if (name.isEmpty()) return null
+    val account = state.accounts.firstOrNull { it.account_token == account_token }
+    val address = account?.let { sender_address(it, state) }
+        ?: state.decrypted[account_token]?.email?.trim().orEmpty()
+    return name.takeUnless { it.equals(address, ignoreCase = true) }
 }
 
 private val sending_oauth_providers = setOf("microsoft", "yahoo")
