@@ -40,6 +40,20 @@ class toast_position_test {
     }
 
     @Test
+    fun an_action_toast_stays_on_one_line_unless_it_asks_for_more() {
+        assertEquals(2, toast_message_lines(TopToastState(message = "a")))
+        assertEquals(1, toast_message_lines(TopToastState(message = "a", undo_label = "b")))
+        assertEquals(6, toast_message_lines(TopToastState(message = "a", undo_label = "b", message_lines = 6)))
+    }
+
+    @Test
+    fun the_action_moves_below_the_text_only_for_a_long_message() {
+        assertFalse(toast_action_is_stacked(TopToastState(message = "a", message_lines = 6)))
+        assertFalse(toast_action_is_stacked(TopToastState(message = "a", undo_label = "b", on_undo = {})))
+        assertTrue(toast_action_is_stacked(TopToastState(message = "a", undo_label = "b", on_undo = {}, message_lines = 6)))
+    }
+
+    @Test
     fun the_default_is_the_top_edge() {
         assertEquals("top", default_toast_position)
         assertEquals(ToastEdge.top, toast_edge_for(default_toast_position))

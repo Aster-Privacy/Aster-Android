@@ -1134,6 +1134,7 @@ fun MailDetailScreen(
                 message = context.getString(R.string.attachment_locked),
                 undo_label = context.getString(R.string.recover_data_title),
                 on_undo = { show_recover_data_dialog = true },
+                message_lines = 6,
             ),
         )
     }
