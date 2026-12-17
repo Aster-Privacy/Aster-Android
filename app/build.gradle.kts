@@ -208,7 +208,7 @@ dependencies {
 
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
-    implementation("net.zetetic:sqlcipher-android:4.20.0")
+    implementation("net.zetetic:sqlcipher-android:4.21.0")
     implementation("androidx.sqlite:sqlite:2.4.0")
 
     implementation(libs.work.runtime.ktx)
@@ -225,7 +225,7 @@ dependencies {
     "fullImplementation"(libs.kotlinx.coroutines.play.services)
     "fullImplementation"(libs.unifiedpush.efcmd)
     "fullImplementation"("com.google.android.play:review-ktx:2.0.2")
-    "fullImplementation"("com.android.billingclient:billing:9.1.0")
+    "fullImplementation"("com.android.billingclient:billing:9.2.1")
     "fullImplementation"(libs.play.integrity)
     implementation(libs.androidx.security.crypto)
     implementation(libs.androidx.biometric)
