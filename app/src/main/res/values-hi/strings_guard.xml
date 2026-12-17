@@ -409,8 +409,8 @@
     <string name="guard_approve_unreachable">Aster Mail सर्वर तक नहीं पहुँच सका। अपना कनेक्शन जाँचें, फिर दोबारा कोशिश करें।</string>
     <string name="guard_step_up_code_used">यह कोड पहले ही इस्तेमाल हो चुका है। अपने ऑथेंटिकेटर ऐप में नया कोड दिखने तक इंतज़ार करें, फिर उसे डालें।</string>
     <string name="guard_error_backup_device_required">Aster Guard चालू करने के लिए, पहले किसी दूसरे डिवाइस, जैसे कंप्यूटर या किसी दूसरे फ़ोन, पर Aster में साइन इन करें।</string>
-    <string name="guard_error_no_approver">None of your Aster Guard devices can approve this. Sign out, sign in again, and use your rescue code.</string>
-    <string name="guard_error_phone_device_required">To turn on this setting, first add your phone to Aster Guard in the Aster Mail app.</string>
+    <string name="guard_error_no_approver">आपका कोई भी Aster Guard डिवाइस इसे स्वीकृत नहीं कर सकता। साइन आउट करें, फिर से साइन इन करें और अपने रेस्क्यू कोड का इस्तेमाल करें।</string>
+    <string name="guard_error_phone_device_required">यह सेटिंग चालू करने के लिए, पहले Aster Mail ऐप में अपना फ़ोन Aster Guard में जोड़ें।</string>
     <string name="guard_setup_needs_backup_title">पहले किसी दूसरे डिवाइस पर साइन इन करें</string>
     <string name="guard_setup_needs_backup_body">Aster Guard चालू करने के लिए, पहले किसी दूसरे डिवाइस, जैसे कंप्यूटर या किसी दूसरे फ़ोन, पर Aster में साइन इन करें और वहां साइन इन रहें। अगर यह फ़ोन खो जाता है, तो वह डिवाइस आपको फिर से ऐक्सेस पाने में मदद करता है। फिर फिर से जांचें पर टैप करें।</string>
     <string name="guard_setup_needs_backup_still">Aster को अभी तक कोई दूसरा साइन-इन किया हुआ डिवाइस नहीं मिला है। किसी कंप्यूटर या दूसरे फ़ोन पर साइन इन करें, फिर फिर से जांचें पर टैप करें।</string>

@@ -429,8 +429,8 @@
     <string name="guard_approve_unreachable">Aster Mail не удалось подключиться к серверу. Проверьте подключение и повторите попытку.</string>
     <string name="guard_step_up_code_used">Этот код уже использован. Дождитесь нового кода в приложении-аутентификаторе и введите его.</string>
     <string name="guard_error_backup_device_required">Чтобы включить Aster Guard, сначала войдите в Aster на втором устройстве, например на компьютере или другом телефоне.</string>
-    <string name="guard_error_no_approver">None of your Aster Guard devices can approve this. Sign out, sign in again, and use your rescue code.</string>
-    <string name="guard_error_phone_device_required">To turn on this setting, first add your phone to Aster Guard in the Aster Mail app.</string>
+    <string name="guard_error_no_approver">Ни одно из ваших устройств Aster Guard не может это подтвердить. Выйдите, войдите снова и используйте код восстановления.</string>
+    <string name="guard_error_phone_device_required">Чтобы включить эту настройку, сначала добавьте телефон в Aster Guard в приложении Aster Mail.</string>
     <string name="guard_setup_needs_backup_title">Сначала войдите на втором устройстве</string>
     <string name="guard_setup_needs_backup_body">Чтобы включить Aster Guard, сначала войдите в Aster на втором устройстве, например на компьютере или другом телефоне, и не выходите из аккаунта. Если вы потеряете этот телефон, это устройство поможет вернуть доступ. Затем нажмите «Проверить снова».</string>
     <string name="guard_setup_needs_backup_still">Aster пока не находит другое устройство, на котором выполнен вход. Войдите на компьютере или другом телефоне, затем нажмите «Проверить снова».</string>

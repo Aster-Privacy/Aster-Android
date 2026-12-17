@@ -399,8 +399,8 @@
     <string name="guard_approve_unreachable">Aster Mail がサーバーに接続できませんでした。接続を確認してから、もう一度お試しください。</string>
     <string name="guard_step_up_code_used">このコードはすでに使用されています。認証アプリに新しいコードが表示されるまで待ってから入力してください。</string>
     <string name="guard_error_backup_device_required">Aster Guard をオンにするには、まずコンピュータや別のスマートフォンなど、2 台目のデバイスで Aster にサインインしてください。</string>
-    <string name="guard_error_no_approver">None of your Aster Guard devices can approve this. Sign out, sign in again, and use your rescue code.</string>
-    <string name="guard_error_phone_device_required">To turn on this setting, first add your phone to Aster Guard in the Aster Mail app.</string>
+    <string name="guard_error_no_approver">これを承認できる Aster Guard デバイスがありません。サインアウトしてからもう一度サインインし、レスキューコードを使用してください。</string>
+    <string name="guard_error_phone_device_required">この設定をオンにするには、まず Aster Mail アプリでスマートフォンを Aster Guard に追加してください。</string>
     <string name="guard_setup_needs_backup_title">まず 2 台目のデバイスでサインインしてください</string>
     <string name="guard_setup_needs_backup_body">Aster Guard をオンにするには、まずコンピュータや別のスマートフォンなど、2 台目のデバイスで Aster にサインインし、サインインしたままにしてください。このスマートフォンをなくしても、そのデバイスでアクセスを取り戻せます。その後、「もう一度確認」をタップしてください。</string>
     <string name="guard_setup_needs_backup_still">サインイン中の別のデバイスがまだ見つかりません。コンピュータまたは別のスマートフォンでサインインしてから、「もう一度確認」をタップしてください。</string>

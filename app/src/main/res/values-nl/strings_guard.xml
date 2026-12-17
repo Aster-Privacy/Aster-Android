@@ -409,8 +409,8 @@
     <string name="guard_approve_unreachable">Aster Mail kon de server niet bereiken. Controleer je verbinding en probeer het opnieuw.</string>
     <string name="guard_step_up_code_used">Deze code is al gebruikt. Wacht tot je authenticator-app een nieuwe code toont en voer die dan in.</string>
     <string name="guard_error_backup_device_required">Om Aster Guard in te schakelen, meld je je eerst aan bij Aster op een tweede apparaat, zoals een computer of een andere telefoon.</string>
-    <string name="guard_error_no_approver">None of your Aster Guard devices can approve this. Sign out, sign in again, and use your rescue code.</string>
-    <string name="guard_error_phone_device_required">To turn on this setting, first add your phone to Aster Guard in the Aster Mail app.</string>
+    <string name="guard_error_no_approver">Geen van je Aster Guard-apparaten kan dit goedkeuren. Log uit, meld je opnieuw aan en gebruik je herstelcode.</string>
+    <string name="guard_error_phone_device_required">Als je deze instelling wilt inschakelen, voeg je eerst je telefoon toe aan Aster Guard in de Aster Mail-app.</string>
     <string name="guard_setup_needs_backup_title">Meld je eerst aan op een tweede apparaat</string>
     <string name="guard_setup_needs_backup_body">Om Aster Guard in te schakelen, meld je je eerst aan bij Aster op een tweede apparaat, zoals een computer of een andere telefoon, en blijf je daar aangemeld. Als je deze telefoon kwijtraakt, helpt dat apparaat je weer toegang te krijgen. Tik daarna op Opnieuw controleren.</string>
     <string name="guard_setup_needs_backup_still">Aster vindt nog geen ander aangemeld apparaat. Meld je aan op een computer of een andere telefoon en tik daarna op Opnieuw controleren.</string>

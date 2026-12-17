@@ -449,8 +449,8 @@
     <string name="guard_approve_unreachable">تعذّر على Aster Mail الوصول إلى الخادم. تحقّق من اتصالك، ثم حاول مرة أخرى.</string>
     <string name="guard_step_up_code_used">تم استخدام هذا الرمز بالفعل. انتظر حتى يعرض تطبيق المصادقة رمزًا جديدًا، ثم أدخله.</string>
     <string name="guard_error_backup_device_required">لتشغيل Aster Guard، سجّل الدخول أولاً إلى Aster على جهاز ثانٍ، مثل كمبيوتر أو هاتف آخر.</string>
-    <string name="guard_error_no_approver">None of your Aster Guard devices can approve this. Sign out, sign in again, and use your rescue code.</string>
-    <string name="guard_error_phone_device_required">To turn on this setting, first add your phone to Aster Guard in the Aster Mail app.</string>
+    <string name="guard_error_no_approver">لا يمكن لأي من أجهزة Aster Guard لديك الموافقة على هذا. سجّل الخروج، ثم سجّل الدخول مجددًا واستخدم رمز الإنقاذ.</string>
+    <string name="guard_error_phone_device_required">لتشغيل هذا الإعداد، أضف هاتفك أولاً إلى Aster Guard في تطبيق Aster Mail.</string>
     <string name="guard_setup_needs_backup_title">سجّل الدخول أولاً على جهاز ثانٍ</string>
     <string name="guard_setup_needs_backup_body">لتشغيل Aster Guard، سجّل الدخول أولاً إلى Aster على جهاز ثانٍ، مثل كمبيوتر أو هاتف آخر، وابقَ مسجّلاً للدخول عليه. إذا فقدت هذا الهاتف، يساعدك ذلك الجهاز على استعادة الوصول. ثم انقر على التحقق مرة أخرى.</string>
     <string name="guard_setup_needs_backup_still">لم يعثر Aster بعد على جهاز آخر مسجّل الدخول. سجّل الدخول على كمبيوتر أو هاتف آخر، ثم انقر على التحقق مرة أخرى.</string>

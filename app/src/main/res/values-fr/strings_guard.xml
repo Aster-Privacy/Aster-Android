@@ -418,8 +418,8 @@
     <string name="guard_approve_unreachable">Aster Mail n\'a pas pu joindre le serveur. Vérifiez votre connexion, puis réessayez.</string>
     <string name="guard_step_up_code_used">Ce code a déjà été utilisé. Attendez que votre app d’authentification affiche un nouveau code, puis saisissez-le.</string>
     <string name="guard_error_backup_device_required">Pour activer Aster Guard, connectez-vous d’abord à Aster sur un deuxième appareil, comme un ordinateur ou un autre téléphone.</string>
-    <string name="guard_error_no_approver">None of your Aster Guard devices can approve this. Sign out, sign in again, and use your rescue code.</string>
-    <string name="guard_error_phone_device_required">To turn on this setting, first add your phone to Aster Guard in the Aster Mail app.</string>
+    <string name="guard_error_no_approver">Aucun de vos appareils Aster Guard ne peut approuver cette action. Déconnectez-vous, reconnectez-vous et utilisez votre code de secours.</string>
+    <string name="guard_error_phone_device_required">Pour activer ce réglage, ajoutez d’abord votre téléphone à Aster Guard dans l’application Aster Mail.</string>
     <string name="guard_setup_needs_backup_title">Connectez-vous d’abord sur un deuxième appareil</string>
     <string name="guard_setup_needs_backup_body">Pour activer Aster Guard, connectez-vous d’abord à Aster sur un deuxième appareil, comme un ordinateur ou un autre téléphone, et restez connecté. Si vous perdez ce téléphone, cet appareil vous aide à récupérer l’accès. Touchez ensuite Vérifier à nouveau.</string>
     <string name="guard_setup_needs_backup_still">Aster ne trouve pas encore d’autre appareil connecté. Connectez-vous sur un ordinateur ou un autre téléphone, puis touchez Vérifier à nouveau.</string>
