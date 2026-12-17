@@ -71,6 +71,16 @@ object DeliveryLog {
         return digest(listOf("sender".toByteArray(Charsets.UTF_8), identity_key.toByteArray(Charsets.UTF_8)), 6)
     }
 
+    fun group_tag(pinned_fingerprint: String?, sender_email: String?): String {
+        val pinned = pinned_fingerprint?.trim().orEmpty()
+        if (pinned.isNotEmpty()) {
+            return digest(listOf("pinned".toByteArray(Charsets.UTF_8), pinned.toByteArray(Charsets.UTF_8)), 6)
+        }
+        val address = sender_email?.trim()?.lowercase(java.util.Locale.ROOT).orEmpty()
+        if (address.isEmpty()) return UNATTRIBUTED
+        return digest(listOf("address".toByteArray(Charsets.UTF_8), address.toByteArray(Charsets.UTF_8)), 6)
+    }
+
     private fun encode_time(seconds: Long): String {
         var rest = seconds.coerceIn(0L, MAX_TIME)
         val encoded = StringBuilder()
@@ -115,25 +125,23 @@ object DeliveryLog {
         return entries
     }
 
-    private val newest_first = compareByDescending<DeliveryEntry> { it.t }.thenBy { it.k }
+    private val oldest_first = compareBy<DeliveryEntry> { it.t }.thenBy { it.k }
 
-    fun cap(
-        entries: Map<String, DeliveryEntry>,
-        limit: Int,
-        sender_limit: Int? = null,
-        floor: Int? = null,
-    ): List<DeliveryEntry> {
+    fun cap(entries: Map<String, DeliveryEntry>, limit: Int): List<DeliveryEntry> {
         val bounded = maxOf(limit, 0)
-        val per_sender = maxOf(sender_limit ?: (bounded / 8), 1)
-        val kept_floor = maxOf(floor ?: (bounded / 128), 1)
         if (entries.size <= bounded) return entries.values.toList()
-        val groups = entries.values.groupBy { it.s }.values.map { it.sortedWith(newest_first).take(per_sender) }
-        val trimmed = groups.flatten()
-        if (trimmed.size <= bounded) return trimmed
-        val protected = groups.flatMap { it.take(kept_floor) }
-        if (protected.size >= bounded) return trimmed.sortedWith(newest_first).take(bounded)
-        val rest = groups.flatMap { it.drop(kept_floor) }
-        return protected + rest.sortedWith(newest_first).take(bounded - protected.size)
+        val groups = entries.values.groupBy { it.s }.values.map { ArrayDeque(it.sortedWith(oldest_first)) }
+        val order = java.util.PriorityQueue<ArrayDeque<DeliveryEntry>>(
+            maxOf(groups.size, 1),
+            Comparator { a, b -> if (a.size != b.size) b.size.compareTo(a.size) else oldest_first.compare(a.first(), b.first()) },
+        )
+        order.addAll(groups)
+        repeat(entries.size - bounded) {
+            val largest = order.poll() ?: return@repeat
+            largest.removeFirst()
+            if (largest.isNotEmpty()) order.add(largest)
+        }
+        return groups.flatten()
     }
 
     fun write(entries: Map<String, DeliveryEntry>, limit: Int = LOCAL_LIMIT): String =

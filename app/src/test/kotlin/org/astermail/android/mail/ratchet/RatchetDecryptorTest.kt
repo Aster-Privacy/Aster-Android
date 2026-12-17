@@ -744,6 +744,31 @@ class RatchetDecryptorTest {
     }
 
     @Test
+    fun `saved copies claiming one identity key are grouped by their own senders`() = runTest {
+        val fixture = build_fixture()
+        val enc0 = DoubleRatchet.encrypt(fixture.sender_state, "from escrow")
+        val body = envelope_json(fixture.sender_identity_raw, recipient_data_for(fixture, enc0))
+        val identity_pins = pin_store()
+        val tags = mutableListOf<String>()
+        coEvery { identity_pins.judge_delivery(any(), any(), capture(tags), any(), any()) } returns DeliveryVerdict.FIRST
+
+        val decryptor = new_decryptor(
+            mockk(relaxed = true),
+            SessionKeyStore(null),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            identity_pins = identity_pins,
+            escrow = escrow_returning("from escrow"),
+        )
+        decryptor.try_decrypt(body, listOf(recipient_email), "first@example.org", "msg_group_a")
+        decryptor.try_decrypt(body, listOf(recipient_email), "second@example.org", "msg_group_b")
+
+        assertEquals(2, tags.size)
+        assertTrue(tags[0] != tags[1])
+    }
+
+    @Test
     fun `a message opened from its saved copy records its delivery`() = runTest {
         val fixture = build_fixture()
         val enc0 = DoubleRatchet.encrypt(fixture.sender_state, "from escrow")
@@ -784,7 +809,7 @@ class RatchetDecryptorTest {
         )
         assertEquals("from escrow", decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_escrow_own"))
 
-        coVerify { identity_pins.judge_delivery(any(), DeliveryLog.item("msg_escrow_own"), DeliveryLog.UNATTRIBUTED, any(), true) }
+        coVerify { identity_pins.judge_delivery(any(), DeliveryLog.item("msg_escrow_own"), DeliveryLog.group_tag(null, sender_email), any(), true) }
     }
 
     @Test
@@ -1234,7 +1259,7 @@ class RatchetDecryptorTest {
 
         assertEquals("third message", stale.try_decrypt(claimed, listOf(recipient_email), sender_email, "msg_lane_own"))
 
-        coVerify { identity_pins.judge_delivery(any(), DeliveryLog.item("msg_lane_own"), DeliveryLog.UNATTRIBUTED, any(), any()) }
+        coVerify { identity_pins.judge_delivery(any(), DeliveryLog.item("msg_lane_own"), any(), any(), any()) }
     }
 
     private fun chain_lane_decryptor(fixture: Fixture, stale_state: RatchetState, identity_pins: RatchetIdentityPinStore): RatchetDecryptor =

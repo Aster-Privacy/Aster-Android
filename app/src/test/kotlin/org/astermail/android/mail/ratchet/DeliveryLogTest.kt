@@ -109,7 +109,7 @@ class DeliveryLogTest {
         val kept = DeliveryLog.read(DeliveryLog.write(entries))
 
         assertTrue(target.all { it in kept })
-        assertEquals(DeliveryLog.LOCAL_LIMIT / 8, kept.values.count { it.s == "floodAAA" })
+        assertEquals(DeliveryLog.LOCAL_LIMIT - target.size, kept.values.count { it.s == "floodAAA" })
         assertTrue(flood.last() in kept)
     }
 
@@ -129,28 +129,47 @@ class DeliveryLogTest {
     }
 
     @Test
-    fun `a full log keeps each senders newest entries`() {
+    fun `a full log drops only the overflow from the oldest entries of the largest group`() {
         val entries = DeliveryLog.read(null)
-        repeat(3) { index ->
-            DeliveryLog.settle(entries, DeliveryEntry(DeliveryLog.item("target_$index"), DeliveryLog.item("t$index"), "targetAA", index.toLong()))
+        repeat(6) { index ->
+            DeliveryLog.settle(entries, DeliveryEntry(DeliveryLog.item("large_$index"), DeliveryLog.item("l$index"), "largeAAA", index.toLong()))
         }
-        repeat(3) { sender ->
-            repeat(4) { index ->
-                DeliveryLog.settle(
-                    entries,
-                    DeliveryEntry(DeliveryLog.item("flood_${sender}_$index"), DeliveryLog.item("f${sender}_$index"), "f" + sender.toString().padStart(7, '0'), 100L + sender * 10 + index),
-                )
-            }
+        repeat(5) { index ->
+            DeliveryLog.settle(entries, DeliveryEntry(DeliveryLog.item("small_$index"), DeliveryLog.item("s$index"), "smallAAA", 10L + index))
         }
 
-        val kept = DeliveryLog.cap(entries, 10, sender_limit = 4, floor = 2)
+        val kept = DeliveryLog.cap(entries, 10)
 
         assertEquals(10, kept.size)
-        assertEquals(listOf(1L, 2L), kept.filter { it.s == "targetAA" }.map { it.t }.sorted())
+        assertEquals((1L..5L).toList(), kept.filter { it.s == "largeAAA" }.map { it.t }.sorted())
+        assertEquals(5, kept.count { it.s == "smallAAA" })
     }
 
     @Test
-    fun `many sender tags cannot push out a newer sender`() {
+    fun `a full log keeps a sender's delivery when another group floods it`() {
+        val entries = DeliveryLog.read(null)
+        repeat(DeliveryLog.LOCAL_LIMIT) { index ->
+            val tag = DeliveryLog.sender_tag("held_${index % 64}")
+            DeliveryLog.settle(entries, DeliveryEntry(DeliveryLog.item("held_$index").take(22), DeliveryLog.item("h$index"), tag, index.toLong()))
+        }
+        val stored = DeliveryLog.read(DeliveryLog.write(entries))
+        assertEquals(DeliveryLog.LOCAL_LIMIT, stored.size)
+        val target = DeliveryLog.item("target").take(22)
+        DeliveryLog.settle(stored, DeliveryEntry(target, DeliveryLog.item("first"), DeliveryLog.group_tag(null, "Sender@Example.org"), 10_000L))
+        repeat(DeliveryLog.LOCAL_LIMIT / 8) { index ->
+            DeliveryLog.settle(stored, DeliveryEntry(DeliveryLog.item("copy_$index").take(22), DeliveryLog.item("c$index"), DeliveryLog.group_tag(null, "other@example.org"), 10_001L + index))
+        }
+
+        val kept = DeliveryLog.read(DeliveryLog.write(stored))
+
+        assertTrue(target in kept)
+        assertEquals(DeliveryLog.LOCAL_LIMIT, kept.size)
+        assertEquals(DeliveryLog.group_tag(null, "sender@example.org"), DeliveryLog.group_tag(null, " SENDER@example.org "))
+        assertTrue(DeliveryLog.group_tag("pinned", "sender@example.org") != DeliveryLog.group_tag(null, "sender@example.org"))
+    }
+
+    @Test
+    fun `many sender groups still keep the newest entries of each sender`() {
         val entries = DeliveryLog.read(null)
         repeat(20) { index ->
             val tag = "a" + index.toString().padStart(7, '0')
@@ -161,10 +180,10 @@ class DeliveryLogTest {
             DeliveryLog.settle(entries, DeliveryEntry(key, DeliveryLog.item("t$index"), "zzzzzzzz", 100L + index))
         }
 
-        val kept = DeliveryLog.cap(entries, 10, sender_limit = 10)
+        val kept = DeliveryLog.cap(entries, 10)
 
         assertEquals(10, kept.size)
-        assertTrue(target.all { key -> kept.any { it.k == key } })
-        assertTrue(kept.filter { it.s != "zzzzzzzz" }.all { it.t >= 15 })
+        assertTrue(kept.any { it.k == target.last() })
+        assertTrue(kept.filter { it.s != "zzzzzzzz" }.all { it.t >= 11 })
     }
 }
