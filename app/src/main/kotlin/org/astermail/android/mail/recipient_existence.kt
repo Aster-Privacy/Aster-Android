@@ -56,8 +56,10 @@ fun is_existence_checkable(email: String): Boolean {
     return is_aster_domain_recipient(normalized) && !normalized.endsWith("@$ASTER_GHOST_ALIAS_DOMAIN")
 }
 
-fun post_quantum_candidates(recipients: List<String>): List<String> =
-    recipients.filter { is_internal_recipient(it) }
+fun post_quantum_candidates(
+    recipients: List<String>,
+    is_own_address: (String) -> Boolean = { false },
+): List<String> = recipients.filter { is_internal_recipient(it) && !is_own_address(it) }
 
 suspend fun is_unregistered_aster_address(email: String, lookup: RecipientKeyLookup): Boolean {
     if (!is_existence_checkable(email)) return false

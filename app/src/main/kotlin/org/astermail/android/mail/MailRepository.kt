@@ -8363,7 +8363,7 @@ class MailRepository @Inject constructor(
     ): PostQuantumCoverage {
         val from_addr = sender_email ?: session_key_store.get_user_email() ?: return PostQuantumCoverage()
         if (from_addr.isBlank()) return PostQuantumCoverage()
-        val internal_recipients = post_quantum_candidates(recipients)
+        val internal_recipients = post_quantum_candidates(recipients) { is_own_address(it, from_addr) }
         if (internal_recipients.isEmpty()) return PostQuantumCoverage()
         if (!ensure_ratchet_keys_ready()) return PostQuantumCoverage()
         return runCatching {

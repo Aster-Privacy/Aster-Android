@@ -73,7 +73,8 @@ class SessionPostQuantumStatusTest {
         assertFalse(session_restarts_for_signed_pq_key(bootstrap(pq_key_id = 3), "pq", false))
         assertFalse(session_restarts_for_signed_pq_key(bootstrap(pq_key_id = 3), null, true))
         assertFalse(session_restarts_for_signed_pq_key(bootstrap(), "pq", true))
-        assertFalse(session_restarts_for_signed_pq_key(bootstrap(pq_ciphertext = null, pq_key_id = null), "pq", true))
+        assertTrue(session_restarts_for_signed_pq_key(bootstrap(pq_ciphertext = null, pq_key_id = null), "pq", true))
+        assertFalse(session_restarts_for_signed_pq_key(bootstrap(pq_ciphertext = null, pq_key_id = null), "pq", false))
     }
 
     @Test
