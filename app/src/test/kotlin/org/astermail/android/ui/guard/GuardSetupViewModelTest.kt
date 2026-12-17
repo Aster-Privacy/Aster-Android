@@ -42,6 +42,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.astermail.android.api.ApiError
 import org.astermail.android.api.guard.GuardApi
+import org.astermail.android.api.guard.GuardChallenge
+import org.astermail.android.api.guard.GuardDeviceInfo
 import org.astermail.android.api.guard.GuardHoldScope
 import org.astermail.android.api.guard.GuardJoinComplete
 import org.astermail.android.api.guard.GuardJoinRequest
@@ -53,6 +55,7 @@ import org.astermail.android.api.guard.GuardSetupResponse
 import org.astermail.android.api.guard.GuardStatus
 import org.astermail.android.api.guard.GuardSwitch
 import org.astermail.android.api.guard.GuardThisDevice
+import org.astermail.android.api.guard.SignedAction
 import org.astermail.android.api.guard.StepUpProof
 import org.astermail.android.crypto.DeviceEnvelope
 import org.astermail.android.crypto.guard.GuardActionCode
@@ -86,6 +89,7 @@ class GuardSetupViewModelTest {
         initialize(ECGenParameterSpec("secp256r1"))
     }.generateKeyPair()
     private val code_secret = ByteArray(20) { (it + 1).toByte() }
+    private val action_nonce = ByteArray(32) { (it + 9).toByte() }
     private val rescue = "BCDFGHJKMNPQRTVWXY2345678"
 
     private inner class fake_deps : guard_setup_deps {
@@ -155,6 +159,8 @@ class GuardSetupViewModelTest {
     private fun api(status: GuardStatus = GuardStatus()): GuardApi = mockk(relaxed = true) {
         coEvery { status() } returns status
         coEvery { setup_nonce() } returns GuardSetupNonce(DeviceEnvelope.base64url_encode(nonce))
+        coEvery { challenge() } returns GuardChallenge(DeviceEnvelope.base64url_encode(action_nonce))
+        coEvery { put_switches(any(), any(), any()) } returns enrolled_on_status()
         coEvery { setup(any()) } returns GuardSetupResponse(device.toString(), sealed_secret())
         coEvery { join(any()) } returns GuardJoinStarted("req-1", "2026-11-15T10:05:00Z")
         coEvery { join_status("req-1") } returns GuardJoinStatus("approved")
@@ -165,6 +171,14 @@ class GuardSetupViewModelTest {
         switches = GuardSwitch.NEW_DEVICE_APPROVAL,
         enrolled_at = "2026-11-01T00:00:00Z",
         this_device = null,
+        devices = listOf(GuardDeviceInfo(id = "d-1", name = "Laptop", device_type = "desktop", approved_at = "2026-11-01T00:00:00Z")),
+    )
+
+    private fun enrolled_on_status() = GuardStatus(
+        switches = GUARD_DEFAULT_SWITCHES,
+        hold_scopes = GUARD_ALL_SCOPES,
+        enrolled_at = "2026-12-16T00:00:00Z",
+        this_device = GuardThisDevice(device.toString()),
     )
 
     private fun walk_to_password(vm: GuardSetupViewModel) {
@@ -321,6 +335,71 @@ class GuardSetupViewModelTest {
     }
 
     @Test
+    fun missing_second_device_is_shown_before_any_step_up() = runTest(dispatcher) {
+        val api = api(GuardStatus(backup_device_available = false))
+        val vm = GuardSetupViewModel(api, GuardDeviceStore(InMemoryPrefs()), fake_deps())
+        advanceUntilIdle()
+        assertEquals(guard_setup_step.needs_backup, vm.state.value.step)
+        coEvery { api.status() } returns GuardStatus(backup_device_available = true)
+        vm.run_recheck_backup()
+        assertEquals(guard_setup_step.intro, vm.state.value.step)
+    }
+
+    @Test
+    fun backup_refusal_at_the_last_step_resumes_at_the_password_step() = runTest(dispatcher) {
+        val api = api(GuardStatus(backup_device_available = true))
+        coEvery { api.setup(any()) } throws ApiError.Conflict("backup", "GUARD_BACKUP_DEVICE_REQUIRED")
+        val deps = fake_deps()
+        val vm = GuardSetupViewModel(api, GuardDeviceStore(InMemoryPrefs()), deps)
+        advanceUntilIdle()
+        walk_to_password(vm)
+        vm.run_setup(soft_signer())
+        assertEquals(guard_setup_step.needs_backup, vm.state.value.step)
+        assertEquals(deps.created, deps.deleted)
+        coEvery { api.status() } returns GuardStatus(backup_device_available = false)
+        vm.run_recheck_backup()
+        assertEquals(guard_setup_step.needs_backup, vm.state.value.step)
+        assertEquals(guard_setup_notice.backup_still_missing, vm.state.value.notice)
+        coEvery { api.status() } returns GuardStatus(backup_device_available = true)
+        vm.run_recheck_backup()
+        assertEquals(guard_setup_step.password, vm.state.value.step)
+        assertEquals(rescue, vm.state.value.rescue_code)
+        assertTrue(vm.state.value.can_submit)
+    }
+
+    @Test
+    fun a_used_code_asks_for_the_next_one() = runTest(dispatcher) {
+        val api = api()
+        coEvery { api.setup(any()) } throws ApiError.ValidationError(listOf("used"), "TOTP_CODE_REPLAYED")
+        val vm = GuardSetupViewModel(api, GuardDeviceStore(InMemoryPrefs()), fake_deps())
+        advanceUntilIdle()
+        walk_to_password(vm)
+        vm.on_totp("123456")
+        vm.run_setup(soft_signer())
+        assertEquals(guard_setup_step.password, vm.state.value.step)
+        assertEquals(guard_setup_notice.totp_used, vm.state.value.notice)
+        assertTrue(vm.state.value.show_totp)
+        assertEquals("", vm.state.value.totp)
+        assertTrue(guard_setup_notice_on_code(vm.state.value))
+    }
+
+    @Test
+    fun a_password_notice_stays_on_the_password_field() {
+        val wrong = guard_setup_ui(step = guard_setup_step.password, show_totp = true, notice = guard_setup_notice.wrong_password)
+        assertFalse(guard_setup_notice_on_code(wrong))
+        assertFalse(guard_setup_notice_on_code(wrong.copy(notice = guard_setup_notice.totp_used, show_totp = false)))
+        assertTrue(guard_setup_notice_on_code(wrong.copy(notice = guard_setup_notice.totp_required)))
+    }
+
+    @Test
+    fun guard_on_with_no_approver_does_not_offer_a_join() = runTest(dispatcher) {
+        val api = api(on_status().copy(devices = emptyList()))
+        val vm = GuardSetupViewModel(api, GuardDeviceStore(InMemoryPrefs()), fake_deps())
+        advanceUntilIdle()
+        assertEquals(guard_setup_step.no_approver, vm.state.value.step)
+    }
+
+    @Test
     fun guard_disabled_hides_the_wizard() = runTest(dispatcher) {
         val api = api()
         coEvery { api.status() } throws ApiError.NotFoundError
@@ -379,5 +458,96 @@ class GuardSetupViewModelTest {
         assertEquals(guard_setup_step.join_denied, vm.state.value.step)
         assertNull(store.code_secret(user))
         coVerify(exactly = 0) { api.join_complete(any()) }
+    }
+
+    @Test
+    fun setup_turns_guard_on_with_a_signed_switch_change() = runTest(dispatcher) {
+        val api = api()
+        val store = GuardDeviceStore(InMemoryPrefs())
+        val vm = GuardSetupViewModel(api, store, fake_deps())
+        advanceUntilIdle()
+        walk_to_password(vm)
+        val signer = soft_signer()
+        vm.run_setup(signer)
+        val switches = slot<Int>()
+        val scopes = slot<Int>()
+        val action = slot<SignedAction>()
+        coVerify(exactly = 1) { api.put_switches(capture(switches), capture(scopes), capture(action)) }
+        assertEquals(GUARD_DEFAULT_SWITCHES, switches.captured)
+        assertEquals(GUARD_ALL_SCOPES, scopes.captured)
+        assertEquals(DeviceEnvelope.base64url_encode(action_nonce), action.captured.nonce)
+        val message = GuardDigests.action_message(
+            GuardActionCode.SWITCHES,
+            user,
+            action_nonce,
+            GuardDigests.switches_subject(GUARD_DEFAULT_SWITCHES, GUARD_ALL_SCOPES),
+        )
+        assertTrue(verifies(message, DeviceEnvelope.base64url_decode(action.captured.signature)))
+        assertEquals(guard_setup_step.done, vm.state.value.step)
+        assertEquals(device, store.device_id(user))
+    }
+
+    @Test
+    fun a_failed_activation_stays_on_the_rescue_check_and_can_be_retried() = runTest(dispatcher) {
+        val api = api()
+        coEvery { api.put_switches(any(), any(), any()) } throws ApiError.Conflict("phone", "GUARD_MOBILE_DEVICE_REQUIRED")
+        val store = GuardDeviceStore(InMemoryPrefs())
+        val deps = fake_deps()
+        val vm = GuardSetupViewModel(api, store, deps)
+        advanceUntilIdle()
+        walk_to_password(vm)
+        vm.run_setup(soft_signer())
+        assertEquals(guard_setup_step.confirm_rescue, vm.state.value.step)
+        assertEquals(guard_setup_notice.failed, vm.state.value.notice)
+        assertTrue(vm.state.value.activation_pending)
+        assertEquals(rescue, vm.state.value.rescue_code)
+        assertEquals("", vm.state.value.password)
+        assertEquals(device, store.device_id(user))
+        assertTrue(deps.deleted.isEmpty())
+        vm.back()
+        assertEquals(guard_setup_step.confirm_rescue, vm.state.value.step)
+
+        coEvery { api.put_switches(any(), any(), any()) } returns enrolled_on_status()
+        assertTrue(vm.confirm_rescue(soft_signer()))
+        advanceUntilIdle()
+        assertEquals(guard_setup_step.done, vm.state.value.step)
+        assertNull(vm.state.value.notice)
+        assertFalse(vm.state.value.activation_pending)
+        coVerify(exactly = 1) { api.setup(any()) }
+        coVerify(exactly = 2) { api.put_switches(any(), any(), any()) }
+    }
+
+    @Test
+    fun a_canceled_activation_prompt_can_be_retried() = runTest(dispatcher) {
+        val api = api()
+        val vm = GuardSetupViewModel(api, GuardDeviceStore(InMemoryPrefs()), fake_deps())
+        advanceUntilIdle()
+        walk_to_password(vm)
+        var calls = 0
+        val signer = soft_signer()
+        val cancel_second = guard_signer { message ->
+            calls += 1
+            if (calls == 1) signer.sign(message) else guard_sign_result.canceled
+        }
+        vm.run_setup(cancel_second)
+        assertEquals(guard_setup_step.confirm_rescue, vm.state.value.step)
+        assertEquals(guard_setup_notice.canceled, vm.state.value.notice)
+        coVerify(exactly = 0) { api.put_switches(any(), any(), any()) }
+        assertTrue(vm.confirm_rescue(soft_signer()))
+        advanceUntilIdle()
+        assertEquals(guard_setup_step.done, vm.state.value.step)
+    }
+
+    @Test
+    fun a_server_that_turned_guard_on_at_setup_needs_no_activation() = runTest(dispatcher) {
+        val api = api()
+        coEvery { api.setup(any()) } returns GuardSetupResponse(device.toString(), sealed_secret(), enrolled_on_status())
+        val vm = GuardSetupViewModel(api, GuardDeviceStore(InMemoryPrefs()), fake_deps())
+        advanceUntilIdle()
+        walk_to_password(vm)
+        vm.run_setup(soft_signer())
+        assertEquals(guard_setup_step.done, vm.state.value.step)
+        coVerify(exactly = 0) { api.challenge() }
+        coVerify(exactly = 0) { api.put_switches(any(), any(), any()) }
     }
 }

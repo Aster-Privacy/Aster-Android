@@ -599,6 +599,32 @@ internal fun with_intrinsic_size(tag: String, size: Pair<Int, Int>?): String {
     return tag.substring(0, end).trimEnd() + insert + tag.substring(end)
 }
 
+internal fun inline_image_candidates(
+    message_id: String,
+    own: List<MessageAttachment>,
+    thread: List<MessageAttachment>,
+    sealed: Boolean,
+): List<MessageAttachment> {
+    if (sealed) return (own + thread).filter { is_listed_inline_part(message_id, it) }
+    return (own + thread).filter { att -> att.mail_item_id.let { it == null || is_listed_inline_part(it, att) } }
+}
+
+private fun is_listed_inline_part(owner_id: String, att: MessageAttachment): Boolean {
+    if (owner_id.isBlank() || att.mail_item_id != owner_id) return false
+    if (org.astermail.android.mail.DecryptedMimeAttachments.is_local(att.id)) {
+        return org.astermail.android.mail.DecryptedMimeAttachments.is_listed_for(owner_id, att)
+    }
+    return org.astermail.android.mail.InboundAttachmentKeyStore.is_row_listed(owner_id, att.seq_num)
+}
+
+internal fun inline_image_sources(
+    body_html: String,
+    message_id: String,
+    own: List<MessageAttachment>,
+    thread: List<MessageAttachment>,
+    sealed: Boolean = org.astermail.android.mail.InboundAttachmentKeyStore.is_sealed(message_id),
+): Map<String, String> = inline_image_sources(body_html, inline_image_candidates(message_id, own, thread, sealed))
+
 internal fun inline_image_sources(
     body_html: String,
     attachments: List<MessageAttachment>,
@@ -625,7 +651,9 @@ internal fun inline_image_sources(
         val used = aliases.filter { it in referenced }
         if (used.isEmpty()) continue
         if (used.all { resolved.containsKey(it) }) continue
-        val local = org.astermail.android.mail.DecryptedMimeAttachments.bytes_for(att.id)
+        val is_local_part = org.astermail.android.mail.DecryptedMimeAttachments.is_local(att.id)
+        if (is_local_part && !att.mail_item_id.let { it != null && org.astermail.android.mail.DecryptedMimeAttachments.is_listed_for(it, att) }) continue
+        val local = if (is_local_part) org.astermail.android.mail.DecryptedMimeAttachments.bytes_for(att.id) else null
         if (local != null) {
             if (local.isEmpty() || local.size > org.astermail.android.mail.INLINE_IMAGE_MAX_BYTES || local.size > budget) continue
             budget -= local.size
@@ -765,6 +793,17 @@ fun MailDetailScreen(
 
     LaunchedEffect(has_message_sealed_to_missing_keys) {
         if (has_message_sealed_to_missing_keys) locked_data_vm.refresh()
+    }
+
+    LaunchedEffect(thread_state.messages) {
+        thread_state.messages.forEach { message ->
+            val sighting = org.astermail.android.mail.locked_message_sighting_id(message.id)
+            if (message.is_undecryptable) {
+                locked_data_vm.note_locked_item(sighting)
+            } else if (!message.is_body_pending) {
+                locked_data_vm.note_item_opened(sighting)
+            }
+        }
     }
 
     LaunchedEffect(locked_data_vm) {
@@ -1048,7 +1087,7 @@ fun MailDetailScreen(
     val preview_bytes_state = remember { mutableStateOf<ByteArray?>(null) }
     var preview_bytes by preview_bytes_state
     var is_downloading_attachment by remember { mutableStateOf(false) }
-    val options_attachment_state = remember { mutableStateOf<MessageAttachment?>(null) }
+    val options_attachment_state = remember { mutableStateOf<Pair<String, MessageAttachment>?>(null) }
     var options_attachment by options_attachment_state
     val save_as_pending = remember { arrayOfNulls<ByteArray>(1) }
     val save_as_launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -1088,15 +1127,32 @@ fun MailDetailScreen(
             ),
         )
     }
-    fun with_attachment_bytes(att: MessageAttachment, block: (MessageAttachment, ByteArray) -> Unit) {
-        mail_vm.download_attachment(att) { result ->
-            result.onSuccess { (resolved_att, bytes) -> block(resolved_att, bytes) }
+    fun show_attachment_locked(att: MessageAttachment) {
+        locked_data_vm.note_locked_item(org.astermail.android.mail.locked_attachment_sighting_id(att.id))
+        org.astermail.android.ui.common.app_toast.show(
+            TopToastState(
+                message = context.getString(R.string.attachment_locked),
+                undo_label = context.getString(R.string.recover_data_title),
+                on_undo = { show_recover_data_dialog = true },
+                message_lines = 6,
+            ),
+        )
+    }
+    fun with_attachment_bytes(att: MessageAttachment, owner_id: String, block: (MessageAttachment, ByteArray) -> Unit) {
+        mail_vm.download_attachment(att, owner_id) { result ->
+            result.onSuccess { (resolved_att, bytes) ->
+                locked_data_vm.note_item_opened(org.astermail.android.mail.locked_attachment_sighting_id(att.id))
+                block(resolved_att, bytes)
+            }
                 .onFailure { error ->
-                    org.astermail.android.ui.common.app_toast.show(
-                        if (error is AttachmentIntegrityException) context.getString(R.string.attachment_content_mismatch)
-                        else if (error is AttachmentKeyUnavailableException) context.getString(R.string.attachment_locked)
-                        else context.getString(R.string.failed_to_download, att.filename),
-                    )
+                    if (error is AttachmentKeyUnavailableException) {
+                        show_attachment_locked(att)
+                    } else {
+                        org.astermail.android.ui.common.app_toast.show(
+                            if (error is AttachmentIntegrityException) context.getString(R.string.attachment_content_mismatch)
+                            else context.getString(R.string.failed_to_download, att.filename),
+                        )
+                    }
                 }
         }
     }
@@ -2094,23 +2150,29 @@ fun MailDetailScreen(
                             },
                             on_attachment_tap = { att ->
                                 is_downloading_attachment = true
-                                mail_vm.download_attachment(att) { result ->
+                                mail_vm.download_attachment(att, msg.id) { result ->
                                     result.onSuccess { (resolved_att, bytes) ->
+                                        locked_data_vm.note_item_opened(
+                                            org.astermail.android.mail.locked_attachment_sighting_id(att.id),
+                                        )
                                         preview_attachment = resolved_att.copy(is_unverified = att.is_unverified)
                                         preview_bytes = bytes
                                     }.onFailure { error ->
-                                        show_toast(
-                                            if (error is AttachmentIntegrityException) context.getString(R.string.attachment_content_mismatch)
-                                            else if (error is AttachmentKeyUnavailableException) context.getString(R.string.attachment_locked)
-                                            else context.getString(R.string.failed_to_load_preview),
-                                        )
+                                        if (error is AttachmentKeyUnavailableException) {
+                                            show_attachment_locked(att)
+                                        } else {
+                                            show_toast(
+                                                if (error is AttachmentIntegrityException) context.getString(R.string.attachment_content_mismatch)
+                                                else context.getString(R.string.failed_to_load_preview),
+                                            )
+                                        }
                                     }
                                     is_downloading_attachment = false
                                 }
                             },
                             on_attachment_download = { att ->
                                 show_toast(context.getString(R.string.downloading_file, att.filename))
-                                with_attachment_bytes(att) { resolved_att, bytes ->
+                                with_attachment_bytes(att, msg.id) { resolved_att, bytes ->
                                     request_storage_access {
                                         scope.launch {
                                             announce_saved(save_attachment_to_storage(context, resolved_att, bytes))
@@ -2118,7 +2180,7 @@ fun MailDetailScreen(
                                     }
                                 }
                             },
-                            on_attachment_options = { att -> options_attachment = att },
+                            on_attachment_options = { att -> options_attachment = msg.id to att },
                             reactions = if (reactions_enabled && !is_pending_send) message_reactions[msg.id].orEmpty() else emptyList(),
                             reaction_placeholders = if (reactions_enabled && !is_pending_send) reaction_placeholders[msg.id] ?: 0 else 0,
                             on_react = { emoji ->
@@ -2239,7 +2301,7 @@ fun MailDetailScreen(
         save_as_launcher = save_as_launcher,
         show_toast = { message -> show_toast(message) },
         announce_saved = { saved -> announce_saved(saved) },
-        with_attachment_bytes = { att, block -> with_attachment_bytes(att, block) },
+        with_attachment_bytes = { att, owner_id, block -> with_attachment_bytes(att, owner_id, block) },
         mail_vm = mail_vm,
         settings_vm = settings_vm,
         on_reply = on_reply,
@@ -2291,7 +2353,7 @@ internal class detail_screen_flags(
     val lightbox_src: MutableState<String?>,
     val preview_attachment: MutableState<MessageAttachment?>,
     val preview_bytes: MutableState<ByteArray?>,
-    val options_attachment: MutableState<MessageAttachment?>,
+    val options_attachment: MutableState<Pair<String, MessageAttachment>?>,
 )
 
 @Composable
@@ -2612,18 +2674,15 @@ internal fun detail_top_bar(
                     }
                 }
             }
-            val block_candidate = messages.lastOrNull()?.sender_email ?: api_item?.sender_email
-            if (block_sender_offered(messages, api_item, block_candidate)) {
+            val block_candidate = block_sender_target(messages, api_item)
+            if (block_candidate != null) {
                 detail_menu_action(
                     icon = TablerIcons.Ban,
                     text = stringResource(R.string.block_sender),
                     tint = colors.danger,
                 ) {
                     show_topbar_menu = false
-                    val sender = messages.lastOrNull()?.sender_email
-                    if (!sender.isNullOrBlank()) {
-                        pending_block_sender = sender
-                    }
+                    pending_block_sender = block_candidate
                 }
             }
             detail_menu_action(
@@ -2937,7 +2996,7 @@ private fun detail_overlays(
     save_as_launcher: androidx.activity.result.ActivityResultLauncher<Intent>,
     show_toast: (String) -> Unit,
     announce_saved: (saved_attachment?) -> Unit,
-    with_attachment_bytes: (MessageAttachment, (MessageAttachment, ByteArray) -> Unit) -> Unit,
+    with_attachment_bytes: (MessageAttachment, String, (MessageAttachment, ByteArray) -> Unit) -> Unit,
     mail_vm: MailViewModel,
     settings_vm: SettingsViewModel,
     on_reply: (String, String?) -> Unit,
@@ -3185,12 +3244,12 @@ private fun detail_overlays(
         )
     }
 
-    options_attachment?.let { att ->
+    options_attachment?.let { (owner_id, att) ->
         attachment_options_sheet(
             attachment = att,
             on_close = { options_attachment = null },
             on_open = {
-                with_attachment_bytes(att) { resolved_att, bytes ->
+                with_attachment_bytes(att, owner_id) { resolved_att, bytes ->
                     val opened = runCatching {
                         open_attachment_externally(context, resolved_att.filename, resolved_att.content_type, bytes)
                     }.getOrDefault(false)
@@ -3201,14 +3260,14 @@ private fun detail_overlays(
                 if (!open_downloads_folder(context)) show_toast(context.getString(R.string.no_app_to_open))
             },
             on_share = {
-                with_attachment_bytes(att) { resolved_att, bytes ->
+                with_attachment_bytes(att, owner_id) { resolved_att, bytes ->
                     if (!share_attachment(context, resolved_att.filename, resolved_att.content_type, bytes)) {
                         show_toast(context.getString(R.string.no_app_to_open))
                     }
                 }
             },
             on_save_as = {
-                with_attachment_bytes(att) { resolved_att, bytes ->
+                with_attachment_bytes(att, owner_id) { resolved_att, bytes ->
                     save_as_pending[0] = bytes
                     val launched = runCatching {
                         save_as_launcher.launch(save_as_intent(resolved_att.filename, resolved_att.content_type))
@@ -4193,7 +4252,13 @@ internal fun expanded_message(
             )
         }
 
-        val inline_images_seed = remember(msg.id) { inline_images_memo.get(msg.id, msg.body_html.orEmpty()) }
+        val inline_images_seed = remember(msg.id) {
+            inline_images_memo.get(
+                msg.id,
+                msg.body_html.orEmpty(),
+                org.astermail.android.mail.InboundAttachmentKeyStore.has_sealed_list(msg.id),
+            )
+        }
         val inline_images_html = remember(msg.id) { arrayOf(if (inline_images_seed != null) msg.body_html else null) }
         val inline_images by produceState(
             initialValue = inline_images_seed ?: emptyMap(),
@@ -4202,15 +4267,13 @@ internal fun expanded_message(
             thread_attachments,
         ) {
             val html_now = msg.body_html.orEmpty()
-            val resolved = withContext(kotlinx.coroutines.Dispatchers.Default) {
-                inline_image_sources(
-                    html_now,
-                    msg.attachments + thread_attachments,
-                )
+            val (sealed_now, resolved) = withContext(kotlinx.coroutines.Dispatchers.Default) {
+                val sealed = org.astermail.android.mail.InboundAttachmentKeyStore.is_sealed(msg.id)
+                sealed to inline_image_sources(html_now, msg.id, msg.attachments, thread_attachments, sealed)
             }
-            if (!keeps_inline_images(value, resolved, inline_images_html[0] == html_now)) value = resolved
+            if (sealed_now || !keeps_inline_images(value, resolved, inline_images_html[0] == html_now)) value = resolved
             inline_images_html[0] = html_now
-            inline_images_memo.put(msg.id, html_now, value)
+            inline_images_memo.put(msg.id, html_now, value, sealed_now)
         }
 
         val body_settings_state by shared_settings_view_model().state.collectAsStateWithLifecycle()

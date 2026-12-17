@@ -83,6 +83,32 @@ class RatchetPlaintextCache @Inject constructor(
         set_flag(unconfirmed, unconfirmed_key, message_id, true)
     }
 
+    fun held_ids(): Set<String> = held.value
+
+    fun held_identity(message_id: String?): String? {
+        if (message_id.isNullOrBlank()) return null
+        return prefs.getString(held_identity_prefix + message_id, null)
+    }
+
+    fun record_held_identity(message_id: String, fingerprint: String?) {
+        if (message_id.isBlank()) return
+        synchronized(flag_lock) {
+            if (message_id !in current_index()) return
+            val key = held_identity_prefix + message_id
+            val editor = prefs.edit()
+            if (fingerprint.isNullOrBlank()) editor.remove(key) else editor.putString(key, fingerprint)
+            editor.commit()
+        }
+    }
+
+    fun release_sender_held(message_id: String) {
+        if (message_id.isBlank()) return
+        set_flag(held, held_key, message_id, false)
+        synchronized(flag_lock) {
+            prefs.edit().remove(held_identity_prefix + message_id).commit()
+        }
+    }
+
     fun release_floor_pending(message_id: String) {
         if (message_id.isBlank()) return
         set_flag(floor_pending, floor_pending_key, message_id, false)
@@ -253,6 +279,7 @@ class RatchetPlaintextCache @Inject constructor(
         evicted.forEach {
             editor.remove(key_for(it))
             editor.remove(opening_prefix + it)
+            editor.remove(held_identity_prefix + it)
         }
         editor.putString(key_for(message_id), encoded)
         editor.putString(index_key, retained.joinToString(index_separator))
@@ -336,6 +363,7 @@ class RatchetPlaintextCache @Inject constructor(
         const val prefs_name = "aster_ratchet_plaintext_v1"
         private const val entry_prefix = "ratchet_plaintext_"
         private const val opening_prefix = "ratchet_opener_"
+        private const val held_identity_prefix = "ratchet_heldkey_"
         private const val index_key = "aster_plaintext_index_v1"
         private const val unauthenticated_key = "aster_plaintext_unauthenticated_v1"
         private const val unconfirmed_key = "aster_plaintext_unconfirmed_sender_v1"

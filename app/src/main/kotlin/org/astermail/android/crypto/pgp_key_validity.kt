@@ -21,10 +21,12 @@
 
 package org.astermail.android.crypto
 
+import org.bouncycastle.bcpg.HashAlgorithmTags
 import org.bouncycastle.bcpg.SignatureSubpacketTags
 import org.bouncycastle.bcpg.sig.KeyFlags
 import org.bouncycastle.jce.provider.BouncyCastleProvider
 import org.bouncycastle.openpgp.PGPPublicKey
+import org.bouncycastle.openpgp.PGPPublicKeyRing
 import org.bouncycastle.openpgp.PGPSignature
 import org.bouncycastle.openpgp.operator.jcajce.JcaPGPContentVerifierBuilderProvider
 
@@ -65,36 +67,6 @@ object PgpKeyValidity {
         return revoked_at(revocations, at_ms)
     }
 
-    fun key_flags(primary: PGPPublicKey, key: PGPPublicKey): Int? {
-        val self_signatures = key.signatures.asSequence()
-            .filterIsInstance<PGPSignature>()
-            .filter { it.keyID == primary.keyID }
-            .filter { signature ->
-                if (key.isMasterKey) {
-                    signature.isCertification || signature.signatureType == PGPSignature.DIRECT_KEY
-                } else {
-                    signature.signatureType == PGPSignature.SUBKEY_BINDING
-                }
-            }
-            .filter { flags_of(it) != null }
-        return self_signatures.maxByOrNull { it.creationTime }?.let(::flags_of)
-    }
-
-    private fun verified_subkey_bindings(primary: PGPPublicKey, subkey: PGPPublicKey): List<PGPSignature> =
-        runCatching { subkey.getSignaturesOfType(PGPSignature.SUBKEY_BINDING).asSequence().toList() }
-            .getOrDefault(emptyList())
-            .filterIsInstance<PGPSignature>()
-            .filter { it.keyID == primary.keyID }
-            .filter { signature ->
-                runCatching {
-                    signature.init(JcaPGPContentVerifierBuilderProvider().setProvider(BouncyCastleProvider.PROVIDER_NAME), primary)
-                    signature.verifyCertification(primary, subkey)
-                }.getOrDefault(false)
-            }
-
-    fun has_valid_binding(primary: PGPPublicKey, subkey: PGPPublicKey): Boolean =
-        verified_subkey_bindings(primary, subkey).isNotEmpty()
-
     private fun carries_back_signature(binding: PGPSignature, primary: PGPPublicKey, subkey: PGPPublicKey): Boolean =
         listOfNotNull(binding.hashedSubPackets, binding.unhashedSubPackets)
             .asSequence()
@@ -112,12 +84,37 @@ object PgpKeyValidity {
                 }.getOrDefault(false)
             }
 
-    fun signs_data(primary: PGPPublicKey, key: PGPPublicKey): Boolean {
-        if (key.isMasterKey) return allows_signing(key_flags(primary, key))
-        val bindings = verified_subkey_bindings(primary, key)
-        val latest = bindings.maxByOrNull { it.creationTime } ?: return false
+    fun signs_data(primary: PGPPublicKey, key: PGPPublicKey, at_ms: Long = System.currentTimeMillis()): Boolean {
+        if (key.isMasterKey) {
+            val flagged = verified_self_certifications(primary).filter { flags_of(it) != null }
+            return allows_signing(newest_at(flagged, primary, at_ms)?.let(::flags_of))
+        }
+        val bindings = in_window(verified_subkey_signatures(primary, key, PGPSignature.SUBKEY_BINDING), key, at_ms)
+        val latest = bindings.maxByOrNull { it.creationTime.time } ?: return false
         if (!allows_signing(flags_of(latest))) return false
         return bindings.any { allows_signing(flags_of(it)) && carries_back_signature(it, primary, key) }
+    }
+
+    fun verified_valid_seconds(primary: PGPPublicKey, key: PGPPublicKey, at_ms: Long): Long {
+        val newest = if (key.isMasterKey) {
+            newest_at(verified_self_certifications(primary), primary, at_ms)
+        } else {
+            newest_at(verified_subkey_signatures(primary, key, PGPSignature.SUBKEY_BINDING), key, at_ms)
+        }
+        return newest?.hashedSubPackets?.keyExpirationTime ?: 0L
+    }
+
+    fun signing_key_usable(primary: PGPPublicKey, key: PGPPublicKey, at_ms: Long): Boolean {
+        if (!primary_usable(primary, at_ms)) return false
+        if (!key.isMasterKey && key_revoked_at(primary, key, at_ms)) return false
+        val valid = usable_at(
+            created_at_ms = key.creationTime.time,
+            valid_seconds = verified_valid_seconds(primary, key, at_ms),
+            revoked = false,
+            primary_valid_until_ms = null,
+            at_ms = at_ms,
+        )
+        return valid && signs_data(primary, key, at_ms)
     }
 
     private fun allows_signing(flags: Int?): Boolean = flags == null || flags and KeyFlags.SIGN_DATA != 0
@@ -127,6 +124,85 @@ object PgpKeyValidity {
 
     fun encrypts_messages(flags: Int?): Boolean =
         flags == null || flags and (KeyFlags.ENCRYPT_COMMS or KeyFlags.ENCRYPT_STORAGE) != 0
+
+    private val encryption_flags = KeyFlags.ENCRYPT_COMMS or KeyFlags.ENCRYPT_STORAGE
+
+    private val rejected_hash_algorithms = setOf(HashAlgorithmTags.MD5, HashAlgorithmTags.RIPEMD160)
+
+    private fun verifies(signature: PGPSignature, signer: PGPPublicKey, check: (PGPSignature) -> Boolean): Boolean =
+        signature.hashAlgorithm !in rejected_hash_algorithms && runCatching {
+            signature.init(JcaPGPContentVerifierBuilderProvider().setProvider(BouncyCastleProvider.PROVIDER_NAME), signer)
+            check(signature)
+        }.getOrDefault(false)
+
+    private fun verified_subkey_signatures(primary: PGPPublicKey, subkey: PGPPublicKey, type: Int): List<PGPSignature> =
+        runCatching { subkey.getSignaturesOfType(type).asSequence().filterIsInstance<PGPSignature>().toList() }
+            .getOrDefault(emptyList())
+            .filter { signature -> verifies(signature, primary) { it.verifyCertification(primary, subkey) } }
+
+    private fun verified_self_certifications(primary: PGPPublicKey): List<PGPSignature> {
+        val user_ids = runCatching { primary.userIDs.asSequence().toList() }.getOrDefault(emptyList())
+        val by_user_id = user_ids.flatMap { user_id ->
+            runCatching { primary.getSignaturesForID(user_id)?.asSequence()?.filterIsInstance<PGPSignature>()?.toList() }
+                .getOrNull()
+                .orEmpty()
+                .filter { it.isCertification }
+                .filter { signature -> verifies(signature, primary) { it.verifyCertification(user_id, primary) } }
+        }
+        val direct = runCatching {
+            primary.getSignaturesOfType(PGPSignature.DIRECT_KEY).asSequence().filterIsInstance<PGPSignature>().toList()
+        }.getOrDefault(emptyList())
+            .filter { signature -> verifies(signature, primary) { it.verifyCertification(primary) } }
+        return by_user_id + direct
+    }
+
+    private fun in_window(signatures: List<PGPSignature>, key: PGPPublicKey, at_ms: Long): List<PGPSignature> =
+        signatures.filter { it.creationTime.time >= key.creationTime.time && it.creationTime.time <= at_ms }
+
+    private fun newest_at(signatures: List<PGPSignature>, key: PGPPublicKey, at_ms: Long): PGPSignature? =
+        in_window(signatures, key, at_ms).maxByOrNull { it.creationTime.time }
+
+    private fun signature_expired(signature: PGPSignature, at_ms: Long): Boolean {
+        val seconds = signature.hashedSubPackets?.signatureExpirationTime ?: 0L
+        return seconds > 0L && signature.creationTime.time + seconds * 1000L <= at_ms
+    }
+
+    private fun key_expired(key: PGPPublicKey, signature: PGPSignature, at_ms: Long): Boolean {
+        val expires_at = expiry_ms(key.creationTime.time, signature.hashedSubPackets?.keyExpirationTime ?: 0L)
+        return expires_at != null && expires_at <= at_ms
+    }
+
+    fun primary_usable(primary: PGPPublicKey, at_ms: Long): Boolean {
+        if (revoked_at(verified_revocations(primary, primary), at_ms)) return false
+        val newest = newest_at(verified_self_certifications(primary), primary, at_ms) ?: return false
+        return !key_expired(primary, newest, at_ms)
+    }
+
+    fun primary_encrypts(primary: PGPPublicKey, at_ms: Long): Boolean {
+        if (!primary.isEncryptionKey) return false
+        return encrypts_messages(newest_at(verified_self_certifications(primary), primary, at_ms)?.let(::flags_of))
+    }
+
+    fun bound_encryption_subkeys(ring: PGPPublicKeyRing, at_ms: Long): List<PGPPublicKey> {
+        val primary = ring.publicKey
+        return ring.publicKeys.asSequence()
+            .filter { !it.isMasterKey && it.isEncryptionKey }
+            .filter { subkey ->
+                if (verified_subkey_signatures(primary, subkey, PGPSignature.SUBKEY_REVOCATION).isNotEmpty()) {
+                    return@filter false
+                }
+                val newest = newest_at(
+                    verified_subkey_signatures(primary, subkey, PGPSignature.SUBKEY_BINDING),
+                    subkey,
+                    at_ms,
+                ) ?: return@filter false
+                val flags = flags_of(newest) ?: return@filter false
+                flags and encryption_flags != 0 &&
+                    !signature_expired(newest, at_ms) &&
+                    !key_expired(subkey, newest, at_ms)
+            }
+            .toList()
+    }
 
     fun expiry_ms(created_at_ms: Long, valid_seconds: Long): Long? {
         if (valid_seconds <= 0L) return null

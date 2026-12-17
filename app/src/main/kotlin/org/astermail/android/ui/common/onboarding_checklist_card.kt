@@ -51,6 +51,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -60,7 +61,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import compose.icons.TablerIcons
-import compose.icons.tablericons.Book
 import compose.icons.tablericons.Check
 import compose.icons.tablericons.ChevronRight
 import compose.icons.tablericons.X
@@ -74,6 +74,7 @@ import org.astermail.android.design.island_surface_color
 const val tutorial_list_panel_tag = "tutorial_list_panel"
 const val tutorial_list_toggle_tag = "tutorial_list_toggle"
 const val tutorial_list_progress_tag = "tutorial_list_progress"
+const val tutorial_list_dismiss_tag = "tutorial_list_dismiss"
 
 
 private val tutorial_list_item_shape = RoundedCornerShape(8.dp)
@@ -112,6 +113,7 @@ fun onboarding_checklist_card(
             is_open = is_open,
             progress = progress,
             on_toggle = on_toggle,
+            on_dismiss = on_dismiss,
         )
         AnimatedVisibility(
             visible = is_open,
@@ -134,6 +136,7 @@ private fun tutorial_list_header(
     is_open: Boolean,
     progress: tutorial_list_progress,
     on_toggle: () -> Unit,
+    on_dismiss: () -> Unit,
 ) {
     val colors = AsterMaterial.colors
     val toggle_label = stringResource(
@@ -144,9 +147,14 @@ private fun tutorial_list_header(
         progress.done,
         progress.total,
     )
+    val dismiss_label = stringResource(R.string.onboarding_checklist_hide_forever)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
     Row(
         modifier = Modifier
-            .fillMaxWidth()
+            .weight(1f)
             .clip(tutorial_list_item_shape)
             .clickable(role = Role.Button, onClick = on_toggle)
             .semantics {
@@ -188,13 +196,23 @@ private fun tutorial_list_header(
             fontSize = 12.sp,
             maxLines = 1,
         )
-        Spacer(Modifier.width(10.dp))
+    }
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(tutorial_list_item_shape)
+            .clickable(role = Role.Button, onClickLabel = dismiss_label, onClick = on_dismiss)
+            .semantics { contentDescription = dismiss_label }
+            .testTag(tutorial_list_dismiss_tag),
+        contentAlignment = Alignment.Center,
+    ) {
         Icon(
-            imageVector = if (is_open) TablerIcons.X else TablerIcons.Book,
+            imageVector = TablerIcons.X,
             contentDescription = null,
             tint = colors.text_secondary,
             modifier = Modifier.size(18.dp),
         )
+    }
     }
 }
 

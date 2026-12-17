@@ -68,9 +68,10 @@
     <string name="guard_approve_place_unknown">Kullanılamaz</string>
     <string name="guard_approve_unlock">Kilidi aç</string>
     <string name="guard_approve_denied_title">Oturum açma engellendi</string>
-    <string name="guard_rescue_hint">Guard\'ı kurarken kaydettiğiniz kurtarma kodunu girin. Hesabınız 72 saatlik bir beklemeden sonra açılır ve cihazlarınız bunu durdurabilir.</string>
+    <string name="guard_rescue_hint">Kurtarma kodunuzun tamamını, beş grubun hepsini birlikte girin. Hesabınız 72 saatlik bir beklemeden sonra açılır ve cihazlarınız bunu durdurabilir.</string>
     <string name="guard_rescue_submit">Kurtarmayı başlat</string>
     <string name="guard_rescue_invalid">Bu kurtarma kodu çalışmadı. Kontrol edip tekrar deneyin.</string>
+    <string name="guard_rescue_incomplete">Bu, kurtarma kodunuzun yalnızca bir parçası. Kod 25 karakterden oluşan tek bir koddur, bu yüzden beş grubun hepsini birlikte girin.</string>
     <string name="guard_rescue_started">Kurtarma başladı. %1$s tarihinden sonra oturum açabilirsiniz. O zamana kadar oturum açılmış cihazlarınızdan herhangi biri bunu durdurabilir.</string>
     <string name="guard_rescue_waiting_title">Kurtarma sürüyor</string>
     <string name="guard_rescue_applied_title">Kurtarma tamamlandı</string>
@@ -87,6 +88,8 @@
     <string name="guard_rescue_banner">Biri Aster Guard\'ı kapatan bir kurtarma başlattı.</string>
     <string name="guard_rescue_banner_stop">Kurtarmayı durdur</string>
     <string name="guard_wait_body">Aster\'ı, Aster Guard\'ın açık olduğu bir cihazda açın; örneğin onu açmak için kullandığınız tarayıcıda veya masaüstü uygulamasında. İsteği orada açın ve onaylamak için bu sayıyı girin.</string>
+    <string name="guard_wait_no_approver_title">Bu oturum açmayı doğrulayın</string>
+    <string name="guard_wait_no_approver_body">Cihazlarınızın hiçbiri bu oturum açmayı onaylayamıyor. Cihazlarınızdan birindeki Aster Guard kodunu girin veya kurtarma kodunuzu kullanın.</string>
     <string name="guard_wait_expired">Bu isteğin süresi doldu. Devam etmek için tekrar oturum açın.</string>
     <string name="guard_wait_denied">Bu oturum açma işlemi başka bir cihazda reddedildi.</string>
     <string name="guard_wait_held">Bu telefonda oturum açmayı %1$s sonrasında tamamlayabilirsiniz.</string>
@@ -157,6 +160,7 @@
     <string name="guard_switch_recovery_wait">Kurtarma bekleme süresi</string>
     <string name="guard_switch_recovery_wait_body">Hesap kurtarma 72 saat sürer, böylece durdurmak için zamanınız olur.</string>
     <string name="guard_setup_rescue_body">Bu telefonu kaybederseniz kurtarma kodunuz hesabınıza geri dönmenizi sağlar. Kodu çevrimdışı ve güvenli bir yerde saklayın. Aster bu kodu size yeniden gösteremez.</string>
+    <string name="guard_setup_rescue_one_code">Bu, beş ayrı kod değil, tek bir koddur. Kullanırken 25 karakterin hepsini girin.</string>
     <string name="guard_setup_rescue_description">Kurtarma kodu %1$s</string>
     <string name="guard_setup_save_file">Dosya olarak kaydet</string>
     <string name="guard_setup_confirm_title">Kurtarma kodunuzu onaylayın</string>
@@ -202,6 +206,7 @@
     <string name="guard_switches_turns_off_later">Bekleme süresinden sonra kapanacak.</string>
     <string name="guard_switches_paused">Oturum açma istekleri %1$s tarihine kadar duraklatıldı.</string>
     <string name="guard_switches_missing_rescue">Kurtarma kodunuz yok. Hesabınıza her zaman geri dönebilmek için bir tane oluşturun.</string>
+    <string name="guard_switches_single_approver">Oturum açma işlemlerini yalnızca bir cihaz onaylayabilir. Bu cihazı kaybederseniz hesabınıza geri girmek için kurtarma kodunuza ihtiyacınız olur. Hesabınıza erişimi korumak için ikinci bir Guard cihazı ekleyin ve kurtarma kodunuzu güvenli bir yerde saklayın.</string>
     <string name="guard_switches_not_guard_device">Bu ayarları değiştirmek için Guard cihazlarınızdan birini kullanın.</string>
     <string name="guard_switches_canceled">Değişiklikleriniz kaydedilmedi. Kaydetmek için kimliğinizi doğrulayın.</string>
     <string name="guard_switches_code_subtitle">Bildirim olmadan oturum açmayı onayla</string>
@@ -402,4 +407,14 @@
     </plurals>
     <string name="guard_approve_unreachable_title">Bu istek yüklenemiyor</string>
     <string name="guard_approve_unreachable">Aster Mail sunucuya ulaşamadı. Bağlantınızı kontrol edip yeniden deneyin.</string>
+    <string name="guard_step_up_code_used">Bu kod zaten kullanıldı. Kimlik doğrulama uygulamanızın yeni bir kod göstermesini bekleyin, ardından kodu girin.</string>
+    <string name="guard_error_backup_device_required">Aster Guard\'ı açmak için önce ikinci bir cihazda, örneğin bir bilgisayarda veya başka bir telefonda Aster\'a giriş yapın.</string>
+    <string name="guard_error_no_approver">Aster Guard cihazlarınızın hiçbiri bunu onaylayamıyor. Oturumu kapatın, yeniden oturum açın ve kurtarma kodunuzu kullanın.</string>
+    <string name="guard_error_phone_device_required">Bu ayarı açmak için önce Aster Mail uygulamasında telefonunuzu Aster Guard\'a ekleyin.</string>
+    <string name="guard_setup_needs_backup_title">Önce ikinci bir cihazda giriş yapın</string>
+    <string name="guard_setup_needs_backup_body">Aster Guard\'ı açmak için önce ikinci bir cihazda, örneğin bir bilgisayarda veya başka bir telefonda Aster\'a giriş yapın ve oturumunuzu açık tutun. Bu telefonu kaybederseniz o cihaz yeniden erişim kazanmanıza yardımcı olur. Ardından Tekrar kontrol et\'e dokunun.</string>
+    <string name="guard_setup_needs_backup_still">Aster henüz oturum açılmış başka bir cihaz bulamıyor. Bir bilgisayarda veya başka bir telefonda giriş yapın, ardından Tekrar kontrol et\'e dokunun.</string>
+    <string name="guard_setup_check_again">Tekrar kontrol et</string>
+    <string name="guard_setup_no_approver_title">Bu telefonu onaylayabilecek cihaz yok</string>
+    <string name="guard_setup_no_approver_body">Aster Guard açık, ancak şu anda hiçbir cihaz yeni cihazları onaylayamıyor. Kısa süre önce bir cihaz eklediyseniz bekleme süresi bittikten sonra onaylayabilir. Aksi takdirde Aster destek ekibiyle iletişime geçin.</string>
 </resources>

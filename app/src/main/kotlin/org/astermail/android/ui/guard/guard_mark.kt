@@ -160,9 +160,10 @@ internal fun guard_intro_features() {
 
 @Composable
 fun guard_status_row(on: Boolean, devices: List<GuardDeviceInfo>, on_turn_on: (() -> Unit)? = null) {
+    val approvers = guard_approver_count(devices)
     val subtitle = when {
         !on -> stringResource(R.string.guard_status_off_summary)
-        devices.isNotEmpty() -> pluralStringResource(R.plurals.guard_status_devices, devices.size, devices.size)
+        approvers > 0 -> pluralStringResource(R.plurals.guard_status_devices, approvers, approvers)
         else -> stringResource(R.string.guard_status_on_body)
     }
     AsterCard(modifier = Modifier.fillMaxWidth().testTag("guard_status_header")) {

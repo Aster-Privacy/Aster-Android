@@ -22,6 +22,8 @@
 <resources>
     <string name="guard_wait_title">Approve this sign-in</string>
     <string name="guard_wait_body">Open Aster on a device where Aster Guard is on, such as the browser or desktop app you used to turn it on. Open the request there and enter this number to approve it.</string>
+    <string name="guard_wait_no_approver_title">Verify this sign-in</string>
+    <string name="guard_wait_no_approver_body">None of your devices can approve this sign-in. Enter a code from Aster Guard on one of your devices, or use your rescue code.</string>
     <string name="guard_wait_code_action">Use a Guard code instead</string>
     <string name="guard_wait_rescue_action">Use your rescue code</string>
     <string name="guard_wait_expired">This request expired. To continue, sign in again.</string>
@@ -123,6 +125,7 @@
     <string name="guard_setup_step_of">Step %1$d of %2$d</string>
     <string name="guard_setup_rescue_title">Save your rescue code</string>
     <string name="guard_setup_rescue_body">If you lose this phone, your rescue code is how you get back into your account. Keep it somewhere safe and offline. Aster can\'t show it to you again.</string>
+    <string name="guard_setup_rescue_one_code">This is one code, not five separate codes. When you use it, enter all 25 characters.</string>
     <string name="guard_setup_rescue_description">Rescue code %1$s</string>
     <string name="guard_rescue_label">Rescue code</string>
     <string name="guard_setup_save_file">Save as file</string>
@@ -188,6 +191,7 @@
     <string name="guard_switches_turns_off_later">This turns off after the waiting period.</string>
     <string name="guard_switches_paused">Sign-in prompts are paused until %1$s.</string>
     <string name="guard_switches_missing_rescue">You have no rescue code. To keep a way back into your account, create one.</string>
+    <string name="guard_switches_single_approver">Only one device can approve sign-ins. If you lose it, you need your rescue code to get back in. To keep access to your account, add a second Guard device and store your rescue code somewhere safe.</string>
     <string name="guard_switches_not_guard_device">To change these settings, use one of your Guard devices.</string>
     <string name="guard_switches_canceled">Your changes weren\'t saved. To save them, verify it\'s you.</string>
     <string name="guard_switches_tools_section">Tools</string>
@@ -302,9 +306,10 @@
     <string name="guard_approve_no_device_title">Aster Guard is off on this phone</string>
     <string name="guard_approve_not_approver_title">Sign-in needs another device</string>
     <string name="guard_approve_not_approver">This device cannot approve sign-ins. Open Aster Mail on a device you already use, or use a recovery method.</string>
-    <string name="guard_rescue_hint">Enter the rescue code you saved when you set up Guard. Your account opens after a 72-hour wait, and your devices can stop it.</string>
+    <string name="guard_rescue_hint">Enter your whole rescue code, with all five groups together. Your account opens after a 72-hour wait, and your devices can stop it.</string>
     <string name="guard_rescue_submit">Start rescue</string>
     <string name="guard_rescue_invalid">That rescue code didn\'t work. Check it and try again.</string>
+    <string name="guard_rescue_incomplete">That\'s only part of your rescue code. It\'s one code of 25 characters, so enter all five groups together.</string>
     <string name="guard_rescue_started">Rescue started. You can sign in after %1$s. Until then, any of your signed-in devices can stop it.</string>
     <string name="guard_rescue_waiting_title">Rescue in progress</string>
     <string name="guard_rescue_applied_title">Rescue complete</string>
@@ -423,4 +428,14 @@
         <item quantity="one">You have 1 attempt left before your account is locked for 15 minutes.</item>
         <item quantity="other">You have %1$d attempts left before your account is locked for 15 minutes.</item>
     </plurals>
+    <string name="guard_step_up_code_used">That code was already used. Wait for your authenticator app to show a new code, then enter it.</string>
+    <string name="guard_error_backup_device_required">To turn on Aster Guard, first sign in to Aster on a second device, such as a computer or another phone.</string>
+    <string name="guard_error_no_approver">None of your Aster Guard devices can approve this. Sign out, sign in again, and use your rescue code.</string>
+    <string name="guard_error_phone_device_required">To turn on this setting, first add your phone to Aster Guard in the Aster Mail app.</string>
+    <string name="guard_setup_needs_backup_title">Sign in on a second device first</string>
+    <string name="guard_setup_needs_backup_body">To turn on Aster Guard, first sign in to Aster on a second device, such as a computer or another phone, and stay signed in there. If you lose this phone, that device helps you get back in. Then tap Check again.</string>
+    <string name="guard_setup_needs_backup_still">Aster can\'t find another signed-in device yet. Sign in on a computer or another phone, then tap Check again.</string>
+    <string name="guard_setup_check_again">Check again</string>
+    <string name="guard_setup_no_approver_title">No device can approve this phone</string>
+    <string name="guard_setup_no_approver_body">Aster Guard is on, but no device can approve new devices right now. If you added a device recently, it can approve after its waiting period ends. Otherwise, contact Aster support.</string>
 </resources>

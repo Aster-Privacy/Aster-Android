@@ -288,7 +288,7 @@ class RatchetEncryptorStrictBundleTest {
         coVerify(exactly = 0) { identity_pins.pin_owner_key_if_absent(any(), any()) }
         coVerify(exactly = 0) { identity_pins.record_prekey_binding_verified(any()) }
         coVerify(exactly = 0) { identity_pins.pin_if_absent(any(), any(), any()) }
-        coVerify(exactly = 0) { identity_pins.replace_pin(any(), any()) }
+        coVerify(exactly = 0) { identity_pins.replace_pin(any(), any(), any()) }
         coVerify(exactly = 0) { identity_pins.mark_address_rooted(any(), any()) }
     }
 

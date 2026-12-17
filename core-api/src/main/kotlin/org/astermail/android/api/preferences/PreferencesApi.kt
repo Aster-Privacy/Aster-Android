@@ -63,6 +63,7 @@ data class UserPreferences(
     val date_format: String = "MM/DD/YYYY",
     val time_format: String = "auto",
     val relative_dates: Boolean = true,
+    val show_date_headers: Boolean = false,
     val toast_position: String = "",
     val emoji_skin_tone: String = EMOJI_SKIN_TONE_DEFAULT,
     val calendar_week_starts_on: String = "",
@@ -237,6 +238,19 @@ data class SetDefaultSenderRequest(
 )
 
 @Serializable
+data class DisplayAddressResponse(
+    val display_sender_id: String? = null,
+    val entitled: Boolean = false,
+)
+
+@Serializable
+data class SetDisplayAddressRequest(
+    val display_sender_id: String,
+)
+
+const val DISPLAY_ADDRESS_PRIMARY_ID = "primary"
+
+@Serializable
 data class ProductUpdatesResponse(
     val subscribed: Boolean = true,
 )
@@ -260,6 +274,8 @@ interface PreferencesApi {
     suspend fun save_encrypted_preferences(request: SaveEncryptedPreferencesRequest)
     suspend fun get_default_sender(): DefaultSenderResponse
     suspend fun set_default_sender(request: SetDefaultSenderRequest): DefaultSenderResponse
+    suspend fun get_display_address(): DisplayAddressResponse
+    suspend fun set_display_address(request: SetDisplayAddressRequest): DisplayAddressResponse
     suspend fun get_product_updates(): ProductUpdatesResponse
     suspend fun set_product_updates(request: SetProductUpdatesRequest)
     suspend fun get_sent_copies(): SentCopiesSetting = SentCopiesSetting()
@@ -334,6 +350,20 @@ class PreferencesApiImpl(private val client: ApiClient) : PreferencesApi {
 
     override suspend fun set_default_sender(request: SetDefaultSenderRequest): DefaultSenderResponse {
         val response = client.http.put("${client.base_url}$base/default-sender") {
+            contentType(ContentType.Application.Json)
+            client.get_csrf()?.let { header("X-CSRF-Token", it) }
+            setBody(request)
+        }
+        return decode_or_throw(response)
+    }
+
+    override suspend fun get_display_address(): DisplayAddressResponse {
+        val response = client.http.get("${client.base_url}$base/display-address")
+        return decode_or_throw(response)
+    }
+
+    override suspend fun set_display_address(request: SetDisplayAddressRequest): DisplayAddressResponse {
+        val response = client.http.put("${client.base_url}$base/display-address") {
             contentType(ContentType.Application.Json)
             client.get_csrf()?.let { header("X-CSRF-Token", it) }
             setBody(request)

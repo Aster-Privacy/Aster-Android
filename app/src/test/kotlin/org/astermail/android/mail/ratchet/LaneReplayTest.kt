@@ -309,15 +309,15 @@ class LaneReplayTest {
     }
 
     @Test
-    fun the_session_start_key_covers_every_field_of_the_opening_message() {
-        val base = LaneReplay.bootstrap_key("id", "eph", null, "dh", 0)
+    fun the_old_session_start_key_covers_every_field_it_was_built_from() {
+        val base = LaneReplay.legacy_bootstrap_key("id", "eph", null, "dh", "0")
 
-        assertEquals(base, LaneReplay.bootstrap_key("id", "eph", "", "dh", 0))
-        assertTrue(base != LaneReplay.bootstrap_key("other", "eph", null, "dh", 0))
-        assertTrue(base != LaneReplay.bootstrap_key("id", "other", null, "dh", 0))
-        assertTrue(base != LaneReplay.bootstrap_key("id", "eph", "ct", "dh", 0))
-        assertTrue(base != LaneReplay.bootstrap_key("id", "eph", null, "other", 0))
-        assertTrue(base != LaneReplay.bootstrap_key("id", "eph", null, "dh", 1))
+        assertEquals(base, LaneReplay.legacy_bootstrap_key("id", "eph", "", "dh", "0"))
+        assertTrue(base != LaneReplay.legacy_bootstrap_key("other", "eph", null, "dh", "0"))
+        assertTrue(base != LaneReplay.legacy_bootstrap_key("id", "other", null, "dh", "0"))
+        assertTrue(base != LaneReplay.legacy_bootstrap_key("id", "eph", "ct", "dh", "0"))
+        assertTrue(base != LaneReplay.legacy_bootstrap_key("id", "eph", null, "other", "0"))
+        assertTrue(base != LaneReplay.legacy_bootstrap_key("id", "eph", null, "dh", "1"))
     }
 
     @Test

@@ -68,9 +68,10 @@
     <string name="guard_approve_place_unknown">利用不可</string>
     <string name="guard_approve_unlock">ロック解除</string>
     <string name="guard_approve_denied_title">サインインをブロックしました</string>
-    <string name="guard_rescue_hint">Guard の設定時に保存したレスキューコードを入力してください。72 時間の待機後にアカウントが開き、お使いのデバイスで停止することもできます。</string>
+    <string name="guard_rescue_hint">レスキューコード全体を、5 つのグループすべてまとめて入力してください。72 時間の待機後にアカウントが開き、お使いのデバイスで停止することもできます。</string>
     <string name="guard_rescue_submit">レスキューを開始</string>
     <string name="guard_rescue_invalid">このレスキューコードは使用できませんでした。確認して、もう一度お試しください。</string>
+    <string name="guard_rescue_incomplete">入力されたのはレスキューコードの一部だけです。レスキューコードは 25 文字の 1 つのコードなので、5 つのグループすべてをまとめて入力してください。</string>
     <string name="guard_rescue_started">レスキューを開始しました。%1$s 以降にサインインできます。それまでは、サインイン済みのどのデバイスからでも停止できます。</string>
     <string name="guard_rescue_waiting_title">レスキュー進行中</string>
     <string name="guard_rescue_applied_title">レスキュー完了</string>
@@ -87,6 +88,8 @@
     <string name="guard_rescue_banner">Aster Guard をオフにするレスキューが開始されました。</string>
     <string name="guard_rescue_banner_stop">レスキューを停止</string>
     <string name="guard_wait_body">Aster Guard がオンのデバイス（オンにするときに使ったブラウザやデスクトップアプリなど）で Aster を開いてください。そこでリクエストを開き、この番号を入力して承認します。</string>
+    <string name="guard_wait_no_approver_title">このサインインを確認</string>
+    <string name="guard_wait_no_approver_body">このサインインを承認できるデバイスがありません。お使いのデバイスの Aster Guard に表示されたコードを入力するか、レスキューコードを使用してください。</string>
     <string name="guard_wait_expired">このリクエストは期限切れです。続けるには、もう一度サインインしてください。</string>
     <string name="guard_wait_denied">このサインインは別のデバイスで拒否されました。</string>
     <string name="guard_wait_held">%1$s 以降に、このスマートフォンでサインインを完了できます。</string>
@@ -157,6 +160,7 @@
     <string name="guard_switch_recovery_wait">復旧の待機期間</string>
     <string name="guard_switch_recovery_wait_body">アカウントの復旧には 72 時間かかるため、停止する時間があります。</string>
     <string name="guard_setup_rescue_body">このスマートフォンをなくした場合、レスキューコードでアカウントに戻れます。オフラインの安全な場所に保管してください。Aster はこのコードを再表示できません。</string>
+    <string name="guard_setup_rescue_one_code">これは 1 つのコードで、5 つの別々のコードではありません。使用するときは 25 文字すべてを入力してください。</string>
     <string name="guard_setup_rescue_description">レスキューコード %1$s</string>
     <string name="guard_setup_save_file">ファイルとして保存</string>
     <string name="guard_setup_confirm_title">レスキューコードを確認</string>
@@ -201,6 +205,7 @@
     <string name="guard_switches_turns_off_later">待機期間の後にオフになります。</string>
     <string name="guard_switches_paused">サインインリクエストは %1$s まで一時停止されています。</string>
     <string name="guard_switches_missing_rescue">レスキューコードがありません。いつでもアカウントに戻れるように、作成してください。</string>
+    <string name="guard_switches_single_approver">サインインを承認できるデバイスは 1 台だけです。そのデバイスを失うと、アカウントに戻るにはレスキューコードが必要になります。アカウントへのアクセスを維持するには、2 台目の Guard デバイスを追加し、レスキューコードを安全な場所に保管してください。</string>
     <string name="guard_switches_not_guard_device">これらの設定を変更するには、Guard デバイスのいずれかを使用してください。</string>
     <string name="guard_switches_canceled">変更は保存されていません。保存するには、本人確認を行ってください。</string>
     <string name="guard_switches_code_subtitle">通知なしでサインインを承認</string>
@@ -392,4 +397,14 @@
     </plurals>
     <string name="guard_approve_unreachable_title">このリクエストを読み込めません</string>
     <string name="guard_approve_unreachable">Aster Mail がサーバーに接続できませんでした。接続を確認してから、もう一度お試しください。</string>
+    <string name="guard_step_up_code_used">このコードはすでに使用されています。認証アプリに新しいコードが表示されるまで待ってから入力してください。</string>
+    <string name="guard_error_backup_device_required">Aster Guard をオンにするには、まずコンピュータや別のスマートフォンなど、2 台目のデバイスで Aster にサインインしてください。</string>
+    <string name="guard_error_no_approver">これを承認できる Aster Guard デバイスがありません。サインアウトしてからもう一度サインインし、レスキューコードを使用してください。</string>
+    <string name="guard_error_phone_device_required">この設定をオンにするには、まず Aster Mail アプリでスマートフォンを Aster Guard に追加してください。</string>
+    <string name="guard_setup_needs_backup_title">まず 2 台目のデバイスでサインインしてください</string>
+    <string name="guard_setup_needs_backup_body">Aster Guard をオンにするには、まずコンピュータや別のスマートフォンなど、2 台目のデバイスで Aster にサインインし、サインインしたままにしてください。このスマートフォンをなくしても、そのデバイスでアクセスを取り戻せます。その後、「もう一度確認」をタップしてください。</string>
+    <string name="guard_setup_needs_backup_still">サインイン中の別のデバイスがまだ見つかりません。コンピュータまたは別のスマートフォンでサインインしてから、「もう一度確認」をタップしてください。</string>
+    <string name="guard_setup_check_again">もう一度確認</string>
+    <string name="guard_setup_no_approver_title">このスマートフォンを承認できるデバイスがありません</string>
+    <string name="guard_setup_no_approver_body">Aster Guard はオンですが、現在新しいデバイスを承認できるデバイスがありません。最近デバイスを追加した場合は、待機期間が終わると承認できるようになります。それ以外の場合は、Aster サポートにお問い合わせください。</string>
 </resources>

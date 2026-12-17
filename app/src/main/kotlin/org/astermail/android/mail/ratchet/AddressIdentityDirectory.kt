@@ -73,6 +73,36 @@ open class AddressIdentityDirectory @Inject constructor(
 
     private val publish_api = OwnerBoundRatchetApi(ratchet_api, owner_source)
 
+    private class HeldBundle(val bundle: PrekeyBundleResponse, val held_at_ms: Long)
+
+    private val held_bundles = HashMap<String, HeldBundle>()
+
+    @Volatile
+    internal var held_clock: () -> Long = { System.currentTimeMillis() }
+
+    private suspend fun held_fetch(
+        kind: String,
+        username: String,
+        email: String,
+        hold: Boolean,
+        fetch: suspend () -> PrekeyBundleResponse?,
+    ): PrekeyBundleResponse? {
+        val owner = lane_drop_owner { session_key_store.get_user_id() }
+            ?.trim()?.lowercase(java.util.Locale.ROOT)?.takeIf { it.isNotEmpty() }
+            ?: return fetch()
+        val key = listOf(owner, kind, username.lowercase(java.util.Locale.ROOT), AddressIdentity.normalize(email))
+            .joinToString("\u0000")
+        val now = held_clock()
+        synchronized(held_bundles) {
+            held_bundles.entries.removeAll { now - it.value.held_at_ms !in 0..HELD_BUNDLE_MS }
+            val held = if (hold) held_bundles[key] else held_bundles.remove(key)
+            if (held != null) return held.bundle
+        }
+        val fetched = fetch() ?: return null
+        if (hold) synchronized(held_bundles) { held_bundles[key] = HeldBundle(fetched, now) }
+        return fetched
+    }
+
     private data class PublishedState(
         val fingerprint: String,
         val state: AddressEntryState,
@@ -331,12 +361,42 @@ open class AddressIdentityDirectory @Inject constructor(
 
     suspend fun publish_own_addresses(source: String, addresses: List<String>) {
         synchronized(known_addresses) { known_addresses[source] = addresses.toList() }
+        attribute_own_pins(addresses)
         publish_address_entries(addresses)
+    }
+
+    private suspend fun attribute_own_pins(addresses: List<String>) {
+        try {
+            val owned = own_address_pins(addresses)
+            if (owned.isNotEmpty()) identity_pins.attribute_own_pins(owned)
+        } catch (c: CancellationException) {
+            throw c
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun own_address_pins(addresses: List<String>): List<OwnAddressPins> {
+        val account_jwk = session_key_store.get_ratchet_identity_jwk()
+        return addresses.filter { it.isNotBlank() }.distinct().mapNotNull { address ->
+            val forms = (listOf(address.trim()) + AddressIdentity.entry_forms(address))
+                .map { it.lowercase(java.util.Locale.ROOT) }
+                .filter { it.isNotEmpty() }
+                .distinct()
+            val derived = runCatching { AddressIdentity.derive_sender_identity(account_jwk, address) }.getOrNull()
+            val keys = (receiver_key_sets(address).map { it.identity_public } + listOfNotNull(derived?.identity_public))
+                .filter { it.isNotBlank() }
+                .distinct()
+            if (forms.isEmpty() || keys.isEmpty()) return@mapNotNull null
+            val conversations = forms.flatMap { a -> forms.map { b -> X3dh.derive_conversation_id(a, b) } }.toSet()
+            OwnAddressPins(address, conversations, keys)
+        }
     }
 
     suspend fun publish_known_addresses() {
         val addresses = synchronized(known_addresses) { known_addresses.values.flatten() }
-        if (addresses.isNotEmpty()) publish_address_entries(addresses)
+        if (addresses.isEmpty()) return
+        attribute_own_pins(addresses)
+        publish_address_entries(addresses)
     }
 
     fun account_sender_identity(): DerivedAddressKey? {
@@ -568,14 +628,18 @@ open class AddressIdentityDirectory @Inject constructor(
         conversation_id: String,
         session_identity: String? = null,
         pin_email: String = email,
+        hold: Boolean = false,
     ): ResolvedRecipientBundle? {
+        val account_bundle: suspend () -> PrekeyBundleResponse? = {
+            held_fetch("account", username, email, hold) { ratchet_api.fetch_prekey_bundle(username, email) }
+        }
         val normalized = AddressIdentity.normalize(email)
         if (normalized.isEmpty()) {
-            val account = ratchet_api.fetch_prekey_bundle(username, email) ?: return null
+            val account = account_bundle() ?: return null
             return ResolvedRecipientBundle(account, scoped = false, trust = DirectoryTrust.ACCOUNT)
         }
-        val first = ratchet_api.fetch_address_prekey_bundle(username, email)
-            ?: ratchet_api.fetch_prekey_bundle(username, email)
+        val first = held_fetch("address", username, email, hold) { ratchet_api.fetch_address_prekey_bundle(username, email) }
+            ?: account_bundle()
             ?: return null
         if (first.address_scoped != true) {
             val rooted = read_pin_state(email) { identity_pins.is_address_rooted(conversation_id) }
@@ -594,7 +658,7 @@ open class AddressIdentityDirectory @Inject constructor(
                 owner_fingerprint = classification.owner_fingerprint,
             )
             Classification.Fallback -> {
-                val account = ratchet_api.fetch_prekey_bundle(username, email) ?: return null
+                val account = account_bundle() ?: return null
                 if (account.address_scoped == true) return null
                 ResolvedRecipientBundle(account, scoped = false, trust = DirectoryTrust.ACCOUNT)
             }
@@ -606,8 +670,24 @@ open class AddressIdentityDirectory @Inject constructor(
         sender_email: String,
         sender_identity_key: String,
         known_fingerprints: List<String>,
+        account_fingerprints: List<String> = known_fingerprints,
+    ): Boolean = sender_entry_vouch(
+        username,
+        sender_email,
+        sender_identity_key,
+        known_fingerprints,
+        account_fingerprints,
+    ) != EntryVouch.NONE
+
+    suspend fun sender_owner_sibling(
+        username: String,
+        sender_email: String,
+        sender_identity_key: String,
     ): Boolean {
-        if (sender_identity_key.isBlank() || known_fingerprints.isEmpty()) return false
+        if (sender_identity_key.isBlank()) return false
+        val keys = owner_keys ?: return false
+        val form = AddressIdentity.normalize(sender_email)
+        if (form.isBlank()) return false
         val entry = try {
             ratchet_api.fetch_address_prekey_bundle(username, sender_email)
         } catch (c: CancellationException) {
@@ -617,23 +697,74 @@ open class AddressIdentityDirectory @Inject constructor(
         } ?: return false
         if (entry.address_scoped != true || entry.kem_identity_key != sender_identity_key) return false
         val verification = AddressIdentity.verify_entry(
-            AddressIdentity.normalize(sender_email),
+            form,
             entry.kem_identity_key,
             entry.signed_prekey,
             entry.signed_prekey_signature,
             entry.pq_kem_public_key,
         )
         if (!verification.valid) return false
-        if (verification.endorsers.any { identity_pins.fingerprint_of(it) in known_fingerprints }) return true
+        val signature = entry.owner_signature?.takeIf { it.isNotBlank() } ?: return false
+        return try {
+            val owner_key = keys.account_public_key(username, sender_email) ?: return false
+            val served = PrekeyBindingVerifier.owner_fingerprint(owner_key) ?: return false
+            if (!identity_pins.owner_key_authorizes_siblings(sender_email, served)) return false
+            PrekeyBindingVerifier.verify_text(
+                signature,
+                owner_key,
+                AddressIdentity.owner_binding_text(
+                    form,
+                    entry.kem_identity_key,
+                    entry.signed_prekey,
+                    entry.pq_kem_public_key,
+                ),
+            ) == PrekeyBindingResult.VERIFIED
+        } catch (c: CancellationException) {
+            throw c
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    suspend fun sender_entry_vouch(
+        username: String,
+        sender_email: String,
+        sender_identity_key: String,
+        known_fingerprints: List<String>,
+        account_fingerprints: List<String> = known_fingerprints,
+    ): EntryVouch {
+        if (sender_identity_key.isBlank() || known_fingerprints.isEmpty()) return EntryVouch.NONE
+        val entry = try {
+            ratchet_api.fetch_address_prekey_bundle(username, sender_email)
+        } catch (c: CancellationException) {
+            throw c
+        } catch (_: Throwable) {
+            null
+        } ?: return EntryVouch.NONE
+        if (entry.address_scoped != true || entry.kem_identity_key != sender_identity_key) return EntryVouch.NONE
+        val verification = AddressIdentity.verify_entry(
+            AddressIdentity.normalize(sender_email),
+            entry.kem_identity_key,
+            entry.signed_prekey,
+            entry.signed_prekey_signature,
+            entry.pq_kem_public_key,
+        )
+        if (!verification.valid) return EntryVouch.NONE
+        if (verification.endorsers.any { identity_pins.fingerprint_of(it) in known_fingerprints }) return EntryVouch.ENDORSED
+        if (account_fingerprints.isEmpty()) return EntryVouch.NONE
         val account = try {
             ratchet_api.fetch_prekey_bundle(username, sender_email)
         } catch (c: CancellationException) {
             throw c
         } catch (_: Throwable) {
             null
-        } ?: return false
-        if (account.address_scoped == true) return false
-        return identity_pins.fingerprint_of(account.kem_identity_key) in known_fingerprints
+        } ?: return EntryVouch.NONE
+        if (account.address_scoped == true) return EntryVouch.NONE
+        return if (identity_pins.fingerprint_of(account.kem_identity_key) in account_fingerprints) {
+            EntryVouch.ACCOUNT
+        } else {
+            EntryVouch.NONE
+        }
     }
 
     companion object {
@@ -641,5 +772,8 @@ open class AddressIdentityDirectory @Inject constructor(
         const val INACTIVE_RETRY_MS: Long = 10L * 60 * 1000
         const val ACTIVE_REFRESH_MS: Long = 6L * 60 * 60 * 1000
         const val REJECTED_HOLD_MS: Long = 6L * 60 * 60 * 1000
+        const val HELD_BUNDLE_MS: Long = 10L * 60 * 1000
     }
 }
+
+enum class EntryVouch { NONE, ENDORSED, ACCOUNT }

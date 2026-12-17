@@ -298,6 +298,7 @@
     <string name="sending_in_countdown">%d 秒后发送</string>
     <string name="reaction_sent">已发送回应</string>
     <string name="undo_send_too_late">你的邮件已发送</string>
+    <string name="undo_send_held">邮件未发送。它在所属账户的草稿中。</string>
     <string name="sent_message_toast">邮件已发送</string>
     <string name="sent_message_view">查看邮件</string>
     <string name="undo">撤销</string>
@@ -1594,7 +1595,7 @@
     <string name="cannot_react_too_many_emojis">此邮件的回应数量已达上限。</string>
     <string name="cannot_react_no_recipient">此邮件没有可接收回应的发件人。</string>
     <string name="cannot_react_require_encryption">“要求加密”已开启，发给 Aster 以外用户的回应不是端到端加密的，因此您无法回应此邮件。</string>
-    <string name="cannot_react_limit">每封邮件最多可添加两个回应。要添加其他回应，请先移除您的一个回应。</string>
+    <string name="cannot_react_limit">每封邮件最多可添加两个回应。</string>
     <string name="reaction_failed">无法发送回应</string>
     <string name="reaction_remove_failed">无法移除回应</string>
     <string name="copy_address">复制地址</string>
@@ -3237,6 +3238,7 @@
     <string name="special_offer_countdown_minutes">%1$d分钟</string>
     <string name="special_offer_cta_claim">领取 %1$d%% 优惠</string>
     <string name="special_offer_holiday_title">节日优惠:%2$d 个月立减 %1$d%%</string>
+    <string name="special_offer_terms">前 %2$d 个月享 %1$d%% 折扣</string>
     <string name="special_offer_holiday_body">任何年付套餐,或除 Star 以外的任何月付套餐,前 %2$d 个月均可享受 %1$d%% 优惠。</string>
     <string name="special_offer_holiday_off">优惠</string>
     <string name="special_offer_holiday_first_months">前 %1$d 个月</string>
@@ -3748,6 +3750,7 @@
     <string name="alias_sending_allow_a11y">允许从 %1$s 发送</string>
     <string name="alias_sending_update_failed">无法更新此别名的发送设置。请重试。</string>
     <string name="reply_from_mismatch_banner">这封邮件是通过 %1$s 收到的，但你的回复将从 %2$s 发送。</string>
+    <string name="recipient_lane_key_missing">Aster 找不到 %1$s 当前的恢复密钥，因此你发给对方的邮件不包含恢复副本。邮件仍然是端到端加密的。如果你没有预料到这种情况，请通过其他方式与对方确认。</string>
     <string name="reply_from_mismatch_send_from">从 %1$s 发送</string>
     <string name="reply_from_mismatch_dismiss">关闭</string>
     <string name="error_alias_sending_disabled">已停用从此别名发送。要从此别名发送，请先启用发送。</string>
@@ -3906,4 +3909,25 @@
     <string name="error_recovery_backup_other_account">此恢复备份属于另一个账户。请检查电子邮件地址，然后输入该账户的恢复代码。</string>
     <string name="recovery_codes_only_way">Aster 看不到你的密码，也无法读取你的邮件。如果你忘记密码，需要使用这些代码来恢复账户。</string>
     <string name="review_keys_left_locked">你的加密密钥已保留，但仍由之前的密码锁定。要阅读邮件，请在横幅中选择“恢复数据”并输入该密码。</string>
+    <string name="date_headers">日期标题</string>
+    <string name="date_headers_description">按“今天”“昨天”“上周”等标题对邮件分组。可通过标题折叠各组。</string>
+    <string name="date_group_today">今天</string>
+    <string name="date_group_yesterday">昨天</string>
+    <string name="date_group_this_week">本周</string>
+    <string name="date_group_last_week">上周</string>
+    <string name="date_group_this_month">本月</string>
+    <string name="date_group_last_month">上个月</string>
+    <string name="date_group_older">更早</string>
+    <string name="date_group_expanded">已展开</string>
+    <string name="date_group_collapsed">已折叠</string>
+    <string name="display_address_title">显示地址</string>
+    <string name="display_address_description">在您的账户上显示别名或域名地址。</string>
+    <string name="display_address_no_addresses">添加别名或自定义域名地址后即可选择显示地址。</string>
+    <string name="display_address_locked_description">适用于 Supernova 和 Family 套餐。</string>
+    <string name="signs_in_as">Aster 地址：%1$s</string>
+    <string name="display_address_info">选择您的账户显示的别名或域名地址。您仍然使用 Aster 地址登录。适用于 Supernova 和 Family 套餐。</string>
+    <string name="display_address_load_failed">您的地址暂时无法显示。请检查网络连接，然后重试。</string>
+    <string name="copy_display_address">复制显示地址</string>
+    <string name="copy_aster_address">复制 Aster 地址</string>
+    <string name="plan_required_for_display_address">选择显示地址需要 %1$s 套餐</string>
 </resources>

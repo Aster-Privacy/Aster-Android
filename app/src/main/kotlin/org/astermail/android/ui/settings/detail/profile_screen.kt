@@ -61,6 +61,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
@@ -79,6 +81,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.ui.text.style.TextAlign
 import compose.icons.tablericons.At
 import compose.icons.tablericons.Lock
+import compose.icons.tablericons.Eye
 import compose.icons.tablericons.Calendar
 import compose.icons.tablericons.Copy
 import compose.icons.tablericons.Rocket
@@ -148,9 +151,10 @@ fun ProfileScreen(
     val live_account by vm.account_store.current_account.collectAsStateWithLifecycle(
         initialValue = vm.account_store.get_current()
     )
-    val user = state.user
+    val owned_state = org.astermail.android.ui.common.settings_for_current_account(state, live_account?.id)
+    val user = owned_state.user
     val email = user?.email ?: live_account?.email ?: ""
-    val header_email = org.astermail.android.ui.common.remember_display_address(state, email)
+    val header_email = org.astermail.android.ui.common.remember_display_address(owned_state, email)
     var display_name by remember { mutableStateOf(live_account?.display_name ?: user?.display_name ?: "") }
     LaunchedEffect(live_account?.display_name, user?.display_name) {
         val incoming = user?.display_name ?: live_account?.display_name ?: return@LaunchedEffect
@@ -162,8 +166,11 @@ fun ProfileScreen(
     var show_address_dialog by remember { mutableStateOf(false) }
     var show_address_locked by remember { mutableStateOf(false) }
     var show_address_upsell by remember { mutableStateOf(false) }
+    var show_display_upsell by remember { mutableStateOf(false) }
     var address_menu_open by remember { mutableStateOf(false) }
     val copy_address_label = stringResource(R.string.copy_address)
+    val copy_display_address_label = stringResource(R.string.copy_display_address)
+    val copy_header_address = org.astermail.android.ui.common.remember_address_copy()
     LaunchedEffect(Unit) { address_vm.load_eligibility() }
 
     var photo_uploading by remember { mutableStateOf(false) }
@@ -274,6 +281,7 @@ fun ProfileScreen(
                         vm.load_ghost_aliases()
                         vm.load_custom_domain_addresses(force = true)
                         vm.load_default_sender(force = true)
+                        vm.load_display_address(force = true)
                         vm.load_badges()
                         vm.load_subscription(force = true)
                     }
@@ -350,11 +358,25 @@ fun ProfileScreen(
                 modifier = Modifier
                     .clip(SquircleShape(10.dp))
                     .combinedClickable(
-                        onClick = {},
-                        onLongClick = { copy_address(context, header_email) },
+                        onClick = { copy_header_address(header_email) },
+                        onClickLabel = copy_address_label,
+                        onLongClick = { copy_header_address(header_email) },
                         onLongClickLabel = copy_address_label,
                     )
+                    .then(
+                        if (org.astermail.android.ui.common.shows_signs_in_line(header_email, email)) {
+                            Modifier.semantics { contentDescription = copy_display_address_label }
+                        } else {
+                            Modifier
+                        },
+                    )
                     .padding(horizontal = AsterSpacing.sm, vertical = 2.dp),
+            )
+            org.astermail.android.ui.common.signs_in_as_line(
+                display_email = header_email,
+                account_email = email,
+                color = colors.text_tertiary,
+                font_size = 12.sp,
             )
             v_gap(AsterSpacing.md)
             Box(
@@ -460,6 +482,33 @@ fun ProfileScreen(
                 }
             }
             settings_row_gap()
+            val display_locked = owned_state.display_address_loaded && !owned_state.display_address_entitled
+            detail_row(
+                title = stringResource(R.string.display_address_title),
+                subtitle = header_email,
+                info_title = stringResource(R.string.display_address_title),
+                info_description = stringResource(R.string.display_address_info),
+                info_content_description = stringResource(R.string.display_address_info),
+                icon = TablerIcons.Eye,
+                icon_tint = if (display_locked) colors.text_tertiary else null,
+                muted = display_locked,
+                trailing = if (display_locked) {
+                    {
+                        Icon(
+                            imageVector = TablerIcons.Lock,
+                            contentDescription = null,
+                            tint = colors.text_tertiary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                } else {
+                    null
+                },
+                on_click = {
+                    if (display_locked) show_display_upsell = true else on_open("display_address")
+                },
+            )
+            settings_row_gap()
             detail_row(
                 title = stringResource(R.string.current_plan),
                 subtitle = plan_label,
@@ -474,6 +523,23 @@ fun ProfileScreen(
                     icon = TablerIcons.Calendar,
                 )
             }
+        }
+        val display_upsell_message = stringResource(
+            R.string.plan_required_for_display_address,
+            stringResource(R.string.plan_name_supernova),
+        )
+        if (show_display_upsell) {
+            AsterAlertDialog(
+                on_dismiss = { show_display_upsell = false },
+                title = stringResource(R.string.display_address_title),
+                message = stringResource(R.string.display_address_locked_description),
+                confirm_label = stringResource(R.string.upgrade),
+                cancel_label = stringResource(R.string.cancel),
+                on_confirm = {
+                    show_display_upsell = false
+                    UpgradeStore.show_feature("supernova", display_upsell_message)
+                },
+            )
         }
         val address_upsell_message = stringResource(R.string.address_change_locked_plan)
         if (show_address_upsell) {

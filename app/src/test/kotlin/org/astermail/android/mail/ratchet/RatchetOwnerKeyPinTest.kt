@@ -348,6 +348,9 @@ class RatchetOwnerKeyPinTest {
         every { android.util.Base64.encodeToString(any(), any()) } answers {
             java.util.Base64.getEncoder().encodeToString(firstArg())
         }
+        every { android.util.Base64.decode(any<String>(), any()) } answers {
+            java.util.Base64.getDecoder().decode(firstArg<String>().filterNot { it.isWhitespace() })
+        }
         values["lanepin_bob@astermail.org"] = "1"
         values["lanereplay_bob@astermail.org"] = LaneReplay.claim(
             LaneReplay.EMPTY,
@@ -358,10 +361,10 @@ class RatchetOwnerKeyPinTest {
         val recipient = RatchetRecipientData(
             ephemeral_key = "EPH",
             header = MessageHeader(dh_public = "DH", previous_chain_length = 0, message_number = 0),
-            ciphertext = "c",
-            nonce = "n",
+            ciphertext = "Yw==",
+            nonce = "bg==",
         )
-        val key = LaneReplay.bootstrap_key("IK", "EPH", null, "DH", 0)
+        val key = LaneReplay.legacy_bootstrap_key("IK", "EPH", null, "DH", "0")
         values["bootseen_bob@astermail.org"] =
             LaneReplay.claim_bootstrap(LaneReplay.EMPTY, key, LaneReplay.message("m1"), 10L).record.to_json().toString()
         val sender = "\u001cbob@astermail.org"
@@ -380,6 +383,9 @@ class RatchetOwnerKeyPinTest {
         mockkStatic(android.util.Base64::class)
         every { android.util.Base64.encodeToString(any(), any()) } answers {
             java.util.Base64.getEncoder().encodeToString(firstArg())
+        }
+        every { android.util.Base64.decode(any<String>(), any()) } answers {
+            java.util.Base64.getDecoder().decode(firstArg<String>().filterNot { it.isWhitespace() })
         }
         values["lanereplay_\u0085bob@astermail.org"] = LaneReplay.claim(
             LaneReplay.EMPTY,
@@ -408,17 +414,49 @@ class RatchetOwnerKeyPinTest {
         every { android.util.Base64.encodeToString(any(), any()) } answers {
             java.util.Base64.getEncoder().encodeToString(firstArg())
         }
+        every { android.util.Base64.decode(any<String>(), any()) } answers {
+            java.util.Base64.getDecoder().decode(firstArg<String>().filterNot { it.isWhitespace() })
+        }
         val recipient = RatchetRecipientData(
             ephemeral_key = "EPH",
             header = MessageHeader(dh_public = "DH", previous_chain_length = 0, message_number = 0),
-            ciphertext = "c",
-            nonce = "n",
+            ciphertext = "Yw==",
+            nonce = "bg==",
         )
-        val key = LaneReplay.bootstrap_key("IK", "EPH", null, "DH", 0)
+        val key = LaneReplay.legacy_bootstrap_key("IK", "EPH", null, "DH", "0")
         values["bootseen_\u0085bob@astermail.org"] =
             LaneReplay.claim_bootstrap(LaneReplay.EMPTY, key, LaneReplay.message("m1"), 10L).record.to_json().toString()
 
         assertEquals(BootstrapClaim.REPLAYED, store.claim_bootstrap("bob@astermail.org", "IK", recipient, "m2"))
         assertEquals(BootstrapClaim.SAME_MESSAGE, store.claim_bootstrap("bob@astermail.org", "IK", recipient, "m1"))
+    }
+
+    @Test
+    fun `a respelled opening is still a replay`() = runTest {
+        mockkStatic(android.util.Base64::class)
+        every { android.util.Base64.encodeToString(any(), any()) } answers {
+            java.util.Base64.getEncoder().encodeToString(firstArg())
+        }
+        every { android.util.Base64.decode(any<String>(), any()) } answers {
+            java.util.Base64.getDecoder().decode(firstArg<String>().filterNot { it.isWhitespace() })
+        }
+        val dh = "BAMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="
+        fun opening(dh_public: String) = RatchetRecipientData(
+            ephemeral_key = "BAICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=",
+            header = MessageHeader(dh_public = dh_public, previous_chain_length = 0, message_number = 7),
+            ciphertext = "BgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgY=",
+            nonce = "BQUFBQUFBQUFBQUF",
+        )
+        val identity = "BAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="
+
+        assertEquals(BootstrapClaim.FIRST, store.claim_bootstrap("bob@astermail.org", identity, opening(dh), "m1"))
+        assertEquals(
+            BootstrapClaim.REPLAYED,
+            store.claim_bootstrap("bob@astermail.org", identity, opening(" \r\n\t$dh"), "m2"),
+        )
+        assertEquals(
+            BootstrapClaim.SAME_MESSAGE,
+            store.claim_bootstrap("bob@astermail.org", identity, opening(" \r\n\t$dh"), "m1"),
+        )
     }
 }

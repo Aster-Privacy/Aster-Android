@@ -68,9 +68,10 @@
     <string name="guard_approve_place_unknown">Nicht verfügbar</string>
     <string name="guard_approve_unlock">Entsperren</string>
     <string name="guard_approve_denied_title">Anmeldung blockiert</string>
-    <string name="guard_rescue_hint">Gib den Rettungscode ein, den du beim Einrichten von Guard gespeichert hast. Dein Konto öffnet sich nach einer Wartezeit von 72 Stunden, und deine Geräte können das stoppen.</string>
+    <string name="guard_rescue_hint">Gib deinen ganzen Rettungscode ein, alle fünf Gruppen zusammen. Dein Konto öffnet sich nach einer Wartezeit von 72 Stunden, und deine Geräte können das stoppen.</string>
     <string name="guard_rescue_submit">Rettung starten</string>
     <string name="guard_rescue_invalid">Dieser Rettungscode hat nicht funktioniert. Prüfe ihn und versuche es erneut.</string>
+    <string name="guard_rescue_incomplete">Das ist nur ein Teil deines Rettungscodes. Er ist ein einziger Code mit 25 Zeichen, also gib alle fünf Gruppen zusammen ein.</string>
     <string name="guard_rescue_started">Rettung gestartet. Du kannst dich nach dem %1$s anmelden. Bis dahin kann jedes deiner angemeldeten Geräte sie stoppen.</string>
     <string name="guard_rescue_waiting_title">Rettung läuft</string>
     <string name="guard_rescue_applied_title">Rettung abgeschlossen</string>
@@ -87,6 +88,8 @@
     <string name="guard_rescue_banner">Jemand hat eine Rettung gestartet, die Aster Guard deaktiviert.</string>
     <string name="guard_rescue_banner_stop">Rettung stoppen</string>
     <string name="guard_wait_body">Öffne Aster auf einem Gerät, auf dem Aster Guard aktiviert ist, etwa im Browser oder in der Desktop-App, mit der du es aktiviert hast. Öffne dort die Anfrage und gib diese Zahl ein, um sie zu bestätigen.</string>
+    <string name="guard_wait_no_approver_title">Diese Anmeldung bestätigen</string>
+    <string name="guard_wait_no_approver_body">Keines deiner Geräte kann diese Anmeldung bestätigen. Gib einen Code aus Aster Guard auf einem deiner Geräte ein oder verwende deinen Rettungscode.</string>
     <string name="guard_wait_expired">Diese Anfrage ist abgelaufen. Um fortzufahren, melden Sie sich erneut an.</string>
     <string name="guard_wait_denied">Diese Anmeldung wurde auf einem anderen Gerät abgelehnt.</string>
     <string name="guard_wait_held">Sie können die Anmeldung auf diesem Telefon nach %1$s abschließen.</string>
@@ -157,6 +160,7 @@
     <string name="guard_switch_recovery_wait">Wartezeit für die Wiederherstellung</string>
     <string name="guard_switch_recovery_wait_body">Die Kontowiederherstellung dauert 72 Stunden, damit Sie Zeit haben, sie zu stoppen.</string>
     <string name="guard_setup_rescue_body">Wenn Sie dieses Telefon verlieren, kommen Sie mit Ihrem Rettungscode wieder in Ihr Konto. Bewahren Sie ihn sicher und offline auf. Aster kann ihn Ihnen nicht noch einmal anzeigen.</string>
+    <string name="guard_setup_rescue_one_code">Das ist ein einziger Code, nicht fünf einzelne Codes. Wenn du ihn verwendest, gib alle 25 Zeichen ein.</string>
     <string name="guard_setup_rescue_description">Rettungscode %1$s</string>
     <string name="guard_setup_save_file">Als Datei speichern</string>
     <string name="guard_setup_confirm_title">Rettungscode bestätigen</string>
@@ -202,6 +206,7 @@
     <string name="guard_switches_turns_off_later">Wird nach der Wartezeit deaktiviert.</string>
     <string name="guard_switches_paused">Anmeldeaufforderungen sind bis %1$s pausiert.</string>
     <string name="guard_switches_missing_rescue">Sie haben keinen Rettungscode. Erstellen Sie einen, damit Sie immer einen Weg zurück in Ihr Konto haben.</string>
+    <string name="guard_switches_single_approver">Nur ein Gerät kann Anmeldungen bestätigen. Wenn Sie es verlieren, brauchen Sie Ihren Rettungscode, um wieder in Ihr Konto zu gelangen. Damit Sie den Zugriff auf Ihr Konto behalten, fügen Sie ein zweites Guard-Gerät hinzu und bewahren Sie Ihren Rettungscode an einem sicheren Ort auf.</string>
     <string name="guard_switches_not_guard_device">Verwenden Sie eines Ihrer Guard-Geräte, um diese Einstellungen zu ändern.</string>
     <string name="guard_switches_canceled">Deine Änderungen wurden nicht gespeichert. Bestätige deine Identität, um sie zu speichern.</string>
     <string name="guard_switches_code_subtitle">Anmeldung ohne Benachrichtigung bestätigen</string>
@@ -402,4 +407,14 @@
     </plurals>
     <string name="guard_approve_unreachable_title">Diese Anfrage kann nicht geladen werden</string>
     <string name="guard_approve_unreachable">Aster Mail konnte den Server nicht erreichen. Überprüfe deine Verbindung und versuche es dann erneut.</string>
+    <string name="guard_step_up_code_used">Dieser Code wurde bereits verwendet. Warte, bis deine Authentifizierungs-App einen neuen Code anzeigt, und gib ihn dann ein.</string>
+    <string name="guard_error_backup_device_required">Um Aster Guard einzuschalten, melde dich zuerst auf einem zweiten Gerät bei Aster an, zum Beispiel auf einem Computer oder einem anderen Telefon.</string>
+    <string name="guard_error_no_approver">Keines deiner Aster Guard-Geräte kann dies bestätigen. Melde dich ab, melde dich wieder an und verwende deinen Rettungscode.</string>
+    <string name="guard_error_phone_device_required">Um diese Einstellung zu aktivieren, füge zuerst dein Smartphone in der Aster Mail App zu Aster Guard hinzu.</string>
+    <string name="guard_setup_needs_backup_title">Melde dich zuerst auf einem zweiten Gerät an</string>
+    <string name="guard_setup_needs_backup_body">Um Aster Guard einzuschalten, melde dich zuerst auf einem zweiten Gerät bei Aster an, zum Beispiel auf einem Computer oder einem anderen Telefon, und bleib dort angemeldet. Wenn du dieses Telefon verlierst, hilft dir dieses Gerät, wieder Zugriff zu bekommen. Tippe dann auf „Erneut prüfen“.</string>
+    <string name="guard_setup_needs_backup_still">Aster findet noch kein anderes angemeldetes Gerät. Melde dich auf einem Computer oder einem anderen Telefon an und tippe dann auf „Erneut prüfen“.</string>
+    <string name="guard_setup_check_again">Erneut prüfen</string>
+    <string name="guard_setup_no_approver_title">Kein Gerät kann dieses Telefon bestätigen</string>
+    <string name="guard_setup_no_approver_body">Aster Guard ist eingeschaltet, aber derzeit kann kein Gerät neue Geräte bestätigen. Wenn du kürzlich ein Gerät hinzugefügt hast, kann es nach Ablauf der Wartezeit bestätigen. Wende dich andernfalls an den Aster-Support.</string>
 </resources>

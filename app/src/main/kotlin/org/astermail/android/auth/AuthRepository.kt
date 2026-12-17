@@ -977,6 +977,7 @@ class AuthRepository @Inject constructor(
             session_key_store.put_password_salt(salt_bytes)
             runCatching { login_salt_records.put(login_record_keys(user_hash, login_resp.email), salt_bytes) }
             session_key_store.put_user_id(login_resp.user_id)
+            mail_repository.mark_account_live(login_resp.user_id)
             session_key_store.put_user_email(login_resp.email)
             session_key_store.put_encrypted_vault(
                 login_resp.encrypted_vault,
@@ -1662,6 +1663,7 @@ class AuthRepository @Inject constructor(
         session_key_store.put_passphrase(password.toByteArray(Charsets.UTF_8))
         session_key_store.put_password_salt(salt_bytes)
         session_key_store.put_user_id(register_resp.user_id)
+        mail_repository.mark_account_live(register_resp.user_id)
         org.astermail.android.crypto.VaultBindingFloor.note_written(
             vault_envelope.bound,
             register_resp.user_id,
@@ -1782,6 +1784,7 @@ class AuthRepository @Inject constructor(
                 snapshot.identity_key?.let { session_key_store.put_identity_key(it) }
                 snapshot.password_salt?.let { session_key_store.put_password_salt(it) }
                 session_key_store.put_user_id(snapshot.user_id ?: account_id)
+                mail_repository.mark_account_live(snapshot.user_id ?: account_id)
                 snapshot.user_email?.let { session_key_store.put_user_email(it) }
                 seed_login_salt_record_from_session()
                 val ev = snapshot.encrypted_vault
@@ -1823,6 +1826,9 @@ class AuthRepository @Inject constructor(
         background_scope.launch(kotlinx.coroutines.Dispatchers.IO) {
             runCatching { org.astermail.android.notifications.AccountSwitchNotifications.resubscribe_for_new_account(context) }
         }
+        background_scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { mail_repository.on_account_restored(account_id) }
+        }
         return true
     }
 
@@ -1841,7 +1847,10 @@ class AuthRepository @Inject constructor(
         if (account_id == session_key_store.get_user_id()) return@keep_finished_work
         val email = account_store.get_all().firstOrNull { it.id == account_id }?.email
         email?.let { runCatching { trusted_device_store.clear(it) } }
+        email?.let { runCatching { org.astermail.android.ui.common.display_address_store.forget(context, it) } }
         runCatching { identity_pins.get().clear_account(account_id) }
+        runCatching { org.astermail.android.mail.ratchet.RecoveryLaneDrops.clear_account(account_id) }
+        runCatching { mail_repository.clear_pending_actions(account_id) }
         runCatching { session_snapshot_store.remove(account_id) }
         runCatching { account_store.remove(account_id) }
         runCatching { org.astermail.android.crypto.VaultOpenFloor.forget(account_id) }
@@ -2340,6 +2349,7 @@ class AuthRepository @Inject constructor(
         runCatching { org.astermail.android.folders.folder_lock_store.lock_all() }
         runCatching { mail_repository.clear_account_data() }
         runCatching { current_id?.let { mail_repository.forget_own_authored(it) } }
+        runCatching { current_id?.let { mail_repository.forget_seal_marks(it) } }
         runCatching { current_id?.let { identity_pins.get().clear_account(it) } }
         runCatching { org.astermail.android.util.purge_sensitive_export_files(context, 0L) }
         runCatching { org.astermail.android.ui.mail.evict_email_image_cache() }
@@ -2353,6 +2363,7 @@ class AuthRepository @Inject constructor(
         runCatching { org.astermail.android.ui.theme.custom_theme_image.delete(context) }
         runCatching { offer_preferences_store.reset() }
         runCatching { org.astermail.android.ui.compose.compose_seed_store.clear(context) }
+        runCatching { org.astermail.android.ui.common.display_address_store.forget(context, current_email) }
         runCatching { org.astermail.android.notifications.MutedFolderSync.reset(context) }
         runCatching { org.astermail.android.notifications.QuietHoursSync.reset(context) }
         runCatching { org.astermail.android.imports.ExternalAccountHealthStore.reset(context) }
@@ -2368,6 +2379,7 @@ class AuthRepository @Inject constructor(
             org.astermail.android.mail.OwnAddressAvatars.clear()
             org.astermail.android.security.SenderTrustStore.clear()
             org.astermail.android.mail.ratchet.RecoveryLaneKeyStore.clear()
+            org.astermail.android.mail.ratchet.RecoveryLaneDrops.clear_account(current_id)
             org.astermail.android.mail.ratchet.SenderKeyInvalidation.invalidate_all()
             org.astermail.android.contacts.ContactPhotoDirectory.clear()
             org.astermail.android.notifications.NotificationAvatars.clear()
@@ -2385,7 +2397,7 @@ class AuthRepository @Inject constructor(
         if (remove_account) {
             current_id?.let { runCatching { forget_deleted_account_device_recovery(context, it) } }
             val outbox_ids = runCatching {
-                current_id?.let { id -> database().pending_send_dao().get_for_account(id).map { it.id } }
+                current_id?.let { id -> database().pending_send_dao().get_owned_by(id).map { it.id } }
             }.getOrNull()
             runCatching {
                 current_id?.let { database().pending_send_dao().clear_for_account(it) }
@@ -2394,6 +2406,7 @@ class AuthRepository @Inject constructor(
             runCatching {
                 wipe_outbox_attachments(context.filesDir, if (current_id == null) null else outbox_ids.orEmpty())
             }
+            if (current_id == null) runCatching { mail_repository.forget_all_held_drafts() }
             current_id?.let { runCatching { mail_repository.clear_pending_actions(it) } }
         }
         runCatching {
@@ -3146,6 +3159,7 @@ class AuthRepository @Inject constructor(
                 org.astermail.android.folders.folder_lock_store.lock_all()
                 mail_repository.clear_account_data()
                 runCatching { current_id?.let { mail_repository.forget_own_authored(it) } }
+                runCatching { current_id?.let { mail_repository.forget_seal_marks(it) } }
                 runCatching { current_id?.let { identity_pins.get().clear_account(it) } }
                 runCatching { org.astermail.android.util.purge_sensitive_export_files(context, 0L) }
                 runCatching { org.astermail.android.ui.mail.evict_email_image_cache() }
@@ -3156,6 +3170,7 @@ class AuthRepository @Inject constructor(
                 runCatching { org.astermail.android.ui.theme.custom_theme_image.delete(context) }
                 runCatching { offer_preferences_store.reset() }
                 runCatching { org.astermail.android.ui.compose.compose_seed_store.clear(context) }
+                runCatching { org.astermail.android.ui.common.display_address_store.forget(context, current_email) }
                 runCatching { org.astermail.android.notifications.MutedFolderSync.reset(context) }
                 runCatching { org.astermail.android.notifications.QuietHoursSync.reset(context) }
                 runCatching { org.astermail.android.imports.ExternalAccountHealthStore.reset(context) }
@@ -3171,6 +3186,7 @@ class AuthRepository @Inject constructor(
                     org.astermail.android.mail.OwnAddressAvatars.clear()
                     org.astermail.android.security.SenderTrustStore.clear()
                     org.astermail.android.mail.ratchet.RecoveryLaneKeyStore.clear()
+                    org.astermail.android.mail.ratchet.RecoveryLaneDrops.clear_account(current_id)
                     org.astermail.android.mail.ratchet.SenderKeyInvalidation.invalidate_all()
                     org.astermail.android.contacts.ContactPhotoDirectory.clear()
                     org.astermail.android.notifications.NotificationAvatars.clear()
@@ -3188,7 +3204,7 @@ class AuthRepository @Inject constructor(
                     runCatching { database().contact_cache_dao().clear_for_account(current_id) }
                     runCatching { database().contact_group_cache_dao().clear_for_account(current_id) }
                     val outbox_ids = runCatching {
-                        database().pending_send_dao().get_for_account(current_id).map { it.id }
+                        database().pending_send_dao().get_owned_by(current_id).map { it.id }
                     }.getOrDefault(emptyList())
                     runCatching { database().pending_send_dao().clear_for_account(current_id) }
                     runCatching { wipe_outbox_attachments(context.filesDir, outbox_ids) }

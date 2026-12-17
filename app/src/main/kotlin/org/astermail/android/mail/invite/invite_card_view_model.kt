@@ -273,7 +273,7 @@ class invite_card_view_model @Inject constructor(
         for (attachment in attachments.take(max_invite_attachments)) {
             if (attachment.size_bytes > max_invite_source_chars) continue
             val bytes = invite_guard {
-                withContext(Dispatchers.IO) { mail_repository.download_attachment(attachment.id).getOrNull()?.second }
+                withContext(Dispatchers.IO) { mail_repository.download_attachment(attachment.id, attachment.mail_item_id, attachment.seq_num).getOrNull()?.second }
             } ?: continue
             if (bytes.size > max_invite_source_chars) continue
             val parsed = invite_guard {

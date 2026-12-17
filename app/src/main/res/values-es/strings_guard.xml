@@ -68,9 +68,10 @@
     <string name="guard_approve_place_unknown">No disponible</string>
     <string name="guard_approve_unlock">Desbloquear</string>
     <string name="guard_approve_denied_title">Inicio de sesión bloqueado</string>
-    <string name="guard_rescue_hint">Introduce el código de rescate que guardaste al configurar Guard. Tu cuenta se abre tras una espera de 72 horas, y tus dispositivos pueden detenerlo.</string>
+    <string name="guard_rescue_hint">Introduce tu código de rescate completo, con los cinco grupos juntos. Tu cuenta se abre tras una espera de 72 horas, y tus dispositivos pueden detenerlo.</string>
     <string name="guard_rescue_submit">Iniciar rescate</string>
     <string name="guard_rescue_invalid">Ese código de rescate no ha funcionado. Revísalo e inténtalo de nuevo.</string>
+    <string name="guard_rescue_incomplete">Eso es solo una parte de tu código de rescate. Es un único código de 25 caracteres, así que introduce los cinco grupos juntos.</string>
     <string name="guard_rescue_started">Rescate iniciado. Podrás iniciar sesión después del %1$s. Hasta entonces, cualquiera de tus dispositivos con sesión iniciada puede detenerlo.</string>
     <string name="guard_rescue_waiting_title">Rescate en curso</string>
     <string name="guard_rescue_applied_title">Rescate completado</string>
@@ -87,6 +88,8 @@
     <string name="guard_rescue_banner">Alguien inició un rescate que desactiva Aster Guard.</string>
     <string name="guard_rescue_banner_stop">Detener rescate</string>
     <string name="guard_wait_body">Abre Aster en un dispositivo con Aster Guard activado, como el navegador o la app de escritorio que usaste para activarlo. Abre allí la solicitud e introduce este número para aprobarla.</string>
+    <string name="guard_wait_no_approver_title">Verifica este inicio de sesión</string>
+    <string name="guard_wait_no_approver_body">Ninguno de tus dispositivos puede aprobar este inicio de sesión. Introduce un código de Aster Guard de uno de tus dispositivos o usa tu código de rescate.</string>
     <string name="guard_wait_expired">Esta solicitud ha caducado. Para continuar, vuelve a iniciar sesión.</string>
     <string name="guard_wait_denied">Este inicio de sesión se denegó en otro dispositivo.</string>
     <string name="guard_wait_held">Podrás terminar de iniciar sesión en este teléfono después de %1$s.</string>
@@ -157,6 +160,7 @@
     <string name="guard_switch_recovery_wait">Espera de recuperación</string>
     <string name="guard_switch_recovery_wait_body">La recuperación de la cuenta tarda 72 horas, así tienes tiempo para detenerla.</string>
     <string name="guard_setup_rescue_body">Si pierdes este teléfono, tu código de rescate es la forma de volver a entrar en tu cuenta. Guárdalo en un lugar seguro y sin conexión. Aster no puede volver a mostrártelo.</string>
+    <string name="guard_setup_rescue_one_code">Este es un único código, no cinco códigos distintos. Cuando lo uses, introduce los 25 caracteres.</string>
     <string name="guard_setup_rescue_description">Código de rescate %1$s</string>
     <string name="guard_setup_save_file">Guardar como archivo</string>
     <string name="guard_setup_confirm_title">Confirma tu código de rescate</string>
@@ -203,6 +207,7 @@
     <string name="guard_switches_turns_off_later">Se desactiva después del período de espera.</string>
     <string name="guard_switches_paused">Las solicitudes de inicio de sesión están en pausa hasta el %1$s.</string>
     <string name="guard_switches_missing_rescue">No tienes código de rescate. Para conservar una forma de volver a tu cuenta, crea uno.</string>
+    <string name="guard_switches_single_approver">Solo un dispositivo puede aprobar los inicios de sesión. Si lo pierdes, necesitarás tu código de rescate para volver a entrar. Para no perder el acceso a tu cuenta, añade un segundo dispositivo Guard y guarda tu código de rescate en un lugar seguro.</string>
     <string name="guard_switches_not_guard_device">Para cambiar estos ajustes, usa uno de tus dispositivos Guard.</string>
     <string name="guard_switches_canceled">Tus cambios no se guardaron. Para guardarlos, verifica tu identidad.</string>
     <string name="guard_switches_code_subtitle">Aprobar un inicio de sesión sin notificación</string>
@@ -411,4 +416,14 @@
     </plurals>
     <string name="guard_approve_unreachable_title">No se puede cargar esta solicitud</string>
     <string name="guard_approve_unreachable">Aster Mail no pudo conectar con el servidor. Comprueba tu conexión y vuelve a intentarlo.</string>
+    <string name="guard_step_up_code_used">Ese código ya se usó. Espera a que tu app de autenticación muestre un código nuevo y luego introdúcelo.</string>
+    <string name="guard_error_backup_device_required">Para activar Aster Guard, primero inicia sesión en Aster en un segundo dispositivo, como una computadora u otro teléfono.</string>
+    <string name="guard_error_no_approver">Ninguno de tus dispositivos de Aster Guard puede aprobar esto. Cierra sesión, vuelve a iniciarla y usa tu código de rescate.</string>
+    <string name="guard_error_phone_device_required">Para activar este ajuste, primero añade tu teléfono a Aster Guard en la app Aster Mail.</string>
+    <string name="guard_setup_needs_backup_title">Primero inicia sesión en un segundo dispositivo</string>
+    <string name="guard_setup_needs_backup_body">Para activar Aster Guard, primero inicia sesión en Aster en un segundo dispositivo, como una computadora u otro teléfono, y mantén la sesión iniciada. Si pierdes este teléfono, ese dispositivo te ayuda a recuperar el acceso. Luego toca Comprobar de nuevo.</string>
+    <string name="guard_setup_needs_backup_still">Aster todavía no encuentra otro dispositivo con la sesión iniciada. Inicia sesión en una computadora u otro teléfono y luego toca Comprobar de nuevo.</string>
+    <string name="guard_setup_check_again">Comprobar de nuevo</string>
+    <string name="guard_setup_no_approver_title">Ningún dispositivo puede aprobar este teléfono</string>
+    <string name="guard_setup_no_approver_body">Aster Guard está activado, pero ahora mismo ningún dispositivo puede aprobar dispositivos nuevos. Si agregaste un dispositivo hace poco, podrá aprobar cuando termine su período de espera. De lo contrario, contacta con el soporte de Aster.</string>
 </resources>

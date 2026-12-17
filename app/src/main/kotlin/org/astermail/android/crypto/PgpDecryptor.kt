@@ -433,10 +433,7 @@ object PgpDecryptor {
     }
 
     private fun load_public_keys(armored: String): PGPPublicKeyRingCollection =
-        PGPPublicKeyRingCollection(
-            PGPUtil.getDecoderStream(ByteArrayInputStream(armored.toByteArray(Charsets.UTF_8))),
-            JcaKeyFingerprintCalculator(),
-        )
+        PGPPublicKeyRingCollection(listOf(requireNotNull(PgpEncryptor.first_public_ring(armored))))
 
     private class SignatureTracker(private val keys: PGPPublicKeyRingCollection?) {
         private var one_pass: PGPOnePassSignature? = null
@@ -483,15 +480,9 @@ object PgpDecryptor {
             verified = runCatching { active.verify(signature) }.getOrDefault(false)
             val key = signing_key
             if (verified == true && key != null) {
-                key_usable = PgpKeyValidity.usable_at(
-                    created_at_ms = key.creationTime.time,
-                    valid_seconds = key.validSeconds,
-                    revoked = runCatching {
-                        PgpKeyValidity.key_revoked_at(signing_primary ?: key, key, signature.creationTime.time)
-                    }.getOrDefault(true),
-                    primary_valid_until_ms = signing_primary?.let { PgpKeyValidity.expiry_ms(it.creationTime.time, it.validSeconds) },
-                    at_ms = signature.creationTime.time,
-                ) && runCatching { PgpKeyValidity.signs_data(signing_primary ?: key, key) }.getOrDefault(false)
+                key_usable = runCatching {
+                    PgpKeyValidity.signing_key_usable(signing_primary ?: key, key, signature.creationTime.time)
+                }.getOrDefault(false)
             }
         }
 

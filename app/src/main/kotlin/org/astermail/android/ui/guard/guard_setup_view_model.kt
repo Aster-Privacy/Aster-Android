@@ -43,8 +43,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.astermail.android.api.ApiError
 import org.astermail.android.api.GUARD_ALREADY_ON_CODE
+import org.astermail.android.api.GUARD_BACKUP_DEVICE_REQUIRED_CODE
 import org.astermail.android.api.GUARD_DISABLED_CODE
 import org.astermail.android.api.GUARD_REQUEST_GONE_CODE
+import org.astermail.android.api.TOTP_CODE_REPLAYED_CODE
 import org.astermail.android.api.api_error_code
 import org.astermail.android.api.guard.GUARD_DEVICE_TYPE_MOBILE
 import org.astermail.android.api.guard.GuardApi
@@ -64,7 +66,9 @@ import org.astermail.android.crypto.guard.GuardContextSeal
 import org.astermail.android.crypto.guard.GuardDigests
 import org.astermail.android.guard.GuardActionKey
 import org.astermail.android.guard.GuardDeviceStore
+import org.astermail.android.guard.GuardNoLockScreenException
 import org.astermail.android.guard.GuardPasskeyException
+import org.astermail.android.guard.GuardRepository
 import org.astermail.android.guard.generate_box_keys
 import org.astermail.android.guard.guard_box_keys
 import org.astermail.android.guard.guard_passkey_failure
@@ -72,6 +76,7 @@ import org.astermail.android.guard.guard_passkey_failure_for
 import org.astermail.android.guard.guard_passkey_proof
 import org.astermail.android.guard.guard_passkey_sheet
 import org.astermail.android.guard.guard_sign_result
+import org.astermail.android.guard.guard_step_up_field
 import org.astermail.android.guard.guard_signer
 import org.astermail.android.storage.AccountStore
 
@@ -129,6 +134,20 @@ fun guard_is_disabled(t: Throwable): Boolean = t is ApiError.NotFoundError || ap
 
 fun guard_is_on(status: GuardStatus): Boolean = status.switches != 0
 
+fun guard_setup_notice_on_code(state: guard_setup_ui): Boolean = state.show_totp && (
+    state.notice == guard_setup_notice.totp_required ||
+        state.notice == guard_setup_notice.totp_used ||
+        (state.notice != null && state.error?.step_up_field == guard_step_up_field.code)
+    )
+
+fun guard_setup_entry_step(status: GuardStatus): guard_setup_step = when {
+    !guard_is_on(status) && status.backup_device_available == false -> guard_setup_step.needs_backup
+    !guard_is_on(status) -> guard_setup_step.intro
+    status.this_device != null -> guard_setup_step.already_on
+    status.devices.isEmpty() -> guard_setup_step.no_approver
+    else -> guard_setup_step.join_intro
+}
+
 enum class guard_setup_step {
     loading,
     hidden,
@@ -146,11 +165,13 @@ enum class guard_setup_step {
     join_denied,
     join_expired,
     failed,
+    needs_backup,
+    no_approver,
 }
 
 enum class guard_setup_phase { keys, confirm, register }
 
-enum class guard_setup_notice { wrong_group, wrong_password, totp_required, canceled, no_lock_screen, failed }
+enum class guard_setup_notice { wrong_group, wrong_password, totp_required, totp_used, canceled, no_lock_screen, failed, backup_still_missing }
 
 data class guard_setup_ui(
     val step: guard_setup_step = guard_setup_step.loading,
@@ -168,6 +189,8 @@ data class guard_setup_ui(
     val phase: guard_setup_phase? = null,
     val failed_phase: guard_setup_phase? = null,
     val error: org.astermail.android.guard.guard_error_message? = null,
+    val backup_resume: guard_setup_step? = null,
+    val activation_pending: Boolean = false,
 ) {
     val can_continue_choose: Boolean get() = valid_switches(switches, scopes)
     val can_submit: Boolean get() = password.isNotEmpty() && (!show_totp || totp.isNotBlank())
@@ -251,12 +274,37 @@ class GuardSetupViewModel @Inject constructor(
             }
             return
         }
-        val step = when {
-            !guard_is_on(status) -> guard_setup_step.intro
-            status.this_device == null -> guard_setup_step.join_intro
-            else -> guard_setup_step.already_on
+        val step = guard_setup_entry_step(status)
+        _state.update {
+            it.copy(step = step, backup_resume = if (step == guard_setup_step.needs_backup) guard_setup_step.intro else null)
         }
-        _state.update { it.copy(step = step) }
+    }
+
+    fun recheck_backup() {
+        viewModelScope.launch { run_recheck_backup() }
+    }
+
+    suspend fun run_recheck_backup() {
+        val resume = _state.value.backup_resume ?: guard_setup_step.intro
+        _state.update { it.copy(step = guard_setup_step.loading, notice = null, error = null) }
+        val status = try {
+            api.status()
+        } catch (t: CancellationException) {
+            throw t
+        } catch (t: Throwable) {
+            _state.update {
+                it.copy(step = guard_setup_step.needs_backup, error = org.astermail.android.guard.guard_error_message_for(t))
+            }
+            return
+        }
+        val step = guard_setup_entry_step(status)
+        _state.update {
+            when (step) {
+                guard_setup_step.needs_backup -> it.copy(step = step, notice = guard_setup_notice.backup_still_missing)
+                guard_setup_step.intro -> it.copy(step = resume, backup_resume = null)
+                else -> it.copy(step = step, backup_resume = null)
+            }
+        }
     }
 
     fun retry() {
@@ -288,17 +336,24 @@ class GuardSetupViewModel @Inject constructor(
         it.copy(confirm_input = value.take(RESCUE_GROUP + 1), notice = null)
     }
 
-    fun confirm_rescue(): Boolean {
+    fun confirm_rescue(signer: guard_signer? = null): Boolean {
         val current = _state.value
         if (!guard_rescue_group_matches(current.rescue_code, current.confirm_input)) {
             _state.update { it.copy(notice = guard_setup_notice.wrong_group) }
             return false
+        }
+        if (current.activation_pending) {
+            if (signer == null || current.step == guard_setup_step.working) return false
+            _state.update { it.copy(step = guard_setup_step.working, notice = null, error = null) }
+            viewModelScope.launch { run_activation(signer) }
+            return true
         }
         _state.update { it.copy(step = guard_setup_step.password, notice = null) }
         return true
     }
 
     fun back() = _state.update {
+        if (it.activation_pending) return@update it
         val step = when (it.step) {
             guard_setup_step.choose -> guard_setup_step.intro
             guard_setup_step.rescue -> guard_setup_step.choose
@@ -386,8 +441,11 @@ class GuardSetupViewModel @Inject constructor(
             )
             save(user, response.device_id, response.code_secret_sealed, keys, fresh_alias)
             saved = true
-            _state.update {
-                it.copy(step = guard_setup_step.done, password = "", totp = "", rescue_code = "", confirm_input = "")
+            if (guard_is_on(response.status)) {
+                to_done()
+            } else {
+                _state.update { it.copy(activation_pending = true, password = "", totp = "") }
+                run_activation(signer)
             }
         } catch (t: CancellationException) {
             throw t
@@ -405,6 +463,21 @@ class GuardSetupViewModel @Inject constructor(
                     _state.update { it.copy(show_totp = true) }
                     to_password(guard_setup_notice.totp_required, t)
                 }
+                code == TOTP_CODE_REPLAYED_CODE -> {
+                    _state.update { it.copy(show_totp = true, totp = "") }
+                    to_password(guard_setup_notice.totp_used, t)
+                }
+                code == GUARD_BACKUP_DEVICE_REQUIRED_CODE -> _state.update {
+                    it.copy(
+                        step = guard_setup_step.needs_backup,
+                        backup_resume = guard_setup_step.password,
+                        totp = "",
+                        notice = null,
+                        passkey_failure = null,
+                        phase = null,
+                        error = null,
+                    )
+                }
                 t is ApiError.InvalidCredentials || t is ApiError.StepUpRequired ||
                     code == STEP_UP_REQUIRED_CODE || code == INVALID_CREDENTIALS_CODE || code == INVALID_PASSWORD_CODE ->
                     if (sheet != null) {
@@ -417,6 +490,70 @@ class GuardSetupViewModel @Inject constructor(
         } finally {
             if (!saved) alias?.let { deps.delete_action_key(it) }
         }
+    }
+
+    suspend fun run_activation(signer: guard_signer) {
+        val ui = _state.value
+        if (!ui.activation_pending) return
+        val user = deps.user_id()
+        if (user == null) {
+            to_activation_retry(guard_setup_notice.failed, null)
+            return
+        }
+        _state.update {
+            it.copy(
+                step = guard_setup_step.working,
+                notice = null,
+                passkey_failure = null,
+                phase = guard_setup_phase.register,
+                failed_phase = null,
+                error = null,
+            )
+        }
+        try {
+            val action = GuardRepository(api, store) { user }
+                .signed_with(signer, GuardActionCode.SWITCHES, GuardDigests.switches_subject(ui.switches, ui.scopes))
+            if (action == null) {
+                to_activation_retry(guard_setup_notice.canceled, null)
+                return
+            }
+            if (deps.user_id() != user) throw GuardPasskeyException(guard_passkey_failure.account_changed)
+            api.put_switches(ui.switches, ui.scopes, action)
+            to_done()
+        } catch (t: CancellationException) {
+            throw t
+        } catch (t: Throwable) {
+            when {
+                guard_is_disabled(t) -> _state.update { it.copy(step = guard_setup_step.hidden, activation_pending = false) }
+                t is GuardNoLockScreenException -> to_activation_retry(guard_setup_notice.no_lock_screen, null)
+                else -> to_activation_retry(guard_setup_notice.failed, t)
+            }
+        }
+    }
+
+    private fun to_done() = _state.update {
+        it.copy(
+            step = guard_setup_step.done,
+            password = "",
+            totp = "",
+            rescue_code = "",
+            confirm_input = "",
+            notice = null,
+            error = null,
+            phase = null,
+            activation_pending = false,
+        )
+    }
+
+    private fun to_activation_retry(notice: guard_setup_notice, cause: Throwable?) = _state.update {
+        it.copy(
+            step = guard_setup_step.confirm_rescue,
+            notice = notice,
+            passkey_failure = null,
+            phase = null,
+            failed_phase = null,
+            error = cause?.let { t -> org.astermail.android.guard.guard_error_message_for(t) },
+        )
     }
 
     fun start_join(signer: guard_signer) {

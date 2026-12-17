@@ -28,7 +28,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -111,7 +110,7 @@ fun guard_setup_host(view_model: GuardSetupViewModel, on_back: () -> Unit) {
         on_copy = { guard_copy_rescue(context, state.rescue_code) },
         on_to_confirm = view_model::to_confirm_rescue,
         on_confirm_input = view_model::on_confirm_input,
-        on_confirm = { view_model.confirm_rescue() },
+        on_confirm = { view_model.confirm_rescue(guard_prompt_signer(activity, setup_prompt)) },
         on_password = view_model::on_password,
         on_totp = view_model::on_totp,
         on_submit = { view_model.submit(guard_prompt_signer(activity, setup_prompt)) },
@@ -119,6 +118,7 @@ fun guard_setup_host(view_model: GuardSetupViewModel, on_back: () -> Unit) {
         on_join = { view_model.start_join(guard_prompt_signer(activity, join_prompt)) },
         on_restart_join = view_model::restart_join,
         on_retry = view_model::retry,
+        on_check_backup = view_model::recheck_backup,
         on_step_back = {
             when (state.step) {
                 guard_setup_step.choose, guard_setup_step.rescue, guard_setup_step.confirm_rescue, guard_setup_step.password ->
@@ -136,13 +136,23 @@ internal fun guard_passkey_sheet_for(context: Context): guard_passkey_sheet = gu
 
 internal fun guard_save_rescue(context: Context, code: String) {
     if (code.isEmpty()) return
-    org.astermail.android.util.save_recovery_codes_file(context, RESCUE_FILE_NAME, listOf(GuardCode.format_rescue(code)))
+    org.astermail.android.util.save_recovery_codes_file(context, RESCUE_FILE_NAME, guard_rescue_file_lines(code, context.getString(R.string.guard_setup_rescue_one_code)))
 }
 
 internal fun guard_print_rescue(context: Context, code: String) {
     if (code.isEmpty()) return
-    print_recovery_codes(context, "", listOf(GuardCode.format_rescue(code)), on_failure = { show_copy_failed_toast(context) })
+    print_recovery_codes(
+        context = context,
+        account_email = "",
+        codes = listOf(GuardCode.format_rescue(code)),
+        title = context.getString(R.string.guard_rescue_label),
+        note = context.getString(R.string.guard_setup_rescue_one_code),
+        on_failure = { show_copy_failed_toast(context) },
+    )
 }
+
+internal fun guard_rescue_file_lines(code: String, note: String): List<String> =
+    listOf(GuardCode.format_rescue(code), "", note)
 
 internal fun guard_copy_rescue(context: Context, code: String) {
     if (code.isEmpty()) return
@@ -179,6 +189,7 @@ fun guard_setup_screen(
     on_retry: () -> Unit,
     on_step_back: () -> Unit,
     on_close: () -> Unit,
+    on_check_backup: () -> Unit = {},
 ) {
     secure_screen()
     val colors = AsterMaterial.colors
@@ -226,6 +237,25 @@ fun guard_setup_screen(
                 guard_result_block(
                     title = stringResource(R.string.guard_setup_already_on_title),
                     body = stringResource(R.string.guard_setup_already_on_body),
+                    primary_label = stringResource(R.string.done),
+                    on_primary = on_close,
+                )
+            }
+            guard_setup_step.needs_backup -> guard_wizard_result {
+                guard_result_block(
+                    title = stringResource(R.string.guard_setup_needs_backup_title),
+                    body = guard_setup_notice_text(state) ?: state.error?.resolve()
+                        ?: stringResource(R.string.guard_setup_needs_backup_body),
+                    primary_label = stringResource(R.string.guard_setup_check_again),
+                    on_primary = on_check_backup,
+                    secondary_label = stringResource(R.string.close),
+                    on_secondary = on_close,
+                )
+            }
+            guard_setup_step.no_approver -> guard_wizard_result {
+                guard_result_block(
+                    title = stringResource(R.string.guard_setup_no_approver_title),
+                    body = stringResource(R.string.guard_setup_no_approver_body),
                     primary_label = stringResource(R.string.done),
                     on_primary = on_close,
                 )
@@ -319,13 +349,16 @@ fun guard_setup_screen(
                 on_close = close,
                 bottom = {
                     AsterButton(
-                        label = stringResource(R.string.guard_setup_continue),
+                        label = stringResource(
+                            if (state.activation_pending) R.string.guard_setup_turn_on else R.string.guard_setup_continue,
+                        ),
                         onClick = on_confirm,
                         modifier = Modifier.fillMaxWidth(),
                         enabled = state.confirm_input.isNotBlank(),
                     )
                 },
             ) {
+                guard_setup_notice_text(state)?.let { error_banner(it) }
                 AsterTextField(
                     value = state.confirm_input,
                     onValueChange = on_confirm_input,
@@ -365,12 +398,14 @@ fun guard_setup_screen(
                     )
                 },
             ) {
+                val notice_text = guard_setup_notice_text(state)
+                val code_notice = guard_setup_notice_on_code(state)
                 AsterTextField(
                     value = state.password,
                     onValueChange = on_password,
                     modifier = Modifier.fillMaxWidth(),
                     label = stringResource(R.string.guard_setup_password_label),
-                    error_text = guard_setup_notice_text(state) ?: guard_passkey_failure_text(state.passkey_failure),
+                    error_text = notice_text.takeUnless { code_notice } ?: guard_passkey_failure_text(state.passkey_failure),
                     keyboard_options = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                     visual_transformation = PasswordVisualTransformation(),
                 )
@@ -381,6 +416,7 @@ fun guard_setup_screen(
                         onValueChange = on_totp,
                         modifier = Modifier.fillMaxWidth(),
                         label = stringResource(R.string.guard_setup_totp_label),
+                        error_text = notice_text.takeIf { code_notice },
                         keyboard_options = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                     )
                 }
@@ -475,24 +511,32 @@ internal fun guard_setup_rescue(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(AsterSpacing.sm),
         ) {
-            groups.chunked(3).forEach { line ->
-                Row(horizontalArrangement = Arrangement.spacedBy(AsterSpacing.lg)) {
-                    line.forEach { group ->
-                        Text(
-                            text = group,
-                            color = colors.text_primary,
-                            fontSize = 18.sp,
-                            lineHeight = 26.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 1.5.sp,
-                        )
-                    }
-                }
+            val lines = groups.chunked(3)
+            lines.forEachIndexed { index, line ->
+                Text(
+                    text = line.joinToString("-") + if (index < lines.lastIndex) "-" else "",
+                    color = colors.text_primary,
+                    fontSize = 18.sp,
+                    lineHeight = 26.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.5.sp,
+                )
             }
         }
     }
-    Spacer(Modifier.height(AsterSpacing.lg))
+    Text(
+        text = stringResource(R.string.guard_setup_rescue_one_code),
+        color = colors.text_secondary,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = AsterSpacing.lg, vertical = AsterSpacing.sm)
+            .testTag("guard_rescue_one_code"),
+    )
+    Spacer(Modifier.height(AsterSpacing.sm))
     guard_card {
         guard_rescue_action(TablerIcons.Download, R.string.guard_setup_save_file, on_save_file)
         settings_row_gap()
@@ -575,6 +619,8 @@ private fun guard_setup_notice_text(state: guard_setup_ui): String? {
 private fun guard_setup_notice_text(notice: guard_setup_notice?): String? = when (notice) {
     guard_setup_notice.wrong_password -> stringResource(R.string.guard_setup_wrong_password)
     guard_setup_notice.totp_required -> stringResource(R.string.guard_setup_totp_required)
+    guard_setup_notice.totp_used -> stringResource(R.string.guard_step_up_code_used)
+    guard_setup_notice.backup_still_missing -> stringResource(R.string.guard_setup_needs_backup_still)
     guard_setup_notice.canceled -> stringResource(R.string.guard_setup_canceled)
     guard_setup_notice.no_lock_screen -> stringResource(R.string.guard_setup_no_lock_screen)
     guard_setup_notice.failed -> stringResource(R.string.guard_setup_failed)

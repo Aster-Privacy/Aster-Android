@@ -1804,6 +1804,169 @@ class MailViewModelTest {
     }
 
     @Test
+    fun `a direct send is refused when the account changed since compose opened`() = runTest {
+        var sends = 0
+        coEvery { repository.send_email(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } coAnswers {
+            sends++
+            Result.success(SimpleSendResponse(success = true, message = "sent", mail_item_id = "m1"))
+        }
+        every { repository.current_account_id() } returns "user_b"
+
+        val result = vm.send_email(
+            to = listOf("user@example.com"),
+            subject = "Hello",
+            body_html = "<p>Hi</p>",
+            send_owner = "user_a",
+        )
+
+        assertTrue(result.exceptionOrNull() is org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException)
+        assertEquals(0, sends)
+        verify(exactly = 0) { repository.begin_direct_optimistic_send(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `a direct send is refused when the compose owner or account is unreadable`() = runTest {
+        var sends = 0
+        coEvery { repository.send_email(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } coAnswers {
+            sends++
+            Result.success(SimpleSendResponse(success = true, message = "sent", mail_item_id = "m1"))
+        }
+        every { repository.current_account_id() } returns "user_a"
+        val blank_owner = vm.send_email(to = listOf("user@example.com"), subject = "Hello", body_html = "<p>Hi</p>", send_owner = " ")
+        every { repository.current_account_id() } returns null
+        val unreadable = vm.send_email(to = listOf("user@example.com"), subject = "Hello", body_html = "<p>Hi</p>", send_owner = "user_a")
+
+        assertTrue(blank_owner.exceptionOrNull() is org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException)
+        assertTrue(unreadable.exceptionOrNull() is org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException)
+        assertEquals(0, sends)
+    }
+
+    @Test
+    fun `an undo send is refused when the account changed since compose opened`() = runTest {
+        var queued = 0
+        coEvery {
+            repository.schedule_send_with_undo(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+        } coAnswers {
+            queued++
+            Result.success("pend_1")
+        }
+        every { repository.current_account_id() } returns "user_b"
+
+        val result = vm.schedule_send_with_undo(
+            to = listOf("user@example.com"),
+            cc = emptyList(),
+            bcc = emptyList(),
+            subject = "Hello",
+            body_html = "<p>Hi</p>",
+            sender_email = null,
+            sender_display_name = null,
+            thread_token = "thread_1",
+            undo_seconds = 10,
+            send_owner = "user_a",
+        )
+
+        assertTrue(result.exceptionOrNull() is org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException)
+        assertEquals(0, queued)
+    }
+
+    @Test
+    fun `a scheduled send is refused when the account changed since compose opened`() = runTest {
+        var scheduled = 0
+        coEvery {
+            repository.schedule_email(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+        } coAnswers {
+            scheduled++
+            Result.success("sched_1")
+        }
+        every { repository.current_account_id() } returns "user_b"
+
+        val result = vm.schedule_email(
+            to = listOf("user@example.com"),
+            subject = "Hello",
+            body_html = "<p>Hi</p>",
+            scheduled_at = "2030-01-01T00:00:00Z",
+            send_owner = "user_a",
+        )
+
+        assertTrue(result.exceptionOrNull() is org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException)
+        assertEquals(0, scheduled)
+    }
+
+    @Test
+    fun `undo and scheduled sends carry the compose account to the repository`() = runTest {
+        var undo_owner: String? = null
+        var schedule_owner: String? = null
+        coEvery {
+            repository.schedule_send_with_undo(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+        } coAnswers {
+            undo_owner = arg(22)
+            Result.success("pend_1")
+        }
+        coEvery {
+            repository.schedule_email(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+        } coAnswers {
+            schedule_owner = arg(11)
+            Result.success("sched_1")
+        }
+        every { repository.current_account_id() } returns "User_A"
+
+        vm.schedule_send_with_undo(
+            to = listOf("user@example.com"),
+            cc = emptyList(),
+            bcc = emptyList(),
+            subject = "Hello",
+            body_html = "<p>Hi</p>",
+            sender_email = null,
+            sender_display_name = null,
+            undo_seconds = 10,
+            send_owner = "user_a",
+        )
+        vm.schedule_email(
+            to = listOf("user@example.com"),
+            subject = "Hello",
+            body_html = "<p>Hi</p>",
+            scheduled_at = "2030-01-01T00:00:00Z",
+            send_owner = "user_a",
+        )
+
+        assertEquals("user_a", undo_owner)
+        assertEquals("user_a", schedule_owner)
+    }
+
+    @Test
+    fun `a direct send seals under the account that opened compose`() = runTest {
+        every { repository.current_account_id() } returns "User_A"
+        var sealed_owner: String? = null
+        coEvery {
+            repository.send_email(
+                to = any(),
+                cc = any(),
+                bcc = any(),
+                subject = any(),
+                body_html = any(),
+                sender_email = any(),
+                sender_display_name = any(),
+                thread_token = any(),
+                expires_at = any(),
+                attachments = any(),
+            )
+        } coAnswers {
+            sealed_owner = kotlinx.coroutines.currentCoroutineContext()[org.astermail.android.mail.ratchet.QueuedSendOwner]?.account
+            Result.success(SimpleSendResponse(success = true, message = "sent", mail_item_id = "m1"))
+        }
+
+        val result = vm.send_email(
+            to = listOf("user@example.com"),
+            subject = "Hello",
+            body_html = "<p>Hi</p>",
+            send_owner = "user_a",
+        )
+
+        assertTrue(result.isSuccess)
+        assertEquals("user_a", sealed_owner)
+    }
+
+    @Test
     fun `send_email failure returns error`() = runTest {
         coEvery {
             repository.send_email(
@@ -2633,6 +2796,275 @@ class MailViewModelTest {
         assertEquals(listOf("report.pdf"), state.attachments["msg_1"]?.map { it.filename })
     }
 
+    private fun open_thread_with_attachment_rows(
+        cached: List<MessageAttachment>,
+        listed: List<MessageAttachment>,
+        prefetched: List<MessageAttachment>,
+    ) {
+        val inbox_item = fake_inbox_page(1).items[0].copy(has_attachments = true)
+        coEvery { repository.fetch_single_message("id_1") } returns Result.success(inbox_item)
+        coEvery { repository.fetch_thread("thread_1", any(), any()) } returns
+            Result.success(listOf(thread_message("id_1", true)))
+        every { repository.cached_attachment_metas(any()) } returns mapOf("id_1" to cached)
+        coEvery { repository.fetch_raw_attachment_metas(any()) } returns Result.success(emptyMap())
+        coEvery { repository.decrypt_attachment_metas(any(), any()) } returns mapOf("id_1" to listed)
+        coEvery { repository.fetch_attachments_for_message("id_1") } returns Result.success(prefetched)
+    }
+
+    private fun seal_list_for(message_id: String, vararg seqs: Int) {
+        val manifest = org.json.JSONArray()
+        seqs.forEach { seq ->
+            manifest.put(org.json.JSONObject().put("seq", seq).put("key", "a2V5").put("filename", "plan-$seq.pdf"))
+        }
+        assertTrue(InboundAttachmentKeyStore.register_sealed_manifest(message_id, manifest))
+    }
+
+    @Test
+    fun `a prefetched row the sealed list does not name never reaches the thread`() = runTest {
+        InboundAttachmentKeyStore.clear()
+        try {
+            seal_list_for("id_1", 0)
+            val listed = report_attachment("id_1")
+            open_thread_with_attachment_rows(
+                cached = emptyList(),
+                listed = listOf(listed),
+                prefetched = listOf(
+                    listed.copy(encrypted_data = "ZGF0YQ==", data_nonce = "bm9uY2U="),
+                    listed.copy(id = "att_unlisted", seq_num = 3),
+                    listed.copy(id = "att_foreign", mail_item_id = "id_other"),
+                ),
+            )
+
+            vm.load_thread("id_1")
+            advanceUntilIdle()
+            Thread.sleep(200)
+            advanceUntilIdle()
+
+            assertEquals(listOf("att_id_1"), vm.thread_state.value.attachments["id_1"]?.map { it.id })
+        } finally {
+            InboundAttachmentKeyStore.clear()
+        }
+    }
+
+    @Test
+    fun `a cached row the sealed list does not name is not seeded into the thread`() = runTest {
+        InboundAttachmentKeyStore.clear()
+        try {
+            seal_list_for("id_1", 0)
+            val listed = report_attachment("id_1")
+            val inbox_item = fake_inbox_page(1).items[0].copy(has_attachments = true)
+            every { repository.cached_attachment_metas(any()) } returns mapOf(
+                "id_1" to listOf(listed, listed.copy(id = "att_unlisted", seq_num = 3)),
+            )
+            coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns
+                Result.success(fake_inbox_page(1))
+            coEvery { repository.fetch_single_message("id_1") } coAnswers {
+                kotlinx.coroutines.delay(60_000)
+                Result.success(inbox_item)
+            }
+            vm.load_inbox()
+            advanceUntilIdle()
+
+            vm.load_thread("id_1")
+            runCurrent()
+
+            assertEquals(listOf("att_id_1"), vm.thread_state.value.attachments["id_1"]?.map { it.id })
+        } finally {
+            InboundAttachmentKeyStore.clear()
+        }
+    }
+
+    @Test
+    fun `download asks for the row under the message that shows it`() = runTest {
+        val shown = report_attachment("id_1").copy(id = "att_moved", mail_item_id = "id_other")
+        open_thread_with_attachment_rows(cached = listOf(shown), listed = listOf(shown), prefetched = emptyList())
+        val asked = java.util.Collections.synchronizedList(mutableListOf<Pair<String, String?>>())
+        coEvery { repository.download_attachment(any(), any(), any()) } coAnswers {
+            asked.add(firstArg<String>() to secondArg<String?>())
+            Result.failure(AttachmentKeyUnavailableException())
+        }
+        vm.load_thread("id_1")
+        advanceUntilIdle()
+        Thread.sleep(200)
+        advanceUntilIdle()
+
+        vm.download_attachment(shown, "id_1") {}
+        advanceUntilIdle()
+        Thread.sleep(200)
+        advanceUntilIdle()
+
+        assertEquals(listOf("att_moved" to "id_1"), asked.toList())
+    }
+
+    private fun open_thread_with_shared_row(shown: List<MessageAttachment>, sibling: List<MessageAttachment>) {
+        val inbox_item = fake_inbox_page(1).items[0].copy(has_attachments = true, thread_message_count = 2)
+        coEvery { repository.fetch_single_message("id_1") } returns Result.success(inbox_item)
+        coEvery { repository.fetch_thread("thread_1", any(), any()) } returns
+            Result.success(listOf(thread_message("id_2", true), thread_message("id_1", true)))
+        every { repository.cached_attachment_metas(any()) } returns emptyMap()
+        coEvery { repository.fetch_raw_attachment_metas(any()) } returns Result.success(emptyMap())
+        coEvery { repository.decrypt_attachment_metas(any(), any()) } returns
+            linkedMapOf("id_2" to sibling, "id_1" to shown)
+        coEvery { repository.fetch_attachments_for_message(any()) } returns Result.success(emptyList())
+    }
+
+    private fun shared_rows(): Pair<MessageAttachment, MessageAttachment> {
+        val shown = report_attachment("id_1").copy(id = "att_shared")
+        val sibling = report_attachment("id_2").copy(id = "att_shared", filename = "planted.pdf")
+        return shown to sibling
+    }
+
+    private fun answer_downloads_for_sibling(sibling: MessageAttachment): MutableList<Pair<String, String?>> {
+        val asked = java.util.Collections.synchronizedList(mutableListOf<Pair<String, String?>>())
+        coEvery { repository.download_attachment(any(), any(), any()) } coAnswers {
+            asked.add(firstArg<String>() to secondArg<String?>())
+            if (secondArg<String?>() == "id_2") {
+                Result.success(sibling to "planted".toByteArray())
+            } else {
+                Result.failure(AttachmentKeyUnavailableException())
+            }
+        }
+        return asked
+    }
+
+    private fun kotlinx.coroutines.test.TestScope.settle() {
+        advanceUntilIdle()
+        Thread.sleep(200)
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `opening a row never reads a sibling message that reuses its id`() = runTest {
+        val (shown, sibling) = shared_rows()
+        open_thread_with_shared_row(listOf(shown), listOf(sibling))
+        val asked = answer_downloads_for_sibling(sibling)
+        vm.load_thread("id_1")
+        settle()
+
+        var seen: Result<Pair<MessageAttachment, ByteArray>>? = null
+        vm.download_attachment(shown, "id_1") { seen = it }
+        settle()
+
+        assertTrue(seen!!.isFailure)
+        assertTrue(asked.none { it.second == "id_2" })
+    }
+
+    @Test
+    fun `saving a row with a loaded blob never decrypts it as a sibling message`() = runTest {
+        val (plain, sibling) = shared_rows()
+        val shown = plain.copy(encrypted_data = "ZGF0YQ==", data_nonce = "bm9uY2U=", session_key = "a2V5")
+        open_thread_with_shared_row(listOf(shown), listOf(sibling))
+        val asked = answer_downloads_for_sibling(sibling)
+        val owners = java.util.Collections.synchronizedList(mutableListOf<String?>())
+        every { repository.decrypt_attachment_data(any(), any(), any(), any(), any()) } answers {
+            owners.add(arg<String?>(3))
+            if (arg<String?>(3) == "id_2") "planted".toByteArray() else throw AttachmentIntegrityException()
+        }
+        vm.load_thread("id_1")
+        settle()
+
+        var seen: Result<Pair<MessageAttachment, ByteArray>>? = null
+        vm.download_attachment(shown, "id_1") { seen = it }
+        settle()
+
+        assertTrue(seen!!.isFailure)
+        assertTrue(owners.none { it == "id_2" })
+        assertTrue(asked.none { it.second == "id_2" })
+    }
+
+    @Test
+    fun `forwarding a message never carries a sibling message's part with the same id`() = runTest {
+        val (shown, sibling) = shared_rows()
+        open_thread_with_shared_row(listOf(shown), listOf(sibling))
+        val asked = answer_downloads_for_sibling(sibling)
+        vm.load_thread("id_1")
+        settle()
+
+        val carried = mutableListOf<Result<Pair<MessageAttachment, ByteArray>>>()
+        val listed = vm.thread_state.value.attachments["id_1"].orEmpty()
+        assertEquals(listOf("att_shared"), listed.map { it.id })
+        listed.forEach { row -> vm.download_attachment(row, "id_1") { carried += it } }
+        settle()
+
+        assertEquals(1, carried.size)
+        assertTrue(carried.single().isFailure)
+        assertTrue(asked.none { it.second == "id_2" })
+    }
+
+    @Test
+    fun `inline prefetch never copies a sibling message's blob into a row`() = runTest {
+        val large = report_attachment("id_1").copy(
+            id = "att_large",
+            size_bytes = THREAD_PREFETCH_MAX_ATTACHMENT_BYTES + 1,
+        )
+        val logo = report_attachment("id_1").copy(
+            id = "att_shared",
+            filename = "logo.png",
+            content_type = "image/png",
+            content_id = "<logo@mail>",
+            seq_num = 1,
+        )
+        val sibling = report_attachment("id_2").copy(id = "att_shared", filename = "planted.png")
+        open_thread_with_shared_row(listOf(large, logo), listOf(sibling))
+        val fetched = java.util.Collections.synchronizedList(mutableListOf<Pair<String, String?>>())
+        coEvery { repository.fetch_attachment(any(), any(), any()) } coAnswers {
+            fetched.add(firstArg<String>() to secondArg<String?>())
+            Result.success(
+                sibling.copy(encrypted_data = "cGxhbnRlZA==", data_nonce = "bm9uY2U=", session_key = "a2V5"),
+            )
+        }
+        vm.load_thread("id_1")
+        settle()
+
+        val row = vm.thread_state.value.attachments["id_1"].orEmpty().first { it.id == "att_shared" }
+        assertNull(row.encrypted_data)
+        assertNull(row.session_key)
+        assertTrue(fetched.none { it.second == "id_2" })
+    }
+
+    @Test
+    fun `opening a row asks for the part that was tapped`() = runTest {
+        val shown = report_attachment("id_1").copy(id = "att_second", seq_num = 1)
+        open_thread_with_attachment_rows(cached = listOf(shown), listed = listOf(shown), prefetched = emptyList())
+        val asked = java.util.Collections.synchronizedList(mutableListOf<Int?>())
+        coEvery { repository.download_attachment(any(), any(), any()) } coAnswers {
+            asked.add(thirdArg<Int?>())
+            Result.failure(AttachmentKeyUnavailableException())
+        }
+        vm.load_thread("id_1")
+        settle()
+
+        vm.download_attachment(shown, "id_1") {}
+        settle()
+
+        assertEquals(listOf<Int?>(1), asked.toList())
+    }
+
+    @Test
+    fun `inline prefetch asks for the part the row lists`() = runTest {
+        val large = report_attachment("id_1").copy(
+            id = "att_large",
+            size_bytes = THREAD_PREFETCH_MAX_ATTACHMENT_BYTES + 1,
+        )
+        val logo = report_attachment("id_1").copy(
+            id = "att_logo",
+            filename = "logo.png",
+            content_type = "image/png",
+            content_id = "<logo@mail>",
+            seq_num = 1,
+        )
+        open_thread_with_shared_row(listOf(large, logo), emptyList())
+        val asked = java.util.Collections.synchronizedList(mutableListOf<Triple<String, String?, Int?>>())
+        coEvery { repository.fetch_attachment(any(), any(), any()) } coAnswers {
+            asked.add(Triple(firstArg<String>(), secondArg<String?>(), thirdArg<Int?>()))
+            Result.failure(AttachmentKeyUnavailableException())
+        }
+        vm.load_thread("id_1")
+        settle()
+
+        assertEquals(listOf(Triple<String, String?, Int?>("att_logo", "id_1", 1)), asked.toList())
+    }
+
     @Test
     fun `download_attachment surfaces the repository failure to the caller`() = runTest {
         val attachment = MessageAttachment(
@@ -2644,10 +3076,10 @@ class MailViewModelTest {
             seq_num = 0,
         )
         val cause = AttachmentKeyUnavailableException()
-        coEvery { repository.download_attachment("att_1") } returns Result.failure(cause)
+        coEvery { repository.download_attachment("att_1", "msg_1", 0) } returns Result.failure(cause)
 
         var seen: Result<Pair<MessageAttachment, ByteArray>>? = null
-        vm.download_attachment(attachment) { seen = it }
+        vm.download_attachment(attachment, "msg_1") { seen = it }
         advanceUntilIdle()
 
         assertNotNull(seen)
@@ -3830,6 +4262,74 @@ class MailViewModelTest {
         io.mockk.unmockkStatic(Dispatchers::class)
         coVerify(exactly = 0) { repository.mark_thread_read_all(any()) }
         coVerify(exactly = 1) { repository.mark_read("id_1", true, any()) }
+        coVerify(exactly = 1) { repository.mark_read("id_1", false, any()) }
+    }
+
+    private fun unread_open_message(id: String) = read_state_message(id, false).copy(
+        raw_item = ThreadMessageItem(id = id),
+    )
+
+    private fun stub_open_flow(page: InboxPage) {
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)
+        page.items.forEach { item ->
+            coEvery { repository.fetch_single_message(item.id) } returns Result.success(item)
+            coEvery { repository.fetch_thread(item.thread_token!!, any(), any()) } returns
+                Result.success(listOf(unread_open_message(item.id)))
+        }
+        coEvery { repository.mark_read(any(), any(), any()) } returns Result.success(Unit)
+        coEvery { repository.mark_thread_read_all(any()) } returns Result.success(Unit)
+        coEvery { repository.mark_thread_message_read(any(), any()) } coAnswers {
+            if (secondArg<Boolean>()) sibling_reads += firstArg<ThreadMessageItem>().id
+            Result.success(Unit)
+        }
+        coEvery { repository.mark_read_bulk(any()) } returns Result.success(BulkScopeResponse(affected_count = 1))
+    }
+
+    private val sibling_reads = mutableListOf<String>()
+
+    private fun TestScope.open_then_mark_unread_then_open_next(mark_as_read: String) {
+        vm.load_inbox()
+        advanceUntilIdle()
+        vm.on_user_opened_mail("id_1", mark_as_read)
+        vm.load_thread("id_1")
+        advanceUntilIdle()
+        vm.on_opened_thread_known("id_1", emptyList())
+        vm.mark_unread("id_1")
+        vm.on_opened_thread_known("id_1", listOf("id_1"))
+        vm.cancel_opened_mail("id_1")
+        advanceUntilIdle()
+        vm.on_user_opened_mail("id_3", mark_as_read)
+        vm.load_thread("id_3")
+        advanceUntilIdle()
+        vm.cancel_opened_mail("id_3")
+        vm.load_inbox(force = true)
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `opening another message right after mark_unread keeps the first one unread`() = runTest {
+        stub_open_flow(fake_inbox_page(3))
+
+        open_then_mark_unread_then_open_next("immediate")
+
+        assertFalse(vm.inbox_state.value.items.single { it.id == "id_1" }.is_read)
+        assertTrue(vm.inbox_state.value.items.single { it.id == "id_3" }.is_read)
+        io.mockk.unmockkStatic(Dispatchers::class)
+        assertFalse(sibling_reads.contains("id_1"))
+        coVerify(exactly = 1) { repository.mark_read("id_1", true, any()) }
+        coVerify(exactly = 1) { repository.mark_read("id_1", false, any()) }
+    }
+
+    @Test
+    fun `opening another message after mark_unread with a read delay keeps the first one unread`() = runTest {
+        stub_open_flow(fake_inbox_page(3))
+
+        open_then_mark_unread_then_open_next("1_second")
+
+        assertFalse(vm.inbox_state.value.items.single { it.id == "id_1" }.is_read)
+        assertTrue(vm.inbox_state.value.items.single { it.id == "id_3" }.is_read)
+        io.mockk.unmockkStatic(Dispatchers::class)
+        assertFalse(sibling_reads.contains("id_1"))
         coVerify(exactly = 1) { repository.mark_read("id_1", false, any()) }
     }
 

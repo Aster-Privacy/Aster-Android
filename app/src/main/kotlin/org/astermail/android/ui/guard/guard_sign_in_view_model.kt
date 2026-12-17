@@ -44,6 +44,7 @@ import kotlinx.coroutines.withContext
 import org.astermail.android.api.ApiError
 import org.astermail.android.api.GUARD_CODE_INVALID_CODE
 import org.astermail.android.api.GUARD_PAUSED_CODE
+import org.astermail.android.api.GUARD_RESCUE_CODE_INCOMPLETE_CODE
 import org.astermail.android.api.GUARD_REQUEST_GONE_CODE
 import org.astermail.android.api.GUARD_WRONG_NUMBER_CODE
 import org.astermail.android.api.api_error_code
@@ -62,6 +63,7 @@ import org.astermail.android.crypto.guard.GuardActionCode
 import org.astermail.android.crypto.guard.GuardCode
 import org.astermail.android.crypto.guard.GuardContextSeal
 import org.astermail.android.crypto.guard.GuardDigests
+import org.astermail.android.crypto.guard.RescueProblem
 import org.astermail.android.guard.GuardActionKey
 import org.astermail.android.guard.GuardDeviceStore
 import org.astermail.android.guard.generate_box_keys
@@ -158,6 +160,7 @@ enum class guard_resume_block { unlock, network }
 
 sealed interface guard_rescue_notice {
     data object invalid : guard_rescue_notice
+    data object incomplete : guard_rescue_notice
     data class retry(val retry_after_secs: Long) : guard_rescue_notice
     data class error(val message: org.astermail.android.guard.guard_error_message) : guard_rescue_notice
 }
@@ -169,6 +172,7 @@ sealed interface guard_wait_state {
         val seconds_left: Long,
         val notice: guard_wait_notice? = null,
         val expires_at_ms: Long = 0L,
+        val can_approve: Boolean = true,
     ) : guard_wait_state
     data class retry(val retry_after_secs: Long) : guard_wait_state
     data class paused(val retry_after_secs: Long, val ends_at_ms: Long) : guard_wait_state
@@ -186,6 +190,11 @@ sealed interface guard_wait_state {
     data object rescue_applied : guard_wait_state
     data object rescue_stopped : guard_wait_state
 }
+
+internal fun guard_methods_allow_approval(methods: List<String>): Boolean =
+    methods.isEmpty() || GUARD_METHOD_APPROVE in methods
+
+private const val GUARD_METHOD_APPROVE = "approve"
 
 const val GUARD_POLL_INTERVAL_MS = 2_000L
 const val GUARD_RESCUE_POLL_INTERVAL_MS = 60_000L
@@ -289,9 +298,12 @@ class GuardSignInViewModel @Inject constructor(
         val current = _state.value as? guard_wait_state.rescue_entry ?: return
         if (current.busy) return
         val c = challenge ?: return
+        val problem = GuardCode.rescue_problem(input)
         val normalized = GuardCode.normalize_rescue(input)
-        if (normalized == null) {
-            _state.value = current.copy(notice = guard_rescue_notice.invalid)
+        if (problem != null || normalized == null) {
+            _state.value = current.copy(
+                notice = if (problem == RescueProblem.incomplete) guard_rescue_notice.incomplete else guard_rescue_notice.invalid,
+            )
             return
         }
         _state.value = current.copy(busy = true)
@@ -665,6 +677,7 @@ class GuardSignInViewModel @Inject constructor(
         t is ApiError.NetworkError || t is ApiError.ServerError || t is java.io.IOException
 
     private fun rescue_notice_for(t: Throwable): guard_rescue_notice {
+        if (api_error_code(t) == GUARD_RESCUE_CODE_INCOMPLETE_CODE) return guard_rescue_notice.incomplete
         if (!is_transient_error(t)) return guard_rescue_notice.invalid
         return org.astermail.android.guard.guard_error_message_for(t)?.let { guard_rescue_notice.error(it) }
             ?: guard_rescue_notice.invalid
@@ -678,7 +691,8 @@ class GuardSignInViewModel @Inject constructor(
         if (current is guard_wait_state.waiting) _state.value = current.copy(notice = notice)
     }
 
-    private fun waiting_state(notice: guard_wait_notice?) = guard_wait_state.waiting(number, seconds_left(), notice, expires_at_ms)
+    private fun waiting_state(notice: guard_wait_notice?) =
+        guard_wait_state.waiting(number, seconds_left(), notice, expires_at_ms, guard_methods_allow_approval(challenge?.methods.orEmpty()))
 
     private fun seconds_left(): Long = ((expires_at_ms - deps.now_ms()) / 1000).coerceAtLeast(0)
 

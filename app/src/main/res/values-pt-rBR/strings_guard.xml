@@ -68,9 +68,10 @@
     <string name="guard_approve_place_unknown">Não disponível</string>
     <string name="guard_approve_unlock">Desbloquear</string>
     <string name="guard_approve_denied_title">Login bloqueado</string>
-    <string name="guard_rescue_hint">Digite o código de resgate que você salvou ao configurar o Guard. Sua conta abre após uma espera de 72 horas, e seus dispositivos podem impedir isso.</string>
+    <string name="guard_rescue_hint">Digite o código de resgate inteiro, com os cinco grupos juntos. Sua conta abre após uma espera de 72 horas, e seus dispositivos podem impedir isso.</string>
     <string name="guard_rescue_submit">Iniciar resgate</string>
     <string name="guard_rescue_invalid">Esse código de resgate não funcionou. Verifique-o e tente novamente.</string>
+    <string name="guard_rescue_incomplete">Isso é só uma parte do seu código de resgate. Ele é um único código de 25 caracteres, então digite os cinco grupos juntos.</string>
     <string name="guard_rescue_started">Resgate iniciado. Você pode fazer login depois de %1$s. Até lá, qualquer dispositivo conectado pode interrompê-lo.</string>
     <string name="guard_rescue_waiting_title">Resgate em andamento</string>
     <string name="guard_rescue_applied_title">Resgate concluído</string>
@@ -87,6 +88,8 @@
     <string name="guard_rescue_banner">Alguém iniciou um resgate que desativa o Aster Guard.</string>
     <string name="guard_rescue_banner_stop">Interromper resgate</string>
     <string name="guard_wait_body">Abra o Aster em um dispositivo com o Aster Guard ativado, como o navegador ou o app para computador que você usou para ativá-lo. Abra a solicitação lá e digite este número para aprová-la.</string>
+    <string name="guard_wait_no_approver_title">Verifique este login</string>
+    <string name="guard_wait_no_approver_body">Nenhum dos seus dispositivos pode aprovar este login. Digite um código do Aster Guard em um dos seus dispositivos ou use seu código de resgate.</string>
     <string name="guard_wait_expired">Esta solicitação expirou. Para continuar, entre novamente.</string>
     <string name="guard_wait_denied">Este login foi negado em outro dispositivo.</string>
     <string name="guard_wait_held">Você pode concluir o login neste celular depois de %1$s.</string>
@@ -157,6 +160,7 @@
     <string name="guard_switch_recovery_wait">Espera de recuperação</string>
     <string name="guard_switch_recovery_wait_body">A recuperação da conta leva 72 horas, para você ter tempo de interrompê-la.</string>
     <string name="guard_setup_rescue_body">Se você perder este celular, seu código de resgate é a forma de voltar à sua conta. Guarde-o em um lugar seguro e offline. A Aster não pode mostrá-lo novamente.</string>
+    <string name="guard_setup_rescue_one_code">Este é um único código, não cinco códigos separados. Ao usá-lo, digite todos os 25 caracteres.</string>
     <string name="guard_setup_rescue_description">Código de resgate %1$s</string>
     <string name="guard_setup_save_file">Salvar como arquivo</string>
     <string name="guard_setup_confirm_title">Confirme seu código de resgate</string>
@@ -203,6 +207,7 @@
     <string name="guard_switches_turns_off_later">Será desativado após o período de espera.</string>
     <string name="guard_switches_paused">As solicitações de login estão pausadas até %1$s.</string>
     <string name="guard_switches_missing_rescue">Você não tem um código de resgate. Para manter uma forma de voltar à sua conta, crie um.</string>
+    <string name="guard_switches_single_approver">Apenas um dispositivo pode aprovar entradas. Se você perdê-lo, vai precisar do seu código de resgate para voltar a entrar. Para manter o acesso à sua conta, adicione um segundo dispositivo Guard e guarde seu código de resgate em um lugar seguro.</string>
     <string name="guard_switches_not_guard_device">Para alterar essas configurações, use um dos seus dispositivos Guard.</string>
     <string name="guard_switches_canceled">Suas alterações não foram salvas. Para salvá-las, confirme sua identidade.</string>
     <string name="guard_switches_code_subtitle">Aprovar um login sem notificação</string>
@@ -411,4 +416,14 @@
     </plurals>
     <string name="guard_approve_unreachable_title">Não foi possível carregar esta solicitação</string>
     <string name="guard_approve_unreachable">O Aster Mail não conseguiu acessar o servidor. Verifique sua conexão e tente novamente.</string>
+    <string name="guard_step_up_code_used">Esse código já foi usado. Aguarde o app autenticador mostrar um novo código e digite-o.</string>
+    <string name="guard_error_backup_device_required">Para ativar o Aster Guard, primeiro faça login no Aster em um segundo dispositivo, como um computador ou outro celular.</string>
+    <string name="guard_error_no_approver">Nenhum dos seus dispositivos do Aster Guard pode aprovar isto. Saia da conta, entre novamente e use seu código de resgate.</string>
+    <string name="guard_error_phone_device_required">Para ativar esta configuração, primeiro adicione seu celular ao Aster Guard no app Aster Mail.</string>
+    <string name="guard_setup_needs_backup_title">Faça login primeiro em um segundo dispositivo</string>
+    <string name="guard_setup_needs_backup_body">Para ativar o Aster Guard, primeiro faça login no Aster em um segundo dispositivo, como um computador ou outro celular, e continue conectado nele. Se você perder este celular, esse dispositivo ajuda você a recuperar o acesso. Depois, toque em Verificar novamente.</string>
+    <string name="guard_setup_needs_backup_still">O Aster ainda não encontrou outro dispositivo conectado. Faça login em um computador ou outro celular e toque em Verificar novamente.</string>
+    <string name="guard_setup_check_again">Verificar novamente</string>
+    <string name="guard_setup_no_approver_title">Nenhum dispositivo pode aprovar este celular</string>
+    <string name="guard_setup_no_approver_body">O Aster Guard está ativado, mas no momento nenhum dispositivo pode aprovar novos dispositivos. Se você adicionou um dispositivo recentemente, ele poderá aprovar quando o período de espera terminar. Caso contrário, entre em contato com o suporte do Aster.</string>
 </resources>

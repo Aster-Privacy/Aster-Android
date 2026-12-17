@@ -26,25 +26,35 @@ object inline_images_memo {
     private const val capacity = 16
     private const val max_total_chars = 24_000_000L
 
-    private class memo_entry(val html_hash: Int, val html_length: Int, val images: Map<String, String>, val chars: Long)
+    private class memo_entry(
+        val html_hash: Int,
+        val html_length: Int,
+        val images: Map<String, String>,
+        val chars: Long,
+        val sealed: Boolean,
+    )
 
     private val lock = Any()
     private var total_chars = 0L
     private val entries = LinkedHashMap<String, memo_entry>(capacity, 0.75f, true)
 
-    fun get(message_id: String, html: String): Map<String, String>? {
+    fun get(message_id: String, html: String, sealed_known: Boolean = false): Map<String, String>? {
         if (html.isEmpty()) return null
         val entry = synchronized(lock) { entries[message_id] } ?: return null
+        if (sealed_known && !entry.sealed) return null
         return if (entry.html_length == html.length && entry.html_hash == html.hashCode()) entry.images else null
     }
 
-    fun put(message_id: String, html: String, images: Map<String, String>) {
-        if (html.isEmpty() || images.isEmpty()) return
+    fun put(message_id: String, html: String, images: Map<String, String>, sealed: Boolean = false) {
+        if (html.isEmpty() || images.isEmpty()) {
+            synchronized(lock) { entries.remove(message_id)?.let { total_chars -= it.chars } }
+            return
+        }
         val chars = images.values.sumOf { it.length.toLong() }
         if (chars > max_total_chars) return
         synchronized(lock) {
             entries.remove(message_id)?.let { total_chars -= it.chars }
-            entries[message_id] = memo_entry(html.hashCode(), html.length, images, chars)
+            entries[message_id] = memo_entry(html.hashCode(), html.length, images, chars, sealed)
             total_chars += chars
             val iterator = entries.entries.iterator()
             while ((entries.size > capacity || total_chars > max_total_chars) && iterator.hasNext()) {

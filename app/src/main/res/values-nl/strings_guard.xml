@@ -68,9 +68,10 @@
     <string name="guard_approve_place_unknown">Niet beschikbaar</string>
     <string name="guard_approve_unlock">Ontgrendelen</string>
     <string name="guard_approve_denied_title">Aanmelding geblokkeerd</string>
-    <string name="guard_rescue_hint">Voer de herstelcode in die je hebt bewaard toen je Guard instelde. Je account opent na een wachttijd van 72 uur, en je apparaten kunnen dat stoppen.</string>
+    <string name="guard_rescue_hint">Voer je volledige herstelcode in, met alle vijf groepen samen. Je account opent na een wachttijd van 72 uur, en je apparaten kunnen dat stoppen.</string>
     <string name="guard_rescue_submit">Herstel starten</string>
     <string name="guard_rescue_invalid">Die herstelcode werkte niet. Controleer de code en probeer het opnieuw.</string>
+    <string name="guard_rescue_incomplete">Dat is maar een deel van je herstelcode. Het is één code van 25 tekens, dus voer alle vijf groepen samen in.</string>
     <string name="guard_rescue_started">Herstel gestart. Je kunt je aanmelden na %1$s. Tot die tijd kan elk aangemeld apparaat het stoppen.</string>
     <string name="guard_rescue_waiting_title">Herstel bezig</string>
     <string name="guard_rescue_applied_title">Herstel voltooid</string>
@@ -87,6 +88,8 @@
     <string name="guard_rescue_banner">Iemand heeft een herstel gestart dat Aster Guard uitschakelt.</string>
     <string name="guard_rescue_banner_stop">Herstel stoppen</string>
     <string name="guard_wait_body">Open Aster op een apparaat waarop Aster Guard aanstaat, zoals de browser of desktop-app waarmee je het hebt aangezet. Open daar het verzoek en voer dit getal in om het goed te keuren.</string>
+    <string name="guard_wait_no_approver_title">Verifieer deze aanmelding</string>
+    <string name="guard_wait_no_approver_body">Geen van je apparaten kan deze aanmelding goedkeuren. Voer een code uit Aster Guard op een van je apparaten in of gebruik je herstelcode.</string>
     <string name="guard_wait_expired">Dit verzoek is verlopen. Meld je opnieuw aan om door te gaan.</string>
     <string name="guard_wait_denied">Deze aanmelding is geweigerd op een ander apparaat.</string>
     <string name="guard_wait_held">Je kunt de aanmelding op deze telefoon na %1$s voltooien.</string>
@@ -157,6 +160,7 @@
     <string name="guard_switch_recovery_wait">Wachttijd voor herstel</string>
     <string name="guard_switch_recovery_wait_body">Accountherstel duurt 72 uur, zodat je tijd hebt om het te stoppen.</string>
     <string name="guard_setup_rescue_body">Als je deze telefoon kwijtraakt, kom je met je herstelcode weer in je account. Bewaar de code offline op een veilige plek. Aster kan de code niet nog een keer tonen.</string>
+    <string name="guard_setup_rescue_one_code">Dit is één code, geen vijf aparte codes. Als je de code gebruikt, voer je alle 25 tekens in.</string>
     <string name="guard_setup_rescue_description">Herstelcode %1$s</string>
     <string name="guard_setup_save_file">Opslaan als bestand</string>
     <string name="guard_setup_confirm_title">Bevestig je herstelcode</string>
@@ -202,6 +206,7 @@
     <string name="guard_switches_turns_off_later">Gaat uit na de wachttijd.</string>
     <string name="guard_switches_paused">Aanmeldverzoeken zijn gepauzeerd tot %1$s.</string>
     <string name="guard_switches_missing_rescue">Je hebt geen herstelcode. Maak er een aan, zodat je altijd een manier hebt om terug in je account te komen.</string>
+    <string name="guard_switches_single_approver">Maar één apparaat kan aanmeldingen goedkeuren. Als je het kwijtraakt, heb je je herstelcode nodig om er weer in te komen. Voeg een tweede Guard-apparaat toe en bewaar je herstelcode op een veilige plek, zodat je toegang tot je account houdt.</string>
     <string name="guard_switches_not_guard_device">Gebruik een van je Guard-apparaten om deze instellingen te wijzigen.</string>
     <string name="guard_switches_canceled">Je wijzigingen zijn niet opgeslagen. Bevestig dat jij het bent om ze op te slaan.</string>
     <string name="guard_switches_code_subtitle">Een aanmelding goedkeuren zonder melding</string>
@@ -402,4 +407,14 @@
     </plurals>
     <string name="guard_approve_unreachable_title">Dit verzoek kan niet worden geladen</string>
     <string name="guard_approve_unreachable">Aster Mail kon de server niet bereiken. Controleer je verbinding en probeer het opnieuw.</string>
+    <string name="guard_step_up_code_used">Deze code is al gebruikt. Wacht tot je authenticator-app een nieuwe code toont en voer die dan in.</string>
+    <string name="guard_error_backup_device_required">Om Aster Guard in te schakelen, meld je je eerst aan bij Aster op een tweede apparaat, zoals een computer of een andere telefoon.</string>
+    <string name="guard_error_no_approver">Geen van je Aster Guard-apparaten kan dit goedkeuren. Log uit, meld je opnieuw aan en gebruik je herstelcode.</string>
+    <string name="guard_error_phone_device_required">Als je deze instelling wilt inschakelen, voeg je eerst je telefoon toe aan Aster Guard in de Aster Mail-app.</string>
+    <string name="guard_setup_needs_backup_title">Meld je eerst aan op een tweede apparaat</string>
+    <string name="guard_setup_needs_backup_body">Om Aster Guard in te schakelen, meld je je eerst aan bij Aster op een tweede apparaat, zoals een computer of een andere telefoon, en blijf je daar aangemeld. Als je deze telefoon kwijtraakt, helpt dat apparaat je weer toegang te krijgen. Tik daarna op Opnieuw controleren.</string>
+    <string name="guard_setup_needs_backup_still">Aster vindt nog geen ander aangemeld apparaat. Meld je aan op een computer of een andere telefoon en tik daarna op Opnieuw controleren.</string>
+    <string name="guard_setup_check_again">Opnieuw controleren</string>
+    <string name="guard_setup_no_approver_title">Geen apparaat kan deze telefoon goedkeuren</string>
+    <string name="guard_setup_no_approver_body">Aster Guard staat aan, maar op dit moment kan geen apparaat nieuwe apparaten goedkeuren. Als je onlangs een apparaat hebt toegevoegd, kan het goedkeuren zodra de wachttijd voorbij is. Neem anders contact op met de ondersteuning van Aster.</string>
 </resources>
