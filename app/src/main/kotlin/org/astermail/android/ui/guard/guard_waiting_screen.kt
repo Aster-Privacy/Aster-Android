@@ -185,7 +185,7 @@ fun guard_waiting_screen(
                 )
                 is guard_wait_state.waiting -> guard_wizard_scaffold(
                     step = 0,
-                    title = stringResource(R.string.guard_wait_title),
+                    title = stringResource(guard_wait_heading_for(state.can_approve)),
                     body = stringResource(if (state.can_approve) R.string.guard_wait_body else R.string.guard_wait_no_approver_body),
                     on_back = on_back,
                     on_close = null,
@@ -368,6 +368,9 @@ internal fun guard_wait_result_for(state: guard_wait_state): guard_wait_result =
     }
     else -> guard_wait_result(R.string.guard_wait_failed_title, R.string.guard_wait_failed, R.string.guard_wait_sign_in_again)
 }
+
+internal fun guard_wait_heading_for(can_approve: Boolean): Int =
+    if (can_approve) R.string.guard_wait_title else R.string.guard_wait_no_approver_title
 
 internal fun guard_wait_title_for(state: guard_wait_state): Int = when (state) {
     guard_wait_state.starting, is guard_wait_state.waiting -> R.string.guard_wait_title

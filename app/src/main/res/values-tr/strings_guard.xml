@@ -88,7 +88,8 @@
     <string name="guard_rescue_banner">Biri Aster Guard\'ı kapatan bir kurtarma başlattı.</string>
     <string name="guard_rescue_banner_stop">Kurtarmayı durdur</string>
     <string name="guard_wait_body">Aster\'ı, Aster Guard\'ın açık olduğu bir cihazda açın; örneğin onu açmak için kullandığınız tarayıcıda veya masaüstü uygulamasında. İsteği orada açın ve onaylamak için bu sayıyı girin.</string>
-    <string name="guard_wait_no_approver_body">None of your devices can approve this sign-in. Enter a code from Aster Guard on one of your devices, or use your rescue code.</string>
+    <string name="guard_wait_no_approver_title">Bu oturum açmayı doğrulayın</string>
+    <string name="guard_wait_no_approver_body">Cihazlarınızın hiçbiri bu oturum açmayı onaylayamıyor. Cihazlarınızdan birindeki Aster Guard kodunu girin veya kurtarma kodunuzu kullanın.</string>
     <string name="guard_wait_expired">Bu isteğin süresi doldu. Devam etmek için tekrar oturum açın.</string>
     <string name="guard_wait_denied">Bu oturum açma işlemi başka bir cihazda reddedildi.</string>
     <string name="guard_wait_held">Bu telefonda oturum açmayı %1$s sonrasında tamamlayabilirsiniz.</string>

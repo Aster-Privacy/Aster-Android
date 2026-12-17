@@ -88,7 +88,8 @@
     <string name="guard_rescue_banner">有人发起了将关闭 Aster Guard 的救援。</string>
     <string name="guard_rescue_banner_stop">停止救援</string>
     <string name="guard_wait_body">在已开启 Aster Guard 的设备上打开 Aster，例如你开启它时使用的浏览器或桌面应用。在那里打开请求并输入此数字以批准。</string>
-    <string name="guard_wait_no_approver_body">None of your devices can approve this sign-in. Enter a code from Aster Guard on one of your devices, or use your rescue code.</string>
+    <string name="guard_wait_no_approver_title">验证此次登录</string>
+    <string name="guard_wait_no_approver_body">您的设备均无法批准此次登录。请输入您某台设备上 Aster Guard 显示的代码，或使用您的救援代码。</string>
     <string name="guard_wait_expired">此请求已过期。要继续，请重新登录。</string>
     <string name="guard_wait_denied">此次登录已在另一台设备上被拒绝。</string>
     <string name="guard_wait_held">您可以在 %1$s 之后在此手机上完成登录。</string>

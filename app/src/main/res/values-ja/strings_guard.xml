@@ -88,7 +88,8 @@
     <string name="guard_rescue_banner">Aster Guard をオフにするレスキューが開始されました。</string>
     <string name="guard_rescue_banner_stop">レスキューを停止</string>
     <string name="guard_wait_body">Aster Guard がオンのデバイス（オンにするときに使ったブラウザやデスクトップアプリなど）で Aster を開いてください。そこでリクエストを開き、この番号を入力して承認します。</string>
-    <string name="guard_wait_no_approver_body">None of your devices can approve this sign-in. Enter a code from Aster Guard on one of your devices, or use your rescue code.</string>
+    <string name="guard_wait_no_approver_title">このサインインを確認</string>
+    <string name="guard_wait_no_approver_body">このサインインを承認できるデバイスがありません。お使いのデバイスの Aster Guard に表示されたコードを入力するか、レスキューコードを使用してください。</string>
     <string name="guard_wait_expired">このリクエストは期限切れです。続けるには、もう一度サインインしてください。</string>
     <string name="guard_wait_denied">このサインインは別のデバイスで拒否されました。</string>
     <string name="guard_wait_held">%1$s 以降に、このスマートフォンでサインインを完了できます。</string>

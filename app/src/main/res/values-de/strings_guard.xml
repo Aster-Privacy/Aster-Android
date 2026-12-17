@@ -88,7 +88,8 @@
     <string name="guard_rescue_banner">Jemand hat eine Rettung gestartet, die Aster Guard deaktiviert.</string>
     <string name="guard_rescue_banner_stop">Rettung stoppen</string>
     <string name="guard_wait_body">Öffne Aster auf einem Gerät, auf dem Aster Guard aktiviert ist, etwa im Browser oder in der Desktop-App, mit der du es aktiviert hast. Öffne dort die Anfrage und gib diese Zahl ein, um sie zu bestätigen.</string>
-    <string name="guard_wait_no_approver_body">None of your devices can approve this sign-in. Enter a code from Aster Guard on one of your devices, or use your rescue code.</string>
+    <string name="guard_wait_no_approver_title">Diese Anmeldung bestätigen</string>
+    <string name="guard_wait_no_approver_body">Keines deiner Geräte kann diese Anmeldung bestätigen. Gib einen Code aus Aster Guard auf einem deiner Geräte ein oder verwende deinen Wiederherstellungscode.</string>
     <string name="guard_wait_expired">Diese Anfrage ist abgelaufen. Um fortzufahren, melden Sie sich erneut an.</string>
     <string name="guard_wait_denied">Diese Anmeldung wurde auf einem anderen Gerät abgelehnt.</string>
     <string name="guard_wait_held">Sie können die Anmeldung auf diesem Telefon nach %1$s abschließen.</string>

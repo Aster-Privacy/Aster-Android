@@ -88,7 +88,8 @@
     <string name="guard_rescue_banner">Кто-то начал восстановление, которое выключит Aster Guard.</string>
     <string name="guard_rescue_banner_stop">Остановить восстановление</string>
     <string name="guard_wait_body">Откройте Aster на устройстве, где включен Aster Guard, например в браузере или приложении для компьютера, в котором вы его включили. Откройте там запрос и введите это число, чтобы подтвердить его.</string>
-    <string name="guard_wait_no_approver_body">None of your devices can approve this sign-in. Enter a code from Aster Guard on one of your devices, or use your rescue code.</string>
+    <string name="guard_wait_no_approver_title">Подтвердите вход кодом</string>
+    <string name="guard_wait_no_approver_body">Ни одно из ваших устройств не может подтвердить этот вход. Введите код из Aster Guard на одном из ваших устройств или используйте код восстановления.</string>
     <string name="guard_wait_expired">Срок действия этого запроса истёк. Чтобы продолжить, войдите снова.</string>
     <string name="guard_wait_denied">Этот вход был отклонен на другом устройстве.</string>
     <string name="guard_wait_held">Вы сможете завершить вход на этом телефоне после %1$s.</string>

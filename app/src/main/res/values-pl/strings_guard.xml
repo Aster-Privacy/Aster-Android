@@ -88,7 +88,8 @@
     <string name="guard_rescue_banner">Ktoś rozpoczął odzyskiwanie, które wyłączy Aster Guard.</string>
     <string name="guard_rescue_banner_stop">Zatrzymaj odzyskiwanie</string>
     <string name="guard_wait_body">Otwórz Aster na urządzeniu z włączonym Aster Guard, na przykład w przeglądarce lub aplikacji na komputer, w której go włączono. Otwórz tam prośbę i wpisz tę liczbę, aby ją zatwierdzić.</string>
-    <string name="guard_wait_no_approver_body">None of your devices can approve this sign-in. Enter a code from Aster Guard on one of your devices, or use your rescue code.</string>
+    <string name="guard_wait_no_approver_title">Zweryfikuj to logowanie</string>
+    <string name="guard_wait_no_approver_body">Żadne z Twoich urządzeń nie może zatwierdzić tego logowania. Wpisz kod z Aster Guard na jednym ze swoich urządzeń lub użyj kodu ratunkowego.</string>
     <string name="guard_wait_expired">Ta prośba wygasła. Aby kontynuować, zaloguj się ponownie.</string>
     <string name="guard_wait_denied">To logowanie zostało odrzucone na innym urządzeniu.</string>
     <string name="guard_wait_held">Logowanie na tym telefonie możesz dokończyć po %1$s.</string>

@@ -87,7 +87,8 @@
     <string name="guard_rescue_banner">Qualcuno ha avviato un soccorso che disattiva Aster Guard.</string>
     <string name="guard_rescue_banner_stop">Ferma soccorso</string>
     <string name="guard_wait_body">Apri Aster su un dispositivo su cui Aster Guard è attivo, come il browser o l\'app desktop che hai usato per attivarlo. Apri lì la richiesta e inserisci questo numero per approvarla.</string>
-    <string name="guard_wait_no_approver_body">None of your devices can approve this sign-in. Enter a code from Aster Guard on one of your devices, or use your rescue code.</string>
+    <string name="guard_wait_no_approver_title">Verifica questo accesso</string>
+    <string name="guard_wait_no_approver_body">Nessuno dei tuoi dispositivi può approvare questo accesso. Inserisci un codice di Aster Guard da uno dei tuoi dispositivi oppure usa il tuo codice di emergenza.</string>
     <string name="guard_wait_expired">Questa richiesta è scaduta. Per continuare, accedi di nuovo.</string>
     <string name="guard_wait_denied">Questo accesso è stato rifiutato su un altro dispositivo.</string>
     <string name="guard_wait_held">Potrai completare l\'accesso su questo telefono dopo %1$s.</string>

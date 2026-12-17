@@ -22,6 +22,7 @@
 <resources>
     <string name="guard_wait_title">Approve this sign-in</string>
     <string name="guard_wait_body">Open Aster on a device where Aster Guard is on, such as the browser or desktop app you used to turn it on. Open the request there and enter this number to approve it.</string>
+    <string name="guard_wait_no_approver_title">Verify this sign-in</string>
     <string name="guard_wait_no_approver_body">None of your devices can approve this sign-in. Enter a code from Aster Guard on one of your devices, or use your rescue code.</string>
     <string name="guard_wait_code_action">Use a Guard code instead</string>
     <string name="guard_wait_rescue_action">Use your rescue code</string>

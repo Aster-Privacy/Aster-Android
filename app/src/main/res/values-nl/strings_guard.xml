@@ -88,7 +88,8 @@
     <string name="guard_rescue_banner">Iemand heeft een herstel gestart dat Aster Guard uitschakelt.</string>
     <string name="guard_rescue_banner_stop">Herstel stoppen</string>
     <string name="guard_wait_body">Open Aster op een apparaat waarop Aster Guard aanstaat, zoals de browser of desktop-app waarmee je het hebt aangezet. Open daar het verzoek en voer dit getal in om het goed te keuren.</string>
-    <string name="guard_wait_no_approver_body">None of your devices can approve this sign-in. Enter a code from Aster Guard on one of your devices, or use your rescue code.</string>
+    <string name="guard_wait_no_approver_title">Verifieer deze aanmelding</string>
+    <string name="guard_wait_no_approver_body">Geen van je apparaten kan deze aanmelding goedkeuren. Voer een code uit Aster Guard op een van je apparaten in of gebruik je herstelcode.</string>
     <string name="guard_wait_expired">Dit verzoek is verlopen. Meld je opnieuw aan om door te gaan.</string>
     <string name="guard_wait_denied">Deze aanmelding is geweigerd op een ander apparaat.</string>
     <string name="guard_wait_held">Je kunt de aanmelding op deze telefoon na %1$s voltooien.</string>

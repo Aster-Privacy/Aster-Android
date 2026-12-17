@@ -97,6 +97,8 @@ class GuardPolishTest {
         assertFalse(guard_methods_allow_approval(listOf("code", "rescue")))
         assertTrue(guard_methods_allow_approval(listOf("approve", "code")))
         assertTrue(guard_methods_allow_approval(emptyList()))
+        assertEquals(R.string.guard_wait_no_approver_title, guard_wait_heading_for(can_approve = false))
+        assertEquals(R.string.guard_wait_title, guard_wait_heading_for(can_approve = true))
     }
 
     @Test

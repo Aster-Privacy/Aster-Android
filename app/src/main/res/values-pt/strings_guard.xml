@@ -88,7 +88,8 @@
     <string name="guard_rescue_banner">Alguém iniciou um resgate que desativa o Aster Guard.</string>
     <string name="guard_rescue_banner_stop">Parar resgate</string>
     <string name="guard_wait_body">Abra o Aster num dispositivo com o Aster Guard ativado, como o navegador ou a app para computador que usou para o ativar. Abra lá o pedido e introduza este número para o aprovar.</string>
-    <string name="guard_wait_no_approver_body">None of your devices can approve this sign-in. Enter a code from Aster Guard on one of your devices, or use your rescue code.</string>
+    <string name="guard_wait_no_approver_title">Verifique este início de sessão</string>
+    <string name="guard_wait_no_approver_body">Nenhum dos seus dispositivos pode aprovar este início de sessão. Introduza um código do Aster Guard num dos seus dispositivos ou utilize o seu código de recuperação.</string>
     <string name="guard_wait_expired">Este pedido expirou. Para continuar, inicie sessão novamente.</string>
     <string name="guard_wait_denied">Este início de sessão foi recusado noutro dispositivo.</string>
     <string name="guard_wait_held">Pode concluir o início de sessão neste telemóvel depois de %1$s.</string>
