@@ -206,15 +206,20 @@ class RatchetDecryptor @Inject constructor(
                 PlaintextBinding(sender_email, conversation_id),
                 received_at_us,
                 sender_unauthenticated = !escrowed.verified,
-                delivery_identity = escrow_delivery_identity(envelope, sender_email, address),
+                delivery_identity = delivery_identity(envelope, sender_email, our_addresses),
             )
             return escrowed.plaintext
         }
         return null
     }
 
-    private fun escrow_delivery_identity(envelope: RatchetEnvelope, sender_email: String, address: String): String? =
-        envelope.sender_identity_key.takeUnless { is_own_identity_key(it, listOf(sender_email, address)) }
+    private fun delivery_identity(envelope: RatchetEnvelope, sender_email: String, our_addresses: List<String>): String? {
+        val claimed = envelope.sender_identity_key
+        if (!is_own_identity_key(claimed, our_addresses + sender_email)) return claimed
+        val sender = sender_email.trim().lowercase(java.util.Locale.ROOT)
+        val own_sender = sender.isNotEmpty() && our_addresses.any { it.trim().lowercase(java.util.Locale.ROOT) == sender }
+        return if (own_sender) null else ""
+    }
 
     private suspend fun any_sender_refused(
         sender_email: String,
@@ -371,7 +376,7 @@ class RatchetDecryptor @Inject constructor(
                 sender_email,
                 PlaintextBinding(sender_email, conversation_id),
                 received_at_us,
-                delivery_identity = escrow_delivery_identity(envelope, sender_email, address),
+                delivery_identity = delivery_identity(envelope, sender_email, our_addresses),
             )
             return escrowed.plaintext
         }
@@ -486,6 +491,7 @@ class RatchetDecryptor @Inject constructor(
                 message_id,
                 received_at_us,
                 sender_checks,
+                our_addresses,
             )
         }
 
@@ -497,7 +503,7 @@ class RatchetDecryptor @Inject constructor(
         var replayed: ReplayedOpeningException? = null
         for (entry in fallback) {
             val plaintext = try {
-                decrypt_entry(envelope, entry.key, entry.value, sender_email, message_id, received_at_us, sender_checks)
+                decrypt_entry(envelope, entry.key, entry.value, sender_email, message_id, received_at_us, sender_checks, our_addresses)
             } catch (c: kotlinx.coroutines.CancellationException) {
                 throw c
             } catch (r: ReplayedOpeningException) {
@@ -523,6 +529,7 @@ class RatchetDecryptor @Inject constructor(
         message_id: String?,
         received_at_us: Long?,
         sender_checks: Map<RatchetRecipientData, ByteArray?>,
+        our_addresses: List<String> = listOf(matched_address),
     ): String? {
         val conversation_id = X3dh.derive_conversation_id(matched_address, sender_email)
         val binding = PlaintextBinding(sender_email, conversation_id)
@@ -716,7 +723,7 @@ class RatchetDecryptor @Inject constructor(
                         binding,
                         received_at_us,
                         sender_unauthenticated = !escrowed.verified,
-                        delivery_identity = escrow_delivery_identity(envelope, sender_email, matched_address),
+                        delivery_identity = delivery_identity(envelope, sender_email, our_addresses),
                     )
                     return@with_lock escrowed.plaintext
                 }
@@ -781,9 +788,7 @@ class RatchetDecryptor @Inject constructor(
                     }
                     val lane_floor = effective_floor(lane_initial_floor, lane_noted)
                     val lane_dropped_at_cap = lane_noted == UnboundNoteResult.DROPPED
-                    val lane_sender = envelope.sender_identity_key.takeUnless {
-                        is_own_identity_key(it, listOf(sender_email, matched_address))
-                    }
+                    val lane_sender = delivery_identity(envelope, sender_email, our_addresses)
                     val lane_trusted = !lane_undecided && verdict == RecoveryLaneVerdict.CONFIRMED
                     val lane_replayed = lane_sender != null &&
                         judge_delivery(recipient, message_id, lane_sender, record = lane_trusted).let {

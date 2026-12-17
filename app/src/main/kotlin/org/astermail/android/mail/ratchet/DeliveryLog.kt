@@ -115,10 +115,24 @@ object DeliveryLog {
         return entries
     }
 
-    fun cap(entries: Map<String, DeliveryEntry>, limit: Int): List<DeliveryEntry> {
-        val all = entries.values.toList()
-        if (all.size <= limit) return all
-        return all.sortedWith(compareByDescending<DeliveryEntry> { it.t }.thenBy { it.k }).take(maxOf(limit, 0))
+    private val newest_first = compareByDescending<DeliveryEntry> { it.t }.thenBy { it.k }
+
+    fun cap(
+        entries: Map<String, DeliveryEntry>,
+        limit: Int,
+        sender_limit: Int? = null,
+        floor: Int? = null,
+    ): List<DeliveryEntry> {
+        val bounded = maxOf(limit, 0)
+        val per_sender = maxOf(sender_limit ?: (bounded / 8), 1)
+        val kept_floor = maxOf(floor ?: (bounded / 128), 1)
+        val groups = entries.values.groupBy { it.s }.values.map { it.sortedWith(newest_first).take(per_sender) }
+        val trimmed = groups.flatten()
+        if (trimmed.size <= bounded) return trimmed
+        val protected = groups.flatMap { it.take(kept_floor) }
+        if (protected.size >= bounded) return trimmed.sortedWith(newest_first).take(bounded)
+        val rest = groups.flatMap { it.drop(kept_floor) }
+        return protected + rest.sortedWith(newest_first).take(bounded - protected.size)
     }
 
     fun write(entries: Map<String, DeliveryEntry>, limit: Int = LOCAL_LIMIT): String =

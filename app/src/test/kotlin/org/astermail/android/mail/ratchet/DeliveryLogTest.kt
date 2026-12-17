@@ -95,22 +95,43 @@ class DeliveryLogTest {
     }
 
     @Test
-    fun `a full log drops its oldest entries first`() {
+    fun `one sender flooding the log only pushes out its own entries`() {
         val entries = DeliveryLog.read(null)
-        val older = (0 until 20).map { index -> DeliveryLog.item("older_$index").take(22) }
-        older.forEachIndexed { index, key ->
-            DeliveryLog.settle(entries, DeliveryEntry(key, DeliveryLog.item("o$index"), "olderAAA", index.toLong()))
+        val target = (0 until 20).map { index -> DeliveryLog.item("target_$index").take(22) }
+        target.forEachIndexed { index, key ->
+            DeliveryLog.settle(entries, DeliveryEntry(key, DeliveryLog.item("o$index"), "targetAA", index.toLong()))
         }
-        val newer = (0 until DeliveryLog.LOCAL_LIMIT).map { index -> DeliveryLog.item("newer_$index").take(22) }
-        newer.forEachIndexed { index, key ->
-            DeliveryLog.settle(entries, DeliveryEntry(key, DeliveryLog.item("n$index"), "newerAAA", 1000L + index))
+        val flood = (0 until DeliveryLog.LOCAL_LIMIT).map { index -> DeliveryLog.item("flood_$index").take(22) }
+        flood.forEachIndexed { index, key ->
+            DeliveryLog.settle(entries, DeliveryEntry(key, DeliveryLog.item("n$index"), "floodAAA", 1000L + index))
         }
 
         val kept = DeliveryLog.read(DeliveryLog.write(entries))
 
-        assertEquals(DeliveryLog.LOCAL_LIMIT, kept.size)
-        assertTrue(newer.all { it in kept })
-        assertTrue(older.none { it in kept })
+        assertTrue(target.all { it in kept })
+        assertEquals(DeliveryLog.LOCAL_LIMIT / 8, kept.values.count { it.s == "floodAAA" })
+        assertTrue(flood.last() in kept)
+    }
+
+    @Test
+    fun `a full log keeps each senders newest entries`() {
+        val entries = DeliveryLog.read(null)
+        repeat(3) { index ->
+            DeliveryLog.settle(entries, DeliveryEntry(DeliveryLog.item("target_$index"), DeliveryLog.item("t$index"), "targetAA", index.toLong()))
+        }
+        repeat(3) { sender ->
+            repeat(4) { index ->
+                DeliveryLog.settle(
+                    entries,
+                    DeliveryEntry(DeliveryLog.item("flood_${sender}_$index"), DeliveryLog.item("f${sender}_$index"), "f" + sender.toString().padStart(7, '0'), 100L + sender * 10 + index),
+                )
+            }
+        }
+
+        val kept = DeliveryLog.cap(entries, 10, sender_limit = 4, floor = 2)
+
+        assertEquals(10, kept.size)
+        assertEquals(listOf(1L, 2L), kept.filter { it.s == "targetAA" }.map { it.t }.sorted())
     }
 
     @Test
@@ -125,7 +146,7 @@ class DeliveryLogTest {
             DeliveryLog.settle(entries, DeliveryEntry(key, DeliveryLog.item("t$index"), "zzzzzzzz", 100L + index))
         }
 
-        val kept = DeliveryLog.cap(entries, 10)
+        val kept = DeliveryLog.cap(entries, 10, sender_limit = 10)
 
         assertEquals(10, kept.size)
         assertTrue(target.all { key -> kept.any { it.k == key } })

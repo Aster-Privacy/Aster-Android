@@ -765,6 +765,29 @@ class RatchetDecryptorTest {
     }
 
     @Test
+    fun `a saved copy claiming our own identity key still records its delivery`() = runTest {
+        val fixture = build_fixture()
+        val enc0 = DoubleRatchet.encrypt(fixture.sender_state, "from escrow")
+        val own_identity_raw = RatchetCrypto.b64_decode(fixture.receiver_keys.identity_public_b64)
+        val body = envelope_json(own_identity_raw, recipient_data_for(fixture, enc0))
+        val identity_pins = pin_store()
+        val session_key_store = SessionKeyStore(null).also { seed_session_key_store(it, fixture.receiver_keys) }
+
+        val decryptor = new_decryptor(
+            mockk(relaxed = true),
+            session_key_store,
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            identity_pins = identity_pins,
+            escrow = escrow_returning("from escrow"),
+        )
+        assertEquals("from escrow", decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_escrow_own"))
+
+        coVerify { identity_pins.judge_delivery(any(), DeliveryLog.item("msg_escrow_own"), DeliveryLog.UNATTRIBUTED, any(), true) }
+    }
+
+    @Test
     fun `a saved copy whose sealed bytes arrived under another item reads unverified`() = runTest {
         val fixture = build_fixture()
         val enc0 = DoubleRatchet.encrypt(fixture.sender_state, "from escrow")
@@ -978,6 +1001,7 @@ class RatchetDecryptorTest {
         fixture: Fixture,
         binding: RecoveryLaneBinding = RecoveryLaneBinding.NONE,
         reshape: (RatchetRecipientData) -> RatchetRecipientData = { it },
+        lane_sender: String = RatchetCrypto.b64_encode(fixture.sender_identity_raw),
     ): Pair<String, RatchetState> {
         val enc0 = DoubleRatchet.encrypt(fixture.sender_state, "first message")
         val receiver_state = receiver_state_from(fixture)
@@ -996,7 +1020,7 @@ class RatchetDecryptorTest {
         val enc2 = DoubleRatchet.encrypt(fixture.sender_state, "third message")
         val body = envelope_json(
             fixture.sender_identity_raw,
-            reshape(recipient_data_for(fixture, enc2).copy(recovery = lane_for(fixture, enc2, binding))),
+            reshape(recipient_data_for(fixture, enc2).copy(recovery = lane_for(fixture, enc2, binding, lane_sender))),
         )
         return body to stale_state
     }
@@ -1198,6 +1222,23 @@ class RatchetDecryptorTest {
         coVerify(exactly = 1) { plaintext_cache.put("msg_copy", "third message", true, any(), any()) }
         coVerify(exactly = 0) { plaintext_cache.put("msg_copy", "third message", false, any(), any()) }
     }
+
+    @Test
+    fun `a lane claiming our own identity key is still judged against earlier deliveries`() = runTest {
+        val fixture = build_fixture()
+        val (body, stale_state) = lane_only_body(fixture, lane_sender = fixture.receiver_keys.identity_public_b64)
+        val envelope = json.decodeFromString<RatchetEnvelope>(body)
+        val claimed = json.encodeToString(envelope.copy(sender_identity_key = fixture.receiver_keys.identity_public_b64))
+        val identity_pins = spyk(known_sender_store(fixture))
+        val stale = chain_lane_decryptor(fixture, stale_state, identity_pins)
+
+        assertEquals("third message", stale.try_decrypt(claimed, listOf(recipient_email), sender_email, "msg_lane_own"))
+
+        coVerify { identity_pins.judge_delivery(any(), DeliveryLog.item("msg_lane_own"), DeliveryLog.UNATTRIBUTED, any(), any()) }
+    }
+
+    private fun chain_lane_decryptor(fixture: Fixture, stale_state: RatchetState, identity_pins: RatchetIdentityPinStore): RatchetDecryptor =
+        lane_decryptor(fixture, stale_state, mockk(relaxed = true), escrow_returning(null), identity_pins, MemoryLaneReplayVault())
 
     private fun with_lane(body: String, change: (RecoveryLaneData?) -> RecoveryLaneData?): String {
         val envelope = json.decodeFromString<RatchetEnvelope>(body)
@@ -1911,6 +1952,7 @@ class RatchetDecryptorTest {
         fixture: Fixture,
         enc: DoubleRatchet.EncryptResult,
         binding: RecoveryLaneBinding = RecoveryLaneBinding.NONE,
+        lane_sender: String = RatchetCrypto.b64_encode(fixture.sender_identity_raw),
     ): RecoveryLaneData {
         val recipient_keys = RecoveryLane.RecipientKeys(fixture.receiver_keys.identity_public_b64, null)
         val sealed = when (binding) {
@@ -1939,7 +1981,7 @@ class RatchetDecryptorTest {
             RecoveryLaneBinding.NONE -> RecoveryLane.seal_unbound(
                 RatchetCrypto.b64_encode(enc.message_key),
                 fixture.conversation_id,
-                RatchetCrypto.b64_encode(fixture.sender_identity_raw),
+                lane_sender,
                 recipient_keys,
             )
         }
