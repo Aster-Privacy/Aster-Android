@@ -394,6 +394,7 @@ class AppLockStore @Inject constructor(
                 return false
             }
             LockKeyHolder.open(lock_key)
+            org.astermail.android.notifications.clear_sender_shortcuts(context)
             runCatching { BiometricUnlockGate.reset(context) }
             _config_version.update { it + 1 }
             mark_session_unlocked()
@@ -453,6 +454,7 @@ class AppLockStore @Inject constructor(
         if (stored) {
             write_marker(true)
             LockKeyHolder.open(lock_key)
+            org.astermail.android.notifications.clear_sender_shortcuts(context)
         }
         lock_key.fill(0)
         runCatching { BiometricUnlockGate.reset(context) }

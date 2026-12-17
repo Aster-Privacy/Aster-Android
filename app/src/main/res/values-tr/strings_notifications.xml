@@ -43,4 +43,5 @@
     <string name="push_distributor_fallback_body">%1$s kaldırıldığı için bildirimler artık Google Play Hizmetleri\'ni kullanıyor.</string>
     <string name="notif_channel_push_delivery_name">Bildirim iletimi</string>
     <string name="notif_channel_push_delivery_description">Bildirimlerinizi ileten uygulama değiştiğinde sizi bilgilendirir</string>
+    <string name="notif_conversation_self">Siz</string>
 </resources>

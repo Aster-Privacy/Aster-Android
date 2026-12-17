@@ -31,6 +31,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.Person
 import androidx.core.content.ContextCompat
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
@@ -932,6 +933,7 @@ class MailPollingWorker(
                 .edit()
                 .putBoolean(KEY_PRIVATE_NOTIFICATIONS, enabled)
                 .apply()
+            if (enabled) clear_sender_shortcuts(context)
         }
 
         fun is_notify_new_email(context: Context): Boolean {
@@ -1691,7 +1693,6 @@ class MailPollingWorker(
                 .setContentTitle(safe_sender)
                 .setContentText(one_line_subject)
                 .setDeleteIntent(dismiss_intent(context, message_id))
-            if (large_icon != null) builder.setLargeIcon(large_icon)
             if (item_id.isNotBlank()) {
                 val open_intent = mail_open_intent(context, item_id)
                 builder.setContentIntent(
@@ -1716,11 +1717,35 @@ class MailPollingWorker(
                 org.astermail.android.mail.safe_display_text(subject),
                 one_line_preview,
             )
-            if (body_text.isNotBlank()) {
-                builder.setStyle(
-                    NotificationCompat.BigTextStyle()
-                        .bigText("$one_line_subject\n$body_text"),
+            val conversation_key = sender_conversation_key(sender_email, safe_sender)
+            val sender_avatar = large_icon ?: NotificationAvatars.offline_icon(
+                context,
+                notification_initials_plan(safe_sender, sender_email.orEmpty()),
+            )
+            val sender_entry = sender_person(safe_sender, conversation_key, sender_avatar)
+            builder.setStyle(
+                NotificationCompat.MessagingStyle(
+                    Person.Builder()
+                        .setName(localized(context).getString(R.string.notif_conversation_self))
+                        .build(),
                 )
+                    .setGroupConversation(false)
+                    .addMessage(
+                        NotificationCompat.MessagingStyle.Message(
+                            conversation_message_text(one_line_subject, body_text),
+                            arrived_at_ms ?: System.currentTimeMillis(),
+                            sender_entry,
+                        ),
+                    ),
+            )
+            if (private_mode) {
+                clear_sender_shortcuts(context)
+            } else if (item_id.isNotBlank()) {
+                publish_sender_shortcut(
+                    context,
+                    sender_shortcut_id(current_account_tag(context), conversation_key),
+                    sender_entry,
+                )?.let { builder.setShortcutInfo(it) }
             }
             val lock_screen = message_lock_screen_policy(
                 private_mode,
@@ -1997,7 +2022,6 @@ class MailPollingWorker(
                 .build()
             val summary = NotificationCompat.Builder(context, active_channel_id(context))
                 .setSmallIcon(R.drawable.ic_notification)
-                .setLargeIcon(app_large_icon(context))
                 .setColor(0xFF3B82F6.toInt())
                 .setContentTitle(summary_title)
                 .setGroup(GROUP_KEY_NEW_MAIL)
@@ -2407,19 +2431,12 @@ class MailPollingWorker(
                 .setSilent(silent || (!sound && !vibrate))
                 .setOnlyAlertOnce(true)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setLargeIcon(app_large_icon(context))
                 .setColor(0xFF3B82F6.toInt())
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setCategory(NotificationCompat.CATEGORY_EMAIL)
                 .setContentIntent(pending)
                 .setAutoCancel(true)
         }
-
-        @Volatile
-        private var cached_large_icon: android.graphics.Bitmap? = null
-
-        private fun app_large_icon(context: Context) = cached_large_icon
-            ?: NotificationAvatars.app_icon(context)?.also { cached_large_icon = it }
     }
 }
 

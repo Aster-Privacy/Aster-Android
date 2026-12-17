@@ -43,4 +43,5 @@
     <string name="push_distributor_fallback_body">%1$s अनइंस्टॉल हो गया, इसलिए सूचनाएं अब Google Play सेवाओं का इस्तेमाल करती हैं।</string>
     <string name="notif_channel_push_delivery_name">सूचना डिलीवरी</string>
     <string name="notif_channel_push_delivery_description">सूचनाएं पहुंचाने वाला ऐप बदलने पर आपको बताता है</string>
+    <string name="notif_conversation_self">आप</string>
 </resources>

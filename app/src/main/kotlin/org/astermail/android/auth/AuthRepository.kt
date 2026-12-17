@@ -2207,6 +2207,7 @@ class AuthRepository @Inject constructor(
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
             nm?.cancelAll()
         }
+        org.astermail.android.notifications.clear_sender_shortcuts(context)
     }
 
     suspend fun save_recovery_email(email: String): Result<Unit> = runCatching {

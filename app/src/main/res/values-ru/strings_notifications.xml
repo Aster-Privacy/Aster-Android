@@ -43,4 +43,5 @@
     <string name="push_distributor_fallback_body">Приложение %1$s удалено, поэтому уведомления теперь используют сервисы Google Play.</string>
     <string name="notif_channel_push_delivery_name">Доставка уведомлений</string>
     <string name="notif_channel_push_delivery_description">Сообщает, когда меняется приложение, доставляющее ваши уведомления</string>
+    <string name="notif_conversation_self">Вы</string>
 </resources>

@@ -43,4 +43,5 @@
     <string name="push_distributor_fallback_body">Aplikacja %1$s została odinstalowana, więc powiadomienia korzystają teraz z usług Google Play.</string>
     <string name="notif_channel_push_delivery_name">Dostarczanie powiadomień</string>
     <string name="notif_channel_push_delivery_description">Informuje, gdy zmieni się aplikacja dostarczająca powiadomienia</string>
+    <string name="notif_conversation_self">Ty</string>
 </resources>

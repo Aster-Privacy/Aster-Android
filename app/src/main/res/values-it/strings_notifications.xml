@@ -43,4 +43,5 @@
     <string name="push_distributor_fallback_body">%1$s è stata disinstallata, quindi le notifiche ora usano i servizi Google Play.</string>
     <string name="notif_channel_push_delivery_name">Recapito delle notifiche</string>
     <string name="notif_channel_push_delivery_description">Ti avvisa quando cambia l\'app che recapita le tue notifiche</string>
+    <string name="notif_conversation_self">Tu</string>
 </resources>
