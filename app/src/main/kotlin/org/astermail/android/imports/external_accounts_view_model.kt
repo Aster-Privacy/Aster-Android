@@ -44,7 +44,6 @@ import org.astermail.android.api.external_accounts.ExternalAccountSendRequest
 import org.astermail.android.api.external_accounts.ExternalAccountsApi
 import org.astermail.android.api.external_accounts.ManualImapCredentials
 import org.astermail.android.api.external_accounts.OAuthAuthorizeRequest
-import org.astermail.android.api.external_accounts.PurgeMailRequest
 import org.astermail.android.api.external_accounts.ToggleAccountRequest
 import org.astermail.android.api.external_accounts.TriggerSyncRequest
 import org.astermail.android.api.external_accounts.UpdateAccountRequest
@@ -89,6 +88,7 @@ class ExternalAccountsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val api: ExternalAccountsApi,
     private val session_keys: SessionKeyStore,
+    private val account_remover: ExternalAccountRemover,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ExternalAccountsUiState())
@@ -328,19 +328,13 @@ class ExternalAccountsViewModel @Inject constructor(
             _state.value = _state.value.copy(
                 syncing_tokens = _state.value.syncing_tokens - account_token,
             )
-            if (delete_messages) {
-                val purged = runCatching {
-                    withContext(Dispatchers.IO) {
-                        api.purge_mail(PurgeMailRequest(account_token = account_token))
-                    }
-                }
-                if (purged.isFailure || purged.getOrNull()?.success == false) {
-                    _state.value = _state.value.copy(error = ExternalAccountsError.DELETE_FAILED)
-                    on_result?.invoke(false)
-                    return@launch
-                }
+            val result = try {
+                Result.success(account_remover.remove(account_token, delete_messages).await())
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (t: Throwable) {
+                Result.failure(t)
             }
-            val result = runCatching { withContext(Dispatchers.IO) { api.delete_account(account_token) } }
             if (result.isFailure) {
                 _state.value = _state.value.copy(error = ExternalAccountsError.DELETE_FAILED)
                 on_result?.invoke(false)
