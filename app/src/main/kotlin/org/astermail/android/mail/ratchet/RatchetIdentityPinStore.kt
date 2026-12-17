@@ -986,6 +986,7 @@ class RatchetIdentityPinStore @Inject constructor(
         message_id: String,
         sent_at: Long,
         vault_record: LaneReplayRecord? = LaneReplay.EMPTY,
+        vouched: Boolean = true,
     ): LaneReplayClaim? {
         if (conversation_id.isBlank() || snonce.isBlank() || message_id.isBlank()) return null
         val contact = contact_of(sender_email) ?: return null
@@ -998,9 +999,80 @@ class RatchetIdentityPinStore @Inject constructor(
                     ?: return@withLock null
                 ).record
             if (vault_record == null && stored == null) return@withLock null
-            val claim = LaneReplay.claim(LaneReplay.merge(stored, vault_record ?: LaneReplay.EMPTY), key, message, sent_at)
+            val claim = LaneReplay.claim(
+                LaneReplay.merge(stored, vault_record ?: LaneReplay.EMPTY),
+                key,
+                message,
+                sent_at,
+                vouched,
+            )
             prefs.edit().putString(scoped(scope, lane_replay_key(contact.id)), claim.record.to_json().toString()).commit()
             claim
+        }
+    }
+
+    suspend fun seed_lane_nonce(
+        sender_email: String,
+        conversation_id: String,
+        snonce: String,
+        message_id: String,
+        sent_at: Long,
+        vault_record: LaneReplayRecord? = LaneReplay.EMPTY,
+        vouched: Boolean = true,
+    ): LaneSeedOutcome? {
+        if (conversation_id.isBlank() || snonce.isBlank() || message_id.isBlank()) return null
+        val contact = contact_of(sender_email) ?: return null
+        val key = LaneReplay.key(conversation_id, snonce)
+        val message = LaneReplay.message(message_id)
+        return mutex.withLock {
+            try {
+                val scope = refresh_scope()
+                val stored = stored_lane_records(scope, lane_replay_prefix, lane_contacts(sender_email, contact))
+                    ?: return@withLock LaneSeedOutcome(LaneSeed.FAILED, LaneReplay.EMPTY, changed = false)
+                val outcome = LaneReplay.seed(
+                    LaneReplay.merge(stored.record, vault_record ?: LaneReplay.EMPTY),
+                    key,
+                    message,
+                    sent_at,
+                    vouched,
+                )
+                if (outcome.changed &&
+                    !prefs.edit().putString(scoped(scope, lane_replay_key(contact.id)), outcome.record.to_json().toString()).commit()
+                ) {
+                    LaneSeedOutcome(LaneSeed.FAILED, outcome.record, changed = false)
+                } else {
+                    outcome
+                }
+            } catch (c: kotlinx.coroutines.CancellationException) {
+                throw c
+            } catch (_: Throwable) {
+                LaneSeedOutcome(LaneSeed.FAILED, LaneReplay.EMPTY, changed = false)
+            }
+        }
+    }
+
+    suspend fun judge_delivery(
+        key: String,
+        item: String,
+        sender: String,
+        now_seconds: Long,
+        record: Boolean,
+    ): DeliveryVerdict = mutex.withLock {
+        try {
+            val scope = refresh_scope()
+            val entries = DeliveryLog.read(prefs.getString(scoped(scope, delivery_log_key), null))
+            val judgment = DeliveryLog.judge(entries, key, item, sender, now_seconds, record)
+            if (judgment.changed &&
+                !prefs.edit().putString(scoped(scope, delivery_log_key), DeliveryLog.write(judgment.entries)).commit()
+            ) {
+                DeliveryVerdict.FAILED
+            } else {
+                judgment.verdict
+            }
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            throw c
+        } catch (_: Throwable) {
+            DeliveryVerdict.FAILED
         }
     }
 
@@ -1047,6 +1119,24 @@ class RatchetIdentityPinStore @Inject constructor(
                 throw c
             } catch (_: Throwable) {
                 BootstrapClaim.UNKNOWN
+            }
+        }
+    }
+
+    suspend fun bootstrap_pending(sender_email: String, message_id: String?): Boolean {
+        if (message_id.isNullOrBlank()) return false
+        val contact = contact_of(sender_email) ?: return false
+        val message = LaneReplay.message(message_id)
+        return mutex.withLock {
+            try {
+                val scope = refresh_scope()
+                val stored = stored_lane_records(scope, bootstrap_seen_prefix, lane_contacts(sender_email, contact))
+                    ?: return@withLock true
+                LaneReplay.holds_pending(stored.record, message)
+            } catch (c: kotlinx.coroutines.CancellationException) {
+                throw c
+            } catch (_: Throwable) {
+                true
             }
         }
     }
@@ -1888,6 +1978,7 @@ class RatchetIdentityPinStore @Inject constructor(
         private const val contact_pq_signed_prefix = "pqsigc_"
         private const val lane_sender_prefix = "lanepin_"
         private const val lane_replay_prefix = "lanereplay_"
+        private const val delivery_log_key = "deliverylog"
         private const val bootstrap_seen_prefix = "bootseen_"
         private const val retired_contact_prefix = "idretired_"
         private const val confirmed_contact_prefix = "idconfirmed_"

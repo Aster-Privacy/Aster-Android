@@ -51,6 +51,7 @@ class RatchetPlaintextCache @Inject constructor(
     private val downgraded = MutableStateFlow(read_flagged(downgraded_key))
     private val held = MutableStateFlow(read_flagged(held_key))
     private val floor_pending = MutableStateFlow(read_flagged(floor_pending_key))
+    private val undecided = MutableStateFlow(read_flagged(undecided_key))
 
     val unauthenticated_ids: StateFlow<Set<String>> = unauthenticated.asStateFlow()
 
@@ -70,6 +71,19 @@ class RatchetPlaintextCache @Inject constructor(
 
     fun is_floor_pending(message_id: String?): Boolean =
         !message_id.isNullOrBlank() && message_id in floor_pending.value
+
+    fun is_undecided(message_id: String?): Boolean =
+        !message_id.isNullOrBlank() && message_id in undecided.value
+
+    fun mark_undecided(message_id: String) {
+        if (message_id.isBlank()) return
+        synchronized(flag_lock) {
+            val next = (undecided.value - message_id + message_id).toList().takeLast(max_undecided).toSet()
+            if (next == undecided.value) return
+            prefs.edit().putString(undecided_key, next.joinToString(index_separator)).commit()
+            undecided.value = next
+        }
+    }
 
     fun mark_sender_held(message_id: String) {
         if (message_id.isBlank()) return
@@ -355,6 +369,7 @@ class RatchetPlaintextCache @Inject constructor(
         downgraded.value = emptySet()
         held.value = emptySet()
         floor_pending.value = emptySet()
+        undecided.value = emptySet()
     }
 
     private fun key_for(message_id: String): String = entry_prefix + message_id
@@ -370,8 +385,10 @@ class RatchetPlaintextCache @Inject constructor(
         private const val downgraded_key = "aster_plaintext_downgraded_v1"
         private const val held_key = "aster_plaintext_sender_held_v1"
         private const val floor_pending_key = "aster_plaintext_floor_pending_v1"
+        private const val undecided_key = "aster_plaintext_undecided_v1"
         private const val index_separator = "\u001F"
         private const val bound_marker = "b1|"
         internal const val max_entries = 2000
+        internal const val max_undecided = 4000
     }
 }

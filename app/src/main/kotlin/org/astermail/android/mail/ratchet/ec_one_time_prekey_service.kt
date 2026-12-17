@@ -63,6 +63,7 @@ class EcOneTimePrekeyService(
     private val rotate_identity: (suspend () -> Boolean)? = null,
     private val bundle_signing_key: () -> DerivedAddressKey? = { null },
     private val advertise_handshake_v5: Boolean = ADVERTISE_HANDSHAKE_V5,
+    private val retired_key_id: (Int) -> Boolean = { false },
 ) {
 
     private val in_progress = AtomicBoolean(false)
@@ -90,7 +91,8 @@ class EcOneTimePrekeyService(
             val candidate = random_key_id()
             if (X3dh.is_valid_one_time_prekey_id(candidate) &&
                 candidate !in taken &&
-                !store.has_local(candidate)
+                !store.has_local(candidate) &&
+                !retired_key_id(candidate)
             ) {
                 taken.add(candidate)
                 return candidate
