@@ -70,6 +70,9 @@ class RatchetRecoveryLanePqTest {
 
     private lateinit var state_store: RatchetStateStore
     private lateinit var session_key_store: SessionKeyStore
+    private val account_a = "account-a"
+    private val account_b = "account-b"
+    private var active_account: String? = account_a
     private lateinit var ratchet_api: RatchetApi
     private lateinit var syncer: RatchetStateSyncer
     private lateinit var keys_api: KeysApi
@@ -109,6 +112,7 @@ class RatchetRecoveryLanePqTest {
         recipient_identity_jwk = to_private_jwk(recipient_identity)
         identity_b64 = RatchetCrypto.b64_encode(recipient_identity.public_raw)
         RecoveryLaneKeyStore.clear()
+        RecoveryLaneDrops.clear_all()
         spk_b64 = RatchetCrypto.b64_encode(RatchetCrypto.generate_p256_keypair().public_raw)
         pq_identity_b64 = RatchetCrypto.b64_encode(RatchetCrypto.ml_kem_768_generate_keypair().public_key)
         conversation_id = X3dh.derive_conversation_id(sender_email, recipient_email)
@@ -131,6 +135,8 @@ class RatchetRecoveryLanePqTest {
         every { session_key_store.get_ratchet_identity_public_b64() } returns
             RatchetCrypto.b64_encode(sender_identity.public_raw)
         every { session_key_store.get_ratchet_identity_jwk() } returns to_private_jwk(sender_identity)
+        active_account = account_a
+        every { session_key_store.get_user_id() } answers { active_account }
         coEvery { keys_api.get_recipient_public_key(any(), any()) } returns
             PublicKeyResponse("kchaos", armor { owner_key.publicKey.encode(it) })
         every { identity_pins.evaluate(conversation_id, any(), identity_b64) } returns IdentityPinOutcome.UNCHANGED
@@ -142,6 +148,7 @@ class RatchetRecoveryLanePqTest {
     @After
     fun teardown() {
         RecoveryLaneKeyStore.clear()
+        RecoveryLaneDrops.clear_all()
         unmockkStatic(Base64::class)
     }
 
@@ -205,7 +212,7 @@ class RatchetRecoveryLanePqTest {
         return AddressIdentityDirectory(session_key_store, ratchet_api, identity_pins)
     }
 
-    private suspend fun send(): RatchetRecipientData {
+    private suspend fun send(granted: Boolean = false): RatchetRecipientData {
         val envelope = RatchetEncryptor(
             state_store,
             session_key_store,
@@ -216,7 +223,13 @@ class RatchetRecoveryLanePqTest {
             identity_pins,
             account_only_directory(),
             mockk<RatchetSenderKeyHeal>(relaxed = true),
-        ).encrypt_confirmed(sender_email, listOf(recipient_email), "hello", allow_non_post_quantum = true)
+        ).encrypt_confirmed(
+            sender_email,
+            listOf(recipient_email),
+            "hello",
+            allow_non_post_quantum = true,
+            granted_identities = if (granted) mapOf(recipient_email to identity_b64) else null,
+        )
         return json.decodeFromString(RatchetEnvelope.serializer(), envelope!!).recipients.getValue(recipient_email)
     }
 
@@ -304,6 +317,216 @@ class RatchetRecoveryLanePqTest {
 
         assertNotNull(first.pq_ciphertext)
         assertNull(first.recovery)
+        assertTrue(RecoveryLaneDrops.is_dropped(account_a, recipient_email))
+    }
+
+    @Test
+    fun `a dropped lane clears only when the compose that showed the notice sends with the key back`() = runTest {
+        serve_bundle(post_quantum = true)
+        coEvery { ratchet_api.fetch_lane_key(any(), any()) } returns null
+        every { identity_pins.lane_key_pin(recipient_email) } returns LaneSenderPin.PINNED
+        send()
+        assertTrue(RecoveryLaneDrops.is_dropped(account_a, recipient_email))
+
+        RecoveryLaneKeyStore.clear()
+        serve_lane_key()
+        send()
+        assertTrue(RecoveryLaneDrops.is_dropped(account_a, recipient_email))
+
+        RecoveryLaneDrops.mark_shown(account_a, "compose-a", listOf(recipient_email))
+        send()
+        assertTrue(RecoveryLaneDrops.is_dropped(account_a, recipient_email))
+
+        RecoveryLaneDrops.holding(account_a, "compose-b", listOf(recipient_email)) { send() }
+        assertTrue(RecoveryLaneDrops.is_dropped(account_a, recipient_email))
+
+        RecoveryLaneDrops.holding(account_a, "compose-a", listOf(recipient_email)) { send() }
+        assertFalse(RecoveryLaneDrops.is_dropped(account_a, recipient_email))
+    }
+
+    @Test
+    fun `a dropped lane stays with the account that sent it`() = runTest {
+        serve_bundle(post_quantum = true)
+        coEvery { ratchet_api.fetch_lane_key(any(), any()) } returns null
+        every { identity_pins.lane_key_pin(recipient_email) } returns LaneSenderPin.PINNED
+        send()
+        assertTrue(RecoveryLaneDrops.is_dropped(account_a, recipient_email))
+        assertFalse(RecoveryLaneDrops.is_dropped(account_b, recipient_email))
+
+        active_account = account_b
+        RecoveryLaneKeyStore.clear()
+        serve_lane_key()
+        RecoveryLaneDrops.mark_shown(account_b, "compose-b", listOf(recipient_email))
+        RecoveryLaneDrops.holding(account_b, "compose-b", listOf(recipient_email)) { send() }
+        assertTrue(RecoveryLaneDrops.is_dropped(account_a, recipient_email))
+
+        RecoveryLaneDrops.clear_account(account_b)
+        assertTrue(RecoveryLaneDrops.is_dropped(account_a, recipient_email))
+    }
+
+    @Test
+    fun `a dropped lane files under the account that queued the send after a switch`() = runTest {
+        serve_bundle(post_quantum = true)
+        coEvery { ratchet_api.fetch_lane_key(any(), any()) } returns null
+        every { identity_pins.lane_key_pin(recipient_email) } answers {
+            active_account = account_b
+            LaneSenderPin.PINNED
+        }
+
+        val refused = runCatching { with_queued_send_owner(account_a) { send() } }.exceptionOrNull()
+
+        assertTrue(refused is QueuedSendOwnerChangedException)
+        coVerify(exactly = 0) { state_store.save(any()) }
+        coVerify(exactly = 0) { syncer.sync(any(), any()) }
+        assertTrue(RecoveryLaneDrops.is_dropped(account_a, recipient_email))
+        assertFalse(RecoveryLaneDrops.is_dropped(account_b, recipient_email))
+    }
+
+    private fun assert_refused_before_write(refused: Throwable?) {
+        assertTrue(refused is QueuedSendOwnerChangedException)
+        coVerify(exactly = 0) { state_store.save(any()) }
+        coVerify(exactly = 0) { syncer.sync(any(), any()) }
+    }
+
+    private fun switch_during_lane_key_fetch() {
+        val built = RecoveryLaneKey.generate(recipient_identity_jwk, identity_b64, System.currentTimeMillis() / 1000)
+        built.secret.wipe()
+        coEvery { ratchet_api.fetch_lane_key(identity_b64, recipient_email) } coAnswers {
+            active_account = account_b
+            built.record
+        }
+    }
+
+    @Test
+    fun `a switch while the lane key loads stops a queued send before it is stored or synced`() = runTest {
+        serve_bundle(post_quantum = true)
+        switch_during_lane_key_fetch()
+
+        val refused = runCatching { with_queued_send_owner(account_a) { send() } }.exceptionOrNull()
+
+        assert_refused_before_write(refused)
+    }
+
+    @Test
+    fun `a switch while the lane key loads stops an immediate send before it is stored or synced`() = runTest {
+        serve_bundle(post_quantum = true)
+        switch_during_lane_key_fetch()
+
+        val refused = runCatching { send() }.exceptionOrNull()
+
+        assert_refused_before_write(refused)
+    }
+
+    @Test
+    fun `a switch while the session loads never claims the recipient bundle`() = runTest {
+        serve_bundle(post_quantum = true)
+        serve_lane_key()
+        coEvery { state_store.load(any()) } answers {
+            active_account = account_b
+            states[firstArg()]
+        }
+
+        val refused = runCatching { with_queued_send_owner(account_a) { send(granted = true) } }.exceptionOrNull()
+
+        assert_refused_before_write(refused)
+        coVerify(exactly = 0) { ratchet_api.fetch_prekey_bundle(any(), recipient_email) }
+        coVerify(exactly = 0) { ratchet_api.fetch_address_prekey_bundle(any(), recipient_email) }
+    }
+
+    @Test
+    fun `a switch while the recipient bundle loads stops an immediate send before the handshake`() = runTest {
+        serve_bundle(post_quantum = true)
+        serve_lane_key()
+        val served = ratchet_api.fetch_prekey_bundle("u", recipient_email)
+        coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } coAnswers {
+            if (secondArg<String>() == recipient_email) active_account = account_b
+            served
+        }
+
+        val refused = runCatching { send(granted = true) }.exceptionOrNull()
+
+        assert_refused_before_write(refused)
+        coVerify(exactly = 0) { ratchet_api.fetch_lane_key(any(), any()) }
+    }
+
+    @Test
+    fun `a queued send is never sealed once the session holds another account`() = runTest {
+        serve_bundle(post_quantum = true)
+        coEvery { ratchet_api.fetch_lane_key(any(), any()) } returns null
+        every { identity_pins.lane_key_pin(recipient_email) } returns LaneSenderPin.PINNED
+        active_account = account_b
+
+        val refused = runCatching { with_queued_send_owner(account_a) { send() } }.exceptionOrNull()
+
+        assertTrue(refused is QueuedSendOwnerChangedException)
+        coVerify(exactly = 0) { state_store.save(any()) }
+        assertFalse(RecoveryLaneDrops.is_dropped(account_a, recipient_email))
+        assertFalse(RecoveryLaneDrops.is_dropped(account_b, recipient_email))
+    }
+
+    @Test
+    fun `a queued send still seals when the session account matches`() = runTest {
+        serve_bundle(post_quantum = true)
+        coEvery { ratchet_api.fetch_lane_key(any(), any()) } returns null
+        every { identity_pins.lane_key_pin(recipient_email) } returns LaneSenderPin.PINNED
+        active_account = account_a.uppercase()
+        with_queued_send_owner(account_a) { send() }
+        assertTrue(RecoveryLaneDrops.is_dropped(account_a, recipient_email))
+    }
+
+    @Test
+    fun `a queued send is refused when the session account is unreadable`() = runTest {
+        serve_bundle(post_quantum = true)
+        serve_lane_key()
+        active_account = null
+
+        val refused = runCatching { with_queued_send_owner(account_a) { send(granted = true) } }.exceptionOrNull()
+
+        assert_refused_before_write(refused)
+        active_account = "  "
+        val blank = runCatching { with_queued_send_owner(account_a) { send(granted = true) } }.exceptionOrNull()
+        assertTrue(blank is QueuedSendOwnerChangedException)
+        coVerify(exactly = 0) { ratchet_api.fetch_prekey_bundle(any(), recipient_email) }
+    }
+
+    @Test
+    fun `the consent check and the seal claim the recipient bundle once`() = runTest {
+        serve_bundle(post_quantum = true)
+        serve_lane_key()
+
+        send()
+
+        coVerify(exactly = 1) { ratchet_api.fetch_prekey_bundle(any(), recipient_email) }
+    }
+
+    @Test
+    fun `a switch during the consent check stops a queued send before the bundle is claimed`() = runTest {
+        serve_bundle(post_quantum = true)
+        serve_lane_key()
+        coEvery { state_store.load(any()) } answers {
+            active_account = account_b
+            states[firstArg()]
+        }
+
+        val refused = runCatching { with_queued_send_owner(account_a) { send() } }.exceptionOrNull()
+
+        assert_refused_before_write(refused)
+        coVerify(exactly = 0) { ratchet_api.fetch_prekey_bundle(any(), recipient_email) }
+    }
+
+    @Test
+    fun `a switch during the consent check stops an immediate send before the bundle is claimed`() = runTest {
+        serve_bundle(post_quantum = true)
+        serve_lane_key()
+        coEvery { state_store.load(any()) } answers {
+            active_account = account_b
+            states[firstArg()]
+        }
+
+        val refused = runCatching { send() }.exceptionOrNull()
+
+        assert_refused_before_write(refused)
+        coVerify(exactly = 0) { ratchet_api.fetch_prekey_bundle(any(), recipient_email) }
     }
 
     @Test
@@ -313,6 +536,7 @@ class RatchetRecoveryLanePqTest {
         every { identity_pins.lane_key_pin(recipient_email) } returns LaneSenderPin.UNREADABLE
 
         assertNull(send().recovery)
+        assertFalse(RecoveryLaneDrops.is_dropped(account_a, recipient_email))
     }
 
     @Test
@@ -324,6 +548,7 @@ class RatchetRecoveryLanePqTest {
 
         assertEquals(1, first.recovery?.v)
         coVerify(exactly = 0) { identity_pins.pin_lane_key(any()) }
+        assertFalse(RecoveryLaneDrops.is_dropped(account_a, recipient_email))
     }
 
     @Test

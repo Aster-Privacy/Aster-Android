@@ -67,9 +67,10 @@
     <string name="guard_approve_place_unknown">Non disponibile</string>
     <string name="guard_approve_unlock">Sblocca</string>
     <string name="guard_approve_denied_title">Accesso bloccato</string>
-    <string name="guard_rescue_hint">Inserisci il codice di soccorso che hai salvato durante la configurazione di Guard. L\'account si apre dopo un\'attesa di 72 ore, e i tuoi dispositivi possono fermarlo.</string>
+    <string name="guard_rescue_hint">Inserisci il codice di soccorso completo, con tutti e cinque i gruppi insieme. L\'account si apre dopo un\'attesa di 72 ore, e i tuoi dispositivi possono fermarlo.</string>
     <string name="guard_rescue_submit">Avvia il soccorso</string>
     <string name="guard_rescue_invalid">Il codice di soccorso non ha funzionato. Controllalo e riprova.</string>
+    <string name="guard_rescue_incomplete">Questa è solo una parte del codice di soccorso. È un unico codice di 25 caratteri, quindi inserisci tutti e cinque i gruppi insieme.</string>
     <string name="guard_rescue_started">Soccorso avviato. Potrai accedere dopo il %1$s. Fino ad allora, qualsiasi dispositivo connesso può fermarlo.</string>
     <string name="guard_rescue_waiting_title">Soccorso in corso</string>
     <string name="guard_rescue_applied_title">Soccorso completato</string>
@@ -86,6 +87,8 @@
     <string name="guard_rescue_banner">Qualcuno ha avviato un soccorso che disattiva Aster Guard.</string>
     <string name="guard_rescue_banner_stop">Ferma soccorso</string>
     <string name="guard_wait_body">Apri Aster su un dispositivo su cui Aster Guard è attivo, come il browser o l\'app desktop che hai usato per attivarlo. Apri lì la richiesta e inserisci questo numero per approvarla.</string>
+    <string name="guard_wait_no_approver_title">Verifica questo accesso</string>
+    <string name="guard_wait_no_approver_body">Nessuno dei tuoi dispositivi può approvare questo accesso. Inserisci un codice di Aster Guard da uno dei tuoi dispositivi oppure usa il tuo codice di soccorso.</string>
     <string name="guard_wait_expired">Questa richiesta è scaduta. Per continuare, accedi di nuovo.</string>
     <string name="guard_wait_denied">Questo accesso è stato rifiutato su un altro dispositivo.</string>
     <string name="guard_wait_held">Potrai completare l\'accesso su questo telefono dopo %1$s.</string>
@@ -156,6 +159,7 @@
     <string name="guard_switch_recovery_wait">Attesa per il recupero</string>
     <string name="guard_switch_recovery_wait_body">Il recupero dell\'account richiede 72 ore, così hai il tempo di fermarlo.</string>
     <string name="guard_setup_rescue_body">Se perdi questo telefono, il codice di soccorso ti permette di rientrare nel tuo account. Conservalo in un luogo sicuro e offline. Aster non può mostrartelo di nuovo.</string>
+    <string name="guard_setup_rescue_one_code">Questo è un unico codice, non cinque codici separati. Quando lo usi, inserisci tutti i 25 caratteri.</string>
     <string name="guard_setup_rescue_description">Codice di soccorso %1$s</string>
     <string name="guard_setup_save_file">Salva come file</string>
     <string name="guard_setup_confirm_title">Conferma il codice di soccorso</string>
@@ -203,6 +207,7 @@
     <string name="guard_switches_turns_off_later">Si disattiva dopo il periodo di attesa.</string>
     <string name="guard_switches_paused">Le richieste di accesso sono in pausa fino al %1$s.</string>
     <string name="guard_switches_missing_rescue">Non hai un codice di soccorso. Per avere sempre un modo di rientrare nel tuo account, creane uno.</string>
+    <string name="guard_switches_single_approver">Solo un dispositivo può approvare gli accessi. Se lo perdi, ti servirà il codice di soccorso per rientrare. Per non perdere l\'accesso al tuo account, aggiungi un secondo dispositivo Guard e conserva il codice di soccorso in un luogo sicuro.</string>
     <string name="guard_switches_not_guard_device">Per modificare queste impostazioni, usa uno dei tuoi dispositivi Guard.</string>
     <string name="guard_switches_canceled">Le modifiche non sono state salvate. Per salvarle, verifica la tua identità.</string>
     <string name="guard_switches_code_subtitle">Approva un accesso senza notifica</string>
@@ -413,6 +418,8 @@
     <string name="guard_approve_unreachable">Aster Mail non è riuscito a raggiungere il server. Controlla la connessione, poi riprova.</string>
     <string name="guard_step_up_code_used">Questo codice è già stato usato. Attendi che l’app di autenticazione mostri un nuovo codice, poi inseriscilo.</string>
     <string name="guard_error_backup_device_required">Per attivare Aster Guard, accedi prima ad Aster su un secondo dispositivo, come un computer o un altro telefono.</string>
+    <string name="guard_error_no_approver">Nessuno dei tuoi dispositivi Aster Guard può approvare questa operazione. Esci, accedi di nuovo e usa il tuo codice di soccorso.</string>
+    <string name="guard_error_phone_device_required">Per attivare questa impostazione, aggiungi prima il telefono ad Aster Guard nell\'app Aster Mail.</string>
     <string name="guard_setup_needs_backup_title">Accedi prima su un secondo dispositivo</string>
     <string name="guard_setup_needs_backup_body">Per attivare Aster Guard, accedi prima ad Aster su un secondo dispositivo, come un computer o un altro telefono, e resta connesso. Se perdi questo telefono, quel dispositivo ti aiuta a recuperare l’accesso. Poi tocca Controlla di nuovo.</string>
     <string name="guard_setup_needs_backup_still">Aster non trova ancora un altro dispositivo connesso. Accedi su un computer o un altro telefono, poi tocca Controlla di nuovo.</string>

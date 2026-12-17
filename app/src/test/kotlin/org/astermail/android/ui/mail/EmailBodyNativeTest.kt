@@ -206,6 +206,41 @@ class EmailBodyNativeTest {
     }
 
     @Test
+    fun an_incoming_reply_that_quotes_our_reply_folds_the_whole_thread() {
+        val body = "<div dir=\"ltr\">Thanks, that works for me.</div><br>" +
+            "<div class=\"gmail_quote\"><div class=\"gmail_attr\">On Mon, Dec 15, 2026 at 9:00 AM Me &lt;me@example.test&gt; wrote:</div>" +
+            "<blockquote class=\"gmail_quote\"><div>Our earlier reply.</div>" +
+            "<div class=\"aster_quote\"><div class=\"aster_quote_attr\">On Sun, Dec 14, 2026 Bob wrote:</div>" +
+            "<blockquote class=\"aster_quote_body\"><p>Original question from Bob.</p></blockquote></div>" +
+            "</blockquote></div>"
+        val prepared = prepare(body)
+        val visible = prepared.substringBefore("<details")
+        val folded = prepared.substringAfter("<details")
+
+        assertEquals(1, prepared.split("aster-quoted-wrapper").size - 1)
+        assertTrue(visible.contains("Thanks, that works for me."))
+        assertTrue(folded.contains("Our earlier reply."))
+        assertTrue(folded.contains("Original question from Bob."))
+    }
+
+    @Test
+    fun a_cite_blockquote_reply_that_quotes_our_reply_folds_the_whole_thread() {
+        val body = "<p>Sounds good.</p>" +
+            "<div>On Mon, Dec 15, 2026 at 9:00 AM Me wrote:</div>" +
+            "<blockquote type=\"cite\"><div>Our earlier reply.</div>" +
+            "<div class=\"aster_quote\"><div class=\"aster_quote_attr\">On Sun, Dec 14, 2026 Bob wrote:</div>" +
+            "<blockquote class=\"aster_quote_body\"><p>Original question from Bob.</p></blockquote></div>" +
+            "</blockquote>"
+        val prepared = prepare(body)
+        val visible = prepared.substringBefore("<details")
+
+        assertTrue(prepared.contains("aster-quoted-wrapper"))
+        assertTrue(visible.contains("Sounds good."))
+        assertFalse(visible.contains("Our earlier reply."))
+        assertFalse(visible.contains("Original question from Bob."))
+    }
+
+    @Test
     fun a_forward_with_its_own_text_still_collapses_the_quote() {
         val body = "<div>Passing this along.</div><div class=\"aster_quote gmail_quote\">" +
             "<blockquote class=\"gmail_quote\"><p>the original message body</p></blockquote></div>"

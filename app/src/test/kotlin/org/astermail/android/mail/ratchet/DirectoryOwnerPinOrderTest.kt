@@ -94,7 +94,7 @@ class DirectoryOwnerPinOrderTest {
     @Test
     fun `an endorsed key change is not adopted when the owner pin cannot be saved`() = runTest {
         val resolved = ResolvedRecipientBundle(bundle, true, DirectoryTrust.ENDORSED, OwnerPinStatus.FIRST, "owner")
-        coEvery { directory.resolve_recipient_bundle(any(), recipient_email, conversation_id, any()) } returns resolved
+        coEvery { directory.resolve_recipient_bundle(any(), recipient_email, conversation_id, any(), any(), any()) } returns resolved
 
         val thrown = send()
 
@@ -119,7 +119,7 @@ class DirectoryOwnerPinOrderTest {
         coEvery { state_store.load(conversation_id) } returns stored_session()
         val resolved = ResolvedRecipientBundle(bundle, true, DirectoryTrust.ENTRY, OwnerPinStatus.FIRST, "owner")
         coEvery {
-            directory.resolve_recipient_bundle(any(), recipient_email, conversation_id, "peer-identity")
+            directory.resolve_recipient_bundle(any(), recipient_email, conversation_id, "peer-identity", any(), any())
         } returns resolved
 
         val thrown = send()
@@ -138,10 +138,47 @@ class DirectoryOwnerPinOrderTest {
             OwnerPinStatus.FIRST,
             "owner",
         )
-        coEvery { directory.resolve_recipient_bundle(any(), recipient_email, conversation_id, any()) } returns other
+        coEvery { directory.resolve_recipient_bundle(any(), recipient_email, conversation_id, any(), any(), any()) } returns other
 
         send()
 
         coVerify(exactly = 0) { directory.commit_owner_pin(recipient_email, other) }
+    }
+
+    @Test
+    fun `a send leaves the owner key unpinned when the contact key is already pinned`() = runTest {
+        every { identity_pins.is_peer_pinned(recipient_email) } returns true
+        val resolved = ResolvedRecipientBundle(bundle, true, DirectoryTrust.ENTRY, OwnerPinStatus.FIRST, "owner")
+        coEvery { directory.resolve_recipient_bundle(any(), recipient_email, conversation_id, any()) } returns resolved
+
+        send()
+
+        coVerify(exactly = 0) { directory.commit_owner_pin(any(), any()) }
+    }
+
+    @Test
+    fun `an existing session leaves the owner key unpinned when the contact key is already pinned`() = runTest {
+        every { identity_pins.is_peer_pinned(recipient_email) } returns true
+        coEvery { state_store.load(conversation_id) } returns stored_session()
+        val resolved = ResolvedRecipientBundle(bundle, true, DirectoryTrust.ENTRY, OwnerPinStatus.FIRST, "owner")
+        coEvery {
+            directory.resolve_recipient_bundle(any(), recipient_email, conversation_id, "peer-identity")
+        } returns resolved
+
+        send()
+
+        coVerify(exactly = 0) { directory.commit_owner_pin(any(), any()) }
+    }
+
+    @Test
+    fun `an endorsed entry under a new owner key never moves an already pinned contact`() = runTest {
+        every { identity_pins.is_peer_pinned(recipient_email) } returns true
+        val resolved = ResolvedRecipientBundle(bundle, true, DirectoryTrust.ENDORSED, OwnerPinStatus.FIRST, "owner")
+        coEvery { directory.resolve_recipient_bundle(any(), recipient_email, conversation_id, any()) } returns resolved
+
+        send()
+
+        coVerify(exactly = 0) { directory.commit_owner_pin(any(), any()) }
+        coVerify(exactly = 0) { identity_pins.adopt_endorsed_identity(any(), any(), any(), any()) }
     }
 }

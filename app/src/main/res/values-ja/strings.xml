@@ -298,6 +298,7 @@
     <string name="sending_in_countdown">%d秒後に送信</string>
     <string name="reaction_sent">リアクションを送信しました</string>
     <string name="undo_send_too_late">メッセージはすでに送信されました</string>
+    <string name="undo_send_held">メッセージは送信されていません。元のアカウントの下書きにあります。</string>
     <string name="sent_message_toast">メッセージを送信しました</string>
     <string name="sent_message_view">メッセージを表示</string>
     <string name="undo">元に戻す</string>
@@ -1594,7 +1595,7 @@
     <string name="cannot_react_too_many_emojis">このメッセージのリアクションは上限に達しています。</string>
     <string name="cannot_react_no_recipient">このメッセージには、リアクションの送信先となる送信者がいません。</string>
     <string name="cannot_react_require_encryption">「暗号化を必須にする」がオンになっています。Aster 以外のユーザーへのリアクションはエンドツーエンドで暗号化されないため、このメッセージにはリアクションできません。</string>
-    <string name="cannot_react_limit">1件のメッセージに追加できるリアクションは2つまでです。別のリアクションを追加するには、自分のリアクションを1つ削除してください。</string>
+    <string name="cannot_react_limit">1件のメッセージに追加できるリアクションは2つまでです。</string>
     <string name="reaction_failed">リアクションを送信できませんでした</string>
     <string name="reaction_remove_failed">リアクションを削除できませんでした</string>
     <string name="copy_address">アドレスをコピー</string>
@@ -3239,6 +3240,7 @@
     <string name="special_offer_countdown_minutes">%1$d分</string>
     <string name="special_offer_cta_claim">%1$d%%オフで始める</string>
     <string name="special_offer_holiday_title">ホリデーオファー:%2$dか月間%1$d%%オフ</string>
+    <string name="special_offer_terms">最初の%2$dか月が%1$d%%オフ</string>
     <string name="special_offer_holiday_body">年間プラン、またはStar以外の月間プランが、最初の%2$dか月間%1$d%%オフになります。</string>
     <string name="special_offer_holiday_off">オフ</string>
     <string name="special_offer_holiday_first_months">最初の%1$dか月間</string>
@@ -3755,6 +3757,7 @@
     <string name="alias_sending_allow_a11y">%1$s からの送信を許可</string>
     <string name="alias_sending_update_failed">このエイリアスの送信設定を更新できませんでした。もう一度お試しください。</string>
     <string name="reply_from_mismatch_banner">このメールは %1$s で受信されましたが、返信は %2$s から送信されます。</string>
+    <string name="recipient_lane_key_missing">Aster は %1$s の現在の復旧キーを見つけられないため、この相手へのメッセージには復旧用コピーが含まれません。メッセージはエンドツーエンドで暗号化されたままです。心当たりがない場合は、別の方法で相手に確認してください。</string>
     <string name="reply_from_mismatch_send_from">%1$s から送信</string>
     <string name="reply_from_mismatch_dismiss">閉じる</string>
     <string name="error_alias_sending_disabled">このエイリアスからの送信は無効になっています。このエイリアスから送信するには、先に送信を有効にしてください。</string>
@@ -3924,4 +3927,14 @@
     <string name="date_group_older">それ以前</string>
     <string name="date_group_expanded">展開</string>
     <string name="date_group_collapsed">折りたたみ</string>
+    <string name="display_address_title">表示アドレス</string>
+    <string name="display_address_description">エイリアスまたはドメインのアドレスをアカウントに表示します。</string>
+    <string name="display_address_no_addresses">表示アドレスを選ぶには、エイリアスまたはカスタムドメインのアドレスを追加してください。</string>
+    <string name="display_address_locked_description">Supernova プランと Family プランで利用できます。</string>
+    <string name="signs_in_as">Aster アドレス: %1$s</string>
+    <string name="display_address_info">アカウントに表示するエイリアスまたはドメインのアドレスを選択します。サインインには引き続き Aster アドレスを使います。Supernova プランと Family プランで利用できます。</string>
+    <string name="display_address_load_failed">現在アドレスを表示できません。接続を確認してから、もう一度お試しください。</string>
+    <string name="copy_display_address">表示アドレスをコピー</string>
+    <string name="copy_aster_address">Aster アドレスをコピー</string>
+    <string name="plan_required_for_display_address">表示アドレスを選ぶには %1$s プランが必要です</string>
 </resources>

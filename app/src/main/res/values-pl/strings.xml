@@ -298,6 +298,7 @@
     <string name="sending_in_countdown">Wysyłanie za %d s</string>
     <string name="reaction_sent">Reakcja wysłana</string>
     <string name="undo_send_too_late">Twoja wiadomość została już wysłana</string>
+    <string name="undo_send_held">Nie wysłano. Wiadomość jest w szkicach jej konta.</string>
     <string name="sent_message_toast">Wiadomość wysłana</string>
     <string name="sent_message_view">Wyświetl wiadomość</string>
     <string name="undo">Cofnij</string>
@@ -1612,7 +1613,7 @@
     <string name="cannot_react_too_many_emojis">Ta wiadomość ma już maksymalną liczbę reakcji.</string>
     <string name="cannot_react_no_recipient">Ta wiadomość nie ma nadawcy, do którego można wysłać reakcję.</string>
     <string name="cannot_react_require_encryption">Opcja „Wymagaj szyfrowania” jest włączona, a reakcje wysyłane do osób spoza Aster nie są szyfrowane end-to-end, więc nie możesz zareagować na tę wiadomość.</string>
-    <string name="cannot_react_limit">Do wiadomości możesz dodać maksymalnie dwie reakcje. Aby dodać kolejną, usuń jedną ze swoich.</string>
+    <string name="cannot_react_limit">Do wiadomości możesz dodać maksymalnie dwie reakcje.</string>
     <string name="reaction_failed">Nie udało się wysłać reakcji</string>
     <string name="reaction_remove_failed">Nie udało się usunąć reakcji</string>
     <string name="copy_address">Kopiuj adres</string>
@@ -3316,6 +3317,7 @@
     <string name="special_offer_countdown_minutes">%1$d min</string>
     <string name="special_offer_cta_claim">Odbierz %1$d%% zniżki</string>
     <string name="special_offer_holiday_title">Oferta świąteczna: %1$d%% zniżki przez %2$d miesięcy</string>
+    <string name="special_offer_terms">%1$d%% zniżki przez pierwsze %2$d mies.</string>
     <string name="special_offer_holiday_body">Zapłać o %1$d%% mniej przez pierwsze %2$d miesięcy w dowolnym planie rocznym lub dowolnym planie miesięcznym poza Star.</string>
     <string name="special_offer_holiday_off">ZNIŻKI</string>
     <string name="special_offer_holiday_first_months">przez pierwsze %1$d miesięcy</string>
@@ -3836,6 +3838,7 @@
     <string name="alias_sending_allow_a11y">Zezwól na wysyłanie z %1$s</string>
     <string name="alias_sending_update_failed">Nie udało się zaktualizować wysyłania dla tego aliasu. Spróbuj ponownie.</string>
     <string name="reply_from_mismatch_banner">Ten e-mail został odebrany na %1$s, ale odpowiedź zostanie wysłana z %2$s.</string>
+    <string name="recipient_lane_key_missing">Aster nie może znaleźć aktualnego klucza odzyskiwania dla %1$s, więc Twoje wiadomości do tej osoby nie zawierają kopii odzyskiwania. Pozostają zaszyfrowane end-to-end. Jeśli się tego nie spodziewasz, potwierdź to z tą osobą w inny sposób.</string>
     <string name="reply_from_mismatch_send_from">Wyślij z %1$s</string>
     <string name="reply_from_mismatch_dismiss">Zamknij</string>
     <string name="error_alias_sending_disabled">Wysyłanie z tego aliasu jest wyłączone. Aby z niego wysyłać, najpierw włącz wysyłanie.</string>
@@ -4017,4 +4020,14 @@
     <string name="date_group_older">Starsze</string>
     <string name="date_group_expanded">Rozwinięte</string>
     <string name="date_group_collapsed">Zwinięte</string>
+    <string name="display_address_title">Adres wyświetlany</string>
+    <string name="display_address_description">Pokazuj na koncie alias lub adres z domeny.</string>
+    <string name="display_address_no_addresses">Dodaj alias lub adres z własnej domeny, aby wybrać adres wyświetlany.</string>
+    <string name="display_address_locked_description">Dostępne w planach Supernova i Family.</string>
+    <string name="signs_in_as">Adres Aster: %1$s</string>
+    <string name="display_address_info">Wybierz alias lub adres z domeny, który pokazuje Twoje konto. Nadal logujesz się adresem Aster. Dostępne w planach Supernova i Family.</string>
+    <string name="display_address_load_failed">Twoje adresy są teraz niedostępne. Sprawdź połączenie i spróbuj ponownie.</string>
+    <string name="copy_display_address">Kopiuj adres wyświetlany</string>
+    <string name="copy_aster_address">Kopiuj adres Aster</string>
+    <string name="plan_required_for_display_address">Plan %1$s jest wymagany do wyboru adresu wyświetlanego</string>
 </resources>

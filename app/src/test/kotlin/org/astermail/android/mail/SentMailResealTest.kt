@@ -108,6 +108,47 @@ class SentMailResealTest {
     }
 
     @Test
+    fun loads_the_full_item_when_the_listing_left_out_its_envelope() = runTest {
+        val api = mail_api()
+        val listed = MailItem(
+            id = "a",
+            item_type = "sent",
+            encrypted_envelope = "",
+            envelope_nonce = SentMailResealCrypto.sentinel_nonce_b64(),
+            payload_unavailable = true,
+        )
+        coEvery { api.list_messages(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
+            MailItemsListResponse(items = listOf(listed), has_more = false)
+        coEvery { api.get_message("a") } returns sent_item("a", SentMailResealCrypto.seal("a".toByteArray(), old_pass))
+        val written = mutableMapOf<String, UpdateMailItemEnvelopeRequest>()
+        coEvery { api.update_envelope("a", any()) } answers { written[firstArg()] = secondArg() }
+
+        val summary = SentMailResealer(api).run(old_pass, new_pass)
+
+        assertEquals(SentMailResealSummary(checked = 1, rewritten = 1), summary)
+        assertArrayEquals("a".toByteArray(), SentMailResealCrypto.open(written.getValue("a").encrypted_envelope, new_pass))
+    }
+
+    @Test
+    fun counts_an_item_as_failed_when_its_envelope_cannot_be_loaded() = runTest {
+        val api = mail_api()
+        val listed = MailItem(
+            id = "a",
+            item_type = "sent",
+            encrypted_envelope = "",
+            envelope_nonce = SentMailResealCrypto.sentinel_nonce_b64(),
+            payload_unavailable = true,
+        )
+        coEvery { api.list_messages(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
+            MailItemsListResponse(items = listOf(listed), has_more = false)
+        coEvery { api.get_message("a") } throws IllegalStateException("too large")
+
+        val summary = SentMailResealer(api).run(old_pass, new_pass)
+
+        assertEquals(SentMailResealSummary(checked = 1, failed = 1), summary)
+    }
+
+    @Test
     fun reseals_sender_attachment_meta_with_the_envelope() = runTest {
         val api = mail_api()
         coEvery { api.list_messages(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
@@ -395,6 +436,57 @@ class SentMailResealTest {
 
         assertEquals(SentMailResealSummary(), summary)
         coVerify(exactly = 1) { api.list_imported_password_meta("imp-a", any()) }
+    }
+
+    @Test
+    fun reseals_several_imported_rows_at_the_same_time() = runTest {
+        val api = mail_api()
+        coEvery { api.list_messages(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
+            MailItemsListResponse(items = emptyList(), has_more = false)
+        val nonce = "AQIDBAUGBwgJCgsM"
+        coEvery { api.list_imported_password_meta(null, any()) } returns ImportedPasswordMetaPage(
+            attachments = (1..6).map { imported_row("imp-$it", SentMailResealCrypto.seal("{}".toByteArray(), old_pass), nonce) },
+            next_cursor = null,
+        )
+        val in_flight = java.util.concurrent.atomic.AtomicInteger(0)
+        val peak = java.util.concurrent.atomic.AtomicInteger(0)
+        coEvery { api.update_attachment_meta(any(), any()) } coAnswers {
+            val now = in_flight.incrementAndGet()
+            peak.accumulateAndGet(now) { a, b -> maxOf(a, b) }
+            Thread.sleep(150)
+            in_flight.decrementAndGet()
+            Unit
+        }
+
+        val summary = SentMailResealer(api).run(old_pass, new_pass)
+
+        assertEquals(SentMailResealSummary(rewritten = 6), summary)
+        assertTrue("peak ${peak.get()}", peak.get() > 1)
+        assertTrue("peak ${peak.get()}", peak.get() <= SentMailResealer.IMPORTED_RESEAL_CONCURRENCY)
+    }
+
+    @Test
+    fun probe_reports_imported_rows_the_current_password_cannot_open() = runTest {
+        val nonce = "AQIDBAUGBwgJCgsM"
+        val locked_api = mail_api()
+        coEvery { locked_api.list_imported_password_meta(null, SentMailResealer.IMPORTED_PROBE_SIZE) } returns
+            ImportedPasswordMetaPage(
+                attachments = listOf(
+                    imported_row("imp-a", SentMailResealCrypto.seal("{}".toByteArray(), new_pass), nonce),
+                    imported_row("imp-b", SentMailResealCrypto.seal("{}".toByteArray(), old_pass), nonce),
+                ),
+            )
+        val open_api = mail_api()
+        coEvery { open_api.list_imported_password_meta(null, SentMailResealer.IMPORTED_PROBE_SIZE) } returns
+            ImportedPasswordMetaPage(
+                attachments = listOf(imported_row("imp-a", SentMailResealCrypto.seal("{}".toByteArray(), new_pass), nonce)),
+            )
+        val failing_api = mail_api()
+        coEvery { failing_api.list_imported_password_meta(any(), any()) } throws IllegalStateException("offline")
+
+        assertTrue(SentMailResealer(locked_api).imported_attachments_locked(new_pass))
+        assertFalse(SentMailResealer(open_api).imported_attachments_locked(new_pass))
+        assertFalse(SentMailResealer(failing_api).imported_attachments_locked(new_pass))
     }
 
     private fun mail_api(): MailApi = mockk<MailApi>().also {

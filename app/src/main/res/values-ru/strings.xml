@@ -298,6 +298,7 @@
     <string name="sending_in_countdown">Отправка через %d с</string>
     <string name="reaction_sent">Реакция отправлена</string>
     <string name="undo_send_too_late">Ваше сообщение уже отправлено</string>
+    <string name="undo_send_held">Сообщение не отправлено. Оно в черновиках своего аккаунта.</string>
     <string name="sent_message_toast">Сообщение отправлено</string>
     <string name="sent_message_view">Открыть сообщение</string>
     <string name="undo">Отменить</string>
@@ -1612,7 +1613,7 @@
     <string name="cannot_react_too_many_emojis">У этого сообщения уже максимальное число реакций.</string>
     <string name="cannot_react_no_recipient">У этого сообщения нет отправителя, которому можно отправить реакцию.</string>
     <string name="cannot_react_require_encryption">Параметр «Требовать шифрование» включен, а реакции для людей за пределами Aster не защищены сквозным шифрованием, поэтому вы не можете отреагировать на это сообщение.</string>
-    <string name="cannot_react_limit">К сообщению можно добавить не больше двух реакций. Чтобы добавить другую, удалите одну из своих.</string>
+    <string name="cannot_react_limit">К сообщению можно добавить не больше двух реакций.</string>
     <string name="reaction_failed">Не удалось отправить реакцию</string>
     <string name="reaction_remove_failed">Не удалось удалить реакцию</string>
     <string name="copy_address">Копировать адрес</string>
@@ -3316,6 +3317,7 @@
     <string name="special_offer_countdown_minutes">%1$d мин</string>
     <string name="special_offer_cta_claim">Получить скидку %1$d%%</string>
     <string name="special_offer_holiday_title">Праздничное предложение: скидка %1$d%% на %2$d месяцев</string>
+    <string name="special_offer_terms">Скидка %1$d%% на первые %2$d мес.</string>
     <string name="special_offer_holiday_body">Скидка %1$d%% на первые %2$d месяцев для любого годового тарифа или любого месячного тарифа, кроме Star.</string>
     <string name="special_offer_holiday_off">СКИДКА</string>
     <string name="special_offer_holiday_first_months">на первые %1$d месяцев</string>
@@ -3836,6 +3838,7 @@
     <string name="alias_sending_allow_a11y">Разрешить отправку с %1$s</string>
     <string name="alias_sending_update_failed">Не удалось обновить отправку для этого псевдонима. Повторите попытку.</string>
     <string name="reply_from_mismatch_banner">Это письмо получено на %1$s, но ваш ответ будет отправлен с %2$s.</string>
+    <string name="recipient_lane_key_missing">Aster не может найти текущий ключ восстановления для %1$s, поэтому ваши сообщения этому человеку отправляются без копии для восстановления. Они остаются защищены сквозным шифрованием. Если вы этого не ожидали, уточните это у него другим способом.</string>
     <string name="reply_from_mismatch_send_from">Отправить с %1$s</string>
     <string name="reply_from_mismatch_dismiss">Закрыть</string>
     <string name="error_alias_sending_disabled">Отправка с этого псевдонима отключена. Чтобы отправлять с него письма, сначала включите отправку.</string>
@@ -4017,4 +4020,14 @@
     <string name="date_group_older">Ранее</string>
     <string name="date_group_expanded">Развёрнуто</string>
     <string name="date_group_collapsed">Свёрнуто</string>
+    <string name="display_address_title">Отображаемый адрес</string>
+    <string name="display_address_description">Показывайте в аккаунте псевдоним или адрес на домене.</string>
+    <string name="display_address_no_addresses">Добавьте псевдоним или адрес на своем домене, чтобы выбрать отображаемый адрес.</string>
+    <string name="display_address_locked_description">Доступно в тарифах Supernova и Family.</string>
+    <string name="signs_in_as">Адрес Aster: %1$s</string>
+    <string name="display_address_info">Выберите псевдоним или адрес на домене, который показывает ваш аккаунт. Вы по-прежнему входите с адресом Aster. Доступно в тарифах Supernova и Family.</string>
+    <string name="display_address_load_failed">Ваши адреса сейчас недоступны. Проверьте подключение и повторите попытку.</string>
+    <string name="copy_display_address">Копировать отображаемый адрес</string>
+    <string name="copy_aster_address">Копировать адрес Aster</string>
+    <string name="plan_required_for_display_address">Для выбора отображаемого адреса нужен тариф %1$s</string>
 </resources>

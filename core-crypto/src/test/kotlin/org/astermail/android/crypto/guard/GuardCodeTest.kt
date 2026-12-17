@@ -50,6 +50,17 @@ class GuardCodeTest {
     }
 
     @Test
+    fun rescue_problem_flags_a_partial_code() {
+        assertEquals(RescueProblem.incomplete, GuardCode.rescue_problem("BCDFG"))
+        assertEquals(RescueProblem.incomplete, GuardCode.rescue_problem(" bcdfg "))
+        assertEquals(RescueProblem.incomplete, GuardCode.rescue_problem("BCDFG-HJKMN-23456-789BC"))
+        assertEquals(RescueProblem.incomplete, GuardCode.rescue_problem(""))
+        assertEquals(RescueProblem.invalid, GuardCode.rescue_problem("OCDFG-HJKMN-23456-789BC-DFGHJ"))
+        assertEquals(RescueProblem.invalid, GuardCode.rescue_problem("BCDFG-HJKMN-23456-789BC-DFGHJK"))
+        assertNull(GuardCode.rescue_problem("bcdfg-hjkmn 23456-789bc-dfghj"))
+    }
+
+    @Test
     fun rescue_rejects_lookalike_characters_and_wrong_length() {
         assertNull(GuardCode.normalize_rescue("0CDFG-HJKMN-23456-789BC-DFGHJ"))
         assertNull(GuardCode.normalize_rescue("OCDFG-HJKMN-23456-789BC-DFGHJ"))

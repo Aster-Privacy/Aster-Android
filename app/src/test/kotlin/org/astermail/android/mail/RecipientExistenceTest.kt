@@ -127,6 +127,33 @@ class RecipientExistenceTest {
     }
 
     @Test
+    fun own_addresses_are_not_post_quantum_candidates() {
+        HostedRecipientDirectory.record("owner@example-domain.de", internal = true)
+        val own = setOf("owner@example-domain.de", "me@astermail.org")
+        val recipients = listOf("owner@example-domain.de", "lucas@astermail.org", "me@astermail.org")
+        assertEquals(listOf("lucas@astermail.org"), post_quantum_candidates(recipients) { it in own })
+        assertEquals(emptyList<String>(), post_quantum_candidates(listOf("owner@example-domain.de")) { it in own })
+    }
+
+    @Test
+    fun sending_between_two_custom_domain_addresses_on_one_account_needs_no_key_check() {
+        val first = "owner@first-domain.de"
+        val second = "Owner+news@second-domain.net"
+        HostedRecipientDirectory.record(first, internal = true)
+        HostedRecipientDirectory.record(second, internal = true)
+        val registered = listOf("me@astermail.org", first, "owner@second-domain.net")
+        val own = { address: String ->
+            org.astermail.android.mail.ratchet.matches_own_address(address, registered)
+        }
+        assertEquals(emptyList<String>(), post_quantum_candidates(listOf(second), own))
+        assertEquals(emptyList<String>(), post_quantum_candidates(listOf(first, second), own))
+        assertEquals(
+            listOf("other@astermail.org"),
+            post_quantum_candidates(listOf(first, "other@astermail.org"), own),
+        )
+    }
+
+    @Test
     fun unregistered_aster_address_blocks_without_prompt() = runBlocking {
         val gate = post_quantum_send_gate(PostQuantumCoverage(missing = listOf("nobody@astermail.org")), find)
         assertEquals(PostQuantumSendGate.NotOnAster(listOf("nobody@astermail.org")), gate)

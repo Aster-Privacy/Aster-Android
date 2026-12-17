@@ -265,7 +265,7 @@ class AttachmentMetaSealedTest {
 
     @Test
     fun received_row_from_a_sender_without_a_manifest_stays_unverified() {
-        val bundle = build_subject_bundle_text("Minutes", "<p>See attached</p>", null)
+        val bundle = ASTER_SUBJECT_BUNDLE_PREFIX + """{"s":"Minutes","b":"<p>See attached</p>"}"""
         assertFalse(
             InboundAttachmentKeyStore.register_sealed_manifest(
                 "item-legacy",

@@ -132,8 +132,12 @@ fun gcm_open(key: ByteArray, ciphertext: ByteArray, nonce: ByteArray, aad: ByteA
 
 private val seal_random = SecureRandom()
 
-fun gcm_seal(key: ByteArray, plaintext: ByteArray, aad: ByteArray? = null): SealedValue {
-    val nonce = ByteArray(RESEAL_NONCE_LENGTH).also { seal_random.nextBytes(it) }
+fun gcm_seal(
+    key: ByteArray,
+    plaintext: ByteArray,
+    aad: ByteArray? = null,
+    nonce: ByteArray = ByteArray(RESEAL_NONCE_LENGTH).also { seal_random.nextBytes(it) },
+): SealedValue {
     val cipher = Cipher.getInstance("AES/GCM/NoPadding")
     cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, nonce))
     if (aad != null) cipher.updateAAD(aad)
@@ -191,6 +195,7 @@ class ResealKeys(
     val key_id: String = storage_key_id(new_raw)
     private val derived = derive_reseal_material(new_raw, old_raws, held_raws, readable_raws, derive_step)
     val new_aes: ByteArray = new_raw
+    val reseal_mark: ByteArray = derive_reseal_mark_key(new_raw)
     val new_escrow: ByteArray = derived.new_escrow
     val new_ratchet: ByteArray = derived.new_ratchet
     val old_aes: MutableList<ByteArray> = old_raws.toMutableList()
@@ -238,6 +243,7 @@ class ResealKeys(
         old_hmac_cache.values.forEach { list -> list.forEach { it.fill(0) } }
         metadata_cache.values.forEach { it.fill(0) }
         old_metadata_cache.values.forEach { list -> list.forEach { it.fill(0) } }
+        reseal_mark.fill(0)
         new_raw.fill(0)
         old_raws.forEach { it.fill(0) }
         held_raws.forEach { it.fill(0) }
@@ -373,7 +379,11 @@ fun seal_under_new(
     plaintext: ByteArray,
     aad: ByteArray? = null,
     aes_key: ByteArray = keys.new_aes,
-): SealedValue = gcm_seal(aes_key, plaintext, aad)
+): SealedValue = if (aes_key === keys.new_aes) {
+    gcm_seal(aes_key, plaintext, aad, marked_nonce(keys.reseal_mark, plaintext))
+} else {
+    gcm_seal(aes_key, plaintext, aad)
+}
 
 fun sign_under_new(keys: ResealKeys, info: String, value: String): String =
     encode_b64(hmac_sha256(keys.hmac(info), value.toByteArray(Charsets.UTF_8)))

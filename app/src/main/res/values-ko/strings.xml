@@ -298,6 +298,7 @@
     <string name="sending_in_countdown">%d초 후 전송</string>
     <string name="reaction_sent">반응을 보냈습니다</string>
     <string name="undo_send_too_late">메시지가 이미 전송되었습니다</string>
+    <string name="undo_send_held">메시지가 전송되지 않았습니다. 해당 계정의 임시보관함에 있습니다.</string>
     <string name="sent_message_toast">메시지를 보냈습니다</string>
     <string name="sent_message_view">메시지 보기</string>
     <string name="undo">실행 취소</string>
@@ -1594,7 +1595,7 @@
     <string name="cannot_react_too_many_emojis">이 메시지에는 이미 최대 개수의 반응이 있습니다.</string>
     <string name="cannot_react_no_recipient">이 메시지에는 반응을 보낼 발신자가 없습니다.</string>
     <string name="cannot_react_require_encryption">\'암호화 필수\'가 켜져 있고 Aster 외부 사용자에게 보내는 반응은 종단 간 암호화되지 않으므로 이 메시지에 반응할 수 없습니다.</string>
-    <string name="cannot_react_limit">메시지 하나에 반응을 최대 2개까지 추가할 수 있습니다. 다른 반응을 추가하려면 내 반응 중 하나를 삭제하세요.</string>
+    <string name="cannot_react_limit">메시지 하나에 반응을 최대 2개까지 추가할 수 있습니다.</string>
     <string name="reaction_failed">반응을 보내지 못했습니다</string>
     <string name="reaction_remove_failed">반응을 삭제하지 못했습니다</string>
     <string name="copy_address">주소 복사</string>
@@ -3237,6 +3238,7 @@
     <string name="special_offer_countdown_minutes">%1$d분</string>
     <string name="special_offer_cta_claim">%1$d%% 할인 받기</string>
     <string name="special_offer_holiday_title">연말 특가: %2$d개월간 %1$d%% 할인</string>
+    <string name="special_offer_terms">첫 %2$d개월 %1$d%% 할인</string>
     <string name="special_offer_holiday_body">모든 연간 요금제 또는 Star를 제외한 모든 월간 요금제의 처음 %2$d개월을 %1$d%% 할인된 가격에 이용하세요.</string>
     <string name="special_offer_holiday_off">할인</string>
     <string name="special_offer_holiday_first_months">처음 %1$d개월 동안</string>
@@ -3748,6 +3750,7 @@
     <string name="alias_sending_allow_a11y">%1$s에서 보내기 허용</string>
     <string name="alias_sending_update_failed">이 별칭의 보내기 설정을 업데이트하지 못했습니다. 다시 시도하세요.</string>
     <string name="reply_from_mismatch_banner">이 이메일은 %1$s(으)로 받았지만 답장은 %2$s에서 보내집니다.</string>
+    <string name="recipient_lane_key_missing">Aster에서 %1$s의 현재 복구 키를 찾을 수 없어, 이 사람에게 보내는 메시지에 복구 사본이 포함되지 않습니다. 메시지는 계속 종단 간 암호화됩니다. 예상하지 못한 일이라면 다른 방법으로 확인하세요.</string>
     <string name="reply_from_mismatch_send_from">%1$s에서 보내기</string>
     <string name="reply_from_mismatch_dismiss">닫기</string>
     <string name="error_alias_sending_disabled">이 별칭에서 보내기가 꺼져 있습니다. 이 별칭으로 보내려면 먼저 보내기를 켜세요.</string>
@@ -3917,4 +3920,14 @@
     <string name="date_group_older">이전</string>
     <string name="date_group_expanded">펼침</string>
     <string name="date_group_collapsed">접힘</string>
+    <string name="display_address_title">표시 주소</string>
+    <string name="display_address_description">계정에 별칭이나 도메인 주소를 표시합니다.</string>
+    <string name="display_address_no_addresses">표시 주소를 선택하려면 별칭이나 맞춤 도메인 주소를 추가하세요.</string>
+    <string name="display_address_locked_description">Supernova 및 Family 요금제에서 사용할 수 있습니다.</string>
+    <string name="signs_in_as">Aster 주소: %1$s</string>
+    <string name="display_address_info">계정에 표시할 별칭이나 도메인 주소를 선택합니다. 로그인은 계속 Aster 주소로 합니다. Supernova 및 Family 요금제에서 사용할 수 있습니다.</string>
+    <string name="display_address_load_failed">지금은 주소를 표시할 수 없습니다. 연결을 확인한 후 다시 시도하세요.</string>
+    <string name="copy_display_address">표시 주소 복사</string>
+    <string name="copy_aster_address">Aster 주소 복사</string>
+    <string name="plan_required_for_display_address">표시 주소를 선택하려면 %1$s 요금제가 필요합니다</string>
 </resources>

@@ -193,6 +193,9 @@ class InboxDateState(
         collapse.toggle(scope, group.key)
         return dropped
     }
+
+    fun select_all_engaged(select_all_active: Boolean, selected_count: Int): Boolean =
+        select_all_active || (visible.isNotEmpty() && selected_count >= visible.size)
 }
 
 internal fun plain_inbox_entries(rows: List<ThreadRow>): List<InboxListEntry> =

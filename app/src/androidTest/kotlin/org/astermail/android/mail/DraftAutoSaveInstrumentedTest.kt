@@ -63,9 +63,15 @@ class DraftAutoSaveInstrumentedTest {
         override suspend fun get_by_id(id: String): PendingSendEntity? = rows[id]
         override suspend fun get_all(): List<PendingSendEntity> = rows.values.toList()
         override suspend fun active_draft_ids(): List<String> =
-            rows.values.filter { it.status != "failed" }.mapNotNull { it.draft_id }.filter { it.isNotBlank() }
+            rows.values.filter { it.status != "failed" && it.status != "undone" }.mapNotNull { it.draft_id }.filter { it.isNotBlank() }
         override suspend fun update_draft_id(id: String, draft_id: String?) {
             rows[id]?.let { rows[id] = it.copy(draft_id = draft_id) }
+        }
+        override suspend fun adopt_owner(id: String, account_id: String): Int {
+            val row = rows[id] ?: return 0
+            if (row.account_id != null) return 0
+            rows[id] = row.copy(account_id = account_id)
+            return 1
         }
         override suspend fun mark_sending(id: String, now: Long): Int {
             val row = rows[id] ?: return 0
@@ -88,13 +94,20 @@ class DraftAutoSaveInstrumentedTest {
         override suspend fun delete_by_id(id: String) { rows.remove(id) }
         override suspend fun delete_if_pending(id: String): Int =
             if (rows[id]?.status == "pending" && rows.remove(id) != null) 1 else 0
+        override suspend fun mark_undone(id: String): Int {
+            val row = rows[id] ?: return 0
+            if (row.status != "pending") return 0
+            rows[id] = row.copy(status = "undone")
+            return 1
+        }
         override suspend fun clear_all() { rows.clear() }
         override suspend fun clear_for_account(account_id: String) {
-            rows.values.filter { it.account_id == account_id || it.account_id == null }
-                .forEach { rows.remove(it.id) }
+            rows.values.filter { it.account_id == account_id }.forEach { rows.remove(it.id) }
         }
         override suspend fun get_for_account(account_id: String): List<PendingSendEntity> =
             rows.values.filter { it.account_id == account_id || it.account_id == null }
+        override suspend fun get_owned_by(account_id: String): List<PendingSendEntity> =
+            rows.values.filter { it.account_id == account_id }
     }
 
     @Before

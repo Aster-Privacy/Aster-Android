@@ -576,11 +576,7 @@ fun SpecialOfferHost() {
                             Spacer(Modifier.height(10.dp))
 
                             Text(
-                                text = if (offer_state.visual_theme == special_offer_theme.black_friday) {
-                                    stringResource(R.string.special_offer_black_friday_title, percent_off, months)
-                                } else {
-                                    stringResource(R.string.special_offer_title)
-                                },
+                                text = special_offer_headline(offer_state.visual_theme, percent_off, months).resolve(),
                                 color = colors.text_primary,
                                 fontSize = 22.sp,
                                 lineHeight = 27.sp,

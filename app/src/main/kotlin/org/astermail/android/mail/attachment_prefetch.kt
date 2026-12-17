@@ -65,6 +65,9 @@ fun plan_attachment_prefetch(
     return AttachmentPrefetchPlan(full, inline)
 }
 
+fun attachment_id_is_shared(metas: Map<String, List<MessageAttachment>>, attachment_id: String): Boolean =
+    metas.count { (_, list) -> list.any { it.id == attachment_id } } > 1
+
 suspend fun prefetch_thread_attachments(
     message_ids: List<String>,
     concurrency: Int = THREAD_PREFETCH_CONCURRENCY,
@@ -74,7 +77,7 @@ suspend fun prefetch_thread_attachments(
     metas = emptyMap(),
     concurrency = concurrency,
     fetch_message = fetch,
-    fetch_attachment = { Result.failure(IllegalStateException()) },
+    fetch_attachment = { _, _ -> Result.failure(IllegalStateException()) },
 )
 
 suspend fun prefetch_thread_attachments(
@@ -82,7 +85,7 @@ suspend fun prefetch_thread_attachments(
     metas: Map<String, List<MessageAttachment>>,
     concurrency: Int = THREAD_PREFETCH_CONCURRENCY,
     fetch_message: suspend (String) -> Result<List<MessageAttachment>>,
-    fetch_attachment: suspend (String) -> Result<MessageAttachment>,
+    fetch_attachment: suspend (String, String) -> Result<MessageAttachment>,
 ): Map<String, List<MessageAttachment>> {
     if (plan.full_message_ids.isEmpty() && plan.inline_attachment_ids.isEmpty()) return emptyMap()
     val permits = Semaphore(concurrency.coerceAtLeast(1))
@@ -91,8 +94,8 @@ suspend fun prefetch_thread_attachments(
             async { permits.withPermit { id to fetch_message(id) } }
         }
         val inline_jobs = plan.inline_attachment_ids.flatMap { (message_id, attachment_ids) ->
-            attachment_ids.map { attachment_id ->
-                async { permits.withPermit { message_id to fetch_attachment(attachment_id) } }
+            attachment_ids.filterNot { attachment_id_is_shared(metas, it) }.map { attachment_id ->
+                async { permits.withPermit { message_id to fetch_attachment(message_id, attachment_id) } }
             }
         }
         val full = full_jobs.awaitAll().mapNotNull { (id, outcome) ->
@@ -103,9 +106,9 @@ suspend fun prefetch_thread_attachments(
             .groupBy({ it.first }, { it.second })
             .mapNotNull { (message_id, fetched) ->
                 val base = metas[message_id] ?: return@mapNotNull null
-                val by_id = fetched.associateBy { it.id }
+                val by_id = fetched.filter { it.mail_item_id == message_id }.associateBy { it.id }
                 message_id to base.map { meta ->
-                    val loaded = by_id[meta.id] ?: return@map meta
+                    val loaded = by_id[meta.id]?.takeIf { it.seq_num == meta.seq_num } ?: return@map meta
                     meta.copy(
                         encrypted_data = loaded.encrypted_data,
                         data_nonce = loaded.data_nonce,
@@ -115,4 +118,30 @@ suspend fun prefetch_thread_attachments(
             }.toMap()
         full + inline
     }
+}
+
+fun settled_attachments(
+    attachments: Map<String, List<MessageAttachment>>,
+    settled_ids: Collection<String>,
+): Map<String, List<MessageAttachment>> =
+    drop_unlisted_attachments(DecryptedMimeAttachments.reconcile(attachments, settled_ids), settled_ids)
+
+fun drop_unlisted_attachments(
+    attachments: Map<String, List<MessageAttachment>>,
+    message_ids: Collection<String>,
+): Map<String, List<MessageAttachment>> {
+    var result = attachments
+    for (message_id in message_ids) {
+        val rows = attachments[message_id] ?: continue
+        if (!InboundAttachmentKeyStore.has_sealed_list(message_id)) continue
+        val kept = rows.filter { row ->
+            if (DecryptedMimeAttachments.is_local(row.id)) {
+                DecryptedMimeAttachments.is_listed_for(message_id, row)
+            } else {
+                row.mail_item_id == message_id && InboundAttachmentKeyStore.is_row_listed(message_id, row.seq_num)
+            }
+        }
+        if (kept.size != rows.size) result = result + (message_id to kept)
+    }
+    return result
 }

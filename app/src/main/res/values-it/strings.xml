@@ -298,6 +298,7 @@
     <string name="sending_in_countdown">Invio tra %d s</string>
     <string name="reaction_sent">Reazione inviata</string>
     <string name="undo_send_too_late">Il tuo messaggio è già stato inviato</string>
+    <string name="undo_send_held">Messaggio non inviato. È nelle bozze del suo account.</string>
     <string name="sent_message_toast">Messaggio inviato</string>
     <string name="sent_message_view">Visualizza messaggio</string>
     <string name="undo">Annulla</string>
@@ -1604,7 +1605,7 @@
     <string name="cannot_react_too_many_emojis">Questo messaggio ha già il numero massimo di reazioni.</string>
     <string name="cannot_react_no_recipient">Questo messaggio non ha un mittente a cui inviare la reazione.</string>
     <string name="cannot_react_require_encryption">L\'opzione «Richiedi crittografia» è attiva e le reazioni a persone esterne ad Aster non sono crittografate end-to-end, quindi non puoi reagire a questo messaggio.</string>
-    <string name="cannot_react_limit">Puoi aggiungere fino a due reazioni a un messaggio. Per aggiungerne un\'altra, rimuovi una delle tue.</string>
+    <string name="cannot_react_limit">Puoi aggiungere fino a due reazioni a un messaggio.</string>
     <string name="reaction_failed">Impossibile inviare la reazione</string>
     <string name="reaction_remove_failed">Impossibile rimuovere la reazione</string>
     <string name="copy_address">Copia indirizzo</string>
@@ -3287,6 +3288,7 @@
     <string name="special_offer_countdown_minutes">%1$d min</string>
     <string name="special_offer_cta_claim">Ottieni il %1$d%% di sconto</string>
     <string name="special_offer_holiday_title">Offerta per le feste: %1$d%% di sconto per %2$d mesi</string>
+    <string name="special_offer_terms">%1$d%% di sconto sui primi %2$d mesi</string>
     <string name="special_offer_holiday_body">Ottieni il %1$d%% di sconto sui primi %2$d mesi con qualsiasi piano annuale, o con qualsiasi piano mensile tranne Star.</string>
     <string name="special_offer_holiday_off">SCONTO</string>
     <string name="special_offer_holiday_first_months">per i primi %1$d mesi</string>
@@ -3802,6 +3804,7 @@
     <string name="alias_sending_allow_a11y">Consenti l\'invio da %1$s</string>
     <string name="alias_sending_update_failed">Impossibile aggiornare l\'invio per questo alias. Riprova.</string>
     <string name="reply_from_mismatch_banner">Questa email è stata ricevuta su %1$s, ma la risposta verrà inviata da %2$s.</string>
+    <string name="recipient_lane_key_missing">Aster non trova la chiave di recupero attuale di %1$s, quindi i tuoi messaggi a questa persona non includono una copia di recupero. Restano crittografati end-to-end. Se non te lo aspettavi, verifica con questa persona in un altro modo.</string>
     <string name="reply_from_mismatch_send_from">Invia da %1$s</string>
     <string name="reply_from_mismatch_dismiss">Ignora</string>
     <string name="error_alias_sending_disabled">L\'invio da questo alias è disattivato. Per inviare da questo alias, attiva prima l\'invio.</string>
@@ -3975,4 +3978,14 @@
     <string name="date_group_older">Meno recenti</string>
     <string name="date_group_expanded">Espanso</string>
     <string name="date_group_collapsed">Compresso</string>
+    <string name="display_address_title">Indirizzo visualizzato</string>
+    <string name="display_address_description">Mostra un alias o un indirizzo di dominio sul tuo account.</string>
+    <string name="display_address_no_addresses">Aggiungi un alias o un indirizzo di un dominio personalizzato per scegliere un indirizzo visualizzato.</string>
+    <string name="display_address_locked_description">Disponibile con i piani Supernova e Family.</string>
+    <string name="signs_in_as">Indirizzo Aster: %1$s</string>
+    <string name="display_address_info">Scegli l\'alias o l\'indirizzo di dominio che il tuo account mostra. Continui ad accedere con il tuo indirizzo Aster. Disponibile con i piani Supernova e Family.</string>
+    <string name="display_address_load_failed">I tuoi indirizzi non sono disponibili al momento. Controlla la connessione, poi riprova.</string>
+    <string name="copy_display_address">Copia indirizzo visualizzato</string>
+    <string name="copy_aster_address">Copia indirizzo Aster</string>
+    <string name="plan_required_for_display_address">Piano %1$s richiesto per scegliere un indirizzo visualizzato</string>
 </resources>

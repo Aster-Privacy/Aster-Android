@@ -31,6 +31,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LockedDataTest {
+    private class MemorySightings : LockedItemSightings {
+        val items = mutableMapOf<String, MutableSet<String>>()
+        override fun count(account_id: String): Int = items[account_id]?.size ?: 0
+        override fun note(account_id: String, item_id: String) {
+            items.getOrPut(account_id) { mutableSetOf() }.add(item_id)
+        }
+        override fun opened(account_id: String, item_id: String) {
+            items[account_id]?.remove(item_id)
+        }
+        override fun clear(account_id: String) {
+            items.remove(account_id)
+        }
+    }
+
     private class MemoryCounts(initial: Map<String, Int> = emptyMap()) : LockedSentMailCounts {
         val values = initial.toMutableMap()
         override fun read(account_id: String): Int = values[account_id] ?: 0
@@ -47,6 +61,8 @@ class LockedDataTest {
         var code_restore = 0
         var repair = 0
         var reseal_old: String? = null
+        var imported_reseal = 0
+        var imported_forgotten = 0
     }
 
     private fun service(
@@ -60,6 +76,9 @@ class LockedDataTest {
         restore_with_code: suspend (String) -> CodeRestoreResult = { CodeRestoreResult() },
         pgp_locked: Boolean = false,
         repair: suspend (String) -> Int = { 0 },
+        imported_locked: suspend (String) -> Boolean = { false },
+        imported_reseal: SentMailResealSummary = SentMailResealSummary(),
+        sightings: LockedItemSightings = NoLockedItemSightings,
     ) = LockedDataService(
         list_inactive_key_set_ids = { ids },
         locked_counts = counts,
@@ -87,6 +106,13 @@ class LockedDataTest {
             calls.repair++
             repair(it)
         },
+        imported_attachments_locked = imported_locked,
+        forget_imported_probe = { calls.imported_forgotten++ },
+        reseal_imported_attachments = { _, _ ->
+            calls.imported_reseal++
+            imported_reseal
+        },
+        sightings = sightings,
     )
 
     @Test
@@ -403,5 +429,138 @@ class LockedDataTest {
         assertEquals(1, calls.restore)
         assertEquals(1, result.restored_key_sets)
         assertTrue(result.failed)
+    }
+
+    @Test
+    fun locked_imported_attachments_alone_show_the_settings_recover_data_row() {
+        val status = locked_data_status(emptyList(), 0, locked_imported_attachments = true)
+
+        assertTrue(has_locked_data(status))
+        assertEquals("||imported", status.signature)
+        assertTrue(should_show_recover_data_row(status, vault_unlocked = true))
+        assertFalse(should_show_recover_data_row(status, vault_unlocked = false))
+        assertFalse(should_show_recover_data_row(locked_data_status(emptyList(), 0), vault_unlocked = true))
+        assertTrue(should_show_locked_data_banner(status, true, true, "|"))
+    }
+
+    @Test
+    fun status_reports_locked_imported_attachments_even_when_the_key_set_list_fails() = runTest {
+        val status = service(ids = null, imported_locked = { it == "acct" }).status("acct")
+
+        assertTrue(status!!.locked_imported_attachments)
+        assertFalse(service().status("acct")!!.locked_imported_attachments)
+    }
+
+    @Test
+    fun recovery_reseals_imported_attachments_the_conversion_left_locked() = runTest {
+        val calls = Calls()
+
+        val result = service(
+            calls = calls,
+            conversion = { _, _ -> AccountDataConversionSummary(converted = 2) },
+            imported_locked = { true },
+            imported_reseal = SentMailResealSummary(rewritten = 40),
+        ).recover_locked_data("acct", "old pass")
+
+        assertEquals(LockedDataRecovery(0, 42, false), result)
+        assertEquals(1, calls.imported_reseal)
+        assertTrue(calls.imported_forgotten >= 2)
+        assertEquals(LockedDataRecoveryOutcome.SUCCESS, locked_data_recovery_outcome(result))
+    }
+
+    @Test
+    fun recovery_skips_the_imported_reseal_when_nothing_is_locked() = runTest {
+        val calls = Calls()
+
+        service(
+            calls = calls,
+            conversion = { _, _ -> AccountDataConversionSummary(converted = 2) },
+        ).recover_locked_data("acct", "old pass")
+
+        assertEquals(0, calls.imported_reseal)
+    }
+
+    @Test
+    fun a_locked_imported_message_seen_on_this_device_shows_the_settings_recover_data_row() = runTest {
+        val sightings = MemorySightings()
+        sightings.note("acct", locked_message_sighting_id("imported-1"))
+
+        val status = service(ids = null, sightings = sightings).status("acct")
+
+        assertEquals(1, status!!.locked_items)
+        assertEquals("||seen", status.signature)
+        assertTrue(should_show_recover_data_row(status, vault_unlocked = true))
+        assertNull(service(ids = null).status("acct"))
+    }
+
+    @Test
+    fun opening_the_item_later_hides_the_row_again() = runTest {
+        val sightings = MemorySightings()
+        sightings.note("acct", locked_attachment_sighting_id("att-1"))
+        sightings.opened("acct", locked_attachment_sighting_id("att-1"))
+
+        assertFalse(has_locked_data(service(sightings = sightings).status("acct")))
+    }
+
+    @Test
+    fun recovery_that_restores_keys_forgets_items_seen_on_this_device() = runTest {
+        val sightings = MemorySightings()
+        sightings.note("acct", locked_message_sighting_id("imported-1"))
+
+        service(sightings = sightings).recover_locked_data("acct", "old pass")
+        assertEquals(1, sightings.count("acct"))
+
+        service(restore = { 1 }, sightings = sightings).recover_locked_data("acct", "old pass")
+        assertEquals(0, sightings.count("acct"))
+    }
+
+    @Test
+    fun sightings_expire_after_thirty_days_and_skip_unreadable_entries() {
+        val now = LOCKED_ITEM_SIGHTING_TTL_MS * 2
+        val fresh = fresh_locked_item_sightings(
+            setOf("message:a@${now - 1000}", "message:b@${now - LOCKED_ITEM_SIGHTING_TTL_MS}", "broken", "message:c@x"),
+            now,
+        )
+
+        assertEquals(setOf("message:a"), fresh.keys)
+    }
+
+    @Test
+    fun sightings_keep_the_newest_entries_up_to_the_cap() {
+        var sightings = emptyMap<String, Long>()
+        for (index in 0 until MAX_LOCKED_ITEM_SIGHTINGS + 5) {
+            sightings = with_locked_item_sighting(sightings, "message:$index", index.toLong())
+        }
+
+        assertEquals(MAX_LOCKED_ITEM_SIGHTINGS, sightings.size)
+        assertFalse(sightings.containsKey("message:0"))
+        assertTrue(sightings.containsKey("message:${MAX_LOCKED_ITEM_SIGHTINGS + 4}"))
+        assertTrue(with_locked_item_sighting(sightings, "", 0L) === sightings)
+    }
+
+    @Test
+    fun imported_probe_finds_a_locked_row_past_the_first_page() = runTest {
+        val pages = mapOf<String?, ImportedProbePage<Boolean>>(
+            null to ImportedProbePage(List(100) { false }, "page-2"),
+            "page-2" to ImportedProbePage(listOf(false, true), null),
+        )
+
+        assertTrue(any_imported_row_locked(fetch_page = { pages.getValue(it) }, is_locked = { it }))
+    }
+
+    @Test
+    fun imported_probe_stops_after_the_row_limit_and_on_errors() = runTest {
+        var fetched = 0
+        val endless = any_imported_row_locked(
+            fetch_page = { after ->
+                fetched++
+                ImportedProbePage(List(100) { false }, (after?.toInt() ?: 0).plus(1).toString())
+            },
+            is_locked = { it },
+        )
+
+        assertFalse(endless)
+        assertEquals(IMPORTED_PROBE_MAX_ROWS / 100, fetched)
+        assertFalse(any_imported_row_locked<Boolean>(fetch_page = { error("offline") }, is_locked = { it }))
     }
 }

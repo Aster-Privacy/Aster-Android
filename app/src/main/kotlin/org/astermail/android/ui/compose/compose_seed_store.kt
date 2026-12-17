@@ -27,6 +27,8 @@ import org.astermail.android.mail.ThreadUiState
 import org.astermail.android.mail.is_sendable_address
 import org.astermail.android.settings.SettingsUiState
 import org.astermail.android.storage.SecurePrefs
+import org.astermail.android.ui.common.display_address_email
+import org.astermail.android.ui.common.effective_display_sender_id
 import org.astermail.android.ui.common.resolve_primary_sender_email
 import org.astermail.android.ui.mail.extract_delivered_to
 import org.json.JSONArray
@@ -142,6 +144,9 @@ object compose_seed_store {
             .put("ghost_addresses", JSONArray(snapshot.ghost_addresses))
             .put("alias_display_names", names)
             .put("alias_ids", ids)
+            .put("default_sender_set", snapshot.default_sender_set)
+            .put("display_sender_email", snapshot.display_sender_email)
+            .put("sending_disabled_keys", JSONArray(snapshot.sending_disabled_keys.toList()))
             .toString()
     }
 
@@ -155,6 +160,13 @@ object compose_seed_store {
             alias_display_names = string_map(root.optJSONObject("alias_display_names")),
             ghost_addresses = string_list(root.optJSONArray("ghost_addresses")),
             alias_ids = string_map(root.optJSONObject("alias_ids")),
+            default_sender_set = if (root.has("default_sender_set")) {
+                root.optBoolean("default_sender_set", true)
+            } else {
+                !root.optString("primary_sender_email").equals(root.optString("user_email"), ignoreCase = true)
+            },
+            display_sender_email = root.optString("display_sender_email").orEmpty(),
+            sending_disabled_keys = string_list(root.optJSONArray("sending_disabled_keys")).toSet(),
         )
     }
 
@@ -248,7 +260,59 @@ fun identity_snapshot_from(
         alias_display_names = names.toMap(),
         ghost_addresses = state.ghost_aliases.map { it.address }.filter { it.isNotBlank() },
         alias_ids = alias_id_map(state),
+        default_sender_set = !state.default_sender_id.isNullOrBlank(),
+        display_sender_email = compose_display_sender_email(state, user_email, options.toList()).orEmpty(),
+        sending_disabled_keys = compose_sending_disabled_keys(state, user_email),
     )
+}
+
+fun compose_sending_disabled_keys(state: SettingsUiState, user_email: String): Set<String> =
+    sending_disabled_addresses(
+        primary_address = user_email,
+        primary_blocked = state.sending_blocked_primary,
+        aliases = state.aliases,
+        ghost_aliases = state.ghost_aliases,
+        domain_addresses = state.custom_domain_addresses,
+        blocked_alias_ids = state.sending_blocked_alias_ids,
+        blocked_domain_address_ids = state.sending_blocked_domain_address_ids,
+    )
+
+fun seeded_display_sender(
+    seed: compose_identity_snapshot,
+    state: SettingsUiState,
+    user_email: String,
+    alias_options: List<String>,
+): String? = usable_display_sender(
+    seed.display_sender_email,
+    alias_options,
+    seed.ghost_addresses,
+    seed.sending_disabled_keys + compose_sending_disabled_keys(state, user_email),
+)
+
+fun compose_display_settled(state: SettingsUiState): Boolean {
+    if (!state.display_address_loaded) return false
+    if (effective_display_sender_id(state.display_sender_id, state.display_address_entitled) == null) return true
+    return state.aliases_settled && state.custom_domain_addresses_settled && state.ghost_aliases_settled
+}
+
+fun compose_display_sender_email(
+    state: SettingsUiState,
+    user_email: String,
+    alias_options: List<String>,
+): String? {
+    if (!compose_display_settled(state)) return null
+    if (effective_display_sender_id(state.display_sender_id, state.display_address_entitled) == null) return null
+    val email = display_address_email(
+        state.display_sender_id,
+        state.display_address_entitled,
+        user_email,
+        state.aliases,
+        state.custom_domain_addresses,
+        state.domains,
+    )
+    if (email.isBlank() || email.equals(user_email, ignoreCase = true)) return null
+    val disabled = compose_sending_disabled_keys(state, user_email)
+    return usable_display_sender(email, alias_options, state.ghost_aliases.map { it.address }, disabled)
 }
 
 fun alias_id_map(state: SettingsUiState): Map<String, String> {
@@ -265,15 +329,24 @@ fun publish_compose_identity_seed(
 ) {
     if (state.user == null) return
     val snapshot = identity_snapshot_from(state, fallback_user_email)
-    val merged = if (!state.default_sender_loaded) {
-        val cached = compose_seed_store.read_identity(context).primary_sender_email
+    val cached_identity = compose_seed_store.read_identity(context, snapshot.user_email)
+    val with_default = if (!state.default_sender_loaded) {
+        val cached = cached_identity.primary_sender_email
         if (cached.isNotBlank() && cached in snapshot.alias_options) {
-            snapshot.copy(primary_sender_email = cached)
+            snapshot.copy(primary_sender_email = cached, default_sender_set = cached_identity.default_sender_set)
         } else {
             snapshot
         }
     } else {
         snapshot
+    }
+    val merged = if (!compose_display_settled(state)) {
+        with_default.copy(
+            display_sender_email = cached_identity.display_sender_email,
+            sending_disabled_keys = cached_identity.sending_disabled_keys + with_default.sending_disabled_keys,
+        )
+    } else {
+        with_default
     }
     compose_seed_store.publish_identity(context, merged)
 }

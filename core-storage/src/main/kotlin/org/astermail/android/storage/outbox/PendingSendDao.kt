@@ -41,6 +41,9 @@ interface PendingSendDao {
     @Query("UPDATE pending_send_queue SET draft_id = :draft_id WHERE id = :id")
     suspend fun update_draft_id(id: String, draft_id: String?)
 
+    @Query("UPDATE pending_send_queue SET account_id = :account_id WHERE id = :id AND account_id IS NULL")
+    suspend fun adopt_owner(id: String, account_id: String): Int
+
     @Query("UPDATE pending_send_queue SET status = 'sending', sending_started_at_ms = :now WHERE id = :id AND status = 'pending'")
     suspend fun mark_sending(id: String, now: Long): Int
 
@@ -59,15 +62,21 @@ interface PendingSendDao {
     @Query("DELETE FROM pending_send_queue WHERE id = :id AND status = 'pending'")
     suspend fun delete_if_pending(id: String): Int
 
+    @Query("UPDATE pending_send_queue SET status = 'undone' WHERE id = :id AND status = 'pending'")
+    suspend fun mark_undone(id: String): Int
+
     @Query("DELETE FROM pending_send_queue")
     suspend fun clear_all()
 
-    @Query("DELETE FROM pending_send_queue WHERE account_id = :account_id OR account_id IS NULL")
+    @Query("DELETE FROM pending_send_queue WHERE account_id = :account_id")
     suspend fun clear_for_account(account_id: String)
+
+    @Query("SELECT * FROM pending_send_queue WHERE account_id = :account_id")
+    suspend fun get_owned_by(account_id: String): List<PendingSendEntity>
 
     @Query("SELECT * FROM pending_send_queue WHERE account_id = :account_id OR account_id IS NULL")
     suspend fun get_for_account(account_id: String): List<PendingSendEntity>
 
-    @Query("SELECT draft_id FROM pending_send_queue WHERE draft_id IS NOT NULL AND draft_id <> '' AND status <> 'failed'")
+    @Query("SELECT draft_id FROM pending_send_queue WHERE draft_id IS NOT NULL AND draft_id <> '' AND status NOT IN ('failed', 'undone')")
     suspend fun active_draft_ids(): List<String>
 }

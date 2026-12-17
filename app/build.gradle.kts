@@ -62,8 +62,8 @@ android {
         applicationId = "org.astermail.android"
         minSdk = 26
         targetSdk = 36
-        versionCode = 252
-        versionName = "1.0.48"
+        versionCode = 253
+        versionName = "1.0.49"
 
         testInstrumentationRunner = "org.astermail.android.StrictMainThreadRunner"
         vectorDrawables { useSupportLibrary = true }

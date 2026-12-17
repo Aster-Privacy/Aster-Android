@@ -95,6 +95,9 @@ class SealedPendingSendDao(
     override suspend fun get_for_account(account_id: String): List<PendingSendEntity> =
         inner.get_for_account(account_id).map { OutboxRowSeal.open_or_blank(cipher(), it) }
 
+    override suspend fun get_owned_by(account_id: String): List<PendingSendEntity> =
+        inner.get_owned_by(account_id).map { OutboxRowSeal.open_or_blank(cipher(), it) }
+
     suspend fun get_readable(id: String): PendingSendEntity? =
         inner.get_by_id(id)?.let { OutboxRowSeal.open(cipher(), it) }
 }

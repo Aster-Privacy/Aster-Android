@@ -28,7 +28,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -2419,10 +2418,8 @@ class MailPollingWorker(
         @Volatile
         private var cached_large_icon: android.graphics.Bitmap? = null
 
-        private fun app_large_icon(context: Context) = cached_large_icon ?: runCatching {
-            BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher_round)
-                ?: BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher)
-        }.getOrNull()?.also { cached_large_icon = it }
+        private fun app_large_icon(context: Context) = cached_large_icon
+            ?: NotificationAvatars.app_icon(context)?.also { cached_large_icon = it }
     }
 }
 

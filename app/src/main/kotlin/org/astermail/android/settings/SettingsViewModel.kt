@@ -350,6 +350,11 @@ data class SettingsUiState(
     val muted_categories_override: List<String>? = null,
     val default_sender_id: String? = null,
     val default_sender_loaded: Boolean = false,
+    val display_sender_id: String? = null,
+    val display_address_entitled: Boolean = false,
+    val display_address_loaded: Boolean = false,
+    val display_address_saving: Boolean = false,
+    val display_address_load_failed: Boolean = false,
     val product_updates: Boolean = true,
     val product_updates_available: Boolean = false,
     val product_updates_settled: Boolean = false,
@@ -407,6 +412,13 @@ private const val SUBSCRIPTION_TTL_MS = 300_000L
 private const val TAGS_TTL_MS = 60_000L
 private const val SYNC_RELOAD_DEBOUNCE_MS = 300L
 private const val PREFERENCES_TTL_MS = 30_000L
+private const val DISPLAY_ADDRESS_MAX_AGE_MS = 30_000L
+
+internal fun display_address_reload_due(
+    last_load_ms: Long,
+    now_ms: Long,
+    max_age_ms: Long = DISPLAY_ADDRESS_MAX_AGE_MS,
+): Boolean = last_load_ms <= 0L || now_ms - last_load_ms >= max_age_ms
 private const val PROFILE_TTL_MS = 60_000L
 private const val LIST_TTL_MS = 60_000L
 private const val KEY_SETTLE_POLL_MS = 60_000L
@@ -460,6 +472,7 @@ class SettingsViewModel @Inject constructor(
 ) : ViewModel() {
 
     internal var default_dispatcher: CoroutineDispatcher = Dispatchers.Default
+    internal var now_ms: () -> Long = { System.currentTimeMillis() }
     internal var bound_folder_writes_ready: suspend () -> Boolean = {
         org.astermail.android.crypto.stored_key_readiness.is_ready(session_key_store.get_user_id())
     }
@@ -503,6 +516,8 @@ class SettingsViewModel @Inject constructor(
     private var load_preferences_job: kotlinx.coroutines.Job? = null
     private var last_preferences_load_ms = 0L
     private var last_default_sender_load_ms = 0L
+    private var last_display_address_load_ms = 0L
+    private var display_address_generation = 0
     private var last_product_updates_load_ms = 0L
     private var last_sent_copies_load_ms = 0L
     private var sent_copies_generation = 0L
@@ -697,6 +712,7 @@ class SettingsViewModel @Inject constructor(
             now - last_profile_load_ms < PROFILE_TTL_MS
         ) {
             load_default_sender()
+            load_display_address()
             return
         }
         viewModelScope.launch {
@@ -715,6 +731,7 @@ class SettingsViewModel @Inject constructor(
             }
         }
         load_default_sender()
+        load_display_address()
     }
 
     fun load_badges() {
@@ -931,6 +948,91 @@ class SettingsViewModel @Inject constructor(
                         error = user_facing_error(t),
                     )
                 }
+            }
+        }
+    }
+
+    fun refresh_display_address_picker() {
+        load_display_address(force = true)
+        load_profile(force = true)
+        load_aliases(force = true)
+        load_custom_domain_addresses(force = true)
+        load_domains(prefetch_dns = false)
+    }
+
+    fun refresh_display_address_if_stale() {
+        if (display_address_reload_due(last_display_address_load_ms, now_ms())) {
+            load_display_address(force = true)
+        }
+    }
+
+    fun load_display_address(force: Boolean = false) {
+        val now = now_ms()
+        if (!force && now - last_display_address_load_ms < PREFERENCES_TTL_MS) return
+        last_display_address_load_ms = now
+        val generation = display_address_generation
+        if (_state.value.display_address_load_failed) {
+            _state.value = _state.value.copy(display_address_load_failed = false)
+        }
+        viewModelScope.launch {
+            try {
+                val response = preferences_api.get_display_address()
+                if (generation != display_address_generation) return@launch
+                _state.value = _state.value.copy(
+                    display_sender_id = response.display_sender_id?.takeIf { it.isNotBlank() },
+                    display_address_entitled = response.entitled,
+                    display_address_loaded = true,
+                    display_address_load_failed = false,
+                )
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                if (generation == display_address_generation) {
+                    last_display_address_load_ms = 0L
+                    if (!_state.value.display_address_loaded) {
+                        _state.value = _state.value.copy(display_address_load_failed = true)
+                    }
+                }
+                if (org.astermail.android.BuildConfig.DEBUG) android.util.Log.w("SettingsVM", "load_display_address", t)
+            }
+        }
+    }
+
+    fun set_display_address(display_sender_id: String?) {
+        val requested = display_sender_id?.trim()?.takeIf {
+            it.isNotEmpty() && it != org.astermail.android.api.preferences.DISPLAY_ADDRESS_PRIMARY_ID
+        }
+        val previous = _state.value
+        display_address_generation += 1
+        val generation = display_address_generation
+        _state.value = previous.copy(
+            display_sender_id = requested,
+            display_address_saving = true,
+        )
+        viewModelScope.launch {
+            try {
+                val response = preferences_api.set_display_address(
+                    org.astermail.android.api.preferences.SetDisplayAddressRequest(
+                        display_sender_id = requested ?: org.astermail.android.api.preferences.DISPLAY_ADDRESS_PRIMARY_ID,
+                    ),
+                )
+                if (generation != display_address_generation) return@launch
+                last_display_address_load_ms = now_ms()
+                _state.value = _state.value.copy(
+                    display_sender_id = response.display_sender_id?.takeIf { it.isNotBlank() },
+                    display_address_entitled = response.entitled,
+                    display_address_loaded = true,
+                    display_address_saving = false,
+                )
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                if (generation != display_address_generation) return@launch
+                _state.value = _state.value.copy(
+                    display_sender_id = previous.display_sender_id,
+                    display_address_entitled = previous.display_address_entitled,
+                    display_address_loaded = previous.display_address_loaded,
+                    display_address_saving = false,
+                    action_result = user_facing_error(t),
+                )
             }
         }
     }
@@ -1178,6 +1280,8 @@ class SettingsViewModel @Inject constructor(
         last_tags_load_ms = 0L
         last_preferences_load_ms = 0L
         last_default_sender_load_ms = 0L
+        last_display_address_load_ms = 0L
+        display_address_generation += 1
         last_product_updates_load_ms = 0L
         last_sent_copies_load_ms = 0L
         sent_copies_generation += 1
@@ -1729,10 +1833,16 @@ class SettingsViewModel @Inject constructor(
                 }
                 val readiness_before = capture_decrypt_readiness(session_key_store)
                 var decrypted = decrypt_all()
-                if (decrypted.any { it.decryption_failed } && auth_repository.try_refresh_vault_keys()) {
+                if (decrypted.any { it.decryption_failed || it.display_name_failed } &&
+                    auth_repository.try_refresh_vault_keys()
+                ) {
                     decrypted = decrypt_all()
                 }
-                val keys_pending = decrypted.any { it.decryption_failed } &&
+                val known_names = _state.value.aliases.associate { it.id to it.encrypted_display_name }
+                decrypted = decrypted.map { row ->
+                    if (row.display_name_failed) row.copy(encrypted_display_name = known_names[row.id]) else row
+                }
+                val keys_pending = decrypted.any { it.decryption_failed || it.display_name_failed } &&
                     classify_decrypt_failure(readiness_before, capture_decrypt_readiness(session_key_store)) ==
                     DecryptVerdict.pending
                 val shown = if (keys_pending) {
@@ -1779,27 +1889,45 @@ class SettingsViewModel @Inject constructor(
             try {
                 val response = settings_api.list_all_domain_addresses()
                 val readiness_before = capture_decrypt_readiness(session_key_store)
-                val decrypted = withContext(default_dispatcher) {
-                    response.addresses.map { addr ->
-                        if (addr.encrypted_local_part.isBlank()) return@map addr
-                        val local_part = try {
-                            decrypt_custom_domain_address_local_part(addr, ::decrypt_alias_field)
-                        } catch (t: Throwable) {
-                            if (t is kotlinx.coroutines.CancellationException) throw t
-                            return@map addr.copy(encrypted_local_part = "", decryption_failed = true)
-                        }
-                        val display_name = addr.encrypted_display_name
-                            ?.takeIf { it.isNotBlank() && !addr.display_name_nonce.isNullOrBlank() }
-                            ?.let {
-                                try {
-                                    decrypt_alias_field(it, addr.display_name_nonce.orEmpty())
-                                } catch (t: Throwable) {
-                                    if (t is kotlinx.coroutines.CancellationException) throw t
-                                    null
-                                }
+                val decrypt_all: suspend () -> List<CustomDomainAddressInfo> = {
+                    withContext(default_dispatcher) {
+                        response.addresses.map { addr ->
+                            if (addr.encrypted_local_part.isBlank()) return@map addr
+                            val local_part = try {
+                                decrypt_custom_domain_address_local_part(addr, ::decrypt_alias_field)
+                            } catch (t: Throwable) {
+                                if (t is kotlinx.coroutines.CancellationException) throw t
+                                return@map addr.copy(encrypted_local_part = "", decryption_failed = true)
                             }
-                        addr.copy(encrypted_local_part = local_part, encrypted_display_name = display_name)
+                            var display_name_failed = false
+                            val display_name = addr.encrypted_display_name
+                                ?.takeIf { it.isNotBlank() && !addr.display_name_nonce.isNullOrBlank() }
+                                ?.let {
+                                    try {
+                                        decrypt_alias_field(it, addr.display_name_nonce.orEmpty())
+                                    } catch (t: Throwable) {
+                                        if (t is kotlinx.coroutines.CancellationException) throw t
+                                        display_name_failed = true
+                                        null
+                                    }
+                                }
+                            addr.copy(
+                                encrypted_local_part = local_part,
+                                encrypted_display_name = display_name,
+                                display_name_failed = display_name_failed,
+                            )
+                        }
                     }
+                }
+                var decrypted = decrypt_all()
+                if (decrypted.any { it.decryption_failed || it.display_name_failed } &&
+                    auth_repository.try_refresh_vault_keys()
+                ) {
+                    decrypted = decrypt_all()
+                }
+                val known_names = _state.value.custom_domain_addresses.associate { it.id to it.encrypted_display_name }
+                decrypted = decrypted.map { row ->
+                    if (row.display_name_failed) row.copy(encrypted_display_name = known_names[row.id]) else row
                 }
                 val with_websites = apply_domain_address_websites(
                     addresses = decrypted,
@@ -1808,7 +1936,7 @@ class SettingsViewModel @Inject constructor(
                     domain_id_of = ::domain_address_domain_id,
                     decrypt = ::decrypt_alias_field,
                 )
-                val keys_pending = decrypted.any { it.decryption_failed } &&
+                val keys_pending = decrypted.any { it.decryption_failed || it.display_name_failed } &&
                     classify_decrypt_failure(readiness_before, capture_decrypt_readiness(session_key_store)) ==
                     DecryptVerdict.pending
                 val shown = if (keys_pending) {
@@ -1834,6 +1962,7 @@ class SettingsViewModel @Inject constructor(
                 }
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
+                last_domain_addresses_load_ms = 0L
                 _state.update { it.copy(custom_domain_addresses_settled = true) }
                 if (org.astermail.android.BuildConfig.DEBUG) {
                     android.util.Log.w("SettingsVM", "load_custom_domain_addresses failed", t)
@@ -8750,15 +8879,18 @@ class SettingsViewModel @Inject constructor(
                 encrypted_display_name = null,
                 encrypted_note = null,
                 decryption_failed = retained.isEmpty(),
+                display_name_failed = !alias.encrypted_display_name.isNullOrBlank(),
             )
         }
         val enc_name = alias.encrypted_display_name
         val name_nonce = alias.display_name_nonce
+        var display_name_failed = false
         val display_name = if (!enc_name.isNullOrBlank() && !name_nonce.isNullOrBlank()) {
             try {
                 decrypt_alias_field(enc_name, name_nonce)
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
+                display_name_failed = true
                 null
             }
         } else {
@@ -8794,6 +8926,7 @@ class SettingsViewModel @Inject constructor(
             encrypted_note = note,
             encrypted_websites = website_list.joinToString(", ").ifBlank { null },
             websites = website_list,
+            display_name_failed = display_name_failed,
         )
     }
 

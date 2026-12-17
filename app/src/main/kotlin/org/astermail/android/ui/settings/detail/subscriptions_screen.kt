@@ -1109,6 +1109,8 @@ fun SubscriptionsScreen(
             v_gap(AsterSpacing.md)
             billing_special_offer_card(
                 percent_off = offer_state.effective_percent_off,
+                months = offer_state.effective_duration_months,
+                theme = offer_state.visual_theme,
                 on_open = { offer_vm.reopen() },
             )
         }

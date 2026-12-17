@@ -370,6 +370,29 @@ class MailDateGroupsTest {
     }
 
     @Test
+    fun select_all_reads_engaged_once_every_shown_row_is_selected() {
+        val rows = listOf(
+            row("a", "2026-12-16T10:00:00Z"),
+            row("b", "2026-12-16T09:00:00Z"),
+            row("c", "2026-12-15T10:00:00Z"),
+        )
+        val collapse = MailDateGroupCollapse()
+        collapse.toggle("inbox|", MailDateGroupKey.today)
+        val layout = inbox_date_layout(rows, now, lisbon, monday, oldest_first = false)!!
+        val view = inbox_date_view(rows, layout, collapse.collapsed("inbox|"))
+        val state = InboxDateState(view.visible, view.entries, collapse, "inbox|")
+        assertFalse(state.select_all_engaged(select_all_active = false, selected_count = 0))
+        assertTrue(state.select_all_engaged(select_all_active = false, selected_count = 1))
+        assertTrue(state.select_all_engaged(select_all_active = true, selected_count = 0))
+    }
+
+    @Test
+    fun select_all_stays_off_for_an_empty_list() {
+        val state = InboxDateState(emptyList(), emptyList(), MailDateGroupCollapse(), "inbox|")
+        assertFalse(state.select_all_engaged(select_all_active = false, selected_count = 0))
+    }
+
+    @Test
     fun the_chevron_points_to_the_end_when_collapsed() {
         assertEquals(0f, date_group_chevron_rotation(collapsed = false, rtl = false))
         assertEquals(-90f, date_group_chevron_rotation(collapsed = true, rtl = false))

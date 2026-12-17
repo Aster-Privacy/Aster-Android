@@ -68,9 +68,10 @@
     <string name="guard_approve_place_unknown">Não disponível</string>
     <string name="guard_approve_unlock">Desbloquear</string>
     <string name="guard_approve_denied_title">Início de sessão bloqueado</string>
-    <string name="guard_rescue_hint">Introduza o código de resgate que guardou ao configurar o Guard. A sua conta abre após uma espera de 72 horas, e os seus dispositivos podem impedi-lo.</string>
+    <string name="guard_rescue_hint">Introduza o código de resgate completo, com os cinco grupos juntos. A sua conta abre após uma espera de 72 horas, e os seus dispositivos podem impedi-lo.</string>
     <string name="guard_rescue_submit">Iniciar resgate</string>
     <string name="guard_rescue_invalid">Esse código de resgate não funcionou. Verifique-o e tente novamente.</string>
+    <string name="guard_rescue_incomplete">Isso é apenas uma parte do seu código de resgate. É um único código de 25 caracteres, por isso introduza os cinco grupos juntos.</string>
     <string name="guard_rescue_started">Resgate iniciado. Pode iniciar sessão depois de %1$s. Até lá, qualquer dispositivo com sessão iniciada pode pará-lo.</string>
     <string name="guard_rescue_waiting_title">Resgate em curso</string>
     <string name="guard_rescue_applied_title">Resgate concluído</string>
@@ -87,6 +88,8 @@
     <string name="guard_rescue_banner">Alguém iniciou um resgate que desativa o Aster Guard.</string>
     <string name="guard_rescue_banner_stop">Parar resgate</string>
     <string name="guard_wait_body">Abra o Aster num dispositivo com o Aster Guard ativado, como o navegador ou a app para computador que usou para o ativar. Abra lá o pedido e introduza este número para o aprovar.</string>
+    <string name="guard_wait_no_approver_title">Verifique este início de sessão</string>
+    <string name="guard_wait_no_approver_body">Nenhum dos seus dispositivos pode aprovar este início de sessão. Introduza um código do Aster Guard num dos seus dispositivos ou utilize o seu código de resgate.</string>
     <string name="guard_wait_expired">Este pedido expirou. Para continuar, inicie sessão novamente.</string>
     <string name="guard_wait_denied">Este início de sessão foi recusado noutro dispositivo.</string>
     <string name="guard_wait_held">Pode concluir o início de sessão neste telemóvel depois de %1$s.</string>
@@ -157,6 +160,7 @@
     <string name="guard_switch_recovery_wait">Espera de recuperação</string>
     <string name="guard_switch_recovery_wait_body">A recuperação da conta demora 72 horas, para ter tempo de a parar.</string>
     <string name="guard_setup_rescue_body">Se perder este telemóvel, o seu código de resgate é a forma de voltar a entrar na sua conta. Guarde-o num local seguro e offline. A Aster não o pode mostrar novamente.</string>
+    <string name="guard_setup_rescue_one_code">Este é um único código, não cinco códigos separados. Quando o utilizar, introduza todos os 25 caracteres.</string>
     <string name="guard_setup_rescue_description">Código de resgate %1$s</string>
     <string name="guard_setup_save_file">Guardar como ficheiro</string>
     <string name="guard_setup_confirm_title">Confirme o seu código de resgate</string>
@@ -203,6 +207,7 @@
     <string name="guard_switches_turns_off_later">Desativa-se após o período de espera.</string>
     <string name="guard_switches_paused">Os pedidos de início de sessão estão em pausa até %1$s.</string>
     <string name="guard_switches_missing_rescue">Não tem código de resgate. Para manter uma forma de voltar à sua conta, crie um.</string>
+    <string name="guard_switches_single_approver">Apenas um dispositivo pode aprovar inícios de sessão. Se o perder, precisará do código de resgate para voltar a entrar. Para manter o acesso à sua conta, adicione um segundo dispositivo Guard e guarde o código de resgate num local seguro.</string>
     <string name="guard_switches_not_guard_device">Para alterar estas definições, use um dos seus dispositivos Guard.</string>
     <string name="guard_switches_canceled">As suas alterações não foram guardadas. Para as guardar, confirme a sua identidade.</string>
     <string name="guard_switches_code_subtitle">Aprovar um início de sessão sem notificação</string>
@@ -413,6 +418,8 @@
     <string name="guard_approve_unreachable">O Aster Mail não conseguiu contactar o servidor. Verifique a sua ligação e tente novamente.</string>
     <string name="guard_step_up_code_used">Esse código já foi utilizado. Aguarde que a app de autenticação mostre um novo código e introduza-o.</string>
     <string name="guard_error_backup_device_required">Para ativar o Aster Guard, inicie primeiro sessão no Aster num segundo dispositivo, como um computador ou outro telemóvel.</string>
+    <string name="guard_error_no_approver">Nenhum dos seus dispositivos Aster Guard pode aprovar isto. Termine sessão, inicie sessão novamente e utilize o seu código de resgate.</string>
+    <string name="guard_error_phone_device_required">Para ativar esta definição, adicione primeiro o seu telemóvel ao Aster Guard na app Aster Mail.</string>
     <string name="guard_setup_needs_backup_title">Inicie sessão primeiro num segundo dispositivo</string>
     <string name="guard_setup_needs_backup_body">Para ativar o Aster Guard, inicie primeiro sessão no Aster num segundo dispositivo, como um computador ou outro telemóvel, e mantenha a sessão iniciada. Se perder este telemóvel, esse dispositivo ajuda-o a recuperar o acesso. Depois, toque em Verificar novamente.</string>
     <string name="guard_setup_needs_backup_still">O Aster ainda não encontra outro dispositivo com sessão iniciada. Inicie sessão num computador ou noutro telemóvel e toque em Verificar novamente.</string>

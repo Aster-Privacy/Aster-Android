@@ -26,6 +26,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -99,7 +101,14 @@ data class TopToastState(
     val on_timeout: (() -> Unit)? = null,
     val key: Long = next_toast_key(),
     val accumulation_key: String? = null,
+    val message_lines: Int? = null,
 )
+
+internal fun toast_action_is_stacked(toast: TopToastState): Boolean =
+    toast.undo_label != null && toast.on_undo != null && toast_message_lines(toast) > 1
+
+internal fun toast_message_lines(toast: TopToastState): Int =
+    toast.message_lines ?: if (toast.secondary_label == null && toast.undo_label == null) 2 else 1
 
 private val toast_key_counter = AtomicLong(0L)
 
@@ -394,28 +403,39 @@ private fun toast_card(
             }
         }
         .padding(start = 18.dp, end = 10.dp, top = 12.dp, bottom = 12.dp)
-    Row(
-        modifier = row_modifier,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = toast.message,
-            color = colors.text_primary,
-            fontSize = 14.sp,
-            lineHeight = 18.sp,
-            fontWeight = FontWeight.Medium,
-            textAlign = TextAlign.Center,
-            style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
-            maxLines = if (toast.secondary_label == null && toast.undo_label == null) 2 else 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
-        )
+    val stacked = toast_action_is_stacked(toast)
+    val undo_action: @Composable () -> Unit = {
         if (toast.undo_label != null && toast.on_undo != null) {
-            Spacer(Modifier.width(10.dp))
             toast_action(
                 label = toast.undo_label,
                 on_click = { finish { it.on_undo?.invoke() } },
             )
+        }
+    }
+    Row(
+        modifier = row_modifier,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            modifier = Modifier.weight(1f, fill = false),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = toast.message,
+                color = colors.text_primary,
+                fontSize = 14.sp,
+                lineHeight = 18.sp,
+                fontWeight = FontWeight.Medium,
+                textAlign = if (stacked) TextAlign.Start else TextAlign.Center,
+                style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+                maxLines = toast_message_lines(toast),
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (stacked) undo_action()
+        }
+        if (!stacked && toast.undo_label != null && toast.on_undo != null) {
+            Spacer(Modifier.width(10.dp))
+            undo_action()
         }
         if (toast.secondary_label != null) {
             Spacer(Modifier.width(6.dp))

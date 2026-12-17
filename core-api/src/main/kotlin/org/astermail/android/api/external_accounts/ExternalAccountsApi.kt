@@ -207,6 +207,7 @@ data class ExternalAccountSendRequest(
     val subject: String = "",
     val body: String = "",
     val attachments: List<ExternalAccountSendAttachment>? = null,
+    val from_name: String? = null,
 )
 
 @Serializable

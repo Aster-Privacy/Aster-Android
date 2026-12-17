@@ -299,6 +299,7 @@
     <string name="sending_in_countdown">Senden in %d s</string>
     <string name="reaction_sent">Reaktion gesendet</string>
     <string name="undo_send_too_late">Ihre Nachricht wurde bereits gesendet</string>
+    <string name="undo_send_held">Nachricht nicht gesendet. Sie liegt in den Entwürfen ihres Kontos.</string>
     <string name="sent_message_toast">Nachricht gesendet</string>
     <string name="sent_message_view">Nachricht ansehen</string>
     <string name="undo">Rückgängig</string>
@@ -1601,7 +1602,7 @@
     <string name="cannot_react_too_many_emojis">Diese Nachricht hat bereits die maximale Anzahl an Reaktionen.</string>
     <string name="cannot_react_no_recipient">Diese Nachricht hat keinen Absender, an den die Reaktion gesendet werden kann.</string>
     <string name="cannot_react_require_encryption">„Verschlüsselung erzwingen“ ist aktiviert, und Reaktionen an Personen außerhalb von Aster sind nicht Ende-zu-Ende-verschlüsselt. Deshalb können Sie auf diese Nachricht nicht reagieren.</string>
-    <string name="cannot_react_limit">Sie können einer Nachricht höchstens zwei Reaktionen hinzufügen. Um eine weitere hinzuzufügen, entfernen Sie eine Ihrer Reaktionen.</string>
+    <string name="cannot_react_limit">Sie können einer Nachricht höchstens zwei Reaktionen hinzufügen.</string>
     <string name="reaction_failed">Reaktion konnte nicht gesendet werden</string>
     <string name="reaction_remove_failed">Reaktion konnte nicht entfernt werden</string>
     <string name="copy_address">Adresse kopieren</string>
@@ -3263,6 +3264,7 @@
     <string name="special_offer_countdown_minutes">%1$d Min.</string>
     <string name="special_offer_cta_claim">%1$d %% Rabatt sichern</string>
     <string name="special_offer_holiday_title">Feiertagsangebot: %1$d %% Rabatt für %2$d Monate</string>
+    <string name="special_offer_terms">%1$d %% Rabatt auf die ersten %2$d Monate</string>
     <string name="special_offer_holiday_body">Sichern Sie sich %1$d %% Rabatt auf die ersten %2$d Monate für jeden Jahrestarif oder jeden Monatstarif außer Star.</string>
     <string name="special_offer_holiday_off">RABATT</string>
     <string name="special_offer_holiday_first_months">für die ersten %1$d Monate</string>
@@ -3777,6 +3779,7 @@
     <string name="alias_sending_allow_a11y">Senden von %1$s erlauben</string>
     <string name="alias_sending_update_failed">Das Senden für diesen Alias konnte nicht aktualisiert werden. Versuchen Sie es erneut.</string>
     <string name="reply_from_mismatch_banner">Diese E-Mail wurde an %1$s empfangen, Ihre Antwort wird aber von %2$s gesendet.</string>
+    <string name="recipient_lane_key_missing">Aster findet den aktuellen Wiederherstellungsschlüssel für %1$s nicht. Ihre Nachrichten an diese Person enthalten deshalb keine Wiederherstellungskopie. Sie bleiben Ende-zu-Ende-verschlüsselt. Wenn Sie das nicht erwartet haben, klären Sie es auf einem anderen Weg mit dieser Person.</string>
     <string name="reply_from_mismatch_send_from">Von %1$s senden</string>
     <string name="reply_from_mismatch_dismiss">Schließen</string>
     <string name="error_alias_sending_disabled">Das Senden von diesem Alias ist deaktiviert. Um davon zu senden, aktivieren Sie zuerst das Senden.</string>
@@ -3950,4 +3953,14 @@
     <string name="date_group_older">Älter</string>
     <string name="date_group_expanded">Ausgeklappt</string>
     <string name="date_group_collapsed">Eingeklappt</string>
+    <string name="display_address_title">Anzeigeadresse</string>
+    <string name="display_address_description">Zeigen Sie einen Alias oder eine Domain-Adresse in Ihrem Konto an.</string>
+    <string name="display_address_no_addresses">Fügen Sie einen Alias oder eine Adresse einer eigenen Domain hinzu, um eine Anzeigeadresse zu wählen.</string>
+    <string name="display_address_locked_description">Verfügbar mit Supernova und Family.</string>
+    <string name="signs_in_as">Aster-Adresse: %1$s</string>
+    <string name="display_address_info">Wählen Sie den Alias oder die Domain-Adresse, die Ihr Konto anzeigt. Sie melden sich weiterhin mit Ihrer Aster-Adresse an. Verfügbar mit Supernova und Family.</string>
+    <string name="display_address_load_failed">Ihre Adressen sind gerade nicht verfügbar. Prüfen Sie Ihre Verbindung und versuchen Sie es dann erneut.</string>
+    <string name="copy_display_address">Anzeigeadresse kopieren</string>
+    <string name="copy_aster_address">Aster-Adresse kopieren</string>
+    <string name="plan_required_for_display_address">%1$s-Tarif für eine Anzeigeadresse erforderlich</string>
 </resources>

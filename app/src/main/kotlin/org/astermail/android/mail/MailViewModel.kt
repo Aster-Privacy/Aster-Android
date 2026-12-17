@@ -211,7 +211,12 @@ class MailViewModel @Inject constructor(
         identity_pins.unacknowledged_changes
 
     fun acknowledge_identity_change(sender_email: String) {
-        identity_pins.acknowledge_sender(sender_email)
+        release_acknowledged(identity_pins.acknowledge_sender(sender_email))
+    }
+
+    private fun release_acknowledged(changes: List<org.astermail.android.mail.ratchet.IdentityChange>) {
+        if (changes.isEmpty()) return
+        viewModelScope.launch { runCatching { repository.release_acknowledged_identity(changes) } }
     }
 
     val sender_alias_backfill_status: StateFlow<MailRepository.SenderAliasBackfillStatus> =
@@ -844,6 +849,14 @@ class MailViewModel @Inject constructor(
     private fun current_account_id_or_null(): String? =
         runCatching { repository.current_account_id() }.getOrNull()
 
+    fun lane_account(): String = current_account_id_or_null()?.trim().orEmpty()
+
+    internal fun direct_send_owner_holds(send_owner: String): Boolean {
+        val owner = send_owner.trim().takeIf { it.isNotEmpty() } ?: return false
+        val live = lane_account().takeIf { it.isNotEmpty() } ?: return false
+        return org.astermail.android.auth.same_account(owner, live)
+    }
+
     private fun cached_stats_for_account(): MailUserStatsResponse? =
         runCatching { folder_cache_store.cached_stats(repository.current_account_id()) }.getOrNull()
 
@@ -1087,7 +1100,7 @@ class MailViewModel @Inject constructor(
                             messages = current.messages.map { message ->
                                 if (message.is_body_pending) settled[message.id] ?: message else message
                             },
-                            attachments = DecryptedMimeAttachments.reconcile(current.attachments, settled.keys),
+                            attachments = settled_attachments(current.attachments, settled.keys),
                         )
                     }
                 }
@@ -3131,7 +3144,7 @@ class MailViewModel @Inject constructor(
                 state
             } else {
                 apply_thread_read_overrides(
-                    state.copy(messages = cached, attachments = cached_attachments + state.attachments),
+                    state.copy(messages = cached, attachments = listed_only(cached_attachments + state.attachments)),
                 )
             }
         }
@@ -3202,7 +3215,7 @@ class MailViewModel @Inject constructor(
                     is_loading = true,
                     item = seed,
                     messages = listOf(seed_message_from_inbox_item(seed)),
-                    attachments = repository.cached_attachment_metas(listOf(item_id)),
+                    attachments = listed_only(repository.cached_attachment_metas(listOf(item_id))),
                 )
             } else {
                 ThreadUiState(is_loading = true)
@@ -3721,8 +3734,11 @@ class MailViewModel @Inject constructor(
     private fun carried_attachments(item_id: String): Map<String, List<MessageAttachment>> {
         val state = _thread_state.value
         val current = if (state.item?.id == item_id) state.attachments else emptyMap()
-        return repository.cached_attachment_metas(listOf(item_id)) + current
+        return listed_only(repository.cached_attachment_metas(listOf(item_id)) + current)
     }
+
+    private fun listed_only(attachments: Map<String, List<MessageAttachment>>): Map<String, List<MessageAttachment>> =
+        drop_unlisted_attachments(attachments, attachments.keys)
 
     private fun load_attachments_for_thread(
         messages: List<ThreadMessageDecrypted>,
@@ -3743,7 +3759,7 @@ class MailViewModel @Inject constructor(
                     _thread_state.update { state ->
                         if (state.messages.none { it.id in expected_ids }) return@update state
                         val missing = known.filterKeys { state.attachments[it].isNullOrEmpty() }
-                        if (missing.isEmpty()) state else state.copy(attachments = state.attachments + missing)
+                        if (missing.isEmpty()) state else state.copy(attachments = listed_only(state.attachments + missing))
                     }
                 }
                 val early_rows = early?.let { fetch ->
@@ -3771,11 +3787,12 @@ class MailViewModel @Inject constructor(
                 }
                 _thread_state.update { state ->
                     if (state.messages.none { it.id in expected_ids }) return@update state
+                    val current = drop_unlisted_attachments(state.attachments, expected_ids)
                     val fresh = metas.filterKeys { k ->
-                        state.attachments[k].orEmpty().none { a -> a.encrypted_data != null }
+                        current[k].orEmpty().none { a -> a.encrypted_data != null }
                     }
                     state.copy(
-                        attachments = DecryptedMimeAttachments.reconcile(state.attachments + fresh, fresh.keys),
+                        attachments = DecryptedMimeAttachments.reconcile(current + fresh, fresh.keys),
                         attachments_failed = false,
                         attachments_loading = state.attachments_loading - loading_ids,
                         attachments_settled = state.attachments_settled + expected_ids,
@@ -3786,12 +3803,19 @@ class MailViewModel @Inject constructor(
                     plan = plan_attachment_prefetch(metas),
                     metas = metas,
                     fetch_message = { id -> repository.fetch_attachments_for_message(id) },
-                    fetch_attachment = { id -> repository.fetch_attachment(id) },
+                    fetch_attachment = { message_id, id ->
+                        if (attachment_id_is_shared(_thread_state.value.attachments + metas, id)) {
+                            Result.failure(IllegalStateException("attachment id is shared by more than one message"))
+                        } else {
+                            val seq_num = metas[message_id]?.firstOrNull { it.id == id }?.seq_num
+                            repository.fetch_attachment(id, message_id, seq_num)
+                        }
+                    },
                 )
                 if (results.isEmpty()) return@launch
                 _thread_state.update { state ->
                     if (state.messages.none { it.id in expected_ids }) return@update state
-                    state.copy(attachments = state.attachments + results)
+                    state.copy(attachments = drop_unlisted_attachments(state.attachments + results, results.keys))
                 }
             } finally {
                 _thread_state.update { state ->
@@ -3814,6 +3838,7 @@ class MailViewModel @Inject constructor(
 
     fun download_attachment(
         attachment: MessageAttachment,
+        owner_id: String,
         on_result: (Result<Pair<MessageAttachment, ByteArray>>) -> Unit,
     ) {
         viewModelScope.launch(Dispatchers.IO) {
@@ -3824,13 +3849,20 @@ class MailViewModel @Inject constructor(
                 kotlinx.coroutines.withContext(Dispatchers.Main) { on_result(result) }
                 return@launch
             }
+            if (attachment_id_is_shared(_thread_state.value.attachments, attachment.id)) {
+                val refused = Result.failure<Pair<MessageAttachment, ByteArray>>(
+                    IllegalStateException("attachment id is shared by more than one message"),
+                )
+                kotlinx.coroutines.withContext(Dispatchers.Main) { on_result(refused) }
+                return@launch
+            }
             val inline = if (!attachment.encrypted_data.isNullOrBlank() && !attachment.data_nonce.isNullOrBlank()) {
                 runCatching {
                     val bytes = repository.decrypt_attachment_data(
                         attachment.encrypted_data,
                         attachment.data_nonce,
                         attachment.session_key ?: "",
-                        attachment.mail_item_id,
+                        owner_id,
                         attachment.seq_num,
                     )
                     Pair(attachment, bytes)
@@ -3839,7 +3871,7 @@ class MailViewModel @Inject constructor(
                 null
             }
             val result = inline?.takeIf { it.isSuccess }
-                ?: repository.download_attachment(attachment.id)
+                ?: repository.download_attachment(attachment.id, owner_id, attachment.seq_num)
             kotlinx.coroutines.withContext(Dispatchers.Main) {
                 on_result(result)
             }
@@ -7724,7 +7756,11 @@ class MailViewModel @Inject constructor(
         priority: String? = null,
         reply_to_id: String? = null,
         post_quantum_consent: Map<String, String> = emptyMap(),
+        send_owner: String? = null,
     ): Result<org.astermail.android.api.send.SimpleSendResponse> = repository.durable_async {
+        if (send_owner != null && !direct_send_owner_holds(send_owner)) {
+            return@durable_async Result.failure(org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException(null))
+        }
         val optimistic_id = repository.begin_direct_optimistic_send(
             thread_token = thread_token,
             reply_to_id = reply_to_id,
@@ -7741,11 +7777,13 @@ class MailViewModel @Inject constructor(
         var delivered = false
         var mail_item_id: String? = null
         try {
-            val result = send_email_direct(
-                to, cc, bcc, subject, body_html, sender_email, sender_display_name, thread_token, expires_at,
-                expiry_password, attachments, sender_alias_hash, suppress_branding, allow_non_post_quantum,
-                force_pgp, pgp_recipients, ack_scope, priority, post_quantum_consent,
-            )
+            val result = org.astermail.android.mail.ratchet.with_queued_send_owner(send_owner) {
+                send_email_direct(
+                    to, cc, bcc, subject, body_html, sender_email, sender_display_name, thread_token, expires_at,
+                    expiry_password, attachments, sender_alias_hash, suppress_branding, allow_non_post_quantum,
+                    force_pgp, pgp_recipients, ack_scope, priority, post_quantum_consent,
+                )
+            }
             val response = result.getOrNull()
             delivered = result.isSuccess && response?.success == true
             mail_item_id = response?.mail_item_id
@@ -7853,7 +7891,7 @@ class MailViewModel @Inject constructor(
     }
 
     fun trust_new_keys_and_retry(pending_id: String, recipients: List<String>) {
-        recipients.forEach { identity_pins.acknowledge_sender(it) }
+        release_acknowledged(recipients.flatMap { identity_pins.acknowledge_sender(it) })
         retry_failed_send(pending_id)
     }
 
@@ -7963,7 +8001,11 @@ class MailViewModel @Inject constructor(
         ack_scope: String? = null,
         priority: String? = null,
         post_quantum_consent: Map<String, String> = emptyMap(),
+        send_owner: String? = null,
     ): Result<String> {
+        if (send_owner != null && !direct_send_owner_holds(send_owner)) {
+            return Result.failure(org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException(null))
+        }
         return repository.schedule_send_with_undo(
             to = to,
             cc = cc,
@@ -7987,6 +8029,7 @@ class MailViewModel @Inject constructor(
             ack_scope = ack_scope,
             priority = priority,
             post_quantum_consent = post_quantum_consent,
+            send_owner = send_owner,
         )
     }
 
@@ -8004,6 +8047,7 @@ class MailViewModel @Inject constructor(
         session_id: String? = null,
         on_id_assigned: ((String) -> Unit)? = null,
         attachments: List<ExternalAttachmentPayload> = emptyList(),
+        send_owner: String? = null,
     ): Result<String> {
         val result = repository.save_draft(
             subject = subject,
@@ -8020,6 +8064,7 @@ class MailViewModel @Inject constructor(
             on_id_assigned = on_id_assigned,
             attachments = attachments,
             queue_offline = true,
+            send_owner = send_owner,
         )
         if (result.isSuccess && repository.is_network_available()) invalidate_caches(listOf("drafts"))
         return result
@@ -8038,6 +8083,7 @@ class MailViewModel @Inject constructor(
         thread_token: String? = null,
         session_id: String? = null,
         attachments_loader: (suspend () -> List<ExternalAttachmentPayload>)? = null,
+        send_owner: String? = null,
         on_complete: (Boolean) -> Unit,
     ) {
         viewModelScope.launch {
@@ -8065,6 +8111,7 @@ class MailViewModel @Inject constructor(
                     session_id = session_id,
                     attachments = attachments,
                     queue_offline = true,
+                    send_owner = send_owner,
                 )
             }
             if (result.isSuccess) {
@@ -8093,7 +8140,11 @@ class MailViewModel @Inject constructor(
         sender_alias_hash: String? = null,
         allow_non_post_quantum: Boolean = false,
         post_quantum_consent: Map<String, String> = emptyMap(),
+        send_owner: String? = null,
     ): Result<String> {
+        if (send_owner != null && !direct_send_owner_holds(send_owner)) {
+            return Result.failure(org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException(null))
+        }
         return repository.schedule_email(
             subject = subject,
             body_html = body_html,
@@ -8106,6 +8157,7 @@ class MailViewModel @Inject constructor(
             sender_alias_hash = sender_alias_hash,
             allow_non_post_quantum = allow_non_post_quantum,
             post_quantum_consent = post_quantum_consent,
+            send_owner = send_owner,
         )
     }
 

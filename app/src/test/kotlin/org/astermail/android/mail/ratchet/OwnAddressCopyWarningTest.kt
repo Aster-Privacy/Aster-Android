@@ -67,7 +67,7 @@ class OwnAddressCopyWarningTest {
         every { directory.own_address_identity(sender_email, any()) } returns "alias-identity"
         coEvery { state_store.load(any()) } returns null
         every { directory.local_address_bundle(any(), any()) } returns null
-        coEvery { directory.resolve_recipient_bundle(any(), any(), any(), any()) } returns null
+        coEvery { directory.resolve_recipient_bundle(any(), any(), any(), any(), any(), any()) } returns null
         coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } returns null
         val warnings = mutableListOf<String>()
         val encryptor = RatchetEncryptor(
@@ -119,7 +119,7 @@ class OwnAddressCopyWarningTest {
         every { directory.own_address_identity(sender_email, any()) } returns "alias-identity"
         coEvery { state_store.load(any()) } returns null
         every { directory.local_address_bundle(any(), any()) } returns local_bundle
-        coEvery { directory.resolve_recipient_bundle(any(), any(), any(), any()) } returns null
+        coEvery { directory.resolve_recipient_bundle(any(), any(), any(), any(), any(), any()) } returns null
         val warnings = mutableListOf<String>()
         val encryptor = RatchetEncryptor(
             state_store,

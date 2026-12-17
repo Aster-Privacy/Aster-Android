@@ -68,9 +68,10 @@
     <string name="guard_approve_place_unknown">Недоступно</string>
     <string name="guard_approve_unlock">Разблокировать</string>
     <string name="guard_approve_denied_title">Вход заблокирован</string>
-    <string name="guard_rescue_hint">Введите код восстановления, который вы сохранили при настройке Guard. Аккаунт откроется через 72 часа, и ваши устройства могут это остановить.</string>
+    <string name="guard_rescue_hint">Введите код восстановления целиком, все пять групп вместе. Аккаунт откроется через 72 часа, и ваши устройства могут это остановить.</string>
     <string name="guard_rescue_submit">Начать восстановление</string>
     <string name="guard_rescue_invalid">Этот код восстановления не подошел. Проверьте его и повторите попытку.</string>
+    <string name="guard_rescue_incomplete">Это только часть кода восстановления. Это один код из 25 символов, поэтому введите все пять групп вместе.</string>
     <string name="guard_rescue_started">Восстановление начато. Вы сможете войти после %1$s. До этого любое устройство, на котором выполнен вход, может его остановить.</string>
     <string name="guard_rescue_waiting_title">Идет восстановление</string>
     <string name="guard_rescue_applied_title">Восстановление завершено</string>
@@ -87,6 +88,8 @@
     <string name="guard_rescue_banner">Кто-то начал восстановление, которое выключит Aster Guard.</string>
     <string name="guard_rescue_banner_stop">Остановить восстановление</string>
     <string name="guard_wait_body">Откройте Aster на устройстве, где включен Aster Guard, например в браузере или приложении для компьютера, в котором вы его включили. Откройте там запрос и введите это число, чтобы подтвердить его.</string>
+    <string name="guard_wait_no_approver_title">Подтвердите вход кодом</string>
+    <string name="guard_wait_no_approver_body">Ни одно из ваших устройств не может подтвердить этот вход. Введите код из Aster Guard на одном из ваших устройств или используйте код восстановления.</string>
     <string name="guard_wait_expired">Срок действия этого запроса истёк. Чтобы продолжить, войдите снова.</string>
     <string name="guard_wait_denied">Этот вход был отклонен на другом устройстве.</string>
     <string name="guard_wait_held">Вы сможете завершить вход на этом телефоне после %1$s.</string>
@@ -157,6 +160,7 @@
     <string name="guard_switch_recovery_wait">Ожидание восстановления</string>
     <string name="guard_switch_recovery_wait_body">Восстановление аккаунта занимает 72 часа, поэтому у вас есть время его остановить.</string>
     <string name="guard_setup_rescue_body">Если вы потеряете этот телефон, код восстановления поможет вернуться в аккаунт. Храните его в надежном месте офлайн. Aster не сможет показать его снова.</string>
+    <string name="guard_setup_rescue_one_code">Это один код, а не пять отдельных кодов. Когда будете его использовать, введите все 25 символов.</string>
     <string name="guard_setup_rescue_description">Код восстановления %1$s</string>
     <string name="guard_setup_save_file">Сохранить как файл</string>
     <string name="guard_setup_confirm_title">Подтвердите код восстановления</string>
@@ -204,6 +208,7 @@
     <string name="guard_switches_turns_off_later">Выключится после периода ожидания.</string>
     <string name="guard_switches_paused">Запросы на вход приостановлены до %1$s.</string>
     <string name="guard_switches_missing_rescue">У вас нет кода восстановления. Создайте его, чтобы всегда иметь способ вернуться в аккаунт.</string>
+    <string name="guard_switches_single_approver">Подтверждать входы может только одно устройство. Если вы его потеряете, для возврата в аккаунт понадобится код восстановления. Чтобы не потерять доступ к аккаунту, добавьте второе устройство Guard и храните код восстановления в надёжном месте.</string>
     <string name="guard_switches_not_guard_device">Чтобы изменить эти настройки, используйте одно из ваших устройств Guard.</string>
     <string name="guard_switches_canceled">Изменения не сохранены. Чтобы сохранить их, подтвердите свою личность.</string>
     <string name="guard_switches_code_subtitle">Одобрить вход без уведомления</string>
@@ -424,6 +429,8 @@
     <string name="guard_approve_unreachable">Aster Mail не удалось подключиться к серверу. Проверьте подключение и повторите попытку.</string>
     <string name="guard_step_up_code_used">Этот код уже использован. Дождитесь нового кода в приложении-аутентификаторе и введите его.</string>
     <string name="guard_error_backup_device_required">Чтобы включить Aster Guard, сначала войдите в Aster на втором устройстве, например на компьютере или другом телефоне.</string>
+    <string name="guard_error_no_approver">Ни одно из ваших устройств Aster Guard не может это подтвердить. Выйдите, войдите снова и используйте код восстановления.</string>
+    <string name="guard_error_phone_device_required">Чтобы включить эту настройку, сначала добавьте телефон в Aster Guard в приложении Aster Mail.</string>
     <string name="guard_setup_needs_backup_title">Сначала войдите на втором устройстве</string>
     <string name="guard_setup_needs_backup_body">Чтобы включить Aster Guard, сначала войдите в Aster на втором устройстве, например на компьютере или другом телефоне, и не выходите из аккаунта. Если вы потеряете этот телефон, это устройство поможет вернуть доступ. Затем нажмите «Проверить снова».</string>
     <string name="guard_setup_needs_backup_still">Aster пока не находит другое устройство, на котором выполнен вход. Войдите на компьютере или другом телефоне, затем нажмите «Проверить снова».</string>

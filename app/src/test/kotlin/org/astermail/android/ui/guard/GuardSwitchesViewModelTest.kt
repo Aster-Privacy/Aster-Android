@@ -121,6 +121,35 @@ class GuardSwitchesViewModelTest {
     }
 
     @Test
+    fun warns_when_only_one_device_can_approve() = runTest(dispatcher) {
+        val phone = GuardDeviceInfo(id = this_id, name = "Pixel", device_type = "mobile")
+        val laptop = GuardDeviceInfo(id = other_id, name = "Laptop", device_type = "desktop")
+        val bridge = GuardDeviceInfo(id = "c1c2c3c4-d1d2-e1e2-f1f2-a1a2a3a4a5a6", name = "Bridge", device_type = "bridge")
+
+        val single = vm(api(on_status().copy(devices = listOf(phone, bridge))))
+        advanceUntilIdle()
+        assertTrue(single.state.value.single_approver)
+
+        val pair = vm(api(on_status().copy(devices = listOf(phone, laptop))))
+        advanceUntilIdle()
+        assertFalse(pair.state.value.single_approver)
+
+        val off = vm(api(on_status(switches = 0).copy(devices = listOf(phone))))
+        advanceUntilIdle()
+        assertFalse(off.state.value.single_approver)
+    }
+
+    @Test
+    fun approver_count_leaves_out_mail_app_devices() {
+        val devices = listOf(
+            GuardDeviceInfo(id = this_id, name = "Pixel", device_type = "mobile"),
+            GuardDeviceInfo(id = other_id, name = "Bridge", device_type = "bridge"),
+            GuardDeviceInfo(id = "c1c2c3c4-d1d2-e1e2-f1f2-a1a2a3a4a5a6", name = "Extension", device_type = "extension"),
+        )
+        assertEquals(1, guard_approver_count(devices))
+    }
+
+    @Test
     fun not_found_hides_the_screen() = runTest(dispatcher) {
         val api: GuardApi = mockk(relaxed = true) { coEvery { status() } throws ApiError.NotFoundError }
         val model = vm(api)

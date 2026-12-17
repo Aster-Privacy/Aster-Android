@@ -1,0 +1,10 @@
+New: optional date headers in your inbox, a setting to skip saving sent mail, and a display address for Supernova and Family.
+
+Bug fixes:
+
+- Sent mail from before a password change opens again.
+- Offer cards show the full terms.
+- Mail stays unread when you open the next message.
+- Saved contact photos show instead of sender pictures.
+- Deleting a locked folder asks for your 2FA code.
+- The account you switch to shows right away.

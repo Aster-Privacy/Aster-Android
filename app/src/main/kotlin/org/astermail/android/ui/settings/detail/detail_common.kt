@@ -813,7 +813,7 @@ internal fun section_header_action(
 internal val info_dialog_button_size = 24.dp
 
 @Composable
-internal fun info_dialog_button(title: String, description: String) {
+internal fun info_dialog_button(title: String, description: String, content_description: String? = null) {
     val colors = AsterMaterial.colors
     var show by remember { mutableStateOf(false) }
     Box(
@@ -825,7 +825,7 @@ internal fun info_dialog_button(title: String, description: String) {
     ) {
         Icon(
             imageVector = TablerIcons.InfoCircle,
-            contentDescription = stringResource(R.string.info),
+            contentDescription = content_description ?: stringResource(R.string.info),
             tint = colors.text_tertiary,
             modifier = Modifier.size(16.dp),
         )
@@ -850,6 +850,7 @@ internal fun detail_row(
     trailing: (@Composable () -> Unit)? = null,
     info_title: String? = null,
     info_description: String? = null,
+    info_content_description: String? = null,
     icon_tint: androidx.compose.ui.graphics.Color? = null,
     value: String? = null,
     leading: (@Composable () -> Unit)? = null,
@@ -892,7 +893,11 @@ internal fun detail_row(
                 )
                 if (info_title != null && info_description != null) {
                     Spacer(Modifier.width(2.dp))
-                    info_dialog_button(title = info_title, description = info_description)
+                    info_dialog_button(
+                        title = info_title,
+                        description = info_description,
+                        content_description = info_content_description,
+                    )
                 }
             }
             if (subtitle != null) {

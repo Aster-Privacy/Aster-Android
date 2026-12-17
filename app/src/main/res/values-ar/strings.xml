@@ -298,6 +298,7 @@
     <string name="sending_in_countdown">الإرسال خلال %d ث</string>
     <string name="reaction_sent">تم إرسال التفاعل</string>
     <string name="undo_send_too_late">تم إرسال رسالتك بالفعل</string>
+    <string name="undo_send_held">لم تُرسل رسالتك. ستجدها في مسودات حسابها.</string>
     <string name="sent_message_toast">تم إرسال الرسالة</string>
     <string name="sent_message_view">عرض الرسالة</string>
     <string name="undo">تراجع</string>
@@ -1624,7 +1625,7 @@
     <string name="cannot_react_too_many_emojis">وصلت هذه الرسالة إلى الحد الأقصى من التفاعلات.</string>
     <string name="cannot_react_no_recipient">لا يوجد مرسل لهذه الرسالة لإرسال التفاعل إليه.</string>
     <string name="cannot_react_require_encryption">خيار «اشتراط التشفير» مفعّل، والتفاعلات المرسلة إلى أشخاص خارج Aster غير مشفّرة من طرف إلى طرف، لذلك لا يمكنك التفاعل مع هذه الرسالة.</string>
-    <string name="cannot_react_limit">يمكنك إضافة تفاعلين كحد أقصى إلى الرسالة. لإضافة تفاعل آخر، أزل أحد تفاعلاتك.</string>
+    <string name="cannot_react_limit">يمكنك إضافة تفاعلين كحد أقصى إلى الرسالة.</string>
     <string name="reaction_failed">تعذّر إرسال التفاعل</string>
     <string name="reaction_remove_failed">تعذّرت إزالة التفاعل</string>
     <string name="copy_address">نسخ العنوان</string>
@@ -3370,6 +3371,7 @@
     <string name="special_offer_countdown_minutes">%1$d د</string>
     <string name="special_offer_cta_claim">احصل على خصم %1$d%%</string>
     <string name="special_offer_holiday_title">عرض العطلات: خصم %1$d%% لمدة %2$d شهرًا</string>
+    <string name="special_offer_terms">خصم %1$d%% على أول %2$d شهرًا</string>
     <string name="special_offer_holiday_body">احصل على خصم %1$d%% خلال أول %2$d شهرًا على أي خطة سنوية، أو أي خطة شهرية باستثناء Star.</string>
     <string name="special_offer_holiday_off">خصم</string>
     <string name="special_offer_holiday_first_months">خلال أول %1$d شهرًا</string>
@@ -3895,6 +3897,7 @@
     <string name="alias_sending_allow_a11y">السماح بالإرسال من %1$s</string>
     <string name="alias_sending_update_failed">تعذّر تحديث الإرسال لهذا الاسم المستعار. حاول مرة أخرى.</string>
     <string name="reply_from_mismatch_banner">تم استلام هذه الرسالة على %1$s، لكن ردك سيُرسل من %2$s.</string>
+    <string name="recipient_lane_key_missing">لا يمكن لـ Aster العثور على مفتاح الاسترداد الحالي لـ %1$s، لذلك لا تتضمن رسائلك إليه نسخة استرداد. تبقى الرسائل مشفرة من طرف إلى طرف. إذا لم تتوقع ذلك، فتحقق من الأمر معه بطريقة أخرى.</string>
     <string name="reply_from_mismatch_send_from">الإرسال من %1$s</string>
     <string name="reply_from_mismatch_dismiss">إغلاق</string>
     <string name="error_alias_sending_disabled">الإرسال من هذا الاسم المستعار معطّل. للإرسال منه، فعّل الإرسال أولًا.</string>
@@ -4084,4 +4087,14 @@
     <string name="date_group_older">أقدم</string>
     <string name="date_group_expanded">موسّع</string>
     <string name="date_group_collapsed">مطوي</string>
+    <string name="display_address_title">عنوان العرض</string>
+    <string name="display_address_description">اعرض اسمًا مستعارًا أو عنوان نطاق في حسابك.</string>
+    <string name="display_address_no_addresses">أضف اسمًا مستعارًا أو عنوانًا على نطاق مخصص لاختيار عنوان عرض.</string>
+    <string name="display_address_locked_description">متاح في خطتي Supernova وFamily.</string>
+    <string name="signs_in_as">عنوان Aster: %1$s</string>
+    <string name="display_address_info">اختر الاسم المستعار أو عنوان النطاق الذي يظهره حسابك. ستظل تسجّل الدخول بعنوان Aster الخاص بك. متاح في خطتي Supernova وFamily.</string>
+    <string name="display_address_load_failed">عناوينك غير متاحة الآن. تحقّق من اتصالك، ثم حاول مرة أخرى.</string>
+    <string name="copy_display_address">نسخ عنوان العرض</string>
+    <string name="copy_aster_address">نسخ عنوان Aster</string>
+    <string name="plan_required_for_display_address">يلزم اشتراك %1$s لاختيار عنوان عرض</string>
 </resources>

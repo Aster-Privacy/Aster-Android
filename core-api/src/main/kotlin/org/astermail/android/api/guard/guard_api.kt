@@ -198,6 +198,7 @@ data class GuardSetupRequest(
     val switches: Int,
     val hold_scopes: Int,
     val proof: StepUpProof,
+    val confirm_activation: Boolean = true,
 )
 
 @Serializable

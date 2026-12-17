@@ -298,6 +298,7 @@
     <string name="sending_in_countdown">%d sn sonra gönderilecek</string>
     <string name="reaction_sent">Tepki gönderildi</string>
     <string name="undo_send_too_late">Mesajınız zaten gönderildi</string>
+    <string name="undo_send_held">Mesaj gönderilmedi. Hesabının Taslaklar klasöründe.</string>
     <string name="sent_message_toast">Mesaj gönderildi</string>
     <string name="sent_message_view">Mesajı görüntüle</string>
     <string name="undo">Geri al</string>
@@ -1600,7 +1601,7 @@
     <string name="cannot_react_too_many_emojis">Bu mesaj zaten en fazla sayıda tepkiye sahip.</string>
     <string name="cannot_react_no_recipient">Bu mesajın tepki gönderilecek bir göndereni yok.</string>
     <string name="cannot_react_require_encryption">\"Şifrelemeyi zorunlu kıl\" seçeneği açık ve Aster dışındaki kişilere gönderilen tepkiler uçtan uca şifrelenmez, bu yüzden bu iletiye tepki veremezsiniz.</string>
-    <string name="cannot_react_limit">Bir mesaja en fazla iki tepki ekleyebilirsiniz. Başka bir tepki eklemek için tepkilerinizden birini kaldırın.</string>
+    <string name="cannot_react_limit">Bir mesaja en fazla iki tepki ekleyebilirsiniz.</string>
     <string name="reaction_failed">Tepki gönderilemedi</string>
     <string name="reaction_remove_failed">Tepki kaldırılamadı</string>
     <string name="copy_address">Adresi kopyala</string>
@@ -3262,6 +3263,7 @@
     <string name="special_offer_countdown_minutes">%1$d dk</string>
     <string name="special_offer_cta_claim">%%%1$d indirimi alın</string>
     <string name="special_offer_holiday_title">Yılbaşı teklifi: %2$d ay boyunca %%%1$d indirim</string>
+    <string name="special_offer_terms">İlk %2$d ayda %%%1$d indirim</string>
     <string name="special_offer_holiday_body">Herhangi bir yıllık planda veya Star dışındaki herhangi bir aylık planda ilk %2$d ay için %%%1$d indirim alın.</string>
     <string name="special_offer_holiday_off">İNDİRİM</string>
     <string name="special_offer_holiday_first_months">ilk %1$d ay için</string>
@@ -3776,6 +3778,7 @@
     <string name="alias_sending_allow_a11y">%1$s adresinden gönderime izin ver</string>
     <string name="alias_sending_update_failed">Bu takma adın gönderim ayarı güncellenemedi. Tekrar deneyin.</string>
     <string name="reply_from_mismatch_banner">Bu e-posta %1$s adresine geldi, ancak yanıtınız %2$s adresinden gönderilecek.</string>
+    <string name="recipient_lane_key_missing">Aster, %1$s için geçerli kurtarma anahtarını bulamıyor, bu nedenle bu kişiye gönderdiğiniz iletiler bir kurtarma kopyası içermiyor. İletiler uçtan uca şifreli kalır. Bunu beklemiyorsanız başka bir yolla kendisiyle doğrulayın.</string>
     <string name="reply_from_mismatch_send_from">%1$s adresinden gönder</string>
     <string name="reply_from_mismatch_dismiss">Kapat</string>
     <string name="error_alias_sending_disabled">Bu takma addan gönderim kapalı. Bu adresten göndermek için önce gönderimi etkinleştirin.</string>
@@ -3949,4 +3952,14 @@
     <string name="date_group_older">Daha eski</string>
     <string name="date_group_expanded">Genişletildi</string>
     <string name="date_group_collapsed">Daraltıldı</string>
+    <string name="display_address_title">Görünen adres</string>
+    <string name="display_address_description">Hesabınızda bir takma ad veya alan adı adresi gösterin.</string>
+    <string name="display_address_no_addresses">Görünen adres seçmek için bir takma ad veya özel alan adı adresi ekleyin.</string>
+    <string name="display_address_locked_description">Supernova ve Family planlarında kullanılabilir.</string>
+    <string name="signs_in_as">Aster adresi: %1$s</string>
+    <string name="display_address_info">Hesabınızın gösterdiği takma adı veya alan adı adresini seçin. Oturumu yine Aster adresinizle açarsınız. Supernova ve Family planlarında kullanılabilir.</string>
+    <string name="display_address_load_failed">Adresleriniz şu anda kullanılamıyor. Bağlantınızı kontrol edip yeniden deneyin.</string>
+    <string name="copy_display_address">Görünen adresi kopyala</string>
+    <string name="copy_aster_address">Aster adresini kopyala</string>
+    <string name="plan_required_for_display_address">Görünen adres seçmek için %1$s planı gerekir</string>
 </resources>
