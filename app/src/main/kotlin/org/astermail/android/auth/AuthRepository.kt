@@ -549,9 +549,14 @@ class AuthRepository @Inject constructor(
         password: String,
         captcha_token: String? = null,
         remember_me: Boolean = true,
+        fresh_captcha: (suspend () -> String?)? = null,
     ): Result<LoginOutcome> =
-        PasswordForms.first_accepted(SignInAddress.clamp_password(password)) { form ->
-            login_with_form(email, SignInAddress.clamp_password(form), captcha_token, remember_me)
+        PasswordForms.first_accepted(
+            SignInAddress.clamp_password(password),
+            captcha_token,
+            fresh_captcha,
+        ) { form, token ->
+            login_with_form(email, SignInAddress.clamp_password(form), token, remember_me)
         }
 
     private suspend fun login_with_form(

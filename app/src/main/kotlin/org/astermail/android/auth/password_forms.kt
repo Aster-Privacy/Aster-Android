@@ -32,13 +32,27 @@ object PasswordForms {
             Normalizer.normalize(typed, Normalizer.Form.NFD),
         ).distinct()
 
-    suspend fun <T> first_accepted(typed: String, attempt: suspend (String) -> Result<T>): Result<T> {
+    suspend fun <T> first_accepted(typed: String, attempt: suspend (String) -> Result<T>): Result<T> =
+        first_accepted(typed, null, null) { form, _ -> attempt(form) }
+
+    suspend fun <T> first_accepted(
+        typed: String,
+        captcha_token: String?,
+        fresh_captcha: (suspend () -> String?)?,
+        attempt: suspend (String, String?) -> Result<T>,
+    ): Result<T> {
         val forms = of(typed)
-        val first = attempt(forms.first())
+        val first = attempt(forms.first(), captcha_token)
         if (first.exceptionOrNull() !is ApiError.InvalidCredentials) return first
         for (form in forms.drop(1)) {
-            val next = attempt(form)
+            val token = if (captcha_token == null) {
+                null
+            } else {
+                fresh_captcha?.invoke()?.takeIf { it.isNotBlank() } ?: return first
+            }
+            val next = attempt(form, token)
             if (next.isSuccess) return next
+            if (next.exceptionOrNull() !is ApiError.InvalidCredentials) return first
         }
         return first
     }
