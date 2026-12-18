@@ -925,16 +925,16 @@ fun ThreadInboxRow(
         ) {
             val authenticated_system_email = androidx.compose.runtime.remember(
                 email.sender_email, email.display_sender_email, email.is_external, email.system_origin,
-                single_plain_sender,
+                single_plain_sender, email.outgoing_avatar,
             ) {
-                if (!single_plain_sender && system_avatar_authenticated(email)) {
+                if (!single_plain_sender && email.outgoing_avatar == null && system_avatar_authenticated(email)) {
                     displayed_sender_email(email.display_sender_email, email.sender_email)
                 } else {
                     null
                 }
             }
             StackedAvatars(
-                participants = shown_participants,
+                participants = thread_avatar_participants(email, shown_participants),
                 size = metrics.avatar_size,
                 authenticated_system_email = authenticated_system_email,
                 plain = single_plain_sender,

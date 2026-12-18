@@ -47,3 +47,19 @@ fun outgoing_row_recipients(
     val own = own_email?.trim()?.lowercase().orEmpty()
     return addresses.map { it.trim() }.filter { it.isNotEmpty() && it.lowercase() != own }.distinct()
 }
+
+fun outgoing_row_avatar(
+    item_type: String?,
+    named: List<String>,
+    addresses: List<String>,
+    own_email: String?,
+): Pair<String, String>? {
+    if (item_type?.trim()?.lowercase() !in own_authored_item_types) return null
+    val own = own_email?.trim()?.lowercase().orEmpty()
+    val address = addresses.map { it.trim().trimStart('<').trimEnd('>') }
+        .firstOrNull { it.isNotEmpty() && it.lowercase() != own }
+        .orEmpty()
+    val name = named.firstOrNull { it.isNotBlank() }?.trim() ?: address
+    if (name.isEmpty() && address.isEmpty()) return null
+    return name to address
+}
