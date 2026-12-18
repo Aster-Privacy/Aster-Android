@@ -251,7 +251,12 @@ fun carry_decrypted_content(item: InboxItem, previous: InboxItem?): InboxItem {
 fun folder_cache_carry_decrypted(items: List<InboxItem>, previous: List<InboxItem>): List<InboxItem> {
     if (previous.isEmpty() || items.none { it.is_undecryptable || it.is_envelope_missing }) return items
     val previous_by_id = previous.associateBy { it.id }
-    val carried = items.map { carry_decrypted_content(it, previous_by_id[it.id]) }
+    val carried = items.map { item ->
+        val previous_row = previous_by_id[item.id]
+        val content = carry_decrypted_content(item, previous_row)
+        if (content !== item || previous_row == null) return@map content
+        carry_own_thread_content(item, previous_row)
+    }
     if (carried.none(::awaits_thread_content)) return carried
     val listed_ids = carried.mapTo(HashSet()) { it.id }
     val previous_by_thread = HashMap<String, InboxItem>()
@@ -262,6 +267,12 @@ fun folder_cache_carry_decrypted(items: List<InboxItem>, previous: List<InboxIte
     }
     if (previous_by_thread.isEmpty()) return carried
     return carried.map { carry_thread_content(it, previous_by_thread) }
+}
+
+private fun carry_own_thread_content(item: InboxItem, previous_row: InboxItem): InboxItem {
+    if (!previous_row.is_thread_carried || previous_row.thread_token != item.thread_token) return item
+    if (!awaits_thread_content(item) || !can_lend_thread_content(previous_row)) return item
+    return carry_thread_content(item, mapOf(previous_row.thread_token.orEmpty() to previous_row))
 }
 
 private fun awaits_thread_content(item: InboxItem): Boolean =
