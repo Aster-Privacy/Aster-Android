@@ -618,6 +618,7 @@ private fun add_members_dialog(
                                 Spacer(Modifier.width(AsterSpacing.sm))
                                 ContactAvatar(
                                     avatar_url = contact.avatar_url,
+                                    stored_photo = true,
                                     email = contact.email,
                                     name = contact.name,
                                     size = 32.dp,

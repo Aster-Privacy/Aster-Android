@@ -53,6 +53,7 @@ data class Contact(
     val groups: List<String> = emptyList(),
     val raw_json: String = "",
     val deleted_at: String = "",
+    val has_photo: Boolean = false,
     val emails: List<ContactEntry> = emptyList(),
     val phones: List<ContactEntry> = emptyList(),
     val addresses: List<ContactPostal> = emptyList(),

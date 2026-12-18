@@ -33,6 +33,7 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.test.runTest
 import org.astermail.android.api.ApiError
 import org.astermail.android.api.contacts.ContactItem
+import org.astermail.android.api.contacts.ContactPhotoRecord
 import org.astermail.android.api.contacts.ImportContactsResponse
 import org.astermail.android.api.contacts.ContactsApi
 import org.astermail.android.api.contacts.ContactsCountResponse
@@ -835,5 +836,60 @@ class ContactsRepositoryTest {
 
     private companion object {
         const val DECRYPT_THREAD = "contacts-decrypt-test"
+    }
+
+    @Test
+    fun `fetch_contact_photo reads a photo stored apart from the details`() = runTest {
+        val item = fake_encrypted_contact_item("c_1").copy(has_photo = true)
+        val bytes = encrypt_bytes(byteArrayOf(1, 2, 3))
+        val meta = encrypt_contact_json("""{"filename":"photo.jpg","content_type":"image/jpeg"}""")
+        coEvery { contacts_api.get_contact("c_1") } returns item
+        coEvery { contacts_api.get_contact_photo("c_1") } returns ContactPhotoRecord(
+            encrypted_data = bytes.first,
+            data_nonce = bytes.second,
+            encrypted_meta = meta.first,
+            meta_nonce = meta.second,
+        )
+
+        val result = repo.fetch_contact_photo("c_1")
+
+        assertEquals(ContactPhotoFetch.Found("data:image/jpeg;base64,AQID"), result)
+    }
+
+    @Test
+    fun `update_contact deletes the stored copy of a removed photo`() = runTest {
+        val before = Contact(
+            id = "c_1",
+            name = "Alice",
+            email = "alice@astermail.org",
+            raw_json = """{"avatar_url":"data:image/jpeg;base64,AAAA"}""",
+        )
+
+        repo.update_contact("c_1", before).getOrThrow()
+
+        coVerify(exactly = 1) { contacts_api.delete_contact_photo("c_1") }
+    }
+
+    @Test
+    fun `update_contact keeps a stored copy the editor never showed`() = runTest {
+        val before = Contact(
+            id = "c_1",
+            name = "Alice",
+            email = "alice@astermail.org",
+            raw_json = """{"first_name":"Alice"}""",
+            has_photo = true,
+        )
+
+        repo.update_contact("c_1", before).getOrThrow()
+
+        coVerify(exactly = 0) { contacts_api.delete_contact_photo(any()) }
+    }
+
+    private fun encrypt_bytes(data: ByteArray): Pair<String, String> {
+        val nonce = ByteArray(12).also { java.security.SecureRandom().nextBytes(it) }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(derive_test_key(), "AES"), GCMParameterSpec(128, nonce))
+        val encoder = java.util.Base64.getEncoder()
+        return Pair(encoder.encodeToString(cipher.doFinal(data)), encoder.encodeToString(nonce))
     }
 }

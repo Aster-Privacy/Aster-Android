@@ -315,6 +315,7 @@ fun ContactDetailScreen(
             ) {
                 ContactAvatar(
                     avatar_url = contact.avatar_url,
+                    stored_photo = true,
                     email = header_email,
                     name = contact.name,
                     size = contact_header_avatar_size,

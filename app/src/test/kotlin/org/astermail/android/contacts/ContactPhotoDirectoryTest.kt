@@ -27,6 +27,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.astermail.android.ui.contacts.Contact
 import org.junit.Assert.assertEquals
@@ -112,6 +113,35 @@ class ContactPhotoDirectoryTest {
         assertNull(contact_photo_entry(base.copy(avatar_url = "https://example.com/a.png")))
         assertNull(contact_photo_entry(base.copy(deleted_at = "2026-09-01T00:00:00Z")))
         assertNull(contact_photo_entry(base.copy(email = "", raw_json = "")))
+    }
+
+    @Test
+    fun a_photo_stored_apart_from_the_details_is_fetched_on_first_lookup() = runTest {
+        val stored = Contact(id = "c1", name = "Alice", email = "alice@example.com", has_photo = true)
+        val entry = contact_photo_entry(stored)
+        assertEquals(ContactPhotoEntry("c1", listOf("alice@example.com"), ""), entry)
+        val source = FakeSource(
+            entries = listOfNotNull(entry),
+            fetch_results = mutableMapOf("c1" to ContactPhotoFetch.Found(photo_a)),
+        )
+        val directory = core(source)
+
+        assertEquals("bitmap:$photo_a", directory.photo_for("alice@example.com"))
+        assertEquals(1, source.fetch_calls["c1"])
+    }
+
+    @Test
+    fun entries_offered_from_the_cache_are_refreshed_from_the_source() = runTest {
+        val source = FakeSource(
+            entries = listOf(ContactPhotoEntry("c2", listOf("bob@example.com"), photo_a)),
+        )
+        val directory = core(source)
+        directory.offer(listOf(ContactPhotoEntry("c1", listOf("alice@example.com"), photo_a)), complete = false)
+
+        directory.photo_for("alice@example.com")
+        advanceUntilIdle()
+
+        assertEquals("bitmap:$photo_a", directory.photo_for("bob@example.com"))
     }
 
     @Test

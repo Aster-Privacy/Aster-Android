@@ -50,6 +50,15 @@ data class ContactItem(
     val updated_at: String? = null,
     val change_seq: Long? = null,
     val revision: Long? = null,
+    val has_photo: Boolean = false,
+)
+
+@Serializable
+data class ContactPhotoRecord(
+    val encrypted_data: String,
+    val data_nonce: String,
+    val encrypted_meta: String,
+    val meta_nonce: String,
 )
 
 @Serializable
@@ -242,6 +251,11 @@ interface ContactsApi {
     suspend fun add_contacts_to_group(group_id: String, request: GroupMembersRequest): GroupMembersResponse =
         throw UnsupportedOperationException("add_contacts_to_group")
     suspend fun import_contacts(request: ImportContactsRequest): ImportContactsResponse
+    suspend fun get_contact_photo(contact_id: String): ContactPhotoRecord =
+        throw UnsupportedOperationException("get_contact_photo")
+    suspend fun delete_contact_photo(contact_id: String) {
+        throw UnsupportedOperationException("delete_contact_photo")
+    }
 }
 
 class ContactsApiImpl(private val client: ApiClient) : ContactsApi {
@@ -264,6 +278,20 @@ class ContactsApiImpl(private val client: ApiClient) : ContactsApi {
     override suspend fun get_contact(contact_id: String): ContactItem {
         val response = client.http.get("${client.base_url}$base/$contact_id")
         return decode_or_throw(response)
+    }
+
+    override suspend fun get_contact_photo(contact_id: String): ContactPhotoRecord {
+        val response = client.http.get("${client.base_url}$base/$contact_id/photo")
+        return decode_or_throw(response)
+    }
+
+    override suspend fun delete_contact_photo(contact_id: String) {
+        val response = client.http.delete("${client.base_url}$base/$contact_id/photo") {
+            client.get_csrf()?.let { header("X-CSRF-Token", it) }
+        }
+        if (response.status.value !in 200..299) {
+            throw client.map_http_status(response.status.value, "")
+        }
     }
 
     override suspend fun import_contacts(request: ImportContactsRequest): ImportContactsResponse {
