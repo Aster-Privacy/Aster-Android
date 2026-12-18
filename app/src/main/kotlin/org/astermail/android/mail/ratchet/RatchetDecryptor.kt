@@ -2083,7 +2083,13 @@ class RatchetDecryptor @Inject constructor(
         val from_identity = pq_key_id == X3dh.PQ_IDENTITY_KEY_ID
 
         if (pq_ciphertext != null && pq_key_id != null && !from_identity) {
-            val consumer = runCatching { identity_pins.pq_prekey_consumer(pq_key_id) }.getOrNull()
+            val consumer = try {
+                identity_pins.pq_prekey_consumer(pq_key_id)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                return emptyList()
+            }
             if (!RatchetIdentityPinRules.pq_prekey_accepts(consumer, ephemeral_b64)) {
                 if (org.astermail.android.BuildConfig.DEBUG) {
                     android.util.Log.w("AsterRatchet", "refusing a reused one-time pq prekey")
@@ -2123,7 +2129,13 @@ class RatchetDecryptor @Inject constructor(
                 if (!X3dh.is_valid_one_time_prekey_id(one_time_prekey_id)) {
                     return emptyList()
                 }
-                val ec_consumer = runCatching { identity_pins.ec_prekey_consumer(one_time_prekey_id!!) }.getOrNull()
+                val ec_consumer = try {
+                    identity_pins.ec_prekey_consumer(one_time_prekey_id!!)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Throwable) {
+                    return emptyList()
+                }
                 if (!RatchetIdentityPinRules.ec_prekey_accepts(ec_consumer, ephemeral_b64)) {
                     if (org.astermail.android.BuildConfig.DEBUG) {
                         android.util.Log.w("AsterRatchet", "refusing a reused one-time prekey")
