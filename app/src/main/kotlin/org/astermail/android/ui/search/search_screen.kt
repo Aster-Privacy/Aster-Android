@@ -184,6 +184,8 @@ internal fun same_result_items(
     return true
 }
 
+private const val FOLDER_BODIES_STEP = 100_000
+
 internal fun body_index_step(indexed: Int?): Int =
     if (indexed == null) -1 else indexed.coerceAtLeast(0) / BODY_INDEX_STEP_SIZE
 
@@ -586,7 +588,9 @@ fun SearchScreen(
     val index_complete by mail_vm.search_index_complete.collectAsStateWithLifecycle()
     val body_complete by mail_vm.search_body_index_complete.collectAsStateWithLifecycle()
 
-    val query_body_step = if (body_search_terms(parsed).isEmpty()) -1 else body_step
+    val folder_bodies_revision by mail_vm.search_folder_bodies_revision.collectAsStateWithLifecycle()
+    val query_body_step =
+        if (body_search_terms(parsed).isEmpty()) -1 else body_step + folder_bodies_revision * FOLDER_BODIES_STEP
     var search_running by remember { mutableStateOf(false) }
     var settled_key by remember {
         mutableStateOf<Any?>(

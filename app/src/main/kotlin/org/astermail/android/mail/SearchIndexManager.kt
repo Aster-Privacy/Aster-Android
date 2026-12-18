@@ -42,6 +42,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -682,6 +683,43 @@ class SearchIndexManager @Inject constructor(
     }
 
     private val arrival_mutex = Mutex()
+
+    private val _folder_bodies_revision = MutableStateFlow(0)
+    val folder_bodies_revision: StateFlow<Int> = _folder_bodies_revision.asStateFlow()
+
+    private val folder_bodies_mutex = Mutex()
+
+    suspend fun index_folder_bodies(items: List<InboxItem>) {
+        val my_epoch = epoch.get()
+        folder_bodies_mutex.withLock {
+            val candidates = items.filter { !it.is_undecryptable && !it.thread_token.isNullOrBlank() }
+            val indexed = candidates.map { it.id }.chunked(BODY_FOLDER_QUERY_CHUNK)
+                .flatMapTo(HashSet()) { ids -> runCatching { body_dao().indexed_among(ids) }.getOrDefault(emptyList()) }
+            val missing = candidates.filterNot { it.id in indexed || it.id in body_failed_ids }
+            val gate = Semaphore(BODY_BACKFILL_PARALLEL_THREADS)
+            for (batch in missing.groupBy { it.thread_token!! }.entries.chunked(BODY_ARRIVAL_THREADS)) {
+                if (epoch.get() != my_epoch || _index_paused.value || !on_unmetered_network()) return@withLock
+                val rows = coroutineScope {
+                    batch.map { (thread_token, members) ->
+                        async {
+                            gate.withPermit {
+                                val ids = members.map { it.id }
+                                fetch_thread_rows(thread_token, ids) ?: run {
+                                    body_failed_ids.addAll(ids)
+                                    emptyList()
+                                }
+                            }
+                        }
+                    }.awaitAll().flatten()
+                }
+                if (epoch.get() != my_epoch) return@withLock
+                if (rows.isEmpty()) continue
+                repository.store_body_index_rows(rows)
+                _folder_bodies_revision.update { it + 1 }
+                yield()
+            }
+        }
+    }
 
     private fun arrival_image_prefetch_wanted(): Boolean {
         val settings = org.astermail.android.ui.mail.remote_image_cache.current_settings(context)
@@ -1547,6 +1585,7 @@ class SearchIndexManager @Inject constructor(
         const val BODY_BACKFILL_PARALLEL_THREADS = 2
         const val BODY_ARRIVAL_WINDOW = 25
         const val BODY_ARRIVAL_THREADS = 10
+        const val BODY_FOLDER_QUERY_CHUNK = 500
         const val BODY_BACKFILL_FETCH_TIMEOUT_MS = 20_000L
         const val BODY_BACKFILL_NETWORK_RECHECK_MS = 30_000L
         const val KEY_INDEX_PAUSED = "index_paused"
