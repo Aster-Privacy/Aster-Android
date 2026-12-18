@@ -226,7 +226,6 @@ class RatchetIdentityKeyHistoryTest {
             candidate_fingerprint = store.fingerprint_of(second),
         )
         assertEquals(listOf(store.fingerprint_of(third)), basis?.endorsers)
-        assertEquals(emptyList<String>(), basis?.account_fingerprints)
     }
 
     @Test

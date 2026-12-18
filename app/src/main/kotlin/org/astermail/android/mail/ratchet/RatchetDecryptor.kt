@@ -1378,20 +1378,19 @@ class RatchetDecryptor @Inject constructor(
         } catch (_: Throwable) {
             return false
         } ?: return false
-        val vouch = try {
-            address_directory.sender_entry_vouch(
+        val endorsed = try {
+            address_directory.is_sender_entry_endorsed(
                 username,
                 sender_email,
                 sender_identity_key,
                 basis.endorsers,
-                basis.account_fingerprints,
             )
         } catch (c: CancellationException) {
             throw c
         } catch (_: Throwable) {
-            EntryVouch.NONE
+            false
         }
-        if (vouch == EntryVouch.NONE) return false
+        if (!endorsed) return false
         val adopted = runCatching {
             identity_pins.adopt_endorsed_identity(
                 conversation_id = conversation_id,

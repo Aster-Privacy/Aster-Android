@@ -322,14 +322,12 @@ class RatchetIdentityPinRulesTest {
             "fp-c",
         )
         assertEquals(listOf("fp-b"), basis?.endorsers)
-        assertEquals(emptyList<String>(), basis?.account_fingerprints)
     }
 
     @Test
     fun served_account_key_never_vouches_for_a_pinned_conversation() {
         val fresh = RatchetIdentityPinRules.entry_endorsement_basis("fp-a", emptyList(), emptyList(), false, "fp-c")
         assertEquals(listOf("fp-a"), fresh?.endorsers)
-        assertEquals(emptyList<String>(), fresh?.account_fingerprints)
         val unpinned = RatchetIdentityPinRules.entry_endorsement_basis(
             null,
             listOf("fp-a", "fp-b"),
@@ -338,6 +336,5 @@ class RatchetIdentityPinRulesTest {
             "fp-c",
         )
         assertEquals(listOf("fp-b"), unpinned?.endorsers)
-        assertEquals(emptyList<String>(), unpinned?.account_fingerprints)
     }
 }
