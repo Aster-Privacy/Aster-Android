@@ -360,6 +360,17 @@ class FolderRowCacheTest {
     }
 
     @Test
+    fun `a carried thread row keeps its content when the same row is listed again`() {
+        val shown = item(id = "old", subject = "Re: Plans").copy(thread_token = "t1")
+        val first = folder_cache_carry_decrypted(listOf(missing_reply("new", "t1")), listOf(shown)).single()
+        val again = folder_cache_carry_decrypted(listOf(missing_reply("new", "t1")), listOf(first)).single()
+        assertEquals("Sender", again.sender_name)
+        assertEquals("Re: Plans", again.subject)
+        assertTrue(again.is_thread_carried)
+        assertTrue(again.is_envelope_missing)
+    }
+
+    @Test
     fun `a reply in a thread with no decrypted history keeps loading`() {
         val reply = missing_reply("new", "t9")
         val earlier = missing_reply("old", "t9")
