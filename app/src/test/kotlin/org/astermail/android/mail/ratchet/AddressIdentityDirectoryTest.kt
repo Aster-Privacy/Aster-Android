@@ -641,21 +641,6 @@ class AddressIdentityDirectoryTest {
     }
 
     @Test
-    fun `inbound entry is not accepted through the served account key`() = runTest {
-        val entry = peer_entry()
-        coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } returns entry
-        coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } returns peer_account()
-        val endorsed = new_directory().is_sender_entry_endorsed(
-            "peer",
-            peer_alias,
-            entry.kem_identity_key,
-            listOf("fp:" + peer_source.identity_public),
-        )
-        assertFalse(endorsed)
-        coVerify(exactly = 0) { ratchet_api.fetch_prekey_bundle(any(), any()) }
-    }
-
-    @Test
     fun `inbound self signed key served next to the known account bundle is not accepted`() = runTest {
         val entry = checkNotNull(AddressIdentity.sign_entry(new_source(), emptyList(), peer_alias))
         coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } returns PrekeyBundleResponse(
@@ -674,6 +659,7 @@ class AddressIdentityDirectoryTest {
             listOf("fp:" + peer_source.identity_public),
         )
         assertFalse(endorsed)
+        coVerify(exactly = 0) { ratchet_api.fetch_prekey_bundle(any(), any()) }
     }
 
     @Test

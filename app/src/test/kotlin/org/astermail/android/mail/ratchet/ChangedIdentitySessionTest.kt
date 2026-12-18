@@ -34,6 +34,7 @@ import io.mockk.unmockkStatic
 import kotlinx.coroutines.test.runTest
 import org.astermail.android.api.keys.KeysApi
 import org.astermail.android.api.keys.PublicKeyResponse
+import org.astermail.android.api.network.TransientFailureSignal
 import org.astermail.android.api.ratchet.AddressBundleUpload
 import org.astermail.android.api.ratchet.EcOneTimePrekeyInfo
 import org.astermail.android.api.ratchet.PqPrekeyInfo
@@ -63,6 +64,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -390,16 +392,16 @@ class ChangedIdentitySessionTest {
         return derived.identity_public
     }
 
-    private suspend fun assert_changed_identity_stays_readable(with_recovery: Boolean) {
+    private suspend fun assert_changed_identity_stays_readable() {
         val conversation_id = X3dh.derive_conversation_id(me, replier)
-        assertEquals("m0", open(send("m0", with_recovery), "id-0"))
+        assertEquals("m0", open(send("m0", with_recovery = true), "id-0"))
         pins.pin_if_absent(conversation_id, replier, sender_source.identity_public)
         assertEquals(pins.fingerprint_of(sender_source.identity_public), pins.pinned_fingerprint(conversation_id))
         assertTrue(pins.pin_owner_key_if_absent(replier, owner_fingerprint))
 
         val moved = move_sender_to_address_identity()
-        val first = send("m1", with_recovery)
-        val second = send("m2", with_recovery)
+        val first = send("m1", with_recovery = true)
+        val second = send("m2", with_recovery = true)
         val first_entry = sealed_for_me(first)
         val second_entry = sealed_for_me(second)
         assertEquals(moved, JSONObject(first).getString("sender_identity_key"))
@@ -414,7 +416,7 @@ class ChangedIdentitySessionTest {
 
     @Test
     fun `messages after a changed identity open with a recovery copy`() = runTest {
-        assert_changed_identity_stays_readable(with_recovery = true)
+        assert_changed_identity_stays_readable()
     }
 
     private suspend fun open_first_message_after_move(): Pair<String, String> {
@@ -550,7 +552,9 @@ class ChangedIdentitySessionTest {
         assertEquals(onetime_key_id, sealed_for_me(first).getInt("pq_key_id"))
 
         use_records_unreadable = true
+        val pq_failure_epoch = TransientFailureSignal.epoch()
         assertEquals(RATCHET_UNDECRYPTABLE_SENTINEL, open(first, "id-0"))
+        assertNotEquals(pq_failure_epoch, TransientFailureSignal.epoch())
         assertNotNull(pq_secrets[onetime_key_id])
 
         use_records_unreadable = false
@@ -572,7 +576,9 @@ class ChangedIdentitySessionTest {
         assertEquals(ec_key_id, sealed_for_me(first).getInt("opk_id"))
 
         use_records_unreadable = true
+        val ec_failure_epoch = TransientFailureSignal.epoch()
         assertEquals(RATCHET_UNDECRYPTABLE_SENTINEL, open(first, "id-0"))
+        assertNotEquals(ec_failure_epoch, TransientFailureSignal.epoch())
         assertNotNull(ec_secrets[ec_key_id])
 
         use_records_unreadable = false

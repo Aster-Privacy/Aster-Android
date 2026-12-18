@@ -2088,6 +2088,7 @@ class RatchetDecryptor @Inject constructor(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Throwable) {
+                org.astermail.android.api.network.TransientFailureSignal.note()
                 return emptyList()
             }
             if (!RatchetIdentityPinRules.pq_prekey_accepts(consumer, ephemeral_b64)) {
@@ -2134,6 +2135,7 @@ class RatchetDecryptor @Inject constructor(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Throwable) {
+                    org.astermail.android.api.network.TransientFailureSignal.note()
                     return emptyList()
                 }
                 if (!RatchetIdentityPinRules.ec_prekey_accepts(ec_consumer, ephemeral_b64)) {
