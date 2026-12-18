@@ -21,6 +21,9 @@
 
 package org.astermail.android.ui.mail
 
+import org.astermail.android.mail.extraction.unquoted_html
+import org.astermail.android.mail.extraction.unquoted_text
+
 data class UnsubscribeInfo(
     val has_unsubscribe: Boolean = false,
     val unsubscribe_link: String? = null,
@@ -231,9 +234,11 @@ private fun is_dkim_acceptable(dkim_result: String?): Boolean {
 }
 
 private fun find_body_unsubscribe_link(
-    html_content: String?,
-    text_content: String?,
+    html: String?,
+    text: String?,
 ): String? {
+    val html_content = html?.let(::unquoted_html)
+    val text_content = text?.let(::unquoted_text)
     if (html_content != null) {
         val anchor_href = find_anchor_unsubscribe_href(html_content)
         if (anchor_href != null) {

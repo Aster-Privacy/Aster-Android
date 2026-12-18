@@ -53,6 +53,16 @@ private val inline_quote_markers = listOf(
     ),
 )
 
+private const val quoted_content_selector =
+    "blockquote, .aster_quote, .aster_quote_attr, .aster-quoted-content, .aster-forwarded-content"
+
+private val quoted_content_hints = listOf("blockquote", "aster_quote", "aster-quoted-content", "aster-forwarded-content")
+
+private val html_reply_attribution_markers = listOf(
+    Regex("(?:^|\\s|>)On\\s[^\\n]{4,300}?\\s[Ww]rote\\s{0,64}+:"),
+    Regex("(?:^|\\s|>)Am\\s[^\\n]{4,300}?\\sschrieb\\b[^\\n]{0,200}?:"),
+)
+
 private fun leading_prefix(subject: String): String? =
     leading_subject_prefix.find(subject)?.groupValues?.get(1)?.lowercase(Locale.ROOT)
 
@@ -84,6 +94,26 @@ private fun before_inline_quote(text: String): String {
     val cut = inline_quote_markers.mapNotNull { it.find(text)?.range?.first }.minOrNull() ?: return text
     return text.substring(0, cut)
 }
+
+private fun before_reply_attribution(html: String): String {
+    val cut = html_reply_attribution_markers.mapNotNull { marker ->
+        marker.find(html)?.range?.first?.let { start -> if (html[start] == '>') start + 1 else start }
+    }.minOrNull() ?: return html
+    return html.substring(0, cut)
+}
+
+internal fun unquoted_html(html: String): String {
+    val stripped = before_reply_attribution(strip_quoted_html(html))
+    if (quoted_content_hints.none { stripped.contains(it, ignoreCase = true) }) return stripped
+    val document = runCatching { org.jsoup.Jsoup.parse(stripped) }.getOrNull() ?: return stripped
+    val quoted = document.select(quoted_content_selector)
+    if (quoted.isEmpty()) return stripped
+    document.outputSettings().prettyPrint(false)
+    quoted.remove()
+    return document.body().html()
+}
+
+internal fun unquoted_text(text: String): String = before_inline_quote(without_quoted_lines(text))
 
 internal fun own_message_text(subject: String, text: String, html: String?): String {
     val full = normalize_email_text(text, html)
