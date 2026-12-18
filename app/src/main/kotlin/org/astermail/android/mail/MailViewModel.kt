@@ -7400,6 +7400,7 @@ class MailViewModel @Inject constructor(
                     _search_state.update { state ->
                         state.copy(all_items = replace_search_folder_items(state.all_items, item_type, items))
                     }
+                    if (item_type == "sent") search_index_manager.index_folder_bodies(items)
                 }
             } finally {
                 search_folders_loading.remove(folder)
@@ -7850,6 +7851,7 @@ class MailViewModel @Inject constructor(
     val search_walk_active: StateFlow<Boolean> = _search_walk_active.asStateFlow()
 
     val search_body_index_complete: StateFlow<Boolean> = search_index_manager.body_index_complete
+    val search_folder_bodies_revision: StateFlow<Int> = search_index_manager.folder_bodies_revision
 
     val search_index_paused: StateFlow<Boolean> = search_index_manager.index_paused
 

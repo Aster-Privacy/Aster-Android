@@ -23,6 +23,8 @@ package org.astermail.android.mail
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import io.mockk.coEvery
 import io.mockk.coVerify
 import kotlinx.coroutines.delay
@@ -59,6 +61,7 @@ class SearchIndexResumeTest {
     private lateinit var mail_api: MailApi
     private lateinit var repository: MailRepository
     private lateinit var manager: SearchIndexManager
+    private lateinit var context: Context
     private val prefs_values = mutableMapOf<String, Any?>()
     private val pages = mutableMapOf<String?, MailItemsListResponse>()
     private var inbox_total = 0
@@ -188,10 +191,40 @@ class SearchIndexResumeTest {
         val db = mockk<AsterDatabase>(relaxed = true)
         every { db.decrypted_mail_dao() } returns dao
         every { db.message_body_index_dao() } returns body_dao
-        val context = mockk<Context>(relaxed = true)
+        context = mockk(relaxed = true)
         val prefs = fake_prefs()
         every { context.getSharedPreferences(any(), any()) } returns prefs
         manager = SearchIndexManager(dagger.Lazy { db }, mail_api, repository, context)
+    }
+
+    private fun listed_item(id: String, thread_token: String): InboxItem {
+        val listed = mockk<InboxItem>(relaxed = true)
+        every { listed.id } returns id
+        every { listed.thread_token } returns thread_token
+        every { listed.is_undecryptable } returns false
+        return listed
+    }
+
+    private fun on_wifi() {
+        val connectivity = mockk<ConnectivityManager>()
+        val capabilities = mockk<NetworkCapabilities>()
+        every { context.getSystemService(ConnectivityManager::class.java) } returns connectivity
+        every { connectivity.activeNetwork } returns mockk()
+        every { connectivity.getNetworkCapabilities(any()) } returns capabilities
+        every { capabilities.hasTransport(any()) } returns false
+        every { capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) } returns true
+    }
+
+    @Test
+    fun `bodies of listed sent mail are indexed`() = runTest {
+        on_wifi()
+        val rows = listOf(MessageBodyIndexEntity(message_id = "s1", body = "invoice", received_at = 1L, indexed_at = 1L))
+        coEvery { repository.thread_body_index_rows("t1", listOf("s1"), any()) } returns rows
+
+        manager.index_folder_bodies(listOf(listed_item("s1", "t1")))
+
+        coVerify(exactly = 1) { repository.store_body_index_rows(rows) }
+        assertEquals(1, manager.folder_bodies_revision.value)
     }
 
     private fun mark_completed(fresh: Boolean) {
