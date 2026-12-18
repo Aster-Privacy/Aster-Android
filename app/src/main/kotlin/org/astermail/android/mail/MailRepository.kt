@@ -5605,7 +5605,7 @@ class MailRepository @Inject constructor(
         note_own_authored(item.id, item.item_type ?: item.metadata?.item_type)
         val readiness = capture_decrypt_readiness(session_key_store)
         var envelope_error: Throwable? = null
-        val envelope = try_decrypt_envelope(
+        val opened = try_decrypt_envelope(
             item.encrypted_envelope,
             item.envelope_nonce,
             item.id,
@@ -5616,15 +5616,24 @@ class MailRepository @Inject constructor(
             allow_external_pgp = ExternalPgpKeyCodec.allows_item_type(item.item_type ?: item.metadata?.item_type),
             on_error = { envelope_error = it },
         )
+        val envelope = hold_unready_pgp_placeholder(
+            opened,
+            own_pgp_keys_loaded(),
+            readiness,
+            capture_decrypt_readiness(session_key_store),
+        )
+        val is_pgp_held = opened != null && envelope == null
         val is_envelope_missing = envelope == null && needs_envelope_backfill(item)
         val is_undecryptable = envelope?.is_undecryptable
             ?: !item.encrypted_envelope.isNullOrBlank()
-        val is_envelope_settling = envelope == null && is_undecryptable && !is_envelope_missing &&
-            classify_decrypt_failure(
-                readiness,
-                capture_decrypt_readiness(session_key_store),
-                is_transient_decrypt_error(envelope_error),
-            ) == DecryptVerdict.pending
+        val is_envelope_settling = envelope == null && is_undecryptable && !is_envelope_missing && (
+            is_pgp_held ||
+                classify_decrypt_failure(
+                    readiness,
+                    capture_decrypt_readiness(session_key_store),
+                    is_transient_decrypt_error(envelope_error),
+                ) == DecryptVerdict.pending
+            )
         val is_decrypt_pending = (is_undecryptable && envelope?.is_decrypt_pending == true) ||
             is_envelope_missing || is_envelope_settling
         if (body_sink != null && envelope != null && !is_undecryptable && !is_decrypt_pending && !envelope.is_pgp_placeholder) {
@@ -5779,7 +5788,7 @@ class MailRepository @Inject constructor(
         var keys_missing = false
         var envelope_error: Throwable? = null
         val readiness = capture_decrypt_readiness(session_key_store)
-        val envelope = try_decrypt_envelope(
+        val opened = try_decrypt_envelope(
             item.encrypted_envelope,
             item.envelope_nonce,
             item.id,
@@ -5788,12 +5797,20 @@ class MailRepository @Inject constructor(
             allow_external_pgp = ExternalPgpKeyCodec.allows_item_type(item.item_type ?: item.metadata?.item_type),
             on_error = { envelope_error = it },
         )
-        val is_envelope_settling = envelope == null && !item.encrypted_envelope.isNullOrBlank() &&
-            classify_decrypt_failure(
-                readiness,
-                capture_decrypt_readiness(session_key_store),
-                is_transient_decrypt_error(envelope_error),
-            ) == DecryptVerdict.pending
+        val envelope = hold_unready_pgp_placeholder(
+            opened,
+            own_pgp_keys_loaded(),
+            readiness,
+            capture_decrypt_readiness(session_key_store),
+        )
+        val is_envelope_settling = envelope == null && !item.encrypted_envelope.isNullOrBlank() && (
+            opened != null ||
+                classify_decrypt_failure(
+                    readiness,
+                    capture_decrypt_readiness(session_key_store),
+                    is_transient_decrypt_error(envelope_error),
+                ) == DecryptVerdict.pending
+            )
         val is_body_settling = is_envelope_settling || envelope?.is_decrypt_pending == true ||
             (envelope == null && needs_thread_envelope_refill(item))
         val meta = decrypt_blob_metadata(item.encrypted_metadata, item.metadata_nonce)
@@ -7717,6 +7734,13 @@ class MailRepository @Inject constructor(
             passphrase.fill(0)
             chars?.fill(' ')
         }
+    }
+
+    private fun own_pgp_keys_loaded(): Boolean {
+        if (session_key_store.get_identity_key().isNullOrBlank()) return false
+        val passphrase = session_key_store.get_passphrase() ?: return false
+        passphrase.fill(0)
+        return true
     }
 
     private fun try_pgp_decrypt_own_result(

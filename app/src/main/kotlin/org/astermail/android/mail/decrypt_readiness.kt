@@ -54,6 +54,20 @@ fun classify_decrypt_failure(
     DecryptVerdict.pending
 }
 
+fun hold_unready_pgp_placeholder(
+    envelope: DecryptedEnvelope?,
+    own_keys_loaded: Boolean,
+    before: DecryptReadiness,
+    after: DecryptReadiness,
+): DecryptedEnvelope? = if (
+    envelope?.is_pgp_placeholder == true &&
+    (!own_keys_loaded || classify_decrypt_failure(before, after) == DecryptVerdict.pending)
+) {
+    null
+} else {
+    envelope
+}
+
 fun is_transient_decrypt_error(error: Throwable?): Boolean {
     var current = error
     var depth = 0
