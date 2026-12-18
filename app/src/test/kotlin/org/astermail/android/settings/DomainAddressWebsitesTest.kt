@@ -67,6 +67,7 @@ class DomainAddressWebsitesTest {
     private val storage_key = ByteArray(32) { (it + 1).toByte() }
     private val encoder = java.util.Base64.getEncoder()
     private val websites_plaintext = """["https://shop.example.com","https://news.example.org"]"""
+    private val sender_name = "Billing Team"
 
     private fun address_json(id: String, local_part: String): String {
         val bytes = local_part.toByteArray(Charsets.UTF_8)
@@ -83,10 +84,12 @@ class DomainAddressWebsitesTest {
 
     private fun per_domain_json(): String {
         val (ct, nonce) = seal(websites_plaintext)
+        val (name_ct, name_nonce) = seal(sender_name)
         val garbage = encoder.encodeToString(ByteArray(40) { 3 })
         val garbage_nonce = encoder.encodeToString(ByteArray(12) { 5 })
         return """{"addresses":[""" +
-            """{"id":"addr-1","encrypted_websites":"$ct","websites_nonce":"$nonce"},""" +
+            """{"id":"addr-1","encrypted_websites":"$ct","websites_nonce":"$nonce",""" +
+            """"encrypted_display_name":"$name_ct","display_name_nonce":"$name_nonce"},""" +
             """{"id":"addr-2","encrypted_websites":"$garbage","websites_nonce":"$garbage_nonce"},""" +
             """{"id":"addr-3","encrypted_websites":null,"websites_nonce":null}]}"""
     }
@@ -269,6 +272,60 @@ class DomainAddressWebsitesTest {
         assertFalse(by_id.getValue("addr-2").decryption_failed)
         assertEquals(emptyList<String>(), by_id.getValue("addr-2").websites)
         assertEquals(emptyList<String>(), by_id.getValue("addr-3").websites)
+    }
+
+    @Test
+    fun `loading takes the sender name from the per domain list`() = runTest(dispatcher) {
+        val vm = loaded_vm()
+        settle { vm.state.value.custom_domain_addresses.firstOrNull { it.id == "addr-1" }?.websites_loaded == true }
+        val by_id = vm.state.value.custom_domain_addresses.associateBy { it.id }
+        assertEquals(sender_name, by_id.getValue("addr-1").encrypted_display_name)
+        assertFalse(by_id.getValue("addr-1").display_name_failed)
+        assertEquals(null, by_id.getValue("addr-3").encrypted_display_name)
+    }
+
+    @Test
+    fun `a sealed sender name that cannot be opened keeps the last known name`() {
+        val addr = org.astermail.android.api.settings.CustomDomainAddressInfo(
+            id = "addr-1",
+            domain_name = domain_name,
+            encrypted_local_part = "billing",
+        )
+        val row = org.astermail.android.api.settings.DomainAddressWebsitesRow(
+            id = "addr-1",
+            encrypted_display_name = "YWJj",
+            display_name_nonce = "bm9uY2U=",
+        )
+        val result = with_domain_address_display_name(addr, row, addr.copy(encrypted_display_name = sender_name)) { _, _ ->
+            error("bad key")
+        }
+        assertEquals(sender_name, result.encrypted_display_name)
+        assertTrue(result.display_name_failed)
+    }
+
+    @Test
+    fun `saving a sender name patches the sealed name for that address`() = runTest(dispatcher) {
+        val vm = loaded_vm()
+        settle { vm.state.value.custom_domain_addresses.firstOrNull { it.id == "addr-3" }?.websites_loaded == true }
+        vm.update_domain_address_display_name("addr-3", "  Hello Team ")
+        settle { patches.isNotEmpty() }
+        val (path, raw) = patches.firstOrNull() ?: error("no patch request was sent")
+        assertEquals("/api/addresses/v1/domains/domain-1/addresses/addr-3", path)
+        val body = body_of(raw)
+        assertEquals(setOf("encrypted_display_name", "display_name_nonce"), body.keys)
+        val ct = java.util.Base64.getDecoder().decode((body["encrypted_display_name"] as JsonPrimitive).content)
+        val nonce = java.util.Base64.getDecoder().decode((body["display_name_nonce"] as JsonPrimitive).content)
+        assertEquals("Hello Team", String(AesGcm.decrypt(storage_key, nonce, ct), Charsets.UTF_8))
+        assertEquals("Hello Team", vm.state.value.custom_domain_addresses.first { it.id == "addr-3" }.encrypted_display_name)
+    }
+
+    @Test
+    fun `sender name stays read only until the per domain list loads`() = runTest(dispatcher) {
+        per_domain_status = 500
+        val vm = loaded_vm()
+        vm.update_domain_address_display_name("addr-1", "Someone")
+        settle { false }
+        assertTrue(patches.isEmpty())
     }
 
     @Test

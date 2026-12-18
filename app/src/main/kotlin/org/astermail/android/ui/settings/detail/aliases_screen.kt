@@ -1000,6 +1000,7 @@ private fun aliases_tab(
                         on_toggle = { vm.toggle_domain_address(addr.id, addr.domain_name) },
                         on_delete = { pending_domain_address_delete = Triple(addr.id, addr.domain_name, addr.address) },
                         on_change_avatar = { vm.update_domain_address_avatar(addr.id, addr.domain_name, it) },
+                        on_change_display_name = { vm.update_domain_address_display_name(addr.id, it) },
                         on_add_website = { vm.add_domain_address_website(addr.id, it) },
                         on_remove_website = { vm.remove_domain_address_website(addr.id, it) },
                     )
@@ -1695,6 +1696,7 @@ private fun custom_domain_address_row(
     on_toggle: () -> Unit,
     on_delete: () -> Unit,
     on_change_avatar: (String?) -> Unit,
+    on_change_display_name: (String) -> Unit,
     on_add_website: (String) -> Unit,
     on_remove_website: (String) -> Unit,
 ) {
@@ -1782,6 +1784,18 @@ private fun custom_domain_address_row(
             )
         }
         if (!addr.decryption_failed) {
+            if (addr.websites_loaded && !addr.display_name_failed) {
+                Spacer(Modifier.height(AsterSpacing.sm))
+                Box(modifier = Modifier.padding(end = AsterSpacing.md)) {
+                    alias_inline_field(
+                        label = stringResource(R.string.alias_panel_display_name),
+                        placeholder = stringResource(R.string.alias_panel_display_name_placeholder),
+                        value = addr.encrypted_display_name.orEmpty(),
+                        test_tag = "cda_field_display_name_${addr.id}",
+                        on_save = on_change_display_name,
+                    )
+                }
+            }
             Spacer(Modifier.height(AsterSpacing.sm))
             Box(modifier = Modifier.padding(end = AsterSpacing.md)) {
                 alias_avatar_field(

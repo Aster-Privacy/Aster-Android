@@ -304,6 +304,8 @@ data class DomainAddressWebsitesRow(
     val id: String,
     val encrypted_websites: String? = null,
     val websites_nonce: String? = null,
+    val encrypted_display_name: String? = null,
+    val display_name_nonce: String? = null,
 )
 
 @Serializable
