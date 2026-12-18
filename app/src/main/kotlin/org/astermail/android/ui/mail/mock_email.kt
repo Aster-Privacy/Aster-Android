@@ -76,6 +76,7 @@ data class Email(
     val is_trashed: Boolean = false,
     val outgoing_recipients: List<String> = emptyList(),
     val is_placeholder: Boolean = false,
+    val outgoing_avatar: Pair<String, String>? = null,
 )
 
 @Immutable
@@ -536,6 +537,12 @@ fun inbox_item_to_email(
             null,
         ),
         is_placeholder = org.astermail.android.mail.is_placeholder_row(item),
+        outgoing_avatar = outgoing_row_avatar(
+            item.raw_item.item_type ?: item.raw_item.metadata?.item_type,
+            item.recipient_names,
+            item.to_addresses,
+            item.sender_email,
+        ),
     )
 }
 
@@ -546,7 +553,10 @@ fun inbox_row_preview(item: org.astermail.android.mail.InboxItem): String {
 }
 
 fun avatar_identity(email: Email, shown_name: String, shown_email: String): Pair<String, String> =
-    if (email.is_placeholder) "" to "" else shown_name to shown_email
+    if (email.is_placeholder) "" to "" else email.outgoing_avatar ?: (shown_name to shown_email)
+
+fun thread_avatar_participants(email: Email, shown: List<Pair<String, String>>): List<Pair<String, String>> =
+    email.outgoing_avatar?.let { listOf(it) } ?: shown
 
 fun inbox_item_trust_message(item: org.astermail.android.mail.InboxItem): SenderTrustMessage? {
     val item_type = item.raw_item.item_type ?: item.raw_item.metadata?.item_type
