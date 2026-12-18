@@ -4334,6 +4334,51 @@ class MailViewModelTest {
     }
 
     @Test
+    fun `marking an earlier thread message unread keeps it and its row unread`() = runTest {
+        val page = fake_inbox_page(3)
+        stub_open_flow(page)
+        coEvery { repository.fetch_thread("thread_1", any(), any()) } returns Result.success(
+            listOf(
+                read_state_message("m_old", true).copy(raw_item = ThreadMessageItem(id = "m_old")),
+                unread_open_message("id_1"),
+            ),
+        )
+        val bulk_reads = mutableListOf<String>()
+        coEvery { repository.mark_read_bulk(any()) } coAnswers {
+            bulk_reads += firstArg<List<String>>()
+            Result.success(BulkScopeResponse(affected_count = 1))
+        }
+
+        vm.load_inbox()
+        advanceUntilIdle()
+        vm.on_user_opened_mail("id_1", "immediate")
+        vm.load_thread("id_1")
+        advanceUntilIdle()
+        vm.on_opened_thread_known("id_1", emptyList())
+        advanceUntilIdle()
+        vm.mark_unread("m_old")
+        vm.on_opened_thread_known("id_1", listOf("m_old"))
+        vm.cancel_opened_mail("id_1")
+        advanceUntilIdle()
+
+        assertFalse(vm.inbox_state.value.items.single { it.id == "id_1" }.is_read)
+
+        vm.on_user_opened_mail("id_3", "immediate")
+        vm.load_thread("id_3")
+        advanceUntilIdle()
+        vm.cancel_opened_mail("id_3")
+        vm.load_inbox(force = true)
+        advanceUntilIdle()
+
+        assertFalse(vm.inbox_state.value.items.single { it.id == "id_1" }.is_read)
+        io.mockk.unmockkStatic(Dispatchers::class)
+        assertFalse(bulk_reads.contains("m_old"))
+        assertFalse(sibling_reads.contains("m_old"))
+        coVerify(exactly = 0) { repository.mark_read("m_old", true, any()) }
+        coVerify(exactly = 1) { repository.mark_read("m_old", false, any()) }
+    }
+
+    @Test
     fun `mark all unread cancels a pending mark as read and wins over it`() = runTest {
         val page = fake_inbox_page(3)
         coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(page)

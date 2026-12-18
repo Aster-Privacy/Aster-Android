@@ -3924,7 +3924,7 @@ class MailViewModel @Inject constructor(
         sync_read(item_id, true, apply_local_read(item_id, true))
     }
 
-    private fun sync_read(item_id: String, is_read: Boolean, local: LocalRead) {
+    private fun sync_read(item_id: String, is_read: Boolean, local: LocalRead, thread_rows: Set<String> = emptySet()) {
         val gen = account_generation
         viewModelScope.launch {
             val result = read_write_lock.withLock {
@@ -3943,8 +3943,10 @@ class MailViewModel @Inject constructor(
             if (read_sequence[item_id] != local.sequence) return@launch
             if (result.isSuccess) {
                 settle_read_flips(listOf(item_id), is_read)
+                thread_rows.forEach { read_overrides.confirm(it, is_read, READ_CONFIRM_GRACE_MS) }
                 runCatching { search_index_manager.update_read(item_id, is_read) }
             } else {
+                if (thread_rows.isNotEmpty()) set_row_read(thread_rows, !is_read)
                 val flipped = local.prior[item_id]?.let { it != is_read } ?: false
                 revert_read_state(item_id, local.item?.is_read ?: !is_read, flipped)
             }
@@ -4138,7 +4140,45 @@ class MailViewModel @Inject constructor(
     fun mark_unread(item_id: String) {
         if (item_id == DEMO_PHISH_ITEM_ID) return
         cancel_opened_mail(item_id)
-        sync_read(item_id, false, apply_local_read(item_id, false))
+        val thread_key = open_thread_key_of(item_id)
+        opened_mail_ids.keys.forEach { opened_id ->
+            opened_synced_ids[opened_id] = opened_synced_ids[opened_id].orEmpty() + item_id +
+                listOfNotNull(thread_key?.takeIf { open_thread_contains(opened_id) })
+        }
+        val local = apply_local_read(item_id, false)
+        sync_read(item_id, false, local, mark_thread_rows_unread(item_id, thread_key))
+    }
+
+    private fun open_thread_key_of(item_id: String): String? {
+        if (!repository.is_conversation_grouping_enabled) return null
+        val thread = _thread_state.value
+        if (thread.messages.none { it.id == item_id }) return null
+        return thread.item?.thread_token?.takeIf { it.isNotBlank() }?.let { "thread:$it" }
+    }
+
+    private fun open_thread_contains(item_id: String): Boolean {
+        val thread = _thread_state.value
+        return thread.item?.id == item_id || thread.messages.any { it.id == item_id }
+    }
+
+    private fun mark_thread_rows_unread(item_id: String, thread_key: String?): Set<String> {
+        val token = thread_key?.removePrefix("thread:") ?: return emptySet()
+        val rows = (_inbox_state.value.items + folder_cache.values.flatMap { it.items })
+            .filter { it.id != item_id && it.thread_token == token && it.is_read }
+            .mapTo(HashSet()) { it.id }
+        if (rows.isNotEmpty()) set_row_read(rows, false)
+        return rows
+    }
+
+    private fun set_row_read(rows: Set<String>, is_read: Boolean) {
+        rows.forEach { if (is_read) read_overrides.remove(it) else read_overrides[it] = false }
+        _inbox_state.value = _inbox_state.value.copy(
+            items = _inbox_state.value.items.map { if (it.id in rows) it.copy(is_read = is_read) else it },
+        )
+        folder_cache.replaceAll { _, cached ->
+            cached.copy(items = cached.items.map { if (it.id in rows) it.copy(is_read = is_read) else it })
+        }
+        patch_search_read(rows, is_read)
     }
 
     private suspend fun revert_read_state(item_id: String, previous_is_read: Boolean, flipped: Boolean) {
