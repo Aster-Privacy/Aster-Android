@@ -2961,6 +2961,90 @@ class RatchetDecryptorTest {
         assertEquals(1, saved.size)
     }
 
+    private fun unbound_opening(fixture: Fixture, text: String): RatchetRecipientData {
+        val sealed = DoubleRatchet.encrypt(fixture.sender_state, text)
+        return recipient_data_for(fixture, sealed).copy(
+            header = sealed.header.copy(v = null),
+            ciphertext = RatchetCrypto.b64_encode(
+                RatchetCrypto.aes_gcm_encrypt(text.toByteArray(), sealed.message_key, sealed.nonce),
+            ),
+        )
+    }
+
+    private fun other_form(point_b64: String): String {
+        val raw = RatchetCrypto.b64_decode(point_b64)
+        val prime = java.math.BigInteger("ffffffff00000001000000000000000000000000ffffffffffffffffffffffff", 16)
+        val y = prime.subtract(java.math.BigInteger(1, raw.copyOfRange(33, 65))).toByteArray().takeLast(32).toByteArray()
+        return RatchetCrypto.b64_encode(raw.copyOfRange(0, 33) + ByteArray(32 - y.size) + y)
+    }
+
+    private fun other_forms_of(recipient: RatchetRecipientData): List<RatchetRecipientData> {
+        val ephemeral = other_form(recipient.ephemeral_key!!)
+        val header = recipient.header.copy(dh_public = other_form(recipient.header.dh_public))
+        return listOf(
+            recipient.copy(ephemeral_key = ephemeral),
+            recipient.copy(header = header),
+            recipient.copy(ephemeral_key = ephemeral, header = header),
+        )
+    }
+
+    @Test
+    fun `a session start message in another point form under another message id is refused`() = runTest {
+        val fixture = build_fixture()
+        val recipient = unbound_opening(fixture, "hello kchaos")
+        val saved = mutableListOf<RatchetState>()
+        val decryptor = chain_decryptor(fixture, stateful_store(saved), real_pin_store(), mockk(relaxed = true), escrow_returning(null))
+        val body = envelope_json(fixture.sender_identity_raw, recipient)
+        assertEquals("hello kchaos", decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_first"))
+
+        val results = other_forms_of(recipient).mapIndexed { index, copy ->
+            decryptor.try_decrypt(
+                envelope_json(fixture.sender_identity_raw, copy),
+                listOf(recipient_email),
+                sender_email,
+                "msg_copy_$index",
+            )
+        }
+
+        assertEquals(List(3) { RATCHET_UNDECRYPTABLE_SENTINEL }, results)
+        assertEquals(1, saved.size)
+        assertEquals("hello kchaos", decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_first"))
+    }
+
+    @Test
+    fun `a session start message on the current chain in another point form keeps the session`() = runTest {
+        val fixture = build_fixture()
+        val recipient = unbound_opening(fixture, "hello kchaos")
+        val saved = mutableListOf<RatchetState>()
+        val first = chain_decryptor(fixture, stateful_store(saved), real_pin_store(), mockk(relaxed = true), escrow_returning(null))
+        assertEquals(
+            "hello kchaos",
+            first.try_decrypt(
+                envelope_json(fixture.sender_identity_raw, recipient),
+                listOf(recipient_email),
+                sender_email,
+                "msg_first",
+            ),
+        )
+
+        for ((index, copy) in (listOf(recipient) + other_forms_of(recipient)).withIndex()) {
+            val decryptor = chain_decryptor(
+                fixture,
+                stateful_store(saved),
+                real_pin_store(),
+                mockk(relaxed = true),
+                escrow_returning(null),
+            )
+            decryptor.try_decrypt(
+                envelope_json(fixture.sender_identity_raw, copy),
+                listOf(recipient_email),
+                sender_email,
+                "msg_copy_$index",
+            )
+            assertEquals("copy $index", 1, saved.size)
+        }
+    }
+
     @Test
     fun `a session start message seen before stops without trying a saved copy`() = runTest {
         val fixture = build_fixture()

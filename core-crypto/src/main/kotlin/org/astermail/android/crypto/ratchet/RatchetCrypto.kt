@@ -211,6 +211,16 @@ object RatchetCrypto {
         return ec_factory.generatePublic(ECPublicKeySpec(point, secp256r1))
     }
 
+    fun other_point_form(raw: ByteArray): ByteArray? {
+        if (raw.size != 65 || raw[0] != 0x04.toByte()) return null
+        return runCatching {
+            val y = BigInteger(1, raw.copyOfRange(33, 65))
+            validate_public_point(ECPoint(BigInteger(1, raw.copyOfRange(1, 33)), y))
+            val p = (secp256r1.curve.field as java.security.spec.ECFieldFp).p
+            raw.copyOfRange(0, 33) + int_to_fixed(p.subtract(y).mod(p), 32)
+        }.getOrNull()
+    }
+
     fun public_key_to_raw(pub: java.security.interfaces.ECPublicKey): ByteArray {
         val point = pub.w
         val x = int_to_fixed(point.affineX, 32)
