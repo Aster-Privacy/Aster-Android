@@ -744,4 +744,72 @@ class AuthViewModelTest {
 
         assertEquals("Something went wrong. Please try again.", vm.recovery_email_error.value)
     }
+
+    @Test
+    fun `submit_login asks for a new captcha token before trying the other domain`() = runTest {
+        val sent = mutableListOf<String?>()
+        coEvery { repository.login("robin@astermail.org", any(), any(), any(), any()) } coAnswers {
+            sent += thirdArg<String?>()
+            Result.failure(ApiError.InvalidCredentials)
+        }
+        coEvery { repository.login("robin@aster.cx", any(), any(), any(), any()) } coAnswers {
+            sent += thirdArg<String?>()
+            Result.success(LoginOutcome.Success)
+        }
+
+        vm.submit_login(
+            "robin@astermail.org",
+            "pass",
+            "captcha_first",
+            other_addresses = listOf("robin@aster.cx"),
+            fresh_captcha = { "captcha_second" },
+        )
+        advanceUntilIdle()
+
+        assertEquals(AuthUiState.Success, vm.ui_state.value)
+        assertEquals(listOf<String?>("captcha_first", "captcha_second"), sent)
+    }
+
+    @Test
+    fun `submit_login never sends a spent captcha token to the other domain`() = runTest {
+        val sent = mutableListOf<String?>()
+        coEvery { repository.login(any(), any(), any(), any(), any()) } coAnswers {
+            sent += thirdArg<String?>()
+            Result.failure(ApiError.InvalidCredentials)
+        }
+
+        vm.submit_login(
+            "robin@astermail.org",
+            "pass",
+            "captcha_first",
+            other_addresses = listOf("robin@aster.cx"),
+            fresh_captcha = { null },
+        )
+        advanceUntilIdle()
+
+        assertEquals(listOf<String?>("captcha_first"), sent)
+        val state = vm.ui_state.value
+        assertTrue(state is AuthUiState.Error)
+        assertEquals("Invalid username or password", (state as AuthUiState.Error).message)
+    }
+
+    @Test
+    fun `an expired second factor restarts sign in while another account is signed in`() = runTest {
+        fake_signed_in.value = true
+        val challenge = fake_totp_challenge()
+        coEvery { repository.verify_totp(any(), any(), any(), any()) } returns Result.failure(
+            ApiError.ValidationError(
+                listOf("expired"),
+                code = org.astermail.android.PENDING_LOGIN_EXPIRED_CODE,
+            ),
+        )
+
+        vm.submit_totp("123456", challenge)
+        advanceUntilIdle()
+
+        val state = vm.ui_state.value
+        assertTrue(state is AuthUiState.Error)
+        assertTrue((state as AuthUiState.Error).restart_login)
+        assertTrue(challenge.password_bytes.all { it == 0.toByte() })
+    }
 }

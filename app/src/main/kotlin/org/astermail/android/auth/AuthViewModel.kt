@@ -100,6 +100,7 @@ class AuthViewModel @Inject constructor(
         captcha_token: String? = null,
         remember_me: Boolean = true,
         other_addresses: List<String> = emptyList(),
+        fresh_captcha: (suspend () -> String?)? = null,
     ) {
         if (_ui_state.value == AuthUiState.Loading) return
         if (!is_supported_sign_in_domain(email)) {
@@ -110,17 +111,22 @@ class AuthViewModel @Inject constructor(
         }
         _ui_state.value = AuthUiState.Loading
         viewModelScope.launch(Dispatchers.IO) {
-            val attempt: suspend (String) -> Result<LoginOutcome> = { address ->
+            val attempt: suspend (String, String?) -> Result<LoginOutcome> = { address, token ->
                 runCatching {
                     kotlinx.coroutines.withTimeout(25_000L) {
-                        repository.login(address, password, captcha_token, remember_me).getOrThrow()
+                        repository.login(address, password, token, remember_me, fresh_captcha).getOrThrow()
                     }
                 }
             }
-            var result = attempt(email)
+            var result = attempt(email, captcha_token)
             if (result.exceptionOrNull() is ApiError.InvalidCredentials) {
                 for (address in other_addresses.filter { it != email && is_supported_sign_in_domain(it) }) {
-                    val next = attempt(address)
+                    val token = if (captcha_token == null) {
+                        null
+                    } else {
+                        fresh_captcha?.invoke()?.takeIf { it.isNotBlank() } ?: break
+                    }
+                    val next = attempt(address, token)
                     val cause = next.exceptionOrNull()
                     if (cause == null || (cause !is ApiError.InvalidCredentials && !is_captcha_failure(cause))) {
                         result = next
@@ -288,7 +294,7 @@ class AuthViewModel @Inject constructor(
         cause: Throwable,
         challenge: org.astermail.android.auth.TotpChallenge,
     ): AuthUiState {
-        if (is_pending_login_expired(cause) && !repository.is_signed_in.value) {
+        if (is_pending_login_expired(cause)) {
             challenge.password_bytes.fill(0)
             challenge.password_hash_bytes.fill(0)
             challenge.login_v3_enroll_input?.fill(0)

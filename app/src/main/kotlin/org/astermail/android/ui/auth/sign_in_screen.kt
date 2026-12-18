@@ -132,6 +132,16 @@ fun SignInScreen(
     var captcha_token by remember { mutableStateOf<String?>(null) }
     var captcha_failed by remember { mutableStateOf(false) }
     var captcha_reset_trigger by remember { mutableStateOf(0) }
+    var submitted_captcha_token by remember { mutableStateOf<String?>(null) }
+    val captcha_relay = remember { SignInCaptchaRelay() }
+    val fresh_captcha: suspend () -> String? = {
+        captcha_relay.next {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                captcha_token = null
+                captcha_reset_trigger += 1
+            }
+        }
+    }
 
     var email by rememberSaveable(prefill_email) { mutableStateOf(prefill_email) }
     var email_domain by rememberSaveable { mutableStateOf("astermail.org") }
@@ -148,6 +158,13 @@ fun SignInScreen(
     }
     var signed_in_fired by remember { mutableStateOf(false) }
     LaunchedEffect(state) {
+        val spent_token = submitted_captcha_token
+        if (state !is AuthUiState.Loading && spent_token != null) {
+            submitted_captcha_token = null
+            captcha_relay.fail()
+            captcha_token = null
+            captcha_reset_trigger += 1
+        }
         when (state) {
             is AuthUiState.Success -> if (!signed_in_fired) { signed_in_fired = true; on_signed_in() }
             is AuthUiState.TotpChallenge -> cached_totp_challenge = (state as AuthUiState.TotpChallenge).challenge
@@ -156,7 +173,7 @@ fun SignInScreen(
                     cached_totp_challenge = null
                     password = ""
                 }
-                if (captcha_required) {
+                if (captcha_required && spent_token == null) {
                     captcha_token = null
                     captcha_reset_trigger += 1
                 }
@@ -174,12 +191,14 @@ fun SignInScreen(
         if (can_submit) {
             keyboard_controller?.hide()
             val addresses = org.astermail.android.auth.SignInAddress.candidates(email, email_domain, domain_explicit)
+            submitted_captcha_token = captcha_token
             view_model.submit_login(
                 addresses.first(),
                 password,
                 captcha_token,
                 remember_me,
                 other_addresses = addresses.drop(1),
+                fresh_captcha = fresh_captcha,
             )
         }
     }
@@ -277,12 +296,13 @@ fun SignInScreen(
         },
         on_submit = submit,
         on_captcha_token = {
-            captcha_token = it
             captcha_failed = false
+            if (!captcha_relay.offer(it)) captcha_token = it
         },
         on_captcha_error = {
             captcha_token = null
             captcha_failed = true
+            captcha_relay.fail()
         },
         on_captcha_expired = {
             captcha_token = null

@@ -108,4 +108,36 @@ class PasswordFormsTest {
         assertTrue(result.exceptionOrNull() is ApiError.InvalidCredentials)
         assertEquals(2, calls)
     }
+
+    @Test
+    fun each_encoding_is_sent_with_its_own_captcha_token() = runBlocking {
+        val sent = mutableListOf<Pair<String, String?>>()
+        val result = PasswordForms.first_accepted(composed, "token_one", { "token_two" }) { form, token ->
+            sent += form to token
+            if (form == decomposed) Result.success("session") else Result.failure(ApiError.InvalidCredentials)
+        }
+        assertEquals("session", result.getOrThrow())
+        assertEquals(listOf(composed to "token_one", decomposed to "token_two"), sent)
+    }
+
+    @Test
+    fun a_spent_captcha_token_is_never_sent_again() = runBlocking {
+        val sent = mutableListOf<String?>()
+        val result = PasswordForms.first_accepted(composed, "token_one", { null }) { _, token ->
+            sent += token
+            Result.failure<String>(ApiError.InvalidCredentials)
+        }
+        assertTrue(result.exceptionOrNull() is ApiError.InvalidCredentials)
+        assertEquals(listOf<String?>("token_one"), sent)
+    }
+
+    @Test
+    fun every_encoding_is_tried_without_a_captcha() = runBlocking {
+        val sent = mutableListOf<String?>()
+        PasswordForms.first_accepted(composed, null, null) { _, token ->
+            sent += token
+            Result.failure<String>(ApiError.InvalidCredentials)
+        }
+        assertEquals(listOf<String?>(null, null), sent)
+    }
 }
