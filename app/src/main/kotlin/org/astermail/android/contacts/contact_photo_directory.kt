@@ -97,10 +97,27 @@ fun contact_photo_emails(contact: Contact): List<String> {
     return seen.toList()
 }
 
+private val stored_photo_types = setOf("image/png", "image/jpeg", "image/jpg", "image/gif", "image/webp")
+
+internal fun stored_contact_photo_uri(meta_json: String, data: ByteArray): String? {
+    val meta = runCatching { org.json.JSONObject(meta_json) }.getOrNull() ?: return null
+    val type = meta.optString("mime_type", "").ifBlank { meta.optString("content_type", "") }
+        .trim().lowercase(Locale.ROOT)
+    if (type !in stored_photo_types || data.isEmpty()) return null
+    return "data:$type;base64," + java.util.Base64.getEncoder().encodeToString(data)
+}
+
+internal fun contact_photo_removed(before_json: String, after_photo: String): Boolean {
+    if (after_photo.isNotBlank() || before_json.isBlank()) return false
+    val before = runCatching { org.json.JSONObject(before_json).optString("avatar_url", "") }.getOrNull()
+    return !before.isNullOrBlank()
+}
+
 fun contact_photo_entry(contact: Contact): ContactPhotoEntry? {
     if (contact.id.isBlank() || contact.deleted_at.isNotBlank()) return null
-    val photo = contact.avatar_url.trim()
-    if (!is_inline_contact_photo(photo)) return null
+    val inline = contact.avatar_url.trim()
+    val photo = if (is_inline_contact_photo(inline)) inline else ""
+    if (photo.isEmpty() && !contact.has_photo) return null
     val emails = contact_photo_emails(contact)
     if (emails.isEmpty()) return null
     return ContactPhotoEntry(contact_id = contact.id, emails = emails, photo = photo)
@@ -109,7 +126,8 @@ fun contact_photo_entry(contact: Contact): ContactPhotoEntry? {
 fun build_contact_photo_index(entries: List<ContactPhotoEntry>): Map<String, String> {
     val index = LinkedHashMap<String, String>()
     for (entry in entries) {
-        if (entry.contact_id.isBlank() || !is_inline_contact_photo(entry.photo)) continue
+        if (entry.contact_id.isBlank()) continue
+        if (entry.photo.isNotEmpty() && !is_inline_contact_photo(entry.photo)) continue
         for (email in entry.emails) {
             val key = normalize_contact_email(email) ?: continue
             if (!index.containsKey(key)) index[key] = entry.contact_id
@@ -177,6 +195,7 @@ class ContactPhotoDirectoryCore<B : Any>(
     private var index: Map<String, String>? = null
     private var fingerprints: Map<String, Long> = emptyMap()
     private var index_loaded_at = 0L
+    private var index_complete = false
     private var index_failed_at: Long? = null
     private var index_job: Deferred<Map<String, String>?>? = null
     private val seeds = HashMap<String, String>()
@@ -210,9 +229,9 @@ class ContactPhotoDirectoryCore<B : Any>(
         return job.await()
     }
 
-    fun offer(entries: List<ContactPhotoEntry>) {
+    fun offer(entries: List<ContactPhotoEntry>, complete: Boolean = true) {
         val gen = synchronized(lock) { generation }
-        apply_entries(entries, gen)
+        apply_entries(entries, gen, complete)
     }
 
     fun clear() {
@@ -225,6 +244,7 @@ class ContactPhotoDirectoryCore<B : Any>(
             retry_job?.cancel()
             retry_job = null
             index = null
+            index_complete = false
             fingerprints = emptyMap()
             index_loaded_at = 0L
             index_failed_at = null
@@ -240,7 +260,8 @@ class ContactPhotoDirectoryCore<B : Any>(
         val job = synchronized(lock) {
             val now = clock()
             val current = index
-            if (current != null && now - index_loaded_at < CONTACT_PHOTO_INDEX_TTL_MS) return current
+            val fresh = index_complete && now - index_loaded_at < CONTACT_PHOTO_INDEX_TTL_MS
+            if (current != null && fresh) return current
             val failed_at = index_failed_at
             if (failed_at != null && now - failed_at < CONTACT_PHOTO_RETRY_MS) return current
             if (source == null) return current
@@ -273,7 +294,11 @@ class ContactPhotoDirectoryCore<B : Any>(
         apply_entries(entries, gen)
     }
 
-    private fun apply_entries(entries: List<ContactPhotoEntry>, gen: Long): Map<String, String>? {
+    private fun apply_entries(
+        entries: List<ContactPhotoEntry>,
+        gen: Long,
+        complete: Boolean = true,
+    ): Map<String, String>? {
         val built = build_contact_photo_index(entries)
         val indexed_ids = built.values.toHashSet()
         val prints = HashMap<String, Long>()
@@ -290,6 +315,7 @@ class ContactPhotoDirectoryCore<B : Any>(
             fingerprints = prints
             index = built
             index_loaded_at = clock()
+            index_complete = complete
             index_failed_at = null
             index_job = null
             missing.clear()
@@ -299,7 +325,7 @@ class ContactPhotoDirectoryCore<B : Any>(
             for (entry in entries) {
                 val contact_id = entry.contact_id
                 if (contact_id !in indexed_ids || seeds.containsKey(contact_id)) continue
-                if (bitmaps.contains(contact_id)) continue
+                if (bitmaps.contains(contact_id) || entry.photo.isEmpty()) continue
                 if (entry.photo.length > budget) continue
                 seeds[contact_id] = entry.photo
                 budget -= entry.photo.length
@@ -392,7 +418,7 @@ object ContactPhotoDirectory {
 
     suspend fun photo_for(email: String): ImageBitmap? = core.photo_for(email)
 
-    fun offer(entries: List<ContactPhotoEntry>) = core.offer(entries)
+    fun offer(entries: List<ContactPhotoEntry>, complete: Boolean = true) = core.offer(entries, complete)
 
     fun invalidate() = core.clear()
 

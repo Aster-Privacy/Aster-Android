@@ -198,8 +198,9 @@ class ContactsRepository @Inject constructor(
         val dao = cache_dao() ?: return false
         val trust_generation = SenderTrustStore.current_generation()
         val cached = cached_contacts(account, dao)
+        val from_cache = cached.isNotEmpty()
         val contacts = when {
-            cached.isNotEmpty() -> cached
+            from_cache -> cached
             is_online() -> load_contacts(null)
             else -> return false
         }
@@ -207,7 +208,7 @@ class ContactsRepository @Inject constructor(
         val photo_entries = withContext(default_dispatcher) {
             contacts.mapNotNull { contact_photo_entry(it) }
         }
-        ContactPhotoDirectory.offer(photo_entries)
+        ContactPhotoDirectory.offer(photo_entries, complete = !from_cache)
         publish_trust_contacts(contacts, trust_generation)
         return SenderTrustStore.contacts_ready()
     }
@@ -223,9 +224,10 @@ class ContactsRepository @Inject constructor(
 
     override suspend fun fetch_contact_photo(contact_id: String): ContactPhotoFetch = try {
         val item = contacts_api.get_contact(contact_id)
-        val photo = withContext(default_dispatcher) {
+        val inline = withContext(default_dispatcher) {
             decrypt_contact(item)?.let { contact_photo_entry(it)?.photo }
         }
+        val photo = inline?.ifEmpty { fetch_stored_photo(contact_id) }
         if (photo != null) ContactPhotoFetch.Found(photo) else ContactPhotoFetch.Missing
     } catch (cancelled: kotlin.coroutines.cancellation.CancellationException) {
         throw cancelled
@@ -611,6 +613,7 @@ class ContactsRepository @Inject constructor(
         try {
             val request = build_update_request(contact, key)
             val response = contacts_api.update_contact(id, request)
+            drop_removed_photo(id, contact.raw_json, contact.avatar_url)
             if (account != null && dao != null) store_updated_row(account, id, request, response)
         } finally {
             key.fill(0)
@@ -903,6 +906,7 @@ class ContactsRepository @Inject constructor(
             }
             try {
                 val (response, request) = update_raw_contact_request(id, merged, item.revision)
+                drop_removed_photo(id, remote_json, org.json.JSONObject(merged).optString("avatar_url", ""))
                 store_updated_row(account, id, request, response)
                 return
             } catch (e: ApiError.Conflict) {
@@ -1289,7 +1293,8 @@ class ContactsRepository @Inject constructor(
                 ?: throw IllegalStateException("no storage key opened the contact")
             val json_str = String(decrypted, Charsets.UTF_8)
             decrypted.fill(0)
-            parse_contact_json(item.id, json_str)?.copy(created_at = item.created_at.orEmpty())
+            parse_contact_json(item.id, json_str)
+                ?.copy(created_at = item.created_at.orEmpty(), has_photo = item.has_photo)
         } catch (_: Throwable) {
             try {
                 decrypt_contact_identity_fallback(item)
@@ -1335,7 +1340,33 @@ class ContactsRepository @Inject constructor(
         } ?: return null
         val json_str = String(plaintext, Charsets.UTF_8)
         plaintext.fill(0)
-        return parse_contact_json(item.id, json_str)?.copy(created_at = item.created_at.orEmpty())
+        return parse_contact_json(item.id, json_str)
+            ?.copy(created_at = item.created_at.orEmpty(), has_photo = item.has_photo)
+    }
+
+    private suspend fun fetch_stored_photo(contact_id: String): String? {
+        val record = contacts_api.get_contact_photo(contact_id)
+        return withContext(default_dispatcher) {
+            val meta = open_stored_field(record.encrypted_meta, record.meta_nonce) ?: return@withContext null
+            val data = open_stored_field(record.encrypted_data, record.data_nonce) ?: return@withContext null
+            stored_contact_photo_uri(String(meta, Charsets.UTF_8), data)
+        }
+    }
+
+    private fun open_stored_field(ciphertext: String, nonce: String): ByteArray? =
+        decrypt_with_candidates(
+            android.util.Base64.decode(ciphertext, android.util.Base64.DEFAULT),
+            android.util.Base64.decode(nonce, android.util.Base64.DEFAULT),
+        )
+
+    private suspend fun drop_removed_photo(id: String, before_json: String, after_photo: String) {
+        if (!contact_photo_removed(before_json, after_photo)) return
+        try {
+            contacts_api.delete_contact_photo(id)
+        } catch (cancelled: kotlin.coroutines.cancellation.CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+        }
     }
 
     private fun decrypt_with_candidates(

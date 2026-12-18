@@ -1428,6 +1428,7 @@ private fun trash_pane(
                 ) {
                     ContactAvatar(
                         avatar_url = contact.avatar_url,
+                        stored_photo = true,
                         email = contact.email,
                         name = contact.name,
                     )
@@ -1789,6 +1790,7 @@ private fun merge_dialog(
                         Spacer(Modifier.width(AsterSpacing.md))
                         ContactAvatar(
                             avatar_url = contact.avatar_url,
+                            stored_photo = true,
                             email = contact.email,
                             name = contact.name,
                             size = 40.dp,
@@ -1927,6 +1929,7 @@ private fun favorites_strip(
                 ) {
                     ContactAvatar(
                         avatar_url = contact.avatar_url,
+                        stored_photo = true,
                         email = contact.email,
                         name = contact.name,
                         size = 56.dp,
@@ -2086,6 +2089,7 @@ internal fun ContactRow(
                 } else {
                     ContactAvatar(
                         avatar_url = contact.avatar_url,
+                        stored_photo = true,
                         email = contact.email,
                         name = contact.name,
                         size = contact_row_avatar_size,

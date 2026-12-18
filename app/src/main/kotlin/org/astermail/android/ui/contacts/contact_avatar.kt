@@ -64,6 +64,7 @@ fun ContactAvatar(
     size: Dp = 40.dp,
     modifier: Modifier = Modifier,
     content_description: String? = null,
+    stored_photo: Boolean = false,
 ) {
     val (background_color, text_color) = avatar_colors_for(avatar_key_for(email, name))
     val initial = initial_for(name, email)
@@ -86,7 +87,7 @@ fun ContactAvatar(
             name = name,
             size = size,
             modifier = label_modifier,
-            use_contact_photo = false,
+            use_contact_photo = stored_photo,
         )
         return
     }
