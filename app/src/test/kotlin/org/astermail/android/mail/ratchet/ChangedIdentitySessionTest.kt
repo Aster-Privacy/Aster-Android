@@ -585,4 +585,31 @@ class ChangedIdentitySessionTest {
         assertEquals("m0", open(first, "id-0"))
         assertNull(ec_secrets[ec_key_id])
     }
+
+    @Test
+    fun `an unreadable use record stops asking for a retry after three refusals`() = runTest {
+        val first = send("m0", with_recovery = false)
+        use_records_unreadable = true
+        repeat(3) {
+            val retry_epoch = TransientFailureSignal.epoch()
+            assertEquals(RATCHET_UNDECRYPTABLE_SENTINEL, open(first, "id-0"))
+            assertNotEquals(retry_epoch, TransientFailureSignal.epoch())
+        }
+        val settled_epoch = TransientFailureSignal.epoch()
+        assertEquals(RATCHET_UNDECRYPTABLE_SENTINEL, open(first, "id-0"))
+        assertEquals(settled_epoch, TransientFailureSignal.epoch())
+        assertNotNull(pq_secrets[onetime_key_id])
+
+        use_records_unreadable = false
+        assertEquals("m0", open(first, "id-0"))
+        assertNull(pq_secrets[onetime_key_id])
+    }
+
+    @Test
+    fun `a recovery copy opens a message while the use record cannot be read and the key is kept`() = runTest {
+        val first = send("m0", with_recovery = true)
+        use_records_unreadable = true
+        assertEquals("m0", open(first, "id-0"))
+        assertNotNull(pq_secrets[onetime_key_id])
+    }
 }
