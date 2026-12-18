@@ -636,36 +636,30 @@ class AddressIdentityDirectoryTest {
             peer_alias,
             entry.kem_identity_key,
             listOf("fp:" + earlier.identity_public),
-            emptyList(),
         )
         assertTrue(endorsed)
     }
 
     @Test
-    fun `inbound entry is not accepted through the account key once the pin has history`() = runTest {
-        val entry = peer_entry()
-        coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } returns entry
+    fun `inbound self signed key served next to the known account bundle is not accepted`() = runTest {
+        val entry = checkNotNull(AddressIdentity.sign_entry(new_source(), emptyList(), peer_alias))
+        coEvery { ratchet_api.fetch_address_prekey_bundle(any(), any()) } returns PrekeyBundleResponse(
+            user_id = "u_peer",
+            kem_identity_key = entry.kem_identity_key,
+            signed_prekey = entry.signed_prekey,
+            signed_prekey_signature = entry.signed_prekey_signature,
+            pq_kem_public_key = entry.pq_kem_public_key,
+            address_scoped = true,
+        )
         coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } returns peer_account()
-        val account_fingerprint = "fp:" + peer_source.identity_public
-        val directory = new_directory()
-        assertFalse(
-            directory.is_sender_entry_endorsed(
-                "peer",
-                peer_alias,
-                entry.kem_identity_key,
-                listOf(account_fingerprint),
-                emptyList(),
-            ),
+        val endorsed = new_directory().is_sender_entry_endorsed(
+            "peer",
+            peer_alias,
+            entry.kem_identity_key,
+            listOf("fp:" + peer_source.identity_public),
         )
-        assertTrue(
-            directory.is_sender_entry_endorsed(
-                "peer",
-                peer_alias,
-                entry.kem_identity_key,
-                listOf(account_fingerprint),
-                listOf(account_fingerprint),
-            ),
-        )
+        assertFalse(endorsed)
+        coVerify(exactly = 0) { ratchet_api.fetch_prekey_bundle(any(), any()) }
     }
 
     @Test

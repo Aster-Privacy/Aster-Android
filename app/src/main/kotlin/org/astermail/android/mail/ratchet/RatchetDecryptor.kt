@@ -46,6 +46,9 @@ private const val VAULT_REFRESH_COOLDOWN_MS = 5L * 60L * 1000L
 private const val FORCED_RECOVERY_WINDOW_MS = 30L * 1000L
 private const val PQ_SECRET_MISS_TTL_MS = 10L * 60L * 1000L
 private const val MAX_ALIAS_RECIPIENT_ATTEMPTS = 8
+private const val UNREADABLE_USE_RECORD_RETRIES = 3
+
+private class UnreadableUseRecord(val record: String) : Exception()
 
 @Singleton
 class RatchetDecryptor @Inject constructor(
@@ -91,6 +94,7 @@ class RatchetDecryptor @Inject constructor(
     private var forced_recovery_until = 0L
 
     private val pq_secret_missed_at = java.util.concurrent.ConcurrentHashMap<Int, Long>()
+    private val unreadable_use_record_refusals = java.util.concurrent.ConcurrentHashMap<String, Int>()
 
     private val ec_one_time_prekeys by lazy {
         EcOneTimePrekeyStore(
@@ -1378,20 +1382,19 @@ class RatchetDecryptor @Inject constructor(
         } catch (_: Throwable) {
             return false
         } ?: return false
-        val vouch = try {
-            address_directory.sender_entry_vouch(
+        val endorsed = try {
+            address_directory.is_sender_entry_endorsed(
                 username,
                 sender_email,
                 sender_identity_key,
                 basis.endorsers,
-                basis.account_fingerprints,
             )
         } catch (c: CancellationException) {
             throw c
         } catch (_: Throwable) {
-            EntryVouch.NONE
+            false
         }
-        if (vouch == EntryVouch.NONE) return false
+        if (!endorsed) return false
         val adopted = runCatching {
             identity_pins.adopt_endorsed_identity(
                 conversation_id = conversation_id,
@@ -1999,6 +2002,9 @@ class RatchetDecryptor @Inject constructor(
                 bootstrap(conversation_id, sender_identity_key_b64, recipient, keys, account_binding)
             } catch (c: kotlinx.coroutines.CancellationException) {
                 throw c
+            } catch (unreadable: UnreadableUseRecord) {
+                if (tried.add("unreadable:${unreadable.record}")) note_unreadable_use_record(unreadable.record)
+                emptyList()
             } catch (t: Throwable) {
                 if (org.astermail.android.BuildConfig.DEBUG) {
                     android.util.Log.w("AsterRatchet", "bootstrap threw: ${t.javaClass.simpleName}")
@@ -2084,7 +2090,14 @@ class RatchetDecryptor @Inject constructor(
         val from_identity = pq_key_id == X3dh.PQ_IDENTITY_KEY_ID
 
         if (pq_ciphertext != null && pq_key_id != null && !from_identity) {
-            val consumer = runCatching { identity_pins.pq_prekey_consumer(pq_key_id) }.getOrNull()
+            val consumer = try {
+                identity_pins.pq_prekey_consumer(pq_key_id)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                throw UnreadableUseRecord("pq:$pq_key_id")
+            }
+            unreadable_use_record_refusals.remove("pq:$pq_key_id")
             if (!RatchetIdentityPinRules.pq_prekey_accepts(consumer, ephemeral_b64)) {
                 if (org.astermail.android.BuildConfig.DEBUG) {
                     android.util.Log.w("AsterRatchet", "refusing a reused one-time pq prekey")
@@ -2124,7 +2137,14 @@ class RatchetDecryptor @Inject constructor(
                 if (!X3dh.is_valid_one_time_prekey_id(one_time_prekey_id)) {
                     return emptyList()
                 }
-                val ec_consumer = runCatching { identity_pins.ec_prekey_consumer(one_time_prekey_id!!) }.getOrNull()
+                val ec_consumer = try {
+                    identity_pins.ec_prekey_consumer(one_time_prekey_id!!)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Throwable) {
+                    throw UnreadableUseRecord("ec:$one_time_prekey_id")
+                }
+                unreadable_use_record_refusals.remove("ec:$one_time_prekey_id")
                 if (!RatchetIdentityPinRules.ec_prekey_accepts(ec_consumer, ephemeral_b64)) {
                     if (org.astermail.android.BuildConfig.DEBUG) {
                         android.util.Log.w("AsterRatchet", "refusing a reused one-time prekey")
@@ -2252,6 +2272,13 @@ class RatchetDecryptor @Inject constructor(
             null
         } finally {
             raw.fill(0)
+        }
+    }
+
+    private fun note_unreadable_use_record(record: String) {
+        val refusals = unreadable_use_record_refusals.merge(record, 1, Int::plus) ?: 1
+        if (refusals <= UNREADABLE_USE_RECORD_RETRIES) {
+            org.astermail.android.api.network.TransientFailureSignal.note()
         }
     }
 

@@ -62,7 +62,6 @@ enum class SavedKeyCheck {
 
 data class EntryEndorsementBasis(
     val endorsers: List<String>,
-    val account_fingerprints: List<String>,
 )
 
 object RatchetIdentityPinRules {
@@ -101,17 +100,11 @@ object RatchetIdentityPinRules {
         if (candidate_fingerprint in retired_fingerprints) return null
         val pinned = pinned_fingerprint?.takeIf { it.isNotBlank() }
         if (pinned != null) {
-            return EntryEndorsementBasis(
-                endorsers = listOf(pinned),
-                account_fingerprints = emptyList(),
-            )
+            return EntryEndorsementBasis(endorsers = listOf(pinned))
         }
         val known = remembered_fingerprints.filter { it.isNotBlank() && it !in retired_fingerprints }.distinct()
         if (known.isEmpty()) return null
-        return EntryEndorsementBasis(
-            endorsers = known,
-            account_fingerprints = emptyList(),
-        )
+        return EntryEndorsementBasis(endorsers = known)
     }
 
     fun records_identity(sighting: IdentitySighting, bootstrap_already_accepted: Boolean): Boolean = when (sighting) {
