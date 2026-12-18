@@ -931,7 +931,7 @@ class RatchetIdentityPinStore @Inject constructor(
     suspend fun is_replayed_bootstrap(conversation_id: String, ephemeral_key_b64: String): Boolean {
         if (conversation_id.isBlank() || ephemeral_key_b64.isBlank()) return false
         return mutex.withLock {
-            seen_bootstraps(refresh_scope(), conversation_id).any { LaneReplay.same_key_text(it, ephemeral_key_b64) }
+            LaneReplay.holds_point(seen_bootstraps(refresh_scope(), conversation_id), ephemeral_key_b64)
         }
     }
 
@@ -939,7 +939,7 @@ class RatchetIdentityPinStore @Inject constructor(
         if (conversation_id.isBlank() || ephemeral_key_b64.isBlank()) return@withLock
         val scope = refresh_scope()
         val existing = seen_bootstraps(scope, conversation_id)
-        if (existing.any { LaneReplay.same_key_text(it, ephemeral_key_b64) }) return@withLock
+        if (LaneReplay.holds_point(existing, ephemeral_key_b64)) return@withLock
         val updated = (existing + ephemeral_key_b64).takeLast(max_tracked_bootstraps)
         prefs.edit().putString(scoped(scope, bootstrap_key(conversation_id)), updated.joinToString(separator)).commit()
     }
@@ -1106,6 +1106,7 @@ class RatchetIdentityPinStore @Inject constructor(
                     message,
                     System.currentTimeMillis(),
                     may_evict = sender_known,
+                    other_keys = { LaneReplay.other_form_record_keys(sender_identity_key, recipient) },
                 )
                 if (outcome.changed &&
                     !prefs.edit().putString(slot, outcome.record.to_json().toString()).commit() &&

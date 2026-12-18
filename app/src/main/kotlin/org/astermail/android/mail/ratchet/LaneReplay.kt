@@ -108,6 +108,16 @@ object LaneReplay {
         return first.contentEquals(second)
     }
 
+    private fun other_form_text(value: String?): String? =
+        decoded_part(value)?.let { RatchetCrypto.other_point_form(it) }?.let { RatchetCrypto.b64_encode(it) }
+
+    fun holds_point(held: Collection<String>, key: String): Boolean {
+        if (held.any { same_key_text(it, key) }) return true
+        if (held.isEmpty()) return false
+        val other = other_form_text(key) ?: return false
+        return held.any { same_key_text(it, other) }
+    }
+
     private fun canonical_text(value: String): String =
         decoded_part(value)?.let { RatchetCrypto.b64_encode(it) } ?: value
 
@@ -145,20 +155,46 @@ object LaneReplay {
             recipient.header.dh_public,
             recipient.header.message_number.toString(),
         )
+        val as_encoded = encoded_bootstrap_key(sender_identity_key, ephemeral_key, recipient, message_number)
+        return listOf(key, as_sent, as_encoded).distinct()
+    }
+
+    private fun encoded_bootstrap_key(
+        sender_identity_key: String,
+        ephemeral_key: String,
+        recipient: RatchetRecipientData,
+        message_number: Long,
+    ): String {
         val pq_ciphertext = recipient.pq_ciphertext
         val handshake_pq = if (recipient.pq_key_id != null && !pq_ciphertext.isNullOrEmpty()) {
             canonical_text(pq_ciphertext)
         } else {
             null
         }
-        val as_encoded = legacy_bootstrap_key(
+        return legacy_bootstrap_key(
             canonical_text(sender_identity_key),
             canonical_text(ephemeral_key),
             handshake_pq,
             canonical_text(recipient.header.dh_public),
             message_number.toString(),
         )
-        return listOf(key, as_sent, as_encoded).distinct()
+    }
+
+    fun other_form_record_keys(sender_identity_key: String, recipient: RatchetRecipientData): List<String> {
+        val ephemeral_key = recipient.ephemeral_key ?: return emptyList()
+        val message_number = wire_message_number(recipient.header.message_number) ?: return emptyList()
+        val parts = listOf(sender_identity_key, ephemeral_key, recipient.header.dh_public)
+        val others = parts.map { other_form_text(it) }
+        return (1 until (1 shl parts.size)).flatMap { mask ->
+            val form = parts.indices.map { index -> if (mask and (1 shl index) != 0) others[index] else parts[index] }
+            val (identity, ephemeral, dh_public) = form.filterNotNull().takeIf { it.size == parts.size }
+                ?: return@flatMap emptyList()
+            val copy = recipient.copy(ephemeral_key = ephemeral, header = recipient.header.copy(dh_public = dh_public))
+            listOfNotNull(
+                opening_record_key(identity, copy),
+                encoded_bootstrap_key(identity, ephemeral, copy, message_number),
+            )
+        }.distinct()
     }
 
     fun claim_bootstrap(
@@ -175,6 +211,7 @@ object LaneReplay {
         message: String,
         now: Long,
         may_evict: Boolean = true,
+        other_keys: () -> List<String> = { emptyList() },
     ): BootstrapRecordClaim {
         val record = normalize(stored)
         val key = keys.firstOrNull() ?: return BootstrapRecordClaim(BootstrapClaim.UNKNOWN, record, changed = false)
@@ -207,6 +244,16 @@ object LaneReplay {
                 cap(LaneReplayRecord(record.f, record.e.filterNot { it.k in legacy } + old.copy(k = key))),
                 changed = true,
             )
+        }
+        val others = if (record.e.isEmpty()) emptySet() else other_keys().toSet()
+        val other_messages = record.e.filter { it.k in others }.map { it.m }.toSet()
+        if (other_messages.isNotEmpty()) {
+            val claim = when {
+                other_messages == setOf(message) -> BootstrapClaim.SAME_MESSAGE
+                (other_messages - message) == setOf(pending(message)) -> BootstrapClaim.UNKNOWN
+                else -> BootstrapClaim.REPLAYED
+            }
+            return BootstrapRecordClaim(claim, record, changed = false)
         }
         val claim = if (record.f > 0 || (!may_evict && record.e.size >= MAX_ENTRIES)) {
             BootstrapClaim.UNKNOWN

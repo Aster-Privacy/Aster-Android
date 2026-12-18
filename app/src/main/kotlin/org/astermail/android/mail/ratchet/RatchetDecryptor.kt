@@ -935,7 +935,7 @@ class RatchetDecryptor @Inject constructor(
                 return@with_lock resolved
             }
             if (!chained && state_loaded_locally &&
-                (bootstrap_claim != BootstrapClaim.FIRST || recipient.header.dh_public in loaded_dh_chains)
+                (bootstrap_claim != BootstrapClaim.FIRST || LaneReplay.holds_point(loaded_dh_chains, recipient.header.dh_public))
             ) {
                 settle(
                     resolved,
