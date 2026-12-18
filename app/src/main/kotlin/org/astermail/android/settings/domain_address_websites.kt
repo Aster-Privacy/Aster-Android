@@ -90,21 +90,42 @@ internal fun apply_domain_address_websites(
     return addresses.map { addr ->
         if (addr.decryption_failed) return@map addr
         val rows = domain_id_of(addr)?.let { rows_by_domain[it] }
+        val prior = previous_by_id[addr.id]
         if (rows == null) {
-            val prior = previous_by_id[addr.id] ?: return@map addr
+            if (prior == null) return@map addr
             return@map addr.copy(
                 encrypted_websites = prior.encrypted_websites,
                 websites_nonce = prior.websites_nonce,
                 websites = prior.websites,
                 websites_loaded = prior.websites_loaded,
+                encrypted_display_name = addr.encrypted_display_name ?: prior.encrypted_display_name,
             )
         }
         val row = rows.firstOrNull { it.id == addr.id }
-        addr.copy(
+        with_domain_address_display_name(addr, row, prior, decrypt).copy(
             encrypted_websites = row?.encrypted_websites,
             websites_nonce = row?.websites_nonce,
             websites = decrypt_domain_address_websites(row?.encrypted_websites, row?.websites_nonce, decrypt),
             websites_loaded = true,
         )
+    }
+}
+
+internal fun with_domain_address_display_name(
+    addr: CustomDomainAddressInfo,
+    row: DomainAddressWebsitesRow?,
+    prior: CustomDomainAddressInfo?,
+    decrypt: (String, String) -> String,
+): CustomDomainAddressInfo {
+    if (!addr.encrypted_display_name.isNullOrBlank() || addr.display_name_failed) return addr
+    val sealed = row?.encrypted_display_name?.takeIf { it.isNotBlank() }
+    val nonce = row?.display_name_nonce?.takeIf { it.isNotBlank() }
+    if (sealed == null || nonce == null) return addr.copy(encrypted_display_name = null)
+    return try {
+        val name = decrypt(sealed, nonce).trim()
+        addr.copy(encrypted_display_name = name.ifBlank { null }, display_name_nonce = nonce)
+    } catch (t: Throwable) {
+        if (t is kotlinx.coroutines.CancellationException) throw t
+        addr.copy(encrypted_display_name = prior?.encrypted_display_name, display_name_failed = true)
     }
 }

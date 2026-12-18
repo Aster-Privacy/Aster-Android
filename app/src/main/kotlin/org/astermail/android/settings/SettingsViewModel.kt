@@ -1936,7 +1936,7 @@ class SettingsViewModel @Inject constructor(
                     domain_id_of = ::domain_address_domain_id,
                     decrypt = ::decrypt_alias_field,
                 )
-                val keys_pending = decrypted.any { it.decryption_failed || it.display_name_failed } &&
+                val keys_pending = with_websites.any { it.decryption_failed || it.display_name_failed } &&
                     classify_decrypt_failure(readiness_before, capture_decrypt_readiness(session_key_store)) ==
                     DecryptVerdict.pending
                 val shown = if (keys_pending) {
@@ -2603,6 +2603,48 @@ class SettingsViewModel @Inject constructor(
                     )
                 }
                 _state.value = _state.value.copy(action_result = user_facing_error(t))
+            }
+        }
+    }
+
+    fun update_domain_address_display_name(address_id: String, display_name: String) {
+        val current = _state.value.custom_domain_addresses.firstOrNull { it.id == address_id } ?: return
+        if (current.decryption_failed || current.display_name_failed || !current.websites_loaded) return
+        val domain_id = domain_address_domain_id(current) ?: return
+        val cleaned = sanitize_alias_text(display_name)
+        _state.update { s ->
+            s.copy(
+                custom_domain_addresses = s.custom_domain_addresses.map {
+                    if (it.id == address_id) it.copy(encrypted_display_name = cleaned.ifBlank { null }) else it
+                },
+            )
+        }
+        viewModelScope.launch {
+            try {
+                val (encrypted, nonce) = encrypt_alias_field(cleaned)
+                settings_api.update_domain_address(
+                    domain_id,
+                    address_id,
+                    UpdateDomainAddressRequest(encrypted_display_name = encrypted, display_name_nonce = nonce),
+                )
+                _state.update { s ->
+                    s.copy(
+                        custom_domain_addresses = s.custom_domain_addresses.map {
+                            if (it.id == address_id) it.copy(display_name_nonce = nonce) else it
+                        },
+                        action_result = context.getString(R.string.alias_display_name_updated),
+                    )
+                }
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                _state.update { s ->
+                    s.copy(
+                        custom_domain_addresses = s.custom_domain_addresses.map {
+                            if (it.id == address_id) it.copy(encrypted_display_name = current.encrypted_display_name) else it
+                        },
+                        action_result = user_facing_error(t),
+                    )
+                }
             }
         }
     }
