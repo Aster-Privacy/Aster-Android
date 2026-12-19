@@ -43,4 +43,6 @@
     <string name="itip_invite_card_reply_confirm">Deine Antwort geht an %2$s, nicht an den Absender %1$s. Sende sie nur, wenn du diesem Organisator vertraust.</string>
     <string name="itip_invite_card_reply_confirm_send">Antwort senden</string>
     <string name="itip_invite_your_response">Deine Antwort</string>
+    <string name="itip_auto_add_title">Einladungen beim Öffnen hinzufügen</string>
+    <string name="itip_auto_add_subtitle">Eine Einladung zum Kalender hinzufügen, bevor du antwortest</string>
 </resources>

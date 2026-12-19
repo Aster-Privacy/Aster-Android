@@ -319,6 +319,60 @@ class invite_card_view_model @Inject constructor(
         }
     }
 
+    fun auto_add(mode: String) {
+        val current = _state.value
+        val ctx = identity
+        if (busy || ctx.self_email.isEmpty() || !invite_should_auto_add(mode, current, ctx)) return
+        val message = current.message ?: return
+        val view = current.view(ctx) ?: return
+        busy = true
+        val token = generation
+        val reply_identity = reply_identity(
+            ctx.options,
+            invite_reply_addresses(message, null),
+            ctx.self_email,
+            ctx.self_name,
+            ctx.own,
+            ctx.catch_all_enabled,
+        )
+        val request = invite_respond_request(
+            next = null,
+            message = message,
+            event = null,
+            series = current.series,
+            previous = null,
+            identity = reply_identity,
+            self_email = ctx.self_email,
+            own = ctx.own,
+            trusted_sender = view.trusted_sender,
+            calendar_ok = true,
+        )
+        val target = answer_target(message)
+        _state.update { it.copy(is_busy = true) }
+        viewModelScope.launch {
+            val outcome = invite_guard {
+                calendar.with_session(write = true) { session ->
+                    run_invite_respond(request, invite_store(session, ctx.own), ::send_reply) {}
+                }
+            }
+            val added = outcome?.event
+            var answer: invite_answer? = null
+            if (added != null) {
+                invite_guard {
+                    withContext(Dispatchers.IO) { answers.write(target, attendee_response.needs_action, message.sequence) }
+                }
+                answer = invite_answer(attendee_response.needs_action, message.sequence, System.currentTimeMillis())
+            }
+            busy = false
+            if (token == generation) {
+                _state.update {
+                    if (added != null) it.copy(is_busy = false, event = added, stored_answer = answer) else it.copy(is_busy = false)
+                }
+                if (added != null) toast(invite_toast_kind.added)
+            }
+        }
+    }
+
     fun cancel_pending() {
         _state.update { it.copy(pending_response = null) }
     }

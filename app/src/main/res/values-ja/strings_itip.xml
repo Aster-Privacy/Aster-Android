@@ -43,4 +43,6 @@
     <string name="itip_invite_card_reply_confirm">返答は送信者の %1$s ではなく、%2$s に送信されます。この主催者を信頼できる場合にのみ送信してください。</string>
     <string name="itip_invite_card_reply_confirm_send">返答を送信</string>
     <string name="itip_invite_your_response">あなたの返答</string>
+    <string name="itip_auto_add_title">招待を開いたときに追加</string>
+    <string name="itip_auto_add_subtitle">返信する前に招待をカレンダーに追加します</string>
 </resources>

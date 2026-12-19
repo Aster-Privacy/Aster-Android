@@ -43,4 +43,6 @@
     <string name="itip_invite_card_reply_confirm">Tu respuesta se enviará a %2$s, no al remitente, %1$s. Envíala solo si confías en este organizador.</string>
     <string name="itip_invite_card_reply_confirm_send">Enviar respuesta</string>
     <string name="itip_invite_your_response">Tu respuesta</string>
+    <string name="itip_auto_add_title">Añadir invitaciones al abrirlas</string>
+    <string name="itip_auto_add_subtitle">Añade una invitación a tu calendario antes de responder</string>
 </resources>

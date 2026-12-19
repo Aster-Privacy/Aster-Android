@@ -194,6 +194,9 @@ fun BehaviorScreen(
 
     val prefs_loaded = prefs != null && state.preferences_authoritative
     var mark_read by remember(prefs_loaded) { mutableStateOf(prefs?.mark_as_read ?: "1_second") }
+    var calendar_auto_add by remember(prefs_loaded) {
+        mutableStateOf(prefs?.calendar_auto_add_invitations ?: "when_responding")
+    }
     var auto_advance by remember(prefs_loaded) { mutableStateOf(prefs?.auto_advance ?: "Go to next message") }
     var conversation_grouping by remember(prefs_loaded) { mutableStateOf(prefs?.conversation_grouping ?: true) }
     var inbox_categories by remember(prefs_loaded) { mutableStateOf(prefs?.inbox_categories_enabled ?: true) }
@@ -296,6 +299,7 @@ fun BehaviorScreen(
             if (loaded_signature != sig && save_trigger == 0) {
                 loaded_signature = sig
                 mark_read = prefs.mark_as_read
+                calendar_auto_add = prefs.calendar_auto_add_invitations
                 auto_advance = prefs.auto_advance
                 conversation_grouping = prefs.conversation_grouping
                 inbox_categories = prefs.inbox_categories_enabled
@@ -374,6 +378,7 @@ fun BehaviorScreen(
         vm.save_preferences(
             base.copy(
                 mark_as_read = mark_read,
+                calendar_auto_add_invitations = calendar_auto_add,
                 auto_advance = auto_advance,
                 conversation_grouping = conversation_grouping,
                 inbox_categories_enabled = inbox_categories,
@@ -508,6 +513,13 @@ fun BehaviorScreen(
                     }
                     if (i == 0) settings_row_gap(modifier = Modifier)
                 }
+                settings_row_gap(modifier = Modifier)
+                behavior_toggle(
+                    title = stringResource(R.string.itip_auto_add_title),
+                    subtitle = stringResource(R.string.itip_auto_add_subtitle),
+                    checked = calendar_auto_add == "always",
+                    on_change = { calendar_auto_add = if (it) "always" else "when_responding"; save_trigger++ },
+                )
                 settings_row_gap(modifier = Modifier)
                 behavior_toggle(
                     title = stringResource(R.string.show_message_size),

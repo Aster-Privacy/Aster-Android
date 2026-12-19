@@ -43,4 +43,6 @@
     <string name="itip_invite_card_reply_confirm">응답은 보낸 사람(%1$s)이 아닌 %2$s에게 전송됩니다. 이 주최자를 신뢰하는 경우에만 보내세요.</string>
     <string name="itip_invite_card_reply_confirm_send">응답 보내기</string>
     <string name="itip_invite_your_response">내 응답</string>
+    <string name="itip_auto_add_title">초대를 열 때 추가</string>
+    <string name="itip_auto_add_subtitle">응답하기 전에 초대를 캘린더에 추가합니다</string>
 </resources>

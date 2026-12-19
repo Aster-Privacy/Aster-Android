@@ -532,6 +532,8 @@ private val all_settings_search_index: List<settings_index_entry> = listOf(
     settings_index_entry("behavior", R.string.settings_behavior, R.string.after_3_seconds, false),
     settings_index_entry("behavior", R.string.settings_behavior, R.string.never_manual, false),
     settings_index_entry("behavior", R.string.settings_behavior, R.string.mark_as_read, false),
+    settings_index_entry("behavior", R.string.settings_behavior, R.string.itip_auto_add_title, false),
+    settings_index_entry("behavior", R.string.settings_behavior, R.string.itip_auto_add_subtitle, false),
     settings_index_entry("behavior", R.string.settings_behavior, R.string.auto_advance_label, false),
     settings_index_entry("behavior", R.string.settings_behavior, R.string.auto_advance_next, false),
     settings_index_entry("behavior", R.string.settings_behavior, R.string.auto_advance_previous, false),

@@ -43,4 +43,6 @@
     <string name="itip_invite_card_reply_confirm">Your response goes to %2$s, not to the sender, %1$s. Send it only if you trust this organizer.</string>
     <string name="itip_invite_card_reply_confirm_send">Send response</string>
     <string name="itip_invite_your_response">Your response</string>
+    <string name="itip_auto_add_title">Add invitations when you open them</string>
+    <string name="itip_auto_add_subtitle">Add an invitation to your calendar before you respond to it</string>
 </resources>

@@ -43,4 +43,6 @@
     <string name="itip_invite_card_reply_confirm">سيُرسل ردك إلى %2$s، وليس إلى المرسِل %1$s. لا ترسله إلا إذا كنت تثق بهذا المنظِّم.</string>
     <string name="itip_invite_card_reply_confirm_send">إرسال الرد</string>
     <string name="itip_invite_your_response">ردك</string>
+    <string name="itip_auto_add_title">إضافة الدعوات عند فتحها</string>
+    <string name="itip_auto_add_subtitle">أضف الدعوة إلى تقويمك قبل الرد عليها</string>
 </resources>
