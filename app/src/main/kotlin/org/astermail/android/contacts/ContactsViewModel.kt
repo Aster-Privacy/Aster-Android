@@ -450,8 +450,9 @@ class ContactsViewModel @Inject constructor(
                     val content = context.contentResolver.openInputStream(uri)?.use { stream ->
                         stream.readBytes().toString(Charsets.UTF_8)
                     }.orEmpty()
-                    restores_groups = is_vcard_file(name, content)
-                    parse_contacts_file(name, content)
+                    parse_contacts_file(name, content).also { contacts ->
+                        restores_groups = is_vcard_file(name, content) && contacts.any { it.groups.isNotEmpty() }
+                    }
                 }
                 if (parsed.isEmpty()) {
                     _state.value = _state.value.copy(
@@ -598,7 +599,6 @@ class ContactsViewModel @Inject constructor(
     }
 
     private suspend fun restore_groups(parsed: List<Contact>) {
-        if (parsed.all { it.groups.isEmpty() }) return
         val assignments = plan_group_assignments(parsed, repository.fetch_contacts().getOrThrow())
         restore_contact_groups(
             assignments,
