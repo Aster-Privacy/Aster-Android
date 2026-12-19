@@ -43,4 +43,6 @@
     <string name="itip_invite_card_reply_confirm">Yanıtınız gönderen %1$s adresine değil, %2$s adresine gidecek. Yalnızca bu düzenleyene güveniyorsanız gönderin.</string>
     <string name="itip_invite_card_reply_confirm_send">Yanıtı gönder</string>
     <string name="itip_invite_your_response">Yanıtınız</string>
+    <string name="itip_auto_add_title">Davetleri açtığınızda ekle</string>
+    <string name="itip_auto_add_subtitle">Daveti yanıtlamadan önce takviminize ekleyin</string>
 </resources>

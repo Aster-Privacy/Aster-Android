@@ -43,4 +43,6 @@
     <string name="itip_invite_card_reply_confirm">आपका जवाब भेजने वाले %1$s को नहीं, बल्कि %2$s को जाएगा। इसे तभी भेजें जब आपको इस आयोजक पर भरोसा हो।</string>
     <string name="itip_invite_card_reply_confirm_send">जवाब भेजें</string>
     <string name="itip_invite_your_response">आपका जवाब</string>
+    <string name="itip_auto_add_title">खोलने पर आमंत्रण जोड़ें</string>
+    <string name="itip_auto_add_subtitle">जवाब देने से पहले आमंत्रण को अपने कैलेंडर में जोड़ें</string>
 </resources>

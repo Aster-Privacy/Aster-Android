@@ -43,4 +43,6 @@
     <string name="itip_invite_card_reply_confirm">Ваш ответ будет отправлен на адрес %2$s, а не отправителю %1$s. Отправляйте его, только если доверяете этому организатору.</string>
     <string name="itip_invite_card_reply_confirm_send">Отправить ответ</string>
     <string name="itip_invite_your_response">Ваш ответ</string>
+    <string name="itip_auto_add_title">Добавлять приглашения при открытии</string>
+    <string name="itip_auto_add_subtitle">Добавляйте приглашение в календарь до ответа на него</string>
 </resources>

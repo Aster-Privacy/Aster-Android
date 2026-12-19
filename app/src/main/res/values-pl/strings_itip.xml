@@ -43,4 +43,6 @@
     <string name="itip_invite_card_reply_confirm">Twoja odpowiedź trafi do %2$s, a nie do nadawcy, %1$s. Wyślij ją tylko wtedy, gdy ufasz temu organizatorowi.</string>
     <string name="itip_invite_card_reply_confirm_send">Wyślij odpowiedź</string>
     <string name="itip_invite_your_response">Twoja odpowiedź</string>
+    <string name="itip_auto_add_title">Dodawaj zaproszenia po otwarciu</string>
+    <string name="itip_auto_add_subtitle">Dodaj zaproszenie do kalendarza, zanim na nie odpowiesz</string>
 </resources>

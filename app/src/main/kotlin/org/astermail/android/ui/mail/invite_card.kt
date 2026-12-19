@@ -169,6 +169,10 @@ private fun invite_card_body(msg: ThreadMessage, my_email: String, sender_identi
         vm.load(input)
     }
     val state by vm.state.collectAsStateWithLifecycle()
+    val auto_add_mode = settings.preferences?.calendar_auto_add_invitations.orEmpty()
+    LaunchedEffect(state.load, state.email_id, auto_add_mode, identity.self_email) {
+        vm.auto_add(auto_add_mode)
+    }
     if (state.load != invite_load_state.ready || state.email_id != msg.id) return
     val message = state.message ?: return
     val view = state.view(identity) ?: return

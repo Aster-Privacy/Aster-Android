@@ -43,4 +43,6 @@
     <string name="itip_invite_card_reply_confirm">Je antwoord gaat naar %2$s, niet naar de afzender, %1$s. Verstuur het alleen als je deze organisator vertrouwt.</string>
     <string name="itip_invite_card_reply_confirm_send">Antwoord versturen</string>
     <string name="itip_invite_your_response">Je antwoord</string>
+    <string name="itip_auto_add_title">Uitnodigingen toevoegen bij openen</string>
+    <string name="itip_auto_add_subtitle">Voeg een uitnodiging aan je agenda toe voordat je reageert</string>
 </resources>

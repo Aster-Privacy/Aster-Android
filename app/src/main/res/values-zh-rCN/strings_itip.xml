@@ -43,4 +43,6 @@
     <string name="itip_invite_card_reply_confirm">您的回复将发送给 %2$s，而不是发件人 %1$s。请仅在您信任此组织者时发送。</string>
     <string name="itip_invite_card_reply_confirm_send">发送回复</string>
     <string name="itip_invite_your_response">您的答复</string>
+    <string name="itip_auto_add_title">打开邀请时添加</string>
+    <string name="itip_auto_add_subtitle">在回复之前将邀请添加到日历</string>
 </resources>

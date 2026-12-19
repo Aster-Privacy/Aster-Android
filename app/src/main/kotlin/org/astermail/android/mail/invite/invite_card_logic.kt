@@ -268,3 +268,20 @@ suspend fun run_invite_respond(
     val toast = if (calendar_missed) invite_toast_kind.calendar_failed else invite_toast_kind.reply_sent
     return invite_respond_outcome(toast, saved?.event, saved != null, false, next, calendar_missed)
 }
+
+const val invite_auto_add_always = "always"
+
+fun invite_should_auto_add(mode: String, state: invite_card_state, context: invite_identity_context): Boolean {
+    if (mode != invite_auto_add_always || state.load != invite_load_state.ready) return false
+    if (!state.calendar_ok || state.is_own_copy || state.event != null || state.stored_answer != null) return false
+    val message = state.message ?: return false
+    if (message.method != itip_method.request || message.uid.isNullOrEmpty() || message.organizer == null) return false
+    val view = state.view(context) ?: return false
+    return view.trusted_sender != null &&
+        !view.is_self_organizer &&
+        !view.is_canceled &&
+        !view.instance_cancelled &&
+        !view.foreign_update &&
+        !view.show_organizer_mismatch &&
+        message.event.status != event_status.cancelled
+}

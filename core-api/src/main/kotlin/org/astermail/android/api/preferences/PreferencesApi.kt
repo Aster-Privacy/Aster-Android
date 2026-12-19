@@ -67,6 +67,7 @@ data class UserPreferences(
     val toast_position: String = "",
     val emoji_skin_tone: String = EMOJI_SKIN_TONE_DEFAULT,
     val calendar_week_starts_on: String = "",
+    val calendar_auto_add_invitations: String = "when_responding",
     val compose_from_selected_alias: Boolean = false,
     val push_notifications: Boolean = true,
     val sound: Boolean = true,
