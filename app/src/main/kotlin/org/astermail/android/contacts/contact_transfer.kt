@@ -745,10 +745,12 @@ fun parse_csv_rows(text: String): List<List<String>> {
     return rows
 }
 
-fun parse_contacts_file(name: String, content: String): List<Contact> {
+fun is_vcard_file(name: String, content: String): Boolean {
     val lower = name.lowercase(Locale.ROOT)
-    val looks_like_vcard = lower.endsWith(".vcf") ||
+    return lower.endsWith(".vcf") ||
         lower.endsWith(".vcard") ||
         content.contains("BEGIN:VCARD", ignoreCase = true)
-    return if (looks_like_vcard) parse_vcards(content) else parse_csv_contacts(content)
 }
+
+fun parse_contacts_file(name: String, content: String): List<Contact> =
+    if (is_vcard_file(name, content)) parse_vcards(content) else parse_csv_contacts(content)

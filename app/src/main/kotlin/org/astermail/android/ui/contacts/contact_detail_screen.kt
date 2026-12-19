@@ -260,7 +260,9 @@ fun ContactDetailScreen(
                             show_share_menu = false
                             val target = contact ?: return@aster_menu_item
                             share_scope.launch {
-                                if (!share_contact_as_vcard(context, target)) {
+                                val grouped = runCatching { vm.with_server_groups(listOf(target)).first() }
+                                    .getOrElse { target.copy(groups = emptyList()) }
+                                if (!share_contact_as_vcard(context, grouped)) {
                                     org.astermail.android.ui.common.app_toast.show(share_failed_message.toString())
                                 }
                             }

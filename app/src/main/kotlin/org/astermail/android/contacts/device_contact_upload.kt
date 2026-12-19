@@ -213,6 +213,15 @@ private fun emailless_name_index(active: List<Contact>): Map<String, Contact> = 
     }
 }
 
+fun import_matcher(stored: List<Contact>): (Contact) -> Contact? {
+    val active_index = active_match_index(stored)
+    val emailless_index = emailless_name_index(stored)
+    return { incoming ->
+        import_match_keys(incoming).firstNotNullOfOrNull { active_index[it] }
+            ?: name_key(incoming)?.let { emailless_index[it] }
+    }
+}
+
 fun plan_contact_import(
     incoming: List<Contact>,
     existing: List<Contact>,
