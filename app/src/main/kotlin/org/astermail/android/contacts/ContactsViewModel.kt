@@ -24,6 +24,7 @@ package org.astermail.android.contacts
 import android.content.Context
 import android.provider.ContactsContract
 import org.astermail.android.R
+import org.astermail.android.ui.common.display_color_presets
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -443,11 +444,13 @@ class ContactsViewModel @Inject constructor(
         )
         viewModelScope.launch {
             try {
+                var restores_groups = false
                 val parsed = withContext(Dispatchers.IO) {
                     val name = display_name_for(context, uri)
                     val content = context.contentResolver.openInputStream(uri)?.use { stream ->
                         stream.readBytes().toString(Charsets.UTF_8)
                     }.orEmpty()
+                    restores_groups = is_vcard_file(name, content)
                     parse_contacts_file(name, content)
                 }
                 if (parsed.isEmpty()) {
@@ -482,6 +485,12 @@ class ContactsViewModel @Inject constructor(
                 for (update in plan.updates.filterNot { repository.is_constant_sealed(it.id) }) {
                     if (repository.update_contact(update.id, update).isSuccess) merged++
                 }
+                val group_failure = if (restores_groups) {
+                    runCatching { restore_groups(parsed) }.exceptionOrNull()
+                } else {
+                    null
+                }
+                if (group_failure is kotlinx.coroutines.CancellationException) throw group_failure
                 _state.value = _state.value.copy(import_done = 0, import_total = 0)
                 val imported = ((summary?.imported ?: 0L) + (summary?.updated ?: 0L)).toInt() + merged
                 val failure = summary?.last_failure
@@ -508,10 +517,11 @@ class ContactsViewModel @Inject constructor(
                     error = if (imported == 0 && summary != null && summary.limit_reached) {
                         context.getString(R.string.contacts_import_failed)
                     } else {
-                        null
+                        group_failure?.let { friendly_error(it) }
                     },
                 )
                 load_contacts()
+                if (restores_groups) load_groups()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 _state.value = _state.value.copy(is_transferring = false)
                 throw e
@@ -546,7 +556,7 @@ class ContactsViewModel @Inject constructor(
             try {
                 withContext(Dispatchers.IO) {
                     val payload = when (format) {
-                        ContactExportFormat.VCARD -> contacts_to_vcard(targets)
+                        ContactExportFormat.VCARD -> contacts_to_vcard(with_server_groups(targets))
                         ContactExportFormat.CSV -> contacts_to_csv(targets)
                     }
                     context.contentResolver.openOutputStream(uri, "wt")?.use { stream ->
@@ -575,6 +585,32 @@ class ContactsViewModel @Inject constructor(
                 )
             }
         }
+    }
+
+    suspend fun with_server_groups(contacts: List<Contact>): List<Contact> {
+        val groups = repository.list_contact_groups().getOrThrow()
+        val memberships = if (groups.isEmpty()) {
+            emptyMap()
+        } else {
+            repository.list_group_memberships().getOrThrow()
+        }
+        return with_group_names(contacts, groups, memberships)
+    }
+
+    private suspend fun restore_groups(parsed: List<Contact>) {
+        if (parsed.all { it.groups.isEmpty() }) return
+        val assignments = plan_group_assignments(parsed, repository.fetch_contacts().getOrThrow())
+        restore_contact_groups(
+            assignments,
+            repository.list_contact_groups().getOrThrow(),
+            create_group = { name, position ->
+                val color = display_color_presets[position % display_color_presets.size]
+                repository.create_contact_group(name, color).getOrThrow().id
+            },
+            add_members = { group_id, contact_ids ->
+                repository.add_contacts_to_group(group_id, contact_ids).getOrThrow()
+            },
+        )
     }
 
     private fun display_name_for(context: Context, uri: android.net.Uri): String {
