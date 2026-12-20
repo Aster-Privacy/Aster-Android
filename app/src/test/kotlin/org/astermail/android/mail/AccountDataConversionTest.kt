@@ -625,6 +625,26 @@ class AccountDataConversionTest {
     }
 
     @Test
+    fun conversion_preserves_the_current_record_format() = runBlocking {
+        status = status_of(sent_mail_done_at = "2026-09-01T00:00:00Z", preferences_done_at = null)
+        has_preferences_key = true
+        val nonce = ByteArray(12) { 4 }
+        val record = org.astermail.android.crypto.PreferenceRecord
+        val sealed = record.seal(legacy_preferences_key(), nonce, preferences_json.toByteArray(), "account-1", 4)
+        stored_preferences = VersionedEncryptedPreferences(b64(sealed), b64(nonce), 4)
+        conversion.run("account-1")
+        val saved = preferences_saves.single()
+        assertEquals(4, saved.expected_version)
+        val reopened = record.decrypt(
+            preferences_write_key,
+            Base64.getDecoder().decode(saved.preferences_nonce),
+            Base64.getDecoder().decode(saved.encrypted_preferences),
+            "account-1", 5,
+        )
+        assertEquals(preferences_json, reopened.decodeToString())
+    }
+
+    @Test
     fun converts_preferences_to_the_account_key() = runBlocking {
         status = status_of(sent_mail_done_at = "2026-09-01T00:00:00Z", preferences_done_at = null)
         has_preferences_key = true

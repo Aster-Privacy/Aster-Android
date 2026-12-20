@@ -3264,6 +3264,52 @@ class SettingsViewModelTest {
             Charsets.UTF_8,
         )
 
+    @Test
+    fun revisioned_preferences_save_only_the_next_bound_copy() = runTest {
+        val owner = "00112233-4455-6677-8899-aabbccddeeff"
+        every { session_key_store.get_user_id() } returns owner
+        every { session_key_store.get_identity_key() } returns "ik-1"
+        val response = EncryptedPreferencesResponse(
+            encrypted_preferences = "QVNURVJQMDKXP+m1FFtjkVdACJgddX+EZsOKPI+PTDaMziE8a6ikBwLV3ovUdjH/8g==",
+            preferences_nonce = Base64.getEncoder().encodeToString(ByteArray(12) { 7 }),
+            preferences_version = 7,
+        )
+        coEvery { preferences_api.get_encrypted_preferences() } returns response
+        val saved = mutableListOf<SaveVersionedPreferencesRequest>()
+        coEvery { preferences_api.save_encrypted_preferences_if_version(capture(saved)) } returnsMany
+            listOf(PreferencesSaveResult.CONFLICT, PreferencesSaveResult.SAVED)
+        val target = new_vm()
+        advanceUntilIdle()
+        assertTrue(target.state.value.preferences_authoritative)
+        target.save_preferences(target.state.value.preferences!!.copy(show_aster_branding = false))
+        advanceUntilIdle()
+        assertEquals(SaveStatus.ERROR, target.state.value.save_status)
+        assertEquals(7, saved.single().expected_version)
+        io.mockk.verify(exactly = 0) { session_key_store.remember_preference_revision(owner, any(), 8, any()) }
+        saved.clear()
+        target.save_preferences(target.state.value.preferences!!.copy(show_aster_branding = false))
+        advanceUntilIdle()
+        assertEquals(SaveStatus.SAVED, target.state.value.save_status)
+        val written = saved.single()
+        assertEquals(7, written.expected_version)
+        val text = org.astermail.android.crypto.PreferenceRecord.decrypt(
+            MessageDigest.getInstance("SHA-256").digest("ik-1astermail-preferences-v1".toByteArray()),
+            Base64.getDecoder().decode(written.preferences_nonce),
+            Base64.getDecoder().decode(written.encrypted_preferences),
+            owner,
+            8,
+        ).decodeToString()
+        assertTrue(text.contains("\"calendar_v3_only\":true"))
+        assertTrue(text.contains("\"show_aster_branding\":false"))
+        every { session_key_store.requires_preference_revision() } returns true
+        coEvery { preferences_api.get_encrypted_preferences() } returns EncryptedPreferencesResponse()
+        target.save_preferences(target.state.value.preferences!!.copy(show_aster_branding = true))
+        advanceUntilIdle()
+        assertEquals(SaveStatus.ERROR, target.state.value.save_status)
+        assertEquals(1, saved.size)
+        coVerify(exactly = 0) { preferences_api.save_encrypted_preferences(any()) }
+    }
+
     private fun server_blob(blob: Pair<String, String>) {
         coEvery { preferences_api.get_encrypted_preferences() } returns
             EncryptedPreferencesResponse(
