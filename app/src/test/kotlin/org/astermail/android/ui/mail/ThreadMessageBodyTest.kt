@@ -199,4 +199,48 @@ class ThreadMessageBodyTest {
         assertTrue(html.contains("\t\tputs"))
         assertFalse(html.contains("<stdio.h>"))
     }
+
+    @Test
+    fun locked_reply_does_not_reuse_readable_body_or_preview() {
+        val reply = decrypted("original message", "<p>original message</p>").copy(id = "locked-reply")
+        val locked = reply.copy(is_undecryptable = true, is_sealed_to_missing_keys = true)
+        val original = map_thread_messages(listOf(reply), emptyMap()).single()
+        assertTrue(original.body.isNotEmpty())
+        val cached = cached_thread_messages(listOf(locked), emptyMap())?.single()
+        assertTrue(cached == null || cached.body.isEmpty())
+        val placeholder = map_thread_messages(listOf(locked), emptyMap()).single()
+        assertTrue(placeholder.is_undecryptable)
+        assertTrue(placeholder.is_sealed_to_missing_keys)
+        assertEquals("", placeholder.body)
+        assertEquals("", placeholder.preview)
+        assertNull(placeholder.body_html)
+        assertNull(placeholder.body_plain_fallback)
+        assertEquals(original.body, map_thread_messages(listOf(reply), emptyMap()).single().body)
+    }
+
+    @Test
+    fun different_reply_text_with_the_same_hash_gets_a_fresh_mapping() {
+        val before = decrypted("Aa").copy(id = "equal-hash-reply")
+        val after = before.copy(body_text = "BB")
+        assertEquals(before.body_text.hashCode(), after.body_text.hashCode())
+        map_thread_messages(listOf(before), emptyMap())
+        assertNull(cached_thread_messages(listOf(after), emptyMap()))
+        assertEquals("BB", map_thread_messages(listOf(after), emptyMap()).single().body)
+    }
+
+    @Test
+    fun only_placeholders_can_be_mapped_immediately_on_a_cold_open() {
+        val reply = decrypted("reply", "<p>reply</p>")
+        val pending = reply.copy(is_body_pending = true)
+        val locked = reply.copy(is_undecryptable = true)
+        assertFalse(can_map_thread_immediately(listOf(reply)))
+        assertTrue(can_map_thread_immediately(listOf(locked, pending)))
+        assertFalse(can_map_thread_immediately(listOf(locked, reply)))
+        val rendered = map_thread_messages(listOf(reply), emptyMap())
+        assertFalse(rendered.can_hold_thread_while_mapping(listOf(locked)))
+        assertFalse(rendered.can_hold_thread_while_mapping(listOf(pending)))
+        val loading = map_thread_messages(listOf(pending), emptyMap())
+        assertTrue(loading.single().body.isEmpty())
+        assertTrue(loading.can_hold_thread_while_mapping(listOf(reply)))
+    }
 }

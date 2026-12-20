@@ -1,4 +1,4 @@
-﻿//
+//
 // Aster Communications Inc.
 //
 // Copyright (c) 2026 Aster Communications Inc.
@@ -1184,7 +1184,7 @@ fun MailDetailScreen(
             messages
         } else {
             val known = messages.mapTo(HashSet()) { it.id }
-            messages + optimistic_mapped_messages.filter { it.id !in known }
+            messages + optimistic_mapped_messages.filter { known.add(it.id) }
         }
     }
     val display_ids = remember(display_messages) { display_messages.map { it.id } }
@@ -1890,8 +1890,7 @@ fun MailDetailScreen(
                 }
 
                 val thread_items = if (open_layout == null) emptyList() else display_messages
-                val thread_item_keys = thread_item_keys(thread_items.map { it.id }, thread_send_aliases)
-                items(thread_items.size, key = { thread_item_keys[it] }, contentType = { "thread_message" }) { idx ->
+                items(thread_items.size, key = { message_item_keys[it] }, contentType = { "thread_message" }) { idx ->
                     val msg = thread_items[idx]
                     val is_pending_send = org.astermail.android.mail.is_optimistic_send_id(msg.id)
                     val is_last = idx == thread_items.size - 1
@@ -1949,6 +1948,7 @@ fun MailDetailScreen(
                     ) {
                         order_details_card_for_message(msg = msg, subject = email?.subject.orEmpty())
                         expanded_message(
+                            settings_vm = settings_vm,
                             msg = msg,
                             is_last = is_last,
                             message_index = idx,
@@ -3616,6 +3616,118 @@ private fun detail_overlays(
     }
 }
 
+@Composable
+internal fun locked_message_body(
+    title: String,
+    explanation: String,
+    recover_label: String,
+    retry_label: String,
+    on_body_ready: () -> Unit,
+    on_recover_data: (() -> Unit)?,
+    on_retry_decrypt: () -> Unit,
+    retry_in_progress: Boolean,
+) {
+    val colors = AsterMaterial.colors
+    LaunchedEffect(Unit) { on_body_ready() }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = AsterSpacing.md)
+            .acrylic(colors, RoundedCornerShape(AsterRadius.island), colors.bg_secondary)
+            .padding(horizontal = AsterSpacing.lg, vertical = AsterSpacing.xl),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(
+            imageVector = TablerIcons.LockOff,
+            contentDescription = null,
+            tint = colors.warning,
+            modifier = Modifier.size(28.dp),
+        )
+        Spacer(Modifier.height(AsterSpacing.md))
+        Text(
+            text = title,
+            color = colors.text_primary,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = explanation,
+            color = colors.text_muted,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(AsterSpacing.lg))
+        if (on_recover_data != null) {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(colors.accent_blue)
+                    .clickable(onClick = on_recover_data)
+                    .padding(horizontal = 20.dp, vertical = 10.dp)
+                    .testTag("recover_data_from_message"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = TablerIcons.LockOpen,
+                    contentDescription = null,
+                    tint = colors.on_accent,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = recover_label,
+                    color = colors.on_accent,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Spacer(Modifier.height(AsterSpacing.sm))
+        }
+        val retry_is_secondary = on_recover_data != null
+        val retry_content_color = if (retry_is_secondary) colors.accent_blue else colors.on_accent
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(
+                    if (retry_is_secondary) {
+                        Color.Transparent
+                    } else {
+                        colors.accent_blue.copy(alpha = if (retry_in_progress) 0.5f else 1f)
+                    },
+                )
+                .clickable(enabled = !retry_in_progress, onClick = on_retry_decrypt)
+                .padding(horizontal = 20.dp, vertical = 10.dp)
+                .testTag("retry_decrypt"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = TablerIcons.Refresh,
+                contentDescription = null,
+                tint = retry_content_color,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = retry_label,
+                color = retry_content_color,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            if (retry_in_progress) {
+                Spacer(Modifier.width(8.dp))
+                org.astermail.android.design.components.aster_spinner(
+                    color = retry_content_color,
+                    stroke_width = 2.dp,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun expanded_message(
@@ -3684,6 +3796,7 @@ internal fun expanded_message(
     on_trust_enable_links: () -> Unit = {},
     on_trust_report: () -> Unit = {},
     on_trust_not_phishing: () -> Unit = {},
+    settings_vm: SettingsViewModel = shared_settings_view_model(),
 ) {
     val colors = AsterMaterial.colors
     val banner_reduce_motion = aster_reduce_motion()
@@ -3738,6 +3851,10 @@ internal fun expanded_message(
         initialValue = card_analysis_memo.content_get(content_analysis_key) ?: MessageContentAnalysis(),
         content_analysis_key,
     ) {
+        if (msg.body_html.isNullOrBlank()) {
+            value = MessageContentAnalysis()
+            return@produceState
+        }
         val cached = card_analysis_memo.content_get(content_analysis_key)
         if (cached != null) {
             value = cached
@@ -4240,13 +4357,14 @@ internal fun expanded_message(
 
         val card_code = remember(
             msg.id, msg.body, msg.sender_email, msg.item_type, msg.send_status,
-            code_card_subject, show_code_card, is_own_message, is_pending_send,
+            code_card_subject, show_code_card, is_own_message, is_pending_send, msg.is_body_pending, msg.is_undecryptable,
             phishing_snapshot?.level, auth_status, sender_unauthenticated, identity_changed,
         ) {
             code_card_value(
                 subject = code_card_subject,
                 msg = msg,
-                enabled = show_code_card && !is_system && !is_pending_send && !identity_changed,
+                enabled = show_code_card && !is_system && !is_pending_send && !identity_changed &&
+                    !msg.is_body_pending && !msg.is_undecryptable,
                 is_own_message = is_own_message,
                 phishing_level = phishing_snapshot?.level,
                 sender_failed_auth = auth_status == SenderAuthStatus.failed || sender_unauthenticated,
@@ -4264,7 +4382,8 @@ internal fun expanded_message(
             )
         }
 
-        val inline_images_seed = remember(msg.id) {
+        val inline_images_seed = remember(msg.id, msg.body_html) {
+            if (msg.body_html.isNullOrBlank()) return@remember null
             inline_images_memo.get(
                 msg.id,
                 msg.body_html.orEmpty(),
@@ -4279,6 +4398,11 @@ internal fun expanded_message(
             thread_attachments,
         ) {
             val html_now = msg.body_html.orEmpty()
+            if (html_now.isBlank()) {
+                value = emptyMap()
+                inline_images_html[0] = null
+                return@produceState
+            }
             val (sealed_now, resolved) = withContext(kotlinx.coroutines.Dispatchers.Default) {
                 val sealed = org.astermail.android.mail.InboundAttachmentKeyStore.is_sealed(msg.id)
                 sealed to inline_image_sources(html_now, msg.id, msg.attachments, thread_attachments, sealed)
@@ -4288,7 +4412,7 @@ internal fun expanded_message(
             inline_images_memo.put(msg.id, html_now, value, sealed_now)
         }
 
-        val body_settings_state by shared_settings_view_model().state.collectAsStateWithLifecycle()
+        val body_settings_state by settings_vm.state.collectAsStateWithLifecycle()
         val plain_text_mode = org.astermail.android.api.network.should_render_plain_text(
             html_rendering_mode = body_settings_state.preferences?.html_rendering_mode,
             low_network = org.astermail.android.network.low_network_active(),
@@ -4324,7 +4448,13 @@ internal fun expanded_message(
             msg.body_html,
             msg.body,
             msg.body_plain_fallback,
+            msg.is_body_pending,
+            msg.is_undecryptable,
         ) {
+            if (msg.is_body_pending || msg.is_undecryptable) {
+                value = null
+                return@produceState
+            }
             value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                 runCatching {
                     org.astermail.android.mail.readable_plain_body(msg.body, msg.body_plain_fallback, msg.body_html)
@@ -4375,6 +4505,7 @@ internal fun expanded_message(
             email_html_view(
                 html = html_part,
                 message_key = msg.id,
+                settings_vm = settings_vm,
                 allow_external = allow_external,
                 inline_images = inline_images,
                 access_token = access_token,
@@ -4393,110 +4524,20 @@ internal fun expanded_message(
                     .testTag("message_body"),
             )
         } else if (msg.is_undecryptable) {
-            LaunchedEffect(Unit) { on_body_ready() }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = AsterSpacing.md)
-                    .acrylic(colors, RoundedCornerShape(AsterRadius.island), colors.bg_secondary)
-                    .padding(horizontal = AsterSpacing.lg, vertical = AsterSpacing.xl),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Icon(
-                    imageVector = TablerIcons.LockOff,
-                    contentDescription = null,
-                    tint = colors.warning,
-                    modifier = Modifier.size(28.dp),
-                )
-                Spacer(Modifier.height(AsterSpacing.md))
-                Text(
-                    text = stringResource(
-                        if (on_recover_data != null) R.string.decrypt_locked_by_reset_title else R.string.decrypt_failed_title,
-                    ),
-                    color = colors.text_primary,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = stringResource(
-                        if (on_recover_data != null) R.string.decrypt_locked_by_reset_body else R.string.decrypt_failed_body,
-                    ),
-                    color = colors.text_muted,
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(Modifier.height(AsterSpacing.lg))
-                if (on_recover_data != null) {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(colors.accent_blue)
-                            .clickable(onClick = on_recover_data)
-                            .padding(horizontal = 20.dp, vertical = 10.dp)
-                            .testTag("recover_data_from_message"),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = TablerIcons.LockOpen,
-                            contentDescription = null,
-                            tint = colors.on_accent,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.recover_data_title),
-                            color = colors.on_accent,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                    Spacer(Modifier.height(AsterSpacing.sm))
-                }
-                val retry_is_secondary = on_recover_data != null
-                val retry_content_color = if (retry_is_secondary) colors.accent_blue else colors.on_accent
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(
-                            if (retry_is_secondary) {
-                                Color.Transparent
-                            } else {
-                                colors.accent_blue.copy(alpha = if (retry_in_progress) 0.5f else 1f)
-                            },
-                        )
-                        .clickable(enabled = !retry_in_progress, onClick = on_retry_decrypt)
-                        .padding(horizontal = 20.dp, vertical = 10.dp)
-                        .testTag("retry_decrypt"),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = TablerIcons.Refresh,
-                        contentDescription = null,
-                        tint = retry_content_color,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(
-                            if (retry_in_progress) R.string.decrypt_retrying else R.string.retry,
-                        ),
-                        color = retry_content_color,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    if (retry_in_progress) {
-                        Spacer(Modifier.width(8.dp))
-                        org.astermail.android.design.components.aster_spinner(
-                            color = retry_content_color,
-                            stroke_width = 2.dp,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
-            }
+            locked_message_body(
+                title = stringResource(
+                    if (on_recover_data != null) R.string.decrypt_locked_by_reset_title else R.string.decrypt_failed_title,
+                ),
+                explanation = stringResource(
+                    if (on_recover_data != null) R.string.decrypt_locked_by_reset_body else R.string.decrypt_failed_body,
+                ),
+                recover_label = stringResource(R.string.recover_data_title),
+                retry_label = stringResource(if (retry_in_progress) R.string.decrypt_retrying else R.string.retry),
+                on_body_ready = on_body_ready,
+                on_recover_data = on_recover_data,
+                on_retry_decrypt = on_retry_decrypt,
+                retry_in_progress = retry_in_progress,
+            )
         } else if (text_part_resolved == null) {
             deferred_body_skeleton(
                 modifier = Modifier
@@ -4554,6 +4595,7 @@ internal fun expanded_message(
             } else email_html_view(
                 html = plain_html,
                 message_key = msg.id,
+                settings_vm = settings_vm,
                 allow_external = false,
                 access_token = access_token,
                 on_ready = on_body_ready,
@@ -8085,6 +8127,7 @@ internal fun email_html_view(
     subject: String? = null,
     on_subject_translated: (String?) -> Unit = {},
     search_key: String? = null,
+    settings_vm: SettingsViewModel = shared_settings_view_model(),
 ) {
     val webview_state = org.astermail.android.ui.common.remember_webview_state()
     val webview_usable = webview_state != false
@@ -8092,7 +8135,6 @@ internal fun email_html_view(
         if (webview_state == false) on_ready()
     }
     val colors = AsterMaterial.colors
-    val settings_vm: SettingsViewModel = shared_settings_view_model()
     val settings_state by settings_vm.state.collectAsStateWithLifecycle()
     val theme_dark = !force_light && email_theme_is_dark(colors)
     val force_dark_emails = forces_dark_emails(settings_state.preferences?.force_dark_emails == true, theme_dark)

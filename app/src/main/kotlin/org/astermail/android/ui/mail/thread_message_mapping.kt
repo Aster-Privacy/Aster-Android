@@ -26,25 +26,42 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
+import java.lang.ref.WeakReference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.astermail.android.mail.ThreadMessageDecrypted
 
-internal const val SYNC_THREAD_MAPPING_LIMIT = 3
+internal fun can_map_thread_immediately(messages: List<ThreadMessageDecrypted>): Boolean =
+    messages.size <= 3 && messages.all { it.is_undecryptable || it.is_body_pending }
 
-internal object thread_body_parts_cache {
+private class cached_parts(source: ThreadMessageDecrypted, val parts: thread_body_parts) {
+    private val original = WeakReference(source)
+
+    fun matches(message: ThreadMessageDecrypted): Boolean {
+        val prior = original.get() ?: return false
+        return prior === message || (
+            prior.is_undecryptable == message.is_undecryptable &&
+                prior.is_body_pending == message.is_body_pending &&
+                prior.body_text == message.body_text && prior.body_html == message.body_html &&
+                (prior.sealed_sent_at ?: prior.timestamp) == (message.sealed_sent_at ?: message.timestamp)
+            )
+    }
+}
+
+private object thread_body_parts_cache {
     private const val capacity = 256
-    private val store = object : LinkedHashMap<String, thread_body_parts>(64, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, thread_body_parts>?): Boolean =
+    private val store = object : LinkedHashMap<String, cached_parts>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, cached_parts>?): Boolean =
             size > capacity
     }
 
     @Synchronized
-    fun get(id: String, identity: Long): thread_body_parts? = store[id]?.takeIf { it.identity == identity }
+    fun get(message: ThreadMessageDecrypted): thread_body_parts? =
+        store[message.id]?.takeIf { it.matches(message) }?.parts
 
     @Synchronized
-    fun put(id: String, parts: thread_body_parts) {
-        store[id] = parts
+    fun put(message: ThreadMessageDecrypted, parts: thread_body_parts) {
+        store[message.id] = cached_parts(message, parts)
     }
 }
 
@@ -60,7 +77,7 @@ internal fun cached_thread_messages(
 ): List<ThreadMessage>? {
     val parts = ArrayList<thread_body_parts>(messages.size)
     for (msg in messages) {
-        parts.add(thread_body_parts_cache.get(msg.id, thread_body_identity(msg)) ?: return null)
+        parts.add(thread_body_parts_cache.get(msg) ?: return null)
     }
     return messages.mapIndexed { index, msg ->
         with_thread_attachments(thread_message_from_parts(msg, parts[index]), attachments[msg.id])
@@ -71,9 +88,8 @@ internal fun map_thread_messages(
     messages: List<ThreadMessageDecrypted>,
     attachments: Map<String, List<MessageAttachment>>,
 ): List<ThreadMessage> = messages.map { msg ->
-    val identity = thread_body_identity(msg)
-    val parts = thread_body_parts_cache.get(msg.id, identity)
-        ?: thread_body_parts_of(msg, identity).also { thread_body_parts_cache.put(msg.id, it) }
+    val parts = thread_body_parts_cache.get(msg)
+        ?: thread_body_parts_of(msg).also { thread_body_parts_cache.put(msg, it) }
     with_thread_attachments(thread_message_from_parts(msg, parts), attachments[msg.id])
 }
 
@@ -83,10 +99,13 @@ private class mapped_thread_messages(
     val messages: List<ThreadMessage>,
 )
 
-private fun List<ThreadMessage>.shares_ids_with(source: List<ThreadMessageDecrypted>): Boolean {
+internal fun List<ThreadMessage>.can_hold_thread_while_mapping(source: List<ThreadMessageDecrypted>): Boolean {
     if (isEmpty() || source.isEmpty()) return false
-    val ids = source.mapTo(HashSet(source.size)) { it.id }
-    return any { it.id in ids }
+    val by_id = source.associateBy { it.id }
+    return all { shown ->
+        val next = by_id[shown.id] ?: return@all false
+        shown.is_body_pending || (shown.is_undecryptable == next.is_undecryptable && !next.is_body_pending)
+    }
 }
 
 @Composable
@@ -100,7 +119,7 @@ internal fun mapped_thread_messages_state(
         when {
             prior != null && prior.source === source && prior.attachments === attachments -> prior.messages
             else -> cached_thread_messages(source, attachments)
-                ?: if (source.size <= SYNC_THREAD_MAPPING_LIMIT && prior?.messages?.shares_ids_with(source) != true) {
+                ?: if (can_map_thread_immediately(source)) {
                     map_thread_messages(source, attachments)
                 } else {
                     null
@@ -114,5 +133,5 @@ internal fun mapped_thread_messages_state(
     if (ready != null) return ready
     val stale = mapped.value ?: return emptyList()
     if (stale.source === source && stale.attachments === attachments) return stale.messages
-    return if (stale.messages.shares_ids_with(source)) stale.messages else emptyList()
+    return if (stale.messages.can_hold_thread_while_mapping(source)) stale.messages else emptyList()
 }
