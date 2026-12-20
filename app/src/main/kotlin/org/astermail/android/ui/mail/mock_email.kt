@@ -597,7 +597,6 @@ fun thread_message_trust_message(msg: org.astermail.android.mail.ThreadMessageDe
 }
 
 internal class thread_body_parts(
-    val identity: Long,
     val timestamp: Long,
     val body_html: String?,
     val body: String,
@@ -605,20 +604,11 @@ internal class thread_body_parts(
     val body_plain_fallback: String?,
 )
 
-internal fun thread_body_identity(msg: org.astermail.android.mail.ThreadMessageDecrypted): Long {
-    val html = msg.body_html
-    var key = msg.body_text.length.toLong() * 31L + msg.body_text.hashCode().toLong()
-    key = key * 31L + (html?.length ?: -1).toLong()
-    key = key * 31L + (html?.hashCode() ?: 0).toLong()
-    key = key * 31L + (msg.sealed_sent_at ?: msg.timestamp).hashCode().toLong()
-    return key
-}
-
-internal fun thread_body_parts_of(
-    msg: org.astermail.android.mail.ThreadMessageDecrypted,
-    identity: Long = thread_body_identity(msg),
-): thread_body_parts {
+internal fun thread_body_parts_of(msg: org.astermail.android.mail.ThreadMessageDecrypted): thread_body_parts {
     val ts = parse_iso_timestamp(msg.sealed_sent_at ?: msg.timestamp)
+    if (msg.is_undecryptable || msg.is_body_pending) {
+        return thread_body_parts(ts, null, "", "", null)
+    }
     val html = select_display_html(msg.body_text, msg.body_html)
     val display_body = select_display_body(msg.body_text, html)
     val plain_fallback = if (display_body.isBlank() && !html.isNullOrBlank()) {
@@ -627,7 +617,6 @@ internal fun thread_body_parts_of(
         null
     }
     return thread_body_parts(
-        identity = identity,
         timestamp = ts,
         body_html = html,
         body = display_body,
