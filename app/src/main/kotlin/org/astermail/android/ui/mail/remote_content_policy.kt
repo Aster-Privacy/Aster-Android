@@ -50,7 +50,8 @@ internal fun message_loads_remote_content(
     granted: Boolean,
     grant_allowed: Boolean,
     is_system_sender: Boolean,
-): Boolean = !blocked || is_system_sender || (grant_allowed && granted)
+    lockdown: Boolean,
+): Boolean = !lockdown && (!blocked || is_system_sender || (grant_allowed && granted))
 
 internal fun setting_removes_tracking_pixels(preferences: UserPreferences?): Boolean {
     if (setting_blocks_remote_images(preferences)) return true

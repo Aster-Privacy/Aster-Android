@@ -106,6 +106,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import org.astermail.android.security.LockdownStore
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
@@ -729,13 +730,22 @@ fun MailDetailScreen(
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val detail_swipe = remember_detail_swipe_state(email_id, swipe_direction)
     val settings_state by settings_vm.state.collectAsStateWithLifecycle()
-    val privacy_blocks_external = setting_blocks_remote_images(settings_state.preferences)
+    var lockdown by remember(context) { mutableStateOf(LockdownStore.is_enabled(context)) }
+    DisposableEffect(context) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+            lockdown = LockdownStore.is_enabled(context)
+        }
+        LockdownStore.register_listener(context, listener)
+        lockdown = LockdownStore.is_enabled(context)
+        onDispose { LockdownStore.unregister_listener(context, listener) }
+    }
+    val privacy_blocks_external = lockdown || setting_blocks_remote_images(settings_state.preferences)
     val traffic_blocks_external = org.astermail.android.network.low_network_active()
     val block_external_images = privacy_blocks_external || traffic_blocks_external
     val blocked_for_traffic_only = traffic_blocks_external && !privacy_blocks_external
     val offer_always_allow_external =
-        settings_state.preferences?.load_remote_images != "never"
-    val image_grant_allowed = allows_remote_image_grant(settings_state.preferences)
+        !lockdown && settings_state.preferences?.load_remote_images != "never"
+    val image_grant_allowed = !lockdown && allows_remote_image_grant(settings_state.preferences)
     val thread_state by mail_vm.thread_state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val reactions_enabled = settings_state.preferences?.reactions_enabled != false
@@ -1959,6 +1969,7 @@ fun MailDetailScreen(
                                 granted = msg.id in allow_external_ids,
                                 grant_allowed = image_grant_allowed,
                                 is_system_sender = is_system_sender,
+                                lockdown = lockdown,
                             ),
                             blocked_for_traffic = blocked_for_traffic_only,
                             offer_load_once = image_grant_allowed,
@@ -2614,6 +2625,7 @@ internal fun detail_top_bar(
                         granted = msg.id in allow_external_ids,
                         grant_allowed = image_grant_allowed,
                         is_system_sender = is_aster_system_sender(msg),
+                        lockdown = LockdownStore.is_enabled(context),
                     )
                     val print_sanitize_options =
                         remote_content_sanitize_options(settings_state.preferences)
@@ -9097,6 +9109,7 @@ internal fun email_html_view(
                 val client = email_image_client(ctx)
                 return try {
                     fun fetch_once(target: String, bearer: String): okhttp3.Response {
+                        if (LockdownStore.is_enabled(ctx)) throw java.io.IOException()
                         val req = okhttp3.Request.Builder()
                             .url(target)
                             .header("Authorization", "Bearer $bearer")

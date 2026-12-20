@@ -46,6 +46,7 @@ class RemoteImagePrefetchTest {
         assertFalse(arrival_prefetch_allowed(on.copy(prefetch_on_arrival = false), always, unmetered = true))
         assertFalse(arrival_prefetch_allowed(on.copy(keep_images = false), always, unmetered = true))
         assertFalse(arrival_prefetch_allowed(on, always, unmetered = true, low_network = true))
+        assertFalse(arrival_prefetch_allowed(on, always, unmetered = true, lockdown = true))
         assertFalse(arrival_prefetch_allowed(on, always.copy(html_rendering_mode = "plain_text"), unmetered = true))
     }
 

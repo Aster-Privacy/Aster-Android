@@ -205,8 +205,10 @@ private fun proxied_image_response(context: Context, requested: String): WebReso
 internal fun fetch_proxied_image(context: Context, url: String): okhttp3.Response? {
     val token = current_access_token(context)
     val client = side_view_image_client()
-    fun fetch_once(target: String, bearer: String?): okhttp3.Response? =
-        proxied_image_request(target, bearer)?.let { client.newCall(it).execute() }
+    fun fetch_once(target: String, bearer: String?): okhttp3.Response? {
+        if (org.astermail.android.security.LockdownStore.is_enabled(context)) return null
+        return proxied_image_request(target, bearer)?.let { client.newCall(it).execute() }
+    }
     fun fetch(bearer: String?): okhttp3.Response? {
         var target = url
         var response = fetch_once(target, bearer) ?: return null
