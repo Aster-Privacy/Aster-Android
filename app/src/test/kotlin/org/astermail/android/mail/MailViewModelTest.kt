@@ -4762,10 +4762,18 @@ class MailViewModelTest {
         return toasts
     }
 
+    private suspend fun TestScope.index_draft_rows() {
+        coEvery { repository.fetch_all_for_search(any()) } returns Result.success(fake_draft_page(2).items)
+        vm.build_search_index()
+        advanceUntilIdle()
+        assertEquals(listOf("id_1", "id_2"), vm.search_state.value.all_items.map { it.id }.sorted())
+    }
+
     @Test
     fun `discarding a server draft deletes it from drafts and lowers the drafts count`() = runTest {
         val deleted = record_draft_deletes()
         val toasts = open_drafts_with_one_counted()
+        index_draft_rows()
         coEvery { repository.get_stats() } returns Result.success(MailUserStatsResponse(drafts = 1))
         val trashed = java.util.Collections.synchronizedList(mutableListOf<List<String>>())
         coEvery { repository.trash(any(), any(), any(), any()) } answers {
@@ -4775,6 +4783,7 @@ class MailViewModelTest {
 
         vm.trash(listOf("id_1"))
         runCurrent()
+        assertEquals(listOf("id_2"), vm.search_state.value.all_items.map { it.id })
         assertEquals(1, vm.inbox_state.value.stats?.drafts)
         toasts.last().on_timeout!!.invoke()
         advanceUntilIdle()
@@ -4782,6 +4791,7 @@ class MailViewModelTest {
         assertEquals(emptyList<List<String>>(), trashed)
         assertEquals(listOf("id_1"), deleted)
         assertEquals(1, vm.inbox_state.value.items.size)
+        assertEquals(listOf("id_2"), vm.search_state.value.all_items.map { it.id }.sorted())
         assertEquals(1, vm.inbox_state.value.stats?.drafts)
     }
 
@@ -4789,30 +4799,55 @@ class MailViewModelTest {
     fun `undoing a draft discard keeps the draft and its count`() = runTest {
         val deleted = record_draft_deletes()
         val toasts = open_drafts_with_one_counted()
+        index_draft_rows()
 
         vm.trash(listOf("id_1"))
         runCurrent()
+        assertEquals(listOf("id_2"), vm.search_state.value.all_items.map { it.id })
         toasts.last().on_undo!!.invoke()
         toasts.last().on_timeout?.invoke()
         advanceUntilIdle()
 
         assertEquals(emptyList<String>(), deleted)
         assertEquals(2, vm.inbox_state.value.items.size)
+        assertEquals(listOf("id_1", "id_2"), vm.search_state.value.all_items.map { it.id }.sorted())
         assertEquals(2, vm.inbox_state.value.stats?.drafts)
+    }
+
+    @Test
+    fun `a pending draft discard cannot remove or restore drafts after switching accounts`() = runTest {
+        val deleted = record_draft_deletes()
+        val toasts = open_drafts_with_one_counted()
+        index_draft_rows()
+        vm.trash(listOf("id_1"))
+        runCurrent()
+        val event = toasts.last()
+
+        vm.reset_for_account_switch()
+        event.on_undo!!.invoke()
+        event.on_timeout!!.invoke()
+        advanceUntilIdle()
+
+        assertTrue(vm.search_state.value.all_items.isEmpty())
+        assertTrue(vm.inbox_state.value.items.isEmpty())
+        assertEquals(emptyList<String>(), deleted)
     }
 
     @Test
     fun `a failed draft discard restores the drafts count`() = runTest {
         val toasts = open_drafts_with_one_counted()
+        index_draft_rows()
         coEvery { repository.delete_draft(any()) } returns Result.failure(IllegalStateException("offline"))
         coEvery { repository.get_stats() } returns Result.failure(IllegalStateException("offline"))
 
         vm.trash(listOf("id_1"))
         runCurrent()
+        assertEquals(listOf("id_2"), vm.search_state.value.all_items.map { it.id })
         toasts.last().on_timeout!!.invoke()
         advanceUntilIdle()
 
         assertEquals(2, vm.inbox_state.value.items.size)
+        assertEquals(listOf("id_1", "id_2"), vm.search_state.value.all_items.map { it.id }.sorted())
         assertEquals(2, vm.inbox_state.value.stats?.drafts)
     }
 
