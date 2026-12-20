@@ -53,7 +53,7 @@ class RecoveryBackupReplayTest {
 
     private val dispatcher = StandardTestDispatcher()
     private val email = "user@astermail.org"
-    private val code = "ASTER-ABCD-EFGH-IJKL"
+    private val code = "ASTER-ABCD-EFGH-IJKL-MNOP"
     private lateinit var application: android.app.Application
     private lateinit var recovery_api: RecoveryApi
     private lateinit var prefs: fake_prefs
@@ -139,11 +139,11 @@ class RecoveryBackupReplayTest {
     }
 
     @Test
-    fun `recovery still opens a backup written before generations existed`() = runTest {
+    fun `recovery refuses a backup without a generation even on the first device`() = runTest {
         val vm = recover_with(legacy_backup_response("legacy"))
         advanceUntilIdle()
 
-        assertEquals(RecoveryStep.password, vm.state.value.step)
-        assertEquals(null, vm.state.value.error)
+        assertNotEquals(RecoveryStep.password, vm.state.value.step)
+        assertEquals("invalid recovery code", vm.state.value.error)
     }
 }

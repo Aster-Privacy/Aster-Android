@@ -241,7 +241,6 @@ class OneTimePqReplyTest {
     private suspend fun one_time_reply(body: String): String {
         val sealed = JSONObject(encryptor.encrypt_confirmed(replier, listOf(me), body, allow_non_post_quantum = true)!!)
         val recipient = sealed.getJSONObject("recipients").getJSONObject(me)
-        recipient.remove("x3dh_v")
         recipient.remove("recovery")
         local_states.clear()
         server_states.clear()
@@ -260,10 +259,19 @@ class OneTimePqReplyTest {
         val recipient = sealed_for_me(reply)
         assertEquals(onetime_key_id, recipient.getInt("pq_key_id"))
         assertTrue(recipient.has("pq_ciphertext"))
-        assertTrue(!recipient.has("x3dh_v"))
+        assertEquals(X3dh.VERSION_TRANSCRIPT_BOUND, recipient.getInt("x3dh_v"))
         assertTrue(!recipient.has("recovery"))
         assertEquals("thanks, see you then", open(reply, "ios-reply-1"))
         assertNull(pq_secrets[onetime_key_id])
+    }
+
+    @Test
+    fun `a reply without the negotiated version is not opened as a legacy reply`() = runTest {
+        val envelope = JSONObject(one_time_reply("versioned reply"))
+        envelope.getJSONObject("recipients").getJSONObject(me).remove("x3dh_v")
+        val result = runCatching { open(envelope.toString(), "missing-version") }
+        assertTrue(result.getOrNull() != "versioned reply")
+        assertTrue(local_states.isEmpty())
     }
 
     @Test

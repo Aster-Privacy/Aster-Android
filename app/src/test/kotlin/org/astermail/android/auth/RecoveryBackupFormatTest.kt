@@ -123,8 +123,8 @@ class RecoveryBackupFormatTest {
     }
 
     @Test
-    fun `the floor applies to a legacy backup once the user has a newer one`() {
-        val floors = RecoveryBackupFloors(fake_prefs())
+    fun `the floor applies in compatibility mode once the user has a newer backup`() {
+        val floors = RecoveryBackupFloors(fake_prefs()) { false }
         val key = random(32)
         val legacy = legacy_seal(vault("legacy"), key)
 

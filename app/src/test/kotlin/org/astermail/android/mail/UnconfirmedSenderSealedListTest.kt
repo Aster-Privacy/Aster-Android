@@ -41,7 +41,6 @@ import org.astermail.android.storage.SessionKeyStore
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
-import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -245,7 +244,7 @@ class UnconfirmedSenderSealedListTest {
 
             assertFalse(InboundAttachmentKeyStore.is_sealed(id))
             assertEquals(listOf("att-$id-0", "att-$id-1"), shown_rows(id))
-            assertArrayEquals(stored_bytes, zero_nonce_open(id))
+            assert_refused(id)
         }
     }
 

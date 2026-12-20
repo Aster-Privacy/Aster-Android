@@ -36,7 +36,6 @@ import org.astermail.android.storage.SessionKeyStore
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
-import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -203,20 +202,13 @@ class SealedListRetentionTest {
     }
 
     @Test
-    fun old_mail_without_a_list_keeps_its_files() {
+    fun old_mail_without_a_list_still_needs_an_attachment_key() {
         fill_other_lists()
         InboundAttachmentKeyStore.note_body_checked("legacy-item")
 
         assertFalse(InboundAttachmentKeyStore.is_sealed("legacy-item"))
         assertTrue(InboundAttachmentKeyStore.is_row_listed("legacy-item", 0))
-        val opened = MailRepository.decrypt_attachment_bytes(
-            b64(server_bytes),
-            b64(ByteArray(12)),
-            "",
-            "legacy-item",
-            0,
-        )
-        assertArrayEquals(server_bytes, opened)
+        assert_refused("legacy-item")
         assertEquals(0, saved.keys.count { it.endsWith(":legacy-item") })
     }
 

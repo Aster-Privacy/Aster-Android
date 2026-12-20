@@ -475,14 +475,14 @@ class RatchetEncryptorIdentityPinTest {
 
         val first = send().getOrThrow()
         assertNotNull(first)
-        assertNull(recipient_x3dh_version(first!!))
+        assertEquals(X3dh.VERSION_TRANSCRIPT_BOUND, recipient_x3dh_version(first!!))
 
         val synced = saved.captured
-        synced.bootstrap = synced.bootstrap!!.copy(x3dh_version = 2)
+        synced.bootstrap = synced.bootstrap!!.copy(x3dh_version = X3dh.VERSION_KEY_BOUND)
         coEvery { state_store.load(conversation_id) } returns synced
 
         val second = send().getOrThrow()
-        assertEquals(2, recipient_x3dh_version(second!!))
+        assertEquals(X3dh.VERSION_KEY_BOUND, recipient_x3dh_version(second!!))
     }
 
     @Test
@@ -504,7 +504,7 @@ class RatchetEncryptorIdentityPinTest {
     }
 
     @Test
-    fun `bundle advertising only version 1 keeps the legacy x3dh`() = runTest {
+    fun `version one advertisement does not lower the transcript floor`() = runTest {
         bundle = bundle.copy(x3dh_max_version = 1)
         coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } returns bundle
         every { identity_pins.evaluate(conversation_id, any(), recipient_identity_b64) } returns
@@ -513,8 +513,8 @@ class RatchetEncryptorIdentityPinTest {
         coEvery { state_store.save(capture(saved)) } returns Unit
 
         val first = send().getOrThrow()
-        assertNull(recipient_x3dh_version(first!!))
-        assertNull(saved.captured.bootstrap?.x3dh_version)
+        assertEquals(X3dh.VERSION_TRANSCRIPT_BOUND, recipient_x3dh_version(first!!))
+        assertEquals(X3dh.VERSION_TRANSCRIPT_BOUND, saved.captured.bootstrap?.x3dh_version)
     }
 
     private fun recipient_lane(envelope: String): RecoveryLaneData? {

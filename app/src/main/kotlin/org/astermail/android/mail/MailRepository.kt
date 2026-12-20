@@ -8140,6 +8140,7 @@ class MailRepository @Inject constructor(
                 message_id,
                 attachment_manifest,
                 ratchet_candidate?.let { ratchet_body_digest(it) },
+                verified_sender = ratchet_verified,
             ) &&
             message_id != null
         ) {
@@ -10878,6 +10879,7 @@ class MailRepository @Inject constructor(
             if (encrypted_data_b64.length > max_attachment_base64_chars) {
                 throw IllegalStateException("attachment payload exceeds the supported size")
             }
+            if (mail_item_id != null && seq_num == null) throw AttachmentKeyUnavailableException()
             if (mail_item_id != null && seq_num != null && InboundAttachmentKeyStore.is_sealed(mail_item_id)) {
                 val sealed_entry = InboundAttachmentKeyStore.entry(mail_item_id, seq_num)
                     ?: throw AttachmentKeyUnavailableException()
@@ -10935,20 +10937,31 @@ class MailRepository @Inject constructor(
             val plaintext = try {
                 val ciphertext = android.util.Base64.decode(encrypted_data_b64, android.util.Base64.DEFAULT)
                 val nonce = android.util.Base64.decode(data_nonce_b64, android.util.Base64.DEFAULT)
-                open_attachment_ciphertext(ciphertext, key, nonce, seq_num)
+                try {
+                    open_attachment_ciphertext(ciphertext, key, nonce, seq_num)
+                } catch (failure: javax.crypto.AEADBadTagException) {
+                    if (!entry.sealed || !entry.manifest_verified || entry.sha256?.length != 64 || key.size != 32) {
+                        throw failure
+                    }
+                    aes_gcm_decrypt_bytes(ciphertext, key, nonce)
+                }
             } catch (_: Exception) {
                 throw AttachmentIntegrityException()
             } finally {
                 key.fill(0)
             }
             if (entry.size != null && plaintext.size.toLong() != entry.size) {
+                plaintext.fill(0)
                 throw AttachmentIntegrityException()
             }
             val expected_digest = entry.sha256
             if (expected_digest != null) {
                 val digest = MessageDigest.getInstance("SHA-256").digest(plaintext)
                     .joinToString("") { "%02x".format(it.toInt() and 0xff) }
-                if (digest != expected_digest) throw AttachmentIntegrityException()
+                if (digest != expected_digest) {
+                    plaintext.fill(0)
+                    throw AttachmentIntegrityException()
+                }
             }
             return plaintext
         }

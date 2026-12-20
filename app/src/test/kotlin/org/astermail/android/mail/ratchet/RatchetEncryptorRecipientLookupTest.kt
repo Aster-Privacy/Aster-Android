@@ -150,18 +150,19 @@ class RatchetEncryptorRecipientLookupTest {
         return java.util.Base64.getEncoder().encodeToString(armored.toByteArray(Charsets.UTF_8))
     }
 
-    private fun account_bound_bundle(): PrekeyBundleResponse = PrekeyBundleResponse(
+    private fun account_bound_bundle(pq: String? = null): PrekeyBundleResponse = PrekeyBundleResponse(
         user_id = "u_1",
         kem_identity_key = recipient_identity_b64,
         signed_prekey = recipient_spk_b64,
         signed_prekey_signature = signed(PrekeyBindingSigner.canonical_binding(recipient_identity_b64, recipient_spk_b64)),
+        pq_kem_public_key = pq,
         signing_public_key = signing_public_key_b64,
         x3dh_max_version = HandshakeV5.VERSION,
         account_signature = signed(
             PrekeyBindingSigner.canonical_binding_v3(
                 kem_identity_key_b64 = recipient_identity_b64,
                 signed_prekey_b64 = recipient_spk_b64,
-                pq_identity_key_b64 = null,
+                pq_identity_key_b64 = pq,
                 signing_public_key_b64 = signing_public_key_b64,
                 x3dh_max_version = HandshakeV5.VERSION,
             ),
@@ -247,6 +248,7 @@ class RatchetEncryptorRecipientLookupTest {
 
     @Test
     fun `tagged recipient resolves to the primary keys and sends version five`() = runTest {
+        serve(account_bound_bundle(RatchetCrypto.b64_encode(RatchetCrypto.ml_kem_768_generate_keypair().public_key)))
         val data = recipient_data(send(tagged_email).getOrThrow(), tagged_email)
 
         assertEquals(HandshakeV5.VERSION, data.x3dh_v)
@@ -320,13 +322,11 @@ class RatchetEncryptorRecipientLookupTest {
     }
 
     @Test
-    fun `downgraded alias bundle still sends when version five was never remembered`() = runTest {
+    fun `downgraded alias bundle cannot go below a remembered version four`() = runTest {
         downgraded_to(X3dh.VERSION_ONE_TIME_BOUND)
 
-        val data = recipient_data(send(primary_email).getOrThrow(), primary_email)
-
-        assertTrue((data.x3dh_v ?: 0) < HandshakeV5.VERSION)
-        assertNull(data.ifp)
+        assertTrue(send(primary_email).exceptionOrNull() is HandshakeFloorRefusedException)
+        coVerify(exactly = 0) { state_store.save(any()) }
     }
 
     @Test

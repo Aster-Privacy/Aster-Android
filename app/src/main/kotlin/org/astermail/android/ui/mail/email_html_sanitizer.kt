@@ -369,7 +369,8 @@ object EmailHtmlSanitizer {
         val doc = Jsoup.parseBodyFragment(html).apply { outputSettings(raw_output_settings()) }
         for (img in doc.select("img")) {
             val src = remote_image_source(img)
-            if (src == null) {
+            val primary = img.attr("src").trim()
+            if (src == null || (primary.isNotEmpty() && is_local_image_source(primary))) {
                 img.removeAttr("srcset")
                 img.removeAttr("sizes")
                 continue
