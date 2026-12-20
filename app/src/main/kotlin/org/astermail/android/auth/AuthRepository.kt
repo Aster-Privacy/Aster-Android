@@ -1679,6 +1679,16 @@ class AuthRepository @Inject constructor(
         absorb_data_kek(org.json.JSONObject(vault_json))
         signup_data_kek.fill(0)
 
+        save_signup_preferences(stored_identity) { request ->
+            val client = scoped_session_client(access, null, null)
+            try {
+                org.astermail.android.api.preferences.PreferencesApiImpl(client)
+                    .save_encrypted_preferences_if_version(request)
+            } finally {
+                client.close()
+            }
+        }
+
         runCatching { system_folder_bootstrap.ensure_system_folders() }
 
         runCatching { login_salt_records.put(login_record_keys(user_hash, canonical_email), salt_bytes) }

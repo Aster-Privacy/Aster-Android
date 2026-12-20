@@ -43,8 +43,9 @@ internal fun arrival_prefetch_allowed(
     preferences: UserPreferences?,
     unmetered: Boolean,
     low_network: Boolean = false,
+    lockdown: Boolean = false,
 ): Boolean =
-    settings.keep_images &&
+    !lockdown && settings.keep_images &&
         settings.prefetch_on_arrival &&
         unmetered &&
         preferences != null &&
@@ -127,6 +128,7 @@ internal object arrival_image_prefetch {
                 preferences = preferences(),
                 unmetered = on_unmetered_network(context),
                 low_network = low_network_state.extend_timeouts(),
+                lockdown = org.astermail.android.security.LockdownStore.is_enabled(context),
             )
 
     private fun fetch_and_store(context: Context, account: String, url: String): prefetch_outcome {

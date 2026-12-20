@@ -154,10 +154,25 @@ class RemoteContentPolicyTest {
         assertTrue(allows_remote_image_grant(preferences("ask")))
         assertTrue(allows_remote_image_grant(preferences("always")))
 
-        assertFalse(message_loads_remote_content(blocked = true, granted = true, grant_allowed = false, is_system_sender = false))
-        assertTrue(message_loads_remote_content(blocked = true, granted = true, grant_allowed = true, is_system_sender = false))
-        assertFalse(message_loads_remote_content(blocked = true, granted = false, grant_allowed = true, is_system_sender = false))
-        assertTrue(message_loads_remote_content(blocked = false, granted = false, grant_allowed = false, is_system_sender = false))
-        assertTrue(message_loads_remote_content(blocked = true, granted = false, grant_allowed = false, is_system_sender = true))
+        assertFalse(message_loads_remote_content(blocked = true, granted = true, grant_allowed = false, is_system_sender = false, lockdown = false))
+        assertTrue(message_loads_remote_content(blocked = true, granted = true, grant_allowed = true, is_system_sender = false, lockdown = false))
+        assertFalse(message_loads_remote_content(blocked = true, granted = false, grant_allowed = true, is_system_sender = false, lockdown = false))
+        assertTrue(message_loads_remote_content(blocked = false, granted = false, grant_allowed = false, is_system_sender = false, lockdown = false))
+        assertTrue(message_loads_remote_content(blocked = true, granted = false, grant_allowed = false, is_system_sender = true, lockdown = false))
+    }
+
+    @Test
+    fun lockdown_blocks_body_and_print_including_system_mail_and_existing_grants() {
+        for (system in listOf(true, false)) {
+            for (blocked in listOf(true, false)) {
+                assertFalse(message_loads_remote_content(
+                    blocked = blocked,
+                    granted = true,
+                    grant_allowed = true,
+                    is_system_sender = system,
+                    lockdown = true,
+                ))
+            }
+        }
     }
 }
