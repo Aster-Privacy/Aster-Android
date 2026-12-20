@@ -6094,6 +6094,7 @@ class MailViewModel @Inject constructor(
     private fun delete_draft_items(item_ids: List<String>) {
         if (item_ids.isEmpty()) return
         val id_set = item_ids.toHashSet()
+        val gen = account_generation
         val previous = _inbox_state.value.items
         val removed_items = previous.filter { it.id in id_set }
         _inbox_state.value = _inbox_state.value.copy(
@@ -6102,23 +6103,34 @@ class MailViewModel @Inject constructor(
         val counted_drafts = id_set.mapNotNullTo(HashSet()) { repository.server_draft_id_for(it) }.size
         val stats_change = begin_stats_delta(StatsDelta(drafts = -counted_drafts))
         pending_removed_ids.addAll(id_set)
-        protect_removed(id_set)
+        protect_removed(id_set, "drafts")
+        val search_removed = remove_search_items(item_ids)
+        fun restore_drafts() {
+            revert_stats_delta(stats_change)
+            pending_removed_ids.removeAll(id_set)
+            clear_removal_protection(id_set)
+            undo_local_restore(removed_items)
+            undo_search_restore(search_removed)
+        }
+
         val phase = java.util.concurrent.atomic.AtomicInteger(DRAFT_DISCARD_PENDING)
         val go = kotlinx.coroutines.CompletableDeferred<Unit>()
         val deletion = repository.durable_async {
             kotlinx.coroutines.withTimeoutOrNull(DRAFT_DISCARD_MAX_WAIT_MS) { go.await() }
             if (!phase.compareAndSet(DRAFT_DISCARD_PENDING, DRAFT_DISCARD_STARTED)) return@durable_async null
-            item_ids.map { id -> repository.delete_draft(id).isSuccess }.all { it }
+            item_ids.map { id ->
+                if (gen != account_generation) return@durable_async null
+                repository.delete_draft(id).isSuccess
+            }.all { it }
         }
         _toast_events.tryEmit(
             ToastEvent(
                 message = context.resources.getQuantityString(R.plurals.draft_deleted, item_ids.size, item_ids.size),
                 undo_label = context.getString(R.string.undo),
                 on_undo = {
-                    if (phase.compareAndSet(DRAFT_DISCARD_PENDING, DRAFT_DISCARD_UNDONE)) {
+                    if (gen == account_generation && phase.compareAndSet(DRAFT_DISCARD_PENDING, DRAFT_DISCARD_UNDONE)) {
                         go.complete(Unit)
-                        revert_stats_delta(stats_change)
-                        undo_local_restore(removed_items)
+                        restore_drafts()
                     }
                 },
                 on_timeout = { go.complete(Unit) },
@@ -6126,20 +6138,21 @@ class MailViewModel @Inject constructor(
         )
         viewModelScope.launch {
             try {
-                when (deletion.await()) {
+                val result = deletion.await()
+                if (gen != account_generation) return@launch
+                when (result) {
                     true -> {
                         confirm_stats_delta(stats_change)
                         load_stats()
                     }
                     false -> {
-                        revert_stats_delta(stats_change)
-                        undo_local_restore(removed_items)
+                        restore_drafts()
                         emit_toast(context.getString(R.string.failed_to_delete_draft))
                     }
                     null -> Unit
                 }
             } finally {
-                pending_removed_ids.removeAll(id_set)
+                if (gen == account_generation) pending_removed_ids.removeAll(id_set)
             }
         }
     }
@@ -6488,8 +6501,7 @@ class MailViewModel @Inject constructor(
         clear_removal_protection(item_ids)
     }
 
-    private fun protect_removed(item_ids: Collection<String>) {
-        val folder = _inbox_state.value.current_folder
+    private fun protect_removed(item_ids: Collection<String>, folder: String = _inbox_state.value.current_folder) {
         val until = System.currentTimeMillis() + REMOVAL_PROTECTION_MS
         item_ids.forEach { removed_protected_until[folder to it] = until }
     }
@@ -7434,12 +7446,15 @@ class MailViewModel @Inject constructor(
 
     fun load_search_folder(folder: String) {
         val item_type = search_folder_item_type(folder) ?: return
+        val gen = account_generation
         if (!search_folders_loading.add(folder)) return
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 repository.fetch_folder_for_search(folder).onSuccess { items ->
                     _search_state.update { state ->
-                        state.copy(all_items = replace_search_folder_items(state.all_items, item_type, items))
+                        if (gen != account_generation) return@update state
+                        val visible = if (item_type == "draft") strip_removed(items, folder) else items
+                        state.copy(all_items = replace_search_folder_items(state.all_items, item_type, visible))
                     }
                     if (item_type == "sent") search_index_manager.index_folder_bodies(items)
                 }
