@@ -47,6 +47,20 @@ class invite_storage_test {
     }
 
     @Test
+    fun format_and_revision_floors_survive_reopening() {
+        val storage = org.astermail.android.storage.InMemoryPrefs()
+        val first = invite_calendar_ledger(storage)
+        first.record("event", calendar_format_v3)
+        first.observe_revision("event", 6L)
+        val second = invite_calendar_ledger(storage)
+        second.record("event", 2)
+        second.observe_revision("event", 1L)
+        assertTrue(second.rejects("event", 2))
+        assertFalse(second.rejects("other", 2))
+        assertEquals(6L, second.known_revision("event"))
+    }
+
+    @Test
     fun answers_are_keyed_by_account_uid_and_occurrence() {
         val storage = memory_storage()
         val answers = invite_answers(storage) { 10L }

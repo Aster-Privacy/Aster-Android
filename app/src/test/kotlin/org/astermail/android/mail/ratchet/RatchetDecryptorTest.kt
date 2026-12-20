@@ -1376,7 +1376,7 @@ class RatchetDecryptorTest {
     }
 
     @Test
-    fun `a lane without its sender part shows its body as unverified once the sender has sent a bound lane`() = runTest {
+    fun `a lane without its sender part is refused once the sender has sent a bound lane`() = runTest {
         val fixture = build_fixture()
         val (body, stale_state) = lane_only_body(fixture, RecoveryLaneBinding.TRANSCRIPT)
         val plaintext_cache = mockk<RatchetPlaintextCache>(relaxed = true)
@@ -1385,9 +1385,8 @@ class RatchetDecryptorTest {
         assertEquals("third message", decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_lane"))
         val planted = decryptor.try_decrypt(without_sender_part(body), listOf(recipient_email), sender_email, "msg_planted")
 
-        assertEquals("third message", planted)
-        coVerify(exactly = 1) { plaintext_cache.put("msg_planted", "third message", true, any(), any()) }
-        coVerify(exactly = 0) { plaintext_cache.put("msg_planted", any(), false, any(), any()) }
+        assertEquals(RATCHET_UNDECRYPTABLE_SENTINEL, planted)
+        coVerify(exactly = 0) { plaintext_cache.put("msg_planted", any(), any(), any(), any()) }
     }
 
     @Test
@@ -1405,8 +1404,23 @@ class RatchetDecryptorTest {
     }
 
     @Test
-    fun `a lane without its sender part keeps the warning for a pinned sender`() = runTest {
+    fun `a lane without its sender part keeps the warning for a known but unpinned sender`() = runTest {
         assertTrue(lane_cache_flag(binding = RecoveryLaneBinding.NONE, continuity = SenderIdentityContinuity.KNOWN))
+    }
+
+    @Test
+    fun `a pinned sender with no sender binding is refused without caching plaintext`() = runTest {
+        val fixture = build_fixture()
+        val (body, stale_state) = lane_only_body(fixture, RecoveryLaneBinding.NONE)
+        val plaintext_cache = mockk<RatchetPlaintextCache>(relaxed = true)
+        val store = known_sender_store(fixture)
+        store.pin_lane_sender(sender_email)
+        val decryptor = lane_decryptor(fixture, stale_state, plaintext_cache, escrow_returning(null), store)
+        assertEquals(
+            RATCHET_UNDECRYPTABLE_SENTINEL,
+            decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_lane"),
+        )
+        coVerify(exactly = 0) { plaintext_cache.put(any(), any(), any(), any(), any()) }
     }
 
     @Test

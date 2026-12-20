@@ -35,6 +35,7 @@ import org.astermail.android.ui.common.write_sensitive_to_clipboard
 class MailNotificationActionReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
+        if (!notification_unlocked(context)) return
         val app = context.applicationContext
         run_async { handle(app, intent) }
     }

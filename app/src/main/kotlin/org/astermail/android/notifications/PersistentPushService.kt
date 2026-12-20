@@ -169,6 +169,10 @@ class PersistentPushService : Service() {
             stop_cleanly()
             return START_NOT_STICKY
         }
+        if (intent?.getBooleanExtra("account_changed", false) == true) {
+            generation.incrementAndGet()
+            close_socket()
+        }
         if (!authenticated) connect()
         return START_STICKY
     }
@@ -599,12 +603,13 @@ class PersistentPushService : Service() {
             if (enabled) start(context) else stop(context)
         }
 
-        fun start_if_enabled(context: Context) {
-            if (is_enabled(context)) start(context)
+        fun start_if_enabled(context: Context, account_changed: Boolean = false) {
+            if (is_enabled(context)) start(context, account_changed)
         }
 
-        fun start(context: Context) {
+        fun start(context: Context, account_changed: Boolean = false) {
             val intent = Intent(context.applicationContext, PersistentPushService::class.java)
+                .putExtra("account_changed", account_changed)
             synchronized(start_lock) {
                 val started = runCatching {
                     androidx.core.content.ContextCompat.startForegroundService(

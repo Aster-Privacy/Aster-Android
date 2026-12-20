@@ -235,13 +235,18 @@ class calendar_vault_keys(
     }
 
     private fun open_json(envelope: Pair<String, String>): JSONObject? {
-        val passphrase = session_key_store.get_passphrase() ?: return null
+        val owner = session_key_store.get_user_id()
         val ciphertext = decode_b64(envelope.first) ?: return null
         val nonce = decode_b64(envelope.second) ?: return null
+        val passphrase = session_key_store.get_passphrase() ?: return null
         return try {
             val plain = open_vault(ciphertext, nonce, passphrase)
             try {
-                JSONObject(String(plain, Charsets.UTF_8))
+                val vault = JSONObject(String(plain, Charsets.UTF_8))
+                val generation = org.astermail.android.crypto.storage_rotation.vault_generation(vault)
+                if (owner != session_key_store.get_user_id() || generation < session_key_store.vault_generation_floor()) return null
+                session_key_store.raise_vault_generation_floor(generation)
+                vault
             } finally {
                 plain.fill(0)
             }

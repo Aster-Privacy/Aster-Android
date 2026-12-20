@@ -976,6 +976,7 @@ class AuthRepository @Inject constructor(
             throw AuthSaltCollisionException("auth salt equals the vault key salt")
         }
         withContext(NonCancellable) {
+            prepare_account_change()
             install_session_tokens(access, login_resp.refresh_token, null)
             session_key_store.put(password_hash_bytes)
             session_key_store.put_passphrase(password_bytes)
@@ -984,11 +985,7 @@ class AuthRepository @Inject constructor(
             session_key_store.put_user_id(login_resp.user_id)
             mail_repository.mark_account_live(login_resp.user_id)
             session_key_store.put_user_email(login_resp.email)
-            session_key_store.put_encrypted_vault(
-                login_resp.encrypted_vault,
-                login_resp.vault_nonce,
-                reported_vault_kdf(login_resp.vault_kdf_iterations),
-            )
+
 
             try {
                 val vault_bytes = base64_decode(login_resp.encrypted_vault)
@@ -1001,17 +998,13 @@ class AuthRepository @Inject constructor(
                     login_resp.vault_kdf_iterations,
                     login_resp.vault_recovered_write_count,
                 )
-                if (unwrapped.iterations != session_key_store.get_vault_kdf_iterations()) {
-                    session_key_store.put_encrypted_vault(
-                        login_resp.encrypted_vault,
-                        login_resp.vault_nonce,
-                        unwrapped.iterations,
-                    )
-                }
+
                 val vault_plain = unwrapped.plaintext
                 val vault_json = String(vault_plain, Charsets.UTF_8)
                 vault_plain.fill(0)
                 val vault_obj = org.json.JSONObject(vault_json)
+                if (org.astermail.android.crypto.storage_rotation.is_rolled_back_vault(vault_obj, session_key_store.vault_generation_floor())) throw ApiError.NetworkError
+                session_key_store.put_encrypted_vault(login_resp.encrypted_vault, login_resp.vault_nonce, unwrapped.iterations)
                 val identity_key = vault_obj.optString("identity_key", "")
                     .ifBlank { vault_obj.optString("identity_private_key", "") }
                 if (identity_key.isNotBlank()) {
@@ -1044,7 +1037,7 @@ class AuthRepository @Inject constructor(
             }
 
             val profile = runCatching { withTimeoutOrNull(8_000L) { auth_api.me() } }.getOrNull()
-            profile?.let { LockdownStore.set_enabled(context, it.lockdown_mode_enabled) }
+            profile?.takeIf { it.user_id == login_resp.user_id }?.let { LockdownStore.set_enabled(context, it.lockdown_mode_enabled) }
             val previous_account = if (profile == null) {
                 account_store.get_all().firstOrNull { it.id == login_resp.user_id }
             } else {
@@ -1069,7 +1062,7 @@ class AuthRepository @Inject constructor(
         }
         runCatching { UnifiedPushState.clear_backend_registration(context) }
         runCatching { UnifiedPushState.sync_registration(context) }
-        runCatching { org.astermail.android.notifications.PersistentPushService.start_if_enabled(context) }
+        runCatching { org.astermail.android.notifications.PersistentPushService.start_if_enabled(context, account_changed = true) }
         background_scope.launch { runCatching { ensure_pgp_key_published() } }
         background_scope.launch { runCatching { system_folder_bootstrap.ensure_system_folders() } }
         schedule_ratchet_bootstrap(bypass_debounce = true)
@@ -1663,6 +1656,7 @@ class AuthRepository @Inject constructor(
             runCatching { org.astermail.android.notifications.MailPollingWorker.reset_new_mail_baseline(context) }
             runCatching { org.astermail.android.notifications.NotificationDedupe.clear(context) }
         }
+        prepare_account_change()
         install_session_tokens(access, register_resp.refresh_token, null)
         session_key_store.put(password_hash_bytes)
         session_key_store.put_passphrase(password.toByteArray(Charsets.UTF_8))
@@ -1703,6 +1697,7 @@ class AuthRepository @Inject constructor(
         session_key_store.put_recovery_codes(recovery_codes)
 
         val profile = runCatching { auth_api.me() }.getOrNull()
+        profile?.takeIf { it.user_id == register_resp.user_id }?.let { LockdownStore.set_enabled(context, it.lockdown_mode_enabled) }
         account_store.add_or_update(
             StoredAccount(
                 id = register_resp.user_id,
@@ -1720,7 +1715,7 @@ class AuthRepository @Inject constructor(
         _session_expired.value = false
         runCatching { UnifiedPushState.clear_backend_registration(context) }
         runCatching { UnifiedPushState.sync_registration(context) }
-        runCatching { org.astermail.android.notifications.PersistentPushService.start_if_enabled(context) }
+        runCatching { org.astermail.android.notifications.PersistentPushService.start_if_enabled(context, account_changed = true) }
         schedule_ratchet_bootstrap(bypass_debounce = true)
         load_account_keks()
         RegisterSuccess(recovery_codes = recovery_codes)
@@ -1780,6 +1775,7 @@ class AuthRepository @Inject constructor(
                 mail_repository.clear_account_data()
                 cancel_all_notifications()
                 runCatching { org.astermail.android.notifications.AccountSwitchNotifications.reset_for_new_account(context) }
+                prepare_account_change()
                 token_store.save(snapshot.token_access, snapshot.token_refresh)
                 api_client.set_csrf(snapshot.csrf_token)
                 api_client.invalidate_bearer_cache()
@@ -1805,6 +1801,13 @@ class AuthRepository @Inject constructor(
             }
         }
         if (!restored) return false
+        background_scope.launch {
+            val profile = runCatching { auth_api.me() }.getOrNull() ?: return@launch
+            if (profile.user_id == account_id && session_key_store.get_user_id() == account_id) {
+                LockdownStore.set_enabled(context, profile.lockdown_mode_enabled)
+            }
+        }
+        runCatching { org.astermail.android.notifications.PersistentPushService.start_if_enabled(context, account_changed = true) }
         runCatching { try_recover_identity_key() }
         run_vault_step_inline()
         runCatching { offer_preferences_store.reset() }
@@ -1848,8 +1851,27 @@ class AuthRepository @Inject constructor(
 
     fun has_stored_session(account_id: String): Boolean = session_snapshot_store.has(account_id)
 
+    private fun clear_account_caches(id: String?) {
+        runCatching { org.astermail.android.mail.ratchet.RatchetStateStore.clear_account(context, id) }
+        runCatching { if (id == null) preferences_cache.clear_all() else preferences_cache.clear(id) }
+        runCatching { org.astermail.android.ui.mail.favicon_miss_store.clear() }
+        runCatching { coil.Coil.imageLoader(context).memoryCache?.clear() }
+    }
+
+    private fun prepare_account_change() {
+        runCatching { org.astermail.android.notifications.PersistentPushService.stop(context) }
+        reset_folder_visibility()
+        LockdownStore.set_enabled(context, true)
+    }
+
+    private fun reset_folder_visibility() {
+        context.getSharedPreferences("mail_polling_prefs", android.content.Context.MODE_PRIVATE).edit()
+            .remove("protected_folder_tokens").remove("protected_folder_tokens_known").apply()
+    }
+
     suspend fun remove_stored_account(account_id: String): Unit = keep_finished_work(Dispatchers.IO) {
         if (account_id == session_key_store.get_user_id()) return@keep_finished_work
+        clear_account_caches(account_id)
         val email = account_store.get_all().firstOrNull { it.id == account_id }?.email
         email?.let { runCatching { trusted_device_store.clear(it) } }
         email?.let { runCatching { org.astermail.android.ui.common.display_address_store.forget(context, it) } }
@@ -2255,6 +2277,7 @@ class AuthRepository @Inject constructor(
                     sign_out(remove_account = true)
                     if (!_is_signed_in.value) break
                 }
+                clear_account_caches(null)
                 runCatching { org.astermail.android.mail.clear_folder_cache_stats(context, null) }
                 _active_account_id.value = null
                 _is_signed_in.value = false
@@ -2351,6 +2374,8 @@ class AuthRepository @Inject constructor(
         }
         if (!cleared) return null
         runCatching { org.astermail.android.notifications.PersistentPushService.stop(context) }
+        reset_folder_visibility()
+        clear_account_caches(current_id)
         runCatching { org.astermail.android.folders.folder_lock_store.lock_all() }
         runCatching { mail_repository.clear_account_data() }
         runCatching { current_id?.let { mail_repository.forget_own_authored(it) } }
@@ -3087,10 +3112,7 @@ class AuthRepository @Inject constructor(
                     reported_vault_kdf(vault.vault_kdf_iterations),
                 )
             }
-            val passphrase = session_key_store.get_passphrase() ?: run {
-                store_server_vault()
-                return@withContext false
-            }
+            val passphrase = session_key_store.get_passphrase() ?: return@withContext false
             try {
                 val vault_plain = try {
                     CryptoNative.unwrap_vault(
@@ -3104,14 +3126,12 @@ class AuthRepository @Inject constructor(
                     throw refused
                 } catch (refused: org.astermail.android.crypto.UnboundVaultBelowBindingFloorException) {
                     throw refused
-                } catch (failed: Throwable) {
-                    store_server_vault()
-                    throw failed
                 }
-                store_server_vault()
                 val vault_json = String(vault_plain, Charsets.UTF_8)
                 vault_plain.fill(0)
                 val vault_obj = org.json.JSONObject(vault_json)
+                if (org.astermail.android.crypto.storage_rotation.is_rolled_back_vault(vault_obj, session_key_store.vault_generation_floor())) return@withContext false
+                store_server_vault()
                 val before = vault_key_snapshot(session_key_store)
                 val new_identity_key = vault_obj.optString("identity_key", "")
                     .ifBlank { vault_obj.optString("identity_private_key", "") }
@@ -3148,6 +3168,7 @@ class AuthRepository @Inject constructor(
             withContext(Dispatchers.IO) {
                 val current_id = session_key_store.get_user_id()
                 val current_email = session_key_store.get_user_email()
+                prepare_account_change()
                 on_pin_thread {
                     runCatching {
                         login_pins.unpin(LoginProof.account_pin_keys(current_id, current_email))
@@ -3203,6 +3224,8 @@ class AuthRepository @Inject constructor(
                 database().thread_snapshot_dao().clear_all()
                 current_email?.let { trusted_device_store.clear(it) }
                 if (current_id != null) {
+                    clear_account_caches(current_id)
+                    reset_folder_visibility()
                     runCatching { forget_deleted_account_device_recovery(context, current_id) }
                     runCatching { org.astermail.android.mail.clear_folder_cache_stats(context, current_id) }
                     runCatching { mail_repository.clear_pending_actions(current_id) }

@@ -109,6 +109,17 @@ class VaultGenerationFloorTest {
     private fun from_server(): SealedVault = SealedVault("dmF1bHQ=", "bm9uY2U=", from_server = true)
 
     @Test
+    fun app_lock_forgets_keys_and_retains_the_account_floor() {
+        val store = account()
+        store.put_passphrase(ByteArray(12) { 1 })
+        store.raise_vault_generation_floor(7)
+        store.clear_locked_keys()
+        assertNull(store.get_passphrase())
+        assertEquals("user-1", store.get_user_id())
+        assertEquals(7L, store.vault_generation_floor())
+    }
+
+    @Test
     fun a_vault_below_the_floor_is_rolled_back() {
         assertTrue(is_rolled_back_vault(vault_at(4), 5))
         assertFalse(is_rolled_back_vault(vault_at(5), 5))
@@ -116,8 +127,8 @@ class VaultGenerationFloorTest {
     }
 
     @Test
-    fun an_untracked_vault_and_a_device_without_a_floor_accept_any_generation() {
-        assertFalse(is_rolled_back_vault(vault_at(null), 9))
+    fun missing_generation_is_admitted_only_before_the_first_floor() {
+        assertTrue(is_rolled_back_vault(vault_at(null), 9))
         assertFalse(is_rolled_back_vault(vault_at(1), 0))
         assertFalse(is_rolled_back_vault(vault_at(null), 0))
     }
@@ -183,7 +194,7 @@ class VaultGenerationFloorTest {
 
     @Test
     fun a_write_stamps_above_the_floor() = runBlocking {
-        val server = Server(vault_at(null))
+        val server = Server(vault_at(8))
         val outcome = updater(server, 8).update { draft ->
             draft.vault.put("identity_key", "next")
             VaultEdit.CHANGED

@@ -43,9 +43,9 @@ class HandshakeFloorTest {
     @Test
     fun `the switch follows the build flag until a test overrides it`() {
         assertEquals(BuildConfig.ENFORCE_REMEMBERED_HANDSHAKE_FLOOR, HandshakeFloorSwitch.enforced)
-        assertFalse(BuildConfig.ENFORCE_REMEMBERED_HANDSHAKE_FLOOR)
-        HandshakeFloorSwitch.enforced_override = true
-        assertTrue(HandshakeFloorSwitch.enforced)
+        assertTrue(BuildConfig.ENFORCE_REMEMBERED_HANDSHAKE_FLOOR)
+        HandshakeFloorSwitch.enforced_override = false
+        assertFalse(HandshakeFloorSwitch.enforced)
     }
 
     @Test

@@ -68,7 +68,7 @@ class SealedAttachmentManifestTest {
 
     private fun b64(bytes: ByteArray) = java.util.Base64.getEncoder().encodeToString(bytes)
 
-    private fun seal(plaintext: ByteArray, key: ByteArray, aad: ByteArray? = null): ByteArray {
+    private fun seal(plaintext: ByteArray, key: ByteArray, aad: ByteArray? = MailRepository.attachment_data_aad(0)): ByteArray {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, nonce))
         if (aad != null) cipher.updateAAD(aad)
@@ -117,6 +117,9 @@ class SealedAttachmentManifestTest {
         val bound = seal(payload, sealed_key, MailRepository.attachment_data_aad(2))
 
         assertArrayEquals(payload, open(bound, seq = 2))
+        org.junit.Assert.assertThrows(AttachmentIntegrityException::class.java) {
+            open(seal(payload, sealed_key, null), seq = 2)
+        }
     }
 
     @Test

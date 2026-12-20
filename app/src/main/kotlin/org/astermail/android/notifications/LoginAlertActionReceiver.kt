@@ -26,9 +26,17 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 
+internal fun notification_unlocked(context: Context): Boolean = runCatching {
+    val keyguard = context.getSystemService(android.app.KeyguardManager::class.java)
+    keyguard?.isDeviceLocked == false && !dagger.hilt.android.EntryPointAccessors.fromApplication(
+        context.applicationContext, MailPollingWorker.MailRepositoryEntryPoint::class.java,
+    ).app_lock_store().is_locked.value
+}.getOrDefault(false)
+
 class LoginAlertActionReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
+        if (!notification_unlocked(context)) return
         val notification_id = intent.getIntExtra(LoginAlertNotifier.KEY_NOTIFICATION_ID, 0)
         if (notification_id == 0) return
         when (intent.action) {

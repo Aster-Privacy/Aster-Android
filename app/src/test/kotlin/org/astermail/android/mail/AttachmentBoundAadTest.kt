@@ -87,9 +87,10 @@ class AttachmentBoundAadTest {
     }
 
     @Test
-    fun still_opens_attachments_written_without_aad() {
-        val out = MailRepository.decrypt_attachment_bytes(b64(seal(null)), b64(nonce), b64(key), "item-1", 3)
-        assertArrayEquals(plaintext, out)
+    fun bound_slots_require_slot_authentication() {
+        assertThrows(Exception::class.java) {
+            MailRepository.decrypt_attachment_bytes(b64(seal(null)), b64(nonce), b64(key), "item-1", 3)
+        }
     }
 
     @Test

@@ -48,6 +48,7 @@ class ContactSyncAdapter(context: Context) : AbstractThreadedSyncAdapter(context
         provider: ContentProviderClient,
         result: SyncResult,
     ) {
+        if (authority != ContactSyncAccounts.AUTHORITY) return
         val app = context.applicationContext
         if (!ContactSyncAccounts.is_enabled(app) || !ContactSyncAccounts.has_permissions(app)) {
             ContactSyncAccounts.reconcile(app)
@@ -151,7 +152,14 @@ class ContactSyncAdapterService : Service() {
         }
     }
 
-    override fun onBind(intent: Intent?): IBinder? = adapter?.syncAdapterBinder
+    private val sync_binder = object : android.os.Binder() {
+        override fun onTransact(code: Int, data: android.os.Parcel, reply: android.os.Parcel?, flags: Int): Boolean {
+            if (android.os.Binder.getCallingUid() != android.os.Process.SYSTEM_UID) return false
+            return adapter?.syncAdapterBinder?.transact(code, data, reply, flags) ?: false
+        }
+    }
+
+    override fun onBind(intent: Intent?): IBinder = sync_binder
 
     private companion object {
         val lock = Any()

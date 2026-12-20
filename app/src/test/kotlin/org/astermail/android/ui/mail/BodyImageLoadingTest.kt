@@ -41,6 +41,20 @@ class BodyImageLoadingTest {
     }
 
     @Test
+    fun external_view_uses_normalized_name_and_specific_type() {
+        assertTrue(blocked_view_extension(sanitize_filename("file.Apk\u202e ")))
+        assertFalse(blocked_view_extension(sanitize_filename("file.pdf")))
+        assertTrue(safe_view_mime("file", "image/*") == "application/octet-stream")
+        assertTrue(safe_view_mime("file", "application/x-sh; charset=utf-8") == "application/octet-stream")
+    }
+
+    @Test
+    fun tracking_image_with_remote_second_candidate() {
+        val element = img("""<img src="data:image/gif;base64,AAAA" srcset="data:image/gif;base64,AAAA 1x, https://example.org/open.gif 2x" width="1" height="1">""")
+        assertTrue(EmailHtmlSanitizer.is_tracking_pixel(element))
+    }
+
+    @Test
     fun a_bare_remote_image_is_not_a_tracking_pixel() {
         assertFalse(EmailHtmlSanitizer.is_tracking_pixel(img("""<img src="https://picsum.photos/600/400">""")))
     }

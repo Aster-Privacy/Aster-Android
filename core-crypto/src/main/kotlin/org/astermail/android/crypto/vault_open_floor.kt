@@ -74,16 +74,10 @@ object VaultOpenFloor {
     fun refuses_unbound(recovered_write_count: Long? = null): Boolean {
         if (!enforced) return false
         val account = current_account() ?: return false
-        if (reports_recovered_write(account, recovered_write_count)) return false
         if (account in unbound_retired) return true
         val persisted = runCatching { store?.unbound_retired(account) }.getOrNull() == true
         if (persisted) unbound_retired.add(account)
         return persisted
-    }
-
-    fun reports_new_recovery(recovered_write_count: Long?): Boolean {
-        val account = current_account() ?: return false
-        return reports_recovered_write(account, recovered_write_count)
     }
 
     fun refuses_iterations(
@@ -96,7 +90,7 @@ object VaultOpenFloor {
         val account = current_account() ?: return false
         val floor = floor_iterations(account) ?: return false
         if (floor < VaultKdf.LEVEL2_ITERATIONS) return false
-        return !reports_recovered_write(account, recovered_write_count)
+        return true
     }
 
     fun note_opened(
@@ -107,11 +101,9 @@ object VaultOpenFloor {
     ) {
         val account = current_account() ?: return
         val known = if (enforced) floor_iterations(account) else current_iterations[account]
-        val recovered = enforced && reports_recovered_write(account, recovered_write_count)
-        if (iterations == VaultKdf.LEVEL2_ITERATIONS || known == null || recovered) {
+        if (iterations == VaultKdf.LEVEL2_ITERATIONS || known == null) {
             record_iterations(account, iterations)
         }
-        if (recovered && !bound) clear_unbound_retired(account)
         if (recovered_write_count != null && recovered_write_count >= 0) {
             val seen = seen_recovery(account) ?: 0L
             if (recovered_write_count > seen || recovery_seen[account] == null) {
@@ -158,11 +150,7 @@ object VaultOpenFloor {
         if (enforced) runCatching { store?.save_iterations(account, iterations) }
     }
 
-    private fun reports_recovered_write(account: String, recovered_write_count: Long?): Boolean {
-        if (recovered_write_count == null || recovered_write_count < 0) return false
-        return recovered_write_count > (seen_recovery(account) ?: 0L)
-    }
-
+    @Suppress("UNUSED_PARAMETER")
     private fun seen_recovery(account: String): Long? {
         recovery_seen[account]?.let { return it }
         val persisted = runCatching { store?.recovery_seen(account) }.getOrNull() ?: return null
@@ -173,11 +161,6 @@ object VaultOpenFloor {
     private fun record_recovery_seen(account: String, count: Long) {
         recovery_seen[account] = count
         runCatching { store?.save_recovery_seen(account, count) }
-    }
-
-    private fun clear_unbound_retired(account: String) {
-        unbound_retired.remove(account)
-        runCatching { store?.clear_unbound_retired(account) }
     }
 
     fun plaintext_retires_unbound(plaintext: ByteArray): Boolean {

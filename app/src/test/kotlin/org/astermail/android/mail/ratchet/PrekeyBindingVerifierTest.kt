@@ -248,7 +248,10 @@ gRKzSyjwC70dx0oKjgEArFHdfXOpF3N8dKZ+VbVNDbxDd7Mp5meU2ARKw0x1
         )
     }
 
-    private fun ring_with_subkey(subkey_flags: Int): PGPSecretKeyRing {
+    private fun ring_with_subkey(
+        subkey_flags: Int?,
+        primary_flags: Int? = KeyFlags.SIGN_DATA or KeyFlags.CERTIFY_OTHER,
+    ): PGPSecretKeyRing {
         val master = rsa_pair()
         val generator = PGPKeyRingGenerator(
             PGPSignature.POSITIVE_CERTIFICATION,
@@ -256,7 +259,7 @@ gRKzSyjwC70dx0oKjgEArFHdfXOpF3N8dKZ+VbVNDbxDd7Mp5meU2ARKw0x1
             "owner <owner@astermail.org>",
             BcPGPDigestCalculatorProvider().get(HashAlgorithmTags.SHA1),
             PGPSignatureSubpacketGenerator().apply {
-                setKeyFlags(false, KeyFlags.SIGN_DATA or KeyFlags.CERTIFY_OTHER)
+                if (primary_flags != null) setKeyFlags(false, primary_flags)
             }.generate(),
             null,
             BcPGPContentSignerBuilder(master.publicKey.algorithm, HashAlgorithmTags.SHA256),
@@ -267,8 +270,11 @@ gRKzSyjwC70dx0oKjgEArFHdfXOpF3N8dKZ+VbVNDbxDd7Mp5meU2ARKw0x1
         )
         generator.addSubKey(
             rsa_pair(),
-            PGPSignatureSubpacketGenerator().apply { setKeyFlags(false, subkey_flags) }.generate(),
+            PGPSignatureSubpacketGenerator().apply {
+                if (subkey_flags != null) setKeyFlags(false, subkey_flags)
+            }.generate(),
             null,
+            BcPGPContentSignerBuilder(PublicKeyAlgorithmTags.RSA_GENERAL, HashAlgorithmTags.SHA256),
         )
         return generator.generateSecretKeyRing()
     }
@@ -290,12 +296,18 @@ gRKzSyjwC70dx0oKjgEArFHdfXOpF3N8dKZ+VbVNDbxDd7Mp5meU2ARKw0x1
     private fun signed_by_subkey(ring: PGPSecretKeyRing): String =
         signed_with(ring.secretKeys.asSequence().drop(1).first(), Date(), 0L)
 
-    private fun signed_with(signer: PGPSecretKey, created: Date, lifetime_seconds: Long): String {
+    private fun signed_with(
+        signer: PGPSecretKey,
+        created: Date,
+        lifetime_seconds: Long,
+        type: Int = PGPSignature.CANONICAL_TEXT_DOCUMENT,
+        hash: Int = HashAlgorithmTags.SHA256,
+    ): String {
         val generator = PGPSignatureGenerator(
-            BcPGPContentSignerBuilder(signer.publicKey.algorithm, HashAlgorithmTags.SHA256),
+            BcPGPContentSignerBuilder(signer.publicKey.algorithm, hash),
         )
         generator.init(
-            PGPSignature.CANONICAL_TEXT_DOCUMENT,
+            type,
             signer.extractPrivateKey(
                 BcPBESecretKeyDecryptorBuilder(BcPGPDigestCalculatorProvider()).build(passphrase),
             ),
@@ -312,7 +324,7 @@ gRKzSyjwC70dx0oKjgEArFHdfXOpF3N8dKZ+VbVNDbxDd7Mp5meU2ARKw0x1
 
         val out = ByteArrayOutputStream()
         val armored = ArmoredOutputStream(out)
-        armored.beginClearText(HashAlgorithmTags.SHA256)
+        armored.beginClearText(hash)
         armored.write(text_bytes)
         armored.write('\n'.code)
         armored.endClearText()
@@ -321,6 +333,38 @@ gRKzSyjwC70dx0oKjgEArFHdfXOpF3N8dKZ+VbVNDbxDd7Mp5meU2ARKw0x1
         packets.flush()
         armored.close()
         return rewrap(out.toString(Charsets.UTF_8.name()).replace("\r\n", "\n"))
+    }
+
+    @Test
+    fun document_type_and_hash_policy_are_enforced() {
+        val ring = ring_with_subkey(KeyFlags.SIGN_DATA)
+        val owner = owner_public_of(ring)
+        fun check(type: Int, hash: Int) = PrekeyBindingVerifier.verify(
+            signed_with(primary_of(ring), Date(), 0L, type, hash), owner, ik, spk,
+        )
+        assertEquals(PrekeyBindingResult.VERIFIED, check(PGPSignature.BINARY_DOCUMENT, HashAlgorithmTags.SHA512))
+        assertEquals(PrekeyBindingResult.UNVERIFIABLE, check(PGPSignature.STAND_ALONE, HashAlgorithmTags.SHA256))
+        assertEquals(PrekeyBindingResult.UNVERIFIABLE, check(PGPSignature.CANONICAL_TEXT_DOCUMENT, HashAlgorithmTags.SHA1))
+    }
+
+    @Test
+    fun only_primary_keys_may_sign_when_usage_flags_are_absent() {
+        val ring = ring_with_subkey(null, null)
+        val owner = owner_public_of(ring)
+        assertEquals(
+            PrekeyBindingResult.VERIFIED,
+            PrekeyBindingVerifier.verify(signed_with(primary_of(ring), Date(), 0L), owner, ik, spk),
+        )
+        assertEquals(PrekeyBindingResult.UNVERIFIABLE, PrekeyBindingVerifier.verify(signed_by_subkey(ring), owner, ik, spk))
+    }
+
+    @Test
+    fun a_certify_only_primary_cannot_sign_a_bundle() {
+        val ring = ring_with_subkey(KeyFlags.SIGN_DATA, KeyFlags.CERTIFY_OTHER)
+        assertEquals(
+            PrekeyBindingResult.UNVERIFIABLE,
+            PrekeyBindingVerifier.verify(signed_with(primary_of(ring), Date(), 0L), owner_public_of(ring), ik, spk),
+        )
     }
 
     @Test
@@ -428,6 +472,7 @@ gRKzSyjwC70dx0oKjgEArFHdfXOpF3N8dKZ+VbVNDbxDd7Mp5meU2ARKw0x1
                 if (subkey_lifetime_seconds > 0L) setKeyExpirationTime(false, subkey_lifetime_seconds)
             }.generate(),
             null,
+            BcPGPContentSignerBuilder(PublicKeyAlgorithmTags.RSA_GENERAL, HashAlgorithmTags.SHA256),
         )
         return generator.generateSecretKeyRing()
     }
@@ -538,11 +583,11 @@ gRKzSyjwC70dx0oKjgEArFHdfXOpF3N8dKZ+VbVNDbxDd7Mp5meU2ARKw0x1
     }
 
     @Test
-    fun keys_that_expired_after_signing_still_verify() {
+    fun expired_keys_cannot_verify_newly_presented_bundles() {
         val ring = dated_ring(days_from_now(-3.0), day_seconds, day_seconds)
         val owner_public = owner_public_of(ring)
         assertEquals(
-            PrekeyBindingResult.VERIFIED,
+            PrekeyBindingResult.UNVERIFIABLE,
             PrekeyBindingVerifier.verify(
                 signed_with(subkey_of(ring), days_from_now(-2.5), 0L),
                 owner_public,
@@ -551,7 +596,7 @@ gRKzSyjwC70dx0oKjgEArFHdfXOpF3N8dKZ+VbVNDbxDd7Mp5meU2ARKw0x1
             ),
         )
         assertEquals(
-            PrekeyBindingResult.VERIFIED,
+            PrekeyBindingResult.UNVERIFIABLE,
             PrekeyBindingVerifier.verify(
                 signed_with(primary_of(ring), days_from_now(-2.5), 0L),
                 owner_public,

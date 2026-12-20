@@ -45,7 +45,7 @@ class RatchetStateStore @Inject constructor(
         encodeDefaults = true
         explicitNulls = false
     }
-    private val prefs = SecurePrefs.open(context, prefs_name)
+    private val prefs = sealed_store(context)
     private val mutex = Mutex()
 
     suspend fun load(conversation_id: String): RatchetState? = mutex.withLock {
@@ -155,12 +155,33 @@ class RatchetStateStore @Inject constructor(
         StorageWriteKey.note_if_public(session_key_store, master)
     }
 
-    private fun key_for(conversation_id: String): String = "ratchet_state_$conversation_id"
+    private fun scope() = account_prefix(requireNotNull(session_key_store.get_user_id()))
 
-    private fun floor_key_for(conversation_id: String): String = "ratchet_sync_floor_$conversation_id"
+    private fun key_for(conversation_id: String): String = scope() + "ratchet_state_$conversation_id"
+
+    private fun floor_key_for(conversation_id: String): String = scope() + "ratchet_sync_floor_$conversation_id"
 
     companion object {
         const val prefs_name = "aster_ratchet_state_v1"
+
+        fun sealed_store(context: android.content.Context) =
+            org.astermail.android.storage.SealedPrefs(SecurePrefs.open(context, prefs_name), prefs_name)
+
+        internal fun account_prefix(user_id: String): String {
+            require(user_id.isNotBlank())
+            return "account:" + user_id.length + ":" + user_id + ":"
+        }
+
+        fun clear_account(context: android.content.Context, user_id: String?) =
+            clear_account(SecurePrefs.open(context, prefs_name), user_id)
+
+        internal fun clear_account(store: android.content.SharedPreferences, user_id: String?) {
+            val editor = org.astermail.android.storage.SealedPrefs(store, prefs_name).edit()
+            store.all.keys.filter {
+                user_id == null || it.startsWith(account_prefix(user_id)) || it.startsWith("ratchet_")
+            }.forEach { editor.remove(it) }
+            check(editor.commit())
+        }
 
         fun sync_state_key_from_master(master: ByteArray): ByteArray =
             RatchetCrypto.hkdf_sha256(

@@ -62,6 +62,7 @@ class InboundAttachmentKeyTest {
     private fun seal(plaintext: ByteArray, key: ByteArray, nonce: ByteArray): ByteArray {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, nonce))
+        cipher.updateAAD(MailRepository.attachment_data_aad(2))
         return cipher.doFinal(plaintext)
     }
 
@@ -212,35 +213,19 @@ class InboundAttachmentKeyTest {
     }
 
     @Test
-    fun zero_nonce_still_passes_stored_plaintext_through() {
-        val payload = "stored-as-is".toByteArray()
-
-        val out = MailRepository.decrypt_attachment_bytes(
-            b64(payload),
-            b64(ByteArray(12)),
-            "",
-            "item-1",
-            0,
-        )
-
-        assertArrayEquals(payload, out)
+    fun zero_nonce_is_not_an_import_grant() {
+        org.junit.Assert.assertThrows(AttachmentKeyUnavailableException::class.java) {
+            MailRepository.decrypt_attachment_bytes(b64(ByteArray(24)), b64(ByteArray(12)), "", "item-1", 0)
+        }
     }
 
     @Test
-    fun imported_plaintext_with_a_key_and_zero_nonce_opens() {
-        val payload = "%PDF-1.7 imported".toByteArray()
+    fun envelope_key_requires_an_authenticated_attachment_even_with_a_zero_nonce() {
         val key = b64(ByteArray(32) { (it + 9).toByte() })
         InboundAttachmentKeyStore.register("item-import", 0, key)
-
-        val out = MailRepository.decrypt_attachment_bytes(
-            b64(payload),
-            b64(ByteArray(12)),
-            key,
-            "item-import",
-            0,
-        )
-
-        assertArrayEquals(payload, out)
+        org.junit.Assert.assertThrows(javax.crypto.AEADBadTagException::class.java) {
+            MailRepository.decrypt_attachment_bytes(b64(ByteArray(24)), b64(ByteArray(12)), key, "item-import", 0)
+        }
     }
 
     @Test

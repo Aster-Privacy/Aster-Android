@@ -179,7 +179,10 @@ internal fun intercept_forward_editor_image(
 }
 
 private fun proxied_image_response(context: Context, requested: String): WebResourceResponse {
-    remote_image_cache.cached_response(context, requested)?.let { return it }
+    remote_image_cache.cached_response(context, requested)?.let {
+        if (it.mimeType?.startsWith("image/", ignoreCase = true) == true) return it
+        it.data?.close()
+    }
     return try {
         val response = fetch_proxied_image(context, requested) ?: return empty_image_response(403, "Forbidden")
         val body = response.body
@@ -188,7 +191,11 @@ private fun proxied_image_response(context: Context, requested: String): WebReso
             return empty_image_response(404, "Not Found")
         }
         val content_type = response.header("Content-Type")?.substringBefore(';')?.trim()
-            ?.takeIf { it.isNotBlank() } ?: "image/jpeg"
+            ?.takeIf { it.startsWith("image/", ignoreCase = true) }
+        if (content_type == null) {
+            response.close()
+            return empty_image_response(415, "Unsupported Media Type")
+        }
         WebResourceResponse(
             content_type,
             null,
