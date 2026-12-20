@@ -63,6 +63,7 @@ import org.astermail.android.api.preferences.SaveVersionedPreferencesRequest
 import org.astermail.android.crypto.AccountDataWriter
 import org.astermail.android.crypto.AccountKeyCapabilities
 import org.astermail.android.crypto.AesGcm
+import org.astermail.android.crypto.PreferenceRecord
 import org.astermail.android.crypto.PasswordKdf
 import org.astermail.android.crypto.PgpDecryptor
 import org.astermail.android.crypto.SentCopySeal
@@ -702,6 +703,8 @@ class AccountDataConversion internal constructor(
         keys: ConversionKeys,
         format_writes: Boolean,
     ): PreferencesConversionResult {
+        val record = PreferenceRecord(session_key_store)
+        check(keys.account_id == session_key_store.get_user_id())
         val writer = AccountDataWriter(session_key_store, AccountKeyCapabilities({ format_writes }))
         val write_key = writer.write_key(AccountDataWriter.PREFERENCES_CONTEXT)
             ?: return PreferencesConversionResult.UNAVAILABLE
@@ -710,26 +713,41 @@ class AccountDataConversion internal constructor(
                 ?: return PreferencesConversionResult.FAILED
             val encrypted = stored.encrypted_preferences
             val stored_nonce_b64 = stored.preferences_nonce
+            val revision = record.revision(encrypted, stored.preferences_version)
             if (encrypted.isNullOrEmpty() || stored_nonce_b64.isNullOrEmpty()) {
+                if (revision != null) return PreferencesConversionResult.FAILED
                 return PreferencesConversionResult.NOT_FOUND
             }
             val version = stored.preferences_version ?: return PreferencesConversionResult.UNAVAILABLE
             val ciphertext = decode_base64(encrypted) ?: return PreferencesConversionResult.FAILED
             val stored_nonce = decode_base64(stored_nonce_b64) ?: return PreferencesConversionResult.FAILED
-            val already = runCatching { AesGcm.decrypt(write_key, stored_nonce, ciphertext) }.getOrNull()
+            val already = runCatching {
+                if (revision == null) AesGcm.decrypt(write_key, stored_nonce, ciphertext)
+                else PreferenceRecord.decrypt(write_key, stored_nonce, ciphertext, keys.account_id, revision)
+            }.getOrNull()
             if (already != null) {
                 already.fill(0)
+                if (revision != null) record.accept(ciphertext, revision)
                 return PreferencesConversionResult.ALREADY_CONVERTED
             }
-            val plaintext = open_legacy_preferences(ciphertext, stored_nonce, keys)
-                ?: return PreferencesConversionResult.FAILED
+            val plaintext = if (revision == null) open_legacy_preferences(ciphertext, stored_nonce, keys)
+            else record.open(ciphertext, stored_nonce, revision, listOf(keys.identity_key) + keys.previous_keys)
+            if (plaintext == null) return PreferencesConversionResult.FAILED
             try {
                 val text = strict_utf8(plaintext) ?: return PreferencesConversionResult.FAILED
                 if (parse_object(text) == null) return PreferencesConversionResult.FAILED
                 val nonce = ByteArray(NONCE_LENGTH).also { random.nextBytes(it) }
-                val sealed = AesGcm.encrypt(write_key, nonce, plaintext)
-                val reopened = runCatching { AesGcm.decrypt(write_key, nonce, sealed) }.getOrNull()
-                    ?: return PreferencesConversionResult.FAILED
+                val sealed = if (revision == null) {
+                    record.require_legacy()
+                    AesGcm.encrypt(write_key, nonce, plaintext)
+                } else {
+                    record.accept(ciphertext, revision)
+                    record.next(write_key, nonce, plaintext, revision)
+                }
+                val reopened = runCatching {
+                    if (revision == null) AesGcm.decrypt(write_key, nonce, sealed)
+                    else PreferenceRecord.decrypt(write_key, nonce, sealed, keys.account_id, revision + 1)
+                }.getOrNull() ?: return PreferencesConversionResult.FAILED
                 val matches = reopened.contentEquals(plaintext)
                 reopened.fill(0)
                 if (!matches) return PreferencesConversionResult.FAILED
@@ -741,7 +759,10 @@ class AccountDataConversion internal constructor(
                     ),
                 )
                 return when (saved) {
-                    PreferencesSaveResult.SAVED -> PreferencesConversionResult.CONVERTED
+                    PreferencesSaveResult.SAVED -> {
+                        if (revision != null) record.accept(sealed, revision + 1)
+                        PreferencesConversionResult.CONVERTED
+                    }
                     PreferencesSaveResult.CONFLICT -> PreferencesConversionResult.CONFLICT
                     PreferencesSaveResult.FAILED -> PreferencesConversionResult.FAILED
                 }

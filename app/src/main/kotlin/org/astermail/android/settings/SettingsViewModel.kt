@@ -37,6 +37,7 @@ import org.astermail.android.crypto.StorageWriteKey
 import org.astermail.android.crypto.AccountField
 import org.astermail.android.crypto.AccountFieldRead
 import org.astermail.android.crypto.AesGcm
+import org.astermail.android.crypto.PreferenceRecord
 import org.astermail.android.mail.DecryptVerdict
 import org.astermail.android.mail.capture_decrypt_readiness
 import org.astermail.android.mail.classify_decrypt_failure
@@ -7044,13 +7045,17 @@ class SettingsViewModel @Inject constructor(
             return
         }
         load_preferences_job?.cancel()
+        val record = PreferenceRecord(session_key_store)
         load_preferences_job = viewModelScope.launch {
             _state.value = _state.value.copy(is_loading = true, error = null)
             try {
+                record.check_session()
                 val response = preferences_api.get_encrypted_preferences()
                 val enc = response.encrypted_preferences
                 val nonce = response.preferences_nonce
+                val revision = record.revision(enc, response.preferences_version)
                 val has_encrypted = !enc.isNullOrBlank() && !nonce.isNullOrBlank()
+                check(revision == null || has_encrypted)
                 account_uses_encrypted_prefs = has_encrypted
 
                 if (has_encrypted) {
@@ -7070,19 +7075,23 @@ class SettingsViewModel @Inject constructor(
                     }
                     var opened_with: String = identity_key
                     var decrypted = withContext(default_dispatcher) {
-                        decrypt_preferences_after_key_load(enc, nonce, identity_key, _state.value.preferences)
+                        decrypt_preferences_after_key_load(enc, nonce, identity_key, _state.value.preferences, record, revision)
                     }
                     if (decrypted == null && auth_repository.try_refresh_vault_keys()) {
                         val refreshed_key = await_identity_key()
                         if (!refreshed_key.isNullOrBlank()) {
                             opened_with = refreshed_key
                             decrypted = withContext(default_dispatcher) {
-                                decrypt_preferences_after_key_load(enc, nonce, refreshed_key, _state.value.preferences)
+                                decrypt_preferences_after_key_load(enc, nonce, refreshed_key, _state.value.preferences, record, revision)
                             }
                         }
                     }
+                    record.check_session()
                     if (decrypted != null) {
-                        decrypted = restore_archived_settings(opened_with, decrypted, enc.orEmpty(), nonce.orEmpty())
+                        if (revision == null) {
+                            decrypted = restore_archived_settings(opened_with, decrypted, enc.orEmpty(), nonce.orEmpty())
+                        }
+                        record.check_session()
                         prefs_load_succeeded = true
                         pending_edit_baseline = null
                         last_preferences_load_ms = System.currentTimeMillis()
@@ -7116,6 +7125,7 @@ class SettingsViewModel @Inject constructor(
                     }
                 } else {
                     val prefs = load_plaintext_preferences()
+                    record.require_legacy()
                     prefs_load_succeeded = true
                     pending_edit_baseline = null
                     last_preferences_load_ms = System.currentTimeMillis()
@@ -7131,6 +7141,7 @@ class SettingsViewModel @Inject constructor(
                 }
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
+                if (!record.current()) return@launch
                 _state.value = _state.value.copy(
                     preferences = _state.value.preferences ?: UserPreferences(),
                     is_loading = false,
@@ -7533,7 +7544,9 @@ class SettingsViewModel @Inject constructor(
                 val version = server.preferences_version ?: return current
                 if (server.encrypted_preferences != loaded_enc || server.preferences_nonce != loaded_nonce) return current
                 val payload = encode_preferences_preserving_unknown(prefs_json, restored, last_preferences_raw_json)
-                val sealed = encrypt_preferences_payload(payload, identity_key)
+                val record = PreferenceRecord(session_key_store)
+                val sealed = encrypt_preferences_payload(payload, identity_key, record, null)
+                record.require_legacy()
                 val result = preferences_api.save_encrypted_preferences_if_version(
                     SaveVersionedPreferencesRequest(
                         encrypted_preferences = sealed.encrypted_preferences,
@@ -8008,20 +8021,25 @@ class SettingsViewModel @Inject constructor(
             persist_cached_preferences(prefs)
             apply_low_network_preference(prefs)
         }
+        val record = PreferenceRecord(session_key_store)
         save_preferences_job = viewModelScope.launch {
             try {
                 val identity_key = await_identity_key()
+                record.check_session()
                 if (!identity_key.isNullOrBlank()) {
                     var to_save = prefs
                     val fresh = preferences_api.get_encrypted_preferences()
                     val fresh_enc = fresh.encrypted_preferences
                     val fresh_nonce = fresh.preferences_nonce
+                    val revision = record.revision(fresh_enc, fresh.preferences_version)
+                    check(revision == null || !fresh_nonce.isNullOrBlank())
                     if (!load_confirmed && (fresh_enc.isNullOrBlank() || fresh_nonce.isNullOrBlank())) {
                         refuse_unconfirmed_preferences_save(prefs)
                         return@launch
                     }
                     if (!fresh_enc.isNullOrBlank() && !fresh_nonce.isNullOrBlank()) {
-                        val server_prefs = decrypt_preferences_after_key_load(fresh_enc, fresh_nonce, identity_key, baseline)
+                        val server_prefs = decrypt_preferences_after_key_load(fresh_enc, fresh_nonce, identity_key, baseline, record, revision)
+                        check(revision == null || server_prefs != null)
                         if (server_prefs != null && preferences_constant_sealed) {
                             to_save = rebase_preferences_changes(prefs_json, UserPreferences(), edit_reference ?: server_prefs, prefs)
                         } else if (server_prefs != null) {
@@ -8038,7 +8056,21 @@ class SettingsViewModel @Inject constructor(
                     }
                     val unknown_source = if (preferences_constant_sealed) null else last_preferences_raw_json
                     val payload = encode_preferences_preserving_unknown(prefs_json, to_save, unknown_source)
-                    preferences_api.save_encrypted_preferences(encrypt_preferences_payload(payload, identity_key))
+                    val sealed = encrypt_preferences_payload(payload, identity_key, record, revision)
+                    val expected = fresh.preferences_version
+                    if (revision == null) record.require_legacy() else record.check_session()
+                    if (expected == null) {
+                        preferences_api.save_encrypted_preferences(sealed)
+                    } else {
+                        val result = preferences_api.save_encrypted_preferences_if_version(
+                            SaveVersionedPreferencesRequest(sealed.encrypted_preferences, sealed.preferences_nonce, expected),
+                        )
+                        check(result == PreferencesSaveResult.SAVED)
+                        if (revision != null) {
+                            record.accept(java.util.Base64.getDecoder().decode(sealed.encrypted_preferences), revision + 1)
+                        }
+                    }
+                    record.check_session()
                     preferences_constant_sealed = false
                     last_preferences_raw_json = payload
                     last_synced_preferences = to_save
@@ -8068,6 +8100,7 @@ class SettingsViewModel @Inject constructor(
                     return@launch
                 } else {
                     val raw = last_preferences_raw_json ?: refetch_preferences_raw()
+                    record.require_legacy()
                     if (raw != null) {
                         val payload = encode_preferences_preserving_unknown(prefs_json, prefs, raw)
                         preferences_api.save_preferences_raw(payload)
@@ -8075,6 +8108,7 @@ class SettingsViewModel @Inject constructor(
                     } else {
                         preferences_api.save_preferences(prefs)
                     }
+                    record.check_session()
                     last_synced_preferences = prefs
                     pending_edit_baseline = null
                     persist_cached_preferences(prefs)
@@ -8086,6 +8120,7 @@ class SettingsViewModel @Inject constructor(
                 }
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
+                if (!record.current()) return@launch
                 failed_preferences_save = prefs
                 if (baseline != null) {
                     persist_cached_preferences(baseline)
@@ -9185,16 +9220,24 @@ class SettingsViewModel @Inject constructor(
         nonce_b64: String,
         identity_key: String,
         previous: UserPreferences?,
+        record: PreferenceRecord,
+        revision: Int?,
     ): UserPreferences {
         val ciphertext = android.util.Base64.decode(encrypted_b64, android.util.Base64.DEFAULT)
         val nonce = android.util.Base64.decode(nonce_b64, android.util.Base64.DEFAULT)
         var opened_under_constant = false
-        val plaintext = open_preferences(ciphertext, nonce, identity_key) { opened_under_constant = true }
-            ?: throw IllegalStateException("preferences not readable")
-        val json_str = String(plaintext, Charsets.UTF_8)
+        val plaintext = if (revision != null) {
+            record.open(ciphertext, nonce, revision, listOf(identity_key) + session_key_store.get_previous_keys().orEmpty())
+        } else {
+            record.require_legacy()
+            open_preferences(ciphertext, nonce, identity_key) { opened_under_constant = true }
+        } ?: throw IllegalStateException("preferences not readable")
+        val json_str = try { String(plaintext, Charsets.UTF_8) } finally { plaintext.fill(0) }
+        val prefs = merge_decrypted_preferences(prefs_json, json_str, previous)
+        if (revision == null) record.require_legacy() else record.accept(ciphertext, revision)
         preferences_constant_sealed = opened_under_constant
         last_preferences_raw_json = json_str
-        return merge_decrypted_preferences(prefs_json, json_str, previous)
+        return prefs
     }
 
     private suspend fun decrypt_preferences_after_key_load(
@@ -9202,9 +9245,11 @@ class SettingsViewModel @Inject constructor(
         nonce_b64: String,
         identity_key: String,
         previous: UserPreferences?,
+        record: PreferenceRecord,
+        revision: Int?,
     ): UserPreferences? = account_data_writer.retry_after_key_load {
         try {
-            decrypt_preferences(encrypted_b64, nonce_b64, identity_key, previous)
+            decrypt_preferences(encrypted_b64, nonce_b64, identity_key, previous, record, revision)
         } catch (t: Throwable) {
             if (t is kotlinx.coroutines.CancellationException) throw t
             null
@@ -9303,14 +9348,21 @@ class SettingsViewModel @Inject constructor(
     private suspend fun encrypt_preferences_payload(
         json_str: String,
         identity_key: String,
+        record: PreferenceRecord,
+        revision: Int?,
     ): SaveEncryptedPreferencesRequest {
         val plaintext = json_str.toByteArray(Charsets.UTF_8)
         val key = account_data_writer.write_key(org.astermail.android.crypto.AccountDataWriter.PREFERENCES_CONTEXT)
             ?: MessageDigest.getInstance("SHA-256")
                 .digest((identity_key + PREFERENCES_KEY_SUFFIX).toByteArray(Charsets.UTF_8))
         val nonce = ByteArray(12).also { java.security.SecureRandom().nextBytes(it) }
-        val ciphertext = AesGcm.encrypt(key, nonce, plaintext)
-        key.fill(0)
+        val ciphertext = try {
+            if (revision == null) AesGcm.encrypt(key, nonce, plaintext)
+            else record.next(key, nonce, plaintext, revision)
+        } finally {
+            key.fill(0)
+            plaintext.fill(0)
+        }
         return SaveEncryptedPreferencesRequest(
             encrypted_preferences = android.util.Base64.encodeToString(ciphertext, android.util.Base64.NO_WRAP),
             preferences_nonce = android.util.Base64.encodeToString(nonce, android.util.Base64.NO_WRAP),

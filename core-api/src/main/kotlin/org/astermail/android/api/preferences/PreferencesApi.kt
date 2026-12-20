@@ -205,6 +205,7 @@ data class SpamSettings(
 data class EncryptedPreferencesResponse(
     val encrypted_preferences: String? = null,
     val preferences_nonce: String? = null,
+    val preferences_version: Int? = null,
 )
 
 @Serializable

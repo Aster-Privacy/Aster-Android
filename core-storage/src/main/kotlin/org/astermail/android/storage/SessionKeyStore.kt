@@ -101,6 +101,9 @@ class SessionKeyStore(context: Context? = null) {
 
     private val vault_generation_floors = HashMap<String, Long>()
 
+    private val preference_records = KeyPinFile(pin_context, "aster_preference_records_v2")
+    private val preference_memory = HashMap<String, String>()
+
     private val scheduled_untagged_snapshots = HashMap<String, ScheduledUntaggedSnapshot>()
 
     private val scheduled_vouchers = HashMap<String, MutableList<Pair<String, String>>>()
@@ -1242,6 +1245,32 @@ class SessionKeyStore(context: Context? = null) {
             storage_legacy_retired_file.prefs?.edit()?.putString(owner_id, merged.joinToString("\n"))?.commit() == true
         }.getOrDefault(false)
         if (!saved && pin_context != null) android.util.Log.w("SessionKeyStore", "retirement pin kept in memory only")
+    }
+
+    private fun preference_checkpoint(owner: String): String? {
+        if (pin_context == null) return preference_memory[owner]
+        check(preference_records.readable())
+        return requireNotNull(preference_records.prefs).getString("record:$owner", null)
+    }
+
+    fun requires_preference_revision(): Boolean = synchronized(lock) {
+        user_id?.let { preference_checkpoint(it) != null } ?: false
+    }
+
+    fun remember_preference_revision(owner: String, epoch: Long, version: Int, tag: String) {
+        synchronized(lock) {
+            check(owner.isNotBlank() && user_id == owner && epoch == account_session_epoch)
+            require(version > 0 && tag.isNotBlank())
+            val record = "$version:$tag"
+            val previous = preference_checkpoint(owner)
+            if (previous == record) return
+            if (previous != null) check(version > previous.substringBefore(':').toInt())
+            if (pin_context == null) {
+                preference_memory[owner] = record
+            } else {
+                check(requireNotNull(preference_records.prefs).edit().putString("record:$owner", record).commit())
+            }
+        }
     }
 
     fun vault_generation_floor(): Long = synchronized(lock) { vault_generation_floor_locked() }
