@@ -244,6 +244,23 @@ class RecoveryRotationRefusalTest {
     }
 
     @Test
+    fun `an unavailable first rotation makes no backup or archive request`() = runBlocking {
+        sync_format_readiness.install { SyncFormatReadiness(ratchet_state_v2 = true, recovery_backup_v2 = false) }
+        val repository = repository_refusing_once_with(RECOVERY_BACKUP_OUTDATED_CODE)
+        vault_recovery_codes = generate_recovery_codes(3)
+        repository.move_archived_code_wraps = { true }
+
+        try {
+            repository.rotate_recovery_codes("confirmed")
+            fail()
+        } catch (_: RecoveryBackupBindingUnavailableException) {
+        }
+
+        coVerify(exactly = 0) { recovery_api.backup(any()) }
+        coVerify(exactly = 0) { recovery_api.list_inactive_key_sets() }
+    }
+
+    @Test
     fun `older codes unlock archived sets in one batch request`() = runBlocking {
         val repository = repository_refusing_once_with(RECOVERY_BACKUP_OUTDATED_CODE)
         vault_recovery_codes = generate_recovery_codes(3)
