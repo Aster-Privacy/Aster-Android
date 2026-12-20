@@ -68,8 +68,9 @@ class RecoveryOlderBackupTest {
     }
 
     @Test
-    fun `a backup from another account gets its own message`() {
-        assertEquals("other", recovery_backup_refusal_message(RecoveryBackupOtherAccountException(), "other", "fallback"))
-        assertEquals("fallback", recovery_backup_refusal_message(RecoveryBackupStaleException(), "other", "fallback"))
+    fun `only specific backup refusals replace the generic error`() {
+        assertEquals("other", recovery_backup_refusal_message(RecoveryBackupOtherAccountException(), "other", "unusable", "fallback"))
+        assertEquals("unusable", recovery_backup_refusal_message(RecoveryBackupStaleException(), "other", "unusable", "fallback"))
+        assertEquals("fallback", recovery_backup_refusal_message(IllegalStateException(), "other", "unusable", "fallback"))
     }
 }

@@ -3976,6 +3976,7 @@
     <string name="recovery_codes_archived_unreachable">Não foi possível renovar os seus códigos de recuperação porque algumas chaves antigas da sua conta não podem ser transferidas para os novos códigos. Os seus códigos de recuperação atuais continuam a funcionar. Contacte o suporte para obter ajuda.</string>
     <string name="error_recovery_backup_older">Esta cópia de recuperação é mais antiga do que as chaves da sua conta, por isso não pode restaurar a sua conta. Utilize um código do seu conjunto mais recente ou contacte o suporte.</string>
     <string name="error_recovery_backup_newer">Este backup de recuperação é mais recente que o salvo para sua conta, por isso não pode restaurar sua conta. Entre em contato com o suporte para obter ajuda.</string>
+    <string name="error_recovery_backup_unusable">Não pode restaurar a sua conta com esta cópia de segurança. Tente outro método de recuperação ou contacte o suporte.</string>
     <string name="error_recovery_backup_other_account">Este backup de recuperação pertence a outra conta. Verifique o endereço de e-mail e digite um código de recuperação dessa conta.</string>
     <string name="recovery_codes_only_way">O Aster não vê a sua palavra-passe nem lê o seu correio. Se se esquecer da palavra-passe, precisa destes códigos para recuperar a conta.</string>
     <string name="review_keys_left_locked">As suas chaves de encriptação são mantidas, mas continuam bloqueadas com a palavra-passe anterior. Para ler o seu correio, selecione Recuperar dados no aviso e introduza essa palavra-passe.</string>

@@ -4003,6 +4003,7 @@
     <string name="recovery_codes_archived_unreachable">Your recovery codes could not be renewed because some older keys on your account cannot move to new codes. Your current recovery codes still work. Contact support for help.</string>
     <string name="error_recovery_backup_older">This recovery backup is older than the keys on your account, so it can\'t restore your account. Use a code from your newest set, or contact support.</string>
     <string name="error_recovery_backup_newer">This recovery backup is newer than the one saved for your account, so it cannot restore your account. Contact support for help.</string>
+    <string name="error_recovery_backup_unusable">You cannot use this backup to restore your account. Try another recovery method or contact support.</string>
     <string name="error_recovery_backup_other_account">This recovery backup belongs to a different account. Check the email address, then enter a recovery code for that account.</string>
     <string name="recovery_codes_only_way">Aster can\'t see your password or read your mail. If you forget your password, you need these codes to recover your account.</string>
     <string name="review_keys_left_locked">Your encryption keys are kept but still locked with your previous password. To read your mail, select Recover data in the banner and enter that password.</string>
