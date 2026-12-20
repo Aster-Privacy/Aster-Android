@@ -167,8 +167,14 @@ class MessageEscrow @Inject constructor(
 
     suspend fun fetch(dedupe_key: String): String? {
         if (dedupe_key.isBlank()) return null
+        return fetch_older(dedupe_key, state_store.copy_history(dedupe_key) ?: return null)
+    }
+
+    private suspend fun fetch_older(dedupe_key: String, history: RatchetStateStore.CopyHistory): String? {
+        if (!history.allows_older()) return null
         val opened = open_row(dedupe_key, aad_for(dedupe_key)) ?: return null
         return try {
+            if (!history.allows_older()) return null
             String(opened, Charsets.UTF_8)
         } finally {
             opened.fill(0)
@@ -177,6 +183,7 @@ class MessageEscrow @Inject constructor(
 
     suspend fun fetch_bound(dedupe_key: String, sender: String, conversation_id: String): EscrowedPlaintext? {
         if (dedupe_key.isBlank()) return null
+        val history = state_store.copy_history(dedupe_key) ?: return null
         val opened = open_row(bound_key(dedupe_key), bound_aad_for(dedupe_key))
         val bound = opened?.let { bytes ->
             try {
@@ -187,6 +194,7 @@ class MessageEscrow @Inject constructor(
         }
         if (bound != null) {
             if (!payload_matches_binding(bound, sender, conversation_id)) return null
+            if (!history.remember()) return null
             return EscrowedPlaintext(
                 plaintext = bound.plaintext,
                 verified = true,
@@ -195,7 +203,7 @@ class MessageEscrow @Inject constructor(
                 account_bound = bound.account_bound && !bound.unconfirmed_sender && !bound.flagged,
             )
         }
-        val legacy = fetch(dedupe_key) ?: return null
+        val legacy = fetch_older(dedupe_key, history) ?: return null
         return EscrowedPlaintext(plaintext = legacy, verified = false, unconfirmed_sender = true)
     }
 
