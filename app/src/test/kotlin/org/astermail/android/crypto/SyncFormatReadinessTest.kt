@@ -26,14 +26,61 @@ import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
 import org.astermail.android.api.ratchet.RatchetApi
 import org.astermail.android.api.ratchet.SyncFormatReadinessResponse
+import org.astermail.android.crypto.storage_rotation.ApiReply
+import org.astermail.android.crypto.storage_rotation.BACKUP_BOUND_FIELD
+import org.astermail.android.crypto.storage_rotation.BACKUP_COVERS_PUBLISHED_KEYS_FIELD
+import org.astermail.android.crypto.storage_rotation.json_object
+import org.astermail.android.crypto.storage_rotation.needs_backup_refresh
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
 class SyncFormatReadinessTest {
+
+    private val unbound = ApiReply(200, json_object(BACKUP_BOUND_FIELD to false))
+
+    @Test
+    fun `a cold refresh checks readiness before skipping a format change`() = runBlocking {
+        sync_format_readiness.install { SyncFormatReadiness(false, true) }
+        assertNull(sync_format_readiness.peek("user-1").recovery_backup_v2_or_unknown)
+        assertTrue(needs_backup_refresh(unbound, "user-1", false) { "user-1" })
+    }
+
+    @Test
+    fun `a format change waits until readiness is known for the same account`() = runBlocking {
+        sync_format_readiness.install { null }
+        assertFalse(needs_backup_refresh(unbound, "user-1", false) { "user-1" })
+        sync_format_readiness.install { SyncFormatReadiness(true, false) }
+        assertFalse(needs_backup_refresh(unbound, "user-1", false) { "user-1" })
+        var owner = "user-1"
+        sync_format_readiness.install {
+            owner = "user-2"
+            SyncFormatReadiness(true, true)
+        }
+        assertFalse(needs_backup_refresh(unbound, "user-1", false) { owner })
+        assertNull(sync_format_readiness.peek("user-1").recovery_backup_v2_or_unknown)
+    }
+
+    @Test
+    fun `prior binding and key coverage remain independent of format readiness`() = runBlocking {
+        var requests = 0
+        sync_format_readiness.install {
+            requests++
+            null
+        }
+        val current = ApiReply(200, json_object(BACKUP_BOUND_FIELD to true))
+        val missing = ApiReply(200, json_object(BACKUP_COVERS_PUBLISHED_KEYS_FIELD to false))
+        assertTrue(needs_backup_refresh(unbound, "user-1", true) { "user-1" })
+        assertTrue(needs_backup_refresh(missing, "user-1", false) { "user-1" })
+        assertFalse(needs_backup_refresh(current, "user-1", false) { "user-1" })
+        assertFalse(needs_backup_refresh(unbound, "user-1", true) { "user-2" })
+        assertFalse(needs_backup_refresh(ApiReply(500, unbound.data), "user-1", true) { "user-1" })
+        assertEquals(0, requests)
+    }
 
     private fun api(ratchet: Boolean, backup: Boolean): RatchetApi = mockk<RatchetApi>(relaxed = true).also {
         coEvery { it.fetch_sync_format_readiness() } returns SyncFormatReadinessResponse(ratchet, backup)

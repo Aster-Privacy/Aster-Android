@@ -81,6 +81,10 @@ object sync_format_readiness {
         synchronized(lock) { cache.clear() }
     }
 
+    internal fun invalidate(account: String) {
+        synchronized(lock) { cache.remove(account) }
+    }
+
     fun peek(account: String?): SyncFormatReadiness {
         val owner = account?.takeIf { it.isNotBlank() } ?: return SyncFormatReadiness.none
         return synchronized(lock) { cache[owner]?.readiness } ?: SyncFormatReadiness.none

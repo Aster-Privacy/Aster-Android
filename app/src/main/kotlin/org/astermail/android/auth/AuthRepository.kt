@@ -1728,6 +1728,7 @@ class AuthRepository @Inject constructor(
         runCatching { org.astermail.android.notifications.PersistentPushService.start_if_enabled(context, account_changed = true) }
         schedule_ratchet_bootstrap(bypass_debounce = true)
         load_account_keks()
+        schedule_storage_rekey()
         RegisterSuccess(recovery_codes = recovery_codes)
     }
 
