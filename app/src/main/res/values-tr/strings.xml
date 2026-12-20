@@ -3201,6 +3201,7 @@
     <string name="link_device_fingerprint_label">Cihaz parmak izi</string>
     <string name="link_device_fingerprint_placeholder">XXXX XXXX XXXX XXXX XXXX</string>
     <string name="link_device_fingerprint_hint">Bağladığınız uygulamada gösterilen cihaz parmak izini girin. Bazı uygulamalar buna doğrulama kodu der.</string>
+    <string name="guard_device_fingerprint_hint">Yeni cihazınızda gösterilen parmak izini girin. Görünmüyorsa lütfen o cihazda Aster Mail uygulamasını güncelleyip tekrar deneyin.</string>
     <string name="link_device_error_invalid_keys">Diğer cihaz kullanılamayan anahtarlar gönderdi. O cihazda yeni bir kod alın ve tekrar deneyin.</string>
     <string name="link_device_error_codes_not_confirmed">Bu, bu bağlama kodunun cihazıyla eşleşmiyor. Her karakteri bağladığınız uygulamayla karşılaştırın, ardından yeniden deneyin. Yine eşleşmiyorsa cihazı bağlamayın.</string>
     <string name="link_device_error_fingerprint_mismatch">Bu kod yeni cihazınızla eşleşmiyor. Yeni cihazınızdaki kodu kontrol edip tekrar girin. Hâlâ eşleşmiyorsa İptal\'e dokunun.</string>

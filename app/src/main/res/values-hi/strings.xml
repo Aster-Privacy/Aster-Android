@@ -3093,6 +3093,7 @@
     <string name="link_device_fingerprint_label">डिवाइस फ़िंगरप्रिंट</string>
     <string name="link_device_fingerprint_placeholder">XXXX XXXX XXXX XXXX XXXX</string>
     <string name="link_device_fingerprint_hint">जिस ऐप को आप लिंक कर रहे हैं, उसमें दिख रहा डिवाइस फ़िंगरप्रिंट डालें। कुछ ऐप इसे सत्यापन कोड कहते हैं।</string>
+    <string name="guard_device_fingerprint_hint">अपने नए डिवाइस पर दिख रहा फ़िंगरप्रिंट दर्ज करें। अगर यह नहीं दिखता है, तो कृपया उस डिवाइस पर Aster Mail अपडेट करें और फिर से कोशिश करें।</string>
     <string name="link_device_error_invalid_keys">दूसरे डिवाइस ने ऐसी कुंजियाँ भेजीं जिनका उपयोग नहीं किया जा सकता। उस डिवाइस पर नया कोड लें, फिर दोबारा कोशिश करें।</string>
     <string name="link_device_error_codes_not_confirmed">यह इस लिंकिंग कोड के डिवाइस से मेल नहीं खाता। हर वर्ण का मिलान उस ऐप से करें जिसे आप लिंक कर रहे हैं, फिर दोबारा कोशिश करें। अगर यह फिर भी मेल नहीं खाता, तो डिवाइस को लिंक न करें।</string>
     <string name="link_device_error_fingerprint_mismatch">यह कोड आपके नए डिवाइस से मेल नहीं खाता। अपने नए डिवाइस पर कोड जाँचें और उसे फिर से डालें। अगर यह अब भी मेल नहीं खाता, तो रद्द करें पर टैप करें।</string>

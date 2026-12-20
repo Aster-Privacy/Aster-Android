@@ -59,6 +59,7 @@ import org.astermail.android.auth.AuthRepository
 import org.astermail.android.auth.GuardCredentialsMissing
 import org.astermail.android.auth.GuardSignInChallenge
 import org.astermail.android.crypto.DeviceEnvelope
+import org.astermail.android.crypto.DeviceKeyFingerprint
 import org.astermail.android.crypto.guard.GuardActionCode
 import org.astermail.android.crypto.guard.GuardCode
 import org.astermail.android.crypto.guard.GuardContextSeal
@@ -173,6 +174,7 @@ sealed interface guard_wait_state {
         val notice: guard_wait_notice? = null,
         val expires_at_ms: Long = 0L,
         val can_approve: Boolean = true,
+        val device_fingerprint: String? = null,
     ) : guard_wait_state
     data class retry(val retry_after_secs: Long) : guard_wait_state
     data class paused(val retry_after_secs: Long, val ends_at_ms: Long) : guard_wait_state
@@ -218,6 +220,7 @@ class GuardSignInViewModel @Inject constructor(
 
     private var challenge: GuardSignInChallenge? = null
     private var keys: guard_box_keys? = null
+    private var device_fingerprint: String? = null
     private var action_alias: String? = null
     private var fresh_alias: String? = null
     private var signer: guard_signer? = null
@@ -267,6 +270,21 @@ class GuardSignInViewModel @Inject constructor(
             return
         }
         start_polling()
+        val alias = pending.action_alias ?: return
+        begin_job = viewModelScope.launch {
+            val public_key = try {
+                deps.action_public_key(alias)?.let { GuardDigests.compress_p256(it) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            } ?: return@launch
+            if (keys !== pending.keys || action_alias != alias) return@launch
+            val k = pending.keys
+            device_fingerprint = DeviceKeyFingerprint.of(k.ed25519_pk, k.mlkem_pk, k.x25519_pk, public_key)
+            val current = _state.value as? guard_wait_state.waiting ?: return@launch
+            _state.value = current.copy(device_fingerprint = device_fingerprint)
+        }
     }
 
     fun restore_pending(): Boolean {
@@ -398,6 +416,7 @@ class GuardSignInViewModel @Inject constructor(
         challenge?.credentials?.wipe()
         challenge = null
         keys = null
+        device_fingerprint = null
         drop_fresh_key()
         action_alias = null
         signer = null
@@ -493,6 +512,7 @@ class GuardSignInViewModel @Inject constructor(
             ),
         )
         keys = stored
+        device_fingerprint = DeviceKeyFingerprint.of(stored.ed25519_pk, stored.mlkem_pk, stored.x25519_pk, compressed)
         action_alias = alias
         return guard_resume_outcome.begun(response)
     }
@@ -514,6 +534,7 @@ class GuardSignInViewModel @Inject constructor(
         }
         val action_pk = GuardDigests.compress_p256(action_pub)
         keys = fresh
+        device_fingerprint = DeviceKeyFingerprint.of(fresh.ed25519_pk, fresh.mlkem_pk, fresh.x25519_pk, action_pk)
         return api.sign_in_begin(
             c.guard_token,
             GuardSignInBegin(
@@ -692,7 +713,10 @@ class GuardSignInViewModel @Inject constructor(
     }
 
     private fun waiting_state(notice: guard_wait_notice?) =
-        guard_wait_state.waiting(number, seconds_left(), notice, expires_at_ms, guard_methods_allow_approval(challenge?.methods.orEmpty()))
+        guard_wait_state.waiting(
+            number, seconds_left(), notice, expires_at_ms,
+            guard_methods_allow_approval(challenge?.methods.orEmpty()), device_fingerprint,
+        )
 
     private fun seconds_left(): Long = ((expires_at_ms - deps.now_ms()) / 1000).coerceAtLeast(0)
 

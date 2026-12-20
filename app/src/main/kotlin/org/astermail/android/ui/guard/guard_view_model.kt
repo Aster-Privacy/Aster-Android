@@ -46,6 +46,7 @@ import org.astermail.android.api.guard.GuardApi
 import org.astermail.android.api.guard.GuardNewDevice
 import org.astermail.android.api.guard.GuardRequestItem
 import org.astermail.android.crypto.DeviceEnvelope
+import org.astermail.android.crypto.DeviceKeyFingerprint
 import org.astermail.android.crypto.guard.GuardActionCode
 import org.astermail.android.crypto.guard.GuardDigests
 import org.astermail.android.guard.GuardDeviceStore
@@ -66,7 +67,7 @@ import org.astermail.android.storage.SessionKeyStore
 const val GUARD_KIND_JOIN = "join"
 const val GUARD_NUMBER_DIGITS = 2
 
-enum class guard_approve_notice { failed }
+enum class guard_approve_notice { failed, fingerprint_mismatch }
 
 sealed interface guard_approve_state {
     data object loading : guard_approve_state
@@ -76,11 +77,13 @@ sealed interface guard_approve_state {
         val device_name: String,
         val created_at: String,
         val number_input: String = "",
+        val fingerprint_input: String = "",
         val expires_at: String = "",
         val notice: guard_approve_notice? = null,
         val error: org.astermail.android.guard.guard_error_message? = null,
     ) : guard_approve_state {
-        val can_approve: Boolean get() = guard_parse_number(number_input) != null
+        val can_approve: Boolean get() =
+            guard_parse_number(number_input) != null && DeviceKeyFingerprint.normalize(fingerprint_input) != null
         val is_join: Boolean get() = kind == GUARD_KIND_JOIN
     }
     data object unlock_first : guard_approve_state
@@ -108,6 +111,7 @@ class guard_new_device_keys(
     val mlkem: ByteArray,
     val x25519: ByteArray,
     val digest: ByteArray,
+    val fingerprint: String,
 )
 
 fun guard_verified_device_keys(device: GuardNewDevice): guard_new_device_keys? = runCatching {
@@ -119,7 +123,8 @@ fun guard_verified_device_keys(device: GuardNewDevice): guard_new_device_keys? =
     val digest = GuardDigests.keys_digest(ed, mlkem, x, action)
     val claimed = DeviceEnvelope.base64url_decode(device.keys_digest)
     if (!java.security.MessageDigest.isEqual(digest, claimed)) return null
-    guard_new_device_keys(ed, mlkem, x, digest)
+    val fingerprint = DeviceKeyFingerprint.of(ed, mlkem, x, action.takeIf { !device.action_pk.isNullOrBlank() })
+    guard_new_device_keys(ed, mlkem, x, digest, fingerprint)
 }.getOrNull()
 
 interface guard_approve_deps {
@@ -261,6 +266,11 @@ class GuardApproveViewModel @Inject constructor(
         set(next)
     }
 
+    fun on_fingerprint(raw: String) {
+        val current = _state.value as? guard_approve_state.ready ?: return
+        set(current.copy(fingerprint_input = raw.take(64), notice = null, error = null))
+    }
+
     fun retry_unlocked() {
         val ready = last_ready ?: return
         if (has_passphrase()) set(ready)
@@ -281,6 +291,10 @@ class GuardApproveViewModel @Inject constructor(
         val user = deps.user_id() ?: return set(guard_approve_state.gone)
         val found = item ?: return set(guard_approve_state.gone)
         val keys = device_keys ?: return set(guard_approve_state.gone)
+        if (_state.value !== current) return
+        if (!DeviceKeyFingerprint.matches(current.fingerprint_input, keys.fingerprint)) {
+            return set(current.copy(notice = guard_approve_notice.fingerprint_mismatch))
+        }
         val request_uuid = UUID.fromString(found.id)
         val version = guard_supported_envelope_version(found.envelope_versions) ?: DeviceEnvelope.ENVELOPE_V2
         val passphrase = deps.passphrase() ?: return set(guard_approve_state.unlock_first)

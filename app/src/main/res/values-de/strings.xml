@@ -3202,6 +3202,7 @@
     <string name="link_device_fingerprint_label">Gerätefingerabdruck</string>
     <string name="link_device_fingerprint_placeholder">XXXX XXXX XXXX XXXX XXXX</string>
     <string name="link_device_fingerprint_hint">Geben Sie den Gerätefingerabdruck ein, der in der App angezeigt wird, die Sie verknüpfen. Manche Apps nennen ihn Bestätigungscode.</string>
+    <string name="guard_device_fingerprint_hint">Gib den Fingerabdruck ein, der auf deinem neuen Gerät angezeigt wird. Falls keiner erscheint, aktualisiere bitte Aster Mail auf diesem Gerät und versuche es erneut.</string>
     <string name="link_device_error_invalid_keys">Das andere Gerät hat Schlüssel gesendet, die nicht verwendet werden können. Hole dir auf diesem Gerät einen neuen Code und versuche es dann erneut.</string>
     <string name="link_device_error_codes_not_confirmed">Das stimmt nicht mit dem Gerät für diesen Verknüpfungscode überein. Vergleichen Sie jedes Zeichen mit der App, die Sie verknüpfen, und versuchen Sie es erneut. Wenn es weiterhin nicht übereinstimmt, verknüpfen Sie das Gerät nicht.</string>
     <string name="link_device_error_fingerprint_mismatch">Dieser Code stimmt nicht mit deinem neuen Gerät überein. Prüfe den Code auf deinem neuen Gerät und gib ihn erneut ein. Wenn er weiterhin nicht übereinstimmt, tippe auf Abbrechen.</string>

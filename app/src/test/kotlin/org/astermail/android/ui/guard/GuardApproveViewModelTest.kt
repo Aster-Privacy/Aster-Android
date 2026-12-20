@@ -46,6 +46,7 @@ import org.astermail.android.api.guard.GuardRequestItem
 import org.astermail.android.api.guard.GuardRequestList
 import org.astermail.android.api.guard.SignedAction
 import org.astermail.android.crypto.DeviceEnvelope
+import org.astermail.android.crypto.DeviceKeyFingerprint
 import org.astermail.android.crypto.guard.GuardContextSeal
 import org.astermail.android.crypto.guard.GuardDigests
 import org.astermail.android.guard.GuardDeviceStore
@@ -72,6 +73,7 @@ class GuardApproveViewModelTest {
     private val own_keys = generate_box_keys()
     private val new_keys = generate_box_keys()
     private val new_action_pk = ByteArray(33) { 2 }
+    private val fingerprint = DeviceKeyFingerprint.of(new_keys.ed25519_pk, new_keys.mlkem_pk, new_keys.x25519_pk, new_action_pk)
 
     private class fake_deps(var pass: ByteArray? = byteArrayOf(1, 2, 3)) : guard_approve_deps {
         val canceled = mutableListOf<String>()
@@ -249,6 +251,7 @@ class GuardApproveViewModelTest {
         val api = api()
         val model = vm(api)
         advanceUntilIdle()
+        model.on_fingerprint(fingerprint)
         model.on_number("４２")
         assertEquals("42", (model.state.value as guard_approve_state.ready).number_input)
         model.approve(ok)
@@ -257,11 +260,31 @@ class GuardApproveViewModelTest {
     }
 
     @Test
+    fun approval_requires_the_fingerprint_before_sealing() = runTest(dispatcher) {
+        val api = api()
+        val deps = fake_deps()
+        val model = vm(api, deps)
+        advanceUntilIdle()
+        model.on_number("42")
+        model.approve(ok)
+        advanceUntilIdle()
+        assertNull(deps.sealed_version)
+        val different_action = new_action_pk.copyOf().also { it[1] = 1 }
+        model.on_fingerprint(DeviceKeyFingerprint.of(new_keys.ed25519_pk, new_keys.mlkem_pk, new_keys.x25519_pk, different_action))
+        model.approve(ok)
+        advanceUntilIdle()
+        assertNull(deps.sealed_version)
+        assertEquals(guard_approve_notice.fingerprint_mismatch, (model.state.value as guard_approve_state.ready).notice)
+        coVerify(exactly = 0) { api.approve(any(), any(), any(), any()) }
+    }
+
+    @Test
     fun two_digits_approve_with_signed_subject() = runTest(dispatcher) {
         val api = api()
         val deps = fake_deps()
         val model = vm(api, deps)
         advanceUntilIdle()
+        model.on_fingerprint(fingerprint)
         model.on_number("42")
         model.approve(ok)
         advanceUntilIdle()
@@ -283,6 +306,7 @@ class GuardApproveViewModelTest {
         val api = api()
         val model = vm(api)
         advanceUntilIdle()
+        model.on_fingerprint(fingerprint)
         model.on_number("42")
         model.approve(recording_signer(guard_sign_result.canceled))
         advanceUntilIdle()
@@ -297,6 +321,7 @@ class GuardApproveViewModelTest {
         val deps = fake_deps()
         val model = vm(api, deps)
         advanceUntilIdle()
+        model.on_fingerprint(fingerprint)
         model.on_number("42")
         model.approve(ok)
         advanceUntilIdle()
@@ -317,6 +342,7 @@ class GuardApproveViewModelTest {
         val deps = fake_deps()
         val model = vm(api, deps)
         advanceUntilIdle()
+        model.on_fingerprint(fingerprint)
         model.on_number("42")
         model.approve(ok)
         advanceUntilIdle()
@@ -386,6 +412,7 @@ class GuardApproveViewModelTest {
             ApiError.ValidationError(listOf("x"), GUARD_ENVELOPE_REQUIRED_CODE)
         val model = vm(api)
         advanceUntilIdle()
+        model.on_fingerprint(fingerprint)
         model.on_number("42")
         model.approve(ok)
         advanceUntilIdle()
@@ -415,6 +442,7 @@ class GuardApproveViewModelTest {
         advanceUntilIdle()
         val state = model.state.value as guard_approve_state.ready
         assertTrue(state.is_join)
+        model.on_fingerprint(fingerprint)
         model.on_number("17")
         model.approve(ok)
         advanceUntilIdle()

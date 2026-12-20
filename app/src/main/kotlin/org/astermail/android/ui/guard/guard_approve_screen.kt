@@ -32,6 +32,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import org.astermail.android.design.components.AsterTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -98,6 +102,7 @@ fun guard_approve_host(
     guard_approve_screen(
         state = state,
         on_number = view_model::on_number,
+        on_fingerprint = view_model::on_fingerprint,
         on_approve = { view_model.approve(guard_prompt_signer(activity, approve_prompt)) },
         on_deny = { view_model.deny(guard_prompt_signer(activity, deny_prompt)) },
         on_retry_unlocked = view_model::retry_unlocked,
@@ -123,6 +128,7 @@ fun guard_approve_screen(
     auto_close: Boolean = true,
     on_secure: (() -> Unit)? = null,
     on_retry_lookup: () -> Unit = {},
+    on_fingerprint: (String) -> Unit = {},
 ) {
     secure_screen()
     BackHandler { on_close() }
@@ -137,7 +143,7 @@ fun guard_approve_screen(
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 when (current) {
                     guard_approve_state.loading, guard_approve_state.signing -> approve_loading()
-                    is guard_approve_state.ready -> approve_ready_body(current, on_number, on_approve, on_deny)
+                    is guard_approve_state.ready -> approve_ready_body(current, on_number, on_fingerprint, on_approve, on_deny)
                     guard_approve_state.unlock_first -> approve_unlock(on_unlock, on_close)
                     guard_approve_state.approved -> approve_result_success(on_close, auto_close)
                     guard_approve_state.denied -> approve_result_denied(on_close, on_secure, auto_close)
@@ -193,6 +199,7 @@ private fun approve_loading() {
 private fun approve_ready_body(
     state: guard_approve_state.ready,
     on_number: (String) -> Unit,
+    on_fingerprint: (String) -> Unit,
     on_approve: () -> Unit,
     on_deny: () -> Unit,
 ) {
@@ -226,6 +233,21 @@ private fun approve_ready_body(
     )
     Spacer(Modifier.height(AsterSpacing.xl))
     approve_request_card(state, now)
+    Spacer(Modifier.height(AsterSpacing.xl))
+    AsterTextField(
+        value = state.fingerprint_input,
+        onValueChange = on_fingerprint,
+        label = stringResource(R.string.link_device_fingerprint_label),
+        placeholder = stringResource(R.string.link_device_fingerprint_placeholder),
+        helper_text = stringResource(R.string.guard_device_fingerprint_hint),
+        enabled = !expired,
+        keyboard_options = KeyboardOptions(
+            keyboardType = KeyboardType.Ascii,
+            capitalization = KeyboardCapitalization.Characters,
+            autoCorrectEnabled = false,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    )
     Spacer(Modifier.height(AsterSpacing.xxl))
     Text(
         text = stringResource(R.string.guard_approve_number_label),
@@ -246,6 +268,7 @@ private fun approve_ready_body(
     Spacer(Modifier.height(AsterSpacing.sm))
     val notice_text = when (state.notice) {
         guard_approve_notice.failed -> state.error?.resolve() ?: stringResource(R.string.guard_approve_failed)
+        guard_approve_notice.fingerprint_mismatch -> stringResource(R.string.link_device_error_fingerprint_mismatch)
         null -> stringResource(R.string.guard_approve_number_help)
     }
     Text(

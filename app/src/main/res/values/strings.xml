@@ -3061,6 +3061,7 @@
     <string name="link_device_fingerprint_label">Device fingerprint</string>
     <string name="link_device_fingerprint_placeholder">XXXX XXXX XXXX XXXX XXXX</string>
     <string name="link_device_fingerprint_hint">Enter the device fingerprint shown in the app that you\'re linking. Some apps call it a verification code.</string>
+    <string name="guard_device_fingerprint_hint">Enter the fingerprint shown on your new device. If you don’t see one, please update Aster Mail on that device and try again.</string>
     <string name="link_device_error_invalid_keys">The other device sent keys that cannot be used. Get a new code on that device, then try again.</string>
     <string name="link_device_error_codes_not_confirmed">This doesn\'t match the device for this linking code. Compare each character with the app that you\'re linking, then try again. If it still doesn\'t match, don\'t link the device.</string>
     <string name="link_device_error_fingerprint_mismatch">That code doesn\'t match your new device. Check the code on your new device and enter it again. If it still doesn\'t match, tap Cancel.</string>

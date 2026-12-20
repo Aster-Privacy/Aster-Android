@@ -3255,6 +3255,7 @@
     <string name="link_device_fingerprint_label">Empreinte de l\'appareil</string>
     <string name="link_device_fingerprint_placeholder">XXXX XXXX XXXX XXXX XXXX</string>
     <string name="link_device_fingerprint_hint">Entrez l\'empreinte de l\'appareil affichée dans l\'application que vous associez. Certaines applications l\'appellent code de vérification.</string>
+    <string name="guard_device_fingerprint_hint">Saisissez l’empreinte affichée sur votre nouvel appareil. Si elle ne s’affiche pas, mettez à jour Aster Mail sur cet appareil et réessayez.</string>
     <string name="link_device_error_invalid_keys">L\'autre appareil a envoyé des clés inutilisables. Obtenez un nouveau code sur cet appareil, puis réessayez.</string>
     <string name="link_device_error_codes_not_confirmed">Cela ne correspond pas à l\'appareil de ce code d\'association. Comparez chaque caractère avec l\'application que vous associez, puis réessayez. Si cela ne correspond toujours pas, n\'associez pas l\'appareil.</string>
     <string name="link_device_error_fingerprint_mismatch">Ce code ne correspond pas à votre nouvel appareil. Vérifiez le code sur votre nouvel appareil et saisissez-le de nouveau. S\'il ne correspond toujours pas, touchez Annuler.</string>

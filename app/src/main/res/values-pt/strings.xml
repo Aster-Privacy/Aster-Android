@@ -3226,6 +3226,7 @@
     <string name="link_device_fingerprint_label">Impressão digital do dispositivo</string>
     <string name="link_device_fingerprint_placeholder">XXXX XXXX XXXX XXXX XXXX</string>
     <string name="link_device_fingerprint_hint">Introduza a impressão digital do dispositivo mostrada na aplicação que está a associar. Algumas aplicações chamam-lhe código de verificação.</string>
+    <string name="guard_device_fingerprint_hint">Introduza a impressão digital apresentada no novo dispositivo. Se não aparecer, atualize o Aster Mail nesse dispositivo e tente novamente.</string>
     <string name="link_device_error_invalid_keys">O outro dispositivo enviou chaves que não podem ser utilizadas. Obtenha um novo código nesse dispositivo e tente novamente.</string>
     <string name="link_device_error_codes_not_confirmed">Isto não corresponde ao dispositivo deste código de associação. Compare cada carácter com a aplicação que está a associar e tente novamente. Se continuar a não corresponder, não associe o dispositivo.</string>
     <string name="link_device_error_fingerprint_mismatch">Esse código não coincide com o seu novo dispositivo. Verifique o código no seu novo dispositivo e introduza-o novamente. Se continuar a não coincidir, toque em Cancelar.</string>

@@ -55,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.Instant
@@ -218,6 +219,7 @@ fun guard_waiting_screen(
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                         if (state.can_approve) {
                             guard_number_tiles(state.number, stringResource(R.string.guard_number_description, state.number))
+                            state.device_fingerprint?.let { guard_device_fingerprint(it) }
                             Spacer(Modifier.height(AsterSpacing.lg))
                         }
                         guard_chip(
@@ -422,3 +424,23 @@ internal fun guard_number_tiles(number: Int, description: String) {
 
 private const val MAX_CODE_INPUT = 16
 private const val MAX_RESCUE_INPUT = 40
+
+@Composable
+internal fun guard_device_fingerprint(value: String) {
+    val colors = AsterMaterial.colors
+    Spacer(Modifier.height(AsterSpacing.lg))
+    Text(
+        text = stringResource(R.string.link_device_fingerprint_label),
+        color = colors.text_secondary,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Text(
+        text = value,
+        color = colors.text_primary,
+        fontFamily = FontFamily.Monospace,
+        textAlign = TextAlign.Center,
+        style = androidx.compose.ui.text.TextStyle(textDirection = TextDirection.Ltr),
+        modifier = Modifier.fillMaxWidth().testTag("guard_device_fingerprint"),
+    )
+}

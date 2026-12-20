@@ -3201,6 +3201,7 @@
     <string name="link_device_fingerprint_label">Apparaatvingerafdruk</string>
     <string name="link_device_fingerprint_placeholder">XXXX XXXX XXXX XXXX XXXX</string>
     <string name="link_device_fingerprint_hint">Voer de apparaatvingerafdruk in die in de app staat die je koppelt. Sommige apps noemen dit een verificatiecode.</string>
+    <string name="guard_device_fingerprint_hint">Voer de vingerafdruk in die je op je nieuwe apparaat ziet. Zie je er geen? Werk Aster Mail op dat apparaat bij en probeer het opnieuw.</string>
     <string name="link_device_error_invalid_keys">Het andere apparaat heeft sleutels gestuurd die niet bruikbaar zijn. Vraag een nieuwe code aan op dat apparaat en probeer het opnieuw.</string>
     <string name="link_device_error_codes_not_confirmed">Dit komt niet overeen met het apparaat voor deze koppelcode. Vergelijk elk teken met de app die je koppelt en probeer het opnieuw. Als het nog steeds niet overeenkomt, koppel het apparaat dan niet.</string>
     <string name="link_device_error_fingerprint_mismatch">Deze code komt niet overeen met je nieuwe apparaat. Controleer de code op je nieuwe apparaat en voer deze opnieuw in. Tik op Annuleren als de code nog steeds niet overeenkomt.</string>
