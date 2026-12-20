@@ -5945,11 +5945,12 @@ class MailViewModel @Inject constructor(
     }
 
     fun trash(all_item_ids: List<String>, thread_count: Int = 1, message_scope: Boolean = false) {
-        if (_inbox_state.value.current_folder == "drafts") {
-            delete_draft_items(all_item_ids)
-            return
+        val known = item_index(all_item_ids.toHashSet())
+        val (draft_ids, other_ids) = all_item_ids.partition { id ->
+            is_local_draft_id(id) || known[id]?.raw_item?.item_type == "draft"
         }
-        trash_items(all_item_ids, thread_count, message_scope)
+        delete_draft_items(draft_ids)
+        trash_items(other_ids, (thread_count - draft_ids.size).coerceAtLeast(1), message_scope)
     }
 
     private fun trash_items(all_item_ids: List<String>, thread_count: Int, message_scope: Boolean) {

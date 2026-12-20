@@ -4668,11 +4668,91 @@ class MailViewModelTest {
         }
     }
 
+    private fun fake_draft_page(count: Int): InboxPage {
+        val page = fake_inbox_page(count)
+        return page.copy(items = page.items.map { it.copy(raw_item = MailItem(id = it.id, item_type = "draft")) })
+    }
+
+    private fun record_trashes(): MutableList<List<String>> {
+        val trashed = java.util.Collections.synchronizedList(mutableListOf<List<String>>())
+        coEvery { repository.trash(any(), any(), any(), any()) } answers {
+            trashed.add(firstArg())
+            Result.success(Unit)
+        }
+        return trashed
+    }
+
+    private suspend fun TestScope.search_from_drafts(): MutableList<MailViewModel.ToastEvent> {
+        val toasts = open_drafts_with_one_counted()
+        val received = fake_inbox_page(1).items.first().copy(
+            id = "received_1",
+            thread_token = "",
+            raw_item = MailItem(id = "received_1", item_type = "received"),
+        )
+        coEvery { repository.fetch_all_for_search(any()) } returns Result.success(listOf(received))
+        vm.build_search_index()
+        advanceUntilIdle()
+        return toasts
+    }
+
+    @Test
+    fun `deleting a received search result while in drafts trashes it instead of deleting a draft`() = runTest {
+        val deleted = record_draft_deletes()
+        val trashed = record_trashes()
+        val toasts = search_from_drafts()
+        val toasts_before = toasts.size
+
+        vm.trash(listOf("received_1"))
+        runCurrent()
+        toasts.lastOrNull()?.on_timeout?.invoke()
+        advanceUntilIdle()
+
+        assertEquals(listOf(listOf("received_1")), trashed)
+        assertEquals(emptyList<String>(), deleted)
+        assertEquals(toasts_before, toasts.size)
+        assertTrue(vm.search_state.value.all_items.single { it.id == "received_1" }.is_trashed)
+        assertEquals(2, vm.inbox_state.value.items.size)
+    }
+
+    @Test
+    fun `saved and local drafts deleted from drafts search are still deleted`() = runTest {
+        val deleted = record_draft_deletes()
+        val trashed = record_trashes()
+        val toasts = search_from_drafts()
+        val local_id = "${LOCAL_DRAFT_PREFIX}draft_1"
+
+        vm.trash(listOf("id_1", local_id))
+        runCurrent()
+        toasts.last().on_timeout!!.invoke()
+        advanceUntilIdle()
+
+        assertEquals(emptyList<List<String>>(), trashed)
+        assertEquals(listOf("id_1", local_id), deleted)
+    }
+
+    @Test
+    fun `a mixed selection in drafts search splits drafts from received mail`() = runTest {
+        val deleted = record_draft_deletes()
+        val trashed = record_trashes()
+        val toasts = search_from_drafts()
+        val local_id = "${LOCAL_DRAFT_PREFIX}draft_1"
+
+        vm.trash(listOf("id_1", "received_1", local_id), thread_count = 3)
+        runCurrent()
+        assertEquals(1, vm.batch_action_state.value?.count)
+        toasts.last().on_timeout!!.invoke()
+        advanceUntilIdle()
+
+        assertEquals(listOf(listOf("received_1")), trashed)
+        assertEquals(listOf("id_1", local_id), deleted)
+        assertEquals(listOf("id_2"), vm.inbox_state.value.items.map { it.id })
+    }
+
     private suspend fun TestScope.open_drafts_with_one_counted(): MutableList<MailViewModel.ToastEvent> {
         defer_durable_work()
         every { repository.server_draft_id_for(any(), any()) } answers { firstArg() }
         coEvery { repository.get_stats() } returns Result.success(MailUserStatsResponse(drafts = 2))
-        coEvery { repository.fetch_drafts(any(), any()) } returns Result.success(fake_inbox_page(2))
+        coEvery { repository.fetch_drafts(any(), any()) } returns Result.success(fake_draft_page(2))
         vm.load_inbox("drafts", force = true)
         vm.load_stats(force = true)
         advanceUntilIdle()
