@@ -4036,6 +4036,17 @@
     <string name="two_factor_prompt_body">تطلب المصادقة الثنائية رمزًا من تطبيق المصادقة في كل مرة تسجّل فيها الدخول. حتى لو عرف أحدٌ كلمة سرك، فلن يتمكن من الدخول إلى حسابك دون هذا الرمز.</string>
     <string name="two_factor_prompt_action">تفعيل</string>
     <string name="two_factor_prompt_later">ليس الآن</string>
+    <string name="shared_granter_prompt_title">هل تقبل صندوق بريد مشتركًا؟</string>
+    <string name="shared_granter_prompt_message">شارك %1$s صندوق البريد %2$s معك. اقبل فقط إذا كنت تتوقع صندوق البريد هذا من هذا الشخص.</string>
+    <string name="shared_granter_prompt_fingerprint">بصمة مفتاح التشفير الخاص بـ %1$s</string>
+    <string name="shared_granter_prompt_scope">قبل القبول، قارن هذه البصمة مع الشخص بطريقة أخرى، مثل اللقاء المباشر أو الهاتف. يتيح القبول لهذا المفتاح فتح صناديق البريد التي يشاركها هذا الشخص معك على هذا الجهاز. ولا يغيّر طريقة تشفير بريدك المرسل إليه.</string>
+    <string name="shared_granter_prompt_accept">قبول</string>
+    <string name="shared_granter_prompt_decline">رفض</string>
+    <string name="shared_granter_changed_title">تغيّر مفتاح التشفير</string>
+    <string name="shared_granter_changed_message">تغيّر مفتاح التشفير الخاص بـ %1$s، الذي شارك %2$s معك، منذ أن قبلته. يحدث هذا عند إعادة تعيين الحساب، لكنه قد يعني أيضًا أن شخصًا آخر يحاول فتح صندوق البريد هذا. اقبل المفتاح الجديد فقط بعد أن تتأكد منه مع هذا الشخص بطريقة أخرى.</string>
+    <string name="shared_granter_previous_fingerprint">البصمة السابقة</string>
+    <string name="shared_granter_new_fingerprint">البصمة الجديدة</string>
+    <string name="shared_granter_changed_accept">قبول المفتاح الجديد</string>
     <string name="shared_mailboxes">صناديق البريد المشتركة</string>
     <string name="shared_mailboxes_intro">يؤدي فتح صندوق بريد مشترك إلى تسجيل دخولك بصفته ذلك الصندوق وإضافته إلى حساباتك.</string>
     <string name="shared_mailboxes_load_failed">تعذر تحميل صناديق البريد المشتركة</string>

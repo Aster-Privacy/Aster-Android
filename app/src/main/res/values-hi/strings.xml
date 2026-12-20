@@ -3793,6 +3793,17 @@
     <string name="two_factor_prompt_body">दो-चरणीय प्रमाणीकरण हर बार साइन इन करते समय आपके ऑथेंटिकेटर ऐप से एक कोड मांगता है। अगर किसी को आपका पासवर्ड पता चल भी जाए, तो उस कोड के बिना वह आपके खाते में नहीं जा सकता।</string>
     <string name="two_factor_prompt_action">चालू करें</string>
     <string name="two_factor_prompt_later">अभी नहीं</string>
+    <string name="shared_granter_prompt_title">साझा मेलबॉक्स स्वीकार करें?</string>
+    <string name="shared_granter_prompt_message">%1$s ने %2$s आपके साथ साझा किया है। केवल तभी स्वीकार करें जब आप इस व्यक्ति से यह मेलबॉक्स अपेक्षित करते हों।</string>
+    <string name="shared_granter_prompt_fingerprint">%1$s की एन्क्रिप्शन कुंजी का फ़िंगरप्रिंट</string>
+    <string name="shared_granter_prompt_scope">स्वीकार करने से पहले, इस फ़िंगरप्रिंट को व्यक्ति के साथ किसी दूसरे तरीके से मिलाएँ, जैसे आमने-सामने या फ़ोन पर। स्वीकार करने पर यह कुंजी इस डिवाइस पर वे मेलबॉक्स खोल सकती है जिन्हें यह व्यक्ति आपके साथ साझा करता है। इससे उन्हें भेजे गए आपके मेल का एन्क्रिप्शन नहीं बदलता।</string>
+    <string name="shared_granter_prompt_accept">स्वीकार करें</string>
+    <string name="shared_granter_prompt_decline">अस्वीकार करें</string>
+    <string name="shared_granter_changed_title">एन्क्रिप्शन कुंजी बदल गई</string>
+    <string name="shared_granter_changed_message">%1$s, जिन्होंने %2$s आपके साथ साझा किया है, की एन्क्रिप्शन कुंजी आपके स्वीकार करने के बाद बदल गई है। ऐसा खाता रीसेट होने पर होता है, लेकिन इसका मतलब यह भी हो सकता है कि कोई और इस मेलबॉक्स को खोलने की कोशिश कर रहा है। नई कुंजी तभी स्वीकार करें जब आप किसी दूसरे तरीके से उस व्यक्ति से इसकी पुष्टि कर लें।</string>
+    <string name="shared_granter_previous_fingerprint">पिछला फ़िंगरप्रिंट</string>
+    <string name="shared_granter_new_fingerprint">नया फ़िंगरप्रिंट</string>
+    <string name="shared_granter_changed_accept">नई कुंजी स्वीकार करें</string>
     <string name="shared_mailboxes">साझा मेलबॉक्स</string>
     <string name="shared_mailboxes_intro">साझा मेलबॉक्स खोलने पर आप उसी मेलबॉक्स के रूप में साइन इन होते हैं और वह आपके खातों में जुड़ जाता है।</string>
     <string name="shared_mailboxes_load_failed">साझा मेलबॉक्स लोड नहीं हो सके</string>

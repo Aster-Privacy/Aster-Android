@@ -3876,6 +3876,17 @@
     <string name="two_factor_prompt_body">二要素認証をオンにすると、サインインのたびに認証アプリのコードが求められます。誰かにパスワードを知られても、そのコードがなければアカウントには入れません。</string>
     <string name="two_factor_prompt_action">オンにする</string>
     <string name="two_factor_prompt_later">後で</string>
+    <string name="shared_granter_prompt_title">共有メールボックスを承認しますか？</string>
+    <string name="shared_granter_prompt_message">%1$s が %2$s をあなたと共有しました。この人からこのメールボックスが共有される予定の場合のみ承認してください。</string>
+    <string name="shared_granter_prompt_fingerprint">%1$s の暗号化キーのフィンガープリント</string>
+    <string name="shared_granter_prompt_scope">承認する前に、直接会う、電話するなど別の方法で、このフィンガープリントをその人と照合してください。承認すると、このデバイスでは、この人があなたと共有するメールボックスをこのキーで開けるようになります。この人に送るメールの暗号化方法は変わりません。</string>
+    <string name="shared_granter_prompt_accept">承認</string>
+    <string name="shared_granter_prompt_decline">拒否</string>
+    <string name="shared_granter_changed_title">暗号化キーが変更されました</string>
+    <string name="shared_granter_changed_message">%2$s をあなたと共有した %1$s の暗号化キーが、承認後に変更されました。アカウントがリセットされた場合に起こりますが、別の人がこのメールボックスを開こうとしている可能性もあります。新しいキーは、別の方法でこの人に確認してから承認してください。</string>
+    <string name="shared_granter_previous_fingerprint">以前のフィンガープリント</string>
+    <string name="shared_granter_new_fingerprint">新しいフィンガープリント</string>
+    <string name="shared_granter_changed_accept">新しいキーを承認</string>
     <string name="shared_mailboxes">共有メールボックス</string>
     <string name="shared_mailboxes_intro">共有メールボックスを開くと、そのメールボックスとしてサインインし、アカウントに追加されます。</string>
     <string name="shared_mailboxes_load_failed">共有メールボックスを読み込めませんでした</string>

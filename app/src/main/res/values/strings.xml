@@ -3954,6 +3954,17 @@
     <string name="two_factor_prompt_body">Two-factor authentication asks for a code from your authenticator app each time you sign in. Even if someone learns your password, they can\'t get into your account without that code.</string>
     <string name="two_factor_prompt_action">Turn on</string>
     <string name="two_factor_prompt_later">Not now</string>
+    <string name="shared_granter_prompt_title">Accept a shared mailbox?</string>
+    <string name="shared_granter_prompt_message">%1$s shared %2$s with you. Accept only if you expect this mailbox from this person.</string>
+    <string name="shared_granter_prompt_fingerprint">Encryption key fingerprint for %1$s</string>
+    <string name="shared_granter_prompt_scope">Before you accept, compare this fingerprint with the person another way, such as in person or by phone. Accepting lets this key open mailboxes this person shares with you on this device. It doesn\'t change how your mail to them is encrypted.</string>
+    <string name="shared_granter_prompt_accept">Accept</string>
+    <string name="shared_granter_prompt_decline">Decline</string>
+    <string name="shared_granter_changed_title">Encryption key changed</string>
+    <string name="shared_granter_changed_message">The encryption key of %1$s, who shared %2$s with you, changed since you accepted it. This happens when they reset their account, but it can also mean that someone else is trying to open this mailbox. Accept the new key only after you confirm it with them another way.</string>
+    <string name="shared_granter_previous_fingerprint">Previous fingerprint</string>
+    <string name="shared_granter_new_fingerprint">New fingerprint</string>
+    <string name="shared_granter_changed_accept">Accept new key</string>
     <string name="shared_mailboxes">Shared mailboxes</string>
     <string name="shared_mailboxes_intro">Opening a shared mailbox signs you in as that mailbox and adds it to your accounts.</string>
     <string name="shared_mailboxes_load_failed">Could not load shared mailboxes</string>

@@ -3927,6 +3927,17 @@
     <string name="two_factor_prompt_body">A autenticação de dois fatores pede um código da sua aplicação de autenticação sempre que inicia sessão. Mesmo que alguém descubra a sua palavra-passe, não consegue aceder à sua conta sem esse código.</string>
     <string name="two_factor_prompt_action">Ativar</string>
     <string name="two_factor_prompt_later">Agora não</string>
+    <string name="shared_granter_prompt_title">Aceitar uma caixa de correio partilhada?</string>
+    <string name="shared_granter_prompt_message">%1$s partilhou %2$s consigo. Aceite apenas se espera esta caixa de correio desta pessoa.</string>
+    <string name="shared_granter_prompt_fingerprint">Impressão digital da chave de encriptação de %1$s</string>
+    <string name="shared_granter_prompt_scope">Antes de aceitar, compare esta impressão digital com a pessoa por outro meio, por exemplo pessoalmente ou por telefone. Ao aceitar, esta chave pode abrir neste dispositivo as caixas de correio que esta pessoa partilha consigo. Isto não altera a forma como o seu correio para esta pessoa é encriptado.</string>
+    <string name="shared_granter_prompt_accept">Aceitar</string>
+    <string name="shared_granter_prompt_decline">Recusar</string>
+    <string name="shared_granter_changed_title">A chave de encriptação mudou</string>
+    <string name="shared_granter_changed_message">A chave de encriptação de %1$s, que partilhou %2$s consigo, mudou desde que a aceitou. Isto acontece quando a conta é reposta, mas também pode significar que outra pessoa está a tentar abrir esta caixa de correio. Aceite a nova chave apenas depois de a confirmar com essa pessoa por outro meio.</string>
+    <string name="shared_granter_previous_fingerprint">Impressão digital anterior</string>
+    <string name="shared_granter_new_fingerprint">Nova impressão digital</string>
+    <string name="shared_granter_changed_accept">Aceitar nova chave</string>
     <string name="shared_mailboxes">Caixas partilhadas</string>
     <string name="shared_mailboxes_intro">Ao abrir uma caixa partilhada, inicia sessão como essa caixa e ela é adicionada às suas contas.</string>
     <string name="shared_mailboxes_load_failed">Não foi possível carregar as caixas partilhadas</string>

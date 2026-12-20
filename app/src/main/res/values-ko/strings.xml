@@ -3869,6 +3869,17 @@
     <string name="two_factor_prompt_body">2단계 인증을 켜면 로그인할 때마다 인증 앱의 코드를 요청합니다. 누군가 비밀번호를 알아내더라도 그 코드 없이는 계정에 들어갈 수 없습니다.</string>
     <string name="two_factor_prompt_action">켜기</string>
     <string name="two_factor_prompt_later">나중에</string>
+    <string name="shared_granter_prompt_title">공유 사서함을 수락할까요?</string>
+    <string name="shared_granter_prompt_message">%1$s 님이 %2$s 사서함을 공유했습니다. 이 사용자에게서 이 사서함을 받을 예정인 경우에만 수락하세요.</string>
+    <string name="shared_granter_prompt_fingerprint">%1$s의 암호화 키 지문</string>
+    <string name="shared_granter_prompt_scope">수락하기 전에 직접 만나거나 전화하는 등 다른 방법으로 이 지문을 해당 사용자와 비교하세요. 수락하면 이 기기에서 이 키로 이 사용자가 공유하는 사서함을 열 수 있습니다. 이 사용자에게 보내는 메일의 암호화 방식은 바뀌지 않습니다.</string>
+    <string name="shared_granter_prompt_accept">수락</string>
+    <string name="shared_granter_prompt_decline">거절</string>
+    <string name="shared_granter_changed_title">암호화 키가 변경됨</string>
+    <string name="shared_granter_changed_message">%2$s 사서함을 공유한 %1$s 님의 암호화 키가 수락한 이후 변경되었습니다. 계정을 재설정하면 이런 일이 생기지만, 다른 사람이 이 사서함을 열려고 한다는 뜻일 수도 있습니다. 다른 방법으로 이 사용자에게 확인한 후에만 새 키를 수락하세요.</string>
+    <string name="shared_granter_previous_fingerprint">이전 지문</string>
+    <string name="shared_granter_new_fingerprint">새 지문</string>
+    <string name="shared_granter_changed_accept">새 키 수락</string>
     <string name="shared_mailboxes">공유 사서함</string>
     <string name="shared_mailboxes_intro">공유 사서함을 열면 해당 사서함으로 로그인되고 내 계정에 추가됩니다.</string>
     <string name="shared_mailboxes_load_failed">공유 사서함을 불러올 수 없습니다</string>

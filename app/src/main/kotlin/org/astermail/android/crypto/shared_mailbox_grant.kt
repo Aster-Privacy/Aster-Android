@@ -60,13 +60,13 @@ object SharedMailboxGrant {
                 armored,
                 own_private_keys,
                 passphrase,
-                listOfNotNull(granter_public_key),
+                if (is_self_grant) emptyList() else listOfNotNull(granter_public_key),
                 trust_own_keys = is_self_grant,
             )
         }.getOrNull() ?: return failed(SharedMailboxGrantFailure.UNREADABLE)
         val plaintext = decrypted.plaintext ?: return failed(SharedMailboxGrantFailure.UNREADABLE)
         val verified = decrypted.signature == PgpSignatureStatus.VALID
-        if (!verified && !is_self_grant) return failed(SharedMailboxGrantFailure.UNVERIFIED)
+        if (!verified) return failed(SharedMailboxGrantFailure.UNVERIFIED)
         val payload = runCatching {
             json.decodeFromString<SharedMailboxGrantPayload>(plaintext)
         }.getOrNull() ?: return failed(SharedMailboxGrantFailure.UNREADABLE)

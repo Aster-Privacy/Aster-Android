@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -31,13 +33,16 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import compose.icons.TablerIcons
 import compose.icons.tablericons.*
+import kotlinx.coroutines.launch
 import org.astermail.android.R
 import org.astermail.android.api.family.SharedMailboxInfo
 import org.astermail.android.auth.AuthUiState
 import org.astermail.android.auth.AuthViewModel
 import org.astermail.android.design.AsterSpacing
+import org.astermail.android.design.components.AsterAlertDialog
 import org.astermail.android.design.components.AsterButton
 import org.astermail.android.design.components.AsterCard
+import org.astermail.android.shared_mailbox.SharedGrantReview
 import org.astermail.android.shared_mailbox.SharedMailboxBlock
 import org.astermail.android.shared_mailbox.SharedMailboxOpenFailure
 import org.astermail.android.shared_mailbox.SharedMailboxesViewModel
@@ -53,7 +58,12 @@ fun SharedMailboxesScreen(
     val auth_vm: AuthViewModel = hiltViewModel()
     val state by vm.state.collectAsStateWithLifecycle()
     val auth_state by auth_vm.ui_state.collectAsStateWithLifecycle()
-    val busy = auth_state is AuthUiState.Loading
+    val scope = rememberCoroutineScope()
+    val busy = auth_state is AuthUiState.Loading || state.opening
+
+    state.review?.let { review ->
+        key(review) { shared_grant_dialog(review) }
+    }
 
     LaunchedEffect(auth_state) {
         if (auth_state is AuthUiState.Success) {
@@ -98,8 +108,10 @@ fun SharedMailboxesScreen(
                             on_open = {
                                 vm.clear_open_failure()
                                 auth_vm.reset_state()
-                                vm.open(info) { email, secret ->
-                                    auth_vm.submit_login(email, secret)
+                                scope.launch {
+                                    vm.open(info) { email, secret ->
+                                        auth_vm.submit_login(email, secret)
+                                    }
                                 }
                             },
                         )
@@ -116,6 +128,37 @@ fun SharedMailboxesScreen(
             }
         }
     }
+}
+
+@Composable
+private fun shared_grant_dialog(review: SharedGrantReview) {
+    val changed = review.previous != null
+    val title = if (changed) R.string.shared_granter_changed_title else R.string.shared_granter_prompt_title
+    val prompt = if (changed) R.string.shared_granter_changed_message else R.string.shared_granter_prompt_message
+    val accept = if (changed) R.string.shared_granter_changed_accept else R.string.shared_granter_prompt_accept
+    val message = stringResource(prompt, review.granter, review.mailbox)
+    val details = if (review.previous == null) {
+        listOf(
+            stringResource(R.string.shared_granter_prompt_fingerprint, review.granter),
+            review.fingerprint.chunked(4).joinToString(" "),
+            stringResource(R.string.shared_granter_prompt_scope),
+        )
+    } else {
+        listOf(
+            stringResource(R.string.shared_granter_previous_fingerprint),
+            review.previous.chunked(4).joinToString(" "),
+            stringResource(R.string.shared_granter_new_fingerprint),
+            review.fingerprint.chunked(4).joinToString(" "),
+        )
+    }
+    AsterAlertDialog(
+        title = stringResource(title),
+        message = (listOf(message) + details).joinToString("\n\n"),
+        confirm_label = stringResource(accept),
+        cancel_label = stringResource(R.string.shared_granter_prompt_decline),
+        on_confirm = { review.respond(true) },
+        on_dismiss = { review.respond(false) },
+    )
 }
 
 @Composable

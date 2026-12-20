@@ -3969,6 +3969,17 @@
     <string name="two_factor_prompt_body">Uwierzytelnianie dwuskładnikowe prosi o kod z aplikacji uwierzytelniającej przy każdym logowaniu. Nawet jeśli ktoś pozna Twoje hasło, nie wejdzie na Twoje konto bez tego kodu.</string>
     <string name="two_factor_prompt_action">Włącz</string>
     <string name="two_factor_prompt_later">Nie teraz</string>
+    <string name="shared_granter_prompt_title">Zaakceptować wspólną skrzynkę pocztową?</string>
+    <string name="shared_granter_prompt_message">%1$s udostępnia Ci skrzynkę %2$s. Zaakceptuj tylko wtedy, gdy spodziewasz się tej skrzynki od tej osoby.</string>
+    <string name="shared_granter_prompt_fingerprint">Odcisk palca klucza szyfrowania %1$s</string>
+    <string name="shared_granter_prompt_scope">Przed zaakceptowaniem porównaj ten odcisk palca z tą osobą w inny sposób, na przykład osobiście lub telefonicznie. Po zaakceptowaniu ten klucz może otwierać na tym urządzeniu skrzynki, które ta osoba Ci udostępnia. Nie zmienia to sposobu szyfrowania Twojej poczty do tej osoby.</string>
+    <string name="shared_granter_prompt_accept">Akceptuj</string>
+    <string name="shared_granter_prompt_decline">Odrzuć</string>
+    <string name="shared_granter_changed_title">Klucz szyfrowania się zmienił</string>
+    <string name="shared_granter_changed_message">Klucz szyfrowania osoby %1$s, która udostępniła Ci skrzynkę %2$s, zmienił się od czasu, gdy go zaakceptowano. Dzieje się tak po zresetowaniu konta, ale może też oznaczać, że ktoś inny próbuje otworzyć tę skrzynkę. Zaakceptuj nowy klucz dopiero po potwierdzeniu go z tą osobą w inny sposób.</string>
+    <string name="shared_granter_previous_fingerprint">Poprzedni odcisk</string>
+    <string name="shared_granter_new_fingerprint">Nowy odcisk</string>
+    <string name="shared_granter_changed_accept">Zaakceptuj nowy klucz</string>
     <string name="shared_mailboxes">Skrzynki współdzielone</string>
     <string name="shared_mailboxes_intro">Otwarcie skrzynki współdzielonej loguje Cię jako ta skrzynka i dodaje ją do Twoich kont.</string>
     <string name="shared_mailboxes_load_failed">Nie udało się wczytać skrzynek współdzielonych</string>

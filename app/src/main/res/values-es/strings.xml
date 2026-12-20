@@ -3928,6 +3928,17 @@
     <string name="two_factor_prompt_body">La autenticación de dos factores te pide un código de tu app de autenticación cada vez que inicias sesión. Aunque alguien conozca tu contraseña, no podrá entrar en tu cuenta sin ese código.</string>
     <string name="two_factor_prompt_action">Activar</string>
     <string name="two_factor_prompt_later">Ahora no</string>
+    <string name="shared_granter_prompt_title">¿Aceptar un buzón compartido?</string>
+    <string name="shared_granter_prompt_message">%1$s compartió %2$s contigo. Acepta solo si esperas este buzón de esta persona.</string>
+    <string name="shared_granter_prompt_fingerprint">Huella digital de la clave de cifrado de %1$s</string>
+    <string name="shared_granter_prompt_scope">Antes de aceptar, compara esta huella digital con la persona por otro medio, por ejemplo en persona o por teléfono. Al aceptar, esta clave puede abrir en este dispositivo los buzones que esta persona comparta contigo. No cambia cómo se cifra tu correo para esa persona.</string>
+    <string name="shared_granter_prompt_accept">Aceptar</string>
+    <string name="shared_granter_prompt_decline">Rechazar</string>
+    <string name="shared_granter_changed_title">La clave de cifrado cambió</string>
+    <string name="shared_granter_changed_message">La clave de cifrado de %1$s, que compartió %2$s contigo, cambió desde que la aceptaste. Esto ocurre cuando se restablece la cuenta, pero también puede significar que otra persona intenta abrir este buzón. Acepta la nueva clave solo después de confirmarla con esa persona por otro medio.</string>
+    <string name="shared_granter_previous_fingerprint">Huella anterior</string>
+    <string name="shared_granter_new_fingerprint">Nueva huella</string>
+    <string name="shared_granter_changed_accept">Aceptar nueva clave</string>
     <string name="shared_mailboxes">Buzones compartidos</string>
     <string name="shared_mailboxes_intro">Al abrir un buzón compartido, inicias sesión como ese buzón y se añade a tus cuentas.</string>
     <string name="shared_mailboxes_load_failed">No se pudieron cargar los buzones compartidos</string>
