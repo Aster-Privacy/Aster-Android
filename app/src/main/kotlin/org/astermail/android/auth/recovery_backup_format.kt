@@ -309,6 +309,8 @@ class RecoveryBackupFloors(
         return by_user || by_email
     }
 
+    internal val requires_generation: Boolean get() = refuse_ungenerated()
+
     fun open_for_recovery(
         encrypted: ByteArray,
         nonce: ByteArray,
@@ -322,7 +324,7 @@ class RecoveryBackupFloors(
             opened.plain.fill(0)
             throw RecoveryBackupOtherAccountException()
         }
-        if (opened.generation == 0L && refuse_ungenerated()) {
+        if (opened.generation == 0L && requires_generation) {
             opened.plain.fill(0)
             throw RecoveryBackupStaleException()
         }
@@ -400,9 +402,6 @@ fun apply_rotated_codes(
     refused_generation: Long = 0L,
 ): RotatedBackupPlan {
     val bound_before = floors.shows_bound_backup(user_id, email, vault, server_generation)
-    val codes_array = org.json.JSONArray()
-    codes.forEach { codes_array.put(it) }
-    vault.put("recovery_codes", codes_array)
     val binding = floors.next_binding(
         user_id,
         email,
@@ -411,6 +410,8 @@ fun apply_rotated_codes(
         refused_generation,
     )
     val format_v2 = choose_backup_format(bound_before, ready_v2, binding)
+    if (!format_v2 && floors.requires_generation) throw RecoveryBackupBindingUnavailableException()
+    vault.put("recovery_codes", org.json.JSONArray(codes))
     RecoveryBackupVaultFields.stamp(vault, binding, format_v2)
     return RotatedBackupPlan(binding, format_v2)
 }

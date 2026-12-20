@@ -408,19 +408,40 @@ class RecoveryBackupFormatTest {
     }
 
     @Test
-    fun `unknown readiness with no bound backup stops the write`() {
-        val floors = RecoveryBackupFloors(fake_prefs())
-        val stored = JSONObject()
+    fun `a deferred first rotation keeps the current codes and vault unchanged`() {
+        val floors = RecoveryBackupFloors(fake_prefs(), refuse_ungenerated = { true })
+        for (ready in listOf(false, null)) {
+            val stored = JSONObject().put("recovery_codes", org.json.JSONArray(listOf("current")))
+            val before = stored.toString()
 
-        assertThrows(RecoveryBackupBindingUnavailableException::class.java) {
-            apply_rotated_codes(stored, listOf("AAAA-BBBB"), floors, "user-1", null, ready_v2 = null)
+            assertThrows(RecoveryBackupBindingUnavailableException::class.java) {
+                apply_rotated_codes(stored, listOf("replacement"), floors, "user-1", null, ready_v2 = ready)
+            }
+            assertEquals(before, stored.toString())
+            assertEquals(0L, floors.floor("user-1"))
+            assertFalse(floors.v2_marked("user-1"))
         }
-        assertFalse(RecoveryBackupVaultFields.format_v2(stored))
     }
 
     @Test
-    fun `a server known not to be ready still gets a first format backup`() {
-        val floors = RecoveryBackupFloors(fake_prefs())
+    fun `a ready first rotation produces a backup that a fresh device accepts`() {
+        val floors = RecoveryBackupFloors(fake_prefs(), refuse_ungenerated = { true })
+        val stored = JSONObject()
+        val plan = apply_rotated_codes(stored, listOf("replacement"), floors, "user-1", null, ready_v2 = true)
+        val key = ByteArray(32) { 5 }
+        val sealed = seal_vault_backup(stored.toString().toByteArray(), key, plan.binding, plan.format_v2)
+        val reader = RecoveryBackupFloors(fake_prefs(), refuse_ungenerated = { true })
+
+        val opened = reader.open_for_recovery(sealed.encrypted_data, sealed.nonce, sealed.salt, key, null)
+
+        assertEquals(1L, opened.generation)
+        assertEquals("user-1", opened.user_id)
+        assertEquals("replacement", JSONObject(String(opened.plain)).getJSONArray("recovery_codes").getString(0))
+    }
+
+    @Test
+    fun `a client accepting the first format can still rotate before readiness`() {
+        val floors = RecoveryBackupFloors(fake_prefs(), refuse_ungenerated = { false })
         val stored = JSONObject()
 
         val plan = apply_rotated_codes(stored, listOf("AAAA-BBBB"), floors, "user-1", null, ready_v2 = false)
@@ -428,6 +449,7 @@ class RecoveryBackupFormatTest {
         assertFalse(plan.format_v2)
         assertFalse(RecoveryBackupVaultFields.format_v2(stored))
         assertEquals(0L, RecoveryBackupVaultFields.generation(stored))
+        assertEquals("AAAA-BBBB", stored.getJSONArray("recovery_codes").getString(0))
     }
 
     @Test

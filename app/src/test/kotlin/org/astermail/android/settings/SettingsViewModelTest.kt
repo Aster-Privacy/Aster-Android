@@ -5678,6 +5678,23 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun `a deferred recovery code rotation does not report codes saved by another device`() = runTest {
+        every { session_key_store.get_recovery_codes() } returns old_recovery_codes
+        coEvery { auth_repository.rotate_recovery_codes(any()) } throws
+            org.astermail.android.auth.RecoveryBackupBindingUnavailableException()
+        coEvery { auth_repository.sync_recovery_codes() } returns new_recovery_codes
+
+        vm.start_recovery_codes_rotation("confirmed")
+        advanceUntilIdle()
+
+        val rotation = vm.state.value.recovery_rotation
+        assertEquals(RecoveryRotationPhase.failed, rotation.phase)
+        assertTrue(rotation.codes.isEmpty())
+        assertFalse(rotation.needs_step_up)
+        coVerify(exactly = 0) { auth_repository.sync_recovery_codes() }
+    }
+
+    @Test
     fun `recovery code rotation keeps codes the server already saved`() = runTest {
         every { session_key_store.get_recovery_codes() } returns old_recovery_codes
         coEvery { auth_repository.rotate_recovery_codes(any()) } throws

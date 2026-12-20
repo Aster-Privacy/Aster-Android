@@ -5370,7 +5370,9 @@ class SettingsViewModel @Inject constructor(
             if (t is kotlinx.coroutines.CancellationException) throw t
             t
         }
-        if (is_step_up_rejection(failure)) return Result.failure(failure)
+        if (failure is org.astermail.android.auth.RecoveryBackupBindingUnavailableException || is_step_up_rejection(failure)) {
+            return Result.failure(failure)
+        }
         val committed = reconcile_rotated_codes(previous_codes) ?: return Result.failure(failure)
         return Result.success(committed)
     }
