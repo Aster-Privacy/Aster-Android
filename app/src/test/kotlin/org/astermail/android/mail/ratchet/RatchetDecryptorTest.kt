@@ -1458,6 +1458,20 @@ class RatchetDecryptorTest {
     }
 
     @Test
+    fun `a session with committed messages keeps the warning on an older lane`() = runTest {
+        val fixture = build_fixture()
+        val (body, stale_state) = lane_only_body(fixture, RecoveryLaneBinding.TRANSCRIPT)
+        stale_state.key_committed = true
+        val store = known_sender_store(fixture)
+        val cache = mockk<RatchetPlaintextCache>(relaxed = true)
+        val decryptor = lane_decryptor(fixture, stale_state, cache, escrow_returning(null), store)
+
+        assertEquals("third message", decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_lane"))
+        assertEquals(LaneSenderPin.UNPINNED, store.lane_sender_pin(sender_email))
+        coVerify(exactly = 1) { cache.put("msg_lane", "third message", true, any(), any()) }
+    }
+
+    @Test
     fun `a lane at or below the saved floor keeps the warning`() = runTest {
         val fixture = build_fixture()
         val (body, stale_state) = lane_only_body(fixture, RecoveryLaneBinding.TRANSCRIPT)

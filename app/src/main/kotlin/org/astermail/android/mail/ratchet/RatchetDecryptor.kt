@@ -546,6 +546,7 @@ class RatchetDecryptor @Inject constructor(
 
             var state = state_store.load(conversation_id)
             val state_loaded_locally = state != null
+            val locally_committed = state?.key_committed == true
             val loaded_dh_chains = state?.let { loaded ->
                 setOfNotNull(loaded.dh_remote_public) + loaded.skipped_message_keys.map { it.dh_public }
             }.orEmpty()
@@ -763,7 +764,12 @@ class RatchetDecryptor @Inject constructor(
                         !SenderKeyRetirement.confirms(lane_standing) &&
                         !(final_recovery.binding != RecoveryLaneBinding.NONE &&
                             is_own_identity_key(envelope.sender_identity_key, listOf(sender_email, matched_address)))
-                    val lane_continuity = if (lane_unconfirmed || lane_undecided) SenderIdentityContinuity.NEW else continuity
+                    val missing_commitment = recipient.kc == null && (locally_committed || state?.key_committed == true)
+                    val lane_continuity = if (lane_unconfirmed || lane_undecided || missing_commitment) {
+                        SenderIdentityContinuity.NEW
+                    } else {
+                        continuity
+                    }
                     if (continuity == SenderIdentityContinuity.CHANGED) {
                         flag_sender_rotation(conversation_id, sender_email, envelope.sender_identity_key)
                     }
