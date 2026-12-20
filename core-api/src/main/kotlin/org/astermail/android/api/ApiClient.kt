@@ -184,6 +184,8 @@ fun api_error_code(t: Throwable): String? = when (t) {
 }
 
 const val VAULT_LEVEL_HEADER = "X-Aster-Vault-Level"
+const val CLIENT_LEVEL_HEADER = "X-Aster-Client-Level"
+const val CLIENT_LEVEL = "1"
 const val VAULT_LEVEL = "2"
 
 const val FINGERPRINT_MISMATCH_CODE = "FINGERPRINT_MISMATCH"
@@ -304,7 +306,11 @@ class ApiClient(
     @Volatile
     private var csrf_token: String? = initial_csrf
 
-    private val api_host: String? = runCatching { io.ktor.http.Url(base_url).host }.getOrNull()
+    private val api_origin = io.ktor.http.Url(base_url)
+    private val api_host: String? = api_origin.host
+
+    private fun matches_api_origin(scheme: String, host: String, port: Int): Boolean =
+        scheme == api_origin.protocol.name && host == api_origin.host && port == api_origin.port
 
     val http: HttpClient = HttpClient(OkHttp) {
         engine {
@@ -350,6 +356,13 @@ class ApiClient(
                         .withWriteTimeout(extended, java.util.concurrent.TimeUnit.MILLISECONDS)
                         .proceed(chain.request())
                 }
+            })
+            addNetworkInterceptor(okhttp3.Interceptor { chain ->
+                val request = chain.request()
+                val url = request.url
+                val updated = request.newBuilder().removeHeader(CLIENT_LEVEL_HEADER)
+                if (matches_api_origin(url.scheme, url.host, url.port)) updated.header(CLIENT_LEVEL_HEADER, CLIENT_LEVEL)
+                chain.proceed(updated.build())
             })
             addNetworkInterceptor(okhttp3.Interceptor { chain ->
                 val original = chain.request()
@@ -445,6 +458,15 @@ class ApiClient(
             }
             org.astermail.android.api.network.TransientFailureSignal.note_status(original_call.response.status.value)
             report_failed_call(request.url.encodedPathSegments.joinToString("/"), original_call.response.status.value)
+            if (original_call.response.status.value == 426) {
+                val url = original_call.request.url
+                if (matches_api_origin(url.protocol.name, url.host, url.port)) {
+                    val saved = original_call.save()
+                    val code = parse_error_code(saved.response.bodyAsText())
+                    if (code == CLIENT_UPDATE_REQUIRED_CODE) ClientUpdateNotice.raise()
+                    return@intercept saved
+                }
+            }
             if (original_call.response.status == HttpStatusCode.Accepted) {
                 val saved_accepted = original_call.save()
                 val accepted_body = try {

@@ -3129,7 +3129,7 @@
     <string name="error_account_suspended">Je account is opgeschort wegens schending van de servicevoorwaarden.</string>
     <string name="error_alias_reencryption_incomplete">Sommige aliassen zijn niet volledig opnieuw versleuteld, dus er is niets gewijzigd. Probeer het opnieuw.</string>
     <string name="error_key_continuity_required">Je versleutelingssleutels zijn op een ander apparaat gewijzigd, dus je wachtwoord is niet gewijzigd. Probeer het opnieuw.</string>
-    <string name="error_client_upgrade_required">Deze versie van de app kan deze wijziging niet doorvoeren. Werk de app bij naar de nieuwste versie en probeer het opnieuw.</string>
+    <string name="error_client_upgrade_required">Je hebt een nieuwere versie van Aster Mail nodig om door te gaan. Werk de app bij en probeer het opnieuw.</string>
     <string name="error_verification_required">Verifieer je herstel-e-mailadres om dit account te blijven gebruiken.</string>
     <string name="scheduled_already_sending">Deze e-mail wordt al verzonden, dus je kunt hem niet meer wijzigen.</string>
     <string name="scheduled_for">Gepland voor %1$s</string>
@@ -3714,8 +3714,8 @@
     <string name="mail_list_lines_two_subtitle">Afzender en onderwerp weergeven</string>
     <string name="mail_list_lines_three">3 regels</string>
     <string name="mail_list_lines_three_subtitle">Afzender, onderwerp en een regel berichttekst weergeven</string>
-    <string name="client_update_title">Aster Mail bijwerken</string>
-    <string name="client_update_body">Voor dit account is een nieuwere versie van Aster Mail nodig. Werk de app bij om het op dit apparaat te blijven gebruiken. Je blijft ingelogd en er wordt niets van dit apparaat verwijderd.</string>
+    <string name="client_update_title">Werk de app bij.</string>
+    <string name="client_update_body">Je hebt een nieuwere versie van Aster Mail nodig om door te gaan. Werk de app bij en probeer het opnieuw.</string>
     <string name="client_update_action">Bijwerken</string>
     <string name="client_update_later">Niet nu</string>
     <string name="external_pgp_key_title">Geïmporteerde OpenPGP-sleutel</string>

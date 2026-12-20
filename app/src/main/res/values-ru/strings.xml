@@ -3177,7 +3177,7 @@
     <string name="error_account_suspended">Ваш аккаунт заблокирован за нарушение Условий использования.</string>
     <string name="error_alias_reencryption_incomplete">Некоторые псевдонимы не удалось перешифровать, поэтому ничего не изменилось. Попробуйте снова.</string>
     <string name="error_key_continuity_required">Ваши ключи шифрования изменились на другом устройстве, поэтому пароль не был изменён. Повторите попытку.</string>
-    <string name="error_client_upgrade_required">Эта версия приложения не может внести это изменение. Обновитесь до последней версии и попробуйте снова.</string>
+    <string name="error_client_upgrade_required">Для продолжения нужна более новая версия Aster Mail. Обновите приложение и повторите попытку.</string>
     <string name="error_verification_required">Чтобы продолжить пользоваться этим аккаунтом, подтвердите резервный адрес электронной почты.</string>
     <string name="scheduled_already_sending">Это письмо уже отправляется, изменить его нельзя.</string>
     <string name="scheduled_for">Запланировано на %1$s</string>
@@ -3774,8 +3774,8 @@
     <string name="mail_list_lines_two_subtitle">Показывать отправителя и тему</string>
     <string name="mail_list_lines_three">3 строки</string>
     <string name="mail_list_lines_three_subtitle">Показывать отправителя, тему и строку текста сообщения</string>
-    <string name="client_update_title">Обновите Aster Mail</string>
-    <string name="client_update_body">Для этого аккаунта нужна более новая версия Aster Mail. Чтобы продолжить пользоваться им на этом устройстве, обновите приложение. Вы останетесь в аккаунте, и с этого устройства ничего не будет удалено.</string>
+    <string name="client_update_title">Пожалуйста, обновите приложение.</string>
+    <string name="client_update_body">Для продолжения нужна более новая версия Aster Mail. Обновите приложение и повторите попытку.</string>
     <string name="client_update_action">Обновить</string>
     <string name="client_update_later">Не сейчас</string>
     <string name="external_pgp_key_title">Импортированный ключ OpenPGP</string>

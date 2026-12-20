@@ -21,7 +21,12 @@
 
 package org.astermail.android.api
 
+import com.sun.net.httpserver.HttpServer
 import io.ktor.client.plugins.auth.providers.BearerTokens
+import io.ktor.client.request.get
+import io.ktor.client.statement.bodyAsText
+import java.net.InetSocketAddress
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -50,7 +55,54 @@ class ClientUpdateNoticeTest {
 
     @After
     fun reset() {
+        client.close()
         ClientUpdateNotice.dismiss()
+    }
+
+    @Test
+    fun only_the_api_origin_receives_the_level_and_update_responses_keep_the_session() = runBlocking {
+        val api = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val other = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val base = "http://127.0.0.1:${api.address.port}"
+        val outside = "http://127.0.0.1:${other.address.port}/other"
+        val provider = object : TokenProvider {
+            override suspend fun load(): BearerTokens? = null
+            override suspend fun refresh(): BearerTokens? = error("Unexpected refresh")
+            override suspend fun clear() = error("Unexpected sign-out")
+        }
+        val local = ApiClient(base_url = base, token_provider = provider, allow_cleartext_for_test = true)
+        try {
+            for (server in listOf(api, other)) {
+                server.createContext("/") { exchange ->
+                    val path = exchange.requestURI.path
+                    val body = when (path) {
+                        "/update" -> """{"code":"CLIENT_UPGRADE_REQUIRED"}"""
+                        else -> exchange.requestHeaders[CLIENT_LEVEL_HEADER]?.joinToString() ?: "absent"
+                    }.toByteArray()
+                    if (path == "/redirect") exchange.responseHeaders.add("Location", outside)
+                    val status = when (path) {
+                        "/update" -> 426
+                        "/redirect" -> 302
+                        else -> 200
+                    }
+                    exchange.sendResponseHeaders(status, body.size.toLong())
+                    exchange.responseBody.use { it.write(body) }
+                }
+                server.start()
+            }
+            assertEquals("1", local.http.get("$base/core/v1/auth/login").bodyAsText())
+            assertEquals("1", local.http.get("$base/guard/v1/devices").bodyAsText())
+            assertEquals("absent", local.http.get(outside).bodyAsText())
+            assertEquals("absent", local.http.get("$base/redirect").bodyAsText())
+            val response = local.http.get("$base/update")
+            assertEquals(426, response.status.value)
+            assertTrue(ClientUpdateNotice.required.value)
+            assertTrue(response.bodyAsText().contains(CLIENT_UPDATE_REQUIRED_CODE))
+        } finally {
+            local.close()
+            api.stop(0)
+            other.stop(0)
+        }
     }
 
     @Test
