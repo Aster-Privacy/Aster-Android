@@ -1407,15 +1407,16 @@ fun InboxScreen(
         }
         "drafts" -> inbox_state.stats?.drafts ?: 0
         "scheduled" -> inbox_state.stats?.scheduled ?: 0
-        else -> folder_unread_counts[current_folder]?.takeIf { current_folder != "spam" && current_folder != "trash" } ?: if (
-            inbox_state.current_folder == current_folder &&
-            !inbox_state.has_more &&
-            !inbox_state.is_loading
-        ) {
-            loaded_unread_threads
-        } else {
-            0
-        }
+        else -> folder_badge_count(
+            server_count = folder_unread_counts[current_folder]?.takeUnless {
+                current_folder == "spam" || current_folder == "trash"
+            },
+            loaded_unread = loaded_unread_threads,
+            current_rows = inbox_state.current_folder == current_folder && threads_folder == current_folder &&
+                !threads_pending && !filter_active && !server_filtered && !inbox_state.has_more &&
+                !inbox_state.is_loading && !inbox_state.initial && !inbox_state.cache_pending &&
+                inbox_state.error == null && threads_source_ids == loaded_ids_signature,
+        )
     }
     val folder_total = when (current_folder) {
         "inbox" -> inbox_state.stats?.inbox ?: 0
@@ -1470,19 +1471,6 @@ fun InboxScreen(
         visible_thread_ids = remember(visible_threads) { visible_threads.map { it.thread_id } },
         fast_scroll_dragging = { fast_scroll_drag.dragging },
     )
-    LaunchedEffect(top_thread_key) {
-        if (scroll_restore_active) return@LaunchedEffect
-        val near_top = list_state.firstVisibleItemIndex == 0 ||
-            (list_state.firstVisibleItemIndex == 1 && list_state.firstVisibleItemScrollOffset == 0)
-        if (top_thread_key != null && near_top && !list_state.isScrollInProgress && !fast_scroll_drag.dragging) {
-            if (list_state.firstVisibleItemScrollOffset > 0) {
-                list_state.animateScrollToItem(0)
-            } else {
-                list_state.scrollToItem(0)
-            }
-        }
-    }
-
     val visible_order_ids = remember(visible_threads) { visible_threads.map { it.newest.id } }
     LaunchedEffect(visible_order_ids) {
         mail_vm.set_visible_order(visible_order_ids)
@@ -2351,27 +2339,10 @@ fun InboxScreen(
         }
     }
 
-    val top_anchor_key = remember { arrayOfNulls<String>(1) }
-    SideEffect {
-        val previous_top = top_anchor_key[0]
-        top_anchor_key[0] = top_thread_key
-        if (previous_top == null || top_thread_key == null || previous_top == top_thread_key) return@SideEffect
-        if (drag_selecting || list_state.isScrollInProgress || scroll_restore_active) return@SideEffect
-        val info = list_state.layoutInfo
-        val anchor = info.visibleItemsInfo.firstOrNull { it.key == previous_top } ?: return@SideEffect
-        if (anchor.offset < info.viewportStartOffset - anchor.size / 2) return@SideEffect
-        list_state.requestScrollToItem(0)
-    }
-
-    val storage_nudge_in_list = show_storage_nudge && !select_mode
-    val storage_nudge_was_in_list = remember { booleanArrayOf(false) }
-    SideEffect {
-        val appeared = storage_nudge_in_list && !storage_nudge_was_in_list[0]
-        storage_nudge_was_in_list[0] = storage_nudge_in_list
-        if (!appeared || drag_selecting || list_state.isScrollInProgress || scroll_restore_active) return@SideEffect
-        if (list_state.firstVisibleItemIndex != 0 || list_state.firstVisibleItemScrollOffset != 0) return@SideEffect
-        list_state.requestScrollToItem(0)
-    }
+    inbox_refresh_effects(
+        list_state, scroll_scope, scroll_scope_key, top_thread_key,
+        drag_selecting || fast_scroll_drag.dragging, show_storage_nudge && !select_mode,
+    )
 
     val latest_top_thread_key by rememberUpdatedState(top_thread_key)
     LaunchedEffect(refresh_scroll_pending, is_refreshing) {

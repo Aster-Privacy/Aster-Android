@@ -65,6 +65,9 @@ fun filter_empty_state_wanted(
     visible_empty: Boolean,
 ): Boolean = filter_active && visible_empty && (server_filtered || !threads_empty)
 
+internal fun folder_badge_count(server_count: Int?, loaded_unread: Int, current_rows: Boolean): Int =
+    if (current_rows) loaded_unread else server_count ?: 0
+
 fun mark_all_unread_count(
     folder: String,
     inbox_unread: Int?,

@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -170,6 +171,57 @@ internal fun inbox_scroll_anchor_effects(
                 mail_vm.list_scroll_anchors[scroll_scope_key] = anchor
             }
         }
+    }
+}
+
+@Composable
+internal fun inbox_refresh_effects(
+    list_state: LazyListState,
+    scope: InboxScrollScopeState,
+    scroll_scope_key: String,
+    top_thread_key: String?,
+    dragging: Boolean,
+    storage_nudge_in_list: Boolean,
+) {
+    val refresh_position = remember(list_state, scroll_scope_key) {
+        InboxRefreshPosition(list_state.firstVisibleItemIndex, list_state.firstVisibleItemScrollOffset)
+    }
+    LaunchedEffect(refresh_position) {
+        snapshotFlow { list_state.isScrollInProgress to scope.restore_active }.collect { (moving, restoring) ->
+            refresh_position.observe_scroll(
+                moving || restoring, list_state.firstVisibleItemIndex, list_state.firstVisibleItemScrollOffset,
+            )
+        }
+    }
+
+    SideEffect {
+        val busy = dragging || list_state.isScrollInProgress || scope.restore_active
+        if (refresh_position.follow_newest(top_thread_key, busy)) list_state.requestScrollToItem(0)
+    }
+
+    val storage_nudge_was_in_list = remember { booleanArrayOf(false) }
+    SideEffect {
+        val appeared = storage_nudge_in_list && !storage_nudge_was_in_list[0]
+        storage_nudge_was_in_list[0] = storage_nudge_in_list
+        if (!appeared || dragging || list_state.isScrollInProgress || scope.restore_active) return@SideEffect
+        if (list_state.firstVisibleItemIndex != 0 || list_state.firstVisibleItemScrollOffset != 0) return@SideEffect
+        list_state.requestScrollToItem(0)
+    }
+}
+
+internal class InboxRefreshPosition(index: Int, offset: Int) {
+    private var pinned = index == 0 && offset == 0
+    private var previous: String? = null
+
+    fun observe_scroll(busy: Boolean, index: Int, offset: Int) {
+        pinned = !busy && index == 0 && offset == 0
+    }
+
+    fun follow_newest(first: String?, busy: Boolean): Boolean {
+        if (first == null) return false
+        val changed = previous != null && previous != first
+        previous = first
+        return changed && pinned && !busy
     }
 }
 
