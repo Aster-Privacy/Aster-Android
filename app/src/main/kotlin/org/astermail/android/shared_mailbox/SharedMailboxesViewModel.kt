@@ -25,11 +25,14 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.astermail.android.api.family.FamilyApi
 import org.astermail.android.api.family.SharedMailboxInfo
@@ -38,6 +41,8 @@ import org.astermail.android.api.keys.KeysApi
 import org.astermail.android.crypto.SharedMailboxGrant
 import org.astermail.android.crypto.SharedMailboxGrantFailure
 import org.astermail.android.crypto.SharedMailboxGrantResult
+import org.astermail.android.crypto.pgp_key_fingerprint
+import org.astermail.android.mail.ExternalKeyPinSource
 import org.astermail.android.storage.SessionKeyStore
 
 enum class SharedMailboxBlock { NEEDS_ROTATION, NOT_ACTIVE, NO_GRANT }
@@ -69,7 +74,24 @@ fun is_self_grant(
 
 enum class SharedMailboxOpenFailure { UNREADABLE, WRONG_MAILBOX, KEYS_LOCKED }
 
+class SharedGrantReview(
+    val mailbox: String,
+    val granter: String,
+    val fingerprint: String,
+    val previous: String?,
+) {
+    private val decision = CompletableDeferred<Boolean>()
+
+    fun respond(accepted: Boolean) {
+        decision.complete(accepted)
+    }
+
+    internal suspend fun accepted(): Boolean = decision.await()
+}
+
 data class SharedMailboxesState(
+    val opening: Boolean = false,
+    val review: SharedGrantReview? = null,
     val is_loading: Boolean = true,
     val load_failed: Boolean = false,
     val mailboxes: List<SharedMailboxInfo> = emptyList(),
@@ -81,7 +103,15 @@ class SharedMailboxesViewModel @Inject constructor(
     private val family_api: FamilyApi,
     private val session_key_store: SessionKeyStore,
     private val keys_api: KeysApi,
+    private val grant_pins: ExternalKeyPinSource,
 ) : ViewModel() {
+
+    private val viewer = session_key_store.get_user_id()
+    private val epoch = session_key_store.account_session_epoch()
+
+    private fun current_viewer(): Boolean =
+        !viewer.isNullOrBlank() && viewer == session_key_store.get_user_id() &&
+            epoch == session_key_store.account_session_epoch()
 
     private val _state = MutableStateFlow(SharedMailboxesState())
     val state: StateFlow<SharedMailboxesState> = _state.asStateFlow()
@@ -91,6 +121,7 @@ class SharedMailboxesViewModel @Inject constructor(
     }
 
     fun load() {
+        if (_state.value.opening) return
         _state.value = _state.value.copy(is_loading = true, load_failed = false)
         viewModelScope.launch {
             val result = try {
@@ -116,23 +147,33 @@ class SharedMailboxesViewModel @Inject constructor(
         _state.value = _state.value.copy(open_failure = null)
     }
 
-    fun open(info: SharedMailboxInfo, on_ready: (email: String, login_secret: String) -> Unit) {
+    suspend fun open(info: SharedMailboxInfo, on_ready: (email: String, login_secret: String) -> Unit) {
         val grant = info.my_grant ?: return
-        viewModelScope.launch {
+        val state = _state.value
+        if (state.opening || state.is_loading || state.load_failed || shared_mailbox_block(info) != null ||
+            info !in state.mailboxes || !current_viewer()
+        ) return
+        _state.value = state.copy(opening = true, open_failure = null)
+        try {
             val granter_email = granter_address(grant)
-            val granter_public_key = fetch_granter_public_key(grant, granter_email)
             val self_grant = is_self_grant(
                 grant = grant,
                 granter_email = granter_email,
                 own_user_id = session_key_store.get_user_id(),
                 own_email = session_key_store.get_user_email(),
             )
+            if (!review_address(shared_mailbox_address(info)) || (!self_grant && !review_address(granter_email))) {
+                unreadable()
+                return
+            }
+            val granter_public_key = if (self_grant) null else fetch_granter_public_key(grant, granter_email)
+            if (!current_viewer()) return
             val identity_key = session_key_store.get_identity_key()
             val passphrase = session_key_store.get_passphrase()
             if (identity_key == null || passphrase == null) {
                 passphrase?.fill(0)
                 _state.value = _state.value.copy(open_failure = SharedMailboxOpenFailure.KEYS_LOCKED)
-                return@launch
+                return
             }
             val chars = String(passphrase, Charsets.UTF_8).toCharArray()
             passphrase.fill(0)
@@ -157,7 +198,11 @@ class SharedMailboxesViewModel @Inject constructor(
                 chars.fill('\u0000')
             }
             when (outcome) {
-                is SharedMailboxGrantResult.Opened -> on_ready(email, outcome.login_secret)
+                is SharedMailboxGrantResult.Opened -> {
+                    if (!current_viewer()) return
+                    if (!self_grant && !confirmed(email, granter_email, granter_public_key)) return
+                    if (current_viewer()) on_ready(email, outcome.login_secret)
+                }
                 is SharedMailboxGrantResult.Failed -> _state.value = _state.value.copy(
                     open_failure = when (outcome.reason) {
                         SharedMailboxGrantFailure.UNREADABLE -> SharedMailboxOpenFailure.UNREADABLE
@@ -166,11 +211,44 @@ class SharedMailboxesViewModel @Inject constructor(
                     },
                 )
             }
+        } finally {
+            _state.value = _state.value.copy(opening = false, review = null)
         }
     }
 
+    private fun review_address(address: String): Boolean =
+        address.count { it == '@' } == 1 && !address.startsWith('@') && !address.endsWith('@') &&
+            address.none { it.isWhitespace() || it.isISOControl() || it.category == CharCategory.FORMAT }
+
+    private fun unreadable(): Boolean {
+        _state.value = _state.value.copy(open_failure = SharedMailboxOpenFailure.UNREADABLE)
+        return false
+    }
+
+    private suspend fun confirmed(mailbox: String, granter: String, key: String?): Boolean {
+        val scope = "shared-mailbox:$viewer"
+        val fingerprint = withContext(Dispatchers.Default) {
+            key?.let(::pgp_key_fingerprint)
+        } ?: return unreadable()
+        val prior = withContext(Dispatchers.IO) { grant_pins.read(scope, granter) }
+        if (!prior.readable || !current_viewer()) return unreadable()
+        if (prior.fingerprint == fingerprint) return true
+
+        val review = SharedGrantReview(mailbox, granter, fingerprint, prior.fingerprint)
+        _state.value = _state.value.copy(review = review)
+        if (!review.accepted()) return false
+        _state.value = _state.value.copy(review = null)
+        val saved = withContext(Dispatchers.IO) {
+            pin_changes.withLock {
+                current_viewer() && grant_pins.read(scope, granter) == prior &&
+                    grant_pins.pin(scope, granter, fingerprint)
+            }
+        }
+        return saved || unreadable()
+    }
+
     private suspend fun fetch_granter_public_key(grant: SharedMailboxMyGrant, granter_email: String): String? {
-        if (grant.granted_by_username.isBlank()) return null
+        if (grant.granted_by_username.isBlank() || grant.granted_by_email_domain.isBlank()) return null
         return try {
             keys_api.get_recipient_public_key(grant.granted_by_username, granter_email).public_key
                 .takeIf { it.isNotBlank() }
@@ -179,5 +257,9 @@ class SharedMailboxesViewModel @Inject constructor(
         } catch (_: Throwable) {
             null
         }
+    }
+
+    private companion object {
+        val pin_changes = Mutex()
     }
 }

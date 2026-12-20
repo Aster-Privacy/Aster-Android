@@ -3956,6 +3956,17 @@
     <string name="two_factor_prompt_body">L\'authentification à deux facteurs vous demande un code de votre application d\'authentification à chaque connexion. Même si quelqu\'un connaît votre mot de passe, il ne pourra pas accéder à votre compte sans ce code.</string>
     <string name="two_factor_prompt_action">Activer</string>
     <string name="two_factor_prompt_later">Plus tard</string>
+    <string name="shared_granter_prompt_title">Accepter une boîte aux lettres partagée ?</string>
+    <string name="shared_granter_prompt_message">%1$s a partagé %2$s avec vous. Acceptez uniquement si vous attendez cette boîte aux lettres de cette personne.</string>
+    <string name="shared_granter_prompt_fingerprint">Empreinte de la clé de chiffrement de %1$s</string>
+    <string name="shared_granter_prompt_scope">Avant d\'accepter, comparez cette empreinte avec la personne par un autre moyen, par exemple en personne ou par téléphone. En acceptant, cette clé peut ouvrir sur cet appareil les boîtes aux lettres que cette personne partage avec vous. Cela ne change pas la façon dont vos e-mails à cette personne sont chiffrés.</string>
+    <string name="shared_granter_prompt_accept">Accepter</string>
+    <string name="shared_granter_prompt_decline">Refuser</string>
+    <string name="shared_granter_changed_title">Clé de chiffrement modifiée</string>
+    <string name="shared_granter_changed_message">La clé de chiffrement de %1$s, qui a partagé %2$s avec vous, a changé depuis que vous l\'avez acceptée. Cela arrive quand le compte est réinitialisé, mais cela peut aussi signifier que quelqu\'un d\'autre essaie d\'ouvrir cette boîte aux lettres. Acceptez la nouvelle clé uniquement après l\'avoir confirmée avec cette personne par un autre moyen.</string>
+    <string name="shared_granter_previous_fingerprint">Empreinte précédente</string>
+    <string name="shared_granter_new_fingerprint">Nouvelle empreinte</string>
+    <string name="shared_granter_changed_accept">Accepter la nouvelle clé</string>
     <string name="shared_mailboxes">Boîtes partagées</string>
     <string name="shared_mailboxes_intro">Ouvrir une boîte partagée vous connecte en tant que cette boîte et l\'ajoute à vos comptes.</string>
     <string name="shared_mailboxes_load_failed">Impossible de charger les boîtes partagées</string>

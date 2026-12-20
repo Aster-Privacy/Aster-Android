@@ -3969,6 +3969,17 @@
     <string name="two_factor_prompt_body">При двухфакторной аутентификации при каждом входе запрашивается код из приложения-аутентификатора. Даже если кто-то узнает ваш пароль, без этого кода он не сможет войти в ваш аккаунт.</string>
     <string name="two_factor_prompt_action">Включить</string>
     <string name="two_factor_prompt_later">Не сейчас</string>
+    <string name="shared_granter_prompt_title">Принять общий почтовый ящик?</string>
+    <string name="shared_granter_prompt_message">%1$s предоставляет вам доступ к ящику %2$s. Принимайте, только если вы ждете этот ящик от этого человека.</string>
+    <string name="shared_granter_prompt_fingerprint">Отпечаток ключа шифрования %1$s</string>
+    <string name="shared_granter_prompt_scope">Перед принятием сверьте этот отпечаток с человеком другим способом, например лично или по телефону. После принятия этот ключ сможет открывать на этом устройстве ящики, к которым этот человек дает вам доступ. Это не меняет то, как шифруются ваши письма этому человеку.</string>
+    <string name="shared_granter_prompt_accept">Принять</string>
+    <string name="shared_granter_prompt_decline">Отклонить</string>
+    <string name="shared_granter_changed_title">Ключ шифрования изменился</string>
+    <string name="shared_granter_changed_message">Ключ шифрования %1$s, кто открыл вам доступ к ящику %2$s, изменился с момента, когда вы его приняли. Так бывает после сброса аккаунта, но это также может означать, что кто-то другой пытается открыть этот ящик. Принимайте новый ключ только после того, как подтвердите его с этим человеком другим способом.</string>
+    <string name="shared_granter_previous_fingerprint">Прежний отпечаток</string>
+    <string name="shared_granter_new_fingerprint">Новый отпечаток</string>
+    <string name="shared_granter_changed_accept">Принять новый ключ</string>
     <string name="shared_mailboxes">Общие почтовые ящики</string>
     <string name="shared_mailboxes_intro">Открыв общий ящик, вы входите в него как в отдельный ящик, и он добавляется в ваши аккаунты.</string>
     <string name="shared_mailboxes_load_failed">Не удалось загрузить общие ящики</string>

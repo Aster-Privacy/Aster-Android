@@ -3901,6 +3901,17 @@
     <string name="two_factor_prompt_body">Met tweefactorauthenticatie heb je bij elke aanmelding een code uit je authenticator-app nodig. Zelfs als iemand je wachtwoord kent, komt diegene zonder die code niet in je account.</string>
     <string name="two_factor_prompt_action">Inschakelen</string>
     <string name="two_factor_prompt_later">Niet nu</string>
+    <string name="shared_granter_prompt_title">Gedeelde mailbox accepteren?</string>
+    <string name="shared_granter_prompt_message">%1$s heeft %2$s met je gedeeld. Accepteer alleen als je deze mailbox van deze persoon verwacht.</string>
+    <string name="shared_granter_prompt_fingerprint">Vingerafdruk van de versleutelingssleutel van %1$s</string>
+    <string name="shared_granter_prompt_scope">Vergelijk deze vingerafdruk voordat je accepteert op een andere manier met de persoon, bijvoorbeeld persoonlijk of telefonisch. Als je accepteert, kan deze sleutel op dit apparaat mailboxen openen die deze persoon met je deelt. Het verandert niet hoe je e-mail aan deze persoon wordt versleuteld.</string>
+    <string name="shared_granter_prompt_accept">Accepteren</string>
+    <string name="shared_granter_prompt_decline">Weigeren</string>
+    <string name="shared_granter_changed_title">Versleutelingssleutel gewijzigd</string>
+    <string name="shared_granter_changed_message">De versleutelingssleutel van %1$s, die %2$s met je heeft gedeeld, is gewijzigd sinds je deze hebt geaccepteerd. Dit gebeurt wanneer het account opnieuw wordt ingesteld, maar het kan ook betekenen dat iemand anders deze mailbox probeert te openen. Accepteer de nieuwe sleutel pas nadat je deze op een andere manier met die persoon hebt bevestigd.</string>
+    <string name="shared_granter_previous_fingerprint">Vorige vingerafdruk</string>
+    <string name="shared_granter_new_fingerprint">Nieuwe vingerafdruk</string>
+    <string name="shared_granter_changed_accept">Nieuwe sleutel accepteren</string>
     <string name="shared_mailboxes">Gedeelde mailboxen</string>
     <string name="shared_mailboxes_intro">Als je een gedeelde mailbox opent, meld je je aan als die mailbox en wordt deze aan je accounts toegevoegd.</string>
     <string name="shared_mailboxes_load_failed">Gedeelde mailboxen konden niet worden geladen</string>

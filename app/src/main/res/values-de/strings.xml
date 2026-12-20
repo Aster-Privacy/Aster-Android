@@ -3902,6 +3902,17 @@
     <string name="two_factor_prompt_body">Bei der Zwei-Faktor-Authentifizierung werden Sie bei jeder Anmeldung nach einem Code aus Ihrer Authenticator-App gefragt. Selbst wenn jemand Ihr Passwort kennt, gelangt er ohne diesen Code nicht in Ihr Konto.</string>
     <string name="two_factor_prompt_action">Aktivieren</string>
     <string name="two_factor_prompt_later">Nicht jetzt</string>
+    <string name="shared_granter_prompt_title">Geteiltes Postfach annehmen?</string>
+    <string name="shared_granter_prompt_message">%1$s hat %2$s mit Ihnen geteilt. Nehmen Sie es nur an, wenn Sie dieses Postfach von dieser Person erwarten.</string>
+    <string name="shared_granter_prompt_fingerprint">Fingerabdruck des Verschlüsselungsschlüssels von %1$s</string>
+    <string name="shared_granter_prompt_scope">Vergleichen Sie diesen Fingerabdruck vor dem Annehmen auf anderem Weg mit der Person, zum Beispiel persönlich oder telefonisch. Wenn Sie annehmen, kann dieser Schlüssel auf diesem Gerät Postfächer öffnen, die diese Person mit Ihnen teilt. Wie Ihre E-Mails an diese Person verschlüsselt werden, ändert sich dadurch nicht.</string>
+    <string name="shared_granter_prompt_accept">Annehmen</string>
+    <string name="shared_granter_prompt_decline">Ablehnen</string>
+    <string name="shared_granter_changed_title">Verschlüsselungsschlüssel geändert</string>
+    <string name="shared_granter_changed_message">Der Verschlüsselungsschlüssel von %1$s, der %2$s mit Ihnen geteilt hat, hat sich geändert, seit Sie ihn angenommen haben. Das passiert, wenn das Konto zurückgesetzt wird, kann aber auch bedeuten, dass jemand anderes versucht, dieses Postfach zu öffnen. Nehmen Sie den neuen Schlüssel erst an, nachdem Sie ihn auf anderem Weg mit der Person bestätigt haben.</string>
+    <string name="shared_granter_previous_fingerprint">Bisheriger Fingerabdruck</string>
+    <string name="shared_granter_new_fingerprint">Neuer Fingerabdruck</string>
+    <string name="shared_granter_changed_accept">Neuen Schlüssel annehmen</string>
     <string name="shared_mailboxes">Gemeinsame Postfächer</string>
     <string name="shared_mailboxes_intro">Wenn du ein gemeinsames Postfach öffnest, wirst du als dieses Postfach angemeldet und es wird zu deinen Konten hinzugefügt.</string>
     <string name="shared_mailboxes_load_failed">Gemeinsame Postfächer konnten nicht geladen werden</string>

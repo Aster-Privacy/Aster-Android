@@ -3927,6 +3927,17 @@
     <string name="two_factor_prompt_body">L\'autenticazione a due fattori ti chiede un codice dalla tua app di autenticazione ogni volta che accedi. Anche se qualcuno scopre la tua password, non potrà entrare nel tuo account senza quel codice.</string>
     <string name="two_factor_prompt_action">Attiva</string>
     <string name="two_factor_prompt_later">Non ora</string>
+    <string name="shared_granter_prompt_title">Accettare una casella di posta condivisa?</string>
+    <string name="shared_granter_prompt_message">%1$s ha condiviso %2$s con te. Accetta solo se ti aspetti questa casella di posta da questa persona.</string>
+    <string name="shared_granter_prompt_fingerprint">Impronta digitale della chiave di crittografia di %1$s</string>
+    <string name="shared_granter_prompt_scope">Prima di accettare, confronta questa impronta digitale con la persona in un altro modo, ad esempio di persona o per telefono. Se accetti, questa chiave potrà aprire su questo dispositivo le caselle di posta che questa persona condivide con te. Non cambia il modo in cui viene crittografata la posta che invii a questa persona.</string>
+    <string name="shared_granter_prompt_accept">Accetta</string>
+    <string name="shared_granter_prompt_decline">Rifiuta</string>
+    <string name="shared_granter_changed_title">Chiave di crittografia cambiata</string>
+    <string name="shared_granter_changed_message">La chiave di crittografia di %1$s, che ha condiviso %2$s con te, è cambiata da quando l\'hai accettata. Succede quando l\'account viene reimpostato, ma può anche significare che qualcun altro sta cercando di aprire questa casella di posta. Accetta la nuova chiave solo dopo averla confermata con questa persona in un altro modo.</string>
+    <string name="shared_granter_previous_fingerprint">Impronta precedente</string>
+    <string name="shared_granter_new_fingerprint">Nuova impronta</string>
+    <string name="shared_granter_changed_accept">Accetta la nuova chiave</string>
     <string name="shared_mailboxes">Caselle condivise</string>
     <string name="shared_mailboxes_intro">Aprendo una casella condivisa accedi come quella casella e viene aggiunta ai tuoi account.</string>
     <string name="shared_mailboxes_load_failed">Impossibile caricare le caselle condivise</string>
