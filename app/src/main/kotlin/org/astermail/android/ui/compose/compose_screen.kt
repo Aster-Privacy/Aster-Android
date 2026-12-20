@@ -5727,6 +5727,7 @@ internal fun signature_html_web_preview(html: String, modifier: Modifier = Modif
         factory = { ctx ->
             android.webkit.WebView(ctx).apply {
                 settings.javaScriptEnabled = false
+                settings.blockNetworkLoads = true
                 settings.allowFileAccess = false
                 settings.allowContentAccess = false
                 settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
@@ -5759,11 +5760,11 @@ internal fun signature_html_web_preview(html: String, modifier: Modifier = Modif
                 org.astermail.android.ui.mail.EmailHtmlSanitizer.SanitizeOptions(
                     clean_tracking_links = false,
                     remove_tracking_pixels = false,
-                    block_remote_fonts = false,
-                    block_remote_css = false,
+                    block_remote_fonts = true,
+                    block_remote_css = true,
                 ),
             )
-            val doc = "<!DOCTYPE html><html><head>" +
+            val doc = "<!DOCTYPE html><html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; img-src data:;\">" +
                 "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
                 "<style>body{margin:10px;font-family:sans-serif;font-size:14px;color:#222222;background:#ffffff;}img{max-width:100%;height:auto;}</style>" +
                 "</head><body>" + safe_html + "</body></html>"

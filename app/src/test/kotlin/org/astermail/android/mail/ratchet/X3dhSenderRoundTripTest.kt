@@ -110,10 +110,10 @@ class X3dhSenderRoundTripTest {
     }
 
     @Test
-    fun negotiation_picks_transcript_binding_only_when_advertised() {
-        assertEquals(X3dh.VERSION_LEGACY, X3dh.negotiated_sender_version(null))
-        assertEquals(X3dh.VERSION_LEGACY, X3dh.negotiated_sender_version(0))
-        assertEquals(X3dh.VERSION_LEGACY, X3dh.negotiated_sender_version(1))
+    fun negotiation_requires_at_least_transcript_binding() {
+        assertEquals(X3dh.VERSION_TRANSCRIPT_BOUND, X3dh.negotiated_sender_version(null))
+        assertEquals(X3dh.VERSION_TRANSCRIPT_BOUND, X3dh.negotiated_sender_version(0))
+        assertEquals(X3dh.VERSION_TRANSCRIPT_BOUND, X3dh.negotiated_sender_version(1))
         assertEquals(X3dh.VERSION_TRANSCRIPT_BOUND, X3dh.negotiated_sender_version(2))
         assertEquals(X3dh.VERSION_KEY_BOUND, X3dh.negotiated_sender_version(3))
         assertEquals(X3dh.VERSION_KEY_BOUND, X3dh.negotiated_sender_version(99))
@@ -129,15 +129,16 @@ class X3dhSenderRoundTripTest {
         assertEquals(X3dh.VERSION_KEY_BOUND, X3dh.negotiated_sender_version(3, 4))
         assertEquals(X3dh.VERSION_KEY_BOUND, X3dh.negotiated_sender_version(1, 5))
         assertEquals(X3dh.VERSION_KEY_BOUND, X3dh.negotiated_sender_version(3, 2))
-        assertEquals(X3dh.VERSION_LEGACY, X3dh.negotiated_sender_version(1, 0))
-        assertEquals(X3dh.VERSION_LEGACY, X3dh.negotiated_sender_version(1, 1))
+        assertEquals(X3dh.VERSION_TRANSCRIPT_BOUND, X3dh.negotiated_sender_version(1, 0))
+        assertEquals(X3dh.VERSION_TRANSCRIPT_BOUND, X3dh.negotiated_sender_version(1, 1))
     }
 
     @Test
     fun the_signed_key_policy_raises_the_minimum_version() {
         try {
-            assertEquals(X3dh.VERSION_LEGACY, X3dh.minimum_sender_version())
-            assertEquals(false, X3dh.session_below_minimum(null))
+            assertEquals(X3dh.VERSION_TRANSCRIPT_BOUND, X3dh.minimum_sender_version())
+            assertEquals(true, X3dh.session_below_minimum(null))
+            assertEquals(false, X3dh.session_below_minimum(X3dh.VERSION_TRANSCRIPT_BOUND))
             X3dh.require_signed_ratchet_keys = true
             assertEquals(X3dh.VERSION_KEY_BOUND, X3dh.negotiated_sender_version(null, 1))
             assertEquals(X3dh.VERSION_KEY_BOUND, X3dh.negotiated_sender_version(1, 0))

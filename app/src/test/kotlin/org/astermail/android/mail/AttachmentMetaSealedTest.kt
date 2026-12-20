@@ -175,32 +175,30 @@ class AttachmentMetaSealedTest {
     }
 
     @Test
-    fun received_zero_nonce_row_in_plain_json_still_downloads_as_unverified() {
+    fun received_zero_nonce_row_in_plain_json_has_no_key() {
         val plaintext = """{"filename":"legacy.txt","content_type":"text/plain","session_key":"c2VydmVy"}"""
         val encoded = b64(plaintext.toByteArray(Charsets.UTF_8))
 
         val meta = repo.decrypt_attachment_meta(encoded, b64(ByteArray(12)), "item-2", 0, 7L)
 
-        assertFalse(meta.is_placeholder)
-        assertEquals("legacy.txt", meta.filename)
-        assertEquals("c2VydmVy", meta.session_key)
+        assertTrue(meta.is_placeholder)
+        assertEquals(placeholder, meta.filename)
+        assertEquals("", meta.session_key)
         assertEquals(7L, meta.size_bytes)
-        assertTrue("row fields from another sender are never verified", meta.is_unverified)
     }
 
     @Test
-    fun received_empty_nonce_row_in_plain_json_still_downloads() {
+    fun received_empty_nonce_row_in_plain_json_has_no_key() {
         val plaintext = """{"filename":"empty.txt","content_type":"text/plain","session_key":"c2VydmVy"}"""
         val encoded = b64(plaintext.toByteArray(Charsets.UTF_8))
 
         val from_blank = repo.decrypt_attachment_meta(encoded, "", "item-2", 0, 1L)
         val from_null = repo.decrypt_attachment_meta(encoded, null, "item-2", 0, 1L)
 
-        assertEquals("empty.txt", from_blank.filename)
-        assertEquals("c2VydmVy", from_blank.session_key)
-        assertTrue(from_blank.is_unverified)
-        assertEquals("empty.txt", from_null.filename)
-        assertEquals("c2VydmVy", from_null.session_key)
+        for (meta in listOf(from_blank, from_null)) {
+            assertTrue(meta.is_placeholder)
+            assertEquals("", meta.session_key)
+        }
     }
 
     @Test
@@ -264,7 +262,7 @@ class AttachmentMetaSealedTest {
     }
 
     @Test
-    fun received_row_from_a_sender_without_a_manifest_stays_unverified() {
+    fun received_row_without_a_manifest_does_not_use_plain_json() {
         val bundle = ASTER_SUBJECT_BUNDLE_PREFIX + """{"s":"Minutes","b":"<p>See attached</p>"}"""
         assertFalse(
             InboundAttachmentKeyStore.register_sealed_manifest(
@@ -282,9 +280,9 @@ class AttachmentMetaSealedTest {
             99L,
         )
 
-        assertEquals("minutes.pdf", meta.filename)
-        assertEquals("c2VydmVy", meta.session_key)
-        assertTrue(meta.is_unverified)
+        assertTrue(meta.is_placeholder)
+        assertEquals(placeholder, meta.filename)
+        assertEquals("", meta.session_key)
     }
 
     @Test
@@ -323,8 +321,8 @@ class AttachmentMetaSealedTest {
         val received_meta = repo.decrypt_attachment_meta(encoded, b64(ByteArray(12)), "received-thread", 0, 7L)
 
         assertTrue("a sent message row must not be read from plain JSON", sent_meta.is_placeholder)
-        assertEquals("forged.txt", received_meta.filename)
-        assertTrue(received_meta.is_unverified)
+        assertTrue(received_meta.is_placeholder)
+        assertEquals("", received_meta.session_key)
     }
 
     @Test
@@ -544,8 +542,10 @@ class AttachmentMetaSealedTest {
         val other_account = build_repo()
         val meta = other_account.decrypt_attachment_meta(encoded, b64(ByteArray(12)), "shared-id", 0, 7L)
 
-        assertEquals("plain.txt", meta.filename)
-        assertTrue(meta.is_unverified)
+        assertFalse(InboundAttachmentKeyStore.is_own_authored("shared-id"))
+        assertTrue(meta.is_placeholder)
+        assertEquals(placeholder, meta.filename)
+        assertEquals("", meta.session_key)
     }
 
     @Test
@@ -564,7 +564,7 @@ class AttachmentMetaSealedTest {
 
         val attachment = kotlinx.coroutines.runBlocking { repo.fetch_attachment("att-1") }.getOrThrow()
 
-        assertEquals("legacy.txt", attachment.filename)
+        assertEquals(placeholder, attachment.filename)
         assertFalse("plain row fields without a signature are not a verification failure", attachment.is_unverified)
     }
 

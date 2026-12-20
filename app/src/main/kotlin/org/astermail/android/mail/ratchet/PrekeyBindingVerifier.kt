@@ -23,8 +23,7 @@ package org.astermail.android.mail.ratchet
 
 import java.io.ByteArrayInputStream
 import org.bouncycastle.bcpg.ArmoredInputStream
-import org.bouncycastle.bcpg.SignatureSubpacketTags
-import org.bouncycastle.bcpg.sig.KeyFlags
+import org.astermail.android.crypto.PgpKeyValidity
 import org.bouncycastle.openpgp.PGPPublicKey
 import org.bouncycastle.openpgp.PGPPublicKeyRing
 import org.bouncycastle.openpgp.PGPSignature
@@ -152,9 +151,12 @@ object PrekeyBindingVerifier {
             ?: return unverifiable
         val signature = runCatching { extract_signature(armored) }.getOrNull()
             ?: return unverifiable
-        val public_key = runCatching {
-            find_verifying_key(recipient_public_key_armored, signature.keyID)
-        }.getOrNull() ?: return unverifiable
+        if (signature.signatureType != PGPSignature.CANONICAL_TEXT_DOCUMENT &&
+            signature.signatureType != PGPSignature.BINARY_DOCUMENT
+        ) return unverifiable
+        if (!PgpKeyValidity.strong_hash(signature.hashAlgorithm) || signature.keyID == 0L) return unverifiable
+        val ring = runCatching { owner_ring(recipient_public_key_armored) }.getOrNull() ?: return unverifiable
+        val public_key = ring.getPublicKey(signature.keyID) ?: return unverifiable
 
         val signature_valid = runCatching {
             signature.init(BcPGPContentVerifierBuilderProvider(), public_key)
@@ -163,10 +165,8 @@ object PrekeyBindingVerifier {
         }.getOrNull() ?: return unverifiable
         if (!signature_valid) return SignedTextCheck(PrekeyBindingResult.INVALID, null)
 
-        val primary = runCatching { owner_ring(recipient_public_key_armored).publicKey }.getOrNull()
-            ?: return unverifiable
         val signed_in_time = runCatching {
-            signed_while_valid(signature, public_key, primary, System.currentTimeMillis())
+            signed_while_valid(signature, public_key, ring.publicKey, System.currentTimeMillis())
         }.getOrDefault(false)
         if (!signed_in_time) return unverifiable
         return SignedTextCheck(PrekeyBindingResult.VERIFIED, signed_text)
@@ -223,6 +223,7 @@ object PrekeyBindingVerifier {
     ): Boolean {
         val created_ms = signature.creationTime?.time ?: return false
         if (created_ms <= 0L) return false
+        if (!PgpKeyValidity.prekey_signer_usable(primary, signing_key, now_ms)) return false
         if (created_ms > now_ms + future_allowance_ms) return false
         val signature_lifetime_seconds = signature.hashedSubPackets?.signatureExpirationTime ?: 0L
         if (signature_lifetime_seconds > 0L && created_ms + signature_lifetime_seconds * 1000L <= now_ms) {
@@ -285,43 +286,4 @@ object PrekeyBindingVerifier {
         return null
     }
 
-    private fun find_verifying_key(armored_public_key: String, key_id: Long): PGPPublicKey? {
-        if (key_id == 0L) return null
-        val ring = owner_ring(armored_public_key)
-        val primary = ring.publicKey
-        if (primary.keyID == key_id) return primary
-        val subkey = ring.getPublicKey(key_id) ?: return null
-        return subkey.takeIf { is_bound_signing_subkey(it, primary) }
-    }
-
-    private fun is_bound_signing_subkey(subkey: PGPPublicKey, primary: PGPPublicKey): Boolean {
-        if (has_valid_certification(subkey, primary, PGPSignature.SUBKEY_REVOCATION) { true }) {
-            return false
-        }
-        return has_valid_certification(subkey, primary, PGPSignature.SUBKEY_BINDING) { binding ->
-            val hashed = binding.hashedSubPackets
-            hashed == null ||
-                !hashed.hasSubpacket(SignatureSubpacketTags.KEY_FLAGS) ||
-                hashed.keyFlags and KeyFlags.SIGN_DATA != 0
-        }
-    }
-
-    private fun has_valid_certification(
-        subkey: PGPPublicKey,
-        primary: PGPPublicKey,
-        signature_type: Int,
-        accepts: (PGPSignature) -> Boolean,
-    ): Boolean {
-        val signatures = subkey.getSignaturesOfType(signature_type)
-        while (signatures.hasNext()) {
-            val candidate = signatures.next()
-            if (candidate.keyID != primary.keyID) continue
-            val valid = runCatching {
-                candidate.init(BcPGPContentVerifierBuilderProvider(), primary)
-                candidate.verifyCertification(primary, subkey)
-            }.getOrDefault(false)
-            if (valid && accepts(candidate)) return true
-        }
-        return false
-    }
 }

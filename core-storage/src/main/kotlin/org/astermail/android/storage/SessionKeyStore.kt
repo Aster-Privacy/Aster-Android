@@ -1366,55 +1366,64 @@ class SessionKeyStore(context: Context? = null) {
         }
     }
 
+    fun clear_locked_keys() {
+        synchronized(lock) { clear_cached_keys(keep_account = true) }
+        for (listener in clear_listeners) runCatching { listener() }
+    }
+
+    private fun clear_cached_keys(keep_account: Boolean) {
+        fields {
+            key_material?.fill(0)
+            key_material = null
+            passphrase?.fill(0)
+            passphrase = null
+            set_identity_key_locked(null)
+            encrypted_vault = null
+            vault_nonce = null
+            vault_kdf_iterations = default_vault_kdf_iterations
+            password_salt?.fill(0)
+            password_salt = null
+            if (!keep_account) user_id = null
+            mail_legacy_unretired_owners.clear()
+            public_constants_unretired_owners.clear()
+            account_session_epoch += 1
+            if (!keep_account) user_email = null
+            recovery_codes = null
+            previous_keys = null
+            legacy_identity_keys = null
+            legacy_keks = null
+            account_keks = null
+            account_key_serial_floor = 0L
+            account_kek_generation += 1
+            drop_account_write_keks_locked()
+            account_load_seq += 1
+            account_load_pending.value = false
+            account_keys_ready_ticket = null
+            data_kek?.fill(0)
+            data_kek = null
+            level2_admitted = false
+            storage_kdf_version = null
+            legacy_storage_keys_retired = false
+            retired_storage_key_hashes = emptyList()
+            prekey_seal_key?.fill(0)
+            prekey_seal_key = null
+            prekey_seal_migrated = false
+            pending_reseal_passphrase?.fill(0)
+            pending_reseal_passphrase = null
+            ratchet_identity_jwk = null
+            ratchet_identity_public_b64 = null
+            ratchet_signed_prekey_jwk = null
+            ratchet_signed_prekey_public_b64 = null
+            ratchet_previous_keys_json = null
+            ratchet_pq_identity_secret = null
+            ratchet_pq_identity_public = null
+            external_pgp_blob = null
+        }
+    }
+
     fun clear() {
         synchronized(lock) {
-            fields {
-                key_material?.fill(0)
-                key_material = null
-                passphrase?.fill(0)
-                passphrase = null
-                set_identity_key_locked(null)
-                encrypted_vault = null
-                vault_nonce = null
-                vault_kdf_iterations = default_vault_kdf_iterations
-                password_salt?.fill(0)
-                password_salt = null
-                user_id = null
-                mail_legacy_unretired_owners.clear()
-                public_constants_unretired_owners.clear()
-                account_session_epoch += 1
-                user_email = null
-                recovery_codes = null
-                previous_keys = null
-                legacy_identity_keys = null
-                legacy_keks = null
-                account_keks = null
-                account_key_serial_floor = 0L
-                account_kek_generation += 1
-                drop_account_write_keks_locked()
-                account_load_seq += 1
-                account_load_pending.value = false
-                account_keys_ready_ticket = null
-                data_kek?.fill(0)
-                data_kek = null
-                level2_admitted = false
-                storage_kdf_version = null
-                legacy_storage_keys_retired = false
-                retired_storage_key_hashes = emptyList()
-                prekey_seal_key?.fill(0)
-                prekey_seal_key = null
-                prekey_seal_migrated = false
-                pending_reseal_passphrase?.fill(0)
-                pending_reseal_passphrase = null
-                ratchet_identity_jwk = null
-                ratchet_identity_public_b64 = null
-                ratchet_signed_prekey_jwk = null
-                ratchet_signed_prekey_public_b64 = null
-                ratchet_previous_keys_json = null
-                ratchet_pq_identity_secret = null
-                ratchet_pq_identity_public = null
-                external_pgp_blob = null
-            }
+            clear_cached_keys(keep_account = false)
             prefs?.edit()?.clear()?.commit()
         }
         for (listener in clear_listeners) runCatching { listener() }

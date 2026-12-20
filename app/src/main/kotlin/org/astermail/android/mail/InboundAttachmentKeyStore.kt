@@ -30,6 +30,7 @@ data class InboundAttachmentEntry(
     val sha256: String? = null,
     val is_inline: Boolean = false,
     val sealed: Boolean = false,
+    val manifest_verified: Boolean = false,
 )
 
 object InboundAttachmentKeyStore {
@@ -224,6 +225,7 @@ object InboundAttachmentKeyStore {
         mail_item_id: String?,
         manifest: org.json.JSONArray?,
         source: String? = null,
+        verified_sender: Boolean = false,
     ): Boolean {
         if (mail_item_id.isNullOrBlank()) return false
         val conflict_mark = synchronized(lock) {
@@ -247,7 +249,8 @@ object InboundAttachmentKeyStore {
         for (index in 0 until manifest.length()) {
             val raw = manifest.opt(index) as? org.json.JSONObject ?: return false
             val (seq, entry) = read_sealed_entry(raw) ?: return false
-            entries[seq] = entry
+            if (entries.containsKey(seq)) return false
+            entries[seq] = entry.copy(manifest_verified = verified_sender)
         }
         val first_mark = synchronized(lock) {
             sealed_items[mail_item_id] = entries

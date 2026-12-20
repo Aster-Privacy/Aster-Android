@@ -52,7 +52,7 @@ class RatchetStateStoreDurabilityTest {
         every { prefs.edit() } returns editor
         mockkObject(SecurePrefs)
         every { SecurePrefs.open(any(), any()) } returns prefs
-        store = RatchetStateStore(mockk(relaxed = true), SessionKeyStore(null))
+        store = RatchetStateStore(mockk(relaxed = true), SessionKeyStore(null).also { it.put_user_id("user-1") })
     }
 
     @After

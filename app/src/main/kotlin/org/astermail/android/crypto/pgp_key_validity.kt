@@ -24,11 +24,10 @@ package org.astermail.android.crypto
 import org.bouncycastle.bcpg.HashAlgorithmTags
 import org.bouncycastle.bcpg.SignatureSubpacketTags
 import org.bouncycastle.bcpg.sig.KeyFlags
-import org.bouncycastle.jce.provider.BouncyCastleProvider
 import org.bouncycastle.openpgp.PGPPublicKey
 import org.bouncycastle.openpgp.PGPPublicKeyRing
 import org.bouncycastle.openpgp.PGPSignature
-import org.bouncycastle.openpgp.operator.jcajce.JcaPGPContentVerifierBuilderProvider
+import org.bouncycastle.openpgp.operator.bc.BcPGPContentVerifierBuilderProvider
 
 data class PgpRevocation(val reason: Int?, val created_at_ms: Long)
 
@@ -51,7 +50,7 @@ object PgpKeyValidity {
             val signature = signatures.next() as? PGPSignature ?: continue
             if (signature.keyID != primary.keyID) continue
             val verified = runCatching {
-                signature.init(JcaPGPContentVerifierBuilderProvider().setProvider(BouncyCastleProvider.PROVIDER_NAME), primary)
+                signature.init(BcPGPContentVerifierBuilderProvider(), primary)
                 if (key.isMasterKey) signature.verifyCertification(primary) else signature.verifyCertification(primary, key)
             }.getOrDefault(false)
             if (!verified) continue
@@ -67,22 +66,46 @@ object PgpKeyValidity {
         return revoked_at(revocations, at_ms)
     }
 
-    private fun carries_back_signature(binding: PGPSignature, primary: PGPPublicKey, subkey: PGPPublicKey): Boolean =
+    private fun carries_back_signature(
+        binding: PGPSignature,
+        primary: PGPPublicKey,
+        subkey: PGPPublicKey,
+        require_strong_hash: Boolean = false,
+    ): Boolean =
         listOfNotNull(binding.hashedSubPackets, binding.unhashedSubPackets)
             .asSequence()
             .flatMap { packets ->
                 runCatching { packets.embeddedSignatures.toList() }.getOrDefault(emptyList()).asSequence()
             }
-            .filter { it.signatureType == PGPSignature.PRIMARYKEY_BINDING }
+            .filter { it.signatureType == PGPSignature.PRIMARYKEY_BINDING && it.hashAlgorithm !in rejected_hash_algorithms }
+            .filter { !require_strong_hash || strong_hash(it.hashAlgorithm) }
             .any { embedded ->
                 runCatching {
                     embedded.init(
-                        JcaPGPContentVerifierBuilderProvider().setProvider(BouncyCastleProvider.PROVIDER_NAME),
+                        BcPGPContentVerifierBuilderProvider(),
                         subkey,
                     )
                     embedded.verifyCertification(primary, subkey)
                 }.getOrDefault(false)
             }
+
+    fun strong_hash(algorithm: Int): Boolean = when (algorithm) {
+        HashAlgorithmTags.SHA256, HashAlgorithmTags.SHA384, HashAlgorithmTags.SHA512,
+        HashAlgorithmTags.SHA3_256, HashAlgorithmTags.SHA3_512 -> true
+        else -> false
+    }
+
+    fun prekey_signer_usable(primary: PGPPublicKey, key: PGPPublicKey, at_ms: Long): Boolean {
+        if (!signing_key_usable(primary, key, at_ms)) return false
+        val owner = newest_at(verified_self_certifications(primary), primary, at_ms) ?: return false
+        if (!strong_hash(owner.hashAlgorithm) || signature_expired(owner, at_ms)) return false
+        if (key.isMasterKey) return true
+        val bindings = verified_subkey_signatures(primary, key, PGPSignature.SUBKEY_BINDING)
+        val latest = newest_at(bindings, key, at_ms) ?: return false
+        val flags = flags_of(latest) ?: return false
+        return flags and KeyFlags.SIGN_DATA != 0 && strong_hash(latest.hashAlgorithm) &&
+            !signature_expired(latest, at_ms) && carries_back_signature(latest, primary, key, require_strong_hash = true)
+    }
 
     fun signs_data(primary: PGPPublicKey, key: PGPPublicKey, at_ms: Long = System.currentTimeMillis()): Boolean {
         if (key.isMasterKey) {
@@ -92,7 +115,7 @@ object PgpKeyValidity {
         val bindings = in_window(verified_subkey_signatures(primary, key, PGPSignature.SUBKEY_BINDING), key, at_ms)
         val latest = bindings.maxByOrNull { it.creationTime.time } ?: return false
         if (!allows_signing(flags_of(latest))) return false
-        return bindings.any { allows_signing(flags_of(it)) && carries_back_signature(it, primary, key) }
+        return carries_back_signature(latest, primary, key)
     }
 
     fun verified_valid_seconds(primary: PGPPublicKey, key: PGPPublicKey, at_ms: Long): Long {
@@ -131,7 +154,7 @@ object PgpKeyValidity {
 
     private fun verifies(signature: PGPSignature, signer: PGPPublicKey, check: (PGPSignature) -> Boolean): Boolean =
         signature.hashAlgorithm !in rejected_hash_algorithms && runCatching {
-            signature.init(JcaPGPContentVerifierBuilderProvider().setProvider(BouncyCastleProvider.PROVIDER_NAME), signer)
+            signature.init(BcPGPContentVerifierBuilderProvider(), signer)
             check(signature)
         }.getOrDefault(false)
 

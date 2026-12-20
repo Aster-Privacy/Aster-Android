@@ -233,8 +233,6 @@ object LoginAlertNotifier {
             .setWhen(when_ms)
             .setShowWhen(true)
             .setContentIntent(content_pending)
-            .addAction(dismiss_action)
-            .addAction(revoke_action)
             .build()
 
         val summary = details.ifBlank {
@@ -323,7 +321,7 @@ object LoginAlertNotifier {
         )
         return NotificationCompat.Action.Builder(icon, localized(context).getString(label), pending)
             .setShowsUserInterface(false)
-            .setAuthenticationRequired(false)
+            .setAuthenticationRequired(true)
             .build()
     }
 

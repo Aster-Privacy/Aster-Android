@@ -269,7 +269,7 @@ class SessionVaultCodec(
             pass.fill(0)
         }
         return try {
-            JSONObject(String(plain, Charsets.UTF_8))
+            JSONObject(String(plain, Charsets.UTF_8)).takeUnless { is_rolled_back_vault(it, store.vault_generation_floor()) }
         } finally {
             plain.fill(0)
         }

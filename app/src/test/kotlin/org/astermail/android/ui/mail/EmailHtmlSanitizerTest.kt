@@ -29,6 +29,14 @@ import org.junit.Test
 class EmailHtmlSanitizerTest {
 
     @Test
+    fun remote_font_policy_handles_quoted_braces() {
+        val html = """<style>@font-face {font-family:"A}B"; src:url(https://example.org/font.woff2)} p {color:red}</style><p>Hello</p>"""
+        val out = EmailHtmlSanitizer.sanitize(html, EmailHtmlSanitizer.SanitizeOptions(block_remote_css = false))
+        assertFalse(out.contains("font.woff2"))
+        assertTrue(out.contains("Hello"))
+    }
+
+    @Test
     fun keeps_an_inline_raster_image_data_url() {
         val html = """<img src="data:image/png;base64,iVBORw0KGgo=">"""
         val out = EmailHtmlSanitizer.sanitize(html)

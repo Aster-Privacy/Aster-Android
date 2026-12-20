@@ -9856,8 +9856,9 @@ private fun open_attachment_externally(
     content_type: String,
     bytes: ByteArray,
 ): Boolean {
-    val mime = safe_view_mime(filename, content_type)
     val safe_name = sanitize_filename(filename)
+    if (blocked_view_extension(safe_name)) return false
+    val mime = safe_view_mime(safe_name, content_type)
     val target = org.astermail.android.share.write_opened_attachment(context.cacheDir, safe_name, bytes)
     val uri = androidx.core.content.FileProvider.getUriForFile(
         context,
@@ -9879,14 +9880,20 @@ private fun open_attachment_externally(
     return true
 }
 
-private fun safe_view_mime(filename: String, declared: String): String {
+internal fun blocked_view_extension(filename: String): Boolean =
+    filename.trimEnd('.', ' ').substringAfterLast('.', "").lowercase() in
+        setOf("apk", "apks", "xapk", "apkm", "exe", "com", "bat", "cmd", "sh", "elf", "dex", "msi")
+
+internal fun safe_view_mime(filename: String, declared: String): String {
+    val type = declared.substringBefore(';').trim().lowercase()
+    if ('*' in type || blocked_view_extension(filename)) return "application/octet-stream"
     val ext = filename.substringAfterLast('.', "").lowercase()
     val resolved = if (ext.isNotBlank()) {
         android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
     } else {
         null
     }
-    val mime = resolved ?: declared.ifBlank { "application/octet-stream" }
+    val mime = resolved ?: type.ifBlank { "application/octet-stream" }
     val blocked = setOf(
         "application/vnd.android.package-archive",
         "application/x-msdownload",
@@ -9894,7 +9901,7 @@ private fun safe_view_mime(filename: String, declared: String): String {
         "application/x-elf",
         "application/x-sh",
     )
-    return if (mime.lowercase() in blocked) "application/octet-stream" else mime
+    return if (type in blocked || mime.lowercase() in blocked) "application/octet-stream" else mime
 }
 
 private data class saved_attachment(val uri: android.net.Uri, val mime: String)

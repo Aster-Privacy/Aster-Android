@@ -93,6 +93,7 @@ object remote_theme_store {
         val lock = locks.getOrPut(key) { Any() }
         synchronized(lock) {
             if (target.isFile && target.length() > 0L) return target
+            if (org.astermail.android.security.LockdownStore.is_enabled(context)) return null
             mark_started(key)
             try {
                 download(target, "$base_url/${kind.folder}/$slug.webp")

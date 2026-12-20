@@ -84,6 +84,12 @@ private const val FAVICON_RETRY_BASE_DELAY_MS = 700L
 private val favicon_blocked_until = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
 object favicon_miss_store {
+    fun clear() {
+        prefs?.edit()?.clear()?.apply()
+        stored_keys.clear()
+        favicon_blocked_until.clear()
+    }
+
     private const val prefs_name = "aster_favicon_misses"
     private const val max_entries = 500
     private const val version_key = "logo_cache_version"
@@ -363,7 +369,7 @@ fun SenderAvatar(
         SenderBrandTile(brand = brand, size = size, modifier = modifier)
         return
     }
-    if (logo_source != sender_logo_source.favicon) {
+    if (logo_source != sender_logo_source.favicon || org.astermail.android.security.LockdownStore.is_enabled(context)) {
         initials_circle(name, email, bg, fg, size, modifier)
         return
     }

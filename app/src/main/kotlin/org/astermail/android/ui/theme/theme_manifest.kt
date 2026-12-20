@@ -95,6 +95,7 @@ object theme_manifest {
     }
 
     suspend fun refresh(context: Context): Boolean = withContext(Dispatchers.IO) {
+        if (org.astermail.android.security.LockdownStore.is_enabled(context)) return@withContext false
         val body = runCatching { fetch() }.getOrNull() ?: return@withContext false
         val parsed = runCatching { parse(body) }.getOrNull() ?: return@withContext false
         if (parsed.isEmpty()) return@withContext false

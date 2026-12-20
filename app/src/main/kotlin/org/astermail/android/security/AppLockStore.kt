@@ -114,7 +114,16 @@ class AppLockStore @Inject constructor(
         seal_executor.execute { runCatching(block) }
     }
 
+    private val extra_stores by lazy {
+        val guard = org.astermail.android.guard.GuardDeviceStore.PREFS_NAME
+        listOf(
+            org.astermail.android.storage.SealedPrefs(org.astermail.android.storage.SecurePrefs.open(context, guard), guard),
+            org.astermail.android.mail.ratchet.RatchetStateStore.sealed_store(context),
+        )
+    }
+
     private fun seal_stores() {
+        runCatching { extra_stores.forEach { it.seal_all() } }
         runCatching { session_key_store.get().seal_persisted() }
         runCatching { session_snapshot_store.get().seal_persisted() }
     }
@@ -122,12 +131,12 @@ class AppLockStore @Inject constructor(
     private fun unseal_stores(lock_key: ByteArray?): Boolean =
         runCatching {
             session_key_store.get().unseal_persisted(lock_key) &&
-                session_snapshot_store.get().unseal_persisted(lock_key)
+                session_snapshot_store.get().unseal_persisted(lock_key) && extra_stores.all { it.unseal_all(lock_key) }
         }.getOrDefault(false)
 
     private fun stores_hold_sealed_values(): Boolean =
         runCatching {
-            session_key_store.get().has_sealed_values() || session_snapshot_store.get().has_sealed_values()
+            session_key_store.get().has_sealed_values() || session_snapshot_store.get().has_sealed_values() || extra_stores.any { it.has_sealed_values() }
         }.getOrDefault(true)
 
     private fun open_lock_key(pin: String, prepared: PreparedUnwrap? = null) {
@@ -247,8 +256,11 @@ class AppLockStore @Inject constructor(
     }
 
     private fun engage_lock() {
-        _reveal_started.value = false
         _is_locked.value = true
+        _reveal_started.value = false
+        LockKeyHolder.close()
+        session_key_store.get().clear_locked_keys()
+        runCatching { context.getSystemService(android.app.NotificationManager::class.java)?.cancelAll() }
         runCatching { org.astermail.android.folders.folder_lock_store.lock_all() }
         org.astermail.android.mail.message_preloader.clear()
     }

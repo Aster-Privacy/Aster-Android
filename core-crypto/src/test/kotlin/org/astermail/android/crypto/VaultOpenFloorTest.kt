@@ -124,12 +124,11 @@ class VaultOpenFloorTest {
     }
 
     @Test
-    fun opens_an_unbound_vault_after_a_reset_on_every_later_sign_in() {
+    fun a_reported_reset_does_not_reopen_an_unbound_vault() {
         retire_unbound()
         val reset = seal(plaintext, bound = false)
-        assertArrayEquals(plaintext, unwrap(reset, recovered = 5).plaintext)
-        assertFalse(VaultOpenFloor.refuses_unbound(5))
-        assertArrayEquals(plaintext, unwrap(reset, recovered = 5).plaintext)
+        assertThrows(UnboundVaultRefusedException::class.java) { unwrap(reset, recovered = 5) }
+        assertTrue(VaultOpenFloor.refuses_unbound(5))
     }
 
     @Test
@@ -149,7 +148,7 @@ class VaultOpenFloorTest {
         assertThrows(UnboundVaultRefusedException::class.java) {
             unwrap(seal(plaintext, bound = false), recovered = 5)
         }
-        assertArrayEquals(plaintext, unwrap(seal(plaintext, bound = false), recovered = 6).plaintext)
+        assertThrows(UnboundVaultRefusedException::class.java) { unwrap(seal(plaintext, bound = false), recovered = 6) }
     }
 
     @Test
@@ -217,18 +216,12 @@ class VaultOpenFloorTest {
     }
 
     @Test
-    fun a_recovered_vault_at_the_older_strength_still_opens() {
+    fun reported_recovery_cannot_reduce_kdf_strength() {
         VaultOpenFloor.enforced = true
         VaultOpenFloor.note_written(VaultKdf.LEVEL2_ITERATIONS)
-        val recovered = unwrap(seal(plaintext, bound = true, iterations = VaultKdf.DEFAULT_ITERATIONS), recovered = 4)
-        assertEquals(VaultKdf.DEFAULT_ITERATIONS, recovered.iterations)
-        assertArrayEquals(plaintext, recovered.plaintext)
-        val reset = unwrap(
-            seal(plaintext, bound = true, iterations = VaultKdf.DEFAULT_ITERATIONS),
-            reported = VaultKdf.DEFAULT_ITERATIONS,
-            recovered = 4,
-        )
-        assertEquals(VaultKdf.DEFAULT_ITERATIONS, reset.iterations)
+        val older = seal(plaintext, bound = true, iterations = VaultKdf.DEFAULT_ITERATIONS)
+        assertThrows(VaultKdfBelowFloorException::class.java) { unwrap(older, recovered = 4) }
+        assertThrows(VaultKdfBelowFloorException::class.java) { unwrap(older, recovered = Long.MAX_VALUE) }
     }
 
     @Test
@@ -251,9 +244,8 @@ class VaultOpenFloorTest {
         val older = seal(plaintext, bound = true, iterations = VaultKdf.DEFAULT_ITERATIONS)
         assertThrows(VaultKdfBelowFloorException::class.java) { unwrap(older, recovered = 3) }
         assertThrows(VaultKdfBelowFloorException::class.java) { unwrap(older, recovered = 2) }
-        assertEquals(VaultKdf.DEFAULT_ITERATIONS, unwrap(older, recovered = 4).iterations)
-        assertEquals(VaultKdf.DEFAULT_ITERATIONS, unwrap(older, recovered = 4).iterations)
-        assertFalse(VaultOpenFloor.refuses_iterations(VaultKdf.DEFAULT_ITERATIONS, null))
+        assertThrows(VaultKdfBelowFloorException::class.java) { unwrap(older, recovered = 4) }
+        assertTrue(VaultOpenFloor.refuses_iterations(VaultKdf.DEFAULT_ITERATIONS, null))
     }
 
     @Test
@@ -272,7 +264,7 @@ class VaultOpenFloorTest {
         val older = seal(plaintext, bound = true, iterations = VaultKdf.DEFAULT_ITERATIONS)
         assertTrue(runCatching { unwrap(older, secret = wrong_password, recovered = 2) }.isFailure)
         assertTrue(VaultOpenFloor.refuses_iterations(VaultKdf.DEFAULT_ITERATIONS, null))
-        assertEquals(VaultKdf.DEFAULT_ITERATIONS, unwrap(older, recovered = 2).iterations)
+        assertThrows(VaultKdfBelowFloorException::class.java) { unwrap(older, recovered = 2) }
     }
 
     @Test

@@ -235,10 +235,15 @@ object EmailHtmlSanitizer {
 
     private const val TRACKER_URL_LIST_CAP = 60
 
-    internal fun remote_image_source(img: Element): String? {
-        val src = img.attr("src").ifBlank { img.attr("srcset").trim().substringBefore(' ') }
-        return src.trim().takeUnless { is_local_image_source(src) }
-    }
+    private fun image_sources(img: Element): Sequence<String> = sequence {
+        yield(img.attr("src").trim())
+        for (item in img.attr("srcset").splitToSequence(',')) {
+            val candidate = item.trimStart().takeWhile { !it.isWhitespace() }
+            if (candidate.contains(':') || candidate.startsWith("//")) yield(candidate)
+        }
+    }.filter { it.isNotBlank() && !is_local_image_source(it) }
+
+    internal fun remote_image_source(img: Element): String? = image_sources(img).firstOrNull()
 
     fun analyze_trackers(html: String?): TrackerReport {
         if (html.isNullOrBlank()) return TrackerReport()
@@ -330,8 +335,8 @@ object EmailHtmlSanitizer {
     }
 
     fun is_tracking_pixel(img: Element): Boolean {
-        val src = img.attr("src").ifBlank { img.attr("srcset").trim().substringBefore(' ') }
-        if (src.isNotBlank() && is_local_image_source(src)) return false
+        val sources = image_sources(img)
+        if (sources.none() && img.attr("src").isNotBlank()) return false
         val width = img.attr("width").trim().ifEmpty { null }
         val height = img.attr("height").trim().ifEmpty { null }
         val style = img.attr("style")
@@ -341,7 +346,7 @@ object EmailHtmlSanitizer {
         if ((width in tiny || height in tiny) && alt_empty) return true
         if (tracking_pixel_style_patterns.all { it.containsMatchIn(style) }) return true
         if (tracking_pixel_style_patterns.any { it.containsMatchIn(style) } && alt_empty) return true
-        if (src.isNotBlank() && is_tracking_pixel_url(src)) {
+        if (sources.any { is_tracking_pixel_url(it) }) {
             return !looks_like_content_image(img)
         }
         return false
@@ -364,7 +369,8 @@ object EmailHtmlSanitizer {
         val doc = Jsoup.parseBodyFragment(html).apply { outputSettings(raw_output_settings()) }
         for (img in doc.select("img")) {
             val src = remote_image_source(img)
-            if (src == null) {
+            val primary = img.attr("src").trim()
+            if (src == null || (primary.isNotEmpty() && is_local_image_source(primary))) {
                 img.removeAttr("srcset")
                 img.removeAttr("sizes")
                 continue
@@ -400,7 +406,8 @@ object EmailHtmlSanitizer {
         var from = 0
         while (true) {
             val open = opener.find(css, from) ?: break
-            val end = css.indexOf(close, open.range.last + 1)
+            val end = if (close == '}') css_block_end(css, open.range.last + 1) - 1
+                else css.indexOf(close, open.range.last + 1)
             if (end < 0) break
             ranges.add(open.range.first..end)
             from = end + 1

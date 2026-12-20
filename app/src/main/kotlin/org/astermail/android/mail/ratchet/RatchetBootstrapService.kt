@@ -450,21 +450,27 @@ class RatchetBootstrapService @Inject constructor(
         reported_iterations: Int?,
         recovered_write_count: Long? = null,
     ): Boolean {
-        val cached = session_key_store.get_encrypted_vault()
-        if (cached != null && cached.first == encrypted_vault_b64 && cached.second == vault_nonce_b64) {
-            return true
-        }
+        val owner = session_key_store.get_user_id() ?: return false
         val passphrase = session_key_store.get_passphrase() ?: return false
         val unwrapped_iterations = runCatching {
-            val unwrapped = CryptoNative.unwrap_vault(
-                base64_decode(encrypted_vault_b64),
-                base64_decode(vault_nonce_b64),
-                passphrase,
-                reported_iterations,
-                recovered_write_count = recovered_write_count,
-            )
-            unwrapped.plaintext.fill(0)
-            unwrapped.iterations
+            val unwrapped = try {
+                CryptoNative.unwrap_vault(
+                    base64_decode(encrypted_vault_b64),
+                    base64_decode(vault_nonce_b64),
+                    passphrase,
+                    reported_iterations,
+                    recovered_write_count = recovered_write_count,
+                )
+            } finally {
+                passphrase.fill(0)
+            }
+            try {
+                val opened = org.json.JSONObject(String(unwrapped.plaintext, Charsets.UTF_8))
+                if (owner != session_key_store.get_user_id() || !admit_generation(opened)) return false
+                unwrapped.iterations
+            } finally {
+                unwrapped.plaintext.fill(0)
+            }
         }.getOrNull()
         val decryptable = unwrapped_iterations != null
         if (!decryptable) {
@@ -515,20 +521,33 @@ class RatchetBootstrapService @Inject constructor(
         debug_log("adopted the vault ratchet identity over stale session keys")
     }
 
+    private fun admit_generation(vault: org.json.JSONObject): Boolean {
+        val generation = org.astermail.android.crypto.storage_rotation.vault_generation(vault)
+        if (generation < session_key_store.vault_generation_floor()) return false
+        session_key_store.raise_vault_generation_floor(generation)
+        return true
+    }
+
     private fun cached_vault_json(): org.json.JSONObject? {
-        val (encrypted_vault_b64, vault_nonce_b64) = session_key_store.get_encrypted_vault() ?: return null
+        val owner = session_key_store.get_user_id() ?: return null
+        val (encrypted, nonce) = session_key_store.get_encrypted_vault() ?: return null
         val passphrase = session_key_store.get_passphrase() ?: return null
-        return runCatching {
+        return try {
             val plain = CryptoNative.unwrap_vault(
-                base64_decode(encrypted_vault_b64),
-                base64_decode(vault_nonce_b64),
-                passphrase,
-                session_key_store.get_vault_kdf_iterations(),
+                base64_decode(encrypted), base64_decode(nonce), passphrase, session_key_store.get_vault_kdf_iterations(),
             ).plaintext
-            val json = org.json.JSONObject(String(plain, Charsets.UTF_8))
-            plain.fill(0)
-            json
-        }.getOrNull()
+            try {
+                org.json.JSONObject(String(plain, Charsets.UTF_8)).takeIf {
+                    owner == session_key_store.get_user_id() && admit_generation(it)
+                }
+            } finally {
+                plain.fill(0)
+            }
+        } catch (_: Exception) {
+            null
+        } finally {
+            passphrase.fill(0)
+        }
     }
 
     private fun vault_pq_identity_public(): String? =
@@ -674,22 +693,7 @@ class RatchetBootstrapService @Inject constructor(
     }
 
     private fun read_vault_ratchet_identity(): VaultRatchetIdentity {
-        val (encrypted_vault_b64, vault_nonce_b64) = session_key_store.get_encrypted_vault()
-            ?: return VaultRatchetIdentity.Unavailable
-        val passphrase = session_key_store.get_passphrase() ?: return VaultRatchetIdentity.Unavailable
-
-        val vault_json = runCatching {
-            val plain = CryptoNative.unwrap_vault(
-                base64_decode(encrypted_vault_b64),
-                base64_decode(vault_nonce_b64),
-                passphrase,
-                session_key_store.get_vault_kdf_iterations(),
-            ).plaintext
-            val json = org.json.JSONObject(String(plain, Charsets.UTF_8))
-            plain.fill(0)
-            json
-        }.getOrNull() ?: return VaultRatchetIdentity.Unavailable
-
+        val vault_json = cached_vault_json() ?: return VaultRatchetIdentity.Unavailable
         val keys = parse_vault_ratchet_keys(vault_json)
         val identity_jwk = keys.identity_jwk ?: return VaultRatchetIdentity.Empty
         return if (keys.has_signed_prekey) {

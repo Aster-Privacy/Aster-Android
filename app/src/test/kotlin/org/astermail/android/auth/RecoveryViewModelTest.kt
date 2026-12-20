@@ -241,10 +241,10 @@ class RecoveryViewModelTest {
     }
 
     @Test
-    fun `verify_code accepts valid 20 char format and sets loading`() = runTest {
+    fun `verify_code accepts the current format and sets loading`() = runTest {
         coEvery { recovery_api.initiate(any()) } throws RuntimeException("test")
 
-        vm.verify_code("ASTER-ABCD-EFGH-IJKL")
+        vm.verify_code("ASTER-ABCD-EFGH-IJKL-MNOP")
         assertTrue(vm.state.value.is_loading)
         advanceUntilIdle()
     }
@@ -253,7 +253,7 @@ class RecoveryViewModelTest {
     fun `verify_code trims and uppercases input`() = runTest {
         coEvery { recovery_api.initiate(any()) } throws RuntimeException("test")
 
-        vm.verify_code("  aster-abcd-efgh-ijkl  ")
+        vm.verify_code("  aster-abcd-efgh-ijkl-mnop  ")
         assertTrue(vm.state.value.is_loading)
         advanceUntilIdle()
     }
@@ -262,7 +262,7 @@ class RecoveryViewModelTest {
     fun `verify_code api failure sets error`() = runTest {
         coEvery { recovery_api.initiate(any()) } throws RuntimeException("invalid code")
 
-        vm.verify_code("ASTER-ABCD-EFGH-IJKL")
+        vm.verify_code("ASTER-ABCD-EFGH-IJKL-MNOP")
         Thread.sleep(500)
         advanceUntilIdle()
         Thread.sleep(100)
@@ -277,7 +277,7 @@ class RecoveryViewModelTest {
     fun `verify_code null throwable message gives fallback`() = runTest {
         coEvery { recovery_api.initiate(any()) } throws object : Throwable(null as String?) {}
 
-        vm.verify_code("ASTER-ABCD-EFGH-IJKL")
+        vm.verify_code("ASTER-ABCD-EFGH-IJKL-MNOP")
         Thread.sleep(500)
         advanceUntilIdle()
         Thread.sleep(100)

@@ -68,7 +68,7 @@ class SealedAttachmentManifestTest {
 
     private fun b64(bytes: ByteArray) = java.util.Base64.getEncoder().encodeToString(bytes)
 
-    private fun seal(plaintext: ByteArray, key: ByteArray, aad: ByteArray? = null): ByteArray {
+    private fun seal(plaintext: ByteArray, key: ByteArray, aad: ByteArray? = MailRepository.attachment_data_aad(0)): ByteArray {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, nonce))
         if (aad != null) cipher.updateAAD(aad)
@@ -117,6 +117,29 @@ class SealedAttachmentManifestTest {
         val bound = seal(payload, sealed_key, MailRepository.attachment_data_aad(2))
 
         assertArrayEquals(payload, open(bound, seq = 2))
+        org.junit.Assert.assertThrows(AttachmentIntegrityException::class.java) {
+            open(seal(payload, sealed_key, null), seq = 2)
+        }
+    }
+
+    @Test
+    fun older_ciphertext_needs_the_verified_slot_key_and_digest() {
+        val legacy = seal(payload, sealed_key, null)
+        val manifest = JSONArray().put(manifest_entry(2)).put(manifest_entry(3, digest = "0".repeat(64)))
+            .put(manifest_entry(4, key = ByteArray(32) { 7 }))
+            .put(manifest_entry(5).apply { remove("sha256") })
+        assertTrue(InboundAttachmentKeyStore.register_sealed_manifest(item, manifest, verified_sender = true))
+        assertArrayEquals(payload, open(legacy, seq = 2))
+        org.junit.Assert.assertThrows(AttachmentKeyUnavailableException::class.java) {
+            MailRepository.decrypt_attachment_bytes(b64(legacy), b64(nonce), b64(sealed_key), item, null)
+        }
+        for (seq in 3..5) {
+            org.junit.Assert.assertThrows(AttachmentIntegrityException::class.java) { open(legacy, seq) }
+        }
+        org.junit.Assert.assertThrows(AttachmentIntegrityException::class.java) { open(payload, seq = 2) }
+        org.junit.Assert.assertThrows(AttachmentIntegrityException::class.java) {
+            open(seal(payload, sealed_key, MailRepository.attachment_data_aad(1)), seq = 2)
+        }
     }
 
     @Test

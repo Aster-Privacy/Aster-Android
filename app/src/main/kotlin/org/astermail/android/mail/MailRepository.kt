@@ -6783,10 +6783,6 @@ class MailRepository @Inject constructor(
             android.util.Base64.decode(encrypted_meta, android.util.Base64.DEFAULT)
         }.getOrNull() ?: return null
 
-        if (!own_authored) {
-            parse_attachment_meta_json(raw)?.let { return it.copy(is_unverified = true) }
-        }
-
         val text = String(raw, Charsets.UTF_8)
         if (body_starts_with(text, "-----BEGIN PGP")) {
             val result = try_pgp_decrypt_own_account_result(text)
@@ -8144,6 +8140,7 @@ class MailRepository @Inject constructor(
                 message_id,
                 attachment_manifest,
                 ratchet_candidate?.let { ratchet_body_digest(it) },
+                verified_sender = ratchet_verified,
             ) &&
             message_id != null
         ) {
@@ -10868,12 +10865,7 @@ class MailRepository @Inject constructor(
             nonce: ByteArray,
             seq_num: Int?,
         ): ByteArray {
-            if (seq_num != null) {
-                try {
-                    return aes_gcm_decrypt_bytes(ciphertext, key, nonce, attachment_data_aad(seq_num))
-                } catch (_: javax.crypto.AEADBadTagException) {
-                }
-            }
+            if (seq_num != null) return aes_gcm_decrypt_bytes(ciphertext, key, nonce, attachment_data_aad(seq_num))
             return aes_gcm_decrypt_bytes(ciphertext, key, nonce)
         }
 
@@ -10887,6 +10879,7 @@ class MailRepository @Inject constructor(
             if (encrypted_data_b64.length > max_attachment_base64_chars) {
                 throw IllegalStateException("attachment payload exceeds the supported size")
             }
+            if (mail_item_id != null && seq_num == null) throw AttachmentKeyUnavailableException()
             if (mail_item_id != null && seq_num != null && InboundAttachmentKeyStore.is_sealed(mail_item_id)) {
                 val sealed_entry = InboundAttachmentKeyStore.entry(mail_item_id, seq_num)
                     ?: throw AttachmentKeyUnavailableException()
@@ -10901,23 +10894,11 @@ class MailRepository @Inject constructor(
                     android.util.Base64.decode(resolved_key_b64, android.util.Base64.DEFAULT)
                 }.getOrDefault(ByteArray(0))
             }
-            if (key.isEmpty()) {
-                if (is_unencrypted_stored_attachment(data_nonce_b64)) {
-                    return android.util.Base64.decode(encrypted_data_b64, android.util.Base64.DEFAULT)
-                }
-                throw AttachmentKeyUnavailableException()
-            }
-            val imported_plaintext = resolved_key_b64 == envelope_key_b64 &&
-                is_unencrypted_stored_attachment(data_nonce_b64)
+            if (key.isEmpty()) throw AttachmentKeyUnavailableException()
             try {
                 val ciphertext = android.util.Base64.decode(encrypted_data_b64, android.util.Base64.DEFAULT)
                 val nonce = android.util.Base64.decode(data_nonce_b64, android.util.Base64.DEFAULT)
-                return try {
-                    open_attachment_ciphertext(ciphertext, key, nonce, seq_num)
-                } catch (error: Exception) {
-                    if (!imported_plaintext) throw error
-                    ciphertext
-                }
+                return open_attachment_ciphertext(ciphertext, key, nonce, seq_num)
             } finally {
                 key.fill(0)
             }
@@ -10956,39 +10937,33 @@ class MailRepository @Inject constructor(
             val plaintext = try {
                 val ciphertext = android.util.Base64.decode(encrypted_data_b64, android.util.Base64.DEFAULT)
                 val nonce = android.util.Base64.decode(data_nonce_b64, android.util.Base64.DEFAULT)
-                runCatching { aes_gcm_decrypt_with_aad(ciphertext, key, nonce, attachment_data_aad(seq_num)) }
-                    .recoverCatching { aes_gcm_decrypt_bytes(ciphertext, key, nonce) }
-                    .getOrElse { throw AttachmentIntegrityException() }
-            } catch (error: AttachmentIntegrityException) {
-                throw error
+                try {
+                    open_attachment_ciphertext(ciphertext, key, nonce, seq_num)
+                } catch (failure: javax.crypto.AEADBadTagException) {
+                    if (!entry.sealed || !entry.manifest_verified || entry.sha256?.length != 64 || key.size != 32) {
+                        throw failure
+                    }
+                    aes_gcm_decrypt_bytes(ciphertext, key, nonce)
+                }
             } catch (_: Exception) {
                 throw AttachmentIntegrityException()
             } finally {
                 key.fill(0)
             }
             if (entry.size != null && plaintext.size.toLong() != entry.size) {
+                plaintext.fill(0)
                 throw AttachmentIntegrityException()
             }
             val expected_digest = entry.sha256
             if (expected_digest != null) {
                 val digest = MessageDigest.getInstance("SHA-256").digest(plaintext)
                     .joinToString("") { "%02x".format(it.toInt() and 0xff) }
-                if (digest != expected_digest) throw AttachmentIntegrityException()
+                if (digest != expected_digest) {
+                    plaintext.fill(0)
+                    throw AttachmentIntegrityException()
+                }
             }
             return plaintext
-        }
-
-        private fun aes_gcm_decrypt_with_aad(
-            ciphertext: ByteArray,
-            key: ByteArray,
-            iv: ByteArray,
-            aad: ByteArray,
-        ): ByteArray {
-            if (iv.size != 12) throw IllegalStateException("invalid gcm nonce length")
-            if (key.size != 16 && key.size != 24 && key.size != 32) {
-                throw IllegalStateException("invalid aes key length")
-            }
-            return AesGcm.decrypt(key, iv, ciphertext, aad)
         }
 
         fun is_unencrypted_stored_attachment(data_nonce_b64: String): Boolean {

@@ -150,7 +150,7 @@ internal fun build_email_print_html(
     }
     val heading = subject.trim().takeIf { it.isNotEmpty() }?.let { "<h1>${escape_print_text(it)}</h1>" }.orEmpty()
     return buildString {
-        append("<!DOCTYPE html><html><head><meta charset=\"utf-8\">")
+        append("<!DOCTYPE html><html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; img-src data: ${REMOTE_IMAGE_PROXY_BASE.substringBefore('?')};\"><meta charset=\"utf-8\">")
         append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
         append("<style>")
         append("body{font-family:sans-serif;color:#111;background:#fff;margin:0;padding:24px;overflow-wrap:anywhere;}")

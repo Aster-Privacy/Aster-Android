@@ -42,7 +42,7 @@ fun stamp_vault_generation(next: JSONObject, vararg sources: JSONObject?): JSONO
 
 fun is_rolled_back_vault(vault: JSONObject?, floor: Long): Boolean {
     val generation = vault_generation(vault)
-    return generation > 0L && generation < floor
+    return generation < floor
 }
 
 fun generation_floor_source(floor: Long): JSONObject? =

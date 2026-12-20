@@ -449,14 +449,11 @@ class VaultBindingFloorTest {
     }
 
     @Test
-    fun a_reset_reported_by_the_server_opens_below_the_floor_and_stays_readable() {
+    fun a_reset_reported_by_the_server_cannot_relax_binding() {
         unwrap_reporting(bound(), 2)
         val reset = unbound()
         assertThrows(UnboundVaultBelowBindingFloorException::class.java) { unwrap_reporting(reset, null) }
-        val opened = unwrap_reporting(reset, 3)
-        assertArrayEquals(plaintext, opened.plaintext)
-        assertFalse(opened.bound)
-        assertArrayEquals(plaintext, unwrap_reporting(reset, 3).plaintext)
-        assertArrayEquals(plaintext, unwrap(reset).plaintext)
+        assertThrows(UnboundVaultBelowBindingFloorException::class.java) { unwrap_reporting(reset, 3) }
+        assertThrows(UnboundVaultBelowBindingFloorException::class.java) { unwrap(reset) }
     }
 }

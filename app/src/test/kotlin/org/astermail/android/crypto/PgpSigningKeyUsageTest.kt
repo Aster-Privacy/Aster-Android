@@ -328,9 +328,9 @@ class PgpSigningKeyUsageTest {
     }
 
     @Test
-    fun a_signing_subkey_rebound_without_a_back_signature_stays_valid() {
+    fun a_signing_subkey_rebound_without_a_back_signature_is_rejected() {
         val key = rebind(build_sender(sign_flags, KeyFlags.SIGN_DATA, back_signed = true), KeyFlags.SIGN_DATA, back_signed = false)
-        assertEquals(PgpSignatureStatus.VALID, status_of(key, key.sub))
+        assertNotEquals(PgpSignatureStatus.VALID, status_of(key, key.sub))
     }
 
     @Test

@@ -307,6 +307,7 @@ class AsterApplication : Application(), ImageLoaderFactory, androidx.work.Config
             runCatching { org.astermail.android.util.purge_sensitive_export_files(this) }
             runCatching { org.astermail.android.share.clear_opened_attachments(cacheDir) }
             runCatching { org.astermail.android.auth.remove_email_image_disk_cache(cacheDir) }
+            runCatching { java.io.File(cacheDir, "image_cache").deleteRecursively() }
             runCatching { org.astermail.android.ui.mail.purge_legacy_skeleton_rows(this) }
             runCatching { org.astermail.android.di.StorageModule.delete_retired_prefs(this) }
             runCatching { org.astermail.android.notifications.MailPollingWorker.create_channel(this) }
@@ -515,14 +516,9 @@ class AsterApplication : Application(), ImageLoaderFactory, androidx.work.Config
                     .maxSizePercent(0.25)
                     .build()
             }
-            .diskCache {
-                DiskCache.Builder()
-                    .directory(cacheDir.resolve("image_cache"))
-                    .maxSizeBytes(150L * 1024 * 1024)
-                    .build()
-            }
+            .diskCache(null)
             .crossfade(false)
-            .respectCacheHeaders(false)
+            .respectCacheHeaders(true)
             .build()
     }
 

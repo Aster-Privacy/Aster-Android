@@ -22,6 +22,7 @@
 package org.astermail.android.storage_prime
 
 import android.content.SharedPreferences
+import org.astermail.android.mail.ratchet.RatchetStateStore
 import org.astermail.android.storage.InMemoryPrefs
 import org.astermail.android.storage.LockKeyHolder
 import org.astermail.android.storage.LockSeal
@@ -63,6 +64,18 @@ class SealedPrefsIncrementalTest {
         editor.commit()
         SealedPrefs.prime(disk)
         return disk to SealedPrefs(disk, "aster_session_keys_v1")
+    }
+
+    @Test
+    fun ratchet_cleanup_is_scoped_and_removes_unowned_state() {
+        val first = RatchetStateStore.account_prefix("one") + "ratchet_state_chat"
+        val second = RatchetStateStore.account_prefix("one:two") + "ratchet_state_chat"
+        val store = InMemoryPrefs()
+        store.edit().putString(first, "a").putString(second, "b").putString("ratchet_state_chat", "old").commit()
+        RatchetStateStore.clear_account(store, "one")
+        org.junit.Assert.assertEquals(setOf(second), store.all.keys)
+        RatchetStateStore.clear_account(store, null)
+        org.junit.Assert.assertTrue(store.all.isEmpty())
     }
 
     @Test

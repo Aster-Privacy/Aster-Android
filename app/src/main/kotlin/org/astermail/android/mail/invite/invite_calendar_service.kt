@@ -218,24 +218,31 @@ class invite_calendar_http(private val client: ApiClient) : invite_calendar_tran
 
 private fun expected_version(version: Long?): Long? = version?.takeIf { it >= 1 }
 
-class invite_calendar_ledger {
-    private val lock = Any()
+class invite_calendar_ledger(private val store: android.content.SharedPreferences? = null) {
+    private val lock: Any = store ?: Any()
     private val levels = HashMap<String, Int>()
     private val revisions = HashMap<String, Long>()
 
     fun rejects(id: String, level: Int): Boolean = synchronized(lock) {
-        val known = levels[id] ?: return false
+        val known = store?.getInt("level:$id", 0) ?: levels[id] ?: return false
         calendar_record_rejected(level, in_v3_ledger = known >= calendar_format_v3, in_bound_ledger = known >= 2)
     }
 
     fun record(id: String, level: Int) {
-        synchronized(lock) { levels[id] = maxOf(levels[id] ?: 0, level) }
+        synchronized(lock) {
+            val old = store?.getInt("level:$id", 0) ?: levels[id] ?: 0
+            if (level <= old) return
+            if (store == null) levels[id] = level else check(store.edit().putInt("level:$id", level).commit())
+        }
     }
 
-    fun known_revision(id: String): Long = synchronized(lock) { revisions[id] ?: 0L }
+    fun known_revision(id: String): Long = synchronized(lock) { store?.getLong("revision:$id", 0L) ?: revisions[id] ?: 0L }
 
     fun observe_revision(id: String, revision: Long) {
-        synchronized(lock) { revisions[id] = maxOf(revisions[id] ?: 0L, revision) }
+        synchronized(lock) {
+            if (revision <= known_revision(id)) return
+            if (store == null) revisions[id] = revision else check(store.edit().putLong("revision:$id", revision).commit())
+        }
     }
 
     fun clear() {
@@ -362,18 +369,22 @@ class invite_calendar_session(
 
 @Singleton
 class invite_calendar_service @Inject constructor(
+    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
     private val client: ApiClient,
     private val session_key_store: SessionKeyStore,
     private val vault_keys: calendar_vault_keys,
 ) {
-    private val ledger = invite_calendar_ledger()
     private val transport: invite_calendar_transport by lazy { invite_calendar_http(client) }
 
     @Volatile
     private var available: Pair<Long, Boolean>? = null
 
-    @Volatile
-    private var ledger_generation: Long = Long.MIN_VALUE
+    init {
+        session_key_store.add_clear_listener {
+            vault_keys.clear()
+            available = null
+        }
+    }
 
     suspend fun calendar_available(): Boolean {
         val generation = session_key_store.account_kek_generation()
@@ -428,12 +439,14 @@ class invite_calendar_service @Inject constructor(
     suspend fun open_session(write: Boolean): invite_calendar_session? {
         session_key_store.await_account_key_load(invite_key_wait_ms)
         val generation = session_key_store.account_kek_generation()
-        if (generation != ledger_generation) {
-            ledger.clear()
-            ledger_generation = generation
+        val owner = session_key_store.get_user_id()?.takeIf { it.isNotBlank() } ?: return null
+        val ledger = withContext(Dispatchers.IO) {
+            invite_calendar_ledger(org.astermail.android.storage.SecurePrefs.open(context, "aster_calendar_ledger_$owner"))
         }
         val keys = withContext(Dispatchers.Default) { build_keys() } ?: return null
-        if (write && !keys.can_write) {
+        if ((write && !keys.can_write) || owner != session_key_store.get_user_id() ||
+            generation != session_key_store.account_kek_generation()
+        ) {
             keys.clear()
             return null
         }

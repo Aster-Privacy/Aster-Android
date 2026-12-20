@@ -314,7 +314,7 @@ class RatchetEncryptorStrictBundleTest {
             PublicKeyResponse("kchaos", public_armor(key))
         every { identity_pins.is_pq_signature_seen(recipient_email, conversation_id) } returns true
 
-        assertTrue(send().exceptionOrNull() is UnverifiedPrekeyBundleException)
+        assertTrue(send().exceptionOrNull() is HandshakeFloorRefusedException)
         coVerify(exactly = 0) { state_store.save(any()) }
     }
 

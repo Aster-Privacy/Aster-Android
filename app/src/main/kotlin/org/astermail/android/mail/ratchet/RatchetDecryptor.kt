@@ -780,6 +780,7 @@ class RatchetDecryptor @Inject constructor(
                         sender_email,
                         lane_message_identity(message_id, recipient.header),
                     )
+                    if (verdict == RecoveryLaneVerdict.REFUSED) return@with_lock null
                     val lane_initial_floor = if (final_recovery.account_keys) {
                         account_bound_floor_verdict(sender_email, received_at_us)
                     } else {

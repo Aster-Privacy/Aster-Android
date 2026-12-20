@@ -84,6 +84,9 @@ class EmailPrintDocumentTest {
             body_html = "<p>Body text</p>",
         )
 
+        assertTrue(html.contains("Content-Security-Policy"))
+        assertTrue(html.contains("default-src 'none'"))
+        assertTrue(html.contains("img-src data: " + REMOTE_IMAGE_PROXY_BASE.substringBefore('?') + ";"))
         assertTrue(html.contains("<h1>Quarterly &lt;report&gt;</h1>"))
         assertTrue(html.contains("<th>From</th><td>Alice &lt;alice@example.com&gt;</td>"))
         assertTrue(html.contains("<th>To</th><td>bob@example.com</td>"))
