@@ -58,6 +58,7 @@ import org.astermail.android.api.guard.GuardThisDevice
 import org.astermail.android.api.guard.SignedAction
 import org.astermail.android.api.guard.StepUpProof
 import org.astermail.android.crypto.DeviceEnvelope
+import org.astermail.android.crypto.DeviceKeyFingerprint
 import org.astermail.android.crypto.guard.GuardActionCode
 import org.astermail.android.crypto.guard.GuardCode
 import org.astermail.android.crypto.guard.GuardContextSeal
@@ -426,6 +427,10 @@ class GuardSetupViewModelTest {
         vm.run_join(soft_signer())
         assertEquals(guard_setup_step.join_waiting, vm.state.value.step)
         assertEquals(42, vm.state.value.join_number)
+        assertEquals(
+            DeviceKeyFingerprint.of(keys.ed25519_pk, keys.mlkem_pk, keys.x25519_pk, GuardDigests.compress_p256(uncompressed(pair.public as ECPublicKey))),
+            vm.state.value.join_fingerprint,
+        )
         val sent = slot<GuardJoinRequest>()
         coVerify { api.join(capture(sent)) }
         coVerify(exactly = 0) { api.setup(any()) }

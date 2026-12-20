@@ -460,6 +460,7 @@ fun guard_setup_screen(
                         guard_number_tiles(number, stringResource(R.string.guard_join_number_description, number.toString()))
                     }
                 }
+                state.join_fingerprint?.let { guard_device_fingerprint(it) }
             }
             guard_setup_step.join_done -> guard_wizard_result {
                 guard_result_block(

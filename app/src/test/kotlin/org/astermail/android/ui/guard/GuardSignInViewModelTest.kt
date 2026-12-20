@@ -55,6 +55,7 @@ import org.astermail.android.api.guard.GuardSignInStatus
 import org.astermail.android.auth.GuardLoginCredentials
 import org.astermail.android.auth.GuardSignInChallenge
 import org.astermail.android.crypto.DeviceEnvelope
+import org.astermail.android.crypto.DeviceKeyFingerprint
 import org.astermail.android.crypto.guard.GuardActionCode
 import org.astermail.android.crypto.guard.GuardContextSeal
 import org.astermail.android.crypto.guard.GuardDigests
@@ -203,6 +204,10 @@ class GuardSignInViewModelTest {
         val state = vm.state.value as guard_wait_state.waiting
         assertEquals(42, state.number)
         assertEquals(
+            DeviceKeyFingerprint.of(fresh_keys.ed25519_pk, fresh_keys.mlkem_pk, fresh_keys.x25519_pk, GuardDigests.compress_p256(action_pub)),
+            state.device_fingerprint,
+        )
+        assertEquals(
             DeviceEnvelope.base64url_encode(GuardDigests.number_hash(UUID.fromString(request_id), 42)),
             sent.captured.number_hash,
         )
@@ -211,6 +216,11 @@ class GuardSignInViewModelTest {
         assertEquals(33, DeviceEnvelope.base64url_decode(sent.captured.device.action_pk).size)
         assertNull(sent.captured.resume)
         assertEquals(42, store.pending_sign_in()!!.number)
+        val restored = GuardSignInViewModel(api, store, deps(stored_action_pub = action_pub))
+        assertTrue(restored.restore_pending())
+        runCurrent()
+        assertEquals(state.device_fingerprint, (restored.state.value as guard_wait_state.waiting).device_fingerprint)
+        restored.cancel()
         vm.cancel()
     }
 

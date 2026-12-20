@@ -3255,6 +3255,7 @@
     <string name="link_device_fingerprint_label">Odcisk urządzenia</string>
     <string name="link_device_fingerprint_placeholder">XXXX XXXX XXXX XXXX XXXX</string>
     <string name="link_device_fingerprint_hint">Wprowadź odcisk urządzenia wyświetlony w aplikacji, którą łączysz. Niektóre aplikacje nazywają go kodem weryfikacyjnym.</string>
+    <string name="guard_device_fingerprint_hint">Wpisz odcisk klucza widoczny na nowym urządzeniu. Jeśli się nie wyświetla, zaktualizuj Aster Mail na tym urządzeniu i spróbuj ponownie.</string>
     <string name="link_device_error_invalid_keys">Drugie urządzenie wysłało klucze, których nie można użyć. Pobierz nowy kod na tamtym urządzeniu i spróbuj ponownie.</string>
     <string name="link_device_error_codes_not_confirmed">To nie zgadza się z urządzeniem dla tego kodu łączenia. Porównaj każdy znak z aplikacją, którą łączysz, i spróbuj ponownie. Jeśli nadal się nie zgadza, nie łącz urządzenia.</string>
     <string name="link_device_error_fingerprint_mismatch">Ten kod nie pasuje do nowego urządzenia. Sprawdź kod na nowym urządzeniu i wpisz go ponownie. Jeśli nadal nie pasuje, kliknij Anuluj.</string>

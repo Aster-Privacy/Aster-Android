@@ -3309,6 +3309,7 @@
     <string name="link_device_fingerprint_label">بصمة الجهاز</string>
     <string name="link_device_fingerprint_placeholder">XXXX XXXX XXXX XXXX XXXX</string>
     <string name="link_device_fingerprint_hint">أدخل بصمة الجهاز المعروضة في التطبيق الذي تربطه. بعض التطبيقات تسميها رمز التحقق.</string>
+    <string name="guard_device_fingerprint_hint">أدخل البصمة الظاهرة على جهازك الجديد. إذا لم تظهر بصمة، يرجى تحديث Aster Mail على ذلك الجهاز والمحاولة مرة أخرى.</string>
     <string name="link_device_error_invalid_keys">أرسل الجهاز الآخر مفاتيح لا يمكن استخدامها. احصل على رمز جديد على ذلك الجهاز، ثم حاول مرة أخرى.</string>
     <string name="link_device_error_codes_not_confirmed">هذه البصمة لا تطابق الجهاز الخاص برمز الربط هذا. قارن كل حرف بما يعرضه التطبيق الذي تربطه ثم حاول مرة أخرى. إذا استمر عدم التطابق، فلا تربط الجهاز.</string>
     <string name="link_device_error_fingerprint_mismatch">هذا الرمز لا يطابق جهازك الجديد. تحقق من الرمز على جهازك الجديد وأدخله مرة أخرى. إذا ظل غير مطابق، فانقر على إلغاء.</string>

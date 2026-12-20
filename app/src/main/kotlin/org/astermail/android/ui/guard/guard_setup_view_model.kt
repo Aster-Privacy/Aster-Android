@@ -60,6 +60,7 @@ import org.astermail.android.api.guard.SignedAction
 import org.astermail.android.api.guard.StepUpProof
 import org.astermail.android.auth.AuthRepository
 import org.astermail.android.crypto.DeviceEnvelope
+import org.astermail.android.crypto.DeviceKeyFingerprint
 import org.astermail.android.crypto.guard.GuardActionCode
 import org.astermail.android.crypto.guard.GuardCode
 import org.astermail.android.crypto.guard.GuardContextSeal
@@ -185,6 +186,7 @@ data class guard_setup_ui(
     val notice: guard_setup_notice? = null,
     val passkey_failure: guard_passkey_failure? = null,
     val join_number: Int? = null,
+    val join_fingerprint: String? = null,
     val join_expires_at: String = "",
     val phase: guard_setup_phase? = null,
     val failed_phase: guard_setup_phase? = null,
@@ -603,7 +605,12 @@ class GuardSetupViewModel @Inject constructor(
             joined = true
             join_request_id = started.request_id
             _state.update {
-                it.copy(step = guard_setup_step.join_waiting, join_number = number, join_expires_at = started.expires_at)
+                it.copy(
+                    step = guard_setup_step.join_waiting,
+                    join_number = number,
+                    join_fingerprint = DeviceKeyFingerprint.of(keys.ed25519_pk, keys.mlkem_pk, keys.x25519_pk, action_pk),
+                    join_expires_at = started.expires_at,
+                )
             }
             start_polling()
         } catch (t: CancellationException) {
@@ -671,10 +678,10 @@ class GuardSetupViewModel @Inject constructor(
         drop_join_alias()
         join_keys = null
         join_request_id = null
-        _state.update { it.copy(step = step, join_number = null) }
+        _state.update { it.copy(step = step, join_number = null, join_fingerprint = null) }
     }
 
-    fun restart_join() = _state.update { it.copy(step = guard_setup_step.join_intro, notice = null, join_number = null) }
+    fun restart_join() = _state.update { it.copy(step = guard_setup_step.join_intro, notice = null, join_number = null, join_fingerprint = null) }
 
     private fun save(user: UUID, device_id_raw: String, sealed: String, keys: guard_box_keys, alias: String) {
         val device_id = UUID.fromString(device_id_raw)
