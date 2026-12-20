@@ -34,6 +34,9 @@ import org.astermail.android.api.ratchet.EscrowUpload
 import org.astermail.android.api.ratchet.PlaintextEscrowEntry
 import org.astermail.android.api.ratchet.RatchetApi
 import org.astermail.android.crypto.StorageWriteKey
+import org.astermail.android.storage.SecurePrefs
+import org.astermail.android.storage.SessionKeyStore
+import org.astermail.android.storage.fake_prefs
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -113,7 +116,7 @@ class MessageEscrowTest {
 
     @Test
     fun `fetch opens the vector with any master key candidate`() = runTest {
-        val state_store = mockk<RatchetStateStore>()
+        val state_store = mock_read_store()
         every { state_store.note_master_key_use(any()) } returns Unit
         every { state_store.master_key_candidates() } answers {
             listOf(ByteArray(32) { 9 }, b64(base_key_b64))
@@ -130,7 +133,7 @@ class MessageEscrowTest {
 
     private fun constant_store(): RatchetStateStore {
         val constant = StorageWriteKey.public_mail_kek_raws().first()
-        val state_store = mockk<RatchetStateStore>()
+        val state_store = mock_read_store()
         every { state_store.note_master_key_use(any()) } returns Unit
         every { state_store.master_key_candidates() } answers { listOf(constant.copyOf(), b64(base_key_b64)) }
         every { state_store.write_master_key() } answers { b64(base_key_b64) }
@@ -180,7 +183,7 @@ class MessageEscrowTest {
 
     @Test
     fun `fetch returns null when the server has no entry`() = runTest {
-        val state_store = mockk<RatchetStateStore>()
+        val state_store = mock_read_store()
         every { state_store.note_master_key_use(any()) } returns Unit
         every { state_store.master_key_candidates() } answers { listOf(b64(base_key_b64)) }
         every { state_store.write_master_key() } answers { b64(base_key_b64) }
@@ -235,6 +238,129 @@ class MessageEscrowTest {
         assertNull(MessageEscrow.decode_bound_payload("no header".toByteArray(Charsets.UTF_8)))
     }
 
+    private fun mock_read_store(): RatchetStateStore {
+        val store = mockk<RatchetStateStore>()
+        val history = mockk<RatchetStateStore.CopyHistory>()
+        every { store.copy_history(any()) } returns history
+        coEvery { history.remember() } returns true
+        coEvery { history.allows_older() } returns true
+        return store
+    }
+
+    private suspend fun with_history(
+        prefs: fake_prefs = fake_prefs(),
+        run: suspend (SessionKeyStore, RatchetApi, () -> MessageEscrow) -> Unit,
+    ) {
+        io.mockk.mockkObject(SecurePrefs)
+        try {
+            every { SecurePrefs.open(any(), RatchetStateStore.prefs_name) } returns prefs
+            val keys = SessionKeyStore(null)
+            keys.put_user_id("owner-a")
+            keys.put_data_kek(b64(base_key_b64))
+            val api = mockk<RatchetApi>()
+            coEvery { api.fetch_plaintext_escrow(dedupe_key) } returns PlaintextEscrowEntry(
+                message_id = dedupe_key,
+                encrypted_plaintext = ciphertext_b64,
+                plaintext_nonce = nonce_b64,
+            )
+            run(keys, api) { MessageEscrow(RatchetStateStore(mockk(relaxed = true), keys), api) }
+        } finally {
+            io.mockk.unmockkObject(SecurePrefs)
+        }
+    }
+
+    @Test
+    fun a_verified_copy_stays_required_for_only_that_account_and_message() = runTest {
+        val prefs = fake_prefs()
+        with_history(prefs) { keys, api, reader ->
+            val bound = MessageEscrow.bound_key(dedupe_key)
+            val sender = "peer@astermail.org"
+            coEvery { api.fetch_plaintext_escrow(bound) } returns bound_entry(sender, "conv_1", "bound", false)
+            assertEquals("bound", reader().fetch_bound(dedupe_key, sender, "conv_1")?.plaintext)
+            coEvery { api.fetch_plaintext_escrow(bound) } returns null
+            assertNull(reader().fetch_bound(dedupe_key, sender, "conv_1"))
+            assertNull(reader().fetch(dedupe_key))
+            coVerify(exactly = 0) { api.fetch_plaintext_escrow(dedupe_key) }
+            assertTrue(prefs.values.keys.none { it.contains(dedupe_key) })
+            keys.put_user_id("owner-b")
+            assertEquals(plaintext, reader().fetch_bound(dedupe_key, sender, "conv_1")?.plaintext)
+            keys.put_user_id("owner-a")
+            assertNull(reader().fetch_bound(dedupe_key, sender, "conv_1"))
+            RatchetStateStore.clear_account(prefs, "owner-a")
+            assertEquals(plaintext, reader().fetch_bound(dedupe_key, sender, "conv_1")?.plaintext)
+        }
+    }
+
+    @Test
+    fun a_mismatched_binding_does_not_retire_an_older_copy() = runTest {
+        with_history { _, api, reader ->
+            val bound = MessageEscrow.bound_key(dedupe_key)
+            val sender = "peer@astermail.org"
+            coEvery { api.fetch_plaintext_escrow(bound) } returns bound_entry(sender, "conv_2", "new", false)
+            assertNull(reader().fetch_bound(dedupe_key, sender, "conv_1"))
+            coEvery { api.fetch_plaintext_escrow(bound) } returns null
+            assertEquals(plaintext, reader().fetch_bound(dedupe_key, sender, "conv_1")?.plaintext)
+        }
+    }
+
+    @Test
+    fun an_account_change_during_a_copy_read_cancels_the_result() = runTest {
+        with_history { keys, api, reader ->
+            val sender = "peer@astermail.org"
+            coEvery { api.fetch_plaintext_escrow(MessageEscrow.bound_key(dedupe_key)) } coAnswers {
+                keys.put_user_id("owner-b")
+                keys.put_user_id("owner-a")
+                bound_entry(sender, "conv_1", "new", false)
+            }
+            assertNull(reader().fetch_bound(dedupe_key, sender, "conv_1"))
+        }
+    }
+
+    @Test
+    fun unreadable_history_cannot_authorize_an_older_copy() = runTest {
+        with_history(fake_prefs(read_error = true)) { _, api, reader ->
+            coEvery { api.fetch_plaintext_escrow(MessageEscrow.bound_key(dedupe_key)) } returns null
+            assertNull(reader().fetch_bound(dedupe_key, "peer@astermail.org", "conv_1"))
+            coVerify(exactly = 0) { api.fetch_plaintext_escrow(dedupe_key) }
+        }
+    }
+
+    @Test
+    fun a_failed_history_write_does_not_release_either_copy() = runTest {
+        with_history(fake_prefs(commit_result = false)) { _, api, reader ->
+            val service = reader()
+            val sender = "peer@astermail.org"
+            val bound = MessageEscrow.bound_key(dedupe_key)
+            coEvery { api.fetch_plaintext_escrow(bound) } returns bound_entry(sender, "conv_1", "latest", false)
+            assertNull(service.fetch_bound(dedupe_key, sender, "conv_1"))
+            coEvery { api.fetch_plaintext_escrow(bound) } returns null
+            assertNull(service.fetch_bound(dedupe_key, sender, "conv_1"))
+            coVerify(exactly = 0) { api.fetch_plaintext_escrow(dedupe_key) }
+        }
+    }
+
+    @Test
+    fun an_older_request_in_flight_cannot_replace_a_newly_verified_copy() = runTest {
+        with_history { _, api, reader ->
+            val service = reader()
+            val sender = "peer@astermail.org"
+            val bound = MessageEscrow.bound_key(dedupe_key)
+            coEvery { api.fetch_plaintext_escrow(bound) } returns bound_entry(sender, "conv_1", "new", false)
+            var verified: String? = null
+            coEvery { api.fetch_plaintext_escrow(dedupe_key) } coAnswers {
+                verified = service.fetch_bound(dedupe_key, sender, "conv_1")?.plaintext
+                PlaintextEscrowEntry(
+                    message_id = dedupe_key,
+                    encrypted_plaintext = ciphertext_b64,
+                    plaintext_nonce = nonce_b64,
+                )
+            }
+            assertNull(service.fetch(dedupe_key))
+            assertEquals("new", verified)
+            coVerify(exactly = 1) { api.fetch_plaintext_escrow(bound) }
+        }
+    }
+
     private fun bound_entry(
         sender: String,
         conversation_id: String,
@@ -259,7 +385,7 @@ class MessageEscrowTest {
 
     @Test
     fun `fetch_bound returns the copy flag when the binding matches`() = runTest {
-        val state_store = mockk<RatchetStateStore>()
+        val state_store = mock_read_store()
         every { state_store.note_master_key_use(any()) } returns Unit
         every { state_store.master_key_candidates() } answers { listOf(b64(base_key_b64)) }
         every { state_store.write_master_key() } answers { b64(base_key_b64) }
@@ -274,7 +400,7 @@ class MessageEscrowTest {
 
     @Test
     fun `fetch_bound returns the account-bound mark as unconfirmed`() = runTest {
-        val state_store = mockk<RatchetStateStore>()
+        val state_store = mock_read_store()
         every { state_store.note_master_key_use(any()) } returns Unit
         every { state_store.master_key_candidates() } answers { listOf(b64(base_key_b64)) }
         every { state_store.write_master_key() } answers { b64(base_key_b64) }
@@ -313,7 +439,7 @@ class MessageEscrowTest {
 
     @Test
     fun `fetch_bound rejects a copy bound to another conversation`() = runTest {
-        val state_store = mockk<RatchetStateStore>()
+        val state_store = mock_read_store()
         every { state_store.note_master_key_use(any()) } returns Unit
         every { state_store.master_key_candidates() } answers { listOf(b64(base_key_b64)) }
         every { state_store.write_master_key() } answers { b64(base_key_b64) }
@@ -326,7 +452,7 @@ class MessageEscrowTest {
 
     @Test
     fun `fetch_bound falls back to the legacy row as unconfirmed`() = runTest {
-        val state_store = mockk<RatchetStateStore>()
+        val state_store = mock_read_store()
         every { state_store.note_master_key_use(any()) } returns Unit
         every { state_store.master_key_candidates() } answers { listOf(b64(base_key_b64)) }
         every { state_store.write_master_key() } answers { b64(base_key_b64) }
@@ -459,7 +585,7 @@ class MessageEscrowTest {
     }
 
     private fun bound_state_store(): RatchetStateStore {
-        val state_store = mockk<RatchetStateStore>()
+        val state_store = mock_read_store()
         every { state_store.note_master_key_use(any()) } returns Unit
         every { state_store.master_key_candidates() } answers { listOf(b64(base_key_b64)) }
         every { state_store.write_master_key() } answers { b64(base_key_b64) }

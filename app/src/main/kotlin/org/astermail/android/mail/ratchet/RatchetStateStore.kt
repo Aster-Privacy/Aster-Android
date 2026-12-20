@@ -155,6 +155,47 @@ class RatchetStateStore @Inject constructor(
         StorageWriteKey.note_if_public(session_key_store, master)
     }
 
+    private val pending_copies = mutableSetOf<String>()
+
+    internal fun copy_history(dedupe_key: String): CopyHistory? {
+        val epoch = session_key_store.account_session_epoch()
+        val owner = session_key_store.get_user_id()?.takeIf { it.isNotBlank() } ?: return null
+        val digest = RatchetCrypto.b64_encode(RatchetCrypto.sha256(dedupe_key.toByteArray(Charsets.UTF_8)))
+        if (epoch != session_key_store.account_session_epoch()) return null
+        return CopyHistory(epoch, account_prefix(owner) + "escrow_v3_" + digest)
+    }
+
+    internal inner class CopyHistory(private val epoch: Long, private val key: String) {
+        private fun current() = epoch == session_key_store.account_session_epoch()
+
+        suspend fun allows_older(): Boolean = mutex.withLock {
+            if (!current() || key in pending_copies) return@withLock false
+            try {
+                !prefs.contains(key) && current()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: RuntimeException) {
+                false
+            }
+        }
+
+        suspend fun remember(): Boolean = mutex.withLock {
+            if (!current()) return@withLock false
+            try {
+                val retry = !pending_copies.add(key)
+                if ((retry || !prefs.contains(key)) && !prefs.edit().putBoolean(key, true).commit()) {
+                    return@withLock false
+                }
+                pending_copies.remove(key)
+                current()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: RuntimeException) {
+                false
+            }
+        }
+    }
+
     private fun scope() = account_prefix(requireNotNull(session_key_store.get_user_id()))
 
     private fun key_for(conversation_id: String): String = scope() + "ratchet_state_$conversation_id"
