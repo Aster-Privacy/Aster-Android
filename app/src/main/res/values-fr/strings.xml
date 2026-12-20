@@ -3180,7 +3180,7 @@
     <string name="error_account_suspended">Votre compte est suspendu pour non-respect des conditions d\'utilisation.</string>
     <string name="error_alias_reencryption_incomplete">Certains alias n\'ont pas fini d\'être rechiffrés, donc rien n\'a changé. Réessayez.</string>
     <string name="error_key_continuity_required">Vos clés de chiffrement ont changé sur un autre appareil, votre mot de passe n\'a donc pas été modifié. Réessayez.</string>
-    <string name="error_client_upgrade_required">Cette version de l\'app ne peut pas effectuer cette modification. Installez la dernière version, puis réessayez.</string>
+    <string name="error_client_upgrade_required">Pour continuer, vous avez besoin d’une version plus récente d’Aster Mail. Mettez à jour l’application, puis réessayez.</string>
     <string name="error_verification_required">Pour continuer à utiliser ce compte, vérifiez votre adresse de récupération.</string>
     <string name="scheduled_already_sending">Cet e-mail est déjà en cours d\'envoi, vous ne pouvez donc plus le modifier.</string>
     <string name="scheduled_for">Programmé pour %1$s</string>
@@ -3769,8 +3769,8 @@
     <string name="mail_list_lines_two_subtitle">Afficher l’expéditeur et l’objet</string>
     <string name="mail_list_lines_three">3 lignes</string>
     <string name="mail_list_lines_three_subtitle">Afficher l’expéditeur, l’objet et une ligne du texte du message</string>
-    <string name="client_update_title">Mettre à jour Aster Mail</string>
-    <string name="client_update_body">Ce compte nécessite une version plus récente d\'Aster Mail. Pour continuer à l\'utiliser sur cet appareil, mettez à jour l\'app. Vous restez connecté, et rien n\'est supprimé de cet appareil.</string>
+    <string name="client_update_title">Veuillez mettre à jour l’application.</string>
+    <string name="client_update_body">Pour continuer, vous avez besoin d’une version plus récente d’Aster Mail. Mettez à jour l’application, puis réessayez.</string>
     <string name="client_update_action">Mettre à jour</string>
     <string name="client_update_later">Plus tard</string>
     <string name="external_pgp_key_title">Clé OpenPGP importée</string>

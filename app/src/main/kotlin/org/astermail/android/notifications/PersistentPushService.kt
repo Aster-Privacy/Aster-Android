@@ -21,6 +21,8 @@
 
 package org.astermail.android.notifications
 
+import org.astermail.android.api.CLIENT_LEVEL
+import org.astermail.android.api.CLIENT_LEVEL_HEADER
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -132,6 +134,7 @@ class PersistentPushService : Service() {
         }
         OkHttpClient.Builder()
             .connectionSpecs(specs)
+            .followRedirects(false)
             .retryOnConnectionFailure(true)
             .connectTimeout(Duration.ofSeconds(15))
             .readTimeout(Duration.ZERO)
@@ -292,7 +295,9 @@ class PersistentPushService : Service() {
     private fun open_socket(token: String) {
         val marker = generation.incrementAndGet()
         close_socket()
-        val request = Request.Builder().url(websocket_url()).build()
+        val request = Request.Builder()
+            .header(CLIENT_LEVEL_HEADER, CLIENT_LEVEL)
+            .url(websocket_url()).build()
         socket = runCatching {
             ws_client.newWebSocket(request, AsterSocketListener(marker, token))
                 .also { org.astermail.android.api.network.idle_connections.track_socket(it) }

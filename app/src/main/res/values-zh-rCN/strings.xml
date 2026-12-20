@@ -3107,7 +3107,7 @@
     <string name="error_account_suspended">因违反服务条款，您的账户已被暂停。</string>
     <string name="error_alias_reencryption_incomplete">部分别名未完成重新加密，因此未做任何更改。请重试。</string>
     <string name="error_key_continuity_required">你的加密密钥已在另一台设备上更改，因此密码未更改。请重试。</string>
-    <string name="error_client_upgrade_required">此版本的应用无法进行此更改。请更新到最新版本后重试。</string>
+    <string name="error_client_upgrade_required">你需要更新版本的 Aster Mail 才能继续。请更新应用，然后重试。</string>
     <string name="error_verification_required">若要继续使用此账户，请验证您的恢复邮箱。</string>
     <string name="scheduled_already_sending">此邮件正在发送，无法再更改。</string>
     <string name="scheduled_for">已安排在 %1$s 发送</string>
@@ -3686,8 +3686,8 @@
     <string name="mail_list_lines_two_subtitle">显示发件人和主题</string>
     <string name="mail_list_lines_three">3 行</string>
     <string name="mail_list_lines_three_subtitle">显示发件人、主题和一行邮件正文</string>
-    <string name="client_update_title">更新 Aster Mail</string>
-    <string name="client_update_body">此帐号需要更新版本的 Aster Mail。要在此设备上继续使用，请更新应用。你将保持登录状态，此设备上的任何内容都不会被删除。</string>
+    <string name="client_update_title">请更新。</string>
+    <string name="client_update_body">你需要更新版本的 Aster Mail 才能继续。请更新应用，然后重试。</string>
     <string name="client_update_action">更新</string>
     <string name="client_update_later">以后再说</string>
     <string name="external_pgp_key_title">导入的 OpenPGP 密钥</string>

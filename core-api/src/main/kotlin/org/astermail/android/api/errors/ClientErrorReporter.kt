@@ -21,6 +21,8 @@
 
 package org.astermail.android.api.errors
 
+import org.astermail.android.api.CLIENT_LEVEL
+import org.astermail.android.api.CLIENT_LEVEL_HEADER
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
@@ -238,6 +240,8 @@ object ClientErrorReporter {
             if (!enabled) return
             val connection = URL("$target$REPORT_PATH").openConnection() as HttpURLConnection
             connection.requestMethod = "POST"
+            connection.instanceFollowRedirects = false
+            connection.setRequestProperty(CLIENT_LEVEL_HEADER, CLIENT_LEVEL)
             connection.connectTimeout = 2_000
             connection.readTimeout = 2_000
             connection.doOutput = true

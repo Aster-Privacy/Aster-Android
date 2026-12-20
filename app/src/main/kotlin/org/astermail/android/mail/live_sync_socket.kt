@@ -21,6 +21,8 @@
 
 package org.astermail.android.mail
 
+import org.astermail.android.api.CLIENT_LEVEL
+import org.astermail.android.api.CLIENT_LEVEL_HEADER
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.channels.Channel
@@ -163,6 +165,7 @@ class LiveSyncSocket @Inject constructor(
         }
         OkHttpClient.Builder()
             .connectionSpecs(specs)
+            .followRedirects(false)
             .retryOnConnectionFailure(true)
             .connectTimeout(Duration.ofSeconds(15))
             .readTimeout(Duration.ZERO)
@@ -230,7 +233,9 @@ class LiveSyncSocket @Inject constructor(
     ): SessionEnd {
         val frames = Channel<String>(Channel.BUFFERED)
         var refused_as_suspended = false
-        val request = Request.Builder().url(websocket_url_for(BuildConfig.API_BASE_URL)).build()
+        val request = Request.Builder()
+            .header(CLIENT_LEVEL_HEADER, CLIENT_LEVEL)
+            .url(websocket_url_for(BuildConfig.API_BASE_URL)).build()
         val socket = runCatching {
             client.newWebSocket(
                 request,

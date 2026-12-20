@@ -3130,7 +3130,7 @@
     <string name="error_account_suspended">Ihr Konto wurde wegen eines Verstoßes gegen die Nutzungsbedingungen gesperrt.</string>
     <string name="error_alias_reencryption_incomplete">Einige Aliasse konnten nicht neu verschlüsselt werden, daher wurde nichts geändert. Versuchen Sie es erneut.</string>
     <string name="error_key_continuity_required">Deine Verschlüsselungsschlüssel wurden auf einem anderen Gerät geändert, daher wurde dein Passwort nicht geändert. Versuche es erneut.</string>
-    <string name="error_client_upgrade_required">Diese App-Version kann diese Änderung nicht vornehmen. Aktualisieren Sie auf die neueste Version und versuchen Sie es erneut.</string>
+    <string name="error_client_upgrade_required">Du brauchst eine neuere Version von Aster Mail, um fortzufahren. Aktualisiere die App und versuche es erneut.</string>
     <string name="error_verification_required">Um dieses Konto weiter zu nutzen, bestätigen Sie Ihre Wiederherstellungs-E-Mail.</string>
     <string name="scheduled_already_sending">Diese E-Mail wird bereits gesendet und kann nicht mehr geändert werden.</string>
     <string name="scheduled_for">Geplant für %1$s</string>
@@ -3715,8 +3715,8 @@
     <string name="mail_list_lines_two_subtitle">Absender und Betreff anzeigen</string>
     <string name="mail_list_lines_three">3 Zeilen</string>
     <string name="mail_list_lines_three_subtitle">Absender, Betreff und eine Zeile Nachrichtentext anzeigen</string>
-    <string name="client_update_title">Aster Mail aktualisieren</string>
-    <string name="client_update_body">Für dieses Konto ist eine neuere Version von Aster Mail erforderlich. Aktualisieren Sie die App, um es auf diesem Gerät weiter zu verwenden. Sie bleiben angemeldet, und auf diesem Gerät wird nichts entfernt.</string>
+    <string name="client_update_title">Bitte aktualisieren.</string>
+    <string name="client_update_body">Du brauchst eine neuere Version von Aster Mail, um fortzufahren. Aktualisiere die App und versuche es erneut.</string>
     <string name="client_update_action">Aktualisieren</string>
     <string name="client_update_later">Nicht jetzt</string>
     <string name="external_pgp_key_title">Importierter OpenPGP-Schlüssel</string>
