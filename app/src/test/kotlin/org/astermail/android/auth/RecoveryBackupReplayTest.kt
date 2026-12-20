@@ -66,6 +66,8 @@ class RecoveryBackupReplayTest {
         every { application.getSharedPreferences(any(), any()) } returns prefs
         every { application.getString(org.astermail.android.R.string.error_invalid_code) } returns
             "invalid recovery code"
+        every { application.getString(org.astermail.android.R.string.error_recovery_backup_unusable) } returns
+            "unusable backup"
         recovery_api = mockk(relaxed = true)
         coEvery { recovery_api.verifier_salts(any()) } throws RuntimeException("offline")
         mockkStatic(Base64::class)
@@ -135,12 +137,32 @@ class RecoveryBackupReplayTest {
         advanceUntilIdle()
 
         assertNotEquals(RecoveryStep.password, vm.state.value.step)
-        assertEquals("invalid recovery code", vm.state.value.error)
+        assertEquals("unusable backup", vm.state.value.error)
     }
 
     @Test
     fun `recovery refuses a backup without a generation even on the first device`() = runTest {
         val vm = recover_with(legacy_backup_response("legacy"))
+        advanceUntilIdle()
+
+        assertNotEquals(RecoveryStep.password, vm.state.value.step)
+        assertEquals("unusable backup", vm.state.value.error)
+    }
+
+    @Test
+    fun `a backup that fails authentication keeps the generic code message`() = runTest {
+        val response = legacy_backup_response("legacy").copy(encrypted_vault_backup = b64(random(48)))
+        val vm = recover_with(response)
+        advanceUntilIdle()
+
+        assertNotEquals(RecoveryStep.password, vm.state.value.step)
+        assertEquals("invalid recovery code", vm.state.value.error)
+    }
+
+    @Test
+    fun `a code that cannot open the recovery key keeps the generic code message`() = runTest {
+        val response = legacy_backup_response("legacy").copy(encrypted_recovery_key = b64(random(48)))
+        val vm = recover_with(response)
         advanceUntilIdle()
 
         assertNotEquals(RecoveryStep.password, vm.state.value.step)

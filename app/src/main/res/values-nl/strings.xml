@@ -3950,6 +3950,7 @@
     <string name="recovery_codes_archived_unreachable">Je herstelcodes konden niet worden vernieuwd, omdat sommige oudere sleutels van je account niet naar nieuwe codes kunnen worden overgezet. Je huidige herstelcodes werken nog steeds. Neem contact op met ondersteuning voor hulp.</string>
     <string name="error_recovery_backup_older">Deze herstelback-up is ouder dan de sleutels van je account en kan je account daarom niet herstellen. Gebruik een code uit je nieuwste set of neem contact op met support.</string>
     <string name="error_recovery_backup_newer">Deze herstelback-up is nieuwer dan de back-up die voor uw account is opgeslagen en kan uw account daarom niet herstellen. Neem contact op met ondersteuning voor hulp.</string>
+    <string name="error_recovery_backup_unusable">Je kunt je account niet herstellen met deze back-up. Probeer een andere herstelmethode of neem contact op met de klantenservice.</string>
     <string name="error_recovery_backup_other_account">Deze herstelback-up hoort bij een ander account. Controleer het e-mailadres en voer daarna een herstelcode voor dat account in.</string>
     <string name="recovery_codes_only_way">Aster kan je wachtwoord niet zien en je e-mail niet lezen. Als je je wachtwoord vergeet, heb je deze codes nodig om je account te herstellen.</string>
     <string name="review_keys_left_locked">Je versleutelingssleutels blijven behouden, maar zijn nog vergrendeld met je vorige wachtwoord. Selecteer Gegevens herstellen in de banner en voer dat wachtwoord in om je e-mail te lezen.</string>

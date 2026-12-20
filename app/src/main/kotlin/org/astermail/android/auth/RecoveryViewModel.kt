@@ -71,8 +71,13 @@ internal fun recovery_newer_backup_state(s: RecoveryUiState, t: Throwable, messa
 internal fun recovery_backup_refusal_message(
     t: Throwable,
     other_account: String,
+    unusable_backup: String,
     fallback: String,
-): String = if (t is RecoveryBackupOtherAccountException) other_account else fallback
+): String = when (t) {
+    is RecoveryBackupOtherAccountException -> other_account
+    is RecoveryBackupStaleException -> unusable_backup
+    else -> fallback
+}
 
 internal fun recovery_older_backup_state(s: RecoveryUiState, t: Throwable, message: String): RecoveryUiState? {
     if (!is_recovery_backup_older(t)) return null
@@ -700,6 +705,7 @@ class RecoveryViewModel @Inject constructor(
         else -> recovery_backup_refusal_message(
             t,
             ctx.getString(R.string.error_recovery_backup_other_account),
+            ctx.getString(R.string.error_recovery_backup_unusable),
             ctx.getString(fallback),
         )
     }

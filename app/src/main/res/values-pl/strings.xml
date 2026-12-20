@@ -4018,6 +4018,7 @@
     <string name="recovery_codes_archived_unreachable">Nie udało się odnowić kodów odzyskiwania, ponieważ niektórych starszych kluczy na Twoim koncie nie można przenieść do nowych kodów. Twoje obecne kody odzyskiwania nadal działają. Skontaktuj się z pomocą techniczną.</string>
     <string name="error_recovery_backup_older">Ta kopia odzyskiwania jest starsza niż klucze na Twoim koncie, więc nie może przywrócić konta. Użyj kodu z najnowszego zestawu lub skontaktuj się z pomocą techniczną.</string>
     <string name="error_recovery_backup_newer">Ta kopia zapasowa odzyskiwania jest nowsza niż kopia zapisana dla konta, więc nie może przywrócić konta. Proszę skontaktować się z pomocą techniczną.</string>
+    <string name="error_recovery_backup_unusable">Nie możesz przywrócić konta z tej kopii zapasowej. Wypróbuj inną metodę odzyskiwania konta lub skontaktuj się z pomocą techniczną.</string>
     <string name="error_recovery_backup_other_account">Ta kopia zapasowa odzyskiwania należy do innego konta. Proszę sprawdzić adres e-mail, a następnie wpisać kod odzyskiwania dla tego konta.</string>
     <string name="recovery_codes_only_way">Aster nie widzi Twojego hasła ani nie może czytać Twojej poczty. Jeśli zapomnisz hasła, te kody będą potrzebne do odzyskania konta.</string>
     <string name="review_keys_left_locked">Klucze szyfrowania zostały zachowane, ale nadal są zablokowane poprzednim hasłem. Aby odczytać pocztę, wybierz Odzyskaj dane w banerze i wpisz to hasło.</string>
