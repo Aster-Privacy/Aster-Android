@@ -29,6 +29,37 @@ import org.junit.Test
 
 class CategoryScrollScopeTest {
 
+    @Test
+    fun refreshed_rows_follow_the_top_even_after_the_cached_first_item_disappears() {
+        val position = InboxRefreshPosition(0, 0)
+        assertFalse(position.follow_newest("cached", false))
+        assertFalse(position.follow_newest(null, false))
+        assertTrue(position.follow_newest("updated", false))
+        assertFalse(position.follow_newest("updated", false))
+        assertFalse(position.follow_newest("arriving_during_drag", true))
+        position.observe_scroll(false, 0, 15)
+        assertFalse(position.follow_newest("newer", false))
+        position.observe_scroll(false, 0, 0)
+        assertTrue(position.follow_newest("newest", false))
+    }
+
+    @Test
+    fun refresh_respects_a_restored_position_and_a_scroll_in_progress() {
+        val position = InboxRefreshPosition(4, 0)
+        position.follow_newest("cached", false)
+        assertFalse(position.follow_newest("updated", false))
+        position.observe_scroll(true, 0, 0)
+        assertFalse(position.follow_newest("moving", false))
+    }
+
+    @Test
+    fun only_complete_folder_rows_supersede_pending_counts() {
+        assertEquals(0, folder_badge_count(1, 0, true))
+        assertEquals(1, folder_badge_count(0, 1, true))
+        assertEquals(8, folder_badge_count(8, 0, false))
+        assertEquals(0, folder_badge_count(null, 1, false))
+    }
+
     private val primary = "newest|inbox|primary"
     private val promotions = "newest|inbox|promotions"
     private val saved = ListScrollAnchor("thread_40", 18)
