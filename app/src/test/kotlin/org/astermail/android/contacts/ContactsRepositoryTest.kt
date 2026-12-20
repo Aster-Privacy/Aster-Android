@@ -120,6 +120,43 @@ class ContactsRepositoryTest {
         return Pair(encoded_data, encoded_nonce)
     }
 
+    @Test
+    fun account_records_check_the_contact_id_and_owner() = runTest {
+        every { session_key_store.get_user_id() } returns "owner"
+        val row = contact_record("aster-field-v2|kind=contact|field=data|record=owner/c1")
+        coEvery { contacts_api.get_contact("c1") } returns row
+        assertEquals("Alice Smith", repo.fetch_contact("c1").getOrThrow().name)
+        coEvery { contacts_api.get_contact("c2") } returns row.copy(id = "c2")
+        assertTrue(repo.fetch_contact("c2").isFailure)
+        every { session_key_store.get_user_id() } returns "other"
+        assertTrue(repo.fetch_contact("c1").isFailure)
+    }
+
+    @Test
+    fun resealed_contacts_check_the_frame() = runTest {
+        every { session_key_store.get_user_id() } returns "owner"
+        val aad = "aster-resealed-field-v2:ASTERR02"
+        val row = contact_record(aad, "ASTERR02")
+        coEvery { contacts_api.get_contact("c1") } returns row
+        assertEquals("Alice Smith", repo.fetch_contact("c1").getOrThrow().name)
+        coEvery { contacts_api.get_contact("c1") } returns contact_record(aad)
+        assertTrue(repo.fetch_contact("c1").isFailure)
+        coEvery { contacts_api.get_contact("c1") } returns contact_record("wrong", "ASTERR02")
+        assertTrue(repo.fetch_contact("c1").isFailure)
+    }
+
+    private fun contact_record(aad: String, prefix: String = ""): ContactItem {
+        val iv = ByteArray(12).also { java.security.SecureRandom().nextBytes(it) }
+        val text = """{"first_name":"Alice","last_name":"Smith","emails":["a@example.org"]}"""
+        val data = org.astermail.android.crypto.AesGcm.encrypt(derive_test_key(), iv, text.toByteArray(), aad.toByteArray())
+        val encoder = java.util.Base64.getEncoder()
+        return ContactItem(
+            id = "c1",
+            encrypted_data = encoder.encodeToString(prefix.toByteArray() + data),
+            data_nonce = encoder.encodeToString(iv),
+        )
+    }
+
     private fun fake_encrypted_contact_item(
         id: String,
         first_name: String = "Alice",

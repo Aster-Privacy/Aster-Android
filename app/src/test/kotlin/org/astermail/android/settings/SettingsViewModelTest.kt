@@ -1354,6 +1354,30 @@ class SettingsViewModelTest {
         assertEquals("user@aster.cx", vm.state.value.twin_address?.address)
     }
 
+    @Test
+    fun alias_fields_open_for_their_own_record_and_purpose() = runTest {
+        every { session_key_store.get_user_id() } returns "owner"
+        every { session_key_store.get_identity_key() } returns null
+        fun seal(field: String, text: String): Pair<String, String> {
+            val nonce = ByteArray(12).also { java.security.SecureRandom().nextBytes(it) }
+            val aad = "aster-field-v2|kind=alias|field=$field|record=owner/a1".toByteArray()
+            val data = org.astermail.android.crypto.AesGcm.encrypt(test_data_kek, nonce, text.toByteArray(), aad)
+            return Base64.getEncoder().encodeToString(data) to Base64.getEncoder().encodeToString(nonce)
+        }
+        val (local, iv) = seal("local_part", "news")
+        val (name, name_iv) = seal("display_name", "Morning News")
+        val alias = sealed_alias("a1", "news", routing_hash_of("news@aster.cx")).copy(
+            encrypted_local_part = local, local_part_nonce = iv,
+            encrypted_display_name = name, display_name_nonce = name_iv,
+        )
+        coEvery { settings_api.list_aliases(limit = any(), offset = any()) } returns AliasListResponse(listOf(alias))
+        vm.load_aliases()
+        advanceUntilIdle()
+        val shown = vm.state.value.aliases.single()
+        assertEquals("news", shown.encrypted_local_part)
+        assertEquals("Morning News", shown.encrypted_display_name)
+    }
+
     private fun sealed_alias(
         id: String,
         local_part: String,

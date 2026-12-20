@@ -41,6 +41,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.astermail.android.crypto.AccountField
+import org.astermail.android.crypto.AccountFieldRead
 import org.astermail.android.crypto.AesGcm
 import org.astermail.android.crypto.StorageWriteKey
 import javax.crypto.spec.SecretKeySpec
@@ -1311,13 +1313,14 @@ class ContactsRepository @Inject constructor(
         ciphertext: ByteArray,
         nonce: ByteArray,
     ): ByteArray? {
+        val row = AccountFieldRead(session_key_store, item.id)
         val keys = StorageWriteKey.read_keys(session_key_store)
         try {
             val ih = item.integrity_hash
             val dv = item.data_version
             for (key in keys) {
                 if (ih != null && dv != null && !verify_integrity_hash(encrypted_data, data_nonce, ih, dv, key)) continue
-                val opened = runCatching { aes_gcm_decrypt(ciphertext, key, nonce) }.getOrNull()
+                val opened = runCatching { row.open(AccountField.DATA, key, nonce, ciphertext) }.getOrNull()
                 if (opened != null) {
                     StorageWriteKey.note_if_public(session_key_store, key)
                     note_contact_seal(item.id, StorageWriteKey.is_public_mail_kek(key))
@@ -1335,6 +1338,7 @@ class ContactsRepository @Inject constructor(
         val data_nonce = item.data_nonce ?: return null
         val ciphertext = android.util.Base64.decode(encrypted_data, android.util.Base64.DEFAULT)
         val nonce = android.util.Base64.decode(data_nonce, android.util.Base64.DEFAULT)
+        if (AccountFieldRead.framed(ciphertext)) return null
         val plaintext = decrypt_with_candidates(ciphertext, nonce) { under_constant ->
             note_contact_seal(item.id, under_constant)
         } ?: return null
