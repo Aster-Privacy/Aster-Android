@@ -34,6 +34,8 @@ import java.security.SecureRandom
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 import org.astermail.android.crypto.StorageWriteKey
+import org.astermail.android.crypto.AccountField
+import org.astermail.android.crypto.AccountFieldRead
 import org.astermail.android.crypto.AesGcm
 import org.astermail.android.mail.DecryptVerdict
 import org.astermail.android.mail.capture_decrypt_readiness
@@ -8895,6 +8897,7 @@ class SettingsViewModel @Inject constructor(
 
     private fun decrypt_alias(alias: AliasInfo): AliasInfo {
         if (alias.encrypted_local_part.isBlank()) return alias
+        val row = AccountFieldRead(session_key_store, alias.id)
         val local_part = try {
             if (alias.is_random) {
                 try {
@@ -8907,7 +8910,7 @@ class SettingsViewModel @Inject constructor(
                     alias.encrypted_local_part
                 }
             } else {
-                decrypt_alias_field(alias.encrypted_local_part, alias.local_part_nonce)
+                decrypt_alias_field(alias.encrypted_local_part, alias.local_part_nonce, row, AccountField.LOCAL_PART)
             }
         } catch (t: Throwable) {
             if (t is kotlinx.coroutines.CancellationException) throw t
@@ -8929,7 +8932,7 @@ class SettingsViewModel @Inject constructor(
         var display_name_failed = false
         val display_name = if (!enc_name.isNullOrBlank() && !name_nonce.isNullOrBlank()) {
             try {
-                decrypt_alias_field(enc_name, name_nonce)
+                decrypt_alias_field(enc_name, name_nonce, row, AccountField.DISPLAY_NAME)
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
                 display_name_failed = true
@@ -8972,12 +8975,27 @@ class SettingsViewModel @Inject constructor(
         )
     }
 
-    private fun decrypt_alias_field(ciphertext_b64: String, nonce_b64: String): String {
+    private fun decrypt_alias_field(ciphertext_b64: String, nonce_b64: String): String =
+        decrypt_alias_field(ciphertext_b64, nonce_b64, null, null)
+
+    private fun decrypt_alias_field(
+        ciphertext_b64: String,
+        nonce_b64: String,
+        row: AccountFieldRead?,
+        field: AccountField?,
+    ): String {
         if (nonce_b64.isBlank()) throw IllegalStateException("no nonce")
         val ciphertext = android.util.Base64.decode(ciphertext_b64, android.util.Base64.DEFAULT)
         val nonce = android.util.Base64.decode(nonce_b64, android.util.Base64.DEFAULT)
 
-        open_with_storage_keys(ciphertext, nonce)?.let { return String(it, Charsets.UTF_8) }
+        open_with_storage_keys(ciphertext, nonce, row = row, field = field)?.let {
+            try {
+                return String(it, Charsets.UTF_8)
+            } finally {
+                it.fill(0)
+            }
+        }
+        if (row != null) check(row.current() && !AccountFieldRead.framed(ciphertext))
 
         val identity_key = session_key_store.get_identity_key()?.takeIf {
             org.astermail.android.mail.readable_identity_keys(listOf(it), session_key_store.public_constants_retired()).isNotEmpty()
@@ -9124,11 +9142,16 @@ class SettingsViewModel @Inject constructor(
         ciphertext: ByteArray,
         nonce: ByteArray,
         on_constant: () -> Unit = {},
+        row: AccountFieldRead? = null,
+        field: AccountField? = null,
     ): ByteArray? {
         val keys = storage_read_keys()
         try {
             for (key in keys) {
-                val opened = runCatching { aes_gcm_decrypt(ciphertext, key, nonce) }.getOrNull()
+                val opened = runCatching {
+                    if (row == null) aes_gcm_decrypt(ciphertext, key, nonce)
+                    else row.open(requireNotNull(field), key, nonce, ciphertext)
+                }.getOrNull()
                 if (opened != null) {
                     StorageWriteKey.note_if_public(session_key_store, key)
                     if (StorageWriteKey.is_public_mail_kek(key)) on_constant()
