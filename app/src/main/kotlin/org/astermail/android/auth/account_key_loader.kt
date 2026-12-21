@@ -93,7 +93,7 @@ class AccountKeyLoader(
             }
             if (seen.isEmpty()) return 0
             if (!session_key_store.put_account_keks(keks.toList(), generation)) return 0
-            invite_calendar_bases.replace(calendar_bases, generation)
+            invite_calendar_bases.replace(calendar_bases, generation, session_key_store::account_kek_generation)
             session_key_store.raise_account_key_serial_floor(highest_serial, generation)
             val current_keks = write_keks
             if (
