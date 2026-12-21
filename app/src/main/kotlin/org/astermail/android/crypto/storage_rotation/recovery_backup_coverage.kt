@@ -20,6 +20,7 @@
 //
 package org.astermail.android.crypto.storage_rotation
 
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -124,6 +125,27 @@ fun server_backup_unbound(reply: ApiReply): Boolean {
 
 fun status_requests_reseal(reply: ApiReply, writes_bound: Boolean): Boolean =
     server_backup_coverage(reply) == false || (writes_bound && server_backup_unbound(reply))
+
+internal class RegistrationBackupCheck {
+    private class Pending(val owner: String, val check: (String) -> Unit)
+    private val pending = AtomicReference<Pending?>(null)
+
+    fun expect(owner: String, check: (String) -> Unit) {
+        if (owner.isNotBlank()) pending.set(Pending(owner, check))
+    }
+
+    fun reported(owner: String, current_owner: String?) {
+        val request = pending.get() ?: return
+        if (request.owner != owner || !pending.compareAndSet(request, null)) return
+        if (owner == current_owner) request.check(owner)
+    }
+}
+
+internal suspend fun registration_backup_due(reply: ApiReply, user_id: String, current_owner: () -> String?): Boolean {
+    if (!server_backup_unbound(reply) || current_owner() != user_id) return false
+    sync_format_readiness.invalidate(user_id)
+    return refresh_readiness_for(user_id, current_owner) == true
+}
 
 internal suspend fun refresh_readiness_for(user_id: String, current_owner: () -> String?): Boolean? {
     if (user_id.isBlank() || current_owner() != user_id) return null

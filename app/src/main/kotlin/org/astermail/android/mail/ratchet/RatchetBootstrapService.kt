@@ -41,6 +41,7 @@ import org.astermail.android.api.ratchet.OwnRatchetIdentityLookup
 import org.astermail.android.api.ratchet.UploadPrekeyBundleRequest
 import org.astermail.android.auth.jwt_session_id
 import org.astermail.android.crypto.CryptoNative
+import org.astermail.android.crypto.storage_rotation.RegistrationBackupCheck
 import org.astermail.android.crypto.storage_rotation.VaultEdit
 import org.astermail.android.crypto.storage_rotation.VaultUpdateOutcome
 import org.astermail.android.crypto.storage_rotation.VaultUpdates
@@ -69,6 +70,7 @@ class RatchetBootstrapService @Inject constructor(
 ) {
 
     private val in_flight = AtomicBoolean(false)
+    internal val registration_backup = RegistrationBackupCheck()
 
     private val owner_source = PublishOwnerSource(session_key_store, token_store)
 
@@ -391,6 +393,9 @@ class RatchetBootstrapService @Inject constructor(
         } catch (error: Throwable) {
             debug_log("report_envelope_capability threw: ${error.javaClass.simpleName}")
             null
+        }
+        if (capability?.success == true) {
+            registration_backup.reported(user_id, session_key_store.get_user_id())
         }
         if (capability != null) {
             debug_log(

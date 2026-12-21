@@ -566,8 +566,9 @@ class StorageRekeyService @Inject constructor(
         user_id: String,
         builder: RecoveryBackupBuilder,
         bound_before: Boolean,
+        registration_only: Boolean,
     ): Boolean {
-        if (user_id in coverage_asked) return false
+        if (!registration_only && user_id in coverage_asked) return false
         val reply = try {
             api.get(RECOVERY_CODES_STATUS_PATH)
         } catch (cancelled: CancellationException) {
@@ -577,6 +578,7 @@ class StorageRekeyService @Inject constructor(
         }
         if (reply == null || reply.error || session_key_store.get_user_id() != user_id) return false
         server_backup_generation(reply)?.let(builder::note_server_generation)
+        if (registration_only) return registration_backup_due(reply, user_id) { session_key_store.get_user_id() }
         val stale = needs_backup_refresh(reply, user_id, bound_before) { session_key_store.get_user_id() }
         if (!stale && !server_backup_unbound(reply)) coverage_asked.add(user_id)
         return stale
@@ -594,25 +596,31 @@ class StorageRekeyService @Inject constructor(
         }
     }
 
+    internal fun recheck_registered_backup(user_id: String) {
+        backup_scope.launch {
+            runCatching { refresh_backup_for(KtorResealApi(api_client), null, user_id, ask_server = true) }
+        }
+    }
+
     private suspend fun refresh_backup_for(
         api: ResealApi,
-        vault: JSONObject,
+        vault: JSONObject?,
         user_id: String,
         ask_server: Boolean = false,
     ) = backup_refresh_mutex.withLock {
         val builder = backup_builder ?: return@withLock
         if (session_key_store.get_user_id() != user_id) return@withLock
         val marker_key = BACKUP_REFRESH_KEY_PREFIX + user_id
-        val key_id = pending_storage_key_id(vault)
+        val key_id = vault?.let(::pending_storage_key_id)
         val key_due = key_id != null && prefs?.getString(marker_key, null) != key_id
-        val keys = vault_backup_keys(vault)
-        val keys_due =
+        val keys = vault?.let(::vault_backup_keys).orEmpty()
+        val keys_due = vault != null &&
             backup_coverage(recorded_backup_keys(user_id), keys, vault_at_key_cap(vault)) == BackupCoverage.STALE
         sync_format_readiness.install_api_if_absent { RatchetApiImpl(api_client) }
-        val bound_before = RecoveryBackupVaultFields.format_v2(vault) ||
-            RecoveryBackupVaultFields.generation(vault) > 0
+        val bound_before = vault != null && (RecoveryBackupVaultFields.format_v2(vault) ||
+            RecoveryBackupVaultFields.generation(vault) > 0)
         val server_stale = !key_due && !keys_due && ask_server &&
-            server_reports_stale(api, user_id, builder, bound_before)
+            server_reports_stale(api, user_id, builder, bound_before, registration_only = vault == null)
         if (!key_due && !keys_due && !server_stale) return@withLock
         val guarded = CoverageBackupBuilder(
             inner = builder,

@@ -1720,6 +1720,10 @@ class AuthRepository @Inject constructor(
             max_accounts = AccountStore.unlimited_accounts,
         )
         save_session_snapshot(register_resp.user_id)
+        ratchet_bootstrap_service.registration_backup.expect(
+            register_resp.user_id,
+            storage_rekey_service::recheck_registered_backup,
+        )
         _active_account_id.value = register_resp.user_id
         _is_signed_in.value = true
         _session_expired.value = false
