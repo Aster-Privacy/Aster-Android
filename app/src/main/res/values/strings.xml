@@ -3301,6 +3301,7 @@
     <string name="translation_storage_removed">Language packs removed</string>
     <string name="translation_offer_download">This message is in %1$s. Translating it downloads a language pack.</string>
     <string name="translation_bar_translate_to">Translate to %1$s</string>
+    <string name="translation_message_language">Message language</string>
     <string name="translation_bar_translated_from">Translated from %1$s</string>
     <string name="translation_bar_downloading">Downloading the %1$s language pack</string>
     <string name="contact_support">Contact support</string>

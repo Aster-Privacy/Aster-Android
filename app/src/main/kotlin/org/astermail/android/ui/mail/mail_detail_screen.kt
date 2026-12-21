@@ -3180,6 +3180,17 @@ private fun detail_overlays(
                         pending_block_sender = target.sender_email
                     }
                 },
+            on_translate = action_target_id
+                ?.takeIf { id ->
+                    org.astermail.android.translation.translation_supported &&
+                        messages.any { it.id == id && !it.is_undecryptable }
+                }
+                ?.let { id ->
+                    {
+                        show_action_sheet = false
+                        translation_requests.pending = id
+                    }
+                },
             on_snooze = {
                 show_action_sheet = false
                 show_snooze_sheet = true
@@ -6644,6 +6655,7 @@ internal fun action_menu_sheet(
     show_spam: Boolean = true,
     on_report_phishing: (() -> Unit)? = null,
     on_block_sender: (() -> Unit)? = null,
+    on_translate: (() -> Unit)? = null,
     on_snooze: () -> Unit = {},
     on_label: () -> Unit = {},
     on_customize_toolbar: () -> Unit = {},
@@ -6723,6 +6735,13 @@ internal fun action_menu_sheet(
                         aster_menu_item(stringResource(R.string.mark_as_unread), on_mark_unread, icon = mail_unread_icon)
                         aster_menu_item(stringResource(R.string.label), on_label, icon = TablerIcons.Tag)
                         aster_menu_item(stringResource(R.string.snooze), on_snooze, icon = TablerIcons.Moon)
+                        if (on_translate != null) {
+                            aster_menu_item(
+                                stringResource(R.string.translation_offer_action),
+                                on_translate,
+                                icon = TablerIcons.Language,
+                            )
+                        }
                         if (is_trashed) {
                             aster_menu_item(stringResource(R.string.swipe_restore), on_restore, icon = TablerIcons.Inbox)
                         } else {
@@ -8333,6 +8352,7 @@ internal fun email_html_view(
         if (translation_offer_memo.is_dismissed(translation_memo_key)) return
         translation_offer_memo.remember_language(translation_memo_key, language)
         if (translated_body != null || kept_translation[0] != null) return
+        if (current_translation_state[0] is TranslationBannerState.Translating) return
         val mode = translate_mode_ref[0]
         if (mode == "off") return
         val granted = TranslationDownloadPolicy.route_consent_granted(
@@ -8408,17 +8428,36 @@ internal fun email_html_view(
         return true
     }
 
-    DisposableEffect(translate_active_early) {
-        if (translate_active_early && translation_engine_ref[0] == null) {
-            translation_engine_ref[0] = runCatching {
-                org.astermail.android.translation.TranslationEngineHost.shared.open(
-                    translate_context,
-                    on_detect = { json -> handle_translation_detect(json) },
-                    on_status = { json -> handle_translation_status(json) },
-                    on_result = { json -> handle_translation_result(json) },
-                )
-            }.getOrNull()
+    fun open_translation_engine() {
+        if (translation_engine_ref[0] != null) return
+        translation_engine_ref[0] = runCatching {
+            org.astermail.android.translation.TranslationEngineHost.shared.open(
+                translate_context,
+                on_detect = { json -> handle_translation_detect(json) },
+                on_status = { json -> handle_translation_status(json) },
+                on_result = { json -> handle_translation_result(json) },
+            )
+        }.getOrNull()
+    }
+
+    fun request_translation(from: String, needs_download: Boolean) {
+        TranslationDownloadPolicy.grant_route_consent(translate_context, from, translate_target)
+        val will_download = needs_download &&
+            org.astermail.android.translation.TranslationRuntime.webview_supported(translate_context) &&
+            !TranslationDownloadPolicy.route_download_blocked(translate_context, from, translate_target)
+        if (will_download) {
+            org.astermail.android.ui.common.app_toast.show(
+                translate_context.getString(
+                    R.string.translation_bar_downloading,
+                    org.astermail.android.translation.language_display_name(from),
+                ),
+            )
         }
+        start_translation(from)
+    }
+
+    DisposableEffect(translate_active_early) {
+        if (translate_active_early) open_translation_engine()
         onDispose {
             stop_translation_watchdog()
             translation_engine_ref[0]?.close()
@@ -8962,6 +9001,59 @@ internal fun email_html_view(
         engine.detect(org.astermail.android.translation.detection_text_of(text), translate_accepted)
     }
 
+    var show_translation_source by remember(html) { mutableStateOf(false) }
+
+    fun request_unconfirmed_translation(from: String) {
+        request_translation(
+            from,
+            !TranslationDownloadPolicy.route_consent_granted(translate_context, from, translate_target),
+        )
+    }
+
+    suspend fun begin_manual_translation() {
+        if (translation_state is TranslationBannerState.Translating) return
+        val source = source_body_ref[0] ?: withContext(Dispatchers.Default) {
+            runCatching { proxy_html(sanitized_html_memo.sanitize(html, sanitize_options)) }.getOrNull()
+        }
+        if (source_body_ref[0] == null) source_body_ref[0] = source
+        open_translation_engine()
+        if (source_body_ref[0] == null || translation_engine_ref[0] == null) {
+            translation_state = TranslationBannerState.Failed
+            return
+        }
+        val step = manual_translation_step_for(
+            is_translated = translated_body != null,
+            has_kept_translation = kept_translation[0] != null,
+            known_language = (translation_state as? TranslationBannerState.Offer)?.language
+                ?: translation_offer_memo.language(translation_memo_key),
+            target = translate_target,
+        )
+        when (step) {
+            manual_translation_step.show_kept -> show_translation()
+            manual_translation_step.pick_language -> show_translation_source = true
+            is manual_translation_step.translate_from -> request_unconfirmed_translation(step.language)
+        }
+    }
+
+    LaunchedEffect(translation_requests.pending) {
+        if (translation_requests.pending != translation_memo_key) return@LaunchedEffect
+        translation_requests.pending = null
+        if (org.astermail.android.translation.translation_supported && translation_enabled && html.isNotEmpty()) {
+            translation_scope.launch { begin_manual_translation() }
+        }
+    }
+
+    if (show_translation_source) {
+        translation_source_sheet(
+            target = translate_target,
+            on_select = { language ->
+                show_translation_source = false
+                request_unconfirmed_translation(language)
+            },
+            on_dismiss = { show_translation_source = false },
+        )
+    }
+
     val webview_client = remember(measure, body_holder) {
         object : android.webkit.WebViewClient() {
             override fun shouldOverrideUrlLoading(
@@ -9235,20 +9327,7 @@ internal fun email_html_view(
           state = last_visible_translation,
           target_language = translate_target,
           on_translate = { lang ->
-              val needs_download = (translation_state as? TranslationBannerState.Offer)?.needs_download == true
-              TranslationDownloadPolicy.grant_route_consent(translate_context, lang, translate_target)
-              val will_download = needs_download &&
-                  org.astermail.android.translation.TranslationRuntime.webview_supported(translate_context) &&
-                  !TranslationDownloadPolicy.route_download_blocked(translate_context, lang, translate_target)
-              if (will_download) {
-                  org.astermail.android.ui.common.app_toast.show(
-                      translate_context.getString(
-                          R.string.translation_bar_downloading,
-                          org.astermail.android.translation.language_display_name(lang),
-                      ),
-                  )
-              }
-              start_translation(lang)
+              request_translation(lang, (translation_state as? TranslationBannerState.Offer)?.needs_download == true)
           },
           on_show_original = { show_original() },
           on_show_translation = { show_translation() },

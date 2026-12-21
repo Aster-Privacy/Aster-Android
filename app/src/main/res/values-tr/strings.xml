@@ -3095,6 +3095,7 @@
     <string name="translation_storage_removed">Dil paketleri kaldırıldı</string>
     <string name="translation_offer_download">Bu ileti %1$s dilinde. Çevirmek bir dil paketi indirir.</string>
     <string name="translation_bar_translate_to">Şu dile çevir: %1$s</string>
+    <string name="translation_message_language">İletinin dili</string>
     <string name="translation_bar_translated_from">Şu dilden çevrildi: %1$s</string>
     <string name="translation_bar_downloading">%1$s dil paketi indiriliyor</string>
     <string name="contact_support">Destek ile iletişime geç</string>

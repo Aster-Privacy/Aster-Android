@@ -3117,6 +3117,7 @@
     <string name="translation_storage_removed">Pacchetti lingua rimossi</string>
     <string name="translation_offer_download">Questo messaggio è in %1$s. Tradurlo scarica un pacchetto lingua.</string>
     <string name="translation_bar_translate_to">Traduci in %1$s</string>
+    <string name="translation_message_language">Lingua del messaggio</string>
     <string name="translation_bar_translated_from">Tradotto da: %1$s</string>
     <string name="translation_bar_downloading">Download del pacchetto lingua %1$s in corso</string>
     <string name="contact_support">Contatta l\'assistenza</string>

@@ -3118,6 +3118,7 @@
     <string name="translation_storage_removed">Paquetes de idioma eliminados</string>
     <string name="translation_offer_download">Este mensaje está en %1$s. Al traducirlo se descarga un paquete de idioma.</string>
     <string name="translation_bar_translate_to">Traducir al %1$s</string>
+    <string name="translation_message_language">Idioma del mensaje</string>
     <string name="translation_bar_translated_from">Traducido del %1$s</string>
     <string name="translation_bar_downloading">Descargando el paquete de idioma de %1$s</string>
     <string name="contact_support">Contactar con soporte</string>

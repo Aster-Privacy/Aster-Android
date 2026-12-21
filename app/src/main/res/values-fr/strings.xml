@@ -3146,6 +3146,7 @@
     <string name="translation_storage_removed">Packs linguistiques supprimés</string>
     <string name="translation_offer_download">Ce message est en %1$s. Le traduire télécharge un pack linguistique.</string>
     <string name="translation_bar_translate_to">Traduire en %1$s</string>
+    <string name="translation_message_language">Langue du message</string>
     <string name="translation_bar_translated_from">Traduit de : %1$s</string>
     <string name="translation_bar_downloading">Téléchargement du pack de langue %1$s</string>
     <string name="contact_support">Contacter l\'assistance</string>

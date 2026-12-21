@@ -3096,6 +3096,7 @@
     <string name="translation_storage_removed">Sprachpakete entfernt</string>
     <string name="translation_offer_download">Diese Nachricht ist auf %1$s. Beim Übersetzen wird ein Sprachpaket heruntergeladen.</string>
     <string name="translation_bar_translate_to">Auf %1$s übersetzen</string>
+    <string name="translation_message_language">Sprache der Nachricht</string>
     <string name="translation_bar_translated_from">Übersetzt aus: %1$s</string>
     <string name="translation_bar_downloading">Sprachpaket für %1$s wird heruntergeladen</string>
     <string name="contact_support">Support kontaktieren</string>

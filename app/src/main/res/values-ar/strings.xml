@@ -3191,6 +3191,7 @@
     <string name="translation_storage_removed">تمت إزالة حزم اللغات</string>
     <string name="translation_offer_download">هذه الرسالة بلغة %1$s. ستؤدي ترجمتها إلى تنزيل حزمة لغة.</string>
     <string name="translation_bar_translate_to">الترجمة إلى %1$s</string>
+    <string name="translation_message_language">لغة الرسالة</string>
     <string name="translation_bar_translated_from">مترجمة من %1$s</string>
     <string name="translation_bar_downloading">جارٍ تنزيل حزمة لغة %1$s</string>
     <string name="contact_support">تواصل مع الدعم</string>

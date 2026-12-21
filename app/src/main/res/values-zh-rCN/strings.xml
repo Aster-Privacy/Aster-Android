@@ -3073,6 +3073,7 @@
     <string name="translation_storage_removed">语言包已删除</string>
     <string name="translation_offer_download">此邮件为%1$s。翻译时会下载语言包。</string>
     <string name="translation_bar_translate_to">翻译为%1$s</string>
+    <string name="translation_message_language">邮件语言</string>
     <string name="translation_bar_translated_from">已从%1$s翻译</string>
     <string name="translation_bar_downloading">正在下载%1$s语言包</string>
     <string name="contact_support">联系支持团队</string>

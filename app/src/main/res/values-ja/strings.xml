@@ -3075,6 +3075,7 @@
     <string name="translation_storage_removed">言語パックを削除しました</string>
     <string name="translation_offer_download">このメッセージは%1$sです。翻訳すると言語パックをダウンロードします。</string>
     <string name="translation_bar_translate_to">%1$sに翻訳</string>
+    <string name="translation_message_language">メッセージの言語</string>
     <string name="translation_bar_translated_from">%1$sから翻訳</string>
     <string name="translation_bar_downloading">%1$sの言語パックをダウンロードしています</string>
     <string name="contact_support">サポートに問い合わせる</string>
