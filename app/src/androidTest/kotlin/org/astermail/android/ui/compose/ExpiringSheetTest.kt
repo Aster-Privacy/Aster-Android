@@ -21,6 +21,7 @@
 
 package org.astermail.android.ui.compose
 
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +34,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.astermail.android.design.AsterTheme
 import org.junit.Assert.assertEquals
@@ -49,6 +51,7 @@ class ExpiringSheetTest {
 
     private data class PickResult(val expires_epoch_ms: Long, val label: String, val password: String?)
 
+    @OptIn(ExperimentalMaterial3Api::class)
     private fun render(on_pick: (PickResult) -> Unit) {
         compose_rule.setContent {
             AsterTheme {
@@ -95,14 +98,21 @@ class ExpiringSheetTest {
 
         compose_rule.onNodeWithText("Expires in 1 hour").assertIsDisplayed().performClick()
         compose_rule.waitForIdle()
-        compose_rule.onNodeWithTag("expiry_password_field").performTextInput("hunter2")
+        val field = compose_rule.onNodeWithTag("expiry_password_field")
+        field.performTextInput("short")
+        compose_rule.onNodeWithTag("expiry_password_weak_hint").assertExists()
+        compose_rule.onNodeWithText("Accept").assertIsNotEnabled()
+        assertNull(picked)
+
+        val input = "Example message 42"
+        field.performTextReplacement(input)
         compose_rule.waitForIdle()
         compose_rule.onNodeWithText("Accept").assertIsEnabled().performClick()
 
         compose_rule.waitForIdle()
         val result = picked
         assert_epoch_close(3_600_000L, result?.expires_epoch_ms)
-        assertEquals("hunter2", result?.password)
+        assertEquals(input, result?.password)
     }
 
     @Test
