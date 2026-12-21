@@ -188,6 +188,20 @@ class AttachmentMetaSealedTest {
     }
 
     @Test
+    fun imported_row_keeps_its_name_without_a_key() {
+        val plaintext = """{"filename":"statement.pdf","content_type":"application/pdf","session_key":""}"""
+        val encoded = b64(plaintext.toByteArray(Charsets.UTF_8))
+
+        val meta = repo.decrypt_attachment_meta(encoded, b64(ByteArray(12)), "item-2", 0, 7L)
+
+        assertEquals("statement.pdf", meta.filename)
+        assertEquals("application/pdf", meta.content_type)
+        assertEquals("", meta.session_key)
+        assertTrue(meta.is_unverified)
+        assertTrue(repo.decrypt_attachment_meta(encoded, "", "item-2", 0, 7L).is_placeholder)
+    }
+
+    @Test
     fun received_empty_nonce_row_in_plain_json_has_no_key() {
         val plaintext = """{"filename":"empty.txt","content_type":"text/plain","session_key":"c2VydmVy"}"""
         val encoded = b64(plaintext.toByteArray(Charsets.UTF_8))

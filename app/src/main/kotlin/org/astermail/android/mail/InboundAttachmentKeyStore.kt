@@ -291,6 +291,14 @@ object InboundAttachmentKeyStore {
         }
     }
 
+    fun is_opened_without_entries(mail_item_id: String?): Boolean {
+        if (mail_item_id.isNullOrBlank() || is_sealed(mail_item_id)) return false
+        val prefix = "$mail_item_id:"
+        return synchronized(lock) {
+            body_checked.containsKey(mail_item_id) && metas.keys.none { it.startsWith(prefix) }
+        }
+    }
+
     fun filenames(mail_item_id: String?): List<String> {
         if (mail_item_id.isNullOrBlank()) return emptyList()
         val prefix = "$mail_item_id:"
