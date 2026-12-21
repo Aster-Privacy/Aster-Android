@@ -284,6 +284,44 @@ class AliasImportTest {
     }
 
     @Test
+    fun reads_aliases_out_of_our_own_json_export() {
+        val json = """
+            {
+              "version": 1,
+              "exported_at": "2026-12-21T00:00:00.000Z",
+              "count": 2,
+              "entries": [
+                {"address": "Shopping@astermail.org", "display_name": "Shopping", "note": "Stores",
+                 "websites": ["example.com"], "enabled": true, "created_at": "2026-01-01T00:00:00Z"},
+                {"address": "newsletters@astermail.org", "display_name": "", "note": "Digests",
+                 "websites": [], "enabled": false, "created_at": ""}
+              ]
+            }
+        """.trimIndent()
+
+        assertEquals(
+            listOf(
+                ParsedImportRow("shopping", "astermail.org", "Shopping", true),
+                ParsedImportRow("newsletters", "astermail.org", null, false),
+            ),
+            parse_import_file(json, "aster-aliases-2026-12-21.json"),
+        )
+    }
+
+    @Test
+    fun skips_malformed_and_duplicate_json_entries() {
+        val json = "{\"entries\":[null,\"text\",{\"address\":7},{\"address\":\"missing-domain\"}," +
+            "{\"address\":\"one@astermail.org\",\"display_name\":null},{\"address\":\"ONE@astermail.org\"}]}"
+
+        assertEquals(
+            listOf(ParsedImportRow("one", "astermail.org")),
+            parse_import_file(json, "aliases.json"),
+        )
+        assertTrue(parse_import_file("{\"entries\":{}}", "aliases.json").isEmpty())
+        assertTrue(parse_import_file("[]", "aliases.json").isEmpty())
+    }
+
+    @Test
     fun picks_the_parser_from_the_file_name() {
         val csv = "address\nnews@astermail.org"
         val json = "{\"vaults\":{\"v1\":{\"items\":[{\"data\":{\"type\":\"alias\"," +

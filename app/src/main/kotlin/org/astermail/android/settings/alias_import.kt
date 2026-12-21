@@ -267,8 +267,40 @@ fun parse_vault_json(text: String): List<ParsedImportRow> {
     return rows
 }
 
+fun parse_exported_json(text: String): List<ParsedImportRow> {
+    val entries = try {
+        JSONObject(text).optJSONArray("entries")
+    } catch (_: Throwable) {
+        null
+    } ?: return emptyList()
+
+    val rows = mutableListOf<ParsedImportRow>()
+    val seen = mutableSetOf<String>()
+
+    for (index in 0 until entries.length()) {
+        val entry = entries.optJSONObject(index) ?: continue
+        val address = (entry.opt("address") as? String)?.trim().orEmpty()
+
+        if (!address.contains("@")) continue
+
+        val (local_part, domain) = split_address(address) ?: continue
+
+        if (!seen.add("$local_part@$domain")) continue
+
+        val display_name = (entry.opt("display_name") as? String)?.trim()?.takeIf { it.isNotEmpty() }
+
+        rows.add(ParsedImportRow(local_part, domain, display_name, entry.opt("enabled") as? Boolean))
+    }
+
+    return rows
+}
+
 fun parse_import_file(text: String, file_name: String): List<ParsedImportRow> =
-    if (file_name.lowercase(java.util.Locale.ROOT).endsWith(".json")) parse_vault_json(text) else parse_alias_csv(text)
+    if (file_name.lowercase(java.util.Locale.ROOT).endsWith(".json")) {
+        parse_exported_json(text).ifEmpty { parse_vault_json(text) }
+    } else {
+        parse_alias_csv(text)
+    }
 
 fun build_import_preview(
     rows: List<ParsedImportRow>,
