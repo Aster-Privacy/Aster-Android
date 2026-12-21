@@ -5585,6 +5585,18 @@ class SettingsViewModelTest {
     private val new_recovery_codes = listOf("ASTER-AAAA-BBBB-CCCC-DDDD", "ASTER-EEEE-FFFF-GGGG-HHHH")
 
     @Test
+    fun `an older recovery backup raises the prompt even with current codes`() = runTest {
+        every { session_key_store.get_recovery_codes() } returns new_recovery_codes
+        coEvery { auth_repository.sync_recovery_codes() } returns new_recovery_codes
+        coEvery { auth_repository.recovery_backup_needs_renewal() } returns true
+
+        vm.refresh_recovery_codes_outdated()
+        advanceUntilIdle()
+
+        assertTrue(vm.state.value.recovery_codes_outdated)
+    }
+
+    @Test
     fun `recovery code rotation success shows new codes and clears the prompt`() = runTest {
         every { session_key_store.get_recovery_codes() } returns old_recovery_codes
         coEvery { auth_repository.sync_recovery_codes() } returns old_recovery_codes

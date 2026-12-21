@@ -3677,8 +3677,6 @@ private fun InboxWithDrawer(nav_controller: NavHostController) {
     val recovery_snooze_until by theme_vm_inbox.recovery_snooze_until.collectAsStateWithLifecycle()
     val phrase_prompt_snooze_until by theme_vm_inbox.phrase_prompt_snooze_until
         .collectAsStateWithLifecycle()
-    val codes_refresh_snooze_until by theme_vm_inbox.codes_refresh_snooze_until
-        .collectAsStateWithLifecycle()
 
     var recovery_prompt_dismissed by androidx.compose.runtime.saveable.rememberSaveable {
         mutableStateOf(false)
@@ -3720,8 +3718,7 @@ private fun InboxWithDrawer(nav_controller: NavHostController) {
 
     val show_codes_refresh_prompt = !first_run_setup_pending &&
         settings_state.recovery_codes_outdated &&
-        !codes_refresh_prompt_dismissed &&
-        now_ms >= codes_refresh_snooze_until
+        !codes_refresh_prompt_dismissed
 
     val show_phrase_prompt = !show_codes_refresh_prompt &&
         recovery_methods != null &&
@@ -3790,9 +3787,6 @@ private fun InboxWithDrawer(nav_controller: NavHostController) {
                     },
                     on_later = {
                         codes_refresh_prompt_dismissed = true
-                        theme_vm_inbox.snooze_codes_refresh_prompt(
-                            org.astermail.android.ui.onboarding.codes_refresh_snooze_ms,
-                        )
                     },
                 )
             } else if (show_phrase_prompt) {

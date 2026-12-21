@@ -73,7 +73,6 @@ const val first_run_recovery_delay_ms = 24L * 60L * 60L * 1000L
 const val first_run_plan_delay_ms = 72L * 60L * 60L * 1000L
 const val first_run_recovery_snooze_ms = 3L * 24L * 60L * 60L * 1000L
 const val phrase_prompt_snooze_ms = 7L * 24L * 60L * 60L * 1000L
-const val codes_refresh_snooze_ms = 3L * 24L * 60L * 60L * 1000L
 
 @Composable
 fun FirstRunSetupSheet(

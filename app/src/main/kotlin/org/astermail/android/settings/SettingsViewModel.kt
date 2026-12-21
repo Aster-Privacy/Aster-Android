@@ -5461,10 +5461,14 @@ class SettingsViewModel @Inject constructor(
                 if (t is kotlinx.coroutines.CancellationException) throw t
                 get_recovery_codes()
             }
-            if (gen != account_generation || epoch != recovery_outdated_epoch) return@launch
-            _state.update {
-                it.copy(recovery_codes_outdated = org.astermail.android.auth.has_outdated_recovery_codes(codes))
+            val outdated = org.astermail.android.auth.has_outdated_recovery_codes(codes) || try {
+                auth_repository.recovery_backup_needs_renewal()
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                false
             }
+            if (gen != account_generation || epoch != recovery_outdated_epoch) return@launch
+            _state.update { it.copy(recovery_codes_outdated = outdated) }
         }
     }
 
