@@ -433,7 +433,17 @@ private class PendingPostal(val group: String, val postal: ContactPostal, val ty
 fun contacts_to_vcard(contacts: List<Contact>): String =
     contacts.joinToString("\r\n") { contact_to_vcard(it) } + "\r\n"
 
-fun parse_vcards(raw_text: String): List<Contact> {
+internal fun Contact.unnamed_identity(): String {
+    val prefix = "\u0000contact-v1\u0000" + company.trim().lowercase(Locale.ROOT) +
+        "\u0000" + phone.trim().lowercase(Locale.ROOT)
+    if (company.isNotBlank() || phone.isNotBlank()) return prefix
+    return prefix + "\u0000" + org.json.JSONArray(
+        listOf(title, address, city, region, postal_code, country, website, twitter, linkedin,
+            birthday, notes, raw_json, relations.orEmpty(), events.orEmpty(), social_networks.orEmpty()),
+    ).toString()
+}
+
+fun parse_vcards(raw_text: String, skipped: () -> Unit = {}): List<Contact> {
     val text = raw_text.removePrefix("\uFEFF")
     val contacts = mutableListOf<Contact>()
     var current: MutableMap<String, String>? = null
@@ -484,8 +494,15 @@ fun parse_vcards(raw_text: String): List<Contact> {
             dates.mapNotNull { event_from_vcard(it.key, it.value, label_for(it.group)) },
         )
         val first_email = typed_emails.firstOrNull()?.value.orEmpty()
-        val name = fields["name"].orEmpty().ifBlank { first_email }
-        if (name.isBlank() && first_email.isBlank()) return
+        val name = fields["name"]?.takeUnless { it == fields["company"] }
+            ?: fields["structured_name"] ?: first_email
+        if (name.isBlank() && typed_phones.isEmpty() && typed_addresses.isEmpty() &&
+            typed_relations.isEmpty() && typed_socials.isEmpty() && typed_events.isEmpty() &&
+            fields.none { (key, value) -> key !in setOf("profile_color", "is_favorite", "avatar_url") && value.isNotBlank() }
+        ) {
+            skipped()
+            return
+        }
         contacts.add(
             Contact(
                 id = "",
@@ -520,6 +537,7 @@ fun parse_vcards(raw_text: String): List<Contact> {
     for (line in unfold(text)) {
         val trimmed = line.trim()
         if (trimmed.equals("BEGIN:VCARD", ignoreCase = true)) {
+            if (current != null) skipped()
             current = mutableMapOf()
             groups = mutableListOf()
             emails = mutableListOf()
@@ -532,8 +550,7 @@ fun parse_vcards(raw_text: String): List<Contact> {
             continue
         }
         if (trimmed.equals("END:VCARD", ignoreCase = true)) {
-            if (contacts.size >= MAX_IMPORTED_CONTACTS) break
-            flush()
+            if (contacts.size >= MAX_IMPORTED_CONTACTS) skipped() else flush()
             current = null
             continue
         }
@@ -552,12 +569,12 @@ fun parse_vcards(raw_text: String): List<Contact> {
         when (parsed.key) {
             "FN" -> fields["name"] = value
             "N" -> {
-                if (fields["name"].isNullOrBlank()) {
+                if (fields["structured_name"].isNullOrBlank()) {
                     val parts = split_vcard_value(parsed.value)
                     val given = parts.getOrNull(1).orEmpty().trim()
                     val family = parts.getOrNull(0).orEmpty().trim()
                     val joined = listOf(given, family).filter { it.isNotBlank() }.joinToString(" ")
-                    if (joined.isNotBlank()) fields["name"] = joined
+                    if (joined.isNotBlank()) fields["structured_name"] = joined
                 }
             }
             "EMAIL" -> emails.add(PendingEntry(parsed.group, value.removePrefix("mailto:"), types))
@@ -639,6 +656,7 @@ fun parse_vcards(raw_text: String): List<Contact> {
         }
     }
 
+    if (current != null) skipped()
     return contacts
 }
 
@@ -752,5 +770,5 @@ fun is_vcard_file(name: String, content: String): Boolean {
         content.contains("BEGIN:VCARD", ignoreCase = true)
 }
 
-fun parse_contacts_file(name: String, content: String): List<Contact> =
-    if (is_vcard_file(name, content)) parse_vcards(content) else parse_csv_contacts(content)
+fun parse_contacts_file(name: String, content: String, skipped: () -> Unit = {}): List<Contact> =
+    if (is_vcard_file(name, content)) parse_vcards(content, skipped) else parse_csv_contacts(content, skipped)

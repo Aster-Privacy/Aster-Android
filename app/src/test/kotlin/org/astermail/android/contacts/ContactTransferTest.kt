@@ -30,6 +30,31 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ContactTransferTest {
+    @Test
+    fun csv_keeps_businesses_and_custom_phone_labels() {
+        val csv = "Organization Name,Phone 1 - Label,Phone 1 - Value,Phone 2 - Label,Phone 2 - Value,Unknown\n" +
+            "Library,,,,,\nGarage,Billing,123,After hours,456,\n,Mobile,789,,,\n,,,,,unmapped"
+        var skipped = 0
+        val contacts = parse_contacts_file("contacts.csv", csv) { skipped++ }
+        assertEquals(1, skipped)
+        assertEquals(listOf("Library", "Garage", "789"), contacts.map { it.display_name })
+        assertTrue(contacts.all { it.name.isEmpty() })
+        assertEquals(listOf("Billing", "After hours"), contacts[1].phone_entries().map { it.label })
+        assertEquals(3, contacts.map { it.unnamed_identity() }.distinct().size)
+    }
+
+    @Test
+    fun vcard_keeps_unnamed_contacts_and_counts_empty_cards() {
+        val cards = listOf("ORG:Library", "FN:Garage\nORG:Garage\nTEL:123", "TEL:789", "N:;;;;")
+            .joinToString("\n") { "BEGIN:VCARD\n" + it + "\nEND:VCARD" }
+        var skipped = 0
+        val contacts = parse_vcards(cards) { skipped++ }
+        assertEquals(1, skipped)
+        assertEquals(listOf("Library", "Garage", "789"), contacts.map { it.display_name })
+        assertTrue(contacts.all { it.name.isEmpty() })
+        assertEquals(contacts.first().unnamed_identity(), parse_csv_contacts("Company\nLibrary").single().unnamed_identity())
+    }
+
     private fun sample() = Contact(
         id = "1",
         name = "Ada Lovelace",

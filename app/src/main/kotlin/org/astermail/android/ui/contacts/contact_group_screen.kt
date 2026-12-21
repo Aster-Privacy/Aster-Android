@@ -443,7 +443,7 @@ fun ContactGroupScreen(
             title = remove_label,
             message = stringResource(
                 R.string.remove_from_group_message,
-                contact.name.ifBlank { contact.email },
+                contact.display_name,
                 group?.name.orEmpty(),
             ),
             confirm_label = stringResource(R.string.remove),
@@ -626,7 +626,7 @@ private fun add_members_dialog(
                                 Spacer(Modifier.width(AsterSpacing.sm))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = contact.name.ifBlank { contact.email },
+                                        text = contact.display_name,
                                         color = colors.text_primary,
                                         fontSize = 14.sp,
                                         maxLines = 1,

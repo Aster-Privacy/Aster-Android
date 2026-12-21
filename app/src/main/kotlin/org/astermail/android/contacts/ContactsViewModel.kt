@@ -444,20 +444,23 @@ class ContactsViewModel @Inject constructor(
         )
         viewModelScope.launch {
             try {
+                var skipped_records = 0
                 var restores_groups = false
                 val parsed = withContext(Dispatchers.IO) {
                     val name = display_name_for(context, uri)
                     val content = context.contentResolver.openInputStream(uri)?.use { stream ->
                         stream.readBytes().toString(Charsets.UTF_8)
                     }.orEmpty()
-                    parse_contacts_file(name, content).also { contacts ->
+                    parse_contacts_file(name, content) { skipped_records++ }.also { contacts ->
                         restores_groups = is_vcard_file(name, content) && contacts.any { it.groups.isNotEmpty() }
                     }
                 }
                 if (parsed.isEmpty()) {
                     _state.value = _state.value.copy(
                         is_transferring = false,
-                        error = context.getString(R.string.contacts_import_empty),
+                        error = if (skipped_records > 0) {
+                            context.getString(R.string.contacts_import_skips, skipped_records, MAX_IMPORTED_CONTACTS)
+                        } else context.getString(R.string.contacts_import_empty),
                     )
                     return@launch
                 }
@@ -504,7 +507,9 @@ class ContactsViewModel @Inject constructor(
                 }
                 _state.value = _state.value.copy(
                     is_transferring = false,
-                    sync_message = if (imported > 0) {
+                    sync_message = if (skipped_records > 0) {
+                        context.getString(R.string.contacts_import_skips_summary, imported, skipped_records, MAX_IMPORTED_CONTACTS)
+                    } else if (imported > 0) {
                         context.resources.getQuantityString(
                             R.plurals.imported_contacts,
                             imported,

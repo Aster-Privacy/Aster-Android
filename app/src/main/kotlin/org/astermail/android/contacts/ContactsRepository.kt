@@ -1508,7 +1508,11 @@ class ContactsRepository @Inject constructor(
         try {
             val (first, last) = split_name(contact.name)
             val emails = listOf(contact.email, contact.work_email).filter { it.isNotBlank() }
-            val searchable = "$first $last ${emails.joinToString(" ")}".lowercase(java.util.Locale.ROOT)
+            val searchable = if (contact.name.isBlank() && emails.isEmpty()) {
+                contact.unnamed_identity()
+            } else {
+                "$first $last ${emails.joinToString(" ")}".lowercase(java.util.Locale.ROOT)
+            }
             val hash = hmac_sha256(sub, searchable.toByteArray(Charsets.UTF_8))
             return b64(hash)
         } finally {
