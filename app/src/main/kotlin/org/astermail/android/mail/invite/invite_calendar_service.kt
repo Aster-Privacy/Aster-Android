@@ -58,8 +58,9 @@ object invite_calendar_bases {
     private var generation: Long = Long.MIN_VALUE
     private val bases = ArrayList<ByteArray>()
 
-    fun replace(next: List<ByteArray>, next_generation: Long) {
+    fun replace(next: List<ByteArray>, next_generation: Long, current_generation: () -> Long) {
         synchronized(lock) {
+            if (current_generation() != next_generation) return
             bases.forEach { it.fill(0) }
             bases.clear()
             next.filter { it.size == 32 }.forEach { bases.add(it.copyOf()) }

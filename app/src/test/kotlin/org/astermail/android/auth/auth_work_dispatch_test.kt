@@ -27,8 +27,10 @@ import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.mockkConstructor
+import io.mockk.mockkObject
 import io.mockk.runs
 import io.mockk.unmockkAll
+import java.io.File
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,14 +48,24 @@ import org.astermail.android.crypto.SyncFormatReadiness
 import org.astermail.android.crypto.storage_rotation.StorageRekeyService
 import org.astermail.android.crypto.storage_rotation.StorageVaultOutcome
 import org.astermail.android.crypto.sync_format_readiness
+import org.astermail.android.di.StorageModule
 import org.astermail.android.mail.MailRepository
+import org.astermail.android.mail.invite.invite_calendar_bases
+import org.astermail.android.mail.ratchet.RatchetStateStore
+import org.astermail.android.notifications.UnifiedPushState
+import org.astermail.android.notifications.push_instance_for
 import org.astermail.android.security.AppLockStore
 import org.astermail.android.storage.AccountStore
+import org.astermail.android.storage.PreferencesCacheStore
+import org.astermail.android.storage.SecurePrefs
 import org.astermail.android.storage.SessionKeyStore
 import org.astermail.android.storage.SessionSnapshot
 import org.astermail.android.storage.SessionSnapshotStore
+import org.astermail.android.storage.StoredAccount
 import org.astermail.android.storage.TokenStore
 import org.astermail.android.storage.search.AsterDatabase
+import org.astermail.android.ui.mail.remote_image_cache
+import org.astermail.android.ui.mail.remote_image_cache_store
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -104,7 +116,10 @@ class auth_work_dispatch_test {
         StorageRekeyService.install_backup_builder(null)
     }
 
-    private fun repository() = AuthRepository(
+    private fun repository(
+        accounts: AccountStore = account_store,
+        snapshots: SessionSnapshotStore = session_snapshot_store,
+    ) = AuthRepository(
         auth_api = auth_api,
         recovery_api = mockk(relaxed = true),
         keys_api = mockk(relaxed = true),
@@ -115,9 +130,9 @@ class auth_work_dispatch_test {
         session_refresher = mockk(relaxed = true),
         token_store = token_store,
         session_key_store = session_key_store,
-        account_store = account_store,
+        account_store = accounts,
         database_provider = mockk<AsterDatabase>(relaxed = true).let { database -> dagger.Lazy { database } },
-        session_snapshot_store = session_snapshot_store,
+        session_snapshot_store = snapshots,
         trusted_device_store = mockk(relaxed = true),
         mail_repository = mail_repository,
         theme_store = mockk(relaxed = true),
@@ -135,6 +150,113 @@ class auth_work_dispatch_test {
 
     private fun note_worker() {
         worker.compareAndSet(null, Thread.currentThread())
+    }
+
+    private fun local_preferences(): Application {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        mockkObject(SecurePrefs)
+        every { SecurePrefs.open(any(), any()) } answers {
+            context.getSharedPreferences(secondArg<String>(), 0)
+        }
+        return context
+    }
+
+    @Test
+    fun removing_an_inactive_account_only_clears_its_own_data() = runBlocking {
+        val context = local_preferences()
+        val prefs = PreferencesCacheStore(context)
+        val ratchet = RatchetStateStore.sealed_store(context)
+        val root = File(context.noBackupFilesDir, "remote_image_cache")
+        val images = remote_image_cache_store(root, mockk(relaxed = true))
+        mockkObject(remote_image_cache)
+        every { remote_image_cache.clear_account(context, any()) } answers {
+            images.clear(secondArg<String>())
+        }
+        val other = account_id + "b"
+        fun folder(id: String) = File(root, images.scope_name(id))
+        fun state(id: String) = RatchetStateStore.account_prefix(id) + "ratchet_state_1"
+        fun floor(id: String) = RatchetStateStore.account_prefix(id) + "ratchet_sync_floor_1"
+        for (id in listOf(account_id, other)) {
+            prefs.write(id, id)
+            ratchet.edit().putString(state(id), id).putLong(floor(id), 8L).commit()
+            folder(id).mkdirs()
+            File(folder(id), "image").writeText("sample")
+            UnifiedPushState.save_endpoint(context, id, null, null, push_instance_for(id))
+        }
+        val auth = repository()
+        auth.remove_stored_account(account_id)
+        assertEquals(account_id, prefs.read(account_id))
+        assertEquals(other, prefs.read(other))
+        assertTrue(folder(other).exists())
+        assertEquals(other, UnifiedPushState.endpoint(context, push_instance_for(other)))
+
+        auth.remove_stored_account(other)
+
+        assertEquals(account_id, prefs.read(account_id))
+        assertEquals(null, prefs.read(other))
+        assertEquals(account_id, ratchet.getString(state(account_id), null))
+        assertEquals(null, ratchet.getString(state(other), null))
+        assertEquals(8L, ratchet.getLong(floor(account_id), 0L))
+        assertEquals(0L, ratchet.getLong(floor(other), 0L))
+        assertTrue(folder(account_id).exists())
+        assertFalse(folder(other).exists())
+        assertEquals(account_id, UnifiedPushState.endpoint(context, push_instance_for(account_id)))
+        assertEquals(null, UnifiedPushState.endpoint(context, push_instance_for(other)))
+    }
+
+    @Test
+    fun signing_out_everywhere_removes_sessions_that_could_not_be_restored() = runBlocking {
+        val snapshots = SessionSnapshotStore(local_preferences())
+        val accounts = AccountStore()
+        val sample = snapshot()
+        for (id in listOf("other", account_id)) {
+            accounts.add_or_update(StoredAccount(id, "$id@example.invalid", added_at = 1L), max_accounts = 2)
+            snapshots.save(
+                account_id = id,
+                token_access = sample.token_access,
+                token_refresh = sample.token_refresh,
+                csrf_token = null,
+                session_key = null,
+                passphrase = null,
+                identity_key = null,
+                encrypted_vault = null,
+                vault_nonce = null,
+                password_salt = null,
+                user_id = id,
+                user_email = null,
+                recovery_codes = null,
+                previous_keys = null,
+                legacy_keks = null,
+            )
+            assertTrue(snapshots.has(id))
+        }
+        assertEquals(2, accounts.count())
+        every { session_key_store.has_sealed_values() } returns true
+
+        assertTrue(repository(accounts, snapshots).logout_all().isSuccess)
+
+        assertFalse(snapshots.has(account_id))
+        assertFalse(snapshots.has("other"))
+        assertEquals(0, accounts.count())
+    }
+
+    @Test
+    fun locking_and_signing_out_clear_calendar_data_and_ignore_late_loads() {
+        val store = StorageModule.provide_session_key_store(local_preferences())
+        val first = store.account_kek_generation()
+        val bases = listOf(ByteArray(32) { 3 })
+        invite_calendar_bases.replace(bases, first, store::account_kek_generation)
+        assertEquals(1, invite_calendar_bases.snapshot(first).size)
+        store.clear_locked_keys()
+        assertTrue(invite_calendar_bases.snapshot(first).isEmpty())
+
+        val second = store.account_kek_generation()
+        invite_calendar_bases.replace(bases, second, store::account_kek_generation)
+        invite_calendar_bases.replace(bases, first, store::account_kek_generation)
+        assertTrue(invite_calendar_bases.snapshot(first).isEmpty())
+        assertEquals(1, invite_calendar_bases.snapshot(second).size)
+        store.clear()
+        assertTrue(invite_calendar_bases.snapshot(second).isEmpty())
     }
 
     private fun assert_left(caller: Thread) {

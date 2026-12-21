@@ -1870,6 +1870,7 @@ class AuthRepository @Inject constructor(
         runCatching { org.astermail.android.mail.ratchet.RatchetStateStore.clear_account(context, id) }
         runCatching { if (id == null) preferences_cache.clear_all() else preferences_cache.clear(id) }
         runCatching { org.astermail.android.ui.mail.favicon_miss_store.clear() }
+        runCatching { org.astermail.android.ui.mail.remote_image_cache.clear_account(context, id) }
         runCatching { coil.Coil.imageLoader(context).memoryCache?.clear() }
     }
 
@@ -1884,6 +1885,12 @@ class AuthRepository @Inject constructor(
             .remove("protected_folder_tokens").remove("protected_folder_tokens_known").apply()
     }
 
+    private fun remove_inactive_session(account_id: String) {
+        session_snapshot_store.remove(account_id)
+        runCatching { UnifiedPushState.remove_account(context, account_id) }
+        account_store.remove(account_id)
+    }
+
     suspend fun remove_stored_account(account_id: String): Unit = keep_finished_work(Dispatchers.IO) {
         if (account_id == session_key_store.get_user_id()) return@keep_finished_work
         clear_account_caches(account_id)
@@ -1893,8 +1900,7 @@ class AuthRepository @Inject constructor(
         runCatching { identity_pins.get().clear_account(account_id) }
         runCatching { org.astermail.android.mail.ratchet.RecoveryLaneDrops.clear_account(account_id) }
         runCatching { mail_repository.clear_pending_actions(account_id) }
-        runCatching { session_snapshot_store.remove(account_id) }
-        runCatching { account_store.remove(account_id) }
+        remove_inactive_session(account_id)
         runCatching { org.astermail.android.crypto.VaultOpenFloor.forget(account_id) }
         Unit
     }
@@ -2292,6 +2298,10 @@ class AuthRepository @Inject constructor(
                     sign_out(remove_account = true)
                     if (!_is_signed_in.value) break
                 }
+                SessionRefreshGate.mutex.withLock {
+                    restore_deferred_by_lock = false
+                    account_store.get_all().forEach { remove_inactive_session(it.id) }
+                }
                 clear_account_caches(null)
                 runCatching { org.astermail.android.mail.clear_folder_cache_stats(context, null) }
                 _active_account_id.value = null
@@ -2399,7 +2409,6 @@ class AuthRepository @Inject constructor(
         runCatching { org.astermail.android.util.purge_sensitive_export_files(context, 0L) }
         runCatching { org.astermail.android.ui.mail.evict_email_image_cache() }
         runCatching { org.astermail.android.ui.mail.clear_inbox_memory_caches() }
-        runCatching { org.astermail.android.ui.mail.remote_image_cache.clear_account(context, current_id) }
         runCatching { wipe_decrypted_caches(context.cacheDir) }
         runCatching { org.astermail.android.billing.AttachmentLimits.reset() }
         runCatching { org.astermail.android.billing.AvailablePlansCache.reset() }

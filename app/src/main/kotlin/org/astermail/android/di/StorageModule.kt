@@ -95,6 +95,7 @@ object StorageModule {
             store.add_clear_listener { org.astermail.android.crypto.PgpDecryptor.clear_caches() }
             store.add_clear_listener { org.astermail.android.mail.message_preloader.clear() }
             store.add_clear_listener { org.astermail.android.crypto.ratchet.AddressIdentity.clear_cache() }
+            store.add_clear_listener { org.astermail.android.mail.invite.invite_calendar_bases.clear() }
             org.astermail.android.crypto.VaultBindingFloor.bind_account_source { store.get_user_id() }
             org.astermail.android.crypto.VaultOpenFloor.bind_account_source { store.get_user_id() }
             org.astermail.android.crypto.VaultOpenFloor.enforced = org.astermail.android.BuildConfig.ENFORCE_VAULT_OPEN_FLOOR
