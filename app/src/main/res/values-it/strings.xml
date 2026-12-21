@@ -3236,6 +3236,7 @@
     <string name="contact_restored">Contatto ripristinato</string>
     <string name="contact_moved_to_trash">Contatto spostato nel cestino</string>
     <string name="contacts_in_trash_notice">I contatti nel cestino vengono eliminati definitivamente dopo 30 giorni.</string>
+    <string name="contacts_import_skips_summary">Importati: %1$d. Ignorati: %2$d. Controlla i campi mancanti o non supportati. Usa al massimo %3$d contatti per file. Basta il nome di una società o un numero di telefono.</string>
     <string name="contacts_import_empty">Nessun contatto trovato in quel file</string>
     <string name="contacts_import_failed">Impossibile importare i contatti</string>
     <string name="contacts_export_failed">Impossibile esportare i contatti</string>

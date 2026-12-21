@@ -3103,6 +3103,7 @@
     <string name="contact_restored">संपर्क वापस लाया गया</string>
     <string name="contact_moved_to_trash">संपर्क ट्रैश में ले जाया गया</string>
     <string name="contacts_in_trash_notice">ट्रैश में मौजूद संपर्क 30 दिनों बाद स्थायी रूप से हटा दिए जाते हैं।</string>
+    <string name="contacts_import_skips_summary">इंपोर्ट किए गए: %1$d। छोड़े गए: %2$d। खाली या असमर्थित फ़ील्ड जाँचें। हर फ़ाइल में अधिकतम %3$d संपर्क रखें। कंपनी का नाम या फ़ोन नंबर काफ़ी है।</string>
     <string name="contacts_import_empty">उस फ़ाइल में कोई संपर्क नहीं मिला</string>
     <string name="contacts_import_failed">संपर्क इंपोर्ट नहीं हो सके</string>
     <string name="contacts_export_failed">संपर्क एक्सपोर्ट नहीं हो सके</string>

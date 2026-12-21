@@ -459,7 +459,7 @@ class ContactsViewModel @Inject constructor(
                     _state.value = _state.value.copy(
                         is_transferring = false,
                         error = if (skipped_records > 0) {
-                            context.getString(R.string.contacts_import_skips, skipped_records, MAX_IMPORTED_CONTACTS)
+                            context.getString(R.string.contacts_import_skips_summary, 0, skipped_records, MAX_IMPORTED_CONTACTS)
                         } else context.getString(R.string.contacts_import_empty),
                     )
                     return@launch

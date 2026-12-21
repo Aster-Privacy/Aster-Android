@@ -3211,6 +3211,7 @@
     <string name="contact_restored">Contact hersteld</string>
     <string name="contact_moved_to_trash">Contact naar de prullenmand verplaatst</string>
     <string name="contacts_in_trash_notice">Contacten in de prullenmand worden na 30 dagen definitief verwijderd.</string>
+    <string name="contacts_import_skips_summary">Geïmporteerd: %1$d. Overgeslagen: %2$d. Controleer op ontbrekende of niet-ondersteunde velden. Gebruik maximaal %3$d contacten per bestand. Een bedrijfsnaam of telefoonnummer is voldoende.</string>
     <string name="contacts_import_empty">Geen contacten gevonden in dat bestand</string>
     <string name="contacts_import_failed">Contacten konden niet worden geïmporteerd</string>
     <string name="contacts_export_failed">Contacten konden niet worden geëxporteerd</string>

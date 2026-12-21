@@ -3211,6 +3211,7 @@
     <string name="contact_restored">Kişi geri yüklendi</string>
     <string name="contact_moved_to_trash">Kişi çöp kutusuna taşındı</string>
     <string name="contacts_in_trash_notice">Çöp kutusundaki kişiler 30 gün sonra kalıcı olarak silinir.</string>
+    <string name="contacts_import_skips_summary">İçe aktarılan: %1$d. Atlanan: %2$d. Eksik veya desteklenmeyen alanları kontrol edin. Dosya başına en fazla %3$d kişi ekleyin. Şirket adı veya telefon numarası yeterlidir.</string>
     <string name="contacts_import_empty">Bu dosyada kişi bulunamadı</string>
     <string name="contacts_import_failed">Kişiler içe aktarılamadı</string>
     <string name="contacts_export_failed">Kişiler dışa aktarılamadı</string>

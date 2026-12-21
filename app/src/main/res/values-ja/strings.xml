@@ -3188,6 +3188,7 @@
     <string name="contact_restored">連絡先を復元しました</string>
     <string name="contact_moved_to_trash">連絡先をゴミ箱に移動しました</string>
     <string name="contacts_in_trash_notice">ゴミ箱の連絡先は 30 日後に完全に削除されます。</string>
+    <string name="contacts_import_skips_summary">インポート済み: %1$d 件。スキップ: %2$d 件。未入力または未対応の項目を確認してください。1 ファイルあたりの上限は %3$d 件です。会社名または電話番号だけでも登録できます。</string>
     <string name="contacts_import_empty">そのファイルに連絡先が見つかりません</string>
     <string name="contacts_import_failed">連絡先を読み込めませんでした</string>
     <string name="contacts_export_failed">連絡先を書き出せませんでした</string>

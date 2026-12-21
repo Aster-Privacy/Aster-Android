@@ -3265,6 +3265,7 @@
     <string name="contact_restored">Przywrócono kontakt</string>
     <string name="contact_moved_to_trash">Kontakt przeniesiony do kosza</string>
     <string name="contacts_in_trash_notice">Kontakty w koszu są trwale usuwane po 30 dniach.</string>
+    <string name="contacts_import_skips_summary">Zaimportowano: %1$d. Pominięto: %2$d. Sprawdź brakujące lub nieobsługiwane pola. Limit kontaktów na plik to %3$d. Wystarczy nazwa firmy lub numer telefonu.</string>
     <string name="contacts_import_empty">Nie znaleziono kontaktów w tym pliku</string>
     <string name="contacts_import_failed">Nie udało się zaimportować kontaktów</string>
     <string name="contacts_export_failed">Nie udało się wyeksportować kontaktów</string>

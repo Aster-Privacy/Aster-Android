@@ -3237,6 +3237,7 @@
     <string name="contact_restored">Contacto restaurado</string>
     <string name="contact_moved_to_trash">Contacto movido a la papelera</string>
     <string name="contacts_in_trash_notice">Los contactos de la papelera se eliminan definitivamente a los 30 días.</string>
+    <string name="contacts_import_skips_summary">Importados: %1$d. Omitidos: %2$d. Revisa si hay campos vacíos o no admitidos. Usa hasta %3$d contactos por archivo. Basta con una empresa o un teléfono.</string>
     <string name="contacts_import_empty">No se encontraron contactos en ese archivo</string>
     <string name="contacts_import_failed">No se pudieron importar los contactos</string>
     <string name="contacts_export_failed">No se pudieron exportar los contactos</string>

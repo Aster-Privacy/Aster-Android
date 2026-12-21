@@ -3236,6 +3236,7 @@
     <string name="contact_restored">Contacto restaurado</string>
     <string name="contact_moved_to_trash">Contacto movido para o Lixo</string>
     <string name="contacts_in_trash_notice">Os contactos no Lixo são eliminados definitivamente após 30 dias.</string>
+    <string name="contacts_import_skips_summary">Importados: %1$d. Ignorados: %2$d. Verifique se há campos em falta ou não suportados. Use até %3$d contactos por ficheiro. Basta o nome da empresa ou um número de telefone.</string>
     <string name="contacts_import_empty">Nenhum contacto encontrado nesse ficheiro</string>
     <string name="contacts_import_failed">Não foi possível importar os contactos</string>
     <string name="contacts_export_failed">Não foi possível exportar os contactos</string>

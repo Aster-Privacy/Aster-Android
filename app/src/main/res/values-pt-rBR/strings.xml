@@ -3235,6 +3235,7 @@
     <string name="contact_restored">Contato restaurado</string>
     <string name="contact_moved_to_trash">Contato movido para a lixeira</string>
     <string name="contacts_in_trash_notice">Os contatos na lixeira são excluídos definitivamente depois de 30 dias.</string>
+    <string name="contacts_import_skips_summary">Importados: %1$d. Ignorados: %2$d. Confira se há campos ausentes ou incompatíveis. Use até %3$d contatos por arquivo. Basta o nome da empresa ou um número de telefone.</string>
     <string name="contacts_import_empty">Nenhum contato encontrado nesse arquivo</string>
     <string name="contacts_import_failed">Não foi possível importar os contatos</string>
     <string name="contacts_export_failed">Não foi possível exportar os contatos</string>
