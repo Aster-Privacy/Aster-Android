@@ -1389,7 +1389,7 @@
     <string name="post_quantum_downgrade_title">¿Enviar sin las claves poscuánticas esperadas?</string>
     <string name="post_quantum_downgrade_message">%1$s publica claves poscuánticas, pero el conjunto de claves entregado para este mensaje no incluye ninguna. Puede deberse a un problema del servidor o a una manipulación de la búsqueda de claves. Para mantener la protección poscuántica, cancela e inténtalo de nuevo más tarde.</string>
     <string name="post_quantum_unverified_title">¿Enviar sin cifrado poscuántico?</string>
-    <string name="post_quantum_unverified_message">%1$s tiene claves poscuánticas, pero Aster no pudo confirmar que sean auténticas, así que este mensaje solo puede usar el cifrado estándar de extremo a extremo. Inténtalo de nuevo en un momento o pídele que abra Aster para volver a publicar sus claves.</string>
+    <string name="post_quantum_unverified_message">Aster no pudo confirmar las claves poscuánticas de %1$s, así que este mensaje solo puede usar el cifrado estándar de extremo a extremo. Inténtalo de nuevo en un momento o pídele que abra Aster para volver a publicar sus claves.</string>
     <string name="key_trust_change_title">La clave de cifrado cambió</string>
     <string name="key_trust_change_message">La clave de cifrado de %1$s cambió desde la última consulta. Comprueba la nueva huella con el destinatario por otro canal antes de enviar.</string>
     <string name="key_trust_change_detail">%1$s: antes %2$s, ahora %3$s.</string>
@@ -3638,6 +3638,7 @@
     <string name="outbox_failed_detail">Asunto: %1$s\nPara: %2$s</string>
     <string name="outbox_failed_waiting">Mensajes sin enviar en espera: %1$d</string>
     <string name="outbox_failed_reason_post_quantum">Un destinatario aún no ha publicado claves poscuánticas, así que Aster no envió este mensaje. Para enviarlo con cifrado de extremo a extremo estándar, toca Enviar de todos modos.</string>
+    <string name="outbox_failed_reason_post_quantum_unverified">Aster no pudo confirmar las claves poscuánticas de un destinatario, así que no envió este mensaje. Para enviarlo con cifrado de extremo a extremo estándar, toca Enviar de todos modos.</string>
     <string name="outbox_failed_reason_identity">La clave de cifrado de un destinatario cambió, así que Aster no envió este mensaje. Para enviarlo, confirma el cambio de clave en tu bandeja de entrada y toca Reintentar.</string>
     <string name="outbox_failed_reason_encryption">Aster no pudo cifrar este mensaje para un destinatario. Puedes intentarlo de nuevo o descartarlo.</string>
     <string name="outbox_failed_reason_sender_refused">Aster no pudo enviar este mensaje desde la dirección del campo De. Para enviarlo, abre el mensaje en Borradores y elige otra dirección.</string>

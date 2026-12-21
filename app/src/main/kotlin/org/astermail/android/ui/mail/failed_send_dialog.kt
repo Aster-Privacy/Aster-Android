@@ -44,6 +44,8 @@ fun failed_send_dialog(mail_vm: MailViewModel) {
             )
         val reason_text = when (open_failed_send.reason) {
             org.astermail.android.mail.SendFailureReason.POST_QUANTUM -> stringResource(R.string.outbox_failed_reason_post_quantum)
+            org.astermail.android.mail.SendFailureReason.POST_QUANTUM_UNVERIFIED ->
+                stringResource(R.string.outbox_failed_reason_post_quantum_unverified)
             org.astermail.android.mail.SendFailureReason.IDENTITY_CHANGED -> if (identity_change_pending) {
                 stringResource(R.string.outbox_failed_reason_identity)
             } else {
@@ -86,7 +88,9 @@ fun failed_send_dialog(mail_vm: MailViewModel) {
                     label = stringResource(R.string.discard),
                     onClick = { mail_vm.discard_failed_send(failed_id) },
                 )
-                if (open_failed_send.reason == org.astermail.android.mail.SendFailureReason.POST_QUANTUM) {
+                if (open_failed_send.reason == org.astermail.android.mail.SendFailureReason.POST_QUANTUM ||
+                    open_failed_send.reason == org.astermail.android.mail.SendFailureReason.POST_QUANTUM_UNVERIFIED
+                ) {
                     org.astermail.android.design.components.AsterDialogPrimaryButton(
                         label = stringResource(R.string.post_quantum_send_anyway),
                         onClick = { mail_vm.retry_failed_send(failed_id, allow_non_post_quantum = true) },

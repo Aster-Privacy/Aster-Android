@@ -1387,7 +1387,7 @@
     <string name="post_quantum_downgrade_title">Enviar sem as chaves pós-quânticas esperadas?</string>
     <string name="post_quantum_downgrade_message">%1$s publica chaves pós-quânticas, mas o conjunto de chaves entregue para esta mensagem não tem nenhuma. Isso pode ser um problema do servidor ou uma adulteração da busca de chaves. Para manter a proteção pós-quântica, cancele e tente novamente mais tarde.</string>
     <string name="post_quantum_unverified_title">Enviar sem criptografia pós-quântica?</string>
-    <string name="post_quantum_unverified_message">%1$s tem chaves pós-quânticas, mas o Aster não conseguiu confirmar que elas são autênticas, então esta mensagem só pode usar a criptografia padrão de ponta a ponta. Tente novamente daqui a pouco ou peça à pessoa que abra o Aster para publicar as chaves de novo.</string>
+    <string name="post_quantum_unverified_message">O Aster não conseguiu confirmar as chaves pós-quânticas de %1$s, então esta mensagem só pode usar a criptografia padrão de ponta a ponta. Tente novamente daqui a pouco ou peça à pessoa que abra o Aster para publicar as chaves de novo.</string>
     <string name="key_trust_change_title">A chave de criptografia mudou</string>
     <string name="key_trust_change_message">A chave de criptografia de %1$s mudou desde a última consulta. Confirme a nova impressão digital com o destinatário por outro canal antes de enviar.</string>
     <string name="key_trust_change_detail">%1$s: antes %2$s, agora %3$s.</string>
@@ -3637,6 +3637,7 @@
     <string name="outbox_failed_detail">Assunto: %1$s\nPara: %2$s</string>
     <string name="outbox_failed_waiting">Mensagens não enviadas aguardando: %1$d</string>
     <string name="outbox_failed_reason_post_quantum">Um destinatário ainda não publicou chaves pós-quânticas, então o Aster não enviou esta mensagem. Para enviá-la com criptografia de ponta a ponta padrão, toque em Enviar mesmo assim.</string>
+    <string name="outbox_failed_reason_post_quantum_unverified">O Aster não conseguiu confirmar as chaves pós-quânticas de um destinatário, então não enviou esta mensagem. Para enviá-la com criptografia de ponta a ponta padrão, toque em Enviar mesmo assim.</string>
     <string name="outbox_failed_reason_identity">A chave de criptografia de um destinatário mudou, então o Aster não enviou esta mensagem. Para enviá-la, confirme a mudança de chave na sua caixa de entrada e toque em Tentar novamente.</string>
     <string name="outbox_failed_reason_encryption">O Aster não conseguiu criptografar esta mensagem para um destinatário. Você pode tentar novamente ou descartá-la.</string>
     <string name="outbox_failed_reason_sender_refused">Não foi possível enviar esta mensagem a partir do endereço no campo De. Para enviá-la, abra a mensagem em Rascunhos e escolha outro endereço.</string>
