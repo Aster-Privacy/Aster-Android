@@ -10898,7 +10898,12 @@ class MailRepository @Inject constructor(
             try {
                 val ciphertext = android.util.Base64.decode(encrypted_data_b64, android.util.Base64.DEFAULT)
                 val nonce = android.util.Base64.decode(data_nonce_b64, android.util.Base64.DEFAULT)
-                return open_attachment_ciphertext(ciphertext, key, nonce, seq_num)
+                return try {
+                    open_attachment_ciphertext(ciphertext, key, nonce, seq_num)
+                } catch (failure: javax.crypto.AEADBadTagException) {
+                    if (seq_num == null) throw failure
+                    aes_gcm_decrypt_bytes(ciphertext, key, nonce)
+                }
             } finally {
                 key.fill(0)
             }

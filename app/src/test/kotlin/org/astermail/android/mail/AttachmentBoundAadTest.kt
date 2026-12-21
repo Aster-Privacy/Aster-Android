@@ -87,9 +87,24 @@ class AttachmentBoundAadTest {
     }
 
     @Test
-    fun bound_slots_require_slot_authentication() {
+    fun opens_an_attachment_stored_without_a_slot() {
+        val out = MailRepository.decrypt_attachment_bytes(b64(seal(null)), b64(nonce), b64(key), "item-1", 3)
+        assertArrayEquals(plaintext, out)
+    }
+
+    @Test
+    fun opens_an_attachment_stored_without_a_slot_from_the_envelope_key() {
+        InboundAttachmentKeyStore.register("item-1", 3, b64(key))
+        val out = MailRepository.decrypt_attachment_bytes(b64(seal(null)), b64(nonce), "", "item-1", 3)
+        assertArrayEquals(plaintext, out)
+    }
+
+    @Test
+    fun refuses_a_tampered_attachment_stored_without_a_slot() {
+        val sealed = seal(null)
+        sealed[0] = (sealed[0].toInt() xor 1).toByte()
         assertThrows(Exception::class.java) {
-            MailRepository.decrypt_attachment_bytes(b64(seal(null)), b64(nonce), b64(key), "item-1", 3)
+            MailRepository.decrypt_attachment_bytes(b64(sealed), b64(nonce), b64(key), "item-1", 3)
         }
     }
 
