@@ -27,11 +27,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.astermail.android.R
 import org.astermail.android.design.AsterMaterial
 import org.astermail.android.design.AsterTheme
 import org.astermail.android.ui.settings.detail.category_settings_section
@@ -49,6 +52,12 @@ class CategoryMuteInstrumentedTest {
 
     private val toggled = mutableListOf<String>()
     private val enabled_changes = mutableListOf<List<String>>()
+
+    private fun mute_description(label: Int, muted: Boolean = false): String {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val action = if (muted) R.string.unmute_category_notifications else R.string.mute_category_notifications
+        return context.getString(action, context.getString(label))
+    }
 
     private fun render(
         enabled: List<String> = listOf("promotions", "social", "updates"),
@@ -71,6 +80,10 @@ class CategoryMuteInstrumentedTest {
                         on_custom_change = {},
                         on_toggle_muted = { toggled.add(it) },
                         on_upgrade = {},
+                        learn_from_moves = false,
+                        learned_sender_count = 0,
+                        on_learn_change = {},
+                        on_forget_learned = {},
                     )
                 }
             }
@@ -81,7 +94,7 @@ class CategoryMuteInstrumentedTest {
     fun an_enabled_category_offers_a_mute_control() {
         render()
         compose_rule
-            .onNodeWithContentDescription("Mute notifications for Promotions")
+            .onNodeWithContentDescription(mute_description(R.string.rules_category_promotions))
             .assertIsDisplayed()
     }
 
@@ -89,7 +102,7 @@ class CategoryMuteInstrumentedTest {
     fun muting_a_category_reports_only_that_category() {
         render()
         compose_rule
-            .onNodeWithContentDescription("Mute notifications for Social")
+            .onNodeWithContentDescription(mute_description(R.string.rules_category_social))
             .performClick()
         compose_rule.waitForIdle()
 
@@ -101,7 +114,7 @@ class CategoryMuteInstrumentedTest {
     fun a_muted_category_offers_the_reverse_control() {
         render(muted = listOf("updates"))
         compose_rule
-            .onNodeWithContentDescription("Unmute notifications for Updates")
+            .onNodeWithContentDescription(mute_description(R.string.rules_category_updates, muted = true))
             .performClick()
         compose_rule.waitForIdle()
 
@@ -112,7 +125,8 @@ class CategoryMuteInstrumentedTest {
     fun a_disabled_category_cannot_be_muted() {
         render(enabled = listOf("social", "updates"))
         compose_rule
-            .onNodeWithContentDescription("Mute notifications for Promotions")
+            .onNodeWithContentDescription(mute_description(R.string.rules_category_promotions), useUnmergedTree = true)
+            .assertHasNoClickAction()
             .performClick()
         compose_rule.waitForIdle()
 
