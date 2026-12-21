@@ -22,6 +22,7 @@
 package org.astermail.android.ui.mail
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class BodyInlineAttachmentsTest {
@@ -106,5 +107,35 @@ class BodyInlineAttachmentsTest {
     @Test
     fun keeps_everything_when_no_html_is_shown() {
         assertEquals(listOf("a"), listed(listOf(attachment("a", pasted_cid)), null, sent = true))
+    }
+
+    @Test
+    fun defers_long_bodies_even_when_the_first_reference_is_at_the_end() {
+        val prefix = "x".repeat(INLINE_REFERENCE_SYNC_LIMIT)
+        val html = prefix + "<img src='CID:logo.png'>"
+        val files = listOf(attachment("logo"), attachment("photo"))
+        assertEquals(emptySet<String>(), initial_inline_references(prefix))
+        assertNull(initial_inline_references(prefix + "x"))
+        assertNull(initial_inline_references(html))
+        assertNull(initial_body_attachments(files, html, sent = false))
+        assertEquals(listOf("photo"), listed(files, html))
+    }
+
+    @Test
+    fun shows_documents_and_unverified_images_immediately_for_long_bodies() {
+        val html = "x".repeat(INLINE_REFERENCE_SYNC_LIMIT + 1) + embedded_body
+        val files = listOf(
+            attachment("report", content_type = "application/pdf"),
+            attachment("photo", pasted_cid, is_unverified = true),
+        )
+        assertEquals(files, initial_body_attachments(files, html, sent = true))
+        assertEquals(files, without_body_inline_attachments(files, html, sent = true))
+    }
+
+    @Test
+    fun filters_small_embedded_images_before_first_display() {
+        val files = listOf(attachment("photo", pasted_cid))
+        assertEquals(emptyList<MessageAttachment>(), initial_body_attachments(files, embedded_body, sent = true))
+        assertEquals(files, initial_body_attachments(files, embedded_body, sent = false))
     }
 }

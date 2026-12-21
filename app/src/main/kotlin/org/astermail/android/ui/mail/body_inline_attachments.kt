@@ -29,6 +29,25 @@ private val GENERATED_INLINE_CID = Regex(
     RegexOption.IGNORE_CASE,
 )
 
+internal const val INLINE_REFERENCE_SYNC_LIMIT = 4096
+
+internal fun initial_inline_references(html: String): Set<String>? =
+    if (html.length <= INLINE_REFERENCE_SYNC_LIMIT && !html.contains("cid:", ignoreCase = true)) emptySet() else null
+
+internal fun initial_body_attachments(
+    attachments: List<MessageAttachment>,
+    body_html: String?,
+    sent: Boolean,
+): List<MessageAttachment>? {
+    if (body_html.isNullOrEmpty()) return attachments
+    val has_candidate = attachments.any {
+        !it.is_unverified && it.content_type.startsWith("image/", ignoreCase = true)
+    }
+    if (!has_candidate) return attachments
+    if (body_html.length > INLINE_REFERENCE_SYNC_LIMIT) return null
+    return without_body_inline_attachments(attachments, body_html, sent)
+}
+
 internal fun without_body_inline_attachments(
     attachments: List<MessageAttachment>,
     body_html: String?,

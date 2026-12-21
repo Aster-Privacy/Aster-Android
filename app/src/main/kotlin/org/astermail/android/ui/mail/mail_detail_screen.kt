@@ -4618,9 +4618,18 @@ internal fun expanded_message(
             if (attachments_loading && !attachments_failed) pending_attachments else emptyList()
         }
         val shown_html = html_part.takeUnless { plain_text_mode || msg.is_undecryptable || msg.is_body_pending }
-        val visible_attachments = remember(loaded_attachments, shown_html, msg.item_type) {
-            without_body_inline_attachments(loaded_attachments, shown_html, msg.item_type == "sent")
+        val sent_copy = msg.item_type == "sent"
+        val attachment_list = remember(loaded_attachments, shown_html, sent_copy) {
+            mutableStateOf(initial_body_attachments(loaded_attachments, shown_html, sent_copy))
         }
+        if (attachment_list.value == null) {
+            LaunchedEffect(attachment_list) {
+                attachment_list.value = withContext(Dispatchers.Default) {
+                    without_body_inline_attachments(loaded_attachments, shown_html, sent_copy)
+                }
+            }
+        }
+        val visible_attachments = attachment_list.value.orEmpty()
         if (visible_attachments.isNotEmpty()) {
             attachment_section(
                 attachments = visible_attachments,
@@ -8424,7 +8433,7 @@ internal fun email_html_view(
     val inline_sig = remember(inline_images) {
         if (inline_images.isEmpty()) 0 else inline_images.keys.sorted().joinToString(",").hashCode()
     }
-    val inline_refs_quick = remember(html) { if (!html.contains("cid:", ignoreCase = true)) emptySet<String>() else null }
+    val inline_refs_quick = remember(html) { initial_inline_references(html) }
     val inline_refs_state = remember(html) { mutableStateOf(inline_refs_quick) }
     LaunchedEffect(html) {
         if (inline_refs_state.value != null) return@LaunchedEffect
