@@ -464,7 +464,7 @@ class StorageRekeyService @Inject constructor(
         if (coverage != BackupCoverage.STALE) return
         if (!backup_retry_allowed(backup_retry_at[user_id], System.currentTimeMillis())) return
         val snapshot = JSONObject(vault.toString())
-        backup_scope.launch { runCatching { refresh_backup_for(KtorResealApi(api_client), snapshot) } }
+        backup_scope.launch { runCatching { refresh_backup_for(KtorResealApi(api_client), snapshot, user_id) } }
     }
 
     private val folder_queue by lazy {
@@ -565,9 +565,9 @@ class StorageRekeyService @Inject constructor(
         api: ResealApi,
         user_id: String,
         builder: RecoveryBackupBuilder,
-        writes_bound: Boolean,
+        bound_before: Boolean,
     ): Boolean {
-        if (!coverage_asked.add(user_id)) return false
+        if (user_id in coverage_asked) return false
         val reply = try {
             api.get(RECOVERY_CODES_STATUS_PATH)
         } catch (cancelled: CancellationException) {
@@ -575,10 +575,11 @@ class StorageRekeyService @Inject constructor(
         } catch (_: Exception) {
             null
         }
-        if (reply == null || reply.error) coverage_asked.remove(user_id)
-        if (reply == null) return false
+        if (reply == null || reply.error || session_key_store.get_user_id() != user_id) return false
         server_backup_generation(reply)?.let(builder::note_server_generation)
-        return status_requests_reseal(reply, writes_bound)
+        val stale = needs_backup_refresh(reply, user_id, bound_before) { session_key_store.get_user_id() }
+        if (!stale && !server_backup_unbound(reply)) coverage_asked.add(user_id)
+        return stale
     }
 
     private suspend fun merge_local_ratchet_keys(updater: VaultUpdater) {
@@ -596,21 +597,22 @@ class StorageRekeyService @Inject constructor(
     private suspend fun refresh_backup_for(
         api: ResealApi,
         vault: JSONObject,
+        user_id: String,
         ask_server: Boolean = false,
     ) = backup_refresh_mutex.withLock {
         val builder = backup_builder ?: return@withLock
-        val user_id = session_key_store.get_user_id() ?: return@withLock
+        if (session_key_store.get_user_id() != user_id) return@withLock
         val marker_key = BACKUP_REFRESH_KEY_PREFIX + user_id
         val key_id = pending_storage_key_id(vault)
         val key_due = key_id != null && prefs?.getString(marker_key, null) != key_id
         val keys = vault_backup_keys(vault)
         val keys_due =
             backup_coverage(recorded_backup_keys(user_id), keys, vault_at_key_cap(vault)) == BackupCoverage.STALE
-        val writes_bound = RecoveryBackupVaultFields.format_v2(vault) ||
-            RecoveryBackupVaultFields.generation(vault) > 0 ||
-            sync_format_readiness.peek(user_id).recovery_backup_v2
+        sync_format_readiness.install_api_if_absent { RatchetApiImpl(api_client) }
+        val bound_before = RecoveryBackupVaultFields.format_v2(vault) ||
+            RecoveryBackupVaultFields.generation(vault) > 0
         val server_stale = !key_due && !keys_due && ask_server &&
-            server_reports_stale(api, user_id, builder, writes_bound)
+            server_reports_stale(api, user_id, builder, bound_before)
         if (!key_due && !keys_due && !server_stale) return@withLock
         val guarded = CoverageBackupBuilder(
             inner = builder,
@@ -622,14 +624,19 @@ class StorageRekeyService @Inject constructor(
             vault_at_cap = { loaded -> vault_at_key_cap(loaded) },
         )
         val updater = session_vault_updater(api, session_key_store)
-        sync_format_readiness.install_api_if_absent { RatchetApiImpl(api_client) }
-        sync_format_readiness.current(user_id)
+        refresh_readiness_for(user_id) { session_key_store.get_user_id() }
+        if (session_key_store.get_user_id() != user_id) return@withLock
         val attempt: suspend () -> BackupRefresh? = {
             try {
                 refresh_recovery_backup(
                     api = api,
-                    load = { updater.latest() },
-                    update = { edit -> vault_recorded(updater.update(edit = edit)) },
+                    load = {
+                        if (session_key_store.get_user_id() != user_id) null
+                        else updater.latest()?.takeIf { session_key_store.get_user_id() == user_id }
+                    },
+                    update = { edit ->
+                        session_key_store.get_user_id() == user_id && vault_recorded(updater.update(edit = edit))
+                    },
                     builder = guarded,
                 )
             } catch (cancelled: CancellationException) {
@@ -639,6 +646,7 @@ class StorageRekeyService @Inject constructor(
             }
         }
         var result = attempt()
+        if (session_key_store.get_user_id() != user_id) return@withLock
         if (result == BackupRefresh.DROPS_PUBLISHED_KEY) {
             try {
                 merge_local_ratchet_keys(updater)
@@ -647,6 +655,7 @@ class StorageRekeyService @Inject constructor(
             } catch (_: Exception) {
             }
             result = attempt()
+            if (session_key_store.get_user_id() != user_id) return@withLock
         }
         when (result) {
             BackupRefresh.REFRESHED -> {
@@ -728,7 +737,7 @@ class StorageRekeyService @Inject constructor(
                 (outcome as? StorageVaultOutcome.Skipped)?.reason,
             )
         runCatching { keep_side_copy(api, vault) }
-        runCatching { refresh_backup_for(api, vault, ask_server = true) }
+        runCatching { refresh_backup_for(api, vault, user_id, ask_server = true) }
         val view = VaultKeyView.of(vault)
         val expected = view.data_kek.orEmpty()
         val materials = { reseal_identity_materials(session_key_store, vault) }

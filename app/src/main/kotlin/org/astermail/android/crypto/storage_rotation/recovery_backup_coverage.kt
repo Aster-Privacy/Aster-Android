@@ -27,6 +27,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.longOrNull
 import org.astermail.android.api.ApiError
 import org.astermail.android.auth.server_side_backup_generation
+import org.astermail.android.crypto.sync_format_readiness
 import org.astermail.android.mail.ratchet.collect_vault_key_fingerprints
 import org.astermail.android.mail.ratchet.max_retained_ratchet_key_sets
 import org.json.JSONObject
@@ -123,6 +124,26 @@ fun server_backup_unbound(reply: ApiReply): Boolean {
 
 fun status_requests_reseal(reply: ApiReply, writes_bound: Boolean): Boolean =
     server_backup_coverage(reply) == false || (writes_bound && server_backup_unbound(reply))
+
+internal suspend fun refresh_readiness_for(user_id: String, current_owner: () -> String?): Boolean? {
+    if (user_id.isBlank() || current_owner() != user_id) return null
+    val readiness = sync_format_readiness.current(user_id)
+    if (current_owner() == user_id) return readiness.recovery_backup_v2_or_unknown
+    sync_format_readiness.invalidate(user_id)
+    return null
+}
+
+internal suspend fun needs_backup_refresh(
+    reply: ApiReply,
+    user_id: String,
+    bound_before: Boolean,
+    current_owner: () -> String?,
+): Boolean {
+    if (user_id.isBlank() || current_owner() != user_id || reply.error) return false
+    if (status_requests_reseal(reply, bound_before)) return true
+    if (!server_backup_unbound(reply)) return false
+    return refresh_readiness_for(user_id, current_owner) == true
+}
 
 class CoverageBackupBuilder(
     private val inner: RecoveryBackupBuilder,
