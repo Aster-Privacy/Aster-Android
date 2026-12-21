@@ -3265,6 +3265,7 @@
     <string name="contact_restored">Контакт восстановлен</string>
     <string name="contact_moved_to_trash">Контакт перемещен в корзину</string>
     <string name="contacts_in_trash_notice">Контакты в корзине удаляются безвозвратно через 30 дней.</string>
+    <string name="contacts_import_skips_summary">Импортировано: %1$d. Пропущено: %2$d. Проверьте пустые и неподдерживаемые поля. В одном файле может быть до %3$d контактов. Достаточно названия компании или номера телефона.</string>
     <string name="contacts_import_empty">В этом файле нет контактов</string>
     <string name="contacts_import_failed">Не удалось импортировать контакты</string>
     <string name="contacts_export_failed">Не удалось экспортировать контакты</string>

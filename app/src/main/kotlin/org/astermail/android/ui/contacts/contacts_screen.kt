@@ -1435,7 +1435,7 @@ private fun trash_pane(
                     Spacer(Modifier.width(AsterSpacing.md))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = contact.name.ifBlank { contact.email },
+                            text = contact.display_name,
                             color = colors.text_primary,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Medium,
@@ -1799,7 +1799,7 @@ private fun merge_dialog(
                         Column(modifier = Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    text = contact.name.ifBlank { contact.email },
+                                    text = contact.display_name,
                                     color = colors.text_primary,
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Medium,
@@ -1936,7 +1936,7 @@ private fun favorites_strip(
                     )
                     Spacer(Modifier.height(AsterSpacing.sm))
                     Text(
-                        text = contact.name.ifBlank { contact.email }.substringBefore(" "),
+                        text = contact.display_name.substringBefore(" "),
                         color = colors.text_secondary,
                         fontSize = 12.sp,
                         maxLines = 1,
@@ -2101,7 +2101,7 @@ internal fun ContactRow(
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = contact.name.ifBlank { contact.email },
+                    text = contact.display_name,
                     color = colors.text_primary,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Normal,

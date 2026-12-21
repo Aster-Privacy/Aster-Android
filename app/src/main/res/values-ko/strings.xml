@@ -3186,6 +3186,7 @@
     <string name="contact_restored">연락처를 복원했습니다</string>
     <string name="contact_moved_to_trash">연락처를 휴지통으로 옮김</string>
     <string name="contacts_in_trash_notice">휴지통에 있는 연락처는 30일 후에 완전히 삭제됩니다.</string>
+    <string name="contacts_import_skips_summary">가져온 연락처: %1$d개. 건너뛴 연락처: %2$d개. 비어 있거나 지원되지 않는 필드를 확인하세요. 파일당 연락처는 최대 %3$d개입니다. 회사 이름이나 전화번호만 있어도 됩니다.</string>
     <string name="contacts_import_empty">해당 파일에서 연락처를 찾을 수 없습니다</string>
     <string name="contacts_import_failed">연락처를 가져오지 못했습니다</string>
     <string name="contacts_export_failed">연락처를 내보내지 못했습니다</string>

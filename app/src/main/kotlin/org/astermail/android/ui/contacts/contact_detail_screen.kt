@@ -304,7 +304,7 @@ fun ContactDetailScreen(
         ) {
             val header_shape = SquircleShape(AsterRadius.xl)
             val header_email = contact.email_entries().firstOrNull()?.value.orEmpty().ifBlank { contact.email }
-            val header_title = contact.name.ifBlank { header_email }
+            val header_title = contact.display_name.ifBlank { header_email }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

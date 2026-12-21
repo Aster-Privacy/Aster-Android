@@ -3361,6 +3361,7 @@
     <string name="contact_restored">Contact restored</string>
     <string name="contact_moved_to_trash">Contact moved to Trash</string>
     <string name="contacts_in_trash_notice">Contacts in Trash are deleted permanently after 30 days.</string>
+    <string name="contacts_import_skips_summary">Imported: %1$d. Skipped: %2$d. Check for missing or unsupported fields and use up to %3$d contacts per file. A company or phone number is enough.</string>
     <string name="contacts_import_empty">No contacts found in that file</string>
     <string name="contacts_import_failed">Couldn\'t import contacts</string>
     <string name="contacts_export_failed">Couldn\'t export contacts</string>

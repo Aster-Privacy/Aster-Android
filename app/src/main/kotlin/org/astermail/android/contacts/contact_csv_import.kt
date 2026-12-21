@@ -498,7 +498,7 @@ private fun put_if_present(obj: JSONObject, key: String, value: String) {
     if (value.isNotBlank()) obj.put(key, value)
 }
 
-fun parse_csv_contacts(text: String): List<Contact> {
+fun parse_csv_contacts(text: String, skipped: () -> Unit = {}): List<Contact> {
     val rows = parse_csv_rows(text)
     if (rows.size < 2) return emptyList()
 
@@ -508,8 +508,13 @@ fun parse_csv_contacts(text: String): List<Contact> {
     val contacts = mutableListOf<Contact>()
 
     for (values in rows.drop(1)) {
-        if (contacts.size >= MAX_IMPORTED_CONTACTS) break
-        build_csv_contact(headers, columns, mapping, values)?.let { contacts.add(it) }
+        if (values.all { it.isBlank() }) continue
+        if (contacts.size >= MAX_IMPORTED_CONTACTS) {
+            skipped()
+            continue
+        }
+        val contact = build_csv_contact(headers, columns, mapping, values)
+        if (contact == null) skipped() else contacts.add(contact)
     }
 
     return contacts
@@ -646,16 +651,20 @@ private fun build_csv_contact(
     val ordered_emails = order_work_second(email_entries)
 
     val phone_entries = mutableListOf<Pair<String, String>>()
+    val custom_labels = mutableMapOf<String, String>()
     val seen_phones = mutableSetOf<String>()
     for (slot in phones.values) {
+        val label = slot.label.orEmpty().trim().removePrefix("*").trim()
         val type = phone_type_of(clean_label(slot.label ?: slot.implied_type))
+        val custom = type == "other" && label.isNotEmpty() && !label.equals("other", true)
         for (phone in slot.values) {
             val digits = phone.replace(Regex("[^\\d+]"), "")
             if (!seen_phones.add(digits.ifEmpty { phone })) continue
+            if (custom) custom_labels[phone] = label
             phone_entries.add(phone to type)
         }
     }
-    val ordered_phones = order_work_second(phone_entries)
+    val ordered_phones = order_work_second(phone_entries, custom_labels.keys)
 
     val address_entries = mutableListOf<JSONObject>()
     for (slot in addresses.values) {
@@ -738,8 +747,6 @@ private fun build_csv_contact(
         if (group_names.none { it.lowercase(Locale.ROOT) == lower }) group_names.add(name)
     }
 
-    if (first_name.isEmpty() && last_name.isEmpty() && ordered_emails.isEmpty()) return null
-
     val primary_address = address_entries.firstOrNull()
     val raw = JSONObject()
     put_if_present(raw, "middle_name", singles["middle_name"].orEmpty())
@@ -759,7 +766,11 @@ private fun build_csv_contact(
     }
 
     val name = listOf(first_name, last_name).filter { it.isNotBlank() }.joinToString(" ")
-        .ifBlank { ordered_emails.first().first }
+        .ifBlank { ordered_emails.firstOrNull()?.first.orEmpty() }
+
+    if (name.isBlank() && raw.length() == 0 && notes.isEmpty() && clean_events.isEmpty() &&
+        singles["company"].isNullOrBlank() && singles["job_title"].isNullOrBlank() && birthday.isBlank()
+    ) return null
 
     return Contact(
         id = "",
@@ -787,7 +798,7 @@ private fun build_csv_contact(
         events = clean_events.takeIf { it.isNotEmpty() },
     ).with_typed_fields(
         emails = ordered_emails.map { (value, type) -> ContactEntry(value, type) },
-        phones = ordered_phones.map { (value, type) -> ContactEntry(value, type) },
+        phones = ordered_phones.map { (value, type) -> ContactEntry(value, type, custom_labels[value].orEmpty()) },
         addresses = address_entries.map { entry ->
             ContactPostal(
                 street = entry.optString("street", ""),
@@ -806,13 +817,13 @@ private fun work_slot(entries: List<Pair<String, String>>): String {
     return if (second.second == "work") second.first else ""
 }
 
-private fun order_work_second(entries: List<Pair<String, String>>): List<Pair<String, String>> {
+private fun order_work_second(entries: List<Pair<String, String>>, labeled: Set<String> = emptySet()): List<Pair<String, String>> {
     if (entries.size < 2) return entries
     val primary_index = entries.indices.firstOrNull { entries[it].second != "work" } ?: 0
     val work_index = entries.indices.firstOrNull { it != primary_index && entries[it].second == "work" }
     val rest = entries.filterIndexed { index, _ -> index != primary_index && index != work_index }
     if (work_index != null) return listOf(entries[primary_index], entries[work_index]) + rest
     val untyped = rest.first()
-    val second = if (untyped.second == "other") untyped.first to "work" else untyped
+    val second = if (untyped.second == "other" && untyped.first !in labeled) untyped.first to "work" else untyped
     return listOf(entries[primary_index], second) + rest.drop(1)
 }

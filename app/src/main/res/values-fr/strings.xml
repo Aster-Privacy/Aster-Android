@@ -3265,6 +3265,7 @@
     <string name="contact_restored">Contact restauré</string>
     <string name="contact_moved_to_trash">Contact déplacé vers la corbeille</string>
     <string name="contacts_in_trash_notice">Les contacts placés dans la corbeille sont supprimés définitivement au bout de 30 jours.</string>
+    <string name="contacts_import_skips_summary">Contacts importés : %1$d. Ignorés : %2$d. Vérifiez les champs manquants ou non pris en charge. Limitez chaque fichier à %3$d contacts. Un nom d’entreprise ou un numéro de téléphone suffit.</string>
     <string name="contacts_import_empty">Aucun contact trouvé dans ce fichier</string>
     <string name="contacts_import_failed">Impossible d\'importer les contacts</string>
     <string name="contacts_export_failed">Impossible d\'exporter les contacts</string>

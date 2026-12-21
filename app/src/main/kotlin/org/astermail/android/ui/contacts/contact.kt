@@ -62,6 +62,11 @@ data class Contact(
     val events: List<ContactEvent>? = null,
     val created_at: String = "",
 ) {
+    val display_name: String
+        get() = name.ifBlank { email }.ifBlank { company }.ifBlank { phone }
+            .ifBlank { title }.ifBlank { website }.ifBlank { address }.ifBlank { city }
+            .ifBlank { notes.lineSequence().firstOrNull().orEmpty() }.ifBlank { birthday }
+
     fun event_entries(): List<ContactEvent> = resolve_contact_events(events, birthday)
 
     fun with_events(list: List<ContactEvent>): Contact {

@@ -3319,6 +3319,7 @@
     <string name="contact_restored">تمت استعادة جهة الاتصال</string>
     <string name="contact_moved_to_trash">تم نقل جهة الاتصال إلى المهملات</string>
     <string name="contacts_in_trash_notice">تُحذف جهات الاتصال الموجودة في المهملات نهائيًا بعد 30 يومًا.</string>
+    <string name="contacts_import_skips_summary">تم الاستيراد: %1$d. تم التخطي: %2$d. تحقق من الحقول الناقصة أو غير المدعومة. الحد الأقصى لكل ملف %3$d جهة اتصال. يكفي اسم الشركة أو رقم الهاتف.</string>
     <string name="contacts_import_empty">لم يتم العثور على جهات اتصال في هذا الملف</string>
     <string name="contacts_import_failed">تعذّر استيراد جهات الاتصال</string>
     <string name="contacts_export_failed">تعذّر تصدير جهات الاتصال</string>

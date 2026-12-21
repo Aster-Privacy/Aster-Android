@@ -3212,6 +3212,7 @@
     <string name="contact_restored">Kontakt wiederhergestellt</string>
     <string name="contact_moved_to_trash">Kontakt in den Papierkorb verschoben</string>
     <string name="contacts_in_trash_notice">Kontakte im Papierkorb werden nach 30 Tagen endgültig gelöscht.</string>
+    <string name="contacts_import_skips_summary">Importiert: %1$d. Übersprungen: %2$d. Prüfe, ob Felder fehlen oder nicht unterstützt werden. Pro Datei sind bis zu %3$d Kontakte möglich. Eine Firma oder Telefonnummer reicht aus.</string>
     <string name="contacts_import_empty">In dieser Datei wurden keine Kontakte gefunden</string>
     <string name="contacts_import_failed">Kontakte konnten nicht importiert werden</string>
     <string name="contacts_export_failed">Kontakte konnten nicht exportiert werden</string>
