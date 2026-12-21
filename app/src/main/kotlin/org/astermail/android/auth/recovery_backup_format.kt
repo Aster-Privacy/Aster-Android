@@ -81,6 +81,11 @@ object RecoveryBackupVaultFields {
     }
 }
 
+fun is_older_recovery_backup(vault: JSONObject): Boolean =
+    org.astermail.android.crypto.storage_rotation.vault_recovery_codes(vault).isNotEmpty() &&
+        !RecoveryBackupVaultFields.format_v2(vault) &&
+        RecoveryBackupVaultFields.generation(vault) == 0L
+
 class RecoveryBackupStaleException : IllegalStateException("recovery backup is older than one this device has seen")
 
 class RecoveryBackupOtherAccountException : IllegalStateException("recovery backup belongs to another account")

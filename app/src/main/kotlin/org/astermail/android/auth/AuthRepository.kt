@@ -3942,6 +3942,20 @@ class AuthRepository @Inject constructor(
         }
     }
 
+    suspend fun recovery_backup_needs_renewal(): Boolean = withContext(Dispatchers.Default) {
+        val user_id = session_key_store.get_user_id() ?: return@withContext false
+        val passphrase = session_key_store.get_passphrase() ?: return@withContext false
+        try {
+            val vault = vault_updates.with_passphrase(passphrase).latest()?.vault ?: return@withContext false
+            is_older_recovery_backup(vault) &&
+                org.astermail.android.crypto.sync_format_readiness.current(user_id)
+                    .recovery_backup_v2_or_unknown == true &&
+                session_key_store.get_user_id() == user_id
+        } finally {
+            passphrase.fill(0)
+        }
+    }
+
     suspend fun rotate_recovery_codes(step_up_token: String): List<String> =
         withContext(Dispatchers.Default) { rotate_recovery_codes_off_main(step_up_token) }
 
