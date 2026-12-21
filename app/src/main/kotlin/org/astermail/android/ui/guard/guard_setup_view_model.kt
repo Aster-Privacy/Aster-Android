@@ -135,6 +135,11 @@ fun guard_is_disabled(t: Throwable): Boolean = t is ApiError.NotFoundError || ap
 
 fun guard_is_on(status: GuardStatus): Boolean = status.switches != 0
 
+private fun guard_setup_ui.confirmed_by(status: GuardStatus): Boolean =
+    guard_is_on(status) &&
+        (status.switches and switches) == switches &&
+        (status.hold_scopes and scopes) == scopes
+
 fun guard_setup_notice_on_code(state: guard_setup_ui): Boolean = state.show_totp && (
     state.notice == guard_setup_notice.totp_required ||
         state.notice == guard_setup_notice.totp_used ||
@@ -520,7 +525,12 @@ class GuardSetupViewModel @Inject constructor(
                 return
             }
             if (deps.user_id() != user) throw GuardPasskeyException(guard_passkey_failure.account_changed)
-            api.put_switches(ui.switches, ui.scopes, action)
+            val status = api.put_switches(ui.switches, ui.scopes, action)
+            if (deps.user_id() != user) throw GuardPasskeyException(guard_passkey_failure.account_changed)
+            if (!ui.confirmed_by(status)) {
+                to_activation_retry(guard_setup_notice.failed, null)
+                return
+            }
             to_done()
         } catch (t: CancellationException) {
             throw t

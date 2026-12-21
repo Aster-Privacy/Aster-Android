@@ -512,6 +512,16 @@ class GuardSetupViewModelTest {
         vm.back()
         assertEquals(guard_setup_step.confirm_rescue, vm.state.value.step)
 
+        for (unconfirmed in listOf(GuardStatus(), enrolled_on_status().copy(hold_scopes = 0))) {
+            coEvery { api.put_switches(any(), any(), any()) } returns unconfirmed
+            assertTrue(vm.confirm_rescue(soft_signer()))
+            advanceUntilIdle()
+            assertEquals(guard_setup_step.confirm_rescue, vm.state.value.step)
+            assertEquals(guard_setup_notice.failed, vm.state.value.notice)
+            assertTrue(vm.state.value.activation_pending)
+            assertEquals(device, store.device_id(user))
+        }
+
         coEvery { api.put_switches(any(), any(), any()) } returns enrolled_on_status()
         assertTrue(vm.confirm_rescue(soft_signer()))
         advanceUntilIdle()
@@ -519,7 +529,7 @@ class GuardSetupViewModelTest {
         assertNull(vm.state.value.notice)
         assertFalse(vm.state.value.activation_pending)
         coVerify(exactly = 1) { api.setup(any()) }
-        coVerify(exactly = 2) { api.put_switches(any(), any(), any()) }
+        coVerify(exactly = 4) { api.put_switches(any(), any(), any()) }
     }
 
     @Test
