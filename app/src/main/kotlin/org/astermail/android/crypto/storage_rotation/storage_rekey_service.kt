@@ -787,6 +787,7 @@ class StorageRekeyService @Inject constructor(
                     refused_old_keys = refused_old,
                     constant_materials = materials,
                     held_old_keys = held_old,
+                    owner_id = user_id,
                 )
             } finally {
                 extra_old.forEach { it.fill(0) }
@@ -819,6 +820,7 @@ class StorageRekeyService @Inject constructor(
                         extra_old_keys = sweep_extra_old,
                         held_old_keys = sweep_held_old,
                         held_moves = PrefsProgressStore(prefs, LEGACY_KEY_SWEEP_STEP + "_moves_" + user_id),
+                        owner_id = user_id,
                     )
                 } finally {
                     legacy_keys.forEach { it.fill(0) }
@@ -882,6 +884,7 @@ class StorageRekeyService @Inject constructor(
                 verify_held_old = reseal_held_keks(session_key_store)
                 run_public_constant_verify(
                     view = view,
+                    owner_id = user_id,
                     api = GatedResealApi(api, sleep = { delay(it) }, is_cancelled = is_cancelled),
                     store = PrefsProgressStore(prefs, PUBLIC_CONSTANT_VERIFY_STEP + "_" + user_id),
                     use_pending = { session_key_store.public_constant_use_pending() },

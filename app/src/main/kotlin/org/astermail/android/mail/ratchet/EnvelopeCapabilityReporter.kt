@@ -42,6 +42,7 @@ data class EnvelopeCapabilityReport(
     val recovery_backup_version: Int = 0,
     val session_tag: String = "",
     val recovery_lane_version: Int = 0,
+    val stored_field_version: Int = 0,
 )
 
 interface EnvelopeCapabilityStore {
@@ -78,6 +79,7 @@ class SharedPrefsEnvelopeCapabilityStore(private val context: Context) : Envelop
             parts.getOrNull(8)?.toIntOrNull() ?: 0,
             parts.getOrElse(9) { "" },
             parts.getOrNull(10)?.toIntOrNull() ?: 0,
+            parts.getOrNull(11)?.toIntOrNull() ?: 0,
         )
     }
 
@@ -85,7 +87,7 @@ class SharedPrefsEnvelopeCapabilityStore(private val context: Context) : Envelop
         prefs().edit()
             .putString(
                 LAST_REPORTED_PREFIX + user_id,
-                "${report.at_ms}|${report.identity_fingerprint}|${report.pq_identity_fingerprint}|${report.pgp_external_version}|${report.address_identity_version}|${report.bound_envelope_version}|${report.x3dh_max_version}|${report.ratchet_sync_version}|${report.recovery_backup_version}|${report.session_tag}|${report.recovery_lane_version}",
+                "${report.at_ms}|${report.identity_fingerprint}|${report.pq_identity_fingerprint}|${report.pgp_external_version}|${report.address_identity_version}|${report.bound_envelope_version}|${report.x3dh_max_version}|${report.ratchet_sync_version}|${report.recovery_backup_version}|${report.session_tag}|${report.recovery_lane_version}|${report.stored_field_version}",
             )
             .apply()
     }
@@ -136,6 +138,7 @@ class EnvelopeCapabilityReporter(
             last.recovery_backup_version == RECOVERY_BACKUP_VERSION &&
             last.session_tag == session_tag &&
             last.recovery_lane_version == recovery_lane_version &&
+            last.stored_field_version == STORED_FIELD_VERSION &&
             (last.x3dh_max_version.takeIf { it > 0 } ?: X3DH_MAX_VERSION) == x3dh_max_version &&
             now - last.at_ms in 0 until REPORT_INTERVAL_MS
         ) {
@@ -159,6 +162,7 @@ class EnvelopeCapabilityReporter(
                     ratchet_sync_version = RATCHET_SYNC_VERSION,
                     recovery_backup_version = RECOVERY_BACKUP_VERSION,
                     recovery_lane_version = recovery_lane_version.takeIf { it > 0 },
+                    stored_field_version = STORED_FIELD_VERSION,
                 ),
             )
         }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
@@ -179,6 +183,7 @@ class EnvelopeCapabilityReporter(
                     RECOVERY_BACKUP_VERSION,
                     session_tag,
                     recovery_lane_version,
+                    STORED_FIELD_VERSION,
                 ),
             )
         }
@@ -224,6 +229,7 @@ class EnvelopeCapabilityReporter(
         const val BOUND_ENVELOPE_VERSION: Int = 2
         const val RATCHET_SYNC_VERSION: Int = 3
         const val RECOVERY_BACKUP_VERSION: Int = 2
+        const val STORED_FIELD_VERSION: Int = 1
         const val RECOVERY_LANE_VERSION: Int = RecoveryLaneKeyed.VERSION
         const val ADDRESS_IDENTITY_VERSION: Int = AddressIdentityDirectory.ADDRESS_IDENTITY_VERSION
         const val PLATFORM: String = "android"
