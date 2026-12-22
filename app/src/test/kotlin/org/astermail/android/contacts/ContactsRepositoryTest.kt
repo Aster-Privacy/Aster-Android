@@ -539,7 +539,7 @@ class ContactsRepositoryTest {
 
     @Test
     fun `update_contact changes and clears pronouns`() = runTest {
-        val contact = Contact(id = "c_pro", name = "Alice", raw_json = """{"first_name":"Alice","pronouns":"she/her"}""")
+        val contact = Contact(id = "c_pro", name = "Alice", email = "", raw_json = """{"first_name":"Alice","pronouns":"she/her"}""")
         assertEquals("they/them", saved_json(contact.copy(pronouns = "they/them")).getString("pronouns"))
         assertFalse(saved_json(contact.copy(pronouns = "")).has("pronouns"))
     }
@@ -556,7 +556,7 @@ class ContactsRepositoryTest {
     fun `pronouns travel only inside the ciphertext`() = runTest {
         val captured = slot<org.astermail.android.api.contacts.CreateContactRequest>()
         coEvery { contacts_api.create_contact(capture(captured)) } returns CreateContactResponse(id = "c_new", success = true)
-        assertTrue(repo.create_contact(Contact(id = "", name = "Alice", pronouns = "they/them")).isSuccess)
+        assertTrue(repo.create_contact(Contact(id = "", name = "Alice", email = "", pronouns = "they/them")).isSuccess)
         assertFalse(captured.captured.toString().contains("they/them"))
         val json = decrypt_request_json(captured.captured.encrypted_data, captured.captured.data_nonce)
         assertEquals("they/them", json.getString("pronouns"))
