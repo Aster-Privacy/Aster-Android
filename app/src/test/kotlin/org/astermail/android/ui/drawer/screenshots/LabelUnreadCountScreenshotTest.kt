@@ -26,6 +26,8 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -73,6 +75,7 @@ import org.astermail.android.settings.SettingsViewModel
 import org.astermail.android.ui.drawer.DrawerContent
 import org.astermail.android.ui.drawer.drawer_folder_item
 import org.astermail.android.ui.drawer.drawer_label_item
+import org.astermail.android.ui.mail.tag_picker_sheet
 import org.astermail.android.ui.settings.detail.LabelsScreen
 import org.astermail.android.ui.settings.settings_search_screen
 import org.junit.After
@@ -298,6 +301,69 @@ class LabelUnreadCountScreenshotTest(private val dark: Boolean) {
         assertFalse(work.contentEquals(travel))
         assertTrue(travel.contentEquals(icon_pixels("Tagged")))
         assertTrue(receipts.contentEquals(icon_pixels("Older")))
+    }
+
+    private fun top_window(): Bitmap = compose_rule.runOnIdle {
+        val global_class = Class.forName("android.view.WindowManagerGlobal")
+        val global = global_class.getMethod("getInstance").invoke(null)
+        @Suppress("UNCHECKED_CAST")
+        val names = global_class.getMethod("getViewRootNames").invoke(global) as Array<String>
+        val get_root = global_class.getMethod("getRootView", String::class.java)
+        val view = names.mapNotNull { get_root.invoke(global, it) as? View }.last { it.width > 0 && it.height > 0 }
+        Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
+    }
+
+    @Test
+    fun label_picker_draws_the_icon_of_each_label() {
+        fun tag(token: String, name: String, icon: String?, order: Int) = TagItem(
+            id = token,
+            tag_token = token,
+            encrypted_name = name,
+            name_nonce = "",
+            encrypted_color = "#3b82f6",
+            encrypted_icon = icon,
+            sort_order = order,
+        )
+        show {
+            tag_picker_sheet(
+                title = "Edit labels",
+                empty_message = "",
+                items = listOf(
+                    tag("t1", "Work", "briefcase", 0),
+                    tag("t2", "Receipts", "receipt", 1),
+                    tag("t3", "Travel", null, 2),
+                    tag("t4", "Tagged", "tag", 3),
+                ),
+                on_close = {},
+                on_pick = {},
+            )
+        }
+        val window = top_window()
+        fun pixels(name: String): IntArray {
+            val bounds = compose_rule.onNodeWithText(name, useUnmergedTree = true).fetchSemanticsNode().boundsInWindow
+            val width = with(compose_rule.density) { 34.dp.roundToPx() }
+            val height = with(compose_rule.density) { 22.dp.roundToPx() }
+            return IntArray(width * height).also {
+                window.getPixels(
+                    it,
+                    0,
+                    width,
+                    bounds.left.toInt() - width,
+                    bounds.center.y.toInt() - height / 2,
+                    width,
+                    height,
+                )
+            }
+        }
+        val work = pixels("Work")
+        val travel = pixels("Travel")
+        assertFalse(work.contentEquals(pixels("Receipts")))
+        assertFalse(work.contentEquals(travel))
+        assertTrue(travel.contentEquals(pixels("Tagged")))
+        val dir = File(System.getProperty("user.dir"), "build/screenshots/label_unread").apply { mkdirs() }
+        File(dir, "label_picker_${if (dark) "dark" else "light"}.png").outputStream().use {
+            window.compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
     }
 
     @Test
