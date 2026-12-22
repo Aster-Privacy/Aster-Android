@@ -314,6 +314,7 @@
     <string name="draft_saved">Concept opgeslagen</string>
     <string name="e2e_recipient_description">Berichten aan deze ontvanger worden versleuteld met hun identiteitssleutel. Alleen zij kunnen ze lezen.</string>
     <string name="transit_recipient_description">Berichten aan deze ontvanger worden versleuteld tijdens verzending via TLS. De server van de ontvanger kan ze mogelijk lezen.</string>
+    <string name="transit_from_aster_description">Dit bericht komt van Aster, dus Aster kende de inhoud bij het verzenden. Het is beschermd tijdens verzending, maar niet end-to-end versleuteld.</string>
     <string name="format">Opmaak</string>
     <string name="bold">Vet</string>
     <string name="italic">Cursief</string>
@@ -3960,6 +3961,8 @@
     <string name="review_keys_left_locked">Je versleutelingssleutels blijven behouden, maar zijn nog vergrendeld met je vorige wachtwoord. Selecteer Gegevens herstellen in de banner en voer dat wachtwoord in om je e-mail te lezen.</string>
     <string name="date_headers">Datumkoppen</string>
     <string name="date_headers_description">Groepeert e-mails onder kopjes zoals Vandaag, Gisteren en Vorige week. Elke groep kan via het kopje worden ingeklapt.</string>
+    <string name="show_label_unread_count">Aantal ongelezen bij labels tonen</string>
+    <string name="show_label_unread_count_description">Toont in de zijbalk naast elk label het aantal ongelezen gesprekken.</string>
     <string name="date_group_today">Vandaag</string>
     <string name="date_group_yesterday">Gisteren</string>
     <string name="date_group_this_week">Deze week</string>
@@ -3979,4 +3982,10 @@
     <string name="copy_display_address">Weergaveadres kopiëren</string>
     <string name="copy_aster_address">Aster-adres kopiëren</string>
     <string name="plan_required_for_display_address">%1$s-abonnement vereist om een weergaveadres te kiezen</string>
+    <string name="sending_limited_title">Verzenden is beperkt</string>
+    <string name="sending_limited_body_upgrade">We hebben verzenden voor dit account beperkt terwijl we ongebruikelijke activiteit controleren. Je kunt al je e-mail nog steeds lezen, doorzoeken en exporteren. Door te upgraden naar een betaald abonnement wordt je account geverifieerd en verzenden weer ingeschakeld.</string>
+    <string name="sending_limited_body">We hebben verzenden voor dit account beperkt terwijl we ongebruikelijke activiteit controleren. Je kunt al je e-mail nog steeds lezen, doorzoeken en exporteren.</string>
+    <string name="sending_limited_upgrade_action">Upgraden om te verifiëren</string>
+    <string name="alias_removed_for_safety">Verwijderd voor de veiligheid</string>
+    <string name="alias_removed_for_safety_description">Deze alias is verwijderd omdat het leek alsof iemand zich ermee als een ander zou kunnen voordoen.</string>
 </resources>

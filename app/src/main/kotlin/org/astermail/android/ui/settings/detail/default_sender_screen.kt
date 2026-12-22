@@ -72,10 +72,10 @@ fun DefaultSenderScreen(on_back: () -> Unit) {
         val options = mutableListOf<String>()
         if (user_email.isNotBlank()) options.add(user_email)
         state.aliases
-            .filter { it.is_enabled && !it.decryption_failed && is_sendable_address(it.address) }
+            .filter { it.can_send && !it.decryption_failed && is_sendable_address(it.address) }
             .forEach { if (it.address !in options) options.add(it.address) }
         state.custom_domain_addresses
-            .filter { it.is_enabled && !it.decryption_failed && is_sendable_address(it.address) }
+            .filter { it.can_send && !it.decryption_failed && is_sendable_address(it.address) }
             .forEach { if (it.address !in options) options.add(it.address) }
         external_senders.keys.forEach { if (is_sendable_address(it) && it !in options) options.add(it) }
         options

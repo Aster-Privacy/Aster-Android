@@ -314,6 +314,7 @@
     <string name="draft_saved">تم حفظ المسودة</string>
     <string name="e2e_recipient_description">الرسائل إلى هذا المستلم مشفرة بمفتاح هويته. هو فقط يمكنه قراءتها.</string>
     <string name="transit_recipient_description">الرسائل إلى هذا المستلم مشفرة أثناء النقل باستخدام TLS. قد يتمكن خادم المستلم من قراءتها.</string>
+    <string name="transit_from_aster_description">هذه الرسالة من Aster، لذا كانت Aster تعرف محتواها عند إرسالها. وهي محمية أثناء النقل، لكنها غير مشفرة من طرف إلى طرف.</string>
     <string name="format">تنسيق</string>
     <string name="bold">غامق</string>
     <string name="italic">مائل</string>
@@ -4095,6 +4096,8 @@
     <string name="review_keys_left_locked">تم الاحتفاظ بمفاتيح التشفير لكنها لا تزال مقفلة بكلمة المرور السابقة. لقراءة بريدك، اختر استعادة البيانات في الشريط وأدخل كلمة المرور تلك.</string>
     <string name="date_headers">عناوين التاريخ</string>
     <string name="date_headers_description">يجمع الرسائل تحت عناوين مثل اليوم وأمس والأسبوع الماضي. يمكن طي كل مجموعة من عنوانها.</string>
+    <string name="show_label_unread_count">إظهار عدد غير المقروء على التصنيفات</string>
+    <string name="show_label_unread_count_description">يعرض عدد المحادثات غير المقروءة بجانب كل تصنيف في الشريط الجانبي.</string>
     <string name="date_group_today">اليوم</string>
     <string name="date_group_yesterday">أمس</string>
     <string name="date_group_this_week">هذا الأسبوع</string>
@@ -4114,4 +4117,10 @@
     <string name="copy_display_address">نسخ عنوان العرض</string>
     <string name="copy_aster_address">نسخ عنوان Aster</string>
     <string name="plan_required_for_display_address">يلزم اشتراك %1$s لاختيار عنوان عرض</string>
+    <string name="sending_limited_title">الإرسال محدود</string>
+    <string name="sending_limited_body_upgrade">لقد قيّدنا الإرسال من هذا الحساب أثناء مراجعة بعض النشاط غير المعتاد. لا يزال بإمكانك قراءة كل بريدك والبحث فيه وتصديره. تؤدي الترقية إلى خطة مدفوعة إلى التحقق من حسابك وإعادة تفعيل الإرسال.</string>
+    <string name="sending_limited_body">لقد قيّدنا الإرسال من هذا الحساب أثناء مراجعة بعض النشاط غير المعتاد. لا يزال بإمكانك قراءة كل بريدك والبحث فيه وتصديره.</string>
+    <string name="sending_limited_upgrade_action">الترقية للتحقق</string>
+    <string name="alias_removed_for_safety">أُزيل حفاظًا على السلامة</string>
+    <string name="alias_removed_for_safety_description">أُزيل هذا الاسم المستعار لأنه بدا أنه قد يُستخدم لانتحال شخصية شخص آخر.</string>
 </resources>

@@ -505,6 +505,7 @@
     <string name="recipients_required">कम से कम एक प्राप्तकर्ता जोड़ें</string>
     <string name="e2e_recipient_description">इस प्राप्तकर्ता को भेजे संदेश उनकी पहचान कुंजी से एन्क्रिप्ट होते हैं। उन्हें सिर्फ़ वही पढ़ सकते हैं।</string>
     <string name="transit_recipient_description">इस प्राप्तकर्ता को भेजे संदेश रास्ते में TLS से एन्क्रिप्ट होते हैं। हो सकता है प्राप्तकर्ता का सर्वर उन्हें पढ़ सके।</string>
+    <string name="transit_from_aster_description">यह संदेश Aster की ओर से है, इसलिए भेजते समय Aster को इसकी सामग्री पता थी। यह रास्ते में सुरक्षित है, लेकिन एंड-टू-एंड एन्क्रिप्टेड नहीं है।</string>
     <string name="phishing_signal_authentication_failed">%1$s प्रेषक प्रमाणीकरण में पास नहीं हुआ</string>
     <string name="identity_changed_title">एन्क्रिप्शन कुंजी बदल गई</string>
     <string name="identity_changed_description">%1$s की एन्क्रिप्शन कुंजी उससे अलग है जो आपने पहले देखी थी। ऐसा तब होता है जब कोई नए डिवाइस पर साइन इन करता है या अपना खाता रीसेट करता है, लेकिन इसका मतलब यह भी हो सकता है कि कोई आपके संदेश बीच में पढ़ रहा है। इस बातचीत पर भरोसा करने से पहले उनसे किसी दूसरे माध्यम पर पुष्टि करें।</string>
@@ -3852,6 +3853,8 @@
     <string name="review_keys_left_locked">आपकी एन्क्रिप्शन कुंजियां रखी गई हैं, लेकिन अब भी आपके पिछले पासवर्ड से लॉक हैं। अपना मेल पढ़ने के लिए बैनर में डेटा वापस पाएं चुनें और वह पासवर्ड डालें।</string>
     <string name="date_headers">तारीख़ शीर्षक</string>
     <string name="date_headers_description">ईमेल को आज, कल और पिछला हफ़्ता जैसे शीर्षकों के नीचे समूहित करता है। हर समूह को उसके शीर्षक से समेटा जा सकता है।</string>
+    <string name="show_label_unread_count">लेबल पर अपठित संख्या दिखाएँ</string>
+    <string name="show_label_unread_count_description">साइडबार में हर लेबल के आगे अपठित बातचीत की संख्या दिखाता है।</string>
     <string name="date_group_today">आज</string>
     <string name="date_group_yesterday">कल</string>
     <string name="date_group_this_week">इस हफ़्ते</string>
@@ -3871,4 +3874,10 @@
     <string name="copy_display_address">प्रदर्शित पता कॉपी करें</string>
     <string name="copy_aster_address">Aster पता कॉपी करें</string>
     <string name="plan_required_for_display_address">प्रदर्शित पता चुनने के लिए %1$s प्लान आवश्यक है</string>
+    <string name="sending_limited_title">भेजना सीमित है</string>
+    <string name="sending_limited_body_upgrade">हम कुछ असामान्य गतिविधि की समीक्षा कर रहे हैं, इसलिए हमने इस खाते से भेजना सीमित कर दिया है। आप अब भी अपने सभी मेल पढ़, खोज और एक्सपोर्ट कर सकते हैं। सशुल्क प्लान में अपग्रेड करने से आपका खाता सत्यापित हो जाता है और भेजना फिर से चालू हो जाता है।</string>
+    <string name="sending_limited_body">हम कुछ असामान्य गतिविधि की समीक्षा कर रहे हैं, इसलिए हमने इस खाते से भेजना सीमित कर दिया है। आप अब भी अपने सभी मेल पढ़, खोज और एक्सपोर्ट कर सकते हैं।</string>
+    <string name="sending_limited_upgrade_action">सत्यापित करने के लिए अपग्रेड करें</string>
+    <string name="alias_removed_for_safety">सुरक्षा के लिए हटाया गया</string>
+    <string name="alias_removed_for_safety_description">यह एलियास इसलिए हटाया गया क्योंकि ऐसा लगा कि इसका उपयोग किसी और का रूप धारण करने के लिए किया जा सकता है।</string>
 </resources>

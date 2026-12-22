@@ -314,6 +314,7 @@
     <string name="draft_saved">Rascunho guardado</string>
     <string name="e2e_recipient_description">As mensagens para este destinatário são encriptadas com a chave de identidade do mesmo. Só o destinatário as pode ler.</string>
     <string name="transit_recipient_description">As mensagens para este destinatário são encriptadas em trânsito através de TLS. O servidor do destinatário poderá conseguir lê-las.</string>
+    <string name="transit_from_aster_description">Esta mensagem é da Aster, pelo que a Aster conhecia o seu conteúdo ao enviá-la. Está protegida em trânsito, mas não encriptada de ponta a ponta.</string>
     <string name="format">Formatar</string>
     <string name="bold">Negrito</string>
     <string name="italic">Itálico</string>
@@ -3986,6 +3987,8 @@
     <string name="review_keys_left_locked">As suas chaves de encriptação são mantidas, mas continuam bloqueadas com a palavra-passe anterior. Para ler o seu correio, selecione Recuperar dados no aviso e introduza essa palavra-passe.</string>
     <string name="date_headers">Cabeçalhos de data</string>
     <string name="date_headers_description">Agrupa os e-mails sob cabeçalhos como Hoje, Ontem e Semana passada. Cada cabeçalho pode recolher o seu grupo.</string>
+    <string name="show_label_unread_count">Mostrar o número de não lidos nas etiquetas</string>
+    <string name="show_label_unread_count_description">Mostra o número de conversas não lidas junto a cada etiqueta na barra lateral.</string>
     <string name="date_group_today">Hoje</string>
     <string name="date_group_yesterday">Ontem</string>
     <string name="date_group_this_week">Esta semana</string>
@@ -4005,4 +4008,10 @@
     <string name="copy_display_address">Copiar endereço de apresentação</string>
     <string name="copy_aster_address">Copiar endereço Aster</string>
     <string name="plan_required_for_display_address">Plano %1$s necessário para escolher um endereço de apresentação</string>
+    <string name="sending_limited_title">O envio está limitado</string>
+    <string name="sending_limited_body_upgrade">Limitámos o envio nesta conta enquanto analisamos uma atividade invulgar. Pode continuar a ler, pesquisar e exportar todo o seu correio. A atualização para um plano pago verifica a sua conta e volta a ativar o envio.</string>
+    <string name="sending_limited_body">Limitámos o envio nesta conta enquanto analisamos uma atividade invulgar. Pode continuar a ler, pesquisar e exportar todo o seu correio.</string>
+    <string name="sending_limited_upgrade_action">Atualizar para verificar</string>
+    <string name="alias_removed_for_safety">Removido por segurança</string>
+    <string name="alias_removed_for_safety_description">Este alias foi removido porque parecia poder ser usado para se fazer passar por outra pessoa.</string>
 </resources>

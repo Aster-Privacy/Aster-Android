@@ -131,13 +131,13 @@ private fun invite_card_body(msg: ThreadMessage, my_email: String, sender_identi
     ) {
         val addresses = buildList {
             settings.aliases.filter { !it.decryption_failed }.forEach {
-                add(invite_identity_address(it.address, invite_sender_type.alias, it.is_enabled, it.alias_address_hash, it.encrypted_display_name))
+                add(invite_identity_address(it.address, invite_sender_type.alias, it.can_send, it.alias_address_hash, it.encrypted_display_name))
             }
             settings.custom_domain_addresses.filter { !it.decryption_failed }.forEach {
-                add(invite_identity_address(it.address, invite_sender_type.domain, it.is_enabled, it.local_part_hash, it.encrypted_display_name))
+                add(invite_identity_address(it.address, invite_sender_type.domain, it.can_send, it.local_part_hash, it.encrypted_display_name))
             }
             settings.ghost_aliases.filter { !it.decryption_failed && it.decrypted_address.contains('@') }.forEach {
-                add(invite_identity_address(it.decrypted_address, invite_sender_type.ghost, it.is_enabled, it.alias_address_hash, null))
+                add(invite_identity_address(it.decrypted_address, invite_sender_type.ghost, it.can_send, it.alias_address_hash, null))
             }
         }
         build_invite_identity(

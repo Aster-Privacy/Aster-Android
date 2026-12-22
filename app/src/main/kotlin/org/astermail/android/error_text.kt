@@ -24,6 +24,7 @@ package org.astermail.android
 import android.content.Context
 import kotlinx.coroutines.CancellationException
 import org.astermail.android.api.ApiError
+import org.astermail.android.api.SENDING_LIMITED_CODE
 import org.astermail.android.api.server_supplied_detail
 import org.astermail.android.auth.LegacyLoginSaltException
 import org.astermail.android.auth.LoginSaltCheck
@@ -122,6 +123,7 @@ private fun server_code_of(t: Throwable): String? = when (t) {
     else -> null
 }
 
+const val ALIAS_REMOVED_FOR_SAFETY_CODE = "ALIAS_REMOVED_FOR_SAFETY"
 private const val VAULT_CHANGED_CODE = "VAULT_CHANGED"
 const val STEP_UP_REQUIRED_CODE = "STEP_UP_REQUIRED"
 private const val CLIENT_UPGRADE_REQUIRED_CODE = "CLIENT_UPGRADE_REQUIRED"
@@ -136,17 +138,29 @@ fun server_code_string_res(code: String): Int? = when (code) {
     "IDENTITY_CONTINUITY_REQUIRED" -> R.string.error_key_continuity_required
     "SENDER_NOT_AUTHORIZED" -> R.string.error_sender_address_refused
     "ALIAS_SENDING_DISABLED" -> R.string.error_alias_sending_disabled
+    SENDING_LIMITED_CODE -> R.string.sending_limited_title
+    ALIAS_REMOVED_FOR_SAFETY_CODE -> R.string.alias_removed_for_safety_description
     STEP_UP_REQUIRED_CODE -> R.string.recovery_step_up_description
     USERNAME_IN_USE_CODE -> R.string.error_username_taken
     else -> null
 }
 
 fun scheduled_failure_string_res(reason: String?): Int =
-    reason?.trim()?.takeIf { it == "ALIAS_SENDING_DISABLED" }?.let { R.string.error_alias_sending_disabled }
-        ?: R.string.scheduled_send_failed
+    send_failure_detail_res(reason) ?: R.string.scheduled_send_failed
 
-fun send_failure_detail_res(reason: String?): Int? =
-    reason?.trim()?.takeIf { it == "ALIAS_SENDING_DISABLED" }?.let { R.string.error_alias_sending_disabled }
+fun send_failure_detail_res(reason: String?): Int? = when (reason?.trim()) {
+    "ALIAS_SENDING_DISABLED" -> R.string.error_alias_sending_disabled
+    SENDING_LIMITED_CODE -> R.string.sending_limited_title
+    else -> null
+}
+
+fun is_sending_limited(t: Throwable?): Boolean =
+    generateSequence(t) { it.cause }
+        .take(8)
+        .any { it is ApiError.ForbiddenError && it.code == SENDING_LIMITED_CODE }
+
+fun sending_limited_error(): ApiError.ForbiddenError =
+    ApiError.ForbiddenError(detail = "Sending is limited", code = SENDING_LIMITED_CODE)
 
 fun is_username_taken(t: Throwable): Boolean =
     t is ApiError.Conflict && t.code == USERNAME_IN_USE_CODE

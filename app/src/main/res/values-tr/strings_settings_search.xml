@@ -24,6 +24,7 @@
     <string name="search_keywords_mail_rules">filtre, filtreler, e-posta filtresi, kural, kurallar, otomasyon, postaları sırala</string>
     <string name="search_keywords_sender_filters">spam, istenmeyen, abonelikten çık, gönderenler, bültenler</string>
     <string name="search_keywords_labels">etiketler, renk etiketi, kategorize et</string>
+    <string name="search_keywords_more_label_unread">okunmamış, okunmamış sayısı, rozet, sayaç, etiket sayısı, etiket sayacı, kenar çubuğu</string>
     <string name="search_keywords_folders">dizinler, düzenle, posta kutusu</string>
     <string name="search_keywords_import">taşı, taşıma, aktar, postaları taşı</string>
     <string name="search_keywords_export">yedek, indir, arşiv, postaları kaydet, dışa aktar</string>

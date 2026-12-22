@@ -38,6 +38,8 @@ data class AccountStatusResponse(
     val suspended_at: String? = null,
     val suspension_reason: String? = null,
     val deletion_eligible_at: String? = null,
+    val sending_limited: Boolean = false,
+    val sending_limit_can_verify_by_upgrade: Boolean? = null,
 )
 
 @Serializable

@@ -119,15 +119,15 @@ fun reaction_routing_token_map(
 ): Map<String, String> {
     val tokens = mutableMapOf<String, String>()
     aliases
-        .filter { it.is_enabled && !it.decryption_failed && it.address.contains('@') }
+        .filter { it.can_send && !it.decryption_failed && it.address.contains('@') }
         .filter { it.alias_address_hash.isNotBlank() }
         .forEach { tokens[it.alias_address_hash] = it.address }
     ghost_aliases
-        .filter { it.is_enabled && !it.decryption_failed && it.decrypted_address.contains('@') }
+        .filter { it.can_send && !it.decryption_failed && it.decrypted_address.contains('@') }
         .filter { it.alias_address_hash.isNotBlank() }
         .forEach { tokens[it.alias_address_hash] = it.decrypted_address }
     custom_domain_addresses
-        .filter { it.is_enabled && !it.decryption_failed && it.address.contains('@') }
+        .filter { it.can_send && !it.decryption_failed && it.address.contains('@') }
         .forEach {
             val local_part = it.address.substringBeforeLast('@')
             val domain = it.address.substringAfterLast('@')
@@ -229,10 +229,10 @@ fun owned_sender_addresses(
     val owned = mutableListOf<String>()
     if (is_sendable_address(user_email)) owned.add(user_email)
     aliases
-        .filter { it.is_enabled && !it.decryption_failed && is_sendable_address(it.address) }
+        .filter { it.can_send && !it.decryption_failed && is_sendable_address(it.address) }
         .forEach { owned.add(it.address) }
     custom_domain_addresses
-        .filter { it.is_enabled && !it.decryption_failed && is_sendable_address(it.address) }
+        .filter { it.can_send && !it.decryption_failed && is_sendable_address(it.address) }
         .forEach { owned.add(it.address) }
     return owned
 }

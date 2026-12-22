@@ -231,7 +231,7 @@ fun sending_block_rows(
         )
     }
     val alias_rows = aliases
-        .filter { !it.decryption_failed && is_listable_address(it.address) }
+        .filter { !it.decryption_failed && !it.removed_for_safety && is_listable_address(it.address) }
         .map {
             sending_block_row(
                 kind = sending_block_kind_alias,
@@ -243,7 +243,7 @@ fun sending_block_rows(
         }
     val alias_ids = alias_rows.mapTo(mutableSetOf()) { it.id }
     val ghost_rows = ghost_aliases
-        .filter { !it.decryption_failed && it.id !in alias_ids && is_listable_address(it.decrypted_address) }
+        .filter { !it.decryption_failed && !it.removed_for_safety && it.id !in alias_ids && is_listable_address(it.decrypted_address) }
         .map {
             sending_block_row(
                 kind = sending_block_kind_alias,
@@ -254,7 +254,7 @@ fun sending_block_rows(
             )
         }
     val domain_rows = domain_addresses
-        .filter { !it.decryption_failed && is_listable_address(it.address) }
+        .filter { !it.decryption_failed && !it.removed_for_safety && is_listable_address(it.address) }
         .map {
             sending_block_row(
                 kind = sending_block_kind_domain_address,
@@ -288,11 +288,11 @@ fun sending_disabled_addresses(
 ): Set<String> {
     val keys = mutableSetOf<String>()
     if (primary_blocked && !primary_address.isNullOrBlank()) keys.add(sending_block_key(primary_address))
-    aliases.filter { it.id in blocked_alias_ids && !it.decryption_failed && is_listable_address(it.address) }
+    aliases.filter { (it.removed_for_safety || it.id in blocked_alias_ids) && !it.decryption_failed && is_listable_address(it.address) }
         .forEach { keys.add(sending_block_key(it.address)) }
-    ghost_aliases.filter { it.id in blocked_alias_ids && !it.decryption_failed && is_listable_address(it.decrypted_address) }
+    ghost_aliases.filter { (it.removed_for_safety || it.id in blocked_alias_ids) && !it.decryption_failed && is_listable_address(it.decrypted_address) }
         .forEach { keys.add(sending_block_key(it.decrypted_address)) }
-    domain_addresses.filter { it.id in blocked_domain_address_ids && !it.decryption_failed && is_listable_address(it.address) }
+    domain_addresses.filter { (it.removed_for_safety || it.id in blocked_domain_address_ids) && !it.decryption_failed && is_listable_address(it.address) }
         .forEach { keys.add(sending_block_key(it.address)) }
     return keys
 }
