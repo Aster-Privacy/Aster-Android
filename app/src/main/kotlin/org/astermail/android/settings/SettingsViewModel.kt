@@ -2299,6 +2299,7 @@ class SettingsViewModel @Inject constructor(
 
     fun toggle_alias(alias_id: String) {
         val current = _state.value.aliases.firstOrNull { it.id == alias_id } ?: return
+        if (current.removed_for_safety) return
         val new_enabled = !current.is_enabled
         if (new_enabled) {
             val max = _state.value.max_aliases
@@ -4282,6 +4283,7 @@ class SettingsViewModel @Inject constructor(
     fun toggle_domain_address(address_id: String, domain_name: String) {
         val domain_id = resolve_domain_id(domain_name) ?: return
         val current = _state.value.custom_domain_addresses.firstOrNull { it.id == address_id } ?: return
+        if (current.removed_for_safety) return
         val new_val = !current.is_enabled
         _state.update { s -> s.copy(custom_domain_addresses = s.custom_domain_addresses.map { if (it.id == address_id) it.copy(is_enabled = new_val) else it }) }
         viewModelScope.launch {

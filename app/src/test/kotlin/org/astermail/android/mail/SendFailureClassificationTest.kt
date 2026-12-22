@@ -388,4 +388,13 @@ class SendFailureClassificationTest {
             send_failure_reason_for(ApiError.ForbiddenError("sender address not authorized", null)),
         )
     }
+
+    @Test
+    fun `a limited account is a permanent failure with its own reason`() {
+        val err = IllegalStateException("send failed", org.astermail.android.sending_limited_error())
+
+        assertTrue(is_permanent_send_failure_cause(err))
+        assertFalse(is_transient_send_cause(err))
+        assertEquals(SendFailureReason.SENDING_LIMITED, send_failure_reason_for(err))
+    }
 }

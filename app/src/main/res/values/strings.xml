@@ -4034,4 +4034,10 @@
     <string name="copy_display_address">Copy display address</string>
     <string name="copy_aster_address">Copy Aster address</string>
     <string name="plan_required_for_display_address">%1$s plan required for choosing a display address</string>
+    <string name="sending_limited_title">Sending is limited</string>
+    <string name="sending_limited_body_upgrade">We\'ve limited sending on this account while we review some unusual activity. You can still read, search and export all of your mail. Upgrading to a paid plan verifies your account and turns sending back on.</string>
+    <string name="sending_limited_body">We\'ve limited sending on this account while we review some unusual activity. You can still read, search and export all of your mail.</string>
+    <string name="sending_limited_upgrade_action">Upgrade to verify</string>
+    <string name="alias_removed_for_safety">Removed for safety</string>
+    <string name="alias_removed_for_safety_description">This alias was removed because it looked like it could be used to impersonate someone else.</string>
 </resources>

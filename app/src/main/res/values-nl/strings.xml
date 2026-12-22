@@ -3981,4 +3981,10 @@
     <string name="copy_display_address">Weergaveadres kopiëren</string>
     <string name="copy_aster_address">Aster-adres kopiëren</string>
     <string name="plan_required_for_display_address">%1$s-abonnement vereist om een weergaveadres te kiezen</string>
+    <string name="sending_limited_title">Verzenden is beperkt</string>
+    <string name="sending_limited_body_upgrade">We hebben verzenden voor dit account beperkt terwijl we ongebruikelijke activiteit controleren. Je kunt al je e-mail nog steeds lezen, doorzoeken en exporteren. Door te upgraden naar een betaald abonnement wordt je account geverifieerd en verzenden weer ingeschakeld.</string>
+    <string name="sending_limited_body">We hebben verzenden voor dit account beperkt terwijl we ongebruikelijke activiteit controleren. Je kunt al je e-mail nog steeds lezen, doorzoeken en exporteren.</string>
+    <string name="sending_limited_upgrade_action">Upgraden om te verifiëren</string>
+    <string name="alias_removed_for_safety">Verwijderd voor de veiligheid</string>
+    <string name="alias_removed_for_safety_description">Deze alias is verwijderd omdat het leek alsof iemand zich ermee als een ander zou kunnen voordoen.</string>
 </resources>

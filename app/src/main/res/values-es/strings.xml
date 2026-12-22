@@ -4008,4 +4008,10 @@
     <string name="copy_display_address">Copiar dirección visible</string>
     <string name="copy_aster_address">Copiar dirección de Aster</string>
     <string name="plan_required_for_display_address">Se requiere el plan %1$s para elegir una dirección visible</string>
+    <string name="sending_limited_title">El envío está limitado</string>
+    <string name="sending_limited_body_upgrade">Hemos limitado el envío en esta cuenta mientras revisamos una actividad inusual. Puedes seguir leyendo, buscando y exportando todo tu correo. Al cambiar a un plan de pago, tu cuenta se verifica y el envío se vuelve a activar.</string>
+    <string name="sending_limited_body">Hemos limitado el envío en esta cuenta mientras revisamos una actividad inusual. Puedes seguir leyendo, buscando y exportando todo tu correo.</string>
+    <string name="sending_limited_upgrade_action">Mejorar para verificar</string>
+    <string name="alias_removed_for_safety">Eliminado por seguridad</string>
+    <string name="alias_removed_for_safety_description">Este alias se eliminó porque parecía que podía usarse para suplantar la identidad de otra persona.</string>
 </resources>

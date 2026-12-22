@@ -3873,4 +3873,10 @@
     <string name="copy_display_address">प्रदर्शित पता कॉपी करें</string>
     <string name="copy_aster_address">Aster पता कॉपी करें</string>
     <string name="plan_required_for_display_address">प्रदर्शित पता चुनने के लिए %1$s प्लान आवश्यक है</string>
+    <string name="sending_limited_title">भेजना सीमित है</string>
+    <string name="sending_limited_body_upgrade">हम कुछ असामान्य गतिविधि की समीक्षा कर रहे हैं, इसलिए हमने इस खाते से भेजना सीमित कर दिया है। आप अब भी अपने सभी मेल पढ़, खोज और एक्सपोर्ट कर सकते हैं। सशुल्क प्लान में अपग्रेड करने से आपका खाता सत्यापित हो जाता है और भेजना फिर से चालू हो जाता है।</string>
+    <string name="sending_limited_body">हम कुछ असामान्य गतिविधि की समीक्षा कर रहे हैं, इसलिए हमने इस खाते से भेजना सीमित कर दिया है। आप अब भी अपने सभी मेल पढ़, खोज और एक्सपोर्ट कर सकते हैं।</string>
+    <string name="sending_limited_upgrade_action">सत्यापित करने के लिए अपग्रेड करें</string>
+    <string name="alias_removed_for_safety">सुरक्षा के लिए हटाया गया</string>
+    <string name="alias_removed_for_safety_description">यह एलियास इसलिए हटाया गया क्योंकि ऐसा लगा कि इसका उपयोग किसी और का रूप धारण करने के लिए किया जा सकता है।</string>
 </resources>

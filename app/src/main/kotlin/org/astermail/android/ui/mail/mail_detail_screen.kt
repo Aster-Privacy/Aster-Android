@@ -963,13 +963,13 @@ fun MailDetailScreen(
         val options = mutableListOf<String>()
         if (my_email.isNotBlank()) options.add(my_email)
         settings_state.aliases
-            .filter { it.is_enabled && !it.decryption_failed && it.address.contains('@') }
+            .filter { it.can_send && !it.decryption_failed && it.address.contains('@') }
             .forEach { if (it.address !in options) options.add(it.address) }
         settings_state.custom_domain_addresses
-            .filter { it.is_enabled && !it.decryption_failed && it.address.contains('@') }
+            .filter { it.can_send && !it.decryption_failed && it.address.contains('@') }
             .forEach { if (it.address !in options) options.add(it.address) }
         settings_state.ghost_aliases
-            .filter { it.is_enabled && !it.decryption_failed && it.decrypted_address.contains('@') }
+            .filter { it.can_send && !it.decryption_failed && it.decrypted_address.contains('@') }
             .forEach { if (it.decrypted_address !in options) options.add(it.decrypted_address) }
         options.toList()
     }
