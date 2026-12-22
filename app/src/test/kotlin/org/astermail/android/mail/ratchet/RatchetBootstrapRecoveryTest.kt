@@ -31,6 +31,7 @@ import io.mockk.verify
 import kotlinx.coroutines.test.runTest
 import org.astermail.android.api.keys.CurrentVaultResult
 import org.astermail.android.api.keys.KeysApi
+import org.astermail.android.api.ratchet.OwnRatchetIdentityLookup
 import org.astermail.android.api.ratchet.RatchetApi
 import org.astermail.android.crypto.CryptoNative
 import org.astermail.android.storage.SessionKeyStore
@@ -126,6 +127,8 @@ class RatchetBootstrapRecoveryTest {
     @Test
     fun an_opened_vault_without_an_identity_gets_one_after_recovery() = runTest {
         every { session_key_store.key_recovery_pending() } returns false
+        every { session_key_store.get_user_email() } returns "person@astermail.org"
+        coEvery { ratchet_api.fetch_own_ratchet_identity(any(), any()) } returns OwnRatchetIdentityLookup.NotFound
         service().bootstrap_if_needed()
         verify_generated(1)
     }

@@ -36,6 +36,7 @@ import org.astermail.android.api.ApiError
 import org.astermail.android.api.encryption.EncryptionApi
 import org.astermail.android.api.keys.CurrentVaultResult
 import org.astermail.android.api.keys.KeysApi
+import org.astermail.android.api.keys.VaultHistoryEntry
 import org.astermail.android.api.ratchet.RatchetApi
 import org.astermail.android.api.ratchet.OwnRatchetIdentityLookup
 import org.astermail.android.api.ratchet.UploadPrekeyBundleRequest
@@ -634,7 +635,98 @@ class RatchetBootstrapService @Inject constructor(
         }
     }
 
-    private fun ensure_local_ratchet_keys(): LocalRatchetKeys? {
+    private sealed class PublishedKeySearch {
+        data class Held(val keys: VaultRatchetKeys) : PublishedKeySearch()
+        object NotHeld : PublishedKeySearch()
+        object Unavailable : PublishedKeySearch()
+    }
+
+    private suspend fun search_published_keys(): PublishedKeySearch {
+        val published = when (val lookup = lookup_own_published_bundle()) {
+            is OwnBundleRead.Found -> lookup.view.identity_public_b64
+            OwnBundleRead.Missing -> return PublishedKeySearch.NotHeld
+            OwnBundleRead.Unavailable -> return PublishedKeySearch.Unavailable
+        }
+        val vault_json = cached_vault_json() ?: return PublishedKeySearch.Unavailable
+        val held = ratchet_sets_in(vault_json) +
+            ratchet_sets_of(session_key_store.get_ratchet_previous_keys_json())
+        ratchet_set_holding(published, held)?.let { return PublishedKeySearch.Held(it) }
+
+        val entries = try {
+            keys_api.get_vault_history()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            null
+        } ?: return PublishedKeySearch.Unavailable
+        require_publish_owner()
+        val passphrase = session_key_store.get_passphrase() ?: return PublishedKeySearch.Unavailable
+        try {
+            for (entry in entries) {
+                val archived = open_archived_vault(entry, passphrase) ?: continue
+                ratchet_set_holding(published, ratchet_sets_in(archived))
+                    ?.let { return PublishedKeySearch.Held(it) }
+            }
+        } finally {
+            passphrase.fill(0)
+        }
+        return PublishedKeySearch.NotHeld
+    }
+
+    private fun open_archived_vault(entry: VaultHistoryEntry, passphrase: ByteArray): org.json.JSONObject? =
+        runCatching {
+            val plain = CryptoNative.unwrap_vault(
+                base64_decode(entry.encrypted_vault),
+                base64_decode(entry.vault_nonce),
+                passphrase,
+                null,
+                allow_unbound = true,
+                own_vault = false,
+            ).plaintext
+            try {
+                org.json.JSONObject(String(plain, Charsets.UTF_8))
+            } finally {
+                plain.fill(0)
+            }
+        }.getOrNull()
+
+    private fun save_held_ratchet_set(keys: VaultRatchetKeys): LocalRatchetKeys? {
+        val identity_jwk = keys.identity_jwk ?: return null
+        val identity_public_b64 = public_b64_of_private_jwk(identity_jwk) ?: return null
+        val held_prekey_public = public_b64_of_private_jwk(keys.signed_prekey_jwk)
+        val signed_prekey_jwk: String
+        val signed_prekey_public_b64: String
+        if (held_prekey_public != null) {
+            signed_prekey_jwk = keys.signed_prekey_jwk!!
+            signed_prekey_public_b64 = held_prekey_public
+        } else {
+            val fresh_prekey = RatchetCrypto.generate_p256_keypair()
+            signed_prekey_jwk = RatchetCrypto.p256_private_to_jwk(fresh_prekey.private_key)
+            signed_prekey_public_b64 = RatchetCrypto.b64_encode(fresh_prekey.public_raw)
+        }
+        val pq_public_b64 = keys.pq_identity_public_b64
+        val pq_secret_b64 = if (pq_public_b64 == null) {
+            null
+        } else {
+            keys.pq_identity_secret_b64 ?: keys.pq_identity_seed_b64?.let { expand_pq_identity_secret(it) }
+        }
+        retain_local_ratchet_keys(
+            session_key_store,
+            identity_jwk,
+            signed_prekey_jwk,
+            pq_public_b64.takeIf { pq_secret_b64 != null },
+        )
+        session_key_store.put_ratchet_keys(
+            identity_jwk = identity_jwk,
+            identity_public_b64 = identity_public_b64,
+            signed_prekey_jwk = signed_prekey_jwk,
+            signed_prekey_public_b64 = signed_prekey_public_b64,
+        )
+        if (pq_secret_b64 != null) session_key_store.put_ratchet_pq_identity(pq_secret_b64, pq_public_b64)
+        return LocalRatchetKeys(identity_public_b64, signed_prekey_public_b64)
+    }
+
+    private suspend fun ensure_local_ratchet_keys(): LocalRatchetKeys? {
         val local_identity_jwk = session_key_store.get_ratchet_identity_jwk()
         val local_spk_jwk = session_key_store.get_ratchet_signed_prekey_jwk()
         val local_spk_pub = session_key_store.get_ratchet_signed_prekey_public_b64()
@@ -676,6 +768,21 @@ class RatchetBootstrapService @Inject constructor(
             VaultRatchetIdentity.Empty -> Unit
         }
         if (session_key_store.key_recovery_pending()) return null
+
+        if (public_b64_of_private_jwk(local_identity_jwk) != null) {
+            return save_held_ratchet_set(
+                VaultRatchetKeys(identity_jwk = local_identity_jwk, signed_prekey_jwk = local_spk_jwk),
+            )
+        }
+
+        val search = search_published_keys()
+        require_publish_owner()
+        if (session_key_store.key_recovery_pending()) return null
+        when (search) {
+            is PublishedKeySearch.Held -> return save_held_ratchet_set(search.keys)
+            PublishedKeySearch.Unavailable -> return null
+            PublishedKeySearch.NotHeld -> Unit
+        }
 
         val identity_pair = RatchetCrypto.generate_p256_keypair()
         val signed_prekey_pair = RatchetCrypto.generate_p256_keypair()
