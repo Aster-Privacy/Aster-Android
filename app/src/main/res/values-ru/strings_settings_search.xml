@@ -24,6 +24,7 @@
     <string name="search_keywords_mail_rules">фильтр, фильтры, почтовый фильтр, правило, правила, автоматизация, сортировка почты</string>
     <string name="search_keywords_sender_filters">спам, нежелательная почта, отписаться, отправители, рассылки</string>
     <string name="search_keywords_labels">теги, цветная метка, категоризировать</string>
+    <string name="search_keywords_more_label_unread">непрочитанные, число непрочитанных, счётчик, счётчик меток, счётчик тегов, цифры у меток, боковая панель</string>
     <string name="search_keywords_folders">каталоги, упорядочить, почтовый ящик</string>
     <string name="search_keywords_import">перенос, миграция, перенести почту, импорт</string>
     <string name="search_keywords_export">резервная копия, скачать, архив, сохранить почту, экспорт</string>

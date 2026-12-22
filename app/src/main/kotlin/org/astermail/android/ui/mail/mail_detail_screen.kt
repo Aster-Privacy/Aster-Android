@@ -7192,10 +7192,13 @@ internal fun tag_picker_sheet(
                         if (node.depth > 0) {
                             Spacer(Modifier.width((node.depth * PICKER_TREE_INDENT_DP).dp))
                         }
-                        Box(
-                            modifier = Modifier
-                                .size(12.dp)
-                                .background(tag_color ?: Color.Transparent, shape = CircleShape),
+                        Icon(
+                            imageVector = org.astermail.android.ui.drawer.resolve_label_icon(
+                                org.astermail.android.labels.readable_tag_icon(item),
+                            ),
+                            contentDescription = null,
+                            tint = tag_color ?: colors.accent_blue,
+                            modifier = Modifier.size(20.dp),
                         )
                         Spacer(Modifier.width(AsterSpacing.md))
                         Text(

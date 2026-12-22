@@ -24,6 +24,7 @@
     <string name="search_keywords_mail_rules">过滤器, 邮件过滤, 规则, 自动化, 分拣邮件</string>
     <string name="search_keywords_sender_filters">垃圾邮件, 退订, 发件人, 新闻通讯</string>
     <string name="search_keywords_labels">标记, 颜色标签, 分类</string>
+    <string name="search_keywords_more_label_unread">未读, 未读数, 未读角标, 计数, 标签数量, 标记数量, 计数器, 侧边栏</string>
     <string name="search_keywords_folders">目录, 整理, 邮箱</string>
     <string name="search_keywords_import">迁移, 转移, 搬家, 导入</string>
     <string name="search_keywords_export">备份, 下载, 存档, 保存邮件, 导出</string>

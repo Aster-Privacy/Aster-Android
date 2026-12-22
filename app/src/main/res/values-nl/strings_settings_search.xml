@@ -24,6 +24,7 @@
     <string name="search_keywords_mail_rules">filter, filters, e-mailfilter, regel, regels, automatisering, mail sorteren</string>
     <string name="search_keywords_sender_filters">spam, ongewenst, afmelden, afzenders, nieuwsbrieven</string>
     <string name="search_keywords_labels">tags, kleurlabel, categoriseren</string>
+    <string name="search_keywords_more_label_unread">ongelezen, aantal ongelezen, teller, labelteller, tagteller, getallen bij labels, zijbalk</string>
     <string name="search_keywords_folders">mappen, ordenen, postvak</string>
     <string name="search_keywords_import">migreren, migratie, overzetten, mail verhuizen</string>
     <string name="search_keywords_export">back-up, downloaden, archief, mail opslaan</string>

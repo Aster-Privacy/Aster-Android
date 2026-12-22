@@ -24,6 +24,7 @@
     <string name="search_keywords_mail_rules">filtr, filtry, filtr poczty, reguła, reguły, automatyzacja, sortowanie poczty</string>
     <string name="search_keywords_sender_filters">spam, wiadomości-śmieci, wypisz się, nadawcy, biuletyny</string>
     <string name="search_keywords_labels">tagi, etykieta koloru, kategoryzuj</string>
+    <string name="search_keywords_more_label_unread">nieprzeczytane, liczba nieprzeczytanych, licznik, licznik etykiet, licznik tagów, liczby przy etykietach, pasek boczny</string>
     <string name="search_keywords_folders">katalogi, porządkuj, skrzynka</string>
     <string name="search_keywords_import">migracja, przenieś, przenieś pocztę, import</string>
     <string name="search_keywords_export">kopia zapasowa, pobierz, archiwum, zapisz pocztę, eksport</string>

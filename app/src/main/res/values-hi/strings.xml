@@ -3852,6 +3852,8 @@
     <string name="review_keys_left_locked">आपकी एन्क्रिप्शन कुंजियां रखी गई हैं, लेकिन अब भी आपके पिछले पासवर्ड से लॉक हैं। अपना मेल पढ़ने के लिए बैनर में डेटा वापस पाएं चुनें और वह पासवर्ड डालें।</string>
     <string name="date_headers">तारीख़ शीर्षक</string>
     <string name="date_headers_description">ईमेल को आज, कल और पिछला हफ़्ता जैसे शीर्षकों के नीचे समूहित करता है। हर समूह को उसके शीर्षक से समेटा जा सकता है।</string>
+    <string name="show_label_unread_count">लेबल पर अपठित संख्या दिखाएँ</string>
+    <string name="show_label_unread_count_description">साइडबार में हर लेबल के आगे अपठित बातचीत की संख्या दिखाता है।</string>
     <string name="date_group_today">आज</string>
     <string name="date_group_yesterday">कल</string>
     <string name="date_group_this_week">इस हफ़्ते</string>

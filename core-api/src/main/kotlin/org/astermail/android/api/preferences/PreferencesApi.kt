@@ -138,6 +138,7 @@ data class UserPreferences(
     val sidebar_categories_collapsed: Boolean = false,
     val sidebar_folders_show_all: Boolean = false,
     val sidebar_aliases_show_all: Boolean = false,
+    val sidebar_label_unread_count: Boolean = false,
     val sidebar_section_order: List<String> = SIDEBAR_SECTION_IDS,
     val sidebar_hidden_items: List<String> = emptyList(),
     val swipe_right_action: String = "toggle_read",

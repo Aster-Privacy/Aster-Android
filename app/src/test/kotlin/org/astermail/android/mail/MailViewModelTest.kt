@@ -5310,4 +5310,201 @@ class MailViewModelTest {
 
         assertEquals(150, shown_ids().size)
     }
+
+    private suspend fun kotlinx.coroutines.test.TestScope.label_count_signals(action: () -> Unit): Int {
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns
+            Result.success(fake_inbox_page(3))
+        vm.load_inbox()
+        advanceUntilIdle()
+        var signals = 0
+        val watcher = launch { TagCountEvents.changed.collect { signals++ } }
+        testScheduler.runCurrent()
+        action()
+        advanceUntilIdle()
+        watcher.cancel()
+        return signals
+    }
+
+    @Test
+    fun `reading a message refreshes label unread counts`() = runTest {
+        coEvery { repository.mark_read("id_1", true, any()) } returns Result.success(Unit)
+        assertTrue(label_count_signals { vm.mark_read("id_1") } > 0)
+    }
+
+    @Test
+    fun `a refused read does not refresh label unread counts`() = runTest {
+        coEvery { repository.mark_read("id_1", true, any()) } returns Result.failure(RuntimeException("refused"))
+        assertEquals(0, label_count_signals { vm.mark_read("id_1") })
+    }
+
+    @Test
+    fun `marking a message unread refreshes label unread counts`() = runTest {
+        coEvery { repository.mark_read(any(), any(), any()) } returns Result.success(Unit)
+        vm.load_inbox()
+        assertTrue(label_count_signals {
+            vm.mark_read("id_1")
+            vm.mark_unread("id_1")
+        } > 0)
+    }
+
+    @Test
+    fun `trashing a message refreshes label unread counts`() = runTest {
+        coEvery { repository.trash(any(), any(), any(), any()) } returns Result.success(Unit)
+        assertTrue(label_count_signals { vm.trash(listOf("id_3")) } > 0)
+    }
+
+    @Test
+    fun `archiving a message refreshes label unread counts`() = runTest {
+        coEvery { repository.archive(any(), any(), any()) } returns Result.success(Unit)
+        assertTrue(label_count_signals { vm.archive(listOf("id_2")) } > 0)
+    }
+
+    @Test
+    fun `adding a label refreshes label unread counts`() = runTest {
+        coEvery { repository.add_tag_to_item("id_1", "work") } returns Result.success(Unit)
+        assertTrue(label_count_signals { vm.apply_tag("id_1", "work", "Work") } > 0)
+    }
+
+    @Test
+    fun `removing a label refreshes label unread counts`() = runTest {
+        coEvery { repository.remove_tag_from_item("id_1", "work") } returns Result.success(Unit)
+        assertTrue(label_count_signals { vm.remove_tag("id_1", "work", "Work") } > 0)
+    }
+
+    @Test
+    fun `new mail in the stats refreshes label unread counts`() = runTest {
+        coEvery { repository.get_stats() } returns Result.success(MailUserStatsResponse(inbox = 3, unread = 3))
+        vm.load_stats(force = true)
+        advanceUntilIdle()
+        assertTrue(label_count_signals {
+            coEvery { repository.get_stats() } returns Result.success(MailUserStatsResponse(inbox = 4, unread = 4))
+            vm.load_stats(force = true)
+        } > 0)
+    }
+
+    @Test
+    fun `pulling to refresh refreshes label unread counts`() = runTest {
+        assertTrue(label_count_signals { vm.refresh() } > 0)
+    }
+
+    @Test
+    fun `a change from another device refreshes label unread counts`() = runTest {
+        assertTrue(label_count_signals { vm.on_live_sync_event(LiveSyncEvent.mail_changed) } > 0)
+    }
+
+    @Test
+    fun `marking a message as spam refreshes label unread counts`() = runTest {
+        coEvery { repository.mark_spam(any(), any(), any()) } returns Result.success(Unit)
+        assertTrue(label_count_signals { vm.mark_spam(listOf("id_2")) } > 0)
+    }
+
+    private fun label_unread_settings(
+        tags_api: org.astermail.android.api.tags.TagsApi,
+        enabled: Boolean,
+    ): org.astermail.android.settings.SettingsViewModel {
+        val session_key_store = mockk<org.astermail.android.storage.SessionKeyStore>(relaxed = true)
+        every { session_key_store.get_user_id() } returns "user_1"
+        every { session_key_store.get_data_kek() } answers { ByteArray(32) { 1 } }
+        every { session_key_store.keys_settled() } returns true
+        val auth_repository = mockk<org.astermail.android.auth.AuthRepository>(relaxed = true)
+        every { auth_repository.is_signed_in } returns kotlinx.coroutines.flow.MutableStateFlow(false)
+        val preferences_api = mockk<org.astermail.android.api.preferences.PreferencesApi>(relaxed = true)
+        coEvery { preferences_api.get_encrypted_preferences() } throws RuntimeException("offline")
+        val preferences_cache = mockk<org.astermail.android.storage.PreferencesCacheStore>(relaxed = true)
+        every { preferences_cache.read("user_1") } returns """{"sidebar_label_unread_count":$enabled}"""
+        val theme_store = mockk<org.astermail.android.storage.ThemeStore>(relaxed = true)
+        every { theme_store.theme_mode } returns
+            kotlinx.coroutines.flow.MutableStateFlow(org.astermail.android.storage.ThemeMode.system)
+        every { theme_store.text_size } returns
+            kotlinx.coroutines.flow.MutableStateFlow(org.astermail.android.storage.TextSize.default_size)
+        every { theme_store.color_theme } returns kotlinx.coroutines.flow.MutableStateFlow("aster")
+        every { theme_store.custom_theme_seed } returns kotlinx.coroutines.flow.MutableStateFlow("")
+        every { theme_store.custom_theme_overrides } returns kotlinx.coroutines.flow.MutableStateFlow(emptyMap())
+        every { theme_store.font_choice } returns kotlinx.coroutines.flow.MutableStateFlow("default")
+        every { theme_store.high_contrast } returns kotlinx.coroutines.flow.MutableStateFlow(false)
+        every { theme_store.reduce_transparency } returns kotlinx.coroutines.flow.MutableStateFlow(false)
+        every { theme_store.reduce_motion } returns kotlinx.coroutines.flow.MutableStateFlow(false)
+        every { theme_store.compact_mode } returns kotlinx.coroutines.flow.MutableStateFlow(false)
+        every { theme_store.text_spacing } returns kotlinx.coroutines.flow.MutableStateFlow(false)
+        every { theme_store.underline_links } returns kotlinx.coroutines.flow.MutableStateFlow(false)
+        every { theme_store.hide_scrollbars } returns kotlinx.coroutines.flow.MutableStateFlow(false)
+        every { theme_store.dyslexia_font } returns kotlinx.coroutines.flow.MutableStateFlow(false)
+        every { theme_store.haptic_enabled } returns kotlinx.coroutines.flow.MutableStateFlow(true)
+        return org.astermail.android.settings.SettingsViewModel(
+            auth_api = mockk(relaxed = true),
+            user_api = mockk(relaxed = true),
+            settings_api = mockk(relaxed = true),
+            labels_api = mockk(relaxed = true),
+            family_api = mockk(relaxed = true),
+            tags_api = tags_api,
+            preferences_api = preferences_api,
+            signatures_api = mockk(relaxed = true),
+            ghost_alias_api = mockk(relaxed = true),
+            auto_forward_api = mockk(relaxed = true),
+            developer_api = mockk(relaxed = true),
+            subscriptions_api = mockk(relaxed = true),
+            recovery_email_api = mockk(relaxed = true),
+            security_api = mockk(relaxed = true),
+            encryption_api = mockk(relaxed = true),
+            alias_detail_api = mockk(relaxed = true),
+            recovery_api = mockk(relaxed = true),
+            mail_rules_api = mockk(relaxed = true),
+            keys_api = mockk(relaxed = true),
+            auth_repository = auth_repository,
+            session_key_store = session_key_store,
+            token_store = mockk(relaxed = true),
+            account_store = mockk(relaxed = true),
+            preferences_cache = preferences_cache,
+            theme_store = theme_store,
+            context = context,
+        ).also {
+            it.default_dispatcher = dispatcher
+            it.io_dispatcher = dispatcher
+            it.await_session_ready = {}
+        }
+    }
+
+    private fun kotlinx.coroutines.test.TestScope.label_count_requests_after_drain(enabled: Boolean): Int {
+        var requests = 0
+        val tags_api = mockk<org.astermail.android.api.tags.TagsApi>(relaxed = true)
+        coEvery { tags_api.get_tag_counts() } coAnswers {
+            requests++
+            org.astermail.android.api.tags.TagCountsResponse()
+        }
+        val queued = PendingMailAction(
+            id = 1L,
+            account_id = "user_1",
+            kind = PendingActionKind.mark_read,
+            payload = PendingActionPayload(ids = listOf("id_1")),
+            created_at_ms = 1L,
+            attempts = 0,
+        )
+        val actions = kotlinx.coroutines.flow.MutableStateFlow(listOf(queued))
+        every { repository.current_account_id() } returns "user_1"
+        every { repository.pending_actions } returns actions
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns
+            Result.success(fake_inbox_page(3))
+        val settings = label_unread_settings(tags_api, enabled)
+        try {
+            new_view_model()
+            advanceUntilIdle()
+            assertEquals(enabled, settings.state.value.preferences?.sidebar_label_unread_count)
+            val before = requests
+            actions.value = emptyList()
+            advanceUntilIdle()
+            return requests - before
+        } finally {
+            settings.viewModelScope.cancel()
+        }
+    }
+
+    @Test
+    fun `sending queued offline actions refreshes label unread counts once`() = runTest {
+        assertEquals(1, label_count_requests_after_drain(enabled = true))
+    }
+
+    @Test
+    fun `sending queued offline actions requests no label unread counts while the setting is off`() = runTest {
+        assertEquals(0, label_count_requests_after_drain(enabled = false))
+    }
 }
