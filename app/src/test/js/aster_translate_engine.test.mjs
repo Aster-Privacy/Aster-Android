@@ -132,3 +132,47 @@ test("an engine failure reports a generic error without the text", async () => {
 test("the script never calls console logging", () => {
   assert.equal(/console\s*\.\s*(log|info|warn|error|debug)/.test(source), false);
 });
+
+const ENGLISH_SENTENCE = "The meeting is on Monday and you can bring your own lunch if it is easier for you.";
+
+test("a mixed message keeps the parts that are not in the source language", async () => {
+  const { api, events, translated_inputs } = load_engine();
+
+  await api.translate_texts(
+    JSON.stringify([ENGLISH_SENTENCE, "See below.", ENGLISH_SENTENCE, GERMAN, `${GERMAN} ${ENGLISH_SENTENCE}`]),
+    "de",
+    "en",
+    "s5:1",
+  );
+
+  const segments = events.result[0].segments;
+
+  assert.equal(segments[0], ENGLISH_SENTENCE);
+  assert.equal(segments[1], "See below.");
+  assert.equal(segments[2], ENGLISH_SENTENCE);
+  assert.notEqual(segments[3], GERMAN);
+  assert.ok(segments[4].endsWith(ENGLISH_SENTENCE));
+  assert.ok(segments[4].startsWith("["));
+  assert.equal(translated_inputs.some((text) => text.includes("Monday")), false);
+});
+
+test("short parts between source language parts are still translated", async () => {
+  const { api, events } = load_engine();
+
+  await api.translate_texts(JSON.stringify([GERMAN, "Bis bald.", ENGLISH_SENTENCE, "Viele Grüße", GERMAN]), "de", "en", "s6:1");
+
+  const segments = events.result[0].segments;
+
+  assert.notEqual(segments[1], "Bis bald.");
+  assert.equal(segments[2], ENGLISH_SENTENCE);
+  assert.notEqual(segments[3], "Viele Grüße");
+});
+
+test("japanese parts written only in kanji are still translated", async () => {
+  const { api, events } = load_engine();
+  const address = "東京都千代田区丸の内一丁目九番一号";
+
+  await api.translate_texts(JSON.stringify(["本日はお知らせがあります。", address]), "ja", "en", "s7:1");
+
+  assert.notEqual(events.result[0].segments[1], address);
+});
