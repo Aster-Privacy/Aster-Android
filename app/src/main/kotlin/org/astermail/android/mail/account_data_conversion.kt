@@ -62,6 +62,7 @@ import org.astermail.android.api.preferences.PreferencesSaveResult
 import org.astermail.android.api.preferences.SaveVersionedPreferencesRequest
 import org.astermail.android.crypto.AccountDataWriter
 import org.astermail.android.crypto.AccountKeyCapabilities
+import org.astermail.android.crypto.AccountFieldRead
 import org.astermail.android.crypto.AesGcm
 import org.astermail.android.crypto.PreferenceRecord
 import org.astermail.android.crypto.PasswordKdf
@@ -673,7 +674,7 @@ class AccountDataConversion internal constructor(
                 on_constant()
             },
         ) { key ->
-            runCatching { AesGcm.decrypt(key, nonce, ciphertext) }.getOrNull()
+            runCatching { AccountFieldRead.open_stored(key, nonce, ciphertext) }.getOrNull()
         }
     }
 

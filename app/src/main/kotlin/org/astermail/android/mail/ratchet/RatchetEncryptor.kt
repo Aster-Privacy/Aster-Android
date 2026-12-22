@@ -1290,6 +1290,7 @@ class RatchetEncryptor @Inject constructor(
 
         require_owner(recipient_email)
         val encrypted = DoubleRatchet.encrypt(state, body)
+        val key_commitment = RatchetKeyCommitment.encode(encrypted.message_key)
 
         val recovery = try {
             seal_lane_with_heal(
@@ -1338,6 +1339,7 @@ class RatchetEncryptor @Inject constructor(
             opk_id = one_time_prekey_id,
             spk_id = signed_prekey_id,
             ifp = initiator_fingerprint.takeIf { (x3dh_version ?: X3dh.VERSION_LEGACY) >= HandshakeV5.VERSION },
+            kc = key_commitment,
             recovery = recovery?.let {
                 RecoveryLaneData(
                     v = it.v,
