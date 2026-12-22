@@ -59,6 +59,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import org.astermail.android.R
 import org.astermail.android.api.mail.MailUserStatsResponse
+import org.astermail.android.api.mail.ReactionSummary
 import org.astermail.android.labels.as_conversation_member
 import org.astermail.android.mail.ratchet.PostQuantumCoverage
 import org.astermail.android.notifications.MailPollingWorker
@@ -374,6 +375,7 @@ class MailViewModel @Inject constructor(
 
     private fun remember_reaction(reaction: DecryptedReaction) {
         if (reaction.reaction_mail_item_id.startsWith(PENDING_REACTION_PREFIX)) return
+        if (reaction.reactor_email.isBlank()) return
         synchronized(resolved_reaction_cache) {
             resolved_reaction_cache[reaction.reaction_mail_item_id] = reaction
             while (resolved_reaction_cache.size > RESOLVED_REACTION_CACHE_SIZE) {
@@ -401,7 +403,7 @@ class MailViewModel @Inject constructor(
     private suspend fun warm_reactions(messages: List<ThreadMessageDecrypted>) {
         if (!reactions_enabled) return
         val ids = messages.flatMap { msg ->
-            msg.raw_item.reactions.orEmpty().filter { it.emoji.isNullOrBlank() }.map { it.reaction_mail_item_id }
+            received_reactions(msg.raw_item.reactions).orEmpty().filter { it.emoji.isNullOrBlank() }.map { it.reaction_mail_item_id }
         }.filter { cached_reaction(it) == null }
         if (ids.isEmpty()) return
         kotlinx.coroutines.coroutineScope { ids.map { id -> async { resolve_reaction_cached(id) } }.awaitAll() }
@@ -429,13 +431,13 @@ class MailViewModel @Inject constructor(
         }
         val current = _message_reactions.value
         val direct = LinkedHashMap<String, MutableList<DecryptedReaction>>()
-        val unresolved = ArrayList<Triple<String, String, Boolean>>()
+        val unresolved = ArrayList<Triple<String, String, ReactionSummary>>()
         val known_resolved = HashMap<String, DecryptedReaction>()
         current.forEach { (message_id, list) ->
             list.forEach { known_resolved["$message_id\u0000${it.reaction_mail_item_id}"] = it }
         }
         for (msg in messages) {
-            val summaries = msg.raw_item.reactions
+            val summaries = received_reactions(msg.raw_item.reactions)
             if (summaries == null) {
                 current[msg.id]?.let { kept -> direct[msg.id] = kept.toMutableList() }
                 continue
@@ -461,7 +463,7 @@ class MailViewModel @Inject constructor(
                         )
                     } else {
                         unresolved.add(
-                            Triple(msg.id, summary.reaction_mail_item_id, summary.is_own),
+                            Triple(msg.id, summary.reaction_mail_item_id, summary),
                         )
                     }
                 }
@@ -481,9 +483,11 @@ class MailViewModel @Inject constructor(
         _reaction_placeholders.value = unresolved.groupingBy { it.first }.eachCount()
         if (unresolved.isEmpty()) return
         viewModelScope.launch(Dispatchers.IO) {
-            val resolved = unresolved.map { (message_id, reaction_id, is_own) ->
+            val resolved = unresolved.map { (message_id, reaction_id, summary) ->
                 async {
-                    Triple(message_id, reaction_id, resolve_reaction_cached(reaction_id)?.copy(is_own = is_own))
+                    val reaction = resolve_reaction_cached(reaction_id)
+                        ?.copy(is_own = summary.is_own, is_unseen = summary.is_unseen)
+                    Triple(message_id, reaction_id, reaction)
                 }
             }.awaitAll()
             val merged = LinkedHashMap<String, MutableList<DecryptedReaction>>()
@@ -569,7 +573,7 @@ class MailViewModel @Inject constructor(
             is_own = true,
         )
         val existing = _message_reactions.value[message_id].orEmpty()
-        if (existing.any { it.emoji == emoji && (it.is_own || it.reactor_email.equals(our_email, ignoreCase = true)) }) {
+        if (existing.any { it.emoji == emoji && is_self_reaction(it, our_email) }) {
             on_result(null)
             return
         }

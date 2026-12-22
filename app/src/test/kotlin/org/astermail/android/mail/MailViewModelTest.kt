@@ -46,6 +46,7 @@ import kotlinx.coroutines.test.setMain
 import org.astermail.android.api.mail.BulkScopeResponse
 import org.astermail.android.api.mail.MailItem
 import org.astermail.android.api.mail.MailUserStatsResponse
+import org.astermail.android.api.mail.ReactionSummary
 import org.astermail.android.api.mail.ThreadMessageItem
 import org.astermail.android.api.mail.ThreadWithMessages
 import org.astermail.android.api.send.SimpleSendResponse
@@ -2307,6 +2308,60 @@ class MailViewModelTest {
 
         advanceUntilIdle()
         assertFalse(vm.thread_state.value.is_loading)
+    }
+
+    private fun TestScope.shown_reactions(
+        summary: ReactionSummary,
+        opened: DecryptedReaction?,
+    ): List<DecryptedReaction> {
+        val item = fake_inbox_page(1).items[0].copy(thread_token = null)
+        coEvery { repository.fetch_single_message("id_1") } returns Result.success(item)
+        coEvery { repository.resolve_reaction(summary.reaction_mail_item_id) } returns opened
+        coEvery { repository.decrypt_single_thread_message(any()) } returns ThreadMessageDecrypted(
+            id = "id_1",
+            sender_name = "",
+            sender_email = "",
+            to_label = "me",
+            timestamp = "2026-04-26T10:01:00Z",
+            body_text = "",
+            body_html = null,
+            is_encrypted = false,
+            is_read = true,
+            raw_item = ThreadMessageItem(id = "id_1", reactions = listOf(summary)),
+        )
+        vm.load_thread("id_1")
+        advanceUntilIdle()
+        return vm.message_reactions.value["id_1"].orEmpty()
+    }
+
+    @Test
+    fun `an internal reaction takes its details from the opened message`() = runTest {
+        val shown = shown_reactions(
+            ReactionSummary("r1", source = "internal", emoji = "A", reactor_email = "listed@astermail.org"),
+            DecryptedReaction("r1", "B", ""),
+        )
+        assertEquals(listOf("B"), shown.map { it.emoji })
+        assertEquals(listOf(""), shown.map { it.reactor_email })
+    }
+
+    @Test
+    fun `a reaction from a confirmed sender keeps its name`() = runTest {
+        val shown = shown_reactions(
+            ReactionSummary("r1", source = "internal"),
+            DecryptedReaction("r1", "B", "friend@astermail.org"),
+        )
+        assertEquals(listOf("friend@astermail.org"), shown.map { it.reactor_email })
+    }
+
+    @Test
+    fun `the users own reaction keeps its name`() = runTest {
+        val shown = shown_reactions(
+            ReactionSummary("r1", source = "internal", emoji = "A", reactor_email = "me@astermail.org", is_own = true),
+            null,
+        )
+        assertEquals(listOf("A"), shown.map { it.emoji })
+        assertEquals(listOf("me@astermail.org"), shown.map { it.reactor_email })
+        assertTrue(shown.single().is_own)
     }
 
     @Test

@@ -39,6 +39,7 @@ class invite_auto_add_test {
         stored_answer: invite_answer? = null,
         is_own_copy: Boolean = false,
         calendar_ok: Boolean = true,
+        sender_proven: Boolean = true,
     ) = invite_card_state(
         load = invite_load_state.ready,
         sender_email = sender,
@@ -48,11 +49,17 @@ class invite_auto_add_test {
         stored_answer = stored_answer,
         is_own_copy = is_own_copy,
         calendar_ok = calendar_ok,
+        sender_proven = sender_proven,
     )
 
     @Test
     fun adds_a_trusted_invitation_when_set_to_add_on_open() {
         assertTrue(invite_should_auto_add("always", state(), context))
+    }
+
+    @Test
+    fun leaves_an_invitation_for_the_user_until_its_sender_is_confirmed() {
+        assertFalse(invite_should_auto_add("always", state(sender_proven = false), context))
     }
 
     @Test

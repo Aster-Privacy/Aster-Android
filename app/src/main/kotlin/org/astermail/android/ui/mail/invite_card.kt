@@ -163,6 +163,7 @@ private fun invite_card_body(msg: ThreadMessage, my_email: String, sender_identi
         dmarc_result = msg.dmarc_result,
         timestamp = msg.timestamp,
         sender_identity_mismatch = sender_identity_mismatch,
+        e2e_verified = msg.e2e_verified,
     )
     LaunchedEffect(input.key, identity.self_email) {
         vm.set_identity(identity)
@@ -170,7 +171,7 @@ private fun invite_card_body(msg: ThreadMessage, my_email: String, sender_identi
     }
     val state by vm.state.collectAsStateWithLifecycle()
     val auto_add_mode = settings.preferences?.calendar_auto_add_invitations.orEmpty()
-    LaunchedEffect(state.load, state.email_id, auto_add_mode, identity.self_email) {
+    LaunchedEffect(state.load, state.email_id, state.sender_proven, auto_add_mode, identity.self_email) {
         vm.auto_add(auto_add_mode)
     }
     if (state.load != invite_load_state.ready || state.email_id != msg.id) return
