@@ -48,6 +48,8 @@ import org.astermail.android.api.mail.MailItem
 import org.astermail.android.mail.DecryptedEnvelope
 import org.astermail.android.mail.html_to_plain_text
 import org.astermail.android.mail.MailRepository
+import org.astermail.android.util.MAILBOX_EXPORT_FILE_PREFIX
+import org.astermail.android.util.keep_export_file_while_shared
 
 @HiltViewModel
 class ExportViewModel @Inject constructor(
@@ -137,6 +139,7 @@ class ExportViewModel @Inject constructor(
 
     fun share_export() {
         val file = _state.value.export_file ?: return
+        keep_export_file_while_shared(file)
         try {
             val uri = FileProvider.getUriForFile(
                 context,
@@ -175,7 +178,7 @@ class ExportViewModel @Inject constructor(
                 .format(java.util.Date())
             val export_dir = File(context.cacheDir, "exports").apply { mkdirs() }
             export_dir.listFiles()?.forEach { runCatching { it.delete() } }
-            val zip_file = File(export_dir, "aster_export_$ts.zip")
+            val zip_file = File(export_dir, "$MAILBOX_EXPORT_FILE_PREFIX$ts.zip")
             in_progress_file = zip_file
             var total_bytes = 0L
 

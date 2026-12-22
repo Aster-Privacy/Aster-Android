@@ -26,12 +26,19 @@ import java.io.File
 
 const val EXPORTS_CACHE_DIR_NAME = "exports"
 
+const val MAILBOX_EXPORT_FILE_PREFIX = "aster_export_"
+
 private const val SENSITIVE_EXPORT_MAX_AGE_MS = 60L * 60L * 1000L
 
 fun is_sensitive_export_file_name(name: String): Boolean {
     val lower = name.lowercase(java.util.Locale.ROOT)
     return lower.endsWith(".txt") && lower.contains("recovery") ||
-        lower.startsWith("aster-aliases-export-") && lower.endsWith(".zip")
+        lower.startsWith("aster-aliases-export-") && lower.endsWith(".zip") ||
+        lower.startsWith(MAILBOX_EXPORT_FILE_PREFIX) && lower.endsWith(".zip")
+}
+
+fun keep_export_file_while_shared(file: File) {
+    runCatching { file.setLastModified(System.currentTimeMillis()) }
 }
 
 fun purge_sensitive_export_files(context: Context, max_age_ms: Long = SENSITIVE_EXPORT_MAX_AGE_MS): Int {
