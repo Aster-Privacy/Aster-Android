@@ -279,6 +279,10 @@ private class StreamedJsonContent(private val file: java.io.File) : OutgoingCont
     }
 }
 
+const val SEND_BODY_FILE_PREFIX = "aster_send_"
+
+const val SEND_BODY_FILE_SUFFIX = ".json"
+
 class SendApiImpl(private val client: ApiClient) : SendApi {
     private val base = "/api/mail/v1/send"
     private val send_socket_timeout_ms = 120_000L
@@ -286,7 +290,7 @@ class SendApiImpl(private val client: ApiClient) : SendApi {
 
     @OptIn(ExperimentalSerializationApi::class)
     private inline fun <reified T> encode_to_temp_file(json: Json, value: T): java.io.File {
-        val file = java.io.File.createTempFile("aster_send_", ".json")
+        val file = java.io.File.createTempFile(SEND_BODY_FILE_PREFIX, SEND_BODY_FILE_SUFFIX)
         try {
             java.io.BufferedOutputStream(java.io.FileOutputStream(file), 64 * 1024).use { out ->
                 json.encodeToStream(value, out)
