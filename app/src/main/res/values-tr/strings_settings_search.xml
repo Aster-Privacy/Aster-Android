@@ -38,7 +38,7 @@
     <string name="search_keywords_aliases">takma ad, e-postamı gizle, maskeli e-posta, tek kullanımlık, geçici</string>
     <string name="search_keywords_domains">özel alan adı, kendi alan adın, alan adı satın al</string>
     <string name="search_keywords_referral">davet et, arkadaşlarını davet et, paylaş, ödüller, öner</string>
-    <string name="search_keywords_family">aile planı, üyeler, çocuklar, hane</string>
+    <string name="search_keywords_family">aile planı, üyeler, çocuklar, hane, davet, katıl</string>
     <string name="search_keywords_trusted_devices">cihazlar, telefon, bilgisayar, bilinen cihazlar</string>
     <string name="search_keywords_link_device">eşleştir, QR kodu, telefonu bağla, tara</string>
     <string name="search_keywords_privacy">izleme, izleyiciler, veriler, okundu bilgisi</string>

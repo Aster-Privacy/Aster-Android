@@ -38,6 +38,7 @@ import org.astermail.android.storage.SessionSnapshotStore
 import org.astermail.android.storage.PreferencesCacheStore
 import org.astermail.android.storage.SealedPrefs
 import org.astermail.android.storage.ThemeStore
+import org.astermail.android.storage.FamilyInviteStore
 import org.astermail.android.storage.TokenStore
 import org.astermail.android.storage.TrustedDeviceStore
 import org.astermail.android.storage.actions.PendingMailActionDao
@@ -146,6 +147,11 @@ object StorageModule {
     @Singleton
     fun provide_session_snapshot_store(@ApplicationContext context: Context): SessionSnapshotStore =
         SessionSnapshotStore(context)
+
+    @Provides
+    @Singleton
+    fun provide_family_invite_store(@ApplicationContext context: Context): FamilyInviteStore =
+        FamilyInviteStore(context)
 
     @Provides
     @Singleton

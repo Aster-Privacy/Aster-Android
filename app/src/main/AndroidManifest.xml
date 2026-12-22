@@ -108,6 +108,8 @@
                 <data android:path="/settings/billing" />
                 <data android:path="/settings/billing/" />
                 <data android:path="/guard/veto" />
+                <data android:path="/join/family" />
+                <data android:path="/join/family/" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />

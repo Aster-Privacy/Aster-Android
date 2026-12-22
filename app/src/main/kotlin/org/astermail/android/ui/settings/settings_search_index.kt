@@ -841,6 +841,7 @@ private val all_settings_search_index: List<settings_index_entry> = listOf(
     settings_index_entry("language", R.string.language, R.string.display_language, false),
     settings_index_entry("language", R.string.language, R.string.set_from_system, false),
     settings_index_entry("family", R.string.family_plan, R.string.family_plan, true),
+    settings_index_entry("family", R.string.family_plan, R.string.family_invite_section, false),
     settings_index_entry("family", R.string.family_plan, R.string.manage_family, false),
     settings_index_entry("family", R.string.family_plan, R.string.manage_family_subtitle, false),
     settings_index_entry("family", R.string.family_plan, R.string.kids_reserved_addresses, false),
