@@ -2140,16 +2140,6 @@ fun InboxScreen(
         exit_select_mode()
     }
 
-    fun label_selected(tag_token: String, display_name: String) {
-        with_selection_ids { ids -> mail_vm.apply_tag_bulk(ids, tag_token, display_name) }
-        exit_select_mode()
-    }
-
-    fun unlabel_selected(tag_token: String, display_name: String) {
-        with_selection_ids { ids -> mail_vm.remove_tag_bulk(ids, tag_token, display_name) }
-        exit_select_mode()
-    }
-
     fun unsnooze_selected() {
         with_selection_ids { ids -> mail_vm.unsnooze_bulk(ids) }
         exit_select_mode()
@@ -3515,7 +3505,8 @@ fun InboxScreen(
         }
 
         if (show_bulk_label_sheet) {
-            val selected = selected_email_ids().toSet()
+            val label_session = remember { org.astermail.android.labels.bulk_label_session() }
+            val selected = (label_session.ids ?: selected_email_ids()).toSet()
             val selected_items = inbox_state.items.filter { it.id in selected }
             val applied_tags = if (selected_items.isEmpty()) {
                 emptySet()
@@ -3526,19 +3517,35 @@ fun InboxScreen(
             val unknown_label = stringResource(R.string.label_decrypt_failed)
             tag_picker_sheet(
                 title = stringResource(R.string.edit_labels),
-                empty_message = stringResource(R.string.no_labels_yet_create),
+                empty_message = stringResource(R.string.no_labels_yet),
                 items = tag_items,
-                on_close = { show_bulk_label_sheet = false },
+                on_close = {
+                    show_bulk_label_sheet = false
+                    if (label_session.changed) exit_select_mode()
+                },
                 on_pick = { picked ->
                     val display = org.astermail.android.labels.tag_display_name(picked, unknown_label)
-                    show_bulk_label_sheet = false
-                    if (picked.tag_token in applied_tags) {
-                        unlabel_selected(picked.tag_token, display)
-                    } else {
-                        label_selected(picked.tag_token, display)
+                    val remove = picked.tag_token in applied_tags
+                    label_session.run(gather = { deliver -> with_selection_ids(deliver) }) { ids ->
+                        if (remove) {
+                            mail_vm.remove_tag_bulk(ids, picked.tag_token, display)
+                        } else {
+                            mail_vm.apply_tag_bulk(ids, picked.tag_token, display)
+                        }
                     }
                 },
                 applied_tokens = applied_tags,
+                on_create = { name, color, icon, parent_token ->
+                    label_session.run(gather = { deliver -> with_selection_ids(deliver) }) { ids ->
+                        settings_vm.create_tag(
+                            name = name,
+                            color = color,
+                            icon = icon,
+                            parent_token = parent_token,
+                            on_created = { token -> mail_vm.apply_tag_bulk(ids, token, name) },
+                        )
+                    }
+                },
             )
         }
 

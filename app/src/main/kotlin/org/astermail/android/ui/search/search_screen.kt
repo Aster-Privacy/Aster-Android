@@ -1400,7 +1400,8 @@ fun SearchScreen(
     }
 
     if (show_label_sheet) {
-        val expanded_selection = expand_selection(selected_ids.toList()).toSet()
+        val label_session = remember { org.astermail.android.labels.bulk_label_session() }
+        val expanded_selection = (label_session.ids ?: expand_selection(selected_ids.toList())).toSet()
         val selected_items = search_state.all_items.filter { it.id in expanded_selection }
         val applied_tags = if (selected_items.isEmpty()) {
             emptySet()
@@ -1411,20 +1412,35 @@ fun SearchScreen(
         val unknown_label = stringResource(R.string.label_decrypt_failed)
         org.astermail.android.ui.mail.tag_picker_sheet(
             title = stringResource(R.string.edit_labels),
-            empty_message = stringResource(R.string.no_labels_yet_create),
+            empty_message = stringResource(R.string.no_labels_yet),
             items = tag_items,
-            on_close = { show_label_sheet = false },
+            on_close = {
+                show_label_sheet = false
+                if (label_session.changed) exit_select_mode()
+            },
             on_pick = { picked ->
                 val display = org.astermail.android.labels.tag_display_name(picked, unknown_label)
-                show_label_sheet = false
-                if (picked.tag_token in applied_tags) {
-                    mail_vm.remove_tag_bulk(expanded_selection.toList(), picked.tag_token, display)
-                } else {
-                    mail_vm.apply_tag_bulk(expanded_selection.toList(), picked.tag_token, display)
+                val remove = picked.tag_token in applied_tags
+                label_session.run(gather = { deliver -> deliver(expanded_selection.toList()) }) { ids ->
+                    if (remove) {
+                        mail_vm.remove_tag_bulk(ids, picked.tag_token, display)
+                    } else {
+                        mail_vm.apply_tag_bulk(ids, picked.tag_token, display)
+                    }
                 }
-                exit_select_mode()
             },
             applied_tokens = applied_tags,
+            on_create = { name, color, icon, parent_token ->
+                label_session.run(gather = { deliver -> deliver(expanded_selection.toList()) }) { ids ->
+                    settings_vm.create_tag(
+                        name = name,
+                        color = color,
+                        icon = icon,
+                        parent_token = parent_token,
+                        on_created = { token -> mail_vm.apply_tag_bulk(ids, token, name) },
+                    )
+                }
+            },
         )
     }
 

@@ -1251,7 +1251,6 @@
     <string name="pgp_encrypted_subject">Versleuteld bericht</string>
     <string name="pgp_encrypted_body">Dit bericht is versleuteld met PGP. Open de Aster-webapp op een apparaat met de bijbehorende PGP-sleutel om het te lezen.</string>
     <string name="no_folders_yet_create">Nog geen mappen. Open Instellingen &gt; Mappen om er een aan te maken.</string>
-    <string name="no_labels_yet_create">Nog geen labels. Open Instellingen &gt; Labels om er een aan te maken.</string>
     <string name="clipboard_label_referral">Verwijzingslink</string>
     <string name="clipboard_label_identity_fingerprint">Identiteitsvingerafdruk</string>
     <string name="clipboard_label_identity_public_key">Publieke identiteitssleutel</string>

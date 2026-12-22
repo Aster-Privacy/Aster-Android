@@ -1603,7 +1603,6 @@
     <string name="pgp_encrypted_subject">एन्क्रिप्टेड संदेश</string>
     <string name="pgp_encrypted_body">यह संदेश PGP से एन्क्रिप्टेड है। इसे पढ़ने के लिए Aster वेब ऐप उस डिवाइस पर खोलें जिसके पास मेल खाती PGP कुंजी है।</string>
     <string name="no_folders_yet_create">अभी तक कोई फ़ोल्डर नहीं है। फ़ोल्डर बनाने के लिए, सेटिंग &gt; फ़ोल्डर खोलें।</string>
-    <string name="no_labels_yet_create">अभी तक कोई लेबल नहीं है। लेबल बनाने के लिए, सेटिंग &gt; लेबल खोलें।</string>
     <string name="clipboard_label_referral">रेफ़रल लिंक</string>
     <string name="clipboard_label_identity_fingerprint">पहचान का फ़िंगरप्रिंट</string>
     <string name="clipboard_label_identity_public_key">पहचान की सार्वजनिक कुंजी</string>

@@ -1252,7 +1252,6 @@
     <string name="pgp_encrypted_subject">Verschlüsselte Nachricht</string>
     <string name="pgp_encrypted_body">Diese Nachricht ist PGP-verschlüsselt. Öffnen Sie die Aster-Web-App auf einem Gerät mit dem passenden PGP-Schlüssel, um sie zu lesen.</string>
     <string name="no_folders_yet_create">Noch keine Ordner. Um einen zu erstellen, öffnen Sie Einstellungen &gt; Ordner.</string>
-    <string name="no_labels_yet_create">Noch keine Labels. Um eines zu erstellen, öffnen Sie Einstellungen &gt; Labels.</string>
     <string name="clipboard_label_referral">Empfehlungslink</string>
     <string name="clipboard_label_identity_fingerprint">Identitätsfingerabdruck</string>
     <string name="clipboard_label_identity_public_key">Öffentlicher Identitätsschlüssel</string>

@@ -1310,7 +1310,6 @@
     <string name="pgp_encrypted_subject">Message chiffré</string>
     <string name="pgp_encrypted_body">Ce message est chiffré PGP. Ouvrez l\'application web Aster sur un appareil disposant de la clé PGP correspondante pour le lire.</string>
     <string name="no_folders_yet_create">Aucun dossier pour le moment. Pour en créer un, ouvrez Paramètres &gt; Dossiers.</string>
-    <string name="no_labels_yet_create">Aucun libellé pour le moment. Pour en créer un, ouvrez Paramètres &gt; Libellés.</string>
     <string name="clipboard_label_referral">Lien de parrainage</string>
     <string name="clipboard_label_identity_fingerprint">Empreinte d\'identité</string>
     <string name="clipboard_label_identity_public_key">Clé publique d\'identité</string>

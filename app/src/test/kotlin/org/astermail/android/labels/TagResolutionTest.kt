@@ -52,6 +52,18 @@ class TagResolutionTest {
     }
 
     @Test
+    fun reverting_one_label_keeps_the_others_picked_since() {
+        assertEquals(listOf("b"), revert_tag_token(listOf("a", "b"), emptyList(), "a"))
+        assertEquals(listOf("b", "a"), revert_tag_token(listOf("b"), listOf("a"), "a"))
+    }
+
+    @Test
+    fun reverting_the_only_change_restores_the_original_order() {
+        assertEquals(listOf("a", "b"), revert_tag_token(listOf("b"), listOf("a", "b"), "a"))
+        assertEquals(listOf("a", "b"), revert_tag_token(listOf("a", "b"), listOf("a", "b"), "a"))
+    }
+
+    @Test
     fun takes_the_new_name_when_a_reload_can_decrypt() {
         val merged = merge_tag_snapshot(listOf(tag("work", "Work")), listOf(tag("work", "Office")))
         assertEquals("Office", merged.single().encrypted_name)

@@ -1259,7 +1259,6 @@
     <string name="pgp_encrypted_subject">رسالة مشفرة</string>
     <string name="pgp_encrypted_body">هذه الرسالة مشفرة بـ PGP. افتح تطبيق ويب Aster على جهاز يحتوي على مفتاح PGP المطابق لقراءتها.</string>
     <string name="no_folders_yet_create">لا توجد مجلدات بعد. لإنشاء مجلد، افتح الإعدادات &gt; المجلدات.</string>
-    <string name="no_labels_yet_create">لا توجد تصنيفات بعد. لإنشاء تصنيف، افتح الإعدادات &gt; التصنيفات.</string>
     <string name="clipboard_label_referral">رابط الإحالة</string>
     <string name="clipboard_label_identity_fingerprint">بصمة الهوية</string>
     <string name="clipboard_label_identity_public_key">المفتاح العام للهوية</string>

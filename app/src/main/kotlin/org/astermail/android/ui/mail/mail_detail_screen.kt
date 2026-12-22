@@ -3584,7 +3584,7 @@ private fun detail_overlays(
         val unknown_label = stringResource(R.string.label_decrypt_failed)
         tag_picker_sheet(
             title = stringResource(R.string.edit_labels),
-            empty_message = stringResource(R.string.no_labels_yet_create),
+            empty_message = stringResource(R.string.no_labels_yet),
             items = tag_items,
             on_close = { show_label_sheet = false },
             on_pick = { picked ->
@@ -3596,6 +3596,15 @@ private fun detail_overlays(
                 }
             },
             applied_tokens = applied_tags,
+            on_create = { name, color, icon, parent_token ->
+                settings_vm.create_tag(
+                    name = name,
+                    color = color,
+                    icon = icon,
+                    parent_token = parent_token,
+                    on_created = { token -> mail_vm.apply_tag_to_conversation(label_target_id, token, name) },
+                )
+            },
         )
     }
 
@@ -7138,9 +7147,11 @@ internal fun tag_picker_sheet(
     on_close: () -> Unit,
     on_pick: (org.astermail.android.api.tags.TagItem) -> Unit,
     applied_tokens: Set<String> = emptySet(),
+    on_create: ((name: String, color: String, icon: String?, parent_token: String?) -> Unit)? = null,
 ) {
     val colors = AsterMaterial.colors
     val state = rememberModalBottomSheetState()
+    var show_create_dialog by remember { mutableStateOf(false) }
     aster_modal_sheet(
         shape = org.astermail.android.ui.common.aster_sheet_shape,
         on_dismiss_request = on_close,
@@ -7220,8 +7231,35 @@ internal fun tag_picker_sheet(
                     }
                 }
             }
+            if (on_create != null) {
+                sheet_row(
+                    label = stringResource(R.string.create_label),
+                    tint = colors.text_primary,
+                    icon = TablerIcons.Plus,
+                    on_click = { show_create_dialog = true },
+                )
+            }
             Spacer(Modifier.height(AsterSpacing.md))
         }
+    }
+    if (on_create != null && show_create_dialog) {
+        val parent_options = remember(items) {
+            org.astermail.android.ui.drawer.tag_parent_options(
+                org.astermail.android.labels.tag_tree_index(items),
+            )
+        }
+        val existing_names = remember(items) {
+            items.filter { org.astermail.android.labels.tag_name_readable(it) }.map { it.encrypted_name }
+        }
+        org.astermail.android.ui.drawer.create_label_dialog(
+            on_dismiss = { show_create_dialog = false },
+            on_create = { name, color, icon, parent_token ->
+                show_create_dialog = false
+                on_create(name, color, icon, parent_token)
+            },
+            existing_names = existing_names,
+            parent_options = parent_options,
+        )
     }
 }
 
