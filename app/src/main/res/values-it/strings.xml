@@ -1254,7 +1254,6 @@
     <string name="pgp_encrypted_subject">Messaggio crittografato</string>
     <string name="pgp_encrypted_body">Questo messaggio è crittografato con PGP. Apri l\'app web di Aster su un dispositivo che possiede la chiave PGP corrispondente per leggerlo.</string>
     <string name="no_folders_yet_create">Nessuna cartella. Per crearne una, apri Impostazioni &gt; Cartelle.</string>
-    <string name="no_labels_yet_create">Nessuna etichetta. Per crearne una, apri Impostazioni &gt; Etichette.</string>
     <string name="clipboard_label_referral">Link di invito</string>
     <string name="clipboard_label_identity_fingerprint">Impronta d\'identità</string>
     <string name="clipboard_label_identity_public_key">Chiave pubblica d\'identità</string>

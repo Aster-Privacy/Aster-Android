@@ -1256,7 +1256,6 @@
     <string name="pgp_encrypted_subject">Зашифрованное сообщение</string>
     <string name="pgp_encrypted_body">Это сообщение зашифровано PGP. Откройте веб-приложение Aster на устройстве с соответствующим ключом PGP, чтобы прочитать его.</string>
     <string name="no_folders_yet_create">Папок пока нет. Чтобы создать папку, откройте Настройки &gt; Папки.</string>
-    <string name="no_labels_yet_create">Меток пока нет. Чтобы создать метку, откройте Настройки &gt; Метки.</string>
     <string name="clipboard_label_referral">Реферальная ссылка</string>
     <string name="clipboard_label_identity_fingerprint">Отпечаток идентификации</string>
     <string name="clipboard_label_identity_public_key">Публичный ключ идентификации</string>

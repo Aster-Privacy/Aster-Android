@@ -47,6 +47,15 @@ fun merge_tag_tokens(server_tokens: List<String>, pending: Map<String, Boolean>)
     return if (added.isEmpty()) kept else kept + added
 }
 
+fun revert_tag_token(current: List<String>, previous: List<String>, tag_token: String): List<String> {
+    val others = current - tag_token
+    return when {
+        others == previous - tag_token -> previous
+        tag_token in previous -> others + tag_token
+        else -> others
+    }
+}
+
 data class ConversationMember(
     val id: String,
     val thread_token: String?,

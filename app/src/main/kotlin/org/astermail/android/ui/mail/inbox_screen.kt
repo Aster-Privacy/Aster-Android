@@ -2140,16 +2140,6 @@ fun InboxScreen(
         exit_select_mode()
     }
 
-    fun label_selected(tag_token: String, display_name: String) {
-        with_selection_ids { ids -> mail_vm.apply_tag_bulk(ids, tag_token, display_name) }
-        exit_select_mode()
-    }
-
-    fun unlabel_selected(tag_token: String, display_name: String) {
-        with_selection_ids { ids -> mail_vm.remove_tag_bulk(ids, tag_token, display_name) }
-        exit_select_mode()
-    }
-
     fun unsnooze_selected() {
         with_selection_ids { ids -> mail_vm.unsnooze_bulk(ids) }
         exit_select_mode()
@@ -3515,30 +3505,26 @@ fun InboxScreen(
         }
 
         if (show_bulk_label_sheet) {
-            val selected = selected_email_ids().toSet()
-            val selected_items = inbox_state.items.filter { it.id in selected }
-            val applied_tags = if (selected_items.isEmpty()) {
-                emptySet()
-            } else {
-                selected_items.map { it.tag_tokens.toSet() }.reduce { acc, tokens -> acc intersect tokens }
-            }
-            val tag_items = org.astermail.android.labels.tag_rows(settings_state.tags)
-            val unknown_label = stringResource(R.string.label_decrypt_failed)
-            tag_picker_sheet(
-                title = stringResource(R.string.edit_labels),
-                empty_message = stringResource(R.string.no_labels_yet_create),
-                items = tag_items,
-                on_close = { show_bulk_label_sheet = false },
-                on_pick = { picked ->
-                    val display = org.astermail.android.labels.tag_display_name(picked, unknown_label)
-                    show_bulk_label_sheet = false
-                    if (picked.tag_token in applied_tags) {
-                        unlabel_selected(picked.tag_token, display)
-                    } else {
-                        label_selected(picked.tag_token, display)
-                    }
+            bulk_label_sheet(
+                tags = settings_state.tags,
+                selected_ids = selected_email_ids(),
+                tag_tokens_of = { ids -> inbox_state.items.filter { it.id in ids }.map { it.tag_tokens } },
+                gather = { deliver -> with_selection_ids(deliver) },
+                on_apply = { ids, tag_token, display -> mail_vm.apply_tag_bulk(ids, tag_token, display) },
+                on_remove = { ids, tag_token, display -> mail_vm.remove_tag_bulk(ids, tag_token, display) },
+                create_tag = { name, color, icon, parent_token, on_created ->
+                    settings_vm.create_tag(
+                        name = name,
+                        color = color,
+                        icon = icon,
+                        parent_token = parent_token,
+                        on_created = on_created,
+                    )
                 },
-                applied_tokens = applied_tags,
+                on_close = { changed ->
+                    show_bulk_label_sheet = false
+                    if (changed) exit_select_mode()
+                },
             )
         }
 
