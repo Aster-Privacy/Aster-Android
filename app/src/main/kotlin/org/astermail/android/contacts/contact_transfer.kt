@@ -378,6 +378,8 @@ fun contact_share_text(contact: Contact): String {
     return (listOfNotNull(name.takeIf { it.isNotEmpty() }) + phones).joinToString("\n")
 }
 
+fun contact_share_vcard(contact: Contact): String = contact_to_vcard(contact.copy(pronouns = "")) + "\r\n"
+
 fun contact_share_file_name(contact: Contact): String {
     val base = contact.name.trim()
         .replace(Regex("[^\\p{L}\\p{N} _-]"), "")

@@ -82,7 +82,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import org.astermail.android.contacts.ContactEventKind
 import org.astermail.android.contacts.ContactsViewModel
 import org.astermail.android.contacts.ContactPhotoEncodeResult
-import org.astermail.android.contacts.clean_pronouns
+import org.astermail.android.contacts.edited_pronouns
 import org.astermail.android.contacts.encode_contact_photo_result
 import androidx.compose.ui.res.stringResource
 import org.astermail.android.R
@@ -333,7 +333,7 @@ fun ContactEditScreen(
                         id = contact_id ?: "",
                         name = name.trim(),
                         email = "",
-                        pronouns = clean_pronouns(pronouns),
+                        pronouns = edited_pronouns(pronouns, source?.pronouns.orEmpty()),
                         company = company.trim(),
                         title = title.trim(),
                         birthday = source?.birthday.orEmpty(),

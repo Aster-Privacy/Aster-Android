@@ -105,6 +105,9 @@ fun clean_relation_text(text: String, cap: Int): String {
 
 fun clean_pronouns(text: String): String = clean_relation_text(text, MAX_RELATION_VALUE)
 
+fun edited_pronouns(text: String, original: String): String =
+    if (original.isNotBlank() && text == original) original else clean_pronouns(text)
+
 private fun JSONObject.text_or_empty(key: String): String = opt(key) as? String ?: ""
 
 fun decode_relation(obj: JSONObject): ContactRelation? {

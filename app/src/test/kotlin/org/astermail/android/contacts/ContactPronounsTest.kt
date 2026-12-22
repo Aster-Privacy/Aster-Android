@@ -141,4 +141,32 @@ class ContactPronounsTest {
         assertTrue(contact_matches_query(contact(pronouns = "they/them"), "they"))
         assertFalse(contact_matches_query(contact(), "they"))
     }
+
+    @Test
+    fun `sharing one contact leaves pronouns out`() {
+        val shared = contact(pronouns = "they/them")
+        val text = contact_share_vcard(shared)
+        assertFalse(text.contains("PRONOUNS"))
+        assertFalse(text.contains("they/them"))
+        assertTrue(text.contains("FN:Ada Lovelace"))
+        assertTrue(text.contains("ada@example.com"))
+        assertTrue(text.endsWith("END:VCARD\r\n"))
+        assertEquals("Ada Lovelace", contact_share_text(shared))
+    }
+
+    @Test
+    fun `a full export keeps pronouns`() {
+        val contacts = listOf(contact(pronouns = "they/them"))
+        assertTrue(contacts_to_vcard(contacts).contains("X-PRONOUNS:they/them"))
+        assertTrue(contacts_to_csv(contacts).contains("they/them"))
+    }
+
+    @Test
+    fun `a longer saved value is shortened only when it is edited`() {
+        val saved = "a".repeat(260)
+        assertEquals(saved, edited_pronouns(saved, saved))
+        assertEquals("a".repeat(200), edited_pronouns(saved + "b", saved))
+        assertEquals("", edited_pronouns("", saved))
+        assertEquals("she/her", edited_pronouns(" she/her ", ""))
+    }
 }
