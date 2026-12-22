@@ -435,6 +435,16 @@ private fun scan_bundle_payload(payload: String): SubjectBundle? {
 }
 
 private const val MAX_SUBJECT_BUNDLE_DEPTH = 8
+private const val ATTACHMENT_LIST_FIELD = "attachment_manifest"
+private const val ATTACHMENT_COUNT_FIELD = "attachment_count"
+
+private fun unusable_attachment_list(): org.json.JSONArray = org.json.JSONArray().put(org.json.JSONObject.NULL)
+
+private fun declared_attachment_list(bundle: org.json.JSONObject): org.json.JSONArray? {
+    val list = bundle.opt(ATTACHMENT_LIST_FIELD)
+    if (list == null) return if (bundle.has(ATTACHMENT_COUNT_FIELD)) unusable_attachment_list() else null
+    return list as? org.json.JSONArray ?: unusable_attachment_list()
+}
 
 private fun unwrap_subject_bundle_layer(text: String): SubjectBundle? {
     val marker_index = text.indexOf(ASTER_SUBJECT_BUNDLE_MARKER)
@@ -462,12 +472,14 @@ private fun unwrap_subject_bundle_layer(text: String): SubjectBundle? {
                 s,
                 b,
                 parse_sealed_details(obj.opt("details")),
-                obj.opt("attachment_manifest") as? org.json.JSONArray,
+                declared_attachment_list(obj),
             )
         }
     } catch (_: Throwable) {
     }
-    return scan_bundle_payload(payload) ?: SubjectBundle(null, payload)
+    val scanned = scan_bundle_payload(payload) ?: SubjectBundle(null, payload)
+    if (!payload.contains("\"$ATTACHMENT_LIST_FIELD\"") && !payload.contains("\"$ATTACHMENT_COUNT_FIELD\"")) return scanned
+    return scanned.copy(attachment_manifest = unusable_attachment_list())
 }
 
 internal fun extract_subject_bundle(body: String): SubjectBundle {
@@ -3305,11 +3317,12 @@ class MailRepository @Inject constructor(
     private suspend fun heal_attachment_keys_for_message(mail_item_id: String?): Boolean {
         if (mail_item_id.isNullOrBlank()) return false
         val item = resolve_raw_item(mail_item_id) ?: return false
-        if (!is_sealed_inbound_nonce(item.envelope_nonce)) return false
+        if (!is_sealed_inbound_nonce(item.envelope_nonce) && InboundAttachmentKeyStore.is_opened(mail_item_id)) return false
         return decrypt_envelope_with_heal(
             item.encrypted_envelope,
             item.envelope_nonce,
             item.id,
+            allow_external_pgp = ExternalPgpKeyCodec.allows_item_type(item.item_type ?: item.metadata?.item_type),
             received_at = item.created_at,
         ).envelope != null
     }
@@ -5975,6 +5988,7 @@ class MailRepository @Inject constructor(
                             if (MimeParser.looks_like_mime(pgp_plaintext)) {
                                 DecryptedMimeAttachments.keep_from_plaintext(message_id, pgp_plaintext, pgp_result.plaintext_bytes)
                                 val mime = MimeParser.parse(pgp_plaintext)
+                                if (decrypt_body_fields) note_mime_body_opened(message_id, mime)
                                 return DecryptedEnvelope(
                                     subject = "",
                                     body_text = mime.text ?: "",
@@ -6088,6 +6102,15 @@ class MailRepository @Inject constructor(
             on_error?.invoke(t)
             null
         }
+    }
+
+    private fun note_mime_body_opened(message_id: String?, mime: MimeResult) {
+        val text = mime.text.orEmpty()
+        if (text.contains(ASTER_SUBJECT_BUNDLE_MARKER) || mime.html?.contains(ASTER_SUBJECT_BUNDLE_MARKER) == true) {
+            InboundAttachmentKeyStore.note_unreadable_list(message_id)
+        }
+        val readable = (mime.text != null || mime.html != null) && !is_body_still_encrypted(text, mime.html)
+        InboundAttachmentKeyStore.note_body_checked(message_id, readable)
     }
 
     private fun open_with_draft_write_key(encrypted_b64: String, nonce: ByteArray): ByteArray? {
@@ -6704,7 +6727,20 @@ class MailRepository @Inject constructor(
                 )
             }
         } else {
-            read_legacy_attachment_meta(encrypted_meta, is_item_own_authored(mail_item_id))
+            val own_authored = is_item_own_authored(mail_item_id)
+            read_legacy_attachment_meta(encrypted_meta, own_authored)
+                ?: if (own_authored || nonce_bytes == null || !is_placeholder_meta_nonce(nonce_bytes)) {
+                    null
+                } else {
+                    read_imported_attachment_meta(encrypted_meta)
+                        ?: if (entry == null && seq_num != null &&
+                            InboundAttachmentKeyStore.is_opened_without_entries(mail_item_id)
+                        ) {
+                            read_keyed_row_meta(encrypted_meta)
+                        } else {
+                            null
+                        }
+                }
         }
 
         return merge_attachment_meta(entry, row_meta, size_bytes)
@@ -7004,11 +7040,13 @@ class MailRepository @Inject constructor(
         batch_items: Map<String, List<org.astermail.android.api.mail.AttachmentMetaItem>>,
         mail_item_ids: List<String>,
     ): Map<String, List<org.astermail.android.ui.mail.MessageAttachment>> {
+        var opened = mail_item_ids.filterTo(HashSet()) { InboundAttachmentKeyStore.is_opened(it) }
         var metas = decrypt_batch_attachment_metas(batch_items)
         val stale_parents = metas.filterValues { list ->
             list.any { (_, meta) -> attachment_meta_needs_heal(meta) }
         }.keys
         if (stale_parents.isNotEmpty() && heal_attachment_keys_for_messages(stale_parents)) {
+            opened = mail_item_ids.filterTo(HashSet()) { InboundAttachmentKeyStore.is_opened(it) }
             metas = decrypt_batch_attachment_metas(batch_items)
         }
         val server = metas.mapValues { (_, list) ->
@@ -7031,7 +7069,8 @@ class MailRepository @Inject constructor(
         }
         synchronized(attachment_meta_cache) {
             merged.forEach { (id, list) ->
-                if (!InboundAttachmentKeyStore.needs_sealed_list(id)) attachment_meta_cache[id] = list
+                val settled = opened.contains(id) || list.none { it.session_key?.isBlank() == true }
+                if (settled && !InboundAttachmentKeyStore.needs_sealed_list(id)) attachment_meta_cache[id] = list
             }
         }
         return merged.filterValues { it.isNotEmpty() }
@@ -8146,7 +8185,6 @@ class MailRepository @Inject constructor(
         val sealed_fields_trusted =
             carries_sealed_details(ratchet_decrypted, is_unauthenticated, is_unconfirmed_sender)
         val sealed_details = bundle.details.takeIf { sealed_fields_trusted }
-        if (!is_undecryptable && !is_decrypt_pending) InboundAttachmentKeyStore.note_body_checked(message_id)
         if (ratchet_decrypted &&
             InboundAttachmentKeyStore.register_sealed_manifest(
                 message_id,
@@ -8157,6 +8195,17 @@ class MailRepository @Inject constructor(
             message_id != null
         ) {
             synchronized(attachment_meta_cache) { attachment_meta_cache.remove(message_id) }
+        }
+        if (!ratchet_decrypted && attachment_manifest != null) {
+            InboundAttachmentKeyStore.note_unreadable_list(message_id)
+        }
+        if (attachment_manifest != null && message_id != null) {
+            synchronized(attachment_meta_cache) { attachment_meta_cache.remove(message_id) }
+        }
+        if (!is_undecryptable && !is_decrypt_pending) {
+            val readable = !envelope.is_undecryptable && !envelope.is_decrypt_pending && !envelope.is_pgp_placeholder &&
+                (ratchet_candidate == null || ratchet_decrypted) && !is_body_still_encrypted(body_text, body_html)
+            InboundAttachmentKeyStore.note_body_checked(message_id, readable)
         }
 
         return if (
@@ -10899,6 +10948,15 @@ class MailRepository @Inject constructor(
                     ?: throw AttachmentKeyUnavailableException()
                 return decrypt_sealed_attachment_bytes(encrypted_data_b64, data_nonce_b64, sealed_entry, seq_num)
             }
+            if (session_key_b64.startsWith(ROW_KEY_MARK)) {
+                if (InboundAttachmentKeyStore.is_opened_without_entries(mail_item_id)) {
+                    return decrypt_keyed_row_bytes(encrypted_data_b64, data_nonce_b64, session_key_b64, seq_num)
+                }
+                if (InboundAttachmentKeyStore.key(mail_item_id, seq_num).isNullOrBlank()) {
+                    throw AttachmentKeyUnavailableException()
+                }
+                return decrypt_attachment_bytes(encrypted_data_b64, data_nonce_b64, "", mail_item_id, seq_num)
+            }
             val envelope_key_b64 = InboundAttachmentKeyStore.key(mail_item_id, seq_num).orEmpty()
             val resolved_key_b64 = session_key_b64.ifBlank { envelope_key_b64 }
             val key = if (resolved_key_b64.isBlank()) {
@@ -10908,15 +10966,33 @@ class MailRepository @Inject constructor(
                     android.util.Base64.decode(resolved_key_b64, android.util.Base64.DEFAULT)
                 }.getOrDefault(ByteArray(0))
             }
+            val stored_unkeyed = is_unencrypted_stored_attachment(data_nonce_b64)
+            if (resolved_key_b64.isBlank() && stored_unkeyed &&
+                InboundAttachmentKeyStore.is_opened_without_entries(mail_item_id)
+            ) {
+                val stored = android.util.Base64.decode(encrypted_data_b64, android.util.Base64.DEFAULT)
+                if (stored.isNotEmpty()) return stored
+            }
             if (key.isEmpty()) throw AttachmentKeyUnavailableException()
             try {
                 val ciphertext = android.util.Base64.decode(encrypted_data_b64, android.util.Base64.DEFAULT)
                 val nonce = android.util.Base64.decode(data_nonce_b64, android.util.Base64.DEFAULT)
                 return try {
-                    open_attachment_ciphertext(ciphertext, key, nonce, seq_num)
-                } catch (failure: javax.crypto.AEADBadTagException) {
-                    if (seq_num == null) throw failure
-                    aes_gcm_decrypt_bytes(ciphertext, key, nonce)
+                    try {
+                        open_attachment_ciphertext(ciphertext, key, nonce, seq_num)
+                    } catch (failure: javax.crypto.AEADBadTagException) {
+                        if (seq_num == null) throw failure
+                        aes_gcm_decrypt_bytes(ciphertext, key, nonce)
+                    }
+                } catch (failure: java.security.GeneralSecurityException) {
+                    val size = InboundAttachmentKeyStore.entry(mail_item_id, seq_num)?.size
+                    if (!stored_unkeyed || !is_imported_file(ciphertext, envelope_key_b64, resolved_key_b64, size)) {
+                        throw failure
+                    }
+                    if (!InboundAttachmentKeyStore.is_opened_without_list(mail_item_id)) {
+                        throw AttachmentKeyUnavailableException()
+                    }
+                    ciphertext
                 }
             } finally {
                 key.fill(0)
@@ -10984,6 +11060,57 @@ class MailRepository @Inject constructor(
             }
             return plaintext
         }
+
+        private fun decrypt_keyed_row_bytes(
+            encrypted_data_b64: String,
+            data_nonce_b64: String,
+            marked_key: String,
+            seq_num: Int?,
+        ): ByteArray {
+            if (seq_num == null) throw AttachmentKeyUnavailableException()
+            val key = runCatching {
+                android.util.Base64.decode(marked_key.removePrefix(ROW_KEY_MARK), android.util.Base64.DEFAULT)
+            }.getOrNull() ?: throw AttachmentKeyUnavailableException()
+            try {
+                if (key.size != 32) throw AttachmentKeyUnavailableException()
+                val ciphertext = android.util.Base64.decode(encrypted_data_b64, android.util.Base64.DEFAULT)
+                val nonce = android.util.Base64.decode(data_nonce_b64, android.util.Base64.DEFAULT)
+                val plaintext = try {
+                    open_attachment_ciphertext(ciphertext, key, nonce, seq_num)
+                } catch (_: javax.crypto.AEADBadTagException) {
+                    aes_gcm_decrypt_bytes(ciphertext, key, nonce)
+                }
+                if (plaintext.isEmpty()) throw AttachmentIntegrityException()
+                return plaintext
+            } finally {
+                key.fill(0)
+            }
+        }
+
+        private const val ROW_KEY_MARK = "row:"
+
+        fun read_keyed_row_meta(encrypted_meta: String): AttachmentMeta? = runCatching {
+            val raw = android.util.Base64.decode(encrypted_meta, android.util.Base64.DEFAULT)
+            val json = org.json.JSONObject(String(raw, Charsets.UTF_8))
+            val row_key = json.opt("session_key") as? String
+            if (row_key.isNullOrBlank() || json.opt("filename") !is String || json.opt("content_type") !is String) {
+                return null
+            }
+            parse_attachment_meta_json(raw)?.copy(session_key = ROW_KEY_MARK + row_key, is_unverified = true)
+        }.getOrNull()
+
+        fun read_imported_attachment_meta(encrypted_meta: String): AttachmentMeta? = runCatching {
+            val raw = android.util.Base64.decode(encrypted_meta, android.util.Base64.DEFAULT)
+            val json = org.json.JSONObject(String(raw, Charsets.UTF_8))
+            if (json.opt("session_key") != "" || json.opt("filename") !is String || json.opt("content_type") !is String) {
+                return null
+            }
+            parse_attachment_meta_json(raw)?.copy(is_unverified = true)
+        }.getOrNull()
+
+        private fun is_imported_file(stored: ByteArray, envelope_key: String, used_key: String, size: Long?): Boolean =
+            stored.isNotEmpty() && envelope_key.isNotBlank() && used_key == envelope_key &&
+                (size == null || size == stored.size.toLong())
 
         fun is_unencrypted_stored_attachment(data_nonce_b64: String): Boolean {
             if (data_nonce_b64.isBlank()) return false

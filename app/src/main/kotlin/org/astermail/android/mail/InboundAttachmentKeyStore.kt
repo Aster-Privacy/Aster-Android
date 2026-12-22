@@ -51,6 +51,8 @@ object InboundAttachmentKeyStore {
 
     private val conflicted_items = HashSet<String>()
 
+    private val unreadable_lists = HashSet<String>()
+
     private val metas = object : LinkedHashMap<String, InboundAttachmentEntry>(64, 0.75f, true) {
         override fun removeEldestEntry(
             eldest: MutableMap.MutableEntry<String, InboundAttachmentEntry>?,
@@ -83,6 +85,22 @@ object InboundAttachmentKeyStore {
         ): Boolean = size > MAX_ENTRIES
     }
 
+    private val opened_bodies = object : LinkedHashMap<String, Unit>(64, 0.75f, true) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<String, Unit>?,
+        ): Boolean = size > MAX_ENTRIES
+    }
+
+    private val keyed_items = object : LinkedHashMap<String, Unit>(64, 0.75f, true) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<String, Unit>?,
+        ): Boolean {
+            if (size <= MAX_ENTRIES) return false
+            eldest?.let { opened_bodies.remove(it.key) }
+            return true
+        }
+    }
+
     @Volatile
     private var marks_incomplete: (() -> Boolean)? = null
 
@@ -104,9 +122,22 @@ object InboundAttachmentKeyStore {
         marks_incomplete = incomplete
     }
 
-    fun note_body_checked(mail_item_id: String?) {
+    fun note_body_checked(mail_item_id: String?, readable: Boolean = true) {
         if (mail_item_id.isNullOrBlank()) return
-        synchronized(lock) { body_checked[mail_item_id] = Unit }
+        synchronized(lock) {
+            body_checked[mail_item_id] = Unit
+            if (readable) opened_bodies[mail_item_id] = Unit
+        }
+    }
+
+    fun is_opened(mail_item_id: String?): Boolean {
+        if (mail_item_id.isNullOrBlank()) return false
+        return synchronized(lock) { opened_bodies.containsKey(mail_item_id) }
+    }
+
+    fun note_unreadable_list(mail_item_id: String?) {
+        if (mail_item_id.isNullOrBlank()) return
+        synchronized(lock) { unreadable_lists.add(mail_item_id) }
     }
 
     private fun is_unconfirmed(mail_item_id: String): Boolean {
@@ -169,6 +200,7 @@ object InboundAttachmentKeyStore {
         if (has_sealed_list(mail_item_id) || is_marked(mail_item_id)) return
         synchronized(lock) {
             if (sealed_items.containsKey(mail_item_id) || sealed_marks.contains(mail_item_id)) return
+            keyed_items[mail_item_id] = Unit
             if (unencrypted) {
                 if (keys.get(id) != null && !unencrypted_ids.containsKey(id)) return
                 unencrypted_ids[id] = Unit
@@ -200,6 +232,7 @@ object InboundAttachmentKeyStore {
         runCatching {
             val root = org.json.JSONObject(envelope_json)
             val entries = root.optJSONArray("attachment_keys") ?: return
+            if (entries.length() > 0) synchronized(lock) { keyed_items[mail_item_id] = Unit }
             for (index in 0 until entries.length()) {
                 val entry = entries.optJSONObject(index) ?: continue
                 if (!entry.has("seq")) continue
@@ -245,14 +278,13 @@ object InboundAttachmentKeyStore {
             return true
         }
         if (manifest == null) return false
-        val entries = LinkedHashMap<Int, InboundAttachmentEntry>()
-        for (index in 0 until manifest.length()) {
-            val raw = manifest.opt(index) as? org.json.JSONObject ?: return false
-            val (seq, entry) = read_sealed_entry(raw) ?: return false
-            if (entries.containsKey(seq)) return false
-            entries[seq] = entry.copy(manifest_verified = verified_sender)
+        val entries = read_sealed_entries(manifest, verified_sender)
+        if (entries == null) {
+            synchronized(lock) { unreadable_lists.add(mail_item_id) }
+            return false
         }
         val first_mark = synchronized(lock) {
+            unreadable_lists.remove(mail_item_id)
             sealed_items[mail_item_id] = entries
             body_checked[mail_item_id] = Unit
             sealed_marks.add(mail_item_id)
@@ -289,6 +321,18 @@ object InboundAttachmentKeyStore {
             val key = keys.get(id)?.let { String(it, Charsets.UTF_8) } ?: return@synchronized null
             metas[id]?.copy(key = key) ?: InboundAttachmentEntry(key = key)
         }
+    }
+
+    fun is_opened_without_list(mail_item_id: String?): Boolean {
+        if (mail_item_id.isNullOrBlank() || is_sealed(mail_item_id)) return false
+        return synchronized(lock) {
+            opened_bodies.containsKey(mail_item_id) && !unreadable_lists.contains(mail_item_id)
+        }
+    }
+
+    fun is_opened_without_entries(mail_item_id: String?): Boolean {
+        if (!is_opened_without_list(mail_item_id)) return false
+        return synchronized(lock) { !keyed_items.containsKey(mail_item_id) }
     }
 
     fun filenames(mail_item_id: String?): List<String> {
@@ -342,8 +386,11 @@ object InboundAttachmentKeyStore {
             sealed_items.clear()
             manifest_sources.clear()
             conflicted_items.clear()
+            unreadable_lists.clear()
             sealed_marks.clear()
             body_checked.clear()
+            opened_bodies.clear()
+            keyed_items.clear()
             metas.clear()
             unreadable.clear()
             own_authored_ids.clear()
@@ -355,6 +402,20 @@ object InboundAttachmentKeyStore {
     private fun optional_string(entry: org.json.JSONObject, name: String): String? {
         if (!entry.has(name) || entry.isNull(name)) return null
         return entry.optString(name, "").ifBlank { null }
+    }
+
+    private fun read_sealed_entries(
+        manifest: org.json.JSONArray,
+        verified_sender: Boolean,
+    ): Map<Int, InboundAttachmentEntry>? {
+        val entries = LinkedHashMap<Int, InboundAttachmentEntry>()
+        for (index in 0 until manifest.length()) {
+            val raw = manifest.opt(index) as? org.json.JSONObject ?: return null
+            val (seq, entry) = read_sealed_entry(raw) ?: return null
+            if (entries.containsKey(seq)) return null
+            entries[seq] = entry.copy(manifest_verified = verified_sender)
+        }
+        return entries
     }
 
     private fun read_sealed_entry(raw: org.json.JSONObject): Pair<Int, InboundAttachmentEntry>? {
