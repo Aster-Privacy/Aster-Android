@@ -8469,17 +8469,15 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun update_forwarding_rule(rule_id: String, target: String, keep_copy: Boolean) {
+        val rule = _state.value.forwarding_rules.firstOrNull { it.id == rule_id }
+        if (rule == null) {
+            load_forwarding_rules()
+            return
+        }
         viewModelScope.launch {
             _state.value = _state.value.copy(save_status = SaveStatus.SAVING)
             try {
-                auto_forward_api.update_rule(
-                    org.astermail.android.api.autoforward.UpdateForwardingRuleRequest(
-                        id = rule_id,
-                        name = target.take(200),
-                        forward_to = listOf(target),
-                        keep_copy = keep_copy,
-                    ),
-                )
+                auto_forward_api.update_rule(rule.update_request(target, keep_copy))
                 val rules = auto_forward_api.list_rules().rules
                 _state.value = _state.value.copy(
                     save_status = SaveStatus.SAVED,

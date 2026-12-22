@@ -64,6 +64,7 @@ import org.astermail.android.api.auth.UserInfo
 import org.astermail.android.api.autoforward.AutoForwardApi
 import org.astermail.android.api.autoforward.ForwardingRule
 import org.astermail.android.api.autoforward.ForwardingRulesResponse
+import org.astermail.android.api.autoforward.UpdateForwardingRuleRequest
 import org.astermail.android.api.developer.ApiKeyInfo
 import org.astermail.android.api.developer.ApiKeyListResponse
 import org.astermail.android.api.developer.DeveloperApi
@@ -1008,6 +1009,37 @@ class SettingsViewModelTest {
 
         assertFalse(vm.state.value.forwarding_rules[0].enabled)
         coVerify { auto_forward_api.toggle_rule(any()) }
+    }
+
+    private fun TestScope.saved_forwarding_request(rule: ForwardingRule, target: String): UpdateForwardingRuleRequest {
+        val request = slot<UpdateForwardingRuleRequest>()
+        coEvery { auto_forward_api.list_rules() } returns ForwardingRulesResponse(listOf(rule))
+        coEvery { auto_forward_api.update_rule(capture(request)) } returns Unit
+        vm.load_forwarding_rules()
+        advanceUntilIdle()
+        vm.update_forwarding_rule(rule.id, target, true)
+        advanceUntilIdle()
+        return request.captured
+    }
+
+    @Test
+    fun `update_forwarding_rule keeps the other destinations`() = runTest {
+        val rule = ForwardingRule(id = "r1", name = "Work", forward_to = listOf("a@example.com", "b@example.com"))
+
+        val request = saved_forwarding_request(rule, "c@example.com")
+
+        assertEquals(listOf("c@example.com", "b@example.com"), request.forward_to)
+        assertNull(request.name)
+    }
+
+    @Test
+    fun `update_forwarding_rule leaves unchanged destinations out of the request`() = runTest {
+        val rule = ForwardingRule(id = "r1", name = "Work", forward_to = listOf("a@example.com", "b@example.com"))
+
+        val request = saved_forwarding_request(rule, "a@example.com")
+
+        assertNull(request.forward_to)
+        assertNull(request.name)
     }
 
     @Test

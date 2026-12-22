@@ -61,6 +61,7 @@ data class ForwardingRule(
     val last_error_address: String? = null,
     val last_failed_at: String? = null,
     val failed_count: Long = 0,
+    val conditions_readable: Boolean = true,
 ) {
     val target_address: String get() = forward_to.firstOrNull().orEmpty()
     val is_failing: Boolean get() = is_enabled && !last_error_code.isNullOrBlank()
@@ -71,6 +72,21 @@ data class ForwardingRule(
         get() = destinations.filter { !it.confirmed }
     val all_destinations_internal: Boolean
         get() = destinations.isNotEmpty() && destinations.all { it.is_internal }
+
+    fun update_request(target: String, keep_copy: Boolean): UpdateForwardingRuleRequest {
+        val address = target.trim()
+        if (address.equals(target_address, ignoreCase = true)) {
+            return UpdateForwardingRuleRequest(id = id, keep_copy = keep_copy)
+        }
+        val next = (listOf(address) + forward_to.drop(1)).distinctBy { it.lowercase() }
+        return UpdateForwardingRuleRequest(
+            id = id,
+            name = address.take(200).takeIf { name.isBlank() || name.equals(target_address.take(200), ignoreCase = true) },
+            forward_to = next,
+            keep_copy = keep_copy,
+            removed_destinations = forward_to.filter { old -> next.none { it.equals(old, ignoreCase = true) } },
+        )
+    }
 }
 
 @Serializable
@@ -94,6 +110,7 @@ data class UpdateForwardingRuleRequest(
     val forward_to: List<String>? = null,
     val keep_copy: Boolean? = null,
     val is_enabled: Boolean? = null,
+    val removed_destinations: List<String>? = null,
 )
 
 @Serializable
