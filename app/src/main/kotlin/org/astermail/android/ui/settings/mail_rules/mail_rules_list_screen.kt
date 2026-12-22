@@ -21,11 +21,12 @@
 
 package org.astermail.android.ui.settings.mail_rules
 
+import androidx.compose.ui.draw.alpha
+import org.astermail.android.design.island_surface_color
 import org.astermail.android.ui.common.vertical_scroll_with_fade
 import compose.icons.TablerIcons
 import compose.icons.tablericons.*
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -64,8 +65,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -97,7 +96,6 @@ import org.astermail.android.design.components.AsterSwitch
 import org.astermail.android.design.components.AsterTopBar
 import org.astermail.android.design.components.aster_menu_item
 import org.astermail.android.design.components.aster_menu
-import org.astermail.android.design.parse_hex_color_safe
 import org.astermail.android.folders.flatten_folder_tree
 import org.astermail.android.mail_rules.LocalApplyPass
 import org.astermail.android.mail_rules.LocalApplyStatus
@@ -278,7 +276,7 @@ private fun mail_rules_skeleton() {
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(10.dp)
+                            .size(rule_icon_size)
                             .shimmer(shimmer_state, CircleShape),
                     )
                     Spacer(Modifier.width(AsterSpacing.md))
@@ -509,11 +507,14 @@ private fun rule_row(
             ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
+        Icon(
+            imageVector = rule_icon(rule.actions),
+            contentDescription = null,
+            tint = rule_icon_tint(rule.color, island_surface_color(colors), colors.text_secondary),
             modifier = Modifier
-                .size(10.dp)
-                .clip(CircleShape)
-                .background(parse_color(rule.color)),
+                .size(rule_icon_size)
+                .alpha(if (rule.enabled) 1f else 0.6f)
+                .testTag("rule_icon"),
         )
         Spacer(Modifier.width(AsterSpacing.md))
         Column(modifier = Modifier.weight(1f)) {
@@ -608,6 +609,3 @@ private fun rule_row(
         }
     }
 }
-
-private fun parse_color(hex: String): Color =
-    parse_hex_color_safe(hex) ?: Color(0xFF3B82F6)
