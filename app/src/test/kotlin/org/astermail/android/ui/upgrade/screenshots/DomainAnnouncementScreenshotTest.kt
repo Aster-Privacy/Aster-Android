@@ -281,7 +281,7 @@ class DomainAnnouncementScreenshotTest(private val dark: Boolean) {
         compose_rule.onNode(hasSetTextAction()).performScrollTo().performTextInput("robin.lee@aster.me")
         compose_rule.mainClock.advanceTimeBy(1_000)
         compose_rule.waitForIdle()
-        val field = compose_rule.onNodeWithTag("address_change_confirm").fetchSemanticsNode()
+        val field = compose_rule.onNodeWithTag("address_change_confirm", useUnmergedTree = true).fetchSemanticsNode()
         assertEquals(field.size.height.toFloat(), field.boundsInRoot.height, 1f)
         save("06_change_address_review")
         button(R.string.continue_action).performClick()
