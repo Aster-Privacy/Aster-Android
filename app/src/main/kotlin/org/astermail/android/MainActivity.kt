@@ -2915,11 +2915,11 @@ private fun InboxWithDrawer(nav_controller: NavHostController) {
             id = label.label_token,
             label = readable_name ?: drawer_context.getString(R.string.folder_decrypt_failed),
             icon = if (org.astermail.android.folders.is_folder_protected(label)) TablerIcons.Lock else TablerIcons.Folder,
-            count = if (org.astermail.android.folders.requires_unlock(label)) {
-                0
-            } else {
-                ((label.unread_count?.toInt() ?: 0) + (label_unread_deltas[label.label_token] ?: 0)).coerceAtLeast(0)
-            },
+            count = org.astermail.android.labels.folder_unread_badge(
+                label,
+                label_unread_deltas,
+                org.astermail.android.folders.requires_unlock(label),
+            ),
             depth = node.depth,
             trail = node.trail,
             has_next = node.has_next,
@@ -3001,7 +3001,18 @@ private fun InboxWithDrawer(nav_controller: NavHostController) {
         org.astermail.android.ui.drawer.tag_parent_options(tag_index)
     }
 
-    val api_labels = remember(tag_index, settings_state.labels, drawer_context) {
+    val show_label_unread = settings_state.preferences?.sidebar_label_unread_count == true
+    val label_row_deltas = if (show_label_unread) label_unread_deltas else emptyMap()
+
+    val api_labels = remember(
+        tag_index,
+        settings_state.labels,
+        settings_state.tag_unread_counts,
+        show_label_unread,
+        label_row_deltas,
+        lock_revision,
+        drawer_context,
+    ) {
         val tag_nodes = tag_index.nodes
         val label_decrypt_failed = drawer_context.getString(R.string.label_decrypt_failed)
         val from_tags = tag_nodes
@@ -3027,6 +3038,11 @@ private fun InboxWithDrawer(nav_controller: NavHostController) {
                     trail = node.trail,
                     has_next = node.has_next,
                     parent_token = tag_index.parent_of(tag.tag_token),
+                    count = org.astermail.android.labels.tag_unread_badge(
+                        show_label_unread,
+                        settings_state.tag_unread_counts,
+                        tag.tag_token,
+                    ),
                 )
             }
         val visible_labels = org.astermail.android.labels.label_rows(settings_state.labels)
@@ -3046,6 +3062,15 @@ private fun InboxWithDrawer(nav_controller: NavHostController) {
                     color_hex = own_color,
                     can_move_up = idx > 0,
                     can_move_down = idx < visible_labels.lastIndex,
+                    count = if (show_label_unread) {
+                        org.astermail.android.labels.folder_unread_badge(
+                            label,
+                            label_row_deltas,
+                            org.astermail.android.folders.requires_unlock(label),
+                        )
+                    } else {
+                        0
+                    },
                 )
             }
         from_tags + from_labels

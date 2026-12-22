@@ -3926,6 +3926,8 @@
     <string name="review_keys_left_locked">你的加密密钥已保留，但仍由之前的密码锁定。要阅读邮件，请在横幅中选择“恢复数据”并输入该密码。</string>
     <string name="date_headers">日期标题</string>
     <string name="date_headers_description">按“今天”“昨天”“上周”等标题对邮件分组。可通过标题折叠各组。</string>
+    <string name="show_label_unread_count">在标签上显示未读数</string>
+    <string name="show_label_unread_count_description">在侧边栏的每个标签旁显示未读对话的数量。</string>
     <string name="date_group_today">今天</string>
     <string name="date_group_yesterday">昨天</string>
     <string name="date_group_this_week">本周</string>

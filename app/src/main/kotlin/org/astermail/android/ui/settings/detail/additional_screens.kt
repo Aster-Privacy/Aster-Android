@@ -1126,6 +1126,7 @@ fun LabelsScreen(
     val colors = AsterMaterial.colors
 
     LaunchedEffect(Unit) {
+        vm.load_preferences()
         vm.load_labels(folder_type = "label")
         vm.load_tags()
     }
@@ -1171,6 +1172,15 @@ fun LabelsScreen(
                 subtitle = stringResource(R.string.create_label_subtitle),
                 icon = TablerIcons.Tag,
                 on_click = { show_create_label = true },
+            )
+        }
+        v_gap(AsterSpacing.md)
+        AsterCard(modifier = Modifier.fillMaxWidth()) {
+            settings_toggle_row(
+                title = stringResource(R.string.show_label_unread_count),
+                subtitle = stringResource(R.string.show_label_unread_count_description),
+                checked = state.preferences?.sidebar_label_unread_count == true,
+                on_change = { vm.update_sidebar_state("sidebar_label_unread_count", it) },
             )
         }
         v_gap(AsterSpacing.md)

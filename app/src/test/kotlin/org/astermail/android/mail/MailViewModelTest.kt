@@ -5310,4 +5310,91 @@ class MailViewModelTest {
 
         assertEquals(150, shown_ids().size)
     }
+
+    private suspend fun kotlinx.coroutines.test.TestScope.label_count_signals(action: () -> Unit): Int {
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns
+            Result.success(fake_inbox_page(3))
+        vm.load_inbox()
+        advanceUntilIdle()
+        var signals = 0
+        val watcher = launch { TagCountEvents.changed.collect { signals++ } }
+        testScheduler.runCurrent()
+        action()
+        advanceUntilIdle()
+        watcher.cancel()
+        return signals
+    }
+
+    @Test
+    fun `reading a message refreshes label unread counts`() = runTest {
+        coEvery { repository.mark_read("id_1", true, any()) } returns Result.success(Unit)
+        assertTrue(label_count_signals { vm.mark_read("id_1") } > 0)
+    }
+
+    @Test
+    fun `a refused read does not refresh label unread counts`() = runTest {
+        coEvery { repository.mark_read("id_1", true, any()) } returns Result.failure(RuntimeException("refused"))
+        assertEquals(0, label_count_signals { vm.mark_read("id_1") })
+    }
+
+    @Test
+    fun `marking a message unread refreshes label unread counts`() = runTest {
+        coEvery { repository.mark_read(any(), any(), any()) } returns Result.success(Unit)
+        vm.load_inbox()
+        assertTrue(label_count_signals {
+            vm.mark_read("id_1")
+            vm.mark_unread("id_1")
+        } > 0)
+    }
+
+    @Test
+    fun `trashing a message refreshes label unread counts`() = runTest {
+        coEvery { repository.trash(any(), any(), any(), any()) } returns Result.success(Unit)
+        assertTrue(label_count_signals { vm.trash(listOf("id_3")) } > 0)
+    }
+
+    @Test
+    fun `archiving a message refreshes label unread counts`() = runTest {
+        coEvery { repository.archive(any(), any(), any()) } returns Result.success(Unit)
+        assertTrue(label_count_signals { vm.archive(listOf("id_2")) } > 0)
+    }
+
+    @Test
+    fun `adding a label refreshes label unread counts`() = runTest {
+        coEvery { repository.add_tag_to_item("id_1", "work") } returns Result.success(Unit)
+        assertTrue(label_count_signals { vm.apply_tag("id_1", "work", "Work") } > 0)
+    }
+
+    @Test
+    fun `removing a label refreshes label unread counts`() = runTest {
+        coEvery { repository.remove_tag_from_item("id_1", "work") } returns Result.success(Unit)
+        assertTrue(label_count_signals { vm.remove_tag("id_1", "work", "Work") } > 0)
+    }
+
+    @Test
+    fun `new mail in the stats refreshes label unread counts`() = runTest {
+        coEvery { repository.get_stats() } returns Result.success(MailUserStatsResponse(inbox = 3, unread = 3))
+        vm.load_stats(force = true)
+        advanceUntilIdle()
+        assertTrue(label_count_signals {
+            coEvery { repository.get_stats() } returns Result.success(MailUserStatsResponse(inbox = 4, unread = 4))
+            vm.load_stats(force = true)
+        } > 0)
+    }
+
+    @Test
+    fun `pulling to refresh refreshes label unread counts`() = runTest {
+        assertTrue(label_count_signals { vm.refresh() } > 0)
+    }
+
+    @Test
+    fun `a change from another device refreshes label unread counts`() = runTest {
+        assertTrue(label_count_signals { vm.on_live_sync_event(LiveSyncEvent.mail_changed) } > 0)
+    }
+
+    @Test
+    fun `marking a message as spam refreshes label unread counts`() = runTest {
+        coEvery { repository.mark_spam(any(), any(), any()) } returns Result.success(Unit)
+        assertTrue(label_count_signals { vm.mark_spam(listOf("id_2")) } > 0)
+    }
 }

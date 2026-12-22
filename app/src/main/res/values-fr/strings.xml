@@ -4013,6 +4013,8 @@
     <string name="review_keys_left_locked">Vos clés de chiffrement sont conservées, mais restent verrouillées par votre ancien mot de passe. Pour lire vos e-mails, sélectionnez Récupérer les données dans la bannière et saisissez ce mot de passe.</string>
     <string name="date_headers">En-têtes de date</string>
     <string name="date_headers_description">Regroupe les e-mails sous des en-têtes comme Aujourd\'hui, Hier et La semaine dernière. Chaque en-tête peut réduire son groupe.</string>
+    <string name="show_label_unread_count">Afficher le nombre de non lus sur les libellés</string>
+    <string name="show_label_unread_count_description">Affiche le nombre de conversations non lues à côté de chaque libellé dans la barre latérale.</string>
     <string name="date_group_today">Aujourd\'hui</string>
     <string name="date_group_yesterday">Hier</string>
     <string name="date_group_this_week">Cette semaine</string>

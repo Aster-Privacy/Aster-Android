@@ -109,8 +109,21 @@ data class BulkReorderTagsResponse(
     val updated: Long = 0,
 )
 
+@Serializable
+data class TagCountItem(
+    val tag_token: String,
+    val count: Long = 0,
+    val unread_count: Long? = null,
+)
+
+@Serializable
+data class TagCountsResponse(
+    val counts: List<TagCountItem> = emptyList(),
+)
+
 interface TagsApi {
     suspend fun list_tags(include_counts: Boolean = true): TagsListResponse
+    suspend fun get_tag_counts(): TagCountsResponse
     suspend fun create_tag(request: CreateTagRequest): CreateTagResponse
     suspend fun update_tag(tag_id: String, request: UpdateTagRequest)
     suspend fun bulk_reorder_tags(request: BulkReorderTagsRequest): BulkReorderTagsResponse
@@ -142,6 +155,9 @@ class TagsApiImpl(private val client: ApiClient) : TagsApi {
         }
         return TagsListResponse(tags = collected, total = total, has_more = true)
     }
+
+    override suspend fun get_tag_counts(): TagCountsResponse =
+        decode_or_throw(client.http.get("${client.base_url}$tags_base/counts"))
 
     override suspend fun create_tag(request: CreateTagRequest): CreateTagResponse {
         val response = client.http.post("${client.base_url}$tags_base") {

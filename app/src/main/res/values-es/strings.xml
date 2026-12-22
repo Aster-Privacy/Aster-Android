@@ -3985,6 +3985,8 @@
     <string name="review_keys_left_locked">Tus claves de cifrado se conservan, pero siguen bloqueadas con tu contraseña anterior. Para leer tu correo, selecciona Recuperar datos en el aviso e introduce esa contraseña.</string>
     <string name="date_headers">Encabezados de fecha</string>
     <string name="date_headers_description">Agrupa los correos bajo encabezados como Hoy, Ayer y Semana pasada. Cada encabezado puede contraer su grupo.</string>
+    <string name="show_label_unread_count">Mostrar el número de no leídos en las etiquetas</string>
+    <string name="show_label_unread_count_description">Muestra el número de conversaciones no leídas junto a cada etiqueta en la barra lateral.</string>
     <string name="date_group_today">Hoy</string>
     <string name="date_group_yesterday">Ayer</string>
     <string name="date_group_this_week">Esta semana</string>

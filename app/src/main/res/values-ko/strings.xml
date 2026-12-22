@@ -3926,6 +3926,8 @@
     <string name="review_keys_left_locked">암호화 키는 유지되었지만 아직 이전 비밀번호로 잠겨 있습니다. 메일을 읽으려면 배너에서 데이터 복구를 선택하고 그 비밀번호를 입력하세요.</string>
     <string name="date_headers">날짜 제목</string>
     <string name="date_headers_description">이메일을 오늘, 어제, 지난주 같은 제목 아래로 묶습니다. 제목으로 각 그룹을 접을 수 있습니다.</string>
+    <string name="show_label_unread_count">라벨에 읽지 않은 수 표시</string>
+    <string name="show_label_unread_count_description">사이드바의 각 라벨 옆에 읽지 않은 대화 수를 표시합니다.</string>
     <string name="date_group_today">오늘</string>
     <string name="date_group_yesterday">어제</string>
     <string name="date_group_this_week">이번 주</string>

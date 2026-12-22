@@ -3958,6 +3958,8 @@
     <string name="review_keys_left_locked">Şifreleme anahtarlarınız korundu ancak hâlâ önceki şifrenizle kilitli. E-postalarınızı okumak için başlıkta Verileri kurtar\'ı seçip bu şifreyi girin.</string>
     <string name="date_headers">Tarih başlıkları</string>
     <string name="date_headers_description">E-postaları Bugün, Dün ve Geçen hafta gibi başlıklar altında gruplar. Her grup başlığından daraltılabilir.</string>
+    <string name="show_label_unread_count">Etiketlerde okunmamış sayısını göster</string>
+    <string name="show_label_unread_count_description">Kenar çubuğunda her etiketin yanında okunmamış yazışma sayısını gösterir.</string>
     <string name="date_group_today">Bugün</string>
     <string name="date_group_yesterday">Dün</string>
     <string name="date_group_this_week">Bu hafta</string>

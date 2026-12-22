@@ -1662,6 +1662,7 @@ class MailViewModel @Inject constructor(
 
     private fun confirm_tag_override(item_id: String, tag_token: String, applied: Boolean) {
         tag_overrides.confirm(tag_override_key(item_id, tag_token), applied, TAG_CONFIRM_GRACE_MS)
+        TagCountEvents.notify_changed()
     }
 
     private fun clear_tag_override(item_id: String, tag_token: String) {
@@ -1792,6 +1793,7 @@ class MailViewModel @Inject constructor(
                     if (drained && foreground_check()) {
                         folder_cache_time.clear()
                         load_stats(force = true)
+                        TagCountEvents.notify_changed()
                         val state = _inbox_state.value
                         if (!state.is_loading && !state.is_refreshing) silent_revalidate(state.current_folder)
                     }
@@ -2319,6 +2321,7 @@ class MailViewModel @Inject constructor(
             if (sync_paused()) return@launch
             revalidate_open_thread()
             load_stats(force = true)
+            TagCountEvents.notify_changed()
             if (inbox_busy(_inbox_state.value)) {
                 kotlinx.coroutines.withTimeoutOrNull(LIVE_SYNC_PENDING_WAIT_MS) {
                     _inbox_state.first { !inbox_busy(it) }
@@ -2841,6 +2844,7 @@ class MailViewModel @Inject constructor(
                     (follow_count_change && previous_signal != null && previous_signal != signal)
                 follow_count_change = false
                 last_inbox_count_signal = signal
+                if (previous_signal != null && previous_signal != signal) TagCountEvents.notify_changed()
                 stats_owner_account = account_id
                 if (account_id == stats_seed_blocked_account) stats_seed_blocked_account = null
                 _inbox_state.update {
@@ -4271,6 +4275,7 @@ class MailViewModel @Inject constructor(
     }
 
     private fun settle_read_flips(ids: Collection<String>, is_read: Boolean) {
+        TagCountEvents.notify_changed()
         if (ids.isEmpty()) return
         val at = override_clock_ms()
         ids.forEach { id ->
@@ -4327,6 +4332,7 @@ class MailViewModel @Inject constructor(
                 notification_reads[event.item_id] = local
             }
             is MailReadEvents.Event.Confirmed -> {
+                TagCountEvents.notify_changed()
                 val local = notification_reads.remove(event.item_id) ?: return
                 if (read_sequence[event.item_id] == local.sequence) settle_read_flips(listOf(event.item_id), true)
             }
@@ -4434,6 +4440,7 @@ class MailViewModel @Inject constructor(
     }
 
     private fun confirm_stats_delta(change: StatsChange?) {
+        TagCountEvents.notify_changed()
         if (change == null) return
         pending_stats_deltas[change.key]?.confirmed_at = override_clock_ms()
     }
@@ -7680,6 +7687,7 @@ class MailViewModel @Inject constructor(
             kotlinx.coroutines.withTimeoutOrNull(PENDING_DRAIN_BEFORE_REFRESH_MS) {
                 runCatching { repository.drain_pending_actions_now() }
             }
+            TagCountEvents.notify_changed()
             val is_read = list_read_filter_query(read_filter)
             val include_envelope = list_refresh_include_envelope(_inbox_state.value.items)
             val result = runCatching {

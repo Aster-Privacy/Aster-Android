@@ -24,6 +24,7 @@
     <string name="search_keywords_mail_rules">필터, 메일 필터, 규칙, 자동화, 메일 분류</string>
     <string name="search_keywords_sender_filters">스팸, 정크, 구독 취소, 발신자, 뉴스레터</string>
     <string name="search_keywords_labels">태그, 색상 라벨, 분류</string>
+    <string name="search_keywords_more_label_unread">읽지 않음, 읽지 않은 수, 안 읽은 메일, 배지, 라벨 개수, 태그 개수, 카운터, 사이드바</string>
     <string name="search_keywords_folders">폴더, 정리, 메일함</string>
     <string name="search_keywords_import">마이그레이션, 이전, 메일 옮기기, 가져오기</string>
     <string name="search_keywords_export">백업, 다운로드, 보관, 메일 저장, 내보내기</string>

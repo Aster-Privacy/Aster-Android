@@ -4026,6 +4026,8 @@
     <string name="review_keys_left_locked">Klucze szyfrowania zostały zachowane, ale nadal są zablokowane poprzednim hasłem. Aby odczytać pocztę, wybierz Odzyskaj dane w banerze i wpisz to hasło.</string>
     <string name="date_headers">Nagłówki dat</string>
     <string name="date_headers_description">Grupuje wiadomości pod nagłówkami takimi jak Dzisiaj, Wczoraj i Zeszły tydzień. Każdą grupę można zwinąć jej nagłówkiem.</string>
+    <string name="show_label_unread_count">Pokazuj liczbę nieprzeczytanych przy etykietach</string>
+    <string name="show_label_unread_count_description">Pokazuje liczbę nieprzeczytanych rozmów obok każdej etykiety na pasku bocznym.</string>
     <string name="date_group_today">Dzisiaj</string>
     <string name="date_group_yesterday">Wczoraj</string>
     <string name="date_group_this_week">Ten tydzień</string>

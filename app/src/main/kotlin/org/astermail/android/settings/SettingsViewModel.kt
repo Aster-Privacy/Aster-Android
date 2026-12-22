@@ -49,7 +49,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.CoroutineDispatcher
@@ -250,6 +252,7 @@ data class SettingsUiState(
     val security_status: SecurityStatusResponse? = null,
     val labels: List<LabelItem> = emptyList(),
     val tags: List<TagItem> = emptyList(),
+    val tag_unread_counts: Map<String, Int> = emptyMap(),
     val referral: ReferralInfoResponse? = null,
     val referral_history: List<ReferralHistoryItem> = emptyList(),
     val referral_load_failed: Boolean = false,
@@ -546,6 +549,7 @@ class SettingsViewModel @Inject constructor(
     private var tags_load_job: kotlinx.coroutines.Job? = null
     private var tags_reload_job: kotlinx.coroutines.Job? = null
     private var labels_reload_job: kotlinx.coroutines.Job? = null
+    private var tag_counts_job: kotlinx.coroutines.Job? = null
     private var tags_load_sequence = 0
     private var tags_applied_sequence = 0
     private var tags_mutation_sequence = 0
@@ -570,6 +574,14 @@ class SettingsViewModel @Inject constructor(
         watch_identity_key()
         viewModelScope.launch {
             org.astermail.android.billing.SubscriptionEvents.changed.collect { load_subscription(force = true) }
+        }
+        viewModelScope.launch {
+            org.astermail.android.mail.TagCountEvents.changed.collect { refresh_tag_unread_counts() }
+        }
+        viewModelScope.launch {
+            _state.map { label_unread_enabled(it) }.distinctUntilChanged().collect { enabled ->
+                if (enabled) refresh_tag_unread_counts() else clear_tag_unread_counts()
+            }
         }
     }
 
@@ -1270,6 +1282,8 @@ class SettingsViewModel @Inject constructor(
         tags_reload_job = null
         labels_reload_job?.cancel()
         labels_reload_job = null
+        tag_counts_job?.cancel()
+        tag_counts_job = null
         pending_tag_mutations = 0
         tags_reload_deferred = false
         prefs_load_succeeded = false
@@ -1315,6 +1329,7 @@ class SettingsViewModel @Inject constructor(
         hydrate_cached_tags()
         hydrate_cached_storage()
         hydrate_cached_subscription()
+        refresh_tag_unread_counts()
     }
 
     fun load_blocked_senders() {
@@ -6151,7 +6166,34 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    private fun label_unread_enabled(state: SettingsUiState): Boolean =
+        state.preferences?.sidebar_label_unread_count == true
+
+    private fun clear_tag_unread_counts() {
+        tag_counts_job?.cancel()
+        tag_counts_job = null
+        _state.update { if (it.tag_unread_counts.isEmpty()) it else it.copy(tag_unread_counts = emptyMap()) }
+    }
+
+    fun refresh_tag_unread_counts() {
+        if (!label_unread_enabled(_state.value)) return
+        tag_counts_job?.cancel()
+        val gen = account_generation
+        tag_counts_job = viewModelScope.launch {
+            delay(SYNC_RELOAD_DEBOUNCE_MS)
+            val account_key = cache_account_key()
+            try {
+                val counts = org.astermail.android.labels.unread_counts_by_tag(tags_api.get_tag_counts().counts)
+                if (gen != account_generation || account_key != cache_account_key()) return@launch
+                _state.update { if (label_unread_enabled(it)) it.copy(tag_unread_counts = counts) else it }
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+            }
+        }
+    }
+
     private suspend fun fetch_tags(silent: Boolean) {
+        refresh_tag_unread_counts()
         val gen = account_generation
         val account_key = cache_account_key()
         val sequence = ++tags_load_sequence
@@ -8189,6 +8231,7 @@ class SettingsViewModel @Inject constructor(
             "sidebar_categories_collapsed" -> current.copy(sidebar_categories_collapsed = value)
             "sidebar_folders_show_all" -> current.copy(sidebar_folders_show_all = value)
             "sidebar_aliases_show_all" -> current.copy(sidebar_aliases_show_all = value)
+            "sidebar_label_unread_count" -> current.copy(sidebar_label_unread_count = value)
             else -> return
         }
         _state.value = _state.value.copy(preferences = updated)

@@ -3933,6 +3933,8 @@
     <string name="review_keys_left_locked">暗号鍵は保持されていますが、以前のパスワードでロックされたままです。メールを読むには、バナーで「データを復元」を選択し、そのパスワードを入力してください。</string>
     <string name="date_headers">日付の見出し</string>
     <string name="date_headers_description">メールを「今日」「昨日」「先週」などの見出しでまとめます。見出しからグループを折りたためます。</string>
+    <string name="show_label_unread_count">ラベルに未読数を表示</string>
+    <string name="show_label_unread_count_description">サイドバーの各ラベルの横に、未読の会話の数を表示します。</string>
     <string name="date_group_today">今日</string>
     <string name="date_group_yesterday">昨日</string>
     <string name="date_group_this_week">今週</string>

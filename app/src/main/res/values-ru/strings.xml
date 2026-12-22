@@ -4026,6 +4026,8 @@
     <string name="review_keys_left_locked">Ключи шифрования сохранены, но всё ещё заблокированы прежним паролем. Чтобы читать почту, выберите «Восстановить данные» в баннере и введите этот пароль.</string>
     <string name="date_headers">Заголовки по датам</string>
     <string name="date_headers_description">Группирует письма под заголовками «Сегодня», «Вчера», «Прошлая неделя» и т. д. Каждую группу можно свернуть по её заголовку.</string>
+    <string name="show_label_unread_count">Показывать число непрочитанных у меток</string>
+    <string name="show_label_unread_count_description">Показывает число непрочитанных переписок рядом с каждой меткой на боковой панели.</string>
     <string name="date_group_today">Сегодня</string>
     <string name="date_group_yesterday">Вчера</string>
     <string name="date_group_this_week">Эта неделя</string>
