@@ -31,6 +31,7 @@ import compose.icons.tablericons.Trash
 import org.astermail.android.api.mail_rules.Action
 import org.astermail.android.ui.mail.contrast_ratio
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -45,6 +46,16 @@ class RuleIconTest {
         assertEquals(TablerIcons.Archive.name, rule_icon(listOf(Action.SkipInbox)).name)
         assertEquals(TablerIcons.Trash.name, rule_icon(listOf(Action.Delete)).name)
         assertEquals(TablerIcons.MailForward.name, rule_icon(listOf(Action.Forward("a@example.com"))).name)
+    }
+
+    @Test
+    fun only_directional_icons_mirror_in_rtl() {
+        assertTrue(rule_icon(listOf(Action.Forward("a@example.com"))).autoMirror)
+        assertTrue(rule_icon(listOf(Action.AutoReply("t"))).autoMirror)
+        assertTrue(field_icon(field_id.is_reply).autoMirror)
+        assertTrue(field_icon(field_id.is_forward).autoMirror)
+        assertFalse(rule_icon(listOf(Action.SkipInbox)).autoMirror)
+        assertFalse(rule_icon(emptyList()).autoMirror)
     }
 
     @Test
