@@ -4050,4 +4050,10 @@
     <string name="copy_display_address">Копировать отображаемый адрес</string>
     <string name="copy_aster_address">Копировать адрес Aster</string>
     <string name="plan_required_for_display_address">Для выбора отображаемого адреса нужен тариф %1$s</string>
+    <string name="sending_limited_title">Отправка ограничена</string>
+    <string name="sending_limited_body_upgrade">Мы ограничили отправку в этом аккаунте, пока проверяем необычную активность. Вы по-прежнему можете читать, искать и экспортировать всю свою почту. Переход на платный тариф подтверждает ваш аккаунт и снова включает отправку.</string>
+    <string name="sending_limited_body">Мы ограничили отправку в этом аккаунте, пока проверяем необычную активность. Вы по-прежнему можете читать, искать и экспортировать всю свою почту.</string>
+    <string name="sending_limited_upgrade_action">Улучшить для подтверждения</string>
+    <string name="alias_removed_for_safety">Удалён в целях безопасности</string>
+    <string name="alias_removed_for_safety_description">Этот псевдоним удалён, потому что он выглядел так, будто с его помощью можно выдать себя за другого человека.</string>
 </resources>

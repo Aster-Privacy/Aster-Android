@@ -558,6 +558,10 @@ class MailViewModel @Inject constructor(
             on_result(context.getString(R.string.reaction_failed))
             return
         }
+        if (org.astermail.android.api.SendingLimitBus.block_send()) {
+            on_result(null)
+            return
+        }
         val optimistic = DecryptedReaction(
             reaction_mail_item_id = "$PENDING_REACTION_PREFIX${message_id}_$emoji",
             emoji = emoji,
@@ -725,8 +729,9 @@ class MailViewModel @Inject constructor(
         }
     }
 
-    private fun reaction_error_text(error: Throwable, fallback: Int): String = when {
+    private fun reaction_error_text(error: Throwable, fallback: Int): String? = when {
         error is kotlinx.coroutines.CancellationException -> throw error
+        org.astermail.android.is_sending_limited(error) -> null
         is_handshake_floor_refusal(error) -> context.getString(R.string.e2e_handshake_floor_refused)
         is_reaction_limit_error(error) -> context.getString(R.string.cannot_react_limit)
         error is org.astermail.android.api.ApiError.RateLimited &&
@@ -7629,6 +7634,7 @@ class MailViewModel @Inject constructor(
                 refresh()
             } else {
                 val error = result.exceptionOrNull() ?: java.io.IOException()
+                if (org.astermail.android.is_sending_limited(error)) return@launch
                 emit_toast(
                     if (error is org.astermail.android.api.ApiError.Conflict) {
                         context.getString(R.string.scheduled_already_sending)
@@ -7651,8 +7657,10 @@ class MailViewModel @Inject constructor(
         run_scheduled_action(id, R.string.scheduled_cancelled, true, scheduled_step = -1) { repository.cancel_scheduled(id) }
 
 
-    fun send_scheduled_now(id: String) =
+    fun send_scheduled_now(id: String) {
+        if (org.astermail.android.api.SendingLimitBus.block_send()) return
         run_scheduled_action(id, R.string.scheduled_sending_now, true) { repository.send_scheduled_now(id) }
+    }
 
     fun reschedule_scheduled(id: String, scheduled_at: String) {
         val scheduled_at_ms = runCatching { java.time.Instant.parse(scheduled_at).toEpochMilli() }.getOrNull()
@@ -7875,6 +7883,9 @@ class MailViewModel @Inject constructor(
         priority: String?,
         post_quantum_consent: Map<String, String>,
     ): Result<org.astermail.android.api.send.SimpleSendResponse> {
+        if (org.astermail.android.api.SendingLimitBus.block_send()) {
+            return Result.failure(org.astermail.android.sending_limited_error())
+        }
         val result = repository.send_email(
             to = to,
             cc = cc,
@@ -7934,6 +7945,10 @@ class MailViewModel @Inject constructor(
     }
 
     fun retry_failed_sends() {
+        if (org.astermail.android.api.SendingLimitBus.block_send()) {
+            repository.clear_send_problem()
+            return
+        }
         viewModelScope.launch { runCatching { repository.retry_failed_sends() } }
     }
 
@@ -7944,6 +7959,10 @@ class MailViewModel @Inject constructor(
     val failed_send_notice: StateFlow<FailedSendNotice?> = repository.failed_send_notice
 
     fun retry_failed_send(pending_id: String, allow_non_post_quantum: Boolean = false) {
+        if (org.astermail.android.api.SendingLimitBus.block_send()) {
+            dismiss_failed_send(pending_id)
+            return
+        }
         viewModelScope.launch { runCatching { repository.retry_failed_send(pending_id, allow_non_post_quantum) } }
     }
 
@@ -8017,7 +8036,7 @@ class MailViewModel @Inject constructor(
                     }
                     refresh_thread_after_send()
                 }
-                if (failure != null) {
+                if (failure != null && !org.astermail.android.is_sending_limited(failure)) {
                     emit_toast(send_result_message(failure))
                 }
             }
@@ -8065,6 +8084,9 @@ class MailViewModel @Inject constructor(
         post_quantum_consent: Map<String, String> = emptyMap(),
         send_owner: String? = null,
     ): Result<String> {
+        if (org.astermail.android.api.SendingLimitBus.block_send()) {
+            return Result.failure(org.astermail.android.sending_limited_error())
+        }
         if (send_owner != null && !direct_send_owner_holds(send_owner)) {
             return Result.failure(org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException(null))
         }
@@ -8204,6 +8226,9 @@ class MailViewModel @Inject constructor(
         post_quantum_consent: Map<String, String> = emptyMap(),
         send_owner: String? = null,
     ): Result<String> {
+        if (org.astermail.android.api.SendingLimitBus.block_send()) {
+            return Result.failure(org.astermail.android.sending_limited_error())
+        }
         if (send_owner != null && !direct_send_owner_holds(send_owner)) {
             return Result.failure(org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException(null))
         }

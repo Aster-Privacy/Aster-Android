@@ -4050,4 +4050,10 @@
     <string name="copy_display_address">Kopiuj adres wyświetlany</string>
     <string name="copy_aster_address">Kopiuj adres Aster</string>
     <string name="plan_required_for_display_address">Plan %1$s jest wymagany do wyboru adresu wyświetlanego</string>
+    <string name="sending_limited_title">Wysyłanie ograniczone</string>
+    <string name="sending_limited_body_upgrade">Ograniczyliśmy wysyłanie na tym koncie na czas sprawdzania nietypowej aktywności. Nadal możesz czytać, przeszukiwać i eksportować całą swoją pocztę. Przejście na płatny plan weryfikuje konto i ponownie włącza wysyłanie.</string>
+    <string name="sending_limited_body">Ograniczyliśmy wysyłanie na tym koncie na czas sprawdzania nietypowej aktywności. Nadal możesz czytać, przeszukiwać i eksportować całą swoją pocztę.</string>
+    <string name="sending_limited_upgrade_action">Ulepsz, aby zweryfikować</string>
+    <string name="alias_removed_for_safety">Usunięto ze względów bezpieczeństwa</string>
+    <string name="alias_removed_for_safety_description">Ten alias został usunięty, ponieważ wyglądał tak, jakby mógł posłużyć do podszywania się pod kogoś innego.</string>
 </resources>

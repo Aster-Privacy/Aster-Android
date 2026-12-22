@@ -536,6 +536,7 @@ class ExternalAccountsViewModel @Inject constructor(
         body: String,
         attachments: List<ExternalAccountSendAttachment>,
     ): Result<Unit> = runCatching {
+        if (org.astermail.android.api.SendingLimitBus.block_send()) throw org.astermail.android.sending_limited_error()
         val request = external_send_request(
             state = _state.value,
             account_token = account_token,

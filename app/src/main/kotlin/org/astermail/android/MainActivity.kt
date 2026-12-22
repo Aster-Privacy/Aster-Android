@@ -1142,6 +1142,15 @@ private fun AsterNavHost() {
             },
         )
         org.astermail.android.billing.PlayBillingHost()
+        if (!is_locked) org.astermail.android.ui.common.sending_limit_host()
+        androidx.compose.runtime.LaunchedEffect(nav_controller) {
+            var on_billing = false
+            nav_controller.currentBackStackEntryFlow.collect { entry ->
+                val is_billing = entry.destination.route?.startsWith(routes.settings_detail("billing")) == true
+                if (on_billing && !is_billing) org.astermail.android.api.SendingLimitBus.request_refresh()
+                on_billing = is_billing
+            }
+        }
         androidx.compose.runtime.LaunchedEffect(Unit) {
             org.astermail.android.api.AuthEventBus.unauthorized.collect {
                 auth_gate.auth_repository.handle_unauthorized_signal()

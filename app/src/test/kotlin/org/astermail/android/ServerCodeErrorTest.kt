@@ -117,4 +117,13 @@ class ServerCodeErrorTest {
         assertNull(send_failure_detail_res("SMTP_TIMEOUT"))
         assertNull(send_failure_detail_res(null))
     }
+
+    @Test
+    fun a_limited_send_has_its_own_strings() {
+        assertEquals(R.string.sending_limited_title, server_code_string_res("SENDING_LIMITED"))
+        assertEquals(R.string.sending_limited_title, scheduled_failure_string_res("SENDING_LIMITED"))
+        assertEquals(R.string.alias_removed_for_safety_description, server_code_string_res(ALIAS_REMOVED_FOR_SAFETY_CODE))
+        assertTrue(is_sending_limited(RuntimeException(sending_limited_error())))
+        assertFalse(is_sending_limited(ApiError.ForbiddenError("no", code = "SENDER_NOT_AUTHORIZED")))
+    }
 }

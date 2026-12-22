@@ -3983,4 +3983,10 @@
     <string name="copy_display_address">Anzeigeadresse kopieren</string>
     <string name="copy_aster_address">Aster-Adresse kopieren</string>
     <string name="plan_required_for_display_address">%1$s-Tarif für eine Anzeigeadresse erforderlich</string>
+    <string name="sending_limited_title">Senden eingeschränkt</string>
+    <string name="sending_limited_body_upgrade">Wir haben das Senden für dieses Konto eingeschränkt, während wir ungewöhnliche Aktivitäten prüfen. Sie können weiterhin alle Ihre E-Mails lesen, durchsuchen und exportieren. Ein Upgrade auf einen kostenpflichtigen Tarif verifiziert Ihr Konto und schaltet das Senden wieder frei.</string>
+    <string name="sending_limited_body">Wir haben das Senden für dieses Konto eingeschränkt, während wir ungewöhnliche Aktivitäten prüfen. Sie können weiterhin alle Ihre E-Mails lesen, durchsuchen und exportieren.</string>
+    <string name="sending_limited_upgrade_action">Zum Verifizieren upgraden</string>
+    <string name="alias_removed_for_safety">Aus Sicherheitsgründen entfernt</string>
+    <string name="alias_removed_for_safety_description">Dieser Alias wurde entfernt, weil er den Anschein erweckte, dass sich damit jemand als eine andere Person ausgeben könnte.</string>
 </resources>

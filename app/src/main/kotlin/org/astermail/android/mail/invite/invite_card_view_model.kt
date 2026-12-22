@@ -451,7 +451,10 @@ class invite_card_view_model @Inject constructor(
                     next_state
                 }
             }
-            outcome.toast?.let { toast(it) }
+            outcome.toast
+                ?.takeUnless { it == invite_toast_kind.reply_send_failed && reply_limited }
+                ?.let { toast(it) }
+            reply_limited = false
         }
     }
 
@@ -509,7 +512,11 @@ class invite_card_view_model @Inject constructor(
         }
     }
 
+    private var reply_limited = false
+
     private suspend fun send_reply(request: invite_reply_request): Boolean {
+        reply_limited = org.astermail.android.api.SendingLimitBus.block_send()
+        if (reply_limited) return false
         val ics = withContext(Dispatchers.Default) {
             build_itip_reply(
                 event = request.event,
@@ -544,6 +551,7 @@ class invite_card_view_model @Inject constructor(
                 sender_alias_hash = request.sender?.address_hash,
             )
         }
+        reply_limited = org.astermail.android.is_sending_limited(result.exceptionOrNull())
         return result.isSuccess && result.getOrNull()?.success == true
     }
 }
