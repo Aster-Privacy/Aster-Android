@@ -113,4 +113,21 @@ class AccountFieldReadTest {
             AesGcm.encrypt(key, marker, value, "aster-resealed-field-v2:ASTERR02".toByteArray())
         assertArrayEquals(value, LevelTwoEnvelope.open_raw_b64(encoder.encodeToString(sealed), marker, listOf(key)))
     }
+
+    @Test
+    fun a_row_opened_with_its_binding_is_written_back_with_it() {
+        val aad = "aster-field-v2|kind=contact|field=data|record=owner/bound-row".toByteArray()
+        val data = AesGcm.encrypt(key, nonce, value, aad)
+        AccountFieldRead(store, "bound-row").open(AccountField.DATA, key, nonce, data)
+        val written = AccountFieldRead.seal(store, AccountField.DATA, "bound-row", key, nonce, value)
+        assertArrayEquals(value, AesGcm.decrypt(key, nonce, written, aad))
+        assertThrows(Exception::class.java) { AesGcm.decrypt(key, nonce, written) }
+    }
+
+    @Test
+    fun a_plain_row_is_written_back_plain() {
+        AccountFieldRead(store, "plain-row").open(AccountField.DATA, key, nonce, AesGcm.encrypt(key, nonce, value))
+        val written = AccountFieldRead.seal(store, AccountField.DATA, "plain-row", key, nonce, value)
+        assertArrayEquals(value, AesGcm.decrypt(key, nonce, written))
+    }
 }

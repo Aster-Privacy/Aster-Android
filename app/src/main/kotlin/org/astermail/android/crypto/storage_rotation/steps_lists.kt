@@ -31,6 +31,8 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import org.astermail.android.crypto.AccountField
+import org.astermail.android.crypto.AccountFieldRead
 
 const val CONTACTS_HMAC_INFO = "contacts-hmac-v2"
 const val CONTACTS_SEARCH_INFO = "contacts-search-v2"
@@ -108,8 +110,16 @@ private fun lists_uri_component(value: String): String = url_component(value)
 private fun lists_form_encode(value: String): String = URLEncoder.encode(value, "UTF-8")
 
 private fun lists_open_stale(ctx: ResealContext, ciphertext: String?, nonce: String?): ByteArray? =
-    when (val sealed = classify_sealed(ctx.keys, ciphertext, nonce)) {
-        is SealedState.Stale -> sealed.plaintext
+    lists_stale_row(ctx, ciphertext, nonce)?.plaintext
+
+private fun lists_stale_row(
+    ctx: ResealContext,
+    ciphertext: String?,
+    nonce: String?,
+    aad: ByteArray? = null,
+): SealedState.Stale? =
+    when (val sealed = classify_sealed(ctx.keys, ciphertext, nonce, aad)) {
+        is SealedState.Stale -> sealed
         SealedState.Current, SealedState.Held -> {
             ctx.counts.current += 1
             null
@@ -122,7 +132,9 @@ private fun lists_open_stale(ctx: ResealContext, ciphertext: String?, nonce: Str
 
 private fun build_contact_item(ctx: ResealContext, row: JsonObject): JsonObject? {
     val keys = ctx.keys
-    val plaintext = lists_open_stale(ctx, row.str("encrypted_data"), row.str("data_nonce")) ?: return null
+    val aad = AccountFieldRead.binding(AccountField.DATA, ctx.owner_id, row.str("id").orEmpty())
+    val stale = lists_stale_row(ctx, row.str("encrypted_data"), row.str("data_nonce"), aad) ?: return null
+    val plaintext = stale.plaintext
     try {
         val record = lists_parse_object(plaintext)
         if (record == null) {
@@ -133,7 +145,7 @@ private fun build_contact_item(ctx: ResealContext, row: JsonObject): JsonObject?
         val first_name = lists_js_string(record["first_name"])
         val last_name = lists_js_string(record["last_name"])
         val company = record.str("company")
-        val resealed = seal_under_new(keys, plaintext)
+        val resealed = seal_under_new(keys, plaintext, stale.aad)
         val contact_token = sign_under_new(
             keys,
             CONTACTS_HMAC_INFO,

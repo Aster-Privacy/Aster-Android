@@ -2606,7 +2606,8 @@ class SettingsViewModel @Inject constructor(
                 if (cleaned.isBlank()) {
                     settings_api.update_alias_display_name(alias_id, null, null)
                 } else {
-                    val (encrypted, nonce) = encrypt_alias_field(cleaned)
+                    val (encrypted, nonce) =
+                        update_alias_field_with(session_key_store, cleaned, alias_id, AccountField.DISPLAY_NAME)
                     settings_api.update_alias_display_name(alias_id, encrypted, nonce)
                 }
                 _state.value = _state.value.copy(
@@ -3610,7 +3611,8 @@ class SettingsViewModel @Inject constructor(
                     return@withContext AliasRestoreResult.AddressMismatch
                 }
                 val address_hash = compute_alias_address_hash(local_part, alias.domain)
-                val (ciphertext, nonce) = encrypt_alias_field(local_part)
+                val (ciphertext, nonce) =
+                    update_alias_field_with(session_key_store, local_part, alias.id, AccountField.LOCAL_PART)
                 val response = settings_api.rekey_aliases(
                     RekeyAliasesRequest(
                         re_encrypted_aliases = listOf(

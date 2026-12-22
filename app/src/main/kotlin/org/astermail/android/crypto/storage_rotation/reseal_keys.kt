@@ -366,10 +366,15 @@ fun opens_under_new(keys: ResealKeys, ciphertext_b64: String?, nonce_b64: String
     return true
 }
 
-fun open_under_readable(keys: ResealKeys, ciphertext_b64: String?, nonce_b64: String?): ByteArray? {
+fun open_under_readable(
+    keys: ResealKeys,
+    ciphertext_b64: String?,
+    nonce_b64: String?,
+    aad: ByteArray? = null,
+): ByteArray? {
     val ciphertext = decode_b64(ciphertext_b64) ?: return null
     val nonce = decode_b64(nonce_b64) ?: return null
-    return open_with_any(keys.readable_aes.toMutableList(), ciphertext, nonce)
+    return open_with_any(keys.readable_aes.toMutableList(), ciphertext, nonce, aad)
 }
 
 fun open_under_old(keys: ResealKeys, ciphertext_b64: String?, nonce_b64: String?): ByteArray? {

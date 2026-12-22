@@ -28,6 +28,8 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import org.astermail.android.crypto.AccountField
+import org.astermail.android.crypto.AccountFieldRead
 
 const val ALIAS_HMAC_INFO = "astermail-alias-hmac-v1"
 const val DOMAIN_ADDRESS_HMAC_INFO = "astermail-domain-address-hmac-v1"
@@ -83,9 +85,17 @@ private fun addr_uri_component(value: String): String = url_component(value)
 
 fun normalize_address(local_part: String): String = local_part.lowercase().replace(".", "")
 
-private fun plan_optional_field(ctx: ResealContext, ciphertext: String?, nonce: String?): FieldPlan {
+private fun alias_aad(ctx: ResealContext, alias: JsonObject, field: AccountField): ByteArray? =
+    AccountFieldRead.binding(field, ctx.owner_id, alias.str("id").orEmpty())
+
+private fun plan_optional_field(
+    ctx: ResealContext,
+    ciphertext: String?,
+    nonce: String?,
+    aad: ByteArray? = null,
+): FieldPlan {
     if (ciphertext.isNullOrEmpty() || nonce.isNullOrEmpty()) return FieldPlan(null, false)
-    return when (val result = reseal_field(ctx.keys, ciphertext, nonce)) {
+    return when (val result = reseal_field(ctx.keys, ciphertext, nonce, aad)) {
         ResealResult.Absent -> FieldPlan(null, false)
         ResealResult.Current -> FieldPlan(SealedValue(ciphertext, nonce), false)
         ResealResult.Held -> FieldPlan(SealedValue(ciphertext, nonce), false, held = true)
@@ -109,20 +119,26 @@ private fun same_hash(a: String?, b: String?): Boolean {
 private fun hash_rests_on_old_key(ctx: ResealContext, info: String, value: String, hash: String?): Boolean =
     ctx.keys.old_hmacs(info).any { same_hash(hash, sign_with(it, value)) }
 
-private fun open_local_part(ctx: ResealContext, ciphertext: String?, nonce: String?): OpenedLocalPart? {
+private fun open_local_part(
+    ctx: ResealContext,
+    ciphertext: String?,
+    nonce: String?,
+    aad: ByteArray? = null,
+): OpenedLocalPart? {
     val ct = decode_b64(ciphertext)
     val iv = decode_b64(nonce)
     if (ct != null && iv != null) {
-        val current = gcm_open(ctx.keys.new_aes, ct, iv)
+        val current = gcm_open(ctx.keys.new_aes, ct, iv) ?: aad?.let { gcm_open(ctx.keys.new_aes, ct, iv, it) }
         if (current != null) {
             val local_part = addr_decode_text(current)
             current.fill(0)
             return OpenedLocalPart(local_part, ciphertext, nonce, false)
         }
     }
-    val sealed = classify_sealed(ctx.keys, ciphertext, nonce)
+    val sealed = classify_sealed(ctx.keys, ciphertext, nonce, aad)
     if (sealed is SealedState.Held) {
         val held_plain = open_under_readable(ctx.keys, ciphertext, nonce)
+            ?: aad?.let { open_under_readable(ctx.keys, ciphertext, nonce, it) }
         if (held_plain == null) {
             ctx.counts.unreadable += 1
             return null
@@ -138,7 +154,7 @@ private fun open_local_part(ctx: ResealContext, ciphertext: String?, nonce: Stri
         return null
     }
     try {
-        val resealed = seal_under_new(ctx.keys, sealed.plaintext)
+        val resealed = seal_under_new(ctx.keys, sealed.plaintext, sealed.aad)
         return OpenedLocalPart(addr_decode_text(sealed.plaintext), resealed.ciphertext, resealed.nonce, true)
     } finally {
         sealed.plaintext.fill(0)
@@ -163,11 +179,21 @@ private fun build_alias_entry(
         }
         if (opened == null) ctx.counts.unreadable += 1
     } else {
-        opened = open_local_part(ctx, encrypted_local_part, local_part_nonce)
+        opened = open_local_part(
+            ctx,
+            encrypted_local_part,
+            local_part_nonce,
+            alias_aad(ctx, alias, AccountField.LOCAL_PART),
+        )
     }
     if (opened == null) return null
 
-    val display = plan_optional_field(ctx, alias.str("encrypted_display_name"), alias.str("display_name_nonce"))
+    val display = plan_optional_field(
+        ctx,
+        alias.str("encrypted_display_name"),
+        alias.str("display_name_nonce"),
+        alias_aad(ctx, alias, AccountField.DISPLAY_NAME),
+    )
     val note = plan_optional_field(ctx, alias.str("encrypted_note"), alias.str("note_nonce"))
     val websites = plan_optional_field(ctx, alias.str("encrypted_websites"), alias.str("websites_nonce"))
     val old_hash = alias.str("alias_address_hash")
