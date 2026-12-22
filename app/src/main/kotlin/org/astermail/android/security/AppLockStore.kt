@@ -80,6 +80,14 @@ class AppLockStore @Inject constructor(
             KEY_LOCKOUT_BOOT_COUNT,
             KEY_LOCKOUT_BOOT_WALL,
         )
+        val LOCK_SETTING_KEYS = listOf(
+            KEY_LOCK_KEY_WRAP,
+            KEY_PIN_HASH,
+            KEY_PIN_SALT,
+            KEY_PIN_TYPE,
+            KEY_PIN_DIGITS,
+            KEY_MODE,
+        ) + LOCKOUT_KEYS
         const val PBKDF2_ITERATIONS = 310_000
         const val HASH_KEY_BITS = 256
         val seal_executor: java.util.concurrent.Executor = java.util.concurrent.Executors.newSingleThreadExecutor { task ->
@@ -446,33 +454,59 @@ class AppLockStore @Inject constructor(
         _config_version.update { it + 1 }
     }
 
-    fun setup_pin(pin: String, pin_type: String, digits: Int?) {
-        if (!can_setup()) return
+    fun setup_pin(pin: String, pin_type: String, digits: Int?): Boolean {
+        if (!can_setup()) return false
         val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
         val lock_key = LockKeyHolder.current() ?: LockSeal.new_lock_key()
-        val (hash, wrapped) = derive_in_parallel(
-            { hash_pin(pin, salt) },
-            { LockKeyWrap.wrap(pin, lock_key, PBKDF2_ITERATIONS) },
-        )
-        val stored = prefs.edit().apply {
-            putString(KEY_LOCK_KEY_WRAP, wrapped)
-            putString(KEY_PIN_HASH, Base64.encodeToString(hash, Base64.NO_WRAP))
-            putString(KEY_PIN_SALT, Base64.encodeToString(salt, Base64.NO_WRAP))
-            putString(KEY_PIN_TYPE, pin_type)
-            remove(KEY_MODE)
-            if (digits != null) putInt(KEY_PIN_DIGITS, digits) else remove(KEY_PIN_DIGITS)
-            clear_lockout(this)
-        }.commit()
-        if (stored) {
-            write_marker(true)
+        try {
+            val (hash, wrapped) = derive_in_parallel(
+                { hash_pin(pin, salt) },
+                { LockKeyWrap.wrap(pin, lock_key, PBKDF2_ITERATIONS) },
+            )
+            val had_marker = marker_present()
+            val stored_settings = prefs.all
+            val previous = LOCK_SETTING_KEYS.associateWith { stored_settings[it] }
+            val stored = runCatching {
+                prefs.edit().apply {
+                    putString(KEY_LOCK_KEY_WRAP, wrapped)
+                    putString(KEY_PIN_HASH, Base64.encodeToString(hash, Base64.NO_WRAP))
+                    putString(KEY_PIN_SALT, Base64.encodeToString(salt, Base64.NO_WRAP))
+                    putString(KEY_PIN_TYPE, pin_type)
+                    remove(KEY_MODE)
+                    if (digits != null) putInt(KEY_PIN_DIGITS, digits) else remove(KEY_PIN_DIGITS)
+                    clear_lockout(this)
+                }.commit()
+            }.getOrDefault(false)
+            if (!stored || !write_marker(true)) {
+                restore_lock_settings(previous)
+                if (!had_marker) write_marker(false)
+                return false
+            }
             LockKeyHolder.open(lock_key)
             org.astermail.android.notifications.clear_sender_shortcuts(context)
+            runCatching { BiometricUnlockGate.reset(context) }
+            runCatching { DeviceCredentialUnlockGate.reset(context) }
+            _config_version.update { it + 1 }
+            mark_session_unlocked()
+            return true
+        } finally {
+            lock_key.fill(0)
         }
-        lock_key.fill(0)
-        runCatching { BiometricUnlockGate.reset(context) }
-        if (stored) runCatching { DeviceCredentialUnlockGate.reset(context) }
-        _config_version.update { it + 1 }
-        mark_session_unlocked()
+    }
+
+    private fun restore_lock_settings(previous: Map<String, Any?>) {
+        runCatching {
+            prefs.edit().apply {
+                previous.forEach { (key, value) ->
+                    when (value) {
+                        is String -> putString(key, value)
+                        is Int -> putInt(key, value)
+                        is Long -> putLong(key, value)
+                        else -> remove(key)
+                    }
+                }
+            }.commit()
+        }
     }
 
     private val pin_check_gate = PinCheckGate()
