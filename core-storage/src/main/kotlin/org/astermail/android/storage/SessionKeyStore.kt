@@ -1042,6 +1042,14 @@ class SessionKeyStore(context: Context? = null) {
         }
     }
 
+    fun write_for_owner(owner: String?, write: () -> Unit): Boolean {
+        synchronized(lock) {
+            if (owner == null || owner != get_user_id()) return false
+            write()
+            return true
+        }
+    }
+
     fun keys_settled(): Boolean {
         if (persisted_loading || account_key_load_pending() || key_recovery_pending()) return false
         if (!has_sealed_values()) return true
