@@ -1400,46 +1400,25 @@ fun SearchScreen(
     }
 
     if (show_label_sheet) {
-        val label_session = remember { org.astermail.android.labels.bulk_label_session() }
-        val expanded_selection = (label_session.ids ?: expand_selection(selected_ids.toList())).toSet()
-        val selected_items = search_state.all_items.filter { it.id in expanded_selection }
-        val applied_tags = if (selected_items.isEmpty()) {
-            emptySet()
-        } else {
-            selected_items.map { it.tag_tokens.toSet() }.reduce { acc, tokens -> acc intersect tokens }
-        }
-        val tag_items = org.astermail.android.labels.tag_rows(settings_state.tags)
-        val unknown_label = stringResource(R.string.label_decrypt_failed)
-        org.astermail.android.ui.mail.tag_picker_sheet(
-            title = stringResource(R.string.edit_labels),
-            empty_message = stringResource(R.string.no_labels_yet),
-            items = tag_items,
-            on_close = {
+        org.astermail.android.ui.mail.bulk_label_sheet(
+            tags = settings_state.tags,
+            selected_ids = expand_selection(selected_ids.toList()),
+            tag_tokens_of = { ids -> search_state.all_items.filter { it.id in ids }.map { it.tag_tokens } },
+            gather = { deliver -> deliver(expand_selection(selected_ids.toList())) },
+            on_apply = { ids, tag_token, display -> mail_vm.apply_tag_bulk(ids, tag_token, display) },
+            on_remove = { ids, tag_token, display -> mail_vm.remove_tag_bulk(ids, tag_token, display) },
+            create_tag = { name, color, icon, parent_token, on_created ->
+                settings_vm.create_tag(
+                    name = name,
+                    color = color,
+                    icon = icon,
+                    parent_token = parent_token,
+                    on_created = on_created,
+                )
+            },
+            on_close = { changed ->
                 show_label_sheet = false
-                if (label_session.changed) exit_select_mode()
-            },
-            on_pick = { picked ->
-                val display = org.astermail.android.labels.tag_display_name(picked, unknown_label)
-                val remove = picked.tag_token in applied_tags
-                label_session.run(gather = { deliver -> deliver(expanded_selection.toList()) }) { ids ->
-                    if (remove) {
-                        mail_vm.remove_tag_bulk(ids, picked.tag_token, display)
-                    } else {
-                        mail_vm.apply_tag_bulk(ids, picked.tag_token, display)
-                    }
-                }
-            },
-            applied_tokens = applied_tags,
-            on_create = { name, color, icon, parent_token ->
-                label_session.run(gather = { deliver -> deliver(expanded_selection.toList()) }) { ids ->
-                    settings_vm.create_tag(
-                        name = name,
-                        color = color,
-                        icon = icon,
-                        parent_token = parent_token,
-                        on_created = { token -> mail_vm.apply_tag_bulk(ids, token, name) },
-                    )
-                }
+                if (changed) exit_select_mode()
             },
         )
     }

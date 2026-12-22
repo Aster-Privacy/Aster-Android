@@ -21,14 +21,31 @@
 
 package org.astermail.android.labels
 
-class bulk_label_session {
+class bulk_label_session(private val gather: (deliver: (List<String>) -> Unit) -> Unit) {
     var ids: List<String>? = null
         private set
 
     var changed: Boolean = false
         private set
 
-    fun run(gather: ((List<String>) -> Unit) -> Unit, action: (List<String>) -> Unit) {
+    fun toggle(
+        tag_token: String,
+        applied: Set<String>,
+        on_apply: (List<String>) -> Unit,
+        on_remove: (List<String>) -> Unit,
+    ) {
+        val remove = tag_token in applied
+        with_ids { target -> if (remove) on_remove(target) else on_apply(target) }
+    }
+
+    fun create(
+        create_tag: (on_created: (String) -> Unit) -> Unit,
+        on_apply: (ids: List<String>, tag_token: String) -> Unit,
+    ) {
+        with_ids { target -> create_tag { tag_token -> on_apply(target, tag_token) } }
+    }
+
+    private fun with_ids(action: (List<String>) -> Unit) {
         changed = true
         val known = ids
         if (known != null) {

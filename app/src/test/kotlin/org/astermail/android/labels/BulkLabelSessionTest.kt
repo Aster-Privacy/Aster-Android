@@ -29,44 +29,69 @@ import org.junit.Test
 
 class BulkLabelSessionTest {
 
+    private val applied = mutableListOf<Pair<String, List<String>>>()
+    private val removed = mutableListOf<Pair<String, List<String>>>()
+
+    private fun bulk_label_session.pick(token: String, checked: Set<String> = emptySet()) = toggle(
+        tag_token = token,
+        applied = checked,
+        on_apply = { ids -> applied += token to ids },
+        on_remove = { ids -> removed += token to ids },
+    )
+
     @Test
     fun an_untouched_session_reports_no_change() {
-        val session = bulk_label_session()
+        val session = bulk_label_session { deliver -> deliver(listOf("a")) }
         assertFalse(session.changed)
         assertNull(session.ids)
     }
 
     @Test
     fun several_picks_reach_the_same_messages_and_gather_once() {
-        val session = bulk_label_session()
-        val applied = mutableListOf<Pair<String, List<String>>>()
         var gathers = 0
         var selection = listOf("a", "b")
-        val gather: ((List<String>) -> Unit) -> Unit = { deliver ->
+        val session = bulk_label_session { deliver ->
             gathers += 1
             deliver(selection)
         }
 
-        session.run(gather) { ids -> applied += "work" to ids }
+        session.pick("work")
         selection = emptyList()
-        session.run(gather) { ids -> applied += "travel" to ids }
+        session.pick("travel")
+        session.pick("work", checked = setOf("work", "travel"))
 
         assertEquals(listOf("work" to listOf("a", "b"), "travel" to listOf("a", "b")), applied)
+        assertEquals(listOf("work" to listOf("a", "b")), removed)
         assertEquals(1, gathers)
         assertTrue(session.changed)
     }
 
     @Test
     fun picks_made_while_the_selection_is_still_loading_share_the_first_result() {
-        val session = bulk_label_session()
         val waiting = mutableListOf<(List<String>) -> Unit>()
-        val applied = mutableListOf<List<String>>()
+        val session = bulk_label_session { deliver -> waiting += deliver }
 
-        session.run({ deliver -> waiting += deliver }) { ids -> applied += ids }
-        session.run({ deliver -> waiting += deliver }) { ids -> applied += ids }
+        session.pick("work")
+        session.pick("travel")
         waiting[0](listOf("a", "b"))
         waiting[1](listOf("a"))
 
-        assertEquals(listOf(listOf("a", "b"), listOf("a", "b")), applied)
+        assertEquals(listOf("work" to listOf("a", "b"), "travel" to listOf("a", "b")), applied)
+    }
+
+    @Test
+    fun a_created_label_goes_to_the_selected_messages_once_it_exists() {
+        val session = bulk_label_session { deliver -> deliver(listOf("a", "b")) }
+        var finish: ((String) -> Unit)? = null
+
+        session.create(
+            create_tag = { on_created -> finish = on_created },
+            on_apply = { ids, token -> applied += token to ids },
+        )
+        assertEquals(emptyList<Pair<String, List<String>>>(), applied)
+
+        finish!!("new_label")
+        assertEquals(listOf("new_label" to listOf("a", "b")), applied)
+        assertTrue(session.changed)
     }
 }
