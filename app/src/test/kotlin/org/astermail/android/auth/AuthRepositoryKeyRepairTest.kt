@@ -763,4 +763,70 @@ class AuthRepositoryKeyRepairTest {
         assertEquals(0, vault_puts.get())
         assertEquals(identity, store.get_identity_key())
     }
+
+    @Test
+    fun address_step_runs_again_after_an_account_change() = runBlocking {
+        val dotted_email = "repair.case@astermail.org"
+        val identity = generated_key("Identity")
+        val second = generated_key("Second")
+        store.put_identity_key(identity)
+        store.put_user_email(dotted_email)
+        seed_vault(JSONObject().put("identity_key", identity))
+        answer_publishes { RepublishPgpKeyResponse("", true) }
+        coEvery { auth_api.me() } returns UserInfo(user_id = user_id, email = dotted_email, display_name = "Repair")
+        val lookups = AtomicInteger(0)
+        coEvery { encryption_api.get_pgp_key_info() } answers {
+            if (lookups.incrementAndGet() == 1) {
+                use_account("user-second", second)
+                published(second)
+            } else {
+                published(identity)
+            }
+        }
+        val repository = build_repository()
+
+        repository.refresh_profile()
+        assertEquals(1, lookups.get())
+        assertEquals(0, sent.size)
+        use_account(user_id, identity)
+        repository.refresh_profile()
+
+        assertTrue(lookups.get() > 1)
+        assertEquals(1, sent.size)
+        assertEquals(1, vault_puts.get())
+        assertNotEquals(identity, store.get_identity_key())
+    }
+
+    @Test
+    fun publish_step_runs_again_after_an_account_change_during_the_profile_request() {
+        val identity = generated_key("Identity")
+        val second = generated_key("Second")
+        val lookups = AtomicInteger(0)
+        val profiles = AtomicInteger(0)
+        val changed = CountDownLatch(1)
+        val looked_up_again = CountDownLatch(2)
+        coEvery { auth_api.me() } answers {
+            if (profiles.incrementAndGet() == 1) {
+                use_account("user-second", second)
+                changed.countDown()
+            }
+            throw ApiError.NotFoundError
+        }
+
+        sign_in_with(identity) {
+            lookups.incrementAndGet()
+            looked_up_again.countDown()
+            published(identity)
+        }
+        assertTrue(changed.await(wait_ms, TimeUnit.MILLISECONDS))
+        Thread.sleep(1_000L)
+        assertEquals(1, lookups.get())
+
+        use_account(user_id, identity)
+        LockKeyHolder.close()
+        unlock()
+
+        assertTrue(looked_up_again.await(wait_ms, TimeUnit.MILLISECONDS))
+        assertEquals(0, vault_puts.get())
+    }
 }

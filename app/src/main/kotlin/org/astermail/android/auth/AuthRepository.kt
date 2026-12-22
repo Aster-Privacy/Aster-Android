@@ -3504,14 +3504,23 @@ class AuthRepository @Inject constructor(
         val user_id = session_key_store.get_user_id() ?: return
         if (secrets_locked()) return
         retry_waiting_pgp_publish(user_id, moment)
+        val epoch = session_key_store.account_session_epoch()
         if (!pgp_publish_attempted_user_ids.add(user_id)) return
 
         try {
             bound_to_account(user_id) { ensure_pgp_key_published_for(user_id, moment) }
+        } catch (cancelled: CancellationException) {
+            pgp_publish_attempted_user_ids.remove(user_id)
+            throw cancelled
         } catch (_: PublishOwnerChangedException) {
             pgp_publish_attempted_user_ids.remove(user_id)
+        } finally {
+            if (account_session_changed(user_id, epoch)) pgp_publish_attempted_user_ids.remove(user_id)
         }
     }
+
+    private fun account_session_changed(user_id: String, epoch: Long): Boolean =
+        session_key_store.get_user_id() != user_id || session_key_store.account_session_epoch() != epoch
 
     private suspend fun ensure_pgp_key_published_for(user_id: String, moment: KeyPublishMoment) {
         if (!is_pgp_private_key(session_key_store.get_identity_key())) {
@@ -3638,6 +3647,7 @@ class AuthRepository @Inject constructor(
         if (session_key_store.get_user_id() != user_id) return@withContext
         val attempt_key = "$user_id|${account_email.lowercase(Locale.ROOT)}"
         if (secrets_locked()) return@withContext
+        val epoch = session_key_store.account_session_epoch()
         if (!pgp_address_heal_attempted.add(attempt_key)) return@withContext
 
         val healed = try {
@@ -3652,6 +3662,8 @@ class AuthRepository @Inject constructor(
             false
         } catch (_: Throwable) {
             false
+        } finally {
+            if (account_session_changed(user_id, epoch)) pgp_address_heal_attempted.remove(attempt_key)
         }
         if (BuildConfig.DEBUG && !healed) {
             android.util.Log.w("AuthRepository", "pgp address heal skipped")
