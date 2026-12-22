@@ -42,11 +42,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.astermail.android.R
-import org.astermail.android.api.contacts.ContactsApi
 import org.astermail.android.api.mail.MailApi
-import org.astermail.android.api.mail.MailItem
-import org.astermail.android.mail.DecryptedEnvelope
-import org.astermail.android.mail.html_to_plain_text
+import org.astermail.android.contacts.ContactsRepository
 import org.astermail.android.mail.MailRepository
 import org.astermail.android.util.MAILBOX_EXPORT_FILE_PREFIX
 import org.astermail.android.util.keep_export_file_while_shared
@@ -54,7 +51,7 @@ import org.astermail.android.util.keep_export_file_while_shared
 @HiltViewModel
 class ExportViewModel @Inject constructor(
     private val mail_api: MailApi,
-    private val contacts_api: ContactsApi,
+    private val contacts_repository: ContactsRepository,
     private val mail_repository: MailRepository,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
@@ -251,12 +248,12 @@ class ExportViewModel @Inject constructor(
                 }
                 val item_bytes: Long
                 if (is_mbox) {
-                    val entry = format_mbox(item, env)
+                    val entry = format_mbox(item.id, item.created_at, env)
                     val b = entry.toByteArray(Charsets.UTF_8)
                     zos.write(b)
                     item_bytes = b.size.toLong()
                 } else {
-                    val entry = format_eml(item, env)
+                    val entry = format_eml(item.id, item.created_at, env)
                     val name = "eml/${eml_idx.toString().padStart(6, '0')}_${item.id.take(8)}.eml"
                     zos.putNextEntry(ZipEntry(name))
                     val b = entry.toByteArray(Charsets.UTF_8)
@@ -283,16 +280,10 @@ class ExportViewModel @Inject constructor(
         var first = true
         while (has_more) {
             yield()
-            val r = contacts_api.list_contacts(limit = 100, cursor = cursor)
-            for (c in r.items) {
+            val r = contacts_repository.export_page(cursor)
+            for (entry in r.entries) {
                 if (!first) sb.append(",")
-                sb.append(
-                    org.json.JSONObject()
-                        .put("id", c.id)
-                        .put("token", c.contact_token ?: "")
-                        .put("created_at", c.created_at ?: "")
-                        .toString(),
-                )
+                sb.append(entry)
                 first = false
             }
             cursor = r.next_cursor
@@ -305,50 +296,6 @@ class ExportViewModel @Inject constructor(
         zos.closeEntry()
         return b.size.toLong()
     }
-
-    private fun format_mbox(item: MailItem, env: DecryptedEnvelope): String {
-        val from_email = env.from_email.ifBlank { "unknown@astermail.org" }
-        val date = env.sent_at ?: item.created_at ?: ""
-        return buildString {
-            append("From $from_email $date\n")
-            append("From: ${addr_header(env.from_name, env.from_email)}\n")
-            val to = env.to.joinToString(", ") { (n, e) -> addr_header(n, e) }
-            if (to.isNotBlank()) append("To: $to\n")
-            val cc = env.cc.joinToString(", ") { (n, e) -> addr_header(n, e) }
-            if (cc.isNotBlank()) append("Cc: $cc\n")
-            append("Subject: ${env.subject}\n")
-            if (date.isNotBlank()) append("Date: $date\n")
-            append("Message-ID: <${item.id}@astermail.org>\n")
-            append("Content-Type: text/plain; charset=utf-8\n\n")
-            val body = env.body_text.ifBlank { strip_html(env.body_html ?: "") }
-            append(body.replace("\nFrom ", "\n>From "))
-            append("\n\n")
-        }
-    }
-
-    private fun format_eml(item: MailItem, env: DecryptedEnvelope): String {
-        val date = env.sent_at ?: item.created_at ?: ""
-        return buildString {
-            append("From: ${addr_header(env.from_name, env.from_email)}\n")
-            val to = env.to.joinToString(", ") { (n, e) -> addr_header(n, e) }
-            if (to.isNotBlank()) append("To: $to\n")
-            val cc = env.cc.joinToString(", ") { (n, e) -> addr_header(n, e) }
-            if (cc.isNotBlank()) append("Cc: $cc\n")
-            append("Subject: ${env.subject}\n")
-            if (date.isNotBlank()) append("Date: $date\n")
-            append("Message-ID: <${item.id}@astermail.org>\n")
-            append("MIME-Version: 1.0\n")
-            append("Content-Type: text/plain; charset=utf-8\n\n")
-            val body = env.body_text.ifBlank { strip_html(env.body_html ?: "") }
-            append(body)
-            append("\n")
-        }
-    }
-
-    private fun addr_header(name: String, email: String): String =
-        if (name.isNotBlank()) "\"$name\" <$email>" else email
-
-    private fun strip_html(html: String): String = html_to_plain_text(html)
 
     private fun write_readme(zos: ZipOutputStream): Long {
         val s = _state.value
