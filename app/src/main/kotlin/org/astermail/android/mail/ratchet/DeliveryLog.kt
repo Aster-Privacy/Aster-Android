@@ -39,6 +39,8 @@ object DeliveryLog {
     private const val KEY_LENGTH = 22
     private const val TAG_LENGTH = 8
     private const val TIME_LENGTH = 6
+    private const val NONCE_LENGTH = 12
+    private const val POINT_LENGTH = 65
     private const val ENTRY_LENGTH = KEY_LENGTH * 2 + TAG_LENGTH + TIME_LENGTH
     private const val DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz+/"
     private val entry_shape = Regex("^[A-Za-z0-9+/]+$")
@@ -62,6 +64,30 @@ object DeliveryLog {
             null
         }
     }
+
+    fun position(
+        sender_identity_key: String?,
+        dh_public: String?,
+        message_number: Int,
+        nonce_b64: String?,
+    ): String? {
+        if (sender_identity_key == null || dh_public == null || nonce_b64 == null || message_number < 0) return null
+        return try {
+            val identity = point_x(sender_identity_key) ?: return null
+            val header_point = point_x(dh_public) ?: return null
+            val nonce = RatchetCrypto.b64_decode(nonce_b64)
+            if (nonce.size != NONCE_LENGTH) return null
+            val number = ByteBuffer.allocate(4).putInt(message_number).array()
+            digest(listOf("position".toByteArray(Charsets.UTF_8), identity, header_point, number, nonce), 16)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun point_x(point_b64: String): ByteArray? =
+        RatchetCrypto.b64_decode(point_b64)
+            .takeIf { it.size == POINT_LENGTH && it[0] == 0x04.toByte() }
+            ?.copyOfRange(1, 33)
 
     fun item(message_id: String): String =
         digest(listOf("item".toByteArray(Charsets.UTF_8), message_id.toByteArray(Charsets.UTF_8)), 16)
@@ -158,14 +184,19 @@ object DeliveryLog {
         sender: String,
         now: Long,
         record: Boolean,
+        position: String? = null,
+        claims_key: Boolean = true,
     ): DeliveryJudgment {
-        val held = entries[key]
-        if (held == null) {
-            if (!record) return DeliveryJudgment(DeliveryVerdict.FIRST, entries, changed = false)
-            entries[key] = DeliveryEntry(key, item, sender, now)
-            return DeliveryJudgment(DeliveryVerdict.FIRST, entries, changed = true)
+        val keys = listOfNotNull(key, position)
+        val oldest = keys.mapNotNull { entries[it] }.minWithOrNull(compareBy({ it.t }, { it.m != item }))
+        val verdict = when {
+            oldest == null -> DeliveryVerdict.FIRST
+            oldest.m == item -> DeliveryVerdict.SAME_ITEM
+            else -> DeliveryVerdict.REPEAT
         }
-        if (held.m == item) return DeliveryJudgment(DeliveryVerdict.SAME_ITEM, entries, changed = false)
-        return DeliveryJudgment(DeliveryVerdict.REPEAT, entries, changed = false)
+        val proven = if (claims_key) keys else listOfNotNull(position)
+        val missing = if (record) proven.filterNot { it in entries } else emptyList()
+        missing.forEach { entries[it] = DeliveryEntry(it, oldest?.m ?: item, oldest?.s ?: sender, oldest?.t ?: now) }
+        return DeliveryJudgment(verdict, entries, changed = missing.isNotEmpty())
     }
 }
