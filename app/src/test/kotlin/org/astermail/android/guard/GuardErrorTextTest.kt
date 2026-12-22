@@ -176,4 +176,16 @@ class GuardErrorTextTest {
             guard_step_up_rejection(ApiError.ValidationError(listOf("bad"), "INVALID_TWO_FACTOR_CODE"), now)?.res,
         )
     }
+
+    @Test
+    fun an_app_that_is_too_old_to_set_up_guard_says_to_update() {
+        assertEquals(
+            guard_error_message(R.string.error_client_upgrade_required),
+            guard_error_message_for(ApiError.UpgradeRequired("update", "GUARD_SETUP_UPDATE_REQUIRED"), now),
+        )
+        assertEquals(
+            guard_error_message(R.string.guard_error_device_type_invalid),
+            guard_error_message_for(ApiError.Conflict("phone", "GUARD_MOBILE_SETUP_REQUIRED"), now),
+        )
+    }
 }

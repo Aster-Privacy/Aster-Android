@@ -375,6 +375,8 @@
     <string name="guard_setup_failed_confirm">Aster가 본인임을 확인하지 못했습니다.</string>
     <string name="guard_setup_failed_keys">Aster가 이 휴대전화에서 키를 만들지 못했습니다.</string>
     <string name="guard_setup_failed_register">Aster가 이 휴대전화를 등록하지 못했습니다.</string>
+    <string name="guard_setup_key_lost">이 휴대전화의 Aster Guard 키가 더 이상 작동하지 않습니다. 새 키를 만들려면 본인 확인을 다시 하세요.</string>
+    <string name="guard_error_keys_not_saved">Aster가 키를 저장하지 못했습니다. 이 휴대전화에 여유 저장공간이 있는지 확인한 후 다시 시도하세요.</string>
     <string name="guard_setup_phase_active">%1$s: 진행 중</string>
     <string name="guard_setup_phase_done">%1$s: 완료</string>
     <string name="guard_setup_phase_pending">%1$s</string>
