@@ -81,6 +81,16 @@ class VaultBindingFloorTest {
     }
 
     @Test
+    fun an_account_that_appears_during_an_open_keeps_its_own_floor() {
+        val envelope = bound()
+        account = null
+        VaultOpenFloor.enforced = true
+        VaultOpenFloor.bind_account_source { account.also { account = "user-b" } }
+        assertTrue(unwrap(envelope).bound)
+        assertTrue(VaultBindingFloor.allow_unbound())
+    }
+
+    @Test
     fun bound_vault_raises_the_floor_for_its_account() {
         val legacy = unbound()
         val opened = unwrap(bound())

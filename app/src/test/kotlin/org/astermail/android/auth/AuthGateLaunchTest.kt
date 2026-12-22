@@ -96,6 +96,21 @@ class AuthGateLaunchTest {
     }
 
     @Test
+    fun splash_dismisses_after_the_grace_period_during_a_ten_second_recovery() = runTest(dispatcher) {
+        hold_recovery()
+        val gate = gate()
+        advanceTimeBy(299)
+        runCurrent()
+        assertFalse(gate.is_ready.value)
+        advanceTimeBy(2)
+        runCurrent()
+        assertTrue(gate.is_ready.value)
+        advanceTimeBy(9_699)
+        runCurrent()
+        assertTrue(gate.is_ready.value)
+    }
+
+    @Test
     fun splash_dismisses_while_recovery_and_network_never_return() = runTest(dispatcher) {
         hold_recovery()
         hold_network()

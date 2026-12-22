@@ -236,6 +236,7 @@ private const val SENT_FOLDER_TOKEN_ATTEMPTS = 3
 private const val SENT_FOLDER_TOKEN_RETRY_MS = 350L
 private const val SENT_FOLDER_TOKEN_MATERIAL = "folder:sent"
 private const val SENT_FOLDER_RESOLVE_TIMEOUT_MS = 20_000L
+private const val SEND_KEY_WAIT_MS = 30_000L
 private const val SENDER_ALIAS_BACKFILL_PAGE_SIZE = 100
 private const val SENDER_ALIAS_BACKFILL_CHUNK = 200
 private const val SENDER_ALIAS_BACKFILL_MAX_PAGES = 500
@@ -2793,6 +2794,17 @@ class MailRepository @Inject constructor(
         }.getOrNull()
         if (!saved_id.isNullOrBlank() && saved_id != current_draft_id) {
             runCatching { pending_send_dao().update_draft_id(pending_id, saved_id) }
+        }
+    }
+
+    private suspend fun await_sending_keys() {
+        await_keys_settled(
+            settled = { !session_key_store.key_recovery_pending() },
+            locked = { session_key_store.is_locked() },
+            timeout_ms = SEND_KEY_WAIT_MS,
+        )
+        if (session_key_store.key_recovery_pending()) {
+            throw IllegalStateException(context.getString(R.string.e2e_keys_not_ready))
         }
     }
 
@@ -8546,6 +8558,7 @@ class MailRepository @Inject constructor(
         used_acknowledgments: MutableList<ExternalKeyAcknowledgmentUse>,
         priority: String?,
     ): Result<SimpleSendResponse> = runCatching {
+        await_sending_keys()
         classify_recipients(to + cc + bcc)
         val is_mixed = has_mixed_recipients(to + cc + bcc)
         if (is_mixed && !expiry_password.isNullOrEmpty()) throw MixedRecipientsPasswordException()
@@ -10182,6 +10195,7 @@ class MailRepository @Inject constructor(
         allow_non_post_quantum: Boolean,
     ): Result<String> = runCatching {
         val all_recipients = to + cc + bcc
+        await_sending_keys()
         classify_recipients(all_recipients)
         org.astermail.android.mail.ratchet.require_queued_send_owner(null) { session_key_store.get_user_id() }
         if (has_external_recipient(all_recipients) && require_encryption_enabled()) {

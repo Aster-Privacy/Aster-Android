@@ -176,8 +176,8 @@ object CryptoNative {
                 throw primary
             }
         }
-        VaultBindingFloor.note_opened(unwrapped.bound, binding_account)
-        if (own_vault) {
+        if (binding_account != null) VaultBindingFloor.note_opened(unwrapped.bound, binding_account)
+        if (own_vault && open_account != null) {
             VaultOpenFloor.note_opened(
                 unwrapped.iterations,
                 unwrapped.plaintext,
