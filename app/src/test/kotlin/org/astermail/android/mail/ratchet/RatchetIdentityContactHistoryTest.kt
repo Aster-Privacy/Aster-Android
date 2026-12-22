@@ -350,8 +350,15 @@ class RatchetIdentityContactHistoryTest {
     ): SenderIdentityContinuity =
         call_private(
             "sender_continuity",
-            listOf(String::class.java, String::class.java, String::class.java, Boolean::class.javaPrimitiveType!!, String::class.java),
-            listOf(conversation_id, sender, key, false, own_address),
+            listOf(
+                String::class.java,
+                String::class.java,
+                String::class.java,
+                Boolean::class.javaPrimitiveType!!,
+                String::class.java,
+                Boolean::class.javaPrimitiveType!!,
+            ),
+            listOf(conversation_id, sender, key, false, own_address, true),
         ) as SenderIdentityContinuity
 
     @Before
