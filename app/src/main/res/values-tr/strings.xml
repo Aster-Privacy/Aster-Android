@@ -36,6 +36,7 @@
     <string name="remove">Kaldır</string>
     <string name="revoke">İptal et</string>
     <string name="unsubscribe">Abonelikten çık</string>
+    <string name="unsubscribe_keep">Tut</string>
 
     <string name="welcome_tagline">Aster\'a hoş geldiniz</string>
     <string name="welcome_subtitle">Gizli, kullanışlı, şifreli e-posta.</string>
@@ -1385,7 +1386,7 @@
     <string name="post_quantum_downgrade_title">Beklenen post-kuantum anahtarları olmadan gönderilsin mi?</string>
     <string name="post_quantum_downgrade_message">%1$s post-kuantum anahtarları yayımlıyor, ancak bu ileti için alınan anahtar paketinde hiç yok. Bunun nedeni bir sunucu sorunu olabileceği gibi anahtar sorgusunun değiştirilmesi de olabilir. Post-kuantum korumasını sürdürmek için işlemi iptal edin ve daha sonra yeniden deneyin.</string>
     <string name="post_quantum_unverified_title">Kuantum sonrası şifreleme olmadan gönderilsin mi?</string>
-    <string name="post_quantum_unverified_message">%1$s kullanıcısının kuantum sonrası anahtarları var, ancak Aster bunların gerçekliğini doğrulayamadı. Bu nedenle bu ileti yalnızca standart uçtan uca şifrelemeyi kullanabilir. Biraz sonra tekrar deneyin veya anahtarlarını yeniden yayımlaması için Aster\'i açmasını isteyin.</string>
+    <string name="post_quantum_unverified_message">Aster, %1$s kullanıcısının kuantum sonrası anahtarlarını doğrulayamadı. Bu nedenle bu ileti yalnızca standart uçtan uca şifrelemeyi kullanabilir. Biraz sonra tekrar deneyin veya anahtarlarını yeniden yayımlaması için Aster\'i açmasını isteyin.</string>
     <string name="key_trust_change_title">Şifreleme anahtarı değişti</string>
     <string name="key_trust_change_message">%1$s için şifreleme anahtarı son sorgudan bu yana değişti. Göndermeden önce yeni parmak izini alıcıyla başka bir kanaldan doğrulayın.</string>
     <string name="key_trust_change_detail">%1$s: önce %2$s, şimdi %3$s.</string>
@@ -3095,6 +3096,7 @@
     <string name="translation_storage_removed">Dil paketleri kaldırıldı</string>
     <string name="translation_offer_download">Bu ileti %1$s dilinde. Çevirmek bir dil paketi indirir.</string>
     <string name="translation_bar_translate_to">Şu dile çevir: %1$s</string>
+    <string name="translation_message_language">İletinin dili</string>
     <string name="translation_bar_translated_from">Şu dilden çevrildi: %1$s</string>
     <string name="translation_bar_downloading">%1$s dil paketi indiriliyor</string>
     <string name="contact_support">Destek ile iletişime geç</string>
@@ -3611,6 +3613,7 @@
     <string name="outbox_failed_detail">Konu: %1$s\nKime: %2$s</string>
     <string name="outbox_failed_waiting">Bekleyen gönderilmemiş iletiler: %1$d</string>
     <string name="outbox_failed_reason_post_quantum">Bir alıcı henüz kuantum sonrası anahtar yayınlamadı, bu yüzden Aster bu iletiyi göndermedi. İletiyi standart uçtan uca şifrelemeyle göndermek için Yine de gönder\'e dokunun.</string>
+    <string name="outbox_failed_reason_post_quantum_unverified">Aster bir alıcının kuantum sonrası anahtarlarını doğrulayamadı, bu yüzden bu iletiyi göndermedi. İletiyi standart uçtan uca şifrelemeyle göndermek için Yine de gönder\'e dokunun.</string>
     <string name="outbox_failed_reason_identity">Bir alıcının şifreleme anahtarı değişti, bu yüzden Aster bu iletiyi göndermedi. Göndermek için gelen kutunuzda anahtar değişikliğini onaylayın, ardından Tekrar dene\'ye dokunun.</string>
     <string name="outbox_failed_reason_encryption">Aster bu iletiyi bir alıcı için şifreleyemedi. Tekrar deneyebilir veya iletiyi silebilirsiniz.</string>
     <string name="outbox_failed_reason_sender_refused">Aster bu iletiyi Kimden alanındaki adresten gönderemedi. Göndermek için iletiyi Taslaklar klasöründe açın ve başka bir adres seçin.</string>
