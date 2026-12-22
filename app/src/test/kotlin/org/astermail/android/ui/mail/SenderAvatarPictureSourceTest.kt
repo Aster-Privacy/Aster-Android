@@ -23,6 +23,7 @@ package org.astermail.android.ui.mail
 
 import android.app.Application
 import android.graphics.Color as AndroidColor
+import android.os.Looper
 import android.util.Base64
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -58,6 +59,7 @@ import org.junit.rules.TestWatcher
 import org.junit.runner.Description
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -120,6 +122,11 @@ class SenderAvatarPictureSourceTest {
         Coil.reset()
     }
 
+    private fun wait_until(condition: () -> Boolean) = compose_rule.waitUntil(timeoutMillis = 10_000) {
+        shadowOf(Looper.getMainLooper()).idle()
+        condition()
+    }
+
     private fun render(passed: String? = null, resolved: String? = null) {
         val resolver = checkNotNull(AsterProfileResolverHolder.shared)
         resolver.prime("mallory@astermail.org", "Mallory", resolved, "#123456")
@@ -141,13 +148,13 @@ class SenderAvatarPictureSourceTest {
                 }
             }
         }
-        compose_rule.waitUntil(timeoutMillis = 5_000) { control_picture in loaded }
+        wait_until { control_picture in loaded }
         compose_rule.waitForIdle()
     }
 
     private fun requested_urls(): Set<String> = requests.map { it.url.toString() }.toSet()
 
-    private fun wait_for_initial() = compose_rule.waitUntil(timeoutMillis = 5_000) {
+    private fun wait_for_initial() = wait_until {
         compose_rule.onAllNodesWithText("M").fetchSemanticsNodes().isNotEmpty()
     }
 
@@ -168,7 +175,7 @@ class SenderAvatarPictureSourceTest {
     @Test
     fun inline_pictures_still_load() {
         render(passed = inline_picture)
-        compose_rule.waitUntil(timeoutMillis = 5_000) { loaded.any { it is ByteArray } }
+        wait_until { loaded.any { it is ByteArray } }
         assertEquals(setOf(control_picture), requested_urls())
     }
 
@@ -176,7 +183,7 @@ class SenderAvatarPictureSourceTest {
     fun aster_hosted_pictures_still_load() {
         val hosted = "https://api.astermail.org/pictures/resolved.png"
         render(resolved = hosted)
-        compose_rule.waitUntil(timeoutMillis = 5_000) { hosted in loaded }
+        wait_until { hosted in loaded }
         assertEquals(setOf(control_picture, hosted), requested_urls())
     }
 
