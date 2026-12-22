@@ -643,7 +643,8 @@ class RatchetBootstrapService @Inject constructor(
 
     private suspend fun search_published_keys(): PublishedKeySearch {
         val published = when (val lookup = lookup_own_published_bundle()) {
-            is OwnBundleRead.Found -> lookup.view.identity_public_b64
+            is OwnBundleRead.Found -> lookup.view.identity_public_b64?.takeIf { it.isNotBlank() }
+                ?: return PublishedKeySearch.Unavailable
             OwnBundleRead.Missing -> return PublishedKeySearch.NotHeld
             OwnBundleRead.Unavailable -> return PublishedKeySearch.Unavailable
         }

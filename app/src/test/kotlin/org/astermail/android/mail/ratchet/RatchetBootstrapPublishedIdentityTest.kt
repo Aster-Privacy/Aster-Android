@@ -167,6 +167,13 @@ class RatchetBootstrapPublishedIdentityTest {
     }
 
     @Test
+    fun a_published_bundle_without_an_identity_defers_without_saving_keys() = runTest {
+        publish(ratchet_set().put("ratchet_identity_public", ""))
+        assertTrue(service().bootstrap_if_needed() is RatchetBootstrapOutcome.Deferred)
+        assertEquals(emptyList<SavedSet>(), saved)
+    }
+
+    @Test
     fun a_published_identity_kept_in_the_vault_is_reused() = runTest {
         val published = ratchet_set()
         publish(published)
