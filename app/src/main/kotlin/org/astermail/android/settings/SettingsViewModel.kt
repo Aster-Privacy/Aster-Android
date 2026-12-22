@@ -9237,7 +9237,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     private fun aes_gcm_decrypt(ciphertext: ByteArray, key: ByteArray, iv: ByteArray): ByteArray =
-        AesGcm.decrypt(key, iv, ciphertext)
+        AccountFieldRead.open_stored(key, iv, ciphertext)
 
     private suspend fun derive_encryption_key(): ByteArray =
         org.astermail.android.crypto.StorageKeyGate.await_write_key(session_key_store)
