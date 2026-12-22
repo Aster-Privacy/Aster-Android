@@ -34,7 +34,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertCountEquals
@@ -64,10 +66,13 @@ import io.mockk.unmockkAll
 import io.mockk.verify
 import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.astermail.android.api.billing.BillingApi
 import org.astermail.android.api.labels.LabelItem
 import org.astermail.android.api.preferences.UserPreferences
 import org.astermail.android.api.tags.TagItem
+import org.astermail.android.auth.AuthRepository
 import org.astermail.android.billing.PlanLimitsViewModel
+import org.astermail.android.billing.ResubscribeViewModel
 import org.astermail.android.design.AsterMaterial
 import org.astermail.android.design.AsterTheme
 import org.astermail.android.settings.SettingsUiState
@@ -78,9 +83,11 @@ import org.astermail.android.ui.drawer.drawer_label_item
 import org.astermail.android.ui.mail.tag_picker_sheet
 import org.astermail.android.ui.settings.detail.LabelsScreen
 import org.astermail.android.ui.settings.settings_search_screen
+import org.astermail.android.ui.upgrade.OfferPreferencesStore
+import org.astermail.android.ui.upgrade.SpecialOfferViewModel
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -126,15 +133,32 @@ class LabelUnreadCountScreenshotTest(private val dark: Boolean) {
         unmockkAll()
     }
 
+    private fun view_model(type: Class<*>): ViewModel {
+        val billing_api = mockk<BillingApi>(relaxed = true)
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        return when (type) {
+            PlanLimitsViewModel::class.java -> PlanLimitsViewModel(billing_api)
+            ResubscribeViewModel::class.java -> ResubscribeViewModel(billing_api, context)
+            SpecialOfferViewModel::class.java -> {
+                val auth = mockk<AuthRepository>(relaxed = true)
+                every { auth.active_account_id } returns MutableStateFlow<String?>(null)
+                SpecialOfferViewModel(billing_api, auth, OfferPreferencesStore(billing_api), context)
+            }
+            else -> error("No test view model for ${type.name}")
+        }
+    }
+
     private fun show(content: @Composable () -> Unit) {
         val owner = object : ViewModelStoreOwner {
             override val viewModelStore = ViewModelStore()
         }
         val factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
-            override fun <T : ViewModel> create(modelClass: Class<T>): T = PlanLimitsViewModel(mockk(relaxed = true)) as T
+            override fun <T : ViewModel> create(modelClass: Class<T>): T = view_model(modelClass) as T
         }
-        ViewModelProvider(owner.viewModelStore, factory)[PlanLimitsViewModel::class.java]
+        val provider = ViewModelProvider(owner.viewModelStore, factory)
+        provider[PlanLimitsViewModel::class.java]
+        provider[ResubscribeViewModel::class.java]
         mockkStatic(HiltViewModelFactory::class)
         every { HiltViewModelFactory.createInternal(any(), any()) } returns factory
         every { HiltViewModelFactory.createInternal(any(), any(), any(), any()) } returns factory
@@ -148,8 +172,7 @@ class LabelUnreadCountScreenshotTest(private val dark: Boolean) {
         compose_rule.waitForIdle()
     }
 
-    private fun shoot(name: String) {
-        val bitmap = compose_rule.onRoot().captureToImage().asAndroidBitmap()
+    private fun shoot(name: String, bitmap: Bitmap = compose_rule.onRoot().captureToImage().asAndroidBitmap()) {
         val dir = File(System.getProperty("user.dir"), "build/screenshots/label_unread").apply { mkdirs() }
         File(dir, "${name}_${if (dark) "dark" else "light"}.png").outputStream().use {
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
@@ -183,6 +206,7 @@ class LabelUnreadCountScreenshotTest(private val dark: Boolean) {
     @Test
     fun drawer_with_label_counts() {
         show_drawer(listOf(34, 3, 128, 0))
+        shoot("drawer_on")
         compose_rule.onNode(hasText("Work") and hasText("34")).assertExists()
         compose_rule.onNode(hasText("Clients") and hasText("3")).assertExists()
         compose_rule.onNode(hasText("Projects") and hasText("7")).assertExists()
@@ -190,7 +214,6 @@ class LabelUnreadCountScreenshotTest(private val dark: Boolean) {
         val label_count = compose_rule.onAllNodesWithText("128", useUnmergedTree = true).fetchSemanticsNodes()
         assertEquals(2, label_count.size)
         assertEquals(label_count[0].boundsInRoot.right, label_count[1].boundsInRoot.right, 0.5f)
-        shoot("drawer_on")
     }
 
     @Test
@@ -207,6 +230,11 @@ class LabelUnreadCountScreenshotTest(private val dark: Boolean) {
     fun drawer_with_label_counts_right_to_left() {
         show_drawer(listOf(34, 3, 128, 0), listOf("العمل", "العملاء", "السفر", "الإيصالات"))
         shoot("drawer_on_rtl")
+        val label_count = compose_rule.onAllNodesWithText("128", useUnmergedTree = true).fetchSemanticsNodes()
+        assertEquals(2, label_count.size)
+        assertEquals(label_count[0].boundsInRoot.left, label_count[1].boundsInRoot.left, 0.5f)
+        val name = compose_rule.onNodeWithText("السفر", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue(label_count[1].boundsInRoot.right <= name.left)
     }
 
     private fun show_settings(enabled: Boolean): SettingsViewModel {
@@ -241,66 +269,80 @@ class LabelUnreadCountScreenshotTest(private val dark: Boolean) {
         shoot("settings_on")
     }
 
-    private fun icon_pixels(name: String): IntArray {
-        val bounds = compose_rule.onNodeWithText(name, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        val width = with(compose_rule.density) { 36.dp.roundToPx() }
-        val height = with(compose_rule.density) { 24.dp.roundToPx() }
-        val bitmap = compose_rule.onRoot().captureToImage().asAndroidBitmap().copy(Bitmap.Config.ARGB_8888, false)
-        val pixels = IntArray(width * height)
-        bitmap.getPixels(
-            pixels,
-            0,
-            width,
-            bounds.left.toInt() - width,
-            bounds.center.y.toInt() - height / 2,
-            width,
-            height,
-        )
-        return pixels
+    private fun icon_pixels(window: Bitmap, bounds: Rect, icon_width: Int, icon_height: Int): IntArray {
+        val width = with(compose_rule.density) { icon_width.dp.roundToPx() }
+        val height = with(compose_rule.density) { icon_height.dp.roundToPx() }
+        return IntArray(width * height).also {
+            window.copy(Bitmap.Config.ARGB_8888, false).getPixels(
+                it,
+                0,
+                width,
+                bounds.left.toInt() - width,
+                bounds.center.y.toInt() - height / 2,
+                width,
+                height,
+            )
+        }
     }
+
+    private fun differing_pixels(first: IntArray, second: IntArray): Int {
+        assertEquals(first.size, second.size)
+        return first.indices.count { first[it] != second[it] }
+    }
+
+    private fun tag(name: String, icon: String?, order: Int = 0) = TagItem(
+        id = name,
+        tag_token = name,
+        encrypted_name = name,
+        name_nonce = "",
+        encrypted_color = "#3b82f6",
+        encrypted_icon = icon,
+        sort_order = order,
+    )
 
     @Test
     fun settings_rows_draw_the_icon_of_each_label() {
-        fun tag(token: String, name: String, icon: String?, order: Int) = TagItem(
-            id = token,
-            tag_token = token,
-            encrypted_name = name,
-            name_nonce = "",
+        val older = LabelItem(
+            id = "l1",
+            label_token = "l1",
+            encrypted_name = "Older",
             encrypted_color = "#3b82f6",
-            encrypted_icon = icon,
-            sort_order = order,
+            encrypted_icon = "receipt",
+            folder_type = "label",
         )
-        val vm = mockk<SettingsViewModel>(relaxed = true)
-        every { vm.state } returns MutableStateFlow(
-            SettingsUiState(
+        val loaded = SettingsUiState(tags_loaded = true, labels_loaded_types = setOf("label"))
+        val state = MutableStateFlow(
+            loaded.copy(
                 tags = listOf(
-                    tag("t1", "Work", "briefcase", 0),
-                    tag("t2", "Receipts", "receipt", 1),
-                    tag("t3", "Travel", null, 2),
-                    tag("t4", "Tagged", "tag", 3),
+                    tag("Work", "briefcase", 0),
+                    tag("Receipts", "receipt", 1),
+                    tag("Travel", null, 2),
+                    tag("Tagged", "tag", 3),
                 ),
-                labels = listOf(
-                    LabelItem(
-                        id = "l1",
-                        label_token = "l1",
-                        encrypted_name = "Older",
-                        encrypted_color = "#3b82f6",
-                        encrypted_icon = "receipt",
-                        folder_type = "label",
-                    ),
-                ),
-                tags_loaded = true,
-                labels_loaded_types = setOf("label"),
+                labels = listOf(older),
             ),
         )
+        val vm = mockk<SettingsViewModel>(relaxed = true)
+        every { vm.state } returns state
         show { LabelsScreen(on_back = {}, vm = vm) }
-        val work = icon_pixels("Work")
-        val receipts = icon_pixels("Receipts")
-        val travel = icon_pixels("Travel")
-        assertFalse(work.contentEquals(receipts))
-        assertFalse(work.contentEquals(travel))
-        assertTrue(travel.contentEquals(icon_pixels("Tagged")))
-        assertTrue(receipts.contentEquals(icon_pixels("Older")))
+        shoot("settings_icons")
+
+        fun only_row(name: String, tags: List<TagItem>, labels: List<LabelItem> = emptyList()): IntArray {
+            compose_rule.runOnIdle { state.value = loaded.copy(tags = tags, labels = labels) }
+            compose_rule.waitForIdle()
+            val bounds = compose_rule.onNodeWithText(name, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            return icon_pixels(compose_rule.onRoot().captureToImage().asAndroidBitmap(), bounds, 36, 24)
+        }
+        val work = only_row("Work", listOf(tag("Work", "briefcase")))
+        val receipts = only_row("Receipts", listOf(tag("Receipts", "receipt")))
+        val travel = only_row("Travel", listOf(tag("Travel", null)))
+        val tagged = only_row("Tagged", listOf(tag("Tagged", "tag")))
+        val older_receipts = only_row("Older", emptyList(), listOf(older))
+        assertNotEquals(0, differing_pixels(work, receipts))
+        assertNotEquals(0, differing_pixels(work, travel))
+        assertNotEquals(0, differing_pixels(receipts, travel))
+        assertEquals(0, differing_pixels(travel, tagged))
+        assertEquals(0, differing_pixels(receipts, older_receipts))
     }
 
     private fun top_window(): Bitmap = compose_rule.runOnIdle {
@@ -315,55 +357,39 @@ class LabelUnreadCountScreenshotTest(private val dark: Boolean) {
 
     @Test
     fun label_picker_draws_the_icon_of_each_label() {
-        fun tag(token: String, name: String, icon: String?, order: Int) = TagItem(
-            id = token,
-            tag_token = token,
-            encrypted_name = name,
-            name_nonce = "",
-            encrypted_color = "#3b82f6",
-            encrypted_icon = icon,
-            sort_order = order,
+        val items = mutableStateOf(
+            listOf(
+                tag("Work", "briefcase", 0),
+                tag("Receipts", "receipt", 1),
+                tag("Travel", null, 2),
+                tag("Tagged", "tag", 3),
+            ),
         )
         show {
             tag_picker_sheet(
                 title = "Edit labels",
                 empty_message = "",
-                items = listOf(
-                    tag("t1", "Work", "briefcase", 0),
-                    tag("t2", "Receipts", "receipt", 1),
-                    tag("t3", "Travel", null, 2),
-                    tag("t4", "Tagged", "tag", 3),
-                ),
+                items = items.value,
                 on_close = {},
                 on_pick = {},
             )
         }
-        val window = top_window()
-        fun pixels(name: String): IntArray {
+        shoot("label_picker", top_window())
+
+        fun only_row(name: String, icon: String?): IntArray {
+            compose_rule.runOnIdle { items.value = listOf(tag(name, icon)) }
+            compose_rule.waitForIdle()
             val bounds = compose_rule.onNodeWithText(name, useUnmergedTree = true).fetchSemanticsNode().boundsInWindow
-            val width = with(compose_rule.density) { 34.dp.roundToPx() }
-            val height = with(compose_rule.density) { 22.dp.roundToPx() }
-            return IntArray(width * height).also {
-                window.getPixels(
-                    it,
-                    0,
-                    width,
-                    bounds.left.toInt() - width,
-                    bounds.center.y.toInt() - height / 2,
-                    width,
-                    height,
-                )
-            }
+            return icon_pixels(top_window(), bounds, 34, 22)
         }
-        val work = pixels("Work")
-        val travel = pixels("Travel")
-        assertFalse(work.contentEquals(pixels("Receipts")))
-        assertFalse(work.contentEquals(travel))
-        assertTrue(travel.contentEquals(pixels("Tagged")))
-        val dir = File(System.getProperty("user.dir"), "build/screenshots/label_unread").apply { mkdirs() }
-        File(dir, "label_picker_${if (dark) "dark" else "light"}.png").outputStream().use {
-            window.compress(Bitmap.CompressFormat.PNG, 100, it)
-        }
+        val work = only_row("Work", "briefcase")
+        val receipts = only_row("Receipts", "receipt")
+        val travel = only_row("Travel", null)
+        val tagged = only_row("Tagged", "tag")
+        assertNotEquals(0, differing_pixels(work, receipts))
+        assertNotEquals(0, differing_pixels(work, travel))
+        assertNotEquals(0, differing_pixels(receipts, travel))
+        assertEquals(0, differing_pixels(travel, tagged))
     }
 
     @Test
