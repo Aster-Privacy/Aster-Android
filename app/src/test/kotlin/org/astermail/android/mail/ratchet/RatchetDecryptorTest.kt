@@ -79,6 +79,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -297,7 +298,7 @@ class RatchetDecryptorTest {
         coEvery { identity_pins.claim_lane_nonce(any(), any(), any(), any(), any(), any(), any()) } returns
             LaneReplayClaim(LaneFreshness.FRESH, LaneReplay.EMPTY, false)
         coEvery { identity_pins.seed_lane_nonce(any(), any(), any(), any(), any(), any(), any()) } returns null
-        coEvery { identity_pins.judge_delivery(any(), any(), any(), any(), any()) } returns DeliveryVerdict.FIRST
+        coEvery { identity_pins.judge_delivery(any(), any(), any(), any(), any(), any(), any()) } returns DeliveryVerdict.FIRST
         return identity_pins
     }
 
@@ -750,7 +751,7 @@ class RatchetDecryptorTest {
         val body = envelope_json(fixture.sender_identity_raw, recipient_data_for(fixture, enc0))
         val identity_pins = pin_store()
         val tags = mutableListOf<String>()
-        coEvery { identity_pins.judge_delivery(any(), any(), capture(tags), any(), any()) } returns DeliveryVerdict.FIRST
+        coEvery { identity_pins.judge_delivery(any(), any(), capture(tags), any(), any(), any(), any()) } returns DeliveryVerdict.FIRST
 
         val decryptor = new_decryptor(
             mockk(relaxed = true),
@@ -786,7 +787,7 @@ class RatchetDecryptorTest {
         )
         assertEquals("from escrow", decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_escrow"))
 
-        coVerify { identity_pins.judge_delivery(any(), DeliveryLog.item("msg_escrow"), any(), any(), true) }
+        coVerify { identity_pins.judge_delivery(any(), DeliveryLog.item("msg_escrow"), any(), any(), true, any(), any()) }
     }
 
     @Test
@@ -809,7 +810,7 @@ class RatchetDecryptorTest {
         )
         assertEquals("from escrow", decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_escrow_own"))
 
-        coVerify { identity_pins.judge_delivery(any(), DeliveryLog.item("msg_escrow_own"), DeliveryLog.group_tag(null, sender_email), any(), true) }
+        coVerify { identity_pins.judge_delivery(any(), DeliveryLog.item("msg_escrow_own"), DeliveryLog.group_tag(null, sender_email), any(), true, any(), any()) }
     }
 
     @Test
@@ -818,7 +819,7 @@ class RatchetDecryptorTest {
         val enc0 = DoubleRatchet.encrypt(fixture.sender_state, "from escrow")
         val body = envelope_json(fixture.sender_identity_raw, recipient_data_for(fixture, enc0))
         val identity_pins = pin_store()
-        coEvery { identity_pins.judge_delivery(any(), any(), any(), any(), any()) } returns DeliveryVerdict.REPEAT
+        coEvery { identity_pins.judge_delivery(any(), any(), any(), any(), any(), any(), any()) } returns DeliveryVerdict.REPEAT
         val marks = OpeningMarks()
 
         val decryptor = new_decryptor(
@@ -1259,7 +1260,7 @@ class RatchetDecryptorTest {
 
         assertEquals("third message", stale.try_decrypt(claimed, listOf(recipient_email), sender_email, "msg_lane_own"))
 
-        coVerify { identity_pins.judge_delivery(any(), DeliveryLog.item("msg_lane_own"), any(), any(), any()) }
+        coVerify { identity_pins.judge_delivery(any(), DeliveryLog.item("msg_lane_own"), any(), any(), any(), any(), any()) }
     }
 
     private fun chain_lane_decryptor(fixture: Fixture, stale_state: RatchetState, identity_pins: RatchetIdentityPinStore): RatchetDecryptor =
@@ -6621,5 +6622,127 @@ class RatchetDecryptorTest {
         assertEquals(List(10) { SenderKeyStanding.CURRENT }, checks.awaitAll())
         coVerify(exactly = 1) { ratchet_api.fetch_own_ratchet_identity(any(), any()) }
         coVerify(exactly = 1) { ratchet_api.fetch_identity_history(any(), any()) }
+    }
+
+    private suspend fun open_two_texts_at_one_position(binding: RecoveryLaneBinding): OpeningMarks {
+        val fixture = build_fixture()
+        val (_, live_state, stale_state) = lane_body_with_live_state(fixture)
+        val sent = DoubleRatchet.encrypt(fixture.sender_state, "fourth message")
+        val resealed = sent.copy(
+            ciphertext = RatchetCrypto.aes_gcm_encrypt(
+                "fourth message again".toByteArray(Charsets.UTF_8),
+                sent.message_key,
+                sent.nonce,
+                DoubleRatchet.serialize_header_for_ad(sent.header),
+            ),
+        )
+        val marks = OpeningMarks()
+        val store = known_sender_store(fixture)
+        val vault = MemoryLaneReplayVault()
+        val live = lane_decryptor(fixture, live_state, tracking_cache(marks), escrow_returning(null), store, vault)
+        val stale = lane_decryptor(fixture, stale_state, tracking_cache(marks), escrow_returning(null), store, vault)
+        val first = envelope_json(fixture.sender_identity_raw, recipient_data_for(fixture, sent))
+        val second = envelope_json(
+            fixture.sender_identity_raw,
+            recipient_data_for(fixture, resealed).copy(recovery = lane_for(fixture, resealed, binding)),
+        )
+
+        assertEquals("fourth message", live.try_decrypt(first, listOf(recipient_email), sender_email, "msg_first"))
+        assertEquals("fourth message again", stale.try_decrypt(second, listOf(recipient_email), sender_email, "msg_second"))
+        assertEquals(false, marks.unauthenticated["msg_first"])
+        return marks
+    }
+
+    @Test
+    fun `a second text at a delivered position reads as a repeat`() = runTest {
+        val fixture = build_fixture()
+        val (_, live_state, _) = lane_body_with_live_state(fixture)
+        val sent = DoubleRatchet.encrypt(fixture.sender_state, "fourth message")
+        val resealed = sent.copy(
+            ciphertext = RatchetCrypto.aes_gcm_encrypt(
+                "fourth message again".toByteArray(Charsets.UTF_8),
+                sent.message_key,
+                sent.nonce,
+                DoubleRatchet.serialize_header_for_ad(sent.header),
+            ),
+        )
+        val marks = OpeningMarks()
+        val store = known_sender_store(fixture)
+        val first = lane_decryptor(fixture, deep_copy(live_state), tracking_cache(marks), escrow_returning(null), store)
+        val second = lane_decryptor(fixture, deep_copy(live_state), tracking_cache(marks), escrow_returning(null), store)
+        val first_body = envelope_json(fixture.sender_identity_raw, recipient_data_for(fixture, sent))
+        val second_body = envelope_json(fixture.sender_identity_raw, recipient_data_for(fixture, resealed))
+
+        assertEquals("fourth message", first.try_decrypt(first_body, listOf(recipient_email), sender_email, "msg_first"))
+        assertEquals("fourth message again", second.try_decrypt(second_body, listOf(recipient_email), sender_email, "msg_second"))
+
+        assertEquals(false, marks.unauthenticated["msg_first"])
+        assertEquals(true, marks.unauthenticated["msg_second"])
+    }
+
+    @Test
+    fun `a signed lane at a delivered position reads as a repeat`() = runTest {
+        val marks = open_two_texts_at_one_position(RecoveryLaneBinding.TRANSCRIPT)
+
+        assertEquals(true, marks.unauthenticated["msg_second"])
+    }
+
+    @Test
+    fun `only a signed lane names a position`() = runTest {
+        listOf(RecoveryLaneBinding.TRANSCRIPT, RecoveryLaneBinding.LEGACY).forEach { binding ->
+            val fixture = build_fixture()
+            val (_, _, stale_state) = lane_body_with_live_state(fixture)
+            val sent = DoubleRatchet.encrypt(fixture.sender_state, "fourth message")
+            val body = envelope_json(
+                fixture.sender_identity_raw,
+                recipient_data_for(fixture, sent).copy(recovery = lane_for(fixture, sent, binding)),
+            )
+            val identity_pins = spyk(known_sender_store(fixture))
+            val positions = mutableListOf<String?>()
+            val recorded = mutableListOf<Boolean>()
+            val key_claims = mutableListOf<Boolean>()
+            coEvery {
+                identity_pins.judge_delivery(any(), any(), any(), any(), capture(recorded), captureNullable(positions), capture(key_claims))
+            } returns DeliveryVerdict.FIRST
+
+            assertEquals(
+                "fourth message",
+                chain_lane_decryptor(fixture, stale_state, identity_pins)
+                    .try_decrypt(body, listOf(recipient_email), sender_email, "msg_lane"),
+            )
+
+            val expected = DeliveryLog.position(
+                RatchetCrypto.b64_encode(fixture.sender_identity_raw),
+                sent.header.dh_public,
+                sent.header.message_number,
+                RatchetCrypto.b64_encode(sent.nonce),
+            )
+            assertNotNull(expected)
+            assertEquals(listOf(binding == RecoveryLaneBinding.TRANSCRIPT), recorded.distinct())
+            assertEquals(listOf(false), key_claims.distinct())
+            assertEquals(listOf(expected.takeIf { binding == RecoveryLaneBinding.TRANSCRIPT }), positions.distinct())
+        }
+    }
+
+    @Test
+    fun `an opening in another point form is never trusted under a second message id`() = runTest {
+        val fixture = build_fixture()
+        val recipient = unbound_opening(fixture, "hello kchaos")
+        other_forms_of(recipient).forEachIndexed { index, copy ->
+            val marks = OpeningMarks()
+            val pins = known_sender_store(fixture)
+            val first = chain_decryptor(fixture, stateful_store(), pins, tracking_cache(marks), escrow_returning(null))
+            val second = chain_decryptor(fixture, stateful_store(), pins, tracking_cache(marks), escrow_returning(null))
+            val body = envelope_json(fixture.sender_identity_raw, recipient)
+            val copied = envelope_json(fixture.sender_identity_raw, copy)
+
+            assertEquals("hello kchaos", first.try_decrypt(body, listOf(recipient_email), sender_email, "msg_first"))
+            val text = second.try_decrypt(copied, listOf(recipient_email), sender_email, "msg_second")
+
+            assertTrue(
+                "copy $index",
+                text == RATCHET_UNDECRYPTABLE_SENTINEL || marks.unauthenticated["msg_second"] == true,
+            )
+        }
     }
 }

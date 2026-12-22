@@ -652,6 +652,17 @@ class RatchetEncryptor @Inject constructor(
         }
     }
 
+    private fun differs_from_pinned_identity(
+        conversation_id: String,
+        recipient_email: String,
+        session_identity: String?,
+    ): Boolean {
+        val identity = session_identity?.takeIf { it.isNotBlank() } ?: return false
+        val pinned = identity_pins.pinned_fingerprint(conversation_id)?.takeIf { it.isNotBlank() } ?: return false
+        return pinned != identity_pins.fingerprint_of(identity) &&
+            identity_pins.evaluate(conversation_id, recipient_email, identity) == IdentityPinOutcome.CHANGED
+    }
+
     private suspend fun fetch_verifying_key(recipient_email: String, report_unavailable: Boolean = false): String? {
         val lookup_email = recipient_lookup_address(recipient_email)
         val cache_key = lookup_email.lowercase(java.util.Locale.ROOT)
@@ -971,6 +982,13 @@ class RatchetEncryptor @Inject constructor(
                             PostQuantumRecipientStatus.SUPPORTED
                     }
                 }
+            }
+            if (!sender_changed && !recipient_changed && required_identity == null) {
+                recipient_changed = differs_from_pinned_identity(
+                    conversation_id,
+                    recipient_email,
+                    boot.recipient_identity_key,
+                )
             }
             if (!sender_changed && !recipient_changed && X3dh.require_signed_ratchet_keys) {
                 recipient_changed = X3dh.session_below_minimum(boot.x3dh_version) || !session_pq_signed
