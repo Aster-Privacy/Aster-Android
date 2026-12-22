@@ -202,15 +202,22 @@ class RatchetIdentityContactHistoryTest {
     private suspend fun rotation_accepted(conversation_id: String, key: String): Boolean =
         call_private(
             "is_endorsed_address_rotation",
-            listOf(String::class.java, String::class.java, String::class.java),
-            listOf(conversation_id, peer_alias, key),
+            listOf(String::class.java, String::class.java, String::class.java, Boolean::class.javaPrimitiveType!!),
+            listOf(conversation_id, peer_alias, key, true),
         ) as Boolean
 
     private suspend fun inbound_continuity(conversation_id: String, key: String): SenderIdentityContinuity =
         call_private(
             "sender_continuity",
-            listOf(String::class.java, String::class.java, String::class.java, Boolean::class.javaPrimitiveType!!, String::class.java),
-            listOf(conversation_id, peer_alias, key, false, own_address),
+            listOf(
+                String::class.java,
+                String::class.java,
+                String::class.java,
+                Boolean::class.javaPrimitiveType!!,
+                String::class.java,
+                Boolean::class.javaPrimitiveType!!,
+            ),
+            listOf(conversation_id, peer_alias, key, false, own_address, true),
         ) as SenderIdentityContinuity
 
     private suspend fun bootstrap_replaces_session(
