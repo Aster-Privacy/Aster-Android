@@ -234,15 +234,31 @@ internal fun domain_announcement_host(
     settings: org.astermail.android.settings.SettingsViewModel,
     on_plans: () -> Unit,
 ) {
-    if (!org.astermail.android.BuildConfig.NEW_DOMAIN_LIVE) {
-        if (org.astermail.android.BuildConfig.SPECIAL_OFFER) SpecialOfferHost()
-        return
-    }
     if (owner.isNullOrBlank()) return
+    domain_announcement(
+        owner = owner,
+        inbox = inbox,
+        settings = settings,
+        vm = hiltViewModel(key = "domain_notice_$owner"),
+        offer_vm = special_offer_view_model(),
+        on_plans = on_plans,
+        offer_host = { SpecialOfferHost() },
+    )
+}
+
+@Composable
+internal fun domain_announcement(
+    owner: String,
+    inbox: Boolean,
+    settings: org.astermail.android.settings.SettingsViewModel,
+    vm: org.astermail.android.settings.PrimaryAddressViewModel,
+    offer_vm: SpecialOfferViewModel,
+    on_plans: () -> Unit,
+    offer_host: @Composable () -> Unit,
+) {
     val context = LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences("domain_announcement", Context.MODE_PRIVATE) }
-    val vm: org.astermail.android.settings.PrimaryAddressViewModel = hiltViewModel(key = "domain_notice_$owner")
-    val offer by special_offer_view_model().state.collectAsStateWithLifecycle()
+    val offer by offer_vm.state.collectAsStateWithLifecycle()
     val raw_profile by settings.state.collectAsStateWithLifecycle()
     val profile = org.astermail.android.ui.common.settings_for_current_account(raw_profile, owner)
     var checked by remember(owner) { mutableStateOf(prefs.getBoolean(owner, false)) }
@@ -342,7 +358,7 @@ internal fun domain_announcement_host(
             }
         }
     } else if (org.astermail.android.BuildConfig.SPECIAL_OFFER && (offer.is_open || (checked && owner !in deferred_domain_offers))) {
-        SpecialOfferHost()
+        offer_host()
     }
 }
 

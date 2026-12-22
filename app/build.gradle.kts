@@ -68,7 +68,6 @@ android {
         testInstrumentationRunner = "org.astermail.android.StrictMainThreadRunner"
         vectorDrawables { useSupportLibrary = true }
         resValue("string", "contact_sync_account_type", "org.astermail.android.contacts")
-        buildConfigField("boolean", "NEW_DOMAIN_LIVE", "false")
 
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }

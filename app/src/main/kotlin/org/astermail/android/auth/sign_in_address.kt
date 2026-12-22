@@ -22,11 +22,9 @@
 package org.astermail.android.auth
 
 import java.util.Locale
-import org.astermail.android.BuildConfig
 
 object SignInAddress {
-    private const val new_domain = "aster.me"
-    val domains = listOf("astermail.org", "aster.cx", new_domain)
+    val domains = listOf("astermail.org", "aster.cx", "aster.me")
 
     private const val max_local_length = 40
     private const val max_password_length = 128
@@ -41,7 +39,6 @@ object SignInAddress {
         typed: String,
         picked_domain: String,
         domain_explicit: Boolean,
-        live: Boolean = BuildConfig.NEW_DOMAIN_LIVE,
     ): List<String> {
         val trimmed = typed.trim()
         val local = local_part(trimmed)
@@ -49,7 +46,7 @@ object SignInAddress {
         val typed_domain = trimmed.substringAfter('@', "").trim().lowercase(Locale.ROOT).trimEnd('.')
         if (typed_domain.isNotEmpty()) return listOf("$local@$typed_domain")
         if (domain_explicit) return listOf("$local@$picked_domain")
-        val others = domains.filter { it != picked_domain && (live || it != new_domain) }
+        val others = domains.filter { it != picked_domain }
         return (listOf(picked_domain) + others).map { "$local@$it" }
     }
 

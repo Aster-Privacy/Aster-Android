@@ -30,20 +30,16 @@ class SignInAddressTest {
     fun `bare username tries the picked domain first and then the others`() {
         assertEquals(
             listOf("robin@astermail.org", "robin@aster.cx", "robin@aster.me"),
-            SignInAddress.candidates("robin", "astermail.org", domain_explicit = false, live = true),
+            SignInAddress.candidates("robin", "astermail.org", domain_explicit = false),
         )
         assertEquals(
             listOf("robin@aster.cx", "robin@astermail.org", "robin@aster.me"),
-            SignInAddress.candidates("robin", "aster.cx", domain_explicit = false, live = true),
+            SignInAddress.candidates("robin", "aster.cx", domain_explicit = false),
         )
     }
 
     @Test
-    fun `bare username only tries the open domains while the switch is off`() {
-        assertEquals(
-            listOf("robin@astermail.org", "robin@aster.cx"),
-            SignInAddress.candidates("robin", "astermail.org", domain_explicit = false),
-        )
+    fun `bare username starts with the newest domain when it is picked`() {
         assertEquals(
             listOf("robin@aster.me", "robin@astermail.org", "robin@aster.cx"),
             SignInAddress.candidates("robin", "aster.me", domain_explicit = false),

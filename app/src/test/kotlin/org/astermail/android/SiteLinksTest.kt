@@ -26,7 +26,6 @@ import org.astermail.android.billing.CREDITS_URL
 import org.astermail.android.billing.FAMILY_MANAGE_URL
 import org.astermail.android.billing.PRICING_URL
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class SiteLinksTest {
@@ -47,10 +46,5 @@ class SiteLinksTest {
         assertEquals("https://mail.aster.me/settings/family", FAMILY_MANAGE_URL)
         assertEquals("https://mail.aster.me/settings/credits", CREDITS_URL)
         assertEquals("https://mail.aster.me/settings/billing?academic=1", ACADEMIC_URL)
-    }
-
-    @Test
-    fun the_new_domain_switch_ships_off() {
-        assertFalse(BuildConfig.NEW_DOMAIN_LIVE)
     }
 }
