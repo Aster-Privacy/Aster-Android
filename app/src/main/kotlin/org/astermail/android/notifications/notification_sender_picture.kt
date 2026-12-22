@@ -21,6 +21,7 @@
 
 package org.astermail.android.notifications
 
+import coil.request.ImageRequest
 import java.net.URI
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
@@ -29,6 +30,10 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.Interceptor
+import org.astermail.android.api.BuildConfig as ApiBuildConfig
 import org.astermail.android.mail.is_aster_domain
 import org.astermail.android.security.SenderTrustMessage
 
@@ -45,6 +50,38 @@ internal fun sender_picture_source(url: String, api_host: String): SenderPicture
         generateSequence(host) { it.substringAfter('.', "").takeIf { rest -> rest.contains('.') } }
             .any { is_aster_domain(it) }
     return if (own_host) SenderPictureSource.AsterHost else SenderPictureSource.CachedOnly
+}
+
+internal val aster_api_host: String by lazy {
+    runCatching { URI(ApiBuildConfig.API_BASE_URL).host.orEmpty() }.getOrDefault("")
+}
+
+internal fun allowed_profile_picture(url: String?, api_host: String = aster_api_host): String? {
+    val trimmed = url?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    return when (sender_picture_source(trimmed, api_host)) {
+        SenderPictureSource.Inline -> trimmed
+        SenderPictureSource.AsterHost -> trimmed.takeIf { it.toHttpUrlOrNull()?.let { parsed -> is_aster_picture_url(parsed, api_host) } == true }
+        SenderPictureSource.CachedOnly, null -> null
+    }
+}
+
+internal fun is_aster_picture_url(url: HttpUrl, api_host: String = aster_api_host): Boolean =
+    sender_picture_source(url.toString(), api_host) == SenderPictureSource.AsterHost
+
+internal object SenderPictureRequest
+
+internal fun ImageRequest.Builder.sender_picture(): ImageRequest.Builder =
+    tag(SenderPictureRequest::class.java, SenderPictureRequest)
+
+internal fun sender_picture_redirect_guard(
+    is_allowed: (HttpUrl) -> Boolean = { is_aster_picture_url(it) },
+): Interceptor = Interceptor { chain ->
+    val request = chain.request()
+    val response = chain.proceed(request)
+    if (request.tag(SenderPictureRequest::class.java) == null || !response.isRedirect) return@Interceptor response
+    val target = response.header("Location")?.let { request.url.resolve(it) }
+    if (target != null && is_allowed(target)) return@Interceptor response
+    response.newBuilder().removeHeader("Location").build()
 }
 
 internal suspend fun <T> within_avatar_budget(
