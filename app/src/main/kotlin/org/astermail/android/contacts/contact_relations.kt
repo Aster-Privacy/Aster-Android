@@ -103,6 +103,8 @@ fun clean_relation_text(text: String, cap: Int): String {
     return cap_code_points(replaced.toString().trim(), cap).trim()
 }
 
+fun clean_pronouns(text: String): String = clean_relation_text(text, MAX_RELATION_VALUE)
+
 private fun JSONObject.text_or_empty(key: String): String = opt(key) as? String ?: ""
 
 fun decode_relation(obj: JSONObject): ContactRelation? {

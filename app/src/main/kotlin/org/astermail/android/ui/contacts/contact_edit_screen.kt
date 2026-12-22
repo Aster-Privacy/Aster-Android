@@ -82,6 +82,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import org.astermail.android.contacts.ContactEventKind
 import org.astermail.android.contacts.ContactsViewModel
 import org.astermail.android.contacts.ContactPhotoEncodeResult
+import org.astermail.android.contacts.clean_pronouns
 import org.astermail.android.contacts.encode_contact_photo_result
 import androidx.compose.ui.res.stringResource
 import org.astermail.android.R
@@ -147,6 +148,7 @@ fun ContactEditScreen(
     var postals by rememberSaveable(stateSaver = editable_postal_list_saver) {
         mutableStateOf(initial_postal_rows(source))
     }
+    var pronouns by rememberSaveable { mutableStateOf(source?.pronouns.orEmpty()) }
     var company by rememberSaveable { mutableStateOf(source?.company.orEmpty()) }
     var title by rememberSaveable { mutableStateOf(source?.title.orEmpty()) }
     var events by rememberSaveable(stateSaver = editable_event_list_saver) {
@@ -178,6 +180,7 @@ fun ContactEditScreen(
             emails = initial_email_rows(source)
             phones = initial_phone_rows(source)
             postals = initial_postal_rows(source)
+            pronouns = source.pronouns
             company = source.company
             title = source.title
             events = initial_event_rows(source)
@@ -221,6 +224,7 @@ fun ContactEditScreen(
             phones = initial_phone_rows(source),
             postals = initial_postal_rows(source),
             fields = listOf(
+                source?.pronouns.orEmpty(),
                 source?.company.orEmpty(),
                 source?.title.orEmpty(),
                 event_fingerprint(initial_event_rows(source)),
@@ -239,7 +243,7 @@ fun ContactEditScreen(
         emails = emails,
         phones = phones,
         postals = postals,
-        fields = listOf(company, title, event_fingerprint(events), website, twitter, linkedin, notes),
+        fields = listOf(pronouns, company, title, event_fingerprint(events), website, twitter, linkedin, notes),
         relations = relations,
         socials = socials,
         avatar_url = avatar_url,
@@ -329,6 +333,7 @@ fun ContactEditScreen(
                         id = contact_id ?: "",
                         name = name.trim(),
                         email = "",
+                        pronouns = clean_pronouns(pronouns),
                         company = company.trim(),
                         title = title.trim(),
                         birthday = source?.birthday.orEmpty(),
@@ -451,6 +456,7 @@ fun ContactEditScreen(
 
             FormSection(icon = TablerIcons.User, title = stringResource(R.string.personal)) {
                 FormField(stringResource(R.string.name), name, keyboard_capitalization = KeyboardCapitalization.Words) { name = it }
+                FormField(stringResource(R.string.contact_pronouns), pronouns) { pronouns = it }
             }
 
             FormSection(icon = TablerIcons.Mail, title = stringResource(R.string.email)) {

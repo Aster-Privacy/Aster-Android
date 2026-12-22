@@ -1715,6 +1715,7 @@ class ContactsRepository @Inject constructor(
                 is_favorite = obj.optBoolean("is_favorite", false),
                 groups = groups.toList(),
                 raw_json = json_str,
+                pronouns = obj.opt("pronouns") as? String ?: "",
                 deleted_at = obj.optString("deleted_at", ""),
             ).let { parsed ->
                 val card = org.astermail.android.contacts.sync.contact_card_from_json_object(obj)
@@ -1755,6 +1756,7 @@ class ContactsRepository @Inject constructor(
             write_flat_fields(obj, contact)
         }
         if (contact.company.isNotBlank()) obj.put("company", contact.company) else obj.remove("company")
+        if (contact.pronouns.isNotBlank()) obj.put("pronouns", contact.pronouns) else obj.remove("pronouns")
         if (contact.title.isNotBlank()) obj.put("job_title", contact.title) else obj.remove("job_title")
         if (contact.title.isNotBlank()) obj.put("role", contact.title) else obj.remove("role")
 

@@ -21,4 +21,5 @@
         <item quantity="many">جارٍ استيراد %1$d من أصل %2$d جهة اتصال</item>
         <item quantity="other">جارٍ استيراد %1$d من أصل %2$d جهة اتصال</item>
     </plurals>
+    <string name="contact_pronouns">الضمائر</string>
 </resources>

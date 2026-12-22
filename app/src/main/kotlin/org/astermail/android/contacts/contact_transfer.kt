@@ -289,6 +289,8 @@ fun contact_to_vcard(contact: Contact): String {
     }
     if (contact.company.isNotBlank()) push("ORG:${escape_vcard(contact.company)}")
     if (contact.title.isNotBlank()) push("TITLE:${escape_vcard(contact.title)}")
+    val pronouns = clean_pronouns(contact.pronouns)
+    if (pronouns.isNotEmpty()) push("X-PRONOUNS:${escape_vcard(pronouns)}")
     val events = contact.event_entries()
     val birthday_value = birthday_from_events(events).ifEmpty { contact.birthday }
     if (birthday_value.isNotBlank()) push("BDAY:${escape_vcard(ContactDates.vcard_value(birthday_value, false))}")
@@ -498,7 +500,7 @@ fun parse_vcards(raw_text: String, skipped: () -> Unit = {}): List<Contact> {
             ?: fields["structured_name"] ?: first_email
         if (name.isBlank() && typed_phones.isEmpty() && typed_addresses.isEmpty() &&
             typed_relations.isEmpty() && typed_socials.isEmpty() && typed_events.isEmpty() &&
-            fields.none { (key, value) -> key !in setOf("profile_color", "is_favorite", "avatar_url") && value.isNotBlank() }
+            fields.none { (key, value) -> key !in setOf("profile_color", "is_favorite", "avatar_url", "pronouns") && value.isNotBlank() }
         ) {
             skipped()
             return
@@ -511,6 +513,7 @@ fun parse_vcards(raw_text: String, skipped: () -> Unit = {}): List<Contact> {
                 phone = fields["phone"].orEmpty(),
                 company = fields["company"].orEmpty(),
                 title = fields["title"].orEmpty(),
+                pronouns = fields["pronouns"].orEmpty(),
                 work_email = fields["work_email"].orEmpty(),
                 work_phone = fields["work_phone"].orEmpty(),
                 birthday = fields["birthday"].orEmpty(),
@@ -585,6 +588,8 @@ fun parse_vcards(raw_text: String, skipped: () -> Unit = {}): List<Contact> {
             "X-ANDROID-CUSTOM" -> relation_from_android_custom(split_vcard_value(parsed.value))?.let { relations.add(PendingRelation(parsed.group, it.value, emptyList(), it)) }
             "ORG" -> fields["company"] = split_vcard_value(parsed.value).firstOrNull().orEmpty().trim()
             "TITLE" -> fields["title"] = value
+            "PRONOUNS", "X-PRONOUNS", "X-ASTER-PRONOUNS" ->
+                if (fields["pronouns"].isNullOrEmpty()) fields["pronouns"] = clean_pronouns(value)
             "BDAY" -> fields["birthday"] = ContactDates.normalize(
                 value,
                 param_value(parsed.params, "X-APPLE-OMIT-YEAR").ifBlank { null },
@@ -675,7 +680,10 @@ fun contacts_to_csv(contacts: List<Contact>): String {
     val contact_events = contacts.map { contact -> contact.event_entries() }
     val extra_events = contact_events.map { list -> list.filter { it.kind != ContactEventKind.BIRTHDAY } }
     val event_columns = extra_events.maxOfOrNull { it.size } ?: 0
+    val contact_pronouns = contacts.map { clean_pronouns(it.pronouns) }
+    val has_pronouns = contact_pronouns.any { it.isNotEmpty() }
     val headers = CSV_HEADERS +
+        (if (has_pronouns) listOf("Pronouns") else emptyList()) +
         (1..relation_columns).flatMap { listOf("Relation $it - Label", "Relation $it - Value") } +
         (1..event_columns).flatMap { listOf("Event $it - Label", "Event $it - Value") }
     val rows = contacts.mapIndexed { index, contact ->
@@ -705,7 +713,7 @@ fun contacts_to_csv(contacts: List<Contact>): String {
             birthday_cell,
             contact.notes,
             if (contact.is_favorite) "true" else "false",
-        ) + relation_cells + event_cells
+        ) + (if (has_pronouns) listOf(contact_pronouns[index]) else emptyList()) + relation_cells + event_cells
     }
     return (
         listOf(headers.joinToString(",") { escape_csv(it) }) +

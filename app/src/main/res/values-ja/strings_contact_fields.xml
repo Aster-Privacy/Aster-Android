@@ -16,4 +16,5 @@
     <plurals name="contacts_import_progress">
         <item quantity="other">%2$d件中%1$d件の連絡先をインポート中</item>
     </plurals>
+    <string name="contact_pronouns">代名詞</string>
 </resources>

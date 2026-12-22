@@ -17,4 +17,5 @@
         <item quantity="one">%2$d kişiden %1$d içe aktarılıyor</item>
         <item quantity="other">%2$d kişiden %1$d içe aktarılıyor</item>
     </plurals>
+    <string name="contact_pronouns">Zamirler</string>
 </resources>

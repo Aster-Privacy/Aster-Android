@@ -19,4 +19,5 @@
         <item quantity="many">Импорт %1$d из %2$d контактов</item>
         <item quantity="other">Импорт %1$d из %2$d контакта</item>
     </plurals>
+    <string name="contact_pronouns">Местоимения</string>
 </resources>
