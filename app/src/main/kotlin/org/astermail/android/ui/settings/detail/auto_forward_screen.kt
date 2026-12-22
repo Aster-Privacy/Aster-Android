@@ -44,6 +44,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -81,9 +82,12 @@ import org.astermail.android.ui.common.TopToastState
 import org.astermail.android.ui.common.app_toast
 import org.astermail.android.ui.common.toast_action_duration_ms
 import org.astermail.android.ui.settings.join_launched
+import org.astermail.android.ui.settings.mail_rules.action_icon
+import org.astermail.android.ui.settings.mail_rules.action_id
 import org.astermail.android.ui.settings.mail_rules.is_advanced_condition
 import org.astermail.android.ui.settings.mail_rules.rule_arrow_summary
 import org.astermail.android.ui.settings.mail_rules.rule_condition_summaries
+import org.astermail.android.ui.settings.mail_rules.rule_icon_size
 
 @Composable
 fun AutoForwardScreen(
@@ -267,6 +271,16 @@ private fun forwarding_rule_row(
                 ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Icon(
+                imageVector = action_icon(action_id.forward),
+                contentDescription = null,
+                tint = colors.text_secondary,
+                modifier = Modifier
+                    .size(rule_icon_size)
+                    .alpha(if (rule.is_enabled) 1f else 0.6f)
+                    .testTag("forwarding_rule_icon"),
+            )
+            Spacer(Modifier.width(AsterSpacing.md))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = rule.name,
@@ -338,7 +352,11 @@ private fun forwarding_rule_status(
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(start = AsterSpacing.lg, end = AsterSpacing.lg, bottom = AsterSpacing.md),
+            .padding(
+                start = AsterSpacing.lg + rule_icon_size + AsterSpacing.md,
+                end = AsterSpacing.lg,
+                bottom = AsterSpacing.md,
+            ),
     ) {
         if (rule.is_failing) {
             status_title(stringResource(R.string.forwarding_failed_badge), colors.danger)
