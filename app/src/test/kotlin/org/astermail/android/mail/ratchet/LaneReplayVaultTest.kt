@@ -34,6 +34,9 @@ import org.astermail.android.crypto.storage_rotation.VaultUpdates
 import org.astermail.android.storage.SessionKeyStore
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -90,5 +93,66 @@ class LaneReplayVaultTest {
 
         val written = stored.getJSONObject(LANE_REPLAY_FIELD)
         assertTrue(latest_time(written) in 1..limit)
+    }
+
+    private class switching_vault {
+        val keys = SessionKeyStore(null).also { it.put_user_id("user1") }
+        val stored = JSONObject()
+        var on_open: () -> Unit = {}
+        private val updater = mockk<VaultUpdater>().also { updater ->
+            coEvery { updater.latest() } coAnswers {
+                on_open()
+                VaultDraft(stored, mockk(relaxed = true))
+            }
+            coEvery { updater.update(any(), any()) } coAnswers {
+                on_open()
+                when (secondArg<suspend (VaultDraft) -> VaultEdit>()(VaultDraft(stored, mockk(relaxed = true)))) {
+                    VaultEdit.ABORT -> VaultUpdateOutcome.Aborted
+                    else -> VaultUpdateOutcome.Unchanged(stored)
+                }
+            }
+        }
+        val vault = LaneReplayVault(mockk<VaultUpdates>().also { every { it.session() } returns updater }, keys)
+    }
+
+    @Test
+    fun `records queued by one account are not written into the next account`() = runTest {
+        val setup = switching_vault()
+        setup.vault.queue(sender, LaneReplayRecord(100L, emptyList()))
+        setup.on_open = { setup.keys.put_user_id("user2") }
+
+        assertFalse(setup.vault.flush())
+        assertFalse(setup.stored.has(LANE_REPLAY_FIELD))
+
+        setup.on_open = {}
+        setup.keys.put_user_id("user1")
+        assertTrue(setup.vault.flush())
+        assertEquals(100L, setup.stored.getJSONObject(LANE_REPLAY_FIELD).getJSONObject(sender).getLong("f"))
+    }
+
+    @Test
+    fun `records read while the account changes are not kept for the earlier account`() = runTest {
+        val setup = switching_vault()
+        setup.stored.put(LANE_REPLAY_FIELD, JSONObject().put(sender, JSONObject().put("f", 200L)))
+        setup.on_open = { setup.keys.put_user_id("user2") }
+
+        assertNull(setup.vault.record(sender))
+
+        setup.on_open = {}
+        setup.keys.put_user_id("user1")
+        setup.stored.put(LANE_REPLAY_FIELD, JSONObject())
+        assertEquals(0L, setup.vault.record(sender)?.f)
+    }
+
+    @Test
+    fun `a record claimed by an earlier account is not queued for the current one`() = runTest {
+        val setup = switching_vault()
+        val claimed_by = setup.vault.owner()
+        setup.keys.put_user_id("user2")
+
+        setup.vault.queue_for_sender(sender, LaneReplayRecord(100L, emptyList()), claimed_by)
+
+        assertTrue(setup.vault.flush())
+        assertFalse(setup.stored.has(LANE_REPLAY_FIELD))
     }
 }

@@ -942,8 +942,13 @@ fun MailDetailScreen(
         }
     }
 
-    val email = remember(email_id, api_item) {
-        if (api_item != null) inbox_item_to_email(api_item, context = context) else null
+    val opened_subject = remember(email_id, thread_state.messages) {
+        org.astermail.android.mail.opened_message_subject(thread_state.messages, email_id)
+    }
+    val email = remember(email_id, api_item, opened_subject) {
+        api_item?.let { item ->
+            inbox_item_to_email(item.copy(subject = opened_subject ?: item.subject), context = context)
+        }
     }
     var star_override by remember(email_id) { mutableStateOf<Boolean?>(null) }
     val is_starred = star_override ?: (api_item?.is_starred == true)

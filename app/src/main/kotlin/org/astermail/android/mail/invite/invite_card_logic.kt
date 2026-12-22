@@ -178,6 +178,7 @@ data class invite_respond_outcome(
     val roll_back: Boolean,
     val remembered: String?,
     val calendar_note: Boolean,
+    val failure: Throwable? = null,
 )
 
 suspend fun <T> invite_guard(block: suspend () -> T): T? = try {
@@ -240,10 +241,11 @@ suspend fun run_invite_respond(
         ?: message.to_itip_event(message_attendees(message, identity.attendee_email, next))
     val sequence = if (saved != null) saved.event.blob.sequence ?: 0 else message.sequence
     val organizer = message.organizer?.let { itip_party(it.email, it.display_name) } ?: itip_party(organizer_email, null)
+    var failure: Throwable? = null
     val sent = if (identity.blocked) {
         false
     } else {
-        invite_guard {
+        try {
             send(
                 invite_reply_request(
                     event = reply_event,
@@ -254,21 +256,26 @@ suspend fun run_invite_respond(
                     sequence = sequence,
                 ),
             )
-        } ?: false
+        } catch (t: CancellationException) {
+            throw t
+        } catch (t: Throwable) {
+            failure = t
+            false
+        }
     }
     if (!sent) {
         val toast = if (identity.blocked) invite_toast_kind.reply_address_unavailable else invite_toast_kind.reply_send_failed
         if (saved != null && store != null && saved.created) {
             invite_guard { store.remove_event(saved.event) }
-            return invite_respond_outcome(toast, null, false, true, null, false)
+            return invite_respond_outcome(toast, null, false, true, null, false, failure)
         }
         if (saved != null && store != null) {
             val restored = invite_guard {
                 store.set_own_response(saved.event, identity.attendee_email, request.previous ?: attendee_response.needs_action)
             }
-            return invite_respond_outcome(toast, restored ?: request.event, true, true, null, false)
+            return invite_respond_outcome(toast, restored ?: request.event, true, true, null, false, failure)
         }
-        return invite_respond_outcome(toast, null, false, true, null, false)
+        return invite_respond_outcome(toast, null, false, true, null, false, failure)
     }
     remember(next)
     val calendar_missed = request.calendar_ok && saved == null

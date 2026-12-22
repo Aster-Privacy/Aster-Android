@@ -1081,6 +1081,7 @@ class RatchetDecryptor @Inject constructor(
         val sent_at = lane.t?.takeIf { LaneReplay.is_count(it) && it > 0 } ?: System.currentTimeMillis()
         val sender = trim_lookup_address(sender_email).lowercase(java.util.Locale.ROOT)
         return try {
+            val owner = lane_replay_vault.owner()
             val vault_record = lane_replay_vault.record_with_legacy_spelling(sender_email)
             val outcome = identity_pins.seed_lane_nonce(
                 sender,
@@ -1091,7 +1092,7 @@ class RatchetDecryptor @Inject constructor(
                 vault_record,
                 vouched,
             ) ?: return false
-            if (outcome.changed) lane_replay_vault.queue_for_sender(sender_email, outcome.record)
+            if (outcome.changed) lane_replay_vault.queue_for_sender(sender_email, outcome.record, owner)
             outcome.seed == LaneSeed.CONFLICT || outcome.seed == LaneSeed.FAILED
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
@@ -1138,6 +1139,7 @@ class RatchetDecryptor @Inject constructor(
     ): LaneFreshness {
         val sender = trim_lookup_address(sender_email).lowercase(java.util.Locale.ROOT)
         return try {
+            val owner = lane_replay_vault.owner()
             val vault_record = lane_replay_vault.record_with_legacy_spelling(sender_email)
             val claim = identity_pins.claim_lane_nonce(
                 sender,
@@ -1148,7 +1150,7 @@ class RatchetDecryptor @Inject constructor(
                 vault_record,
                 vouched,
             ) ?: return LaneFreshness.UNKNOWN
-            if (claim.changed) lane_replay_vault.queue_for_sender(sender_email, claim.record)
+            if (claim.changed) lane_replay_vault.queue_for_sender(sender_email, claim.record, owner)
             claim.freshness
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled

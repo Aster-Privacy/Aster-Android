@@ -259,7 +259,7 @@ class AuthRepository @Inject constructor(
 
     private fun resume_after_unlock() {
         if (_is_signed_in.value) {
-            background_scope.launch { runCatching { ensure_pgp_key_published() } }
+            background_scope.launch { runCatching { ensure_pgp_key_published(KeyPublishMoment.UNLOCKED) } }
             schedule_ratchet_bootstrap(bypass_debounce = true)
             return
         }
@@ -383,6 +383,10 @@ class AuthRepository @Inject constructor(
         }
     }
     private val pgp_publish_attempted_user_ids =
+        java.util.Collections.synchronizedSet(mutableSetOf<String>())
+    private val pgp_publish_waiting_user_ids =
+        java.util.Collections.synchronizedSet(mutableSetOf<String>())
+    private val pgp_proof_refused_user_ids =
         java.util.Collections.synchronizedSet(mutableSetOf<String>())
     private val pgp_address_heal_attempted =
         java.util.Collections.synchronizedSet(mutableSetOf<String>())
@@ -1065,7 +1069,7 @@ class AuthRepository @Inject constructor(
         runCatching { UnifiedPushState.clear_backend_registration(context) }
         runCatching { UnifiedPushState.sync_registration(context) }
         runCatching { org.astermail.android.notifications.PersistentPushService.start_if_enabled(context, account_changed = true) }
-        background_scope.launch { runCatching { ensure_pgp_key_published() } }
+        background_scope.launch { runCatching { ensure_pgp_key_published(KeyPublishMoment.SIGNED_IN) } }
         background_scope.launch { runCatching { system_folder_bootstrap.ensure_system_folders() } }
         schedule_ratchet_bootstrap(bypass_debounce = true)
         load_account_keks()
@@ -1846,7 +1850,7 @@ class AuthRepository @Inject constructor(
         _session_expired.value = false
         background_scope.launch { runCatching { ensure_csrf_ready() } }
         background_scope.launch { runCatching { refresh_session_if_expiring() } }
-        background_scope.launch { runCatching { ensure_pgp_key_published() } }
+        background_scope.launch { runCatching { ensure_pgp_key_published(KeyPublishMoment.BACKGROUND) } }
         schedule_ratchet_bootstrap(bypass_debounce = true)
         load_account_keks()
         background_scope.launch { runCatching { system_folder_bootstrap.ensure_system_folders() } }
@@ -3439,9 +3443,17 @@ class AuthRepository @Inject constructor(
         System.currentTimeMillis() / 1000L,
     ).toString()
 
-    private suspend fun ensure_pgp_key_published() {
+    private fun retry_waiting_pgp_publish(user_id: String, moment: KeyPublishMoment) {
+        if (moment == KeyPublishMoment.BACKGROUND) return
+        if (moment == KeyPublishMoment.SIGNED_IN) pgp_proof_refused_user_ids.remove(user_id)
+        if (user_id in pgp_proof_refused_user_ids) return
+        if (pgp_publish_waiting_user_ids.remove(user_id)) pgp_publish_attempted_user_ids.remove(user_id)
+    }
+
+    private suspend fun ensure_pgp_key_published(moment: KeyPublishMoment) {
         val user_id = session_key_store.get_user_id() ?: return
         if (secrets_locked()) return
+        retry_waiting_pgp_publish(user_id, moment)
         if (!pgp_publish_attempted_user_ids.add(user_id)) return
 
         if (!is_pgp_private_key(session_key_store.get_identity_key())) {
@@ -3465,8 +3477,13 @@ class AuthRepository @Inject constructor(
                 }
                 is PublishedPgpKeyLookup.Found ->
                     if (pgp_key_role_is_internal(lookup.info.role)) {
-                        runCatching { heal_published_identity_key(user_id, identity_key, passphrase_bytes, lookup.info) }
-                            .onFailure { if (it is CancellationException) throw it }
+                        val offer_proof = moment != KeyPublishMoment.BACKGROUND
+                        runCatching {
+                            heal_published_identity_key(user_id, identity_key, passphrase_bytes, lookup.info, offer_proof)
+                        }.onFailure {
+                            if (it is CancellationException) throw it
+                            if (it is PgpPublishNeedsProof) pgp_publish_waiting_user_ids.add(user_id)
+                        }
                     }
                 PublishedPgpKeyLookup.Failed -> Unit
             }
@@ -3679,6 +3696,7 @@ class AuthRepository @Inject constructor(
         identity_key: String,
         passphrase_bytes: ByteArray,
         info: org.astermail.android.api.encryption.PgpKeyInfo,
+        offer_proof: Boolean,
     ) {
         val identity_fingerprint = pgp_key_fingerprint(identity_key)
         val published_fingerprint = public_key_fingerprint(info.public_key_armored)
@@ -3693,28 +3711,41 @@ class AuthRepository @Inject constructor(
             server_identity_matches_vault(identity_fingerprint)
         when (decide_identity_key_heal(holder, state, info.sealable_at_rest, server_identity_matches)) {
             IdentityKeyHeal.NONE -> Unit
-            IdentityKeyHeal.REPUBLISH -> publish_identity_key_replacing(identity_key, passphrase_bytes)
+            IdentityKeyHeal.REPUBLISH -> publish_identity_key_replacing(identity_key, passphrase_bytes, offer_proof)
             IdentityKeyHeal.RENEW ->
-                if (!renew_and_publish_identity_key(user_id, passphrase_bytes)) {
-                    publish_new_identity_key(user_id, passphrase_bytes)
+                if (!renew_and_publish_identity_key(user_id, passphrase_bytes, offer_proof)) {
+                    publish_new_identity_key(user_id, passphrase_bytes, offer_proof)
                 }
-            IdentityKeyHeal.NEW_KEY -> publish_new_identity_key(user_id, passphrase_bytes)
+            IdentityKeyHeal.NEW_KEY -> publish_new_identity_key(user_id, passphrase_bytes, offer_proof)
         }
     }
 
-    private suspend fun publish_identity_key_replacing(armored_private_key: String, passphrase_bytes: ByteArray): Boolean {
+    private suspend fun publish_identity_key_replacing(
+        armored_private_key: String,
+        passphrase_bytes: ByteArray,
+        offer_proof: Boolean,
+    ): Boolean {
         val fingerprint = pgp_key_fingerprint(armored_private_key) ?: return false
         val password = passphrase_chars(passphrase_bytes)
         return try {
             runCatching {
-                republish_pgp_key_with_password(armored_private_key, password, PublishedPgpKey.Present(fingerprint))
-            }.onFailure { if (it is CancellationException) throw it }.isSuccess
+                republish_pgp_key_with_password(
+                    armored_private_key,
+                    password,
+                    PublishedPgpKey.Present(fingerprint),
+                    offer_proof = offer_proof,
+                )
+            }.onFailure { if (it is CancellationException || it is PgpPublishNeedsProof) throw it }.isSuccess
         } finally {
             password.fill(' ')
         }
     }
 
-    private suspend fun renew_and_publish_identity_key(user_id: String, passphrase_bytes: ByteArray): Boolean {
+    private suspend fun renew_and_publish_identity_key(
+        user_id: String,
+        passphrase_bytes: ByteArray,
+        offer_proof: Boolean,
+    ): Boolean {
         var renewed: String? = null
         val outcome = try {
             vault_updates.update_identity(vault_updates.with_passphrase(passphrase_bytes)) { draft ->
@@ -3761,28 +3792,64 @@ class AuthRepository @Inject constructor(
             absorb_previous_keys_and_keks(vault_obj)
         }
         if (!saved) return false
-        return publish_identity_key_replacing(published_key, passphrase_bytes)
+        return publish_identity_key_replacing(published_key, passphrase_bytes, offer_proof)
     }
 
-    private suspend fun publish_new_identity_key(user_id: String, passphrase_bytes: ByteArray) {
+    private val waiting_key_prefs
+        get() = context.getSharedPreferences("pgp_publish_prefs", android.content.Context.MODE_PRIVATE)
+
+    private fun waiting_identity_key(user_id: String, vault: org.json.JSONObject): String? {
+        val fingerprint = waiting_key_prefs.getString(user_id, null) ?: return null
+        return vault_older_identity_keys(vault).firstOrNull {
+            pgp_key_fingerprint(it) == fingerprint &&
+                classify_identity_key(it, System.currentTimeMillis()) == IdentityKeyState.PUBLISHABLE
+        }
+    }
+
+    private suspend fun publish_new_identity_key(user_id: String, passphrase_bytes: ByteArray, offer_proof: Boolean) {
         val profile = withTimeoutOrNull(8_000L) { auth_api.me() } ?: return
         if (!profile_matches_session(profile)) return
         val account_email = profile.email?.trim()?.takeIf { it.isNotBlank() } ?: return
         val display_name = profile.display_name?.trim()?.takeIf { it.isNotBlank() } ?: account_email
-        val generated = generate_missing_identity_key(passphrase_bytes, display_name, account_email) ?: return
+        var generated: String? = null
+        var new_key: String? = null
         val outcome = try {
             vault_updates.update_identity(vault_updates.with_passphrase(passphrase_bytes)) { draft ->
-                prepend_new_identity_key(draft.vault, generated)
-                VaultEdit.CHANGED
+                new_key = waiting_identity_key(user_id, draft.vault)
+                if (new_key != null) {
+                    VaultEdit.UNCHANGED
+                } else {
+                    val created = generated
+                        ?: generate_missing_identity_key(passphrase_bytes, display_name, account_email)
+                    generated = created
+                    new_key = created
+                    if (created == null) {
+                        VaultEdit.ABORT
+                    } else {
+                        prepend_new_identity_key(draft.vault, created)
+                        VaultEdit.CHANGED
+                    }
+                }
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Throwable) {
             return
         }
-        val vault_obj = (outcome as? VaultUpdateOutcome.Written)?.vault ?: return
+        val vault_obj = when (outcome) {
+            is VaultUpdateOutcome.Written -> outcome.vault
+            is VaultUpdateOutcome.Unchanged -> outcome.vault
+            else -> return
+        }
+        val published_key = new_key ?: return
         if (!write_for_account(user_id) { absorb_previous_keys_and_keks(vault_obj) }) return
-        publish_identity_key_replacing(generated, passphrase_bytes)
+        val published = try {
+            publish_identity_key_replacing(published_key, passphrase_bytes, offer_proof)
+        } catch (refused: PgpPublishNeedsProof) {
+            waiting_key_prefs.edit().putString(user_id, pgp_key_fingerprint(published_key)).apply()
+            throw refused
+        }
+        if (published && waiting_key_prefs.contains(user_id)) waiting_key_prefs.edit().remove(user_id).apply()
     }
 
     private suspend fun server_identity_matches_vault(identity_fingerprint: String?): Boolean {
@@ -3893,10 +3960,11 @@ class AuthRepository @Inject constructor(
         identity_key: String,
         password: String,
         published: PublishedPgpKey? = null,
+        password_hash: String? = null,
     ) {
         val password_chars = password.toCharArray()
         try {
-            republish_pgp_key_with_password(identity_key, password_chars, published)
+            republish_pgp_key_with_password(identity_key, password_chars, published, password_hash)
         } finally {
             password_chars.fill(' ')
         }
@@ -3906,7 +3974,10 @@ class AuthRepository @Inject constructor(
         identity_key: String,
         password: CharArray,
         published: PublishedPgpKey? = null,
+        password_hash: String? = null,
+        offer_proof: Boolean = false,
     ) {
+        val owner = session_key_store.get_user_id()
         val secret_ring = org.bouncycastle.openpgp.PGPSecretKeyRing(
             org.bouncycastle.openpgp.PGPUtil.getDecoderStream(identity_key.byteInputStream()),
             org.bouncycastle.openpgp.operator.bc.BcKeyFingerprintCalculator(),
@@ -3938,15 +4009,39 @@ class AuthRepository @Inject constructor(
         val (encrypted_private_key, private_key_nonce) =
             encrypt_pgp_private_key_for_server(identity_key, password)
 
-        encryption_api.republish_pgp_key(
-            org.astermail.android.api.encryption.RepublishPgpKeyRequest(
-                fingerprint = fingerprint,
-                key_id = key_id,
-                public_key_armored = public_out.toString(Charsets.UTF_8.name()),
-                encrypted_private_key = encrypted_private_key,
-                private_key_nonce = private_key_nonce,
-            ),
+        val request = org.astermail.android.api.encryption.RepublishPgpKeyRequest(
+            fingerprint = fingerprint,
+            key_id = key_id,
+            public_key_armored = public_out.toString(Charsets.UTF_8.name()),
+            encrypted_private_key = encrypted_private_key,
+            private_key_nonce = private_key_nonce,
+            password_hash = password_hash,
         )
+        try {
+            encryption_api.republish_pgp_key(request)
+        } catch (refused: org.astermail.android.api.ApiError.ForbiddenError) {
+            if (!publish_needs_proof(refused)) throw refused
+            if (!offer_proof || password_hash != null || owner == null) throw PgpPublishNeedsProof(refused)
+            republish_pgp_key_with_proof(request, owner, refused)
+        }
+    }
+
+    private suspend fun republish_pgp_key_with_proof(
+        request: org.astermail.android.api.encryption.RepublishPgpKeyRequest,
+        owner: String,
+        refused: Throwable,
+    ) {
+        if (owner in pgp_proof_refused_user_ids) throw PgpPublishNeedsProof(refused)
+        val password_hash = stored_password_hash_b64()
+        if (password_hash == null || session_key_store.get_user_id() != owner) throw PgpPublishNeedsProof(refused)
+        try {
+            encryption_api.republish_pgp_key(request.copy(password_hash = password_hash))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            if (!published_pgp_key_lookup_is_transient(error)) pgp_proof_refused_user_ids.add(owner)
+            throw PgpPublishNeedsProof(error)
+        }
     }
 
     private suspend fun rewrap_server_pgp_key(new_password: String) {
@@ -3958,7 +4053,7 @@ class AuthRepository @Inject constructor(
             ?.takeIf { it.isNotBlank() }
             ?.let { matching_signing_key(it) }
             ?: current_identity
-        republish_pgp_key_with_password(identity_key, new_password, published)
+        republish_pgp_key_with_password(identity_key, new_password, published, stored_password_hash_b64())
     }
 
     private fun encrypt_pgp_private_key_for_server(

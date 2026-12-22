@@ -114,6 +114,7 @@ class AuthRepositoryKeyRepairTest {
     private lateinit var auth_api: AuthApi
     private val vault_gets = AtomicInteger(0)
     private val vault_puts = AtomicInteger(0)
+    private val sent = CopyOnWriteArrayList<RepublishPgpKeyRequest>()
     @Volatile private var vault_encrypted = ""
     @Volatile private var vault_nonce = ""
     @Volatile private var vault_sha = "sha-0"
@@ -487,5 +488,80 @@ class AuthRepositoryKeyRepairTest {
         coVerify(exactly = 1) { auth_api.me() }
         assertEquals(identity, store.get_identity_key())
         assert_old_mail_still_opens(old_mail, "second unlock case")
+    }
+
+    private fun needs_sign_in() = ApiError.ForbiddenError("confirm your password", "STEP_UP_REQUIRED")
+
+    private fun answer_publishes(answer: (RepublishPgpKeyRequest) -> RepublishPgpKeyResponse) {
+        coEvery { encryption_api.republish_pgp_key(any()) } answers {
+            val request = firstArg<RepublishPgpKeyRequest>()
+            sent.add(request)
+            answer(request)
+        }
+    }
+
+    private fun wait_for_publishes(count: Int) {
+        coVerify(timeout = wait_ms, exactly = count) { encryption_api.republish_pgp_key(any()) }
+        Thread.sleep(1_000L)
+        assertEquals(count, sent.size)
+    }
+
+    @Test
+    fun publish_that_needs_a_proof_is_sent_once_more_with_it_after_unlock() {
+        val identity = generated_key("Identity")
+        val other = generated_key("Other")
+        store.put(ByteArray(32) { 5 })
+        answer_publishes { if (it.password_hash == null) throw needs_sign_in() else RepublishPgpKeyResponse("", true) }
+
+        sign_in_with(identity) { published(other) }
+        wait_for_publishes(2)
+
+        assertEquals(null, sent[0].password_hash)
+        assertFalse(sent[1].password_hash.isNullOrBlank())
+        assertEquals(sent[0].fingerprint, sent[1].fingerprint)
+        assertEquals(identity, store.get_identity_key())
+    }
+
+    @Test
+    fun refused_proof_is_not_offered_again_on_the_next_unlock() {
+        val identity = generated_key("Identity")
+        val other = generated_key("Other")
+        store.put(ByteArray(32) { 5 })
+        answer_publishes { throw if (it.password_hash == null) needs_sign_in() else ApiError.InvalidCredentials }
+
+        sign_in_with(identity) { published(other) }
+        wait_for_publishes(2)
+        LockKeyHolder.close()
+        unlock()
+        wait_for_publishes(2)
+
+        assertEquals(identity, store.get_identity_key())
+        assertEquals(0, vault_puts.get())
+    }
+
+    @Test
+    fun new_key_waiting_for_a_proof_is_published_later_instead_of_another_one() {
+        val identity = non_standard_key()
+        var online = false
+        store.put(ByteArray(32) { 5 })
+        answer_publishes {
+            when {
+                it.password_hash == null -> throw needs_sign_in()
+                !online -> throw ApiError.NetworkError
+                else -> RepublishPgpKeyResponse("", true)
+            }
+        }
+
+        sign_in_with(identity) { published(identity, sealable = false) }
+        wait_for_publishes(2)
+        online = true
+        LockKeyHolder.close()
+        unlock()
+        wait_for_publishes(4)
+
+        assertEquals(1, vault_puts.get())
+        assertEquals(1, sent.map { it.fingerprint }.distinct().size)
+        assertEquals(1, server_vault().getJSONArray("previous_keys").length())
+        assertEquals(identity, store.get_identity_key())
     }
 }
