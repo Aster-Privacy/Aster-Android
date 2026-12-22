@@ -36,6 +36,7 @@
     <string name="remove">Remover</string>
     <string name="revoke">Revogar</string>
     <string name="unsubscribe">Cancelar inscrição</string>
+    <string name="unsubscribe_keep">Manter</string>
 
     <string name="welcome_tagline">Boas-vindas ao Aster</string>
     <string name="welcome_subtitle">E-mail privado, prático e encriptado.</string>

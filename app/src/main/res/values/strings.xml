@@ -60,6 +60,7 @@
     <string name="remove">Remove</string>
     <string name="revoke">Revoke</string>
     <string name="unsubscribe">Unsubscribe</string>
+    <string name="unsubscribe_keep">Keep</string>
 
     <!-- Onboarding -->
     <string name="onboarding_skip">Skip</string>
