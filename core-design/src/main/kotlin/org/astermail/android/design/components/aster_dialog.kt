@@ -63,6 +63,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -72,6 +73,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -202,6 +204,8 @@ fun AsterDialog(
     message: String? = null,
     body: @Composable (() -> Unit)? = null,
     is_busy: Boolean = false,
+    max_content_height: Dp = dialog_max_content_height,
+    content_key: Any? = null,
     footer: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
 ) {
     val colors = AsterMaterial.colors
@@ -247,8 +251,8 @@ fun AsterDialog(
                 Column(
                     modifier = Modifier
                         .weight(1f, fill = false)
-                        .heightIn(max = dialog_max_content_height)
-                        .verticalScroll(rememberScrollState())
+                        .heightIn(max = max_content_height)
+                        .verticalScroll(key(content_key) { rememberScrollState() })
                         .padding(horizontal = 24.dp, vertical = 24.dp),
                 ) {
                     Text(

@@ -151,6 +151,7 @@ class SignInGroupForwardingTest {
         external_pgp_key_store = mockk(relaxed = true),
         guard_device_store = mockk(relaxed = true),
         app_lock_store = mockk(relaxed = true),
+        family_invites = mockk(relaxed = true),
         context = ApplicationProvider.getApplicationContext(),
     )
 
