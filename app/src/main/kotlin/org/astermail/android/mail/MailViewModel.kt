@@ -766,6 +766,66 @@ class MailViewModel @Inject constructor(
         }
     }
 
+    private var sent_conversations_job: kotlinx.coroutines.Job? = null
+
+    private fun watch_sent_conversations() {
+        viewModelScope.launch {
+            _inbox_state
+                .map {
+                    if (it.current_folder == "sent") {
+                        org.astermail.android.ui.mail.sent_conversation_targets(it.items)
+                    } else {
+                        emptyList()
+                    }
+                }
+                .distinctUntilChanged()
+                .collect(::resolve_sent_conversations)
+        }
+    }
+
+    private fun resolve_sent_conversations(targets: List<org.astermail.android.ui.mail.sent_conversation_target>) {
+        if (targets.isEmpty()) return
+        sent_conversations_job?.cancel()
+        sent_conversations_job = viewModelScope.launch {
+            org.astermail.android.ui.mail.sent_conversations.resolve(
+                targets = targets,
+                cached = { token -> repository.cached_thread_messages(token)?.let(::conversation_of) },
+                fetched = { token ->
+                    if (org.astermail.android.api.network.low_network_state.extend_timeouts()) {
+                        null
+                    } else {
+                        repository.fetch_thread(token).getOrNull()?.let(::conversation_of)
+                    }
+                },
+            )
+        }
+    }
+
+    private fun conversation_of(
+        messages: List<ThreadMessageDecrypted>,
+    ): org.astermail.android.ui.mail.conversation_snapshot = org.astermail.android.ui.mail.conversation_snapshot(
+        message_total = messages.size,
+        senders = messages
+            .filterNot { it.raw_item.item_type in setOf("draft", "drafts", "scheduled") }
+            .mapNotNull { message ->
+                val address = org.astermail.android.ui.mail.displayed_sender_email(
+                    message.display_sender_email,
+                    message.sender_email,
+                )
+                val name = org.astermail.android.ui.mail.displayed_sender_name(
+                    message.display_sender_name,
+                    message.sender_name,
+                )
+                if (address.isBlank() && name.isBlank()) return@mapNotNull null
+                org.astermail.android.ui.mail.conversation_sender(
+                    name = org.astermail.android.security.safe_sender_name(name, address),
+                    address = address,
+                    is_own = message.raw_item.item_type == "sent" ||
+                        repository.is_own_address(message.sender_email, null),
+                )
+            },
+    )
+
     private val folder_cache = java.util.concurrent.ConcurrentHashMap<String, InboxUiState>()
     private val reaction_seen_overrides = java.util.concurrent.ConcurrentHashMap<String, Long>()
     val list_scroll_anchors = java.util.concurrent.ConcurrentHashMap<String, ListScrollAnchor>()
@@ -894,6 +954,7 @@ class MailViewModel @Inject constructor(
         prime_folder_cache(_inbox_state.value.current_folder)
         watch_identity_key_arrival()
         watch_folder_locks()
+        watch_sent_conversations()
         viewModelScope.launch {
             _inbox_state
                 .map { envelope_pending_ids(it.items) }
@@ -1404,6 +1465,8 @@ class MailViewModel @Inject constructor(
         search_attachment_cache.clear()
         inbox_attachment_seeded.set(false)
         _thread_count_corrections.value = emptyMap()
+        sent_conversations_job?.cancel()
+        org.astermail.android.ui.mail.sent_conversations.clear()
         repository.clear_account_data()
         runCatching { AsterProfileResolverHolder.shared?.clear() }
         runCatching { OwnAddressAvatars.clear() }

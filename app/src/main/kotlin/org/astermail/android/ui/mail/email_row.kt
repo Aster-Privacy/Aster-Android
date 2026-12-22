@@ -86,6 +86,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import org.astermail.android.ui.theme.local_accessibility
@@ -816,14 +819,24 @@ fun ThreadInboxRow(
     val outgoing_title = email.outgoing_recipients.takeIf { it.isNotEmpty() }?.let { names ->
         stringResource(R.string.sent_row_recipients, names.joinToString(", "))
     }
+    val conversation_title = if (outgoing_title != null && thread.message_count > 1) {
+        val senders by remember(thread.thread_id) {
+            sent_conversations.entries.map { it[thread.thread_id] }.distinctUntilChanged()
+        }.collectAsStateWithLifecycle(sent_conversations.entries.value[thread.thread_id])
+        val me_label = stringResource(R.string.sent_row_me)
+        senders?.let { sent_conversation_title(it, me_label) }
+    } else {
+        null
+    }
     val participants_text = remember(
         thread.thread_id,
         shown_participants,
         newest_sender_name,
         others_template,
         outgoing_title,
+        conversation_title,
     ) {
-        outgoing_title ?: format_participants(
+        conversation_title ?: outgoing_title ?: format_participants(
             shown_participants,
             newest_sender_name,
             others_template = others_template,
