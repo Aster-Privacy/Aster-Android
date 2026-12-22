@@ -28,15 +28,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import org.astermail.android.api.auth.AuthApi
 import org.astermail.android.api.auth.PublicProfile
 
@@ -102,7 +100,6 @@ class AsterProfileResolver @Inject constructor(
 
     private val pending = mutableSetOf<String>()
     private val resolved_at = java.util.concurrent.ConcurrentHashMap<String, Long>()
-    private val mutex = Mutex()
     private var flush_job: Job? = null
     private val stored_only = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     @Volatile private var store_file: java.io.File? = null
@@ -139,15 +136,18 @@ class AsterProfileResolver @Inject constructor(
 
     private fun schedule_save() {
         val file = store_file ?: return
-        scope.launch {
-            mutex.withLock {
-                save_job?.cancel()
-                save_job = scope.launch {
-                    delay(PROFILE_STORE_SAVE_DELAY_MS)
-                    runCatching {
-                        val tmp = java.io.File(file.parentFile, file.name + ".tmp")
-                        tmp.writeText(encode_profile_store(_profiles.value))
-                        if (!tmp.renameTo(file)) {
+        synchronized(clear_generation) {
+            val generation = clear_generation.get()
+            save_job?.cancel()
+            save_job = scope.launch {
+                delay(PROFILE_STORE_SAVE_DELAY_MS)
+                runCatching {
+                    val tmp = java.io.File(file.parentFile, file.name + ".tmp")
+                    tmp.writeText(encode_profile_store(_profiles.value))
+                    synchronized(clear_generation) {
+                        if (clear_generation.get() != generation) {
+                            tmp.delete()
+                        } else if (!tmp.renameTo(file)) {
                             file.delete()
                             tmp.renameTo(file)
                         }
@@ -171,16 +171,16 @@ class AsterProfileResolver @Inject constructor(
         if (!is_aster_domain(domain)) return
         val has_any = !display_name.isNullOrBlank() || !profile_picture.isNullOrBlank() || !profile_color.isNullOrBlank()
         if (!has_any) return
-        val current = _profiles.value.toMutableMap()
-        val existing = current[lower]
-        val merged = PublicProfile(
-            display_name = display_name?.takeIf { it.isNotBlank() } ?: existing?.display_name,
-            profile_picture = profile_picture?.takeIf { it.isNotBlank() } ?: existing?.profile_picture,
-            profile_color = profile_color?.takeIf { it.isNotBlank() } ?: existing?.profile_color,
-        )
-        current[lower] = merged
-        _profiles.value = current
-        stored_only.remove(lower)
+        synchronized(clear_generation) {
+            val existing = _profiles.value[lower]
+            val merged = PublicProfile(
+                display_name = display_name?.takeIf { it.isNotBlank() } ?: existing?.display_name,
+                profile_picture = profile_picture?.takeIf { it.isNotBlank() } ?: existing?.profile_picture,
+                profile_color = profile_color?.takeIf { it.isNotBlank() } ?: existing?.profile_color,
+            )
+            _profiles.value = _profiles.value + (lower to merged)
+            stored_only.remove(lower)
+        }
     }
 
     fun request(email: String) {
@@ -190,17 +190,12 @@ class AsterProfileResolver @Inject constructor(
         if (!is_aster_domain(domain)) return
         if (_profiles.value[lower]?.profile_picture?.isNotBlank() == true && !stored_only.contains(lower)) return
         if (recently_resolved(lower)) return
-        scope.launch {
-            mutex.withLock {
-                if (_profiles.value[lower]?.profile_picture?.isNotBlank() == true && !stored_only.contains(lower)) return@withLock
-                if (recently_resolved(lower)) return@withLock
-                if (pending.contains(lower)) return@withLock
-                pending.add(lower)
-                if (flush_job == null) {
-                    flush_job = scope.launch {
-                        delay(150)
-                        flush()
-                    }
+        synchronized(clear_generation) {
+            if (!pending.add(lower)) return
+            if (flush_job == null) {
+                flush_job = scope.launch {
+                    delay(150)
+                    flush()
                 }
             }
         }
@@ -213,6 +208,7 @@ class AsterProfileResolver @Inject constructor(
     }
 
     suspend fun resolve_pictures(emails: Collection<String>) {
+        val generation = clear_generation.get()
         val wanted = emails.asSequence()
             .map { it.trim().lowercase(java.util.Locale.ROOT) }
             .filter { it.contains('@') && is_aster_domain(it.substringAfter('@', "")) }
@@ -222,11 +218,13 @@ class AsterProfileResolver @Inject constructor(
             .toList()
         if (wanted.isEmpty()) return
         val fetched = auth_api.batch_profiles(wanted).profiles
-        _profiles.updateAndGet { current ->
-            current + wanted.associateWith { merge_profiles(current[it], fetched[it]) }
+        synchronized(clear_generation) {
+            if (clear_generation.get() != generation) return
+            val current = _profiles.value
+            _profiles.value = current + wanted.associateWith { merge_profiles(current[it], fetched[it]) }
+            val now = System.currentTimeMillis()
+            for (email in wanted) resolved_at[email] = now
         }
-        val now = System.currentTimeMillis()
-        for (email in wanted) resolved_at[email] = now
     }
 
     fun request_all(emails: Collection<String>) {
@@ -240,19 +238,17 @@ class AsterProfileResolver @Inject constructor(
     }
 
     fun clear() {
-        synchronized(clear_generation) { clear_generation.incrementAndGet() }
-        scope.launch {
-            mutex.withLock {
-                pending.clear()
-                resolved_at.clear()
-                stored_only.clear()
-                flush_job?.cancel()
-                flush_job = null
-                save_job?.cancel()
-                save_job = null
-                _profiles.value = emptyMap()
-                store_file?.let { runCatching { it.delete() } }
-            }
+        synchronized(clear_generation) {
+            clear_generation.incrementAndGet()
+            pending.clear()
+            resolved_at.clear()
+            stored_only.clear()
+            flush_job?.cancel()
+            flush_job = null
+            save_job?.cancel()
+            save_job = null
+            _profiles.value = emptyMap()
+            store_file?.let { runCatching { it.delete() } }
         }
     }
 
@@ -267,8 +263,12 @@ class AsterProfileResolver @Inject constructor(
     }
 
     private suspend fun flush() {
+        val job = currentCoroutineContext()[Job]
         val to_query: List<String>
-        mutex.withLock {
+        val generation: Long
+        synchronized(clear_generation) {
+            if (job?.isActive == false) return
+            generation = clear_generation.get()
             to_query = pending.toList()
             pending.clear()
             flush_job = null
@@ -277,25 +277,31 @@ class AsterProfileResolver @Inject constructor(
         for (chunk in to_query.chunked(MAX_PROFILE_LOOKUP_BATCH)) {
             try {
                 val resp = auth_api.batch_profiles(chunk)
-                val current = _profiles.value.toMutableMap()
-                val now = System.currentTimeMillis()
-                for (email in chunk) {
-                    val fetched = resp.profiles[email]
-                    current[email] = if (stored_only.contains(email)) fetched else merge_profiles(current[email], fetched)
-                    stored_only.remove(email)
-                    resolved_at[email] = now
+                synchronized(clear_generation) {
+                    if (clear_generation.get() != generation) return
+                    val current = _profiles.value.toMutableMap()
+                    val now = System.currentTimeMillis()
+                    for (email in chunk) {
+                        val fetched = resp.profiles[email]
+                        current[email] = if (stored_only.contains(email)) fetched else merge_profiles(current[email], fetched)
+                        stored_only.remove(email)
+                        resolved_at[email] = now
+                    }
+                    _profiles.value = current
+                    schedule_save()
                 }
-                _profiles.value = current
-                schedule_save()
             } catch (c: kotlinx.coroutines.CancellationException) {
                 throw c
             } catch (t: Throwable) {
                 if (BuildConfig.DEBUG) android.util.Log.w("AsterProfileResolver", "batch_profiles failed: ${t.javaClass.simpleName}")
-                val current = _profiles.value.toMutableMap()
-                for (email in chunk) {
-                    if (!current.containsKey(email)) current[email] = null
+                synchronized(clear_generation) {
+                    if (clear_generation.get() != generation) return
+                    val current = _profiles.value.toMutableMap()
+                    for (email in chunk) {
+                        if (!current.containsKey(email)) current[email] = null
+                    }
+                    _profiles.value = current
                 }
-                _profiles.value = current
             }
         }
     }

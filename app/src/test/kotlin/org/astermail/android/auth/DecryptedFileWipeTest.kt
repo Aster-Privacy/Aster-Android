@@ -140,4 +140,25 @@ class DecryptedFileWipeTest {
     fun orphan_wipe_tolerates_a_missing_directory() {
         assertEquals(0, wipe_orphaned_outbox_attachments(temp.newFolder("none"), emptyList()))
     }
+
+    @Test
+    fun sign_out_wipe_removes_prepared_send_bodies() {
+        val cache = temp.newFolder("cache")
+        val body = put(cache, "aster_send_123.json")
+        val other = put(cache, "settings.json")
+        wipe_decrypted_caches(cache)
+        assertFalse(body.exists())
+        assertTrue(other.exists())
+    }
+
+    @Test
+    fun startup_removes_only_old_send_bodies() {
+        val cache = temp.newFolder("cache")
+        val now = 10_000_000_000L
+        val old = put(cache, "aster_send_1.json").apply { setLastModified(now - SEND_BODY_MAX_AGE_MS) }
+        val recent = put(cache, "aster_send_2.json").apply { setLastModified(now - 60_000L) }
+        assertEquals(1, wipe_send_bodies(cache, now_ms = now))
+        assertFalse(old.exists())
+        assertTrue(recent.exists())
+    }
 }
