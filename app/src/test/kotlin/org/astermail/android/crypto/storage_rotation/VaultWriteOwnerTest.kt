@@ -79,6 +79,7 @@ class VaultWriteOwnerTest {
         var vault: JSONObject = JSONObject().put("identity_key", "identity")
         var gets = 0
         var puts = 0
+        var on_get: () -> Unit = {}
 
         private fun sealed(): String = encode_b64(vault.toString().toByteArray(Charsets.UTF_8))
 
@@ -87,6 +88,7 @@ class VaultWriteOwnerTest {
 
         override suspend fun get(path: String): ApiReply {
             gets += 1
+            on_get()
             val sealed = sealed()
             return ApiReply(
                 200,
@@ -104,12 +106,16 @@ class VaultWriteOwnerTest {
         }
     }
 
-    private fun updater(server: Server, owner: () -> String?) = VaultUpdater(
+    private fun updater(
+        server: Server,
+        on_vault_changed: () -> Unit = {},
+        owner: () -> String?,
+    ) = VaultUpdater(
         api = server,
         codec = Codec(),
         user_id = owner,
         lock = Mutex(),
-        on_vault_changed = { _, _ -> },
+        on_vault_changed = { _, _ -> on_vault_changed() },
         now = { "2026-12-01T00:00:00Z" },
     )
 
@@ -172,6 +178,81 @@ class VaultWriteOwnerTest {
         }.exceptionOrNull()
         assertTrue(failure is PublishOwnerChangedException)
         assertEquals(0, server.puts)
+    }
+
+    private fun failure_for_owner(current: () -> String, block: suspend () -> Unit): Throwable? = runBlocking {
+        runCatching { withContext(PublishOwner("user-a", current)) { block() } }.exceptionOrNull()
+    }
+
+    @Test
+    fun a_vault_update_does_not_read_the_vault_when_another_account_is_current() {
+        val server = Server()
+        var edits = 0
+        val failure = failure_for_owner({ "user-b" }) {
+            updater(server) { "user-b" }.update { draft ->
+                edits += 1
+                draft.vault.put("identity_key", "next")
+                VaultEdit.CHANGED
+            }
+        }
+        assertTrue(failure is PublishOwnerChangedException)
+        assertEquals(0, server.gets)
+        assertEquals(0, edits)
+        assertEquals(0, server.puts)
+    }
+
+    @Test
+    fun a_vault_update_does_not_edit_a_vault_read_across_an_account_change() {
+        val server = Server()
+        var current = "user-a"
+        var edits = 0
+        server.on_get = { current = "user-b" }
+        val failure = failure_for_owner({ current }) {
+            updater(server) { current }.update { draft ->
+                edits += 1
+                draft.vault.put("identity_key", "next")
+                VaultEdit.CHANGED
+            }
+        }
+        assertTrue(failure is PublishOwnerChangedException)
+        assertEquals(0, edits)
+        assertEquals(0, server.puts)
+    }
+
+    @Test
+    fun an_unchanged_vault_is_not_applied_after_the_account_changes_during_the_edit() {
+        val server = Server()
+        var current = "user-a"
+        var applied = 0
+        val failure = failure_for_owner({ current }) {
+            updater(server, { applied += 1 }) { current }.update {
+                current = "user-b"
+                VaultEdit.UNCHANGED
+            }
+        }
+        assertTrue(failure is PublishOwnerChangedException)
+        assertEquals(0, applied)
+    }
+
+    @Test
+    fun a_vault_replace_does_not_read_the_vault_when_another_account_is_current() {
+        val server = Server()
+        var sent = 0
+        val failure = failure_for_owner({ "user-b" }) {
+            updater(server) { "user-b" }.replace_through(
+                edit = { draft ->
+                    draft.vault.put("identity_key", "replaced")
+                    VaultEdit.CHANGED
+                },
+                send = { _, _, _ ->
+                    sent += 1
+                    true
+                },
+            )
+        }
+        assertTrue(failure is PublishOwnerChangedException)
+        assertEquals(0, server.gets)
+        assertEquals(0, sent)
     }
 
     @Test
