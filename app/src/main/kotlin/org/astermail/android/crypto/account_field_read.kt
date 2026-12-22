@@ -21,6 +21,7 @@
 
 package org.astermail.android.crypto
 
+import java.util.concurrent.ConcurrentHashMap
 import org.astermail.android.storage.SessionKeyStore
 
 internal enum class AccountField(val kind: String, val field: String) {
@@ -38,16 +39,14 @@ internal class AccountFieldRead(private val store: SessionKeyStore, private val 
     fun open(field: AccountField, key: ByteArray, nonce: ByteArray, data: ByteArray): ByteArray {
         check(current())
         val opened = if (framed(data)) {
-            require(data.size >= prefix.size + 16)
-            require(!StorageWriteKey.is_public_mail_kek(key))
-            AesGcm.decrypt(key, nonce, data.copyOfRange(prefix.size, data.size), resealed)
+            open_stored(key, nonce, data)
         } else {
             try {
                 AesGcm.decrypt(key, nonce, data)
             } catch (error: javax.crypto.BadPaddingException) {
-                if (!valid_id(owner) || !valid_id(id) || StorageWriteKey.is_public_mail_kek(key)) throw error
-                val aad = FieldFormat.aad(field.kind, field.field, "$owner/$id")
-                AesGcm.decrypt(key, nonce, data, aad)
+                val aad = binding(field, owner, id)
+                if (aad == null || StorageWriteKey.is_public_mail_kek(key)) throw error
+                AesGcm.decrypt(key, nonce, data, aad).also { bound_rows.add(row_name(field, owner, id)) }
             }
         }
         if (!current()) {
@@ -61,8 +60,37 @@ internal class AccountFieldRead(private val store: SessionKeyStore, private val 
         private val prefix = "ASTERR02".toByteArray()
         private val resealed = "aster-resealed-field-v2:ASTERR02".toByteArray()
 
+        private val bound_rows: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+        private fun row_name(field: AccountField, owner: String?, id: String): String =
+            "${field.kind}|${field.field}|$owner/$id"
+
+        fun binding(field: AccountField, owner: String?, id: String): ByteArray? =
+            if (valid_id(owner) && valid_id(id)) FieldFormat.aad(field.kind, field.field, "$owner/$id") else null
+
+        fun seal(
+            store: SessionKeyStore,
+            field: AccountField,
+            id: String,
+            key: ByteArray,
+            nonce: ByteArray,
+            plaintext: ByteArray,
+        ): ByteArray {
+            val owner = store.get_user_id()
+            val aad = binding(field, owner, id).takeIf { row_name(field, owner, id) in bound_rows }
+            if (aad == null || StorageWriteKey.is_public_mail_kek(key)) return AesGcm.encrypt(key, nonce, plaintext)
+            return AesGcm.encrypt(key, nonce, plaintext, aad)
+        }
+
         fun framed(data: ByteArray): Boolean =
             data.size >= prefix.size && prefix.indices.all { data[it] == prefix[it] }
+
+        fun open_stored(key: ByteArray, nonce: ByteArray, data: ByteArray): ByteArray {
+            if (!framed(data)) return AesGcm.decrypt(key, nonce, data)
+            require(data.size >= prefix.size + 16)
+            require(!StorageWriteKey.is_public_mail_kek(key))
+            return AesGcm.decrypt(key, nonce, data.copyOfRange(prefix.size, data.size), resealed)
+        }
 
         private fun valid_id(value: String?): Boolean =
             !value.isNullOrBlank() && '/' !in value && '|' !in value

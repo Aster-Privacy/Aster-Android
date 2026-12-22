@@ -1211,7 +1211,9 @@ class RatchetDecryptorTest {
 
     private fun lane_body_with_live_state(fixture: Fixture): Triple<String, RatchetState, RatchetState> {
         val enc0 = DoubleRatchet.encrypt(fixture.sender_state, "first message")
-        val receiver_state = receiver_state_from(fixture)
+        val receiver_state = receiver_state_from(fixture).apply {
+            remote_identity_key = RatchetCrypto.b64_encode(fixture.sender_identity_raw)
+        }
         assertEquals("first message", DoubleRatchet.decrypt(receiver_state, recipient_data_for(fixture, enc0)))
         val stale_state = deep_copy(receiver_state)
         val corrupt_kp = RatchetCrypto.generate_p256_keypair()
@@ -3164,7 +3166,7 @@ class RatchetDecryptorTest {
     }
 
     @Test
-    fun `a session without a bound sender key adopts a known envelope key`() = runTest {
+    fun `a session without a bound sender key opens a message without confirming it`() = runTest {
         val fixture = build_fixture()
         val enc0 = DoubleRatchet.encrypt(fixture.sender_state, "chained message")
         val body = envelope_json(fixture.sender_identity_raw, recipient_data_for(fixture, enc0).copy(ephemeral_key = null))
@@ -3172,11 +3174,52 @@ class RatchetDecryptorTest {
         assertNull(saved.single().remote_identity_key)
         val identity_pins = real_pin_store()
         identity_pins.remember_sender_identity(sender_email, RatchetCrypto.b64_encode(fixture.sender_identity_raw))
-        val decryptor = chain_decryptor(fixture, stateful_store(saved), identity_pins, mockk(relaxed = true), escrow_returning(null))
+        val plaintext_cache = mockk<RatchetPlaintextCache>(relaxed = true)
+        val decryptor = chain_decryptor(fixture, stateful_store(saved), identity_pins, plaintext_cache, escrow_returning(null))
 
         assertEquals("chained message", decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_legacy"))
 
-        assertEquals(RatchetCrypto.b64_encode(fixture.sender_identity_raw), saved.last().remote_identity_key)
+        assertNull(saved.last().remote_identity_key)
+        coVerify(exactly = 1) { plaintext_cache.put("msg_legacy", "chained message", false, true, any()) }
+    }
+
+    @Test
+    fun `a session with a bound sender key confirms its known sender`() = runTest {
+        val fixture = build_fixture()
+        val identity = RatchetCrypto.b64_encode(fixture.sender_identity_raw)
+        val enc0 = DoubleRatchet.encrypt(fixture.sender_state, "chained message")
+        val body = envelope_json(fixture.sender_identity_raw, recipient_data_for(fixture, enc0).copy(ephemeral_key = null))
+        val saved = mutableListOf(receiver_state_from(fixture).apply { remote_identity_key = identity })
+        val identity_pins = real_pin_store()
+        identity_pins.remember_sender_identity(sender_email, identity)
+        val plaintext_cache = mockk<RatchetPlaintextCache>(relaxed = true)
+        val decryptor = chain_decryptor(fixture, stateful_store(saved), identity_pins, plaintext_cache, escrow_returning(null))
+
+        assertEquals("chained message", decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_bound"))
+
+        assertEquals(identity, saved.last().remote_identity_key)
+        coVerify(exactly = 1) { plaintext_cache.put("msg_bound", "chained message", false, false, any()) }
+    }
+
+    @Test
+    fun `a session the user started confirms replies from its known recipient`() = runTest {
+        val fixture = build_fixture()
+        val identity = RatchetCrypto.b64_encode(fixture.sender_identity_raw)
+        val enc0 = DoubleRatchet.encrypt(fixture.sender_state, "reply message")
+        val body = envelope_json(fixture.sender_identity_raw, recipient_data_for(fixture, enc0).copy(ephemeral_key = null))
+        val saved = mutableListOf(
+            receiver_state_from(fixture).apply {
+                bootstrap = BootstrapData(ephemeral_key = "ephemeral", recipient_identity_key = identity)
+            },
+        )
+        val identity_pins = real_pin_store()
+        identity_pins.remember_sender_identity(sender_email, identity)
+        val plaintext_cache = mockk<RatchetPlaintextCache>(relaxed = true)
+        val decryptor = chain_decryptor(fixture, stateful_store(saved), identity_pins, plaintext_cache, escrow_returning(null))
+
+        assertEquals("reply message", decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_started"))
+
+        coVerify(exactly = 1) { plaintext_cache.put("msg_started", "reply message", false, false, any()) }
     }
 
     @Test

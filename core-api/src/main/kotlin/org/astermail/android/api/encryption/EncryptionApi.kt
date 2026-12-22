@@ -160,6 +160,7 @@ data class RepublishPgpKeyRequest(
     val private_key_nonce: String,
     val algorithm: String = "ecc_curve25519",
     val key_size: Int = 256,
+    val password_hash: String? = null,
 )
 
 @Serializable

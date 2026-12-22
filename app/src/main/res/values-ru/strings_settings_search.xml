@@ -38,7 +38,7 @@
     <string name="search_keywords_aliases">псевдоним, скрыть почту, маскированный адрес, одноразовый, временный</string>
     <string name="search_keywords_domains">свой домен, собственный домен, купить домен</string>
     <string name="search_keywords_referral">пригласить, пригласить друзей, поделиться, награды, рекомендовать</string>
-    <string name="search_keywords_family">семейный тариф, участники, дети, семья</string>
+    <string name="search_keywords_family">семейный тариф, участники, дети, семья, приглашение, пригласить, присоединиться</string>
     <string name="search_keywords_trusted_devices">устройства, телефон, компьютер, известные устройства</string>
     <string name="search_keywords_link_device">сопряжение, QR-код, привязать телефон, сканировать</string>
     <string name="search_keywords_privacy">отслеживание, трекеры, данные, уведомления о прочтении</string>
@@ -58,6 +58,7 @@
     <string name="search_keywords_app_lock">блокировка приложения, блокировка, ПИН-код, код доступа, биометрия, отпечаток пальца, распознавание лица</string>
     <string name="search_keywords_passkeys">ключ доступа, ключ безопасности, аппаратный ключ</string>
     <string name="search_keywords_remote_images">трекеры, пиксели отслеживания, удалённое содержимое, изображения</string>
+    <string name="search_keywords_trusted_image_domains">доверенные домены, всегда загружать изображения, разрешенные домены, исключения для изображений</string>
     <string name="search_keywords_spam">спам, нежелательная почта, спам-фильтр</string>
     <string name="search_keywords_haptics">вибрация, вибрировать, тактильный отклик</string>
     <string name="search_keywords_threads">цепочки, просмотр бесед, группировать письма</string>

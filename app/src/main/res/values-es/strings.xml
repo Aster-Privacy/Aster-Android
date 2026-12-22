@@ -315,6 +315,7 @@
     <string name="draft_saved">Borrador guardado</string>
     <string name="e2e_recipient_description">Los mensajes a este destinatario están cifrados con su clave de identidad. Solo esa persona puede leerlos.</string>
     <string name="transit_recipient_description">Los mensajes a este destinatario están cifrados en tránsito usando TLS. El servidor del destinatario podría leerlos.</string>
+    <string name="transit_from_aster_description">Este mensaje es de Aster, así que Aster conocía su contenido al enviarlo. Está protegido en tránsito, pero no cifrado de extremo a extremo.</string>
     <string name="format">Formato</string>
     <string name="bold">Negrita</string>
     <string name="italic">Cursiva</string>
@@ -1254,7 +1255,6 @@
     <string name="pgp_encrypted_subject">Mensaje cifrado</string>
     <string name="pgp_encrypted_body">Este mensaje está cifrado con PGP. Abre la app web de Aster en un dispositivo que tenga la clave PGP correspondiente para leerlo.</string>
     <string name="no_folders_yet_create">Aún no hay carpetas. Para crear una, abre Ajustes &gt; Carpetas.</string>
-    <string name="no_labels_yet_create">Aún no hay etiquetas. Para crear una, abre Ajustes &gt; Etiquetas.</string>
     <string name="clipboard_label_referral">Enlace de referencia</string>
     <string name="clipboard_label_identity_fingerprint">Huella de identidad</string>
     <string name="clipboard_label_identity_public_key">Clave pública de identidad</string>
@@ -2074,6 +2074,11 @@
     <string name="remote_image_prefetch_needs_always">Para usar esta opción, configura la carga de imágenes remotas en Cargar siempre.</string>
     <string name="remote_image_clear_title">Borrar imágenes guardadas</string>
     <string name="remote_image_clear_subtitle">Elimina las imágenes guardadas en este dispositivo.</string>
+    <string name="trusted_image_domains_label">Dominios de imágenes de confianza</string>
+    <string name="trusted_image_domains_description">Las imágenes se cargan automáticamente en los correos verificados de estos dominios.</string>
+    <string name="trusted_image_domains_empty">No has marcado ningún dominio como de confianza. Para añadir uno, abre un correo con imágenes ocultas.</string>
+    <string name="trusted_image_domains_full">Puedes confiar en un máximo de %1$d dominios. Para añadir otro, elimina uno en Configuración.</string>
+    <string name="trusted_image_domains_remove">Eliminar %1$s</string>
     <string name="remote_image_cache_cleared">Imágenes guardadas borradas</string>
     <string name="block_remote_images_subtitle_security">Impedir la carga de imágenes externas.</string>
     <string name="block_remote_images_info_title">Bloquear imágenes remotas</string>
@@ -4008,4 +4013,10 @@
     <string name="copy_display_address">Copiar dirección visible</string>
     <string name="copy_aster_address">Copiar dirección de Aster</string>
     <string name="plan_required_for_display_address">Se requiere el plan %1$s para elegir una dirección visible</string>
+    <string name="sending_limited_title">El envío está limitado</string>
+    <string name="sending_limited_body_upgrade">Hemos limitado el envío en esta cuenta mientras revisamos una actividad inusual. Puedes seguir leyendo, buscando y exportando todo tu correo. Al cambiar a un plan de pago, tu cuenta se verifica y el envío se vuelve a activar.</string>
+    <string name="sending_limited_body">Hemos limitado el envío en esta cuenta mientras revisamos una actividad inusual. Puedes seguir leyendo, buscando y exportando todo tu correo.</string>
+    <string name="sending_limited_upgrade_action">Mejorar para verificar</string>
+    <string name="alias_removed_for_safety">Eliminado por seguridad</string>
+    <string name="alias_removed_for_safety_description">Este alias se eliminó porque parecía que podía usarse para suplantar la identidad de otra persona.</string>
 </resources>

@@ -23,6 +23,7 @@
 package org.astermail.android.mail.invite
 
 import kotlinx.coroutines.CancellationException
+import org.astermail.android.mail.is_aster_domain_sender
 
 enum class invite_heading { request, update, cancel, reply }
 
@@ -78,6 +79,12 @@ data class invite_view_input(
 
 fun invite_trusted_sender(provenance: invite_provenance, sender_email: String?): String? =
     if (provenance.trusted) sender_email?.takeIf { it.isNotEmpty() } else null
+
+fun invite_sender_proven(e2e_verified: Boolean, is_external: Boolean, sender_email: String?): Boolean =
+    e2e_verified || (is_external && !is_aster_domain_sender(sender_email.orEmpty()))
+
+fun invite_proven_sender(state: invite_card_state): String? =
+    if (state.sender_proven) invite_trusted_sender(state.provenance, state.sender_email) else null
 
 fun invite_self_email(value: String?): String = itip_js_trim(value ?: "").lowercase()
 
@@ -171,6 +178,7 @@ data class invite_respond_outcome(
     val roll_back: Boolean,
     val remembered: String?,
     val calendar_note: Boolean,
+    val failure: Throwable? = null,
 )
 
 suspend fun <T> invite_guard(block: suspend () -> T): T? = try {
@@ -233,10 +241,11 @@ suspend fun run_invite_respond(
         ?: message.to_itip_event(message_attendees(message, identity.attendee_email, next))
     val sequence = if (saved != null) saved.event.blob.sequence ?: 0 else message.sequence
     val organizer = message.organizer?.let { itip_party(it.email, it.display_name) } ?: itip_party(organizer_email, null)
+    var failure: Throwable? = null
     val sent = if (identity.blocked) {
         false
     } else {
-        invite_guard {
+        try {
             send(
                 invite_reply_request(
                     event = reply_event,
@@ -247,21 +256,26 @@ suspend fun run_invite_respond(
                     sequence = sequence,
                 ),
             )
-        } ?: false
+        } catch (t: CancellationException) {
+            throw t
+        } catch (t: Throwable) {
+            failure = t
+            false
+        }
     }
     if (!sent) {
         val toast = if (identity.blocked) invite_toast_kind.reply_address_unavailable else invite_toast_kind.reply_send_failed
         if (saved != null && store != null && saved.created) {
             invite_guard { store.remove_event(saved.event) }
-            return invite_respond_outcome(toast, null, false, true, null, false)
+            return invite_respond_outcome(toast, null, false, true, null, false, failure)
         }
         if (saved != null && store != null) {
             val restored = invite_guard {
                 store.set_own_response(saved.event, identity.attendee_email, request.previous ?: attendee_response.needs_action)
             }
-            return invite_respond_outcome(toast, restored ?: request.event, true, true, null, false)
+            return invite_respond_outcome(toast, restored ?: request.event, true, true, null, false, failure)
         }
-        return invite_respond_outcome(toast, null, false, true, null, false)
+        return invite_respond_outcome(toast, null, false, true, null, false, failure)
     }
     remember(next)
     val calendar_missed = request.calendar_ok && saved == null
@@ -273,7 +287,7 @@ const val invite_auto_add_always = "always"
 
 fun invite_should_auto_add(mode: String, state: invite_card_state, context: invite_identity_context): Boolean {
     if (mode != invite_auto_add_always || state.load != invite_load_state.ready) return false
-    if (!state.calendar_ok || state.is_own_copy || state.event != null || state.stored_answer != null) return false
+    if (!state.sender_proven || !state.calendar_ok || state.is_own_copy || state.event != null || state.stored_answer != null) return false
     val message = state.message ?: return false
     if (message.method != itip_method.request || message.uid.isNullOrEmpty() || message.organizer == null) return false
     val view = state.view(context) ?: return false

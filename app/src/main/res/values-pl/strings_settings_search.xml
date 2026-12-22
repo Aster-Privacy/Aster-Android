@@ -38,7 +38,7 @@
     <string name="search_keywords_aliases">alias, ukryj e-mail, maskowany e-mail, jednorazowy, tymczasowy</string>
     <string name="search_keywords_domains">własna domena, domena niestandardowa, kup domenę</string>
     <string name="search_keywords_referral">zaproś, zaproś znajomych, udostępnij, nagrody, poleć</string>
-    <string name="search_keywords_family">plan rodzinny, członkowie, dzieci, gospodarstwo domowe</string>
+    <string name="search_keywords_family">plan rodzinny, członkowie, dzieci, gospodarstwo domowe, zaproszenie, zaproś, dołącz</string>
     <string name="search_keywords_trusted_devices">urządzenia, telefon, komputer, znane urządzenia</string>
     <string name="search_keywords_link_device">sparuj, kod QR, połącz telefon, skanuj</string>
     <string name="search_keywords_privacy">śledzenie, moduły śledzące, dane, potwierdzenia przeczytania</string>
@@ -58,6 +58,7 @@
     <string name="search_keywords_app_lock">blokada aplikacji, blokada, PIN, kod, biometria, odcisk palca, rozpoznawanie twarzy</string>
     <string name="search_keywords_passkeys">klucz dostępu, klucz bezpieczeństwa, klucz sprzętowy</string>
     <string name="search_keywords_remote_images">moduły śledzące, piksele śledzące, zdalna zawartość, obrazy</string>
+    <string name="search_keywords_trusted_image_domains">zaufane domeny, zawsze ładuj obrazy, dozwolone domeny, wyjątki dla obrazów</string>
     <string name="search_keywords_spam">spam, wiadomości-śmieci, filtr antyspamowy</string>
     <string name="search_keywords_haptics">wibracje, wibruj, haptyka</string>
     <string name="search_keywords_threads">wątki, widok konwersacji, grupuj wiadomości</string>

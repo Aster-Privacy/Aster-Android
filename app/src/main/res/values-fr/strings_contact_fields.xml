@@ -18,4 +18,5 @@
         <item quantity="many">Importation de %1$d sur %2$d contacts</item>
         <item quantity="other">Importation de %1$d sur %2$d contacts</item>
     </plurals>
+    <string name="contact_pronouns">Pronoms</string>
 </resources>

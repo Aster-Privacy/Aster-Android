@@ -314,6 +314,7 @@
     <string name="draft_saved">تم حفظ المسودة</string>
     <string name="e2e_recipient_description">الرسائل إلى هذا المستلم مشفرة بمفتاح هويته. هو فقط يمكنه قراءتها.</string>
     <string name="transit_recipient_description">الرسائل إلى هذا المستلم مشفرة أثناء النقل باستخدام TLS. قد يتمكن خادم المستلم من قراءتها.</string>
+    <string name="transit_from_aster_description">هذه الرسالة من Aster، لذا كانت Aster تعرف محتواها عند إرسالها. وهي محمية أثناء النقل، لكنها غير مشفرة من طرف إلى طرف.</string>
     <string name="format">تنسيق</string>
     <string name="bold">غامق</string>
     <string name="italic">مائل</string>
@@ -1259,7 +1260,6 @@
     <string name="pgp_encrypted_subject">رسالة مشفرة</string>
     <string name="pgp_encrypted_body">هذه الرسالة مشفرة بـ PGP. افتح تطبيق ويب Aster على جهاز يحتوي على مفتاح PGP المطابق لقراءتها.</string>
     <string name="no_folders_yet_create">لا توجد مجلدات بعد. لإنشاء مجلد، افتح الإعدادات &gt; المجلدات.</string>
-    <string name="no_labels_yet_create">لا توجد تصنيفات بعد. لإنشاء تصنيف، افتح الإعدادات &gt; التصنيفات.</string>
     <string name="clipboard_label_referral">رابط الإحالة</string>
     <string name="clipboard_label_identity_fingerprint">بصمة الهوية</string>
     <string name="clipboard_label_identity_public_key">المفتاح العام للهوية</string>
@@ -2093,6 +2093,11 @@
     <string name="remote_image_prefetch_needs_always">لاستخدام هذا الخيار، اضبط تحميل الصور البعيدة على التحميل دائمًا.</string>
     <string name="remote_image_clear_title">مسح الصور المحفوظة</string>
     <string name="remote_image_clear_subtitle">يحذف الصور المحفوظة على هذا الجهاز.</string>
+    <string name="trusted_image_domains_label">النطاقات الموثوقة للصور</string>
+    <string name="trusted_image_domains_description">تُحمَّل الصور تلقائيًا في الرسائل التي تم التحقق منها من هذه النطاقات.</string>
+    <string name="trusted_image_domains_empty">ليس لديك نطاقات موثوقة. لإضافة نطاق، افتح رسالة تحتوي على صور مخفية.</string>
+    <string name="trusted_image_domains_full">الحد الأقصى للنطاقات الموثوقة هو %1$d. لإضافة نطاق آخر، أزل أحدها من الإعدادات.</string>
+    <string name="trusted_image_domains_remove">إزالة %1$s</string>
     <string name="remote_image_cache_cleared">تم مسح الصور المحفوظة</string>
     <string name="block_remote_images_subtitle_security">منع الرسائل من تحميل الصور المستضافة على خوادم خارجية</string>
     <string name="block_remote_images_info_title">حظر الصور البعيدة</string>
@@ -4116,4 +4121,10 @@
     <string name="copy_display_address">نسخ عنوان العرض</string>
     <string name="copy_aster_address">نسخ عنوان Aster</string>
     <string name="plan_required_for_display_address">يلزم اشتراك %1$s لاختيار عنوان عرض</string>
+    <string name="sending_limited_title">الإرسال محدود</string>
+    <string name="sending_limited_body_upgrade">لقد قيّدنا الإرسال من هذا الحساب أثناء مراجعة بعض النشاط غير المعتاد. لا يزال بإمكانك قراءة كل بريدك والبحث فيه وتصديره. تؤدي الترقية إلى خطة مدفوعة إلى التحقق من حسابك وإعادة تفعيل الإرسال.</string>
+    <string name="sending_limited_body">لقد قيّدنا الإرسال من هذا الحساب أثناء مراجعة بعض النشاط غير المعتاد. لا يزال بإمكانك قراءة كل بريدك والبحث فيه وتصديره.</string>
+    <string name="sending_limited_upgrade_action">الترقية للتحقق</string>
+    <string name="alias_removed_for_safety">أُزيل حفاظًا على السلامة</string>
+    <string name="alias_removed_for_safety_description">أُزيل هذا الاسم المستعار لأنه بدا أنه قد يُستخدم لانتحال شخصية شخص آخر.</string>
 </resources>

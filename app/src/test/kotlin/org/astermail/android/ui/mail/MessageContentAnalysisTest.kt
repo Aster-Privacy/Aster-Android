@@ -23,6 +23,7 @@ package org.astermail.android.ui.mail
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -48,6 +49,19 @@ class MessageContentAnalysisTest {
         assertEquals(1, analysis.external_counts.image_count)
         assertEquals(1, analysis.external_counts.font_count)
         assertEquals(1, analysis.external_counts.css_count)
+    }
+
+    @Test
+    fun a_domain_is_offered_only_when_an_image_is_blocked() {
+        val pixel = """<img src="https://track.example.com/o/1.gif" width="1" height="1">"""
+        val image = """<img src="https://cdn.example.org/hero.png" width="600" height="200">"""
+        val pixel_only = analyze_message_content(pixel).external_counts
+        val with_image = analyze_message_content(pixel + image).external_counts
+
+        assertEquals(1, pixel_only.tracker_count)
+        assertNull(offered_image_domain("shop-example.com", pixel_only))
+        assertEquals("shop-example.com", offered_image_domain("shop-example.com", with_image))
+        assertNull(offered_image_domain(null, with_image))
     }
 
     @Test

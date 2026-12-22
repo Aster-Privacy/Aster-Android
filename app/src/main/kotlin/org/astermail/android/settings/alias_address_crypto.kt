@@ -26,6 +26,8 @@ import java.security.SecureRandom
 import java.util.Locale
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
+import org.astermail.android.crypto.AccountField
+import org.astermail.android.crypto.AccountFieldRead
 import org.astermail.android.crypto.AesGcm
 import org.astermail.android.crypto.StorageWriteKey
 import org.astermail.android.storage.SessionKeyStore
@@ -38,11 +40,26 @@ fun normalize_alias_local_part(local_part: String): String =
 suspend fun derive_alias_encryption_key(session_key_store: SessionKeyStore): ByteArray =
     org.astermail.android.crypto.StorageKeyGate.await_write_key(session_key_store)
 
-suspend fun encrypt_alias_field_with(session_key_store: SessionKeyStore, plaintext: String): Pair<String, String> {
+suspend fun encrypt_alias_field_with(session_key_store: SessionKeyStore, plaintext: String): Pair<String, String> =
+    seal_alias_field(session_key_store) { key, nonce -> AesGcm.encrypt(key, nonce, plaintext.toByteArray(Charsets.UTF_8)) }
+
+internal suspend fun update_alias_field_with(
+    session_key_store: SessionKeyStore,
+    plaintext: String,
+    alias_id: String,
+    field: AccountField,
+): Pair<String, String> = seal_alias_field(session_key_store) { key, nonce ->
+    AccountFieldRead.seal(session_key_store, field, alias_id, key, nonce, plaintext.toByteArray(Charsets.UTF_8))
+}
+
+private suspend fun seal_alias_field(
+    session_key_store: SessionKeyStore,
+    seal: (ByteArray, ByteArray) -> ByteArray,
+): Pair<String, String> {
     val key = derive_alias_encryption_key(session_key_store)
     try {
         val nonce = ByteArray(12).also { SecureRandom().nextBytes(it) }
-        val ciphertext = AesGcm.encrypt(key, nonce, plaintext.toByteArray(Charsets.UTF_8))
+        val ciphertext = seal(key, nonce)
         return android.util.Base64.encodeToString(ciphertext, android.util.Base64.NO_WRAP) to
             android.util.Base64.encodeToString(nonce, android.util.Base64.NO_WRAP)
     } finally {

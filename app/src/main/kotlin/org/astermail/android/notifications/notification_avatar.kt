@@ -50,7 +50,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeoutOrNull
 import okio.BufferedSource
 import org.astermail.android.R
-import org.astermail.android.api.BuildConfig as ApiBuildConfig
 import org.astermail.android.contacts.ContactPhotoDirectory
 import org.astermail.android.mail.AsterProfileResolverHolder
 import org.astermail.android.mail.InboxItem
@@ -89,7 +88,6 @@ import org.astermail.android.ui.mail.sender_logo_plate
 import org.astermail.android.ui.mail.note_favicon_hit
 import org.astermail.android.ui.mail.note_favicon_definitive_miss
 import org.astermail.android.ui.mail.read_skeleton_geometry
-import java.net.URI
 import java.text.BreakIterator
 import java.util.concurrent.ConcurrentHashMap
 import java.util.Locale
@@ -513,17 +511,15 @@ object NotificationAvatars {
             },
             lookup_url = { resolver?.resolve_picture(lower) },
             load = { url, allow_network -> load_profile_picture(context, url, allow_network) },
-            api_host = api_host(),
+            api_host = aster_api_host,
             budget = budget,
         )
     }
 
-    private fun api_host(): String =
-        runCatching { URI(ApiBuildConfig.API_BASE_URL).host.orEmpty() }.getOrDefault("")
-
     private suspend fun load_profile_picture(context: Context, url: String, allow_network: Boolean): Bitmap? {
         val request = ImageRequest.Builder(context)
             .data(decode_avatar_model(url))
+            .sender_picture()
             .diskCacheKey(url)
             .memoryCachePolicy(CachePolicy.DISABLED)
             .diskCachePolicy(CachePolicy.ENABLED)

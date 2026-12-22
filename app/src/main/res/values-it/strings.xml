@@ -314,6 +314,7 @@
     <string name="draft_saved">Bozza salvata</string>
     <string name="e2e_recipient_description">I messaggi a questo destinatario sono crittografati con la sua chiave di identità. Solo questa persona può leggerli.</string>
     <string name="transit_recipient_description">I messaggi a questo destinatario sono crittografati in transito tramite TLS. Il server del destinatario potrebbe essere in grado di leggerli.</string>
+    <string name="transit_from_aster_description">Questo messaggio proviene da Aster, che quindi ne conosceva il contenuto al momento dell\'invio. È protetto in transito, ma non è crittografato end-to-end.</string>
     <string name="format">Formato</string>
     <string name="bold">Grassetto</string>
     <string name="italic">Corsivo</string>
@@ -1253,7 +1254,6 @@
     <string name="pgp_encrypted_subject">Messaggio crittografato</string>
     <string name="pgp_encrypted_body">Questo messaggio è crittografato con PGP. Apri l\'app web di Aster su un dispositivo che possiede la chiave PGP corrispondente per leggerlo.</string>
     <string name="no_folders_yet_create">Nessuna cartella. Per crearne una, apri Impostazioni &gt; Cartelle.</string>
-    <string name="no_labels_yet_create">Nessuna etichetta. Per crearne una, apri Impostazioni &gt; Etichette.</string>
     <string name="clipboard_label_referral">Link di invito</string>
     <string name="clipboard_label_identity_fingerprint">Impronta d\'identità</string>
     <string name="clipboard_label_identity_public_key">Chiave pubblica d\'identità</string>
@@ -2073,6 +2073,11 @@
     <string name="remote_image_prefetch_needs_always">Per usare questa opzione, imposta il caricamento delle immagini remote su Carica sempre.</string>
     <string name="remote_image_clear_title">Cancella immagini salvate</string>
     <string name="remote_image_clear_subtitle">Elimina le immagini salvate su questo dispositivo.</string>
+    <string name="trusted_image_domains_label">Domini attendibili per le immagini</string>
+    <string name="trusted_image_domains_description">Le immagini si caricano automaticamente nelle email verificate di questi domini.</string>
+    <string name="trusted_image_domains_empty">Non hai aggiunto domini attendibili. Per aggiungerne uno, apri un\'email con immagini nascoste.</string>
+    <string name="trusted_image_domains_full">Puoi considerare attendibili fino a %1$d domini. Per aggiungerne un altro, rimuovine uno nelle impostazioni.</string>
+    <string name="trusted_image_domains_remove">Rimuovi %1$s</string>
     <string name="remote_image_cache_cleared">Immagini salvate cancellate</string>
     <string name="block_remote_images_subtitle_security">Impedisci alle email di caricare immagini ospitate su server esterni</string>
     <string name="block_remote_images_info_title">Blocca immagini remote</string>
@@ -4007,4 +4012,10 @@
     <string name="copy_display_address">Copia indirizzo visualizzato</string>
     <string name="copy_aster_address">Copia indirizzo Aster</string>
     <string name="plan_required_for_display_address">Piano %1$s richiesto per scegliere un indirizzo visualizzato</string>
+    <string name="sending_limited_title">L\'invio è limitato</string>
+    <string name="sending_limited_body_upgrade">Abbiamo limitato l\'invio su questo account mentre esaminiamo alcune attività insolite. Puoi ancora leggere, cercare ed esportare tutta la tua posta. Il passaggio a un piano a pagamento verifica il tuo account e riattiva l\'invio.</string>
+    <string name="sending_limited_body">Abbiamo limitato l\'invio su questo account mentre esaminiamo alcune attività insolite. Puoi ancora leggere, cercare ed esportare tutta la tua posta.</string>
+    <string name="sending_limited_upgrade_action">Aggiorna per verificare</string>
+    <string name="alias_removed_for_safety">Rimosso per sicurezza</string>
+    <string name="alias_removed_for_safety_description">Questo alias è stato rimosso perché sembrava poter essere usato per impersonare qualcun altro.</string>
 </resources>

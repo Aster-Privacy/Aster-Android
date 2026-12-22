@@ -38,7 +38,7 @@
     <string name="search_keywords_aliases">alias, e-mail verbergen, gemaskeerd e-mailadres, wegwerp, tijdelijk</string>
     <string name="search_keywords_domains">eigen domein, aangepast domein, domein kopen</string>
     <string name="search_keywords_referral">uitnodigen, vrienden uitnodigen, delen, beloningen, aanbevelen</string>
-    <string name="search_keywords_family">gezinsabonnement, leden, kinderen, huishouden</string>
+    <string name="search_keywords_family">gezinsabonnement, leden, kinderen, huishouden, uitnodiging, uitnodigen, deelnemen</string>
     <string name="search_keywords_trusted_devices">apparaten, telefoon, computer, bekende apparaten</string>
     <string name="search_keywords_link_device">koppelen, QR-code, telefoon koppelen, scannen</string>
     <string name="search_keywords_privacy">tracking, trackers, gegevens, leesbevestigingen</string>
@@ -58,6 +58,7 @@
     <string name="search_keywords_app_lock">app-vergrendeling, vergrendeling, pincode, toegangscode, biometrie, vingerafdruk, gezichtsontgrendeling</string>
     <string name="search_keywords_passkeys">toegangssleutel, beveiligingssleutel, hardwaresleutel</string>
     <string name="search_keywords_remote_images">trackers, trackingpixels, externe inhoud, afbeeldingen</string>
+    <string name="search_keywords_trusted_image_domains">vertrouwde domeinen, afbeeldingen altijd laden, toegestane domeinen, uitzonderingen voor afbeeldingen</string>
     <string name="search_keywords_spam">spam, ongewenst, spamfilter</string>
     <string name="search_keywords_haptics">trillen, trilling, haptiek</string>
     <string name="search_keywords_threads">gesprekken, conversatieweergave, berichten groeperen</string>

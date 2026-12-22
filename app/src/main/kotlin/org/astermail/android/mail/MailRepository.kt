@@ -29,6 +29,7 @@ import org.astermail.android.R
 import java.security.MessageDigest
 import java.security.SecureRandom
 import org.astermail.android.crypto.ScheduledContentTag
+import org.astermail.android.crypto.AccountFieldRead
 import org.astermail.android.crypto.AesGcm
 import org.astermail.android.crypto.PasswordKdf
 import javax.inject.Inject
@@ -569,6 +570,7 @@ data class AttachmentMeta(
     val is_placeholder: Boolean = false,
     val is_unverified: Boolean = false,
     val verification_failed: Boolean = false,
+    val is_plain_details: Boolean = false,
 )
 
 data class DecryptedReaction(
@@ -2762,7 +2764,7 @@ class MailRepository @Inject constructor(
                 runCatching { pending_send_dao().mark_pending(pending_id) }
                 PendingSendOutcome.WAIT_FOR_NETWORK
             } else if (permanent || attempt >= SEND_RETRY_MAX_ATTEMPTS) {
-                _send_problem.value = true
+                if (!org.astermail.android.is_sending_limited(err)) _send_problem.value = true
                 _send_result_events.tryEmit(
                     Result.failure(server_rejection_cause(err) ?: err ?: IllegalStateException("send rejected")),
                 )
@@ -2967,7 +2969,10 @@ class MailRepository @Inject constructor(
             runCatching { UndoSendWorker.enqueue_if_absent(context, row.id, remaining, row.account_id) }
         }
         refresh_failed_send_count()
-        if (_failed_send_notice.value != null) _send_problem.value = true
+        val notice = _failed_send_notice.value
+        val held_by_limit = notice?.reason == SendFailureReason.SENDING_LIMITED &&
+            org.astermail.android.api.SendingLimitBus.state.value.limited
+        if (notice != null && !held_by_limit) _send_problem.value = true
     }
 
     private val send_failure_prefs by lazy {
@@ -3826,7 +3831,7 @@ class MailRepository @Inject constructor(
 
         if (session_key_store.mail_legacy_retired()) return null
         for (kek in kek_candidates().filterNot(StorageWriteKey::is_public_mail_kek)) {
-            val plaintext = runCatching { AesGcm.decrypt(kek, nonce, ciphertext) }.getOrNull()
+            val plaintext = runCatching { AccountFieldRead.open_stored(kek, nonce, ciphertext) }.getOrNull()
             if (plaintext != null) {
                 promote_kek(kek)
                 return parse_scheduled_envelope(plaintext)
@@ -6544,7 +6549,7 @@ class MailRepository @Inject constructor(
     }
 
     private fun aes_gcm_decrypt(ciphertext: ByteArray, key: ByteArray, iv: ByteArray): ByteArray =
-        aes_gcm_decrypt_bytes(ciphertext, key, iv)
+        AccountFieldRead.open_stored(key, iv, ciphertext)
 
     private fun aes_gcm_encrypt(plaintext: ByteArray, key: ByteArray, iv: ByteArray): ByteArray =
         AesGcm.encrypt(key, iv, plaintext)
@@ -6793,6 +6798,7 @@ class MailRepository @Inject constructor(
             is_placeholder = filename == null,
             is_unverified = row_unverified && shows_row_fields,
             verification_failed = row_meta?.verification_failed == true && shows_row_fields,
+            is_plain_details = row_meta?.is_plain_details == true && shows_row_fields,
         )
     }
 
@@ -7081,7 +7087,7 @@ class MailRepository @Inject constructor(
 
     private fun attachment_row_unverified(mail_item_id: String?, seq_num: Int?, meta: AttachmentMeta): Boolean {
         if (meta.verification_failed) return true
-        if (!InboundAttachmentKeyStore.is_sealed(mail_item_id)) return false
+        if (!InboundAttachmentKeyStore.is_sealed(mail_item_id)) return meta.is_plain_details
         return InboundAttachmentKeyStore.entry(mail_item_id, seq_num)?.sealed != true
     }
 
@@ -9147,11 +9153,13 @@ class MailRepository @Inject constructor(
         in_reply_to: String? = null,
         allow_non_post_quantum: Boolean = false,
         post_quantum_consent: Map<String, String> = emptyMap(),
-    ): Result<String?> = with_granted_post_quantum_consent(allow_non_post_quantum, post_quantum_consent) {
-        send_reaction_sealed(
-            target_message_id, message_group_id, thread_token, recipient, emoji, sender_email,
-            sender_alias_hash, reply_subject, in_reply_to, allow_non_post_quantum,
-        )
+    ): Result<String?> = org.astermail.android.mail.ratchet.with_queued_send_owner(session_key_store.get_user_id()) {
+        with_granted_post_quantum_consent(allow_non_post_quantum, post_quantum_consent) {
+            send_reaction_sealed(
+                target_message_id, message_group_id, thread_token, recipient, emoji, sender_email,
+                sender_alias_hash, reply_subject, in_reply_to, allow_non_post_quantum,
+            )
+        }
     }
 
     private suspend fun send_reaction_sealed(
@@ -9210,6 +9218,8 @@ class MailRepository @Inject constructor(
         } else {
             payload
         }
+
+        org.astermail.android.mail.ratchet.require_queued_send_owner(null) { session_key_store.get_user_id() }
 
         val response = send_api.react(
             org.astermail.android.api.send.ReactRequest(
@@ -9278,7 +9288,12 @@ class MailRepository @Inject constructor(
                 DecryptedReaction(
                     reaction_mail_item_id = mail_item_id,
                     emoji = emoji,
-                    reactor_email = envelope.from_email,
+                    reactor_email = opened_reaction_sender(
+                        ratchet_verified = envelope.ratchet_verified,
+                        from_email = envelope.from_email,
+                        item_type = item.item_type,
+                        own_email = session_key_store.get_user_email(),
+                    ),
                 )
             }.getOrNull()
         }
@@ -11096,7 +11111,11 @@ class MailRepository @Inject constructor(
             if (row_key.isNullOrBlank() || json.opt("filename") !is String || json.opt("content_type") !is String) {
                 return null
             }
-            parse_attachment_meta_json(raw)?.copy(session_key = ROW_KEY_MARK + row_key, is_unverified = true)
+            parse_attachment_meta_json(raw)?.copy(
+                session_key = ROW_KEY_MARK + row_key,
+                is_unverified = true,
+                is_plain_details = true,
+            )
         }.getOrNull()
 
         fun read_imported_attachment_meta(encrypted_meta: String): AttachmentMeta? = runCatching {
@@ -11105,7 +11124,7 @@ class MailRepository @Inject constructor(
             if (json.opt("session_key") != "" || json.opt("filename") !is String || json.opt("content_type") !is String) {
                 return null
             }
-            parse_attachment_meta_json(raw)?.copy(is_unverified = true)
+            parse_attachment_meta_json(raw)?.copy(is_unverified = true, is_plain_details = true)
         }.getOrNull()
 
         private fun is_imported_file(stored: ByteArray, envelope_key: String, used_key: String, size: Long?): Boolean =
@@ -11283,6 +11302,7 @@ enum class SendFailureReason(val code: String) {
     ENCRYPTION("encryption"),
     SENDER_REFUSED("sender_refused"),
     SENDING_DISABLED("sending_disabled"),
+    SENDING_LIMITED("sending_limited"),
     REJECTED("rejected"),
     CONNECTION("connection"),
     ATTACHMENT("attachment"),
@@ -11328,6 +11348,7 @@ internal fun send_failure_reason_for(err: Throwable?): SendFailureReason = when 
         SendFailureReason.POST_QUANTUM
     has_cause(err) { it is org.astermail.android.mail.ratchet.RatchetIdentityPinException } ->
         SendFailureReason.IDENTITY_CHANGED
+    org.astermail.android.is_sending_limited(err) -> SendFailureReason.SENDING_LIMITED
     has_cause(err) { is_alias_sending_disabled(it) } -> SendFailureReason.SENDING_DISABLED
     has_cause(err) { is_sender_refusal(it) } -> SendFailureReason.SENDER_REFUSED
     server_rejection_cause(err) != null -> SendFailureReason.REJECTED

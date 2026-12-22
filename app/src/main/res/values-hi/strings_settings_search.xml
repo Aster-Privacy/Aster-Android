@@ -38,7 +38,7 @@
     <string name="search_keywords_aliases">उपनाम, ईमेल छिपाएँ, मास्क्ड ईमेल, डिस्पोज़ेबल, अस्थायी</string>
     <string name="search_keywords_domains">कस्टम डोमेन, अपना डोमेन, डोमेन खरीदें</string>
     <string name="search_keywords_referral">आमंत्रित करें, दोस्तों को आमंत्रित करें, शेयर, इनाम</string>
-    <string name="search_keywords_family">फ़ैमिली प्लान, सदस्य, बच्चे, परिवार</string>
+    <string name="search_keywords_family">फ़ैमिली प्लान, सदस्य, बच्चे, परिवार, आमंत्रण, शामिल हों</string>
     <string name="search_keywords_trusted_devices">डिवाइस, फ़ोन, कंप्यूटर, ज्ञात डिवाइस</string>
     <string name="search_keywords_link_device">पेयर करें, QR कोड, फ़ोन लिंक करें, स्कैन</string>
     <string name="search_keywords_privacy">ट्रैकिंग, ट्रैकर, डेटा, पढ़ने की रसीद</string>
@@ -58,6 +58,7 @@
     <string name="search_keywords_app_lock">ऐप लॉक, लॉक, पिन, पासकोड, बायोमेट्रिक, फ़िंगरप्रिंट, फ़ेस अनलॉक, स्क्रीन लॉक</string>
     <string name="search_keywords_passkeys">पासकी, सुरक्षा कुंजी, हार्डवेयर कुंजी</string>
     <string name="search_keywords_remote_images">ट्रैकर, ट्रैकिंग पिक्सेल, रिमोट सामग्री, चित्र</string>
+    <string name="search_keywords_trusted_image_domains">भरोसेमंद डोमेन, तस्वीरें हमेशा लोड करें, अनुमति वाले डोमेन, तस्वीर अपवाद</string>
     <string name="search_keywords_spam">स्पैम, जंक, स्पैम फ़िल्टर</string>
     <string name="search_keywords_haptics">कंपन, वाइब्रेट, हैप्टिक्स</string>
     <string name="search_keywords_threads">थ्रेड, बातचीत दृश्य, संदेश समूहित करें</string>

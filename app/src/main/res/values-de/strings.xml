@@ -315,6 +315,7 @@
     <string name="draft_saved">Entwurf gespeichert</string>
     <string name="e2e_recipient_description">Nachrichten an diesen Empfänger werden mit dessen Identitätsschlüssel verschlüsselt. Nur er kann sie lesen.</string>
     <string name="transit_recipient_description">Nachrichten an diesen Empfänger werden per TLS während der Übertragung verschlüsselt. Der Server des Empfängers kann sie möglicherweise lesen.</string>
+    <string name="transit_from_aster_description">Diese Nachricht stammt von Aster, daher kannte Aster beim Senden ihren Inhalt. Sie ist bei der Übertragung geschützt, aber nicht Ende-zu-Ende-verschlüsselt.</string>
     <string name="format">Formatieren</string>
     <string name="bold">Fett</string>
     <string name="italic">Kursiv</string>
@@ -1252,7 +1253,6 @@
     <string name="pgp_encrypted_subject">Verschlüsselte Nachricht</string>
     <string name="pgp_encrypted_body">Diese Nachricht ist PGP-verschlüsselt. Öffnen Sie die Aster-Web-App auf einem Gerät mit dem passenden PGP-Schlüssel, um sie zu lesen.</string>
     <string name="no_folders_yet_create">Noch keine Ordner. Um einen zu erstellen, öffnen Sie Einstellungen &gt; Ordner.</string>
-    <string name="no_labels_yet_create">Noch keine Labels. Um eines zu erstellen, öffnen Sie Einstellungen &gt; Labels.</string>
     <string name="clipboard_label_referral">Empfehlungslink</string>
     <string name="clipboard_label_identity_fingerprint">Identitätsfingerabdruck</string>
     <string name="clipboard_label_identity_public_key">Öffentlicher Identitätsschlüssel</string>
@@ -2070,6 +2070,11 @@
     <string name="remote_image_prefetch_needs_always">Stelle dazu „Laden externer Bilder“ auf „Immer laden“.</string>
     <string name="remote_image_clear_title">Gespeicherte Bilder löschen</string>
     <string name="remote_image_clear_subtitle">Löscht die auf diesem Gerät gespeicherten Bilder.</string>
+    <string name="trusted_image_domains_label">Vertrauenswürdige Bilddomains</string>
+    <string name="trusted_image_domains_description">Bilder werden in verifizierten E-Mails von diesen Domains automatisch geladen.</string>
+    <string name="trusted_image_domains_empty">Du vertraust noch keiner Domain. Öffne eine E-Mail mit ausgeblendeten Bildern, um eine hinzuzufügen.</string>
+    <string name="trusted_image_domains_full">Du kannst bis zu %1$d Domains vertrauen. Entferne eine in den Einstellungen, um eine weitere hinzuzufügen.</string>
+    <string name="trusted_image_domains_remove">%1$s entfernen</string>
     <string name="remote_image_cache_cleared">Gespeicherte Bilder gelöscht</string>
     <string name="block_remote_images_subtitle_security">Verhindern, dass E-Mails Bilder von externen Servern laden</string>
     <string name="block_remote_images_info_title">Externe Bilder blockieren</string>
@@ -3982,4 +3987,10 @@
     <string name="copy_display_address">Anzeigeadresse kopieren</string>
     <string name="copy_aster_address">Aster-Adresse kopieren</string>
     <string name="plan_required_for_display_address">%1$s-Tarif für eine Anzeigeadresse erforderlich</string>
+    <string name="sending_limited_title">Senden eingeschränkt</string>
+    <string name="sending_limited_body_upgrade">Wir haben das Senden für dieses Konto eingeschränkt, während wir ungewöhnliche Aktivitäten prüfen. Sie können weiterhin alle Ihre E-Mails lesen, durchsuchen und exportieren. Ein Upgrade auf einen kostenpflichtigen Tarif verifiziert Ihr Konto und schaltet das Senden wieder frei.</string>
+    <string name="sending_limited_body">Wir haben das Senden für dieses Konto eingeschränkt, während wir ungewöhnliche Aktivitäten prüfen. Sie können weiterhin alle Ihre E-Mails lesen, durchsuchen und exportieren.</string>
+    <string name="sending_limited_upgrade_action">Zum Verifizieren upgraden</string>
+    <string name="alias_removed_for_safety">Aus Sicherheitsgründen entfernt</string>
+    <string name="alias_removed_for_safety_description">Dieser Alias wurde entfernt, weil er den Anschein erweckte, dass sich damit jemand als eine andere Person ausgeben könnte.</string>
 </resources>

@@ -2286,6 +2286,7 @@ class SettingsViewModel @Inject constructor(
 
     fun toggle_alias(alias_id: String) {
         val current = _state.value.aliases.firstOrNull { it.id == alias_id } ?: return
+        if (current.removed_for_safety) return
         val new_enabled = !current.is_enabled
         if (new_enabled) {
             val max = _state.value.max_aliases
@@ -2592,7 +2593,8 @@ class SettingsViewModel @Inject constructor(
                 if (cleaned.isBlank()) {
                     settings_api.update_alias_display_name(alias_id, null, null)
                 } else {
-                    val (encrypted, nonce) = encrypt_alias_field(cleaned)
+                    val (encrypted, nonce) =
+                        update_alias_field_with(session_key_store, cleaned, alias_id, AccountField.DISPLAY_NAME)
                     settings_api.update_alias_display_name(alias_id, encrypted, nonce)
                 }
                 _state.value = _state.value.copy(
@@ -3596,7 +3598,8 @@ class SettingsViewModel @Inject constructor(
                     return@withContext AliasRestoreResult.AddressMismatch
                 }
                 val address_hash = compute_alias_address_hash(local_part, alias.domain)
-                val (ciphertext, nonce) = encrypt_alias_field(local_part)
+                val (ciphertext, nonce) =
+                    update_alias_field_with(session_key_store, local_part, alias.id, AccountField.LOCAL_PART)
                 val response = settings_api.rekey_aliases(
                     RekeyAliasesRequest(
                         re_encrypted_aliases = listOf(
@@ -4269,6 +4272,7 @@ class SettingsViewModel @Inject constructor(
     fun toggle_domain_address(address_id: String, domain_name: String) {
         val domain_id = resolve_domain_id(domain_name) ?: return
         val current = _state.value.custom_domain_addresses.firstOrNull { it.id == address_id } ?: return
+        if (current.removed_for_safety) return
         val new_val = !current.is_enabled
         _state.update { s -> s.copy(custom_domain_addresses = s.custom_domain_addresses.map { if (it.id == address_id) it.copy(is_enabled = new_val) else it }) }
         viewModelScope.launch {
@@ -5825,6 +5829,7 @@ class SettingsViewModel @Inject constructor(
 
     private suspend fun fetch_labels(folder_type: String?, silent: Boolean) {
         val gen = account_generation
+        val account = org.astermail.android.notifications.MailPollingWorker.current_account_tag(context)
         val labels_key = folder_type ?: "all"
         if (!silent) _state.value = _state.value.copy(is_loading = true, error = null)
         try {
@@ -5881,9 +5886,12 @@ class SettingsViewModel @Inject constructor(
                 labels = decrypted + surviving + preserved,
                 is_loading = if (silent) current.is_loading else false,
             )
+            if (folder_type == "label") return
+            if (account != org.astermail.android.notifications.MailPollingWorker.current_account_tag(context)) return
             org.astermail.android.folders.folder_lock_store.set_folders(_state.value.labels)
             org.astermail.android.notifications.MailPollingWorker.set_protected_folder_tokens(
                 context,
+                account,
                 _state.value.labels.filter { org.astermail.android.folders.is_folder_protected(it) }
                     .map { it.label_token },
             )
@@ -9039,7 +9047,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     private fun aes_gcm_decrypt(ciphertext: ByteArray, key: ByteArray, iv: ByteArray): ByteArray =
-        AesGcm.decrypt(key, iv, ciphertext)
+        AccountFieldRead.open_stored(key, iv, ciphertext)
 
     private suspend fun derive_encryption_key(): ByteArray =
         org.astermail.android.crypto.StorageKeyGate.await_write_key(session_key_store)

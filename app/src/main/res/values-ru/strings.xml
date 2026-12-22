@@ -314,6 +314,7 @@
     <string name="draft_saved">Черновик сохранён</string>
     <string name="e2e_recipient_description">Сообщения этому получателю зашифрованы его ключом. Только он может их прочитать.</string>
     <string name="transit_recipient_description">Сообщения этому получателю шифруются при передаче через TLS. Сервер получателя может их прочитать.</string>
+    <string name="transit_from_aster_description">Это сообщение от Aster, поэтому при отправке его содержимое было известно Aster. Оно защищено при передаче, но не защищено сквозным шифрованием.</string>
     <string name="format">Формат</string>
     <string name="bold">Полужирный</string>
     <string name="italic">Курсив</string>
@@ -1255,7 +1256,6 @@
     <string name="pgp_encrypted_subject">Зашифрованное сообщение</string>
     <string name="pgp_encrypted_body">Это сообщение зашифровано PGP. Откройте веб-приложение Aster на устройстве с соответствующим ключом PGP, чтобы прочитать его.</string>
     <string name="no_folders_yet_create">Папок пока нет. Чтобы создать папку, откройте Настройки &gt; Папки.</string>
-    <string name="no_labels_yet_create">Меток пока нет. Чтобы создать метку, откройте Настройки &gt; Метки.</string>
     <string name="clipboard_label_referral">Реферальная ссылка</string>
     <string name="clipboard_label_identity_fingerprint">Отпечаток идентификации</string>
     <string name="clipboard_label_identity_public_key">Публичный ключ идентификации</string>
@@ -2081,6 +2081,11 @@
     <string name="remote_image_prefetch_needs_always">Чтобы использовать эту функцию, выберите для параметра «Загрузка внешних изображений» вариант «Всегда загружать».</string>
     <string name="remote_image_clear_title">Очистить сохранённые изображения</string>
     <string name="remote_image_clear_subtitle">Удаляет изображения, сохранённые на этом устройстве.</string>
+    <string name="trusted_image_domains_label">Доверенные домены для изображений</string>
+    <string name="trusted_image_domains_description">Изображения загружаются автоматически в проверенных письмах с этих доменов.</string>
+    <string name="trusted_image_domains_empty">У вас нет доверенных доменов. Чтобы добавить домен, откройте письмо со скрытыми изображениями.</string>
+    <string name="trusted_image_domains_full">Максимальное число доверенных доменов: %1$d. Чтобы добавить новый, удалите один из них в настройках.</string>
+    <string name="trusted_image_domains_remove">Удалить %1$s</string>
     <string name="remote_image_cache_cleared">Сохранённые изображения удалены</string>
     <string name="block_remote_images_subtitle_security">Запретить письмам загружать изображения с внешних серверов</string>
     <string name="block_remote_images_info_title">Блокировать внешние изображения</string>
@@ -4049,4 +4054,10 @@
     <string name="copy_display_address">Копировать отображаемый адрес</string>
     <string name="copy_aster_address">Копировать адрес Aster</string>
     <string name="plan_required_for_display_address">Для выбора отображаемого адреса нужен тариф %1$s</string>
+    <string name="sending_limited_title">Отправка ограничена</string>
+    <string name="sending_limited_body_upgrade">Мы ограничили отправку в этом аккаунте, пока проверяем необычную активность. Вы по-прежнему можете читать, искать и экспортировать всю свою почту. Переход на платный тариф подтверждает ваш аккаунт и снова включает отправку.</string>
+    <string name="sending_limited_body">Мы ограничили отправку в этом аккаунте, пока проверяем необычную активность. Вы по-прежнему можете читать, искать и экспортировать всю свою почту.</string>
+    <string name="sending_limited_upgrade_action">Улучшить для подтверждения</string>
+    <string name="alias_removed_for_safety">Удалён в целях безопасности</string>
+    <string name="alias_removed_for_safety_description">Этот псевдоним удалён, потому что он выглядел так, будто с его помощью можно выдать себя за другого человека.</string>
 </resources>

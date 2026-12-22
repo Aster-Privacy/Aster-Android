@@ -17,4 +17,5 @@
         <item quantity="one">%2$d में से %1$d संपर्क इंपोर्ट हो रहा है</item>
         <item quantity="other">%2$d में से %1$d संपर्क इंपोर्ट हो रहे हैं</item>
     </plurals>
+    <string name="contact_pronouns">सर्वनाम</string>
 </resources>

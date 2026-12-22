@@ -454,8 +454,8 @@ class ContactsRepository @Inject constructor(
         try {
             val token = generate_contact_token(contact, key)
             if (has_duplicate_token(account, token, key)) throw ApiError.Conflict("Contact already exists", null)
-            val cipher = encrypt_contact_cipher(contact, key)
             val id = LOCAL_CONTACT_PREFIX + java.util.UUID.randomUUID().toString()
+            val cipher = encrypt_contact_cipher(contact, key, id)
             val created_at = java.time.Instant.now().toString()
             queue.enqueue(
                 account,
@@ -482,10 +482,18 @@ class ContactsRepository @Inject constructor(
         }
     }
 
-    private fun encrypt_contact_cipher(contact: Contact, key: ByteArray): PendingContactCipher {
+    private suspend fun remember_row_format(id: String) {
+        val account = current_account() ?: return
+        cache_dao()?.get(account, id)?.let { decrypt_contact(it.to_item()) }
+    }
+
+    private fun seal_contact(id: String, payload: String, key: ByteArray, nonce: ByteArray): ByteArray =
+        AccountFieldRead.seal(session_key_store, AccountField.DATA, id, key, nonce, payload.toByteArray(Charsets.UTF_8))
+
+    private fun encrypt_contact_cipher(contact: Contact, key: ByteArray, id: String): PendingContactCipher {
         val payload = encode_contact_json(contact, include_envelope = true)
         val nonce = ByteArray(12).also { java.security.SecureRandom().nextBytes(it) }
-        val ciphertext = aes_gcm_encrypt(payload.toByteArray(Charsets.UTF_8), key, nonce)
+        val ciphertext = seal_contact(id, payload, key, nonce)
         val encrypted_data = b64(ciphertext)
         val data_nonce = b64(nonce)
         return PendingContactCipher(
@@ -613,7 +621,8 @@ class ContactsRepository @Inject constructor(
     private suspend fun update_contact_now(id: String, contact: Contact, account: String?, dao: ContactCacheDao?) {
         val key = write_contacts_key()
         try {
-            val request = build_update_request(contact, key)
+            remember_row_format(id)
+            val request = build_update_request(id, contact, key)
             val response = contacts_api.update_contact(id, request)
             drop_removed_photo(id, contact.raw_json, contact.avatar_url)
             if (account != null && dao != null) store_updated_row(account, id, request, response)
@@ -648,7 +657,8 @@ class ContactsRepository @Inject constructor(
         val queue = pending_queue ?: throw IllegalStateException("no queue")
         val key = write_contacts_key()
         val cipher = try {
-            encrypt_contact_cipher(contact, key)
+            remember_row_format(id)
+            encrypt_contact_cipher(contact, key, id)
         } finally {
             key.fill(0)
         }
@@ -1212,7 +1222,8 @@ class ContactsRepository @Inject constructor(
         val key = write_contacts_key()
         return try {
             val contact = parse_contact_json(contact_id, json) ?: throw IllegalArgumentException("invalid contact json")
-            val (encrypted_data, data_nonce) = encrypt_raw_json(json, key)
+            remember_row_format(contact_id)
+            val (encrypted_data, data_nonce) = encrypt_raw_json(json, key, contact_id)
             val request = UpdateContactRequest(
                     encrypted_data = encrypted_data,
                     data_nonce = data_nonce,
@@ -1239,12 +1250,12 @@ class ContactsRepository @Inject constructor(
         )
     }
 
-    private fun encrypt_raw_json(json: String, key: ByteArray): Pair<String, String> {
+    private fun encrypt_raw_json(json: String, key: ByteArray, id: String = ""): Pair<String, String> {
         val obj = org.json.JSONObject(json)
         obj.put("_version", CONTACT_DATA_VERSION)
         obj.put("_encrypted_at", java.time.Instant.now().toString())
         val nonce = ByteArray(12).also { java.security.SecureRandom().nextBytes(it) }
-        val ciphertext = aes_gcm_encrypt(obj.toString().toByteArray(Charsets.UTF_8), key, nonce)
+        val ciphertext = seal_contact(id, obj.toString(), key, nonce)
         return b64(ciphertext) to b64(nonce)
     }
 
@@ -1268,10 +1279,10 @@ class ContactsRepository @Inject constructor(
         )
     }
 
-    private fun build_update_request(contact: Contact, key: ByteArray): UpdateContactRequest {
+    private fun build_update_request(id: String, contact: Contact, key: ByteArray): UpdateContactRequest {
         val payload = encode_contact_json(contact, include_envelope = true)
         val nonce = ByteArray(12).also { java.security.SecureRandom().nextBytes(it) }
-        val ciphertext = aes_gcm_encrypt(payload.toByteArray(Charsets.UTF_8), key, nonce)
+        val ciphertext = seal_contact(id, payload, key, nonce)
         val encrypted_data = b64(ciphertext)
         val data_nonce = b64(nonce)
         val integrity_hash = generate_integrity_hash(encrypted_data, data_nonce, CONTACT_DATA_VERSION, key)
@@ -1561,7 +1572,7 @@ class ContactsRepository @Inject constructor(
     }
 
     private fun aes_gcm_decrypt(ciphertext: ByteArray, key: ByteArray, iv: ByteArray): ByteArray =
-        AesGcm.decrypt(key, iv, ciphertext)
+        AccountFieldRead.open_stored(key, iv, ciphertext)
 
     private fun aes_gcm_encrypt(plaintext: ByteArray, key: ByteArray, iv: ByteArray): ByteArray =
         AesGcm.encrypt(key, iv, plaintext)
@@ -1715,6 +1726,7 @@ class ContactsRepository @Inject constructor(
                 is_favorite = obj.optBoolean("is_favorite", false),
                 groups = groups.toList(),
                 raw_json = json_str,
+                pronouns = obj.opt("pronouns") as? String ?: "",
                 deleted_at = obj.optString("deleted_at", ""),
             ).let { parsed ->
                 val card = org.astermail.android.contacts.sync.contact_card_from_json_object(obj)
@@ -1755,6 +1767,7 @@ class ContactsRepository @Inject constructor(
             write_flat_fields(obj, contact)
         }
         if (contact.company.isNotBlank()) obj.put("company", contact.company) else obj.remove("company")
+        if (contact.pronouns.isNotBlank()) obj.put("pronouns", contact.pronouns) else obj.remove("pronouns")
         if (contact.title.isNotBlank()) obj.put("job_title", contact.title) else obj.remove("job_title")
         if (contact.title.isNotBlank()) obj.put("role", contact.title) else obj.remove("role")
 

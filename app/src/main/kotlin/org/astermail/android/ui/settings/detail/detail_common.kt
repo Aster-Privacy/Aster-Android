@@ -857,6 +857,7 @@ internal fun detail_row(
     muted: Boolean = false,
     recommendation: String? = null,
     subtitle_min_lines: Int = 1,
+    title_max_lines: Int = 2,
 ) {
     val colors = AsterMaterial.colors
     Row(
@@ -887,7 +888,7 @@ internal fun detail_row(
                     color = if (muted) colors.text_tertiary else colors.text_primary,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Medium,
-                    maxLines = 2,
+                    maxLines = title_max_lines,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )

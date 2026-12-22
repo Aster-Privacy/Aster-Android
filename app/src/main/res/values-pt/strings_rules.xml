@@ -144,7 +144,7 @@
     <string name="rules_run_queued">A aguardar execução no correio existente</string>
     <string name="rules_run_progress">Em curso: %1$s analisados, %2$s alterados</string>
     <string name="rules_run_done">Concluído: %1$s alterados</string>
-    <string name="rules_run_done_skipped">Concluído: %1$s alterados, %2$s cifrados ignorados</string>
+    <string name="rules_run_done_skipped">Concluído: %1$s alterados, %2$s encriptados ignorados</string>
     <string name="rules_run_failed">A execução não terminou</string>
     <string name="rules_local_running">A verificar mensagens encriptadas neste dispositivo: %1$s de %2$s, atualizadas: %3$s</string>
     <string name="rules_local_done">Mensagens encriptadas verificadas neste dispositivo: %1$s, atualizadas: %2$s.</string>

@@ -556,7 +556,7 @@ private fun rule_row(
                     text = run_status_text(run),
                     color = colors.text_tertiary,
                     fontSize = 11.5.sp,
-                    maxLines = 2,
+                    maxLines = 4,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

@@ -17,4 +17,5 @@
         <item quantity="one">%1$d van %2$d contact importeren</item>
         <item quantity="other">%1$d van %2$d contacten importeren</item>
     </plurals>
+    <string name="contact_pronouns">Voornaamwoorden</string>
 </resources>

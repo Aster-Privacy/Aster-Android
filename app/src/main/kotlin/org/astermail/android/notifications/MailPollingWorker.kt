@@ -814,6 +814,7 @@ class MailPollingWorker(
         private const val KEY_ACTIVE_CATEGORY_TABS = "active_category_tabs"
         private const val KEY_PROTECTED_FOLDER_TOKENS = "protected_folder_tokens"
         private const val KEY_PROTECTED_FOLDER_TOKENS_KNOWN = "protected_folder_tokens_known"
+        private const val KEY_PROTECTED_FOLDER_TOKENS_ACCOUNT = "protected_folder_tokens_account"
         private const val KEY_QUIET_HOURS_ENABLED = "quiet_hours_enabled"
         private const val KEY_QUIET_HOURS_START = "quiet_hours_start"
         private const val KEY_QUIET_HOURS_END = "quiet_hours_end"
@@ -977,16 +978,19 @@ class MailPollingWorker(
 
         fun muted_folder_tokens(context: Context): Set<String> =
             stored_token_set(context, KEY_MUTED_FOLDER_TOKENS) +
-                stored_token_set(context, KEY_PROTECTED_FOLDER_TOKENS)
+                protected_folder_tokens(context).orEmpty()
 
-        fun protected_folder_tokens(context: Context): Set<String> =
-            stored_token_set(context, KEY_PROTECTED_FOLDER_TOKENS)
+        fun protected_folder_tokens(context: Context): Set<String>? =
+            stored_protected_folder_tokens(context, current_account_tag(context))
 
-        fun protected_folder_state_known(context: Context): Boolean =
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getBoolean(KEY_PROTECTED_FOLDER_TOKENS_KNOWN, false)
+        internal fun stored_protected_folder_tokens(context: Context, account: String): Set<String>? {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            if (account.isEmpty() || !prefs.getBoolean(KEY_PROTECTED_FOLDER_TOKENS_KNOWN, false)) return null
+            if (prefs.getString(KEY_PROTECTED_FOLDER_TOKENS_ACCOUNT, "") != account) return null
+            return stored_token_set(context, KEY_PROTECTED_FOLDER_TOKENS)
+        }
 
-        fun set_protected_folder_tokens(context: Context, tokens: Collection<String>) {
+        internal fun set_protected_folder_tokens(context: Context, account: String, tokens: Collection<String>) {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .putString(
@@ -994,6 +998,7 @@ class MailPollingWorker(
                     tokens.filter { it.isNotBlank() }.distinct().joinToString("\n"),
                 )
                 .putBoolean(KEY_PROTECTED_FOLDER_TOKENS_KNOWN, true)
+                .putString(KEY_PROTECTED_FOLDER_TOKENS_ACCOUNT, account)
                 .apply()
         }
 
@@ -1201,11 +1206,9 @@ class MailPollingWorker(
 
         fun is_item_in_protected_folder(
             item: org.astermail.android.mail.InboxItem,
-            protected_tokens: Set<String>,
-        ): Boolean {
-            if (protected_tokens.isEmpty()) return false
-            return item_folder_tokens(item).any { it in protected_tokens }
-        }
+            protected_tokens: Set<String>?,
+        ): Boolean =
+            item_folder_tokens(item).any { protected_tokens == null || it in protected_tokens }
 
         fun set_notify_new_email(context: Context, enabled: Boolean) {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -2049,7 +2052,7 @@ class MailPollingWorker(
             floor_ms: Long = 0L,
         ): Boolean {
             val protected_tokens = protected_folder_tokens(context)
-            if (protected_tokens.isEmpty()) return false
+            if (protected_tokens?.isEmpty() == true) return false
             val muted = muted_folder_tokens(context)
             val muted_categories = muted_notification_categories(context)
             val category_tabs = active_category_tabs(context)

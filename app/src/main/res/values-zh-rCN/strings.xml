@@ -314,6 +314,7 @@
     <string name="draft_saved">草稿已保存</string>
     <string name="e2e_recipient_description">发送给此收件人的邮件将使用其身份密钥加密。只有对方可以阅读。</string>
     <string name="transit_recipient_description">发送给此收件人的邮件将通过 TLS 在传输中加密。收件人的服务器可能可以读取这些邮件。</string>
+    <string name="transit_from_aster_description">此邮件来自 Aster，因此 Aster 在发送时知道其内容。它在传输中受保护，但未进行端到端加密。</string>
     <string name="format">格式</string>
     <string name="bold">加粗</string>
     <string name="italic">斜体</string>
@@ -1249,7 +1250,6 @@
     <string name="pgp_encrypted_subject">加密邮件</string>
     <string name="pgp_encrypted_body">此邮件已使用 PGP 加密。请在持有匹配 PGP 密钥的设备上打开 Aster 网页版阅读。</string>
     <string name="no_folders_yet_create">还没有文件夹。若要创建文件夹，请打开“设置”&gt;“文件夹”。</string>
-    <string name="no_labels_yet_create">还没有标签。若要创建标签，请打开“设置”&gt;“标签”。</string>
     <string name="clipboard_label_referral">推荐链接</string>
     <string name="clipboard_label_identity_fingerprint">身份指纹</string>
     <string name="clipboard_label_identity_public_key">身份公钥</string>
@@ -2063,6 +2063,11 @@
     <string name="remote_image_prefetch_needs_always">要使用此功能，请将远程图片加载设置为始终加载。</string>
     <string name="remote_image_clear_title">清除已保存的图片</string>
     <string name="remote_image_clear_subtitle">删除此设备上保存的图片。</string>
+    <string name="trusted_image_domains_label">受信任的图片域名</string>
+    <string name="trusted_image_domains_description">来自这些域名且通过验证的邮件会自动加载图片。</string>
+    <string name="trusted_image_domains_empty">您尚未信任任何域名。要添加域名，请打开一封隐藏了图片的邮件。</string>
+    <string name="trusted_image_domains_full">最多可以信任 %1$d 个域名。要添加其他域名，请先在设置中移除一个。</string>
+    <string name="trusted_image_domains_remove">移除 %1$s</string>
     <string name="remote_image_cache_cleared">已清除保存的图片</string>
     <string name="block_remote_images_subtitle_security">阻止邮件加载托管在外部服务器上的图片</string>
     <string name="block_remote_images_info_title">屏蔽远程图片</string>
@@ -3949,4 +3954,10 @@
     <string name="copy_display_address">复制显示地址</string>
     <string name="copy_aster_address">复制 Aster 地址</string>
     <string name="plan_required_for_display_address">选择显示地址需要 %1$s 套餐</string>
+    <string name="sending_limited_title">发送受限</string>
+    <string name="sending_limited_body_upgrade">我们正在审核一些异常活动，因此限制了此账户的发送功能。您仍然可以阅读、搜索和导出所有邮件。升级到付费方案即可验证您的账户并重新启用发送功能。</string>
+    <string name="sending_limited_body">我们正在审核一些异常活动，因此限制了此账户的发送功能。您仍然可以阅读、搜索和导出所有邮件。</string>
+    <string name="sending_limited_upgrade_action">升级以验证</string>
+    <string name="alias_removed_for_safety">出于安全考虑已移除</string>
+    <string name="alias_removed_for_safety_description">此别名已被移除，因为它看起来可能被用来冒充他人。</string>
 </resources>

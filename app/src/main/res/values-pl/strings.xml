@@ -314,6 +314,7 @@
     <string name="draft_saved">Zapisano wersję roboczą</string>
     <string name="e2e_recipient_description">Wiadomości do tego odbiorcy są szyfrowane jego kluczem tożsamości. Tylko on może je przeczytać.</string>
     <string name="transit_recipient_description">Wiadomości do tego odbiorcy są szyfrowane w tranzycie za pomocą TLS. Serwer odbiorcy może je przeczytać.</string>
+    <string name="transit_from_aster_description">Ta wiadomość pochodzi od firmy Aster, więc firma znała jej treść w chwili wysyłki. Jest chroniona w tranzycie, ale nie jest szyfrowana end-to-end.</string>
     <string name="format">Formatowanie</string>
     <string name="bold">Pogrubienie</string>
     <string name="italic">Kursywa</string>
@@ -1255,7 +1256,6 @@
     <string name="pgp_encrypted_subject">Wiadomość zaszyfrowana</string>
     <string name="pgp_encrypted_body">Ta wiadomość jest zaszyfrowana PGP. Aby ją przeczytać, otwórz aplikację internetową Aster na urządzeniu z odpowiednim kluczem PGP.</string>
     <string name="no_folders_yet_create">Brak folderów. Aby utworzyć folder, otwórz Ustawienia &gt; Foldery.</string>
-    <string name="no_labels_yet_create">Brak etykiet. Aby utworzyć etykietę, otwórz Ustawienia &gt; Etykiety.</string>
     <string name="clipboard_label_referral">Link polecający</string>
     <string name="clipboard_label_identity_fingerprint">Odcisk klucza tożsamości</string>
     <string name="clipboard_label_identity_public_key">Klucz publiczny tożsamości</string>
@@ -2081,6 +2081,11 @@
     <string name="remote_image_prefetch_needs_always">Aby z tego korzystać, ustaw ładowanie zdalnych obrazów na Zawsze ładuj.</string>
     <string name="remote_image_clear_title">Wyczyść zapisane obrazy</string>
     <string name="remote_image_clear_subtitle">Usuwa obrazy zapisane na tym urządzeniu.</string>
+    <string name="trusted_image_domains_label">Zaufane domeny obrazów</string>
+    <string name="trusted_image_domains_description">Obrazy ładują się automatycznie w zweryfikowanych wiadomościach z tych domen.</string>
+    <string name="trusted_image_domains_empty">Nie masz zaufanych domen. Aby dodać domenę, otwórz wiadomość z ukrytymi obrazami.</string>
+    <string name="trusted_image_domains_full">Liczba zaufanych domen jest ograniczona do %1$d. Aby dodać kolejną, usuń jedną w ustawieniach.</string>
+    <string name="trusted_image_domains_remove">Usuń %1$s</string>
     <string name="remote_image_cache_cleared">Zapisane obrazy zostały wyczyszczone</string>
     <string name="block_remote_images_subtitle_security">Zapobiegaj ładowaniu przez wiadomości e-mail obrazów przechowywanych na zewnętrznych serwerach</string>
     <string name="block_remote_images_info_title">Blokuj zdalne obrazy</string>
@@ -4049,4 +4054,10 @@
     <string name="copy_display_address">Kopiuj adres wyświetlany</string>
     <string name="copy_aster_address">Kopiuj adres Aster</string>
     <string name="plan_required_for_display_address">Plan %1$s jest wymagany do wyboru adresu wyświetlanego</string>
+    <string name="sending_limited_title">Wysyłanie ograniczone</string>
+    <string name="sending_limited_body_upgrade">Ograniczyliśmy wysyłanie na tym koncie na czas sprawdzania nietypowej aktywności. Nadal możesz czytać, przeszukiwać i eksportować całą swoją pocztę. Przejście na płatny plan weryfikuje konto i ponownie włącza wysyłanie.</string>
+    <string name="sending_limited_body">Ograniczyliśmy wysyłanie na tym koncie na czas sprawdzania nietypowej aktywności. Nadal możesz czytać, przeszukiwać i eksportować całą swoją pocztę.</string>
+    <string name="sending_limited_upgrade_action">Ulepsz, aby zweryfikować</string>
+    <string name="alias_removed_for_safety">Usunięto ze względów bezpieczeństwa</string>
+    <string name="alias_removed_for_safety_description">Ten alias został usunięty, ponieważ wyglądał tak, jakby mógł posłużyć do podszywania się pod kogoś innego.</string>
 </resources>

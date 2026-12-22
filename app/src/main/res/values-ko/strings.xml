@@ -314,6 +314,7 @@
     <string name="draft_saved">초안을 저장했습니다</string>
     <string name="e2e_recipient_description">이 수신자에게 보내는 메시지는 상대방의 신원 키로 암호화됩니다. 상대방만 읽을 수 있습니다.</string>
     <string name="transit_recipient_description">이 수신자에게 보내는 메시지는 TLS로 전송 중 암호화됩니다. 수신자의 서버에서 읽을 수도 있습니다.</string>
+    <string name="transit_from_aster_description">이 메시지는 Aster에서 보낸 것이므로 Aster는 보낼 때 그 내용을 알고 있었습니다. 전송 중에는 보호되지만 종단간 암호화되지는 않습니다.</string>
     <string name="format">서식</string>
     <string name="bold">굵게</string>
     <string name="italic">기울임꼴</string>
@@ -1249,7 +1250,6 @@
     <string name="pgp_encrypted_subject">암호화된 메시지</string>
     <string name="pgp_encrypted_body">이 메시지는 PGP로 암호화되어 있습니다. 일치하는 PGP 키가 있는 기기에서 Aster 웹 앱을 열어 읽어보세요.</string>
     <string name="no_folders_yet_create">아직 폴더가 없습니다. 만들려면 설정 &gt; 폴더를 여세요.</string>
-    <string name="no_labels_yet_create">아직 라벨이 없습니다. 만들려면 설정 &gt; 라벨을 여세요.</string>
     <string name="clipboard_label_referral">추천 링크</string>
     <string name="clipboard_label_identity_fingerprint">신원 지문</string>
     <string name="clipboard_label_identity_public_key">신원 공개 키</string>
@@ -2063,6 +2063,11 @@
     <string name="remote_image_prefetch_needs_always">이 기능을 사용하려면 원격 이미지 불러오기를 항상 불러오기로 설정하세요.</string>
     <string name="remote_image_clear_title">저장된 이미지 지우기</string>
     <string name="remote_image_clear_subtitle">이 기기에 저장된 이미지를 삭제합니다.</string>
+    <string name="trusted_image_domains_label">신뢰하는 이미지 도메인</string>
+    <string name="trusted_image_domains_description">이 도메인에서 온 인증된 이메일에서는 이미지를 자동으로 불러옵니다.</string>
+    <string name="trusted_image_domains_empty">신뢰하는 도메인이 없습니다. 추가하려면 이미지가 숨겨진 이메일을 여세요.</string>
+    <string name="trusted_image_domains_full">도메인은 최대 %1$d개까지 신뢰할 수 있습니다. 다른 도메인을 추가하려면 설정에서 하나를 삭제하세요.</string>
+    <string name="trusted_image_domains_remove">%1$s 삭제</string>
     <string name="remote_image_cache_cleared">저장된 이미지를 지웠습니다</string>
     <string name="block_remote_images_subtitle_security">외부 서버에 호스팅된 이미지를 이메일에서 불러오지 않습니다</string>
     <string name="block_remote_images_info_title">원격 이미지 차단</string>
@@ -3949,4 +3954,10 @@
     <string name="copy_display_address">표시 주소 복사</string>
     <string name="copy_aster_address">Aster 주소 복사</string>
     <string name="plan_required_for_display_address">표시 주소를 선택하려면 %1$s 요금제가 필요합니다</string>
+    <string name="sending_limited_title">보내기가 제한됨</string>
+    <string name="sending_limited_body_upgrade">평소와 다른 활동을 검토하는 동안 이 계정의 보내기를 제한했습니다. 모든 메일을 계속 읽고 검색하고 내보낼 수 있습니다. 유료 요금제로 업그레이드하면 계정이 인증되고 보내기가 다시 켜집니다.</string>
+    <string name="sending_limited_body">평소와 다른 활동을 검토하는 동안 이 계정의 보내기를 제한했습니다. 모든 메일을 계속 읽고 검색하고 내보낼 수 있습니다.</string>
+    <string name="sending_limited_upgrade_action">업그레이드하여 인증</string>
+    <string name="alias_removed_for_safety">안전을 위해 삭제됨</string>
+    <string name="alias_removed_for_safety_description">이 별칭은 다른 사람을 사칭하는 데 사용될 수 있는 것으로 보여 삭제되었습니다.</string>
 </resources>

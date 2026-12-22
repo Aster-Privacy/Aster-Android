@@ -696,6 +696,9 @@ class ApiClient(
                 parse_error_details(body),
             ).also {
                 if (server_code == ACCOUNT_SUSPENDED_CODE) AuthEventBus.emit_suspended()
+                if (server_code == SENDING_LIMITED_CODE) {
+                    SendingLimitBus.on_refused(it.details["can_verify_by_upgrade"] != "false")
+                }
             }
             404 -> ApiError.NotFoundError
             413 -> ApiError.AttachmentTooLarge(detail.ifBlank { "attachment too large" })

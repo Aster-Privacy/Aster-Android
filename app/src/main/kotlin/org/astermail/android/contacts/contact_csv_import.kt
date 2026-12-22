@@ -113,6 +113,7 @@ private val SIMPLE_HEADERS = mapOf(
     "nickname" to "nickname",
     "nick name" to "nickname",
     "short name" to "nickname",
+    "pronouns" to "pronouns",
     "name" to "full_name",
     "full name" to "full_name",
     "display name" to "full_name",
@@ -583,7 +584,7 @@ private fun build_csv_contact(
         when (mapped) {
             "full_name" -> full_name = value
             "first_name", "last_name", "company", "job_title", "birthday",
-            "middle_name", "nickname", "department", "name_suffix", "name_prefix",
+            "middle_name", "nickname", "department", "name_suffix", "name_prefix", "pronouns",
             -> singles.putIfAbsent(mapped, value)
             "emails" -> emails.slot(key) { CsvSlot() }.also {
                 it.implied_type = implied_type
@@ -781,6 +782,7 @@ private fun build_csv_contact(
         work_phone = work_slot(ordered_phones),
         company = singles["company"].orEmpty(),
         title = singles["job_title"].orEmpty(),
+        pronouns = clean_pronouns(singles["pronouns"].orEmpty()),
         address = primary_address?.optString("street", "").orEmpty(),
         city = primary_address?.optString("city", "").orEmpty(),
         region = primary_address?.optString("state", "").orEmpty(),

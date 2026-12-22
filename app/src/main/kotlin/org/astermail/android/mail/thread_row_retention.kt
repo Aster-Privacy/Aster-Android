@@ -28,7 +28,31 @@ internal val thread_unavailable_retry_delays_ms = listOf(3_000L, 10_000L, 30_000
 internal fun ThreadMessageDecrypted.is_content_unavailable(): Boolean =
     is_body_pending && needs_thread_envelope_refill(raw_item)
 
+internal fun ThreadMessageDecrypted.has_verified_content_over(other: ThreadMessageDecrypted): Boolean =
+    e2e_verified && !other.e2e_verified && has_readable_body() && other.has_readable_body() &&
+        (body_text != other.body_text || body_html != other.body_html || subject != other.subject)
+
+private fun ThreadMessageDecrypted.with_state_of(incoming: ThreadMessageDecrypted): ThreadMessageDecrypted = copy(
+    is_read = incoming.is_read,
+    is_trashed = incoming.is_trashed,
+    raw_item = raw_item.copy(
+        send_status = incoming.raw_item.send_status,
+        send_error = incoming.raw_item.send_error,
+        is_read = incoming.raw_item.is_read,
+        is_starred = incoming.raw_item.is_starred,
+        is_trashed = incoming.raw_item.is_trashed,
+        reactions = incoming.raw_item.reactions,
+    ),
+)
+
+internal fun opened_message_subject(messages: List<ThreadMessageDecrypted>, opened_id: String): String? =
+    messages.firstOrNull { it.id == opened_id }
+        ?.takeIf { it.has_readable_body() && !it.is_pgp_placeholder }
+        ?.subject
+        ?.ifBlank { null }
+
 internal fun keep_loaded_row(earlier: ThreadMessageDecrypted, incoming: ThreadMessageDecrypted): ThreadMessageDecrypted {
+    if (earlier.has_verified_content_over(incoming)) return earlier.with_state_of(incoming)
     if (!incoming.is_content_unavailable()) {
         return if (earlier.has_readable_body() && !incoming.has_readable_body()) earlier else incoming
     }

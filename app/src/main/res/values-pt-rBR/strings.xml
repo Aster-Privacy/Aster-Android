@@ -313,6 +313,7 @@
     <string name="draft_saved">Rascunho salvo</string>
     <string name="e2e_recipient_description">As mensagens para este destinatário são criptografadas com a chave de identidade dele. Só o destinatário pode lê-las.</string>
     <string name="transit_recipient_description">Mensagens para este destinatário são criptografadas em trânsito usando TLS. O servidor do destinatário pode conseguir lê-las.</string>
+    <string name="transit_from_aster_description">Esta mensagem é da Aster, então a Aster conhecia o conteúdo ao enviá-la. Ela está protegida em trânsito, mas não é criptografada de ponta a ponta.</string>
     <string name="format">Formatar</string>
     <string name="bold">Negrito</string>
     <string name="italic">Itálico</string>
@@ -1239,7 +1240,7 @@
         <item quantity="many">Sua senha mudou. %1$d e-mails enviados foram criptografados com uma senha anterior e continuam bloqueados. Para desbloqueá-los, toque em Recuperar dados no banner no topo da sua caixa de entrada.</item>
         <item quantity="other">Sua senha mudou. %1$d e-mails enviados foram criptografados com uma senha anterior e continuam bloqueados. Para desbloqueá-los, toque em Recuperar dados no banner no topo da sua caixa de entrada.</item>
     </plurals>
-    <string name="compose_email_hint">Escrever e-mail</string>
+    <string name="compose_email_hint">Redigir e-mail</string>
     <string name="snooze_later_today">Mais tarde hoje</string>
     <string name="snooze_tomorrow_morning">Amanhã de manhã</string>
     <string name="snooze_this_weekend">Neste fim de semana</string>
@@ -1252,7 +1253,6 @@
     <string name="pgp_encrypted_subject">Mensagem criptografada</string>
     <string name="pgp_encrypted_body">Esta mensagem está criptografada com PGP. Abra o app web do Aster em um dispositivo que tenha a chave PGP correspondente para lê-la.</string>
     <string name="no_folders_yet_create">Nenhuma pasta ainda. Para criar uma, abra Configurações &gt; Pastas.</string>
-    <string name="no_labels_yet_create">Nenhuma etiqueta ainda. Para criar uma, abra Configurações &gt; Etiquetas.</string>
     <string name="clipboard_label_referral">Link de indicação</string>
     <string name="clipboard_label_identity_fingerprint">Impressão digital de identidade</string>
     <string name="clipboard_label_identity_public_key">Chave pública de identidade</string>
@@ -2039,9 +2039,9 @@
     <string name="reply_include_quoted_subtitle">Cada resposta começa com a mensagem original citada abaixo do seu texto</string>
     <string name="reply_prefix_subject">Adicionar Re: ao assunto</string>
     <string name="reply_prefix_subject_subtitle">Coloca Re: antes do assunto original quando você responde</string>
-    <string name="compose_from_selected_alias">Escrever a partir do alias selecionado</string>
+    <string name="compose_from_selected_alias">Redigir a partir do alias selecionado</string>
     <string name="compose_from_selected_alias_subtitle">Novas mensagens usam como remetente o alias que você abriu na barra lateral</string>
-    <string name="compose_from_selected_alias_info_title">Escrever a partir do alias selecionado</string>
+    <string name="compose_from_selected_alias_info_title">Redigir a partir do alias selecionado</string>
     <string name="compose_from_selected_alias_info_desc">Quando esta opção está ativada, uma nova mensagem que você começa com um alias aberto na barra lateral é enviada por esse alias. Respostas, encaminhamentos e rascunhos mantêm o próprio remetente, e você ainda pode alterar o endereço De antes de enviar.</string>
     <string name="section_account_protection">Proteção da conta</string>
     <string name="protection_score">Pontuação de proteção</string>
@@ -2072,6 +2072,11 @@
     <string name="remote_image_prefetch_needs_always">Para usar esta opção, defina Carregamento de imagens remotas como Sempre carregar.</string>
     <string name="remote_image_clear_title">Limpar imagens salvas</string>
     <string name="remote_image_clear_subtitle">Exclui as imagens salvas neste dispositivo.</string>
+    <string name="trusted_image_domains_label">Domínios de imagens confiáveis</string>
+    <string name="trusted_image_domains_description">As imagens são carregadas automaticamente em e-mails verificados desses domínios.</string>
+    <string name="trusted_image_domains_empty">Você ainda não confia em nenhum domínio. Para adicionar um, abra um e-mail com imagens ocultas.</string>
+    <string name="trusted_image_domains_full">Você pode confiar em até %1$d domínios. Para adicionar outro, remova um nas Configurações.</string>
+    <string name="trusted_image_domains_remove">Remover %1$s</string>
     <string name="remote_image_cache_cleared">Imagens salvas limpas</string>
     <string name="block_remote_images_subtitle_security">Impede o carregamento automático de imagens de servidores externos.</string>
     <string name="block_remote_images_info_title">Bloquear imagens remotas</string>
@@ -4007,4 +4012,10 @@
     <string name="copy_display_address">Copiar endereço de exibição</string>
     <string name="copy_aster_address">Copiar endereço Aster</string>
     <string name="plan_required_for_display_address">Plano %1$s necessário para escolher um endereço de exibição</string>
+    <string name="sending_limited_title">O envio está limitado</string>
+    <string name="sending_limited_body_upgrade">Limitamos o envio nesta conta enquanto analisamos uma atividade incomum. Você ainda pode ler, pesquisar e exportar todos os seus e-mails. A atualização para um plano pago verifica sua conta e reativa o envio.</string>
+    <string name="sending_limited_body">Limitamos o envio nesta conta enquanto analisamos uma atividade incomum. Você ainda pode ler, pesquisar e exportar todos os seus e-mails.</string>
+    <string name="sending_limited_upgrade_action">Atualizar para verificar</string>
+    <string name="alias_removed_for_safety">Removido por segurança</string>
+    <string name="alias_removed_for_safety_description">Este alias foi removido porque parecia que poderia ser usado para se passar por outra pessoa.</string>
 </resources>
