@@ -178,8 +178,26 @@ class AppLockStore @Inject constructor(
     private val _reveal_started = MutableStateFlow(false)
     val reveal_started: StateFlow<Boolean> = _reveal_started.asStateFlow()
 
-    fun begin_reveal() {
+    private val reveal_generation = java.util.concurrent.atomic.AtomicLong(0L)
+
+    fun reveal_token(): Long = reveal_generation.get()
+
+    fun begin_reveal(token: Long): Boolean {
+        if (!may_reveal(token)) return false
         _reveal_started.value = true
+        return true
+    }
+
+    fun complete_reveal(token: Long): Boolean {
+        if (!may_reveal(token)) return false
+        mark_session_unlocked()
+        return true
+    }
+
+    private fun may_reveal(token: Long): Boolean {
+        if (!_is_locked.value || reveal_generation.get() == token) return true
+        engage_lock()
+        return false
     }
 
     fun cancel_reveal() {
@@ -264,6 +282,7 @@ class AppLockStore @Inject constructor(
     }
 
     private fun engage_lock() {
+        reveal_generation.incrementAndGet()
         _is_locked.value = true
         _reveal_started.value = false
         LockKeyHolder.close()
@@ -292,6 +311,8 @@ class AppLockStore @Inject constructor(
 
     fun on_background(): Long? {
         if (!is_configured()) return null
+        reveal_generation.incrementAndGet()
+        if (_is_locked.value && _reveal_started.value) engage_lock()
         val current = timeout()
         val external = session.external_flow_active()
         if (session.on_leave(current)) {
