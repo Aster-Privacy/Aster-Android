@@ -414,6 +414,9 @@ internal fun count_external_content(html: String, report: EmailHtmlSanitizer.Tra
     return ExternalContentCounts(report.image_count, report.pixel_count, fonts, css, items)
 }
 
+internal fun offered_image_domain(domain: String?, counts: ExternalContentCounts): String? =
+    domain.takeIf { counts.image_count > 0 }
+
 internal data class MessageContentAnalysis(
     val tracker_report: EmailHtmlSanitizer.TrackerReport = EmailHtmlSanitizer.TrackerReport(),
     val external_counts: ExternalContentCounts = ExternalContentCounts(0, 0, 0, 0),
@@ -4372,7 +4375,7 @@ internal fun expanded_message(
                     counts = external_counts,
                     on_allow_once = if (offer_load_once) on_load_external else null,
                     on_always_allow = if (offer_always_allow) on_always_allow_external else null,
-                    trust_domain = image_domain.domain,
+                    trust_domain = offered_image_domain(image_domain.domain, external_counts),
                     on_trust_domain = on_trust_image_domain,
                     on_show_trackers = if (tracker_report.total > 0) ({ show_tracker_details = true }) else null,
                 )
