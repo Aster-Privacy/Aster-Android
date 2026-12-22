@@ -21,15 +21,26 @@
 
 package org.astermail.android.mail
 
+import io.mockk.every
+import io.mockk.mockk
+import org.astermail.android.api.mail.ThreadMessageItem
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 class ReactionRestrictionTest {
 
     private val me = "me@astermail.org"
+
+    @Before
+    fun reset_before() = HostedRecipientDirectory.clear()
+
+    @After
+    fun reset_after() = HostedRecipientDirectory.clear()
 
     private fun restriction(
         item_type: String = "received",
@@ -63,6 +74,8 @@ class ReactionRestrictionTest {
 
     @Test
     fun require_encryption_blocks_reactions_to_outside_senders() {
+        HostedRecipientDirectory.record("friend@outside.example", internal = false)
+        HostedRecipientDirectory.record("friend@custom-domain.example", internal = false)
         assertEquals(
             ReactionRestriction.require_encryption,
             restriction(sender_email = "friend@outside.example", require_encryption = true),
@@ -86,6 +99,7 @@ class ReactionRestrictionTest {
 
     @Test
     fun require_encryption_checks_the_recipient_of_a_reaction_to_your_own_message() {
+        HostedRecipientDirectory.record("friend@outside.example", internal = false)
         assertEquals(
             ReactionRestriction.require_encryption,
             restriction(
@@ -415,5 +429,45 @@ class ReactionRestrictionTest {
         assertEquals("friend@example.com", reaction_recipient("a.b@corp.example", listOf("friend@example.com"), "ab@corp.example"))
         assertEquals("a.b@corp.example.net", reaction_recipient("a.b@corp.example.net", listOf("friend@example.com"), "ab@corp.example"))
         assertEquals("friend@example.com", reaction_recipient("a.lias@astermail.org", listOf("friend@example.com"), "alias@astermail.org"))
+    }
+
+    @Test
+    fun require_encryption_allows_reactions_to_aster_users_on_custom_domains() {
+        assertNull(restriction(sender_email = "friend@custom-domain.example", require_encryption = true))
+        HostedRecipientDirectory.record("friend@custom-domain.example", internal = true)
+        assertNull(restriction(sender_email = "friend@custom-domain.example", require_encryption = true))
+    }
+
+    private fun thread_message(
+        is_external: Boolean?,
+        e2e_verified: Boolean = false,
+        pgp_encrypted: Boolean = false,
+    ): ThreadMessageDecrypted {
+        val raw = mockk<ThreadMessageItem>(relaxed = true)
+        every { raw.is_external } returns is_external
+        return ThreadMessageDecrypted(
+            id = "msg_1",
+            sender_name = "Friend",
+            sender_email = "friend@outside.example",
+            to_label = "me",
+            timestamp = "2026-12-01T10:00:00Z",
+            body_text = "text",
+            body_html = null,
+            is_encrypted = true,
+            is_read = true,
+            raw_item = raw,
+            subject = "Plans",
+            pgp_encrypted = pgp_encrypted,
+            e2e_verified = e2e_verified,
+        )
+    }
+
+    @Test
+    fun only_a_message_that_arrived_readable_counts_as_readable() {
+        assertFalse(arrived_encrypted(thread_message(is_external = true)))
+        assertTrue(arrived_encrypted(thread_message(is_external = true, pgp_encrypted = true)))
+        assertTrue(arrived_encrypted(thread_message(is_external = true, e2e_verified = true)))
+        assertTrue(arrived_encrypted(thread_message(is_external = false)))
+        assertTrue(arrived_encrypted(thread_message(is_external = null)))
     }
 }

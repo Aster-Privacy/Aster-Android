@@ -4065,4 +4065,9 @@
     <string name="sending_limited_upgrade_action">Mettre à niveau pour vérifier</string>
     <string name="alias_removed_for_safety">Supprimé par sécurité</string>
     <string name="alias_removed_for_safety_description">Cet alias a été supprimé, car il semblait pouvoir servir à usurper l\'identité de quelqu\'un d\'autre.</string>
+    <string name="route_change_title">Envoyer sans chiffrement de bout en bout ?</string>
+    <string name="route_change_message">Cet appareil possède un enregistrement de chiffrement de bout en bout pour %1$s, mais le serveur signale maintenant une adresse extérieure à Aster. Si vous continuez, ce message est envoyé sans chiffrement de bout en bout et le serveur peut le lire. Vérifiez avec le destinataire par un autre canal avant d’envoyer.</string>
+    <string name="route_change_confirm">Envoyer sans chiffrement</string>
+    <string name="route_change_notice">Cet appareil possède un enregistrement de chiffrement de bout en bout pour %1$s, mais le serveur signale maintenant une adresse extérieure à Aster. Vérifiez avec le destinataire par un autre canal avant d’envoyer.</string>
+    <string name="recipient_lookup_unavailable">Impossible de confirmer comment distribuer le message à %1$s. Vérifiez votre connexion et réessayez.</string>
 </resources>

@@ -4145,4 +4145,9 @@
     <string name="sending_limited_upgrade_action">الترقية للتحقق</string>
     <string name="alias_removed_for_safety">أُزيل حفاظًا على السلامة</string>
     <string name="alias_removed_for_safety_description">أُزيل هذا الاسم المستعار لأنه بدا أنه قد يُستخدم لانتحال شخصية شخص آخر.</string>
+    <string name="route_change_title">هل تريد الإرسال بدون تشفير تام بين الطرفين؟</string>
+    <string name="route_change_message">يوجد على هذا الجهاز سجل تشفير تام بين الطرفين لـ %1$s، لكن الخادم يفيد الآن بأن العنوان خارج Aster. إذا تابعت، ستُرسل هذه الرسالة بدون تشفير تام بين الطرفين، ويمكن للخادم قراءتها. تحقق مع المُستلِم عبر قناة أخرى قبل الإرسال.</string>
+    <string name="route_change_confirm">الإرسال بدون تشفير</string>
+    <string name="route_change_notice">يوجد على هذا الجهاز سجل تشفير تام بين الطرفين لـ %1$s، لكن الخادم يفيد الآن بأن العنوان خارج Aster. تحقق مع المُستلِم عبر قناة أخرى قبل الإرسال.</string>
+    <string name="recipient_lookup_unavailable">تعذر التأكد من طريقة التسليم إلى %1$s. تحقق من اتصالك وحاول مرة أخرى.</string>
 </resources>

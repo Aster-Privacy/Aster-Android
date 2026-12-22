@@ -178,11 +178,17 @@ fun reaction_restriction(
     if (normalize(sender_email).isEmpty()) return ReactionRestriction.no_recipient
     val recipient = reaction_recipient(sender_email, to_addresses, user_email, is_own_address)
     if (recipient != null && !PinIdentity.trims_alike(recipient)) return ReactionRestriction.no_recipient
-    if (require_encryption && recipient != null && !is_aster_domain_recipient(recipient)) {
+    if (require_encryption && recipient != null && !is_internal_recipient(recipient) &&
+        !HostedRecipientDirectory.needs_lookup(recipient)
+    ) {
         return ReactionRestriction.require_encryption
     }
     return null
 }
+
+fun arrived_encrypted(message: ThreadMessageDecrypted): Boolean =
+    message.e2e_verified || message.pgp_encrypted || message.is_pgp_placeholder || message.own_sealed ||
+        message.sent_encryption_scope != null || message.raw_item.is_external != true
 
 fun is_handshake_floor_refusal(error: Throwable): Boolean =
     generateSequence(error) { it.cause }.take(MAX_REFUSAL_CAUSE_DEPTH).any { it is HandshakeFloorRefusedException }

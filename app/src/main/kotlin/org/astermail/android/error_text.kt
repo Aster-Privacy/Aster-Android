@@ -29,6 +29,8 @@ import org.astermail.android.api.server_supplied_detail
 import org.astermail.android.auth.LegacyLoginSaltException
 import org.astermail.android.auth.LoginSaltCheck
 import org.astermail.android.guard.guard_specific_error_text
+import org.astermail.android.mail.ratchet.RecipientLookupUnavailableException
+import org.astermail.android.mail.ratchet.RecipientRouteUnconfirmedException
 
 const val FAMILY_2FA_REQUIRED_CODE = "FAMILY_2FA_REQUIRED"
 const val PENDING_LOGIN_EXPIRED_CODE = "PENDING_LOGIN_EXPIRED"
@@ -173,8 +175,21 @@ internal fun is_inline_image_rejection(t: Throwable): Boolean {
     return error.messages.any { it.contains("contentid", ignoreCase = true) || it.contains("content-id", ignoreCase = true) }
 }
 
+private const val ROUTE_ERROR_CAUSE_DEPTH = 8
+
+internal fun recipient_route_error_text(context: Context, t: Throwable): String? {
+    val causes = generateSequence(t) { it.cause }.take(ROUTE_ERROR_CAUSE_DEPTH).toList()
+    causes.filterIsInstance<RecipientRouteUnconfirmedException>().firstOrNull()?.let { refusal ->
+        return context.getString(R.string.route_change_notice, refusal.recipients.joinToString(", "))
+    }
+    val recipient = causes.filterIsInstance<RecipientLookupUnavailableException>().firstOrNull()?.recipient
+    if (recipient.isNullOrBlank()) return null
+    return context.getString(R.string.recipient_lookup_unavailable, recipient)
+}
+
 fun localized_api_error(context: Context, t: Throwable, fallback: String): String {
     if (t is CancellationException) throw t
+    recipient_route_error_text(context, t)?.let { return it }
     localized_server_code(context, t)?.let { return it }
     guard_specific_error_text(context, t)?.let { return it }
     server_code_of(t)?.let { code ->

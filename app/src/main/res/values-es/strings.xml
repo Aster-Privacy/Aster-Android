@@ -4037,4 +4037,9 @@
     <string name="sending_limited_upgrade_action">Mejorar para verificar</string>
     <string name="alias_removed_for_safety">Eliminado por seguridad</string>
     <string name="alias_removed_for_safety_description">Este alias se eliminó porque parecía que podía usarse para suplantar la identidad de otra persona.</string>
+    <string name="route_change_title">¿Enviar sin cifrado de extremo a extremo?</string>
+    <string name="route_change_message">Este dispositivo tiene un registro de cifrado de extremo a extremo para %1$s, pero el servidor indica ahora una dirección externa a Aster. Si continúas, este mensaje se envía sin cifrado de extremo a extremo y el servidor puede leerlo. Compruébalo con el destinatario por otro canal antes de enviar.</string>
+    <string name="route_change_confirm">Enviar sin cifrado</string>
+    <string name="route_change_notice">Este dispositivo tiene un registro de cifrado de extremo a extremo para %1$s, pero el servidor indica ahora una dirección externa a Aster. Compruébalo con el destinatario por otro canal antes de enviar.</string>
+    <string name="recipient_lookup_unavailable">No se pudo confirmar cómo entregar el mensaje a %1$s. Comprueba tu conexión y vuelve a intentarlo.</string>
 </resources>

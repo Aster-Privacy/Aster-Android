@@ -6788,4 +6788,81 @@ class RatchetDecryptorTest {
             )
         }
     }
+
+    private fun store_with_previous_keys(fixture: Fixture): SessionKeyStore = SessionKeyStore(null).also { store ->
+        seed_session_key_store(store, fixture.receiver_keys)
+        store.put_ratchet_previous_keys(
+            JSONArray().put(
+                JSONObject()
+                    .put("ratchet_identity_key", fixture.receiver_keys.identity_jwk)
+                    .put("ratchet_signed_prekey", fixture.receiver_keys.spk_jwk)
+                    .put("ratchet_signed_prekey_public", fixture.receiver_keys.spk_public_b64),
+            ).toString(),
+        )
+    }
+
+    private suspend fun open_under_two_key_sets(
+        saved: MutableList<RatchetState>,
+        escrow: MessageEscrow,
+        second_opening: (String) -> String,
+    ): Pair<String?, Int> {
+        val fixture = build_fixture()
+        val enc0 = DoubleRatchet.encrypt(fixture.sender_state, "hello kchaos")
+        val body = envelope_json(fixture.sender_identity_raw, recipient_data_for(fixture, enc0))
+        val decryptor = chain_decryptor(
+            fixture,
+            stateful_store(saved),
+            real_pin_store(),
+            mockk(relaxed = true),
+            escrow,
+            store_with_previous_keys(fixture),
+        )
+        var openings = 0
+        mockkObject(DoubleRatchet)
+        try {
+            every { DoubleRatchet.decrypt(any(), any()) } answers {
+                val text = callOriginal()
+                openings += 1
+                if (openings == 2) second_opening(text) else text
+            }
+            val opened = decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_key_sets")
+            return opened to openings
+        } finally {
+            unmockkObject(DoubleRatchet)
+        }
+    }
+
+    @Test
+    fun `a message that opens to different texts under two key sets stays closed`() = runTest {
+        val saved = mutableListOf<RatchetState>()
+        val escrow = escrow_returning(null)
+
+        val (text, openings) = open_under_two_key_sets(saved, escrow) { "other text" }
+
+        assertEquals(2, openings)
+        assertEquals(RATCHET_UNDECRYPTABLE_SENTINEL, text)
+        assertTrue(saved.isEmpty())
+        coVerify(exactly = 0) { escrow.fetch_bound(any(), any(), any()) }
+    }
+
+    @Test
+    fun `a message that opens to the same text under two key sets is shown`() = runTest {
+        val saved = mutableListOf<RatchetState>()
+
+        val (text, openings) = open_under_two_key_sets(saved, escrow_returning(null)) { it }
+
+        assertEquals(2, openings)
+        assertEquals("hello kchaos", text)
+        assertTrue(saved.isNotEmpty())
+    }
+
+    @Test
+    fun `a message that opens under only one of two key sets is shown`() = runTest {
+        val saved = mutableListOf<RatchetState>()
+
+        val (text, _) = open_under_two_key_sets(saved, escrow_returning(null)) { error("does not open") }
+
+        assertEquals("hello kchaos", text)
+        assertTrue(saved.isNotEmpty())
+    }
 }

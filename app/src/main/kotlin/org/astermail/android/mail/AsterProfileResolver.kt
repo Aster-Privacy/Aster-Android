@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.astermail.android.api.auth.AuthApi
 import org.astermail.android.api.auth.PublicProfile
 
@@ -45,6 +46,8 @@ private const val PROFILE_STORE_FILE = "aster_peer_profiles.json"
 private const val PROFILE_STORE_MAX_ENTRIES = 400
 private const val PROFILE_STORE_MAX_PICTURE_CHARS = 48 * 1024
 private const val PROFILE_STORE_SAVE_DELAY_MS = 1500L
+private const val LOOKUP_SETTINGS_CHECKS = 10
+private const val LOOKUP_SETTINGS_WAIT_MS = 500L
 
 private val profile_store_json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
 
@@ -90,6 +93,7 @@ object AsterProfileResolverHolder {
 @Singleton
 class AsterProfileResolver @Inject constructor(
     private val auth_api_provider: dagger.Lazy<AuthApi>,
+    private val lookup_settings: SenderLookupSettings? = null,
 ) {
     private val auth_api: AuthApi
         get() = auth_api_provider.get()
@@ -217,6 +221,7 @@ class AsterProfileResolver @Inject constructor(
             .take(MAX_PROFILE_LOOKUP_BATCH)
             .toList()
         if (wanted.isEmpty()) return
+        if (!withContext(Dispatchers.IO) { lookups_allowed() == true }) return
         val fetched = auth_api.batch_profiles(wanted).profiles
         synchronized(clear_generation) {
             if (clear_generation.get() != generation) return
@@ -262,8 +267,27 @@ class AsterProfileResolver @Inject constructor(
         )
     }
 
+    private fun lookups_allowed(): Boolean? = if (lookup_settings == null) true else lookup_settings.lookups_allowed()
+
+    private suspend fun await_lookups_allowed(): Boolean {
+        repeat(LOOKUP_SETTINGS_CHECKS) {
+            lookups_allowed()?.let { return it }
+            delay(LOOKUP_SETTINGS_WAIT_MS)
+        }
+        return lookups_allowed() == true
+    }
+
+    private fun mark_without_profile(emails: List<String>, generation: Long): Boolean =
+        synchronized(clear_generation) {
+            if (clear_generation.get() != generation) return@synchronized false
+            val current = _profiles.value
+            _profiles.value = current + emails.filter { !current.containsKey(it) }.associateWith { null }
+            true
+        }
+
     private suspend fun flush() {
         val job = currentCoroutineContext()[Job]
+        val allowed = await_lookups_allowed()
         val to_query: List<String>
         val generation: Long
         synchronized(clear_generation) {
@@ -274,6 +298,10 @@ class AsterProfileResolver @Inject constructor(
             flush_job = null
         }
         if (to_query.isEmpty()) return
+        if (!allowed) {
+            mark_without_profile(to_query, generation)
+            return
+        }
         for (chunk in to_query.chunked(MAX_PROFILE_LOOKUP_BATCH)) {
             try {
                 val resp = auth_api.batch_profiles(chunk)
@@ -294,14 +322,7 @@ class AsterProfileResolver @Inject constructor(
                 throw c
             } catch (t: Throwable) {
                 if (BuildConfig.DEBUG) android.util.Log.w("AsterProfileResolver", "batch_profiles failed: ${t.javaClass.simpleName}")
-                synchronized(clear_generation) {
-                    if (clear_generation.get() != generation) return
-                    val current = _profiles.value.toMutableMap()
-                    for (email in chunk) {
-                        if (!current.containsKey(email)) current[email] = null
-                    }
-                    _profiles.value = current
-                }
+                if (!mark_without_profile(chunk, generation)) return
             }
         }
     }

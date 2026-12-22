@@ -4036,4 +4036,9 @@
     <string name="sending_limited_upgrade_action">Atualizar para verificar</string>
     <string name="alias_removed_for_safety">Removido por segurança</string>
     <string name="alias_removed_for_safety_description">Este alias foi removido porque parecia poder ser usado para se fazer passar por outra pessoa.</string>
+    <string name="route_change_title">Enviar sem encriptação ponto a ponto?</string>
+    <string name="route_change_message">Este dispositivo tem um registo de encriptação ponto a ponto para %1$s, mas o servidor indica agora um endereço fora do Aster. Se continuar, esta mensagem é enviada sem encriptação ponto a ponto e o servidor pode lê-la. Confirme com o destinatário por outro canal antes de enviar.</string>
+    <string name="route_change_confirm">Enviar sem encriptação</string>
+    <string name="route_change_notice">Este dispositivo tem um registo de encriptação ponto a ponto para %1$s, mas o servidor indica agora um endereço fora do Aster. Confirme com o destinatário por outro canal antes de enviar.</string>
+    <string name="recipient_lookup_unavailable">Não foi possível confirmar como entregar a mensagem a %1$s. Verifique a ligação e tente novamente.</string>
 </resources>

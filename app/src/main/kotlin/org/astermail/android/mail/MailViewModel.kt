@@ -608,7 +608,7 @@ class MailViewModel @Inject constructor(
                         emoji = emoji,
                         sender_email = from_email.ifBlank { null },
                         sender_alias_hash = sender_alias_hash,
-                        reply_subject = message.subject,
+                        reply_subject = message.subject.takeUnless { arrived_encrypted(message) },
                         in_reply_to = in_reply_to,
                         allow_non_post_quantum = allow_non_post_quantum,
                         post_quantum_consent = post_quantum_consent,
@@ -738,6 +738,8 @@ class MailViewModel @Inject constructor(
         org.astermail.android.is_sending_limited(error) -> null
         is_handshake_floor_refusal(error) -> context.getString(R.string.e2e_handshake_floor_refused)
         is_reaction_limit_error(error) -> context.getString(R.string.cannot_react_limit)
+        org.astermail.android.recipient_route_error_text(context, error) != null ->
+            org.astermail.android.recipient_route_error_text(context, error)
         error is org.astermail.android.api.ApiError.RateLimited &&
             error.detail.isNotBlank() && error.detail != "rate limited" -> error.detail
         (
@@ -7917,6 +7919,18 @@ class MailViewModel @Inject constructor(
 
     suspend fun require_encryption_setting(): Boolean? = repository.require_encryption_setting()
 
+    suspend fun require_classified_recipients(recipients: List<String>): Result<Unit> =
+        try {
+            Result.success(repository.require_classified_recipients(recipients))
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+
+    suspend fun accept_external_routes(recipients: List<String>): Boolean =
+        repository.accept_external_routes(recipients)
+
     suspend fun verified_external_key_fingerprint_changes(
         recipients: List<String>,
         force_pgp: Boolean? = null,
@@ -8108,6 +8122,13 @@ class MailViewModel @Inject constructor(
     fun trust_new_keys_and_retry(pending_id: String, recipients: List<String>) {
         release_acknowledged(recipients.flatMap { identity_pins.acknowledge_sender(it) })
         retry_failed_send(pending_id)
+    }
+
+    fun accept_external_routes_and_retry(pending_id: String, recipients: List<String>) {
+        viewModelScope.launch {
+            val accepted = runCatching { repository.accept_external_routes(recipients) }.getOrDefault(false)
+            if (accepted) retry_failed_send(pending_id)
+        }
     }
 
     fun discard_failed_send(pending_id: String) {

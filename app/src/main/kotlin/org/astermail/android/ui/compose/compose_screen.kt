@@ -1118,6 +1118,14 @@ private fun compose_screen_content(
         post_quantum_missing = coverage.missing
         return true
     }
+    var route_unconfirmed by remember { mutableStateOf<List<String>>(emptyList()) }
+    fun prompt_route_unconfirmed(t: Throwable): Boolean {
+        val refusal = generateSequence(t) { it.cause }.take(8)
+            .filterIsInstance<org.astermail.android.mail.ratchet.RecipientRouteUnconfirmedException>()
+            .firstOrNull() ?: return false
+        route_unconfirmed = refusal.recipients
+        return true
+    }
     var key_trust_changes by remember {
         mutableStateOf<List<org.astermail.android.mail.RecipientKeyChange>>(emptyList())
     }
@@ -2420,7 +2428,7 @@ private fun compose_screen_content(
                     is_sending = false
                     send_lock.set(false)
                     reopen_draft_after_failed_send()
-                    if (prompt_post_quantum_again(t)) return@fold
+                    if (prompt_route_unconfirmed(t) || prompt_post_quantum_again(t)) return@fold
                     show_send_failure(t)
                 },
             )
@@ -2690,6 +2698,22 @@ private fun compose_screen_content(
                 return@launch
             }
 
+            val route_check = kotlinx.coroutines.withTimeoutOrNull(KEY_TRUST_LOOKUP_TIMEOUT_MS) {
+                mail_vm.require_classified_recipients(snap_to + snap_cc + snap_bcc)
+            }
+            if (route_check == null) {
+                is_sending = false
+                send_lock.set(false)
+                send_error = context.getString(R.string.send_key_check_failed)
+                return@launch
+            }
+            route_check.exceptionOrNull()?.let { route_error ->
+                is_sending = false
+                send_lock.set(false)
+                if (!prompt_route_unconfirmed(route_error)) show_send_failure(route_error)
+                return@launch
+            }
+
             if (!allow_key_change) {
                 val changes = kotlinx.coroutines.withTimeoutOrNull(
                     KEY_TRUST_LOOKUP_TIMEOUT_MS,
@@ -2815,7 +2839,7 @@ private fun compose_screen_content(
                     },
                     onFailure = { t ->
                         reopen_draft_after_failed_send()
-                        if (prompt_post_quantum_again(t)) return@fold
+                        if (prompt_route_unconfirmed(t) || prompt_post_quantum_again(t)) return@fold
                         show_send_failure(t)
                     },
                 )
@@ -2868,7 +2892,7 @@ private fun compose_screen_content(
                     },
                     onFailure = { t ->
                         reopen_draft_after_failed_send()
-                        if (prompt_post_quantum_again(t)) return@fold
+                        if (prompt_route_unconfirmed(t) || prompt_post_quantum_again(t)) return@fold
                         show_send_failure(t)
                     },
                 )
@@ -4073,6 +4097,55 @@ private fun compose_screen_content(
                     ) {
                         Text(
                             text = stringResource(R.string.key_trust_change_confirm),
+                            color = colors.accent_blue,
+                            fontSize = 14.sp,
+                        )
+                    }
+                }
+            },
+        )
+    }
+
+    if (route_unconfirmed.isNotEmpty()) {
+        val pending_routes = route_unconfirmed
+        val route_context = LocalContext.current
+        org.astermail.android.design.components.AsterDialog(
+            on_dismiss = { route_unconfirmed = emptyList() },
+            title = stringResource(R.string.route_change_title),
+            message = stringResource(R.string.route_change_message, pending_routes.joinToString(", ")),
+            footer = {
+                androidx.compose.foundation.layout.FlowRow(
+                    modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(
+                        4.dp,
+                        Alignment.End,
+                    ),
+                ) {
+                    androidx.compose.material3.TextButton(
+                        modifier = androidx.compose.ui.Modifier.testTag("route_change_cancel"),
+                        onClick = { route_unconfirmed = emptyList() },
+                    ) {
+                        Text(
+                            text = stringResource(R.string.cancel),
+                            color = colors.text_secondary,
+                            fontSize = 14.sp,
+                        )
+                    }
+                    androidx.compose.material3.TextButton(
+                        modifier = androidx.compose.ui.Modifier.testTag("route_change_confirm"),
+                        onClick = {
+                            route_unconfirmed = emptyList()
+                            scope.launch {
+                                if (mail_vm.accept_external_routes(pending_routes)) {
+                                    do_send(skip_from_guard = true)
+                                } else {
+                                    send_error = route_context.getString(R.string.send_key_check_failed)
+                                }
+                            }
+                        },
+                    ) {
+                        Text(
+                            text = stringResource(R.string.route_change_confirm),
                             color = colors.accent_blue,
                             fontSize = 14.sp,
                         )

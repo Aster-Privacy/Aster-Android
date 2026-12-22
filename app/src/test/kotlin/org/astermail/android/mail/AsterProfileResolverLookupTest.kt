@@ -22,6 +22,7 @@ package org.astermail.android.mail
 
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import kotlinx.coroutines.CompletableDeferred
@@ -143,5 +144,55 @@ class AsterProfileResolverLookupTest {
         subject.prime("one@astermail.org", "One", picture)
         subject.clear()
         assertTrue(subject.profiles.value.isEmpty())
+    }
+
+    private fun settings(allowed: () -> Boolean?): SenderLookupSettings =
+        mockk { every { lookups_allowed() } answers { allowed() } }
+
+    private suspend fun wait_for(subject: AsterProfileResolver, email: String) = withTimeout(10_000L) {
+        while (!subject.profiles.value.containsKey(email)) delay(20L)
+    }
+
+    @Test
+    fun `no lookup is made while lookups are off`() = runBlocking {
+        val api = mockk<AuthApi>()
+        val subject = AsterProfileResolver(dagger.Lazy { api }, settings { false })
+        subject.resolve_pictures(listOf("one@astermail.org"))
+        assertNull(subject.resolve_picture("one@astermail.org"))
+        subject.request("two@astermail.org")
+        wait_for(subject, "two@astermail.org")
+        assertNull(subject.profiles.value["two@astermail.org"])
+        coVerify(exactly = 0) { api.batch_profiles(any()) }
+    }
+
+    @Test
+    fun `lookups start once they are turned on`() = runBlocking {
+        val api = mockk<AuthApi>()
+        coEvery { api.batch_profiles(any()) } returns BatchProfilesResponse(
+            mapOf("one@astermail.org" to PublicProfile(profile_picture = picture)),
+        )
+        var allowed = false
+        val subject = AsterProfileResolver(dagger.Lazy { api }, settings { allowed })
+        assertNull(subject.resolve_picture("one@astermail.org"))
+        allowed = true
+        assertEquals(picture, subject.resolve_picture("one@astermail.org"))
+        coVerify(exactly = 1) { api.batch_profiles(any()) }
+    }
+
+    @Test
+    fun `a requested sender waits until the settings are known`() = runBlocking {
+        val api = mockk<AuthApi>()
+        coEvery { api.batch_profiles(any()) } returns BatchProfilesResponse(
+            mapOf("one@astermail.org" to PublicProfile(profile_picture = picture)),
+        )
+        val checks = java.util.concurrent.atomic.AtomicInteger(0)
+        val subject = AsterProfileResolver(
+            dagger.Lazy { api },
+            settings { if (checks.incrementAndGet() == 1) null else true },
+        )
+        subject.request("one@astermail.org")
+        wait_for(subject, "one@astermail.org")
+        assertEquals(picture, subject.profiles.value["one@astermail.org"]?.profile_picture)
+        assertEquals(2, checks.get())
     }
 }

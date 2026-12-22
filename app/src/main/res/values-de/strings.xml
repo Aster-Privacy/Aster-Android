@@ -4011,4 +4011,9 @@
     <string name="sending_limited_upgrade_action">Zum Verifizieren upgraden</string>
     <string name="alias_removed_for_safety">Aus Sicherheitsgründen entfernt</string>
     <string name="alias_removed_for_safety_description">Dieser Alias wurde entfernt, weil er den Anschein erweckte, dass sich damit jemand als eine andere Person ausgeben könnte.</string>
+    <string name="route_change_title">Ohne Ende-zu-Ende-Verschlüsselung senden?</string>
+    <string name="route_change_message">Auf diesem Gerät ist für %1$s ein Eintrag zur Ende-zu-Ende-Verschlüsselung gespeichert, aber der Server meldet jetzt eine Adresse außerhalb von Aster. Wenn Sie fortfahren, wird diese Nachricht ohne Ende-zu-Ende-Verschlüsselung gesendet und der Server kann sie lesen. Klären Sie das über einen anderen Kanal mit der Empfängerin oder dem Empfänger, bevor Sie senden.</string>
+    <string name="route_change_confirm">Ohne Verschlüsselung senden</string>
+    <string name="route_change_notice">Auf diesem Gerät ist für %1$s ein Eintrag zur Ende-zu-Ende-Verschlüsselung gespeichert, aber der Server meldet jetzt eine Adresse außerhalb von Aster. Klären Sie das über einen anderen Kanal mit der Empfängerin oder dem Empfänger, bevor Sie senden.</string>
+    <string name="recipient_lookup_unavailable">Es konnte nicht bestätigt werden, wie die Nachricht an %1$s zugestellt wird. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.</string>
 </resources>
