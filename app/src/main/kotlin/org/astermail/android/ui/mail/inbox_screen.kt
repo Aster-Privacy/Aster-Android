@@ -21,6 +21,7 @@
 
 package org.astermail.android.ui.mail
 
+import org.astermail.android.ui.family.family_invite_item
 import org.astermail.android.ui.common.keeps_toast_above
 import org.astermail.android.ui.common.aster_modal_sheet
 import org.astermail.android.ui.common.vertical_scroll_with_indicator
@@ -756,45 +757,19 @@ fun InboxScreen(
     val show_storage_nudge = storage_nudge_level != null &&
         storage_nudge_account != null &&
         !is_storage_nudge_dismissed(storage_nudge_stored, storage_nudge_level, System.currentTimeMillis())
+    val family_invite = org.astermail.android.ui.family.family_invite_notice_host(current_folder == "inbox")
     val found_us = org.astermail.android.ui.survey.found_us_host(
         account_id = settings_state.user?.user_id,
-        is_blocked = show_payment_failed_banner || renewal_approval_url != null || show_storage_nudge || show_locked_data_banner || show_external_account_banner,
+        is_blocked = show_payment_failed_banner || renewal_approval_url != null || show_storage_nudge || show_locked_data_banner || show_external_account_banner || family_invite.is_visible,
     )
     val two_factor_reminder = org.astermail.android.ui.onboarding.two_factor_banner_host(
         account_id = settings_state.user?.user_id,
-        is_blocked = current_folder != "inbox" || found_us.is_banner_visible || show_payment_failed_banner || renewal_approval_url != null,
+        is_blocked = current_folder != "inbox" || found_us.is_banner_visible || show_payment_failed_banner || renewal_approval_url != null || family_invite.is_visible,
         settings_vm = settings_vm,
         on_turn_on = on_open_two_factor,
     )
-    val storage_nudge_play = org.astermail.android.billing.remember_play_install()
-    LaunchedEffect(show_storage_nudge) {
-        if (!show_storage_nudge) return@LaunchedEffect
-        if (billing_state.storage_addons == null) billing_vm.load_storage_addons()
-        if (storage_nudge_play) billing_vm.load_play_offers()
-    }
-    val storage_nudge_quotes = if (storage_nudge_play) {
-        org.astermail.android.billing.play_storage_addon_quotes(
-            billing_state.storage_addons?.available_addons.orEmpty(),
-            billing_state.play_offers,
-            billing_state.play_addon_products,
-        )
-    } else {
-        org.astermail.android.billing.card_storage_addon_quotes(billing_state.storage_addons?.available_addons.orEmpty())
-    }
-    val storage_nudge_offer = pick_storage_nudge_offer(storage_nudge_quotes, storage_nudge_used, storage_nudge_total)
-    val storage_nudge_currency = billing_state.play_currency?.takeIf { storage_nudge_play && billing_state.play_enabled }
-        ?: settings_state.subscription?.currency?.takeIf { it.isNotBlank() }
-        ?: billing_state.subscription?.currency?.takeIf { it.isNotBlank() }
-        ?: "usd"
-    val storage_nudge_offer_text = storage_nudge_offer?.let { quote ->
-        val price = quote.monthly_label
-            ?: org.astermail.android.billing.format_money((quote.monthly_cents ?: 0).toLong(), storage_nudge_currency)
-        stringResource(R.string.storage_nudge_offer, quote.name, price)
-    } ?: stringResource(R.string.storage_nudge_offer_generic)
-    val storage_nudge_usage_text = stringResource(
-        R.string.storage_used_of_total,
-        org.astermail.android.ui.settings.detail.format_storage_short(storage_nudge_used),
-        org.astermail.android.ui.settings.detail.format_storage_short(storage_nudge_total),
+    val storage_nudge_text = storage_nudge_text_for(
+        show_storage_nudge, storage_nudge_used, storage_nudge_total, settings_state, billing_vm, billing_state,
     )
     LaunchedEffect(Unit) { billing_vm.load_onboarding_checklist(force = false) }
     val onboarding = billing_state.onboarding
@@ -2332,7 +2307,7 @@ fun InboxScreen(
 
     inbox_refresh_effects(
         list_state, scroll_scope, scroll_scope_key, top_thread_key,
-        drag_selecting || fast_scroll_drag.dragging, show_storage_nudge && !select_mode,
+        drag_selecting || fast_scroll_drag.dragging, (show_storage_nudge || family_invite.is_visible) && !select_mode,
     )
 
     val latest_top_thread_key by rememberUpdatedState(top_thread_key)
@@ -2588,7 +2563,9 @@ fun InboxScreen(
                     LaunchedEffect(Unit) { empty_state_seen = true }
                     org.astermail.android.ui.common.overscroll_stretch(
                         modifier = Modifier.padding(top = header_height_dp).then(handoff),
-                    ) { empty_inbox_state(current_folder) }
+                    ) {
+                        org.astermail.android.ui.family.family_invite_above(family_invite) { empty_inbox_state(current_folder) }
+                    }
                 } else if (filter_empty_state_wanted(filter_active, server_filtered, threads.isEmpty(), listed_threads.isEmpty())) {
                     if (threads.isEmpty()) LaunchedEffect(Unit) { empty_state_seen = true }
                     org.astermail.android.ui.common.overscroll_stretch(
@@ -2811,14 +2788,15 @@ fun InboxScreen(
                             bottom = list_bottom_pad,
                         ),
                     ) {
+                        family_invite_item(family_invite, select_mode, row_fade_in_spec.takeIf { list_items_animate })
                         if (show_storage_nudge && storage_nudge_level != null && !select_mode) {
                             item(key = "_storage_nudge", contentType = "storage_nudge") {
                                 Box(modifier = Modifier.fillMaxWidth().then(if (list_items_animate) Modifier.animateItem(fadeInSpec = row_fade_in_spec) else Modifier)) {
                                     storage_nudge_banner(
                                         tier = storage_nudge_level,
                                         percent = storage_nudge_pct,
-                                        usage_text = storage_nudge_usage_text,
-                                        offer_text = storage_nudge_offer_text,
+                                        usage_text = storage_nudge_text.usage,
+                                        offer_text = storage_nudge_text.offer,
                                         on_free_up = on_open_storage,
                                         on_get_storage = on_open_storage_addons,
                                         on_dismiss = {
@@ -3718,6 +3696,50 @@ fun InboxScreen(
             )
         }
     }
+}
+
+private class storage_nudge_text(val usage: String, val offer: String)
+
+@Composable
+private fun storage_nudge_text_for(
+    show_storage_nudge: Boolean,
+    storage_nudge_used: Long,
+    storage_nudge_total: Long,
+    settings_state: org.astermail.android.settings.SettingsUiState,
+    billing_vm: org.astermail.android.billing.BillingViewModel,
+    billing_state: org.astermail.android.billing.BillingUiState,
+): storage_nudge_text {
+    val storage_nudge_play = org.astermail.android.billing.remember_play_install()
+    LaunchedEffect(show_storage_nudge) {
+        if (!show_storage_nudge) return@LaunchedEffect
+        if (billing_state.storage_addons == null) billing_vm.load_storage_addons()
+        if (storage_nudge_play) billing_vm.load_play_offers()
+    }
+    val storage_nudge_quotes = if (storage_nudge_play) {
+        org.astermail.android.billing.play_storage_addon_quotes(
+            billing_state.storage_addons?.available_addons.orEmpty(),
+            billing_state.play_offers,
+            billing_state.play_addon_products,
+        )
+    } else {
+        org.astermail.android.billing.card_storage_addon_quotes(billing_state.storage_addons?.available_addons.orEmpty())
+    }
+    val storage_nudge_offer = pick_storage_nudge_offer(storage_nudge_quotes, storage_nudge_used, storage_nudge_total)
+    val storage_nudge_currency = billing_state.play_currency?.takeIf { storage_nudge_play && billing_state.play_enabled }
+        ?: settings_state.subscription?.currency?.takeIf { it.isNotBlank() }
+        ?: billing_state.subscription?.currency?.takeIf { it.isNotBlank() }
+        ?: "usd"
+    val storage_nudge_offer_text = storage_nudge_offer?.let { quote ->
+        val price = quote.monthly_label
+            ?: org.astermail.android.billing.format_money((quote.monthly_cents ?: 0).toLong(), storage_nudge_currency)
+        stringResource(R.string.storage_nudge_offer, quote.name, price)
+    } ?: stringResource(R.string.storage_nudge_offer_generic)
+    val storage_nudge_usage_text = stringResource(
+        R.string.storage_used_of_total,
+        org.astermail.android.ui.settings.detail.format_storage_short(storage_nudge_used),
+        org.astermail.android.ui.settings.detail.format_storage_short(storage_nudge_total),
+    )
+    return storage_nudge_text(usage = storage_nudge_usage_text, offer = storage_nudge_offer_text)
 }
 
 internal data class quick_switch_folder(

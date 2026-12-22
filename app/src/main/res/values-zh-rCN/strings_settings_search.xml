@@ -38,7 +38,7 @@
     <string name="search_keywords_aliases">别名, 隐藏邮箱, 隐藏地址, 一次性, 临时邮箱</string>
     <string name="search_keywords_domains">自定义域名, 自有域名, 购买域名</string>
     <string name="search_keywords_referral">邀请, 邀请好友, 分享, 奖励, 推荐</string>
-    <string name="search_keywords_family">家庭套餐, 成员, 孩子, 儿童, 家庭</string>
+    <string name="search_keywords_family">家庭套餐, 成员, 孩子, 儿童, 家庭, 邀请, 加入</string>
     <string name="search_keywords_trusted_devices">设备, 手机, 电脑, 已知设备</string>
     <string name="search_keywords_link_device">配对, 二维码, 关联手机, 扫描</string>
     <string name="search_keywords_privacy">跟踪, 跟踪器, 数据, 已读回执</string>
