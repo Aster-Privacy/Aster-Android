@@ -37,6 +37,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -278,8 +279,9 @@ class DomainAnnouncementScreenshotTest(private val dark: Boolean) {
         wait_for(text(R.string.address_change_review_title))
         button(R.string.continue_action).assertIsNotEnabled()
         compose_rule.onNode(hasSetTextAction()).performScrollTo().performTextInput("robin.lee@aster.me")
+        compose_rule.mainClock.advanceTimeBy(1_000)
         compose_rule.waitForIdle()
-        val field = compose_rule.onNode(hasSetTextAction()).fetchSemanticsNode()
+        val field = compose_rule.onNodeWithTag("address_change_confirm").fetchSemanticsNode()
         assertEquals(field.size.height.toFloat(), field.boundsInRoot.height, 1f)
         save("06_change_address_review")
         button(R.string.continue_action).performClick()

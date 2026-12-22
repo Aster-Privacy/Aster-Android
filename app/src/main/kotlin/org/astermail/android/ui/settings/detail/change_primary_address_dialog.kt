@@ -21,6 +21,9 @@
 
 package org.astermail.android.ui.settings.detail
 
+import org.astermail.android.design.keep_visible_above_keyboard
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -148,7 +151,7 @@ internal fun change_primary_address_dialog(
     AsterDialog(
         on_dismiss = { if (!state.busy) on_dismiss() },
         is_busy = state.busy,
-        max_content_height = 640.dp,
+        max_content_height = Dp.Infinity,
         content_key = state.step,
         title = when (state.step) {
             PrimaryAddressStep.INTRO -> stringResource(R.string.address_change_title)
@@ -389,6 +392,9 @@ internal fun change_primary_address_dialog(
                                 R.string.address_change_type_to_confirm,
                                 state.new_address,
                             ),
+                            modifier = Modifier
+                                .keep_visible_above_keyboard()
+                                .testTag("address_change_confirm"),
                             keyboard_options = KeyboardOptions(
                                 keyboardType = KeyboardType.Email,
                             ),

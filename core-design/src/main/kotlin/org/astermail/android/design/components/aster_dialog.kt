@@ -231,7 +231,7 @@ fun AsterDialog(
         Surface(
             modifier = Modifier
                 .widthIn(max = dialog_max_width)
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = 16.dp, vertical = 16.dp)
                 .graphicsLayer {
                     alpha = content_progress
                     scaleX = enter_scale.value
