@@ -375,6 +375,8 @@
     <string name="guard_setup_failed_confirm">Aster 无法确认是你本人。</string>
     <string name="guard_setup_failed_keys">Aster 无法在此手机上创建密钥。</string>
     <string name="guard_setup_failed_register">Aster 无法注册此手机。</string>
+    <string name="guard_setup_key_lost">此手机的 Aster Guard 密钥已失效。如需创建新密钥，请再次确认是您本人。</string>
+    <string name="guard_error_keys_not_saved">Aster 无法保存密钥。请检查此手机是否有可用存储空间，然后重试。</string>
     <string name="guard_setup_phase_active">%1$s：进行中</string>
     <string name="guard_setup_phase_done">%1$s：已完成</string>
     <string name="guard_setup_phase_pending">%1$s</string>

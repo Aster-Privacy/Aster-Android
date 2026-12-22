@@ -402,6 +402,8 @@
     <string name="guard_setup_failed_confirm">Aster не смог подтвердить, что это вы.</string>
     <string name="guard_setup_failed_keys">Aster не смог создать ключи на этом телефоне.</string>
     <string name="guard_setup_failed_register">Aster не смог зарегистрировать этот телефон.</string>
+    <string name="guard_setup_key_lost">Ключ Aster Guard на этом телефоне перестал работать. Чтобы создать новый, ещё раз подтвердите, что это вы.</string>
+    <string name="guard_error_keys_not_saved">Aster не смог сохранить ключи. Проверьте, есть ли на этом телефоне свободное место, и повторите попытку.</string>
     <string name="guard_setup_phase_active">%1$s: выполняется</string>
     <string name="guard_setup_phase_done">%1$s: готово</string>
     <string name="guard_setup_phase_pending">%1$s</string>

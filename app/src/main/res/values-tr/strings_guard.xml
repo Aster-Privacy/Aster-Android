@@ -384,6 +384,8 @@
     <string name="guard_setup_failed_confirm">Aster sizin olduğunuzu doğrulayamadı.</string>
     <string name="guard_setup_failed_keys">Aster bu telefonda anahtar oluşturamadı.</string>
     <string name="guard_setup_failed_register">Aster bu telefonu kaydedemedi.</string>
+    <string name="guard_setup_key_lost">Bu telefonun Aster Guard anahtarı artık çalışmıyor. Yeni bir anahtar oluşturmak için siz olduğunuzu yeniden onaylayın.</string>
+    <string name="guard_error_keys_not_saved">Aster anahtarları kaydedemedi. Bu telefonda boş depolama alanı olduğunu kontrol edip yeniden deneyin.</string>
     <string name="guard_setup_phase_active">%1$s: sürüyor</string>
     <string name="guard_setup_phase_done">%1$s: tamamlandı</string>
     <string name="guard_setup_phase_pending">%1$s</string>

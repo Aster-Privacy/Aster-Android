@@ -384,6 +384,8 @@
     <string name="guard_setup_failed_confirm">Aster konnte nicht bestätigen, dass du es bist.</string>
     <string name="guard_setup_failed_keys">Aster konnte auf diesem Telefon keine Schlüssel erstellen.</string>
     <string name="guard_setup_failed_register">Aster konnte dieses Telefon nicht registrieren.</string>
+    <string name="guard_setup_key_lost">Der Aster Guard-Schlüssel dieses Telefons funktioniert nicht mehr. Bestätigen Sie erneut Ihre Identität, um einen neuen zu erstellen.</string>
+    <string name="guard_error_keys_not_saved">Aster konnte die Schlüssel nicht speichern. Prüfen Sie, ob auf diesem Telefon Speicherplatz frei ist, und versuchen Sie es erneut.</string>
     <string name="guard_setup_phase_active">%1$s: läuft</string>
     <string name="guard_setup_phase_done">%1$s: erledigt</string>
     <string name="guard_setup_phase_pending">%1$s</string>

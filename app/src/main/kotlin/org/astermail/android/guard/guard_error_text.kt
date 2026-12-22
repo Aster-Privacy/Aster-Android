@@ -42,6 +42,7 @@ import org.astermail.android.api.GUARD_ENVELOPE_UNSUPPORTED_CODE
 import org.astermail.android.api.GUARD_INVALID_KEY_CODE
 import org.astermail.android.api.GUARD_LAST_DEVICE_CODE
 import org.astermail.android.api.GUARD_MOBILE_DEVICE_REQUIRED_CODE
+import org.astermail.android.api.GUARD_MOBILE_SETUP_REQUIRED_CODE
 import org.astermail.android.api.GUARD_NO_APPROVER_CODE
 import org.astermail.android.api.GUARD_NOT_ALLOWED_CODE
 import org.astermail.android.api.GUARD_PAUSED_CODE
@@ -144,6 +145,7 @@ fun guard_error_string_res(code: String?): Int? = when (code) {
     GUARD_BACKUP_DEVICE_REQUIRED_CODE -> R.string.guard_error_backup_device_required
     GUARD_NO_APPROVER_CODE -> R.string.guard_error_no_approver
     GUARD_MOBILE_DEVICE_REQUIRED_CODE -> R.string.guard_error_phone_device_required
+    GUARD_MOBILE_SETUP_REQUIRED_CODE -> R.string.guard_error_device_type_invalid
     TOTP_CODE_REPLAYED_CODE -> R.string.guard_step_up_code_used
     else -> null
 }
@@ -170,6 +172,8 @@ private fun guard_base_error_message(t: Throwable, now: Instant): guard_error_me
     is ApiError.GuardDevicePending -> guard_parse_instant(t.activates_at)
         ?.let { guard_error_message(R.string.guard_error_device_pending, it) }
         ?: guard_error_message(R.string.guard_error_device_pending_no_time)
+    is ApiError.UpgradeRequired -> guard_error_message(R.string.error_client_upgrade_required)
+    is GuardKeysNotSavedException -> guard_error_message(R.string.guard_error_keys_not_saved)
     is ApiError.GuardRequired -> guard_error_message(R.string.guard_error_required)
     is ApiError.NetworkError, is java.io.IOException -> guard_error_message(R.string.error_no_connection)
     is ApiError.ServerError -> guard_error_message(R.string.guard_error_server)

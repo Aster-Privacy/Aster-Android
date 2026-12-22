@@ -442,23 +442,24 @@ class RatchetBootstrapService @Inject constructor(
     }
 
     private suspend fun sync_vault_with_server(): Boolean {
+        val owner = session_key_store.get_user_id() ?: return false
         val result = runCatching { keys_api.fetch_current_vault() }
             .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
             .getOrDefault(CurrentVaultResult.Unavailable)
         return when (result) {
-            is CurrentVaultResult.Available -> adopt_server_vault(result.encrypted_vault, result.vault_nonce, result.vault_kdf_iterations, result.vault_recovered_write_count)
+            is CurrentVaultResult.Available -> adopt_server_vault(owner, result.encrypted_vault, result.vault_nonce, result.vault_kdf_iterations, result.vault_recovered_write_count)
             CurrentVaultResult.Missing -> true
             CurrentVaultResult.Unavailable -> false
         }
     }
 
     private fun adopt_server_vault(
+        owner: String,
         encrypted_vault_b64: String,
         vault_nonce_b64: String,
         reported_iterations: Int?,
         recovered_write_count: Long? = null,
     ): Boolean {
-        val owner = session_key_store.get_user_id() ?: return false
         val passphrase = session_key_store.get_passphrase() ?: return false
         val unwrapped_iterations = runCatching {
             val unwrapped = try {
@@ -485,7 +486,10 @@ class RatchetBootstrapService @Inject constructor(
             debug_log("server vault did not decrypt with the stored passphrase")
             return false
         }
-        session_key_store.put_encrypted_vault(encrypted_vault_b64, vault_nonce_b64, unwrapped_iterations!!)
+        val stored = session_key_store.write_for_owner(owner) {
+            session_key_store.put_encrypted_vault(encrypted_vault_b64, vault_nonce_b64, unwrapped_iterations!!)
+        }
+        if (!stored) return false
         debug_log("adopted newer server vault into the session cache")
         return true
     }

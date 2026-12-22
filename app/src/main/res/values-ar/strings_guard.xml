@@ -420,6 +420,8 @@
     <string name="guard_setup_failed_confirm">تعذّر على Aster التأكد من هويتك.</string>
     <string name="guard_setup_failed_keys">تعذّر على Aster إنشاء مفاتيح على هذا الهاتف.</string>
     <string name="guard_setup_failed_register">تعذّر على Aster تسجيل هذا الهاتف.</string>
+    <string name="guard_setup_key_lost">توقّف مفتاح Aster Guard على هذا الهاتف عن العمل. لإنشاء مفتاح جديد، أكّد هويتك مرة أخرى.</string>
+    <string name="guard_error_keys_not_saved">تعذّر على Aster حفظ المفاتيح. تحقّق من توفّر مساحة تخزين على هذا الهاتف، ثم أعد المحاولة.</string>
     <string name="guard_setup_phase_active">%1$s: قيد التنفيذ</string>
     <string name="guard_setup_phase_done">%1$s: تم</string>
     <string name="guard_setup_phase_pending">%1$s</string>

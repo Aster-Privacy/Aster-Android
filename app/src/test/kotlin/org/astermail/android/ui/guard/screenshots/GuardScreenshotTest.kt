@@ -56,7 +56,10 @@ import org.astermail.android.api.guard.GuardThisDevice
 import org.astermail.android.design.AsterMaterial
 import org.astermail.android.design.AsterTheme
 import org.astermail.android.guard.GuardHeldBanner
+import org.astermail.android.guard.GuardKeysNotSavedException
 import org.astermail.android.guard.guard_context_view
+import org.astermail.android.guard.guard_error_message
+import org.astermail.android.guard.guard_error_message_for
 import org.astermail.android.guard.guard_event
 import org.astermail.android.guard.guard_held_notice
 import org.astermail.android.guard.guard_hold_kind
@@ -79,6 +82,7 @@ import org.astermail.android.ui.guard.guard_panic_screen
 import org.astermail.android.ui.guard.guard_panic_state
 import org.astermail.android.ui.guard.guard_security_row
 import org.astermail.android.ui.guard.guard_setup_notice
+import org.astermail.android.ui.guard.guard_setup_phase
 import org.astermail.android.ui.guard.guard_setup_screen
 import org.astermail.android.ui.guard.guard_setup_step
 import org.astermail.android.ui.guard.guard_setup_ui
@@ -237,6 +241,61 @@ class GuardScreenshotTest(private val dark: Boolean) {
                 notice = guard_setup_notice.totp_used,
             ),
         )
+    }
+
+    private fun identity_check(
+        notice: guard_setup_notice,
+        failed_phase: guard_setup_phase? = null,
+        error: guard_error_message? = null,
+    ) = guard_setup_ui(
+        step = guard_setup_step.password,
+        rescue_code = rescue_code,
+        password = typed_text,
+        notice = notice,
+        failed_phase = failed_phase,
+        error = error,
+    )
+
+    @Test
+    fun setup_14_key_lost() = shoot("setup_14_key_lost") { setup(identity_check(guard_setup_notice.key_lost)) }
+
+    @Test
+    @Config(qualifiers = "de-w411dp-h891dp-xxhdpi")
+    fun setup_15_key_lost_de() = shoot("setup_15_key_lost_de") { setup(identity_check(guard_setup_notice.key_lost)) }
+
+    @Test
+    fun setup_16_keys_not_saved() = shoot("setup_16_keys_not_saved") {
+        setup(
+            identity_check(
+                guard_setup_notice.failed,
+                guard_setup_phase.register,
+                guard_error_message_for(GuardKeysNotSavedException()),
+            ),
+        )
+    }
+
+    @Test
+    fun setup_17_update_required() = shoot("setup_17_update_required") {
+        setup(
+            identity_check(
+                guard_setup_notice.failed,
+                guard_setup_phase.register,
+                guard_error_message(R.string.error_client_upgrade_required),
+            ),
+        )
+    }
+
+    @Test
+    fun setup_18_no_screen_lock() = shoot("setup_18_no_screen_lock") {
+        setup(identity_check(guard_setup_notice.no_lock_screen))
+    }
+
+    @Test
+    fun setup_19_locked_out() = shoot("setup_19_locked_out") { setup(identity_check(guard_setup_notice.locked_out)) }
+
+    @Test
+    fun setup_20_join_keys_not_saved() = shoot("setup_20_join_keys_not_saved") {
+        setup(guard_setup_ui(step = guard_setup_step.failed, error = guard_error_message_for(GuardKeysNotSavedException())))
     }
 
     @Test

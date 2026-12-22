@@ -384,6 +384,8 @@
     <string name="guard_setup_failed_confirm">Aster यह पुष्टि नहीं कर सका कि यह आप हैं।</string>
     <string name="guard_setup_failed_keys">Aster इस फ़ोन पर कुंजियां नहीं बना सका।</string>
     <string name="guard_setup_failed_register">Aster इस फ़ोन को रजिस्टर नहीं कर सका।</string>
+    <string name="guard_setup_key_lost">इस फ़ोन की Aster Guard कुंजी ने काम करना बंद कर दिया है। नई कुंजी बनाने के लिए फिर से पुष्टि करें कि यह आप हैं।</string>
+    <string name="guard_error_keys_not_saved">Aster कुंजियां सहेज नहीं सका। देखें कि इस फ़ोन में स्टोरेज खाली है, फिर दोबारा कोशिश करें।</string>
     <string name="guard_setup_phase_active">%1$s: जारी है</string>
     <string name="guard_setup_phase_done">%1$s: पूरा हुआ</string>
     <string name="guard_setup_phase_pending">%1$s</string>

@@ -21,12 +21,14 @@
 
 package org.astermail.android.ui.guard
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import java.security.SecureRandom
 import java.util.UUID
@@ -52,6 +54,7 @@ import org.astermail.android.api.guard.GUARD_DEVICE_TYPE_MOBILE
 import org.astermail.android.api.guard.GuardApi
 import org.astermail.android.api.guard.GuardDeviceKeys
 import org.astermail.android.api.guard.GuardHoldScope
+import org.astermail.android.api.guard.GuardJoinComplete
 import org.astermail.android.api.guard.GuardJoinRequest
 import org.astermail.android.api.guard.GuardSetupRequest
 import org.astermail.android.api.guard.GuardStatus
@@ -67,11 +70,17 @@ import org.astermail.android.crypto.guard.GuardContextSeal
 import org.astermail.android.crypto.guard.GuardDigests
 import org.astermail.android.guard.GuardActionKey
 import org.astermail.android.guard.GuardDeviceStore
+import org.astermail.android.guard.GuardKeyLostException
+import org.astermail.android.guard.GuardKeysNotSavedException
+import org.astermail.android.guard.GuardNoDeviceException
 import org.astermail.android.guard.GuardNoLockScreenException
 import org.astermail.android.guard.GuardPasskeyException
 import org.astermail.android.guard.GuardRepository
+import org.astermail.android.guard.GuardSignFailedException
+import org.astermail.android.guard.LOCKOUT_REASON
 import org.astermail.android.guard.generate_box_keys
 import org.astermail.android.guard.guard_box_keys
+import org.astermail.android.guard.guard_device_is_secure
 import org.astermail.android.guard.guard_passkey_failure
 import org.astermail.android.guard.guard_passkey_failure_for
 import org.astermail.android.guard.guard_passkey_proof
@@ -79,6 +88,7 @@ import org.astermail.android.guard.guard_passkey_sheet
 import org.astermail.android.guard.guard_sign_result
 import org.astermail.android.guard.guard_step_up_field
 import org.astermail.android.guard.guard_signer
+import org.astermail.android.guard.is_guard_device_required
 import org.astermail.android.storage.AccountStore
 
 const val GUARD_ALL_SWITCHES = GuardSwitch.NEW_DEVICE_APPROVAL or GuardSwitch.HOLD_CHANGES or
@@ -104,6 +114,17 @@ fun valid_switches(switches: Int, scopes: Int): Boolean {
     if (switches and GuardSwitch.APPROVE_MAIL_APPS != 0 && switches and GuardSwitch.NEW_DEVICE_APPROVAL == 0) return false
     if (scopes != 0 && switches and GuardSwitch.HOLD_CHANGES == 0) return false
     return true
+}
+
+private fun guard_needs_new_key(t: Throwable): Boolean =
+    t is GuardKeyLostException || t is GuardNoDeviceException || is_guard_device_required(t)
+
+internal fun guard_sign_notice(result: guard_sign_result): guard_setup_notice = when (result) {
+    guard_sign_result.no_lock_screen -> guard_setup_notice.no_lock_screen
+    guard_sign_result.canceled -> guard_setup_notice.canceled
+    guard_sign_result.key_lost -> guard_setup_notice.key_lost
+    guard_sign_result.failed(LOCKOUT_REASON) -> guard_setup_notice.locked_out
+    else -> guard_setup_notice.failed
 }
 
 data class guard_selection(val switches: Int, val scopes: Int)
@@ -177,7 +198,7 @@ enum class guard_setup_step {
 
 enum class guard_setup_phase { keys, confirm, register }
 
-enum class guard_setup_notice { wrong_group, wrong_password, totp_required, totp_used, canceled, no_lock_screen, failed, backup_still_missing }
+enum class guard_setup_notice { wrong_group, wrong_password, totp_required, totp_used, canceled, no_lock_screen, locked_out, key_lost, failed, backup_still_missing }
 
 data class guard_setup_ui(
     val step: guard_setup_step = guard_setup_step.loading,
@@ -220,13 +241,17 @@ interface guard_setup_deps {
 class default_guard_setup_deps(
     private val accounts: AccountStore,
     private val auth: AuthRepository,
+    private val has_screen_lock: () -> Boolean,
 ) : guard_setup_deps {
     private val random = SecureRandom()
     override fun user_id(): UUID? = accounts.get_current_id()?.let { runCatching { UUID.fromString(it) }.getOrNull() }
     override fun new_box_keys(): guard_box_keys = generate_box_keys(random)
     override fun new_action_alias(): String = GuardActionKey.new_alias()
     override suspend fun create_action_key(alias: String): ByteArray =
-        withContext(Dispatchers.IO) { GuardActionKey.create(alias) }
+        withContext(Dispatchers.IO) {
+            if (!has_screen_lock()) throw GuardNoLockScreenException()
+            GuardActionKey.create(alias)
+        }
     override fun delete_action_key(alias: String) = GuardActionKey.delete(alias)
     override fun device_name(): String = org.astermail.android.guard.guard_device_label()
     override fun pick_number(): Int = guard_pick_number(random)
@@ -243,8 +268,11 @@ class default_guard_setup_deps(
 @InstallIn(SingletonComponent::class)
 object GuardSetupModule {
     @Provides
-    fun provide_guard_setup_deps(accounts: AccountStore, auth: AuthRepository): guard_setup_deps =
-        default_guard_setup_deps(accounts, auth)
+    fun provide_guard_setup_deps(
+        @ApplicationContext context: Context,
+        accounts: AccountStore,
+        auth: AuthRepository,
+    ): guard_setup_deps = default_guard_setup_deps(accounts, auth) { guard_device_is_secure(context) }
 }
 
 @HiltViewModel
@@ -260,6 +288,7 @@ class GuardSetupViewModel @Inject constructor(
     private var join_keys: guard_box_keys? = null
     private var join_alias: String? = null
     private var join_request_id: String? = null
+    private var unsaved_join: guard_unsaved_join? = null
     private var poll_job: Job? = null
 
     init {
@@ -315,6 +344,12 @@ class GuardSetupViewModel @Inject constructor(
     }
 
     fun retry() {
+        val unsaved = unsaved_join
+        if (unsaved != null && unsaved.user == deps.user_id()) {
+            finish_join(unsaved)
+            return
+        }
+        drop_join()
         viewModelScope.launch { load() }
     }
 
@@ -429,7 +464,7 @@ class GuardSetupViewModel @Inject constructor(
             val der = when (val result = signer.with_alias(fresh_alias).sign(message)) {
                 is guard_sign_result.signed -> result.der
                 else -> {
-                    to_password(sign_notice(result))
+                    to_unsigned(guard_setup_step.password, result)
                     return
                 }
             }
@@ -466,6 +501,7 @@ class GuardSetupViewModel @Inject constructor(
                     load()
                 }
                 guard_is_disabled(t) -> _state.update { it.copy(step = guard_setup_step.hidden, password = "") }
+                t is GuardNoLockScreenException -> to_password(guard_setup_notice.no_lock_screen)
                 code == TOTP_REQUIRED_CODE -> {
                     _state.update { it.copy(show_totp = true) }
                     to_password(guard_setup_notice.totp_required, t)
@@ -538,6 +574,9 @@ class GuardSetupViewModel @Inject constructor(
             when {
                 guard_is_disabled(t) -> _state.update { it.copy(step = guard_setup_step.hidden, activation_pending = false) }
                 t is GuardNoLockScreenException -> to_activation_retry(guard_setup_notice.no_lock_screen, null)
+                guard_needs_new_key(t) -> to_new_key()
+                t is GuardSignFailedException ->
+                    to_activation_retry(guard_sign_notice(guard_sign_result.failed(t.reason)), null, guard_setup_phase.confirm)
                 else -> to_activation_retry(guard_setup_notice.failed, t)
             }
         }
@@ -557,13 +596,40 @@ class GuardSetupViewModel @Inject constructor(
         )
     }
 
-    private fun to_activation_retry(notice: guard_setup_notice, cause: Throwable?) = _state.update {
+    private fun to_new_key() = _state.update {
+        it.copy(
+            step = guard_setup_step.password,
+            notice = guard_setup_notice.key_lost,
+            passkey_failure = null,
+            phase = null,
+            failed_phase = null,
+            error = null,
+            activation_pending = false,
+        )
+    }
+
+    private fun to_unsigned(step: guard_setup_step, result: guard_sign_result) = _state.update {
+        it.copy(
+            step = step,
+            notice = guard_sign_notice(result),
+            passkey_failure = null,
+            phase = null,
+            failed_phase = guard_setup_phase.confirm,
+            error = null,
+        )
+    }
+
+    private fun to_activation_retry(
+        notice: guard_setup_notice,
+        cause: Throwable?,
+        failed_phase: guard_setup_phase? = null,
+    ) = _state.update {
         it.copy(
             step = guard_setup_step.confirm_rescue,
             notice = notice,
             passkey_failure = null,
             phase = null,
-            failed_phase = null,
+            failed_phase = failed_phase,
             error = cause?.let { t -> org.astermail.android.guard.guard_error_message_for(t) },
         )
     }
@@ -582,11 +648,13 @@ class GuardSetupViewModel @Inject constructor(
         _state.update {
             it.copy(step = guard_setup_step.working, notice = null, phase = guard_setup_phase.keys, failed_phase = null, error = null)
         }
-        drop_join_alias()
+        drop_join()
         val fresh_alias = deps.new_action_alias()
+        var fresh_keys: guard_box_keys? = null
         var joined = false
         try {
             val keys = deps.new_box_keys()
+            fresh_keys = keys
             val action_pk = GuardDigests.compress_p256(deps.create_action_key(fresh_alias))
             val digest = GuardDigests.keys_digest(keys.ed25519_pk, keys.mlkem_pk, keys.x25519_pk, action_pk)
             val nonce = api.setup_nonce().nonce
@@ -595,7 +663,7 @@ class GuardSetupViewModel @Inject constructor(
             val der = when (val result = signer.with_alias(fresh_alias).sign(message)) {
                 is guard_sign_result.signed -> result.der
                 else -> {
-                    _state.update { it.copy(step = guard_setup_step.join_intro, notice = sign_notice(result)) }
+                    to_unsigned(guard_setup_step.join_intro, result)
                     return
                 }
             }
@@ -626,15 +694,26 @@ class GuardSetupViewModel @Inject constructor(
         } catch (t: CancellationException) {
             throw t
         } catch (t: Throwable) {
-            if (api_error_code(t) == GUARD_ALREADY_ON_CODE) load() else to_failed_phase(guard_setup_step.join_intro, t)
+            when {
+                api_error_code(t) == GUARD_ALREADY_ON_CODE -> load()
+                t is GuardNoLockScreenException -> to_unsigned(guard_setup_step.join_intro, guard_sign_result.no_lock_screen)
+                else -> to_failed_phase(guard_setup_step.join_intro, t)
+            }
         } finally {
-            if (!joined) deps.delete_action_key(fresh_alias)
+            if (!joined) {
+                fresh_keys?.wipe_secrets()
+                deps.delete_action_key(fresh_alias)
+            }
         }
     }
 
-    private fun drop_join_alias() {
+    private fun drop_join() {
         join_alias?.let { deps.delete_action_key(it) }
         join_alias = null
+        join_keys?.wipe_secrets()
+        join_keys = null
+        join_request_id = null
+        unsaved_join = null
     }
 
     private fun start_polling() {
@@ -672,23 +751,41 @@ class GuardSetupViewModel @Inject constructor(
             end_join(guard_setup_step.failed)
             return
         }
-        try {
-            val complete = api.join_complete(id)
-            save(user, complete.device_id, complete.code_secret_sealed, keys, alias)
-            join_alias = null
-            end_join(guard_setup_step.join_done)
+        val complete = try {
+            api.join_complete(id)
         } catch (t: CancellationException) {
             throw t
         } catch (t: Throwable) {
             end_join(if (api_error_code(t) == GUARD_REQUEST_GONE_CODE) guard_setup_step.join_expired else guard_setup_step.failed)
+            return
+        }
+        finish_join(guard_unsaved_join(user, complete, keys, alias))
+    }
+
+    private fun finish_join(join: guard_unsaved_join) {
+        try {
+            save(join.user, join.complete.device_id, join.complete.code_secret_sealed, join.keys, join.alias)
+            join_alias = null
+            end_join(guard_setup_step.join_done)
+        } catch (t: GuardKeysNotSavedException) {
+            unsaved_join = join
+            join_request_id = null
+            _state.update {
+                it.copy(
+                    step = guard_setup_step.failed,
+                    join_number = null,
+                    join_fingerprint = null,
+                    error = org.astermail.android.guard.guard_error_message_for(t),
+                )
+            }
+        } catch (t: Throwable) {
+            end_join(guard_setup_step.failed)
         }
     }
 
     private fun end_join(step: guard_setup_step) {
-        drop_join_alias()
-        join_keys = null
-        join_request_id = null
-        _state.update { it.copy(step = step, join_number = null, join_fingerprint = null) }
+        drop_join()
+        _state.update { it.copy(step = step, join_number = null, join_fingerprint = null, error = null) }
     }
 
     fun restart_join() = _state.update { it.copy(step = guard_setup_step.join_intro, notice = null, join_number = null, join_fingerprint = null) }
@@ -703,10 +800,11 @@ class GuardSetupViewModel @Inject constructor(
             keys.mlkem_sk,
         )
         try {
-            store.save_enrollment(
+            val stored = store.save_enrollment(
                 user, device_id, secret, keys.x25519_sk, keys.mlkem_sk, keys.x25519_pk, keys.mlkem_pk, keys.ed25519_pk, keys.ed25519_sk,
                 alias,
             )
+            if (!stored) throw GuardKeysNotSavedException()
         } finally {
             secret.fill(0)
         }
@@ -744,12 +842,6 @@ class GuardSetupViewModel @Inject constructor(
         )
     }
 
-    private fun sign_notice(result: guard_sign_result): guard_setup_notice = when (result) {
-        guard_sign_result.no_lock_screen -> guard_setup_notice.no_lock_screen
-        guard_sign_result.canceled -> guard_setup_notice.canceled
-        else -> guard_setup_notice.failed
-    }
-
     private fun device_keys(k: guard_box_keys, action_pk: ByteArray) = GuardDeviceKeys(
         ed25519_pk = DeviceEnvelope.base64url_encode(k.ed25519_pk),
         mlkem_pk = DeviceEnvelope.base64url_encode(k.mlkem_pk),
@@ -761,9 +853,17 @@ class GuardSetupViewModel @Inject constructor(
 
     override fun onCleared() {
         poll_job?.cancel()
+        drop_join()
         _state.update { it.copy(password = "", totp = "") }
         super.onCleared()
     }
+
+    private class guard_unsaved_join(
+        val user: UUID,
+        val complete: GuardJoinComplete,
+        val keys: guard_box_keys,
+        val alias: String,
+    )
 
     private companion object {
         const val TOTP_REQUIRED_CODE = "TOTP_REQUIRED"

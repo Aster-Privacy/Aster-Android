@@ -226,6 +226,16 @@ fun absorb_rotated_vault(store: SessionKeyStore, vault: JSONObject, sealed: Seal
     if (merged != current) store.put_legacy_keks(merged)
 }
 
+fun absorb_vault_for_owner(
+    store: SessionKeyStore,
+    owner: String?,
+    vault: JSONObject,
+    sealed: SealedVault,
+): Boolean = store.write_for_owner(owner) {
+    if (!sealed.from_server) note_vault_written(sealed)
+    absorb_rotated_vault(store, vault, sealed)
+}
+
 fun local_storage_keys(store: SessionKeyStore): LocalStorageKeys {
     val data_kek = store.get_data_kek()
     val encoded = data_kek?.takeIf { it.size == RESEAL_KEY_LENGTH }?.let(::encode_b64)
@@ -313,15 +323,15 @@ fun session_vault_updater(
     store: SessionKeyStore,
     passphrase_source: () -> ByteArray? = { store.get_passphrase() },
     token_store: TokenStore? = null,
+    owner: String? = store.get_user_id(),
 ): VaultUpdater = VaultUpdater(
     api = api,
     codec = SessionVaultCodec(store, passphrase_source),
     user_id = PublishOwnerSource(store, token_store)::current,
     lock = VaultWriteLock.mutex,
     on_vault_changed = { vault, sealed ->
-        if (!sealed.from_server) note_vault_written(sealed)
-        absorb_rotated_vault(store, vault, sealed)
-        if (!sealed.from_server) StorageRekeyService.note_vault_keys(vault)
+        val absorbed = absorb_vault_for_owner(store, owner, vault, sealed)
+        if (absorbed && !sealed.from_server) StorageRekeyService.note_vault_keys(vault)
     },
     local_keys = { local_storage_keys(store) },
     generation_floor = { store.vault_generation_floor() },
@@ -697,14 +707,16 @@ class StorageRekeyService @Inject constructor(
         is StorageVaultOutcome.Skipped -> null
     }
 
-    private fun rotator(api: ResealApi): StorageVaultRotator = StorageVaultRotator(
+    private fun rotator(
+        api: ResealApi,
+        owner: String? = session_key_store.get_user_id(),
+    ): StorageVaultRotator = StorageVaultRotator(
         api = api,
         codec = SessionVaultCodec(session_key_store),
         user_id = { session_key_store.get_user_id() },
         lock = VaultWriteLock.mutex,
         on_vault_changed = { vault, sealed ->
-            if (!sealed.from_server) note_vault_written(sealed)
-            absorb_rotated_vault(session_key_store, vault, sealed)
+            absorb_vault_for_owner(session_key_store, owner, vault, sealed)
         },
         local_keys = { local_storage_keys(session_key_store) },
         upgrade_on_rotation = true,
