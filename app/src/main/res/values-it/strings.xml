@@ -1388,7 +1388,7 @@
     <string name="post_quantum_downgrade_title">Inviare senza le chiavi post-quantistiche previste?</string>
     <string name="post_quantum_downgrade_message">%1$s pubblica chiavi post-quantistiche, ma il set di chiavi fornito per questo messaggio non ne contiene nessuna. Può dipendere da un problema del server oppure da una manomissione della ricerca delle chiavi. Per mantenere la protezione post-quantistica, annulla e riprova più tardi.</string>
     <string name="post_quantum_unverified_title">Inviare senza crittografia post-quantistica?</string>
-    <string name="post_quantum_unverified_message">%1$s ha chiavi post-quantistiche, ma Aster non ha potuto confermarne l\'autenticità, quindi questo messaggio può usare solo la crittografia end-to-end standard. Riprova tra poco oppure chiedi di aprire Aster per ripubblicare le chiavi.</string>
+    <string name="post_quantum_unverified_message">Aster non ha potuto confermare le chiavi post-quantistiche di %1$s, quindi questo messaggio può usare solo la crittografia end-to-end standard. Riprova tra poco oppure chiedi di aprire Aster per ripubblicare le chiavi.</string>
     <string name="key_trust_change_title">La chiave di crittografia è cambiata</string>
     <string name="key_trust_change_message">La chiave di crittografia di %1$s è cambiata dall’ultima ricerca. Verifica la nuova impronta con il destinatario su un altro canale prima di inviare.</string>
     <string name="key_trust_change_detail">%1$s: prima %2$s, ora %3$s.</string>
@@ -3638,6 +3638,7 @@
     <string name="outbox_failed_detail">Oggetto: %1$s\nA: %2$s</string>
     <string name="outbox_failed_waiting">Messaggi non inviati in attesa: %1$d</string>
     <string name="outbox_failed_reason_post_quantum">Un destinatario non ha ancora pubblicato chiavi post-quantistiche, quindi Aster non ha inviato questo messaggio. Per inviarlo con la crittografia end-to-end standard, tocca Invia comunque.</string>
+    <string name="outbox_failed_reason_post_quantum_unverified">Aster non ha potuto confermare le chiavi post-quantistiche di un destinatario, quindi non ha inviato questo messaggio. Per inviarlo con la crittografia end-to-end standard, tocca Invia comunque.</string>
     <string name="outbox_failed_reason_identity">La chiave di crittografia di un destinatario è cambiata, quindi Aster non ha inviato questo messaggio. Per inviarlo, conferma il cambio di chiave nella posta in arrivo, poi tocca Riprova.</string>
     <string name="outbox_failed_reason_encryption">Aster non è riuscito a crittografare questo messaggio per un destinatario. Puoi riprovare o eliminarlo.</string>
     <string name="outbox_failed_reason_sender_refused">Aster non ha potuto inviare questo messaggio dall’indirizzo nel campo Da. Per inviarlo, apri il messaggio in Bozze e scegli un altro indirizzo.</string>

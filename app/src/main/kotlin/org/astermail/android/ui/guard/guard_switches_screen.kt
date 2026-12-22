@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -52,6 +53,9 @@ import compose.icons.tablericons.Key
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import java.time.Duration
+import java.time.Instant
+import kotlinx.coroutines.delay
 import org.astermail.android.R
 import org.astermail.android.api.guard.GuardDeviceInfo
 import org.astermail.android.api.guard.GuardSwitch
@@ -80,6 +84,8 @@ import org.astermail.android.ui.settings.detail.settings_row_gap
 import org.astermail.android.ui.settings.detail.skeleton_card_list
 import org.astermail.android.ui.settings.detail.skeleton_hero_card
 import org.astermail.android.ui.settings.detail.skeleton_section_label
+
+private const val PAUSE_RECHECK_MS = 60_000L
 
 @Composable
 fun guard_switches_host(
@@ -141,6 +147,7 @@ fun guard_switches_screen(
     on_open: (String) -> Unit,
     rescued: Boolean = false,
     on_refresh: (suspend () -> Unit)? = null,
+    now: () -> Instant = Instant::now,
 ) {
     detail_scaffold(
         title = "",
@@ -161,9 +168,24 @@ fun guard_switches_screen(
             state.load_failed && state.status == null -> load_failed_card(null, on_retry)
             state.status == null -> guard_switches_skeleton()
             !state.guard_on -> guard_switches_off_card(on_open)
-            else -> guard_switches_on_content(state, on_toggle, on_toggle_scope, on_save, on_discard, on_remove, on_open)
+            else -> guard_switches_on_content(state, on_toggle, on_toggle_scope, on_save, on_discard, on_remove, on_open, now)
         }
     }
+}
+
+@Composable
+internal fun remember_active_pause(paused_until: String?, now: () -> Instant): Instant? {
+    val current_now by rememberUpdatedState(now)
+    var active by remember(paused_until) { mutableStateOf(guard_active_pause(paused_until, now())) }
+    LaunchedEffect(paused_until) {
+        while (true) {
+            val read_at = current_now()
+            active = guard_active_pause(paused_until, read_at)
+            val until = active ?: break
+            delay(Duration.between(read_at, until).toMillis().coerceIn(1, PAUSE_RECHECK_MS))
+        }
+    }
+    return active
 }
 
 @Composable
@@ -188,6 +210,7 @@ private fun guard_switches_on_content(
     on_discard: () -> Unit,
     on_remove: (String) -> Unit,
     on_open: (String) -> Unit,
+    now: () -> Instant,
 ) {
     val status = state.status ?: return
     val editable = state.is_guard_device && !state.saving
@@ -199,7 +222,7 @@ private fun guard_switches_on_content(
         error_banner(it)
         Spacer(Modifier.height(AsterSpacing.md))
     }
-    guard_active_pause(state.paused_until)?.let {
+    remember_active_pause(state.paused_until, now)?.let {
         recommendation_note(stringResource(R.string.guard_switches_paused, guard_format_instant(it)))
         Spacer(Modifier.height(AsterSpacing.md))
     }

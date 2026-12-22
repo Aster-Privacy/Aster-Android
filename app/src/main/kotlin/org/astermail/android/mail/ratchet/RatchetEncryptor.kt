@@ -55,8 +55,16 @@ class RecipientKeyUntrustedException(
 class PostQuantumUnavailableException(
     val recipients: List<String>,
     val identities: Map<String, String> = emptyMap(),
-    val keys_unverified: Boolean = false,
-) : Exception("post-quantum key agreement unavailable for ${recipients.joinToString(", ")}")
+    val unverified: List<String> = emptyList(),
+    val downgraded: List<String> = emptyList(),
+) : Exception("post-quantum key agreement unavailable for ${recipients.joinToString(", ")}") {
+    fun coverage(): PostQuantumCoverage = PostQuantumCoverage(
+        missing = recipients,
+        downgraded = downgraded,
+        unverified = unverified,
+        identities = identities,
+    )
+}
 
 enum class PostQuantumRecipientStatus { SUPPORTED, UNSUPPORTED, DOWNGRADED, UNVERIFIED }
 
@@ -111,6 +119,14 @@ internal fun classify_prekey_bundle(
     )
 }
 
+internal fun unsigned_bundle_status(
+    bundle: PrekeyBundleResponse,
+    signature_covers_pq_identity: Boolean,
+): PostQuantumRecipientStatus =
+    classify_prekey_bundle(bundle, signature_covers_pq_identity)
+        .takeIf { it != PostQuantumRecipientStatus.SUPPORTED }
+        ?: PostQuantumRecipientStatus.UNVERIFIED
+
 internal fun session_reused_for_send(
     bootstrap: BootstrapData,
     sender_identity_public: String?,
@@ -152,9 +168,11 @@ internal fun session_post_quantum_status(
 
 private class RecipientEncryption(
     val data: RatchetRecipientData,
-    val post_quantum_signed: Boolean,
+    val post_quantum_status: PostQuantumRecipientStatus,
     val identity_key: String?,
-)
+) {
+    val post_quantum_signed: Boolean get() = post_quantum_status == PostQuantumRecipientStatus.SUPPORTED
+}
 
 @Singleton
 class RatchetEncryptor @Inject constructor(
@@ -320,10 +338,11 @@ class RatchetEncryptor @Inject constructor(
                 unverified.add(recipient_email)
                 continue
             }
-            val established = runCatching {
-                post_quantum_expected(X3dh.derive_conversation_id(sender_email, recipient_email), recipient_email)
-            }.getOrDefault(false)
-            if (status == PostQuantumRecipientStatus.DOWNGRADED || established) downgraded.add(recipient_email)
+            if (status == PostQuantumRecipientStatus.DOWNGRADED ||
+                post_quantum_established(sender_email, recipient_email)
+            ) {
+                downgraded.add(recipient_email)
+            }
         }
         if (without_bundle.isNotEmpty()) {
             for (recipient_email in recipients) {
@@ -414,6 +433,8 @@ class RatchetEncryptor @Inject constructor(
 
         val per_recipient = mutableMapOf<String, RatchetRecipientData>()
         val unsigned_recipients = linkedMapOf<String, String?>()
+        val unverified = mutableSetOf<String>()
+        val downgraded = mutableSetOf<String>()
         for (recipient_email in recipients) {
             val required_identity = own_address_identity
                 ?.takeIf { AddressIdentity.normalize(recipient_email) == own_address }
@@ -445,7 +466,14 @@ class RatchetEncryptor @Inject constructor(
             }
             val key = recipient_email.lowercase(java.util.Locale.ROOT)
             per_recipient[key] = encryption.data
-            if (!encryption.post_quantum_signed) unsigned_recipients[key] = encryption.identity_key
+            if (!encryption.post_quantum_signed) {
+                unsigned_recipients[key] = encryption.identity_key
+                when {
+                    encryption.post_quantum_status == PostQuantumRecipientStatus.UNVERIFIED -> unverified.add(key)
+                    encryption.post_quantum_status == PostQuantumRecipientStatus.DOWNGRADED ||
+                        post_quantum_established(sender_email, recipient_email) -> downgraded.add(key)
+                }
+            }
         }
 
         unsigned_recipients.keys.firstOrNull { key -> refuses_classical_fallback(sender_email, key) }?.let { key ->
@@ -456,6 +484,8 @@ class RatchetEncryptor @Inject constructor(
             throw PostQuantumUnavailableException(
                 refused,
                 refused.mapNotNull { key -> unsigned_recipients[key]?.let { consent_recipient_key(key) to it } }.toMap(),
+                unverified = refused.filter { it in unverified },
+                downgraded = refused.filter { it in downgraded },
             )
         }
 
@@ -798,6 +828,10 @@ class RatchetEncryptor @Inject constructor(
         return bundle
     }
 
+    private fun post_quantum_established(sender_email: String, recipient_email: String): Boolean = runCatching {
+        post_quantum_expected(X3dh.derive_conversation_id(sender_email, recipient_email), recipient_email)
+    }.getOrDefault(false)
+
     private fun post_quantum_expected(conversation_id: String, recipient_email: String): Boolean {
         val established = try {
             identity_pins.is_post_quantum_established(conversation_id)
@@ -936,7 +970,7 @@ class RatchetEncryptor @Inject constructor(
 
         var bundle: PrekeyBundleResponse? = null
         var resolved: ResolvedRecipientBundle? = null
-        var session_pq_signed = false
+        var session_status = PostQuantumRecipientStatus.UNSUPPORTED
 
         if (state != null) {
             val boot = state.bootstrap!!
@@ -955,6 +989,7 @@ class RatchetEncryptor @Inject constructor(
                 } catch (c: kotlinx.coroutines.CancellationException) {
                     throw c
                 } catch (t: Throwable) {
+                    session_status = PostQuantumRecipientStatus.UNVERIFIED
                     null
                 }
                 val advertised_entry = resolved
@@ -967,13 +1002,13 @@ class RatchetEncryptor @Inject constructor(
                     if (!recipient_changed && !advertised.pq_kem_public_key.isNullOrBlank()) {
                         val covers = pq_binding_covered(conversation_id, recipient_email, advertised_entry)
                         recipient_changed = session_restarts_for_signed_pq_key(boot, advertised.pq_kem_public_key, covers)
-                        session_pq_signed = session_post_quantum_status(boot, advertised.pq_kem_public_key, covers) ==
-                            PostQuantumRecipientStatus.SUPPORTED
+                        session_status = session_post_quantum_status(boot, advertised.pq_kem_public_key, covers)
                     }
                 }
             }
             if (!sender_changed && !recipient_changed && X3dh.require_signed_ratchet_keys) {
-                recipient_changed = X3dh.session_below_minimum(boot.x3dh_version) || !session_pq_signed
+                recipient_changed = X3dh.session_below_minimum(boot.x3dh_version) ||
+                    session_status != PostQuantumRecipientStatus.SUPPORTED
             }
             if (sender_changed || recipient_changed) {
                 state = null
@@ -996,7 +1031,7 @@ class RatchetEncryptor @Inject constructor(
         var one_time_prekey_id: Int? = null
         var signed_prekey_id: String? = null
         var initiator_fingerprint: String? = null
-        var post_quantum_signed = false
+        var post_quantum_status = session_status
 
         if (state == null) {
             require_owner(recipient_email)
@@ -1183,12 +1218,17 @@ class RatchetEncryptor @Inject constructor(
                     one_time_prekey_id = x3dh_result.one_time_prekey_id
                     signed_prekey_id = x3dh_result.signed_prekey_id
                 }
-                post_quantum_signed = if (account_binding != null) {
+                val post_quantum_signed = if (account_binding != null) {
                     pq_ciphertext_b64 != null && x3dh_result.pq_mode != X3dh.PqMode.NONE
                 } else {
                     signature_covers_pq_identity &&
                         pq_ciphertext_b64 != null &&
                         x3dh_result.pq_mode == X3dh.PqMode.IDENTITY
+                }
+                post_quantum_status = if (post_quantum_signed) {
+                    PostQuantumRecipientStatus.SUPPORTED
+                } else {
+                    unsigned_bundle_status(resolved_bundle, signature_covers_pq_identity || account_binding != null)
                 }
                 if (account_binding != null && x3dh_result.session_binding != null) {
                     initiator_fingerprint = HandshakeV5.fingerprint_to_hex(account_binding.initiator_fingerprint)
@@ -1222,7 +1262,6 @@ class RatchetEncryptor @Inject constructor(
             if ((boot.x3dh_version ?: X3dh.VERSION_LEGACY) >= HandshakeV5.VERSION) {
                 initiator_fingerprint = boot.initiator_fingerprint
             }
-            post_quantum_signed = session_pq_signed
         }
 
         val recovery_keys = resolve_recovery_lane_keys(bundle, state.bootstrap)
@@ -1298,7 +1337,7 @@ class RatchetEncryptor @Inject constructor(
         )
         return RecipientEncryption(
             data,
-            post_quantum_signed,
+            post_quantum_status,
             state.bootstrap?.recipient_identity_key ?: state.remote_identity_key,
         )
     }

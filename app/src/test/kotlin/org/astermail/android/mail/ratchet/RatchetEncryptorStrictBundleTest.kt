@@ -633,6 +633,67 @@ class RatchetEncryptorStrictBundleTest {
         )
     }
 
+    private suspend fun refused_send(): PostQuantumUnavailableException {
+        val failure = send_without_consent(false).exceptionOrNull()
+        assertTrue("expected a refused send but got $failure", failure is PostQuantumUnavailableException)
+        return failure as PostQuantumUnavailableException
+    }
+
+    @Test
+    fun `a refused send for a recipient without a key reports only a missing key`() = runTest {
+        serve_bundle("")
+
+        val refusal = refused_send()
+
+        assertEquals(listOf(recipient_email), refusal.recipients)
+        assertEquals(emptyList<String>(), refusal.unverified)
+        assertEquals(emptyList<String>(), refusal.downgraded)
+    }
+
+    @Test
+    fun `a refused send for an advertised key that is not signed reports it as unverified`() = runTest {
+        val pq_key = RatchetCrypto.b64_encode(RatchetCrypto.ml_kem_768_generate_keypair().public_key)
+        bundle = bundle.copy(pq_kem_public_key = pq_key)
+        serve_bundle("")
+
+        val refusal = refused_send()
+
+        assertEquals(listOf(recipient_email), refusal.recipients)
+        assertEquals(listOf(recipient_email), refusal.unverified)
+        assertEquals(emptyList<String>(), refusal.downgraded)
+        assertEquals(listOf(recipient_email), refusal.coverage().unverified)
+    }
+
+    @Test
+    fun `a refused send for an established recipient without a key reports a downgrade`() = runTest {
+        serve_bundle("")
+        every { identity_pins.is_post_quantum_established(conversation_id) } returns true
+        every { identity_pins.pinned_fingerprint(conversation_id) } returns "pinned"
+
+        val refusal = refused_send()
+
+        assertEquals(listOf(recipient_email), refusal.recipients)
+        assertEquals(listOf(recipient_email), refusal.downgraded)
+        assertEquals(emptyList<String>(), refusal.unverified)
+        assertEquals(listOf(recipient_email), refusal.coverage().downgraded)
+    }
+
+    @Test
+    fun `a refused send on a session whose keys could not be checked reports them as unverified`() = runTest {
+        serve_bundle("")
+        val saved = mutableListOf<RatchetState>()
+        coEvery { state_store.save(capture(saved)) } returns Unit
+        assertTrue(is_ratchet_envelope(send(false).getOrThrow()))
+        coEvery { state_store.load(conversation_id) } returns saved.last { it.conversation_id == conversation_id }
+        coEvery { ratchet_api.fetch_prekey_bundle(any(), any()) } throws java.io.IOException("offline")
+
+        val refusal = refused_send()
+
+        assertEquals(listOf(recipient_email), refusal.recipients)
+        assertEquals(listOf(recipient_email), refusal.unverified)
+        assertEquals(emptyList<String>(), refusal.downgraded)
+    }
+
     @Test
     fun `a confirmed send with no consent in scope is refused`() = runTest {
         serve_bundle("")
