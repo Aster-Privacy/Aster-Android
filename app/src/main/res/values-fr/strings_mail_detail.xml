@@ -5,7 +5,7 @@
     <string name="detail_external_images_blocked">Ce message contient du contenu distant. Le charger peut révéler votre activité à l\'expéditeur.</string>
     <string name="detail_external_load">Charger</string>
     <string name="detail_external_allow_once">Charger une fois</string>
-    <string name="detail_external_always_allow">Toujours autoriser</string>
+    <string name="detail_external_always_allow">Toujours charger les images de tous les expéditeurs</string>
     <string name="always_load_images_from">Toujours charger les images de %1$s</string>
     <string name="detail_unsubscribe_title">Cet expéditeur prend en charge le désabonnement en un clic.</string>
     <string name="detail_view_raw_source">Voir la source brute</string>

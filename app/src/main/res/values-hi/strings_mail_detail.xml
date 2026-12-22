@@ -5,7 +5,7 @@
     <string name="detail_external_images_blocked">इस संदेश में बाहरी सामग्री है। इसे लोड करने पर प्रेषक को आपकी गतिविधि का पता चल सकता है।</string>
     <string name="detail_external_load">लोड करें</string>
     <string name="detail_external_allow_once">एक बार लोड करें</string>
-    <string name="detail_external_always_allow">हमेशा अनुमति दें</string>
+    <string name="detail_external_always_allow">सभी की तस्वीरें हमेशा लोड करें</string>
     <string name="always_load_images_from">%1$s की तस्वीरें हमेशा लोड करें</string>
     <string name="detail_external_images_traffic_blocked">ट्रैफ़िक बचाने के लिए बाहरी तस्वीरें रोकी गई हैं।</string>
     <string name="detail_disable_traffic_saving">ट्रैफ़िक की बचत बंद करें</string>

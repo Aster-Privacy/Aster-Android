@@ -5,7 +5,7 @@
     <string name="detail_external_images_blocked">تحتوي هذه الرسالة على محتوى خارجي. قد يكشف تحميله نشاطك للمرسل.</string>
     <string name="detail_external_load">تحميل</string>
     <string name="detail_external_allow_once">تحميل مرة واحدة</string>
-    <string name="detail_external_always_allow">السماح دائمًا</string>
+    <string name="detail_external_always_allow">تحميل الصور دائمًا من جميع المرسلين</string>
     <string name="always_load_images_from">تحميل الصور دائمًا من %1$s</string>
     <string name="detail_external_images_traffic_blocked">تم حجب الصور الخارجية لتوفير البيانات.</string>
     <string name="detail_disable_traffic_saving">إيقاف توفير البيانات</string>
