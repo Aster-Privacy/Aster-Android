@@ -329,7 +329,7 @@ class RatchetDecryptor @Inject constructor(
             envelope.recipients.keys.any { it.equals(address, ignoreCase = true) }
         } ?: our_addresses.firstOrNull() ?: return
         val conversation_id = X3dh.derive_conversation_id(address, sender_email)
-        val bound_key = runCatching { state_store.load(conversation_id)?.remote_identity_key }.getOrNull() ?: return
+        val bound_key = runCatching { session_peer_key(state_store.load(conversation_id)) }.getOrNull() ?: return
         val opened_by = runCatching { plaintext_cache.opening_key(message_id) }.getOrNull() ?: return
         if (opened_by != opening_fingerprint(bound_key)) return
         val continuity = sender_continuity(conversation_id, sender_email, bound_key, session_bound = true, address)
@@ -550,7 +550,7 @@ class RatchetDecryptor @Inject constructor(
             val loaded_dh_chains = state?.let { loaded ->
                 setOfNotNull(loaded.dh_remote_public) + loaded.skipped_message_keys.map { it.dh_public }
             }.orEmpty()
-            val established_identity_key = state?.remote_identity_key
+            val established_identity_key = session_peer_key(state)
             val bootstrap_already_accepted = can_bootstrap && runCatching {
                 identity_pins.is_replayed_bootstrap(conversation_id, recipient.ephemeral_key.orEmpty())
             }.getOrDefault(false)
@@ -838,14 +838,16 @@ class RatchetDecryptor @Inject constructor(
 
             val final_state = state ?: return@with_lock null
             val resolved = plaintext ?: return@with_lock null
-            val identity_key = final_state.remote_identity_key ?: envelope.sender_identity_key
-            opened_by = identity_key
+            val session_key = session_peer_key(final_state)
+            val identity_key = session_key ?: envelope.sender_identity_key
+            opened_by = session_key
             val stored_continuity = sender_continuity(
                 conversation_id,
                 sender_email,
                 identity_key,
-                session_bound = final_state.remote_identity_key != null,
+                session_bound = session_key != null,
                 matched_address,
+                adopt_rotation = session_key != null,
             )
             val standing = if (stored_continuity != SenderIdentityContinuity.KNOWN || bootstrapped) {
                 sender_key_standing(sender_email, identity_key, received_at_us)
@@ -853,7 +855,12 @@ class RatchetDecryptor @Inject constructor(
                 null
             }
             val retired_sender_key = SenderKeyRetirement.is_retired(standing)
-            val continuity = demote_retired(stored_continuity, standing)
+            val judged_continuity = demote_retired(stored_continuity, standing)
+            val continuity = if (session_key == null && judged_continuity == SenderIdentityContinuity.KNOWN) {
+                SenderIdentityContinuity.NEW
+            } else {
+                judged_continuity
+            }
             val history_retired = is_history_retired(conversation_id, sender_email, identity_key)
             delivery_sender = identity_key.takeUnless { is_own_identity_key(it, listOf(sender_email, matched_address)) }
             replayed_delivery = delivery_sender?.let {
@@ -876,8 +883,9 @@ class RatchetDecryptor @Inject constructor(
             val bootstrap_unconfirmed = bootstrapped &&
                 continuity == SenderIdentityContinuity.KNOWN &&
                 !SenderKeyRetirement.confirms(standing) &&
-                !(final_state.remote_identity_key != null && is_own_identity_key(identity_key, listOf(sender_email, matched_address)))
-            val directory_confirmed = !history_retired &&
+                !(session_key != null && is_own_identity_key(identity_key, listOf(sender_email, matched_address)))
+            val directory_confirmed = session_key != null &&
+                !history_retired &&
                 continuity != SenderIdentityContinuity.KNOWN &&
                 SenderKeyRetirement.confirms(standing)
             if (bootstrapped) {
@@ -985,9 +993,6 @@ class RatchetDecryptor @Inject constructor(
                 flag_sender_rotation(conversation_id, sender_email, identity_key)
                 settle(resolved, true, null, downgraded_from_account_bound, held = true, key_held = key_change_held)
                 return@with_lock resolved
-            }
-            if (chained && final_state.remote_identity_key == null && continuity == SenderIdentityContinuity.KNOWN) {
-                final_state.remote_identity_key = identity_key
             }
             val sighting = if (chained) IdentitySighting.CHAINED else IdentitySighting.BOOTSTRAP
             if (trusted_sighting &&
@@ -1348,6 +1353,7 @@ class RatchetDecryptor @Inject constructor(
         sender_identity_key: String,
         session_bound: Boolean,
         own_address: String,
+        adopt_rotation: Boolean = true,
     ): SenderIdentityContinuity {
         if (session_bound && is_own_identity_key(sender_identity_key, listOf(sender_email, own_address))) {
             return SenderIdentityContinuity.KNOWN
@@ -1356,7 +1362,7 @@ class RatchetDecryptor @Inject constructor(
             identity_pins.sender_continuity(conversation_id, sender_email, sender_identity_key)
         }.getOrNull() ?: return SenderIdentityContinuity.CHANGED
         if (stored != SenderIdentityContinuity.CHANGED) return stored
-        return if (is_endorsed_address_rotation(conversation_id, sender_email, sender_identity_key)) {
+        return if (is_endorsed_address_rotation(conversation_id, sender_email, sender_identity_key, adopt_rotation)) {
             SenderIdentityContinuity.KNOWN
         } else {
             stored
@@ -1371,6 +1377,7 @@ class RatchetDecryptor @Inject constructor(
         conversation_id: String,
         sender_email: String,
         sender_identity_key: String,
+        adopt: Boolean,
     ): Boolean {
         val pinned = try {
             identity_pins.pinned_fingerprint(conversation_id)
@@ -1387,6 +1394,7 @@ class RatchetDecryptor @Inject constructor(
         } catch (_: Throwable) {
             false
         }
+        if (sibling && !adopt) return true
         if (sibling) {
             return try {
                 identity_pins.adopt_sibling_identity(sender_email, sender_identity_key)
@@ -1421,7 +1429,7 @@ class RatchetDecryptor @Inject constructor(
         } catch (_: Throwable) {
             false
         }
-        if (!endorsed) return false
+        if (!endorsed || !adopt) return endorsed
         val adopted = runCatching {
             identity_pins.adopt_endorsed_identity(
                 conversation_id = conversation_id,

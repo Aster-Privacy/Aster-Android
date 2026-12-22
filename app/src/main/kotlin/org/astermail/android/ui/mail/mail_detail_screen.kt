@@ -5081,10 +5081,10 @@ private fun reaction_chip_row(
         val reactors = reactions.filter { it.emoji == emoji }
         val you_label = stringResource(R.string.reaction_info_you, emoji)
         val others = reactors
-            .filterNot { it.is_own || it.reactor_email.equals(my_email, ignoreCase = true) }
+            .filterNot { is_self_reaction(it, my_email) }
             .map { it.reactor_email }
             .distinct()
-        val mine = reactors.any { it.is_own || it.reactor_email.equals(my_email, ignoreCase = true) }
+        val mine = reactors.any { is_self_reaction(it, my_email) }
         org.astermail.android.design.components.AsterAlertDialog(
             on_dismiss = { info_emoji = null },
             title = stringResource(R.string.reaction_info_title),
@@ -5098,7 +5098,7 @@ private fun reaction_chip_row(
                     }
                     others.forEach { email ->
                         Text(
-                            text = stringResource(R.string.reaction_info_other, email, emoji),
+                            text = if (email.isBlank()) emoji else stringResource(R.string.reaction_info_other, email, emoji),
                             color = colors.text_secondary,
                             fontSize = 14.sp,
                         )

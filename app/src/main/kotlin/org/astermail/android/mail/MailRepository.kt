@@ -9278,7 +9278,12 @@ class MailRepository @Inject constructor(
                 DecryptedReaction(
                     reaction_mail_item_id = mail_item_id,
                     emoji = emoji,
-                    reactor_email = envelope.from_email,
+                    reactor_email = opened_reaction_sender(
+                        ratchet_verified = envelope.ratchet_verified,
+                        from_email = envelope.from_email,
+                        item_type = item.item_type,
+                        own_email = session_key_store.get_user_email(),
+                    ),
                 )
             }.getOrNull()
         }
