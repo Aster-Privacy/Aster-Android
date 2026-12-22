@@ -314,6 +314,7 @@
     <string name="draft_saved">Черновик сохранён</string>
     <string name="e2e_recipient_description">Сообщения этому получателю зашифрованы его ключом. Только он может их прочитать.</string>
     <string name="transit_recipient_description">Сообщения этому получателю шифруются при передаче через TLS. Сервер получателя может их прочитать.</string>
+    <string name="transit_from_aster_description">Это сообщение от Aster, поэтому при отправке его содержимое было известно Aster. Оно защищено при передаче, но не защищено сквозным шифрованием.</string>
     <string name="format">Формат</string>
     <string name="bold">Полужирный</string>
     <string name="italic">Курсив</string>
@@ -4033,6 +4034,8 @@
     <string name="review_keys_left_locked">Ключи шифрования сохранены, но всё ещё заблокированы прежним паролем. Чтобы читать почту, выберите «Восстановить данные» в баннере и введите этот пароль.</string>
     <string name="date_headers">Заголовки по датам</string>
     <string name="date_headers_description">Группирует письма под заголовками «Сегодня», «Вчера», «Прошлая неделя» и т. д. Каждую группу можно свернуть по её заголовку.</string>
+    <string name="show_label_unread_count">Показывать число непрочитанных у меток</string>
+    <string name="show_label_unread_count_description">Показывает число непрочитанных переписок рядом с каждой меткой на боковой панели.</string>
     <string name="date_group_today">Сегодня</string>
     <string name="date_group_yesterday">Вчера</string>
     <string name="date_group_this_week">Эта неделя</string>
@@ -4052,4 +4055,10 @@
     <string name="copy_display_address">Копировать отображаемый адрес</string>
     <string name="copy_aster_address">Копировать адрес Aster</string>
     <string name="plan_required_for_display_address">Для выбора отображаемого адреса нужен тариф %1$s</string>
+    <string name="sending_limited_title">Отправка ограничена</string>
+    <string name="sending_limited_body_upgrade">Мы ограничили отправку в этом аккаунте, пока проверяем необычную активность. Вы по-прежнему можете читать, искать и экспортировать всю свою почту. Переход на платный тариф подтверждает ваш аккаунт и снова включает отправку.</string>
+    <string name="sending_limited_body">Мы ограничили отправку в этом аккаунте, пока проверяем необычную активность. Вы по-прежнему можете читать, искать и экспортировать всю свою почту.</string>
+    <string name="sending_limited_upgrade_action">Улучшить для подтверждения</string>
+    <string name="alias_removed_for_safety">Удалён в целях безопасности</string>
+    <string name="alias_removed_for_safety_description">Этот псевдоним удалён, потому что он выглядел так, будто с его помощью можно выдать себя за другого человека.</string>
 </resources>

@@ -24,6 +24,7 @@
     <string name="search_keywords_mail_rules">フィルタ, メールフィルタ, ルール, 振り分け, 自動化</string>
     <string name="search_keywords_sender_filters">迷惑メール, ジャンク, 配信停止, 差出人, ニュースレター</string>
     <string name="search_keywords_labels">タグ, カラーラベル, 分類</string>
+    <string name="search_keywords_more_label_unread">未読, 未読数, 未読バッジ, 件数, ラベルの数, タグの数, カウンター, サイドバー</string>
     <string name="search_keywords_folders">フォルダ, 整理, メールボックス</string>
     <string name="search_keywords_import">移行, 転送, メールを移動, インポート</string>
     <string name="search_keywords_export">バックアップ, ダウンロード, アーカイブ, メールを保存, エクスポート</string>

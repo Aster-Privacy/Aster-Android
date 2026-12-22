@@ -79,6 +79,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.RemoveCircle
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab
@@ -99,8 +102,10 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import org.astermail.android.ui.common.show_copied_toast
@@ -642,7 +647,7 @@ private fun aliases_tab(
                 alias.encrypted_display_name,
                 alias.encrypted_note,
             ) &&
-                matches_alias_state(alias.is_enabled, alias_filter) &&
+                matches_alias_state(alias.can_send, alias_filter) &&
                 matches_alias_domain(alias.domain, alias_domain_filter)
         }.let { filtered ->
             org.astermail.android.settings.sort_aliases(
@@ -666,7 +671,7 @@ private fun aliases_tab(
     ) {
         state.custom_domain_addresses.filter { addr ->
             matches_alias_query(query, addr.address, addr.encrypted_display_name, null) &&
-                matches_alias_state(addr.is_enabled, alias_filter) &&
+                matches_alias_state(addr.can_send, alias_filter) &&
                 matches_alias_domain(addr.domain_name, alias_domain_filter)
         }.let { filtered ->
             org.astermail.android.settings.sort_aliases(
@@ -1252,6 +1257,70 @@ internal fun alias_last_received_text(received_at: String?): String {
 }
 
 @Composable
+internal fun alias_removed_explanation() {
+    Spacer(Modifier.height(2.dp))
+    Text(
+        text = stringResource(R.string.alias_removed_for_safety_description),
+        color = AsterMaterial.colors.text_tertiary,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        modifier = Modifier.testTag("alias_removed_explanation"),
+    )
+}
+
+internal enum class alias_status { active, disabled, removed }
+
+internal fun alias_status_of(removed_for_safety: Boolean, is_enabled: Boolean): alias_status = when {
+    removed_for_safety -> alias_status.removed
+    is_enabled -> alias_status.active
+    else -> alias_status.disabled
+}
+
+internal fun alias_status_glyph(status: alias_status): ImageVector = when (status) {
+    alias_status.active -> Icons.Rounded.CheckCircle
+    alias_status.disabled -> Icons.Rounded.RemoveCircle
+    alias_status.removed -> Icons.Rounded.Warning
+}
+
+@Composable
+internal fun alias_status_icon(status: alias_status, test_tag: String) {
+    val colors = AsterMaterial.colors
+    Icon(
+        imageVector = alias_status_glyph(status),
+        contentDescription = null,
+        tint = when (status) {
+            alias_status.active -> colors.success
+            alias_status.disabled -> colors.text_tertiary
+            alias_status.removed -> colors.danger
+        },
+        modifier = Modifier
+            .size(with(LocalDensity.current) { 15.sp.toDp() })
+            .testTag(test_tag),
+    )
+}
+
+internal enum class alias_menu_action { settings, copy, compose, pin, note, toggle, delete }
+
+internal fun alias_can_toggle(alias: org.astermail.android.api.settings.AliasInfo, in_grace: Boolean): Boolean =
+    !in_grace && !alias.is_retained_primary && !alias.decryption_failed && !alias.removed_for_safety
+
+internal fun alias_menu_actions(
+    alias: org.astermail.android.api.settings.AliasInfo,
+    in_grace: Boolean,
+): Set<alias_menu_action> = buildSet {
+    if (!alias.decryption_failed) add(alias_menu_action.copy)
+    if (alias.removed_for_safety) return@buildSet
+    if (!alias.decryption_failed) {
+        add(alias_menu_action.settings)
+        add(alias_menu_action.compose)
+        add(alias_menu_action.pin)
+        add(alias_menu_action.note)
+    }
+    if (alias_can_toggle(alias, in_grace)) add(alias_menu_action.toggle)
+    if (!alias.is_retained_primary) add(alias_menu_action.delete)
+}
+
+@Composable
 internal fun alias_list_row(
     alias: org.astermail.android.api.settings.AliasInfo,
     idx: Int,
@@ -1276,7 +1345,8 @@ internal fun alias_list_row(
     val grace_ends = remember(alias.downgrade_grace_expires_at) {
         format_grace_end(alias.downgrade_grace_expires_at)
     }
-    val can_toggle = grace_ends == null && !alias.is_retained_primary && !alias.decryption_failed
+    val can_toggle = alias_can_toggle(alias, in_grace = grace_ends != null)
+    val menu_actions = alias_menu_actions(alias, in_grace = grace_ends != null)
     val receive_label = stringResource(R.string.alias_receive_mail)
     val reduce_motion = aster_reduce_motion()
     val panel_state = remember(alias.id) { MutableTransitionState(expanded) }
@@ -1295,7 +1365,7 @@ internal fun alias_list_row(
                 .combinedClickable(
                     hapticFeedbackEnabled = false,
                     onClick = {
-                        if (alias.decryption_failed) return@combinedClickable
+                        if (alias.decryption_failed || alias.removed_for_safety) return@combinedClickable
                         when {
                             on_open_detail != null -> on_open_detail()
                             on_toggle_expanded != null -> on_toggle_expanded()
@@ -1350,10 +1420,10 @@ internal fun alias_list_row(
                         overflow = TextOverflow.Ellipsis,
                     )
                 } else {
-                    val status_text = if (alias.is_enabled) {
-                        stringResource(R.string.alias_filter_active)
-                    } else {
-                        stringResource(R.string.alias_status_disabled_badge)
+                    val status_text = when {
+                        alias.removed_for_safety -> stringResource(R.string.alias_removed_for_safety)
+                        alias.is_enabled -> stringResource(R.string.alias_filter_active)
+                        else -> stringResource(R.string.alias_status_disabled_badge)
                     }
                     Spacer(Modifier.height(2.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1368,16 +1438,18 @@ internal fun alias_list_row(
                             )
                             Spacer(Modifier.width(6.dp))
                         }
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(if (alias.is_enabled) colors.success else colors.text_tertiary),
+                        alias_status_icon(
+                            status = alias_status_of(alias.removed_for_safety, alias.is_enabled),
+                            test_tag = "alias_status_icon_${alias.id}",
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = status_text + " · " + alias_last_received_text(alias.last_received_at),
-                            color = colors.text_tertiary,
+                            text = if (alias.removed_for_safety) {
+                                status_text
+                            } else {
+                                status_text + " · " + alias_last_received_text(alias.last_received_at)
+                            },
+                            color = if (alias.removed_for_safety) colors.danger else colors.text_tertiary,
                             fontSize = 13.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -1391,7 +1463,7 @@ internal fun alias_list_row(
                         delivery_folder_name != null -> stringResource(R.string.forwards_to_folder, delivery_folder_name)
                         else -> null
                     }
-                    if (detail_line != null) {
+                    if (detail_line != null && !alias.removed_for_safety) {
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = detail_line,
@@ -1401,7 +1473,8 @@ internal fun alias_list_row(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    if (grace_ends != null) {
+                    if (alias.removed_for_safety) alias_removed_explanation()
+                    if (grace_ends != null && !alias.removed_for_safety) {
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = stringResource(R.string.alias_grace_upgrade_hint),
@@ -1414,7 +1487,7 @@ internal fun alias_list_row(
                 }
             }
             Spacer(Modifier.width(AsterSpacing.sm))
-            if (on_toggle_expanded != null && !alias.decryption_failed) {
+            if (on_toggle_expanded != null && !alias.decryption_failed && !alias.removed_for_safety) {
                 val chevron_turn by animateFloatAsState(
                     targetValue = if (expanded) 180f else 0f,
                     animationSpec = alias_chevron_spec(expanded, reduce_motion),
@@ -1432,7 +1505,7 @@ internal fun alias_list_row(
                         .testTag("alias_expand_" + alias.id),
                 )
             }
-            if (!alias.decryption_failed) {
+            if (!alias.decryption_failed && !alias.removed_for_safety) {
                 Box(
                     modifier = Modifier
                         .size(width = 56.dp, height = 48.dp)
@@ -1456,7 +1529,7 @@ internal fun alias_list_row(
                     )
                 }
             }
-            Box {
+            if (menu_actions.isNotEmpty()) Box {
                 AsterIconButton(
                     icon = TablerIcons.DotsVertical,
                     content_description = stringResource(R.string.more_options),
@@ -1468,7 +1541,7 @@ internal fun alias_list_row(
                     expanded = row_menu_open,
                     on_dismiss = { row_menu_open = false },
                 ) {
-                    if (on_open_detail != null && !alias.decryption_failed) {
+                    if (on_open_detail != null && alias_menu_action.settings in menu_actions) {
                         aster_menu_item(
                             label = stringResource(R.string.alias_open_settings),
                             icon = TablerIcons.Settings,
@@ -1479,7 +1552,7 @@ internal fun alias_list_row(
                             },
                         )
                     }
-                    if (!alias.decryption_failed) {
+                    if (alias_menu_action.copy in menu_actions) {
                         aster_menu_item(
                             label = stringResource(R.string.copy_address),
                             icon = TablerIcons.Copy,
@@ -1490,7 +1563,7 @@ internal fun alias_list_row(
                             },
                         )
                     }
-                    if (on_compose_from != null && !alias.decryption_failed) {
+                    if (on_compose_from != null && alias_menu_action.compose in menu_actions) {
                         aster_menu_item(
                             label = stringResource(R.string.new_message),
                             icon = TablerIcons.Pencil,
@@ -1501,7 +1574,7 @@ internal fun alias_list_row(
                             },
                         )
                     }
-                    if (on_toggle_pin != null && !alias.decryption_failed) {
+                    if (on_toggle_pin != null && alias_menu_action.pin in menu_actions) {
                         aster_menu_item(
                             label = if (alias.is_pinned) {
                                 stringResource(R.string.alias_unpin)
@@ -1516,7 +1589,7 @@ internal fun alias_list_row(
                             },
                         )
                     }
-                    if (on_edit_note != null && !alias.decryption_failed) {
+                    if (on_edit_note != null && alias_menu_action.note in menu_actions) {
                         aster_menu_item(
                             label = stringResource(R.string.alias_note_title),
                             icon = TablerIcons.Notes,
@@ -1527,7 +1600,7 @@ internal fun alias_list_row(
                             },
                         )
                     }
-                    if (can_toggle) {
+                    if (alias_menu_action.toggle in menu_actions) {
                         aster_menu_item(
                             label = if (alias.is_enabled) {
                                 stringResource(R.string.alias_menu_pause)
@@ -1542,7 +1615,7 @@ internal fun alias_list_row(
                             },
                         )
                     }
-                    if (!alias.is_retained_primary) {
+                    if (alias_menu_action.delete in menu_actions) {
                         aster_menu_item(
                             label = stringResource(R.string.delete),
                             icon = TablerIcons.Trash,
@@ -1574,7 +1647,7 @@ internal fun alias_list_row(
                 }
             }
         }
-        if (on_toggle_expanded != null && !alias.decryption_failed) {
+        if (on_toggle_expanded != null && !alias.decryption_failed && !alias.removed_for_safety) {
             val panel_interaction = remember { MutableInteractionSource() }
             val delivery_summary = if (delivery_folder_name != null) {
                 stringResource(R.string.forwards_to_folder, delivery_folder_name)
@@ -1687,7 +1760,7 @@ private fun alias_restore_section(
 }
 
 @Composable
-private fun custom_domain_address_row(
+internal fun custom_domain_address_row(
     addr: org.astermail.android.api.settings.CustomDomainAddressInfo,
     idx: Int,
     last_index: Int,
@@ -1735,55 +1808,56 @@ private fun custom_domain_address_row(
                 )
                 Spacer(Modifier.height(2.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(if (addr.is_enabled) colors.success else colors.text_tertiary),
+                    alias_status_icon(
+                        status = alias_status_of(addr.removed_for_safety, addr.is_enabled),
+                        test_tag = "cda_status_icon_${addr.id}",
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = if (addr.is_enabled) {
-                            stringResource(R.string.alias_filter_active)
-                        } else {
-                            stringResource(R.string.alias_status_disabled_badge)
+                        text = when {
+                            addr.removed_for_safety -> stringResource(R.string.alias_removed_for_safety)
+                            addr.is_enabled -> stringResource(R.string.alias_filter_active)
+                            else -> stringResource(R.string.alias_status_disabled_badge)
                         },
-                        color = colors.text_tertiary,
+                        color = if (addr.removed_for_safety) colors.danger else colors.text_tertiary,
                         fontSize = 13.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                if (addr.removed_for_safety) alias_removed_explanation()
             }
-            Spacer(Modifier.width(AsterSpacing.sm))
-            Box(
-                modifier = Modifier
-                    .size(width = 56.dp, height = 48.dp)
-                    .toggleable(
-                        value = addr.is_enabled,
-                        role = Role.Switch,
-                        onValueChange = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            on_toggle()
-                        },
+            if (!addr.removed_for_safety) {
+                Spacer(Modifier.width(AsterSpacing.sm))
+                Box(
+                    modifier = Modifier
+                        .size(width = 56.dp, height = 48.dp)
+                        .toggleable(
+                            value = addr.is_enabled,
+                            role = Role.Switch,
+                            onValueChange = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                on_toggle()
+                            },
+                        )
+                        .semantics { contentDescription = receive_label + ", " + addr.address }
+                        .testTag("cda_toggle_${addr.id}"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AsterSwitch(
+                        checked = addr.is_enabled,
+                        onCheckedChange = null,
                     )
-                    .semantics { contentDescription = receive_label + ", " + addr.address }
-                    .testTag("cda_toggle_${addr.id}"),
-                contentAlignment = Alignment.Center,
-            ) {
-                AsterSwitch(
-                    checked = addr.is_enabled,
-                    onCheckedChange = null,
+                }
+                AsterIconButton(
+                    icon = TablerIcons.Trash,
+                    content_description = stringResource(R.string.alias_remove_entry_a11y, addr.address),
+                    onClick = on_delete,
+                    tint = colors.danger,
                 )
             }
-            AsterIconButton(
-                icon = TablerIcons.Trash,
-                content_description = stringResource(R.string.alias_remove_entry_a11y, addr.address),
-                onClick = on_delete,
-                tint = colors.danger,
-            )
         }
-        if (!addr.decryption_failed) {
+        if (!addr.decryption_failed && !addr.removed_for_safety) {
             if (addr.websites_loaded && !addr.display_name_failed) {
                 Spacer(Modifier.height(AsterSpacing.sm))
                 Box(modifier = Modifier.padding(end = AsterSpacing.md)) {

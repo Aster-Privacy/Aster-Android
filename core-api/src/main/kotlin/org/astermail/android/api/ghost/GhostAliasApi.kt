@@ -50,7 +50,9 @@ data class GhostAlias(
     val created_at: String? = null,
     val decrypted_address: String = "",
     val decryption_failed: Boolean = false,
+    val removed_for_safety: Boolean = false,
 ) {
+    val can_send: Boolean get() = is_enabled && !removed_for_safety
     val address: String get() = decrypted_address.ifBlank {
         if (domain.isNotBlank()) "ghost@$domain" else id.take(12)
     }

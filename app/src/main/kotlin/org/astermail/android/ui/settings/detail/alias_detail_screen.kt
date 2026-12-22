@@ -145,6 +145,18 @@ fun alias_detail_screen(
         return
     }
 
+    if (alias.removed_for_safety) {
+        detail_scaffold(title = page_title, on_back = on_back, on_refresh = refresh_alias) {
+            AsterCard(modifier = Modifier.fillMaxWidth()) {
+                detail_row(
+                    title = stringResource(R.string.alias_removed_for_safety),
+                    subtitle = stringResource(R.string.alias_removed_for_safety_description),
+                )
+            }
+        }
+        return
+    }
+
     val receive_subtitle = when {
         alias.downgrade_grace_expires_at != null -> stringResource(R.string.alias_grace_upgrade_hint)
         alias.is_enabled -> stringResource(R.string.alias_receive_mail_on)

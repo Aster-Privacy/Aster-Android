@@ -24,6 +24,7 @@
     <string name="search_keywords_mail_rules">filtre, filtres, filtre de messagerie, règle, règles, automatisation, trier le courrier</string>
     <string name="search_keywords_sender_filters">spam, indésirables, se désabonner, expéditeurs, newsletters</string>
     <string name="search_keywords_labels">tags, étiquette de couleur, catégoriser</string>
+    <string name="search_keywords_more_label_unread">non lus, nombre de non lus, compteur, compteur de libellés, compteur de tags, numéro, barre latérale</string>
     <string name="search_keywords_folders">répertoires, organiser, boîte aux lettres</string>
     <string name="search_keywords_import">migrer, migration, transférer, déplacer le courrier</string>
     <string name="search_keywords_export">sauvegarde, télécharger, archive, enregistrer le courrier</string>

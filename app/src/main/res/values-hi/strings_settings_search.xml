@@ -24,6 +24,7 @@
     <string name="search_keywords_mail_rules">फ़िल्टर, ईमेल फ़िल्टर, नियम, स्वचालन, मेल छाँटें</string>
     <string name="search_keywords_sender_filters">स्पैम, जंक, सदस्यता रद्द करें, प्रेषक, न्यूज़लेटर</string>
     <string name="search_keywords_labels">टैग, रंग लेबल, वर्गीकृत करें</string>
+    <string name="search_keywords_more_label_unread">अपठित, अपठित संख्या, गिनती, लेबल की संख्या, टैग की संख्या, काउंटर, साइडबार</string>
     <string name="search_keywords_folders">निर्देशिकाएँ, व्यवस्थित करें, मेलबॉक्स</string>
     <string name="search_keywords_import">माइग्रेट, स्थानांतरण, मेल ले जाएँ, आयात</string>
     <string name="search_keywords_export">बैकअप, डाउनलोड, संग्रह, मेल सहेजें, निर्यात</string>

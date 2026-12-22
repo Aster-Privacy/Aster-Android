@@ -314,6 +314,7 @@
     <string name="draft_saved">Taslak kaydedildi</string>
     <string name="e2e_recipient_description">Bu alıcıya gönderilen mesajlar kimlik anahtarıyla şifrelenir. Yalnızca alıcı okuyabilir.</string>
     <string name="transit_recipient_description">Bu alıcıya gönderilen mesajlar TLS ile aktarımda şifrelenir. Alıcının sunucusu bunları okuyabilir.</string>
+    <string name="transit_from_aster_description">Bu mesaj Aster\'dan geliyor, bu nedenle Aster gönderirken içeriğini biliyordu. Aktarımda korunur ancak uçtan uca şifreli değildir.</string>
     <string name="format">Biçim</string>
     <string name="bold">Kalın</string>
     <string name="italic">İtalik</string>
@@ -3965,6 +3966,8 @@
     <string name="review_keys_left_locked">Şifreleme anahtarlarınız korundu ancak hâlâ önceki şifrenizle kilitli. E-postalarınızı okumak için başlıkta Verileri kurtar\'ı seçip bu şifreyi girin.</string>
     <string name="date_headers">Tarih başlıkları</string>
     <string name="date_headers_description">E-postaları Bugün, Dün ve Geçen hafta gibi başlıklar altında gruplar. Her grup başlığından daraltılabilir.</string>
+    <string name="show_label_unread_count">Etiketlerde okunmamış sayısını göster</string>
+    <string name="show_label_unread_count_description">Kenar çubuğunda her etiketin yanında okunmamış yazışma sayısını gösterir.</string>
     <string name="date_group_today">Bugün</string>
     <string name="date_group_yesterday">Dün</string>
     <string name="date_group_this_week">Bu hafta</string>
@@ -3984,4 +3987,10 @@
     <string name="copy_display_address">Görünen adresi kopyala</string>
     <string name="copy_aster_address">Aster adresini kopyala</string>
     <string name="plan_required_for_display_address">Görünen adres seçmek için %1$s planı gerekir</string>
+    <string name="sending_limited_title">Gönderim sınırlı</string>
+    <string name="sending_limited_body_upgrade">Olağan dışı bazı etkinlikleri incelerken bu hesapta gönderimi sınırladık. Tüm postalarınızı okumaya, aramaya ve dışa aktarmaya devam edebilirsiniz. Ücretli bir plana yükseltmek hesabınızı doğrular ve gönderimi yeniden açar.</string>
+    <string name="sending_limited_body">Olağan dışı bazı etkinlikleri incelerken bu hesapta gönderimi sınırladık. Tüm postalarınızı okumaya, aramaya ve dışa aktarmaya devam edebilirsiniz.</string>
+    <string name="sending_limited_upgrade_action">Doğrulamak için yükselt</string>
+    <string name="alias_removed_for_safety">Güvenlik için kaldırıldı</string>
+    <string name="alias_removed_for_safety_description">Bu takma ad, başka birinin kimliğine bürünmek için kullanılabilecek gibi göründüğünden kaldırıldı.</string>
 </resources>

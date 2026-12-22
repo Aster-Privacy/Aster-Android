@@ -24,6 +24,7 @@
     <string name="search_keywords_mail_rules">filter, filters, email filter, email filters, mail filter, mail filters, rule, rules, automation, sort mail</string>
     <string name="search_keywords_sender_filters">spam, junk, unsubscribe, senders, newsletters</string>
     <string name="search_keywords_labels">tags, tag, color label, categorize</string>
+    <string name="search_keywords_more_label_unread">unread count, unread badge, unread number, label count, tag count, label numbers, counter, sidebar</string>
     <string name="search_keywords_folders">directories, organize, mailbox</string>
     <string name="search_keywords_import">migrate, migration, transfer, mbox, eml, move mail</string>
     <string name="search_keywords_export">backup, download, archive, takeout, mbox, eml, save mail</string>
