@@ -7844,8 +7844,11 @@ class SettingsViewModel @Inject constructor(
     }
 
     private fun keys_still_arriving(): Boolean =
-        runCatching { session_key_store.is_locked() || session_key_store.account_key_load_pending() }
-            .getOrDefault(false)
+        runCatching {
+            session_key_store.is_locked() ||
+                session_key_store.account_key_load_pending() ||
+                session_key_store.key_recovery_pending()
+        }.getOrDefault(false)
 
     private fun watch_identity_key() {
         val events = runCatching { session_key_store.identity_key_events() }.getOrNull() ?: return

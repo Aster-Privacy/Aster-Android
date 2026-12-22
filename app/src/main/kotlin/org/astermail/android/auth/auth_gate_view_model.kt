@@ -52,6 +52,9 @@ class AuthGateViewModel @Inject constructor(
     )
     val is_ready: StateFlow<Boolean> = _is_ready.asStateFlow()
 
+    private val _keys_settled = MutableStateFlow(_is_ready.value)
+    val keys_settled: StateFlow<Boolean> = _keys_settled.asStateFlow()
+
     val is_signed_in: StateFlow<Boolean> = auth_repository.is_signed_in
 
     val session_expired: StateFlow<Boolean> = auth_repository.session_expired
@@ -78,12 +81,18 @@ class AuthGateViewModel @Inject constructor(
 
     init {
         if (!_is_ready.value) {
+            val recovery_epoch = auth_repository.begin_key_recovery()
+            val recovery = viewModelScope.launch(Dispatchers.Default) {
+                runCatching { auth_repository.try_recover_identity_key() }
+            }
+            recovery.invokeOnCompletion { auth_repository.finish_key_recovery(recovery_epoch) }
             viewModelScope.launch {
-                val recovery = launch(Dispatchers.Default) {
-                    runCatching { auth_repository.try_recover_identity_key() }
-                }
-                withTimeoutOrNull(IDENTITY_RECOVERY_TIMEOUT_MS) { recovery.join() }
+                withTimeoutOrNull(SPLASH_GRACE_MS) { recovery.join() }
                 _is_ready.value = true
+            }
+            viewModelScope.launch {
+                withTimeoutOrNull(IDENTITY_RECOVERY_TIMEOUT_MS) { recovery.join() }
+                _keys_settled.value = true
             }
         }
         if (auth_repository.is_signed_in.value) {
@@ -123,6 +132,7 @@ class AuthGateViewModel @Inject constructor(
     }
 
     private companion object {
+        const val SPLASH_GRACE_MS = 300L
         const val IDENTITY_RECOVERY_TIMEOUT_MS = 12_000L
     }
 }

@@ -862,6 +862,7 @@ private fun AsterNavHost() {
     val theme_vm: ThemeViewModel = hiltViewModel()
     val lock_vm: AppLockViewModel = hiltViewModel()
     val is_ready by auth_gate.is_ready.collectAsStateWithLifecycle()
+    val keys_settled by auth_gate.keys_settled.collectAsStateWithLifecycle()
     val is_signed_in_state by auth_gate.is_signed_in.collectAsStateWithLifecycle()
     val is_locked by lock_vm.store.is_locked.collectAsStateWithLifecycle()
 
@@ -1132,7 +1133,7 @@ private fun AsterNavHost() {
     }
 
     org.astermail.android.ui.upgrade.ClientUpdatePrompt()
-    org.astermail.android.ui.upgrade.MailKeyUpgradePrompt(active = is_signed_in_state && is_ready && !is_locked)
+    org.astermail.android.ui.upgrade.MailKeyUpgradePrompt(active = is_signed_in_state && keys_settled && !is_locked)
 
     if (is_signed_in_state) {
         org.astermail.android.ui.upgrade.UpgradeHost(
@@ -1146,11 +1147,13 @@ private fun AsterNavHost() {
                 auth_gate.auth_repository.handle_unauthorized_signal()
             }
         }
-        androidx.compose.runtime.LaunchedEffect(Unit) {
+        androidx.compose.runtime.LaunchedEffect(keys_settled) {
+            if (!keys_settled) return@LaunchedEffect
             auth_gate.auth_repository.trigger_system_folder_bootstrap()
         }
         val ratchet_lifecycle_owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-        androidx.compose.runtime.LaunchedEffect(ratchet_lifecycle_owner) {
+        androidx.compose.runtime.LaunchedEffect(ratchet_lifecycle_owner, keys_settled) {
+            if (!keys_settled) return@LaunchedEffect
             ratchet_lifecycle_owner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
                 auth_gate.auth_repository.trigger_ratchet_bootstrap()
             }

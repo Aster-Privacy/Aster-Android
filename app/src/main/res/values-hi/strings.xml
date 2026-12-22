@@ -2987,6 +2987,7 @@
     <string name="translation_storage_removed">भाषा पैक हटाए गए</string>
     <string name="translation_offer_download">यह संदेश %1$s में है। इसका अनुवाद करने पर एक भाषा पैक डाउनलोड होगा।</string>
     <string name="translation_bar_translate_to">%1$s में अनुवाद करें</string>
+    <string name="translation_message_language">संदेश की भाषा</string>
     <string name="translation_bar_translated_from">%1$s से अनुवादित</string>
     <string name="translation_bar_downloading">%1$s भाषा पैक डाउनलोड हो रहा है</string>
     <string name="contact_support">सहायता से संपर्क करें</string>
