@@ -5851,13 +5851,12 @@ internal fun external_content_banner(
                 content_description = stringResource(R.string.more_options),
             ) { close ->
                 if (trust_domain != null) {
-                    aster_menu_item(
+                    trust_domain_menu_item(
                         label = stringResource(R.string.always_load_images_from, trust_domain),
                         on_click = {
                             close()
                             on_trust_domain(trust_domain)
                         },
-                        test_tag = "trust_image_domain",
                     )
                 }
                 aster_menu_item(
@@ -5871,6 +5870,16 @@ internal fun external_content_banner(
             }
         }
     }
+}
+
+@Composable
+internal fun trust_domain_menu_item(label: String, on_click: () -> Unit) {
+    aster_menu_item(
+        label = label,
+        on_click = on_click,
+        test_tag = "trust_image_domain",
+        max_lines = Int.MAX_VALUE,
+    )
 }
 
 @Composable

@@ -1923,19 +1923,29 @@ internal fun trusted_image_domain_rows(domains: List<String>, on_remove: (String
     )
     domains.forEach { domain ->
         settings_row_gap()
-        detail_row(
-            title = domain,
-            trailing = {
-                AsterIconButton(
-                    icon = TablerIcons.X,
-                    content_description = stringResource(R.string.trusted_image_domains_remove, domain),
-                    onClick = { on_remove(domain) },
-                    modifier = Modifier.testTag("remove_trusted_image_domain"),
-                    icon_size = 20,
-                )
-            },
+        trusted_image_domain_row(
+            domain = domain,
+            remove_label = stringResource(R.string.trusted_image_domains_remove, domain),
+            on_remove = { on_remove(domain) },
         )
     }
+}
+
+@Composable
+internal fun trusted_image_domain_row(domain: String, remove_label: String, on_remove: () -> Unit) {
+    detail_row(
+        title = domain,
+        title_max_lines = Int.MAX_VALUE,
+        trailing = {
+            AsterIconButton(
+                icon = TablerIcons.X,
+                content_description = remove_label,
+                onClick = on_remove,
+                modifier = Modifier.testTag("remove_trusted_image_domain"),
+                icon_size = 20,
+            )
+        },
+    )
 }
 
 @Composable
