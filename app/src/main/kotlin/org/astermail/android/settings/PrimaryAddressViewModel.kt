@@ -483,6 +483,8 @@ class PrimaryAddressViewModel @Inject constructor(
         val retained_domain = normalized_current.substring(at + 1)
 
         _state.value = snapshot.copy(busy = true, error = null)
+        val owner_id = session_key_store.get_user_id()
+        change_owner_id = owner_id
         viewModelScope.launch {
             val result = runCatching {
                 val (encrypted_local_part, local_part_nonce) =
@@ -518,6 +520,7 @@ class PrimaryAddressViewModel @Inject constructor(
                 }
 
                 apply_confirmed_change(
+                    owner_id = owner_id,
                     new_address = confirmed_address,
                     retained_address = snapshot.current_address,
                     next_change_available_at = response.next_change_available_at,
@@ -535,6 +538,7 @@ class PrimaryAddressViewModel @Inject constructor(
 
                 if (settled != null) {
                     apply_confirmed_change(
+                        owner_id = owner_id,
                         new_address = settled.current_address,
                         retained_address = snapshot.current_address,
                         next_change_available_at = settled.next_change_available_at,
@@ -555,6 +559,8 @@ class PrimaryAddressViewModel @Inject constructor(
         }
     }
 
+    private var change_owner_id: String? = null
+
     fun retry_republish(display_name: String) {
         val snapshot = _state.value
 
@@ -570,6 +576,7 @@ class PrimaryAddressViewModel @Inject constructor(
             val republished = runCatching {
                 withTimeout(republish_timeout_ms) {
                     auth_repository.add_address_to_identity_key(
+                        change_owner_id,
                         snapshot.republish_address,
                         display_name,
                     )
@@ -620,12 +627,18 @@ class PrimaryAddressViewModel @Inject constructor(
     }
 
     private suspend fun apply_confirmed_change(
+        owner_id: String?,
         new_address: String,
         retained_address: String,
         next_change_available_at: String?,
         display_name: String,
         on_changed: (String) -> Unit,
     ) {
+        if (session_key_store.get_user_id() != owner_id) {
+            _state.value = _state.value.copy(busy = false, code = "", status = null, error = null)
+            return
+        }
+        session_key_store.put_user_email(new_address)
         _state.value = _state.value.copy(
             code = "",
             status = context.getString(R.string.address_change_updating_key),
@@ -634,8 +647,8 @@ class PrimaryAddressViewModel @Inject constructor(
         var republished = false
         val follow_up = runCatching {
             withTimeout(republish_timeout_ms) {
-                session_key_store.put_user_email(new_address)
                 republished = auth_repository.add_address_to_identity_key(
+                    owner_id,
                     new_address,
                     display_name,
                 )

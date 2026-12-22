@@ -2562,9 +2562,17 @@ class AuthRepository @Inject constructor(
     }
 
     suspend fun refresh_profile(): Result<Unit> = runCatching {
+        val owner_id = session_key_store.get_user_id()
+        val epoch = session_key_store.account_session_epoch()
         val profile = auth_api.me()
-        val email = adopt_server_email(profile)?.let { uid_form(it) }
-        absorb_profile(profile)
+        if (owner_id != null && !profile_belongs_to(profile, owner_id)) return@runCatching
+        var adopted_email: String? = null
+        val adopted = write_for_account(owner_id, epoch) {
+            adopted_email = adopt_server_email(profile)?.let { uid_form(it) }
+            absorb_profile(profile)
+        }
+        if (!adopted || owner_id == null) return@runCatching
+        val email = adopted_email
         if (profile.pgp_uid_update_required &&
             !email.isNullOrBlank() &&
             uid_update_attempted_for != email &&
@@ -2572,15 +2580,23 @@ class AuthRepository @Inject constructor(
         ) {
             uid_update_attempted_for = email
             val uid_updated = runCatching {
-                add_address_to_identity_key(email, profile.display_name.orEmpty())
+                add_address_to_identity_key(owner_id, email, profile.display_name.orEmpty())
             }.getOrDefault(false)
             if (!uid_updated) uid_update_attempted_for = null
         }
-        val account_email = profile.email?.trim()?.takeIf { profile_matches_session(profile) }
+        val account_email = profile.email?.trim()
         if (!account_email.isNullOrBlank()) {
-            runCatching { heal_identity_key_account_addresses(account_email, profile.display_name.orEmpty()) }
+            runCatching {
+                heal_identity_key_account_addresses(owner_id, account_email, profile.display_name.orEmpty())
+            }
         }
     }
+
+    private fun profile_belongs_to(
+        profile: org.astermail.android.api.auth.UserInfo,
+        owner_id: String,
+    ): Boolean = session_key_store.get_user_id() == owner_id &&
+        (profile.user_id.isBlank() || same_account(profile.user_id, owner_id))
 
     private fun profile_matches_session(
         profile: org.astermail.android.api.auth.UserInfo,
@@ -3047,9 +3063,8 @@ class AuthRepository @Inject constructor(
         if (merged != current) session_key_store.put_legacy_keks(merged)
     }
 
-    suspend fun add_address_to_identity_key(new_address: String, display_name: String): Boolean =
+    suspend fun add_address_to_identity_key(owner_id: String?, new_address: String, display_name: String): Boolean =
         withContext(Dispatchers.Default) {
-            val owner_id = session_key_store.get_user_id()
             try {
                 bound_to_account(owner_id) {
                     add_address_to_identity_key_blocking(owner_id, new_address, display_name)
@@ -3540,15 +3555,17 @@ class AuthRepository @Inject constructor(
         }
 
         val profile = withTimeoutOrNull(8_000L) { auth_api.me() } ?: return
-        if (!profile_matches_session(profile)) return
+        require_publish_owner()
+        if (!profile_belongs_to(profile, user_id)) return
         val account_email = profile.email?.trim()?.takeIf { it.isNotBlank() } ?: return
-        heal_identity_key_account_addresses(account_email, profile.display_name.orEmpty())
+        heal_identity_key_account_addresses(user_id, account_email, profile.display_name.orEmpty())
     }
 
     private suspend fun install_identity_key_if_missing(user_id: String) {
         if (published_pgp_key_state() != PublishedPgpKey.Absent) return
         val profile = withTimeoutOrNull(8_000L) { auth_api.me() } ?: return
-        if (!profile_matches_session(profile)) return
+        require_publish_owner()
+        if (!profile_belongs_to(profile, user_id)) return
         val account_email = profile.email?.trim()?.takeIf { it.isNotBlank() } ?: return
         val display_name = profile.display_name?.trim()?.takeIf { it.isNotBlank() } ?: account_email
         val passphrase = session_key_store.get_passphrase() ?: return
@@ -3613,11 +3630,12 @@ class AuthRepository @Inject constructor(
     }
 
     private suspend fun heal_identity_key_account_addresses(
+        user_id: String,
         account_email: String,
         display_name: String,
     ) = withContext(Dispatchers.Default) {
         if (org.astermail.android.crypto.identity_addresses_for(account_email).size < 2) return@withContext
-        val user_id = session_key_store.get_user_id() ?: return@withContext
+        if (session_key_store.get_user_id() != user_id) return@withContext
         val attempt_key = "$user_id|${account_email.lowercase(Locale.ROOT)}"
         if (secrets_locked()) return@withContext
         if (!pgp_address_heal_attempted.add(attempt_key)) return@withContext
@@ -3871,7 +3889,8 @@ class AuthRepository @Inject constructor(
 
     private suspend fun publish_new_identity_key(user_id: String, passphrase_bytes: ByteArray, offer_proof: Boolean) {
         val profile = withTimeoutOrNull(8_000L) { auth_api.me() } ?: return
-        if (!profile_matches_session(profile)) return
+        require_publish_owner()
+        if (!profile_belongs_to(profile, user_id)) return
         val account_email = profile.email?.trim()?.takeIf { it.isNotBlank() } ?: return
         val display_name = profile.display_name?.trim()?.takeIf { it.isNotBlank() } ?: account_email
         var generated: String? = null

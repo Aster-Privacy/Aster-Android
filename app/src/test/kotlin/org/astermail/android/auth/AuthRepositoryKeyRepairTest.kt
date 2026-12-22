@@ -689,4 +689,78 @@ class AuthRepositoryKeyRepairTest {
         assertEquals(0, vault_gets.get())
         assertEquals(0, vault_puts.get())
     }
+
+    private fun repository_for_profile(identity: String, profile_id: String, on_profile: () -> Unit): AuthRepository {
+        store.put_identity_key(identity)
+        store.put_user_email("moved@example.com")
+        seed_vault(JSONObject().put("identity_key", identity))
+        answer_publishes { RepublishPgpKeyResponse("", true) }
+        coEvery { encryption_api.get_pgp_key_info() } answers { published(checkNotNull(store.get_identity_key())) }
+        coEvery { auth_api.me() } answers {
+            on_profile()
+            UserInfo(
+                user_id = profile_id,
+                email = "moved@example.com",
+                display_name = "Repair",
+                pgp_uid_update_required = true,
+            )
+        }
+        return build_repository()
+    }
+
+    @Test
+    fun profile_refresh_adds_the_address_for_the_same_account() = runBlocking {
+        val identity = generated_key("Identity")
+        val repository = repository_for_profile(identity, user_id) {}
+
+        repository.refresh_profile()
+
+        assertEquals(1, sent.size)
+        assertEquals(1, vault_puts.get())
+        assertNotEquals(identity, store.get_identity_key())
+    }
+
+    @Test
+    fun account_change_during_the_profile_refresh_leaves_the_second_key_as_it_is() = runBlocking {
+        val second = generated_key("Second")
+        val repository = repository_for_profile(generated_key("Identity"), user_id) {
+            use_account("user-second", second)
+        }
+
+        repository.refresh_profile()
+
+        assertEquals(0, sent.size)
+        assertEquals(0, vault_puts.get())
+        assertEquals(second, store.get_identity_key())
+    }
+
+    @Test
+    fun account_change_during_a_profile_refresh_without_an_id_keeps_the_second_address() = runBlocking {
+        val second = generated_key("Second")
+        val repository = repository_for_profile(generated_key("Identity"), "") {
+            use_account("user-second", second)
+            store.put_user_email("second@example.com")
+        }
+
+        repository.refresh_profile()
+
+        assertEquals("second@example.com", store.get_user_email())
+        assertEquals(0, sent.size)
+        assertEquals(0, vault_puts.get())
+        assertEquals(second, store.get_identity_key())
+    }
+
+    @Test
+    fun profile_refresh_without_a_session_account_changes_no_key() = runBlocking {
+        store = SessionKeyStore(null)
+        store.put_passphrase(passphrase_text.toByteArray(Charsets.UTF_8))
+        val identity = generated_key("Identity")
+        val repository = repository_for_profile(identity, user_id) {}
+
+        repository.refresh_profile()
+
+        assertEquals(0, sent.size)
+        assertEquals(0, vault_puts.get())
+        assertEquals(identity, store.get_identity_key())
+    }
 }
