@@ -235,6 +235,11 @@ data class AttachmentItem(
     val mime_type: String,
 )
 
+private fun can_strip_image(context: android.content.Context, uri: Uri): Boolean {
+    val bytes = runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
+    return bytes == null || strip_metadata(bytes).status == strip_status.stripped
+}
+
 private class AttachmentEncodeException(val filename: String, cause: Throwable?) : Exception(cause)
 
 private class DraftAttachmentCache {
@@ -2048,6 +2053,25 @@ private fun compose_screen_content(
             .map { RecipientEncryptionRules.normalize(it) }
             .filter { it.isNotEmpty() && !is_internal_email(it) }
             .distinct()
+    }
+    val checked_images = remember { mutableSetOf<Uri>() }
+    val strip_images_on_send = settings_state.preferences?.strip_exif_on_compose != false
+    LaunchedEffect(attachments, inline_images, strip_images_on_send) {
+        if (!strip_images_on_send) return@LaunchedEffect
+        val unchecked = (attachments + inline_images)
+            .filter { it.mime_type.startsWith("image/") && it.uri !in checked_images }
+        val uncleanable = withContext(Dispatchers.IO) {
+            unchecked.filterNot { image -> can_strip_image(context, image.uri) }
+        }
+        checked_images.addAll(unchecked.map { it.uri })
+        if (uncleanable.isNotEmpty()) {
+            app_toast.show(
+                context.getString(
+                    R.string.compose_metadata_strip_failed,
+                    uncleanable.joinToString(", ") { it.name },
+                ),
+            )
+        }
     }
     LaunchedEffect(outside_chip_addresses) {
         val known = recipient_lock_statuses

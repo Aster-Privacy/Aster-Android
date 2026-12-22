@@ -22,6 +22,9 @@
 package org.astermail.android.util
 
 import java.io.ByteArrayOutputStream
+import java.util.zip.CRC32
+import java.util.zip.Deflater
+import java.util.zip.Inflater
 
 enum class strip_status { stripped, unsupported, failed }
 
@@ -48,12 +51,10 @@ private val png_keep_chunks = setOf(
     "gAMA",
     "cHRM",
     "sRGB",
-    "iCCP",
     "sBIT",
     "bKGD",
     "hIST",
     "pHYs",
-    "sPLT",
     "acTL",
     "fcTL",
     "fdAT",
@@ -61,6 +62,15 @@ private val png_keep_chunks = setOf(
     "mDCv",
     "cLLi",
 )
+
+private const val MAX_ICC_BYTES = 4 * 1024 * 1024
+private const val ICC_SEGMENT_HEADER = "ICC_PROFILE\u0000"
+private const val EXIF_HEADER = "Exif\u0000\u0000"
+private const val WEBP_FRAME_HEADER_BYTES = 16
+private const val WEBP_FLAG_ICC = 0x20
+private const val WEBP_FLAGS_KEPT = 0x12
+
+private val webp_image_chunks = setOf("VP8 ", "VP8L", "ALPH", "ANIM")
 
 private fun byte_at(bytes: ByteArray, offset: Int): Int = bytes[offset].toInt() and 0xff
 
@@ -126,33 +136,104 @@ private fun detect_format(bytes: ByteArray): image_format? {
     return null
 }
 
-private fun should_drop_jpeg_segment(
-    bytes: ByteArray,
-    marker: Int,
-    payload_start: Int,
-    payload_end: Int,
-): Boolean {
-    if (marker == 0xfe) return true
-    if (marker == 0xe1) return true
+private fun jpeg_segment(marker: Int, payload: ByteArray): ByteArray {
+    val length = payload.size + 2
+    return byteArrayOf(0xff.toByte(), marker.toByte(), (length ushr 8).toByte(), length.toByte()) + payload
+}
 
-    if (marker == 0xe2) {
-        return !has_ascii_prefix(bytes, payload_start, payload_end, "ICC_PROFILE")
+private fun clean_jfif_segment(payload: ByteArray): ByteArray? {
+    if (payload.size < 12 || !has_ascii_prefix(payload, 0, payload.size, "JFIF\u0000")) return null
+    return jpeg_segment(0xe0, payload.copyOf(12) + ByteArray(2))
+}
+
+private fun clean_icc_segment(payload: ByteArray): ByteArray? {
+    val start = ICC_SEGMENT_HEADER.length + 2
+    if (payload.size < start || !has_ascii_prefix(payload, 0, payload.size, ICC_SEGMENT_HEADER)) return null
+    if (byte_at(payload, start - 2) != 1 || byte_at(payload, start - 1) != 1) return null
+    val profile = standard_icc_profile(payload.copyOfRange(start, payload.size)) ?: return null
+    return jpeg_segment(0xe2, payload.copyOf(start) + profile)
+}
+
+private fun clean_adobe_segment(payload: ByteArray): ByteArray? {
+    if (payload.size < 12 || !has_ascii_prefix(payload, 0, payload.size, "Adobe")) return null
+    val clean = payload.copyOf(5) + ByteArray(7)
+    clean[6] = 100
+    clean[11] = payload[11]
+    return jpeg_segment(0xee, clean)
+}
+
+private fun clean_app_segment(marker: Int, payload: ByteArray): ByteArray? = when (marker) {
+    0xe0 -> clean_jfif_segment(payload)
+    0xe2 -> clean_icc_segment(payload)
+    0xee -> clean_adobe_segment(payload)
+    else -> null
+}
+
+private fun read_exif_orientation(payload: ByteArray): Int? {
+    if (!has_ascii_prefix(payload, 0, payload.size, EXIF_HEADER)) return null
+    val tiff = EXIF_HEADER.length
+    if (tiff + 8 > payload.size) return null
+    val little_endian = when (read_ascii(payload, tiff, 2)) {
+        "II" -> true
+        "MM" -> false
+        else -> return null
     }
-
-    if (marker == 0xee) {
-        return !has_ascii_prefix(bytes, payload_start, payload_end, "Adobe")
+    fun read_u16(at: Int): Int = if (little_endian) {
+        byte_at(payload, at) or (byte_at(payload, at + 1) shl 8)
+    } else {
+        (byte_at(payload, at) shl 8) or byte_at(payload, at + 1)
     }
+    fun read_u32(at: Int): Long = if (little_endian) read_u32_le(payload, at) else read_u32_be(payload, at)
+    if (read_u16(tiff + 2) != 0x002a) return null
+    val ifd_offset = read_u32(tiff + 4)
+    if (ifd_offset + tiff + 2 > payload.size) return null
+    val ifd = tiff + ifd_offset.toInt()
+    for (index in 0 until read_u16(ifd)) {
+        val entry = ifd + 2 + index * 12
+        if (entry + 12 > payload.size) return null
+        if (read_u16(entry) != 0x0112) continue
+        if (read_u16(entry + 2) != 3 || read_u32(entry + 4) != 1L) return null
+        return read_u16(entry + 8).takeIf { it in 2..8 }
+    }
+    return null
+}
 
-    if (marker in 0xe3..0xef) return true
+private fun build_orientation_segment(orientation: Int): ByteArray {
+    val tiff = byteArrayOf(
+        0x4d, 0x4d, 0x00, 0x2a, 0x00, 0x00, 0x00, 0x08,
+        0x00, 0x01,
+        0x01, 0x12, 0x00, 0x03, 0x00, 0x00, 0x00, 0x01, 0x00, orientation.toByte(), 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00,
+    )
+    return jpeg_segment(0xe1, EXIF_HEADER.toByteArray(Charsets.US_ASCII) + tiff)
+}
 
-    return false
+private fun find_scan_end(bytes: ByteArray, scan_start: Int): Int {
+    var at = scan_start
+    while (at + 1 < bytes.size) {
+        if (byte_at(bytes, at) != 0xff) {
+            at += 1
+            continue
+        }
+        val next = byte_at(bytes, at + 1)
+        if (next == 0xff) {
+            at += 1
+            continue
+        }
+        if (next != 0x00 && next !in 0xd0..0xd7) return at
+        at += 2
+    }
+    return bytes.size
 }
 
 private fun strip_jpeg(bytes: ByteArray): ByteArray? {
     if (bytes.size < 4 || byte_at(bytes, 0) != 0xff || byte_at(bytes, 1) != 0xd8) return null
 
     val kept = mutableListOf(bytes.copyOfRange(0, 2))
+    val rebuilt = mutableSetOf<Int>()
     var offset = 2
+    var has_scan = false
+    var has_orientation = false
 
     while (offset < bytes.size) {
         if (byte_at(bytes, offset) != 0xff) return null
@@ -163,13 +244,15 @@ private fun strip_jpeg(bytes: ByteArray): ByteArray? {
             marker_offset++
         }
 
-        if (marker_offset >= bytes.size) return null
+        if (marker_offset >= bytes.size) return if (has_scan) concat_chunks(kept) else null
 
         val marker = byte_at(bytes, marker_offset)
 
-        if (marker == 0xda || marker == 0xd9) {
-            kept.add(bytes.copyOfRange(offset, bytes.size))
+        if (marker == 0xd8) return null
 
+        if (marker == 0xd9) {
+            if (!has_scan) return null
+            kept.add(bytes.copyOfRange(offset, marker_offset + 1))
             return concat_chunks(kept)
         }
 
@@ -191,7 +274,30 @@ private fun strip_jpeg(bytes: ByteArray): ByteArray? {
 
         if (segment_end > bytes.size) return null
 
-        if (should_drop_jpeg_segment(bytes, marker, length_offset + 2, segment_end)) {
+        if (marker == 0xda) {
+            val scan_end = find_scan_end(bytes, segment_end)
+            kept.add(bytes.copyOfRange(offset, scan_end))
+            offset = scan_end
+            has_scan = true
+            continue
+        }
+
+        if (marker == 0xfe || marker in 0xe0..0xef) {
+            val payload = bytes.copyOfRange(length_offset + 2, segment_end)
+            val clean = if (marker in rebuilt) null else clean_app_segment(marker, payload)
+
+            if (clean != null) {
+                kept.add(clean)
+                rebuilt.add(marker)
+            }
+
+            if (marker == 0xe1 && !has_scan && !has_orientation) {
+                read_exif_orientation(payload)?.let {
+                    kept.add(build_orientation_segment(it))
+                    has_orientation = true
+                }
+            }
+
             offset = segment_end
             continue
         }
@@ -200,7 +306,55 @@ private fun strip_jpeg(bytes: ByteArray): ByteArray? {
         offset = segment_end
     }
 
-    return concat_chunks(kept)
+    return if (has_scan) concat_chunks(kept) else null
+}
+
+private fun u32_be(value: Long): ByteArray =
+    byteArrayOf((value ushr 24).toByte(), (value ushr 16).toByte(), (value ushr 8).toByte(), value.toByte())
+
+private fun inflate_profile(data: ByteArray): ByteArray? {
+    val inflater = Inflater()
+    val out = ByteArrayOutputStream()
+    val buffer = ByteArray(16 * 1024)
+    try {
+        inflater.setInput(data)
+        while (!inflater.finished()) {
+            val count = inflater.inflate(buffer)
+            if ((count == 0 && !inflater.finished()) || out.size() + count > MAX_ICC_BYTES) return null
+            out.write(buffer, 0, count)
+        }
+    } finally {
+        inflater.end()
+    }
+    return out.toByteArray()
+}
+
+private fun deflate_profile(data: ByteArray): ByteArray {
+    val deflater = Deflater()
+    val out = ByteArrayOutputStream()
+    val buffer = ByteArray(1024)
+    try {
+        deflater.setInput(data)
+        deflater.finish()
+        while (!deflater.finished()) out.write(buffer, 0, deflater.deflate(buffer))
+    } finally {
+        deflater.end()
+    }
+    return out.toByteArray()
+}
+
+private fun clean_png_icc_chunk(payload: ByteArray): ByteArray? {
+    val name_end = payload.indexOf(0)
+    if (name_end !in 1..79 || name_end + 2 > payload.size || byte_at(payload, name_end + 1) != 0) return null
+    val stored = try {
+        inflate_profile(payload.copyOfRange(name_end + 2, payload.size))
+    } catch (_: java.util.zip.DataFormatException) {
+        null
+    } ?: return null
+    val profile = standard_icc_profile(stored) ?: return null
+    val body = "iCCPicc\u0000\u0000".toByteArray(Charsets.US_ASCII) + deflate_profile(profile)
+    val crc = CRC32().apply { update(body) }.value
+    return u32_be(body.size - 4L) + body + u32_be(crc)
 }
 
 private fun strip_png(bytes: ByteArray): ByteArray? {
@@ -226,8 +380,12 @@ private fun strip_png(bytes: ByteArray): ByteArray? {
 
         val is_critical = (byte_at(bytes, offset + 4) and 0x20) == 0
 
-        if (is_critical || png_keep_chunks.contains(type)) {
+        if (png_keep_chunks.contains(type)) {
             kept.add(bytes.copyOfRange(offset, chunk_end.toInt()))
+        } else if (is_critical) {
+            return null
+        } else if (type == "iCCP") {
+            clean_png_icc_chunk(bytes.copyOfRange(offset + 8, chunk_end.toInt() - 4))?.let(kept::add)
         }
 
         offset = chunk_end.toInt()
@@ -243,60 +401,71 @@ private fun strip_png(bytes: ByteArray): ByteArray? {
     return concat_chunks(kept)
 }
 
-private fun strip_webp(bytes: ByteArray): ByteArray? {
-    if (bytes.size < 12) return null
-    if (read_ascii(bytes, 0, 4) != "RIFF") return null
-    if (read_ascii(bytes, 8, 4) != "WEBP") return null
+private fun webp_chunk(fourcc: String, payload: ByteArray): ByteArray {
+    val chunk = ByteArray(8 + payload.size + payload.size % 2)
+    fourcc.toByteArray(Charsets.US_ASCII).copyInto(chunk)
+    write_u32_le(chunk, 4, payload.size.toLong())
+    payload.copyInto(chunk, 8)
+    return chunk
+}
 
-    val riff_size = read_u32_le(bytes, 4)
-    val declared_end = minOf(bytes.size.toLong(), 8L + riff_size).toInt()
-
-    if (declared_end < 12) return null
-
+private fun clean_webp_chunks(bytes: ByteArray): List<ByteArray>? {
     val kept = mutableListOf<ByteArray>()
-    var offset = 12
+    var header: ByteArray? = null
+    var has_icc = false
+    var offset = 0
 
-    while (offset + 8 <= declared_end) {
+    while (offset + 8 <= bytes.size) {
         val fourcc = read_ascii(bytes, offset, 4)
         val size = read_u32_le(bytes, offset + 4)
+        val chunk_end = offset.toLong() + 8L + size + size % 2L
 
-        if (size > 0x7fffffffL) return null
+        if (chunk_end > bytes.size.toLong()) return null
 
-        val padded_size = size + (size % 2L)
-        val chunk_end = offset.toLong() + 8L + padded_size
+        val payload = bytes.copyOfRange(offset + 8, offset + 8 + size.toInt())
 
-        if (chunk_end > declared_end.toLong()) return null
-
-        if (fourcc != "EXIF" && fourcc != "XMP ") {
-            val chunk = bytes.copyOfRange(offset, chunk_end.toInt())
-
-            if (fourcc == "VP8X" && size >= 1L) {
-                chunk[8] = ((chunk[8].toInt() and 0xff) and 0x0c.inv()).toByte()
+        if (fourcc in webp_image_chunks) {
+            kept.add(webp_chunk(fourcc, payload))
+        } else if (fourcc == "VP8X" && size >= 10L && header == null) {
+            header = webp_chunk(fourcc, payload.copyOf(10))
+            kept.add(header)
+        } else if (fourcc == "ANMF" && size >= WEBP_FRAME_HEADER_BYTES) {
+            val frame = clean_webp_chunks(payload.copyOfRange(WEBP_FRAME_HEADER_BYTES, payload.size)) ?: return null
+            kept.add(webp_chunk(fourcc, concat_chunks(listOf(payload.copyOf(WEBP_FRAME_HEADER_BYTES)) + frame)))
+        } else if (fourcc == "ICCP" && header != null && !has_icc) {
+            standard_icc_profile(payload)?.let {
+                kept.add(webp_chunk(fourcc, it))
+                has_icc = true
             }
-
-            kept.add(chunk)
         }
 
         offset = chunk_end.toInt()
     }
 
-    if (kept.isEmpty()) return null
-
-    var body_length = 0
-
-    for (chunk in kept) body_length += chunk.size
-
-    val out = ByteArray(12 + body_length)
-
-    bytes.copyInto(out, 0, 0, 12)
-    write_u32_le(out, 4, 4L + body_length.toLong())
-
-    var write_offset = 12
-
-    for (chunk in kept) {
-        chunk.copyInto(out, write_offset)
-        write_offset += chunk.size
+    if (header != null) {
+        val flags = (byte_at(header, 8) and WEBP_FLAGS_KEPT) or (if (has_icc) WEBP_FLAG_ICC else 0)
+        header[8] = flags.toByte()
     }
+
+    return kept
+}
+
+private fun strip_webp(bytes: ByteArray): ByteArray? {
+    if (bytes.size < 12) return null
+    if (read_ascii(bytes, 0, 4) != "RIFF") return null
+    if (read_ascii(bytes, 8, 4) != "WEBP") return null
+
+    val declared_end = minOf(bytes.size.toLong(), 8L + read_u32_le(bytes, 4)).toInt()
+
+    if (declared_end < 12) return null
+
+    val kept = clean_webp_chunks(bytes.copyOfRange(12, declared_end))
+
+    if (kept.isNullOrEmpty()) return null
+
+    val out = concat_chunks(listOf(bytes.copyOf(12)) + kept)
+
+    write_u32_le(out, 4, out.size - 8L)
 
     return out
 }
