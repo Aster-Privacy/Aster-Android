@@ -39,9 +39,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import compose.icons.TablerIcons
@@ -176,5 +178,41 @@ internal fun rule_dropdown(
             }
         }
         aster_menu(expanded = expanded, on_dismiss = on_dismiss, content = menu)
+    }
+}
+
+internal fun dropdown_pair_widths(available: Int, gap: Int, first: Int, second: Int): Pair<Int, Int>? {
+    val room = available - gap
+    val half = room / 2
+    return when {
+        first + second > room -> null
+        first <= half && second <= half -> half to room - half
+        first > half -> first to room - first
+        else -> room - second to second
+    }
+}
+
+@Composable
+internal fun dropdown_pair(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Layout(content = content, modifier = modifier) { measurables, constraints ->
+        val gap = AsterSpacing.sm.roundToPx()
+        val width = constraints.maxWidth
+        val natural = measurables.map { it.maxIntrinsicWidth(Constraints.Infinity) }
+        val widths = if (natural.size == 2) dropdown_pair_widths(width, gap, natural[0], natural[1]) else null
+        val sizes = widths?.toList() ?: measurables.map { width }
+        val placeables = measurables.mapIndexed { i, item -> item.measure(Constraints.fixedWidth(sizes[i])) }
+        val height = if (widths != null) {
+            placeables.maxOf { it.height }
+        } else {
+            placeables.sumOf { it.height } + gap * (placeables.size - 1).coerceAtLeast(0)
+        }
+        layout(width, height) {
+            var x = 0
+            var y = 0
+            placeables.forEach { item ->
+                item.placeRelative(x, y)
+                if (widths != null) x += item.width + gap else y += item.height + gap
+            }
+        }
     }
 }

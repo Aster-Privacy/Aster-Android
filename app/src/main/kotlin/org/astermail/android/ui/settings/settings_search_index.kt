@@ -422,6 +422,7 @@ private val all_settings_search_index: List<settings_index_entry> = listOf(
     settings_index_entry("auto_forward", R.string.auto_forward_title, R.string.forwarding_when_mail_matches, false),
     settings_index_entry("auto_forward", R.string.auto_forward_title, R.string.forward_to, false),
     settings_index_entry("auto_forward", R.string.auto_forward_title, R.string.forward_to_placeholder, false),
+    settings_index_entry("auto_forward", R.string.auto_forward_title, R.string.add_another_recipient, false),
     settings_index_entry("auto_forward", R.string.auto_forward_title, R.string.keep_copy_in_inbox, false),
     settings_index_entry("vacation_reply", R.string.vacation_reply, R.string.vacation_reply, true),
     settings_index_entry("vacation_reply", R.string.vacation_reply, R.string.vacation_reply_description, false),

@@ -766,87 +766,85 @@ internal fun condition_block(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(AsterSpacing.sm),
             ) {
-                rule_dropdown(
-                    value = field_display(field),
-                    icon = field_icon(field),
-                    expanded = open_menu == "field_$index",
-                    on_expand = { on_open_menu("field_$index") },
-                    on_dismiss = { on_open_menu(null) },
-                    enabled = editable && field != null,
-                    test_tag = "cond_field_$index",
-                    modifier = Modifier.weight(1f),
-                ) {
-                    field_menu_items(selected = field) { picked ->
-                        on_open_menu(null)
-                        if (picked != field) on_change(switch_condition_field(condition, picked))
-                    }
-                }
-                when {
-                    op_ids.isNotEmpty() -> rule_dropdown(
-                        value = operator_display(condition).orEmpty(),
-                        expanded = open_menu == "op_$index",
-                        on_expand = { on_open_menu("op_$index") },
+                dropdown_pair(Modifier.weight(1f)) {
+                    rule_dropdown(
+                        value = field_display(field),
+                        icon = field_icon(field),
+                        expanded = open_menu == "field_$index",
+                        on_expand = { on_open_menu("field_$index") },
                         on_dismiss = { on_open_menu(null) },
-                        enabled = editable,
-                        test_tag = "cond_op_$index",
-                        modifier = Modifier.weight(1f),
+                        enabled = editable && field != null,
+                        test_tag = "cond_field_$index",
                     ) {
-                        val current = current_operator_id(condition)
-                        op_ids.forEach { op_id ->
-                            aster_menu_item(
-                                label = operator_display(apply_operator(condition, op_id)).orEmpty(),
-                                selected = op_id == current,
-                                test_tag = "op_$op_id",
-                                on_click = {
-                                    on_open_menu(null)
-                                    if (op_id != current) on_change(apply_operator(condition, op_id))
-                                },
-                            )
+                        field_menu_items(selected = field) { picked ->
+                            on_open_menu(null)
+                            if (picked != field) on_change(switch_condition_field(condition, picked))
                         }
                     }
-                    kind == field_kind.boolean -> {
-                        val flag = condition_flag_of(condition) ?: true
-                        rule_dropdown(
-                            value = stringResource(if (flag) R.string.rules_value_yes else R.string.rules_value_no),
-                            expanded = open_menu == "value_$index",
-                            on_expand = { on_open_menu("value_$index") },
+                    when {
+                        op_ids.isNotEmpty() -> rule_dropdown(
+                            value = operator_display(condition).orEmpty(),
+                            expanded = open_menu == "op_$index",
+                            on_expand = { on_open_menu("op_$index") },
                             on_dismiss = { on_open_menu(null) },
                             enabled = editable,
-                            test_tag = "cond_value_$index",
-                            modifier = Modifier.weight(1f),
+                            test_tag = "cond_op_$index",
                         ) {
-                            listOf(true, false).forEach { choice ->
+                            val current = current_operator_id(condition)
+                            op_ids.forEach { op_id ->
                                 aster_menu_item(
-                                    label = stringResource(if (choice) R.string.rules_value_yes else R.string.rules_value_no),
-                                    selected = choice == flag,
+                                    label = operator_display(apply_operator(condition, op_id)).orEmpty(),
+                                    selected = op_id == current,
+                                    test_tag = "op_$op_id",
                                     on_click = {
                                         on_open_menu(null)
-                                        on_change(set_condition_flag(condition, choice))
+                                        if (op_id != current) on_change(apply_operator(condition, op_id))
                                     },
                                 )
                             }
                         }
-                    }
-                    kind == field_kind.auth -> {
-                        val result = auth_result_of(condition)
-                        rule_dropdown(
-                            value = result?.let { auth_result_label(it) }.orEmpty(),
-                            expanded = open_menu == "value_$index",
-                            on_expand = { on_open_menu("value_$index") },
-                            on_dismiss = { on_open_menu(null) },
-                            enabled = editable,
-                            test_tag = "cond_value_$index",
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            AuthResult.entries.forEach { choice ->
-                                aster_menu_item(
-                                    label = auth_result_label(choice),
-                                    selected = choice == result,
-                                    on_click = {
-                                        on_open_menu(null)
-                                        on_change(set_auth_result(condition, choice))
-                                    },
-                                )
+                        kind == field_kind.boolean -> {
+                            val flag = condition_flag_of(condition) ?: true
+                            rule_dropdown(
+                                value = stringResource(if (flag) R.string.rules_value_yes else R.string.rules_value_no),
+                                expanded = open_menu == "value_$index",
+                                on_expand = { on_open_menu("value_$index") },
+                                on_dismiss = { on_open_menu(null) },
+                                enabled = editable,
+                                test_tag = "cond_value_$index",
+                            ) {
+                                listOf(true, false).forEach { choice ->
+                                    aster_menu_item(
+                                        label = stringResource(if (choice) R.string.rules_value_yes else R.string.rules_value_no),
+                                        selected = choice == flag,
+                                        on_click = {
+                                            on_open_menu(null)
+                                            on_change(set_condition_flag(condition, choice))
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                        kind == field_kind.auth -> {
+                            val result = auth_result_of(condition)
+                            rule_dropdown(
+                                value = result?.let { auth_result_label(it) }.orEmpty(),
+                                expanded = open_menu == "value_$index",
+                                on_expand = { on_open_menu("value_$index") },
+                                on_dismiss = { on_open_menu(null) },
+                                enabled = editable,
+                                test_tag = "cond_value_$index",
+                            ) {
+                                AuthResult.entries.forEach { choice ->
+                                    aster_menu_item(
+                                        label = auth_result_label(choice),
+                                        selected = choice == result,
+                                        on_click = {
+                                            on_open_menu(null)
+                                            on_change(set_auth_result(condition, choice))
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
