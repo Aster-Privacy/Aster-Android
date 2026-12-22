@@ -6,7 +6,7 @@ This repository contains the native Android app for Aster Mail, published on Goo
 
 Aster Mail is a free, end-to-end encrypted mail service with open-source apps. Every message, subject line, and attachment between Aster users is encrypted locally on your device, and mail to an outside address is encrypted on your device whenever the recipient publishes an OpenPGP key. This means we have no way to read that email and we never will.
 
-You can sign up at [astermail.org](https://astermail.org). A phone number and recovery email are not required.
+You can sign up at [aster.me](https://aster.me). A phone number and recovery email are not required.
 
 ## How it works
 
@@ -18,7 +18,7 @@ Aster runs on a zero-access architecture located in Germany. Mail that arrives f
 
 ## Getting started
 
-Go to [astermail.org](https://astermail.org) to create a free account. If you would like to contribute code to Aster, see [CONTRIBUTING.md](https://github.com/Aster-Privacy/.github/blob/main/CONTRIBUTING.md) for instructions.
+Go to [aster.me](https://aster.me) to create a free account. If you would like to contribute code to Aster, see [CONTRIBUTING.md](https://github.com/Aster-Privacy/.github/blob/main/CONTRIBUTING.md) for instructions.
 
 ## Verify your download
 
