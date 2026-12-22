@@ -34,6 +34,8 @@ import java.security.SecureRandom
 import java.security.Security
 import java.util.Date
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -562,6 +564,100 @@ class AuthRepositoryKeyRepairTest {
         assertEquals(1, vault_puts.get())
         assertEquals(1, sent.map { it.fingerprint }.distinct().size)
         assertEquals(1, server_vault().getJSONArray("previous_keys").length())
+        assertEquals(identity, store.get_identity_key())
+    }
+
+    private fun use_account(id: String, identity: String) {
+        store.put_user_id(id)
+        store.put_identity_key(identity)
+        store.put_passphrase(passphrase_text.toByteArray(Charsets.UTF_8))
+        store.put(ByteArray(32) { 6 })
+    }
+
+    private fun assert_nothing_is_sent_after(looked_up: CountDownLatch) {
+        assertTrue(looked_up.await(wait_ms, TimeUnit.MILLISECONDS))
+        Thread.sleep(5_000L)
+        assertEquals(0, sent.size)
+        assertEquals(0, vault_puts.get())
+    }
+
+    @Test
+    fun account_change_during_the_lookup_sends_no_key_when_none_is_published() {
+        val identity = generated_key("Identity")
+        val second = generated_key("Second")
+        val looked_up = CountDownLatch(1)
+        answer_publishes { RepublishPgpKeyResponse("", true) }
+
+        sign_in_with(identity) {
+            use_account("user-second", second)
+            looked_up.countDown()
+            throw ApiError.NotFoundError
+        }
+
+        assert_nothing_is_sent_after(looked_up)
+        assertEquals(second, store.get_identity_key())
+    }
+
+    @Test
+    fun account_change_during_the_lookup_sends_no_key_and_no_proof_when_another_is_published() {
+        val identity = generated_key("Identity")
+        val second = generated_key("Second")
+        val looked_up = CountDownLatch(1)
+        store.put(ByteArray(32) { 5 })
+        answer_publishes { if (it.password_hash == null) throw needs_sign_in() else RepublishPgpKeyResponse("", true) }
+
+        sign_in_with(identity) {
+            use_account("user-second", second)
+            looked_up.countDown()
+            published(second)
+        }
+
+        assert_nothing_is_sent_after(looked_up)
+        assertEquals(second, store.get_identity_key())
+    }
+
+    @Test
+    fun account_change_during_the_first_send_offers_no_proof() {
+        val identity = generated_key("Identity")
+        val other = generated_key("Other")
+        val second = generated_key("Second")
+        store.put(ByteArray(32) { 5 })
+        answer_publishes {
+            use_account("user-second", second)
+            throw needs_sign_in()
+        }
+
+        sign_in_with(identity) { published(other) }
+        wait_for_publishes(1)
+
+        assertEquals(null, sent[0].password_hash)
+        assertTrue(sent[0].fingerprint.equals(fingerprint_of(identity), ignoreCase = true))
+        assertEquals(second, store.get_identity_key())
+    }
+
+    @Test
+    fun account_change_and_return_during_the_lookup_publishes_on_the_next_unlock_only() {
+        val identity = generated_key("Identity")
+        val second = generated_key("Second")
+        val lookups = AtomicInteger(0)
+        val looked_up = CountDownLatch(1)
+        answer_publishes { RepublishPgpKeyResponse("", true) }
+
+        sign_in_with(identity) {
+            if (lookups.incrementAndGet() == 1) {
+                use_account("user-second", second)
+                use_account(user_id, identity)
+                looked_up.countDown()
+            }
+            throw ApiError.NotFoundError
+        }
+        assert_nothing_is_sent_after(looked_up)
+
+        LockKeyHolder.close()
+        unlock()
+        wait_for_publishes(1)
+
+        assertTrue(sent[0].fingerprint.equals(fingerprint_of(identity), ignoreCase = true))
         assertEquals(identity, store.get_identity_key())
     }
 }
