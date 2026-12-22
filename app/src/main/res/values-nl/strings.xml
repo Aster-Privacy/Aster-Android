@@ -36,6 +36,7 @@
     <string name="remove">Verwijderen</string>
     <string name="revoke">Intrekken</string>
     <string name="unsubscribe">Uitschrijven</string>
+    <string name="unsubscribe_keep">Bewaar</string>
 
     <string name="welcome_tagline">Welkom bij Aster</string>
     <string name="welcome_subtitle">Privé, handige en versleutelde e-mail.</string>

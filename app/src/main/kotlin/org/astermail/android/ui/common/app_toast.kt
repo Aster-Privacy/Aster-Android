@@ -38,6 +38,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCompositionContext
@@ -45,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.AbstractComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -276,7 +278,29 @@ private val toast_window_pull_room = 32.dp
 private val toast_window_card_chrome = 60.dp
 private val toast_window_control_floor = 32.dp
 private val toast_window_text_floor = 36.sp
-private val toast_window_bottom_clearance = 72.dp
+
+private val toast_bottom_bars = mutableStateMapOf<Any, Int>()
+
+@Composable
+internal fun Modifier.keeps_toast_above(): Modifier {
+    val owner = remember { Any() }
+    DisposableEffect(owner) {
+        onDispose { toast_bottom_bars.remove(owner) }
+    }
+    return onSizeChanged { toast_bottom_bars[owner] = it.height }
+}
+
+@Composable
+internal fun current_toast_clearance_px(): Int {
+    val density = LocalDensity.current
+    val navigation = WindowInsets.navigationBars.getBottom(density)
+    return toast_clearance_above(
+        minimum_px = with(density) { toast_bottom_clearance.roundToPx() },
+        tallest_bar_px = toast_bottom_bars.values.maxOrNull() ?: 0,
+        navigation_px = navigation,
+        bottom_inset_px = maxOf(navigation, WindowInsets.ime.getBottom(density)),
+    )
+}
 
 private var popup_layer_generation by mutableIntStateOf(0)
 private var popup_layers_open = 0
@@ -519,7 +543,7 @@ private fun toast_window_content(manager: toast_window_manager, host: View) {
     val edge = spec.edge
     CompositionLocalProvider(LocalDensity provides density) {
         val inset = with(density) { (spec.offset_px - gap_px).coerceAtLeast(0).toDp() }
-        val edge_padding = if (edge == ToastEdge.top) inset else inset + toast_window_bottom_clearance
+        val edge_padding = if (edge == ToastEdge.top) inset else inset + with(density) { spec.clearance_px.toDp() }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -567,6 +591,7 @@ fun app_toast_host(nested: Boolean = false) {
         WindowInsets.navigationBars.getBottom(density),
         WindowInsets.ime.getBottom(density),
     )
+    val clearance_px = current_toast_clearance_px()
     val manager = remember(activity, parent) { activity?.let { toast_window_manager(it, parent) } }
     val current by app_toast.state.collectAsState()
     DisposableEffect(manager) {
@@ -578,6 +603,7 @@ fun app_toast_host(nested: Boolean = false) {
             on_dismiss = { app_toast.dismiss(it.key) },
             on_hold = { toast, held -> app_toast.hold(toast.key, held) },
             edge = edge,
+            bottom_clearance = with(density) { clearance_px.toDp() },
         )
         return
     }
@@ -585,12 +611,7 @@ fun app_toast_host(nested: Boolean = false) {
         (toast_window_card_chrome + toast_window_pull_room).roundToPx() +
             maxOf(toast_window_control_floor.roundToPx(), toast_window_text_floor.roundToPx())
     }
-    val spec = if (edge == ToastEdge.top) {
-        toast_window_spec(edge, status_top + band_px, status_top, secure = false)
-    } else {
-        val clearance = with(density) { toast_window_bottom_clearance.roundToPx() }
-        toast_window_spec(edge, bottom_inset + clearance + band_px, bottom_inset, secure = false)
-    }
+    val spec = toast_window_spec_for(edge, status_top, bottom_inset, clearance_px, band_px)
     val host_secure = ((activity?.window?.attributes?.flags ?: 0) and WindowManager.LayoutParams.FLAG_SECURE) != 0
     val generation = popup_layer_generation
     val wants_window = current != null

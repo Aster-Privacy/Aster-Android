@@ -200,6 +200,7 @@ fun pending_send_preview_screen(
                     translation_enabled = false,
                     can_collapse = false,
                     show_header_reply = false,
+                    show_unsub = false,
                     on_collapse = {},
                     on_reply = {},
                     on_reply_all = {},

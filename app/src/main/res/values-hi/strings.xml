@@ -59,6 +59,7 @@
     <string name="remove">निकालें</string>
     <string name="revoke">रद्द करें</string>
     <string name="unsubscribe">सदस्यता छोड़ें</string>
+    <string name="unsubscribe_keep">रखें</string>
     <string name="onboarding_skip">छोड़ें</string>
     <string name="onboarding_slide1_title">Aster में आपका स्वागत है</string>
     <string name="onboarding_slide1_body">निजी ईमेल जो आपकी हिफ़ाज़त करती है।</string>

@@ -38,6 +38,7 @@
     <string name="remove">Retirer</string>
     <string name="revoke">Révoquer</string>
     <string name="unsubscribe">Se désabonner</string>
+    <string name="unsubscribe_keep">Conserver</string>
 
     <!-- Welcome / Auth -->
     <string name="welcome_tagline">Bienvenue sur Aster</string>
