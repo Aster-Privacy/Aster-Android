@@ -281,6 +281,7 @@ class VaultUpdater(
     }
 
     suspend fun raise_work_factor(): VaultWorkFactor = lock.withLock {
+        require_publish_owner()
         val user = user_id() ?: return@withLock VaultWorkFactor.SKIPPED
         val snapshot = fetch_snapshot() ?: return@withLock VaultWorkFactor.SKIPPED
         if (snapshot.vault_sha256 == null) return@withLock VaultWorkFactor.SKIPPED
@@ -318,8 +319,10 @@ class VaultUpdater(
         edit: suspend (VaultDraft) -> VaultEdit,
         send: suspend (JSONObject, SealedVault, ServerVaultSnapshot) -> Boolean,
     ): VaultUpdateOutcome = lock.withLock {
+        require_publish_owner()
         val user = user_id() ?: return@withLock VaultUpdateOutcome.Failed("no_account")
         val snapshot = fetch_snapshot() ?: return@withLock VaultUpdateOutcome.Failed("vault_unavailable")
+        require_publish_owner()
         val server = decrypt_snapshot(snapshot) ?: return@withLock VaultUpdateOutcome.Failed("vault_unreadable")
         if (rolled_back(server)) return@withLock VaultUpdateOutcome.Failed(VAULT_ROLLED_BACK)
         val next = JSONObject(server.toString())
@@ -345,13 +348,16 @@ class VaultUpdater(
     ): VaultUpdateOutcome {
         val user = user_id() ?: return VaultUpdateOutcome.Failed("no_account")
         repeat(MAX_VAULT_CONFLICT_RETRIES + 1) {
+            require_publish_owner()
             val snapshot = fetch_snapshot() ?: return VaultUpdateOutcome.Failed("vault_unavailable")
+            require_publish_owner()
             val server = decrypt_snapshot(snapshot) ?: return VaultUpdateOutcome.Failed("vault_unreadable")
             if (rolled_back(server)) return VaultUpdateOutcome.Failed(VAULT_ROLLED_BACK)
             val next = JSONObject(server.toString())
             when (edit(VaultDraft(next, snapshot))) {
                 VaultEdit.ABORT -> return VaultUpdateOutcome.Aborted
                 VaultEdit.UNCHANGED -> {
+                    require_publish_owner()
                     on_vault_changed(
                         server,
                         SealedVault(

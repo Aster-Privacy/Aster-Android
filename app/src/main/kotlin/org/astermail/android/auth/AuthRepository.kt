@@ -3162,12 +3162,14 @@ class AuthRepository @Inject constructor(
         try {
             if (old_bytes.contentEquals(passphrase)) return@withContext 0
             var changed = 0
-            val outcome = vault_updates.update_identity(vault_updates.with_passphrase(passphrase)) { draft ->
-                changed = reprotect_vault_pgp_keys(draft.vault, old_chars, current_chars)
-                if (changed > 0) {
-                    org.astermail.android.crypto.storage_rotation.VaultEdit.CHANGED
-                } else {
-                    org.astermail.android.crypto.storage_rotation.VaultEdit.UNCHANGED
+            val outcome = bound_to_account(owner_id) {
+                vault_updates.update_identity(vault_updates.with_passphrase(passphrase)) { draft ->
+                    changed = reprotect_vault_pgp_keys(draft.vault, old_chars, current_chars)
+                    if (changed > 0) {
+                        org.astermail.android.crypto.storage_rotation.VaultEdit.CHANGED
+                    } else {
+                        org.astermail.android.crypto.storage_rotation.VaultEdit.UNCHANGED
+                    }
                 }
             }
             val saved = when (outcome) {

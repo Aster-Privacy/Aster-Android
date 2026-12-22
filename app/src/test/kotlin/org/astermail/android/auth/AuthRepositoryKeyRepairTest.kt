@@ -29,6 +29,7 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
+import io.mockk.spyk
 import java.io.ByteArrayOutputStream
 import java.security.SecureRandom
 import java.security.Security
@@ -37,6 +38,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -57,6 +59,7 @@ import org.astermail.android.crypto.VaultBindingFloor
 import org.astermail.android.crypto.VaultKdf
 import org.astermail.android.crypto.storage_rotation.SessionVaultCodec
 import org.astermail.android.crypto.storage_rotation.StorageRekeyService
+import org.astermail.android.mail.ratchet.PublishOwnerChangedException
 import org.astermail.android.storage.LOCK_KEY_BYTES
 import org.astermail.android.storage.LockKeyHolder
 import org.astermail.android.storage.SessionKeyStore
@@ -659,5 +662,31 @@ class AuthRepositoryKeyRepairTest {
 
         assertTrue(sent[0].fingerprint.equals(fingerprint_of(identity), ignoreCase = true))
         assertEquals(identity, store.get_identity_key())
+    }
+
+    @Test
+    fun account_change_before_the_vault_repair_leaves_the_second_vault_as_it_is() = runBlocking {
+        val earlier = "earlier test passphrase"
+        val second = PgpKeyGenerator.generate("Second", "second@example.com", earlier.toCharArray()).armored_private_key
+        store.put_identity_key(generated_key("Identity"))
+        seed_vault(JSONObject().put("identity_key", second))
+        store = spyk(store)
+        var switch_on_read = false
+        every { store.get_passphrase() } answers {
+            if (switch_on_read) {
+                switch_on_read = false
+                store.put_user_id("user-second")
+            }
+            callOriginal()
+        }
+        val repository = build_repository()
+        switch_on_read = true
+
+        val outcome = runCatching { repository.repair_vault_pgp_keys(earlier) }
+
+        assertTrue(outcome.exceptionOrNull() is PublishOwnerChangedException)
+        assertEquals("user-second", store.get_user_id())
+        assertEquals(0, vault_gets.get())
+        assertEquals(0, vault_puts.get())
     }
 }
