@@ -175,6 +175,7 @@ class calendar_vault_keys(
     }
 
     suspend fun synchronize(force: Boolean = false): Boolean = sync_lock.withLock {
+        val owner = session_key_store.get_user_id() ?: return@withLock false
         val envelope = session_key_store.get_encrypted_vault()
         if (!force && envelope != null && envelope == verified_envelope &&
             clock() - verified_at_ms < vault_sync_interval_ms
@@ -191,9 +192,12 @@ class calendar_vault_keys(
         val server = (result as? CurrentVaultResult.Available) ?: return@withLock false
         val server_envelope = server.encrypted_vault to server.vault_nonce
         val vault_json = open_json(server_envelope) ?: return@withLock false
-        if (session_key_store.get_encrypted_vault() != server_envelope) {
-            session_key_store.put_encrypted_vault(server_envelope.first, server_envelope.second)
+        val kept = session_key_store.write_for_owner(owner) {
+            if (session_key_store.get_encrypted_vault() != server_envelope) {
+                session_key_store.put_encrypted_vault(server_envelope.first, server_envelope.second)
+            }
         }
+        if (!kept) return@withLock false
         val local = resolve_calendar_pq_secrets(
             session_key_store.get_ratchet_pq_identity_secret(),
             null,
@@ -205,13 +209,13 @@ class calendar_vault_keys(
         } finally {
             local.all.forEach { it.fill(0) }
         }
-        val stored = if (added == 0) server_envelope else publish(vault_json) ?: return@withLock false
+        val stored = if (added == 0) server_envelope else publish(owner, vault_json) ?: return@withLock false
         verified_envelope = stored
         verified_at_ms = clock()
         true
     }
 
-    private suspend fun publish(vault_json: JSONObject): Pair<String, String>? {
+    private suspend fun publish(owner: String, vault_json: JSONObject): Pair<String, String>? {
         val passphrase = session_key_store.get_passphrase() ?: return null
         val plain = vault_json.toString().toByteArray(Charsets.UTF_8)
         val sealed = try {
@@ -222,6 +226,7 @@ class calendar_vault_keys(
         } ?: return null
         val encoder = Base64.getEncoder()
         val envelope = encoder.encodeToString(sealed.encrypted_vault) to encoder.encodeToString(sealed.vault_nonce)
+        if (owner != session_key_store.get_user_id()) return null
         val uploaded = try {
             upload_vault(envelope.first, envelope.second, vault_json)
         } catch (t: CancellationException) {
@@ -230,8 +235,10 @@ class calendar_vault_keys(
             false
         }
         if (!uploaded) return null
-        session_key_store.put_encrypted_vault(envelope.first, envelope.second)
-        return envelope
+        val kept = session_key_store.write_for_owner(owner) {
+            session_key_store.put_encrypted_vault(envelope.first, envelope.second)
+        }
+        return envelope.takeIf { kept }
     }
 
     private fun open_json(envelope: Pair<String, String>): JSONObject? {
