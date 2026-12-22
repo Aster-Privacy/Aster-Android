@@ -24,8 +24,11 @@ package org.astermail.android.crypto
 import io.mockk.every
 import io.mockk.mockk
 import java.security.SecureRandom
+import org.astermail.android.crypto.storage_rotation.gcm_open
+import org.astermail.android.mail.LevelTwoEnvelope
 import org.astermail.android.storage.SessionKeyStore
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -66,5 +69,48 @@ class AccountFieldReadTest {
         assertArrayEquals(value, row.open(AccountField.DISPLAY_NAME, key, nonce, data))
         data[data.lastIndex] = (data.last().toInt() xor 1).toByte()
         assertThrows(Exception::class.java) { row.open(AccountField.DISPLAY_NAME, key, nonce, data) }
+    }
+
+    private fun resealed(with: ByteArray = key): ByteArray =
+        "ASTERR02".toByteArray() +
+            AesGcm.encrypt(with, nonce, value, "aster-resealed-field-v2:ASTERR02".toByteArray())
+
+    @Test
+    fun a_stored_row_opens_in_both_formats() {
+        assertArrayEquals(value, AccountFieldRead.open_stored(key, nonce, AesGcm.encrypt(key, nonce, value)))
+        assertArrayEquals(value, AccountFieldRead.open_stored(key, nonce, resealed()))
+    }
+
+    @Test
+    fun a_resealed_row_needs_its_marker_its_key_and_a_full_tag() {
+        val row = resealed()
+        assertThrows(Exception::class.java) {
+            AccountFieldRead.open_stored(key, nonce, row.copyOfRange(8, row.size))
+        }
+        assertThrows(Exception::class.java) { AccountFieldRead.open_stored(ByteArray(32), nonce, row) }
+        assertThrows(Exception::class.java) { AccountFieldRead.open_stored(key, nonce, row.copyOf(23)) }
+    }
+
+    @Test
+    fun a_resealed_row_never_opens_under_a_shared_key() {
+        val shared = StorageWriteKey.public_mail_kek_raws().first()
+        assertThrows(IllegalArgumentException::class.java) {
+            AccountFieldRead.open_stored(shared, nonce, resealed(shared))
+        }
+    }
+
+    @Test
+    fun the_storage_reseal_reads_resealed_rows() {
+        assertArrayEquals(value, gcm_open(key, resealed(), nonce))
+        assertNull(gcm_open(key, resealed(), nonce, "other".toByteArray()))
+    }
+
+    @Test
+    fun a_resealed_mail_envelope_opens() {
+        val encoder = java.util.Base64.getEncoder()
+        val marker = ByteArray(LevelTwoEnvelope.META_MARKER_LENGTH).also(random::nextBytes)
+        val sealed = "ASTERR02".toByteArray() +
+            AesGcm.encrypt(key, marker, value, "aster-resealed-field-v2:ASTERR02".toByteArray())
+        assertArrayEquals(value, LevelTwoEnvelope.open_raw_b64(encoder.encodeToString(sealed), marker, listOf(key)))
     }
 }

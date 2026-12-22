@@ -53,6 +53,8 @@ open class LaneReplayVault @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var flush_job: Job? = null
 
+    fun owner(): String? = session_key_store.get_user_id()
+
     open suspend fun record(sender_email: String): LaneReplayRecord? {
         val user = session_key_store.get_user_id() ?: return null
         val map = load_lock.withLock { loaded[user] ?: load(user) } ?: return null
@@ -105,6 +107,7 @@ open class LaneReplayVault @Inject constructor(
         } catch (_: Throwable) {
             null
         }
+        if (owner() != user) return null
         if (map == null) {
             failed_at[user] = System.currentTimeMillis()
             return null
@@ -114,8 +117,9 @@ open class LaneReplayVault @Inject constructor(
         return map
     }
 
-    fun queue_for_sender(sender_email: String, record: LaneReplayRecord) =
-        queue(PinIdentity.canonical_id(sender_email), record)
+    fun queue_for_sender(sender_email: String, record: LaneReplayRecord, claimed_by: String? = owner()) {
+        if (owner() == claimed_by) queue(PinIdentity.canonical_id(sender_email), record)
+    }
 
     open fun queue(sender_email: String, record: LaneReplayRecord) {
         val user = session_key_store.get_user_id() ?: return
@@ -150,6 +154,7 @@ open class LaneReplayVault @Inject constructor(
         batch.forEach { (sender, record) -> incoming.put(sender, record.to_json()) }
         val outcome = try {
             vault_updates.session().update { draft ->
+                if (owner() != user) return@update VaultEdit.ABORT
                 val current = draft.vault.optJSONObject(LANE_REPLAY_FIELD)
                 val merged = LaneReplay.merge_maps(current, incoming)
                 if (current != null && !LaneReplay.has_future_times(current) &&

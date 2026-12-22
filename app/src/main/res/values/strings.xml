@@ -1820,7 +1820,6 @@
     <string name="pgp_signature_invalid">Signature does not match</string>
     <string name="pgp_recipient_description">The sender encrypted this message with OpenPGP before sending it. Only a device holding your private key can decrypt it, so no one in between can read it.</string>
     <string name="no_folders_yet_create">No folders yet. To create one, open Settings &gt; Folders.</string>
-    <string name="no_labels_yet_create">No labels yet. To create one, open Settings &gt; Labels.</string>
     <string name="clipboard_label_smtp_token">SMTP settings</string>
     <string name="clipboard_label_referral">Referral link</string>
     <string name="clipboard_label_identity_fingerprint">Identity fingerprint</string>
@@ -2252,6 +2251,11 @@
     <string name="remote_image_prefetch_needs_always">To use this, set Remote image loading to Always load.</string>
     <string name="remote_image_clear_title">Clear saved images</string>
     <string name="remote_image_clear_subtitle">Deletes the images saved on this device.</string>
+    <string name="trusted_image_domains_label">Trusted image domains</string>
+    <string name="trusted_image_domains_description">Images load automatically in verified emails from these domains.</string>
+    <string name="trusted_image_domains_empty">You haven\'t trusted any domains. To add one, open an email with hidden images.</string>
+    <string name="trusted_image_domains_full">You can trust up to %1$d domains. To add another, remove one in Settings.</string>
+    <string name="trusted_image_domains_remove">Remove %1$s</string>
     <string name="remote_image_cache_cleared">Saved images cleared</string>
     <string name="block_remote_images_subtitle_security">Prevent emails from loading images hosted on external servers</string>
     <string name="block_remote_images_info_title">Block remote images</string>

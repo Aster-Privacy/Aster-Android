@@ -5,7 +5,8 @@
     <string name="detail_external_images_blocked">Questo messaggio contiene contenuti remoti. Caricandoli, il mittente può vedere la tua attività.</string>
     <string name="detail_external_load">Carica</string>
     <string name="detail_external_allow_once">Carica una volta</string>
-    <string name="detail_external_always_allow">Consenti sempre</string>
+    <string name="detail_external_always_allow">Carica sempre le immagini da tutti</string>
+    <string name="always_load_images_from">Carica sempre le immagini da %1$s</string>
     <string name="detail_external_images_traffic_blocked">Le immagini remote sono bloccate per risparmiare dati.</string>
     <string name="detail_disable_traffic_saving">Disattiva il risparmio dati</string>
     <string name="detail_unsubscribe_title">Questo mittente permette di disiscriversi con un tocco.</string>

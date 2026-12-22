@@ -46,6 +46,7 @@ import kotlinx.coroutines.test.setMain
 import org.astermail.android.api.mail.BulkScopeResponse
 import org.astermail.android.api.mail.MailItem
 import org.astermail.android.api.mail.MailUserStatsResponse
+import org.astermail.android.api.mail.ReactionSummary
 import org.astermail.android.api.mail.ThreadMessageItem
 import org.astermail.android.api.mail.ThreadWithMessages
 import org.astermail.android.api.send.SimpleSendResponse
@@ -2307,6 +2308,60 @@ class MailViewModelTest {
 
         advanceUntilIdle()
         assertFalse(vm.thread_state.value.is_loading)
+    }
+
+    private fun TestScope.shown_reactions(
+        summary: ReactionSummary,
+        opened: DecryptedReaction?,
+    ): List<DecryptedReaction> {
+        val item = fake_inbox_page(1).items[0].copy(thread_token = null)
+        coEvery { repository.fetch_single_message("id_1") } returns Result.success(item)
+        coEvery { repository.resolve_reaction(summary.reaction_mail_item_id) } returns opened
+        coEvery { repository.decrypt_single_thread_message(any()) } returns ThreadMessageDecrypted(
+            id = "id_1",
+            sender_name = "",
+            sender_email = "",
+            to_label = "me",
+            timestamp = "2026-04-26T10:01:00Z",
+            body_text = "",
+            body_html = null,
+            is_encrypted = false,
+            is_read = true,
+            raw_item = ThreadMessageItem(id = "id_1", reactions = listOf(summary)),
+        )
+        vm.load_thread("id_1")
+        advanceUntilIdle()
+        return vm.message_reactions.value["id_1"].orEmpty()
+    }
+
+    @Test
+    fun `an internal reaction takes its details from the opened message`() = runTest {
+        val shown = shown_reactions(
+            ReactionSummary("r1", source = "internal", emoji = "A", reactor_email = "listed@astermail.org"),
+            DecryptedReaction("r1", "B", ""),
+        )
+        assertEquals(listOf("B"), shown.map { it.emoji })
+        assertEquals(listOf(""), shown.map { it.reactor_email })
+    }
+
+    @Test
+    fun `a reaction from a confirmed sender keeps its name`() = runTest {
+        val shown = shown_reactions(
+            ReactionSummary("r1", source = "internal"),
+            DecryptedReaction("r1", "B", "friend@astermail.org"),
+        )
+        assertEquals(listOf("friend@astermail.org"), shown.map { it.reactor_email })
+    }
+
+    @Test
+    fun `the users own reaction keeps its name`() = runTest {
+        val shown = shown_reactions(
+            ReactionSummary("r1", source = "internal", emoji = "A", reactor_email = "me@astermail.org", is_own = true),
+            null,
+        )
+        assertEquals(listOf("A"), shown.map { it.emoji })
+        assertEquals(listOf("me@astermail.org"), shown.map { it.reactor_email })
+        assertTrue(shown.single().is_own)
     }
 
     @Test
@@ -4904,6 +4959,51 @@ class MailViewModelTest {
 
         assertEquals(emptyList<String>(), search_tags("s1"))
         assertEquals(listOf("tag_a"), search_tags("s2"))
+    }
+
+    @Test
+    fun `a failed label keeps the other labels picked in the same sheet`() = runTest {
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns
+            Result.success(fake_inbox_page(2))
+        vm.load_inbox("inbox")
+        advanceUntilIdle()
+        val ids = vm.inbox_state.value.items.map { it.id }
+        index_search_results(ids.associateWith { emptyList() })
+        advanceUntilIdle()
+        coEvery { repository.add_tag_bulk(any(), "tag_a") } returns ids.toSet()
+        coEvery { repository.add_tag_bulk(any(), "tag_b") } returns emptySet()
+
+        vm.apply_tag_bulk(ids, "tag_a", "Receipts")
+        vm.apply_tag_bulk(ids, "tag_b", "Travel")
+        advanceUntilIdle()
+
+        ids.forEach { id ->
+            assertEquals(listOf("tag_b"), vm.inbox_state.value.items.first { it.id == id }.tag_tokens)
+            assertEquals(listOf("tag_b"), search_tags(id))
+        }
+    }
+
+    @Test
+    fun `a failed removal keeps the other changes made in the same sheet`() = runTest {
+        val session = org.astermail.android.labels.bulk_label_session { deliver -> deliver(listOf("s1", "s2")) }
+        index_search_results(mapOf("s1" to listOf("tag_a"), "s2" to listOf("tag_a")))
+        advanceUntilIdle()
+        coEvery { repository.remove_tag_bulk(any(), "tag_a") } returns setOf("s1", "s2")
+        coEvery { repository.add_tag_bulk(any(), "tag_b") } returns emptySet()
+
+        listOf("tag_a", "tag_b").forEach { token ->
+            session.toggle(
+                tag_token = token,
+                applied = setOf("tag_a"),
+                on_apply = { ids -> vm.apply_tag_bulk(ids, token, token) },
+                on_remove = { ids -> vm.remove_tag_bulk(ids, token, token) },
+            )
+        }
+        advanceUntilIdle()
+
+        listOf("s1", "s2").forEach { id ->
+            assertEquals(setOf("tag_a", "tag_b"), search_tags(id).toSet())
+        }
     }
 
     @Test

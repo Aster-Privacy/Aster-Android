@@ -29,6 +29,7 @@ import org.astermail.android.R
 import java.security.MessageDigest
 import java.security.SecureRandom
 import org.astermail.android.crypto.ScheduledContentTag
+import org.astermail.android.crypto.AccountFieldRead
 import org.astermail.android.crypto.AesGcm
 import org.astermail.android.crypto.PasswordKdf
 import javax.inject.Inject
@@ -569,6 +570,7 @@ data class AttachmentMeta(
     val is_placeholder: Boolean = false,
     val is_unverified: Boolean = false,
     val verification_failed: Boolean = false,
+    val is_plain_details: Boolean = false,
 )
 
 data class DecryptedReaction(
@@ -3829,7 +3831,7 @@ class MailRepository @Inject constructor(
 
         if (session_key_store.mail_legacy_retired()) return null
         for (kek in kek_candidates().filterNot(StorageWriteKey::is_public_mail_kek)) {
-            val plaintext = runCatching { AesGcm.decrypt(kek, nonce, ciphertext) }.getOrNull()
+            val plaintext = runCatching { AccountFieldRead.open_stored(kek, nonce, ciphertext) }.getOrNull()
             if (plaintext != null) {
                 promote_kek(kek)
                 return parse_scheduled_envelope(plaintext)
@@ -6547,7 +6549,7 @@ class MailRepository @Inject constructor(
     }
 
     private fun aes_gcm_decrypt(ciphertext: ByteArray, key: ByteArray, iv: ByteArray): ByteArray =
-        aes_gcm_decrypt_bytes(ciphertext, key, iv)
+        AccountFieldRead.open_stored(key, iv, ciphertext)
 
     private fun aes_gcm_encrypt(plaintext: ByteArray, key: ByteArray, iv: ByteArray): ByteArray =
         AesGcm.encrypt(key, iv, plaintext)
@@ -6796,6 +6798,7 @@ class MailRepository @Inject constructor(
             is_placeholder = filename == null,
             is_unverified = row_unverified && shows_row_fields,
             verification_failed = row_meta?.verification_failed == true && shows_row_fields,
+            is_plain_details = row_meta?.is_plain_details == true && shows_row_fields,
         )
     }
 
@@ -7084,7 +7087,7 @@ class MailRepository @Inject constructor(
 
     private fun attachment_row_unverified(mail_item_id: String?, seq_num: Int?, meta: AttachmentMeta): Boolean {
         if (meta.verification_failed) return true
-        if (!InboundAttachmentKeyStore.is_sealed(mail_item_id)) return false
+        if (!InboundAttachmentKeyStore.is_sealed(mail_item_id)) return meta.is_plain_details
         return InboundAttachmentKeyStore.entry(mail_item_id, seq_num)?.sealed != true
     }
 
@@ -9150,11 +9153,13 @@ class MailRepository @Inject constructor(
         in_reply_to: String? = null,
         allow_non_post_quantum: Boolean = false,
         post_quantum_consent: Map<String, String> = emptyMap(),
-    ): Result<String?> = with_granted_post_quantum_consent(allow_non_post_quantum, post_quantum_consent) {
-        send_reaction_sealed(
-            target_message_id, message_group_id, thread_token, recipient, emoji, sender_email,
-            sender_alias_hash, reply_subject, in_reply_to, allow_non_post_quantum,
-        )
+    ): Result<String?> = org.astermail.android.mail.ratchet.with_queued_send_owner(session_key_store.get_user_id()) {
+        with_granted_post_quantum_consent(allow_non_post_quantum, post_quantum_consent) {
+            send_reaction_sealed(
+                target_message_id, message_group_id, thread_token, recipient, emoji, sender_email,
+                sender_alias_hash, reply_subject, in_reply_to, allow_non_post_quantum,
+            )
+        }
     }
 
     private suspend fun send_reaction_sealed(
@@ -9213,6 +9218,8 @@ class MailRepository @Inject constructor(
         } else {
             payload
         }
+
+        org.astermail.android.mail.ratchet.require_queued_send_owner(null) { session_key_store.get_user_id() }
 
         val response = send_api.react(
             org.astermail.android.api.send.ReactRequest(
@@ -9281,7 +9288,12 @@ class MailRepository @Inject constructor(
                 DecryptedReaction(
                     reaction_mail_item_id = mail_item_id,
                     emoji = emoji,
-                    reactor_email = envelope.from_email,
+                    reactor_email = opened_reaction_sender(
+                        ratchet_verified = envelope.ratchet_verified,
+                        from_email = envelope.from_email,
+                        item_type = item.item_type,
+                        own_email = session_key_store.get_user_email(),
+                    ),
                 )
             }.getOrNull()
         }
@@ -11099,7 +11111,11 @@ class MailRepository @Inject constructor(
             if (row_key.isNullOrBlank() || json.opt("filename") !is String || json.opt("content_type") !is String) {
                 return null
             }
-            parse_attachment_meta_json(raw)?.copy(session_key = ROW_KEY_MARK + row_key, is_unverified = true)
+            parse_attachment_meta_json(raw)?.copy(
+                session_key = ROW_KEY_MARK + row_key,
+                is_unverified = true,
+                is_plain_details = true,
+            )
         }.getOrNull()
 
         fun read_imported_attachment_meta(encrypted_meta: String): AttachmentMeta? = runCatching {
@@ -11108,7 +11124,7 @@ class MailRepository @Inject constructor(
             if (json.opt("session_key") != "" || json.opt("filename") !is String || json.opt("content_type") !is String) {
                 return null
             }
-            parse_attachment_meta_json(raw)?.copy(is_unverified = true)
+            parse_attachment_meta_json(raw)?.copy(is_unverified = true, is_plain_details = true)
         }.getOrNull()
 
         private fun is_imported_file(stored: ByteArray, envelope_key: String, used_key: String, size: Long?): Boolean =

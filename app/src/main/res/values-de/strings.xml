@@ -1253,7 +1253,6 @@
     <string name="pgp_encrypted_subject">Verschlüsselte Nachricht</string>
     <string name="pgp_encrypted_body">Diese Nachricht ist PGP-verschlüsselt. Öffnen Sie die Aster-Web-App auf einem Gerät mit dem passenden PGP-Schlüssel, um sie zu lesen.</string>
     <string name="no_folders_yet_create">Noch keine Ordner. Um einen zu erstellen, öffnen Sie Einstellungen &gt; Ordner.</string>
-    <string name="no_labels_yet_create">Noch keine Labels. Um eines zu erstellen, öffnen Sie Einstellungen &gt; Labels.</string>
     <string name="clipboard_label_referral">Empfehlungslink</string>
     <string name="clipboard_label_identity_fingerprint">Identitätsfingerabdruck</string>
     <string name="clipboard_label_identity_public_key">Öffentlicher Identitätsschlüssel</string>
@@ -2071,6 +2070,11 @@
     <string name="remote_image_prefetch_needs_always">Stelle dazu „Laden externer Bilder“ auf „Immer laden“.</string>
     <string name="remote_image_clear_title">Gespeicherte Bilder löschen</string>
     <string name="remote_image_clear_subtitle">Löscht die auf diesem Gerät gespeicherten Bilder.</string>
+    <string name="trusted_image_domains_label">Vertrauenswürdige Bilddomains</string>
+    <string name="trusted_image_domains_description">Bilder werden in verifizierten E-Mails von diesen Domains automatisch geladen.</string>
+    <string name="trusted_image_domains_empty">Du vertraust noch keiner Domain. Öffne eine E-Mail mit ausgeblendeten Bildern, um eine hinzuzufügen.</string>
+    <string name="trusted_image_domains_full">Du kannst bis zu %1$d Domains vertrauen. Entferne eine in den Einstellungen, um eine weitere hinzuzufügen.</string>
+    <string name="trusted_image_domains_remove">%1$s entfernen</string>
     <string name="remote_image_cache_cleared">Gespeicherte Bilder gelöscht</string>
     <string name="block_remote_images_subtitle_security">Verhindern, dass E-Mails Bilder von externen Servern laden</string>
     <string name="block_remote_images_info_title">Externe Bilder blockieren</string>

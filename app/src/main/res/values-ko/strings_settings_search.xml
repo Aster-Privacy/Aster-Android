@@ -38,7 +38,7 @@
     <string name="search_keywords_aliases">별칭, 이메일 숨기기, 마스킹된 이메일, 일회용, 임시</string>
     <string name="search_keywords_domains">사용자 도메인, 내 도메인, 도메인 구매</string>
     <string name="search_keywords_referral">초대, 친구 초대, 공유, 보상, 추천</string>
-    <string name="search_keywords_family">가족 요금제, 구성원, 아이, 자녀, 가정</string>
+    <string name="search_keywords_family">가족 요금제, 구성원, 아이, 자녀, 가정, 초대, 참여</string>
     <string name="search_keywords_trusted_devices">기기, 휴대폰, 컴퓨터, 알려진 기기</string>
     <string name="search_keywords_link_device">페어링, QR 코드, 휴대폰 연결, 스캔</string>
     <string name="search_keywords_privacy">추적, 추적기, 데이터, 읽음 확인</string>
@@ -58,6 +58,7 @@
     <string name="search_keywords_app_lock">앱 잠금, 잠금, PIN, 암호, 생체 인식, 지문, 얼굴 인식, 화면 잠금</string>
     <string name="search_keywords_passkeys">패스키, 보안 키, 하드웨어 키</string>
     <string name="search_keywords_remote_images">추적기, 추적 픽셀, 원격 콘텐츠, 이미지</string>
+    <string name="search_keywords_trusted_image_domains">신뢰하는 도메인, 이미지 항상 불러오기, 허용된 도메인, 이미지 예외</string>
     <string name="search_keywords_spam">스팸, 정크, 스팸 필터</string>
     <string name="search_keywords_haptics">진동, 햅틱</string>
     <string name="search_keywords_threads">스레드, 대화 보기, 메시지 그룹화</string>

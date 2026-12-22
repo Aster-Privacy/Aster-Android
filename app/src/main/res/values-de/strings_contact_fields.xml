@@ -17,4 +17,5 @@
         <item quantity="one">%1$d von %2$d Kontakt wird importiert</item>
         <item quantity="other">%1$d von %2$d Kontakten werden importiert</item>
     </plurals>
+    <string name="contact_pronouns">Pronomen</string>
 </resources>

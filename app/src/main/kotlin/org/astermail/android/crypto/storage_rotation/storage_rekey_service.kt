@@ -39,6 +39,7 @@ import kotlinx.coroutines.withContext
 import org.astermail.android.api.ApiClient
 import org.astermail.android.api.ratchet.RatchetApiImpl
 import org.astermail.android.auth.RecoveryBackupVaultFields
+import org.astermail.android.auth.same_account
 import org.astermail.android.auth.vault_identity_key_materials
 import org.astermail.android.crypto.CryptoNative
 import org.astermail.android.crypto.StorageWriteKey
@@ -335,6 +336,7 @@ fun session_vault_updater(
     },
     local_keys = { local_storage_keys(store) },
     generation_floor = { store.vault_generation_floor() },
+    owner = owner,
 )
 
 @Singleton
@@ -552,15 +554,18 @@ class StorageRekeyService @Inject constructor(
         }
     }
 
-    private suspend fun keep_side_copy(api: ResealApi, vault: JSONObject) {
-        val user_id = session_key_store.get_user_id() ?: return
+    private suspend fun keep_side_copy(api: ResealApi, vault: JSONObject, user_id: String) {
+        val still_owned = { same_account(session_key_store.get_user_id(), user_id) }
+        if (!still_owned()) return
         val key = vault_random_storage_key(vault) ?: return
         val marker = user_id + ":" + wrap_key_id(key) + ":" + vault_identity_marker(vault).hashCode()
         key.fill(0)
         if (marker in side_copied) return
         val gated = ThrottledWrapsApi(api, wraps_throttle, user_id)
         val wraps = runCatching { list_storage_key_wraps(gated) }.getOrNull()
-        val stored = wraps?.let { runCatching { store_side_copy(gated, wrap_crypto(), vault, it) }.getOrNull() }
+        val stored = wraps?.let {
+            runCatching { store_side_copy(gated, wrap_crypto(), vault, it, may_write = still_owned) }.getOrNull()
+        }
         if (stored == SideCopyStore.STORED || stored == SideCopyStore.CURRENT) {
             side_copied.add(marker)
             wraps_throttle.note_settled(user_id)
@@ -709,7 +714,7 @@ class StorageRekeyService @Inject constructor(
 
     private fun rotator(
         api: ResealApi,
-        owner: String? = session_key_store.get_user_id(),
+        owner: String,
     ): StorageVaultRotator = StorageVaultRotator(
         api = api,
         codec = SessionVaultCodec(session_key_store),
@@ -721,6 +726,7 @@ class StorageRekeyService @Inject constructor(
         local_keys = { local_storage_keys(session_key_store) },
         upgrade_on_rotation = true,
         generation_floor = { session_key_store.vault_generation_floor() },
+        owner = owner,
     )
 
     fun is_unlocked(): Boolean {
@@ -730,13 +736,14 @@ class StorageRekeyService @Inject constructor(
     }
 
     suspend fun ensure_random_storage_key(): StorageVaultOutcome = withContext(Dispatchers.Default) {
-        if (!is_unlocked()) return@withContext StorageVaultOutcome.Skipped("locked")
+        val user_id = session_key_store.get_user_id()
+        if (user_id == null || !is_unlocked()) return@withContext StorageVaultOutcome.Skipped("locked")
         val api = KtorResealApi(api_client)
         runCatching { heal_once(api, force = false) }
-        val outcome = rotator(api).ensure_random_storage_key()
+        val outcome = rotator(api, user_id).ensure_random_storage_key()
         StorageKeyPendingNotice.observe(outcome)
         if (is_storage_key_pending(outcome)) runCatching { StorageRekeyWorker.enqueue(context) }
-        outcome_vault(outcome)?.let { vault -> runCatching { keep_side_copy(api, vault) } }
+        outcome_vault(outcome)?.let { vault -> runCatching { keep_side_copy(api, vault, user_id) } }
         outcome
     }
 
@@ -747,7 +754,7 @@ class StorageRekeyService @Inject constructor(
         }
         val api = KtorResealApi(api_client)
         runCatching { heal_once(api, force = true) }
-        val vault_rotator = rotator(api)
+        val vault_rotator = rotator(api, user_id)
         val outcome = vault_rotator.ensure_random_storage_key()
         StorageKeyPendingNotice.observe(outcome)
         val vault = outcome_vault(outcome)
@@ -756,7 +763,7 @@ class StorageRekeyService @Inject constructor(
                 StepCounts(),
                 (outcome as? StorageVaultOutcome.Skipped)?.reason,
             )
-        runCatching { keep_side_copy(api, vault) }
+        runCatching { keep_side_copy(api, vault, user_id) }
         runCatching { refresh_backup_for(api, vault, user_id, ask_server = true) }
         val view = VaultKeyView.of(vault)
         val expected = view.data_kek.orEmpty()

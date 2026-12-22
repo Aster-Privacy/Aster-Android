@@ -38,7 +38,7 @@
     <string name="search_keywords_aliases">alias, hide my email, masked email, disposable, burner, ghost</string>
     <string name="search_keywords_domains">custom domain, own domain, dns, mx, dkim, spf, dmarc, buy domain</string>
     <string name="search_keywords_referral">invite, invite friends, share, rewards, refer</string>
-    <string name="search_keywords_family">family plan, members, kids, children, household</string>
+    <string name="search_keywords_family">family plan, members, kids, children, household, invitation, invite, join</string>
     <string name="search_keywords_trusted_devices">devices, phone, computer, known devices</string>
     <string name="search_keywords_link_device">pair, qr code, link phone, scan</string>
     <string name="search_keywords_privacy">tracking, trackers, data, read receipts</string>
@@ -58,6 +58,7 @@
     <string name="search_keywords_app_lock">app lock, lock, pin, passcode, biometric, biometrics, fingerprint, face unlock, screen lock</string>
     <string name="search_keywords_passkeys">passkey, webauthn, fido, security key, yubikey, hardware key</string>
     <string name="search_keywords_remote_images">trackers, tracking pixels, spy pixels, remote content, images, tracking</string>
+    <string name="search_keywords_trusted_image_domains">trusted domains, always load images, allowed domains, image exceptions</string>
     <string name="search_keywords_spam">spam, junk, spam filter</string>
     <string name="search_keywords_haptics">vibration, vibrate, haptics</string>
     <string name="search_keywords_threads">threads, threading, conversation view, group messages</string>

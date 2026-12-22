@@ -88,6 +88,43 @@ class ThreadRowRetentionTest {
     }
 
     @Test
+    fun an_end_to_end_row_is_not_replaced_by_other_content_without_that_proof() {
+        val shown = loaded("a", "Original").copy(e2e_verified = true, is_read = false)
+        val incoming = loaded("a", "Different").copy(subject = "Other")
+
+        val result = retain_loaded_rows(listOf(shown), listOf(incoming)).single()
+
+        assertEquals("Original", result.body_text)
+        assertEquals("Subject", result.subject)
+        assertTrue(result.e2e_verified)
+        assertTrue(result.is_read)
+    }
+
+    @Test
+    fun an_end_to_end_row_follows_a_new_result_for_the_same_content() {
+        val shown = loaded("a", "Original").copy(e2e_verified = true)
+        val incoming = loaded("a", "Original")
+
+        assertFalse(retain_loaded_rows(listOf(shown), listOf(incoming)).single().e2e_verified)
+    }
+
+    @Test
+    fun an_opened_end_to_end_message_wins_over_other_content_in_the_thread() {
+        val opened = loaded("a", "Original").copy(e2e_verified = true)
+
+        assertEquals(listOf(opened), include_opened_message(listOf(loaded("a", "Different")), opened))
+    }
+
+    @Test
+    fun the_header_subject_comes_from_the_message_that_is_shown() {
+        val messages = listOf(loaded("a"), loaded("b").copy(subject = "Shown"))
+
+        assertEquals("Shown", opened_message_subject(messages, "b"))
+        assertEquals(null, opened_message_subject(listOf(unavailable("b")), "b"))
+        assertEquals(null, opened_message_subject(listOf(loaded("b").copy(is_pgp_placeholder = true)), "b"))
+    }
+
+    @Test
     fun a_loaded_row_with_an_empty_body_is_kept() {
         val shown = listOf(loaded("a", ""))
 

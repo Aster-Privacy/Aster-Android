@@ -413,6 +413,22 @@ class MailRepositoryTest {
     }
 
     @Test
+    fun `reaction sealed for one account is not sent by the next account`() = runTest {
+        var account = "user_1"
+        every { session_key_store.get_user_id() } answers { account }
+        every { session_key_store.has_ratchet_keys() } returns true
+        coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any(), any(), any()) } coAnswers {
+            account = "user_2"
+            "sealed_reaction"
+        }
+
+        val err = repo.send_reaction("msg_1", "group_1", null, "friend@astermail.org", "x").exceptionOrNull()
+
+        assertTrue(err.toString(), err is org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException)
+        coVerify(exactly = 0) { send_api.react(any()) }
+    }
+
+    @Test
     fun `reaction sent after consent is sealed with the identity shown in the prompt`() = runTest {
         every { session_key_store.has_ratchet_keys() } returns true
         val sealed_with = mutableListOf<Map<String, String>?>()

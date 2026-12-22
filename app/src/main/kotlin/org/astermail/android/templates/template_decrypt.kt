@@ -24,6 +24,7 @@ package org.astermail.android.templates
 import java.security.MessageDigest
 import java.util.Base64
 import org.astermail.android.api.templates.TemplateItem
+import org.astermail.android.crypto.AccountFieldRead
 import org.astermail.android.crypto.AccountKey
 import org.astermail.android.crypto.FieldFormat
 
@@ -79,13 +80,13 @@ private fun open_template_field(
     field: String,
     record_id: String,
 ): String {
-    val plain = FieldFormat.decrypt(
-        decode_template_b64(ct_b64),
-        decode_template_b64(nonce_b64),
-        key,
-        TEMPLATE_FIELD_KIND,
-        field,
-        record_id,
-    )
+    val sealed = decode_template_b64(ct_b64)
+    val nonce = decode_template_b64(nonce_b64)
+    val plain = if (AccountFieldRead.framed(sealed)) {
+        require(FieldFormat.candidates(TEMPLATE_FIELD_KIND, field, record_id).any { it == null })
+        AccountFieldRead.open_stored(key, nonce, sealed)
+    } else {
+        FieldFormat.decrypt(sealed, nonce, key, TEMPLATE_FIELD_KIND, field, record_id)
+    }
     return String(plain, Charsets.UTF_8)
 }

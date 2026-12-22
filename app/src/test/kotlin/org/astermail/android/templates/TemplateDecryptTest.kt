@@ -27,6 +27,7 @@ import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 import org.astermail.android.api.templates.TemplateItem
+import org.astermail.android.crypto.AesGcm
 import org.astermail.android.crypto.BoundFieldRecords
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -75,6 +76,35 @@ class TemplateDecryptTest {
 
     private fun previous_context_key(context: String): ByteArray =
         MessageDigest.getInstance("SHA-256").digest((previous_identity + context).toByteArray(Charsets.UTF_8))
+
+    private fun resealed(plaintext: String, nonce_seed: Int): Pair<String, String> {
+        val nonce = ByteArray(12) { (it + nonce_seed).toByte() }
+        val sealed = "ASTERR02".toByteArray() + AesGcm.encrypt(
+            storage_key, nonce, plaintext.toByteArray(), "aster-resealed-field-v2:ASTERR02".toByteArray(),
+        )
+        return Base64.getEncoder().encodeToString(sealed) to Base64.getEncoder().encodeToString(nonce)
+    }
+
+    @Test
+    fun a_resealed_template_opens_until_its_record_is_bound() {
+        val name = resealed("Greeting", 1)
+        val category = resealed("General", 2)
+        val content = resealed("Hello", 3)
+        val row = TemplateItem(
+            id = "tpl-r",
+            encrypted_name = name.first,
+            name_nonce = name.second,
+            encrypted_category = category.first,
+            category_nonce = category.second,
+            encrypted_content = content.first,
+            content_nonce = content.second,
+            sort_order = 1,
+        )
+        assertEquals("Greeting", open_template_with(row, storage_key)?.name)
+        assertNull(open_template_with(row, other_key))
+        BoundFieldRecords.mark(TEMPLATE_FIELD_KIND, "tpl-r")
+        assertNull(open_template_with(row, storage_key))
+    }
 
     @Test
     fun a_template_sealed_with_a_previous_identity_context_key_opens() {

@@ -54,7 +54,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.random.Random
 
-enum class LiveSyncEvent { connected, mail_changed, new_mail, folders_changed, tags_changed }
+enum class LiveSyncEvent { connected, mail_changed, new_mail, folders_changed, tags_changed, family_changed }
 
 enum class LiveSyncFrame {
     auth_success,
@@ -67,6 +67,7 @@ enum class LiveSyncFrame {
     contacts_changed,
     folders_changed,
     tags_changed,
+    family_changed,
 }
 
 fun parse_live_sync_frame(text: String): LiveSyncFrame? {
@@ -82,6 +83,7 @@ fun parse_live_sync_frame(text: String): LiveSyncFrame? {
         "contacts_changed" -> LiveSyncFrame.contacts_changed
         "folders_changed" -> LiveSyncFrame.folders_changed
         "tags_changed" -> LiveSyncFrame.tags_changed
+        "family_changed" -> LiveSyncFrame.family_changed
         else -> null
     }
 }
@@ -285,6 +287,7 @@ class LiveSyncSocket @Inject constructor(
                     LiveSyncFrame.contacts_changed -> request_contact_sync()
                     LiveSyncFrame.folders_changed -> on_event(LiveSyncEvent.folders_changed)
                     LiveSyncFrame.tags_changed -> on_event(LiveSyncEvent.tags_changed)
+                    LiveSyncFrame.family_changed -> on_event(LiveSyncEvent.family_changed)
                     null -> Unit
                 }
             }

@@ -206,7 +206,11 @@ fun SettingsScreen(
         )
         val is_family = settings_state.subscription?.effective_plan_name
             ?.contains("family", ignoreCase = true) == true
-        val sections = build_settings_sections(is_family)
+        val invites_vm: org.astermail.android.family.FamilyInvitesViewModel = androidx.hilt.navigation.compose.hiltViewModel()
+        val invites_state by invites_vm.state.collectAsStateWithLifecycle()
+        val invites_account by invites_vm.active_account_id.collectAsStateWithLifecycle()
+        val has_invitations = invites_state.visible_to(invites_account).isNotEmpty()
+        val sections = build_settings_sections(is_family || has_invitations)
         settings_pull_refresh_box(
             on_refresh = {
                 settings_vm.join_launched {

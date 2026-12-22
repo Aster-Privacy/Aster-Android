@@ -16,4 +16,5 @@
     <plurals name="contacts_import_progress">
         <item quantity="other">연락처 %2$d개 중 %1$d개 가져오는 중</item>
     </plurals>
+    <string name="contact_pronouns">대명사</string>
 </resources>

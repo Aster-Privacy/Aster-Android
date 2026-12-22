@@ -59,6 +59,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import org.astermail.android.R
 import org.astermail.android.api.mail.MailUserStatsResponse
+import org.astermail.android.api.mail.ReactionSummary
 import org.astermail.android.labels.as_conversation_member
 import org.astermail.android.mail.ratchet.PostQuantumCoverage
 import org.astermail.android.notifications.MailPollingWorker
@@ -374,6 +375,7 @@ class MailViewModel @Inject constructor(
 
     private fun remember_reaction(reaction: DecryptedReaction) {
         if (reaction.reaction_mail_item_id.startsWith(PENDING_REACTION_PREFIX)) return
+        if (reaction.reactor_email.isBlank()) return
         synchronized(resolved_reaction_cache) {
             resolved_reaction_cache[reaction.reaction_mail_item_id] = reaction
             while (resolved_reaction_cache.size > RESOLVED_REACTION_CACHE_SIZE) {
@@ -401,7 +403,7 @@ class MailViewModel @Inject constructor(
     private suspend fun warm_reactions(messages: List<ThreadMessageDecrypted>) {
         if (!reactions_enabled) return
         val ids = messages.flatMap { msg ->
-            msg.raw_item.reactions.orEmpty().filter { it.emoji.isNullOrBlank() }.map { it.reaction_mail_item_id }
+            received_reactions(msg.raw_item.reactions).orEmpty().filter { it.emoji.isNullOrBlank() }.map { it.reaction_mail_item_id }
         }.filter { cached_reaction(it) == null }
         if (ids.isEmpty()) return
         kotlinx.coroutines.coroutineScope { ids.map { id -> async { resolve_reaction_cached(id) } }.awaitAll() }
@@ -429,13 +431,13 @@ class MailViewModel @Inject constructor(
         }
         val current = _message_reactions.value
         val direct = LinkedHashMap<String, MutableList<DecryptedReaction>>()
-        val unresolved = ArrayList<Triple<String, String, Boolean>>()
+        val unresolved = ArrayList<Triple<String, String, ReactionSummary>>()
         val known_resolved = HashMap<String, DecryptedReaction>()
         current.forEach { (message_id, list) ->
             list.forEach { known_resolved["$message_id\u0000${it.reaction_mail_item_id}"] = it }
         }
         for (msg in messages) {
-            val summaries = msg.raw_item.reactions
+            val summaries = received_reactions(msg.raw_item.reactions)
             if (summaries == null) {
                 current[msg.id]?.let { kept -> direct[msg.id] = kept.toMutableList() }
                 continue
@@ -461,7 +463,7 @@ class MailViewModel @Inject constructor(
                         )
                     } else {
                         unresolved.add(
-                            Triple(msg.id, summary.reaction_mail_item_id, summary.is_own),
+                            Triple(msg.id, summary.reaction_mail_item_id, summary),
                         )
                     }
                 }
@@ -481,9 +483,11 @@ class MailViewModel @Inject constructor(
         _reaction_placeholders.value = unresolved.groupingBy { it.first }.eachCount()
         if (unresolved.isEmpty()) return
         viewModelScope.launch(Dispatchers.IO) {
-            val resolved = unresolved.map { (message_id, reaction_id, is_own) ->
+            val resolved = unresolved.map { (message_id, reaction_id, summary) ->
                 async {
-                    Triple(message_id, reaction_id, resolve_reaction_cached(reaction_id)?.copy(is_own = is_own))
+                    val reaction = resolve_reaction_cached(reaction_id)
+                        ?.copy(is_own = summary.is_own, is_unseen = summary.is_unseen)
+                    Triple(message_id, reaction_id, reaction)
                 }
             }.awaitAll()
             val merged = LinkedHashMap<String, MutableList<DecryptedReaction>>()
@@ -569,7 +573,7 @@ class MailViewModel @Inject constructor(
             is_own = true,
         )
         val existing = _message_reactions.value[message_id].orEmpty()
-        if (existing.any { it.emoji == emoji && (it.is_own || it.reactor_email.equals(our_email, ignoreCase = true)) }) {
+        if (existing.any { it.emoji == emoji && is_self_reaction(it, our_email) }) {
             on_result(null)
             return
         }
@@ -5049,18 +5053,15 @@ class MailViewModel @Inject constructor(
                 onFailure = {
                     clear_tag_override(item_id, tag_token)
                     patch_cached_tag_tokens(setOf(item_id), tag_token, add = false)
-                    restore_search_tags(prev_search_tags, listOf(item_id))
+                    restore_search_tags(prev_search_tags, listOf(item_id), tag_token)
                     if (prev_inbox_item != null) {
                         _inbox_state.value = _inbox_state.value.copy(
                             items = _inbox_state.value.items.map {
-                                if (it.id == item_id) prev_inbox_item else it
+                                if (it.id == item_id) with_reverted_tag(it, prev_inbox_item, tag_token) else it
                             },
                         )
                     }
-                    val th = _thread_state.value
-                    if (prev_thread_item != null && th.item?.id == item_id) {
-                        _thread_state.value = th.copy(item = prev_thread_item)
-                    }
+                    restore_thread_item_tags(prev_thread_item, setOf(item_id), tag_token)
                     emit_toast(org.astermail.android.localized_api_error(context, it, context.getString(R.string.couldnt_apply_label)))
                 },
             )
@@ -5105,18 +5106,15 @@ class MailViewModel @Inject constructor(
                 onFailure = {
                     clear_tag_override(item_id, tag_token)
                     patch_cached_tag_tokens(setOf(item_id), tag_token)
-                    restore_search_tags(prev_search_tags, listOf(item_id))
+                    restore_search_tags(prev_search_tags, listOf(item_id), tag_token)
                     if (prev_inbox_item != null) {
                         _inbox_state.value = _inbox_state.value.copy(
                             items = _inbox_state.value.items.map {
-                                if (it.id == item_id) prev_inbox_item else it
+                                if (it.id == item_id) with_reverted_tag(it, prev_inbox_item, tag_token) else it
                             },
                         )
                     }
-                    val th = _thread_state.value
-                    if (prev_thread_item != null && th.item?.id == item_id) {
-                        _thread_state.value = th.copy(item = prev_thread_item)
-                    }
+                    restore_thread_item_tags(prev_thread_item, setOf(item_id), tag_token)
                     emit_toast(org.astermail.android.localized_api_error(context, it, context.getString(R.string.couldnt_remove_label)))
                 },
             )
@@ -5390,16 +5388,23 @@ class MailViewModel @Inject constructor(
         return item
     }
 
-    private fun restore_thread_item_tags(previous: InboxItem?, failed_ids: Set<String>) {
+    private fun with_reverted_tag(current: InboxItem, previous: InboxItem, tag_token: String): InboxItem {
+        val tokens = org.astermail.android.labels.revert_tag_token(
+            current.tag_tokens,
+            previous.tag_tokens,
+            tag_token,
+        )
+        return current.copy(
+            tag_tokens = tokens,
+            raw_item = current.raw_item.copy(tag_tokens = tokens),
+        )
+    }
+
+    private fun restore_thread_item_tags(previous: InboxItem?, failed_ids: Set<String>, tag_token: String) {
         if (previous == null || previous.id !in failed_ids) return
         val thread = _thread_state.value
         val current = thread.item?.takeIf { it.id == previous.id } ?: return
-        _thread_state.value = thread.copy(
-            item = current.copy(
-                tag_tokens = previous.tag_tokens,
-                raw_item = current.raw_item.copy(tag_tokens = previous.raw_item.tag_tokens),
-            ),
-        )
+        _thread_state.value = thread.copy(item = with_reverted_tag(current, previous, tag_token))
     }
 
     private fun conversation_ids_for(item_id: String): List<String> {
@@ -5453,13 +5458,13 @@ class MailViewModel @Inject constructor(
                 emit_toast(context.getString(R.string.added_to_label, display_name))
             } else {
                 failed_ids.forEach { clear_tag_override(it, tag_token) }
-                restore_thread_item_tags(prev_thread_item, failed_ids)
+                restore_thread_item_tags(prev_thread_item, failed_ids, tag_token)
                 patch_cached_tag_tokens(failed_ids.toSet(), tag_token, add = false)
-                restore_search_tags(prev_search_tags, failed_ids)
+                restore_search_tags(prev_search_tags, failed_ids, tag_token)
                 _inbox_state.value = _inbox_state.value.copy(
                     items = _inbox_state.value.items.map {
                         val prev = prev_items[it.id]
-                        if (it.id in failed_ids && prev != null) prev else it
+                        if (it.id in failed_ids && prev != null) with_reverted_tag(it, prev, tag_token) else it
                     },
                 )
                 emit_toast(context.getString(R.string.couldnt_apply_label))
@@ -5495,13 +5500,13 @@ class MailViewModel @Inject constructor(
                 emit_toast(context.getString(R.string.removed_from_label, display_name))
             } else {
                 failed_ids.forEach { clear_tag_override(it, tag_token) }
-                restore_thread_item_tags(prev_thread_item, failed_ids)
+                restore_thread_item_tags(prev_thread_item, failed_ids, tag_token)
                 patch_cached_tag_tokens(failed_ids.toSet(), tag_token)
-                restore_search_tags(prev_search_tags, failed_ids)
+                restore_search_tags(prev_search_tags, failed_ids, tag_token)
                 _inbox_state.value = _inbox_state.value.copy(
                     items = _inbox_state.value.items.map {
                         val prev = prev_items[it.id]
-                        if (it.id in failed_ids && prev != null) prev else it
+                        if (it.id in failed_ids && prev != null) with_reverted_tag(it, prev, tag_token) else it
                     },
                 )
                 emit_toast(context.getString(R.string.couldnt_remove_label))
@@ -5726,10 +5731,19 @@ class MailViewModel @Inject constructor(
         return previous
     }
 
-    private fun restore_search_tags(previous: Map<String, List<String>>, ids: Collection<String>) {
+    private fun restore_search_tags(
+        previous: Map<String, List<String>>,
+        ids: Collection<String>,
+        tag_token: String,
+    ) {
         val wanted = ids.toSet()
         val current = _search_state.value.all_items
-        val next = with_restored_tag_tokens(current, previous.filterKeys { it in wanted })
+        val reverted = current.filter { it.id in wanted }.mapNotNull { item ->
+            previous[item.id]?.let { tokens ->
+                item.id to org.astermail.android.labels.revert_tag_token(item.tag_tokens, tokens, tag_token)
+            }
+        }.toMap()
+        val next = with_restored_tag_tokens(current, reverted)
         if (next !== current) _search_state.value = _search_state.value.copy(all_items = next)
     }
 

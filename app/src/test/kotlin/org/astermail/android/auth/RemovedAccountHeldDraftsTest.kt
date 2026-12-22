@@ -122,6 +122,7 @@ class RemovedAccountHeldDraftsTest {
             external_pgp_key_store = mockk(relaxed = true),
             guard_device_store = mockk(relaxed = true),
             app_lock_store = mockk(relaxed = true),
+            family_invites = dagger.Lazy { mockk(relaxed = true) },
             context = RuntimeEnvironment.getApplication(),
         )
     }

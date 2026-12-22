@@ -26,6 +26,7 @@ import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
+import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
@@ -98,11 +99,85 @@ data class ListSharedMailboxesResponse(
     val viewer_is_owner: Boolean = false,
 )
 
+const val FAMILY_INVITE_GONE_CODE = "FAMILY_INVITE_GONE"
+const val FAMILY_INVITE_OTHER_ACCOUNT_CODE = "FAMILY_INVITE_OTHER_ACCOUNT"
+const val FAMILY_ACCOUNT_NOT_ELIGIBLE_CODE = "FAMILY_ACCOUNT_NOT_ELIGIBLE"
+const val FAMILY_ALREADY_MEMBER_CODE = "FAMILY_ALREADY_MEMBER"
+const val FAMILY_OTHER_FAMILY_CODE = "FAMILY_OTHER_FAMILY"
+const val FAMILY_FULL_CODE = "FAMILY_FULL"
+const val FAMILY_UNAVAILABLE_CODE = "FAMILY_UNAVAILABLE"
+const val FAMILY_CONFIRMATION_REQUIRED_CODE = "FAMILY_CONFIRMATION_REQUIRED"
+
+class FamilyAccountChanged : IllegalStateException("account changed")
+
+@Serializable
+data class FamilyReplacedPlan(
+    val name: String = "",
+    val billing: String = "",
+)
+
+@Serializable
+data class FamilyInvitation(
+    val state: String,
+    val id: String? = null,
+    val owner_name: String? = null,
+    val plan_name: String? = null,
+    val allocated_storage_bytes: Long? = null,
+    val require_two_factor: Boolean = false,
+    val created_at: String? = null,
+    val expires_at: String? = null,
+    val account_address: String = "",
+    val needs_confirmation: Boolean = false,
+    val open_link: Boolean = false,
+    val shares_main_address: Boolean = false,
+    val replaces_plan: FamilyReplacedPlan? = null,
+    val current_owner_name: String? = null,
+)
+
+@Serializable
+data class ListFamilyInvitationsResponse(
+    val invitations: List<FamilyInvitation> = emptyList(),
+)
+
+@Serializable
+data class FamilyJoined(
+    val family_group_id: String,
+    val plan_code: String,
+    val allocated_storage_bytes: Long = 0,
+)
+
+@Serializable
+data class FamilyInvitePreview(
+    val plan_name: String? = null,
+    val allocated_storage_bytes: Long? = null,
+    val require_2fa: Boolean = false,
+    val inviter_name: String? = null,
+)
+
+@Serializable
+internal class FamilyLinkStatusRequest(val token: String)
+
+@Serializable
+internal class FamilyJoinRequest(val token: String, val confirmed: Boolean)
+
+@Serializable
+internal class FamilyAcceptRequest(val confirmed: Boolean)
+
 interface FamilyApi {
     suspend fun list_shared_mailboxes(): ListSharedMailboxesResponse = ListSharedMailboxesResponse()
     suspend fun list_reservations(): ListReservationsResponse
     suspend fun release_reservation(id: String)
     suspend fun regenerate_claim_link(id: String): RegenerateClaimLinkResponse
+    suspend fun list_invitations(): ListFamilyInvitationsResponse = ListFamilyInvitationsResponse()
+    suspend fun invitation_status(link_token: String): FamilyInvitation = throw ApiError.NotFoundError
+    suspend fun preview_invitation(link_token: String): FamilyInvitePreview = throw ApiError.NotFoundError
+    suspend fun join_with_link(link_token: String, confirmed: Boolean, still_current: () -> Boolean): FamilyJoined =
+        throw ApiError.NotFoundError
+    suspend fun accept_invitation(id: String, confirmed: Boolean, still_current: () -> Boolean): FamilyJoined =
+        throw ApiError.NotFoundError
+    suspend fun decline_invitation(id: String, still_current: () -> Boolean) {
+        throw ApiError.NotFoundError
+    }
 }
 
 class FamilyApiImpl(private val client: ApiClient) : FamilyApi {
@@ -132,6 +207,65 @@ class FamilyApiImpl(private val client: ApiClient) : FamilyApi {
             client.get_csrf()?.let { header("X-CSRF-Token", it) }
         }
         return decode_or_throw(response)
+    }
+
+    override suspend fun list_invitations(): ListFamilyInvitationsResponse =
+        decode_or_throw(client.http.get("${client.base_url}$base/invitations"))
+
+    override suspend fun invitation_status(link_token: String): FamilyInvitation =
+        decode_invitation(post_invitation("/invitations/status", FamilyLinkStatusRequest(link_token)) { true })
+
+    override suspend fun preview_invitation(link_token: String): FamilyInvitePreview =
+        decode_invitation(client.http.get("${client.base_url}$base/invites/$link_token/preview"))
+
+    override suspend fun join_with_link(
+        link_token: String,
+        confirmed: Boolean,
+        still_current: () -> Boolean,
+    ): FamilyJoined =
+        decode_invitation(post_invitation("/join", FamilyJoinRequest(link_token, confirmed), still_current))
+
+    override suspend fun accept_invitation(
+        id: String,
+        confirmed: Boolean,
+        still_current: () -> Boolean,
+    ): FamilyJoined =
+        decode_invitation(post_invitation("/invitations/$id/accept", FamilyAcceptRequest(confirmed), still_current))
+
+    override suspend fun decline_invitation(id: String, still_current: () -> Boolean) {
+        val response = post_invitation<FamilyAcceptRequest>("/invitations/$id/decline", null, still_current)
+        if (response.status.value !in 200..299) throw invitation_error(response)
+    }
+
+    private suspend inline fun <reified B : Any> post_invitation(
+        path: String,
+        payload: B?,
+        still_current: () -> Boolean,
+    ): HttpResponse {
+        client.fetch_csrf_if_needed()
+        if (!still_current()) throw FamilyAccountChanged()
+        return client.http.post("${client.base_url}$base$path") {
+            contentType(ContentType.Application.Json)
+            client.get_csrf()?.let { header("X-CSRF-Token", it) }
+            if (payload != null) setBody(payload)
+        }
+    }
+
+    private suspend inline fun <reified T> decode_invitation(response: HttpResponse): T {
+        if (response.status.value !in 200..299) throw invitation_error(response)
+        return decode_or_throw(response)
+    }
+
+    private suspend fun invitation_error(response: HttpResponse): ApiError {
+        val body = try {
+            response.body<String>()
+        } catch (t: kotlin.coroutines.cancellation.CancellationException) {
+            throw t
+        } catch (_: Throwable) {
+            ""
+        }
+        if (response.status.value == 410) return ApiError.Conflict("gone", FAMILY_INVITE_GONE_CODE)
+        return client.map_http_status(response.status.value, body)
     }
 
     private suspend inline fun <reified T> decode_or_throw(response: HttpResponse): T {
