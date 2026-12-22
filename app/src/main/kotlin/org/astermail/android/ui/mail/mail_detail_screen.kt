@@ -236,6 +236,7 @@ import org.astermail.android.mail.MailViewModel
 import org.astermail.android.mail.can_move_to_inbox
 import org.astermail.android.mail.body_starts_with
 import org.astermail.android.mail.group_reaction_chips
+import org.astermail.android.mail.is_self_reaction
 import org.astermail.android.mail.strip_non_rendered_blocks
 import org.astermail.android.settings.SettingsViewModel
 import org.astermail.android.translation.TranslationDownloadPolicy
