@@ -52,7 +52,7 @@ class SettingsSearchCoverageTest {
         "color_theme_default", "color_theme_show_all", "font_option_default", "font_option_system",
         "font_option_system_mono", "integrations", "connected_apps", "slack", "slack_subtitle", "calendar",
         "calendar_subtitle", "zapier", "zapier_subtitle", "webhooks", "manage_webhooks",
-        "shared_mailboxes_load_failed", "shared_mailboxes_empty_title", "shared_mailboxes_empty_body", "shared_mailboxes_intro",
+        "rule_script_load_failed", "shared_mailboxes_load_failed", "shared_mailboxes_empty_title", "shared_mailboxes_empty_body", "shared_mailboxes_intro",
         "mail_rules_color", "rules_when_title", "rules_then_title", "mail_rules_match_case",
         "app_lock_biometric_needs_app_lock", "app_lock_biometric_needs_enrollment", "app_lock_biometric_needs_update",
         "app_lock_biometric_needs_strong_enrollment", "app_lock_biometric_weak_only",

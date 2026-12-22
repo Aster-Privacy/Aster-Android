@@ -56,6 +56,8 @@ import org.astermail.android.api.csrf.CsrfApi
 import org.astermail.android.api.csrf.CsrfApiImpl
 import org.astermail.android.api.autoforward.AutoForwardApi
 import org.astermail.android.api.autoforward.AutoForwardApiImpl
+import org.astermail.android.api.mail_rules.MailRuleScriptApi
+import org.astermail.android.api.mail_rules.MailRuleScriptApiImpl
 import org.astermail.android.api.mail_rules.MailRulesApi
 import org.astermail.android.api.mail_rules.MailRulesApiImpl
 import org.astermail.android.api.developer.DeveloperApi
@@ -306,6 +308,10 @@ object NetworkModule {
     @Provides
     @Singleton
     fun provide_mail_rules_api(client: ApiClient): MailRulesApi = MailRulesApiImpl(client)
+
+    @Provides
+    @Singleton
+    fun provide_mail_rule_script_api(client: ApiClient): MailRuleScriptApi = MailRuleScriptApiImpl(client)
 
     @Provides
     @Singleton
