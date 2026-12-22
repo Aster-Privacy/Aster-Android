@@ -56,6 +56,9 @@ internal fun toast_window_action(
     else -> ToastWindowAction.none
 }
 
+internal fun toast_window_secure(host_secure: Boolean, wants_window: Boolean, present: Boolean): Boolean =
+    host_secure && (wants_window || present)
+
 internal data class toast_window_ledger(
     val attached: Boolean = false,
     val generation: Int = 0,

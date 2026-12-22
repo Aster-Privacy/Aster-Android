@@ -421,7 +421,7 @@ private class toast_window_manager(
                 view?.let { update_layout(it, spec) }
             }
         }
-        update_flags(touchable = present, secure = spec.secure)
+        update_flags(touchable = present, secure = toast_window_secure(spec.secure, wants_window, present))
     }
 
     private fun update_flags(touchable: Boolean, secure: Boolean) {
