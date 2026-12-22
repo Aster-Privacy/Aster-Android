@@ -45,6 +45,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
@@ -61,6 +62,7 @@ import io.mockk.unmockkAll
 import io.mockk.verify
 import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.astermail.android.api.labels.LabelItem
 import org.astermail.android.api.preferences.UserPreferences
 import org.astermail.android.api.tags.TagItem
 import org.astermail.android.billing.PlanLimitsViewModel
@@ -75,6 +77,8 @@ import org.astermail.android.ui.settings.detail.LabelsScreen
 import org.astermail.android.ui.settings.settings_search_screen
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ExternalResource
@@ -164,10 +168,10 @@ class LabelUnreadCountScreenshotTest(private val dark: Boolean) {
                     drawer_folder_item(id = "archive_2026", label = "Taxes", icon = TablerIcons.Folder),
                 ),
                 api_label_items = listOf(
-                    drawer_label_item(id = "work", label = names[0], color = Color(0xFF3B82F6), count = counts[0], has_next = true),
-                    drawer_label_item(id = "clients", label = names[1], color = Color(0xFF22C55E), count = counts[1], depth = 1, trail = listOf(true)),
+                    drawer_label_item(id = "work", label = names[0], color = Color(0xFF3B82F6), icon = "briefcase", count = counts[0], has_next = true),
+                    drawer_label_item(id = "clients", label = names[1], color = Color(0xFF22C55E), icon = "users", count = counts[1], depth = 1, trail = listOf(true)),
                     drawer_label_item(id = "travel", label = names[2], color = Color(0xFFF59E0B), count = counts[2], has_next = true),
-                    drawer_label_item(id = "receipts", label = names[3], color = Color(0xFFEF4444), count = counts[3]),
+                    drawer_label_item(id = "receipts", label = names[3], color = Color(0xFFEF4444), icon = "receipt", count = counts[3]),
                 ),
             )
         }
@@ -208,7 +212,7 @@ class LabelUnreadCountScreenshotTest(private val dark: Boolean) {
             SettingsUiState(
                 preferences = UserPreferences(sidebar_label_unread_count = enabled),
                 tags = listOf(
-                    TagItem(id = "t1", tag_token = "work", encrypted_name = "Work", name_nonce = "", encrypted_color = "#3b82f6", item_count = 41),
+                    TagItem(id = "t1", tag_token = "work", encrypted_name = "Work", name_nonce = "", encrypted_color = "#3b82f6", encrypted_icon = "briefcase", item_count = 41),
                     TagItem(id = "t2", tag_token = "travel", encrypted_name = "Travel", name_nonce = "", encrypted_color = "#f59e0b", item_count = 9),
                 ),
                 tags_loaded = true,
@@ -232,6 +236,68 @@ class LabelUnreadCountScreenshotTest(private val dark: Boolean) {
     fun settings_row_on() {
         show_settings(true)
         shoot("settings_on")
+    }
+
+    private fun icon_pixels(name: String): IntArray {
+        val bounds = compose_rule.onNodeWithText(name, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val width = with(compose_rule.density) { 36.dp.roundToPx() }
+        val height = with(compose_rule.density) { 24.dp.roundToPx() }
+        val bitmap = compose_rule.onRoot().captureToImage().asAndroidBitmap().copy(Bitmap.Config.ARGB_8888, false)
+        val pixels = IntArray(width * height)
+        bitmap.getPixels(
+            pixels,
+            0,
+            width,
+            bounds.left.toInt() - width,
+            bounds.center.y.toInt() - height / 2,
+            width,
+            height,
+        )
+        return pixels
+    }
+
+    @Test
+    fun settings_rows_draw_the_icon_of_each_label() {
+        fun tag(token: String, name: String, icon: String?, order: Int) = TagItem(
+            id = token,
+            tag_token = token,
+            encrypted_name = name,
+            name_nonce = "",
+            encrypted_color = "#3b82f6",
+            encrypted_icon = icon,
+            sort_order = order,
+        )
+        val vm = mockk<SettingsViewModel>(relaxed = true)
+        every { vm.state } returns MutableStateFlow(
+            SettingsUiState(
+                tags = listOf(
+                    tag("t1", "Work", "briefcase", 0),
+                    tag("t2", "Receipts", "receipt", 1),
+                    tag("t3", "Travel", null, 2),
+                    tag("t4", "Tagged", "tag", 3),
+                ),
+                labels = listOf(
+                    LabelItem(
+                        id = "l1",
+                        label_token = "l1",
+                        encrypted_name = "Older",
+                        encrypted_color = "#3b82f6",
+                        encrypted_icon = "receipt",
+                        folder_type = "label",
+                    ),
+                ),
+                tags_loaded = true,
+                labels_loaded_types = setOf("label"),
+            ),
+        )
+        show { LabelsScreen(on_back = {}, vm = vm) }
+        val work = icon_pixels("Work")
+        val receipts = icon_pixels("Receipts")
+        val travel = icon_pixels("Travel")
+        assertFalse(work.contentEquals(receipts))
+        assertFalse(work.contentEquals(travel))
+        assertTrue(travel.contentEquals(icon_pixels("Tagged")))
+        assertTrue(receipts.contentEquals(icon_pixels("Older")))
     }
 
     @Test

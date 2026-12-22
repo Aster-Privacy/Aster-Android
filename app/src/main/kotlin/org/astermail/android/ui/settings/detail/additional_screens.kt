@@ -1074,6 +1074,7 @@ internal data class label_screen_row(
     val is_tag: Boolean,
     val name_readable: Boolean = true,
     val depth: Int = 0,
+    val icon: String? = null,
 )
 
 internal fun label_screen_rows(
@@ -1099,6 +1100,7 @@ internal fun label_screen_rows(
             is_tag = true,
             name_readable = org.astermail.android.labels.tag_name_readable(tag),
             depth = node.depth,
+            icon = org.astermail.android.labels.readable_tag_icon(tag),
         )
     }
     val from_labels = label_rows.mapIndexed { idx, label ->
@@ -1111,6 +1113,7 @@ internal fun label_screen_rows(
             can_move_down = idx < label_rows.lastIndex,
             can_delete = !label.is_system && !label.is_locked,
             is_tag = false,
+            icon = org.astermail.android.labels.readable_label_icon(label),
         )
     }
     return from_tags + from_labels
@@ -1223,6 +1226,7 @@ fun LabelsScreen(
                             null
                         },
                         depth = row.depth,
+                        icon = row.icon,
                     )
                     if (idx < rows.lastIndex) settings_row_gap(modifier = Modifier)
                     }
@@ -1287,6 +1291,7 @@ internal fun label_settings_row(
     on_delete: () -> Unit,
     on_rename: (() -> Unit)? = null,
     depth: Int = 0,
+    icon: String? = null,
 ) {
     val colors = AsterMaterial.colors
     Row(
@@ -1297,7 +1302,12 @@ internal fun label_settings_row(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (depth > 0) Spacer(Modifier.width((depth * 16).dp))
-        Box(modifier = Modifier.size(12.dp).background(color, CircleShape))
+        androidx.compose.material3.Icon(
+            imageVector = org.astermail.android.ui.drawer.resolve_label_icon(icon),
+            contentDescription = null,
+            tint = color,
+            modifier = Modifier.size(22.dp),
+        )
         Spacer(Modifier.width(AsterSpacing.md))
         Column(modifier = Modifier.weight(1f)) {
             Text(name, color = colors.text_primary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
