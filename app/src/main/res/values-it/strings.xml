@@ -36,6 +36,7 @@
     <string name="remove">Rimuovi</string>
     <string name="revoke">Revoca</string>
     <string name="unsubscribe">Annulla iscrizione</string>
+    <string name="unsubscribe_keep">Conserva</string>
 
     <string name="welcome_tagline">Benvenuto su Aster</string>
     <string name="welcome_subtitle">Email privata, comoda e crittografata.</string>
@@ -313,6 +314,7 @@
     <string name="draft_saved">Bozza salvata</string>
     <string name="e2e_recipient_description">I messaggi a questo destinatario sono crittografati con la sua chiave di identità. Solo questa persona può leggerli.</string>
     <string name="transit_recipient_description">I messaggi a questo destinatario sono crittografati in transito tramite TLS. Il server del destinatario potrebbe essere in grado di leggerli.</string>
+    <string name="transit_from_aster_description">Questo messaggio proviene da Aster, che quindi ne conosceva il contenuto al momento dell\'invio. È protetto in transito, ma non è crittografato end-to-end.</string>
     <string name="format">Formato</string>
     <string name="bold">Grassetto</string>
     <string name="italic">Corsivo</string>
@@ -1388,7 +1390,7 @@
     <string name="post_quantum_downgrade_title">Inviare senza le chiavi post-quantistiche previste?</string>
     <string name="post_quantum_downgrade_message">%1$s pubblica chiavi post-quantistiche, ma il set di chiavi fornito per questo messaggio non ne contiene nessuna. Può dipendere da un problema del server oppure da una manomissione della ricerca delle chiavi. Per mantenere la protezione post-quantistica, annulla e riprova più tardi.</string>
     <string name="post_quantum_unverified_title">Inviare senza crittografia post-quantistica?</string>
-    <string name="post_quantum_unverified_message">%1$s ha chiavi post-quantistiche, ma Aster non ha potuto confermarne l\'autenticità, quindi questo messaggio può usare solo la crittografia end-to-end standard. Riprova tra poco oppure chiedi di aprire Aster per ripubblicare le chiavi.</string>
+    <string name="post_quantum_unverified_message">Aster non ha potuto confermare le chiavi post-quantistiche di %1$s, quindi questo messaggio può usare solo la crittografia end-to-end standard. Riprova tra poco oppure chiedi di aprire Aster per ripubblicare le chiavi.</string>
     <string name="key_trust_change_title">La chiave di crittografia è cambiata</string>
     <string name="key_trust_change_message">La chiave di crittografia di %1$s è cambiata dall’ultima ricerca. Verifica la nuova impronta con il destinatario su un altro canale prima di inviare.</string>
     <string name="key_trust_change_detail">%1$s: prima %2$s, ora %3$s.</string>
@@ -2072,6 +2074,11 @@
     <string name="remote_image_prefetch_needs_always">Per usare questa opzione, imposta il caricamento delle immagini remote su Carica sempre.</string>
     <string name="remote_image_clear_title">Cancella immagini salvate</string>
     <string name="remote_image_clear_subtitle">Elimina le immagini salvate su questo dispositivo.</string>
+    <string name="trusted_image_domains_label">Domini attendibili per le immagini</string>
+    <string name="trusted_image_domains_description">Le immagini si caricano automaticamente nelle email verificate di questi domini.</string>
+    <string name="trusted_image_domains_empty">Non hai aggiunto domini attendibili. Per aggiungerne uno, apri un\'email con immagini nascoste.</string>
+    <string name="trusted_image_domains_full">Puoi considerare attendibili fino a %1$d domini. Per aggiungerne un altro, rimuovine uno nelle impostazioni.</string>
+    <string name="trusted_image_domains_remove">Rimuovi %1$s</string>
     <string name="remote_image_cache_cleared">Immagini salvate cancellate</string>
     <string name="block_remote_images_subtitle_security">Impedisci alle email di caricare immagini ospitate su server esterni</string>
     <string name="block_remote_images_info_title">Blocca immagini remote</string>
@@ -3117,6 +3124,7 @@
     <string name="translation_storage_removed">Pacchetti lingua rimossi</string>
     <string name="translation_offer_download">Questo messaggio è in %1$s. Tradurlo scarica un pacchetto lingua.</string>
     <string name="translation_bar_translate_to">Traduci in %1$s</string>
+    <string name="translation_message_language">Lingua del messaggio</string>
     <string name="translation_bar_translated_from">Tradotto da: %1$s</string>
     <string name="translation_bar_downloading">Download del pacchetto lingua %1$s in corso</string>
     <string name="contact_support">Contatta l\'assistenza</string>
@@ -3641,6 +3649,7 @@
     <string name="outbox_failed_detail">Oggetto: %1$s\nA: %2$s</string>
     <string name="outbox_failed_waiting">Messaggi non inviati in attesa: %1$d</string>
     <string name="outbox_failed_reason_post_quantum">Un destinatario non ha ancora pubblicato chiavi post-quantistiche, quindi Aster non ha inviato questo messaggio. Per inviarlo con la crittografia end-to-end standard, tocca Invia comunque.</string>
+    <string name="outbox_failed_reason_post_quantum_unverified">Aster non ha potuto confermare le chiavi post-quantistiche di un destinatario, quindi non ha inviato questo messaggio. Per inviarlo con la crittografia end-to-end standard, tocca Invia comunque.</string>
     <string name="outbox_failed_reason_identity">La chiave di crittografia di un destinatario è cambiata, quindi Aster non ha inviato questo messaggio. Per inviarlo, conferma il cambio di chiave nella posta in arrivo, poi tocca Riprova.</string>
     <string name="outbox_failed_reason_encryption">Aster non è riuscito a crittografare questo messaggio per un destinatario. Puoi riprovare o eliminarlo.</string>
     <string name="outbox_failed_reason_sender_refused">Aster non ha potuto inviare questo messaggio dall’indirizzo nel campo Da. Per inviarlo, apri il messaggio in Bozze e scegli un altro indirizzo.</string>
@@ -3987,6 +3996,8 @@
     <string name="review_keys_left_locked">Le chiavi di crittografia vengono conservate, ma restano bloccate con la password precedente. Per leggere la posta, seleziona Recupera dati nel banner e inserisci quella password.</string>
     <string name="date_headers">Intestazioni per data</string>
     <string name="date_headers_description">Raggruppa le email sotto intestazioni come Oggi, Ieri e Settimana scorsa. Ogni gruppo si può comprimere dalla sua intestazione.</string>
+    <string name="show_label_unread_count">Mostra il numero di non letti sulle etichette</string>
+    <string name="show_label_unread_count_description">Mostra il numero di conversazioni non lette accanto a ogni etichetta nella barra laterale.</string>
     <string name="date_group_today">Oggi</string>
     <string name="date_group_yesterday">Ieri</string>
     <string name="date_group_this_week">Questa settimana</string>
@@ -4022,4 +4033,10 @@
     <string name="announcement_new_domain_support_title">Sostieni il passaggio</string>
     <string name="announcement_new_domain_support_body">Aster ha investito %1$s in questo dominio. Se vuoi sostenere Aster, scegli un piano a pagamento.</string>
     <string name="announcement_new_domain_support_paid">Aster ha investito %1$s in questo dominio. Il tuo piano a pagamento sostiene questo lavoro. Grazie.</string>
+    <string name="sending_limited_title">L\'invio è limitato</string>
+    <string name="sending_limited_body_upgrade">Abbiamo limitato l\'invio su questo account mentre esaminiamo alcune attività insolite. Puoi ancora leggere, cercare ed esportare tutta la tua posta. Il passaggio a un piano a pagamento verifica il tuo account e riattiva l\'invio.</string>
+    <string name="sending_limited_body">Abbiamo limitato l\'invio su questo account mentre esaminiamo alcune attività insolite. Puoi ancora leggere, cercare ed esportare tutta la tua posta.</string>
+    <string name="sending_limited_upgrade_action">Aggiorna per verificare</string>
+    <string name="alias_removed_for_safety">Rimosso per sicurezza</string>
+    <string name="alias_removed_for_safety_description">Questo alias è stato rimosso perché sembrava poter essere usato per impersonare qualcun altro.</string>
 </resources>

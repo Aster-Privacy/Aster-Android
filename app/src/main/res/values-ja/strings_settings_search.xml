@@ -24,6 +24,7 @@
     <string name="search_keywords_mail_rules">フィルタ, メールフィルタ, ルール, 振り分け, 自動化</string>
     <string name="search_keywords_sender_filters">迷惑メール, ジャンク, 配信停止, 差出人, ニュースレター</string>
     <string name="search_keywords_labels">タグ, カラーラベル, 分類</string>
+    <string name="search_keywords_more_label_unread">未読, 未読数, 未読バッジ, 件数, ラベルの数, タグの数, カウンター, サイドバー</string>
     <string name="search_keywords_folders">フォルダ, 整理, メールボックス</string>
     <string name="search_keywords_import">移行, 転送, メールを移動, インポート</string>
     <string name="search_keywords_export">バックアップ, ダウンロード, アーカイブ, メールを保存, エクスポート</string>
@@ -57,6 +58,7 @@
     <string name="search_keywords_app_lock">アプリロック, ロック, PIN, パスコード, 生体認証, 指紋, 顔認証, 画面ロック</string>
     <string name="search_keywords_passkeys">パスキー, セキュリティキー, ハードウェアキー</string>
     <string name="search_keywords_remote_images">トラッカー, トラッキングピクセル, リモートコンテンツ, 画像</string>
+    <string name="search_keywords_trusted_image_domains">信頼するドメイン, 画像を常に読み込む, 許可したドメイン, 画像の例外</string>
     <string name="search_keywords_spam">迷惑メール, ジャンク, スパムフィルタ</string>
     <string name="search_keywords_haptics">バイブレーション, 振動, 触覚</string>
     <string name="search_keywords_threads">スレッド, 会話表示, メッセージをまとめる</string>

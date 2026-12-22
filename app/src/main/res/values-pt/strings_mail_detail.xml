@@ -5,7 +5,8 @@
     <string name="detail_external_images_blocked">Esta mensagem tem conteúdo remoto. Ao carregá-lo, o remetente pode ficar a conhecer a sua atividade.</string>
     <string name="detail_external_load">Carregar</string>
     <string name="detail_external_allow_once">Carregar uma vez</string>
-    <string name="detail_external_always_allow">Permitir sempre</string>
+    <string name="detail_external_always_allow">Carregar sempre as imagens de todos</string>
+    <string name="always_load_images_from">Carregar sempre as imagens de %1$s</string>
     <string name="detail_external_images_traffic_blocked">As imagens remotas estão bloqueadas para poupar dados.</string>
     <string name="detail_disable_traffic_saving">Desativar a poupança de dados</string>
     <string name="detail_unsubscribe_title">Este remetente permite cancelar a subscrição com um toque.</string>

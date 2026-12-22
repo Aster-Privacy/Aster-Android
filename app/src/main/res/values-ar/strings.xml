@@ -36,6 +36,7 @@
     <string name="remove">إزالة</string>
     <string name="revoke">إلغاء</string>
     <string name="unsubscribe">إلغاء الاشتراك</string>
+    <string name="unsubscribe_keep">الاحتفاظ</string>
 
     <string name="welcome_tagline">مرحبًا بك في Aster</string>
     <string name="welcome_subtitle">بريد خاص وسهل ومشفّر.</string>
@@ -313,6 +314,7 @@
     <string name="draft_saved">تم حفظ المسودة</string>
     <string name="e2e_recipient_description">الرسائل إلى هذا المستلم مشفرة بمفتاح هويته. هو فقط يمكنه قراءتها.</string>
     <string name="transit_recipient_description">الرسائل إلى هذا المستلم مشفرة أثناء النقل باستخدام TLS. قد يتمكن خادم المستلم من قراءتها.</string>
+    <string name="transit_from_aster_description">هذه الرسالة من Aster، لذا كانت Aster تعرف محتواها عند إرسالها. وهي محمية أثناء النقل، لكنها غير مشفرة من طرف إلى طرف.</string>
     <string name="format">تنسيق</string>
     <string name="bold">غامق</string>
     <string name="italic">مائل</string>
@@ -1405,7 +1407,7 @@
     <string name="post_quantum_downgrade_title">هل تريد الإرسال بدون مفاتيح ما بعد الكم المتوقعة؟</string>
     <string name="post_quantum_downgrade_message">ينشر %1$s مفاتيح ما بعد الكم، لكن حزمة المفاتيح التي وصلت لهذه الرسالة لا تتضمن أيًا منها. قد يكون السبب مشكلة في الخادم أو تلاعبًا بعملية جلب المفاتيح. للحفاظ على حماية ما بعد الكم، ألغِ الإرسال وحاول مرة أخرى لاحقًا.</string>
     <string name="post_quantum_unverified_title">إرسال بدون تشفير مقاوم للحوسبة الكمية؟</string>
-    <string name="post_quantum_unverified_message">%1$s لديه مفاتيح مقاومة للحوسبة الكمية، لكن Aster لم يتمكن من التأكد من صحتها، لذا يمكن لهذه الرسالة استخدام التشفير القياسي من طرف إلى طرف فقط. حاول مرة أخرى بعد قليل، أو اطلب منه فتح Aster لإعادة نشر مفاتيحه.</string>
+    <string name="post_quantum_unverified_message">لم يتمكن Aster من تأكيد المفاتيح المقاومة للحوسبة الكمية الخاصة بـ %1$s، لذا يمكن لهذه الرسالة استخدام التشفير القياسي من طرف إلى طرف فقط. حاول مرة أخرى بعد قليل، أو اطلب منه فتح Aster لإعادة نشر مفاتيحه.</string>
     <string name="key_trust_change_title">تغيّر مفتاح التشفير</string>
     <string name="key_trust_change_message">تغيّر مفتاح التشفير الخاص بـ %1$s منذ آخر عملية بحث. تحقق من البصمة الجديدة مع المُستلِم عبر قناة أخرى قبل الإرسال.</string>
     <string name="key_trust_change_detail">%1$s: كانت %2$s، وأصبحت %3$s.</string>
@@ -2092,6 +2094,11 @@
     <string name="remote_image_prefetch_needs_always">لاستخدام هذا الخيار، اضبط تحميل الصور البعيدة على التحميل دائمًا.</string>
     <string name="remote_image_clear_title">مسح الصور المحفوظة</string>
     <string name="remote_image_clear_subtitle">يحذف الصور المحفوظة على هذا الجهاز.</string>
+    <string name="trusted_image_domains_label">النطاقات الموثوقة للصور</string>
+    <string name="trusted_image_domains_description">تُحمَّل الصور تلقائيًا في الرسائل التي تم التحقق منها من هذه النطاقات.</string>
+    <string name="trusted_image_domains_empty">ليس لديك نطاقات موثوقة. لإضافة نطاق، افتح رسالة تحتوي على صور مخفية.</string>
+    <string name="trusted_image_domains_full">الحد الأقصى للنطاقات الموثوقة هو %1$d. لإضافة نطاق آخر، أزل أحدها من الإعدادات.</string>
+    <string name="trusted_image_domains_remove">إزالة %1$s</string>
     <string name="remote_image_cache_cleared">تم مسح الصور المحفوظة</string>
     <string name="block_remote_images_subtitle_security">منع الرسائل من تحميل الصور المستضافة على خوادم خارجية</string>
     <string name="block_remote_images_info_title">حظر الصور البعيدة</string>
@@ -3191,6 +3198,7 @@
     <string name="translation_storage_removed">تمت إزالة حزم اللغات</string>
     <string name="translation_offer_download">هذه الرسالة بلغة %1$s. ستؤدي ترجمتها إلى تنزيل حزمة لغة.</string>
     <string name="translation_bar_translate_to">الترجمة إلى %1$s</string>
+    <string name="translation_message_language">لغة الرسالة</string>
     <string name="translation_bar_translated_from">مترجمة من %1$s</string>
     <string name="translation_bar_downloading">جارٍ تنزيل حزمة لغة %1$s</string>
     <string name="contact_support">تواصل مع الدعم</string>
@@ -3731,6 +3739,7 @@
     <string name="outbox_failed_detail">الموضوع: %1$s\nإلى: %2$s</string>
     <string name="outbox_failed_waiting">رسائل غير مرسلة في الانتظار: %1$d</string>
     <string name="outbox_failed_reason_post_quantum">لم ينشر أحد المستلمين مفاتيح ما بعد الكم بعد، لذلك لم يرسل Aster هذه الرسالة. لإرسالها بالتشفير التام بين الطرفين القياسي، اضغط على أرسل على أي حال.</string>
+    <string name="outbox_failed_reason_post_quantum_unverified">لم يتمكن Aster من تأكيد مفاتيح ما بعد الكم لأحد المستلمين، لذلك لم يرسل هذه الرسالة. لإرسالها بالتشفير التام بين الطرفين القياسي، اضغط على أرسل على أي حال.</string>
     <string name="outbox_failed_reason_identity">تغيّر مفتاح التشفير لأحد المستلمين، لذلك لم يرسل Aster هذه الرسالة. لإرسالها، أكّد تغيير المفتاح في صندوق الوارد، ثم اضغط على إعادة المحاولة.</string>
     <string name="outbox_failed_reason_encryption">تعذّر على Aster تشفير هذه الرسالة لأحد المستلمين. يمكنك إعادة المحاولة أو تجاهلها.</string>
     <string name="outbox_failed_reason_sender_refused">تعذّر على Aster إرسال هذه الرسالة من العنوان المحدد في حقل «من». لإرسالها، افتح الرسالة في المسودات واختر عنوانًا آخر.</string>
@@ -4096,6 +4105,8 @@
     <string name="review_keys_left_locked">تم الاحتفاظ بمفاتيح التشفير لكنها لا تزال مقفلة بكلمة المرور السابقة. لقراءة بريدك، اختر استعادة البيانات في الشريط وأدخل كلمة المرور تلك.</string>
     <string name="date_headers">عناوين التاريخ</string>
     <string name="date_headers_description">يجمع الرسائل تحت عناوين مثل اليوم وأمس والأسبوع الماضي. يمكن طي كل مجموعة من عنوانها.</string>
+    <string name="show_label_unread_count">إظهار عدد غير المقروء على التصنيفات</string>
+    <string name="show_label_unread_count_description">يعرض عدد المحادثات غير المقروءة بجانب كل تصنيف في الشريط الجانبي.</string>
     <string name="date_group_today">اليوم</string>
     <string name="date_group_yesterday">أمس</string>
     <string name="date_group_this_week">هذا الأسبوع</string>
@@ -4131,4 +4142,10 @@
     <string name="announcement_new_domain_support_title">ادعم هذا الانتقال</string>
     <string name="announcement_new_domain_support_body">استثمرت Aster مبلغ %1$s في هذا النطاق. إذا أردت دعم Aster، فاختر خطة مدفوعة.</string>
     <string name="announcement_new_domain_support_paid">استثمرت Aster مبلغ %1$s في هذا النطاق. خطتك المدفوعة تدعم هذا العمل. شكرًا لك.</string>
+    <string name="sending_limited_title">الإرسال محدود</string>
+    <string name="sending_limited_body_upgrade">لقد قيّدنا الإرسال من هذا الحساب أثناء مراجعة بعض النشاط غير المعتاد. لا يزال بإمكانك قراءة كل بريدك والبحث فيه وتصديره. تؤدي الترقية إلى خطة مدفوعة إلى التحقق من حسابك وإعادة تفعيل الإرسال.</string>
+    <string name="sending_limited_body">لقد قيّدنا الإرسال من هذا الحساب أثناء مراجعة بعض النشاط غير المعتاد. لا يزال بإمكانك قراءة كل بريدك والبحث فيه وتصديره.</string>
+    <string name="sending_limited_upgrade_action">الترقية للتحقق</string>
+    <string name="alias_removed_for_safety">أُزيل حفاظًا على السلامة</string>
+    <string name="alias_removed_for_safety_description">أُزيل هذا الاسم المستعار لأنه بدا أنه قد يُستخدم لانتحال شخصية شخص آخر.</string>
 </resources>

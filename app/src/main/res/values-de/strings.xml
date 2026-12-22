@@ -37,6 +37,7 @@
     <string name="remove">Entfernen</string>
     <string name="revoke">Widerrufen</string>
     <string name="unsubscribe">Abbestellen</string>
+    <string name="unsubscribe_keep">Behalten</string>
 
     <string name="welcome_tagline">Willkommen bei Aster</string>
     <string name="welcome_subtitle">Private, bequeme, verschlüsselte E-Mail.</string>
@@ -314,6 +315,7 @@
     <string name="draft_saved">Entwurf gespeichert</string>
     <string name="e2e_recipient_description">Nachrichten an diesen Empfänger werden mit dessen Identitätsschlüssel verschlüsselt. Nur er kann sie lesen.</string>
     <string name="transit_recipient_description">Nachrichten an diesen Empfänger werden per TLS während der Übertragung verschlüsselt. Der Server des Empfängers kann sie möglicherweise lesen.</string>
+    <string name="transit_from_aster_description">Diese Nachricht stammt von Aster, daher kannte Aster beim Senden ihren Inhalt. Sie ist bei der Übertragung geschützt, aber nicht Ende-zu-Ende-verschlüsselt.</string>
     <string name="format">Formatieren</string>
     <string name="bold">Fett</string>
     <string name="italic">Kursiv</string>
@@ -1386,7 +1388,7 @@
     <string name="post_quantum_downgrade_title">Ohne die erwarteten post-quantensicheren Schlüssel senden?</string>
     <string name="post_quantum_downgrade_message">%1$s veröffentlicht post-quantensichere Schlüssel, aber das für diese Nachricht gelieferte Schlüsselpaket enthält keine. Das kann an einem Serverproblem liegen oder an einer Manipulation der Schlüsselabfrage. Um den post-quantensicheren Schutz zu behalten, brechen Sie ab und versuchen Sie es später erneut.</string>
     <string name="post_quantum_unverified_title">Ohne Post-Quanten-Verschlüsselung senden?</string>
-    <string name="post_quantum_unverified_message">%1$s hat Post-Quanten-Schlüssel, aber Aster konnte ihre Echtheit nicht bestätigen. Diese Nachricht kann daher nur die standardmäßige Ende-zu-Ende-Verschlüsselung verwenden. Versuche es gleich noch einmal oder bitte die Person, Aster zu öffnen, um die Schlüssel erneut zu veröffentlichen.</string>
+    <string name="post_quantum_unverified_message">Aster konnte die Post-Quanten-Schlüssel für %1$s nicht bestätigen. Diese Nachricht kann daher nur die standardmäßige Ende-zu-Ende-Verschlüsselung verwenden. Versuche es gleich noch einmal oder bitte die Person, Aster zu öffnen, um die Schlüssel erneut zu veröffentlichen.</string>
     <string name="key_trust_change_title">Verschlüsselungsschlüssel geändert</string>
     <string name="key_trust_change_message">Der Verschlüsselungsschlüssel von %1$s hat sich seit der letzten Abfrage geändert. Prüfen Sie den neuen Fingerabdruck über einen anderen Kanal mit der Empfängerin oder dem Empfänger, bevor Sie senden.</string>
     <string name="key_trust_change_detail">%1$s: vorher %2$s, jetzt %3$s.</string>
@@ -2069,6 +2071,11 @@
     <string name="remote_image_prefetch_needs_always">Stelle dazu „Laden externer Bilder“ auf „Immer laden“.</string>
     <string name="remote_image_clear_title">Gespeicherte Bilder löschen</string>
     <string name="remote_image_clear_subtitle">Löscht die auf diesem Gerät gespeicherten Bilder.</string>
+    <string name="trusted_image_domains_label">Vertrauenswürdige Bilddomains</string>
+    <string name="trusted_image_domains_description">Bilder werden in verifizierten E-Mails von diesen Domains automatisch geladen.</string>
+    <string name="trusted_image_domains_empty">Du vertraust noch keiner Domain. Öffne eine E-Mail mit ausgeblendeten Bildern, um eine hinzuzufügen.</string>
+    <string name="trusted_image_domains_full">Du kannst bis zu %1$d Domains vertrauen. Entferne eine in den Einstellungen, um eine weitere hinzuzufügen.</string>
+    <string name="trusted_image_domains_remove">%1$s entfernen</string>
     <string name="remote_image_cache_cleared">Gespeicherte Bilder gelöscht</string>
     <string name="block_remote_images_subtitle_security">Verhindern, dass E-Mails Bilder von externen Servern laden</string>
     <string name="block_remote_images_info_title">Externe Bilder blockieren</string>
@@ -3096,6 +3103,7 @@
     <string name="translation_storage_removed">Sprachpakete entfernt</string>
     <string name="translation_offer_download">Diese Nachricht ist auf %1$s. Beim Übersetzen wird ein Sprachpaket heruntergeladen.</string>
     <string name="translation_bar_translate_to">Auf %1$s übersetzen</string>
+    <string name="translation_message_language">Sprache der Nachricht</string>
     <string name="translation_bar_translated_from">Übersetzt aus: %1$s</string>
     <string name="translation_bar_downloading">Sprachpaket für %1$s wird heruntergeladen</string>
     <string name="contact_support">Support kontaktieren</string>
@@ -3616,6 +3624,7 @@
     <string name="outbox_failed_detail">Betreff: %1$s\nAn: %2$s</string>
     <string name="outbox_failed_waiting">Wartende ungesendete Nachrichten: %1$d</string>
     <string name="outbox_failed_reason_post_quantum">Ein Empfänger hat noch keine Post-Quanten-Schlüssel veröffentlicht, daher hat Aster diese Nachricht nicht gesendet. Um sie mit normaler Ende-zu-Ende-Verschlüsselung zu senden, tippe auf „Trotzdem senden“.</string>
+    <string name="outbox_failed_reason_post_quantum_unverified">Aster konnte die Post-Quanten-Schlüssel eines Empfängers nicht bestätigen und hat diese Nachricht daher nicht gesendet. Um sie mit normaler Ende-zu-Ende-Verschlüsselung zu senden, tippe auf „Trotzdem senden“.</string>
     <string name="outbox_failed_reason_identity">Der Verschlüsselungsschlüssel eines Empfängers hat sich geändert, daher hat Aster diese Nachricht nicht gesendet. Um sie zu senden, bestätige die Schlüsseländerung in deinem Posteingang und tippe dann auf „Erneut versuchen“.</string>
     <string name="outbox_failed_reason_encryption">Aster konnte diese Nachricht für einen Empfänger nicht verschlüsseln. Du kannst es erneut versuchen oder die Nachricht verwerfen.</string>
     <string name="outbox_failed_reason_sender_refused">Aster konnte diese Nachricht nicht von der Adresse im Feld „Von“ senden. Um sie zu senden, öffne die Nachricht in den Entwürfen und wähle eine andere Adresse.</string>
@@ -3962,6 +3971,8 @@
     <string name="review_keys_left_locked">Deine Verschlüsselungsschlüssel bleiben erhalten, sind aber noch mit deinem vorherigen Passwort gesperrt. Um deine E-Mails zu lesen, wähle im Banner Daten wiederherstellen und gib dieses Passwort ein.</string>
     <string name="date_headers">Datumsüberschriften</string>
     <string name="date_headers_description">Gruppiert E-Mails unter Überschriften wie Heute, Gestern und Letzte Woche. Jede Gruppe lässt sich über ihre Überschrift einklappen.</string>
+    <string name="show_label_unread_count">Anzahl ungelesener Unterhaltungen bei Labels anzeigen</string>
+    <string name="show_label_unread_count_description">Zeigt in der Seitenleiste neben jedem Label die Anzahl der ungelesenen Unterhaltungen an.</string>
     <string name="date_group_today">Heute</string>
     <string name="date_group_yesterday">Gestern</string>
     <string name="date_group_this_week">Diese Woche</string>
@@ -3997,4 +4008,10 @@
     <string name="announcement_new_domain_support_title">Den Umzug unterstützen</string>
     <string name="announcement_new_domain_support_body">Aster hat %1$s in diese Domain investiert. Wenn Sie Aster unterstützen möchten, wählen Sie einen kostenpflichtigen Tarif.</string>
     <string name="announcement_new_domain_support_paid">Aster hat %1$s in diese Domain investiert. Ihr kostenpflichtiger Tarif unterstützt diese Arbeit. Vielen Dank.</string>
+    <string name="sending_limited_title">Senden eingeschränkt</string>
+    <string name="sending_limited_body_upgrade">Wir haben das Senden für dieses Konto eingeschränkt, während wir ungewöhnliche Aktivitäten prüfen. Sie können weiterhin alle Ihre E-Mails lesen, durchsuchen und exportieren. Ein Upgrade auf einen kostenpflichtigen Tarif verifiziert Ihr Konto und schaltet das Senden wieder frei.</string>
+    <string name="sending_limited_body">Wir haben das Senden für dieses Konto eingeschränkt, während wir ungewöhnliche Aktivitäten prüfen. Sie können weiterhin alle Ihre E-Mails lesen, durchsuchen und exportieren.</string>
+    <string name="sending_limited_upgrade_action">Zum Verifizieren upgraden</string>
+    <string name="alias_removed_for_safety">Aus Sicherheitsgründen entfernt</string>
+    <string name="alias_removed_for_safety_description">Dieser Alias wurde entfernt, weil er den Anschein erweckte, dass sich damit jemand als eine andere Person ausgeben könnte.</string>
 </resources>

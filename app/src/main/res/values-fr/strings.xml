@@ -38,6 +38,7 @@
     <string name="remove">Retirer</string>
     <string name="revoke">Révoquer</string>
     <string name="unsubscribe">Se désabonner</string>
+    <string name="unsubscribe_keep">Conserver</string>
 
     <!-- Welcome / Auth -->
     <string name="welcome_tagline">Bienvenue sur Aster</string>
@@ -333,6 +334,7 @@
     <string name="draft_saved">Brouillon enregistré</string>
     <string name="e2e_recipient_description">Les messages à ce destinataire sont chiffrés avec sa clé d\'identité. Seul lui peut les lire.</string>
     <string name="transit_recipient_description">Les messages à ce destinataire sont chiffrés en transit via TLS. Le serveur du destinataire peut éventuellement les lire.</string>
+    <string name="transit_from_aster_description">Ce message vient d\'Aster, qui en connaissait donc le contenu au moment de l\'envoi. Il est protégé en transit, mais pas chiffré de bout en bout.</string>
     <string name="format">Formater</string>
     <string name="bold">Gras</string>
     <string name="italic">Italique</string>
@@ -1497,6 +1499,11 @@
     <string name="remote_image_prefetch_needs_always">Pour utiliser cette option, réglez le chargement des images distantes sur Toujours charger.</string>
     <string name="remote_image_clear_title">Effacer les images enregistrées</string>
     <string name="remote_image_clear_subtitle">Supprime les images enregistrées sur cet appareil.</string>
+    <string name="trusted_image_domains_label">Domaines d\'images approuvés</string>
+    <string name="trusted_image_domains_description">Les images se chargent automatiquement dans les e-mails vérifiés de ces domaines.</string>
+    <string name="trusted_image_domains_empty">Vous n\'avez approuvé aucun domaine. Pour en ajouter un, ouvrez un e-mail dont les images sont masquées.</string>
+    <string name="trusted_image_domains_full">Vous pouvez approuver jusqu\'à %1$d domaines. Pour en ajouter un autre, supprimez-en un dans les paramètres.</string>
+    <string name="trusted_image_domains_remove">Supprimer %1$s</string>
     <string name="remote_image_cache_cleared">Images enregistrées effacées</string>
     <string name="block_remote_images_subtitle_security">Empêcher le chargement d\'images externes.</string>
     <string name="block_remote_images_info_title">Bloquer les images distantes</string>
@@ -2076,7 +2083,7 @@
     <string name="post_quantum_downgrade_title">Envoyer sans les clés post-quantiques attendues ?</string>
     <string name="post_quantum_downgrade_message">%1$s publie des clés post-quantiques, mais le jeu de clés fourni pour ce message n’en contient aucune. Cela peut venir d’un problème de serveur ou d’une altération de la recherche de clés. Pour conserver la protection post-quantique, annulez et réessayez plus tard.</string>
     <string name="post_quantum_unverified_title">Envoyer sans chiffrement post-quantique ?</string>
-    <string name="post_quantum_unverified_message">%1$s dispose de clés post-quantiques, mais Aster n\'a pas pu confirmer leur authenticité. Ce message ne peut donc utiliser que le chiffrement de bout en bout standard. Réessayez dans un instant ou demandez à cette personne d\'ouvrir Aster pour republier ses clés.</string>
+    <string name="post_quantum_unverified_message">Aster n\'a pas pu confirmer les clés post-quantiques de %1$s. Ce message ne peut donc utiliser que le chiffrement de bout en bout standard. Réessayez dans un instant ou demandez à cette personne d\'ouvrir Aster pour republier ses clés.</string>
     <string name="key_trust_change_title">La clé de chiffrement a changé</string>
     <string name="key_trust_change_message">La clé de chiffrement de %1$s a changé depuis la dernière recherche. Vérifiez la nouvelle empreinte avec le destinataire par un autre canal avant d’envoyer.</string>
     <string name="key_trust_change_detail">%1$s : avant %2$s, maintenant %3$s.</string>
@@ -3146,6 +3153,7 @@
     <string name="translation_storage_removed">Packs linguistiques supprimés</string>
     <string name="translation_offer_download">Ce message est en %1$s. Le traduire télécharge un pack linguistique.</string>
     <string name="translation_bar_translate_to">Traduire en %1$s</string>
+    <string name="translation_message_language">Langue du message</string>
     <string name="translation_bar_translated_from">Traduit de : %1$s</string>
     <string name="translation_bar_downloading">Téléchargement du pack de langue %1$s</string>
     <string name="contact_support">Contacter l\'assistance</string>
@@ -3670,6 +3678,7 @@
     <string name="outbox_failed_detail">Objet : %1$s\nÀ : %2$s</string>
     <string name="outbox_failed_waiting">Messages non envoyés en attente : %1$d</string>
     <string name="outbox_failed_reason_post_quantum">Un destinataire n\'a pas encore publié de clés post-quantiques, Aster n\'a donc pas envoyé ce message. Pour l\'envoyer avec le chiffrement de bout en bout standard, touchez Envoyer quand même.</string>
+    <string name="outbox_failed_reason_post_quantum_unverified">Aster n\'a pas pu confirmer les clés post-quantiques d\'un destinataire et n\'a donc pas envoyé ce message. Pour l\'envoyer avec le chiffrement de bout en bout standard, touchez Envoyer quand même.</string>
     <string name="outbox_failed_reason_identity">La clé de chiffrement d\'un destinataire a changé, Aster n\'a donc pas envoyé ce message. Pour l\'envoyer, confirmez le changement de clé dans votre boîte de réception, puis touchez Réessayer.</string>
     <string name="outbox_failed_reason_encryption">Aster n\'a pas pu chiffrer ce message pour un destinataire. Vous pouvez réessayer ou le supprimer.</string>
     <string name="outbox_failed_reason_sender_refused">Aster n’a pas pu envoyer ce message depuis l’adresse du champ De. Pour l’envoyer, ouvrez le message dans Brouillons et choisissez une autre adresse.</string>
@@ -4016,6 +4025,8 @@
     <string name="review_keys_left_locked">Vos clés de chiffrement sont conservées, mais restent verrouillées par votre ancien mot de passe. Pour lire vos e-mails, sélectionnez Récupérer les données dans la bannière et saisissez ce mot de passe.</string>
     <string name="date_headers">En-têtes de date</string>
     <string name="date_headers_description">Regroupe les e-mails sous des en-têtes comme Aujourd\'hui, Hier et La semaine dernière. Chaque en-tête peut réduire son groupe.</string>
+    <string name="show_label_unread_count">Afficher le nombre de non lus sur les libellés</string>
+    <string name="show_label_unread_count_description">Affiche le nombre de conversations non lues à côté de chaque libellé dans la barre latérale.</string>
     <string name="date_group_today">Aujourd\'hui</string>
     <string name="date_group_yesterday">Hier</string>
     <string name="date_group_this_week">Cette semaine</string>
@@ -4051,4 +4062,10 @@
     <string name="announcement_new_domain_support_title">Soutenir ce changement</string>
     <string name="announcement_new_domain_support_body">Aster a investi %1$s dans ce domaine. Si vous souhaitez soutenir Aster, choisissez un forfait payant.</string>
     <string name="announcement_new_domain_support_paid">Aster a investi %1$s dans ce domaine. Votre forfait payant soutient ce travail. Merci.</string>
+    <string name="sending_limited_title">L\'envoi est limité</string>
+    <string name="sending_limited_body_upgrade">Nous avons limité l\'envoi sur ce compte pendant que nous examinons une activité inhabituelle. Vous pouvez toujours lire, rechercher et exporter tous vos e-mails. Passer à un forfait payant vérifie votre compte et réactive l\'envoi.</string>
+    <string name="sending_limited_body">Nous avons limité l\'envoi sur ce compte pendant que nous examinons une activité inhabituelle. Vous pouvez toujours lire, rechercher et exporter tous vos e-mails.</string>
+    <string name="sending_limited_upgrade_action">Mettre à niveau pour vérifier</string>
+    <string name="alias_removed_for_safety">Supprimé par sécurité</string>
+    <string name="alias_removed_for_safety_description">Cet alias a été supprimé, car il semblait pouvoir servir à usurper l\'identité de quelqu\'un d\'autre.</string>
 </resources>

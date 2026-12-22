@@ -36,6 +36,7 @@
     <string name="remove">Kaldır</string>
     <string name="revoke">İptal et</string>
     <string name="unsubscribe">Abonelikten çık</string>
+    <string name="unsubscribe_keep">Tut</string>
 
     <string name="welcome_tagline">Aster\'a hoş geldiniz</string>
     <string name="welcome_subtitle">Gizli, kullanışlı, şifreli e-posta.</string>
@@ -313,6 +314,7 @@
     <string name="draft_saved">Taslak kaydedildi</string>
     <string name="e2e_recipient_description">Bu alıcıya gönderilen mesajlar kimlik anahtarıyla şifrelenir. Yalnızca alıcı okuyabilir.</string>
     <string name="transit_recipient_description">Bu alıcıya gönderilen mesajlar TLS ile aktarımda şifrelenir. Alıcının sunucusu bunları okuyabilir.</string>
+    <string name="transit_from_aster_description">Bu mesaj Aster\'dan geliyor, bu nedenle Aster gönderirken içeriğini biliyordu. Aktarımda korunur ancak uçtan uca şifreli değildir.</string>
     <string name="format">Biçim</string>
     <string name="bold">Kalın</string>
     <string name="italic">İtalik</string>
@@ -1385,7 +1387,7 @@
     <string name="post_quantum_downgrade_title">Beklenen post-kuantum anahtarları olmadan gönderilsin mi?</string>
     <string name="post_quantum_downgrade_message">%1$s post-kuantum anahtarları yayımlıyor, ancak bu ileti için alınan anahtar paketinde hiç yok. Bunun nedeni bir sunucu sorunu olabileceği gibi anahtar sorgusunun değiştirilmesi de olabilir. Post-kuantum korumasını sürdürmek için işlemi iptal edin ve daha sonra yeniden deneyin.</string>
     <string name="post_quantum_unverified_title">Kuantum sonrası şifreleme olmadan gönderilsin mi?</string>
-    <string name="post_quantum_unverified_message">%1$s kullanıcısının kuantum sonrası anahtarları var, ancak Aster bunların gerçekliğini doğrulayamadı. Bu nedenle bu ileti yalnızca standart uçtan uca şifrelemeyi kullanabilir. Biraz sonra tekrar deneyin veya anahtarlarını yeniden yayımlaması için Aster\'i açmasını isteyin.</string>
+    <string name="post_quantum_unverified_message">Aster, %1$s kullanıcısının kuantum sonrası anahtarlarını doğrulayamadı. Bu nedenle bu ileti yalnızca standart uçtan uca şifrelemeyi kullanabilir. Biraz sonra tekrar deneyin veya anahtarlarını yeniden yayımlaması için Aster\'i açmasını isteyin.</string>
     <string name="key_trust_change_title">Şifreleme anahtarı değişti</string>
     <string name="key_trust_change_message">%1$s için şifreleme anahtarı son sorgudan bu yana değişti. Göndermeden önce yeni parmak izini alıcıyla başka bir kanaldan doğrulayın.</string>
     <string name="key_trust_change_detail">%1$s: önce %2$s, şimdi %3$s.</string>
@@ -2068,6 +2070,11 @@
     <string name="remote_image_prefetch_needs_always">Bunu kullanmak için uzak görsel yüklemeyi Her zaman yükle olarak ayarlayın.</string>
     <string name="remote_image_clear_title">Kaydedilen görselleri temizle</string>
     <string name="remote_image_clear_subtitle">Bu cihazda kaydedilen görselleri siler.</string>
+    <string name="trusted_image_domains_label">Güvenilen görsel alan adları</string>
+    <string name="trusted_image_domains_description">Bu alan adlarından gelen doğrulanmış e-postalarda görseller otomatik olarak yüklenir.</string>
+    <string name="trusted_image_domains_empty">Güvendiğiniz alan adı yok. Eklemek için gizli görseller içeren bir e-posta açın.</string>
+    <string name="trusted_image_domains_full">En fazla %1$d alan adına güvenebilirsiniz. Başka bir tane eklemek için Ayarlar\'dan birini kaldırın.</string>
+    <string name="trusted_image_domains_remove">%1$s alan adını kaldır</string>
     <string name="remote_image_cache_cleared">Kaydedilen görseller temizlendi</string>
     <string name="block_remote_images_subtitle_security">E-postaların harici sunucularda barındırılan görselleri yüklemesini engelle</string>
     <string name="block_remote_images_info_title">Uzak görselleri engelle</string>
@@ -3095,6 +3102,7 @@
     <string name="translation_storage_removed">Dil paketleri kaldırıldı</string>
     <string name="translation_offer_download">Bu ileti %1$s dilinde. Çevirmek bir dil paketi indirir.</string>
     <string name="translation_bar_translate_to">Şu dile çevir: %1$s</string>
+    <string name="translation_message_language">İletinin dili</string>
     <string name="translation_bar_translated_from">Şu dilden çevrildi: %1$s</string>
     <string name="translation_bar_downloading">%1$s dil paketi indiriliyor</string>
     <string name="contact_support">Destek ile iletişime geç</string>
@@ -3615,6 +3623,7 @@
     <string name="outbox_failed_detail">Konu: %1$s\nKime: %2$s</string>
     <string name="outbox_failed_waiting">Bekleyen gönderilmemiş iletiler: %1$d</string>
     <string name="outbox_failed_reason_post_quantum">Bir alıcı henüz kuantum sonrası anahtar yayınlamadı, bu yüzden Aster bu iletiyi göndermedi. İletiyi standart uçtan uca şifrelemeyle göndermek için Yine de gönder\'e dokunun.</string>
+    <string name="outbox_failed_reason_post_quantum_unverified">Aster bir alıcının kuantum sonrası anahtarlarını doğrulayamadı, bu yüzden bu iletiyi göndermedi. İletiyi standart uçtan uca şifrelemeyle göndermek için Yine de gönder\'e dokunun.</string>
     <string name="outbox_failed_reason_identity">Bir alıcının şifreleme anahtarı değişti, bu yüzden Aster bu iletiyi göndermedi. Göndermek için gelen kutunuzda anahtar değişikliğini onaylayın, ardından Tekrar dene\'ye dokunun.</string>
     <string name="outbox_failed_reason_encryption">Aster bu iletiyi bir alıcı için şifreleyemedi. Tekrar deneyebilir veya iletiyi silebilirsiniz.</string>
     <string name="outbox_failed_reason_sender_refused">Aster bu iletiyi Kimden alanındaki adresten gönderemedi. Göndermek için iletiyi Taslaklar klasöründe açın ve başka bir adres seçin.</string>
@@ -3961,6 +3970,8 @@
     <string name="review_keys_left_locked">Şifreleme anahtarlarınız korundu ancak hâlâ önceki şifrenizle kilitli. E-postalarınızı okumak için başlıkta Verileri kurtar\'ı seçip bu şifreyi girin.</string>
     <string name="date_headers">Tarih başlıkları</string>
     <string name="date_headers_description">E-postaları Bugün, Dün ve Geçen hafta gibi başlıklar altında gruplar. Her grup başlığından daraltılabilir.</string>
+    <string name="show_label_unread_count">Etiketlerde okunmamış sayısını göster</string>
+    <string name="show_label_unread_count_description">Kenar çubuğunda her etiketin yanında okunmamış yazışma sayısını gösterir.</string>
     <string name="date_group_today">Bugün</string>
     <string name="date_group_yesterday">Dün</string>
     <string name="date_group_this_week">Bu hafta</string>
@@ -3996,4 +4007,10 @@
     <string name="announcement_new_domain_support_title">Geçişi destekleyin</string>
     <string name="announcement_new_domain_support_body">Aster bu alan adına %1$s yatırım yaptı. Aster’ı desteklemek isterseniz ücretli bir plan seçin.</string>
     <string name="announcement_new_domain_support_paid">Aster bu alan adına %1$s yatırım yaptı. Ücretli planınız bu çalışmayı destekliyor. Teşekkür ederiz.</string>
+    <string name="sending_limited_title">Gönderim sınırlı</string>
+    <string name="sending_limited_body_upgrade">Olağan dışı bazı etkinlikleri incelerken bu hesapta gönderimi sınırladık. Tüm postalarınızı okumaya, aramaya ve dışa aktarmaya devam edebilirsiniz. Ücretli bir plana yükseltmek hesabınızı doğrular ve gönderimi yeniden açar.</string>
+    <string name="sending_limited_body">Olağan dışı bazı etkinlikleri incelerken bu hesapta gönderimi sınırladık. Tüm postalarınızı okumaya, aramaya ve dışa aktarmaya devam edebilirsiniz.</string>
+    <string name="sending_limited_upgrade_action">Doğrulamak için yükselt</string>
+    <string name="alias_removed_for_safety">Güvenlik için kaldırıldı</string>
+    <string name="alias_removed_for_safety_description">Bu takma ad, başka birinin kimliğine bürünmek için kullanılabilecek gibi göründüğünden kaldırıldı.</string>
 </resources>

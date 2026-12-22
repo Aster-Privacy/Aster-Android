@@ -172,6 +172,7 @@ const val GUARD_INVALID_KEY_CODE = "GUARD_INVALID_KEY"
 const val GUARD_BACKUP_DEVICE_REQUIRED_CODE = "GUARD_BACKUP_DEVICE_REQUIRED"
 const val GUARD_NO_APPROVER_CODE = "GUARD_NO_APPROVER"
 const val GUARD_MOBILE_DEVICE_REQUIRED_CODE = "GUARD_MOBILE_DEVICE_REQUIRED"
+const val GUARD_MOBILE_SETUP_REQUIRED_CODE = "GUARD_MOBILE_SETUP_REQUIRED"
 const val TOTP_CODE_REPLAYED_CODE = "TOTP_CODE_REPLAYED"
 
 fun api_error_code(t: Throwable): String? = when (t) {
@@ -695,6 +696,9 @@ class ApiClient(
                 parse_error_details(body),
             ).also {
                 if (server_code == ACCOUNT_SUSPENDED_CODE) AuthEventBus.emit_suspended()
+                if (server_code == SENDING_LIMITED_CODE) {
+                    SendingLimitBus.on_refused(it.details["can_verify_by_upgrade"] != "false")
+                }
             }
             404 -> ApiError.NotFoundError
             413 -> ApiError.AttachmentTooLarge(detail.ifBlank { "attachment too large" })

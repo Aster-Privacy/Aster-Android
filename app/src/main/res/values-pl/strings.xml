@@ -36,6 +36,7 @@
     <string name="remove">Usuń</string>
     <string name="revoke">Odwołaj</string>
     <string name="unsubscribe">Wypisz się</string>
+    <string name="unsubscribe_keep">Zachowaj</string>
 
     <string name="welcome_tagline">Witamy w Aster</string>
     <string name="welcome_subtitle">Prywatna, wygodna, szyfrowana poczta.</string>
@@ -313,6 +314,7 @@
     <string name="draft_saved">Zapisano wersję roboczą</string>
     <string name="e2e_recipient_description">Wiadomości do tego odbiorcy są szyfrowane jego kluczem tożsamości. Tylko on może je przeczytać.</string>
     <string name="transit_recipient_description">Wiadomości do tego odbiorcy są szyfrowane w tranzycie za pomocą TLS. Serwer odbiorcy może je przeczytać.</string>
+    <string name="transit_from_aster_description">Ta wiadomość pochodzi od firmy Aster, więc firma znała jej treść w chwili wysyłki. Jest chroniona w tranzycie, ale nie jest szyfrowana end-to-end.</string>
     <string name="format">Formatowanie</string>
     <string name="bold">Pogrubienie</string>
     <string name="italic">Kursywa</string>
@@ -1395,7 +1397,7 @@
     <string name="post_quantum_downgrade_title">Wysłać bez oczekiwanych kluczy postkwantowych?</string>
     <string name="post_quantum_downgrade_message">%1$s publikuje klucze postkwantowe, ale zestaw kluczy pobrany dla tej wiadomości nie zawiera żadnego z nich. Przyczyną może być problem serwera albo manipulacja przy pobieraniu kluczy. Aby zachować ochronę postkwantową, anuluj i spróbuj ponownie później.</string>
     <string name="post_quantum_unverified_title">Wysłać bez szyfrowania postkwantowego?</string>
-    <string name="post_quantum_unverified_message">%1$s ma klucze postkwantowe, ale Aster nie mógł potwierdzić ich autentyczności, więc ta wiadomość może używać tylko standardowego szyfrowania end-to-end. Spróbuj ponownie za chwilę albo poproś odbiorcę o otwarcie Aster, aby ponownie opublikować klucze.</string>
+    <string name="post_quantum_unverified_message">Aster nie mógł potwierdzić kluczy postkwantowych odbiorcy %1$s, więc ta wiadomość może używać tylko standardowego szyfrowania end-to-end. Spróbuj ponownie za chwilę albo poproś odbiorcę o otwarcie Aster, aby ponownie opublikować klucze.</string>
     <string name="key_trust_change_title">Klucz szyfrowania się zmienił</string>
     <string name="key_trust_change_message">Klucz szyfrowania dla %1$s zmienił się od ostatniego sprawdzenia. Przed wysłaniem potwierdź nowy odcisk klucza z odbiorcą innym kanałem.</string>
     <string name="key_trust_change_detail">%1$s: było %2$s, jest %3$s.</string>
@@ -2080,6 +2082,11 @@
     <string name="remote_image_prefetch_needs_always">Aby z tego korzystać, ustaw ładowanie zdalnych obrazów na Zawsze ładuj.</string>
     <string name="remote_image_clear_title">Wyczyść zapisane obrazy</string>
     <string name="remote_image_clear_subtitle">Usuwa obrazy zapisane na tym urządzeniu.</string>
+    <string name="trusted_image_domains_label">Zaufane domeny obrazów</string>
+    <string name="trusted_image_domains_description">Obrazy ładują się automatycznie w zweryfikowanych wiadomościach z tych domen.</string>
+    <string name="trusted_image_domains_empty">Nie masz zaufanych domen. Aby dodać domenę, otwórz wiadomość z ukrytymi obrazami.</string>
+    <string name="trusted_image_domains_full">Liczba zaufanych domen jest ograniczona do %1$d. Aby dodać kolejną, usuń jedną w ustawieniach.</string>
+    <string name="trusted_image_domains_remove">Usuń %1$s</string>
     <string name="remote_image_cache_cleared">Zapisane obrazy zostały wyczyszczone</string>
     <string name="block_remote_images_subtitle_security">Zapobiegaj ładowaniu przez wiadomości e-mail obrazów przechowywanych na zewnętrznych serwerach</string>
     <string name="block_remote_images_info_title">Blokuj zdalne obrazy</string>
@@ -3143,6 +3150,7 @@
     <string name="translation_storage_removed">Pakiety językowe usunięte</string>
     <string name="translation_offer_download">Ta wiadomość jest w języku %1$s. Tłumaczenie pobierze pakiet językowy.</string>
     <string name="translation_bar_translate_to">Przetłumacz na: %1$s</string>
+    <string name="translation_message_language">Język wiadomości</string>
     <string name="translation_bar_translated_from">Przetłumaczono z: %1$s</string>
     <string name="translation_bar_downloading">Pobieranie pakietu językowego: %1$s</string>
     <string name="contact_support">Skontaktuj się z pomocą techniczną</string>
@@ -3673,6 +3681,7 @@
     <string name="outbox_failed_detail">Temat: %1$s\nDo: %2$s</string>
     <string name="outbox_failed_waiting">Oczekujące niewysłane wiadomości: %1$d</string>
     <string name="outbox_failed_reason_post_quantum">Odbiorca nie opublikował jeszcze kluczy postkwantowych, więc Aster nie wysłał tej wiadomości. Aby wysłać ją ze standardowym szyfrowaniem end-to-end, stuknij Wyślij mimo to.</string>
+    <string name="outbox_failed_reason_post_quantum_unverified">Aster nie mógł potwierdzić kluczy postkwantowych odbiorcy, więc nie wysłał tej wiadomości. Aby wysłać ją ze standardowym szyfrowaniem end-to-end, stuknij Wyślij mimo to.</string>
     <string name="outbox_failed_reason_identity">Klucz szyfrowania odbiorcy się zmienił, więc Aster nie wysłał tej wiadomości. Aby ją wysłać, potwierdź zmianę klucza w skrzynce odbiorczej, a następnie stuknij Ponów.</string>
     <string name="outbox_failed_reason_encryption">Aster nie mógł zaszyfrować tej wiadomości dla odbiorcy. Możesz spróbować ponownie lub ją odrzucić.</string>
     <string name="outbox_failed_reason_sender_refused">Aster nie mógł wysłać tej wiadomości z adresu w polu Od. Aby ją wysłać, otwórz wiadomość w Wersjach roboczych i wybierz inny adres.</string>
@@ -4029,6 +4038,8 @@
     <string name="review_keys_left_locked">Klucze szyfrowania zostały zachowane, ale nadal są zablokowane poprzednim hasłem. Aby odczytać pocztę, wybierz Odzyskaj dane w banerze i wpisz to hasło.</string>
     <string name="date_headers">Nagłówki dat</string>
     <string name="date_headers_description">Grupuje wiadomości pod nagłówkami takimi jak Dzisiaj, Wczoraj i Zeszły tydzień. Każdą grupę można zwinąć jej nagłówkiem.</string>
+    <string name="show_label_unread_count">Pokazuj liczbę nieprzeczytanych przy etykietach</string>
+    <string name="show_label_unread_count_description">Pokazuje liczbę nieprzeczytanych rozmów obok każdej etykiety na pasku bocznym.</string>
     <string name="date_group_today">Dzisiaj</string>
     <string name="date_group_yesterday">Wczoraj</string>
     <string name="date_group_this_week">Ten tydzień</string>
@@ -4064,4 +4075,10 @@
     <string name="announcement_new_domain_support_title">Wesprzyj tę zmianę</string>
     <string name="announcement_new_domain_support_body">Aster zainwestował %1$s w tę domenę. Jeśli chcesz wesprzeć Aster, wybierz płatny plan.</string>
     <string name="announcement_new_domain_support_paid">Aster zainwestował %1$s w tę domenę. Twój płatny plan wspiera tę pracę. Dziękujemy.</string>
+    <string name="sending_limited_title">Wysyłanie ograniczone</string>
+    <string name="sending_limited_body_upgrade">Ograniczyliśmy wysyłanie na tym koncie na czas sprawdzania nietypowej aktywności. Nadal możesz czytać, przeszukiwać i eksportować całą swoją pocztę. Przejście na płatny plan weryfikuje konto i ponownie włącza wysyłanie.</string>
+    <string name="sending_limited_body">Ograniczyliśmy wysyłanie na tym koncie na czas sprawdzania nietypowej aktywności. Nadal możesz czytać, przeszukiwać i eksportować całą swoją pocztę.</string>
+    <string name="sending_limited_upgrade_action">Ulepsz, aby zweryfikować</string>
+    <string name="alias_removed_for_safety">Usunięto ze względów bezpieczeństwa</string>
+    <string name="alias_removed_for_safety_description">Ten alias został usunięty, ponieważ wyglądał tak, jakby mógł posłużyć do podszywania się pod kogoś innego.</string>
 </resources>

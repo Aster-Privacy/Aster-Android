@@ -110,6 +110,7 @@ import org.astermail.android.security.LockdownStore
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -236,6 +237,7 @@ import org.astermail.android.mail.MailViewModel
 import org.astermail.android.mail.can_move_to_inbox
 import org.astermail.android.mail.body_starts_with
 import org.astermail.android.mail.group_reaction_chips
+import org.astermail.android.mail.is_self_reaction
 import org.astermail.android.mail.strip_non_rendered_blocks
 import org.astermail.android.settings.SettingsViewModel
 import org.astermail.android.translation.TranslationDownloadPolicy
@@ -245,6 +247,7 @@ import org.astermail.android.util.clip_with_ellipsis
 import org.astermail.android.design.acrylic
 import org.astermail.android.design.acrylic_backdrop
 import org.astermail.android.ui.common.glass_bar
+import org.astermail.android.ui.common.keeps_toast_above
 import org.astermail.android.ui.common.chrome_surface
 import org.astermail.android.ui.common.page_surface
 
@@ -411,6 +414,9 @@ internal fun count_external_content(html: String, report: EmailHtmlSanitizer.Tra
     }
     return ExternalContentCounts(report.image_count, report.pixel_count, fonts, css, items)
 }
+
+internal fun offered_image_domain(domain: String?, counts: ExternalContentCounts): String? =
+    domain.takeIf { counts.image_count > 0 }
 
 internal data class MessageContentAnalysis(
     val tracker_report: EmailHtmlSanitizer.TrackerReport = EmailHtmlSanitizer.TrackerReport(),
@@ -936,8 +942,13 @@ fun MailDetailScreen(
         }
     }
 
-    val email = remember(email_id, api_item) {
-        if (api_item != null) inbox_item_to_email(api_item, context = context) else null
+    val opened_subject = remember(email_id, thread_state.messages) {
+        org.astermail.android.mail.opened_message_subject(thread_state.messages, email_id)
+    }
+    val email = remember(email_id, api_item, opened_subject) {
+        api_item?.let { item ->
+            inbox_item_to_email(item.copy(subject = opened_subject ?: item.subject), context = context)
+        }
     }
     var star_override by remember(email_id) { mutableStateOf<Boolean?>(null) }
     val is_starred = star_override ?: (api_item?.is_starred == true)
@@ -949,6 +960,9 @@ fun MailDetailScreen(
     val inbox_state_for_folder by mail_vm.inbox_state.collectAsStateWithLifecycle()
     val is_in_spam_folder = inbox_state_for_folder.current_folder == "spam"
     val is_spam = is_spam_override ?: ((api_item?.is_spam == true) || is_in_spam_folder)
+    val trusted_image_domains = remember(settings_state.preferences, lockdown, traffic_blocks_external, is_spam) {
+        usable_trusted_image_domains(settings_state.preferences, lockdown, traffic_blocks_external, is_spam)
+    }
     val current_account by settings_vm.account_store.current_account.collectAsStateWithLifecycle()
     val my_email = current_account?.email?.lowercase().orEmpty()
     val my_profile_pic = settings_state.user?.profile_picture?.takeIf { it.isNotBlank() }
@@ -962,13 +976,13 @@ fun MailDetailScreen(
         val options = mutableListOf<String>()
         if (my_email.isNotBlank()) options.add(my_email)
         settings_state.aliases
-            .filter { it.is_enabled && !it.decryption_failed && it.address.contains('@') }
+            .filter { it.can_send && !it.decryption_failed && it.address.contains('@') }
             .forEach { if (it.address !in options) options.add(it.address) }
         settings_state.custom_domain_addresses
-            .filter { it.is_enabled && !it.decryption_failed && it.address.contains('@') }
+            .filter { it.can_send && !it.decryption_failed && it.address.contains('@') }
             .forEach { if (it.address !in options) options.add(it.address) }
         settings_state.ghost_aliases
-            .filter { it.is_enabled && !it.decryption_failed && it.decrypted_address.contains('@') }
+            .filter { it.can_send && !it.decryption_failed && it.decrypted_address.contains('@') }
             .forEach { if (it.decrypted_address !in options) options.add(it.decrypted_address) }
         options.toList()
     }
@@ -1085,6 +1099,7 @@ fun MailDetailScreen(
     var show_encryption_dropdown by remember { mutableStateOf(false) }
     var hidden_group_revealed by rememberSaveable(email_id) { mutableStateOf(false) }
     var allow_external_ids by remember(email_id) { mutableStateOf(emptySet<String>()) }
+    var domain_image_ids by remember(email_id) { mutableStateOf(emptySet<String>()) }
     var dismissed_unsub_ids by remember(email_id) { mutableStateOf(emptySet<String>()) }
     val unsubscribed_tokens by subscriptions_vm.unsubscribed_tokens.collectAsStateWithLifecycle()
     LaunchedEffect(email_id) { subscriptions_vm.refresh_unsubscribed() }
@@ -1244,6 +1259,7 @@ fun MailDetailScreen(
     val metadata_shows_transit = remember(api_item) { api_item?.raw_item?.let(::metadata_shows_transit_only) == true }
     val is_thread_pgp = remember(messages) { thread_is_pgp_encrypted(messages) }
     val is_thread_outside_pgp = remember(messages) { thread_reaches_outside_with_pgp(messages) }
+    val is_thread_from_aster = remember(messages) { thread_is_from_aster(messages) }
     val thread_trackers_blocked = remember(messages) { messages.sumOf { it.trackers_blocked } }
 
     val bottom_bar_height_state = remember { mutableStateOf(132.dp) }
@@ -1680,7 +1696,7 @@ fun MailDetailScreen(
                 is_thread_pgp = is_thread_pgp,
                 categories_enabled = categories_enabled,
                 block_external_images = block_external_images,
-                allow_external_ids = allow_external_ids,
+                allow_external_ids = allow_external_ids + domain_image_ids,
                 image_grant_allowed = image_grant_allowed,
                 settings_state = settings_state,
                 is_spam = is_spam,
@@ -2032,6 +2048,26 @@ fun MailDetailScreen(
                                     )
                                 }
                             },
+                            trusted_image_domains = trusted_image_domains,
+                            on_trust_image_domain = { domain ->
+                                val base = settings_state.preferences
+                                val trusted = trusted_image_domains
+                                if (base != null && trusted != null && domain !in trusted) {
+                                    if (trusted.size >= MAX_TRUSTED_IMAGE_DOMAINS) {
+                                        show_toast(
+                                            context.getString(
+                                                R.string.trusted_image_domains_full,
+                                                MAX_TRUSTED_IMAGE_DOMAINS,
+                                            ),
+                                        )
+                                    } else {
+                                        settings_vm.save_preferences(base.copy(trusted_image_domains = trusted + domain))
+                                    }
+                                }
+                            },
+                            on_domain_images = { loads ->
+                                domain_image_ids = if (loads) domain_image_ids + msg.id else domain_image_ids - msg.id
+                            },
                             on_disable_low_network = {
                                 allow_external_ids = allow_external_ids + msg.id
                                 val base = settings_state.preferences
@@ -2044,16 +2080,7 @@ fun MailDetailScreen(
                                 remember(msg.sender_email) { subscriptions_vm.sender_token(msg.sender_email) } !in unsubscribed_tokens,
                             on_dismiss_unsub = {
                                 dismissed_unsub_ids = dismissed_unsub_ids + msg.id
-                                settings_state.preferences?.let { base ->
-                                    settings_vm.save_preferences(
-                                        base.copy(
-                                            kept_unsubscribe_senders = add_kept_sender(
-                                                base.kept_unsubscribe_senders,
-                                                msg.sender_email,
-                                            ),
-                                        ),
-                                    )
-                                }
+                                settings_vm.keep_unsubscribe_sender(msg.sender_email)
                             },
                             on_body_ready = { ready_body_ids.value = ready_body_ids.value + msg.id },
                             on_track = { _, _, _ -> },
@@ -2306,6 +2333,7 @@ fun MailDetailScreen(
         is_thread_encrypted = is_thread_encrypted,
         is_thread_pgp = is_thread_pgp,
         is_thread_outside_pgp = is_thread_outside_pgp,
+        is_thread_from_aster = is_thread_from_aster,
         scope = scope,
         request_storage_access = request_storage_access,
         save_as_pending = save_as_pending,
@@ -2788,7 +2816,8 @@ private fun detail_bottom_bar(
                     bottom_bar_height = measured
                 }
             }
-            .navigationBarsPadding(),
+            .navigationBarsPadding()
+            .keeps_toast_above(),
     ) {
         if (!colors.is_glass) AsterDivider(modifier = Modifier.fillMaxWidth())
         val react_target = messages.lastOrNull { reaction_restriction_for(it) == null } ?: latest_msg
@@ -3002,6 +3031,7 @@ private fun detail_overlays(
     is_thread_encrypted: Boolean,
     is_thread_pgp: Boolean,
     is_thread_outside_pgp: Boolean,
+    is_thread_from_aster: Boolean,
     scope: kotlinx.coroutines.CoroutineScope,
     request_storage_access: (() -> Unit) -> Unit,
     save_as_pending: Array<ByteArray?>,
@@ -3178,6 +3208,14 @@ private fun detail_overlays(
                     {
                         show_action_sheet = false
                         pending_block_sender = target.sender_email
+                    }
+                },
+            on_translate = action_target_id
+                ?.takeIf { id -> translation_requests.can_translate(id) }
+                ?.let { id ->
+                    {
+                        show_action_sheet = false
+                        translation_requests.request(id)
                     }
                 },
             on_snooze = {
@@ -3492,7 +3530,14 @@ private fun detail_overlays(
         org.astermail.android.design.components.AsterDialog(
             on_dismiss = { show_encryption_info = false },
             title = encryption_badge_label(is_thread_encrypted, is_thread_pgp),
-            body = { encryption_info_body(is_thread_encrypted, is_thread_pgp, is_thread_outside_pgp) },
+            body = {
+                encryption_info_body(
+                    is_encrypted = is_thread_encrypted,
+                    is_pgp = is_thread_pgp,
+                    is_outside = is_thread_outside_pgp,
+                    is_from_aster = is_thread_from_aster,
+                )
+            },
             footer = {
                 org.astermail.android.design.components.AsterDialogPrimaryButton(
                     label = stringResource(R.string.done),
@@ -3745,6 +3790,9 @@ internal fun expanded_message(
     offer_load_once: Boolean = true,
     on_load_external: () -> Unit = {},
     on_always_allow_external: () -> Unit = {},
+    trusted_image_domains: List<String>? = null,
+    on_trust_image_domain: (String) -> Unit = {},
+    on_domain_images: (Boolean) -> Unit = {},
     on_disable_low_network: () -> Unit = {},
     show_unsub: Boolean = true,
     on_dismiss_unsub: () -> Unit = {},
@@ -4132,7 +4180,10 @@ internal fun expanded_message(
                                     unsub_info.unsubscribe_link,
                                 )
                             }
-                            unsubscribe_link(on_unsubscribe = { on_unsubscribe(unsub_info) })
+                            FlowRow {
+                                unsubscribe_link(on_unsubscribe = { on_unsubscribe(unsub_info) })
+                                keep_sender_link(on_keep = on_dismiss_unsub)
+                            }
                         }
                     }
                     Spacer(Modifier.width(AsterSpacing.sm))
@@ -4263,7 +4314,56 @@ internal fun expanded_message(
             )
         }
 
-        val show_external_banner = external_counts.total > 0 && !allow_external
+        val phishing_key = remember(msg.id, msg.body_html, msg.body, msg.sender_email, is_system, auth_status) {
+            card_analysis_memo.key_of(msg.id, msg.body_html) * 31L +
+                listOf(msg.body, msg.sender_email, is_system, auth_status).hashCode().toLong()
+        }
+        val phishing_result by key(phishing_key) {
+            produceState(
+                initialValue = if (is_system) null else card_analysis_memo.phishing_get(phishing_key),
+                phishing_key,
+            ) {
+                if (is_system) {
+                    value = null
+                    return@produceState
+                }
+                val cached = card_analysis_memo.phishing_get(phishing_key)
+                if (cached != null) {
+                    value = cached
+                    return@produceState
+                }
+                value = withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    org.astermail.android.security.analyze_email(
+                        html_content = msg.body_html.orEmpty(),
+                        text_content = msg.body,
+                        sender_name = msg.sender_name,
+                        sender_email = msg.sender_email,
+                        is_external = true,
+                        spf_result = msg.spf_result,
+                        dkim_result = msg.dkim_result,
+                        dmarc_result = msg.dmarc_result,
+                    )
+                }
+                value?.let { card_analysis_memo.phishing_put(phishing_key, it) }
+            }
+        }
+        val phishing_snapshot = phishing_result
+        val contacts_ready by org.astermail.android.security.SenderTrustStore.contacts_loaded.collectAsStateWithLifecycle()
+        val image_domain = decide_image_domain(
+            message = if (is_own_message) null else msg.trust_message,
+            trust = trust,
+            contacts_ready = contacts_ready,
+            has_other_warning = message_trust != null || identity_changed || sender_unauthenticated,
+            content_level = phishing_snapshot?.level,
+            trusted_domains = trusted_image_domains,
+        )
+        val loads_external = allow_external || image_domain.loads_images
+        DisposableEffect(msg.id, image_domain.loads_images) {
+            on_domain_images(image_domain.loads_images)
+            onDispose { on_domain_images(false) }
+        }
+
+        val show_external_banner = external_counts.total > 0 && !loads_external
 
         AnimatedVisibility(
             visible = show_external_banner,
@@ -4281,6 +4381,8 @@ internal fun expanded_message(
                     counts = external_counts,
                     on_allow_once = if (offer_load_once) on_load_external else null,
                     on_always_allow = if (offer_always_allow) on_always_allow_external else null,
+                    trust_domain = offered_image_domain(image_domain.domain, external_counts),
+                    on_trust_domain = on_trust_image_domain,
                     on_show_trackers = if (tracker_report.total > 0) ({ show_tracker_details = true }) else null,
                 )
             }
@@ -4298,38 +4400,6 @@ internal fun expanded_message(
         }
         sender_trust_banner(trust)
 
-        val phishing_key = remember(msg.id, msg.body_html, msg.body, msg.sender_email, is_system, auth_status) {
-            card_analysis_memo.key_of(msg.id, msg.body_html) * 31L +
-                listOf(msg.body, msg.sender_email, is_system, auth_status).hashCode().toLong()
-        }
-        val phishing_result by produceState(
-            initialValue = if (is_system) null else card_analysis_memo.phishing_get(phishing_key),
-            phishing_key,
-        ) {
-            if (is_system) {
-                value = null
-                return@produceState
-            }
-            val cached = card_analysis_memo.phishing_get(phishing_key)
-            if (cached != null) {
-                value = cached
-                return@produceState
-            }
-            value = withContext(kotlinx.coroutines.Dispatchers.Default) {
-                org.astermail.android.security.analyze_email(
-                    html_content = msg.body_html.orEmpty(),
-                    text_content = msg.body,
-                    sender_name = msg.sender_name,
-                    sender_email = msg.sender_email,
-                    is_external = true,
-                    spf_result = msg.spf_result,
-                    dkim_result = msg.dkim_result,
-                    dmarc_result = msg.dmarc_result,
-                )
-            }
-            value?.let { card_analysis_memo.phishing_put(phishing_key, it) }
-        }
-        val phishing_snapshot = phishing_result
         AnimatedVisibility(
             visible = message_trust == null && phishing_snapshot != null &&
                 phishing_snapshot.level != org.astermail.android.security.PhishingLevel.safe,
@@ -4506,7 +4576,7 @@ internal fun expanded_message(
                 html = html_part,
                 message_key = msg.id,
                 settings_vm = settings_vm,
-                allow_external = allow_external,
+                allow_external = loads_external,
                 inline_images = inline_images,
                 access_token = access_token,
                 on_ready = on_body_ready,
@@ -5077,10 +5147,10 @@ private fun reaction_chip_row(
         val reactors = reactions.filter { it.emoji == emoji }
         val you_label = stringResource(R.string.reaction_info_you, emoji)
         val others = reactors
-            .filterNot { it.is_own || it.reactor_email.equals(my_email, ignoreCase = true) }
+            .filterNot { is_self_reaction(it, my_email) }
             .map { it.reactor_email }
             .distinct()
-        val mine = reactors.any { it.is_own || it.reactor_email.equals(my_email, ignoreCase = true) }
+        val mine = reactors.any { is_self_reaction(it, my_email) }
         org.astermail.android.design.components.AsterAlertDialog(
             on_dismiss = { info_emoji = null },
             title = stringResource(R.string.reaction_info_title),
@@ -5094,7 +5164,7 @@ private fun reaction_chip_row(
                     }
                     others.forEach { email ->
                         Text(
-                            text = stringResource(R.string.reaction_info_other, email, emoji),
+                            text = if (email.isBlank()) emoji else stringResource(R.string.reaction_info_other, email, emoji),
                             color = colors.text_secondary,
                             fontSize = 14.sp,
                         )
@@ -5493,20 +5563,49 @@ internal fun unsubscribe_link(
     on_unsubscribe: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = AsterMaterial.colors
-    val label = stringResource(R.string.unsubscribe)
+    unsubscribe_prompt_action(
+        label = stringResource(R.string.unsubscribe),
+        color = AsterMaterial.colors.accent_blue,
+        tag = "unsubscribe_link",
+        on_click = on_unsubscribe,
+        modifier = modifier,
+    )
+}
+
+@Composable
+internal fun keep_sender_link(
+    on_keep: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    unsubscribe_prompt_action(
+        label = stringResource(R.string.unsubscribe_keep),
+        color = AsterMaterial.colors.text_secondary,
+        tag = "unsubscribe_keep",
+        on_click = on_keep,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun unsubscribe_prompt_action(
+    label: String,
+    color: Color,
+    tag: String,
+    on_click: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Text(
         text = label,
-        color = colors.accent_blue,
+        color = color,
         fontSize = 12.sp,
         lineHeight = 16.sp,
         fontWeight = FontWeight.Medium,
         modifier = modifier
             .clip(SquircleShape(6.dp))
-            .clickable(role = Role.Button, onClickLabel = label, onClick = on_unsubscribe)
+            .clickable(role = Role.Button, onClickLabel = label, onClick = on_click)
             .padding(horizontal = 6.dp, vertical = 4.dp)
             .semantics { contentDescription = label }
-            .testTag("unsubscribe_link"),
+            .testTag(tag),
     )
 }
 
@@ -5674,6 +5773,8 @@ internal fun external_content_banner(
     on_allow_once: (() -> Unit)?,
     on_always_allow: (() -> Unit)?,
     on_show_trackers: (() -> Unit)? = null,
+    trust_domain: String? = null,
+    on_trust_domain: (String) -> Unit = {},
 ) {
     val colors = AsterMaterial.colors
     val summary_parts = mutableListOf<String>()
@@ -5758,6 +5859,15 @@ internal fun external_content_banner(
             compact_banner_menu_action(
                 content_description = stringResource(R.string.more_options),
             ) { close ->
+                if (trust_domain != null) {
+                    trust_domain_menu_item(
+                        label = stringResource(R.string.always_load_images_from, trust_domain),
+                        on_click = {
+                            close()
+                            on_trust_domain(trust_domain)
+                        },
+                    )
+                }
                 aster_menu_item(
                     label = stringResource(R.string.detail_external_always_allow),
                     on_click = {
@@ -5769,6 +5879,16 @@ internal fun external_content_banner(
             }
         }
     }
+}
+
+@Composable
+internal fun trust_domain_menu_item(label: String, on_click: () -> Unit) {
+    aster_menu_item(
+        label = label,
+        on_click = on_click,
+        test_tag = "trust_image_domain",
+        max_lines = Int.MAX_VALUE,
+    )
 }
 
 @Composable
@@ -6644,6 +6764,7 @@ internal fun action_menu_sheet(
     show_spam: Boolean = true,
     on_report_phishing: (() -> Unit)? = null,
     on_block_sender: (() -> Unit)? = null,
+    on_translate: (() -> Unit)? = null,
     on_snooze: () -> Unit = {},
     on_label: () -> Unit = {},
     on_customize_toolbar: () -> Unit = {},
@@ -6723,6 +6844,13 @@ internal fun action_menu_sheet(
                         aster_menu_item(stringResource(R.string.mark_as_unread), on_mark_unread, icon = mail_unread_icon)
                         aster_menu_item(stringResource(R.string.label), on_label, icon = TablerIcons.Tag)
                         aster_menu_item(stringResource(R.string.snooze), on_snooze, icon = TablerIcons.Moon)
+                        if (on_translate != null) {
+                            aster_menu_item(
+                                stringResource(R.string.translation_offer_action),
+                                on_translate,
+                                icon = TablerIcons.Language,
+                            )
+                        }
                         if (is_trashed) {
                             aster_menu_item(stringResource(R.string.swipe_restore), on_restore, icon = TablerIcons.Inbox)
                         } else {
@@ -7151,10 +7279,13 @@ internal fun tag_picker_sheet(
                         if (node.depth > 0) {
                             Spacer(Modifier.width((node.depth * PICKER_TREE_INDENT_DP).dp))
                         }
-                        Box(
-                            modifier = Modifier
-                                .size(12.dp)
-                                .background(tag_color ?: Color.Transparent, shape = CircleShape),
+                        Icon(
+                            imageVector = org.astermail.android.ui.drawer.resolve_label_icon(
+                                org.astermail.android.labels.readable_tag_icon(item),
+                            ),
+                            contentDescription = null,
+                            tint = tag_color ?: colors.accent_blue,
+                            modifier = Modifier.size(20.dp),
                         )
                         Spacer(Modifier.width(AsterSpacing.md))
                         Text(
@@ -8333,6 +8464,7 @@ internal fun email_html_view(
         if (translation_offer_memo.is_dismissed(translation_memo_key)) return
         translation_offer_memo.remember_language(translation_memo_key, language)
         if (translated_body != null || kept_translation[0] != null) return
+        if (current_translation_state[0] is TranslationBannerState.Translating) return
         val mode = translate_mode_ref[0]
         if (mode == "off") return
         val granted = TranslationDownloadPolicy.route_consent_granted(
@@ -8408,17 +8540,36 @@ internal fun email_html_view(
         return true
     }
 
-    DisposableEffect(translate_active_early) {
-        if (translate_active_early && translation_engine_ref[0] == null) {
-            translation_engine_ref[0] = runCatching {
-                org.astermail.android.translation.TranslationEngineHost.shared.open(
-                    translate_context,
-                    on_detect = { json -> handle_translation_detect(json) },
-                    on_status = { json -> handle_translation_status(json) },
-                    on_result = { json -> handle_translation_result(json) },
-                )
-            }.getOrNull()
+    fun open_translation_engine() {
+        if (translation_engine_ref[0] != null) return
+        translation_engine_ref[0] = runCatching {
+            org.astermail.android.translation.TranslationEngineHost.shared.open(
+                translate_context,
+                on_detect = { json -> handle_translation_detect(json) },
+                on_status = { json -> handle_translation_status(json) },
+                on_result = { json -> handle_translation_result(json) },
+            )
+        }.getOrNull()
+    }
+
+    fun request_translation(from: String, needs_download: Boolean) {
+        TranslationDownloadPolicy.grant_route_consent(translate_context, from, translate_target)
+        val will_download = needs_download &&
+            org.astermail.android.translation.TranslationRuntime.webview_supported(translate_context) &&
+            !TranslationDownloadPolicy.route_download_blocked(translate_context, from, translate_target)
+        if (will_download) {
+            org.astermail.android.ui.common.app_toast.show(
+                translate_context.getString(
+                    R.string.translation_bar_downloading,
+                    org.astermail.android.translation.language_display_name(from),
+                ),
+            )
         }
+        start_translation(from)
+    }
+
+    DisposableEffect(translate_active_early) {
+        if (translate_active_early) open_translation_engine()
         onDispose {
             stop_translation_watchdog()
             translation_engine_ref[0]?.close()
@@ -8962,6 +9113,57 @@ internal fun email_html_view(
         engine.detect(org.astermail.android.translation.detection_text_of(text), translate_accepted)
     }
 
+    var show_translation_source by remember(html) { mutableStateOf(false) }
+
+    fun request_unconfirmed_translation(from: String) {
+        request_translation(
+            from,
+            !TranslationDownloadPolicy.route_consent_granted(translate_context, from, translate_target),
+        )
+    }
+
+    suspend fun begin_manual_translation() {
+        if (translation_state is TranslationBannerState.Translating) return
+        val source = source_body_ref[0] ?: withContext(Dispatchers.Default) {
+            runCatching { proxy_html(sanitized_html_memo.sanitize(html, sanitize_options)) }.getOrNull()
+        }
+        if (source_body_ref[0] == null) source_body_ref[0] = source
+        open_translation_engine()
+        if (source_body_ref[0] == null || translation_engine_ref[0] == null) {
+            translation_state = TranslationBannerState.Failed
+            return
+        }
+        val step = manual_translation_step_for(
+            is_translated = translated_body != null,
+            has_kept_translation = kept_translation[0] != null,
+            known_language = (translation_state as? TranslationBannerState.Offer)?.language
+                ?: translation_offer_memo.language(translation_memo_key),
+            target = translate_target,
+        )
+        when (step) {
+            manual_translation_step.show_kept -> show_translation()
+            manual_translation_step.pick_language -> show_translation_source = true
+            is manual_translation_step.translate_from -> request_unconfirmed_translation(step.language)
+        }
+    }
+
+    translation_request_effect(
+        body_key = translation_memo_key,
+        enabled = org.astermail.android.translation.translation_supported && translation_enabled && html.isNotEmpty(),
+        on_request = { translation_scope.launch { begin_manual_translation() } },
+    )
+
+    if (show_translation_source) {
+        translation_source_sheet(
+            target = translate_target,
+            on_select = { language ->
+                show_translation_source = false
+                request_unconfirmed_translation(language)
+            },
+            on_dismiss = { show_translation_source = false },
+        )
+    }
+
     val webview_client = remember(measure, body_holder) {
         object : android.webkit.WebViewClient() {
             override fun shouldOverrideUrlLoading(
@@ -9235,20 +9437,7 @@ internal fun email_html_view(
           state = last_visible_translation,
           target_language = translate_target,
           on_translate = { lang ->
-              val needs_download = (translation_state as? TranslationBannerState.Offer)?.needs_download == true
-              TranslationDownloadPolicy.grant_route_consent(translate_context, lang, translate_target)
-              val will_download = needs_download &&
-                  org.astermail.android.translation.TranslationRuntime.webview_supported(translate_context) &&
-                  !TranslationDownloadPolicy.route_download_blocked(translate_context, lang, translate_target)
-              if (will_download) {
-                  org.astermail.android.ui.common.app_toast.show(
-                      translate_context.getString(
-                          R.string.translation_bar_downloading,
-                          org.astermail.android.translation.language_display_name(lang),
-                      ),
-                  )
-              }
-              start_translation(lang)
+              request_translation(lang, (translation_state as? TranslationBannerState.Offer)?.needs_download == true)
           },
           on_show_original = { show_original() },
           on_show_translation = { show_translation() },
@@ -10642,8 +10831,17 @@ internal fun thread_reaches_outside_with_pgp(messages: List<ThreadMessage>): Boo
         messages.any { it.reaches_outside_with_pgp } &&
         messages.none { it.pgp_encrypted }
 
+internal fun thread_is_from_aster(messages: List<ThreadMessage>): Boolean =
+    messages.isNotEmpty() &&
+        messages.all { org.astermail.android.mail.is_system_mail(it.system_origin, it.is_external) }
+
 @Composable
-internal fun encryption_info_body(is_encrypted: Boolean, is_pgp: Boolean = false, is_outside: Boolean = false) {
+internal fun encryption_info_body(
+    is_encrypted: Boolean,
+    is_pgp: Boolean = false,
+    is_outside: Boolean = false,
+    is_from_aster: Boolean = false,
+) {
     val colors = AsterMaterial.colors
     Text(
         text = if (is_encrypted && is_pgp && is_outside)
@@ -10652,6 +10850,8 @@ internal fun encryption_info_body(is_encrypted: Boolean, is_pgp: Boolean = false
             stringResource(R.string.pgp_recipient_description)
         else if (is_encrypted)
             stringResource(R.string.e2e_recipient_description)
+        else if (is_from_aster)
+            stringResource(R.string.transit_from_aster_description)
         else
             stringResource(R.string.transit_recipient_description),
         color = colors.text_secondary,

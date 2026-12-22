@@ -36,6 +36,7 @@
     <string name="remove">Verwijderen</string>
     <string name="revoke">Intrekken</string>
     <string name="unsubscribe">Uitschrijven</string>
+    <string name="unsubscribe_keep">Bewaar</string>
 
     <string name="welcome_tagline">Welkom bij Aster</string>
     <string name="welcome_subtitle">Privé, handige en versleutelde e-mail.</string>
@@ -313,6 +314,7 @@
     <string name="draft_saved">Concept opgeslagen</string>
     <string name="e2e_recipient_description">Berichten aan deze ontvanger worden versleuteld met hun identiteitssleutel. Alleen zij kunnen ze lezen.</string>
     <string name="transit_recipient_description">Berichten aan deze ontvanger worden versleuteld tijdens verzending via TLS. De server van de ontvanger kan ze mogelijk lezen.</string>
+    <string name="transit_from_aster_description">Dit bericht komt van Aster, dus Aster kende de inhoud bij het verzenden. Het is beschermd tijdens verzending, maar niet end-to-end versleuteld.</string>
     <string name="format">Opmaak</string>
     <string name="bold">Vet</string>
     <string name="italic">Cursief</string>
@@ -1385,7 +1387,7 @@
     <string name="post_quantum_downgrade_title">Verzenden zonder de verwachte post-quantumsleutels?</string>
     <string name="post_quantum_downgrade_message">%1$s publiceert post-quantumsleutels, maar de sleutelset die voor dit bericht is opgehaald bevat er geen. Dit kan door een serverprobleem komen of door manipulatie van de sleutelopvraging. Annuleer en probeer het later opnieuw om de post-quantumbescherming te behouden.</string>
     <string name="post_quantum_unverified_title">Verzenden zonder post-kwantumversleuteling?</string>
-    <string name="post_quantum_unverified_message">%1$s heeft post-kwantumsleutels, maar Aster kon niet bevestigen dat ze echt zijn. Dit bericht kan daarom alleen de standaard end-to-end-versleuteling gebruiken. Probeer het zo opnieuw of vraag de ontvanger om Aster te openen om de sleutels opnieuw te publiceren.</string>
+    <string name="post_quantum_unverified_message">Aster kon de post-kwantumsleutels van %1$s niet bevestigen. Dit bericht kan daarom alleen de standaard end-to-end-versleuteling gebruiken. Probeer het zo opnieuw of vraag de ontvanger om Aster te openen om de sleutels opnieuw te publiceren.</string>
     <string name="key_trust_change_title">Versleutelingssleutel gewijzigd</string>
     <string name="key_trust_change_message">De versleutelingssleutel van %1$s is sinds de vorige opvraging gewijzigd. Controleer de nieuwe vingerafdruk via een ander kanaal bij de ontvanger voordat je verzendt.</string>
     <string name="key_trust_change_detail">%1$s: was %2$s, nu %3$s.</string>
@@ -2068,6 +2070,11 @@
     <string name="remote_image_prefetch_needs_always">Stel het laden van externe afbeeldingen in op Altijd laden om dit te gebruiken.</string>
     <string name="remote_image_clear_title">Opgeslagen afbeeldingen wissen</string>
     <string name="remote_image_clear_subtitle">Verwijdert de afbeeldingen die op dit apparaat zijn opgeslagen.</string>
+    <string name="trusted_image_domains_label">Vertrouwde afbeeldingsdomeinen</string>
+    <string name="trusted_image_domains_description">Afbeeldingen worden automatisch geladen in geverifieerde e-mails van deze domeinen.</string>
+    <string name="trusted_image_domains_empty">Je vertrouwt nog geen domeinen. Open een e-mail met verborgen afbeeldingen om er een toe te voegen.</string>
+    <string name="trusted_image_domains_full">Je kunt maximaal %1$d domeinen vertrouwen. Verwijder er een in Instellingen om een ander toe te voegen.</string>
+    <string name="trusted_image_domains_remove">%1$s verwijderen</string>
     <string name="remote_image_cache_cleared">Opgeslagen afbeeldingen gewist</string>
     <string name="block_remote_images_subtitle_security">Voorkom dat e-mails afbeeldingen laden van externe servers</string>
     <string name="block_remote_images_info_title">Externe afbeeldingen blokkeren</string>
@@ -3095,6 +3102,7 @@
     <string name="translation_storage_removed">Taalpakketten verwijderd</string>
     <string name="translation_offer_download">Dit bericht is in het %1$s. Vertalen downloadt een taalpakket.</string>
     <string name="translation_bar_translate_to">Vertalen naar het %1$s</string>
+    <string name="translation_message_language">Taal van het bericht</string>
     <string name="translation_bar_translated_from">Vertaald uit het %1$s</string>
     <string name="translation_bar_downloading">Taalpakket voor %1$s downloaden</string>
     <string name="contact_support">Contact opnemen met support</string>
@@ -3615,6 +3623,7 @@
     <string name="outbox_failed_detail">Onderwerp: %1$s\nAan: %2$s</string>
     <string name="outbox_failed_waiting">Wachtende niet-verzonden berichten: %1$d</string>
     <string name="outbox_failed_reason_post_quantum">Een ontvanger heeft nog geen post-kwantumsleutels gepubliceerd, dus Aster heeft dit bericht niet verzonden. Tik op Toch verzenden om het te verzenden met standaard end-to-end-versleuteling.</string>
+    <string name="outbox_failed_reason_post_quantum_unverified">Aster kon de post-kwantumsleutels van een ontvanger niet bevestigen en heeft dit bericht daarom niet verzonden. Tik op Toch verzenden om het te verzenden met standaard end-to-end-versleuteling.</string>
     <string name="outbox_failed_reason_identity">De versleutelingssleutel van een ontvanger is gewijzigd, dus Aster heeft dit bericht niet verzonden. Bevestig de sleutelwijziging in je inbox en tik daarna op Opnieuw proberen om het te verzenden.</string>
     <string name="outbox_failed_reason_encryption">Aster kon dit bericht niet versleutelen voor een ontvanger. Je kunt het opnieuw proberen of het bericht verwijderen.</string>
     <string name="outbox_failed_reason_sender_refused">Aster kon dit bericht niet verzenden vanaf het adres in het veld Van. Open het bericht in Concepten en kies een ander adres om het te verzenden.</string>
@@ -3961,6 +3970,8 @@
     <string name="review_keys_left_locked">Je versleutelingssleutels blijven behouden, maar zijn nog vergrendeld met je vorige wachtwoord. Selecteer Gegevens herstellen in de banner en voer dat wachtwoord in om je e-mail te lezen.</string>
     <string name="date_headers">Datumkoppen</string>
     <string name="date_headers_description">Groepeert e-mails onder kopjes zoals Vandaag, Gisteren en Vorige week. Elke groep kan via het kopje worden ingeklapt.</string>
+    <string name="show_label_unread_count">Aantal ongelezen bij labels tonen</string>
+    <string name="show_label_unread_count_description">Toont in de zijbalk naast elk label het aantal ongelezen gesprekken.</string>
     <string name="date_group_today">Vandaag</string>
     <string name="date_group_yesterday">Gisteren</string>
     <string name="date_group_this_week">Deze week</string>
@@ -3996,4 +4007,10 @@
     <string name="announcement_new_domain_support_title">Steun de overstap</string>
     <string name="announcement_new_domain_support_body">Aster heeft %1$s in dit domein geïnvesteerd. Als je Aster wilt steunen, kies dan een betaald abonnement.</string>
     <string name="announcement_new_domain_support_paid">Aster heeft %1$s in dit domein geïnvesteerd. Je betaalde abonnement steunt dit werk. Bedankt.</string>
+    <string name="sending_limited_title">Verzenden is beperkt</string>
+    <string name="sending_limited_body_upgrade">We hebben verzenden voor dit account beperkt terwijl we ongebruikelijke activiteit controleren. Je kunt al je e-mail nog steeds lezen, doorzoeken en exporteren. Door te upgraden naar een betaald abonnement wordt je account geverifieerd en verzenden weer ingeschakeld.</string>
+    <string name="sending_limited_body">We hebben verzenden voor dit account beperkt terwijl we ongebruikelijke activiteit controleren. Je kunt al je e-mail nog steeds lezen, doorzoeken en exporteren.</string>
+    <string name="sending_limited_upgrade_action">Upgraden om te verifiëren</string>
+    <string name="alias_removed_for_safety">Verwijderd voor de veiligheid</string>
+    <string name="alias_removed_for_safety_description">Deze alias is verwijderd omdat het leek alsof iemand zich ermee als een ander zou kunnen voordoen.</string>
 </resources>

@@ -233,13 +233,13 @@ object SenderTrustStore {
     private var primary_address: String? = null
     private val extra_addresses = LinkedHashMap<String, List<String>>()
     private var generation = 0L
-    @Volatile
-    private var contacts_loaded = false
+    private val contacts_loaded_state = MutableStateFlow(false)
+    val contacts_loaded: StateFlow<Boolean> = contacts_loaded_state.asStateFlow()
 
     @Synchronized
     fun current_generation(): Long = generation
 
-    fun contacts_ready(): Boolean = contacts_loaded
+    fun contacts_ready(): Boolean = contacts_loaded_state.value
 
     @Synchronized
     fun set_primary_address(address: String?) {
@@ -260,7 +260,7 @@ object SenderTrustStore {
     @Synchronized
     fun set_contacts(contacts: List<SenderTrustContact>, expected_generation: Long = generation) {
         if (expected_generation != generation) return
-        contacts_loaded = true
+        contacts_loaded_state.value = true
         val next = ArrayList<SenderTrustContact>()
         for (contact in contacts) {
             if (next.size >= max_contacts) break
@@ -276,7 +276,7 @@ object SenderTrustStore {
     @Synchronized
     fun clear_contacts() {
         generation += 1
-        contacts_loaded = false
+        contacts_loaded_state.value = false
         sender_trust_results.clear()
         val current = state.value
         if (current.contacts.isEmpty()) return
@@ -286,7 +286,7 @@ object SenderTrustStore {
     @Synchronized
     fun clear() {
         generation += 1
-        contacts_loaded = false
+        contacts_loaded_state.value = false
         sender_trust_results.clear()
         primary_address = null
         extra_addresses.clear()

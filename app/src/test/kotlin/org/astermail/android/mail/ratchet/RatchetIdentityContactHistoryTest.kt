@@ -202,15 +202,22 @@ class RatchetIdentityContactHistoryTest {
     private suspend fun rotation_accepted(conversation_id: String, key: String): Boolean =
         call_private(
             "is_endorsed_address_rotation",
-            listOf(String::class.java, String::class.java, String::class.java),
-            listOf(conversation_id, peer_alias, key),
+            listOf(String::class.java, String::class.java, String::class.java, Boolean::class.javaPrimitiveType!!),
+            listOf(conversation_id, peer_alias, key, true),
         ) as Boolean
 
     private suspend fun inbound_continuity(conversation_id: String, key: String): SenderIdentityContinuity =
         call_private(
             "sender_continuity",
-            listOf(String::class.java, String::class.java, String::class.java, Boolean::class.javaPrimitiveType!!, String::class.java),
-            listOf(conversation_id, peer_alias, key, false, own_address),
+            listOf(
+                String::class.java,
+                String::class.java,
+                String::class.java,
+                Boolean::class.javaPrimitiveType!!,
+                String::class.java,
+                Boolean::class.javaPrimitiveType!!,
+            ),
+            listOf(conversation_id, peer_alias, key, false, own_address, true),
         ) as SenderIdentityContinuity
 
     private suspend fun bootstrap_replaces_session(
@@ -343,8 +350,15 @@ class RatchetIdentityContactHistoryTest {
     ): SenderIdentityContinuity =
         call_private(
             "sender_continuity",
-            listOf(String::class.java, String::class.java, String::class.java, Boolean::class.javaPrimitiveType!!, String::class.java),
-            listOf(conversation_id, sender, key, false, own_address),
+            listOf(
+                String::class.java,
+                String::class.java,
+                String::class.java,
+                Boolean::class.javaPrimitiveType!!,
+                String::class.java,
+                Boolean::class.javaPrimitiveType!!,
+            ),
+            listOf(conversation_id, sender, key, false, own_address, true),
         ) as SenderIdentityContinuity
 
     @Before
@@ -1136,5 +1150,34 @@ class RatchetIdentityContactHistoryTest {
         store.replace_pin(self_conversation(), own_alias_key(own), self_alias)
         assertEquals(listOf(fp(own_alias_key(own))), store.remembered_sender_fingerprints(self_alias))
         assertTrue(new_contact_sibling_accepted())
+    }
+
+    @Test
+    fun `an adopted key and its notice are saved in one step`() = runTest {
+        val first = new_source()
+        val second = new_source()
+        store.pin_if_absent(first_conversation, peer_alias, alias_key(first))
+        store.remember_sender_identity(peer_alias, alias_key(first))
+        write_log.clear()
+
+        assertTrue(store.adopt_endorsed_identity(second_conversation, peer_alias, alias_key(second), 1L))
+
+        val pin_write = write_log.first { entry -> entry.second.any { it.endsWith("pin_$second_conversation") } }
+        assertTrue(pin_write.second.any { it.endsWith("pending_identity_changes") })
+        assertEquals(1, store.unacknowledged_changes.value.size)
+    }
+
+    @Test
+    fun `an adoption that cannot be saved leaves neither key nor notice`() = runTest {
+        val first = new_source()
+        val second = new_source()
+        store.pin_if_absent(first_conversation, peer_alias, alias_key(first))
+        store.remember_sender_identity(peer_alias, alias_key(first))
+        failing_commits = true
+
+        assertFalse(store.adopt_endorsed_identity(second_conversation, peer_alias, alias_key(second), 1L))
+
+        failing_commits = false
+        assertTrue(store.unacknowledged_changes.value.isEmpty())
     }
 }

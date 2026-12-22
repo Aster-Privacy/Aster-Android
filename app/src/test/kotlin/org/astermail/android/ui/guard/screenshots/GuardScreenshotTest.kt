@@ -56,10 +56,14 @@ import org.astermail.android.api.guard.GuardThisDevice
 import org.astermail.android.design.AsterMaterial
 import org.astermail.android.design.AsterTheme
 import org.astermail.android.guard.GuardHeldBanner
+import org.astermail.android.guard.GuardKeysNotSavedException
 import org.astermail.android.guard.guard_context_view
+import org.astermail.android.guard.guard_error_message
+import org.astermail.android.guard.guard_error_message_for
 import org.astermail.android.guard.guard_event
 import org.astermail.android.guard.guard_held_notice
 import org.astermail.android.guard.guard_hold_kind
+import org.astermail.android.guard.guard_passkey_failure
 import org.astermail.android.guard.guard_push
 import org.astermail.android.notifications.LoginAlertNotifier
 import org.astermail.android.ui.guard.GUARD_ALL_SCOPES
@@ -77,8 +81,11 @@ import org.astermail.android.ui.guard.guard_entry_ui
 import org.astermail.android.ui.guard.guard_action_notice
 import org.astermail.android.ui.guard.guard_panic_screen
 import org.astermail.android.ui.guard.guard_panic_state
+import org.astermail.android.ui.guard.guard_rotate_rescue_screen
+import org.astermail.android.ui.guard.guard_rotate_ui
 import org.astermail.android.ui.guard.guard_security_row
 import org.astermail.android.ui.guard.guard_setup_notice
+import org.astermail.android.ui.guard.guard_setup_phase
 import org.astermail.android.ui.guard.guard_setup_screen
 import org.astermail.android.ui.guard.guard_setup_step
 import org.astermail.android.ui.guard.guard_setup_ui
@@ -236,6 +243,117 @@ class GuardScreenshotTest(private val dark: Boolean) {
                 show_totp = true,
                 notice = guard_setup_notice.totp_used,
             ),
+        )
+    }
+
+    private fun identity_check(
+        notice: guard_setup_notice,
+        failed_phase: guard_setup_phase? = null,
+        error: guard_error_message? = null,
+    ) = guard_setup_ui(
+        step = guard_setup_step.password,
+        rescue_code = rescue_code,
+        password = typed_text,
+        notice = notice,
+        failed_phase = failed_phase,
+        error = error,
+    )
+
+    @Test
+    fun setup_14_key_lost() = shoot("setup_14_key_lost") { setup(identity_check(guard_setup_notice.key_lost)) }
+
+    @Test
+    @Config(qualifiers = "de-w411dp-h891dp-xxhdpi")
+    fun setup_15_key_lost_de() = shoot("setup_15_key_lost_de") { setup(identity_check(guard_setup_notice.key_lost)) }
+
+    @Test
+    fun setup_16_keys_not_saved() = shoot("setup_16_keys_not_saved") {
+        setup(
+            identity_check(
+                guard_setup_notice.failed,
+                guard_setup_phase.register,
+                guard_error_message_for(GuardKeysNotSavedException()),
+            ),
+        )
+    }
+
+    @Test
+    fun setup_17_update_required() = shoot("setup_17_update_required") {
+        setup(
+            identity_check(
+                guard_setup_notice.failed,
+                guard_setup_phase.register,
+                guard_error_message(R.string.error_client_upgrade_required),
+            ),
+        )
+    }
+
+    @Test
+    fun setup_18_no_screen_lock() = shoot("setup_18_no_screen_lock") {
+        setup(identity_check(guard_setup_notice.no_lock_screen))
+    }
+
+    @Test
+    fun setup_19_locked_out() = shoot("setup_19_locked_out") { setup(identity_check(guard_setup_notice.locked_out)) }
+
+    @Test
+    fun setup_20_join_keys_not_saved() = shoot("setup_20_join_keys_not_saved") {
+        setup(guard_setup_ui(step = guard_setup_step.failed, error = guard_error_message_for(GuardKeysNotSavedException())))
+    }
+
+    @Test
+    @Config(qualifiers = "ar-ldrtl-w411dp-h891dp-xxhdpi")
+    fun setup_21_key_lost_ar() = shoot("setup_21_key_lost_ar") { setup(identity_check(guard_setup_notice.key_lost)) }
+
+    @Test
+    @Config(qualifiers = "ar-ldrtl-w411dp-h891dp-xxhdpi")
+    fun setup_22_keys_not_saved_ar() = shoot("setup_22_keys_not_saved_ar") {
+        setup(
+            identity_check(
+                guard_setup_notice.failed,
+                guard_setup_phase.register,
+                guard_error_message_for(GuardKeysNotSavedException()),
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "ar-ldrtl-w411dp-h891dp-xxhdpi")
+    fun setup_23_wrong_password_ar() = shoot("setup_23_wrong_password_ar") {
+        setup(identity_check(guard_setup_notice.wrong_password))
+    }
+
+    @Test
+    @Config(qualifiers = "ar-ldrtl-w411dp-h891dp-xxhdpi")
+    fun setup_24_code_used_ar() = shoot("setup_24_code_used_ar") {
+        setup(identity_check(guard_setup_notice.totp_used).copy(show_totp = true))
+    }
+
+    @Test
+    @Config(qualifiers = "ar-ldrtl-w411dp-h891dp-xxhdpi")
+    fun setup_25_passkey_failure_ar() = shoot("setup_25_passkey_failure_ar") {
+        setup(
+            guard_setup_ui(
+                step = guard_setup_step.password,
+                rescue_code = rescue_code,
+                passkey_failure = guard_passkey_failure.no_passkey,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "ar-ldrtl-w411dp-h891dp-xxhdpi")
+    fun rotate_01_passkey_ar() = shoot("rotate_01_passkey_ar") {
+        guard_rotate_rescue_screen(
+            state = guard_rotate_ui(rescue_code = rescue_code),
+            on_save_file = {},
+            on_print = {},
+            on_copy = {},
+            on_confirm_input = {},
+            on_password = {},
+            on_totp = {},
+            on_submit = {},
+            on_back = {},
         )
     }
 

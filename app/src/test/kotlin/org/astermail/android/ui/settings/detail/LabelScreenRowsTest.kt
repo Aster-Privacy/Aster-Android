@@ -136,6 +136,19 @@ class LabelScreenRowsTest {
     }
 
     @Test
+    fun `chosen icons are carried through for tags and labels`() {
+        val rows = label_screen_rows(
+            tags = listOf(
+                tag("chosen", sort_order = 0).copy(encrypted_icon = "briefcase"),
+                tag("plain", sort_order = 1),
+                tag("unreadable", sort_order = 2).copy(encrypted_icon = "sealed", decryption_failed = true),
+            ),
+            labels = listOf(label("older").copy(encrypted_icon = "receipt")),
+        )
+        assertEquals(listOf("briefcase", null, null, "receipt"), rows.map { it.icon })
+    }
+
+    @Test
     fun `counts are carried through untouched`() {
         val rows = label_screen_rows(
             tags = listOf(tag("counted", item_count = 12)),

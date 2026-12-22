@@ -36,6 +36,7 @@
     <string name="remove">削除</string>
     <string name="revoke">取り消し</string>
     <string name="unsubscribe">購読解除</string>
+    <string name="unsubscribe_keep">購読を続ける</string>
 
     <string name="welcome_tagline">Aster へようこそ</string>
     <string name="welcome_subtitle">プライベートで快適な、暗号化されたメール。</string>
@@ -313,6 +314,7 @@
     <string name="draft_saved">下書きを保存しました</string>
     <string name="e2e_recipient_description">この受信者へのメッセージは相手のIDキーで暗号化されます。相手だけが読めます。</string>
     <string name="transit_recipient_description">この受信者へのメッセージはTLSで転送中に暗号化されます。受信者のサーバーが読める可能性があります。</string>
+    <string name="transit_from_aster_description">このメッセージはAsterからのもので、Asterは送信時に内容を把握していました。転送中は保護されていますが、エンドツーエンドでは暗号化されていません。</string>
     <string name="format">書式</string>
     <string name="bold">太字</string>
     <string name="italic">斜体</string>
@@ -1380,7 +1382,7 @@
     <string name="post_quantum_downgrade_title">想定される耐量子鍵がない状態で送信しますか。</string>
     <string name="post_quantum_downgrade_message">%1$s は耐量子鍵を公開していますが、このメッセージ用に取得した鍵バンドルには耐量子鍵が含まれていません。サーバーの問題のほか、鍵の取得が改ざんされた可能性もあります。耐量子保護を維持するには、キャンセルして後でもう一度お試しください。</string>
     <string name="post_quantum_unverified_title">耐量子暗号なしで送信しますか？</string>
-    <string name="post_quantum_unverified_message">%1$s は耐量子鍵を持っていますが、Aster が真正性を確認できなかったため、このメッセージには標準のエンドツーエンド暗号化のみを使用できます。しばらくしてからもう一度お試しいただくか、相手に Aster を開いて鍵を再公開するよう依頼してください。</string>
+    <string name="post_quantum_unverified_message">Aster が %1$s の耐量子鍵を確認できなかったため、このメッセージには標準のエンドツーエンド暗号化のみを使用できます。しばらくしてからもう一度お試しいただくか、相手に Aster を開いて鍵を再公開するよう依頼してください。</string>
     <string name="key_trust_change_title">暗号化鍵が変更されました</string>
     <string name="key_trust_change_message">前回の取得以降に %1$s の暗号化鍵が変更されました。送信する前に、別の手段で受信者と新しいフィンガープリントを確認してください。</string>
     <string name="key_trust_change_detail">%1$s：以前は %2$s、現在は %3$s。</string>
@@ -2062,6 +2064,11 @@
     <string name="remote_image_prefetch_needs_always">この機能を使うには、リモート画像の読み込みを「常に読み込む」に設定してください。</string>
     <string name="remote_image_clear_title">保存した画像を消去</string>
     <string name="remote_image_clear_subtitle">このデバイスに保存された画像を削除します。</string>
+    <string name="trusted_image_domains_label">画像を信頼するドメイン</string>
+    <string name="trusted_image_domains_description">これらのドメインから届いた確認済みのメールでは、画像が自動的に読み込まれます。</string>
+    <string name="trusted_image_domains_empty">信頼するドメインはありません。追加するには、画像が非表示になっているメールを開きます。</string>
+    <string name="trusted_image_domains_full">信頼できるドメインは %1$d 件までです。別のドメインを追加するには、設定で 1 件削除してください。</string>
+    <string name="trusted_image_domains_remove">%1$s を削除</string>
     <string name="remote_image_cache_cleared">保存した画像を消去しました</string>
     <string name="block_remote_images_subtitle_security">外部サーバーからの画像の読み込みをブロックします</string>
     <string name="block_remote_images_info_title">リモート画像をブロック</string>
@@ -3075,6 +3082,7 @@
     <string name="translation_storage_removed">言語パックを削除しました</string>
     <string name="translation_offer_download">このメッセージは%1$sです。翻訳すると言語パックをダウンロードします。</string>
     <string name="translation_bar_translate_to">%1$sに翻訳</string>
+    <string name="translation_message_language">メッセージの言語</string>
     <string name="translation_bar_translated_from">%1$sから翻訳</string>
     <string name="translation_bar_downloading">%1$sの言語パックをダウンロードしています</string>
     <string name="contact_support">サポートに問い合わせる</string>
@@ -3595,6 +3603,7 @@
     <string name="outbox_failed_detail">件名: %1$s\n宛先: %2$s</string>
     <string name="outbox_failed_waiting">未送信のメッセージ: %1$d 件</string>
     <string name="outbox_failed_reason_post_quantum">受信者がまだポスト量子鍵を公開していないため、Aster はこのメッセージを送信しませんでした。標準のエンドツーエンド暗号化で送信するには、「そのまま送信」をタップします。</string>
+    <string name="outbox_failed_reason_post_quantum_unverified">受信者のポスト量子鍵を確認できなかったため、Aster はこのメッセージを送信しませんでした。標準のエンドツーエンド暗号化で送信するには、「そのまま送信」をタップします。</string>
     <string name="outbox_failed_reason_identity">受信者の暗号鍵が変更されたため、Aster はこのメッセージを送信しませんでした。送信するには、受信トレイで鍵の変更を確認してから「再試行」をタップします。</string>
     <string name="outbox_failed_reason_encryption">Aster は受信者向けにこのメッセージを暗号化できませんでした。もう一度試すか、メッセージを破棄できます。</string>
     <string name="outbox_failed_reason_sender_refused">Asterは「差出人」欄のアドレスからこのメッセージを送信できませんでした。送信するには、下書きでメッセージを開き、別のアドレスを選択してください。</string>
@@ -3936,6 +3945,8 @@
     <string name="review_keys_left_locked">暗号鍵は保持されていますが、以前のパスワードでロックされたままです。メールを読むには、バナーで「データを復元」を選択し、そのパスワードを入力してください。</string>
     <string name="date_headers">日付の見出し</string>
     <string name="date_headers_description">メールを「今日」「昨日」「先週」などの見出しでまとめます。見出しからグループを折りたためます。</string>
+    <string name="show_label_unread_count">ラベルに未読数を表示</string>
+    <string name="show_label_unread_count_description">サイドバーの各ラベルの横に、未読の会話の数を表示します。</string>
     <string name="date_group_today">今日</string>
     <string name="date_group_yesterday">昨日</string>
     <string name="date_group_this_week">今週</string>
@@ -3971,4 +3982,10 @@
     <string name="announcement_new_domain_support_title">移行を応援する</string>
     <string name="announcement_new_domain_support_body">Aster はこのドメインに %1$s を投資しました。Aster を応援していただける場合は、有料プランをお選びください。</string>
     <string name="announcement_new_domain_support_paid">Aster はこのドメインに %1$s を投資しました。お客様の有料プランがこの取り組みを支えています。ありがとうございます。</string>
+    <string name="sending_limited_title">送信制限中</string>
+    <string name="sending_limited_body_upgrade">通常と異なるアクティビティを確認しているため、このアカウントからの送信を制限しています。メールの閲覧、検索、エクスポートは引き続きすべてご利用いただけます。有料プランにアップグレードすると、アカウントが確認され、送信が再び有効になります。</string>
+    <string name="sending_limited_body">通常と異なるアクティビティを確認しているため、このアカウントからの送信を制限しています。メールの閲覧、検索、エクスポートは引き続きすべてご利用いただけます。</string>
+    <string name="sending_limited_upgrade_action">アップグレードして確認</string>
+    <string name="alias_removed_for_safety">安全のため削除済み</string>
+    <string name="alias_removed_for_safety_description">このエイリアスは、他の人へのなりすましに使われる可能性があると判断されたため削除されました。</string>
 </resources>

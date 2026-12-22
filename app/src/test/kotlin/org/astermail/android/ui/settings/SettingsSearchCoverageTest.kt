@@ -40,7 +40,7 @@ class SettingsSearchCoverageTest {
 
     private val not_settings = setOf(
         "failed_to_load", "billing_section_load_failed", "retry", "loading", "no_aliases", "no_aliases_subtitle", "no_results_found",
-        "recently_deleted_aliases_empty", "no_custom_domains", "no_custom_domains_subtitle",
+        "recently_deleted_aliases_empty", "trusted_image_domains_empty", "no_custom_domains", "no_custom_domains_subtitle",
         "no_directories_yet", "no_directories_subtitle", "no_ghost_aliases", "no_ghost_aliases_subtitle",
         "alias_detail_unavailable", "delete_alias", "email_address", "allowlist_entire_domain",
         "font_preview_sample", "special_offer_entry", "special_offer_title", "delete_account_warning_body",
@@ -57,6 +57,7 @@ class SettingsSearchCoverageTest {
         "app_lock_biometric_needs_app_lock", "app_lock_biometric_needs_enrollment", "app_lock_biometric_needs_update",
         "app_lock_biometric_needs_strong_enrollment", "app_lock_biometric_weak_only",
         "recover_data_title", "locked_data_banner_message",
+        "alias_removed_for_safety", "alias_removed_for_safety_description",
     )
 
     private val locales = listOf(

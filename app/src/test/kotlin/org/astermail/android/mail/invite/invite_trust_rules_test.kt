@@ -100,6 +100,29 @@ class invite_trust_rules_test {
     }
 
     @Test
+    fun sender_proof_follows_the_message_kind() {
+        assertTrue(invite_sender_proven(true, false, "guest@astermail.org"))
+        assertTrue(invite_sender_proven(false, true, "guest@example.net"))
+        assertFalse(invite_sender_proven(false, false, "guest@astermail.org"))
+        assertFalse(invite_sender_proven(false, true, "guest@astermail.org"))
+    }
+
+    @Test
+    fun a_reply_applies_only_for_a_proven_sender() {
+        val guest = "guest@astermail.org"
+        val existing = invite_test_data.stored(organizer = self, guest = guest).blob
+        val reply = invite_test_data.message(organizer = self, method = itip_method.reply, attendee = guest)
+        val state = invite_card_state(
+            sender_email = guest,
+            message = reply,
+            provenance = invite_provenance(true, null),
+        )
+        assertNull(reply_from_sender(reply, existing, invite_proven_sender(state)))
+        val proven = invite_proven_sender(state.copy(sender_proven = true))
+        assertEquals(guest, reply_from_sender(reply, existing, proven)?.email)
+    }
+
+    @Test
     fun reply_identity_uses_the_invited_alias_and_blocks_unknown_addresses() {
         val options = listOf(
             invite_sender_option(self, invite_sender_type.primary),

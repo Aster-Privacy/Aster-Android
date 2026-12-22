@@ -60,6 +60,7 @@
     <string name="remove">Remove</string>
     <string name="revoke">Revoke</string>
     <string name="unsubscribe">Unsubscribe</string>
+    <string name="unsubscribe_keep">Keep</string>
 
     <!-- Onboarding -->
     <string name="onboarding_skip">Skip</string>
@@ -588,6 +589,7 @@
     <string name="recipients_required">Add at least one recipient</string>
     <string name="e2e_recipient_description">Messages to this recipient are encrypted with their identity key. Only they can read them.</string>
     <string name="transit_recipient_description">Messages to this recipient are encrypted in transit using TLS. The recipient\'s server may be able to read them.</string>
+    <string name="transit_from_aster_description">This message is from Aster, so Aster knew its contents when sending it. It\'s protected in transit, but not end-to-end encrypted.</string>
     <string name="phishing_signal_authentication_failed">%1$s did not pass sender authentication</string>
     <string name="identity_changed_title">Encryption key changed</string>
     <string name="identity_changed_description">The encryption key for %1$s is different from the one you saw before. This happens when someone signs in on a new device or resets their account, but it can also mean someone is intercepting your messages. Confirm with them through another channel before you trust this conversation.</string>
@@ -2250,6 +2252,11 @@
     <string name="remote_image_prefetch_needs_always">To use this, set Remote image loading to Always load.</string>
     <string name="remote_image_clear_title">Clear saved images</string>
     <string name="remote_image_clear_subtitle">Deletes the images saved on this device.</string>
+    <string name="trusted_image_domains_label">Trusted image domains</string>
+    <string name="trusted_image_domains_description">Images load automatically in verified emails from these domains.</string>
+    <string name="trusted_image_domains_empty">You haven\'t trusted any domains. To add one, open an email with hidden images.</string>
+    <string name="trusted_image_domains_full">You can trust up to %1$d domains. To add another, remove one in Settings.</string>
+    <string name="trusted_image_domains_remove">Remove %1$s</string>
     <string name="remote_image_cache_cleared">Saved images cleared</string>
     <string name="block_remote_images_subtitle_security">Prevent emails from loading images hosted on external servers</string>
     <string name="block_remote_images_info_title">Block remote images</string>
@@ -2637,7 +2644,7 @@
     <string name="post_quantum_downgrade_title">Send without the expected post-quantum keys?</string>
     <string name="post_quantum_downgrade_message">%1$s publishes post-quantum keys, but the key bundle delivered for this message has none. A server problem can cause this, and so can tampering with the key lookup. To keep post-quantum protection, cancel and try again later.</string>
     <string name="post_quantum_unverified_title">Send without post-quantum encryption?</string>
-    <string name="post_quantum_unverified_message">%1$s has post-quantum keys, but Aster could not confirm that they are authentic, so this message can only use standard end-to-end encryption. Try again in a moment, or ask them to open Aster to republish their keys.</string>
+    <string name="post_quantum_unverified_message">Aster could not confirm post-quantum keys for %1$s, so this message can only use standard end-to-end encryption. Try again in a moment, or ask them to open Aster to republish their keys.</string>
     <string name="key_trust_change_title">Encryption key changed</string>
     <string name="key_trust_change_message">The encryption key for %1$s changed since the last lookup. Check the new fingerprint with the recipient over another channel before you send.</string>
     <string name="key_trust_change_detail">%1$s: was %2$s, now %3$s.</string>
@@ -3301,6 +3308,7 @@
     <string name="translation_storage_removed">Language packs removed</string>
     <string name="translation_offer_download">This message is in %1$s. Translating it downloads a language pack.</string>
     <string name="translation_bar_translate_to">Translate to %1$s</string>
+    <string name="translation_message_language">Message language</string>
     <string name="translation_bar_translated_from">Translated from %1$s</string>
     <string name="translation_bar_downloading">Downloading the %1$s language pack</string>
     <string name="contact_support">Contact support</string>
@@ -3666,6 +3674,7 @@
     <string name="outbox_failed_detail">Subject: %1$s\nTo: %2$s</string>
     <string name="outbox_failed_waiting">Unsent messages waiting: %1$d</string>
     <string name="outbox_failed_reason_post_quantum">A recipient hasn’t published post-quantum keys, so Aster didn’t send this message. To send it with standard end-to-end encryption, tap Send anyway.</string>
+    <string name="outbox_failed_reason_post_quantum_unverified">Aster couldn’t confirm a recipient’s post-quantum keys, so it didn’t send this message. To send it with standard end-to-end encryption, tap Send anyway.</string>
     <string name="outbox_failed_reason_identity">A recipient’s encryption key changed, so Aster didn’t send this message. To send it, confirm the key change in your inbox, then tap Retry.</string>
     <string name="outbox_failed_reason_encryption">Aster couldn’t encrypt this message for a recipient. You can try again or discard it.</string>
     <string name="outbox_failed_reason_sender_refused">Aster couldn’t send this message from the address in the From field. To send it, open the message in Drafts and choose a different address.</string>
@@ -4014,6 +4023,8 @@
     <string name="review_keys_left_locked">Your encryption keys are kept but still locked with your previous password. To read your mail, select Recover data in the banner and enter that password.</string>
     <string name="date_headers">Date headers</string>
     <string name="date_headers_description">Group emails under headers such as Today, Yesterday, and Last week. Select a header to collapse or expand its group.</string>
+    <string name="show_label_unread_count">Show unread count on labels</string>
+    <string name="show_label_unread_count_description">Shows the number of unread conversations next to each label in the sidebar.</string>
     <string name="date_group_today">Today</string>
     <string name="date_group_yesterday">Yesterday</string>
     <string name="date_group_this_week">This week</string>
@@ -4049,4 +4060,10 @@
     <string name="announcement_new_domain_support_title">Support the move</string>
     <string name="announcement_new_domain_support_body">Aster invested %1$s in this domain. If you want to support Aster, choose a paid plan.</string>
     <string name="announcement_new_domain_support_paid">Aster invested %1$s in this domain. Your paid plan supports that work. Thank you.</string>
+    <string name="sending_limited_title">Sending is limited</string>
+    <string name="sending_limited_body_upgrade">We\'ve limited sending on this account while we review some unusual activity. You can still read, search and export all of your mail. Upgrading to a paid plan verifies your account and turns sending back on.</string>
+    <string name="sending_limited_body">We\'ve limited sending on this account while we review some unusual activity. You can still read, search and export all of your mail.</string>
+    <string name="sending_limited_upgrade_action">Upgrade to verify</string>
+    <string name="alias_removed_for_safety">Removed for safety</string>
+    <string name="alias_removed_for_safety_description">This alias was removed because it looked like it could be used to impersonate someone else.</string>
 </resources>

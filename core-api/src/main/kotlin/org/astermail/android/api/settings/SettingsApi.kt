@@ -219,7 +219,9 @@ data class AliasInfo(
     val retained_local_part: String? = null,
     val sidebar_order: Int? = null,
     val sidebar_hidden: Boolean = false,
+    val removed_for_safety: Boolean = false,
 ) {
+    val can_send: Boolean get() = is_enabled && !removed_for_safety
     val address: String get() = when {
         decryption_failed -> if (domain.isNotBlank()) "@$domain" else id
         domain.isNotBlank() && encrypted_local_part.isNotBlank() -> "$encrypted_local_part@$domain"
@@ -281,7 +283,9 @@ data class CustomDomainAddressInfo(
     val websites_nonce: String? = null,
     val websites: List<String> = emptyList(),
     val websites_loaded: Boolean = false,
+    val removed_for_safety: Boolean = false,
 ) {
+    val can_send: Boolean get() = is_enabled && !removed_for_safety
     val address: String get() = when {
         decryption_failed -> if (domain_name.isNotBlank()) "@$domain_name" else id
         domain_name.isNotBlank() && encrypted_local_part.isNotBlank() -> "$encrypted_local_part@$domain_name"

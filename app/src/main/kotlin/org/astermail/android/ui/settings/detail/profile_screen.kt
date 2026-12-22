@@ -594,7 +594,7 @@ fun ProfileScreen(
                 current_address = email,
                 display_name = live_account?.display_name ?: user?.display_name ?: "",
                 alias_addresses = state.aliases
-                    .filter { it.is_enabled && !it.decryption_failed && !it.is_retained_primary }
+                    .filter { it.can_send && !it.decryption_failed && !it.is_retained_primary }
                     .map { it.address },
                 on_dismiss = {
                     show_address_dialog = false

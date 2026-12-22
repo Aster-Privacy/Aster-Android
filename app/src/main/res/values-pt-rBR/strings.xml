@@ -36,6 +36,7 @@
     <string name="remove">Remover</string>
     <string name="revoke">Revogar</string>
     <string name="unsubscribe">Cancelar inscrição</string>
+    <string name="unsubscribe_keep">Manter</string>
 
     <string name="welcome_tagline">Boas-vindas ao Aster</string>
     <string name="welcome_subtitle">E-mail privado, prático e criptografado.</string>
@@ -312,6 +313,7 @@
     <string name="draft_saved">Rascunho salvo</string>
     <string name="e2e_recipient_description">As mensagens para este destinatário são criptografadas com a chave de identidade dele. Só o destinatário pode lê-las.</string>
     <string name="transit_recipient_description">Mensagens para este destinatário são criptografadas em trânsito usando TLS. O servidor do destinatário pode conseguir lê-las.</string>
+    <string name="transit_from_aster_description">Esta mensagem é da Aster, então a Aster conhecia o conteúdo ao enviá-la. Ela está protegida em trânsito, mas não é criptografada de ponta a ponta.</string>
     <string name="format">Formatar</string>
     <string name="bold">Negrito</string>
     <string name="italic">Itálico</string>
@@ -1387,7 +1389,7 @@
     <string name="post_quantum_downgrade_title">Enviar sem as chaves pós-quânticas esperadas?</string>
     <string name="post_quantum_downgrade_message">%1$s publica chaves pós-quânticas, mas o conjunto de chaves entregue para esta mensagem não tem nenhuma. Isso pode ser um problema do servidor ou uma adulteração da busca de chaves. Para manter a proteção pós-quântica, cancele e tente novamente mais tarde.</string>
     <string name="post_quantum_unverified_title">Enviar sem criptografia pós-quântica?</string>
-    <string name="post_quantum_unverified_message">%1$s tem chaves pós-quânticas, mas o Aster não conseguiu confirmar que elas são autênticas, então esta mensagem só pode usar a criptografia padrão de ponta a ponta. Tente novamente daqui a pouco ou peça à pessoa que abra o Aster para publicar as chaves de novo.</string>
+    <string name="post_quantum_unverified_message">O Aster não conseguiu confirmar as chaves pós-quânticas de %1$s, então esta mensagem só pode usar a criptografia padrão de ponta a ponta. Tente novamente daqui a pouco ou peça à pessoa que abra o Aster para publicar as chaves de novo.</string>
     <string name="key_trust_change_title">A chave de criptografia mudou</string>
     <string name="key_trust_change_message">A chave de criptografia de %1$s mudou desde a última consulta. Confirme a nova impressão digital com o destinatário por outro canal antes de enviar.</string>
     <string name="key_trust_change_detail">%1$s: antes %2$s, agora %3$s.</string>
@@ -2071,6 +2073,11 @@
     <string name="remote_image_prefetch_needs_always">Para usar esta opção, defina Carregamento de imagens remotas como Sempre carregar.</string>
     <string name="remote_image_clear_title">Limpar imagens salvas</string>
     <string name="remote_image_clear_subtitle">Exclui as imagens salvas neste dispositivo.</string>
+    <string name="trusted_image_domains_label">Domínios de imagens confiáveis</string>
+    <string name="trusted_image_domains_description">As imagens são carregadas automaticamente em e-mails verificados desses domínios.</string>
+    <string name="trusted_image_domains_empty">Você ainda não confia em nenhum domínio. Para adicionar um, abra um e-mail com imagens ocultas.</string>
+    <string name="trusted_image_domains_full">Você pode confiar em até %1$d domínios. Para adicionar outro, remova um nas Configurações.</string>
+    <string name="trusted_image_domains_remove">Remover %1$s</string>
     <string name="remote_image_cache_cleared">Imagens salvas limpas</string>
     <string name="block_remote_images_subtitle_security">Impede o carregamento automático de imagens de servidores externos.</string>
     <string name="block_remote_images_info_title">Bloquear imagens remotas</string>
@@ -3116,6 +3123,7 @@
     <string name="translation_storage_removed">Pacotes de idioma removidos</string>
     <string name="translation_offer_download">Esta mensagem está em %1$s. Traduzi-la baixa um pacote de idioma.</string>
     <string name="translation_bar_translate_to">Traduzir para %1$s</string>
+    <string name="translation_message_language">Idioma da mensagem</string>
     <string name="translation_bar_translated_from">Traduzido de %1$s</string>
     <string name="translation_bar_downloading">Baixando o pacote de idioma %1$s</string>
     <string name="contact_support">Falar com o suporte</string>
@@ -3641,6 +3649,7 @@
     <string name="outbox_failed_detail">Assunto: %1$s\nPara: %2$s</string>
     <string name="outbox_failed_waiting">Mensagens não enviadas aguardando: %1$d</string>
     <string name="outbox_failed_reason_post_quantum">Um destinatário ainda não publicou chaves pós-quânticas, então o Aster não enviou esta mensagem. Para enviá-la com criptografia de ponta a ponta padrão, toque em Enviar mesmo assim.</string>
+    <string name="outbox_failed_reason_post_quantum_unverified">O Aster não conseguiu confirmar as chaves pós-quânticas de um destinatário, então não enviou esta mensagem. Para enviá-la com criptografia de ponta a ponta padrão, toque em Enviar mesmo assim.</string>
     <string name="outbox_failed_reason_identity">A chave de criptografia de um destinatário mudou, então o Aster não enviou esta mensagem. Para enviá-la, confirme a mudança de chave na sua caixa de entrada e toque em Tentar novamente.</string>
     <string name="outbox_failed_reason_encryption">O Aster não conseguiu criptografar esta mensagem para um destinatário. Você pode tentar novamente ou descartá-la.</string>
     <string name="outbox_failed_reason_sender_refused">Não foi possível enviar esta mensagem a partir do endereço no campo De. Para enviá-la, abra a mensagem em Rascunhos e escolha outro endereço.</string>
@@ -3987,6 +3996,8 @@
     <string name="review_keys_left_locked">Suas chaves de criptografia foram mantidas, mas continuam bloqueadas com a senha anterior. Para ler seus e-mails, selecione Recuperar dados no aviso e digite essa senha.</string>
     <string name="date_headers">Cabeçalhos de data</string>
     <string name="date_headers_description">Agrupa os e-mails sob cabeçalhos como Hoje, Ontem e Semana passada. Cada cabeçalho pode recolher seu grupo.</string>
+    <string name="show_label_unread_count">Mostrar o número de não lidos nas etiquetas</string>
+    <string name="show_label_unread_count_description">Mostra o número de conversas não lidas ao lado de cada etiqueta na barra lateral.</string>
     <string name="date_group_today">Hoje</string>
     <string name="date_group_yesterday">Ontem</string>
     <string name="date_group_this_week">Esta semana</string>
@@ -4022,4 +4033,10 @@
     <string name="announcement_new_domain_support_title">Apoie a mudança</string>
     <string name="announcement_new_domain_support_body">A Aster investiu %1$s neste domínio. Se você quiser apoiar a Aster, escolha um plano pago.</string>
     <string name="announcement_new_domain_support_paid">A Aster investiu %1$s neste domínio. Seu plano pago apoia esse trabalho. Agradecemos.</string>
+    <string name="sending_limited_title">O envio está limitado</string>
+    <string name="sending_limited_body_upgrade">Limitamos o envio nesta conta enquanto analisamos uma atividade incomum. Você ainda pode ler, pesquisar e exportar todos os seus e-mails. A atualização para um plano pago verifica sua conta e reativa o envio.</string>
+    <string name="sending_limited_body">Limitamos o envio nesta conta enquanto analisamos uma atividade incomum. Você ainda pode ler, pesquisar e exportar todos os seus e-mails.</string>
+    <string name="sending_limited_upgrade_action">Atualizar para verificar</string>
+    <string name="alias_removed_for_safety">Removido por segurança</string>
+    <string name="alias_removed_for_safety_description">Este alias foi removido porque parecia que poderia ser usado para se passar por outra pessoa.</string>
 </resources>

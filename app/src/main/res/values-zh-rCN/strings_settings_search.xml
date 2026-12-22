@@ -24,6 +24,7 @@
     <string name="search_keywords_mail_rules">过滤器, 邮件过滤, 规则, 自动化, 分拣邮件</string>
     <string name="search_keywords_sender_filters">垃圾邮件, 退订, 发件人, 新闻通讯</string>
     <string name="search_keywords_labels">标记, 颜色标签, 分类</string>
+    <string name="search_keywords_more_label_unread">未读, 未读数, 未读角标, 计数, 标签数量, 标记数量, 计数器, 侧边栏</string>
     <string name="search_keywords_folders">目录, 整理, 邮箱</string>
     <string name="search_keywords_import">迁移, 转移, 搬家, 导入</string>
     <string name="search_keywords_export">备份, 下载, 存档, 保存邮件, 导出</string>
@@ -57,6 +58,7 @@
     <string name="search_keywords_app_lock">应用锁, 锁定, PIN 码, 密码, 生物识别, 指纹, 人脸解锁</string>
     <string name="search_keywords_passkeys">通行密钥, 安全密钥, 硬件密钥</string>
     <string name="search_keywords_remote_images">跟踪器, 跟踪像素, 远程内容, 图片</string>
+    <string name="search_keywords_trusted_image_domains">受信任的域名, 始终加载图片, 允许的域名, 图片例外</string>
     <string name="search_keywords_spam">垃圾邮件, 垃圾邮件过滤</string>
     <string name="search_keywords_haptics">振动, 触感反馈</string>
     <string name="search_keywords_threads">会话, 会话视图, 邮件分组</string>

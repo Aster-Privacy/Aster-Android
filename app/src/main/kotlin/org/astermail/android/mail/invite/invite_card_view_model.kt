@@ -40,7 +40,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.astermail.android.R
 import org.astermail.android.api.send.ExternalAttachmentPayload
+import org.astermail.android.localized_api_error
+import org.astermail.android.mail.E2eEncryptionException
+import org.astermail.android.mail.EncryptionRequiredException
+import org.astermail.android.mail.ExternalKeyChangedException
+import org.astermail.android.mail.ExternalKeyPinUnavailableException
 import org.astermail.android.mail.MailRepository
+import org.astermail.android.mail.ratchet.PostQuantumUnavailableException
+import org.astermail.android.mail.ratchet.RatchetIdentityPinException
 import org.astermail.android.storage.SessionKeyStore
 import org.astermail.android.ui.common.app_toast
 import org.astermail.android.ui.mail.MessageAttachment
@@ -61,6 +68,7 @@ data class invite_card_input(
     val dmarc_result: String?,
     val timestamp: Long,
     val sender_identity_mismatch: Boolean,
+    val e2e_verified: Boolean,
 ) {
     val key: String
         get() = listOf(
@@ -71,6 +79,7 @@ data class invite_card_input(
             attachments.joinToString(",") { it.id },
             item_type,
             sender_identity_mismatch.toString(),
+            e2e_verified.toString(),
         ).joinToString("|")
 }
 
@@ -90,6 +99,7 @@ data class invite_card_state(
     val event: invite_stored_event? = null,
     val series: invite_stored_event? = null,
     val provenance: invite_provenance = untrusted_provenance,
+    val sender_proven: Boolean = false,
     val is_own_copy: Boolean = false,
     val calendar_ok: Boolean = false,
     val stored_answer: invite_answer? = null,
@@ -136,6 +146,25 @@ private fun invite_toast_message(kind: invite_toast_kind): Int = when (kind) {
     invite_toast_kind.calendar_failed -> R.string.itip_invite_card_calendar_failed
     invite_toast_kind.reply_address_unavailable -> R.string.itip_invite_card_reply_address_unavailable
     invite_toast_kind.reply_send_failed -> R.string.itip_invite_card_reply_send_failed
+}
+
+internal fun invite_reply_failure_text(context: Context, failure: Throwable, fallback: String): String {
+    val causes = generateSequence(failure) { it.cause }.take(8).toList()
+    causes.filterIsInstance<PostQuantumUnavailableException>().firstOrNull()?.let { refusal ->
+        val (message, addresses) = when {
+            refusal.downgraded.isNotEmpty() -> R.string.post_quantum_downgrade_message to refusal.downgraded
+            refusal.unverified.isNotEmpty() -> R.string.post_quantum_unverified_message to refusal.unverified
+            else -> R.string.post_quantum_unavailable_message to refusal.recipients
+        }
+        return fallback + " " + context.getString(message, addresses.joinToString(", "))
+    }
+    val explained = failure is EncryptionRequiredException || failure is E2eEncryptionException ||
+        failure is ExternalKeyChangedException || failure is ExternalKeyPinUnavailableException ||
+        causes.any { it is RatchetIdentityPinException }
+    if (explained && !failure.message.isNullOrBlank() && failure !is RatchetIdentityPinException) {
+        return failure.message.orEmpty()
+    }
+    return localized_api_error(context, failure, fallback)
 }
 
 private fun invite_party_label(party: itip_party): String {
@@ -198,8 +227,9 @@ class invite_card_view_model @Inject constructor(
             organizer = message.organizer?.email,
         )
 
-    private fun toast(kind: invite_toast_kind) {
-        app_toast.show(context.getString(invite_toast_message(kind)))
+    private fun toast(kind: invite_toast_kind, failure: Throwable? = null) {
+        val text = context.getString(invite_toast_message(kind))
+        app_toast.show(if (failure == null) text else invite_reply_failure_text(context, failure, text))
     }
 
     fun load(input: invite_card_input) {
@@ -260,6 +290,7 @@ class invite_card_view_model @Inject constructor(
                     event = event,
                     series = series,
                     provenance = provenance,
+                    sender_proven = invite_sender_proven(input.e2e_verified, input.is_external, input.sender_email),
                     is_own_copy = input.item_type == "sent",
                     calendar_ok = available,
                     stored_answer = answer,
@@ -289,8 +320,8 @@ class invite_card_view_model @Inject constructor(
         val current = _state.value
         val message = current.message ?: return
         if (current.load != invite_load_state.ready || message.method != itip_method.reply || !current.calendar_ok) return
-        val trusted_sender = invite_trusted_sender(current.provenance, current.sender_email)
-        val key = "${current.email_id}:${trusted_sender.orEmpty()}"
+        val proven_sender = invite_proven_sender(current)
+        val key = "${current.email_id}:${proven_sender.orEmpty()}"
         if (applied_reply == key) return
         applied_reply = key
         val event = current.event
@@ -298,7 +329,7 @@ class invite_card_view_model @Inject constructor(
             _state.update { it.copy(reply_note = R.string.itip_invite_card_reply_no_event) }
             return
         }
-        if (reply_from_sender(message, event.blob, trusted_sender) == null) {
+        if (reply_from_sender(message, event.blob, proven_sender) == null) {
             _state.update { it.copy(reply_note = R.string.itip_invite_card_reply_unmatched) }
             return
         }
@@ -306,7 +337,7 @@ class invite_card_view_model @Inject constructor(
         val self_email = identity.self_email
         val updated = invite_guard {
             calendar.with_session(write = true) { session ->
-                invite_store(session, own).apply_reply(message, event, trusted_sender, self_email, current.provenance.received_at)
+                invite_store(session, own).apply_reply(message, event, proven_sender, self_email, current.provenance.received_at)
             }
         }
         if (token != generation) return
@@ -451,7 +482,10 @@ class invite_card_view_model @Inject constructor(
                     next_state
                 }
             }
-            outcome.toast?.let { toast(it) }
+            outcome.toast
+                ?.takeUnless { it == invite_toast_kind.reply_send_failed && reply_limited }
+                ?.let { toast(it, outcome.failure) }
+            reply_limited = false
         }
     }
 
@@ -509,7 +543,11 @@ class invite_card_view_model @Inject constructor(
         }
     }
 
+    private var reply_limited = false
+
     private suspend fun send_reply(request: invite_reply_request): Boolean {
+        reply_limited = org.astermail.android.api.SendingLimitBus.block_send()
+        if (reply_limited) return false
         val ics = withContext(Dispatchers.Default) {
             build_itip_reply(
                 event = request.event,
@@ -544,6 +582,9 @@ class invite_card_view_model @Inject constructor(
                 sender_alias_hash = request.sender?.address_hash,
             )
         }
-        return result.isSuccess && result.getOrNull()?.success == true
+        val failure = result.exceptionOrNull()
+        reply_limited = org.astermail.android.is_sending_limited(failure)
+        if (failure != null && failure !is kotlinx.coroutines.CancellationException) throw failure
+        return result.getOrNull()?.success == true
     }
 }

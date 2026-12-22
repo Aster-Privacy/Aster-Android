@@ -21,6 +21,7 @@
 
 package org.astermail.android.mail.ratchet
 
+import org.junit.Assert.assertNotEquals
 import io.mockk.unmockkAll
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -185,5 +186,87 @@ class DeliveryLogTest {
         assertEquals(10, kept.size)
         assertTrue(kept.any { it.k == target.last() })
         assertTrue(kept.filter { it.s != "zzzzzzzz" }.all { it.t >= 11 })
+    }
+
+    private val identity = "BGsX0fLhLEJH+Lzm5WOkQPJ3A32BLeszoPShOUXYmMKWT+NC4v4af5uO5+tKfA+eFivOM1drMV7Oy7ZAaDe/UfU="
+    private val header_point = "BHzyexiNA09+ilI4AwS1GsPAiWnid/IbNaYLSPxHZpl4B3dVENuO0EApPZrGn3Qw27p9reY86YIpngS3nSJ4c9E="
+    private val nonce = "AAECAwQFBgcICQoL"
+
+    @Test
+    fun `positions match the web client`() {
+        assertEquals("LIZkcw6ZQlsiAJ3wjwY5pw", DeliveryLog.position(identity, header_point, 7, nonce))
+        assertNotEquals("LIZkcw6ZQlsiAJ3wjwY5pw", DeliveryLog.position(identity, header_point, 8, nonce))
+    }
+
+    @Test
+    fun `both spellings of a point share one position`() {
+        val other = java.util.Base64.getDecoder().decode(header_point)
+        for (index in 33 until 65) other[index] = (other[index].toInt() xor 0x55).toByte()
+
+        assertEquals(
+            DeliveryLog.position(identity, header_point, 7, nonce),
+            DeliveryLog.position(identity, java.util.Base64.getEncoder().encodeToString(other), 7, nonce),
+        )
+    }
+
+    @Test
+    fun `a malformed point or nonce has no position`() {
+        val point = java.util.Base64.getDecoder().decode(identity)
+        val short = java.util.Base64.getEncoder().encodeToString(point.copyOf(64))
+        val compressed = java.util.Base64.getEncoder().encodeToString(point.copyOf().also { it[0] = 2 })
+
+        assertNull(DeliveryLog.position(short, header_point, 7, nonce))
+        assertNull(DeliveryLog.position(identity, compressed, 7, nonce))
+        assertNull(DeliveryLog.position(identity, header_point, 7, "AAEC"))
+        assertNull(DeliveryLog.position(identity, "%%%", 7, nonce))
+        assertNull(DeliveryLog.position(null, header_point, 7, nonce))
+        assertNull(DeliveryLog.position(identity, header_point, -1, nonce))
+    }
+
+    @Test
+    fun `a held position decides for other bytes and fills in the new key`() {
+        val entries = DeliveryLog.read(null)
+        val position = DeliveryLog.position(identity, header_point, 7, nonce)!!
+        val first_key = "k".repeat(22)
+        val second_key = "j".repeat(22)
+        val first_item = DeliveryLog.item("a")
+        val second_item = DeliveryLog.item("b")
+        val tag = "s".repeat(8)
+
+        assertEquals(DeliveryVerdict.FIRST, DeliveryLog.judge(entries, first_key, first_item, tag, 10, true, position).verdict)
+        assertEquals(DeliveryVerdict.SAME_ITEM, DeliveryLog.judge(entries, first_key, first_item, tag, 11, true, position).verdict)
+        assertEquals(DeliveryVerdict.REPEAT, DeliveryLog.judge(entries, second_key, second_item, tag, 20, true, position).verdict)
+        assertEquals(DeliveryEntry(second_key, first_item, tag, 10), entries[second_key])
+        assertEquals(DeliveryVerdict.REPEAT, DeliveryLog.judge(entries, second_key, second_item, tag, 30, false).verdict)
+    }
+
+    @Test
+    fun `a claim without the key stores the position only`() {
+        val entries = DeliveryLog.read(null)
+        val position = DeliveryLog.position(identity, header_point, 7, nonce)!!
+        val key = "k".repeat(22)
+        val tag = "s".repeat(8)
+
+        val judged = DeliveryLog.judge(entries, key, DeliveryLog.item("a"), tag, 10, true, position, claims_key = false)
+
+        assertEquals(DeliveryVerdict.FIRST, judged.verdict)
+        assertEquals(setOf(position), entries.keys.toSet())
+        assertEquals(
+            DeliveryVerdict.REPEAT,
+            DeliveryLog.judge(entries, key, DeliveryLog.item("b"), tag, 20, true, position, claims_key = false).verdict,
+        )
+        assertEquals(setOf(position), entries.keys.toSet())
+    }
+
+    @Test
+    fun `an entry written before positions gains one for the same item`() {
+        val entries = DeliveryLog.read(null)
+        val key = "k".repeat(22)
+        val item = DeliveryLog.item("a")
+        val position = DeliveryLog.position(identity, header_point, 7, nonce)!!
+        DeliveryLog.judge(entries, key, item, "s".repeat(8), 10, true)
+
+        assertEquals(DeliveryVerdict.SAME_ITEM, DeliveryLog.judge(entries, key, item, "s".repeat(8), 20, true, position).verdict)
+        assertEquals(DeliveryEntry(position, item, "s".repeat(8), 10), entries[position])
     }
 }

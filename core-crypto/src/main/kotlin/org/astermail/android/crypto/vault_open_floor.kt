@@ -98,8 +98,9 @@ object VaultOpenFloor {
         plaintext: ByteArray? = null,
         recovered_write_count: Long? = null,
         bound: Boolean = true,
+        opened_for: String? = null,
     ) {
-        val account = current_account() ?: return
+        val account = opened_for?.takeIf { it.isNotBlank() } ?: current_account() ?: return
         val known = if (enforced) floor_iterations(account) else current_iterations[account]
         if (iterations == VaultKdf.LEVEL2_ITERATIONS || known == null) {
             record_iterations(account, iterations)
@@ -195,6 +196,6 @@ object VaultOpenFloor {
         if (vault_retires_unbound(vault)) record_unbound_retired(account)
     }
 
-    private fun current_account(): String? =
+    internal fun current_account(): String? =
         runCatching { account_source() }.getOrNull()?.takeIf { it.isNotBlank() }
 }

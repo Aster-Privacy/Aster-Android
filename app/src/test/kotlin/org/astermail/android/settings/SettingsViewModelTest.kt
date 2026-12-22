@@ -1101,6 +1101,49 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun `keeping a sender adds it to the synced list once`() = runTest {
+        coEvery { preferences_api.get_encrypted_preferences() } returns EncryptedPreferencesResponse()
+        coEvery { preferences_api.get_preferences_raw() } returns "{}"
+        coEvery { preferences_api.get_preferences() } returns UserPreferences()
+        vm.load_preferences(force = true)
+        advanceUntilIdle()
+        vm.save_preferences(vm.state.value.preferences!!.copy(kept_unsubscribe_senders = listOf("a@x.com")))
+        advanceUntilIdle()
+        val payloads = mutableListOf<String>()
+        coEvery { preferences_api.save_preferences_raw(capture(payloads)) } returns Unit
+
+        vm.keep_unsubscribe_sender(" News@Store.com ")
+        advanceUntilIdle()
+        vm.keep_unsubscribe_sender("news@store.com")
+        advanceUntilIdle()
+
+        assertEquals(listOf("a@x.com", "news@store.com"), vm.state.value.preferences?.kept_unsubscribe_senders)
+        assertEquals(SaveStatus.SAVED, vm.state.value.save_status)
+        assertEquals(1, payloads.size)
+        assertTrue(payloads.single().contains("news@store.com"))
+    }
+
+    @Test
+    fun `keeping a sender before preferences load asks to retry`() = runTest {
+        coEvery { preferences_api.get_encrypted_preferences() } throws RuntimeException("offline")
+        every { preferences_cache.read(any()) } returns null
+        every { context.getString(R.string.preferences_locked_retry) } returns "locked"
+        val target = new_vm()
+        target.load_preferences(force = true)
+        advanceUntilIdle()
+        io.mockk.clearMocks(preferences_api, answers = false, recordedCalls = true)
+
+        target.keep_unsubscribe_sender("news@store.com")
+        advanceUntilIdle()
+
+        assertEquals(SaveStatus.ERROR, target.state.value.save_status)
+        assertEquals("locked", target.state.value.error)
+        coVerify(exactly = 0) { preferences_api.save_encrypted_preferences(any()) }
+        coVerify(exactly = 0) { preferences_api.save_preferences(any()) }
+        coVerify(exactly = 0) { preferences_api.save_preferences_raw(any()) }
+    }
+
+    @Test
     fun `forget learned senders clears the list`() = runTest {
         coEvery { preferences_api.get_encrypted_preferences() } returns EncryptedPreferencesResponse()
         coEvery { preferences_api.get_preferences_raw() } returns "{}"
@@ -6410,5 +6453,127 @@ class SettingsViewModelTest {
         advanceUntilIdle()
         coVerify(exactly = 1) { settings_api.list_domains() }
         coVerify(exactly = 1) { preferences_api.get_display_address() }
+    }
+
+    private fun label_unread_vm(owner: String = "user_1", enabled: Boolean = true): SettingsViewModel {
+        coEvery { preferences_api.get_encrypted_preferences() } throws RuntimeException("offline")
+        every { session_key_store.get_user_id() } returns owner
+        cache_label_unread(owner, enabled)
+        return new_vm()
+    }
+
+    private fun cache_label_unread(owner: String, enabled: Boolean) {
+        every { preferences_cache.read(owner) } returns
+            kotlinx.serialization.json.Json { encodeDefaults = true }
+                .encodeToString(UserPreferences.serializer(), UserPreferences(sidebar_label_unread_count = enabled))
+    }
+
+    private fun tag_counts(vararg counts: Pair<String, Long?>) = org.astermail.android.api.tags.TagCountsResponse(
+        counts.map { (token, unread) -> org.astermail.android.api.tags.TagCountItem(token, 50, unread) },
+    )
+
+    @Test
+    fun `label unread counts are never requested while the setting is off`() = runTest {
+        val target = label_unread_vm(enabled = false)
+        advanceUntilIdle()
+        target.load_tags(force = true)
+        target.reload_tags_from_sync()
+        org.astermail.android.mail.TagCountEvents.notify_changed()
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { tags_api.get_tag_counts() }
+        assertTrue(target.state.value.tag_unread_counts.isEmpty())
+    }
+
+    @Test
+    fun `label unread counts keep only tags with unread conversations and never use the total`() = runTest {
+        coEvery { tags_api.get_tag_counts() } returns tag_counts("work" to 4L, "quiet" to 0L, "older" to null)
+        val target = label_unread_vm()
+        advanceUntilIdle()
+
+        assertEquals(mapOf("work" to 4), target.state.value.tag_unread_counts)
+    }
+
+    @Test
+    fun `turning the label unread setting on loads counts and turning it off clears them`() = runTest {
+        coEvery { tags_api.get_tag_counts() } returns tag_counts("work" to 4L)
+        val target = label_unread_vm(enabled = false)
+        advanceUntilIdle()
+
+        target.update_sidebar_state("sidebar_label_unread_count", true)
+        advanceUntilIdle()
+        assertEquals(true, target.state.value.preferences?.sidebar_label_unread_count)
+        assertEquals(mapOf("work" to 4), target.state.value.tag_unread_counts)
+
+        target.update_sidebar_state("sidebar_label_unread_count", false)
+        advanceUntilIdle()
+        assertTrue(target.state.value.tag_unread_counts.isEmpty())
+        coVerify(exactly = 1) { tags_api.get_tag_counts() }
+    }
+
+    @Test
+    fun `a burst of mail changes refreshes label unread counts once`() = runTest {
+        coEvery { tags_api.get_tag_counts() } returnsMany listOf(tag_counts("work" to 4L), tag_counts("work" to 1L))
+        val target = label_unread_vm()
+        advanceUntilIdle()
+
+        repeat(5) {
+            org.astermail.android.mail.TagCountEvents.notify_changed()
+            testScheduler.runCurrent()
+        }
+        target.load_tags(force = true)
+        advanceUntilIdle()
+
+        assertEquals(mapOf("work" to 1), target.state.value.tag_unread_counts)
+        coVerify(exactly = 2) { tags_api.get_tag_counts() }
+    }
+
+    @Test
+    fun `a failed label unread refresh keeps the shown counts`() = runTest {
+        coEvery { tags_api.get_tag_counts() } returns tag_counts("work" to 4L)
+        val target = label_unread_vm()
+        advanceUntilIdle()
+        coEvery { tags_api.get_tag_counts() } throws RuntimeException("offline")
+
+        org.astermail.android.mail.TagCountEvents.notify_changed()
+        advanceUntilIdle()
+
+        assertEquals(mapOf("work" to 4), target.state.value.tag_unread_counts)
+        coVerify(exactly = 2) { tags_api.get_tag_counts() }
+    }
+
+    @Test
+    fun `an account switch clears label unread counts before the next account loads`() = runTest {
+        coEvery { tags_api.get_tag_counts() } returns tag_counts("work" to 4L)
+        val target = label_unread_vm()
+        advanceUntilIdle()
+        assertEquals(mapOf("work" to 4), target.state.value.tag_unread_counts)
+
+        coEvery { tags_api.get_tag_counts() } returns tag_counts("home" to 2L)
+        cache_label_unread("user_2", true)
+        every { session_key_store.get_user_id() } returns "user_2"
+        target.reset_for_account_switch()
+        assertTrue(target.state.value.tag_unread_counts.isEmpty())
+        advanceUntilIdle()
+
+        assertEquals(mapOf("home" to 2), target.state.value.tag_unread_counts)
+    }
+
+    @Test
+    fun `a late label unread response from the previous account is dropped`() = runTest {
+        val late = kotlinx.coroutines.CompletableDeferred<org.astermail.android.api.tags.TagCountsResponse>()
+        coEvery { tags_api.get_tag_counts() } coAnswers {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { late.await() }
+        }
+        val target = label_unread_vm()
+        advanceUntilIdle()
+
+        cache_label_unread("user_2", false)
+        every { session_key_store.get_user_id() } returns "user_2"
+        target.reset_for_account_switch()
+        late.complete(tag_counts("work" to 4L))
+        advanceUntilIdle()
+
+        assertTrue(target.state.value.tag_unread_counts.isEmpty())
     }
 }

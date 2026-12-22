@@ -413,6 +413,22 @@ class MailRepositoryTest {
     }
 
     @Test
+    fun `reaction sealed for one account is not sent by the next account`() = runTest {
+        var account = "user_1"
+        every { session_key_store.get_user_id() } answers { account }
+        every { session_key_store.has_ratchet_keys() } returns true
+        coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any(), any(), any()) } coAnswers {
+            account = "user_2"
+            "sealed_reaction"
+        }
+
+        val err = repo.send_reaction("msg_1", "group_1", null, "friend@astermail.org", "x").exceptionOrNull()
+
+        assertTrue(err.toString(), err is org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException)
+        coVerify(exactly = 0) { send_api.react(any()) }
+    }
+
+    @Test
     fun `reaction sent after consent is sealed with the identity shown in the prompt`() = runTest {
         every { session_key_store.has_ratchet_keys() } returns true
         val sealed_with = mutableListOf<Map<String, String>?>()
@@ -7548,5 +7564,36 @@ class MailRepositoryTest {
         }
         coVerify(exactly = 0) { ratchet_encryptor.encrypt_envelope(any(), any(), any(), any()) }
         coVerify(exactly = 0) { send_api.react(any()) }
+    }
+
+    @Test
+    fun `run_pending_send stops and keeps the message when sending is limited`() = runTest {
+        org.astermail.android.api.SendingLimitBus.reset()
+        pending_send_dao.upsert(pending_row("pend_limited", draft_id = "draft_limited"))
+        every { session_key_store.has_ratchet_keys() } returns true
+        coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any()) } returns "enc_ratchet_body"
+        coEvery { send_api.send_simple(any()) } throws org.astermail.android.sending_limited_error()
+
+        val outcome = repo.run_pending_send("pend_limited")
+
+        assertEquals(PendingSendOutcome.FAILED, outcome)
+        assertEquals("failed", pending_send_dao.get_by_id("pend_limited")?.status)
+        assertFalse(repo.send_problem.value)
+        coVerify(exactly = 1) { send_api.send_simple(any()) }
+        coVerify(exactly = 0) { mail_api.delete_draft(any()) }
+    }
+
+    @Test
+    fun `a queued message still goes out when the known limit is out of date`() = runTest {
+        org.astermail.android.api.SendingLimitBus.on_status(limited = true, can_verify_by_upgrade = true)
+        pending_send_dao.upsert(pending_row("pend_paid", draft_id = "draft_paid"))
+        every { session_key_store.has_ratchet_keys() } returns true
+        coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any()) } returns "enc_ratchet_body"
+        coEvery { send_api.send_simple(any()) } returns SimpleSendResponse(success = true, message = "ok", mail_item_id = "m1")
+
+        val outcome = repo.run_pending_send("pend_paid")
+
+        org.astermail.android.api.SendingLimitBus.reset()
+        assertEquals(PendingSendOutcome.SENT, outcome)
     }
 }

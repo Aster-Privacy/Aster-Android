@@ -113,6 +113,53 @@ class invite_respond_test {
     }
 
     @Test
+    fun refused_send_keeps_the_reason() = runTest {
+        val refusal = IllegalStateException("refused")
+
+        val created = run_invite_respond(
+            request(attendee_response.accepted),
+            invite_store(fake_invite_backend(), own),
+            { throw refusal },
+            { },
+        )
+        val without_calendar = run_invite_respond(
+            request(attendee_response.accepted, calendar_ok = false),
+            null,
+            { throw refusal },
+            { },
+        )
+
+        assertEquals(refusal, created.failure)
+        assertEquals(refusal, without_calendar.failure)
+    }
+
+    @Test
+    fun reply_failure_text_names_the_reason() {
+        val context = io.mockk.mockk<android.content.Context>(relaxed = true)
+        io.mockk.every {
+            context.getString(org.astermail.android.R.string.post_quantum_unavailable_message, boss)
+        } returns "$boss has no keys"
+
+        assertEquals(
+            "Encryption is required",
+            invite_reply_failure_text(
+                context,
+                org.astermail.android.mail.EncryptionRequiredException("Encryption is required"),
+                "Not sent.",
+            ),
+        )
+        assertEquals(
+            "Not sent. $boss has no keys",
+            invite_reply_failure_text(
+                context,
+                org.astermail.android.mail.ratchet.PostQuantumUnavailableException(listOf(boss)),
+                "Not sent.",
+            ),
+        )
+        assertEquals("Not sent.", invite_reply_failure_text(context, IllegalStateException("internal"), "Not sent."))
+    }
+
+    @Test
     fun blocked_identity_never_sends() = runTest {
         val backend = fake_invite_backend()
         var calls = 0

@@ -612,4 +612,49 @@ class RatchetEncryptorIdentityPinTest {
             unmockkObject(RecoveryLane)
         }
     }
+
+    private suspend fun open_session() {
+        every { identity_pins.fingerprint_of(any()) } answers { firstArg<String?>()?.let { "fp:$it" } }
+        every { identity_pins.pinned_fingerprint(any()) } returns "fp:$recipient_identity_b64"
+        serve_bundle(bundle.signed_prekey_signature)
+        val saved = mutableListOf<RatchetState>()
+        coEvery { state_store.save(capture(saved)) } answers { }
+        assertNotNull(send().getOrThrow())
+        assertEquals(recipient_identity_b64, saved.last().bootstrap?.recipient_identity_key)
+        coEvery { state_store.load(any()) } answers {
+            saved.last().let { it.copy(dh_keypair = it.dh_keypair.copy()) }
+        }
+    }
+
+    private suspend fun send_plain(): Result<String?> = runCatching {
+        new_encryptor().encrypt_confirmed(sender_email, listOf(recipient_email), "again", allow_non_post_quantum = true)
+    }
+
+    private fun header_number(envelope: String): Int =
+        org.json.JSONObject(envelope).getJSONObject("recipients").let { it.getJSONObject(it.keys().next()) }
+            .getJSONObject("header").getInt("message_number")
+
+    @Test
+    fun `an open session to a key other than the saved one stops the send`() = runTest {
+        open_session()
+        every { identity_pins.pinned_fingerprint(any()) } returns "fp:newer"
+        every { identity_pins.evaluate(conversation_id, any(), recipient_identity_b64) } returns IdentityPinOutcome.CHANGED
+
+        assertTrue(send_plain().exceptionOrNull() is RatchetIdentityPinException)
+    }
+
+    @Test
+    fun `an open session to the saved key is reused`() = runTest {
+        open_session()
+
+        assertEquals(1, header_number(send_plain().getOrThrow()!!))
+    }
+
+    @Test
+    fun `an open session to another accepted key of the contact is reused`() = runTest {
+        open_session()
+        every { identity_pins.pinned_fingerprint(any()) } returns "fp:sibling"
+
+        assertEquals(1, header_number(send_plain().getOrThrow()!!))
+    }
 }

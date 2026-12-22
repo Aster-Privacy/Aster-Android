@@ -862,6 +862,7 @@ private fun AsterNavHost() {
     val theme_vm: ThemeViewModel = hiltViewModel()
     val lock_vm: AppLockViewModel = hiltViewModel()
     val is_ready by auth_gate.is_ready.collectAsStateWithLifecycle()
+    val keys_settled by auth_gate.keys_settled.collectAsStateWithLifecycle()
     val is_signed_in_state by auth_gate.is_signed_in.collectAsStateWithLifecycle()
     val is_locked by lock_vm.store.is_locked.collectAsStateWithLifecycle()
 
@@ -1132,7 +1133,7 @@ private fun AsterNavHost() {
     }
 
     org.astermail.android.ui.upgrade.ClientUpdatePrompt()
-    org.astermail.android.ui.upgrade.MailKeyUpgradePrompt(active = is_signed_in_state && is_ready && !is_locked)
+    org.astermail.android.ui.upgrade.MailKeyUpgradePrompt(active = is_signed_in_state && keys_settled && !is_locked)
 
     if (is_signed_in_state) {
         org.astermail.android.ui.upgrade.UpgradeHost(
@@ -1141,16 +1142,27 @@ private fun AsterNavHost() {
             },
         )
         org.astermail.android.billing.PlayBillingHost()
+        if (!is_locked) org.astermail.android.ui.common.sending_limit_host()
+        androidx.compose.runtime.LaunchedEffect(nav_controller) {
+            var on_billing = false
+            nav_controller.currentBackStackEntryFlow.collect { entry ->
+                val is_billing = entry.destination.route?.startsWith(routes.settings_detail("billing")) == true
+                if (on_billing && !is_billing) org.astermail.android.api.SendingLimitBus.request_refresh()
+                on_billing = is_billing
+            }
+        }
         androidx.compose.runtime.LaunchedEffect(Unit) {
             org.astermail.android.api.AuthEventBus.unauthorized.collect {
                 auth_gate.auth_repository.handle_unauthorized_signal()
             }
         }
-        androidx.compose.runtime.LaunchedEffect(Unit) {
+        androidx.compose.runtime.LaunchedEffect(keys_settled) {
+            if (!keys_settled) return@LaunchedEffect
             auth_gate.auth_repository.trigger_system_folder_bootstrap()
         }
         val ratchet_lifecycle_owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-        androidx.compose.runtime.LaunchedEffect(ratchet_lifecycle_owner) {
+        androidx.compose.runtime.LaunchedEffect(ratchet_lifecycle_owner, keys_settled) {
+            if (!keys_settled) return@LaunchedEffect
             ratchet_lifecycle_owner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
                 auth_gate.auth_repository.trigger_ratchet_bootstrap()
             }
@@ -2924,11 +2936,11 @@ private fun InboxWithDrawer(nav_controller: NavHostController) {
             id = label.label_token,
             label = readable_name ?: drawer_context.getString(R.string.folder_decrypt_failed),
             icon = if (org.astermail.android.folders.is_folder_protected(label)) TablerIcons.Lock else TablerIcons.Folder,
-            count = if (org.astermail.android.folders.requires_unlock(label)) {
-                0
-            } else {
-                ((label.unread_count?.toInt() ?: 0) + (label_unread_deltas[label.label_token] ?: 0)).coerceAtLeast(0)
-            },
+            count = org.astermail.android.labels.folder_unread_badge(
+                label,
+                label_unread_deltas,
+                org.astermail.android.folders.requires_unlock(label),
+            ),
             depth = node.depth,
             trail = node.trail,
             has_next = node.has_next,
@@ -3010,7 +3022,18 @@ private fun InboxWithDrawer(nav_controller: NavHostController) {
         org.astermail.android.ui.drawer.tag_parent_options(tag_index)
     }
 
-    val api_labels = remember(tag_index, settings_state.labels, drawer_context) {
+    val show_label_unread = settings_state.preferences?.sidebar_label_unread_count == true
+    val label_row_deltas = if (show_label_unread) label_unread_deltas else emptyMap()
+
+    val api_labels = remember(
+        tag_index,
+        settings_state.labels,
+        settings_state.tag_unread_counts,
+        show_label_unread,
+        label_row_deltas,
+        lock_revision,
+        drawer_context,
+    ) {
         val tag_nodes = tag_index.nodes
         val label_decrypt_failed = drawer_context.getString(R.string.label_decrypt_failed)
         val from_tags = tag_nodes
@@ -3036,6 +3059,11 @@ private fun InboxWithDrawer(nav_controller: NavHostController) {
                     trail = node.trail,
                     has_next = node.has_next,
                     parent_token = tag_index.parent_of(tag.tag_token),
+                    count = org.astermail.android.labels.tag_unread_badge(
+                        show_label_unread,
+                        settings_state.tag_unread_counts,
+                        tag.tag_token,
+                    ),
                 )
             }
         val visible_labels = org.astermail.android.labels.label_rows(settings_state.labels)
@@ -3055,6 +3083,15 @@ private fun InboxWithDrawer(nav_controller: NavHostController) {
                     color_hex = own_color,
                     can_move_up = idx > 0,
                     can_move_down = idx < visible_labels.lastIndex,
+                    count = if (show_label_unread) {
+                        org.astermail.android.labels.folder_unread_badge(
+                            label,
+                            label_row_deltas,
+                            org.astermail.android.folders.requires_unlock(label),
+                        )
+                    } else {
+                        0
+                    },
                 )
             }
         from_tags + from_labels

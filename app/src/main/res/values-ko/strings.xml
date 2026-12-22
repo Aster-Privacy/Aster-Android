@@ -36,6 +36,7 @@
     <string name="remove">제거</string>
     <string name="revoke">취소</string>
     <string name="unsubscribe">구독 취소</string>
+    <string name="unsubscribe_keep">유지</string>
 
     <string name="welcome_tagline">Aster에 오신 것을 환영합니다</string>
     <string name="welcome_subtitle">프라이빗하고 편리한 암호화 메일.</string>
@@ -313,6 +314,7 @@
     <string name="draft_saved">초안을 저장했습니다</string>
     <string name="e2e_recipient_description">이 수신자에게 보내는 메시지는 상대방의 신원 키로 암호화됩니다. 상대방만 읽을 수 있습니다.</string>
     <string name="transit_recipient_description">이 수신자에게 보내는 메시지는 TLS로 전송 중 암호화됩니다. 수신자의 서버에서 읽을 수도 있습니다.</string>
+    <string name="transit_from_aster_description">이 메시지는 Aster에서 보낸 것이므로 Aster는 보낼 때 그 내용을 알고 있었습니다. 전송 중에는 보호되지만 종단간 암호화되지는 않습니다.</string>
     <string name="format">서식</string>
     <string name="bold">굵게</string>
     <string name="italic">기울임꼴</string>
@@ -1380,7 +1382,7 @@
     <string name="post_quantum_downgrade_title">예상된 양자 내성 키 없이 보낼까요?</string>
     <string name="post_quantum_downgrade_message">%1$s 계정은 양자 내성 키를 게시하지만, 이 메시지에 전달된 키 번들에는 양자 내성 키가 없습니다. 서버 문제일 수도 있고 키 조회가 조작되었을 수도 있습니다. 양자 내성 보호를 유지하려면 취소하고 나중에 다시 시도하세요.</string>
     <string name="post_quantum_unverified_title">양자 내성 암호화 없이 보낼까요?</string>
-    <string name="post_quantum_unverified_message">%1$s에게 양자 내성 키가 있지만 Aster가 해당 키의 진위를 확인하지 못해 이 메시지에는 표준 종단 간 암호화만 사용할 수 있습니다. 잠시 후 다시 시도하거나 상대방에게 Aster를 열어 키를 다시 게시해 달라고 요청하세요.</string>
+    <string name="post_quantum_unverified_message">Aster가 %1$s의 양자 내성 키를 확인하지 못해 이 메시지에는 표준 종단 간 암호화만 사용할 수 있습니다. 잠시 후 다시 시도하거나 상대방에게 Aster를 열어 키를 다시 게시해 달라고 요청하세요.</string>
     <string name="key_trust_change_title">암호화 키가 변경됨</string>
     <string name="key_trust_change_message">마지막 조회 이후 %1$s의 암호화 키가 바뀌었습니다. 보내기 전에 다른 경로로 수신자와 새 지문을 확인하세요.</string>
     <string name="key_trust_change_detail">%1$s: 이전 %2$s, 현재 %3$s.</string>
@@ -2062,6 +2064,11 @@
     <string name="remote_image_prefetch_needs_always">이 기능을 사용하려면 원격 이미지 불러오기를 항상 불러오기로 설정하세요.</string>
     <string name="remote_image_clear_title">저장된 이미지 지우기</string>
     <string name="remote_image_clear_subtitle">이 기기에 저장된 이미지를 삭제합니다.</string>
+    <string name="trusted_image_domains_label">신뢰하는 이미지 도메인</string>
+    <string name="trusted_image_domains_description">이 도메인에서 온 인증된 이메일에서는 이미지를 자동으로 불러옵니다.</string>
+    <string name="trusted_image_domains_empty">신뢰하는 도메인이 없습니다. 추가하려면 이미지가 숨겨진 이메일을 여세요.</string>
+    <string name="trusted_image_domains_full">도메인은 최대 %1$d개까지 신뢰할 수 있습니다. 다른 도메인을 추가하려면 설정에서 하나를 삭제하세요.</string>
+    <string name="trusted_image_domains_remove">%1$s 삭제</string>
     <string name="remote_image_cache_cleared">저장된 이미지를 지웠습니다</string>
     <string name="block_remote_images_subtitle_security">외부 서버에 호스팅된 이미지를 이메일에서 불러오지 않습니다</string>
     <string name="block_remote_images_info_title">원격 이미지 차단</string>
@@ -3073,6 +3080,7 @@
     <string name="translation_storage_removed">언어 팩을 삭제했습니다</string>
     <string name="translation_offer_download">이 메시지는 %1$s입니다. 번역하면 언어 팩을 다운로드합니다.</string>
     <string name="translation_bar_translate_to">%1$s(으)로 번역</string>
+    <string name="translation_message_language">메시지 언어</string>
     <string name="translation_bar_translated_from">%1$s에서 번역됨</string>
     <string name="translation_bar_downloading">%1$s 언어 팩 다운로드 중</string>
     <string name="contact_support">고객 지원에 문의</string>
@@ -3588,6 +3596,7 @@
     <string name="outbox_failed_detail">제목: %1$s\n받는 사람: %2$s</string>
     <string name="outbox_failed_waiting">대기 중인 보내지 않은 메시지: %1$d개</string>
     <string name="outbox_failed_reason_post_quantum">받는 사람이 아직 양자 내성 키를 게시하지 않아 Aster가 이 메시지를 보내지 않았습니다. 표준 종단 간 암호화로 보내려면 그대로 보내기를 탭하세요.</string>
+    <string name="outbox_failed_reason_post_quantum_unverified">받는 사람의 양자 내성 키를 확인하지 못해 Aster가 이 메시지를 보내지 않았습니다. 표준 종단 간 암호화로 보내려면 그대로 보내기를 탭하세요.</string>
     <string name="outbox_failed_reason_identity">받는 사람의 암호화 키가 변경되어 Aster가 이 메시지를 보내지 않았습니다. 보내려면 받은편지함에서 키 변경을 확인한 다음 재시도를 탭하세요.</string>
     <string name="outbox_failed_reason_encryption">Aster가 받는 사람을 위해 이 메시지를 암호화하지 못했습니다. 다시 시도하거나 메시지를 삭제할 수 있습니다.</string>
     <string name="outbox_failed_reason_sender_refused">Aster가 보낸 사람 필드의 주소로 이 메시지를 보낼 수 없습니다. 메시지를 보내려면 임시 보관함에서 메시지를 열고 다른 주소를 선택하세요.</string>
@@ -3929,6 +3938,8 @@
     <string name="review_keys_left_locked">암호화 키는 유지되었지만 아직 이전 비밀번호로 잠겨 있습니다. 메일을 읽으려면 배너에서 데이터 복구를 선택하고 그 비밀번호를 입력하세요.</string>
     <string name="date_headers">날짜 제목</string>
     <string name="date_headers_description">이메일을 오늘, 어제, 지난주 같은 제목 아래로 묶습니다. 제목으로 각 그룹을 접을 수 있습니다.</string>
+    <string name="show_label_unread_count">라벨에 읽지 않은 수 표시</string>
+    <string name="show_label_unread_count_description">사이드바의 각 라벨 옆에 읽지 않은 대화 수를 표시합니다.</string>
     <string name="date_group_today">오늘</string>
     <string name="date_group_yesterday">어제</string>
     <string name="date_group_this_week">이번 주</string>
@@ -3964,4 +3975,10 @@
     <string name="announcement_new_domain_support_title">도메인 이전 후원하기</string>
     <string name="announcement_new_domain_support_body">Aster는 이 도메인에 %1$s를 투자했습니다. Aster를 후원하려면 유료 요금제를 선택하세요.</string>
     <string name="announcement_new_domain_support_paid">Aster는 이 도메인에 %1$s를 투자했습니다. 이용 중인 유료 요금제가 이 작업에 도움이 됩니다. 감사합니다.</string>
+    <string name="sending_limited_title">보내기가 제한됨</string>
+    <string name="sending_limited_body_upgrade">평소와 다른 활동을 검토하는 동안 이 계정의 보내기를 제한했습니다. 모든 메일을 계속 읽고 검색하고 내보낼 수 있습니다. 유료 요금제로 업그레이드하면 계정이 인증되고 보내기가 다시 켜집니다.</string>
+    <string name="sending_limited_body">평소와 다른 활동을 검토하는 동안 이 계정의 보내기를 제한했습니다. 모든 메일을 계속 읽고 검색하고 내보낼 수 있습니다.</string>
+    <string name="sending_limited_upgrade_action">업그레이드하여 인증</string>
+    <string name="alias_removed_for_safety">안전을 위해 삭제됨</string>
+    <string name="alias_removed_for_safety_description">이 별칭은 다른 사람을 사칭하는 데 사용될 수 있는 것으로 보여 삭제되었습니다.</string>
 </resources>

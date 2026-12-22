@@ -393,7 +393,7 @@ private fun signature_edit_modal(
                     selected = alias_id == null,
                     on_click = { alias_id = null },
                 )
-                aliases.filter { it.is_enabled && it.address.contains('@') }.forEach { a ->
+                aliases.filter { it.can_send && it.address.contains('@') }.forEach { a ->
                     val in_use_by_other = all_signatures.any {
                         it.alias_id == a.id && it.id != initial?.id
                     }

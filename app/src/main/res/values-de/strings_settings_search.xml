@@ -24,6 +24,7 @@
     <string name="search_keywords_mail_rules">Filter, E-Mail-Filter, Regel, Regeln, Automatisierung, E-Mails sortieren</string>
     <string name="search_keywords_sender_filters">Spam, Junk, abbestellen, Absender, Newsletter</string>
     <string name="search_keywords_labels">Tags, Schlagwort, Farbmarkierung, kategorisieren</string>
+    <string name="search_keywords_more_label_unread">ungelesen, Anzahl ungelesen, Zähler, Label-Zähler, Tag-Zähler, Zahl neben Label, Seitenleiste</string>
     <string name="search_keywords_folders">Verzeichnisse, organisieren, Postfach</string>
     <string name="search_keywords_import">migrieren, Migration, übertragen, E-Mails umziehen</string>
     <string name="search_keywords_export">Sicherung, Backup, herunterladen, Archiv, E-Mails speichern</string>
@@ -57,6 +58,7 @@
     <string name="search_keywords_app_lock">App-Sperre, Sperre, PIN, Code, Biometrie, Fingerabdruck, Gesichtsentsperrung, Displaysperre</string>
     <string name="search_keywords_passkeys">Passkey, Sicherheitsschlüssel, Hardwareschlüssel</string>
     <string name="search_keywords_remote_images">Tracker, Tracking-Pixel, Zählpixel, externe Inhalte, Bilder</string>
+    <string name="search_keywords_trusted_image_domains">vertrauenswürdige Domains, Bilder immer laden, erlaubte Domains, Bildausnahmen</string>
     <string name="search_keywords_spam">Spam, Junk, Spamfilter</string>
     <string name="search_keywords_haptics">Vibration, vibrieren, Haptik</string>
     <string name="search_keywords_threads">Konversationen, Threads, Unterhaltungsansicht, Nachrichten gruppieren</string>

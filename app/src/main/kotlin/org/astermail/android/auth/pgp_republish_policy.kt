@@ -50,6 +50,18 @@ enum class PgpRepublishDecision {
 class PgpRepublishBlocked(val decision: PgpRepublishDecision) :
     IllegalStateException("pgp republish skipped: ${decision.name.lowercase()}")
 
+class PgpPublishNeedsProof(cause: Throwable) :
+    IllegalStateException("pgp publish needs a recent sign-in", cause)
+
+enum class KeyPublishMoment {
+    BACKGROUND,
+    UNLOCKED,
+    SIGNED_IN,
+}
+
+fun publish_needs_proof(error: Throwable): Boolean =
+    error is ApiError.ForbiddenError && error.code == "STEP_UP_REQUIRED"
+
 fun pgp_key_packet_is_non_standard(version: Int, algorithm: Int): Boolean =
     version == PGP_KEY_VERSION_4 && algorithm in setOf(
         PGP_ALGORITHM_X25519,

@@ -465,19 +465,19 @@ private fun compose_screen_content(
         val options = mutableListOf<String>()
         if (user_email.isNotBlank()) options.add(user_email)
         settings_state.aliases
-            .filter { it.is_enabled && !it.decryption_failed && is_sendable_address(it.address) }
+            .filter { it.can_send && !it.decryption_failed && is_sendable_address(it.address) }
             .forEach { alias ->
                 val addr = alias.address
                 if (addr !in options) options.add(addr)
             }
         settings_state.custom_domain_addresses
-            .filter { it.is_enabled && !it.decryption_failed && is_sendable_address(it.address) }
+            .filter { it.can_send && !it.decryption_failed && is_sendable_address(it.address) }
             .forEach { addr_info ->
                 val addr = addr_info.address
                 if (addr !in options) options.add(addr)
             }
         settings_state.ghost_aliases
-            .filter { it.is_enabled && !it.decryption_failed && is_sendable_address(it.address) }
+            .filter { it.can_send && !it.decryption_failed && is_sendable_address(it.address) }
             .forEach { ghost ->
                 val addr = ghost.address
                 if (addr !in options) options.add(addr)
@@ -513,9 +513,9 @@ private fun compose_screen_content(
         } else {
             null
         }
-        val disabled = settings_state.aliases.filterNot { it.is_enabled }.map { it.address } +
-            settings_state.custom_domain_addresses.filterNot { it.is_enabled }.map { it.address } +
-            settings_state.ghost_aliases.filterNot { it.is_enabled }.map { it.address }
+        val disabled = settings_state.aliases.filterNot { it.can_send }.map { it.address } +
+            settings_state.custom_domain_addresses.filterNot { it.can_send }.map { it.address } +
+            settings_state.ghost_aliases.filterNot { it.can_send }.map { it.address }
         base_alias_options + catch_all_sender_options(
             unlocked = catch_all_unlocked,
             domains = settings_state.domains,
@@ -1107,12 +1107,8 @@ private fun compose_screen_content(
         val refusal = generateSequence(t) { it.cause }.take(8)
             .filterIsInstance<org.astermail.android.mail.ratchet.PostQuantumUnavailableException>()
             .firstOrNull() ?: return false
-        val coverage = org.astermail.android.mail.ratchet.PostQuantumCoverage(
-            missing = refusal.recipients,
-            unverified = if (refusal.keys_unverified) refusal.recipients else emptyList(),
-            identities = refusal.identities,
-        )
-        post_quantum_downgraded = emptyList()
+        val coverage = refusal.coverage()
+        post_quantum_downgraded = coverage.downgraded
         post_quantum_unverified = coverage.unverified
         post_quantum_shown = coverage.consent()
         post_quantum_missing = coverage.missing
@@ -2243,6 +2239,19 @@ private fun compose_screen_content(
         mail_vm.reopen_draft_session(draft_session_id, current_draft_id)
         schedule_draft_save()
     }
+    fun show_send_failure(t: Throwable) {
+        if (org.astermail.android.is_sending_limited(t)) {
+            send_error = null
+            send_error_upgrade = false
+            return
+        }
+        send_error = org.astermail.android.localized_api_error(
+            context,
+            t,
+            context.getString(R.string.send_problem_failed_message),
+        )
+        send_error_upgrade = org.astermail.android.billing.is_upgrade_error(t, plan_state.limits?.plan_code)
+    }
     fun launch_send(block: suspend () -> Unit) {
         scope.launch {
             try {
@@ -2253,11 +2262,7 @@ private fun compose_screen_content(
                 is_sending = false
                 send_lock.set(false)
                 reopen_draft_after_failed_send()
-                send_error = org.astermail.android.localized_api_error(
-                    context,
-                    t,
-                    context.getString(R.string.send_problem_failed_message),
-                )
+                show_send_failure(t)
             }
         }
     }
@@ -2357,8 +2362,7 @@ private fun compose_screen_content(
                     send_lock.set(false)
                     reopen_draft_after_failed_send()
                     if (prompt_post_quantum_again(t)) return@fold
-                    send_error = org.astermail.android.localized_api_error(context, t, context.getString(R.string.send_problem_failed_message))
-                    send_error_upgrade = org.astermail.android.billing.is_upgrade_error(t, plan_state.limits?.plan_code)
+                    show_send_failure(t)
                 },
             )
         }
@@ -2393,6 +2397,7 @@ private fun compose_screen_content(
             }
             send_gate_action.proceed -> Unit
         }
+        if (org.astermail.android.api.SendingLimitBus.block_send()) return
         if (!send_lock.compareAndSet(false, true)) return
         to_input.trim().let { if (it.isNotEmpty() && is_valid_email_chip(it)) { to_chips = to_chips + extract_chip_address(it); to_input = "" } }
         cc_input.trim().let { if (it.isNotEmpty() && is_valid_email_chip(it)) { cc_chips = cc_chips + extract_chip_address(it); cc_input = "" } }
@@ -2620,7 +2625,7 @@ private fun compose_screen_content(
                     },
                     onFailure = { t ->
                         reopen_draft_after_failed_send()
-                        send_error = org.astermail.android.localized_api_error(context, t, context.getString(R.string.send_problem_failed_message))
+                        show_send_failure(t)
                     },
                 )
                 return@launch
@@ -2752,8 +2757,7 @@ private fun compose_screen_content(
                     onFailure = { t ->
                         reopen_draft_after_failed_send()
                         if (prompt_post_quantum_again(t)) return@fold
-                        send_error = org.astermail.android.localized_api_error(context, t, context.getString(R.string.send_problem_failed_message))
-                        send_error_upgrade = org.astermail.android.billing.is_upgrade_error(t, plan_state.limits?.plan_code)
+                        show_send_failure(t)
                     },
                 )
                 return@launch
@@ -2806,8 +2810,7 @@ private fun compose_screen_content(
                     onFailure = { t ->
                         reopen_draft_after_failed_send()
                         if (prompt_post_quantum_again(t)) return@fold
-                        send_error = org.astermail.android.localized_api_error(context, t, context.getString(R.string.send_problem_failed_message))
-                        send_error_upgrade = org.astermail.android.billing.is_upgrade_error(t, plan_state.limits?.plan_code)
+                        show_send_failure(t)
                     },
                 )
             } else {

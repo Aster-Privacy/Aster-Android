@@ -111,6 +111,17 @@ fun resolve_pgp_body_fields(
     return PgpBodyFields(body_text, body_html, pgp_encrypted, pgp_signature)
 }
 
+fun is_body_still_encrypted(body_text: String, body_html: String?): Boolean {
+    if (body_starts_with(body_text, PGP_ENCRYPTED_MESSAGE_HEADER)) return true
+    if (is_encrypted_mime(body_text)) return true
+    if (body_html == null) return false
+    if (body_starts_with(body_html, PGP_ENCRYPTED_MESSAGE_HEADER) || is_encrypted_mime(body_html)) return true
+    return !is_quoted_inline_pgp(body_text, body_html) && inline_pgp_html_armor(body_html) != null
+}
+
+private fun is_encrypted_mime(body: String): Boolean =
+    MimeParser.looks_like_mime(body) && body.contains("multipart/encrypted", ignoreCase = true)
+
 fun pgp_placeholder_envelope_of(
     subject: String,
     body_text: String,
