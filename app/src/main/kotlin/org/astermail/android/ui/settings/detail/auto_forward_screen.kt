@@ -45,12 +45,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -241,6 +243,7 @@ private fun forwarding_rule_summary(rule: ForwardingRule): String {
         conditions = conditions,
         actions = rule.forward_to,
         joiner = stringResource(if (any) R.string.mail_rules_or else R.string.mail_rules_and),
+        rtl = LocalLayoutDirection.current == LayoutDirection.Rtl,
     )
 }
 
