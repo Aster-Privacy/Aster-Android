@@ -58,6 +58,7 @@
     <string name="search_keywords_app_lock">アプリロック, ロック, PIN, パスコード, 生体認証, 指紋, 顔認証, 画面ロック</string>
     <string name="search_keywords_passkeys">パスキー, セキュリティキー, ハードウェアキー</string>
     <string name="search_keywords_remote_images">トラッカー, トラッキングピクセル, リモートコンテンツ, 画像</string>
+    <string name="search_keywords_trusted_image_domains">信頼するドメイン, 画像を常に読み込む, 許可したドメイン, 画像の例外</string>
     <string name="search_keywords_spam">迷惑メール, ジャンク, スパムフィルタ</string>
     <string name="search_keywords_haptics">バイブレーション, 振動, 触覚</string>
     <string name="search_keywords_threads">スレッド, 会話表示, メッセージをまとめる</string>

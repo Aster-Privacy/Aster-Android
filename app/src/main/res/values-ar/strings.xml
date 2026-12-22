@@ -2093,6 +2093,11 @@
     <string name="remote_image_prefetch_needs_always">لاستخدام هذا الخيار، اضبط تحميل الصور البعيدة على التحميل دائمًا.</string>
     <string name="remote_image_clear_title">مسح الصور المحفوظة</string>
     <string name="remote_image_clear_subtitle">يحذف الصور المحفوظة على هذا الجهاز.</string>
+    <string name="trusted_image_domains_label">النطاقات الموثوقة للصور</string>
+    <string name="trusted_image_domains_description">تُحمَّل الصور تلقائيًا في الرسائل التي تم التحقق منها من هذه النطاقات.</string>
+    <string name="trusted_image_domains_empty">ليس لديك نطاقات موثوقة. لإضافة نطاق، افتح رسالة تحتوي على صور مخفية.</string>
+    <string name="trusted_image_domains_full">الحد الأقصى للنطاقات الموثوقة هو %1$d. لإضافة نطاق آخر، أزل أحدها من الإعدادات.</string>
+    <string name="trusted_image_domains_remove">إزالة %1$s</string>
     <string name="remote_image_cache_cleared">تم مسح الصور المحفوظة</string>
     <string name="block_remote_images_subtitle_security">منع الرسائل من تحميل الصور المستضافة على خوادم خارجية</string>
     <string name="block_remote_images_info_title">حظر الصور البعيدة</string>

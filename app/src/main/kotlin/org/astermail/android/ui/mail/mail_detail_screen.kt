@@ -110,6 +110,7 @@ import org.astermail.android.security.LockdownStore
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -414,6 +415,9 @@ internal fun count_external_content(html: String, report: EmailHtmlSanitizer.Tra
     }
     return ExternalContentCounts(report.image_count, report.pixel_count, fonts, css, items)
 }
+
+internal fun offered_image_domain(domain: String?, counts: ExternalContentCounts): String? =
+    domain.takeIf { counts.image_count > 0 }
 
 internal data class MessageContentAnalysis(
     val tracker_report: EmailHtmlSanitizer.TrackerReport = EmailHtmlSanitizer.TrackerReport(),
@@ -952,6 +956,9 @@ fun MailDetailScreen(
     val inbox_state_for_folder by mail_vm.inbox_state.collectAsStateWithLifecycle()
     val is_in_spam_folder = inbox_state_for_folder.current_folder == "spam"
     val is_spam = is_spam_override ?: ((api_item?.is_spam == true) || is_in_spam_folder)
+    val trusted_image_domains = remember(settings_state.preferences, lockdown, traffic_blocks_external, is_spam) {
+        usable_trusted_image_domains(settings_state.preferences, lockdown, traffic_blocks_external, is_spam)
+    }
     val current_account by settings_vm.account_store.current_account.collectAsStateWithLifecycle()
     val my_email = current_account?.email?.lowercase().orEmpty()
     val my_profile_pic = settings_state.user?.profile_picture?.takeIf { it.isNotBlank() }
@@ -1088,6 +1095,7 @@ fun MailDetailScreen(
     var show_encryption_dropdown by remember { mutableStateOf(false) }
     var hidden_group_revealed by rememberSaveable(email_id) { mutableStateOf(false) }
     var allow_external_ids by remember(email_id) { mutableStateOf(emptySet<String>()) }
+    var domain_image_ids by remember(email_id) { mutableStateOf(emptySet<String>()) }
     var dismissed_unsub_ids by remember(email_id) { mutableStateOf(emptySet<String>()) }
     val unsubscribed_tokens by subscriptions_vm.unsubscribed_tokens.collectAsStateWithLifecycle()
     LaunchedEffect(email_id) { subscriptions_vm.refresh_unsubscribed() }
@@ -1684,7 +1692,7 @@ fun MailDetailScreen(
                 is_thread_pgp = is_thread_pgp,
                 categories_enabled = categories_enabled,
                 block_external_images = block_external_images,
-                allow_external_ids = allow_external_ids,
+                allow_external_ids = allow_external_ids + domain_image_ids,
                 image_grant_allowed = image_grant_allowed,
                 settings_state = settings_state,
                 is_spam = is_spam,
@@ -2035,6 +2043,26 @@ fun MailDetailScreen(
                                         ),
                                     )
                                 }
+                            },
+                            trusted_image_domains = trusted_image_domains,
+                            on_trust_image_domain = { domain ->
+                                val base = settings_state.preferences
+                                val trusted = trusted_image_domains
+                                if (base != null && trusted != null && domain !in trusted) {
+                                    if (trusted.size >= MAX_TRUSTED_IMAGE_DOMAINS) {
+                                        show_toast(
+                                            context.getString(
+                                                R.string.trusted_image_domains_full,
+                                                MAX_TRUSTED_IMAGE_DOMAINS,
+                                            ),
+                                        )
+                                    } else {
+                                        settings_vm.save_preferences(base.copy(trusted_image_domains = trusted + domain))
+                                    }
+                                }
+                            },
+                            on_domain_images = { loads ->
+                                domain_image_ids = if (loads) domain_image_ids + msg.id else domain_image_ids - msg.id
                             },
                             on_disable_low_network = {
                                 allow_external_ids = allow_external_ids + msg.id
@@ -3767,6 +3795,9 @@ internal fun expanded_message(
     offer_load_once: Boolean = true,
     on_load_external: () -> Unit = {},
     on_always_allow_external: () -> Unit = {},
+    trusted_image_domains: List<String>? = null,
+    on_trust_image_domain: (String) -> Unit = {},
+    on_domain_images: (Boolean) -> Unit = {},
     on_disable_low_network: () -> Unit = {},
     show_unsub: Boolean = true,
     on_dismiss_unsub: () -> Unit = {},
@@ -4288,7 +4319,56 @@ internal fun expanded_message(
             )
         }
 
-        val show_external_banner = external_counts.total > 0 && !allow_external
+        val phishing_key = remember(msg.id, msg.body_html, msg.body, msg.sender_email, is_system, auth_status) {
+            card_analysis_memo.key_of(msg.id, msg.body_html) * 31L +
+                listOf(msg.body, msg.sender_email, is_system, auth_status).hashCode().toLong()
+        }
+        val phishing_result by key(phishing_key) {
+            produceState(
+                initialValue = if (is_system) null else card_analysis_memo.phishing_get(phishing_key),
+                phishing_key,
+            ) {
+                if (is_system) {
+                    value = null
+                    return@produceState
+                }
+                val cached = card_analysis_memo.phishing_get(phishing_key)
+                if (cached != null) {
+                    value = cached
+                    return@produceState
+                }
+                value = withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    org.astermail.android.security.analyze_email(
+                        html_content = msg.body_html.orEmpty(),
+                        text_content = msg.body,
+                        sender_name = msg.sender_name,
+                        sender_email = msg.sender_email,
+                        is_external = true,
+                        spf_result = msg.spf_result,
+                        dkim_result = msg.dkim_result,
+                        dmarc_result = msg.dmarc_result,
+                    )
+                }
+                value?.let { card_analysis_memo.phishing_put(phishing_key, it) }
+            }
+        }
+        val phishing_snapshot = phishing_result
+        val contacts_ready by org.astermail.android.security.SenderTrustStore.contacts_loaded.collectAsStateWithLifecycle()
+        val image_domain = decide_image_domain(
+            message = if (is_own_message) null else msg.trust_message,
+            trust = trust,
+            contacts_ready = contacts_ready,
+            has_other_warning = message_trust != null || identity_changed || sender_unauthenticated,
+            content_level = phishing_snapshot?.level,
+            trusted_domains = trusted_image_domains,
+        )
+        val loads_external = allow_external || image_domain.loads_images
+        DisposableEffect(msg.id, image_domain.loads_images) {
+            on_domain_images(image_domain.loads_images)
+            onDispose { on_domain_images(false) }
+        }
+
+        val show_external_banner = external_counts.total > 0 && !loads_external
 
         AnimatedVisibility(
             visible = show_external_banner,
@@ -4306,6 +4386,8 @@ internal fun expanded_message(
                     counts = external_counts,
                     on_allow_once = if (offer_load_once) on_load_external else null,
                     on_always_allow = if (offer_always_allow) on_always_allow_external else null,
+                    trust_domain = offered_image_domain(image_domain.domain, external_counts),
+                    on_trust_domain = on_trust_image_domain,
                     on_show_trackers = if (tracker_report.total > 0) ({ show_tracker_details = true }) else null,
                 )
             }
@@ -4323,38 +4405,6 @@ internal fun expanded_message(
         }
         sender_trust_banner(trust)
 
-        val phishing_key = remember(msg.id, msg.body_html, msg.body, msg.sender_email, is_system, auth_status) {
-            card_analysis_memo.key_of(msg.id, msg.body_html) * 31L +
-                listOf(msg.body, msg.sender_email, is_system, auth_status).hashCode().toLong()
-        }
-        val phishing_result by produceState(
-            initialValue = if (is_system) null else card_analysis_memo.phishing_get(phishing_key),
-            phishing_key,
-        ) {
-            if (is_system) {
-                value = null
-                return@produceState
-            }
-            val cached = card_analysis_memo.phishing_get(phishing_key)
-            if (cached != null) {
-                value = cached
-                return@produceState
-            }
-            value = withContext(kotlinx.coroutines.Dispatchers.Default) {
-                org.astermail.android.security.analyze_email(
-                    html_content = msg.body_html.orEmpty(),
-                    text_content = msg.body,
-                    sender_name = msg.sender_name,
-                    sender_email = msg.sender_email,
-                    is_external = true,
-                    spf_result = msg.spf_result,
-                    dkim_result = msg.dkim_result,
-                    dmarc_result = msg.dmarc_result,
-                )
-            }
-            value?.let { card_analysis_memo.phishing_put(phishing_key, it) }
-        }
-        val phishing_snapshot = phishing_result
         AnimatedVisibility(
             visible = message_trust == null && phishing_snapshot != null &&
                 phishing_snapshot.level != org.astermail.android.security.PhishingLevel.safe,
@@ -4531,7 +4581,7 @@ internal fun expanded_message(
                 html = html_part,
                 message_key = msg.id,
                 settings_vm = settings_vm,
-                allow_external = allow_external,
+                allow_external = loads_external,
                 inline_images = inline_images,
                 access_token = access_token,
                 on_ready = on_body_ready,
@@ -5728,6 +5778,8 @@ internal fun external_content_banner(
     on_allow_once: (() -> Unit)?,
     on_always_allow: (() -> Unit)?,
     on_show_trackers: (() -> Unit)? = null,
+    trust_domain: String? = null,
+    on_trust_domain: (String) -> Unit = {},
 ) {
     val colors = AsterMaterial.colors
     val summary_parts = mutableListOf<String>()
@@ -5812,6 +5864,15 @@ internal fun external_content_banner(
             compact_banner_menu_action(
                 content_description = stringResource(R.string.more_options),
             ) { close ->
+                if (trust_domain != null) {
+                    trust_domain_menu_item(
+                        label = stringResource(R.string.always_load_images_from, trust_domain),
+                        on_click = {
+                            close()
+                            on_trust_domain(trust_domain)
+                        },
+                    )
+                }
                 aster_menu_item(
                     label = stringResource(R.string.detail_external_always_allow),
                     on_click = {
@@ -5823,6 +5884,16 @@ internal fun external_content_banner(
             }
         }
     }
+}
+
+@Composable
+internal fun trust_domain_menu_item(label: String, on_click: () -> Unit) {
+    aster_menu_item(
+        label = label,
+        on_click = on_click,
+        test_tag = "trust_image_domain",
+        max_lines = Int.MAX_VALUE,
+    )
 }
 
 @Composable

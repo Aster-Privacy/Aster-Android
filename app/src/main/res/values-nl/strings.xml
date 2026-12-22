@@ -2069,6 +2069,11 @@
     <string name="remote_image_prefetch_needs_always">Stel het laden van externe afbeeldingen in op Altijd laden om dit te gebruiken.</string>
     <string name="remote_image_clear_title">Opgeslagen afbeeldingen wissen</string>
     <string name="remote_image_clear_subtitle">Verwijdert de afbeeldingen die op dit apparaat zijn opgeslagen.</string>
+    <string name="trusted_image_domains_label">Vertrouwde afbeeldingsdomeinen</string>
+    <string name="trusted_image_domains_description">Afbeeldingen worden automatisch geladen in geverifieerde e-mails van deze domeinen.</string>
+    <string name="trusted_image_domains_empty">Je vertrouwt nog geen domeinen. Open een e-mail met verborgen afbeeldingen om er een toe te voegen.</string>
+    <string name="trusted_image_domains_full">Je kunt maximaal %1$d domeinen vertrouwen. Verwijder er een in Instellingen om een ander toe te voegen.</string>
+    <string name="trusted_image_domains_remove">%1$s verwijderen</string>
     <string name="remote_image_cache_cleared">Opgeslagen afbeeldingen gewist</string>
     <string name="block_remote_images_subtitle_security">Voorkom dat e-mails afbeeldingen laden van externe servers</string>
     <string name="block_remote_images_info_title">Externe afbeeldingen blokkeren</string>

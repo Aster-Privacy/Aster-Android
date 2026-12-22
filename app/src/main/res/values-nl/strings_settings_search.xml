@@ -58,6 +58,7 @@
     <string name="search_keywords_app_lock">app-vergrendeling, vergrendeling, pincode, toegangscode, biometrie, vingerafdruk, gezichtsontgrendeling</string>
     <string name="search_keywords_passkeys">toegangssleutel, beveiligingssleutel, hardwaresleutel</string>
     <string name="search_keywords_remote_images">trackers, trackingpixels, externe inhoud, afbeeldingen</string>
+    <string name="search_keywords_trusted_image_domains">vertrouwde domeinen, afbeeldingen altijd laden, toegestane domeinen, uitzonderingen voor afbeeldingen</string>
     <string name="search_keywords_spam">spam, ongewenst, spamfilter</string>
     <string name="search_keywords_haptics">trillen, trilling, haptiek</string>
     <string name="search_keywords_threads">gesprekken, conversatieweergave, berichten groeperen</string>

@@ -2063,6 +2063,11 @@
     <string name="remote_image_prefetch_needs_always">この機能を使うには、リモート画像の読み込みを「常に読み込む」に設定してください。</string>
     <string name="remote_image_clear_title">保存した画像を消去</string>
     <string name="remote_image_clear_subtitle">このデバイスに保存された画像を削除します。</string>
+    <string name="trusted_image_domains_label">画像を信頼するドメイン</string>
+    <string name="trusted_image_domains_description">これらのドメインから届いた確認済みのメールでは、画像が自動的に読み込まれます。</string>
+    <string name="trusted_image_domains_empty">信頼するドメインはありません。追加するには、画像が非表示になっているメールを開きます。</string>
+    <string name="trusted_image_domains_full">信頼できるドメインは %1$d 件までです。別のドメインを追加するには、設定で 1 件削除してください。</string>
+    <string name="trusted_image_domains_remove">%1$s を削除</string>
     <string name="remote_image_cache_cleared">保存した画像を消去しました</string>
     <string name="block_remote_images_subtitle_security">外部サーバーからの画像の読み込みをブロックします</string>
     <string name="block_remote_images_info_title">リモート画像をブロック</string>

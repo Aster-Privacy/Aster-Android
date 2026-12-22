@@ -2063,6 +2063,11 @@
     <string name="remote_image_prefetch_needs_always">이 기능을 사용하려면 원격 이미지 불러오기를 항상 불러오기로 설정하세요.</string>
     <string name="remote_image_clear_title">저장된 이미지 지우기</string>
     <string name="remote_image_clear_subtitle">이 기기에 저장된 이미지를 삭제합니다.</string>
+    <string name="trusted_image_domains_label">신뢰하는 이미지 도메인</string>
+    <string name="trusted_image_domains_description">이 도메인에서 온 인증된 이메일에서는 이미지를 자동으로 불러옵니다.</string>
+    <string name="trusted_image_domains_empty">신뢰하는 도메인이 없습니다. 추가하려면 이미지가 숨겨진 이메일을 여세요.</string>
+    <string name="trusted_image_domains_full">도메인은 최대 %1$d개까지 신뢰할 수 있습니다. 다른 도메인을 추가하려면 설정에서 하나를 삭제하세요.</string>
+    <string name="trusted_image_domains_remove">%1$s 삭제</string>
     <string name="remote_image_cache_cleared">저장된 이미지를 지웠습니다</string>
     <string name="block_remote_images_subtitle_security">외부 서버에 호스팅된 이미지를 이메일에서 불러오지 않습니다</string>
     <string name="block_remote_images_info_title">원격 이미지 차단</string>

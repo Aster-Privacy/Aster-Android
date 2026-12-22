@@ -76,7 +76,7 @@ val read_only_preference_keys = setOf(
     "calendar_week_starts_on",
 )
 
-private val sidebar_layout_list_keys = setOf(SIDEBAR_SECTION_ORDER_KEY, SIDEBAR_HIDDEN_ITEMS_KEY)
+private val string_list_keys = setOf(SIDEBAR_SECTION_ORDER_KEY, SIDEBAR_HIDDEN_ITEMS_KEY, TRUSTED_IMAGE_DOMAINS_KEY)
 
 val fallback_preference_key_aliases = mapOf(
     "send_read_receipts" to "show_read_receipts",
@@ -104,7 +104,7 @@ fun merge_decrypted_preferences(
             }
             val in_value = raw_value
                 ?.let { coerce_font_size_scale(k, it, base_value) }
-                ?.let { if (k in sidebar_layout_list_keys) string_entries_only(it) else it }
+                ?.let { if (k in string_list_keys) string_entries_only(it) else it }
             put(k, if (in_value != null && json_kind_matches(in_value, base_value)) in_value else base_value)
         }
     }
@@ -133,7 +133,7 @@ fun rebase_preferences_changes(
     val merged = buildJsonObject {
         for ((k, base_value) in base_obj) {
             val new_value = updated_obj[k]
-            if (k == LEARNED_CATEGORY_SENDERS_KEY) continue
+            if (k == LEARNED_CATEGORY_SENDERS_KEY || k == TRUSTED_IMAGE_DOMAINS_KEY) continue
             put(k, if (new_value != null && new_value != baseline_obj[k]) new_value else base_value)
         }
     }
@@ -142,6 +142,11 @@ fun rebase_preferences_changes(
             server = base.learned_category_senders,
             baseline = baseline?.learned_category_senders,
             local = updated.learned_category_senders,
+        ),
+        trusted_image_domains = rebase_trusted_image_domains(
+            server = base.trusted_image_domains,
+            baseline = baseline?.trusted_image_domains,
+            local = updated.trusted_image_domains,
         ),
     )
 }

@@ -2073,6 +2073,11 @@
     <string name="remote_image_prefetch_needs_always">Per usare questa opzione, imposta il caricamento delle immagini remote su Carica sempre.</string>
     <string name="remote_image_clear_title">Cancella immagini salvate</string>
     <string name="remote_image_clear_subtitle">Elimina le immagini salvate su questo dispositivo.</string>
+    <string name="trusted_image_domains_label">Domini attendibili per le immagini</string>
+    <string name="trusted_image_domains_description">Le immagini si caricano automaticamente nelle email verificate di questi domini.</string>
+    <string name="trusted_image_domains_empty">Non hai aggiunto domini attendibili. Per aggiungerne uno, apri un\'email con immagini nascoste.</string>
+    <string name="trusted_image_domains_full">Puoi considerare attendibili fino a %1$d domini. Per aggiungerne un altro, rimuovine uno nelle impostazioni.</string>
+    <string name="trusted_image_domains_remove">Rimuovi %1$s</string>
     <string name="remote_image_cache_cleared">Immagini salvate cancellate</string>
     <string name="block_remote_images_subtitle_security">Impedisci alle email di caricare immagini ospitate su server esterni</string>
     <string name="block_remote_images_info_title">Blocca immagini remote</string>

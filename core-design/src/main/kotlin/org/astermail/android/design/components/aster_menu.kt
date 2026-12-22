@@ -349,6 +349,7 @@ fun aster_menu_item(
     count: Int = 0,
     indent: Dp = 0.dp,
     reserve_check: Boolean = false,
+    max_lines: Int = 2,
     leading: (@Composable () -> Unit)? = null,
 ) {
     val colors = AsterMaterial.colors
@@ -401,7 +402,7 @@ fun aster_menu_item(
             color = text_color,
             fontSize = menu_text_size,
             lineHeight = 20.sp,
-            maxLines = 2,
+            maxLines = max_lines,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )

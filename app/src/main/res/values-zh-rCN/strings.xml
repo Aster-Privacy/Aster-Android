@@ -2063,6 +2063,11 @@
     <string name="remote_image_prefetch_needs_always">要使用此功能，请将远程图片加载设置为始终加载。</string>
     <string name="remote_image_clear_title">清除已保存的图片</string>
     <string name="remote_image_clear_subtitle">删除此设备上保存的图片。</string>
+    <string name="trusted_image_domains_label">受信任的图片域名</string>
+    <string name="trusted_image_domains_description">来自这些域名且通过验证的邮件会自动加载图片。</string>
+    <string name="trusted_image_domains_empty">您尚未信任任何域名。要添加域名，请打开一封隐藏了图片的邮件。</string>
+    <string name="trusted_image_domains_full">最多可以信任 %1$d 个域名。要添加其他域名，请先在设置中移除一个。</string>
+    <string name="trusted_image_domains_remove">移除 %1$s</string>
     <string name="remote_image_cache_cleared">已清除保存的图片</string>
     <string name="block_remote_images_subtitle_security">阻止邮件加载托管在外部服务器上的图片</string>
     <string name="block_remote_images_info_title">屏蔽远程图片</string>
