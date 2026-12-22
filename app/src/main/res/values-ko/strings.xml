@@ -314,6 +314,7 @@
     <string name="draft_saved">초안을 저장했습니다</string>
     <string name="e2e_recipient_description">이 수신자에게 보내는 메시지는 상대방의 신원 키로 암호화됩니다. 상대방만 읽을 수 있습니다.</string>
     <string name="transit_recipient_description">이 수신자에게 보내는 메시지는 TLS로 전송 중 암호화됩니다. 수신자의 서버에서 읽을 수도 있습니다.</string>
+    <string name="transit_from_aster_description">이 메시지는 Aster에서 보낸 것이므로 Aster는 보낼 때 그 내용을 알고 있었습니다. 전송 중에는 보호되지만 종단간 암호화되지는 않습니다.</string>
     <string name="format">서식</string>
     <string name="bold">굵게</string>
     <string name="italic">기울임꼴</string>

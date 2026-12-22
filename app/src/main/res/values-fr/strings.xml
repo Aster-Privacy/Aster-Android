@@ -334,6 +334,7 @@
     <string name="draft_saved">Brouillon enregistré</string>
     <string name="e2e_recipient_description">Les messages à ce destinataire sont chiffrés avec sa clé d\'identité. Seul lui peut les lire.</string>
     <string name="transit_recipient_description">Les messages à ce destinataire sont chiffrés en transit via TLS. Le serveur du destinataire peut éventuellement les lire.</string>
+    <string name="transit_from_aster_description">Ce message vient d\'Aster, qui en connaissait donc le contenu au moment de l\'envoi. Il est protégé en transit, mais pas chiffré de bout en bout.</string>
     <string name="format">Formater</string>
     <string name="bold">Gras</string>
     <string name="italic">Italique</string>

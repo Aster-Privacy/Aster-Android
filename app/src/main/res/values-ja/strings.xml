@@ -314,6 +314,7 @@
     <string name="draft_saved">下書きを保存しました</string>
     <string name="e2e_recipient_description">この受信者へのメッセージは相手のIDキーで暗号化されます。相手だけが読めます。</string>
     <string name="transit_recipient_description">この受信者へのメッセージはTLSで転送中に暗号化されます。受信者のサーバーが読める可能性があります。</string>
+    <string name="transit_from_aster_description">このメッセージはAsterからのもので、Asterは送信時に内容を把握していました。転送中は保護されていますが、エンドツーエンドでは暗号化されていません。</string>
     <string name="format">書式</string>
     <string name="bold">太字</string>
     <string name="italic">斜体</string>

@@ -314,6 +314,7 @@
     <string name="draft_saved">تم حفظ المسودة</string>
     <string name="e2e_recipient_description">الرسائل إلى هذا المستلم مشفرة بمفتاح هويته. هو فقط يمكنه قراءتها.</string>
     <string name="transit_recipient_description">الرسائل إلى هذا المستلم مشفرة أثناء النقل باستخدام TLS. قد يتمكن خادم المستلم من قراءتها.</string>
+    <string name="transit_from_aster_description">هذه الرسالة من Aster، لذا كانت Aster تعرف محتواها عند إرسالها. وهي محمية أثناء النقل، لكنها غير مشفرة من طرف إلى طرف.</string>
     <string name="format">تنسيق</string>
     <string name="bold">غامق</string>
     <string name="italic">مائل</string>

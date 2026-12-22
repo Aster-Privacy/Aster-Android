@@ -589,6 +589,7 @@
     <string name="recipients_required">Add at least one recipient</string>
     <string name="e2e_recipient_description">Messages to this recipient are encrypted with their identity key. Only they can read them.</string>
     <string name="transit_recipient_description">Messages to this recipient are encrypted in transit using TLS. The recipient\'s server may be able to read them.</string>
+    <string name="transit_from_aster_description">This message is from Aster, so Aster knew its contents when sending it. It\'s protected in transit, but not end-to-end encrypted.</string>
     <string name="phishing_signal_authentication_failed">%1$s did not pass sender authentication</string>
     <string name="identity_changed_title">Encryption key changed</string>
     <string name="identity_changed_description">The encryption key for %1$s is different from the one you saw before. This happens when someone signs in on a new device or resets their account, but it can also mean someone is intercepting your messages. Confirm with them through another channel before you trust this conversation.</string>

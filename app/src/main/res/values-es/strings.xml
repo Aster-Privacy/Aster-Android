@@ -315,6 +315,7 @@
     <string name="draft_saved">Borrador guardado</string>
     <string name="e2e_recipient_description">Los mensajes a este destinatario están cifrados con su clave de identidad. Solo esa persona puede leerlos.</string>
     <string name="transit_recipient_description">Los mensajes a este destinatario están cifrados en tránsito usando TLS. El servidor del destinatario podría leerlos.</string>
+    <string name="transit_from_aster_description">Este mensaje es de Aster, así que Aster conocía su contenido al enviarlo. Está protegido en tránsito, pero no cifrado de extremo a extremo.</string>
     <string name="format">Formato</string>
     <string name="bold">Negrita</string>
     <string name="italic">Cursiva</string>

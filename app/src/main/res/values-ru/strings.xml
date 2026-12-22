@@ -314,6 +314,7 @@
     <string name="draft_saved">Черновик сохранён</string>
     <string name="e2e_recipient_description">Сообщения этому получателю зашифрованы его ключом. Только он может их прочитать.</string>
     <string name="transit_recipient_description">Сообщения этому получателю шифруются при передаче через TLS. Сервер получателя может их прочитать.</string>
+    <string name="transit_from_aster_description">Это сообщение от Aster, поэтому при отправке его содержимое было известно Aster. Оно защищено при передаче, но не защищено сквозным шифрованием.</string>
     <string name="format">Формат</string>
     <string name="bold">Полужирный</string>
     <string name="italic">Курсив</string>

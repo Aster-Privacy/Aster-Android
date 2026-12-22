@@ -505,6 +505,7 @@
     <string name="recipients_required">कम से कम एक प्राप्तकर्ता जोड़ें</string>
     <string name="e2e_recipient_description">इस प्राप्तकर्ता को भेजे संदेश उनकी पहचान कुंजी से एन्क्रिप्ट होते हैं। उन्हें सिर्फ़ वही पढ़ सकते हैं।</string>
     <string name="transit_recipient_description">इस प्राप्तकर्ता को भेजे संदेश रास्ते में TLS से एन्क्रिप्ट होते हैं। हो सकता है प्राप्तकर्ता का सर्वर उन्हें पढ़ सके।</string>
+    <string name="transit_from_aster_description">यह संदेश Aster की ओर से है, इसलिए भेजते समय Aster को इसकी सामग्री पता थी। यह रास्ते में सुरक्षित है, लेकिन एंड-टू-एंड एन्क्रिप्टेड नहीं है।</string>
     <string name="phishing_signal_authentication_failed">%1$s प्रेषक प्रमाणीकरण में पास नहीं हुआ</string>
     <string name="identity_changed_title">एन्क्रिप्शन कुंजी बदल गई</string>
     <string name="identity_changed_description">%1$s की एन्क्रिप्शन कुंजी उससे अलग है जो आपने पहले देखी थी। ऐसा तब होता है जब कोई नए डिवाइस पर साइन इन करता है या अपना खाता रीसेट करता है, लेकिन इसका मतलब यह भी हो सकता है कि कोई आपके संदेश बीच में पढ़ रहा है। इस बातचीत पर भरोसा करने से पहले उनसे किसी दूसरे माध्यम पर पुष्टि करें।</string>

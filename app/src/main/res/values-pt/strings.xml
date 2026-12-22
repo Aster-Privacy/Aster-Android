@@ -314,6 +314,7 @@
     <string name="draft_saved">Rascunho guardado</string>
     <string name="e2e_recipient_description">As mensagens para este destinatário são encriptadas com a chave de identidade do mesmo. Só o destinatário as pode ler.</string>
     <string name="transit_recipient_description">As mensagens para este destinatário são encriptadas em trânsito através de TLS. O servidor do destinatário poderá conseguir lê-las.</string>
+    <string name="transit_from_aster_description">Esta mensagem é da Aster, pelo que a Aster conhecia o seu conteúdo ao enviá-la. Está protegida em trânsito, mas não encriptada de ponta a ponta.</string>
     <string name="format">Formatar</string>
     <string name="bold">Negrito</string>
     <string name="italic">Itálico</string>
