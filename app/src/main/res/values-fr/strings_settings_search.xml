@@ -57,6 +57,7 @@
     <string name="search_keywords_app_lock">verrouillage de l’app, verrou, code PIN, code, biométrie, empreinte digitale, déverrouillage par le visage</string>
     <string name="search_keywords_passkeys">clé d’accès, clé de sécurité, clé matérielle</string>
     <string name="search_keywords_remote_images">traqueurs, pixels espions, contenu distant, images</string>
+    <string name="search_keywords_trusted_image_domains">domaines approuvés, toujours charger les images, domaines autorisés, exceptions d\'images</string>
     <string name="search_keywords_spam">spam, indésirables, filtre antispam</string>
     <string name="search_keywords_haptics">vibration, vibrer, retour haptique</string>
     <string name="search_keywords_threads">fils, conversations, vue conversation, regrouper les messages</string>

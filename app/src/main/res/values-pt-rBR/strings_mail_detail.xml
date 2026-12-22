@@ -6,6 +6,7 @@
     <string name="detail_external_load">Carregar</string>
     <string name="detail_external_allow_once">Carregar uma vez</string>
     <string name="detail_external_always_allow">Permitir sempre</string>
+    <string name="always_load_images_from">Sempre carregar imagens de %1$s</string>
     <string name="detail_external_images_traffic_blocked">As imagens externas estão bloqueadas para economizar dados.</string>
     <string name="detail_disable_traffic_saving">Desativar a economia de dados</string>
     <string name="detail_unsubscribe_title">Este remetente permite cancelar a inscrição com um toque.</string>

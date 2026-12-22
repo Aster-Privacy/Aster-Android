@@ -57,6 +57,7 @@
     <string name="search_keywords_app_lock">uygulama kilidi, kilit, PIN, şifre, biyometrik, parmak izi, yüz tanıma</string>
     <string name="search_keywords_passkeys">geçiş anahtarı, güvenlik anahtarı, donanım anahtarı</string>
     <string name="search_keywords_remote_images">izleyiciler, izleme pikselleri, uzak içerik, resimler</string>
+    <string name="search_keywords_trusted_image_domains">güvenilen alan adları, görselleri her zaman yükle, izin verilen alan adları, görsel istisnaları</string>
     <string name="search_keywords_spam">spam, istenmeyen, spam filtresi</string>
     <string name="search_keywords_haptics">titreşim, titret, dokunsal</string>
     <string name="search_keywords_threads">yazışmalar, konuşma görünümü, iletileri grupla</string>

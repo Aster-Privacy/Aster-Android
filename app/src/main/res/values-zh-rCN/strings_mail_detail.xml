@@ -6,6 +6,7 @@
     <string name="detail_external_load">加载</string>
     <string name="detail_external_allow_once">加载一次</string>
     <string name="detail_external_always_allow">始终允许</string>
+    <string name="always_load_images_from">始终加载来自 %1$s 的图片</string>
     <string name="detail_external_images_traffic_blocked">为节省流量，已拦截外部图片。</string>
     <string name="detail_disable_traffic_saving">关闭流量节省</string>
     <string name="detail_unsubscribe_title">该发件人支持一键退订。</string>

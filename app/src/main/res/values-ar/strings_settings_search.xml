@@ -57,6 +57,7 @@
     <string name="search_keywords_app_lock">قفل التطبيق, قفل, رمز PIN, رمز المرور, القياسات الحيوية, بصمة الإصبع, فتح بالوجه</string>
     <string name="search_keywords_passkeys">مفتاح المرور, مفتاح أمان, مفتاح مادي</string>
     <string name="search_keywords_remote_images">أدوات التتبع, بكسلات التتبع, المحتوى البعيد, الصور</string>
+    <string name="search_keywords_trusted_image_domains">النطاقات الموثوقة, تحميل الصور دائمًا, النطاقات المسموح بها, استثناءات الصور</string>
     <string name="search_keywords_spam">بريد عشوائي, غير مرغوب, فلتر البريد العشوائي</string>
     <string name="search_keywords_haptics">اهتزاز, لمس</string>
     <string name="search_keywords_threads">سلاسل, عرض المحادثة, تجميع الرسائل</string>

@@ -57,6 +57,7 @@
     <string name="search_keywords_app_lock">앱 잠금, 잠금, PIN, 암호, 생체 인식, 지문, 얼굴 인식, 화면 잠금</string>
     <string name="search_keywords_passkeys">패스키, 보안 키, 하드웨어 키</string>
     <string name="search_keywords_remote_images">추적기, 추적 픽셀, 원격 콘텐츠, 이미지</string>
+    <string name="search_keywords_trusted_image_domains">신뢰하는 도메인, 이미지 항상 불러오기, 허용된 도메인, 이미지 예외</string>
     <string name="search_keywords_spam">스팸, 정크, 스팸 필터</string>
     <string name="search_keywords_haptics">진동, 햅틱</string>
     <string name="search_keywords_threads">스레드, 대화 보기, 메시지 그룹화</string>

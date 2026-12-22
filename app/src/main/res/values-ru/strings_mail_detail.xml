@@ -6,6 +6,7 @@
     <string name="detail_external_load">Загрузить</string>
     <string name="detail_external_allow_once">Загрузить один раз</string>
     <string name="detail_external_always_allow">Всегда разрешать</string>
+    <string name="always_load_images_from">Всегда загружать изображения с %1$s</string>
     <string name="detail_external_images_traffic_blocked">Внешние изображения заблокированы ради экономии трафика.</string>
     <string name="detail_disable_traffic_saving">Отключить экономию трафика</string>
     <string name="detail_unsubscribe_title">Этот отправитель поддерживает отписку в одно касание.</string>

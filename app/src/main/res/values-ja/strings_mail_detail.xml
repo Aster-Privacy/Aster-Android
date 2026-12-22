@@ -6,6 +6,7 @@
     <string name="detail_external_load">読み込む</string>
     <string name="detail_external_allow_once">1 回だけ読み込む</string>
     <string name="detail_external_always_allow">常に許可</string>
+    <string name="always_load_images_from">%1$s からの画像を常に読み込む</string>
     <string name="detail_external_images_traffic_blocked">通信量を抑えるため外部画像をブロックしています。</string>
     <string name="detail_disable_traffic_saving">通信量の節約をやめる</string>
     <string name="detail_unsubscribe_title">この差出人はワンタップでの購読解除に対応しています。</string>

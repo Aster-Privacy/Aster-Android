@@ -6,6 +6,7 @@
     <string name="detail_external_load">Laden</string>
     <string name="detail_external_allow_once">Eén keer laden</string>
     <string name="detail_external_always_allow">Altijd toestaan</string>
+    <string name="always_load_images_from">Afbeeldingen van %1$s altijd laden</string>
     <string name="detail_external_images_traffic_blocked">Externe afbeeldingen zijn geblokkeerd om data te sparen.</string>
     <string name="detail_disable_traffic_saving">Databesparing uitzetten</string>
     <string name="detail_unsubscribe_title">Deze afzender ondersteunt uitschrijven met één tik.</string>

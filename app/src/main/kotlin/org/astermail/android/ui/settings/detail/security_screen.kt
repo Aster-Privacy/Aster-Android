@@ -849,6 +849,20 @@ fun SecurityScreen(
                         org.astermail.android.ui.mail.REMOTE_IMAGES_ALWAYS,
                 )
                 settings_row_gap()
+                trusted_image_domain_rows(
+                    domains = remember(prefs.trusted_image_domains) {
+                        org.astermail.android.ui.mail.sanitize_trusted_image_domains(prefs.trusted_image_domains)
+                    },
+                    on_remove = { domain ->
+                        toggle {
+                            it.copy(
+                                trusted_image_domains = org.astermail.android.ui.mail
+                                    .sanitize_trusted_image_domains(it.trusted_image_domains) - domain,
+                            )
+                        }
+                    },
+                )
+                settings_row_gap()
                 detail_row(
                     title = stringResource(R.string.block_remote_fonts),
                     subtitle = stringResource(R.string.block_remote_fonts_subtitle),
@@ -1894,6 +1908,32 @@ private fun audit_event_row(
             text = relative_time_label(event.created_at),
             color = colors.text_muted,
             fontSize = 12.sp,
+        )
+    }
+}
+
+@Composable
+internal fun trusted_image_domain_rows(domains: List<String>, on_remove: (String) -> Unit) {
+    detail_row(
+        title = stringResource(R.string.trusted_image_domains_label),
+        subtitle = stringResource(
+            if (domains.isEmpty()) R.string.trusted_image_domains_empty else R.string.trusted_image_domains_description,
+        ),
+        icon = TablerIcons.World,
+    )
+    domains.forEach { domain ->
+        settings_row_gap()
+        detail_row(
+            title = domain,
+            trailing = {
+                AsterIconButton(
+                    icon = TablerIcons.X,
+                    content_description = stringResource(R.string.trusted_image_domains_remove, domain),
+                    onClick = { on_remove(domain) },
+                    modifier = Modifier.testTag("remove_trusted_image_domain"),
+                    icon_size = 20,
+                )
+            },
         )
     }
 }
