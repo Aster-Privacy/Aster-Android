@@ -167,6 +167,8 @@ class SessionKeyStore(context: Context? = null) {
     @Volatile
     private var account_session_epoch: Long = 0
 
+    private var key_recovery_epoch: Long? = null
+
     private val account_write_keks = HashMap<String, ByteArray>()
 
     @Volatile
@@ -1009,8 +1011,39 @@ class SessionKeyStore(context: Context? = null) {
 
     fun key_material_events(): StateFlow<Long> = key_material_count
 
+    fun begin_key_recovery(): Long {
+        fields {
+            key_recovery_epoch = account_session_epoch
+            return account_session_epoch
+        }
+    }
+
+    fun finish_key_recovery(epoch: Long) {
+        synchronized(lock) {
+            fields {
+                if (key_recovery_epoch != epoch) return
+                key_recovery_epoch = null
+            }
+            key_material_count.value = key_material_count.value + 1
+        }
+    }
+
+    fun key_recovery_pending(): Boolean {
+        fields {
+            return key_recovery_epoch == account_session_epoch
+        }
+    }
+
+    fun write_recovered_keys(epoch: Long, vault: Pair<String, String>, write: () -> Unit): Boolean {
+        synchronized(lock) {
+            if (epoch != account_session_epoch() || vault != get_encrypted_vault()) return false
+            write()
+            return true
+        }
+    }
+
     fun keys_settled(): Boolean {
-        if (persisted_loading || account_key_load_pending()) return false
+        if (persisted_loading || account_key_load_pending() || key_recovery_pending()) return false
         if (!has_sealed_values()) return true
         return LockKeyHolder.is_open() && loaded_while_open
     }

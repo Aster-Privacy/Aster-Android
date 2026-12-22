@@ -63,10 +63,10 @@ object VaultBindingFloor {
         return !persisted
     }
 
-    fun note_opened(bound: Boolean) {
+    fun note_opened(bound: Boolean, account: String? = null) {
         if (!bound) return
-        val account = current_account() ?: return
-        raise(account)
+        val target = account?.takeIf { it.isNotBlank() } ?: current_account() ?: return
+        raise(target)
     }
 
     fun note_written(bound: Boolean, account: String? = null, encrypted_vault: ByteArray? = null) {
@@ -121,6 +121,6 @@ object VaultBindingFloor {
         runCatching { store?.save(account, bound) }
     }
 
-    private fun current_account(): String? =
+    internal fun current_account(): String? =
         runCatching { account_source() }.getOrNull()?.takeIf { it.isNotBlank() }
 }

@@ -3096,6 +3096,7 @@
     <string name="translation_storage_removed">Taalpakketten verwijderd</string>
     <string name="translation_offer_download">Dit bericht is in het %1$s. Vertalen downloadt een taalpakket.</string>
     <string name="translation_bar_translate_to">Vertalen naar het %1$s</string>
+    <string name="translation_message_language">Taal van het bericht</string>
     <string name="translation_bar_translated_from">Vertaald uit het %1$s</string>
     <string name="translation_bar_downloading">Taalpakket voor %1$s downloaden</string>
     <string name="contact_support">Contact opnemen met support</string>

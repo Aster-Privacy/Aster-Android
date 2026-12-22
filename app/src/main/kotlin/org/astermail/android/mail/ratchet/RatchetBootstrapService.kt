@@ -237,6 +237,9 @@ class RatchetBootstrapService @Inject constructor(
 
     private suspend fun bootstrap_for(user_id: String): RatchetBootstrapOutcome {
         require_publish_owner()
+        if (session_key_store.key_recovery_pending()) {
+            return RatchetBootstrapOutcome.Deferred("key recovery is still running")
+        }
         if (!sync_vault_with_server()) {
             return RatchetBootstrapOutcome.Deferred("could not verify the server vault")
         }
@@ -668,6 +671,7 @@ class RatchetBootstrapService @Inject constructor(
             VaultRatchetIdentity.Unavailable -> return null
             VaultRatchetIdentity.Empty -> Unit
         }
+        if (session_key_store.key_recovery_pending()) return null
 
         val identity_pair = RatchetCrypto.generate_p256_keypair()
         val signed_prekey_pair = RatchetCrypto.generate_p256_keypair()

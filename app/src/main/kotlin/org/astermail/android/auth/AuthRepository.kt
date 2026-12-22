@@ -3092,10 +3092,16 @@ class AuthRepository @Inject constructor(
     fun identity_keys_present(): Boolean =
         session_key_store.get_identity_key() != null && session_key_store.has_ratchet_keys()
 
+    fun begin_key_recovery(): Long = session_key_store.begin_key_recovery()
+
+    fun finish_key_recovery(epoch: Long) = session_key_store.finish_key_recovery(epoch)
+
     fun try_recover_identity_key(): Boolean {
         if (identity_keys_present()) return true
+        val session_epoch = session_key_store.account_session_epoch()
         val identity_already_present = session_key_store.get_identity_key() != null
-        val (encrypted_vault_b64, vault_nonce_b64) = session_key_store.get_encrypted_vault() ?: return identity_already_present
+        val cached_vault = session_key_store.get_encrypted_vault() ?: return identity_already_present
+        val (encrypted_vault_b64, vault_nonce_b64) = cached_vault
         val passphrase = session_key_store.get_passphrase() ?: return identity_already_present
         return try {
             val vault_plain = CryptoNative.unwrap_vault(
@@ -3109,12 +3115,15 @@ class AuthRepository @Inject constructor(
             val vault_obj = org.json.JSONObject(vault_json)
             val identity_key = vault_obj.optString("identity_key", "")
                 .ifBlank { vault_obj.optString("identity_private_key", "") }
-            if (identity_key.isNotBlank() && !identity_already_present) {
-                session_key_store.put_identity_key(identity_key)
-                absorb_previous_keys_and_keks(vault_obj)
+            val written = session_key_store.write_recovered_keys(session_epoch, cached_vault) {
+                if (identity_key.isNotBlank() && session_key_store.get_identity_key() == null) {
+                    session_key_store.put_identity_key(identity_key)
+                    absorb_previous_keys_and_keks(vault_obj)
+                }
+                absorb_data_kek(vault_obj)
+                extract_ratchet_keys(vault_obj)
             }
-            absorb_data_kek(vault_obj)
-            extract_ratchet_keys(vault_obj)
+            if (!written) return session_key_store.get_identity_key() != null
             schedule_storage_rekey()
             identity_already_present || identity_key.isNotBlank()
         } catch (t: Throwable) {
