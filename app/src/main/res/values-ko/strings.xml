@@ -833,18 +833,18 @@
 
     <string name="auto_forward_title">자동 전달</string>
     <string name="auto_forward_description">수신 메일을 다른 주소로 전달하고 받은편지함에 사본을 보관합니다.</string>
-    <string name="enable_auto_forward">자동 전달 활성화</string>
-    <string name="all_mail_forwarded">모든 수신 메일이 전달됩니다</string>
     <string name="forward_to">전달 대상</string>
     <string name="forward_to_placeholder">destination@example.com</string>
     <string name="keep_copy_in_inbox">받은편지함에 사본 유지</string>
-    <string name="create_rule">규칙 만들기</string>
     <string name="auto_forward_saved">자동 전달 설정이 저장되었습니다</string>
     <string name="forwarding_pending_verification">확인 대기 중</string>
     <string name="resend_verification_email">확인 이메일 다시 보내기</string>
     <string name="forwarding_awaiting_verification">확인 대기 중: %1$s</string>
     <string name="forwarding_verification_sent">확인 이메일을 %1$s(으)로 보냈습니다. 확인 후 전달이 시작됩니다.</string>
     <string name="forwarding_verification_resent">확인 이메일을 %1$s(으)로 다시 보냈습니다</string>
+    <string name="forwarding_when_mail_matches">메일이 일치하는 경우</string>
+    <string name="forwarding_conditions_newer">이 규칙은 이 앱 버전에서 지원하지 않는 필터를 사용합니다. 필터를 변경하려면 앱을 업데이트하세요.</string>
+    <string name="forwarding_conditions_unreadable">이 조건을 읽을 수 없어 이 규칙은 메일을 전달하지 않습니다. 규칙을 편집하거나 삭제하세요.</string>
     <string name="forwarding_failed_badge">전달되지 않음</string>
     <string name="forwarding_failed_encryption">암호화 필수가 켜져 있지만 %1$s에 PGP 키가 없어 메시지가 전달되지 않습니다. 암호화 설정에서 암호화 필수를 끄거나 수신자의 공개 키를 추가하세요.</string>
     <string name="forwarding_failed_generic">%1$s(으)로의 마지막 전달에 실패했습니다: %2$s</string>

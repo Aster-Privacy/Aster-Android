@@ -833,18 +833,18 @@
 
     <string name="auto_forward_title">التحويل التلقائي</string>
     <string name="auto_forward_description">تحويل البريد الوارد إلى عنوان آخر مع الاحتفاظ بنسخة في صندوق الوارد.</string>
-    <string name="enable_auto_forward">تفعيل التحويل التلقائي</string>
-    <string name="all_mail_forwarded">سيتم تحويل جميع البريد الوارد</string>
     <string name="forward_to">التحويل إلى</string>
     <string name="forward_to_placeholder">destination@example.com</string>
     <string name="keep_copy_in_inbox">الاحتفاظ بنسخة في صندوق الوارد</string>
-    <string name="create_rule">إنشاء قاعدة</string>
     <string name="auto_forward_saved">تم حفظ إعدادات التحويل التلقائي</string>
     <string name="forwarding_pending_verification">في انتظار التحقق</string>
     <string name="resend_verification_email">إعادة إرسال بريد التحقق</string>
     <string name="forwarding_awaiting_verification">في انتظار التحقق: %1$s</string>
     <string name="forwarding_verification_sent">تم إرسال بريد التحقق إلى %1$s. تبدأ إعادة التوجيه بعد التأكيد.</string>
     <string name="forwarding_verification_resent">تمت إعادة إرسال بريد التحقق إلى %1$s</string>
+    <string name="forwarding_when_mail_matches">عندما يطابق البريد</string>
+    <string name="forwarding_conditions_newer">تستخدم هذه القاعدة عوامل تصفية لا يدعمها هذا الإصدار من التطبيق. لتغيير عوامل التصفية، حدّث التطبيق.</string>
+    <string name="forwarding_conditions_unreadable">تتعذر قراءة هذه الشروط، لذلك لا تعيد هذه القاعدة توجيه الرسائل. عدّل القاعدة أو احذفها.</string>
     <string name="forwarding_failed_badge">لا يتم التسليم</string>
     <string name="forwarding_failed_encryption">خيار طلب التشفير مفعّل، لكن %1$s لا يملك مفتاح PGP، لذلك لا تتم إعادة توجيه الرسائل. أوقف طلب التشفير في إعدادات التشفير، أو أضف المفتاح العام للمستلم.</string>
     <string name="forwarding_failed_generic">فشلت آخر إعادة توجيه إلى %1$s: %2$s</string>

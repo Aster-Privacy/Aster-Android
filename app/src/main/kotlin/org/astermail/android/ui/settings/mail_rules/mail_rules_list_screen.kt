@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import org.astermail.android.R
 import org.astermail.android.api.mail_rules.Action
+import org.astermail.android.api.mail_rules.Condition
 import org.astermail.android.api.mail_rules.MailRule
 import org.astermail.android.api.mail_rules.RuleRun
 import org.astermail.android.api.mail_rules.MatchMode
@@ -373,8 +374,8 @@ private fun error_state(message: String, on_retry: () -> Unit) {
 }
 
 @Composable
-private fun rule_condition_summaries(rule: MailRule): List<String> =
-    rule.conditions.map { condition ->
+internal fun rule_condition_summaries(conditions: List<Condition>): List<String> =
+    conditions.map { condition ->
         listOfNotNull(
             field_display(field_of(condition)),
             operator_display(condition)?.takeIf { it.isNotBlank() },
@@ -396,7 +397,7 @@ private fun rule_action_summaries(rule: MailRule, folder_names: Map<String, Stri
 private fun rule_summary_text(rule: MailRule, folder_names: Map<String, String>): String {
     val advanced_label = stringResource(R.string.mail_rules_field_advanced)
     val is_advanced = rule_is_advanced(rule)
-    val conditions = if (is_advanced) listOf(advanced_label) else rule_condition_summaries(rule)
+    val conditions = if (is_advanced) listOf(advanced_label) else rule_condition_summaries(rule.conditions)
     val actions = if (is_advanced) emptyList() else rule_action_summaries(rule, folder_names)
     val joiner = stringResource(
         if (rule.match_mode == MatchMode.ANY) R.string.mail_rules_or else R.string.mail_rules_and,

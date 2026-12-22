@@ -780,13 +780,18 @@ enum class rule_save_blocker {
     add_action, folder, labels, snooze, finish_action,
 }
 
+fun condition_save_blocker_of(conditions: List<Condition>): rule_save_blocker? = when {
+    conditions.isEmpty() -> rule_save_blocker.add_condition
+    conditions.any { it is Condition.Header && it.name.isBlank() } -> rule_save_blocker.header_name
+    conditions.any { condition_has_invalid_number(it) } -> rule_save_blocker.number
+    conditions.any { !is_condition_complete(it) } -> rule_save_blocker.finish_condition
+    duplicate_condition_indices(conditions).isNotEmpty() -> rule_save_blocker.duplicate
+    else -> null
+}
+
 fun rule_save_blocker_of(draft: rule_draft, preserved_action_count: Int = 0): rule_save_blocker? = when {
     draft.name.isBlank() -> rule_save_blocker.rule_name
-    draft.conditions.isEmpty() -> rule_save_blocker.add_condition
-    draft.conditions.any { it is Condition.Header && it.name.isBlank() } -> rule_save_blocker.header_name
-    draft.conditions.any { condition_has_invalid_number(it) } -> rule_save_blocker.number
-    draft.conditions.any { !is_condition_complete(it) } -> rule_save_blocker.finish_condition
-    duplicate_condition_indices(draft.conditions).isNotEmpty() -> rule_save_blocker.duplicate
+    condition_save_blocker_of(draft.conditions) != null -> condition_save_blocker_of(draft.conditions)
     draft.actions.isEmpty() && preserved_action_count == 0 -> rule_save_blocker.add_action
     draft.actions.any { it is Action.MoveTo && it.folder_token.isBlank() } -> rule_save_blocker.folder
     draft.actions.any { it is Action.ApplyLabels && it.label_tokens.isEmpty() } -> rule_save_blocker.labels

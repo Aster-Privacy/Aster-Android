@@ -834,18 +834,18 @@
 
     <string name="auto_forward_title">Automatische Weiterleitung</string>
     <string name="auto_forward_description">Eingehende E-Mails an eine andere Adresse weiterleiten und eine Kopie im Posteingang behalten.</string>
-    <string name="enable_auto_forward">Automatische Weiterleitung aktivieren</string>
-    <string name="all_mail_forwarded">Alle eingehenden E-Mails werden weitergeleitet</string>
     <string name="forward_to">Weiterleiten an</string>
     <string name="forward_to_placeholder">ziel@example.com</string>
     <string name="keep_copy_in_inbox">Kopie im Posteingang behalten</string>
-    <string name="create_rule">Regel erstellen</string>
     <string name="auto_forward_saved">Einstellungen für automatische Weiterleitung gespeichert</string>
     <string name="forwarding_pending_verification">Bestätigung ausstehend</string>
     <string name="resend_verification_email">Bestätigungs-E-Mail erneut senden</string>
     <string name="forwarding_awaiting_verification">Bestätigung ausstehend: %1$s</string>
     <string name="forwarding_verification_sent">Bestätigungs-E-Mail an %1$s gesendet. Die Weiterleitung startet nach der Bestätigung.</string>
     <string name="forwarding_verification_resent">Bestätigungs-E-Mail erneut an %1$s gesendet</string>
+    <string name="forwarding_when_mail_matches">Wenn E-Mail zutrifft</string>
+    <string name="forwarding_conditions_newer">Diese Regel verwendet Filter, die diese Version der App nicht unterstützt. Um die Filter zu ändern, aktualisiere die App.</string>
+    <string name="forwarding_conditions_unreadable">Diese Bedingungen können nicht gelesen werden, daher leitet diese Regel keine E-Mails weiter. Bearbeite oder lösche die Regel.</string>
     <string name="forwarding_failed_badge">Wird nicht zugestellt</string>
     <string name="forwarding_failed_encryption">Verschlüsselung erforderlich ist aktiviert, aber für %1$s gibt es keinen PGP-Schlüssel. Nachrichten werden deshalb nicht weitergeleitet. Deaktivieren Sie Verschlüsselung erforderlich in den Verschlüsselungseinstellungen oder fügen Sie den öffentlichen Schlüssel des Empfängers hinzu.</string>
     <string name="forwarding_failed_generic">Die letzte Weiterleitung an %1$s ist fehlgeschlagen: %2$s</string>

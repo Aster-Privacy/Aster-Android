@@ -1,4 +1,4 @@
-﻿//
+//
 // Aster Communications Inc.
 //
 // Copyright (c) 2026 Aster Communications Inc.
@@ -21,94 +21,104 @@
 
 package org.astermail.android.ui.settings.detail
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import compose.icons.TablerIcons
+import compose.icons.tablericons.DotsVertical
+import compose.icons.tablericons.Pencil
+import compose.icons.tablericons.Plus
+import compose.icons.tablericons.Trash
 import org.astermail.android.R
+import org.astermail.android.api.autoforward.ForwardingRule
+import org.astermail.android.api.mail_rules.MatchMode
 import org.astermail.android.billing.PlanLimitsViewModel
 import org.astermail.android.design.AsterMaterial
 import org.astermail.android.design.AsterSpacing
 import org.astermail.android.design.components.AsterButton
-import org.astermail.android.design.components.AsterCard
+import org.astermail.android.design.components.AsterDialog
+import org.astermail.android.design.components.AsterDialogDestructiveButton
+import org.astermail.android.design.components.AsterDialogOutlineButton
 import org.astermail.android.design.components.AsterSwitch
-import org.astermail.android.design.components.AsterTextField
 import org.astermail.android.design.components.UpgradeGate
-import org.astermail.android.settings.SaveStatus
-import org.astermail.android.settings.SettingsViewModel
-import org.astermail.android.settings.shared_settings_view_model
+import org.astermail.android.design.components.aster_menu
+import org.astermail.android.design.components.aster_menu_item
+import org.astermail.android.forwarding.ForwardingRulesViewModel
+import org.astermail.android.forwarding.ForwardingScope
+import org.astermail.android.forwarding.forwarding_scope_of
+import org.astermail.android.guard.GuardHeldBanner
+import org.astermail.android.ui.common.TopToastState
+import org.astermail.android.ui.common.app_toast
+import org.astermail.android.ui.common.toast_action_duration_ms
 import org.astermail.android.ui.settings.join_launched
+import org.astermail.android.ui.settings.mail_rules.is_advanced_condition
+import org.astermail.android.ui.settings.mail_rules.rule_arrow_summary
+import org.astermail.android.ui.settings.mail_rules.rule_condition_summaries
 
 @Composable
 fun AutoForwardScreen(
     on_back: () -> Unit,
     on_open: (id: String) -> Unit = {},
+    on_edit: (id: String) -> Unit = {},
+    on_new: () -> Unit = {},
+    vm: ForwardingRulesViewModel = hiltViewModel(),
 ) {
-    val vm: SettingsViewModel = shared_settings_view_model()
     val state by vm.state.collectAsStateWithLifecycle()
     val plan_vm: PlanLimitsViewModel = hiltViewModel()
     val plan_state by plan_vm.state.collectAsStateWithLifecycle()
     val colors = AsterMaterial.colors
-    val context = LocalContext.current
-    val rules = state.forwarding_rules
+    val locked = plan_vm.is_feature_locked("has_auto_forwarding") && !plan_state.is_loading
+    var delete_id by rememberSaveable { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) { vm.load_forwarding_rules() }
+    LaunchedEffect(Unit) { vm.load() }
 
-    val active_rule = rules.firstOrNull()
-    val active_rule_id = active_rule?.id
-    var enabled by remember(active_rule_id) { mutableStateOf(active_rule?.enabled ?: true) }
-    var target by remember(active_rule_id) { mutableStateOf(active_rule?.target_address ?: "") }
-    var keep_copy by remember(active_rule_id) { mutableStateOf(active_rule?.keep_copy ?: true) }
-
-    LaunchedEffect(state.save_status) {
-        if (state.save_status == SaveStatus.SAVED) {
-            if (state.forwarding_notice == null) {
-                org.astermail.android.ui.common.app_toast.show(context.getString(R.string.auto_forward_saved).toString())
-            }
-            vm.reset_save_status()
-        }
+    LaunchedEffect(state.error) {
+        val message = state.error ?: return@LaunchedEffect
+        app_toast.show(TopToastState(message = message, duration_ms = toast_action_duration_ms))
+        vm.clear_error()
     }
 
-    LaunchedEffect(state.save_status) {
-        if (state.save_status == SaveStatus.ERROR) {
-            val message = state.error ?: context.getString(R.string.settings_save_failed_banner)
-            active_rule?.let { enabled = it.enabled }
-            org.astermail.android.ui.common.app_toast.show(org.astermail.android.ui.common.TopToastState(message = message.toString(), duration_ms = org.astermail.android.ui.common.toast_action_duration_ms))
-            vm.reset_transient_state()
-        }
+    LaunchedEffect(state.notice) {
+        val notice = state.notice ?: return@LaunchedEffect
+        app_toast.show(TopToastState(message = notice, duration_ms = toast_action_duration_ms))
+        vm.clear_notice()
     }
 
-    LaunchedEffect(state.forwarding_notice) {
-        val notice = state.forwarding_notice ?: return@LaunchedEffect
-        org.astermail.android.ui.common.app_toast.show(org.astermail.android.ui.common.TopToastState(message = notice.toString(), duration_ms = org.astermail.android.ui.common.toast_action_duration_ms))
-        vm.clear_forwarding_notice()
-    }
-
-    val forward_dirty = enabled != (active_rule?.enabled ?: true) ||
-        target != (active_rule?.target_address ?: "") ||
-        keep_copy != (active_rule?.keep_copy ?: true)
     detail_scaffold(
         title = stringResource(R.string.auto_forward_title),
         on_back = on_back,
-        on_refresh = { vm.join_launched { vm.load_forwarding_rules() } },
-        refresh_enabled = !forward_dirty && state.save_status != SaveStatus.SAVING,
+        on_refresh = { vm.join_launched { vm.load(quiet = true) } },
+        refresh_enabled = !state.is_loading,
     ) {
-        if (plan_vm.is_feature_locked("has_auto_forwarding") && !plan_state.is_loading) {
+        if (locked) {
             UpgradeGate(
                 title = stringResource(R.string.auto_forward_title),
                 description = stringResource(R.string.auto_forward_description),
@@ -117,169 +127,257 @@ fun AutoForwardScreen(
                 requires_label = stringResource(R.string.requires_plan, "Star"),
                 button_label = stringResource(R.string.upgrade),
             )
-            return@detail_scaffold
+            if (state.rules.isEmpty()) return@detail_scaffold
+            v_gap(AsterSpacing.lg)
         }
-        state.forwarding_held?.let {
-            org.astermail.android.guard.GuardHeldBanner(it)
+        state.held?.let {
+            GuardHeldBanner(it)
             v_gap(AsterSpacing.md)
         }
-        if (state.forwarding_rules_load_failed && rules.isEmpty()) {
-            load_failed_card(state.error) { vm.load_forwarding_rules() }
-            return@detail_scaffold
-        }
-        if (!state.forwarding_rules_loaded && rules.isEmpty()) {
-            auto_forward_skeleton()
+        if (state.rules.isEmpty()) {
+            if (state.is_loading) {
+                skeleton_card_list(rows = 3)
+                return@detail_scaffold
+            }
+            if (state.load_error != null) {
+                load_failed_card(state.load_error) { vm.load() }
+                return@detail_scaffold
+            }
+            Text(
+                text = stringResource(R.string.auto_forward_setup_hint),
+                color = colors.text_tertiary,
+                fontSize = 13.sp,
+            )
+            v_gap(AsterSpacing.lg)
         } else {
-            if (active_rule != null) {
-                AsterCard(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(AsterSpacing.lg),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.enable_auto_forward),
-                                color = colors.text_primary,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Medium,
-                            )
-                            Text(
-                                text = stringResource(R.string.all_mail_forwarded),
-                                color = colors.text_tertiary,
-                                fontSize = 13.sp,
-                            )
-                        }
-                        AsterSwitch(
-                            checked = enabled,
-                            onCheckedChange = { checked ->
-                                enabled = checked
-                                vm.toggle_forwarding_rule(active_rule.id, checked)
-                            },
+            settings_group(modifier = Modifier.testTag("forwarding_rules")) {
+                state.rules.forEachIndexed { index, rule ->
+                    key(rule.id) {
+                        if (index > 0) settings_row_gap()
+                        forwarding_rule_row(
+                            rule = rule,
+                            resending_address = state.resending_address,
+                            on_open = { on_edit(rule.id) },
+                            on_toggle = { enabled -> vm.set_enabled(rule.id, enabled) },
+                            on_delete = { delete_id = rule.id },
+                            on_resend = { address -> vm.resend_confirmation(rule.id, address) },
                         )
                     }
                 }
-            } else {
-                Text(
-                    text = stringResource(R.string.auto_forward_setup_hint),
-                    color = colors.text_tertiary,
-                    fontSize = 13.sp,
+            }
+            v_gap(AsterSpacing.lg)
+        }
+        if (!locked) {
+            settings_group {
+                detail_row(
+                    title = stringResource(R.string.mail_rules_new_rule),
+                    icon = TablerIcons.Plus,
+                    icon_tint = colors.accent_blue,
+                    on_click = on_new,
                 )
-            }
-            v_gap(AsterSpacing.lg)
-            AsterTextField(
-                value = target,
-                onValueChange = { target = it },
-                label = stringResource(R.string.forward_to),
-                placeholder = stringResource(R.string.forward_to_placeholder),
-            )
-            v_gap(AsterSpacing.md)
-            AsterCard(modifier = Modifier.fillMaxWidth()) {
-                settings_toggle_row(
-                    title = stringResource(R.string.keep_copy_in_inbox),
-                    checked = keep_copy,
-                    test_tag = "auto_forward_keep_copy",
-                    on_change = { keep_copy = it },
-                )
-            }
-            v_gap(AsterSpacing.lg)
-            AsterButton(
-                label = if (active_rule != null) stringResource(R.string.save) else stringResource(R.string.create_rule),
-                onClick = {
-                    val rule = active_rule
-                    if (rule != null) {
-                        vm.update_forwarding_rule(rule.id, target, keep_copy)
-                    } else {
-                        vm.create_forwarding_rule(target, keep_copy, true)
-                    }
-                },
-                enabled = target.contains("@") && state.save_status != SaveStatus.SAVING,
-            )
-            val failing_rule = active_rule?.takeIf { it.is_failing }
-            if (failing_rule != null) {
-                v_gap(AsterSpacing.lg)
-                AsterCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.fillMaxWidth().padding(AsterSpacing.lg)) {
-                        Text(
-                            text = stringResource(R.string.forwarding_failed_badge),
-                            color = colors.danger,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        v_gap(AsterSpacing.sm)
-                        Text(
-                            text = if (failing_rule.encryption_blocked) {
-                                stringResource(R.string.forwarding_failed_encryption, failing_rule.failing_address)
-                            } else {
-                                stringResource(
-                                    R.string.forwarding_failed_generic,
-                                    failing_rule.failing_address,
-                                    failing_rule.last_error.orEmpty(),
-                                )
-                            },
-                            color = colors.text_tertiary,
-                            fontSize = 13.sp,
-                        )
-                        if (failing_rule.failed_count > 0) {
-                            v_gap(AsterSpacing.sm)
-                            Text(
-                                text = stringResource(R.string.forwarding_failed_count, failing_rule.failed_count.toInt()),
-                                color = colors.text_tertiary,
-                                fontSize = 13.sp,
-                            )
-                        }
-                    }
-                }
-            }
-            val pending = active_rule?.pending_destinations.orEmpty()
-            if (pending.isNotEmpty()) {
-                v_gap(AsterSpacing.lg)
-                AsterCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.fillMaxWidth().padding(AsterSpacing.lg)) {
-                        Text(
-                            text = stringResource(R.string.forwarding_pending_verification),
-                            color = colors.warning,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        pending.forEach { destination ->
-                            v_gap(AsterSpacing.sm)
-                            Text(
-                                text = stringResource(
-                                    R.string.forwarding_awaiting_verification,
-                                    destination.address,
-                                ),
-                                color = colors.text_tertiary,
-                                fontSize = 13.sp,
-                            )
-                            v_gap(AsterSpacing.sm)
-                            AsterButton(
-                                label = stringResource(R.string.resend_verification_email),
-                                onClick = {
-                                    active_rule?.let {
-                                        vm.resend_forwarding_confirmation(it.id, destination.address)
-                                    }
-                                },
-                                enabled = state.forwarding_resending_address == null,
-                                is_loading = state.forwarding_resending_address == destination.address,
-                            )
-                        }
-                    }
-                }
             }
         }
         v_gap(AsterSpacing.xxl)
     }
+
+    delete_id?.let { id ->
+        forwarding_delete_dialog(
+            is_deleting = state.is_deleting,
+            on_dismiss = { delete_id = null },
+            on_confirm = { vm.delete(id) { delete_id = null } },
+        )
+    }
+    LaunchedEffect(state.held, state.error) {
+        if (state.held != null || state.error != null) delete_id = null
+    }
 }
 
 @Composable
-private fun auto_forward_skeleton() {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        skeleton_hero_card(lines = 1)
-        v_gap(AsterSpacing.lg)
-        skeleton_hero_card(lines = 0)
-        v_gap(AsterSpacing.md)
-        skeleton_card_list(rows = 1)
+internal fun forwarding_delete_dialog(is_deleting: Boolean, on_dismiss: () -> Unit, on_confirm: () -> Unit) {
+    AsterDialog(
+        on_dismiss = { if (!is_deleting) on_dismiss() },
+        title = stringResource(R.string.rules_delete_title),
+        message = stringResource(R.string.rules_delete_message),
+        is_busy = is_deleting,
+    ) {
+        AsterDialogOutlineButton(
+            label = stringResource(R.string.cancel),
+            onClick = on_dismiss,
+            enabled = !is_deleting,
+            modifier = Modifier.weight(1f),
+        )
+        AsterDialogDestructiveButton(
+            label = stringResource(R.string.delete),
+            is_loading = is_deleting,
+            modifier = Modifier.weight(1f).testTag("confirm_delete_rule"),
+            onClick = on_confirm,
+        )
     }
+}
+
+@Composable
+private fun forwarding_rule_summary(rule: ForwardingRule): String {
+    val scope = remember(rule) { forwarding_scope_of(rule) }
+    val conditions = when (scope) {
+        ForwardingScope.All -> listOf(stringResource(R.string.all_emails))
+        ForwardingScope.Unreadable -> listOf(stringResource(R.string.forwarding_conditions_unreadable))
+        ForwardingScope.Newer -> listOf(stringResource(R.string.forwarding_conditions_newer))
+        is ForwardingScope.Filter ->
+            if (scope.conditions.any(::is_advanced_condition)) {
+                listOf(stringResource(R.string.mail_rules_field_advanced))
+            } else {
+                rule_condition_summaries(scope.conditions)
+            }
+    }
+    if (scope == ForwardingScope.Unreadable || scope == ForwardingScope.Newer) return conditions.first()
+    val any = (scope as? ForwardingScope.Filter)?.match_mode == MatchMode.ANY
+    return rule_arrow_summary(
+        conditions = conditions,
+        actions = rule.forward_to,
+        joiner = stringResource(if (any) R.string.mail_rules_or else R.string.mail_rules_and),
+    )
+}
+
+@Composable
+private fun forwarding_rule_row(
+    rule: ForwardingRule,
+    resending_address: String?,
+    on_open: () -> Unit,
+    on_toggle: (Boolean) -> Unit,
+    on_delete: () -> Unit,
+    on_resend: (String) -> Unit,
+) {
+    val colors = AsterMaterial.colors
+    var show_menu by remember { mutableStateOf(false) }
+    val scope = remember(rule) { forwarding_scope_of(rule) }
+    val needs_attention = scope == ForwardingScope.Unreadable || scope == ForwardingScope.Newer
+    Column(Modifier.fillMaxWidth().testTag("forwarding_rule_${rule.id}")) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = on_open)
+                .heightIn(min = 56.dp)
+                .padding(
+                    start = AsterSpacing.lg,
+                    end = AsterSpacing.xs,
+                    top = AsterSpacing.sm,
+                    bottom = AsterSpacing.sm,
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = rule.name,
+                    color = if (rule.is_enabled) colors.text_primary else colors.text_secondary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = forwarding_rule_summary(rule),
+                    color = colors.text_tertiary,
+                    fontSize = 13.sp,
+                    maxLines = if (needs_attention) Int.MAX_VALUE else 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            AsterSwitch(
+                checked = rule.is_enabled,
+                onCheckedChange = on_toggle,
+                modifier = Modifier
+                    .testTag("forwarding_switch_${rule.id}")
+                    .semantics { contentDescription = rule.name },
+            )
+            Box {
+                IconButton(onClick = { show_menu = true }) {
+                    Icon(
+                        imageVector = TablerIcons.DotsVertical,
+                        contentDescription = stringResource(R.string.more_options),
+                        tint = colors.text_tertiary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                aster_menu(expanded = show_menu, on_dismiss = { show_menu = false }) {
+                    aster_menu_item(
+                        label = stringResource(R.string.mail_rules_edit_rule),
+                        icon = TablerIcons.Pencil,
+                        on_click = {
+                            show_menu = false
+                            on_open()
+                        },
+                    )
+                    aster_menu_item(
+                        label = stringResource(R.string.mail_rules_delete),
+                        icon = TablerIcons.Trash,
+                        destructive = true,
+                        on_click = {
+                            show_menu = false
+                            on_delete()
+                        },
+                    )
+                }
+            }
+        }
+        forwarding_rule_status(rule, resending_address, on_resend)
+    }
+}
+
+@Composable
+private fun forwarding_rule_status(
+    rule: ForwardingRule,
+    resending_address: String?,
+    on_resend: (String) -> Unit,
+) {
+    val pending = rule.pending_destinations
+    if (!rule.is_failing && pending.isEmpty()) return
+    val colors = AsterMaterial.colors
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = AsterSpacing.lg, end = AsterSpacing.lg, bottom = AsterSpacing.md),
+    ) {
+        if (rule.is_failing) {
+            status_title(stringResource(R.string.forwarding_failed_badge), colors.danger)
+            status_text(
+                if (rule.encryption_blocked) {
+                    stringResource(R.string.forwarding_failed_encryption, rule.failing_address)
+                } else {
+                    stringResource(
+                        R.string.forwarding_failed_generic,
+                        rule.failing_address,
+                        rule.last_error.orEmpty(),
+                    )
+                },
+            )
+            if (rule.failed_count > 0) {
+                status_text(stringResource(R.string.forwarding_failed_count, rule.failed_count.toInt()))
+            }
+        }
+        if (pending.isNotEmpty()) {
+            if (rule.is_failing) v_gap(AsterSpacing.md)
+            status_title(stringResource(R.string.forwarding_pending_verification), colors.warning)
+            pending.forEach { destination ->
+                status_text(stringResource(R.string.forwarding_awaiting_verification, destination.address))
+                v_gap(AsterSpacing.sm)
+                AsterButton(
+                    label = stringResource(R.string.resend_verification_email),
+                    onClick = { on_resend(destination.address) },
+                    enabled = resending_address == null,
+                    is_loading = resending_address == destination.address,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun status_title(text: String, color: androidx.compose.ui.graphics.Color) {
+    Text(text = text, color = color, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+}
+
+@Composable
+private fun status_text(text: String) {
+    v_gap(AsterSpacing.xs)
+    Text(text = text, color = AsterMaterial.colors.text_tertiary, fontSize = 13.sp)
 }

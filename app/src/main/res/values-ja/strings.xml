@@ -833,18 +833,18 @@
 
     <string name="auto_forward_title">自動転送</string>
     <string name="auto_forward_description">受信メールを別のアドレスに転送し、受信トレイにコピーを保持します。</string>
-    <string name="enable_auto_forward">自動転送を有効化</string>
-    <string name="all_mail_forwarded">すべての受信メールが転送されます</string>
     <string name="forward_to">転送先</string>
     <string name="forward_to_placeholder">destination@example.com</string>
     <string name="keep_copy_in_inbox">受信トレイにコピーを保持</string>
-    <string name="create_rule">ルールを作成</string>
     <string name="auto_forward_saved">自動転送設定を保存しました</string>
     <string name="forwarding_pending_verification">確認待ち</string>
     <string name="resend_verification_email">確認メールを再送信</string>
     <string name="forwarding_awaiting_verification">確認待ち: %1$s</string>
     <string name="forwarding_verification_sent">確認メールを %1$s に送信しました。確認後に転送が始まります。</string>
     <string name="forwarding_verification_resent">確認メールを %1$s に再送信しました</string>
+    <string name="forwarding_when_mail_matches">メールが一致する条件</string>
+    <string name="forwarding_conditions_newer">このルールは、このバージョンのアプリが対応していないフィルタを使用しています。フィルタを変更するには、アプリをアップデートしてください。</string>
+    <string name="forwarding_conditions_unreadable">この条件を読み取れないため、このルールはメールを転送しません。ルールを編集または削除してください。</string>
     <string name="forwarding_failed_badge">配信されていません</string>
     <string name="forwarding_failed_encryption">暗号化を必須にするがオンになっていますが、%1$s には PGP 鍵がないため、メッセージは転送されません。暗号化設定で暗号化を必須にするをオフにするか、受信者の公開鍵を追加してください。</string>
     <string name="forwarding_failed_generic">%1$s への前回の転送に失敗しました: %2$s</string>

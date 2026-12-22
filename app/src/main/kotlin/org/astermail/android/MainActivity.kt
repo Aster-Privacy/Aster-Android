@@ -2239,7 +2239,23 @@ private fun AsterNavHost() {
             TemplatesScreen(on_back = { back(); Unit })
         }
         composable(routes.settings_detail("auto_forward")) {
-            AutoForwardScreen(on_back = { back(); Unit }, on_open = open_detail)
+            AutoForwardScreen(
+                on_back = { back(); Unit },
+                on_open = open_detail,
+                on_edit = { id -> nav_controller.navigate("forwarding_rule_edit/$id") },
+                on_new = { nav_controller.navigate("forwarding_rule_edit/new") },
+            )
+        }
+        composable(
+            route = "forwarding_rule_edit/{rule_id}",
+            arguments = listOf(navArgument("rule_id") { type = NavType.StringType }),
+        ) { entry ->
+            val id = entry.arguments?.getString("rule_id")
+            org.astermail.android.ui.settings.detail.ForwardingRuleEditorScreen(
+                rule_id = if (id == "new") null else id,
+                on_back = { back(); Unit },
+                on_saved = { back(); Unit },
+            )
         }
         composable(routes.settings_detail("vacation_reply")) {
             VacationReplyScreen(on_back = { back(); Unit }, on_open = open_detail)

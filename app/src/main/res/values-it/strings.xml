@@ -833,18 +833,18 @@
 
     <string name="auto_forward_title">Inoltro automatico</string>
     <string name="auto_forward_description">Inoltra la posta in arrivo a un altro indirizzo mantenendo una copia nella tua posta in arrivo.</string>
-    <string name="enable_auto_forward">Attiva inoltro automatico</string>
-    <string name="all_mail_forwarded">Tutta la posta in arrivo verrà inoltrata</string>
     <string name="forward_to">Inoltra a</string>
     <string name="forward_to_placeholder">destination@example.com</string>
     <string name="keep_copy_in_inbox">Mantieni una copia nella posta in arrivo</string>
-    <string name="create_rule">Crea regola</string>
     <string name="auto_forward_saved">Impostazioni inoltro automatico salvate</string>
     <string name="forwarding_pending_verification">Verifica in sospeso</string>
     <string name="resend_verification_email">Invia di nuovo l\'email di verifica</string>
     <string name="forwarding_awaiting_verification">In attesa di verifica: %1$s</string>
     <string name="forwarding_verification_sent">Email di verifica inviata a %1$s. L\'inoltro inizierà dopo la conferma.</string>
     <string name="forwarding_verification_resent">Email di verifica inviata di nuovo a %1$s</string>
+    <string name="forwarding_when_mail_matches">Quando la posta corrisponde</string>
+    <string name="forwarding_conditions_newer">Questa regola usa filtri che questa versione dell\'app non supporta. Per modificare i filtri, aggiorna l\'app.</string>
+    <string name="forwarding_conditions_unreadable">Impossibile leggere queste condizioni, quindi questa regola non inoltra le email. Modifica o elimina la regola.</string>
     <string name="forwarding_failed_badge">Non recapitato</string>
     <string name="forwarding_failed_encryption">Richiedi crittografia è attivo, ma %1$s non ha una chiave PGP, quindi i messaggi non vengono inoltrati. Disattiva Richiedi crittografia nelle impostazioni di crittografia o aggiungi la chiave pubblica del destinatario.</string>
     <string name="forwarding_failed_generic">L\'ultimo inoltro a %1$s non è riuscito: %2$s</string>

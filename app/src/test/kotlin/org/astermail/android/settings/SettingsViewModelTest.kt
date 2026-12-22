@@ -61,10 +61,6 @@ import org.astermail.android.api.ApiError
 import org.astermail.android.api.aliases.AliasDetailApi
 import org.astermail.android.api.auth.AuthApi
 import org.astermail.android.api.auth.UserInfo
-import org.astermail.android.api.autoforward.AutoForwardApi
-import org.astermail.android.api.autoforward.ForwardingRule
-import org.astermail.android.api.autoforward.ForwardingRulesResponse
-import org.astermail.android.api.autoforward.UpdateForwardingRuleRequest
 import org.astermail.android.api.developer.ApiKeyInfo
 import org.astermail.android.api.developer.ApiKeyListResponse
 import org.astermail.android.api.developer.DeveloperApi
@@ -174,7 +170,6 @@ class SettingsViewModelTest {
     private lateinit var preferences_api: PreferencesApi
     private lateinit var signatures_api: SignaturesApi
     private lateinit var ghost_alias_api: GhostAliasApi
-    private lateinit var auto_forward_api: AutoForwardApi
     private lateinit var developer_api: DeveloperApi
     private lateinit var subscriptions_api: SubscriptionsApi
     private lateinit var recovery_email_api: RecoveryEmailApi
@@ -266,7 +261,6 @@ class SettingsViewModelTest {
         preferences_api = mockk(relaxed = true)
         signatures_api = mockk(relaxed = true)
         ghost_alias_api = mockk(relaxed = true)
-        auto_forward_api = mockk(relaxed = true)
         developer_api = mockk(relaxed = true)
         subscriptions_api = mockk(relaxed = true)
         recovery_email_api = mockk(relaxed = true)
@@ -316,7 +310,6 @@ class SettingsViewModelTest {
             preferences_api = preferences_api,
             signatures_api = signatures_api,
             ghost_alias_api = ghost_alias_api,
-            auto_forward_api = auto_forward_api,
             developer_api = developer_api,
             subscriptions_api = subscriptions_api,
             recovery_email_api = recovery_email_api,
@@ -978,86 +971,6 @@ class SettingsViewModelTest {
 
         coVerify { ghost_alias_api.expire_ghost_alias("g1") }
         coVerify { ghost_alias_api.list_ghost_aliases() }
-    }
-
-    @Test
-    fun `load_forwarding_rules populates list`() = runTest {
-        val rules = listOf(
-            ForwardingRule(id = "r1", forward_to = listOf("fwd@gmail.com"), is_enabled = true),
-        )
-        coEvery { auto_forward_api.list_rules() } returns ForwardingRulesResponse(rules)
-
-        vm.load_forwarding_rules()
-        advanceUntilIdle()
-
-        assertEquals(1, vm.state.value.forwarding_rules.size)
-        assertTrue(vm.state.value.forwarding_rules[0].enabled)
-    }
-
-    @Test
-    fun `toggle_forwarding_rule updates enabled state`() = runTest {
-        val rules = listOf(
-            ForwardingRule(id = "r1", forward_to = listOf("fwd@gmail.com"), is_enabled = true),
-        )
-        coEvery { auto_forward_api.list_rules() } returns ForwardingRulesResponse(rules)
-
-        vm.load_forwarding_rules()
-        advanceUntilIdle()
-
-        vm.toggle_forwarding_rule("r1", false)
-        advanceUntilIdle()
-
-        assertFalse(vm.state.value.forwarding_rules[0].enabled)
-        coVerify { auto_forward_api.toggle_rule(any()) }
-    }
-
-    private fun TestScope.saved_forwarding_request(rule: ForwardingRule, target: String): UpdateForwardingRuleRequest {
-        val request = slot<UpdateForwardingRuleRequest>()
-        coEvery { auto_forward_api.list_rules() } returns ForwardingRulesResponse(listOf(rule))
-        coEvery { auto_forward_api.update_rule(capture(request)) } returns Unit
-        vm.load_forwarding_rules()
-        advanceUntilIdle()
-        vm.update_forwarding_rule(rule.id, target, true)
-        advanceUntilIdle()
-        return request.captured
-    }
-
-    @Test
-    fun `update_forwarding_rule keeps the other destinations`() = runTest {
-        val rule = ForwardingRule(id = "r1", name = "Work", forward_to = listOf("a@example.com", "b@example.com"))
-
-        val request = saved_forwarding_request(rule, "c@example.com")
-
-        assertEquals(listOf("c@example.com", "b@example.com"), request.forward_to)
-        assertNull(request.name)
-    }
-
-    @Test
-    fun `update_forwarding_rule leaves unchanged destinations out of the request`() = runTest {
-        val rule = ForwardingRule(id = "r1", name = "Work", forward_to = listOf("a@example.com", "b@example.com"))
-
-        val request = saved_forwarding_request(rule, "a@example.com")
-
-        assertNull(request.forward_to)
-        assertNull(request.name)
-    }
-
-    @Test
-    fun `delete_forwarding_rule removes from list`() = runTest {
-        val rules = listOf(
-            ForwardingRule(id = "r1", forward_to = listOf("fwd1@gmail.com"), is_enabled = true),
-            ForwardingRule(id = "r2", forward_to = listOf("fwd2@gmail.com"), is_enabled = true),
-        )
-        coEvery { auto_forward_api.list_rules() } returns ForwardingRulesResponse(rules)
-
-        vm.load_forwarding_rules()
-        advanceUntilIdle()
-
-        vm.delete_forwarding_rule("r1")
-        advanceUntilIdle()
-
-        assertEquals(1, vm.state.value.forwarding_rules.size)
-        assertEquals("r2", vm.state.value.forwarding_rules[0].id)
     }
 
     @Test
@@ -2475,106 +2388,6 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `load_forwarding_rules error sets error message`() = runTest {
-        coEvery { auto_forward_api.list_rules() } throws ApiError.UnknownError("rules error")
-
-        vm.load_forwarding_rules()
-        advanceUntilIdle()
-
-        assertFalse(vm.state.value.is_loading)
-        assertEquals("rules error", vm.state.value.error)
-        assertTrue(vm.state.value.forwarding_rules.isEmpty())
-    }
-
-    @Test
-    fun `load_forwarding_rules empty list`() = runTest {
-        coEvery { auto_forward_api.list_rules() } returns ForwardingRulesResponse(emptyList())
-
-        vm.load_forwarding_rules()
-        advanceUntilIdle()
-
-        assertTrue(vm.state.value.forwarding_rules.isEmpty())
-        assertFalse(vm.state.value.is_loading)
-    }
-
-    @Test
-    fun `create_forwarding_rule success updates save status and reloads`() = runTest {
-        val rules = listOf(
-            ForwardingRule(id = "r1", forward_to = listOf("fwd@gmail.com"), is_enabled = true),
-        )
-        coEvery { auto_forward_api.list_rules() } returns ForwardingRulesResponse(rules)
-
-        vm.create_forwarding_rule("fwd@gmail.com", true)
-        advanceUntilIdle()
-
-        assertEquals(SaveStatus.SAVED, vm.state.value.save_status)
-        coVerify { auto_forward_api.create_rule(any()) }
-        coVerify { auto_forward_api.list_rules() }
-    }
-
-    @Test
-    fun `create_forwarding_rule error sets error status`() = runTest {
-        coEvery { auto_forward_api.create_rule(any()) } throws ApiError.UnknownError("invalid target")
-
-        vm.create_forwarding_rule("bad", false)
-        advanceUntilIdle()
-
-        assertEquals(SaveStatus.ERROR, vm.state.value.save_status)
-        assertEquals("invalid target", vm.state.value.error)
-    }
-
-    @Test
-    fun `toggle_forwarding_rule error does not change state`() = runTest {
-        val rules = listOf(
-            ForwardingRule(id = "r1", forward_to = listOf("fwd@gmail.com"), is_enabled = true),
-        )
-        coEvery { auto_forward_api.list_rules() } returns ForwardingRulesResponse(rules)
-        coEvery { auto_forward_api.toggle_rule(any()) } throws RuntimeException("error")
-
-        vm.load_forwarding_rules()
-        advanceUntilIdle()
-
-        vm.toggle_forwarding_rule("r1", false)
-        advanceUntilIdle()
-
-        assertTrue(vm.state.value.forwarding_rules[0].enabled)
-    }
-
-    @Test
-    fun `toggle_forwarding_rule nonexistent id is harmless`() = runTest {
-        val rules = listOf(
-            ForwardingRule(id = "r1", forward_to = listOf("fwd@gmail.com"), is_enabled = true),
-        )
-        coEvery { auto_forward_api.list_rules() } returns ForwardingRulesResponse(rules)
-
-        vm.load_forwarding_rules()
-        advanceUntilIdle()
-
-        vm.toggle_forwarding_rule("nonexistent", false)
-        advanceUntilIdle()
-
-        assertEquals(1, vm.state.value.forwarding_rules.size)
-        assertTrue(vm.state.value.forwarding_rules[0].enabled)
-    }
-
-    @Test
-    fun `delete_forwarding_rule error does not modify list`() = runTest {
-        val rules = listOf(
-            ForwardingRule(id = "r1", forward_to = listOf("fwd@gmail.com"), is_enabled = true),
-        )
-        coEvery { auto_forward_api.list_rules() } returns ForwardingRulesResponse(rules)
-        coEvery { auto_forward_api.delete_rule(any()) } throws RuntimeException("error")
-
-        vm.load_forwarding_rules()
-        advanceUntilIdle()
-
-        vm.delete_forwarding_rule("r1")
-        advanceUntilIdle()
-
-        assertEquals(1, vm.state.value.forwarding_rules.size)
-    }
-
-    @Test
     fun `load_labels error sets error message`() = runTest {
         coEvery { labels_api.list_labels(any(), any()) } throws ApiError.UnknownError("labels error")
 
@@ -3105,7 +2918,6 @@ class SettingsViewModelTest {
             preferences_api = preferences_api,
             signatures_api = signatures_api,
             ghost_alias_api = ghost_alias_api,
-            auto_forward_api = auto_forward_api,
             developer_api = developer_api,
             subscriptions_api = subscriptions_api,
             recovery_email_api = recovery_email_api,
@@ -3151,7 +2963,6 @@ class SettingsViewModelTest {
             preferences_api = preferences_api,
             signatures_api = signatures_api,
             ghost_alias_api = ghost_alias_api,
-            auto_forward_api = auto_forward_api,
             developer_api = developer_api,
             subscriptions_api = subscriptions_api,
             recovery_email_api = recovery_email_api,
@@ -3234,7 +3045,6 @@ class SettingsViewModelTest {
             preferences_api = preferences_api,
             signatures_api = signatures_api,
             ghost_alias_api = ghost_alias_api,
-            auto_forward_api = auto_forward_api,
             developer_api = developer_api,
             subscriptions_api = subscriptions_api,
             recovery_email_api = recovery_email_api,
@@ -3289,7 +3099,6 @@ class SettingsViewModelTest {
         preferences_api = preferences_api,
         signatures_api = signatures_api,
         ghost_alias_api = ghost_alias_api,
-        auto_forward_api = auto_forward_api,
         developer_api = developer_api,
         subscriptions_api = subscriptions_api,
         recovery_email_api = recovery_email_api,
@@ -4831,7 +4640,6 @@ class SettingsViewModelTest {
             preferences_api = preferences_api,
             signatures_api = signatures_api,
             ghost_alias_api = ghost_alias_api,
-            auto_forward_api = auto_forward_api,
             developer_api = developer_api,
             subscriptions_api = subscriptions_api,
             recovery_email_api = recovery_email_api,
@@ -4885,7 +4693,6 @@ class SettingsViewModelTest {
             preferences_api = preferences_api,
             signatures_api = signatures_api,
             ghost_alias_api = ghost_alias_api,
-            auto_forward_api = auto_forward_api,
             developer_api = developer_api,
             subscriptions_api = subscriptions_api,
             recovery_email_api = recovery_email_api,
@@ -4948,7 +4755,6 @@ class SettingsViewModelTest {
             preferences_api = preferences_api,
             signatures_api = signatures_api,
             ghost_alias_api = ghost_alias_api,
-            auto_forward_api = auto_forward_api,
             developer_api = developer_api,
             subscriptions_api = subscriptions_api,
             recovery_email_api = recovery_email_api,
@@ -5214,22 +5020,6 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `create_forwarding_rule sets saving status during request`() = runTest {
-        var status_during_request = SaveStatus.IDLE
-        coEvery { auto_forward_api.create_rule(any()) } coAnswers {
-            status_during_request = vm.state.value.save_status
-            ForwardingRule(id = "r1", forward_to = listOf("fwd@test.com"), is_enabled = true)
-        }
-        coEvery { auto_forward_api.list_rules() } returns ForwardingRulesResponse(emptyList())
-
-        vm.create_forwarding_rule("fwd@test.com", true)
-        advanceUntilIdle()
-
-        assertEquals(SaveStatus.SAVING, status_during_request)
-        assertEquals(SaveStatus.SAVED, vm.state.value.save_status)
-    }
-
-    @Test
     fun `load_profile clears previous error`() = runTest {
         coEvery { auth_api.me() } throws ApiError.UnknownError("first error")
         vm.load_profile()
@@ -5437,7 +5227,6 @@ class SettingsViewModelTest {
         preferences_api = api,
         signatures_api = signatures_api,
         ghost_alias_api = ghost_alias_api,
-        auto_forward_api = auto_forward_api,
         developer_api = developer_api,
         subscriptions_api = subscriptions_api,
         recovery_email_api = recovery_email_api,
@@ -5881,19 +5670,6 @@ class SettingsViewModelTest {
         advanceUntilIdle()
 
         assertEquals("c1", vm.state.value.sessions_held?.id)
-    }
-
-    @Test
-    fun `a held forwarding rule shows the hold and no error`() = runTest {
-        coEvery { auto_forward_api.create_rule(any()) } throws
-            org.astermail.android.api.ApiError.GuardHeld("c2", "forwarding_change", "2026-11-14T11:00:00Z")
-
-        vm.create_forwarding_rule("a@example.com", keep_copy = true)
-        advanceUntilIdle()
-
-        assertEquals("c2", vm.state.value.forwarding_held?.id)
-        assertEquals(SaveStatus.IDLE, vm.state.value.save_status)
-        assertEquals(null, vm.state.value.error)
     }
 
     @Test

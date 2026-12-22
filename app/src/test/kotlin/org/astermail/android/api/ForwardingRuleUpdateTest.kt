@@ -34,29 +34,30 @@ class ForwardingRuleUpdateTest {
     )
 
     @Test
-    fun `replacing an address names the one it removes`() {
-        val request = rule.update_request(" c@example.com ", keep_copy = false)
+    fun `dropping an address names it`() {
+        val request = rule.update_request("Work", listOf(" c@example.com ", "b@example.com", ""), keep_copy = false)
 
         assertEquals(listOf("c@example.com", "b@example.com"), request.forward_to)
         assertEquals(listOf("a@example.com"), request.removed_destinations)
-        assertEquals("c@example.com", request.name)
+        assertEquals("Work", request.name)
         assertEquals(false, request.keep_copy)
+        assertNull(request.filter)
+        assertNull(request.forward_all)
     }
 
     @Test
-    fun `replacing an address with another one in the rule keeps it once`() {
-        val request = rule.update_request("B@example.com", keep_copy = true)
+    fun `a repeated address is sent once`() {
+        val request = rule.update_request("Work", listOf("B@example.com", "b@example.com"), keep_copy = true)
 
         assertEquals(listOf("B@example.com"), request.forward_to)
         assertEquals(listOf("a@example.com"), request.removed_destinations)
     }
 
     @Test
-    fun `an unchanged address sends no destinations`() {
-        val request = rule.update_request("A@example.com", keep_copy = false)
+    fun `unchanged addresses remove nothing`() {
+        val request = rule.update_request("Work", listOf("A@example.com", "b@example.com"), keep_copy = false)
 
-        assertNull(request.forward_to)
-        assertNull(request.removed_destinations)
-        assertNull(request.name)
+        assertEquals(listOf("A@example.com", "b@example.com"), request.forward_to)
+        assertEquals(emptyList<String>(), request.removed_destinations)
     }
 }

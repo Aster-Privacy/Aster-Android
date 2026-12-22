@@ -833,18 +833,18 @@
 
     <string name="auto_forward_title">Otomatik yönlendirme</string>
     <string name="auto_forward_description">Gelen e-postayı başka bir adrese yönlendirin ve gelen kutunuzda bir kopyasını saklayın.</string>
-    <string name="enable_auto_forward">Otomatik yönlendirmeyi etkinleştir</string>
-    <string name="all_mail_forwarded">Tüm gelen e-postalar yönlendirilecek</string>
     <string name="forward_to">Yönlendirilecek adres</string>
     <string name="forward_to_placeholder">destination@example.com</string>
     <string name="keep_copy_in_inbox">Gelen kutusunda kopya sakla</string>
-    <string name="create_rule">Kural oluştur</string>
     <string name="auto_forward_saved">Otomatik yönlendirme ayarları kaydedildi</string>
     <string name="forwarding_pending_verification">Doğrulama bekleniyor</string>
     <string name="resend_verification_email">Doğrulama e-postasını yeniden gönder</string>
     <string name="forwarding_awaiting_verification">Doğrulama bekleniyor: %1$s</string>
     <string name="forwarding_verification_sent">Doğrulama e-postası %1$s adresine gönderildi. İletim onaydan sonra başlar.</string>
     <string name="forwarding_verification_resent">Doğrulama e-postası %1$s adresine yeniden gönderildi</string>
+    <string name="forwarding_when_mail_matches">Posta şunlarla eşleştiğinde</string>
+    <string name="forwarding_conditions_newer">Bu kural, uygulamanın bu sürümünün desteklemediği filtreler kullanıyor. Filtreleri değiştirmek için uygulamayı güncelleyin.</string>
+    <string name="forwarding_conditions_unreadable">Bu koşullar okunamıyor, bu nedenle bu kural e-posta iletmiyor. Kuralı düzenleyin veya silin.</string>
     <string name="forwarding_failed_badge">Teslim edilmiyor</string>
     <string name="forwarding_failed_encryption">Şifreleme zorunlu kıl açık, ancak %1$s için PGP anahtarı yok, bu yüzden iletiler iletilmiyor. Şifreleme ayarlarından Şifreleme zorunlu kıl seçeneğini kapatın veya alıcının açık anahtarını ekleyin.</string>
     <string name="forwarding_failed_generic">%1$s adresine son iletim başarısız oldu: %2$s</string>

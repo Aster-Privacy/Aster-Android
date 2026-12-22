@@ -218,7 +218,6 @@ class InboxDataTest {
         assertNull(state.referral)
         assertNull(state.preferences)
         assertTrue(state.ghost_aliases.isEmpty())
-        assertTrue(state.forwarding_rules.isEmpty())
         assertTrue(state.api_keys.isEmpty())
         assertTrue(state.webhooks.isEmpty())
         assertFalse(state.is_loading)
