@@ -40,7 +40,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.astermail.android.R
 import org.astermail.android.api.send.ExternalAttachmentPayload
+import org.astermail.android.localized_api_error
+import org.astermail.android.mail.E2eEncryptionException
+import org.astermail.android.mail.EncryptionRequiredException
+import org.astermail.android.mail.ExternalKeyChangedException
+import org.astermail.android.mail.ExternalKeyPinUnavailableException
 import org.astermail.android.mail.MailRepository
+import org.astermail.android.mail.ratchet.PostQuantumUnavailableException
+import org.astermail.android.mail.ratchet.RatchetIdentityPinException
 import org.astermail.android.storage.SessionKeyStore
 import org.astermail.android.ui.common.app_toast
 import org.astermail.android.ui.mail.MessageAttachment
@@ -141,6 +148,25 @@ private fun invite_toast_message(kind: invite_toast_kind): Int = when (kind) {
     invite_toast_kind.reply_send_failed -> R.string.itip_invite_card_reply_send_failed
 }
 
+internal fun invite_reply_failure_text(context: Context, failure: Throwable, fallback: String): String {
+    val causes = generateSequence(failure) { it.cause }.take(8).toList()
+    causes.filterIsInstance<PostQuantumUnavailableException>().firstOrNull()?.let { refusal ->
+        val (message, addresses) = when {
+            refusal.downgraded.isNotEmpty() -> R.string.post_quantum_downgrade_message to refusal.downgraded
+            refusal.unverified.isNotEmpty() -> R.string.post_quantum_unverified_message to refusal.unverified
+            else -> R.string.post_quantum_unavailable_message to refusal.recipients
+        }
+        return fallback + " " + context.getString(message, addresses.joinToString(", "))
+    }
+    val explained = failure is EncryptionRequiredException || failure is E2eEncryptionException ||
+        failure is ExternalKeyChangedException || failure is ExternalKeyPinUnavailableException ||
+        causes.any { it is RatchetIdentityPinException }
+    if (explained && !failure.message.isNullOrBlank() && failure !is RatchetIdentityPinException) {
+        return failure.message.orEmpty()
+    }
+    return localized_api_error(context, failure, fallback)
+}
+
 private fun invite_party_label(party: itip_party): String {
     val name = party.display_name?.let { itip_js_trim(it) }.orEmpty()
     return if (name.isNotEmpty()) "$name <${party.email}>" else party.email
@@ -201,8 +227,9 @@ class invite_card_view_model @Inject constructor(
             organizer = message.organizer?.email,
         )
 
-    private fun toast(kind: invite_toast_kind) {
-        app_toast.show(context.getString(invite_toast_message(kind)))
+    private fun toast(kind: invite_toast_kind, failure: Throwable? = null) {
+        val text = context.getString(invite_toast_message(kind))
+        app_toast.show(if (failure == null) text else invite_reply_failure_text(context, failure, text))
     }
 
     fun load(input: invite_card_input) {
@@ -457,7 +484,7 @@ class invite_card_view_model @Inject constructor(
             }
             outcome.toast
                 ?.takeUnless { it == invite_toast_kind.reply_send_failed && reply_limited }
-                ?.let { toast(it) }
+                ?.let { toast(it, outcome.failure) }
             reply_limited = false
         }
     }
@@ -555,7 +582,9 @@ class invite_card_view_model @Inject constructor(
                 sender_alias_hash = request.sender?.address_hash,
             )
         }
-        reply_limited = org.astermail.android.is_sending_limited(result.exceptionOrNull())
-        return result.isSuccess && result.getOrNull()?.success == true
+        val failure = result.exceptionOrNull()
+        reply_limited = org.astermail.android.is_sending_limited(failure)
+        if (failure != null && failure !is kotlinx.coroutines.CancellationException) throw failure
+        return result.getOrNull()?.success == true
     }
 }

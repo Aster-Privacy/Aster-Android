@@ -9150,11 +9150,13 @@ class MailRepository @Inject constructor(
         in_reply_to: String? = null,
         allow_non_post_quantum: Boolean = false,
         post_quantum_consent: Map<String, String> = emptyMap(),
-    ): Result<String?> = with_granted_post_quantum_consent(allow_non_post_quantum, post_quantum_consent) {
-        send_reaction_sealed(
-            target_message_id, message_group_id, thread_token, recipient, emoji, sender_email,
-            sender_alias_hash, reply_subject, in_reply_to, allow_non_post_quantum,
-        )
+    ): Result<String?> = org.astermail.android.mail.ratchet.with_queued_send_owner(session_key_store.get_user_id()) {
+        with_granted_post_quantum_consent(allow_non_post_quantum, post_quantum_consent) {
+            send_reaction_sealed(
+                target_message_id, message_group_id, thread_token, recipient, emoji, sender_email,
+                sender_alias_hash, reply_subject, in_reply_to, allow_non_post_quantum,
+            )
+        }
     }
 
     private suspend fun send_reaction_sealed(
@@ -9213,6 +9215,8 @@ class MailRepository @Inject constructor(
         } else {
             payload
         }
+
+        org.astermail.android.mail.ratchet.require_queued_send_owner(null) { session_key_store.get_user_id() }
 
         val response = send_api.react(
             org.astermail.android.api.send.ReactRequest(

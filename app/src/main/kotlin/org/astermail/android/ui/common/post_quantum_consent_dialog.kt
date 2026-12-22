@@ -38,6 +38,28 @@ import org.astermail.android.R
 import org.astermail.android.design.AsterMaterial
 import org.astermail.android.design.components.AsterDialog
 
+internal data class post_quantum_consent_groups(
+    val downgraded: List<String>,
+    val unverified: List<String>,
+    val unavailable: List<String>,
+)
+
+internal fun group_post_quantum_consent(
+    missing: List<String>,
+    downgraded: List<String>,
+    unverified: List<String>,
+): post_quantum_consent_groups {
+    fun key(address: String) = address.trim().lowercase()
+    val named = downgraded.map(::key).toMutableSet()
+    val unverified_only = unverified.filter { key(it) !in named }
+    named += unverified_only.map(::key)
+    return post_quantum_consent_groups(
+        downgraded = downgraded,
+        unverified = unverified_only,
+        unavailable = missing.filter { key(it) !in named },
+    )
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun post_quantum_consent_dialog(
@@ -50,11 +72,14 @@ fun post_quantum_consent_dialog(
     val colors = AsterMaterial.colors
     val is_downgrade = downgraded.isNotEmpty()
     val is_unverified = !is_downgrade && unverified.isNotEmpty()
-    val missing_list = when {
-        is_downgrade -> downgraded
-        is_unverified -> unverified
-        else -> missing
-    }.joinToString(", ")
+    val groups = group_post_quantum_consent(missing, downgraded, unverified)
+    val message = listOf(
+        R.string.post_quantum_downgrade_message to groups.downgraded,
+        R.string.post_quantum_unverified_message to groups.unverified,
+        R.string.post_quantum_unavailable_message to groups.unavailable,
+    ).filter { it.second.isNotEmpty() }
+        .map { (text, addresses) -> stringResource(text, addresses.joinToString(", ")) }
+        .joinToString("\n\n")
     AsterDialog(
         on_dismiss = on_cancel,
         title = stringResource(
@@ -64,14 +89,7 @@ fun post_quantum_consent_dialog(
                 else -> R.string.post_quantum_unavailable_title
             },
         ),
-        message = stringResource(
-            when {
-                is_downgrade -> R.string.post_quantum_downgrade_message
-                is_unverified -> R.string.post_quantum_unverified_message
-                else -> R.string.post_quantum_unavailable_message
-            },
-            missing_list,
-        ),
+        message = message,
         footer = {
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
