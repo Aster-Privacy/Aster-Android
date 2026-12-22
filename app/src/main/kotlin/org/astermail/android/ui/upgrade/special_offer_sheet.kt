@@ -54,6 +54,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -142,6 +143,8 @@ import org.astermail.android.ui.settings.detail.payment_review_dialog
 import org.astermail.android.ui.settings.detail.review_offer_price
 import kotlinx.coroutines.delay
 import org.astermail.android.SITE_TERMS_URL
+
+private val link_padding = PaddingValues(vertical = 8.dp)
 
 private const val SPECIAL_OFFER_INTERVAL = "month"
 private const val SPECIAL_OFFER_YEARLY_INTERVAL = "year"
@@ -330,7 +333,7 @@ internal fun domain_announcement(
                         domain_point(R.string.announcement_new_domain_move_title, if (move.own_name_available)
                             stringResource(R.string.announcement_new_domain_move_body, move.suggested_address)
                         else stringResource(R.string.announcement_new_domain_move_body_any))
-                        androidx.compose.material3.TextButton(onClick = {
+                        androidx.compose.material3.TextButton(contentPadding = link_padding, onClick = {
                             vm.reset()
                             vm.load_eligibility()
                             changing = true
@@ -339,7 +342,7 @@ internal fun domain_announcement(
                     }
                     domain_point(R.string.announcement_new_domain_cx_title, stringResource(R.string.announcement_new_domain_cx_body))
                     domain_point(R.string.announcement_new_domain_terms_title, stringResource(R.string.announcement_new_domain_terms_body))
-                    androidx.compose.material3.TextButton(onClick = { uri.openUri(SITE_TERMS_URL) }) {
+                    androidx.compose.material3.TextButton(contentPadding = link_padding, onClick = { uri.openUri(SITE_TERMS_URL) }) {
                         Text(stringResource(R.string.announcement_new_domain_terms_action), color = colors.accent_blue)
                     }
                     domain_point(R.string.announcement_new_domain_support_title, stringResource(
