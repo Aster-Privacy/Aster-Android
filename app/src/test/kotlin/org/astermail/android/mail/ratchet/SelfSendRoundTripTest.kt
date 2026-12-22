@@ -317,6 +317,20 @@ class SelfSendRoundTripTest {
     }
 
     @Test
+    fun `every sent message carries a commitment to its own message key`() = runTest {
+        pq_mode = true
+        build(signed_pq = true)
+        val first = send("one")
+        val second = send("two")
+        val first_commitment = sealed_for_me(first).getString("kc")
+        val second_commitment = sealed_for_me(second).getString("kc")
+        assertEquals(32, java.util.Base64.getDecoder().decode(first_commitment).size)
+        assertNotEquals(first_commitment, second_commitment)
+        assertEquals("one", open(first, "m1"))
+        assertEquals("two", open(second, "m2"))
+    }
+
+    @Test
     fun `a signed post-quantum key sends without consent and keeps its session counted`() = runTest {
         pq_mode = true
         build(signed_pq = true, onetime_key_id = 77)
