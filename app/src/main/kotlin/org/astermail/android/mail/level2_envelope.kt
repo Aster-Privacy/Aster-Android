@@ -23,7 +23,7 @@ package org.astermail.android.mail
 
 import java.security.MessageDigest
 import java.util.Base64
-import org.astermail.android.crypto.AesGcm
+import org.astermail.android.crypto.AccountFieldRead
 import org.astermail.android.crypto.EnvelopeV2
 import org.astermail.android.crypto.StorageWriteKey
 import org.astermail.android.storage.SessionKeyStore
@@ -57,7 +57,7 @@ object LevelTwoEnvelope {
         if (sealed_b64.isNullOrBlank() || nonce == null || nonce.size != META_MARKER_LENGTH) return null
         val ciphertext = runCatching { Base64.getMimeDecoder().decode(sealed_b64.trim()) }.getOrNull() ?: return null
         for (key in keys) {
-            val opened = runCatching { AesGcm.decrypt(key, nonce, ciphertext) }.getOrNull()
+            val opened = runCatching { AccountFieldRead.open_stored(key, nonce, ciphertext) }.getOrNull()
             if (opened != null) return opened
         }
         return null

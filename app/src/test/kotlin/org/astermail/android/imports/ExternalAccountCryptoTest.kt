@@ -21,6 +21,7 @@
 
 package org.astermail.android.imports
 
+import org.astermail.android.crypto.AesGcm
 import org.astermail.android.crypto.CryptoNative
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -70,6 +71,21 @@ class ExternalAccountCryptoTest {
         )
 
         assertEquals(account.email, opened?.email)
+    }
+
+    @Test
+    fun reads_resealed_records() {
+        val key = ByteArray(32) { 7 }
+        val nonce = ByteArray(12) { 3 }
+        val plain = kotlinx.serialization.json.Json.encodeToString(ExternalAccountData.serializer(), account)
+        val sealed = "ASTERR02".toByteArray() + AesGcm.encrypt(
+            key, nonce, plain.toByteArray(), "aster-resealed-field-v2:ASTERR02".toByteArray(),
+        )
+        val encoder = java.util.Base64.getEncoder()
+
+        val opened = decrypt_account_data(encoder.encodeToString(sealed), encoder.encodeToString(nonce), key)
+
+        assertEquals(account.email, opened.email)
     }
 
     @Test

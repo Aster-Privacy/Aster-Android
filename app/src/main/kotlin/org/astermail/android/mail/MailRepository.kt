@@ -29,6 +29,7 @@ import org.astermail.android.R
 import java.security.MessageDigest
 import java.security.SecureRandom
 import org.astermail.android.crypto.ScheduledContentTag
+import org.astermail.android.crypto.AccountFieldRead
 import org.astermail.android.crypto.AesGcm
 import org.astermail.android.crypto.PasswordKdf
 import javax.inject.Inject
@@ -3829,7 +3830,7 @@ class MailRepository @Inject constructor(
 
         if (session_key_store.mail_legacy_retired()) return null
         for (kek in kek_candidates().filterNot(StorageWriteKey::is_public_mail_kek)) {
-            val plaintext = runCatching { AesGcm.decrypt(kek, nonce, ciphertext) }.getOrNull()
+            val plaintext = runCatching { AccountFieldRead.open_stored(kek, nonce, ciphertext) }.getOrNull()
             if (plaintext != null) {
                 promote_kek(kek)
                 return parse_scheduled_envelope(plaintext)
@@ -6547,7 +6548,7 @@ class MailRepository @Inject constructor(
     }
 
     private fun aes_gcm_decrypt(ciphertext: ByteArray, key: ByteArray, iv: ByteArray): ByteArray =
-        aes_gcm_decrypt_bytes(ciphertext, key, iv)
+        AccountFieldRead.open_stored(key, iv, ciphertext)
 
     private fun aes_gcm_encrypt(plaintext: ByteArray, key: ByteArray, iv: ByteArray): ByteArray =
         AesGcm.encrypt(key, iv, plaintext)

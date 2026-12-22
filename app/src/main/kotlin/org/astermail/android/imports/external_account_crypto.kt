@@ -25,6 +25,7 @@ import java.util.Base64
 import java.security.MessageDigest
 import java.security.SecureRandom
 import javax.crypto.Mac
+import org.astermail.android.crypto.AccountFieldRead
 import org.astermail.android.crypto.AesGcm
 import javax.crypto.spec.SecretKeySpec
 import kotlinx.serialization.Serializable
@@ -127,7 +128,7 @@ fun decrypt_account_data(
     val ciphertext = Base64.getDecoder().decode(encrypted_account_data)
     val nonce = Base64.getDecoder().decode(account_data_nonce)
     val plaintext = try {
-        AesGcm.decrypt(master_key, nonce, ciphertext)
+        AccountFieldRead.open_stored(master_key, nonce, ciphertext)
     } catch (t: Throwable) {
         throw ExternalAccountDecryptException("Failed to decrypt external account data")
     }

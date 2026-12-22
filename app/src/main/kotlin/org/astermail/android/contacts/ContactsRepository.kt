@@ -1561,7 +1561,7 @@ class ContactsRepository @Inject constructor(
     }
 
     private fun aes_gcm_decrypt(ciphertext: ByteArray, key: ByteArray, iv: ByteArray): ByteArray =
-        AesGcm.decrypt(key, iv, ciphertext)
+        AccountFieldRead.open_stored(key, iv, ciphertext)
 
     private fun aes_gcm_encrypt(plaintext: ByteArray, key: ByteArray, iv: ByteArray): ByteArray =
         AesGcm.encrypt(key, iv, plaintext)
