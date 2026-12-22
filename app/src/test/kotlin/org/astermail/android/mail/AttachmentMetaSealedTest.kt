@@ -188,6 +188,20 @@ class AttachmentMetaSealedTest {
     }
 
     @Test
+    fun imported_row_keeps_its_name_without_a_key() {
+        val plaintext = """{"filename":"statement.pdf","content_type":"application/pdf","session_key":""}"""
+        val encoded = b64(plaintext.toByteArray(Charsets.UTF_8))
+
+        val meta = repo.decrypt_attachment_meta(encoded, b64(ByteArray(12)), "item-2", 0, 7L)
+
+        assertEquals("statement.pdf", meta.filename)
+        assertEquals("application/pdf", meta.content_type)
+        assertEquals("", meta.session_key)
+        assertTrue(meta.is_unverified)
+        assertTrue(repo.decrypt_attachment_meta(encoded, "", "item-2", 0, 7L).is_placeholder)
+    }
+
+    @Test
     fun received_empty_nonce_row_in_plain_json_has_no_key() {
         val plaintext = """{"filename":"empty.txt","content_type":"text/plain","session_key":"c2VydmVy"}"""
         val encoded = b64(plaintext.toByteArray(Charsets.UTF_8))
@@ -949,5 +963,164 @@ class AttachmentMetaSealedTest {
 
         assertTrue(meta.is_placeholder)
         assertEquals(placeholder, meta.filename)
+    }
+
+    private val keyed_row = """{"filename":"scan.pdf","content_type":"application/pdf","session_key":"${b64(session_key)}"}"""
+    private val zero_nonce = b64(ByteArray(12))
+
+    private fun row_meta(
+        id: String?,
+        seq: Int? = 0,
+        row: String = keyed_row,
+        nonce: String? = zero_nonce,
+    ): AttachmentMeta = repo.decrypt_attachment_meta(b64(row.toByteArray(Charsets.UTF_8)), nonce, id, seq, 9L)
+
+    private fun seal_data(plaintext: ByteArray, seq: Int?, key: ByteArray = session_key): String {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, meta_nonce))
+        seq?.let { cipher.updateAAD(MailRepository.attachment_data_aad(it)) }
+        return b64(cipher.doFinal(plaintext))
+    }
+
+    private fun open_row_data(
+        data: String,
+        meta: AttachmentMeta,
+        id: String?,
+        seq: Int? = 0,
+        nonce: String = b64(meta_nonce),
+    ): ByteArray = MailRepository.decrypt_attachment_bytes(data, nonce, meta.session_key, id, seq)
+
+    private fun assert_no_row_key(meta: AttachmentMeta) {
+        assertTrue(meta.is_placeholder)
+        assertEquals(placeholder, meta.filename)
+        assertEquals("", meta.session_key)
+    }
+
+    private fun assert_unavailable(open: () -> ByteArray) {
+        org.junit.Assert.assertThrows(AttachmentKeyUnavailableException::class.java) { open() }
+    }
+
+    @Test
+    fun a_file_keyed_in_its_row_opens_once_its_message_was_opened() {
+        val content = "scanned page".toByteArray(Charsets.UTF_8)
+        assert_no_row_key(row_meta("item-row"))
+
+        InboundAttachmentKeyStore.note_body_checked("item-row", readable = false)
+        assert_no_row_key(row_meta("item-row"))
+
+        InboundAttachmentKeyStore.note_body_checked("item-row")
+        val meta = row_meta("item-row")
+
+        assertEquals("scan.pdf", meta.filename)
+        assertEquals("application/pdf", meta.content_type)
+        assertTrue(meta.is_unverified)
+        org.junit.Assert.assertArrayEquals(content, open_row_data(seal_data(content, 0), meta, "item-row"))
+        org.junit.Assert.assertArrayEquals(content, open_row_data(seal_data(content, null), meta, "item-row"))
+    }
+
+    @Test
+    fun a_file_keyed_in_its_row_needs_a_message_and_a_seq() {
+        InboundAttachmentKeyStore.note_body_checked("item-row")
+
+        assert_no_row_key(row_meta(null))
+        assert_no_row_key(row_meta("item-other"))
+        assert_no_row_key(row_meta("item-row", seq = null))
+        val meta = row_meta("item-row")
+        val data = seal_data("scanned".toByteArray(), null)
+        assert_unavailable { open_row_data(data, meta, null) }
+        assert_unavailable { open_row_data(data, meta, "item-other") }
+        assert_unavailable { open_row_data(data, meta, "item-row", seq = null) }
+    }
+
+    @Test
+    fun a_row_key_needs_twelve_zero_nonce_bytes_and_text_fields() {
+        InboundAttachmentKeyStore.note_body_checked("item-row")
+
+        for (nonce in listOf(null, "", b64(ByteArray(11)), b64(ByteArray(16)), b64(meta_nonce))) {
+            assertTrue("$nonce", row_meta("item-row", nonce = nonce).session_key.isEmpty())
+        }
+        val key = b64(session_key)
+        val rows = listOf(
+            """{"content_type":"application/pdf","session_key":"$key"}""",
+            """{"filename":"scan.pdf","session_key":"$key"}""",
+            """{"filename":5,"content_type":"application/pdf","session_key":"$key"}""",
+            """{"filename":"scan.pdf","content_type":null,"session_key":"$key"}""",
+            """{"filename":"scan.pdf","content_type":"application/pdf","session_key":7}""",
+            """{"filename":"scan.pdf","content_type":"application/pdf"}""",
+            "[]",
+        )
+        for (row in rows) assertEquals(row, "", row_meta("item-row", row = row).session_key)
+    }
+
+    @Test
+    fun a_file_keyed_in_its_row_never_returns_the_stored_bytes() {
+        InboundAttachmentKeyStore.note_body_checked("item-row")
+        val meta = row_meta("item-row")
+        val refused = listOf(
+            b64("%PDF-1.7 stored as is".toByteArray()) to zero_nonce,
+            b64("tiny".toByteArray()) to zero_nonce,
+            seal_data("scanned".toByteArray(), 1) to b64(meta_nonce),
+            seal_data("scanned".toByteArray(), 0, ByteArray(32) { 9 }) to b64(meta_nonce),
+            seal_data(ByteArray(0), 0) to b64(meta_nonce),
+            seal_data(ByteArray(0), null) to b64(meta_nonce),
+        )
+        for ((data, nonce) in refused) {
+            org.junit.Assert.assertThrows(Exception::class.java) {
+                open_row_data(data, meta, "item-row", nonce = nonce)
+            }
+        }
+    }
+
+    @Test
+    fun a_list_withdraws_a_key_taken_from_the_row() {
+        val data = seal_data("scanned".toByteArray(), 0)
+        val declare = listOf<(String) -> Unit>(
+            { InboundAttachmentKeyStore.register_sealed_manifest(it, org.json.JSONArray()) },
+            { InboundAttachmentKeyStore.register_sealed_manifest(it, org.json.JSONArray().put(1)) },
+            { InboundAttachmentKeyStore.note_unreadable_list(it) },
+        )
+        declare.forEachIndexed { index, declare_list ->
+            val id = "item-late-$index"
+            InboundAttachmentKeyStore.note_body_checked(id)
+            val meta = row_meta(id)
+            org.junit.Assert.assertArrayEquals("scanned".toByteArray(), open_row_data(data, meta, id))
+
+            declare_list(id)
+
+            assert_unavailable { open_row_data(data, meta, id) }
+            assertFalse(row_meta(id).filename == "scan.pdf")
+            assertEquals("", row_meta(id).session_key)
+        }
+    }
+
+    @Test
+    fun envelope_keys_replace_the_key_in_the_row() {
+        val envelope_key = ByteArray(32) { 6 }
+        InboundAttachmentKeyStore.note_body_checked("item-env")
+        val early = row_meta("item-env")
+        InboundAttachmentKeyStore.register_from_envelope_json(
+            "item-env",
+            """{"attachment_keys":[{"seq":0,"key":"${b64(envelope_key)}"}]}""",
+        )
+        val with_envelope_key = seal_data("listed".toByteArray(), 0, envelope_key)
+
+        org.junit.Assert.assertArrayEquals("listed".toByteArray(), open_row_data(with_envelope_key, early, "item-env"))
+        org.junit.Assert.assertThrows(Exception::class.java) {
+            open_row_data(seal_data("row".toByteArray(), 0), early, "item-env")
+        }
+        assertEquals(b64(envelope_key), row_meta("item-env").session_key)
+        assert_no_row_key(row_meta("item-env", seq = 1))
+        assert_unavailable { open_row_data(seal_data("row".toByteArray(), 1), early, "item-env", seq = 1) }
+    }
+
+    @Test
+    fun an_unusable_envelope_entry_still_blocks_the_key_in_the_row() {
+        InboundAttachmentKeyStore.note_body_checked("item-env")
+        InboundAttachmentKeyStore.register_from_envelope_json("item-env", """{"attachment_keys":[{"seq":3}]}""")
+        assert_no_row_key(row_meta("item-env"))
+
+        InboundAttachmentKeyStore.note_body_checked("item-none")
+        InboundAttachmentKeyStore.register_from_envelope_json("item-none", """{"attachment_keys":[]}""")
+        assertEquals("scan.pdf", row_meta("item-none").filename)
     }
 }

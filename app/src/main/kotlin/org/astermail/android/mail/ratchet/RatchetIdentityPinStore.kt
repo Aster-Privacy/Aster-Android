@@ -623,32 +623,35 @@ class RatchetIdentityPinStore @Inject constructor(
             editor.remove(scoped(scope, keys_key(conversation_id)))
             retire_on_move(editor, scope, conversation_id, retired, current, if (moved) replaced else listOf(previous))
         }
-        val saved = synchronized(contact_guard) {
-            if (moved && contact != null) {
-                retire_for_contact(editor, scope, contact, current, replaced)
-                write_contact_value(editor, scope, rotated_contact_prefix, contact, current)
+        val notice = (previous ?: superseded.firstOrNull())?.takeIf { moved }?.let { notice_previous ->
+            IdentityChange(
+                conversation_id = conversation_id,
+                sender_email = peer_email,
+                previous_fingerprint = notice_previous,
+                current_fingerprint = current,
+                observed_at = observed_at,
+            )
+        }
+        val saved = synchronized(pending_guard) {
+            val updated = notice?.let { change ->
+                pending.value.filterNot { it.conversation_id == conversation_id } + change
             }
-            val committed = editor.commit()
-            indexed_names = null
+            updated?.let { editor.putString(scoped(scope, pending_key), encode_pending(it)) }
+            val committed = synchronized(contact_guard) {
+                if (moved && contact != null) {
+                    retire_for_contact(editor, scope, contact, current, replaced)
+                    write_contact_value(editor, scope, rotated_contact_prefix, contact, current)
+                }
+                val stored = editor.commit()
+                indexed_names = null
+                stored
+            }
+            if (committed && updated != null) pending.value = updated
             committed
         }
         if (!saved) return@withLock false
         contact?.let { append_history(scope, it, current) }
-        if (!moved) return@withLock false
-        val notice_previous = previous ?: superseded.firstOrNull() ?: return@withLock true
-        synchronized(pending_guard) {
-            val updated = pending.value.filterNot { it.conversation_id == conversation_id } +
-                IdentityChange(
-                    conversation_id = conversation_id,
-                    sender_email = peer_email,
-                    previous_fingerprint = notice_previous,
-                    current_fingerprint = current,
-                    observed_at = observed_at,
-                )
-            prefs.edit().putString(scoped(scope, pending_key), encode_pending(updated)).commit()
-            pending.value = updated
-        }
-        true
+        moved
     }
 
     suspend fun accept_bundle_keys(
@@ -1057,11 +1060,13 @@ class RatchetIdentityPinStore @Inject constructor(
         sender: String,
         now_seconds: Long,
         record: Boolean,
+        position: String? = null,
+        claims_key: Boolean = true,
     ): DeliveryVerdict = mutex.withLock {
         try {
             val scope = refresh_scope()
             val entries = DeliveryLog.read(prefs.getString(scoped(scope, delivery_log_key), null))
-            val judgment = DeliveryLog.judge(entries, key, item, sender, now_seconds, record)
+            val judgment = DeliveryLog.judge(entries, key, item, sender, now_seconds, record, position, claims_key)
             if (judgment.changed &&
                 !prefs.edit().putString(scoped(scope, delivery_log_key), DeliveryLog.write(judgment.entries)).commit()
             ) {

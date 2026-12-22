@@ -202,13 +202,20 @@ class SealedListRetentionTest {
     }
 
     @Test
-    fun old_mail_without_a_list_still_needs_an_attachment_key() {
+    fun old_mail_without_a_list_opens_only_after_its_message() {
         fill_other_lists()
+        assert_refused("legacy-item")
         InboundAttachmentKeyStore.note_body_checked("legacy-item")
 
         assertFalse(InboundAttachmentKeyStore.is_sealed("legacy-item"))
         assertTrue(InboundAttachmentKeyStore.is_row_listed("legacy-item", 0))
-        assert_refused("legacy-item")
+        org.junit.Assert.assertArrayEquals(
+            server_bytes,
+            MailRepository.decrypt_attachment_bytes(b64(server_bytes), b64(ByteArray(12)), "", "legacy-item", 0),
+        )
+        org.junit.Assert.assertThrows(AttachmentKeyUnavailableException::class.java) {
+            MailRepository.decrypt_attachment_bytes(b64(server_bytes), b64(ByteArray(12) { 3 }), "", "legacy-item", 0)
+        }
         assertEquals(0, saved.keys.count { it.endsWith(":legacy-item") })
     }
 

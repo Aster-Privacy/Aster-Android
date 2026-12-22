@@ -212,19 +212,70 @@ class InboundAttachmentKeyTest {
         }
     }
 
+    private fun open_stored(
+        payload: ByteArray,
+        nonce: ByteArray = ByteArray(12),
+        key: String = "",
+        item: String? = "item-import",
+        seq: Int? = 0,
+    ): ByteArray = MailRepository.decrypt_attachment_bytes(b64(payload), b64(nonce), key, item, seq)
+
+    private fun assert_refused(open: () -> ByteArray) {
+        org.junit.Assert.assertThrows(Exception::class.java) { open() }
+    }
+
     @Test
-    fun zero_nonce_is_not_an_import_grant() {
-        org.junit.Assert.assertThrows(AttachmentKeyUnavailableException::class.java) {
-            MailRepository.decrypt_attachment_bytes(b64(ByteArray(24)), b64(ByteArray(12)), "", "item-1", 0)
+    fun an_imported_file_opens_once_its_message_was_opened() {
+        val payload = "stored-as-is".toByteArray()
+        org.junit.Assert.assertThrows(AttachmentKeyUnavailableException::class.java) { open_stored(payload) }
+
+        InboundAttachmentKeyStore.note_body_checked("item-import")
+
+        assertArrayEquals(payload, open_stored(payload))
+        assert_refused { open_stored(ByteArray(0)) }
+        assert_refused { open_stored(payload, nonce = ByteArray(12) { 3 }) }
+        assert_refused { open_stored(payload, key = b64(ByteArray(32) { 5 })) }
+        assert_refused { open_stored(payload, item = null) }
+        assert_refused { open_stored(payload, seq = null) }
+    }
+
+    @Test
+    fun an_imported_file_opens_with_its_envelope_entry() {
+        val key = b64(ByteArray(32) { (it + 9).toByte() })
+        for (payload in listOf("%PDF-1.7 imported file".toByteArray(), "tiny".toByteArray())) {
+            InboundAttachmentKeyStore.clear()
+            InboundAttachmentKeyStore.note_body_checked("item-import")
+            InboundAttachmentKeyStore.register(
+                "item-import", 0, key, "a.pdf", "application/pdf", null, payload.size.toLong(),
+            )
+
+            assertArrayEquals(payload, open_stored(payload))
+            assertArrayEquals(payload, open_stored(payload, key = key))
+            assert_refused { open_stored(payload + 1) }
+            assert_refused { open_stored(payload, nonce = ByteArray(12) { 3 }) }
+            assert_refused { open_stored(payload, seq = 1) }
         }
     }
 
     @Test
-    fun envelope_key_requires_an_authenticated_attachment_even_with_a_zero_nonce() {
-        val key = b64(ByteArray(32) { (it + 9).toByte() })
-        InboundAttachmentKeyStore.register("item-import", 0, key)
-        org.junit.Assert.assertThrows(javax.crypto.AEADBadTagException::class.java) {
-            MailRepository.decrypt_attachment_bytes(b64(ByteArray(24)), b64(ByteArray(12)), key, "item-import", 0)
+    fun an_imported_file_with_an_entry_waits_for_its_message() {
+        val payload = "%PDF-1.7 imported file".toByteArray()
+        InboundAttachmentKeyStore.register("item-import", 0, b64(ByteArray(32) { 9 }))
+        org.junit.Assert.assertThrows(AttachmentKeyUnavailableException::class.java) { open_stored(payload) }
+
+        InboundAttachmentKeyStore.note_body_checked("item-import")
+
+        assertArrayEquals(payload, open_stored(payload))
+    }
+
+    @Test
+    fun an_imported_file_is_refused_when_its_message_has_a_list() {
+        val payload = "%PDF-1.7 imported".toByteArray()
+        val entry = org.json.JSONObject().put("seq", 0).put("key", b64(ByteArray(32) { 9 })).put("size", payload.size)
+        for (list in listOf(org.json.JSONArray(), org.json.JSONArray().put(entry))) {
+            InboundAttachmentKeyStore.clear()
+            org.junit.Assert.assertTrue(InboundAttachmentKeyStore.register_sealed_manifest("item-import", list))
+            assert_refused { open_stored(payload) }
         }
     }
 
