@@ -6443,7 +6443,7 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `label unread counts keep only tags with unread mail and never use the total`() = runTest {
+    fun `label unread counts keep only tags with unread conversations and never use the total`() = runTest {
         coEvery { tags_api.get_tag_counts() } returns tag_counts("work" to 4L, "quiet" to 0L, "older" to null)
         val target = label_unread_vm()
         advanceUntilIdle()
