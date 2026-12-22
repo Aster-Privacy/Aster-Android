@@ -5814,7 +5814,12 @@ class MailViewModel @Inject constructor(
     private fun trashed_message(count: Int, message_scope: Boolean): String =
         trashed_action_message(context, count, message_scope)
 
-    fun archive(item_ids: List<String>, thread_count: Int = 1, message_scope: Boolean = false) {
+    fun archive(
+        item_ids: List<String>,
+        thread_count: Int = 1,
+        message_scope: Boolean = false,
+        from_folder_view: Boolean = true,
+    ) {
         val had_demo = DEMO_PHISH_ITEM_ID in item_ids
         @Suppress("NAME_SHADOWING") val item_ids = handle_demo_in(item_ids)
         if (item_ids.isEmpty()) {
@@ -5822,8 +5827,9 @@ class MailViewModel @Inject constructor(
             return
         }
         val previous = _inbox_state.value.items
-        val keeps_archived = folder_keeps_archived(_inbox_state.value.current_folder)
         val target_items = previous.filter_in_ids(item_ids)
+        val source_label = if (from_folder_view) archive_source_label(previous, target_items) else null
+        val keeps_archived = source_label == null && folder_keeps_archived(_inbox_state.value.current_folder)
         val removed_items = if (keeps_archived) emptyList() else target_items
         val raw_items = lookup_raw_items(item_ids)
         val thread_tokens = if (message_scope) emptyList() else conversation_thread_tokens(item_ids)
@@ -5834,7 +5840,7 @@ class MailViewModel @Inject constructor(
                 items = previous.filter_not_in_ids(item_ids),
             )
         }
-        val stats_change = adjust_stats_for_removed(target_items)
+        val stats_change = adjust_stats_for_removed(target_items, label_unread_leaving(source_label, target_items))
         val search_removed = remove_search_items(item_ids)
         if (!keeps_archived) {
             pending_removed_ids.addAll(item_ids)
@@ -5859,7 +5865,10 @@ class MailViewModel @Inject constructor(
                     search_removed = search_removed,
                     item_ids = item_ids,
                     reindex = { search_index_manager.mark_unarchived(it) },
-                    restore = { repository.unarchive(it, lookup_raw_items(it), thread_tokens) },
+                    restore = { ids ->
+                        repository.unarchive(ids, lookup_raw_items(ids), thread_tokens)
+                        source_label?.let { return_to_archive_source(ids, it, message_scope) }
+                    },
                     pending = archive_job,
                     stats_change = stats_change,
                 )
@@ -5871,7 +5880,12 @@ class MailViewModel @Inject constructor(
                     onSuccess = {
                         confirm_stats_delta(stats_change)
                         runCatching { search_index_manager.mark_archived(item_ids) }
+                        val left_folder = source_label == null || leave_archive_source(item_ids, source_label, message_scope)
                         load_stats()
+                        if (!left_folder) {
+                            pending_removed_ids.removeAll(item_ids.toSet())
+                            refresh()
+                        }
                     },
                     onFailure = { t ->
                         if (BuildConfig.DEBUG) android.util.Log.w("MailVM", "archive failed", t)
@@ -5897,6 +5911,37 @@ class MailViewModel @Inject constructor(
                 pending_removed_ids.removeAll(item_ids.toSet())
             }
         }
+    }
+
+    private fun archive_source_label(listed: List<InboxItem>, targets: List<InboxItem>): String? {
+        val token = folder_label_token(_inbox_state.value.current_folder) ?: return null
+        val open_id = _thread_state.value.item?.id
+        return token.takeIf { targets.isNotEmpty() || (open_id != null && listed.any { it.id == open_id }) }
+    }
+
+    private fun label_unread_leaving(label_token: String?, items: List<InboxItem>): StatsDelta {
+        val unread = items.count { !it.is_read }
+        if (label_token == null || unread == 0) return StatsDelta()
+        return StatsDelta(label_unread = mapOf(label_token to -unread))
+    }
+
+    private suspend fun leave_archive_source(ids: List<String>, label_token: String, message_scope: Boolean): Boolean {
+        val left = if (message_scope) {
+            ids.map { repository.remove_label_from_item(it, label_token).isSuccess }.all { it }
+        } else {
+            repository.remove_label_bulk(ids, label_token).isEmpty()
+        }
+        invalidate_caches(listOf("archive", "label:$label_token"))
+        return left
+    }
+
+    private suspend fun return_to_archive_source(ids: List<String>, label_token: String, message_scope: Boolean) {
+        if (message_scope) {
+            ids.forEach { repository.add_label_to_item(it, label_token) }
+        } else {
+            repository.add_label_bulk(ids, label_token)
+        }
+        invalidate_caches(listOf("archive", "label:$label_token"))
     }
 
     private fun full_thread_targets(item_ids: Set<String>): Map<String, List<String>> {
