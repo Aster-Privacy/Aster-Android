@@ -2073,6 +2073,11 @@
     <string name="remote_image_prefetch_needs_always">Para usar esta opção, defina Carregamento de imagens remotas como Sempre carregar.</string>
     <string name="remote_image_clear_title">Limpar imagens salvas</string>
     <string name="remote_image_clear_subtitle">Exclui as imagens salvas neste dispositivo.</string>
+    <string name="trusted_image_domains_label">Domínios de imagens confiáveis</string>
+    <string name="trusted_image_domains_description">As imagens são carregadas automaticamente em e-mails verificados desses domínios.</string>
+    <string name="trusted_image_domains_empty">Você ainda não confia em nenhum domínio. Para adicionar um, abra um e-mail com imagens ocultas.</string>
+    <string name="trusted_image_domains_full">Você pode confiar em até %1$d domínios. Para adicionar outro, remova um nas Configurações.</string>
+    <string name="trusted_image_domains_remove">Remover %1$s</string>
     <string name="remote_image_cache_cleared">Imagens salvas limpas</string>
     <string name="block_remote_images_subtitle_security">Impede o carregamento automático de imagens de servidores externos.</string>
     <string name="block_remote_images_info_title">Bloquear imagens remotas</string>

@@ -2082,6 +2082,11 @@
     <string name="remote_image_prefetch_needs_always">Aby z tego korzystać, ustaw ładowanie zdalnych obrazów na Zawsze ładuj.</string>
     <string name="remote_image_clear_title">Wyczyść zapisane obrazy</string>
     <string name="remote_image_clear_subtitle">Usuwa obrazy zapisane na tym urządzeniu.</string>
+    <string name="trusted_image_domains_label">Zaufane domeny obrazów</string>
+    <string name="trusted_image_domains_description">Obrazy ładują się automatycznie w zweryfikowanych wiadomościach z tych domen.</string>
+    <string name="trusted_image_domains_empty">Nie masz zaufanych domen. Aby dodać domenę, otwórz wiadomość z ukrytymi obrazami.</string>
+    <string name="trusted_image_domains_full">Liczba zaufanych domen jest ograniczona do %1$d. Aby dodać kolejną, usuń jedną w ustawieniach.</string>
+    <string name="trusted_image_domains_remove">Usuń %1$s</string>
     <string name="remote_image_cache_cleared">Zapisane obrazy zostały wyczyszczone</string>
     <string name="block_remote_images_subtitle_security">Zapobiegaj ładowaniu przez wiadomości e-mail obrazów przechowywanych na zewnętrznych serwerach</string>
     <string name="block_remote_images_info_title">Blokuj zdalne obrazy</string>

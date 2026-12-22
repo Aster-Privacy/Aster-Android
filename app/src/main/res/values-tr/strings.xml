@@ -2070,6 +2070,11 @@
     <string name="remote_image_prefetch_needs_always">Bunu kullanmak için uzak görsel yüklemeyi Her zaman yükle olarak ayarlayın.</string>
     <string name="remote_image_clear_title">Kaydedilen görselleri temizle</string>
     <string name="remote_image_clear_subtitle">Bu cihazda kaydedilen görselleri siler.</string>
+    <string name="trusted_image_domains_label">Güvenilen görsel alan adları</string>
+    <string name="trusted_image_domains_description">Bu alan adlarından gelen doğrulanmış e-postalarda görseller otomatik olarak yüklenir.</string>
+    <string name="trusted_image_domains_empty">Güvendiğiniz alan adı yok. Eklemek için gizli görseller içeren bir e-posta açın.</string>
+    <string name="trusted_image_domains_full">En fazla %1$d alan adına güvenebilirsiniz. Başka bir tane eklemek için Ayarlar\'dan birini kaldırın.</string>
+    <string name="trusted_image_domains_remove">%1$s alan adını kaldır</string>
     <string name="remote_image_cache_cleared">Kaydedilen görseller temizlendi</string>
     <string name="block_remote_images_subtitle_security">E-postaların harici sunucularda barındırılan görselleri yüklemesini engelle</string>
     <string name="block_remote_images_info_title">Uzak görselleri engelle</string>

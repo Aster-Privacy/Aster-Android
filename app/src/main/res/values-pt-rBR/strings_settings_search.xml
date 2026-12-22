@@ -58,6 +58,7 @@
     <string name="search_keywords_app_lock">bloqueio do app, bloqueio, PIN, senha, biometria, impressão digital, desbloqueio facial</string>
     <string name="search_keywords_passkeys">chave de acesso, chave de segurança, chave física</string>
     <string name="search_keywords_remote_images">rastreadores, pixels de rastreamento, conteúdo remoto, imagens</string>
+    <string name="search_keywords_trusted_image_domains">domínios confiáveis, sempre carregar imagens, domínios permitidos, exceções de imagens</string>
     <string name="search_keywords_spam">spam, lixo eletrônico, filtro de spam</string>
     <string name="search_keywords_haptics">vibração, vibrar, háptico</string>
     <string name="search_keywords_threads">conversas, tópicos, visualização de conversa, agrupar mensagens</string>

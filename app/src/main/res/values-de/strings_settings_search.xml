@@ -58,6 +58,7 @@
     <string name="search_keywords_app_lock">App-Sperre, Sperre, PIN, Code, Biometrie, Fingerabdruck, Gesichtsentsperrung, Displaysperre</string>
     <string name="search_keywords_passkeys">Passkey, Sicherheitsschlüssel, Hardwareschlüssel</string>
     <string name="search_keywords_remote_images">Tracker, Tracking-Pixel, Zählpixel, externe Inhalte, Bilder</string>
+    <string name="search_keywords_trusted_image_domains">vertrauenswürdige Domains, Bilder immer laden, erlaubte Domains, Bildausnahmen</string>
     <string name="search_keywords_spam">Spam, Junk, Spamfilter</string>
     <string name="search_keywords_haptics">Vibration, vibrieren, Haptik</string>
     <string name="search_keywords_threads">Konversationen, Threads, Unterhaltungsansicht, Nachrichten gruppieren</string>

@@ -1468,6 +1468,21 @@ private fun is_shared_domain(parsed: ParsedAddress): Boolean =
     parsed.ascii_domain in sender_trust_data.public_mailbox_domains ||
         sender_trust_data.home_domains.any { within_domain(parsed.ascii_domain, it) }
 
+fun sender_organization_domain(raw_address: String?): String? {
+    if (raw_address == null || raw_address.count { it == '@' } != 1) return null
+    val parsed = parse_address(raw_address) ?: return null
+    val domain = parsed.ascii_domain
+    val labels = domain.split(".")
+    val is_public_suffix = labels.size < 2 ||
+        (labels.size == 2 && labels[1].length == 2 && labels[0] in sender_trust_data.second_level_suffixes)
+    val is_open_to_strangers = is_public_suffix ||
+        is_shared_domain(parsed) ||
+        is_tenant_host(parsed.registrable) ||
+        domain in sender_trust_data.shared_tenant_domains ||
+        sender_trust_data.relay_domains.any { within_domain(domain, it) }
+    return if (is_open_to_strangers) null else domain
+}
+
 private fun split_address_list(text: String): List<String> {
     val entries = ArrayList<String>()
     val current = StringBuilder()

@@ -2082,6 +2082,11 @@
     <string name="remote_image_prefetch_needs_always">Чтобы использовать эту функцию, выберите для параметра «Загрузка внешних изображений» вариант «Всегда загружать».</string>
     <string name="remote_image_clear_title">Очистить сохранённые изображения</string>
     <string name="remote_image_clear_subtitle">Удаляет изображения, сохранённые на этом устройстве.</string>
+    <string name="trusted_image_domains_label">Доверенные домены для изображений</string>
+    <string name="trusted_image_domains_description">Изображения загружаются автоматически в проверенных письмах с этих доменов.</string>
+    <string name="trusted_image_domains_empty">У вас нет доверенных доменов. Чтобы добавить домен, откройте письмо со скрытыми изображениями.</string>
+    <string name="trusted_image_domains_full">Максимальное число доверенных доменов: %1$d. Чтобы добавить новый, удалите один из них в настройках.</string>
+    <string name="trusted_image_domains_remove">Удалить %1$s</string>
     <string name="remote_image_cache_cleared">Сохранённые изображения удалены</string>
     <string name="block_remote_images_subtitle_security">Запретить письмам загружать изображения с внешних серверов</string>
     <string name="block_remote_images_info_title">Блокировать внешние изображения</string>

@@ -1499,6 +1499,11 @@
     <string name="remote_image_prefetch_needs_always">Pour utiliser cette option, réglez le chargement des images distantes sur Toujours charger.</string>
     <string name="remote_image_clear_title">Effacer les images enregistrées</string>
     <string name="remote_image_clear_subtitle">Supprime les images enregistrées sur cet appareil.</string>
+    <string name="trusted_image_domains_label">Domaines d\'images approuvés</string>
+    <string name="trusted_image_domains_description">Les images se chargent automatiquement dans les e-mails vérifiés de ces domaines.</string>
+    <string name="trusted_image_domains_empty">Vous n\'avez approuvé aucun domaine. Pour en ajouter un, ouvrez un e-mail dont les images sont masquées.</string>
+    <string name="trusted_image_domains_full">Vous pouvez approuver jusqu\'à %1$d domaines. Pour en ajouter un autre, supprimez-en un dans les paramètres.</string>
+    <string name="trusted_image_domains_remove">Supprimer %1$s</string>
     <string name="remote_image_cache_cleared">Images enregistrées effacées</string>
     <string name="block_remote_images_subtitle_security">Empêcher le chargement d\'images externes.</string>
     <string name="block_remote_images_info_title">Bloquer les images distantes</string>

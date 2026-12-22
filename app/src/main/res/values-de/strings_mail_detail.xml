@@ -5,7 +5,8 @@
     <string name="detail_external_images_blocked">Diese Nachricht enthält externe Inhalte. Beim Laden kann der Absender Ihre Aktivität sehen.</string>
     <string name="detail_external_load">Laden</string>
     <string name="detail_external_allow_once">Einmal laden</string>
-    <string name="detail_external_always_allow">Immer erlauben</string>
+    <string name="detail_external_always_allow">Bilder von allen immer laden</string>
+    <string name="always_load_images_from">Bilder von %1$s immer laden</string>
     <string name="detail_external_images_traffic_blocked">Externe Bilder sind blockiert, um Daten zu sparen.</string>
     <string name="detail_disable_traffic_saving">Datensparen abschalten</string>
     <string name="detail_unsubscribe_title">Dieser Absender unterstützt Abmelden mit einem Klick.</string>
