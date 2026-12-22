@@ -54,6 +54,7 @@ import org.astermail.android.api.guard.GUARD_DEVICE_TYPE_MOBILE
 import org.astermail.android.api.guard.GuardApi
 import org.astermail.android.api.guard.GuardDeviceKeys
 import org.astermail.android.api.guard.GuardHoldScope
+import org.astermail.android.api.guard.GuardJoinComplete
 import org.astermail.android.api.guard.GuardJoinRequest
 import org.astermail.android.api.guard.GuardSetupRequest
 import org.astermail.android.api.guard.GuardStatus
@@ -287,6 +288,7 @@ class GuardSetupViewModel @Inject constructor(
     private var join_keys: guard_box_keys? = null
     private var join_alias: String? = null
     private var join_request_id: String? = null
+    private var unsaved_join: guard_unsaved_join? = null
     private var poll_job: Job? = null
 
     init {
@@ -342,6 +344,12 @@ class GuardSetupViewModel @Inject constructor(
     }
 
     fun retry() {
+        val unsaved = unsaved_join
+        if (unsaved != null && unsaved.user == deps.user_id()) {
+            finish_join(unsaved)
+            return
+        }
+        drop_join()
         viewModelScope.launch { load() }
     }
 
@@ -640,11 +648,13 @@ class GuardSetupViewModel @Inject constructor(
         _state.update {
             it.copy(step = guard_setup_step.working, notice = null, phase = guard_setup_phase.keys, failed_phase = null, error = null)
         }
-        drop_join_alias()
+        drop_join()
         val fresh_alias = deps.new_action_alias()
+        var fresh_keys: guard_box_keys? = null
         var joined = false
         try {
             val keys = deps.new_box_keys()
+            fresh_keys = keys
             val action_pk = GuardDigests.compress_p256(deps.create_action_key(fresh_alias))
             val digest = GuardDigests.keys_digest(keys.ed25519_pk, keys.mlkem_pk, keys.x25519_pk, action_pk)
             val nonce = api.setup_nonce().nonce
@@ -690,13 +700,20 @@ class GuardSetupViewModel @Inject constructor(
                 else -> to_failed_phase(guard_setup_step.join_intro, t)
             }
         } finally {
-            if (!joined) deps.delete_action_key(fresh_alias)
+            if (!joined) {
+                fresh_keys?.wipe_secrets()
+                deps.delete_action_key(fresh_alias)
+            }
         }
     }
 
-    private fun drop_join_alias() {
+    private fun drop_join() {
         join_alias?.let { deps.delete_action_key(it) }
         join_alias = null
+        join_keys?.wipe_secrets()
+        join_keys = null
+        join_request_id = null
+        unsaved_join = null
     }
 
     private fun start_polling() {
@@ -734,23 +751,41 @@ class GuardSetupViewModel @Inject constructor(
             end_join(guard_setup_step.failed)
             return
         }
-        try {
-            val complete = api.join_complete(id)
-            save(user, complete.device_id, complete.code_secret_sealed, keys, alias)
-            join_alias = null
-            end_join(guard_setup_step.join_done)
+        val complete = try {
+            api.join_complete(id)
         } catch (t: CancellationException) {
             throw t
         } catch (t: Throwable) {
             end_join(if (api_error_code(t) == GUARD_REQUEST_GONE_CODE) guard_setup_step.join_expired else guard_setup_step.failed)
+            return
+        }
+        finish_join(guard_unsaved_join(user, complete, keys, alias))
+    }
+
+    private fun finish_join(join: guard_unsaved_join) {
+        try {
+            save(join.user, join.complete.device_id, join.complete.code_secret_sealed, join.keys, join.alias)
+            join_alias = null
+            end_join(guard_setup_step.join_done)
+        } catch (t: GuardKeysNotSavedException) {
+            unsaved_join = join
+            join_request_id = null
+            _state.update {
+                it.copy(
+                    step = guard_setup_step.failed,
+                    join_number = null,
+                    join_fingerprint = null,
+                    error = org.astermail.android.guard.guard_error_message_for(t),
+                )
+            }
+        } catch (t: Throwable) {
+            end_join(guard_setup_step.failed)
         }
     }
 
     private fun end_join(step: guard_setup_step) {
-        drop_join_alias()
-        join_keys = null
-        join_request_id = null
-        _state.update { it.copy(step = step, join_number = null, join_fingerprint = null) }
+        drop_join()
+        _state.update { it.copy(step = step, join_number = null, join_fingerprint = null, error = null) }
     }
 
     fun restart_join() = _state.update { it.copy(step = guard_setup_step.join_intro, notice = null, join_number = null, join_fingerprint = null) }
@@ -818,9 +853,17 @@ class GuardSetupViewModel @Inject constructor(
 
     override fun onCleared() {
         poll_job?.cancel()
+        drop_join()
         _state.update { it.copy(password = "", totp = "") }
         super.onCleared()
     }
+
+    private class guard_unsaved_join(
+        val user: UUID,
+        val complete: GuardJoinComplete,
+        val keys: guard_box_keys,
+        val alias: String,
+    )
 
     private companion object {
         const val TOTP_REQUIRED_CODE = "TOTP_REQUIRED"

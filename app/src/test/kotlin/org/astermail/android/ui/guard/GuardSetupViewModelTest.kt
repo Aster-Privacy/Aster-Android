@@ -69,6 +69,7 @@ import org.astermail.android.guard.GuardDeviceStore
 import org.astermail.android.guard.GuardNoLockScreenException
 import org.astermail.android.guard.generate_box_keys
 import org.astermail.android.guard.guard_box_keys
+import org.astermail.android.guard.guard_error_message
 import org.astermail.android.guard.guard_sign_result
 import org.astermail.android.guard.guard_signer
 import org.astermail.android.storage.InMemoryPrefs
@@ -101,7 +102,8 @@ class GuardSetupViewModelTest {
         val deleted = mutableListOf<String>()
         var create_failure: Throwable? = null
         private var counter = 0
-        override fun user_id(): UUID = user
+        var current_user: UUID = user
+        override fun user_id(): UUID = current_user
         override fun new_box_keys(): guard_box_keys = keys
         override fun new_action_alias(): String = "setup_alias_${++counter}"
         override suspend fun create_action_key(alias: String): ByteArray {
@@ -624,7 +626,116 @@ class GuardSetupViewModelTest {
         vm.run_join(soft_signer())
         advanceUntilIdle()
         assertEquals(guard_setup_step.failed, vm.state.value.step)
+        assertEquals(guard_error_message(R.string.guard_error_keys_not_saved), vm.state.value.error)
+    }
+
+    private class filling_disk_prefs(
+        private val memory: InMemoryPrefs = InMemoryPrefs(),
+    ) : android.content.SharedPreferences by memory {
+        var full = false
+        var saved = 0
+        override fun edit(): android.content.SharedPreferences.Editor {
+            val inner = memory.edit()
+            return object : android.content.SharedPreferences.Editor by inner {
+                override fun putString(key: String?, value: String?): android.content.SharedPreferences.Editor = apply { inner.putString(key, value) }
+                override fun commit(): Boolean {
+                    inner.commit()
+                    if (!full) saved++
+                    return !full
+                }
+            }
+        }
+    }
+
+    private fun assert_secrets_wiped() {
+        assertTrue(keys.x25519_sk.all { it == 0.toByte() })
+        assertTrue(keys.mlkem_sk.all { it == 0.toByte() })
+        assertTrue(keys.ed25519_sk!!.all { it == 0.toByte() })
+    }
+
+    @Test
+    fun a_join_finishes_once_the_keys_can_be_saved() = runTest(dispatcher) {
+        val api = api(on_status())
+        val prefs = filling_disk_prefs()
+        val store = GuardDeviceStore(prefs)
+        val old = generate_box_keys()
+        store.save_enrollment(
+            user, UUID.randomUUID(), ByteArray(20), old.x25519_sk, old.mlkem_sk, old.x25519_pk, old.mlkem_pk, old.ed25519_pk,
+            old.ed25519_sk, "old_alias",
+        )
+        val deps = fake_deps()
+        val vm = GuardSetupViewModel(api, store, deps)
+        advanceUntilIdle()
+        val box_secret = keys.x25519_sk.copyOf()
+        prefs.full = true
+        vm.run_join(soft_signer())
+        advanceUntilIdle()
+        assertEquals(guard_setup_step.failed, vm.state.value.step)
+        vm.retry()
+        advanceUntilIdle()
+        assertEquals(guard_setup_step.failed, vm.state.value.step)
+        assertEquals(1, prefs.saved)
+        assertTrue(deps.deleted.isEmpty())
+        prefs.full = false
+        vm.retry()
+        advanceUntilIdle()
+        assertEquals(guard_setup_step.join_done, vm.state.value.step)
+        assertNull(vm.state.value.error)
+        assertEquals(2, prefs.saved)
+        assertArrayEquals(code_secret, store.code_secret(user))
+        assertArrayEquals(box_secret, store.box_keys(user)!!.x25519_sk)
+        assertEquals("setup_alias_1", store.stored_action_alias(user))
+        assertEquals(listOf("old_alias"), deps.deleted)
+        assert_secrets_wiped()
+        coVerify(exactly = 1) { api.join(any()) }
+        coVerify(exactly = 1) { api.join_complete(any()) }
+    }
+
+    @Test
+    fun closing_the_screen_drops_unsaved_join_keys() = runTest(dispatcher) {
+        val deps = fake_deps()
+        val store = GuardDeviceStore(filling_disk_prefs().apply { full = true })
+        val vm = GuardSetupViewModel(api(on_status()), store, deps)
+        val owner = androidx.lifecycle.ViewModelStore().apply { put("guard_setup", vm) }
+        advanceUntilIdle()
+        vm.run_join(soft_signer())
+        advanceUntilIdle()
+        assertEquals(guard_setup_step.failed, vm.state.value.step)
+        owner.clear()
+        assertNull(store.device_id(user))
         assertEquals(listOf("setup_alias_1"), deps.deleted)
+        assert_secrets_wiped()
+    }
+
+    @Test
+    fun another_account_cannot_finish_an_unsaved_join() = runTest(dispatcher) {
+        val api = api(on_status())
+        val prefs = filling_disk_prefs().apply { full = true }
+        val deps = fake_deps()
+        val vm = GuardSetupViewModel(api, GuardDeviceStore(prefs), deps)
+        advanceUntilIdle()
+        vm.run_join(soft_signer())
+        advanceUntilIdle()
+        prefs.full = false
+        deps.current_user = UUID.randomUUID()
+        vm.retry()
+        advanceUntilIdle()
+        assertEquals(guard_setup_step.join_intro, vm.state.value.step)
+        assertEquals(0, prefs.saved)
+        assertEquals(listOf("setup_alias_1"), deps.deleted)
+        assert_secrets_wiped()
+    }
+
+    @Test
+    fun a_denied_join_wipes_its_keys() = runTest(dispatcher) {
+        val api = api(on_status())
+        coEvery { api.join_status("req-1") } returns GuardJoinStatus("denied")
+        val vm = GuardSetupViewModel(api, GuardDeviceStore(InMemoryPrefs()), fake_deps())
+        advanceUntilIdle()
+        vm.run_join(soft_signer())
+        vm.poll_once()
+        assertEquals(guard_setup_step.join_denied, vm.state.value.step)
+        assert_secrets_wiped()
     }
 
     private fun assert_starts_over_with_a_new_key(api: GuardApi, first: guard_signer, recover: () -> Unit) = runTest(dispatcher) {
