@@ -29,12 +29,16 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
+import io.mockk.spyk
 import java.io.ByteArrayOutputStream
 import java.security.SecureRandom
 import java.security.Security
 import java.util.Date
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -55,6 +59,7 @@ import org.astermail.android.crypto.VaultBindingFloor
 import org.astermail.android.crypto.VaultKdf
 import org.astermail.android.crypto.storage_rotation.SessionVaultCodec
 import org.astermail.android.crypto.storage_rotation.StorageRekeyService
+import org.astermail.android.mail.ratchet.PublishOwnerChangedException
 import org.astermail.android.storage.LOCK_KEY_BYTES
 import org.astermail.android.storage.LockKeyHolder
 import org.astermail.android.storage.SessionKeyStore
@@ -563,5 +568,265 @@ class AuthRepositoryKeyRepairTest {
         assertEquals(1, sent.map { it.fingerprint }.distinct().size)
         assertEquals(1, server_vault().getJSONArray("previous_keys").length())
         assertEquals(identity, store.get_identity_key())
+    }
+
+    private fun use_account(id: String, identity: String) {
+        store.put_user_id(id)
+        store.put_identity_key(identity)
+        store.put_passphrase(passphrase_text.toByteArray(Charsets.UTF_8))
+        store.put(ByteArray(32) { 6 })
+    }
+
+    private fun assert_nothing_is_sent_after(looked_up: CountDownLatch) {
+        assertTrue(looked_up.await(wait_ms, TimeUnit.MILLISECONDS))
+        Thread.sleep(5_000L)
+        assertEquals(0, sent.size)
+        assertEquals(0, vault_puts.get())
+    }
+
+    @Test
+    fun account_change_during_the_lookup_sends_no_key_when_none_is_published() {
+        val identity = generated_key("Identity")
+        val second = generated_key("Second")
+        val looked_up = CountDownLatch(1)
+        answer_publishes { RepublishPgpKeyResponse("", true) }
+
+        sign_in_with(identity) {
+            use_account("user-second", second)
+            looked_up.countDown()
+            throw ApiError.NotFoundError
+        }
+
+        assert_nothing_is_sent_after(looked_up)
+        assertEquals(second, store.get_identity_key())
+    }
+
+    @Test
+    fun account_change_during_the_lookup_sends_no_key_and_no_proof_when_another_is_published() {
+        val identity = generated_key("Identity")
+        val second = generated_key("Second")
+        val looked_up = CountDownLatch(1)
+        store.put(ByteArray(32) { 5 })
+        answer_publishes { if (it.password_hash == null) throw needs_sign_in() else RepublishPgpKeyResponse("", true) }
+
+        sign_in_with(identity) {
+            use_account("user-second", second)
+            looked_up.countDown()
+            published(second)
+        }
+
+        assert_nothing_is_sent_after(looked_up)
+        assertEquals(second, store.get_identity_key())
+    }
+
+    @Test
+    fun account_change_during_the_first_send_offers_no_proof() {
+        val identity = generated_key("Identity")
+        val other = generated_key("Other")
+        val second = generated_key("Second")
+        store.put(ByteArray(32) { 5 })
+        answer_publishes {
+            use_account("user-second", second)
+            throw needs_sign_in()
+        }
+
+        sign_in_with(identity) { published(other) }
+        wait_for_publishes(1)
+
+        assertEquals(null, sent[0].password_hash)
+        assertTrue(sent[0].fingerprint.equals(fingerprint_of(identity), ignoreCase = true))
+        assertEquals(second, store.get_identity_key())
+    }
+
+    @Test
+    fun account_change_and_return_during_the_lookup_publishes_on_the_next_unlock_only() {
+        val identity = generated_key("Identity")
+        val second = generated_key("Second")
+        val lookups = AtomicInteger(0)
+        val looked_up = CountDownLatch(1)
+        answer_publishes { RepublishPgpKeyResponse("", true) }
+
+        sign_in_with(identity) {
+            if (lookups.incrementAndGet() == 1) {
+                use_account("user-second", second)
+                use_account(user_id, identity)
+                looked_up.countDown()
+            }
+            throw ApiError.NotFoundError
+        }
+        assert_nothing_is_sent_after(looked_up)
+
+        LockKeyHolder.close()
+        unlock()
+        wait_for_publishes(1)
+
+        assertTrue(sent[0].fingerprint.equals(fingerprint_of(identity), ignoreCase = true))
+        assertEquals(identity, store.get_identity_key())
+    }
+
+    @Test
+    fun account_change_before_the_vault_repair_leaves_the_second_vault_as_it_is() = runBlocking {
+        val earlier = "earlier test passphrase"
+        val second = PgpKeyGenerator.generate("Second", "second@example.com", earlier.toCharArray()).armored_private_key
+        store.put_identity_key(generated_key("Identity"))
+        seed_vault(JSONObject().put("identity_key", second))
+        store = spyk(store)
+        var switch_on_read = false
+        every { store.get_passphrase() } answers {
+            if (switch_on_read) {
+                switch_on_read = false
+                store.put_user_id("user-second")
+            }
+            callOriginal()
+        }
+        val repository = build_repository()
+        switch_on_read = true
+
+        val outcome = runCatching { repository.repair_vault_pgp_keys(earlier) }
+
+        assertTrue(outcome.exceptionOrNull() is PublishOwnerChangedException)
+        assertEquals("user-second", store.get_user_id())
+        assertEquals(0, vault_gets.get())
+        assertEquals(0, vault_puts.get())
+    }
+
+    private fun repository_for_profile(identity: String, profile_id: String, on_profile: () -> Unit): AuthRepository {
+        store.put_identity_key(identity)
+        store.put_user_email("moved@example.com")
+        seed_vault(JSONObject().put("identity_key", identity))
+        answer_publishes { RepublishPgpKeyResponse("", true) }
+        coEvery { encryption_api.get_pgp_key_info() } answers { published(checkNotNull(store.get_identity_key())) }
+        coEvery { auth_api.me() } answers {
+            on_profile()
+            UserInfo(
+                user_id = profile_id,
+                email = "moved@example.com",
+                display_name = "Repair",
+                pgp_uid_update_required = true,
+            )
+        }
+        return build_repository()
+    }
+
+    @Test
+    fun profile_refresh_adds_the_address_for_the_same_account() = runBlocking {
+        val identity = generated_key("Identity")
+        val repository = repository_for_profile(identity, user_id) {}
+
+        repository.refresh_profile()
+
+        assertEquals(1, sent.size)
+        assertEquals(1, vault_puts.get())
+        assertNotEquals(identity, store.get_identity_key())
+    }
+
+    @Test
+    fun account_change_during_the_profile_refresh_leaves_the_second_key_as_it_is() = runBlocking {
+        val second = generated_key("Second")
+        val repository = repository_for_profile(generated_key("Identity"), user_id) {
+            use_account("user-second", second)
+        }
+
+        repository.refresh_profile()
+
+        assertEquals(0, sent.size)
+        assertEquals(0, vault_puts.get())
+        assertEquals(second, store.get_identity_key())
+    }
+
+    @Test
+    fun account_change_during_a_profile_refresh_without_an_id_keeps_the_second_address() = runBlocking {
+        val second = generated_key("Second")
+        val repository = repository_for_profile(generated_key("Identity"), "") {
+            use_account("user-second", second)
+            store.put_user_email("second@example.com")
+        }
+
+        repository.refresh_profile()
+
+        assertEquals("second@example.com", store.get_user_email())
+        assertEquals(0, sent.size)
+        assertEquals(0, vault_puts.get())
+        assertEquals(second, store.get_identity_key())
+    }
+
+    @Test
+    fun profile_refresh_without_a_session_account_changes_no_key() = runBlocking {
+        store = SessionKeyStore(null)
+        store.put_passphrase(passphrase_text.toByteArray(Charsets.UTF_8))
+        val identity = generated_key("Identity")
+        val repository = repository_for_profile(identity, user_id) {}
+
+        repository.refresh_profile()
+
+        assertEquals(0, sent.size)
+        assertEquals(0, vault_puts.get())
+        assertEquals(identity, store.get_identity_key())
+    }
+
+    @Test
+    fun address_step_runs_again_after_an_account_change() = runBlocking {
+        val dotted_email = "repair.case@astermail.org"
+        val identity = generated_key("Identity")
+        val second = generated_key("Second")
+        store.put_identity_key(identity)
+        store.put_user_email(dotted_email)
+        seed_vault(JSONObject().put("identity_key", identity))
+        answer_publishes { RepublishPgpKeyResponse("", true) }
+        coEvery { auth_api.me() } returns UserInfo(user_id = user_id, email = dotted_email, display_name = "Repair")
+        val lookups = AtomicInteger(0)
+        coEvery { encryption_api.get_pgp_key_info() } answers {
+            if (lookups.incrementAndGet() == 1) {
+                use_account("user-second", second)
+                published(second)
+            } else {
+                published(identity)
+            }
+        }
+        val repository = build_repository()
+
+        repository.refresh_profile()
+        assertEquals(1, lookups.get())
+        assertEquals(0, sent.size)
+        use_account(user_id, identity)
+        repository.refresh_profile()
+
+        assertTrue(lookups.get() > 1)
+        assertEquals(1, sent.size)
+        assertEquals(1, vault_puts.get())
+        assertNotEquals(identity, store.get_identity_key())
+    }
+
+    @Test
+    fun publish_step_runs_again_after_an_account_change_during_the_profile_request() {
+        val identity = generated_key("Identity")
+        val second = generated_key("Second")
+        val lookups = AtomicInteger(0)
+        val profiles = AtomicInteger(0)
+        val changed = CountDownLatch(1)
+        val looked_up_again = CountDownLatch(2)
+        coEvery { auth_api.me() } answers {
+            if (profiles.incrementAndGet() == 1) {
+                use_account("user-second", second)
+                changed.countDown()
+            }
+            throw ApiError.NotFoundError
+        }
+
+        sign_in_with(identity) {
+            lookups.incrementAndGet()
+            looked_up_again.countDown()
+            published(identity)
+        }
+        assertTrue(changed.await(wait_ms, TimeUnit.MILLISECONDS))
+        Thread.sleep(1_000L)
+        assertEquals(1, lookups.get())
+
+        use_account(user_id, identity)
+        LockKeyHolder.close()
+        unlock()
+
+        assertTrue(looked_up_again.await(wait_ms, TimeUnit.MILLISECONDS))
+        assertEquals(0, vault_puts.get())
     }
 }
