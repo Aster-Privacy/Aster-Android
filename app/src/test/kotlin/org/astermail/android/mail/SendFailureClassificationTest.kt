@@ -298,6 +298,26 @@ class SendFailureClassificationTest {
     }
 
     @Test
+    fun `a refusal over keys that were not confirmed has its own reason`() {
+        val recipients = listOf("friend@astermail.org")
+        assertEquals(
+            SendFailureReason.POST_QUANTUM_UNVERIFIED,
+            send_failure_reason_for(PostQuantumUnavailableException(recipients, unverified = recipients)),
+        )
+        assertEquals(
+            SendFailureReason.POST_QUANTUM_UNVERIFIED,
+            send_failure_reason_for(PostQuantumUnavailableException(recipients, downgraded = recipients)),
+        )
+        assertEquals(
+            SendFailureReason.POST_QUANTUM_UNVERIFIED,
+            SendFailureReason.from_code("post_quantum_unverified"),
+        )
+        assertTrue(
+            is_permanent_send_failure_cause(PostQuantumUnavailableException(recipients, unverified = recipients)),
+        )
+    }
+
+    @Test
     fun `unknown stored failure codes fall back to other`() {
         assertEquals(SendFailureReason.POST_QUANTUM, SendFailureReason.from_code("post_quantum"))
         assertEquals(SendFailureReason.OTHER, SendFailureReason.from_code("unknown"))

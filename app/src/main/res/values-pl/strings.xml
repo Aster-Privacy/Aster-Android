@@ -1395,7 +1395,7 @@
     <string name="post_quantum_downgrade_title">Wysłać bez oczekiwanych kluczy postkwantowych?</string>
     <string name="post_quantum_downgrade_message">%1$s publikuje klucze postkwantowe, ale zestaw kluczy pobrany dla tej wiadomości nie zawiera żadnego z nich. Przyczyną może być problem serwera albo manipulacja przy pobieraniu kluczy. Aby zachować ochronę postkwantową, anuluj i spróbuj ponownie później.</string>
     <string name="post_quantum_unverified_title">Wysłać bez szyfrowania postkwantowego?</string>
-    <string name="post_quantum_unverified_message">%1$s ma klucze postkwantowe, ale Aster nie mógł potwierdzić ich autentyczności, więc ta wiadomość może używać tylko standardowego szyfrowania end-to-end. Spróbuj ponownie za chwilę albo poproś odbiorcę o otwarcie Aster, aby ponownie opublikować klucze.</string>
+    <string name="post_quantum_unverified_message">Aster nie mógł potwierdzić kluczy postkwantowych odbiorcy %1$s, więc ta wiadomość może używać tylko standardowego szyfrowania end-to-end. Spróbuj ponownie za chwilę albo poproś odbiorcę o otwarcie Aster, aby ponownie opublikować klucze.</string>
     <string name="key_trust_change_title">Klucz szyfrowania się zmienił</string>
     <string name="key_trust_change_message">Klucz szyfrowania dla %1$s zmienił się od ostatniego sprawdzenia. Przed wysłaniem potwierdź nowy odcisk klucza z odbiorcą innym kanałem.</string>
     <string name="key_trust_change_detail">%1$s: było %2$s, jest %3$s.</string>
@@ -3669,6 +3669,7 @@
     <string name="outbox_failed_detail">Temat: %1$s\nDo: %2$s</string>
     <string name="outbox_failed_waiting">Oczekujące niewysłane wiadomości: %1$d</string>
     <string name="outbox_failed_reason_post_quantum">Odbiorca nie opublikował jeszcze kluczy postkwantowych, więc Aster nie wysłał tej wiadomości. Aby wysłać ją ze standardowym szyfrowaniem end-to-end, stuknij Wyślij mimo to.</string>
+    <string name="outbox_failed_reason_post_quantum_unverified">Aster nie mógł potwierdzić kluczy postkwantowych odbiorcy, więc nie wysłał tej wiadomości. Aby wysłać ją ze standardowym szyfrowaniem end-to-end, stuknij Wyślij mimo to.</string>
     <string name="outbox_failed_reason_identity">Klucz szyfrowania odbiorcy się zmienił, więc Aster nie wysłał tej wiadomości. Aby ją wysłać, potwierdź zmianę klucza w skrzynce odbiorczej, a następnie stuknij Ponów.</string>
     <string name="outbox_failed_reason_encryption">Aster nie mógł zaszyfrować tej wiadomości dla odbiorcy. Możesz spróbować ponownie lub ją odrzucić.</string>
     <string name="outbox_failed_reason_sender_refused">Aster nie mógł wysłać tej wiadomości z adresu w polu Od. Aby ją wysłać, otwórz wiadomość w Wersjach roboczych i wybierz inny adres.</string>
