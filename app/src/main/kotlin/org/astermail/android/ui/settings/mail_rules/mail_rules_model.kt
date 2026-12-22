@@ -506,16 +506,30 @@ private fun summary_body(values: List<String>, separator: String, limit: Int): S
 }
 
 const val rule_arrow = "→"
+const val rule_arrow_rtl = "←"
+
+private fun isolated(text: String): String = "\u2068$text\u2069"
 
 fun rule_arrow_summary(
     conditions: List<String>,
     actions: List<String>,
     joiner: String,
     limit: Int = rule_summary_segment_limit,
-): String = listOfNotNull(
-    summary_body(conditions, " $joiner ", limit),
-    summary_body(actions, ", ", limit),
-).joinToString(" $rule_arrow ")
+    rtl: Boolean = false,
+): String {
+    val parts = if (rtl) {
+        listOfNotNull(
+            summary_body(conditions, " $joiner ", limit)?.let(::isolated),
+            summary_body(actions.map { it.trim() }.filter { it.isNotEmpty() }.map(::isolated), ", ", limit),
+        )
+    } else {
+        listOfNotNull(
+            summary_body(conditions, " $joiner ", limit),
+            summary_body(actions, ", ", limit),
+        )
+    }
+    return parts.joinToString(" ${if (rtl) rule_arrow_rtl else rule_arrow} ")
+}
 
 fun sort_rules_for_display(rules: List<MailRule>): List<MailRule> =
     rules.sortedWith(

@@ -80,13 +80,14 @@ import compose.icons.tablericons.Users
 import org.astermail.android.design.AsterMaterial
 import org.astermail.android.design.AsterShapes
 import org.astermail.android.design.AsterSpacing
+import org.astermail.android.design.auto_mirrored
 import org.astermail.android.design.components.aster_menu
 import org.astermail.android.design.field_surface_color
 
 internal fun field_icon(field: field_id?): ImageVector = when (field) {
     null -> TablerIcons.Adjustments
     field_id.from -> TablerIcons.User
-    field_id.reply_to -> TablerIcons.CornerUpLeft
+    field_id.reply_to -> TablerIcons.CornerUpLeft.auto_mirrored()
     field_id.to, field_id.cc, field_id.bcc, field_id.any_recipient -> TablerIcons.Users
     field_id.subject -> TablerIcons.LetterCase
     field_id.body -> TablerIcons.FileText
@@ -97,8 +98,8 @@ internal fun field_icon(field: field_id?): ImageVector = when (field) {
     field_id.recipient_count -> TablerIcons.Hash
     field_id.spam_score -> TablerIcons.Flag
     field_id.date_received -> TablerIcons.Calendar
-    field_id.is_reply -> TablerIcons.CornerUpLeft
-    field_id.is_forward -> TablerIcons.ArrowForward
+    field_id.is_reply -> TablerIcons.CornerUpLeft.auto_mirrored()
+    field_id.is_forward -> TablerIcons.ArrowForward.auto_mirrored()
     field_id.is_auto_submitted -> TablerIcons.Mail
     field_id.has_calendar_invite -> TablerIcons.CalendarEvent
     field_id.dkim_result, field_id.spf_result, field_id.dmarc_result -> TablerIcons.ShieldLock
@@ -115,9 +116,9 @@ internal fun action_icon(action: action_id?): ImageVector = when (action) {
     action_id.snooze -> TablerIcons.Clock
     action_id.categorize -> TablerIcons.Mailbox
     action_id.notify -> TablerIcons.Bell
-    action_id.forward -> TablerIcons.MailForward
+    action_id.forward -> TablerIcons.MailForward.auto_mirrored()
     action_id.delete -> TablerIcons.Trash
-    action_id.auto_reply -> TablerIcons.CornerUpLeft
+    action_id.auto_reply -> TablerIcons.CornerUpLeft.auto_mirrored()
 }
 
 @Composable
