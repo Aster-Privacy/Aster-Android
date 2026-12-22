@@ -35,6 +35,8 @@ import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.LifecycleDestroyedException
+import androidx.lifecycle.withResumed
 import java.math.BigInteger
 import java.security.KeyPairGenerator
 import java.security.KeyStore
@@ -44,10 +46,9 @@ import java.security.UnrecoverableKeyException
 import java.security.interfaces.ECPublicKey
 import java.security.spec.ECGenParameterSpec
 import java.util.UUID
-import kotlin.coroutines.resume
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
 sealed interface guard_sign_prep {
@@ -65,6 +66,7 @@ sealed interface guard_sign_result {
 }
 
 const val NOT_AUTHENTICATED_REASON = "not_authenticated"
+const val LOCKOUT_REASON = "lockout"
 
 fun guard_uses_crypto_object(sdk_int: Int): Boolean = sdk_int >= Build.VERSION_CODES.R
 
@@ -77,7 +79,7 @@ fun guard_authenticators(sdk_int: Int): Int =
 
 fun map_init_failure(t: Throwable): guard_sign_prep = when (t) {
     is KeyPermanentlyInvalidatedException -> guard_sign_prep.key_lost
-    is UnrecoverableKeyException -> guard_sign_prep.key_lost
+    is UnrecoverableKeyException -> if (t.cause == null) guard_sign_prep.key_lost else throw t
     else -> throw t
 }
 
@@ -91,7 +93,7 @@ fun map_prompt_error(code: Int): guard_sign_result = when (code) {
     -> guard_sign_result.no_lock_screen
     BiometricPrompt.ERROR_LOCKOUT,
     BiometricPrompt.ERROR_LOCKOUT_PERMANENT,
-    -> guard_sign_result.failed("lockout")
+    -> guard_sign_result.failed(LOCKOUT_REASON)
     else -> guard_sign_result.failed("prompt_$code")
 }
 
@@ -161,11 +163,7 @@ object GuardActionKey {
         }
     }
 
-    internal fun private_key(alias: String): PrivateKey? {
-        val store = keystore()
-        if (!store.containsAlias(alias)) return null
-        return store.getKey(alias, null) as? PrivateKey
-    }
+    internal fun private_key(alias: String): PrivateKey? = keystore().getKey(alias, null) as? PrivateKey
 
     fun prepare_signature(alias: String): guard_sign_prep = try {
         val key = private_key(alias)
@@ -203,7 +201,7 @@ object GuardActionKey {
     }
 }
 
-private fun device_is_secure(context: Context): Boolean =
+internal fun guard_device_is_secure(context: Context): Boolean =
     context.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
 
 suspend fun guard_sign(
@@ -215,7 +213,7 @@ suspend fun guard_sign(
 ): guard_sign_result = withContext(Dispatchers.Main) {
     val sdk = Build.VERSION.SDK_INT
     val authenticators = guard_authenticators(sdk)
-    if (!device_is_secure(activity)) return@withContext guard_sign_result.no_lock_screen
+    if (!guard_device_is_secure(activity)) return@withContext guard_sign_result.no_lock_screen
     if (BiometricManager.from(activity).canAuthenticate(authenticators) != BiometricManager.BIOMETRIC_SUCCESS) {
         return@withContext guard_sign_result.no_lock_screen
     }
@@ -237,29 +235,35 @@ suspend fun guard_sign(
         .setAllowedAuthenticators(authenticators)
         .setConfirmationRequired(false)
         .build()
-    val outcome = suspendCancellableCoroutine<guard_prompt_outcome> { cont ->
-        val callback = object : BiometricPrompt.AuthenticationCallback() {
-            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                if (cont.isActive) cont.resume(guard_prompt_outcome.unlocked(result))
-            }
+    val answer = CompletableDeferred<guard_prompt_outcome>()
+    val callback = object : BiometricPrompt.AuthenticationCallback() {
+        override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+            answer.complete(guard_prompt_outcome.unlocked(result))
+        }
 
-            override fun onAuthenticationError(code: Int, msg: CharSequence) {
-                if (cont.isActive) cont.resume(guard_prompt_outcome.stopped(map_prompt_error(code)))
-            }
+        override fun onAuthenticationError(code: Int, msg: CharSequence) {
+            answer.complete(guard_prompt_outcome.stopped(map_prompt_error(code)))
         }
-        val prompt = BiometricPrompt(activity, ContextCompat.getMainExecutor(activity), callback)
-        try {
+    }
+    var prompt: BiometricPrompt? = null
+    val outcome = try {
+        activity.withResumed {
+            val shown = BiometricPrompt(activity, ContextCompat.getMainExecutor(activity), callback)
+            prompt = shown
             if (ready.needs_crypto_object) {
-                prompt.authenticate(info, BiometricPrompt.CryptoObject(ready.signature))
+                shown.authenticate(info, BiometricPrompt.CryptoObject(ready.signature))
             } else {
-                prompt.authenticate(info)
-            }
-        } catch (t: Throwable) {
-            if (cont.isActive) {
-                cont.resume(guard_prompt_outcome.stopped(guard_sign_result.failed(t.javaClass.simpleName)))
+                shown.authenticate(info)
             }
         }
-        cont.invokeOnCancellation { runCatching { prompt.cancelAuthentication() } }
+        answer.await()
+    } catch (_: LifecycleDestroyedException) {
+        guard_prompt_outcome.stopped(guard_sign_result.canceled)
+    } catch (cancelled: CancellationException) {
+        runCatching { prompt?.cancelAuthentication() }
+        throw cancelled
+    } catch (t: Throwable) {
+        guard_prompt_outcome.stopped(guard_sign_result.failed(t.javaClass.simpleName))
     }
     when (outcome) {
         is guard_prompt_outcome.stopped -> outcome.result
@@ -292,7 +296,7 @@ private fun finish_sign(
 } catch (t: UserNotAuthenticatedException) {
     guard_sign_result.failed(NOT_AUTHENTICATED_REASON)
 } catch (t: UnrecoverableKeyException) {
-    guard_sign_result.key_lost
+    if (t.cause == null) guard_sign_result.key_lost else guard_sign_result.failed(t.javaClass.simpleName)
 } catch (t: Throwable) {
     guard_sign_result.failed(t.javaClass.simpleName)
 }

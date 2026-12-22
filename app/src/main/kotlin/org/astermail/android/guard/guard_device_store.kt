@@ -39,6 +39,12 @@ class guard_box_keys(
     val ed25519_pk: ByteArray,
     val ed25519_sk: ByteArray?,
 ) {
+    fun wipe_secrets() {
+        x25519_sk.fill(0)
+        mlkem_sk.fill(0)
+        ed25519_sk?.fill(0)
+    }
+
     override fun equals(other: Any?): Boolean =
         other is guard_box_keys &&
             x25519_sk.contentEquals(other.x25519_sk) &&
@@ -146,7 +152,10 @@ class GuardDeviceStore(prefs_source: Lazy<SharedPreferences>) {
             keys = to_stored(guard_box_keys(x25519_sk, x25519_pk, mlkem_sk, mlkem_pk, ed25519_pk, ed25519_sk)),
             action_alias = action_alias,
         )
-        return write_enrollment(user_id, record)
+        val before = runCatching { prefs.getString(enrollment_key(user_id), null) }.getOrNull()
+        val saved = write_enrollment(user_id, record)
+        if (!saved) put_back_enrollment(user_id, before)
+        return saved
     }
 
     fun stored_action_alias(user_id: UUID): String? = enrollment(user_id)?.action_alias
@@ -175,6 +184,14 @@ class GuardDeviceStore(prefs_source: Lazy<SharedPreferences>) {
     private fun write_enrollment(user_id: UUID, record: stored_enrollment): Boolean = runCatching {
         prefs.edit().putString(enrollment_key(user_id), json.encodeToString(stored_enrollment.serializer(), record)).commit()
     }.getOrDefault(false)
+
+    private fun put_back_enrollment(user_id: UUID, before: String?) {
+        val key = enrollment_key(user_id)
+        runCatching {
+            val undo = prefs.edit()
+            if (before == null) undo.remove(key).commit() else undo.putString(key, before).commit()
+        }
+    }
 
     fun code_secret(user_id: UUID): ByteArray? = enrollment(user_id)?.let { dec(it.code_secret) }
 

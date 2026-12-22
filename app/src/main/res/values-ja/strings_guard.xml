@@ -375,6 +375,8 @@
     <string name="guard_setup_failed_confirm">Aster は本人確認ができませんでした。</string>
     <string name="guard_setup_failed_keys">Aster はこのスマートフォンでキーを作成できませんでした。</string>
     <string name="guard_setup_failed_register">Aster はこのスマートフォンを登録できませんでした。</string>
+    <string name="guard_setup_key_lost">このスマートフォンの Aster Guard キーが機能しなくなりました。新しいキーを作成するには、もう一度本人確認をしてください。</string>
+    <string name="guard_error_keys_not_saved">Aster はキーを保存できませんでした。このスマートフォンのストレージに空きがあることを確認してから、もう一度お試しください。</string>
     <string name="guard_setup_phase_active">%1$s: 処理中</string>
     <string name="guard_setup_phase_done">%1$s: 完了</string>
     <string name="guard_setup_phase_pending">%1$s</string>

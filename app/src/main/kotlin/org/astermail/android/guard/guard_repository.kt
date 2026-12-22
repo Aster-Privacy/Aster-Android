@@ -23,7 +23,7 @@ package org.astermail.android.guard
 
 import androidx.fragment.app.FragmentActivity
 import java.util.UUID
-import org.astermail.android.api.api_error_code
+import org.astermail.android.api.ApiError
 import org.astermail.android.api.GUARD_DEVICE_REQUIRED_CODE
 import org.astermail.android.api.guard.GuardApi
 import org.astermail.android.api.guard.SignedAction
@@ -37,6 +37,8 @@ class GuardKeyLostException : IllegalStateException("guard key lost")
 class GuardNoDeviceException : IllegalStateException("guard device required")
 
 class GuardNoLockScreenException : IllegalStateException("guard needs a screen lock")
+
+class GuardKeysNotSavedException : IllegalStateException("guard keys not saved")
 
 class GuardSignFailedException(val reason: String) : IllegalStateException("guard sign failed")
 
@@ -62,7 +64,8 @@ fun keystore_signer(activity: FragmentActivity, prompt: guard_prompt_text, alias
         override fun with_alias(alias: String): guard_signer = keystore_signer(activity, prompt, alias)
     }
 
-fun is_guard_device_required(t: Throwable): Boolean = api_error_code(t) == GUARD_DEVICE_REQUIRED_CODE
+fun is_guard_device_required(t: Throwable): Boolean =
+    t is ApiError.ForbiddenError && t.code == GUARD_DEVICE_REQUIRED_CODE
 
 class GuardRepository(
     private val api: GuardApi,

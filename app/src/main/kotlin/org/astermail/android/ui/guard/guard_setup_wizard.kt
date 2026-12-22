@@ -624,6 +624,8 @@ private fun guard_setup_notice_text(notice: guard_setup_notice?): String? = when
     guard_setup_notice.backup_still_missing -> stringResource(R.string.guard_setup_needs_backup_still)
     guard_setup_notice.canceled -> stringResource(R.string.guard_setup_canceled)
     guard_setup_notice.no_lock_screen -> stringResource(R.string.guard_setup_no_lock_screen)
+    guard_setup_notice.locked_out -> stringResource(R.string.guard_error_too_many)
+    guard_setup_notice.key_lost -> stringResource(R.string.guard_setup_key_lost)
     guard_setup_notice.failed -> stringResource(R.string.guard_setup_failed)
     guard_setup_notice.wrong_group, null -> null
 }

@@ -393,6 +393,8 @@
     <string name="guard_setup_failed_confirm">O Aster não conseguiu confirmar que é você.</string>
     <string name="guard_setup_failed_keys">O Aster não conseguiu criar chaves neste telemóvel.</string>
     <string name="guard_setup_failed_register">O Aster não conseguiu registar este telemóvel.</string>
+    <string name="guard_setup_key_lost">A chave do Aster Guard deste telemóvel deixou de funcionar. Para criar uma nova, confirme novamente que é você.</string>
+    <string name="guard_error_keys_not_saved">O Aster não conseguiu guardar as chaves. Verifique se este telemóvel tem armazenamento livre e tente novamente.</string>
     <string name="guard_setup_phase_active">%1$s: em curso</string>
     <string name="guard_setup_phase_done">%1$s: concluído</string>
     <string name="guard_setup_phase_pending">%1$s</string>
