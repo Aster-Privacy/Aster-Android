@@ -128,7 +128,7 @@ private const val toast_exit_ms = 200
 
 private val toast_hidden_margin = 24.dp
 
-private val toast_bottom_clearance = 72.dp
+internal val toast_bottom_clearance = 72.dp
 
 @Composable
 private fun toast_action(
@@ -202,6 +202,7 @@ fun top_toast_overlay(
     edge: ToastEdge = ToastEdge.top,
     animate_first: Boolean = false,
     on_presence: (Boolean) -> Unit = {},
+    bottom_clearance: Dp = toast_bottom_clearance,
 ) {
     val reduce_motion = aster_reduce_motion()
     val starts_shown = !animate_first && state != null
@@ -232,7 +233,7 @@ fun top_toast_overlay(
         top_padding != null && edge == ToastEdge.top -> frame.padding(top = top_padding)
         top_padding != null -> frame.padding(bottom = top_padding)
         edge == ToastEdge.top -> frame.statusBarsPadding()
-        else -> frame.navigationBarsPadding().imePadding().padding(bottom = toast_bottom_clearance)
+        else -> frame.navigationBarsPadding().imePadding().padding(bottom = bottom_clearance)
     }
     val alignment = if (edge == ToastEdge.top) Alignment.TopCenter else Alignment.BottomCenter
     Box(modifier = placed, contentAlignment = alignment) {

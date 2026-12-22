@@ -36,6 +36,7 @@
     <string name="remove">제거</string>
     <string name="revoke">취소</string>
     <string name="unsubscribe">구독 취소</string>
+    <string name="unsubscribe_keep">유지</string>
 
     <string name="welcome_tagline">Aster에 오신 것을 환영합니다</string>
     <string name="welcome_subtitle">프라이빗하고 편리한 암호화 메일.</string>

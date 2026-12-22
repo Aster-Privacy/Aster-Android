@@ -245,6 +245,7 @@ import org.astermail.android.util.clip_with_ellipsis
 import org.astermail.android.design.acrylic
 import org.astermail.android.design.acrylic_backdrop
 import org.astermail.android.ui.common.glass_bar
+import org.astermail.android.ui.common.keeps_toast_above
 import org.astermail.android.ui.common.chrome_surface
 import org.astermail.android.ui.common.page_surface
 
@@ -2044,16 +2045,7 @@ fun MailDetailScreen(
                                 remember(msg.sender_email) { subscriptions_vm.sender_token(msg.sender_email) } !in unsubscribed_tokens,
                             on_dismiss_unsub = {
                                 dismissed_unsub_ids = dismissed_unsub_ids + msg.id
-                                settings_state.preferences?.let { base ->
-                                    settings_vm.save_preferences(
-                                        base.copy(
-                                            kept_unsubscribe_senders = add_kept_sender(
-                                                base.kept_unsubscribe_senders,
-                                                msg.sender_email,
-                                            ),
-                                        ),
-                                    )
-                                }
+                                settings_vm.keep_unsubscribe_sender(msg.sender_email)
                             },
                             on_body_ready = { ready_body_ids.value = ready_body_ids.value + msg.id },
                             on_track = { _, _, _ -> },
@@ -2788,7 +2780,8 @@ private fun detail_bottom_bar(
                     bottom_bar_height = measured
                 }
             }
-            .navigationBarsPadding(),
+            .navigationBarsPadding()
+            .keeps_toast_above(),
     ) {
         if (!colors.is_glass) AsterDivider(modifier = Modifier.fillMaxWidth())
         val react_target = messages.lastOrNull { reaction_restriction_for(it) == null } ?: latest_msg
@@ -4140,7 +4133,10 @@ internal fun expanded_message(
                                     unsub_info.unsubscribe_link,
                                 )
                             }
-                            unsubscribe_link(on_unsubscribe = { on_unsubscribe(unsub_info) })
+                            FlowRow {
+                                unsubscribe_link(on_unsubscribe = { on_unsubscribe(unsub_info) })
+                                keep_sender_link(on_keep = on_dismiss_unsub)
+                            }
                         }
                     }
                     Spacer(Modifier.width(AsterSpacing.sm))
@@ -5501,20 +5497,49 @@ internal fun unsubscribe_link(
     on_unsubscribe: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = AsterMaterial.colors
-    val label = stringResource(R.string.unsubscribe)
+    unsubscribe_prompt_action(
+        label = stringResource(R.string.unsubscribe),
+        color = AsterMaterial.colors.accent_blue,
+        tag = "unsubscribe_link",
+        on_click = on_unsubscribe,
+        modifier = modifier,
+    )
+}
+
+@Composable
+internal fun keep_sender_link(
+    on_keep: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    unsubscribe_prompt_action(
+        label = stringResource(R.string.unsubscribe_keep),
+        color = AsterMaterial.colors.text_secondary,
+        tag = "unsubscribe_keep",
+        on_click = on_keep,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun unsubscribe_prompt_action(
+    label: String,
+    color: Color,
+    tag: String,
+    on_click: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Text(
         text = label,
-        color = colors.accent_blue,
+        color = color,
         fontSize = 12.sp,
         lineHeight = 16.sp,
         fontWeight = FontWeight.Medium,
         modifier = modifier
             .clip(SquircleShape(6.dp))
-            .clickable(role = Role.Button, onClickLabel = label, onClick = on_unsubscribe)
+            .clickable(role = Role.Button, onClickLabel = label, onClick = on_click)
             .padding(horizontal = 6.dp, vertical = 4.dp)
             .semantics { contentDescription = label }
-            .testTag("unsubscribe_link"),
+            .testTag(tag),
     )
 }
 

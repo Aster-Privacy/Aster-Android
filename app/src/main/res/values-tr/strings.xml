@@ -36,6 +36,7 @@
     <string name="remove">Kaldır</string>
     <string name="revoke">İptal et</string>
     <string name="unsubscribe">Abonelikten çık</string>
+    <string name="unsubscribe_keep">Tut</string>
 
     <string name="welcome_tagline">Aster\'a hoş geldiniz</string>
     <string name="welcome_subtitle">Gizli, kullanışlı, şifreli e-posta.</string>

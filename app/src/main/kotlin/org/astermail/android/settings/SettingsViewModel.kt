@@ -7979,6 +7979,27 @@ class SettingsViewModel @Inject constructor(
         save_preferences(base.copy(learned_category_senders = next))
     }
 
+    fun keep_unsubscribe_sender(email: String) {
+        val base = _state.value.preferences
+        if (base == null) {
+            _state.value = _state.value.copy(
+                save_status = SaveStatus.ERROR,
+                error = context.getString(R.string.preferences_locked_retry),
+            )
+            report_preference_save_failure(context.getString(R.string.preferences_locked_retry))
+            return
+        }
+        if (org.astermail.android.ui.mail.is_sender_kept(base.kept_unsubscribe_senders, email)) return
+        save_preferences(
+            base.copy(
+                kept_unsubscribe_senders = org.astermail.android.ui.mail.add_kept_sender(
+                    base.kept_unsubscribe_senders,
+                    email,
+                ),
+            ),
+        )
+    }
+
     fun set_learn_from_category_moves(enabled: Boolean) {
         if (!prefs_load_succeeded) {
             _state.value = _state.value.copy(
