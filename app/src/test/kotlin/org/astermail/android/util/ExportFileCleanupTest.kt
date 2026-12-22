@@ -23,6 +23,8 @@ package org.astermail.android.util
 
 import android.app.Application
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.res.Resources
 import androidx.test.core.app.ApplicationProvider
 import io.mockk.mockk
 import java.io.File
@@ -45,6 +47,17 @@ import org.robolectric.annotation.Config
 class ExportFileCleanupTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
+    private val export_context = object : ContextWrapper(context) {
+        private val text_resources = object : Resources(
+            context.assets,
+            context.resources.displayMetrics,
+            context.resources.configuration,
+        ) {
+            override fun getText(id: Int): CharSequence = "text"
+        }
+
+        override fun getResources(): Resources = text_resources
+    }
     private val dir = File(context.cacheDir, EXPORTS_CACHE_DIR_NAME)
     private val two_hours_ms = 2L * 60L * 60L * 1000L
 
@@ -103,7 +116,7 @@ class ExportFileCleanupTest {
 
     @Test
     fun sharing_a_finished_export_keeps_it_through_the_next_cleanup() = runBlocking {
-        val vm = ExportViewModel(mockk(), mockk(), mockk(), context)
+        val vm = ExportViewModel(mockk(), mockk(), mockk(), export_context)
         vm.set_include_mail(false)
         vm.set_include_contacts(false)
         vm.start_export()

@@ -23,8 +23,11 @@ package org.astermail.android.export
 
 import android.app.Application
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.res.Resources
 import androidx.test.core.app.ApplicationProvider
 import io.mockk.coEvery
+import io.mockk.every
 import io.mockk.mockk
 import java.util.zip.ZipFile
 import kotlinx.coroutines.flow.first
@@ -51,6 +54,17 @@ import org.robolectric.annotation.Config
 class ExportContentTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
+    private val export_context = object : ContextWrapper(context) {
+        private val text_resources = object : Resources(
+            context.assets,
+            context.resources.displayMetrics,
+            context.resources.configuration,
+        ) {
+            override fun getText(id: Int): CharSequence = "text"
+        }
+
+        override fun getResources(): Resources = text_resources
+    }
     private val mail_api = mockk<MailApi>()
     private val contacts_repository = mockk<ContactsRepository>()
     private val mail_repository = mockk<MailRepository>()
@@ -73,14 +87,14 @@ class ExportContentTest {
     private fun export(format: String, mail: DecryptedEnvelope?): Map<String, String> = runBlocking {
         val response = mockk<MailItemsListResponse>(relaxed = true)
         val items = if (mail == null) emptyList() else listOf(MailItem(id = "m_1"))
-        io.mockk.every { response.items } returns items
-        io.mockk.every { response.has_more } returns false
-        io.mockk.every { response.next_cursor } returns null
+        every { response.items } returns items
+        every { response.has_more } returns false
+        every { response.next_cursor } returns null
         coEvery {
             mail_api.list_messages(limit = 50, item_type = "all", include_spam = true, include_trash = false)
         } returns response
         coEvery { mail_repository.decrypt_item_for_export(any()) } returns mail
-        val vm = ExportViewModel(mail_api, contacts_repository, mail_repository, context)
+        val vm = ExportViewModel(mail_api, contacts_repository, mail_repository, export_context)
         vm.set_include_mail(mail != null)
         vm.set_include_contacts(mail == null)
         vm.set_format(format)
