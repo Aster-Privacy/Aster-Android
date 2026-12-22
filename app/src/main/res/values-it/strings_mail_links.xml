@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="export_folders_unavailable">Non è stato possibile caricare le tue cartelle, quindi non è stato esportato nulla. Controlla la connessione e riprova.</string>
+    <string name="export_locked_folders_left_out">I messaggi nelle cartelle bloccate non sono inclusi in questa esportazione.</string>
+    <string name="scan_folders_unavailable">Non è stato possibile caricare le tue cartelle, quindi la scansione non è stata eseguita. Controlla la connessione e riprova.</string>
+    <string name="scan_locked_folders_left_out">I messaggi nelle cartelle protette da password non sono stati analizzati.</string>
+    <string name="mail_link_lockdown_title">I link non si aprono in modalità isolamento</string>
+    <string name="mail_link_lockdown_body">La modalità isolamento tiene chiusi i link così il sito non vede il tuo indirizzo IP. Puoi copiare l\'indirizzo.</string>
+</resources>

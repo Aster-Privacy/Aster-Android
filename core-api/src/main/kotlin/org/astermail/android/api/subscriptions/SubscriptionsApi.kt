@@ -136,6 +136,7 @@ data class EncryptedSubscriptionCache(
 data class SaveEncryptedSubscriptionCacheRequest(
     val encrypted_subscriptions: String,
     val subscriptions_nonce: String,
+    val expected_nonce: String? = null,
 )
 
 @Serializable

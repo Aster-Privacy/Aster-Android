@@ -196,4 +196,12 @@ class SignOutSequenceTest {
         assertTrue(call in body_of("private suspend fun sign_out_internal("))
         assertTrue(call in body_of("suspend fun delete_account("))
     }
+
+    @Test
+    fun sign_out_deletion_and_removal_forget_unsubscribe_info() {
+        val call = "forget_unsubscribe_info(context, current_email)"
+        assertTrue(call in body_of("private suspend fun sign_out_internal("))
+        assertTrue(call in body_of("suspend fun delete_account("))
+        assertTrue("forget_unsubscribe_info(context, it)" in body_of("suspend fun remove_stored_account("))
+    }
 }

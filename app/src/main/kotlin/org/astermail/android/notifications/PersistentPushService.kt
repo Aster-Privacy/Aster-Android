@@ -29,6 +29,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.Network
@@ -65,6 +66,7 @@ import org.astermail.android.api.AuthEventBus
 import org.astermail.android.api.BuildConfig
 import org.astermail.android.api.auth.RefreshOutcome
 import org.astermail.android.api.auth.SessionRefresher
+import org.astermail.android.security.LockdownStore
 import org.astermail.android.storage.TokenStore
 import org.json.JSONObject
 import java.time.Duration
@@ -84,6 +86,8 @@ fun websocket_url_for(base_url: String): String {
     }
     return scheme_swapped + "/ws"
 }
+
+internal fun persistent_push_allowed(enabled: Boolean, lockdown: Boolean): Boolean = enabled && !lockdown
 
 class PersistentPushService : Service() {
 
@@ -164,7 +168,7 @@ class PersistentPushService : Service() {
             stop_cleanly()
             return START_NOT_STICKY
         }
-        if (!is_enabled(this)) {
+        if (!is_allowed(this)) {
             stop_cleanly()
             return START_NOT_STICKY
         }
@@ -248,7 +252,7 @@ class PersistentPushService : Service() {
             .build()
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                if (!is_enabled(this@PersistentPushService)) return
+                if (!is_allowed(this@PersistentPushService)) return
                 reconnect_attempt = 0
                 if (!authenticated) connect()
             }
@@ -272,7 +276,7 @@ class PersistentPushService : Service() {
     }
 
     private fun connect() {
-        if (!is_enabled(this)) {
+        if (!is_allowed(this)) {
             stop_cleanly()
             return
         }
@@ -335,7 +339,7 @@ class PersistentPushService : Service() {
     }
 
     private fun schedule_reconnect() {
-        if (!is_enabled(this)) {
+        if (!is_allowed(this)) {
             stop_cleanly()
             return
         }
@@ -605,11 +609,27 @@ class PersistentPushService : Service() {
                 .edit()
                 .putBoolean(KEY_ENABLED, enabled)
                 .apply()
-            if (enabled) start(context) else stop(context)
+            if (!enabled) stop(context) else start_if_enabled(context)
         }
 
         fun start_if_enabled(context: Context, account_changed: Boolean = false) {
-            if (is_enabled(context)) start(context, account_changed)
+            if (is_allowed(context)) start(context, account_changed)
+        }
+
+        fun is_allowed(context: Context): Boolean =
+            persistent_push_allowed(is_enabled(context), LockdownStore.is_enabled(context))
+
+        @Volatile
+        private var lockdown_listener: SharedPreferences.OnSharedPreferenceChangeListener? = null
+
+        fun watch_lockdown(context: Context) {
+            if (lockdown_listener != null) return
+            val app = context.applicationContext
+            val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+                if (is_enabled(app)) runCatching { if (is_allowed(app)) start(app) else stop(app) }
+            }
+            lockdown_listener = listener
+            LockdownStore.register_listener(app, listener)
         }
 
         fun start(context: Context, account_changed: Boolean = false) {

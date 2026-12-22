@@ -1954,6 +1954,7 @@ class AuthRepository @Inject constructor(
     private suspend fun clear_inactive_account_data(account_id: String, email: String?) = withContext(NonCancellable) {
         clear_account_caches(account_id)
         email?.let { runCatching { trusted_device_store.clear(it) } }
+        email?.let { runCatching { org.astermail.android.subscriptions.forget_unsubscribe_info(context, it) } }
         email?.let { runCatching { org.astermail.android.ui.common.display_address_store.forget(context, it) } }
         email?.let { runCatching { org.astermail.android.subscriptions.forget_deleted_subscriptions(context, it) } }
         runCatching { identity_pins.get().clear_account(account_id) }
@@ -2597,6 +2598,7 @@ class AuthRepository @Inject constructor(
         runCatching { org.astermail.android.notifications.QuietHoursSync.reset(context) }
         runCatching { org.astermail.android.imports.ExternalAccountHealthStore.reset(context) }
         runCatching { org.astermail.android.subscriptions.forget_deleted_subscriptions(context, current_email) }
+        runCatching { org.astermail.android.subscriptions.forget_unsubscribe_info(context, current_email) }
         cancel_all_notifications()
         runCatching {
             val loader = coil.Coil.imageLoader(context)
@@ -3487,6 +3489,7 @@ class AuthRepository @Inject constructor(
                 runCatching { org.astermail.android.notifications.QuietHoursSync.reset(context) }
                 runCatching { org.astermail.android.imports.ExternalAccountHealthStore.reset(context) }
                 runCatching { org.astermail.android.subscriptions.forget_deleted_subscriptions(context, current_email) }
+                runCatching { org.astermail.android.subscriptions.forget_unsubscribe_info(context, current_email) }
                 cancel_all_notifications()
                 runCatching {
                     val loader = coil.Coil.imageLoader(context)

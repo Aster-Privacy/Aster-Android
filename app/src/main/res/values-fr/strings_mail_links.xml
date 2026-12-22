@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="export_folders_unavailable">Vos dossiers n\'ont pas pu être chargés, donc rien n\'a été exporté. Vérifiez votre connexion et réessayez.</string>
+    <string name="export_locked_folders_left_out">Les messages des dossiers verrouillés ne sont pas inclus dans cette exportation.</string>
+    <string name="scan_folders_unavailable">Vos dossiers n\'ont pas pu être chargés, donc l\'analyse n\'a pas eu lieu. Vérifiez votre connexion et réessayez.</string>
+    <string name="scan_locked_folders_left_out">Les messages des dossiers protégés par mot de passe n\'ont pas été analysés.</string>
+    <string name="mail_link_lockdown_title">Les liens ne s\'ouvrent pas en mode isolement</string>
+    <string name="mail_link_lockdown_body">Le mode isolement garde les liens fermés pour que le site ne voie pas votre adresse IP. Vous pouvez copier l\'adresse à la place.</string>
+</resources>

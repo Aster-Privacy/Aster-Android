@@ -1184,6 +1184,12 @@ private fun AsterNavHost() {
         androidx.compose.runtime.LaunchedEffect(is_signed_in_state) {
             preferences_sync_vm.load_preferences()
         }
+        if (!is_locked) {
+            val link_settings by preferences_sync_vm.state.collectAsStateWithLifecycle()
+            org.astermail.android.ui.mail.mail_link_host(
+                warn = link_settings.preferences?.warn_suspicious_links != false,
+            )
+        }
         org.astermail.android.ui.mail.live_sync_host(
             active = !is_locked,
             on_folders_changed = { preferences_sync_vm.reload_labels_from_sync() },

@@ -33,6 +33,8 @@ import java.util.zip.ZipFile
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.astermail.android.api.labels.LabelsApi
+import org.astermail.android.api.labels.LabelsListResponse
 import org.astermail.android.api.mail.MailApi
 import org.astermail.android.api.mail.MailItem
 import org.astermail.android.api.mail.MailItemsListResponse
@@ -68,6 +70,7 @@ class ExportContentTest {
     private val mail_api = mockk<MailApi>()
     private val contacts_repository = mockk<ContactsRepository>()
     private val mail_repository = mockk<MailRepository>()
+    private val labels_api = mockk<LabelsApi>()
 
     private fun envelope(
         subject: String = "Hello",
@@ -94,7 +97,8 @@ class ExportContentTest {
             mail_api.list_messages(limit = 50, item_type = "all", include_spam = true, include_trash = false)
         } returns response
         coEvery { mail_repository.decrypt_item_for_export(any()) } returns mail
-        val vm = ExportViewModel(mail_api, contacts_repository, mail_repository, export_context)
+        coEvery { labels_api.list_labels(any(), any()) } returns LabelsListResponse()
+        val vm = ExportViewModel(mail_api, contacts_repository, mail_repository, labels_api, export_context)
         vm.set_include_mail(mail != null)
         vm.set_include_contacts(mail == null)
         vm.set_format(format)
