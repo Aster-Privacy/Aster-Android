@@ -152,4 +152,5 @@
     <string name="rules_local_stopped">Zatrzymano sprawdzanie zaszyfrowanych wiadomości: sprawdzono %1$s, zaktualizowano: %2$s.</string>
     <string name="rules_local_failed">Nie udało się zaktualizować niektórych zaszyfrowanych wiadomości. Spróbuj ponownie.</string>
     <string name="rules_local_unsupported">Ta reguła używa warunków, które może sprawdzić tylko serwer, więc nie może sortować zaszyfrowanych wiadomości.</string>
+    <string name="rules_toggle_from_script">Ta reguła pochodzi ze skryptu. Aby ją włączyć lub wyłączyć, edytuj skrypt.</string>
 </resources>

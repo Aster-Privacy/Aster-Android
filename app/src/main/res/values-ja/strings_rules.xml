@@ -152,4 +152,5 @@
     <string name="rules_local_stopped">暗号化メッセージの確認を停止しました: %1$s 件確認、%2$s 件更新。</string>
     <string name="rules_local_failed">一部の暗号化メッセージを更新できませんでした。もう一度お試しください。</string>
     <string name="rules_local_unsupported">このルールはサーバーでしか確認できない条件を使用しているため、暗号化メッセージを振り分けられません。</string>
+    <string name="rules_toggle_from_script">このルールはスクリプトによるものです。オン/オフを切り替えるには、スクリプトを編集してください。</string>
 </resources>

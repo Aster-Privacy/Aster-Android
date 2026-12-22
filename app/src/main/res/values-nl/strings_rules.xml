@@ -152,4 +152,5 @@
     <string name="rules_local_stopped">Controle van versleutelde berichten gestopt: %1$s gecontroleerd, %2$s bijgewerkt.</string>
     <string name="rules_local_failed">Sommige versleutelde berichten konden niet worden bijgewerkt. Probeer het opnieuw.</string>
     <string name="rules_local_unsupported">Deze regel gebruikt voorwaarden die alleen de server kan controleren, dus versleutelde berichten kan hij niet sorteren.</string>
+    <string name="rules_toggle_from_script">Deze regel komt uit een script. Bewerk het script om de regel aan of uit te zetten.</string>
 </resources>

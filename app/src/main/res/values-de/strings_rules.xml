@@ -152,4 +152,5 @@
     <string name="rules_local_stopped">Prüfung verschlüsselter Nachrichten gestoppt: %1$s geprüft, %2$s aktualisiert.</string>
     <string name="rules_local_failed">Einige verschlüsselte Nachrichten konnten nicht aktualisiert werden. Bitte erneut versuchen.</string>
     <string name="rules_local_unsupported">Diese Regel nutzt Bedingungen, die nur der Server prüfen kann. Verschlüsselte Nachrichten kann sie daher nicht sortieren.</string>
+    <string name="rules_toggle_from_script">Diese Regel stammt aus einem Skript. Um sie ein- oder auszuschalten, bearbeiten Sie das Skript.</string>
 </resources>

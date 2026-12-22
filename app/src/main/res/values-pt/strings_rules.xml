@@ -152,4 +152,5 @@
     <string name="rules_local_stopped">A verificação de mensagens encriptadas foi interrompida: %1$s verificadas, atualizadas: %2$s.</string>
     <string name="rules_local_failed">Não foi possível atualizar algumas mensagens encriptadas. Tente novamente.</string>
     <string name="rules_local_unsupported">Esta regra usa condições que só o servidor pode verificar, por isso não consegue organizar mensagens encriptadas.</string>
+    <string name="rules_toggle_from_script">Esta regra provém de um script. Para a ativar ou desativar, edite o script.</string>
 </resources>
