@@ -125,7 +125,7 @@ internal fun parse_recovered_account_address(value: String?): String? {
     if (at_index <= 0 || at_index == trimmed.length - 1) return null
     val username = trimmed.substring(0, at_index)
     val domain = trimmed.substring(at_index + 1)
-    if (domain != "astermail.org" && domain != "aster.cx") return null
+    if (domain != "astermail.org" && domain != "aster.cx" && domain != "aster.me") return null
     if (username.any { it.isWhitespace() || it == '@' }) return null
     return "$username@$domain"
 }
@@ -257,7 +257,8 @@ class RecoveryViewModel @Inject constructor(
 
     private fun is_supported_recovery_domain(domain: String): Boolean {
         return domain == "astermail.org" || domain.endsWith(".astermail.org") ||
-            domain == "aster.cx" || domain.endsWith(".aster.cx")
+            domain == "aster.cx" || domain.endsWith(".aster.cx") ||
+            domain == "aster.me" || domain.endsWith(".aster.me")
     }
 
     fun go_to_code_step() {

@@ -109,6 +109,16 @@
                 <data android:path="/settings/billing/" />
                 <data android:path="/guard/veto" />
             </intent-filter>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="@string/app_link_extra_host" />
+                <data android:path="/settings/billing" />
+                <data android:path="/settings/billing/" />
+                <data android:path="/guard/veto" />
+            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />

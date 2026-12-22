@@ -2511,8 +2511,8 @@
     <string name="crypto_native_usd_total_label">Payment total</string>
     <string name="crypto_native_expired_do_not_send">Do not send to the address on this payment. Funds sent now need a manual review before they can be credited.</string>
     <string name="crypto_native_connection_lost">Connection lost. Check your network and try again.</string>
-    <string name="crypto_native_cancel_has_payment">This payment has already received funds, so it can no longer be cancelled.</string>
-    <string name="crypto_native_cancel_not_pending">This payment is no longer waiting for funds, so it can no longer be cancelled.</string>
+    <string name="crypto_native_cancel_has_payment">This payment has already received funds, so it can no longer be canceled.</string>
+    <string name="crypto_native_cancel_not_pending">This payment is no longer waiting for funds, so it can no longer be canceled.</string>
     <string name="crypto_native_countdown_zero">0:00</string>
     <string name="crypto_native_usd_amount">$%1$s</string>
 
@@ -2589,14 +2589,14 @@
     <string name="settings_family">Family plan</string>
     <string name="family_plan">Family plan</string>
     <string name="manage_family">Manage family</string>
-    <string name="manage_family_subtitle">View members and manage your plan on astermail.org</string>
+    <string name="manage_family_subtitle">View members and manage your plan on aster.me</string>
     <string name="no_family_plan">Not on a family plan</string>
     <string name="no_family_plan_subtitle">A family plan covers up to 6 members, each with a separate account and a shared storage pool.</string>
     <string name="view_plans">View plans</string>
     <string name="kids_reserved_addresses">Reserved addresses for kids</string>
     <string name="kids_reserved_subtitle">Hold an address for your child. Share the claim link so they can finish setup with their own password.</string>
     <string name="kids_seats_breakdown">%1$s, %2$s, %3$s</string>
-    <string name="kids_no_reservations">No reserved addresses yet. Reserve one on astermail.org.</string>
+    <string name="kids_no_reservations">No reserved addresses yet. Reserve one on mail.aster.me.</string>
     <string name="kids_reserve_on_web">Reserve on web</string>
     <string name="kids_status_reserved">Reserved</string>
     <string name="kids_status_active">Active</string>
@@ -3539,6 +3539,10 @@
     <string name="address_change_keep_old_body">Mail sent there still arrives in your inbox, and you can still sign in with it on every device.</string>
     <string name="address_change_no_limit_title">Your old address stays yours</string>
     <string name="address_change_no_limit_body">It does not count toward your alias limit, no one else can claim it, and it cannot be deleted.</string>
+    <string name="address_change_free_title">Your move to aster.me is free</string>
+    <string name="address_change_free_body">You can do this once, on any plan. Later changes follow your plan\'s limit.</string>
+    <string name="new_domain_move_body">Your name is held for you. You can change your primary address to %1$s once, on any plan, and keep your old address.</string>
+    <string name="new_domain_move_body_any">You can change your primary address to an available name on aster.me once, on any plan, and keep your old address.</string>
     <string name="address_change_once_title">One change every 30 days</string>
     <string name="address_change_once_body">After this change, you can change again on %1$s.</string>
     <string name="address_change_permanent_title">You cannot undo this</string>
@@ -4029,4 +4033,20 @@
     <string name="copy_display_address">Copy display address</string>
     <string name="copy_aster_address">Copy Aster address</string>
     <string name="plan_required_for_display_address">%1$s plan required for choosing a display address</string>
+    <string name="announcement_new_domain_title">Welcome to aster.me</string>
+    <string name="announcement_new_domain_intro">aster.me is the new main domain for Aster Mail. You can sign in at mail.aster.me or app.astermail.org and see the same mailbox.</string>
+    <string name="announcement_new_domain_keep_title">Your address keeps working</string>
+    <string name="announcement_new_domain_keep_body">Nothing changes for %1$s. You can keep using it to send and receive mail, and you don’t need to tell your contacts or update your accounts.</string>
+    <string name="announcement_new_domain_move_title">Move to aster.me for free</string>
+    <string name="announcement_new_domain_move_body">Your name is held for you. You can change your primary address to %1$s once, on any plan, and keep your old address.</string>
+    <string name="announcement_new_domain_move_body_any">You can change your primary address to an available name on aster.me once, on any plan, and keep your old address.</string>
+    <string name="announcement_new_domain_move_action">Change your address</string>
+    <string name="announcement_new_domain_cx_title">aster.cx stays yours</string>
+    <string name="announcement_new_domain_cx_body">Your account keeps full use of aster.cx. For new accounts, aster.cx aliases need a paid plan.</string>
+    <string name="announcement_new_domain_terms_title">Updated Terms of Service</string>
+    <string name="announcement_new_domain_terms_body">We’re updating our Terms of Service along with our new website. The updated terms cover every Aster product and domain, including aster.me.</string>
+    <string name="announcement_new_domain_terms_action">Read the terms</string>
+    <string name="announcement_new_domain_support_title">Support the move</string>
+    <string name="announcement_new_domain_support_body">Aster invested %1$s in this domain. If you want to support Aster, choose a paid plan.</string>
+    <string name="announcement_new_domain_support_paid">Aster invested %1$s in this domain. Your paid plan supports that work. Thank you.</string>
 </resources>

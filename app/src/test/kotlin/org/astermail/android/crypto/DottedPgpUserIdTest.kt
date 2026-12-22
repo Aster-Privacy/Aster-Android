@@ -50,6 +50,7 @@ class DottedPgpUserIdTest {
             identity_addresses_for("murati.balazs@astermail.org"),
         )
         assertEquals(listOf("a.b@aster.cx", "ab@aster.cx"), identity_addresses_for("a.b@aster.cx"))
+        assertEquals(listOf("a.b@aster.me", "ab@aster.me"), identity_addresses_for("a.b@aster.me"))
         assertEquals(listOf("alice@astermail.org"), identity_addresses_for("alice@astermail.org"))
         assertEquals(
             listOf("first.last@example.com"),

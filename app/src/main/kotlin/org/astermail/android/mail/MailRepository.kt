@@ -342,6 +342,7 @@ val ASTER_INTERNAL_DOMAINS =
     listOf(
         "astermail.org",
         "aster.cx",
+        "aster.me",
         "astermail.me",
         "astermail.net",
         ASTER_GHOST_ALIAS_DOMAIN,

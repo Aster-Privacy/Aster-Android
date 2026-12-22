@@ -26,16 +26,20 @@ import android.content.Intent
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.astermail.android.MAIL_WEB_URL
+import org.astermail.android.PRIMARY_WEB_LINK_HOST
+import org.astermail.android.SITE_PRICING_URL
+import org.astermail.android.is_web_link_host
 
-const val BILLING_RETURN_HOST = "app.astermail.org"
+const val BILLING_RETURN_HOST = PRIMARY_WEB_LINK_HOST
 const val BILLING_RETURN_PATH = "/settings/billing"
 const val BILLING_RETURN_BASE = "https://$BILLING_RETURN_HOST$BILLING_RETURN_PATH"
 const val BILLING_RETURN_SUCCESS = "$BILLING_RETURN_BASE?billing=success"
 const val BILLING_RETURN_CANCELLED = "$BILLING_RETURN_BASE?billing=cancelled"
-const val PRICING_URL = "https://astermail.org/pricing"
-const val FAMILY_MANAGE_URL = "https://app.astermail.org/settings/family"
-const val CREDITS_URL = "https://app.astermail.org/settings/credits"
-const val ACADEMIC_URL = "https://app.astermail.org/settings/billing?academic=1"
+const val PRICING_URL = SITE_PRICING_URL
+const val FAMILY_MANAGE_URL = "$MAIL_WEB_URL/settings/family"
+const val CREDITS_URL = "$MAIL_WEB_URL/settings/credits"
+const val ACADEMIC_URL = "$MAIL_WEB_URL/settings/billing?academic=1"
 
 enum class billing_return_outcome { success, cancelled, open }
 
@@ -45,7 +49,7 @@ object billing_return_store {
 
 fun parse_billing_return(uri: Uri?): billing_return_outcome? {
     if (uri == null) return null
-    if (uri.scheme != "https" || uri.host != BILLING_RETURN_HOST) return null
+    if (uri.scheme != "https" || !is_web_link_host(uri.host)) return null
     if (uri.path?.trimEnd('/') != BILLING_RETURN_PATH) return null
     val value = uri.getQueryParameter("billing") ?: uri.getQueryParameter("addon_purchase") ?: return billing_return_outcome.open
     return when (value) {

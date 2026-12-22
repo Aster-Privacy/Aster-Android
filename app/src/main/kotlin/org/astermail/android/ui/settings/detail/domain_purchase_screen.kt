@@ -92,6 +92,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.astermail.android.R
+import org.astermail.android.SITE_TERMS_URL
 import org.astermail.android.api.domains.DomainSearchResult
 import org.astermail.android.api.domains.domain_tld
 import org.astermail.android.api.domains.has_whois_privacy
@@ -1011,7 +1012,7 @@ private fun purchase_summary_card(
     }
 }
 
-private const val terms_url_aster = "https://astermail.org/terms"
+private const val terms_url_aster = SITE_TERMS_URL
 private const val terms_url_registrar =
     "https://www.namesilo.com/support/v2/articles/general-terms/terms-and-conditions"
 private const val terms_url_icann = "https://www.icann.org/resources/pages/benefits-2013-09-16-en"

@@ -54,7 +54,7 @@ data class ImportOutcome(
 )
 
 val SYSTEM_ALIAS_DOMAINS =
-    setOf("astermail.org", "aster.cx") + PREMIUM_ALIAS_DOMAINS
+    setOf("astermail.org", "aster.cx", "aster.me") + PREMIUM_ALIAS_DOMAINS
 
 private val RESERVED_ALIAS_NAMES = setOf(
     "noreply",

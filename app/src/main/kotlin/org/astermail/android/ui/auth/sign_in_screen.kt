@@ -270,6 +270,7 @@ fun SignInScreen(
                 when {
                     domain_part == "astermail.org" || domain_part.endsWith(".astermail.org") -> "astermail.org"
                     domain_part == "aster.cx" || domain_part.endsWith(".aster.cx") -> "aster.cx"
+                    domain_part == "aster.me" || domain_part.endsWith(".aster.me") -> "aster.me"
                     else -> null
                 }
             } else {

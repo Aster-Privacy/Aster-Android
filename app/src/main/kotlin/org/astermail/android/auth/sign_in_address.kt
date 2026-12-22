@@ -22,9 +22,11 @@
 package org.astermail.android.auth
 
 import java.util.Locale
+import org.astermail.android.BuildConfig
 
 object SignInAddress {
-    val domains = listOf("astermail.org", "aster.cx")
+    private const val new_domain = "aster.me"
+    val domains = listOf("astermail.org", "aster.cx", new_domain)
 
     private const val max_local_length = 40
     private const val max_password_length = 128
@@ -35,14 +37,20 @@ object SignInAddress {
             .filter { it in 'a'..'z' || it in '0'..'9' || it == '.' || it == '_' }
             .take(max_local_length)
 
-    fun candidates(typed: String, picked_domain: String, domain_explicit: Boolean): List<String> {
+    fun candidates(
+        typed: String,
+        picked_domain: String,
+        domain_explicit: Boolean,
+        live: Boolean = BuildConfig.NEW_DOMAIN_LIVE,
+    ): List<String> {
         val trimmed = typed.trim()
         val local = local_part(trimmed)
         if (local.isEmpty()) return listOf(trimmed)
         val typed_domain = trimmed.substringAfter('@', "").trim().lowercase(Locale.ROOT).trimEnd('.')
         if (typed_domain.isNotEmpty()) return listOf("$local@$typed_domain")
         if (domain_explicit) return listOf("$local@$picked_domain")
-        return (listOf(picked_domain) + domains.filter { it != picked_domain }).map { "$local@$it" }
+        val others = domains.filter { it != picked_domain && (live || it != new_domain) }
+        return (listOf(picked_domain) + others).map { "$local@$it" }
     }
 
     fun clamp_password(password: String): String {

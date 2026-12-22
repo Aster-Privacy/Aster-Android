@@ -28,7 +28,7 @@ import org.astermail.android.api.settings.sending_block_kind_alias
 import org.astermail.android.api.settings.sending_block_kind_domain_address
 import org.astermail.android.api.settings.sending_block_kind_primary
 
-private val aster_dotless_domains = setOf("astermail.org", "aster.cx")
+private val aster_dotless_domains = setOf("astermail.org", "aster.cx", "aster.me")
 
 const val queued_send_timeout_ms = 15_000L
 

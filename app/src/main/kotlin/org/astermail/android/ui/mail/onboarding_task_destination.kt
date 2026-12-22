@@ -21,7 +21,9 @@
 
 package org.astermail.android.ui.mail
 
-const val onboarding_download_url = "https://astermail.org/download"
+import org.astermail.android.SITE_DOWNLOAD_URL
+
+const val onboarding_download_url = SITE_DOWNLOAD_URL
 
 enum class onboarding_task_destination {
     recovery_email,

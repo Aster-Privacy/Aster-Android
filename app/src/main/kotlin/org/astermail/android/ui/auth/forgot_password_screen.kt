@@ -91,6 +91,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import org.astermail.android.HELP_CENTER_SITE_URL
 import org.astermail.android.R
 import org.astermail.android.auth.RecoveryStep
 import org.astermail.android.auth.RecoveryViewModel
@@ -108,7 +109,7 @@ import org.astermail.android.design.components.AsterTopBar
 import org.astermail.android.ui.common.page_surface
 
 private const val SUPPORT_MAIL_URL = "mailto:support@astermail.org"
-private const val HELP_CENTER_URL = "https://astermail.org/help"
+private const val HELP_CENTER_URL = HELP_CENTER_SITE_URL
 
 @Composable
 fun ForgotPasswordScreen(
@@ -439,7 +440,7 @@ private fun recovery_island(
     )
 }
 
-private val recovery_account_domains = listOf("astermail.org", "aster.cx")
+private val recovery_account_domains = listOf("astermail.org", "aster.cx", "aster.me")
 
 private fun recovery_account_domain(domain_part: String): String? {
     val domain = domain_part.lowercase()

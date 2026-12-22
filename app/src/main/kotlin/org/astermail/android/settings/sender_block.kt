@@ -104,7 +104,7 @@ fun block_sender_hash(sender: NormalizedSender): String =
 fun block_sender_token_input(sender: NormalizedSender): String =
     (if (sender.is_domain) "domain:" else "") + sender.value
 
-private val aster_system_domains = setOf("astermail.org", "aster.cx")
+private val aster_system_domains = setOf("astermail.org", "aster.cx", "aster.me")
 
 private val aster_system_local_parts = setOf(
     "noreply",

@@ -40,7 +40,7 @@ import org.astermail.android.R
 import org.astermail.android.design.components.AsterDialog
 import org.astermail.android.design.components.AsterDialogPrimaryButton
 
-private val official_sender_domains = setOf("astermail.org", "aster.cx")
+private val official_sender_domains = setOf("astermail.org", "aster.cx", "aster.me")
 
 private val official_sender_roles = setOf(
     "hello",

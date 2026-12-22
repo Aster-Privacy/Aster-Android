@@ -103,10 +103,22 @@ class PasswordFormsTest {
         val result = PasswordForms.first_accepted(composed) {
             calls += 1
             if (calls == 1) Result.failure<String>(ApiError.InvalidCredentials)
-            else Result.failure(IllegalStateException("captcha already used"))
+            else Result.failure(ApiError.ForbiddenError("captcha", "CAPTCHA_FAILED"))
         }
         assertTrue(result.exceptionOrNull() is ApiError.InvalidCredentials)
         assertEquals(2, calls)
+    }
+
+    @Test
+    fun a_later_answer_that_is_not_about_the_password_is_reported() = runBlocking {
+        val sent = mutableListOf<String>()
+        val result = PasswordForms.first_accepted(composed) { form ->
+            sent += form
+            if (sent.size == 1) Result.failure<String>(ApiError.InvalidCredentials)
+            else Result.failure(ApiError.NetworkError)
+        }
+        assertSame(ApiError.NetworkError, result.exceptionOrNull())
+        assertEquals(2, sent.size)
     }
 
     @Test

@@ -182,21 +182,21 @@ class AuthViewModelTest {
 
     @Test
     fun `submit_login tries the other domain when the domain was not chosen`() = runTest {
-        coEvery { repository.login("robin@astermail.org", any(), any(), any()) } returns
+        coEvery { repository.login("robin@astermail.org", any(), any(), any(), any(), any()) } returns
             Result.failure(ApiError.InvalidCredentials)
-        coEvery { repository.login("robin@aster.cx", any(), any(), any()) } returns
+        coEvery { repository.login("robin@aster.cx", any(), any(), any(), any(), any()) } returns
             Result.success(LoginOutcome.Success)
 
         vm.submit_login("robin@astermail.org", "pass", other_addresses = listOf("robin@aster.cx"))
         advanceUntilIdle()
 
         assertEquals(AuthUiState.Success, vm.ui_state.value)
-        coVerify { repository.login("robin@aster.cx", "pass", null, true) }
+        coVerify { repository.login("robin@aster.cx", "pass", null, true, any(), any()) }
     }
 
     @Test
     fun `submit_login reports the first failure when no domain matches`() = runTest {
-        coEvery { repository.login(any(), any(), any(), any()) } returns
+        coEvery { repository.login(any(), any(), any(), any(), any(), any()) } returns
             Result.failure(ApiError.InvalidCredentials)
 
         vm.submit_login("robin@astermail.org", "wrong", other_addresses = listOf("robin@aster.cx"))
@@ -209,14 +209,14 @@ class AuthViewModelTest {
 
     @Test
     fun `submit_login does not try another domain after a different error`() = runTest {
-        coEvery { repository.login("robin@astermail.org", any(), any(), any()) } returns
+        coEvery { repository.login("robin@astermail.org", any(), any(), any(), any(), any()) } returns
             Result.failure(ApiError.NetworkError)
 
         vm.submit_login("robin@astermail.org", "pass", other_addresses = listOf("robin@aster.cx"))
         advanceUntilIdle()
 
         clear_dispatcher_records()
-        coVerify(exactly = 1) { repository.login(any(), any(), any(), any()) }
+        coVerify(exactly = 1) { repository.login(any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -748,11 +748,11 @@ class AuthViewModelTest {
     @Test
     fun `submit_login asks for a new captcha token before trying the other domain`() = runTest {
         val sent = mutableListOf<String?>()
-        coEvery { repository.login("robin@astermail.org", any(), any(), any(), any()) } coAnswers {
+        coEvery { repository.login("robin@astermail.org", any(), any(), any(), any(), any()) } coAnswers {
             sent += thirdArg<String?>()
             Result.failure(ApiError.InvalidCredentials)
         }
-        coEvery { repository.login("robin@aster.cx", any(), any(), any(), any()) } coAnswers {
+        coEvery { repository.login("robin@aster.cx", any(), any(), any(), any(), any()) } coAnswers {
             sent += thirdArg<String?>()
             Result.success(LoginOutcome.Success)
         }
@@ -773,7 +773,7 @@ class AuthViewModelTest {
     @Test
     fun `submit_login never sends a spent captcha token to the other domain`() = runTest {
         val sent = mutableListOf<String?>()
-        coEvery { repository.login(any(), any(), any(), any(), any()) } coAnswers {
+        coEvery { repository.login(any(), any(), any(), any(), any(), any()) } coAnswers {
             sent += thirdArg<String?>()
             Result.failure(ApiError.InvalidCredentials)
         }
@@ -791,6 +791,90 @@ class AuthViewModelTest {
         val state = vm.ui_state.value
         assertTrue(state is AuthUiState.Error)
         assertEquals("Invalid username or password", (state as AuthUiState.Error).message)
+    }
+
+    @Test
+    fun `submit_login shows the captcha when a later domain asks for one`() = runTest {
+        coEvery { repository.login("robin@astermail.org", any(), any(), any(), any(), any()) } returns
+            Result.failure(ApiError.InvalidCredentials)
+        coEvery { repository.login("robin@aster.cx", any(), any(), any(), any(), any()) } returns
+            Result.failure(ApiError.ForbiddenError("captcha", "CAPTCHA_FAILED"))
+
+        vm.submit_login(
+            "robin@astermail.org",
+            "pass",
+            other_addresses = listOf("robin@aster.cx", "robin@aster.me"),
+        )
+        advanceUntilIdle()
+
+        assertTrue(vm.login_captcha_required.value)
+        val state = vm.ui_state.value
+        assertTrue(state is AuthUiState.Error)
+        assertEquals("Invalid username or password", (state as AuthUiState.Error).message)
+        coVerify(exactly = 0) { repository.login("robin@aster.me", any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `submit_login sends one group for every address in a press`() = runTest {
+        val sent = mutableListOf<Pair<String, String?>>()
+        coEvery { repository.login(any(), any(), any(), any(), any(), any()) } coAnswers {
+            sent += firstArg<String>() to arg<String?>(5)
+            Result.failure(ApiError.InvalidCredentials)
+        }
+        val others = listOf("robin@aster.cx", "robin@aster.me")
+
+        vm.submit_login("robin@astermail.org", "pass", other_addresses = others)
+        advanceUntilIdle()
+        vm.submit_login("robin@astermail.org", "pass", other_addresses = others)
+        advanceUntilIdle()
+
+        assertEquals((listOf("robin@astermail.org") + others).let { it + it }, sent.map { it.first })
+        val groups = sent.map { java.util.UUID.fromString(it.second).toString() }
+        assertEquals(1, groups.take(3).distinct().size)
+        assertEquals(1, groups.drop(3).distinct().size)
+        assertEquals(2, groups.distinct().size)
+    }
+
+    @Test
+    fun `submit_login sends no group for a single address`() = runTest {
+        val sent = mutableListOf<String?>()
+        coEvery { repository.login(any(), any(), any(), any(), any(), any()) } coAnswers {
+            sent += arg<String?>(5)
+            Result.failure(ApiError.InvalidCredentials)
+        }
+
+        vm.submit_login("robin@aster.me", "pass", other_addresses = listOf("robin@aster.me"))
+        advanceUntilIdle()
+
+        assertEquals(listOf<String?>(null), sent)
+    }
+
+    @Test
+    fun `submit_login stops at a later address when the answer is not about the password`() = runTest {
+        listOf(
+            ApiError.RateLimited(),
+            ApiError.ForbiddenError("blocked"),
+            ApiError.NetworkError,
+            ApiError.ServerError(500),
+        ).forEach { failure ->
+            val sent = mutableListOf<String>()
+            coEvery { repository.login(any(), any(), any(), any(), any(), any()) } coAnswers {
+                sent += firstArg<String>()
+                Result.failure(if (sent.size == 1) ApiError.InvalidCredentials else failure)
+            }
+
+            vm.submit_login(
+                "robin@astermail.org",
+                "pass",
+                other_addresses = listOf("robin@aster.cx", "robin@aster.me"),
+            )
+            advanceUntilIdle()
+
+            assertEquals(listOf("robin@astermail.org", "robin@aster.cx"), sent)
+            val state = vm.ui_state.value
+            assertTrue(state is AuthUiState.Error)
+            assertTrue((state as AuthUiState.Error).message != "Invalid username or password")
+        }
     }
 
     @Test

@@ -36,6 +36,7 @@ class RecoveredAccountAddressTest {
     fun `the server address replaces a wrong typed domain`() {
         assertEquals("flavio@astermail.org", parse_recovered_account_address("flavio@astermail.org"))
         assertEquals("flavio@aster.cx", parse_recovered_account_address(" Flavio@Aster.CX "))
+        assertEquals("flavio@aster.me", parse_recovered_account_address(" Flavio@Aster.ME "))
     }
 
     @Test
@@ -46,6 +47,7 @@ class RecoveredAccountAddressTest {
         assertNull(parse_recovered_account_address("@astermail.org"))
         assertNull(parse_recovered_account_address("flavio@"))
         assertNull(parse_recovered_account_address("flavio@example.com"))
+        assertNull(parse_recovered_account_address("flavio@notaster.me"))
         assertNull(parse_recovered_account_address("fla vio@astermail.org"))
     }
 

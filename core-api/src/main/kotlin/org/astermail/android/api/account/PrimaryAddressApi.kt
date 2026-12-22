@@ -34,12 +34,23 @@ import org.astermail.android.api.ApiClient
 import org.astermail.android.api.ApiError
 
 @Serializable
+data class NewDomainMove(
+    val domain: String = "",
+    val suggested_address: String = "",
+    val own_name_available: Boolean = false,
+)
+
+@Serializable
 data class PrimaryAddressEligibilityResponse(
     val eligible: Boolean = false,
     val reason: String? = null,
     val current_address: String = "",
     val next_change_available_at: String? = null,
     val renames_allowed: Int = 0,
+    val retained_addresses: List<String> = emptyList(),
+    val new_domain_move: NewDomainMove? = null,
+    val offered_domains: List<String>? = null,
+    val predates_new_domain: Boolean = false,
 )
 
 @Serializable

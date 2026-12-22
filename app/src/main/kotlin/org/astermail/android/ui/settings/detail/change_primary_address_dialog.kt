@@ -83,8 +83,6 @@ import org.astermail.android.design.components.aster_menu
 import org.astermail.android.design.components.aster_menu_item
 import org.astermail.android.settings.PrimaryAddressStep
 import org.astermail.android.settings.PrimaryAddressViewModel
-import org.astermail.android.settings.primary_address_domains
-import org.astermail.android.settings.primary_local_part_valid
 import org.astermail.android.settings.primary_address_reason_account_kind
 import org.astermail.android.settings.primary_address_reason_cooldown
 import org.astermail.android.settings.primary_address_reason_custom_domain
@@ -116,13 +114,16 @@ internal fun change_primary_address_dialog(
 
 
     val shown_current = state.current_address.ifEmpty { current_address }
-    val eligible_aliases = remember(alias_addresses, shown_current) {
+    val eligible_aliases = remember(
+        alias_addresses,
+        shown_current,
+        state.eligible,
+        state.new_domain_move,
+        state.retained_addresses,
+        state.server_domains,
+    ) {
         alias_addresses.filter { address ->
-            val at = address.lastIndexOf('@')
-            at > 0 &&
-                address.substring(at + 1).lowercase(Locale.ROOT) in primary_address_domains &&
-                !address.equals(shown_current, ignoreCase = true) &&
-                primary_local_part_valid(address.substring(0, at).lowercase(Locale.ROOT))
+            state.offers_alias(address) && !address.equals(shown_current, ignoreCase = true)
         }
     }
     val new_address_is_existing_alias =
@@ -185,14 +186,17 @@ internal fun change_primary_address_dialog(
                         )
                         address_change_point(
                             icon = TablerIcons.Refresh,
-                            title = stringResource(R.string.address_change_once_title),
-                            body = if (next_change_label.isEmpty()) {
-                                stringResource(R.string.address_change_once_body_no_date)
+                            title = stringResource(
+                                if (state.has_free_move) {
+                                    R.string.address_change_free_title
+                                } else {
+                                    R.string.address_change_once_title
+                                },
+                            ),
+                            body = if (state.has_free_move) {
+                                stringResource(R.string.address_change_free_body)
                             } else {
-                                stringResource(
-                                    R.string.address_change_once_body,
-                                    next_change_label,
-                                )
+                                next_change_body
                             },
                         )
                         address_change_warning_card(
@@ -203,7 +207,7 @@ internal fun change_primary_address_dialog(
                             ),
                         )
                         address_change_lock_message(
-                            reason = state.lock_reason,
+                            reason = state.lock_reason.takeUnless { state.has_free_move },
                             eligibility_failed = state.eligibility_failed,
                             next_change_available_at = state.next_change_available_at,
                         )?.let { locked ->
@@ -243,16 +247,29 @@ internal fun change_primary_address_dialog(
                             }
                         }
 
+                        if (state.is_free_move_only) {
+                            Text(
+                                text = if (state.is_name_fixed) {
+                                    stringResource(R.string.new_domain_move_body, state.new_address)
+                                } else {
+                                    stringResource(R.string.new_domain_move_body_any)
+                                },
+                                color = colors.text_secondary,
+                                fontSize = 13.sp,
+                            )
+                        }
                         AsterTextField(
                             value = state.local_part,
                             onValueChange = vm::set_local_part,
                             label = stringResource(R.string.address_change_use_new),
+                            enabled = !state.is_name_fixed,
                             keyboard_options = KeyboardOptions(
                                 keyboardType = KeyboardType.Email,
                             ),
                         )
                         domain_picker(
                             domain = state.domain,
+                            options = state.offered_domains,
                             on_select = vm::set_domain,
                         )
 
@@ -344,8 +361,18 @@ internal fun change_primary_address_dialog(
                         }
                         address_change_point(
                             icon = TablerIcons.Clock,
-                            title = stringResource(R.string.address_change_once_title),
-                            body = next_change_body,
+                            title = stringResource(
+                                if (state.is_free_move) {
+                                    R.string.address_change_free_title
+                                } else {
+                                    R.string.address_change_once_title
+                                },
+                            ),
+                            body = if (state.is_free_move) {
+                                stringResource(R.string.address_change_free_body)
+                            } else {
+                                next_change_body
+                            },
                         )
                         address_change_point(
                             icon = TablerIcons.AlertTriangle,
@@ -459,11 +486,13 @@ internal fun change_primary_address_dialog(
                             color = colors.text_secondary,
                             fontSize = 13.sp,
                         )
-                        Text(
-                            text = next_change_body,
-                            color = colors.text_secondary,
-                            fontSize = 13.sp,
-                        )
+                        if (!state.completed_free_move || next_change_label.isNotEmpty()) {
+                            Text(
+                                text = next_change_body,
+                                color = colors.text_secondary,
+                                fontSize = 13.sp,
+                            )
+                        }
                         state.status?.let { status ->
                             Text(text = status, color = colors.warning, fontSize = 13.sp)
                         }
@@ -491,7 +520,7 @@ internal fun change_primary_address_dialog(
                     } else {
                         AsterDialogPrimaryButton(
                             label = stringResource(R.string.continue_action),
-                            enabled = state.eligible,
+                            enabled = state.can_open,
                             onClick = vm::go_to_pick,
                         )
                     }
@@ -569,7 +598,7 @@ internal fun change_primary_address_dialog(
 }
 
 @Composable
-private fun domain_picker(domain: String, on_select: (String) -> Unit) {
+private fun domain_picker(domain: String, options: List<String>, on_select: (String) -> Unit) {
     val colors = AsterMaterial.colors
     var open by remember { mutableStateOf(false) }
 
@@ -580,7 +609,7 @@ private fun domain_picker(domain: String, on_select: (String) -> Unit) {
                 .clip(SquircleShape(18.dp))
                 .background(colors.input_bg, SquircleShape(18.dp))
                 .border(1.5.dp, colors.input_border, SquircleShape(18.dp))
-                .clickable(role = Role.DropdownList) { open = true }
+                .clickable(enabled = options.size > 1, role = Role.DropdownList) { open = true }
                 .padding(horizontal = AsterSpacing.md, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -591,15 +620,17 @@ private fun domain_picker(domain: String, on_select: (String) -> Unit) {
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f),
             )
-            Icon(
-                imageVector = TablerIcons.ChevronDown,
-                contentDescription = null,
-                tint = colors.text_muted,
-                modifier = Modifier.size(20.dp),
-            )
+            if (options.size > 1) {
+                Icon(
+                    imageVector = TablerIcons.ChevronDown,
+                    contentDescription = null,
+                    tint = colors.text_muted,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
         aster_menu(expanded = open, on_dismiss = { open = false }) {
-            primary_address_domains.forEach { option ->
+            options.forEach { option ->
                 aster_menu_item(
                     label = "@$option",
                     selected = option == domain,

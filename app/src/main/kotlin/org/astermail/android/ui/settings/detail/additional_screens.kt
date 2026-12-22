@@ -94,7 +94,9 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import org.astermail.android.MAIL_WEB_URL
 import org.astermail.android.R
+import org.astermail.android.SITE_PRIVACY_URL
 import org.astermail.android.api.preferences.UserPreferences
 import org.astermail.android.billing.PlanLimitsViewModel
 import org.astermail.android.design.SquircleShape
@@ -1688,7 +1690,7 @@ fun PrivacyScreen(on_back: () -> Unit, on_open: (id: String) -> Unit = {}) {
             detail_row(
                 title = stringResource(R.string.privacy_policy),
                 icon = TablerIcons.ShieldLock,
-                on_click = { org.astermail.android.ui.common.open_external_url(context, "https://astermail.org/privacy") },
+                on_click = { org.astermail.android.ui.common.open_external_url(context, SITE_PRIVACY_URL) },
             )
         }
         v_gap(AsterSpacing.xxl)
@@ -1811,7 +1813,7 @@ fun IntegrationsScreen(on_back: () -> Unit, on_open: (id: String) -> Unit = {}) 
                 subtitle = stringResource(R.string.slack_subtitle),
                 icon = TablerIcons.Puzzle,
                 on_click = {
-                    org.astermail.android.ui.common.open_external_url(context, "https://app.astermail.org/settings/integrations")
+                    org.astermail.android.ui.common.open_external_url(context, "$MAIL_WEB_URL/settings/integrations")
                 },
             )
             settings_row_gap(modifier = Modifier)
@@ -1820,7 +1822,7 @@ fun IntegrationsScreen(on_back: () -> Unit, on_open: (id: String) -> Unit = {}) 
                 subtitle = stringResource(R.string.calendar_subtitle),
                 icon = TablerIcons.Puzzle,
                 on_click = {
-                    org.astermail.android.ui.common.open_external_url(context, "https://app.astermail.org/settings/integrations")
+                    org.astermail.android.ui.common.open_external_url(context, "$MAIL_WEB_URL/settings/integrations")
                 },
             )
             settings_row_gap(modifier = Modifier)
@@ -1829,7 +1831,7 @@ fun IntegrationsScreen(on_back: () -> Unit, on_open: (id: String) -> Unit = {}) 
                 subtitle = stringResource(R.string.zapier_subtitle),
                 icon = TablerIcons.Puzzle,
                 on_click = {
-                    org.astermail.android.ui.common.open_external_url(context, "https://app.astermail.org/settings/integrations")
+                    org.astermail.android.ui.common.open_external_url(context, "$MAIL_WEB_URL/settings/integrations")
                 },
             )
         }
@@ -1843,7 +1845,7 @@ fun IntegrationsScreen(on_back: () -> Unit, on_open: (id: String) -> Unit = {}) 
                 subtitle = subtitle,
                 icon = TablerIcons.Link,
                 on_click = {
-                    org.astermail.android.ui.common.open_external_url(context, "https://app.astermail.org/settings/integrations")
+                    org.astermail.android.ui.common.open_external_url(context, "$MAIL_WEB_URL/settings/integrations")
                 },
             )
         }
@@ -1885,7 +1887,7 @@ fun FamilyScreen(on_back: () -> Unit, on_open: (id: String) -> Unit = {}) {
                         subtitle = stringResource(R.string.manage_family_subtitle),
                         icon = TablerIcons.Users,
                         on_click = {
-                            org.astermail.android.ui.common.open_external_url(context, "https://app.astermail.org/settings/family")
+                            org.astermail.android.ui.common.open_external_url(context, "$MAIL_WEB_URL/settings/family")
                         },
                     )
                     settings_row_gap(modifier = Modifier)
@@ -1919,7 +1921,7 @@ fun FamilyScreen(on_back: () -> Unit, on_open: (id: String) -> Unit = {}) {
                 AsterButton(
                     label = stringResource(R.string.view_plans),
                     onClick = {
-                        org.astermail.android.ui.common.open_external_url(context, "https://app.astermail.org/settings/billing")
+                        org.astermail.android.ui.common.open_external_url(context, "$MAIL_WEB_URL/settings/billing")
                     },
                 )
             }
@@ -2000,7 +2002,7 @@ fun KidsReservedScreen(on_back: () -> Unit) {
             AsterButton(
                 label = stringResource(R.string.kids_reserve_on_web),
                 onClick = {
-                    org.astermail.android.ui.common.open_external_url(context, "https://app.astermail.org/settings/family")
+                    org.astermail.android.ui.common.open_external_url(context, "$MAIL_WEB_URL/settings/family")
                 },
             )
 

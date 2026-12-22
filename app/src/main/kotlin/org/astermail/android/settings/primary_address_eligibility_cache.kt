@@ -21,12 +21,17 @@
 
 package org.astermail.android.settings
 
+import org.astermail.android.api.account.NewDomainMove
+
 data class primary_address_eligibility_snapshot(
     val eligible: Boolean,
     val lock_reason: String?,
     val current_address: String,
     val next_change_available_at: String?,
     val renames_allowed: Int,
+    val retained_addresses: List<String> = emptyList(),
+    val new_domain_move: NewDomainMove? = null,
+    val server_domains: List<String> = emptyList(),
 )
 
 internal class primary_address_eligibility_memo {
@@ -67,6 +72,9 @@ fun PrimaryAddressUiState.with_eligibility(
         current_address = snapshot.current_address,
         next_change_available_at = snapshot.next_change_available_at,
         renames_allowed = snapshot.renames_allowed,
+        retained_addresses = snapshot.retained_addresses,
+        new_domain_move = snapshot.new_domain_move,
+        server_domains = snapshot.server_domains,
         eligibility_failed = false,
         eligibility_checked = true,
     )

@@ -27,6 +27,8 @@ class LocaleCoverageTest {
 
     private val resource_name = Regex("<(?:string|plurals) name=\"([^\"]+)\"")
 
+    private val untranslated_name = Regex("<string name=\"([^\"]+)\"[^>]*translatable=\"false\"")
+
     private fun resource_root(): File {
         var candidate = File("src/main/res")
         if (!candidate.isDirectory) {
@@ -34,6 +36,11 @@ class LocaleCoverageTest {
         }
         return candidate
     }
+
+    private fun untranslated_keys_in(directory: File): Set<String> =
+        directory.listFiles { file -> file.extension == "xml" }.orEmpty()
+            .flatMap { file -> untranslated_name.findAll(file.readText()).map { it.groupValues[1] }.toList() }
+            .toSet()
 
     private fun keys_in(directory: File): Set<String> {
         val out = mutableSetOf<String>()
@@ -51,11 +58,12 @@ class LocaleCoverageTest {
         val root = resource_root()
         assertTrue("resource root not found: ${root.absolutePath}", root.isDirectory)
 
-        val base = keys_in(File(root, "values"))
+        val base = keys_in(File(root, "values")) - untranslated_keys_in(File(root, "values"))
         assertTrue("base strings not found", base.size > 100)
 
         val locales = root.listFiles { file ->
-            file.isDirectory && file.name.startsWith("values-") && file.name != "values-night"
+            file.isDirectory && file.name.startsWith("values-") && file.name != "values-night" &&
+                !file.name.matches(Regex("values-v\\d+"))
         } ?: emptyArray()
         assertTrue("no locale directories found", locales.isNotEmpty())
 

@@ -79,7 +79,7 @@ private class ScannedSender(val hit: ScannedHit?, val heal_pending: Boolean)
 private val unfinished_sender = ScannedSender(null, true)
 
 private val SYSTEM_DOMAINS =
-    listOf("astermail.org", "astermail.com", "aster.cx", "astermail.me", "astermail.net")
+    listOf("astermail.org", "astermail.com", "aster.cx", "aster.me", "astermail.me", "astermail.net")
 
 private val NEWSLETTER_DOMAINS = listOf(
     "substack.com",

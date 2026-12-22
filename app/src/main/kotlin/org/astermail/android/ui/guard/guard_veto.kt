@@ -56,9 +56,9 @@ import org.astermail.android.api.api_error_code
 import org.astermail.android.api.guard.GuardApi
 import org.astermail.android.design.AsterMaterial
 import org.astermail.android.design.AsterSpacing
+import org.astermail.android.is_web_link_host
 import org.astermail.android.ui.common.page_surface
 
-const val GUARD_VETO_HOST = "app.astermail.org"
 const val GUARD_VETO_PATH = "/guard/veto"
 private const val MAX_VETO_PART = 512
 
@@ -71,7 +71,7 @@ class guard_veto_link(val id: String, val t: String) {
 fun parse_guard_veto(raw: String?): guard_veto_link? {
     if (raw.isNullOrBlank()) return null
     val uri = runCatching { URI(raw) }.getOrNull() ?: return null
-    if (uri.scheme != "https" || uri.host != GUARD_VETO_HOST) return null
+    if (uri.scheme != "https" || !is_web_link_host(uri.host)) return null
     if (uri.path?.trimEnd('/') != GUARD_VETO_PATH) return null
     val params = uri.rawQuery.orEmpty().split('&').mapNotNull { pair ->
         val parts = pair.split('=', limit = 2)

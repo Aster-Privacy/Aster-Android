@@ -550,13 +550,14 @@ class AuthRepository @Inject constructor(
         captcha_token: String? = null,
         remember_me: Boolean = true,
         fresh_captcha: (suspend () -> String?)? = null,
+        sign_in_group: String? = null,
     ): Result<LoginOutcome> =
         PasswordForms.first_accepted(
             SignInAddress.clamp_password(password),
             captcha_token,
             fresh_captcha,
         ) { form, token ->
-            login_with_form(email, SignInAddress.clamp_password(form), token, remember_me)
+            login_with_form(email, SignInAddress.clamp_password(form), token, remember_me, sign_in_group)
         }
 
     private suspend fun login_with_form(
@@ -564,6 +565,7 @@ class AuthRepository @Inject constructor(
         password: String,
         captcha_token: String?,
         remember_me: Boolean,
+        sign_in_group: String?,
     ): Result<LoginOutcome> = runCatching {
         val normalized = normalize_email(email)
         val trusted_token = trusted_device_store.get_token(normalized)
@@ -635,6 +637,7 @@ class AuthRepository @Inject constructor(
                         integrity_token = integrity?.token,
                         integrity_nonce = integrity?.nonce,
                         device_label = login_device_label(),
+                        sign_in_group = sign_in_group,
                     ),
                     trusted_token,
                 )
@@ -653,6 +656,7 @@ class AuthRepository @Inject constructor(
                         integrity_token = integrity?.token,
                         integrity_nonce = integrity?.nonce,
                         device_label = login_device_label(),
+                        sign_in_group = sign_in_group,
                     ),
                     trusted_device_token = trusted_token,
                 )
@@ -1527,7 +1531,7 @@ class AuthRepository @Inject constructor(
         val at_index = trimmed.indexOf('@')
         val username = if (at_index > 0) trimmed.substring(0, at_index) else trimmed
         val email_domain = if (at_index > 0) trimmed.substring(at_index + 1) else "astermail.org"
-        if (email_domain != "astermail.org" && email_domain != "aster.cx") {
+        if (email_domain != "astermail.org" && email_domain != "aster.cx" && email_domain != "aster.me") {
             throw ApiError.ValidationError(
                 listOf(context.getString(R.string.error_unsupported_email_domain)),
                 "CLIENT_MESSAGE",

@@ -27,14 +27,26 @@ import org.junit.Test
 class SignInAddressTest {
 
     @Test
-    fun `bare username tries the picked domain first and then the other one`() {
+    fun `bare username tries the picked domain first and then the others`() {
+        assertEquals(
+            listOf("robin@astermail.org", "robin@aster.cx", "robin@aster.me"),
+            SignInAddress.candidates("robin", "astermail.org", domain_explicit = false, live = true),
+        )
+        assertEquals(
+            listOf("robin@aster.cx", "robin@astermail.org", "robin@aster.me"),
+            SignInAddress.candidates("robin", "aster.cx", domain_explicit = false, live = true),
+        )
+    }
+
+    @Test
+    fun `bare username only tries the open domains while the switch is off`() {
         assertEquals(
             listOf("robin@astermail.org", "robin@aster.cx"),
             SignInAddress.candidates("robin", "astermail.org", domain_explicit = false),
         )
         assertEquals(
-            listOf("robin@aster.cx", "robin@astermail.org"),
-            SignInAddress.candidates("robin", "aster.cx", domain_explicit = false),
+            listOf("robin@aster.me", "robin@astermail.org", "robin@aster.cx"),
+            SignInAddress.candidates("robin", "aster.me", domain_explicit = false),
         )
     }
 
@@ -51,6 +63,10 @@ class SignInAddressTest {
         assertEquals(
             listOf("robin@aster.cx"),
             SignInAddress.candidates(" Robin@Aster.cx ", "astermail.org", domain_explicit = false),
+        )
+        assertEquals(
+            listOf("robin@aster.me"),
+            SignInAddress.candidates("Robin@Aster.me", "astermail.org", domain_explicit = false),
         )
     }
 

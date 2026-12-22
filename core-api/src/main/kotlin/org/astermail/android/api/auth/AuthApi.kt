@@ -52,6 +52,7 @@ data class LoginRequest(
     val integrity_token: String? = null,
     val integrity_nonce: String? = null,
     val device_label: String? = null,
+    val sign_in_group: String? = null,
 )
 
 @Serializable
@@ -167,6 +168,7 @@ data class LoginV3StartRequest(
     val integrity_token: String? = null,
     val integrity_nonce: String? = null,
     val device_label: String? = null,
+    val sign_in_group: String? = null,
 )
 
 @Serializable
@@ -179,6 +181,7 @@ data class LoginV3StartResponse(
 data class LoginV3FinishRequest(
     val state_id: String,
     val credential_finalization: String,
+    val sign_in_group: String? = null,
 )
 
 @Serializable

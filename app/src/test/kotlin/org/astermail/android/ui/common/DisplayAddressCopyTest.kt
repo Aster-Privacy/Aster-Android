@@ -43,7 +43,8 @@ class DisplayAddressCopyTest {
 
     private fun locale_directories(root: File): List<File> =
         listOf(File(root, "values")) + (root.listFiles { file ->
-            file.isDirectory && file.name.startsWith("values-") && file.name != "values-night"
+            file.isDirectory && file.name.startsWith("values-") && file.name != "values-night" &&
+                !file.name.matches(Regex("values-v\\d+"))
         } ?: emptyArray()).sortedBy { it.name }
 
     @Test
