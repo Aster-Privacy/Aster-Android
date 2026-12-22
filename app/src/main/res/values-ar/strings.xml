@@ -36,6 +36,7 @@
     <string name="remove">إزالة</string>
     <string name="revoke">إلغاء</string>
     <string name="unsubscribe">إلغاء الاشتراك</string>
+    <string name="unsubscribe_keep">الاحتفاظ</string>
 
     <string name="welcome_tagline">مرحبًا بك في Aster</string>
     <string name="welcome_subtitle">بريد خاص وسهل ومشفّر.</string>

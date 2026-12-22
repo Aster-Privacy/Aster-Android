@@ -1101,6 +1101,49 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun `keeping a sender adds it to the synced list once`() = runTest {
+        coEvery { preferences_api.get_encrypted_preferences() } returns EncryptedPreferencesResponse()
+        coEvery { preferences_api.get_preferences_raw() } returns "{}"
+        coEvery { preferences_api.get_preferences() } returns UserPreferences()
+        vm.load_preferences(force = true)
+        advanceUntilIdle()
+        vm.save_preferences(vm.state.value.preferences!!.copy(kept_unsubscribe_senders = listOf("a@x.com")))
+        advanceUntilIdle()
+        val payloads = mutableListOf<String>()
+        coEvery { preferences_api.save_preferences_raw(capture(payloads)) } returns Unit
+
+        vm.keep_unsubscribe_sender(" News@Store.com ")
+        advanceUntilIdle()
+        vm.keep_unsubscribe_sender("news@store.com")
+        advanceUntilIdle()
+
+        assertEquals(listOf("a@x.com", "news@store.com"), vm.state.value.preferences?.kept_unsubscribe_senders)
+        assertEquals(SaveStatus.SAVED, vm.state.value.save_status)
+        assertEquals(1, payloads.size)
+        assertTrue(payloads.single().contains("news@store.com"))
+    }
+
+    @Test
+    fun `keeping a sender before preferences load asks to retry`() = runTest {
+        coEvery { preferences_api.get_encrypted_preferences() } throws RuntimeException("offline")
+        every { preferences_cache.read(any()) } returns null
+        every { context.getString(R.string.preferences_locked_retry) } returns "locked"
+        val target = new_vm()
+        target.load_preferences(force = true)
+        advanceUntilIdle()
+        io.mockk.clearMocks(preferences_api, answers = false, recordedCalls = true)
+
+        target.keep_unsubscribe_sender("news@store.com")
+        advanceUntilIdle()
+
+        assertEquals(SaveStatus.ERROR, target.state.value.save_status)
+        assertEquals("locked", target.state.value.error)
+        coVerify(exactly = 0) { preferences_api.save_encrypted_preferences(any()) }
+        coVerify(exactly = 0) { preferences_api.save_preferences(any()) }
+        coVerify(exactly = 0) { preferences_api.save_preferences_raw(any()) }
+    }
+
+    @Test
     fun `forget learned senders clears the list`() = runTest {
         coEvery { preferences_api.get_encrypted_preferences() } returns EncryptedPreferencesResponse()
         coEvery { preferences_api.get_preferences_raw() } returns "{}"
