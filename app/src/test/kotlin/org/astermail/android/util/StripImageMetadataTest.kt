@@ -23,6 +23,7 @@ package org.astermail.android.util
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -67,9 +68,45 @@ class StripImageMetadataTest {
         ascii("Exif") + bytes_of(0x00, 0x00) + ascii("MM") + ByteArray(24) { 0x7f },
     )
 
-    private val jpeg_icc_app2 = jpeg_segment(
-        0xe2,
-        ascii("ICC_PROFILE") + bytes_of(0x00, 0x01, 0x01) + ByteArray(16) { 0x33 },
+    private fun jpeg_icc_app2(profile: ByteArray): ByteArray =
+        jpeg_segment(0xe2, ascii("ICC_PROFILE") + bytes_of(0x00, 0x01, 0x01) + profile)
+
+    private val jpeg_without_metadata = jpeg_soi + jpeg_dqt + jpeg_scan
+
+    private val owner = "Private Display Owner"
+
+    private fun icc_profile(colorants: List<Double>): ByteArray {
+        val table_end = 128 + 4 + 4 * 12
+        val description = ascii(owner)
+        val tags = listOf("rXYZ", "gXYZ", "bXYZ").mapIndexed { index, tag ->
+            ascii(tag) + u32_be(table_end + index * 20) + u32_be(20)
+        }.reduce(ByteArray::plus)
+        val colors = colorants.chunked(3).map { xyz ->
+            ascii("XYZ ") + u32_be(0) + xyz.map { u32_be(Math.round(it * 65536).toInt()) }.reduce(ByteArray::plus)
+        }.reduce(ByteArray::plus)
+        val size = table_end + 60 + description.size
+        val header = (u32_be(size) + ByteArray(8) + ascii("mntrRGB XYZ ") + ByteArray(12) + ascii("acsp")).copyOf(128)
+        return header + u32_be(4) + tags + ascii("desc") + u32_be(table_end + 60) + u32_be(description.size) +
+            colors + description
+    }
+
+    private val p3_profile =
+        icc_profile(listOf(0.5151, 0.2412, -0.0011, 0.292, 0.6922, 0.0419, 0.1571, 0.0666, 0.7841))
+
+    private val srgb_profile =
+        icc_profile(listOf(0.4361, 0.2225, 0.0139, 0.3851, 0.7169, 0.0971, 0.1431, 0.0606, 0.7141))
+
+    private fun deflate(data: ByteArray): ByteArray = java.io.ByteArrayOutputStream().also { out ->
+        java.util.zip.DeflaterOutputStream(out).use { it.write(data) }
+    }.toByteArray()
+
+    private fun has_text(data: ByteArray, text: String): Boolean =
+        String(data, Charsets.ISO_8859_1).contains(text)
+
+    private fun orientation_app1(orientation: Int): ByteArray = jpeg_segment(
+        0xe1,
+        ascii("Exif") + bytes_of(0x00, 0x00) + ascii("MM") + bytes_of(0x00, 0x2a) + u32_be(8) + u16_be(1) +
+            u16_be(0x0112) + u16_be(3) + u32_be(1) + u16_be(orientation) + u16_be(0) + u32_be(0),
     )
 
     private fun png_chunk(type: String, data: ByteArray): ByteArray =
@@ -109,13 +146,93 @@ class StripImageMetadataTest {
     }
 
     @Test
-    fun jpeg_preserves_icc_profile_app2() {
-        val original = jpeg_soi + jpeg_icc_app2 + jpeg_exif_app1 + jpeg_dqt + jpeg_scan
+    fun jpeg_profile_is_replaced_with_the_standard_one_for_its_colors() {
+        val original = jpeg_soi + jpeg_icc_app2(p3_profile) + jpeg_exif_app1 + jpeg_dqt + jpeg_scan
 
         val result = strip_metadata(original)
 
         assertEquals(strip_status.stripped, result.status)
-        assertArrayEquals(jpeg_soi + jpeg_icc_app2 + jpeg_dqt + jpeg_scan, result.data)
+        val standard = standard_icc_profile(p3_profile)!!
+        assertArrayEquals(jpeg_soi + jpeg_icc_app2(standard) + jpeg_dqt + jpeg_scan, result.data)
+        assertFalse(has_text(result.data, owner))
+    }
+
+    @Test
+    fun jpeg_profile_that_matches_the_default_colors_or_is_unknown_is_dropped() {
+        for (profile in listOf(srgb_profile, ByteArray(16) { 0x33 }, icc_profile(List(9) { 0.9 }))) {
+            val result = strip_metadata(jpeg_soi + jpeg_icc_app2(profile) + jpeg_dqt + jpeg_scan)
+
+            assertEquals(strip_status.stripped, result.status)
+            assertArrayEquals(jpeg_without_metadata, result.data)
+        }
+    }
+
+    @Test
+    fun the_standard_profile_is_the_same_on_every_client() {
+        val standard = standard_icc_profile(p3_profile)!!
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(standard)
+
+        assertEquals(
+            "e94d40b03b4ea4565fb9425e3f16f9174aacd81b08b431022ac794c33934bb8c",
+            digest.joinToString("") { "%02x".format(it) },
+        )
+        assertArrayEquals(standard, standard_icc_profile(standard))
+    }
+
+    @Test
+    fun jpeg_ends_at_its_end_marker() {
+        val clip = u32_be(24) + ascii("ftypmp42") + ByteArray(64) { 0x21 }
+
+        val result = strip_metadata(jpeg_without_metadata + clip)
+
+        assertEquals(strip_status.stripped, result.status)
+        assertArrayEquals(jpeg_without_metadata, result.data)
+    }
+
+    @Test
+    fun jpeg_drops_segments_between_scans() {
+        val first_scan = jpeg_scan.copyOf(jpeg_scan.size - 2)
+        val comment = jpeg_segment(0xfe, ascii("private note"))
+
+        val result = strip_metadata(jpeg_soi + jpeg_dqt + first_scan + jpeg_exif_app1 + comment + jpeg_scan)
+
+        assertEquals(strip_status.stripped, result.status)
+        assertArrayEquals(jpeg_soi + jpeg_dqt + first_scan + jpeg_scan, result.data)
+    }
+
+    @Test
+    fun jpeg_without_a_scan_returns_failed() {
+        val result = strip_metadata(jpeg_soi + jpeg_dqt + bytes_of(0xff, 0xd9))
+
+        assertEquals(strip_status.failed, result.status)
+    }
+
+    @Test
+    fun jpeg_keeps_only_the_orientation_from_exif() {
+        val result = strip_metadata(jpeg_soi + orientation_app1(6) + jpeg_dqt + jpeg_scan)
+
+        assertEquals(strip_status.stripped, result.status)
+        assertArrayEquals(jpeg_soi + orientation_app1(6) + jpeg_dqt + jpeg_scan, result.data)
+        assertArrayEquals(
+            jpeg_without_metadata,
+            strip_metadata(jpeg_soi + orientation_app1(1) + jpeg_dqt + jpeg_scan).data,
+        )
+    }
+
+    @Test
+    fun jpeg_drops_the_jfif_thumbnail_and_extra_adobe_bytes() {
+        val jfif = ascii("JFIF") + bytes_of(0x00, 0x01, 0x02, 0x00, 0x00, 0x01, 0x00, 0x01)
+        val adobe = ascii("Adobe") + bytes_of(0x00, 0x64, 0x12, 0x34, 0x56, 0x78, 0x01)
+        val original = jpeg_soi + jpeg_segment(0xe0, jfif + bytes_of(1, 1, 7, 7, 7)) +
+            jpeg_segment(0xee, adobe + ascii("note")) + jpeg_dqt + jpeg_scan
+
+        val result = strip_metadata(original)
+
+        val clean_adobe = ascii("Adobe") + bytes_of(0x00, 0x64, 0x00, 0x00, 0x00, 0x00, 0x01)
+        assertArrayEquals(
+            jpeg_soi + jpeg_segment(0xe0, jfif + bytes_of(0, 0)) + jpeg_segment(0xee, clean_adobe) + jpeg_dqt + jpeg_scan,
+            result.data,
+        )
     }
 
     @Test
@@ -155,14 +272,39 @@ class StripImageMetadataTest {
     @Test
     fun png_keeps_allowlisted_ancillary_chunks() {
         val icc_chunk = png_chunk("iCCP", ascii("profile") + bytes_of(0x00, 0x00) + ByteArray(8) { 0x21 })
+        val palette_chunk = png_chunk("sPLT", ascii(owner))
         val phys_chunk = png_chunk("pHYs", u32_be(2835) + u32_be(2835) + bytes_of(0x01))
         val text_chunk = png_chunk("iTXt", ascii("xmp") + ByteArray(6) { 0x30 })
-        val original = png_signature + png_ihdr + icc_chunk + phys_chunk + text_chunk + png_idat + png_iend
+        val original = png_signature + png_ihdr + icc_chunk + palette_chunk + phys_chunk + text_chunk + png_idat + png_iend
 
         val result = strip_metadata(original)
 
         assertEquals(strip_status.stripped, result.status)
-        assertArrayEquals(png_signature + png_ihdr + icc_chunk + phys_chunk + png_idat + png_iend, result.data)
+        assertArrayEquals(png_signature + png_ihdr + phys_chunk + png_idat + png_iend, result.data)
+    }
+
+    @Test
+    fun png_profile_is_replaced_with_the_standard_one_for_its_colors() {
+        val icc_chunk = png_chunk("iCCP", ascii(owner) + bytes_of(0x00, 0x00) + deflate(p3_profile))
+
+        val result = strip_metadata(png_signature + png_ihdr + icc_chunk + png_idat + png_iend)
+
+        assertEquals(strip_status.stripped, result.status)
+        val start = png_signature.size + png_ihdr.size
+        val size = result.data.size - start - png_idat.size - png_iend.size
+        val chunk = result.data.copyOfRange(start, start + size)
+        assertEquals("iCCPicc", String(chunk, 4, 7, Charsets.ISO_8859_1))
+        val stored = java.util.zip.InflaterInputStream(chunk.copyOfRange(13, size - 4).inputStream()).readBytes()
+        assertArrayEquals(standard_icc_profile(p3_profile), stored)
+        val crc = java.util.zip.CRC32().apply { update(chunk, 4, size - 8) }.value.toInt()
+        assertArrayEquals(u32_be(crc), chunk.copyOfRange(size - 4, size))
+    }
+
+    @Test
+    fun png_with_an_unknown_required_chunk_returns_failed() {
+        val original = png_signature + png_ihdr + png_chunk("NOTE", ascii(owner)) + png_idat + png_iend
+
+        assertEquals(strip_status.failed, strip_metadata(original).status)
     }
 
     @Test
@@ -196,6 +338,24 @@ class StripImageMetadataTest {
             ((result.data[7].toInt() and 0xff) shl 24)
         assertEquals(result.data.size - 8, declared_size)
         assertEquals(0x10, result.data[12 + 8].toInt() and 0xff)
+    }
+
+    @Test
+    fun webp_drops_unknown_chunks_and_replaces_its_profile() {
+        val vp8 = riff_chunk("VP8 ", ByteArray(14) { (it + 1).toByte() })
+        val original = webp_of(
+            riff_chunk("VP8X", vp8x_payload(0x30)) + riff_chunk("ICCP", p3_profile) + vp8 +
+                riff_chunk("NOTE", ascii(owner)),
+        )
+
+        val result = strip_metadata(original)
+
+        assertEquals(strip_status.stripped, result.status)
+        val standard = standard_icc_profile(p3_profile)!!
+        assertArrayEquals(
+            webp_of(riff_chunk("VP8X", vp8x_payload(0x30)) + riff_chunk("ICCP", standard) + vp8),
+            result.data,
+        )
     }
 
     @Test

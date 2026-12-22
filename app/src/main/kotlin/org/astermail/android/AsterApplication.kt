@@ -414,10 +414,8 @@ class AsterApplication : Application(), ImageLoaderFactory, androidx.work.Config
     }
 
     private fun seed_protected_folder_tokens() {
-        if (!org.astermail.android.notifications.MailPollingWorker.protected_folder_state_known(this)) return
-        org.astermail.android.folders.folder_lock_store.seed_protected_tokens(
-            org.astermail.android.notifications.MailPollingWorker.protected_folder_tokens(this),
-        )
+        val tokens = org.astermail.android.notifications.MailPollingWorker.protected_folder_tokens(this) ?: return
+        org.astermail.android.folders.folder_lock_store.seed_protected_tokens(tokens)
     }
 
     private fun register_folder_lock_hooks() {

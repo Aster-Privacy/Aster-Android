@@ -1897,7 +1897,8 @@ class AuthRepository @Inject constructor(
 
     private fun reset_folder_visibility() {
         context.getSharedPreferences("mail_polling_prefs", android.content.Context.MODE_PRIVATE).edit()
-            .remove("protected_folder_tokens").remove("protected_folder_tokens_known").apply()
+            .remove("protected_folder_tokens").remove("protected_folder_tokens_known")
+            .remove("protected_folder_tokens_account").apply()
     }
 
     private fun remove_inactive_session(account_id: String) {

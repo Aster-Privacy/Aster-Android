@@ -24,7 +24,9 @@ import android.content.Context
 import android.content.SharedPreferences
 import io.mockk.every
 import io.mockk.mockk
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -39,10 +41,14 @@ class AccountSwitchNotificationsTest {
 
     private fun fake_context(): Context {
         val prefs = mockk<SharedPreferences>(relaxed = true)
+        every { prefs.getBoolean(any(), any()) } answers { stored[firstArg<String>()] as? Boolean ?: secondArg() }
+        every { prefs.getString(any(), any()) } answers { stored[firstArg<String>()] as? String ?: secondArg() }
         every { prefs.contains(any()) } answers { stored.containsKey(firstArg()) }
         every { prefs.edit() } answers {
             val editor = mockk<SharedPreferences.Editor>(relaxed = true)
             val removed = mutableListOf<String>()
+            every { editor.putBoolean(any(), any()) } answers { stored[firstArg()] = secondArg<Boolean>(); editor }
+            every { editor.putString(any(), any()) } answers { stored[firstArg()] = secondArg<String>(); editor }
             every { editor.remove(any()) } answers { removed.add(firstArg()); editor }
             every { editor.apply() } answers { removed.forEach { stored.remove(it) } }
             every { editor.commit() } answers { removed.forEach { stored.remove(it) }; true }
@@ -61,5 +67,23 @@ class AccountSwitchNotificationsTest {
         assertFalse(stored.containsKey("cached_unread_count"))
         assertFalse(stored.containsKey("cached_notifiable_count"))
         assertFalse(stored.containsKey("baseline_ms"))
+    }
+
+    @Test
+    fun protected_folders_are_known_only_to_the_account_that_loaded_them() {
+        val context = fake_context()
+        MailPollingWorker.set_protected_folder_tokens(context, "account-a", listOf("locked"))
+
+        assertEquals(setOf("locked"), MailPollingWorker.stored_protected_folder_tokens(context, "account-a"))
+        assertNull(MailPollingWorker.stored_protected_folder_tokens(context, "account-b"))
+        assertNull(MailPollingWorker.stored_protected_folder_tokens(context, ""))
+    }
+
+    @Test
+    fun a_protected_folder_list_without_an_account_is_not_used() {
+        val context = fake_context()
+        stored["protected_folder_tokens_known"] = true
+
+        assertNull(MailPollingWorker.stored_protected_folder_tokens(context, "account-a"))
     }
 }

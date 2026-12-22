@@ -5840,6 +5840,7 @@ class SettingsViewModel @Inject constructor(
 
     private suspend fun fetch_labels(folder_type: String?, silent: Boolean) {
         val gen = account_generation
+        val account = org.astermail.android.notifications.MailPollingWorker.current_account_tag(context)
         val labels_key = folder_type ?: "all"
         if (!silent) _state.value = _state.value.copy(is_loading = true, error = null)
         try {
@@ -5896,9 +5897,12 @@ class SettingsViewModel @Inject constructor(
                 labels = decrypted + surviving + preserved,
                 is_loading = if (silent) current.is_loading else false,
             )
+            if (folder_type == "label") return
+            if (account != org.astermail.android.notifications.MailPollingWorker.current_account_tag(context)) return
             org.astermail.android.folders.folder_lock_store.set_folders(_state.value.labels)
             org.astermail.android.notifications.MailPollingWorker.set_protected_folder_tokens(
                 context,
+                account,
                 _state.value.labels.filter { org.astermail.android.folders.is_folder_protected(it) }
                     .map { it.label_token },
             )
