@@ -186,7 +186,16 @@ class VaultUpdater(
     private val local_keys: () -> LocalStorageKeys = { LocalStorageKeys.NONE },
     private val upgrade_on_rotation: Boolean = false,
     private val generation_floor: () -> Long = { 0L },
+    private val owner: String? = user_id(),
 ) {
+
+    private fun account_refusal(user: String?): String? = when {
+        user == null -> "no_account"
+        owner != null && !same_account(user, owner) -> "account_changed"
+        else -> null
+    }
+
+    fun still_owned(): Boolean = account_refusal(user_id()) == null
 
     private fun rolled_back(vault: JSONObject): Boolean = is_rolled_back_vault(vault, generation_floor())
 
@@ -221,6 +230,7 @@ class VaultUpdater(
 
 
     suspend fun latest(): VaultDraft? {
+        if (owner != null && !still_owned()) return null
         val snapshot = fetch_snapshot() ?: return null
         val vault = decrypt_snapshot(snapshot) ?: return null
         if (rolled_back(vault)) return null
@@ -282,7 +292,7 @@ class VaultUpdater(
 
     suspend fun raise_work_factor(): VaultWorkFactor = lock.withLock {
         require_publish_owner()
-        val user = user_id() ?: return@withLock VaultWorkFactor.SKIPPED
+        val user = user_id()?.takeIf { account_refusal(it) == null } ?: return@withLock VaultWorkFactor.SKIPPED
         val snapshot = fetch_snapshot() ?: return@withLock VaultWorkFactor.SKIPPED
         if (snapshot.vault_sha256 == null) return@withLock VaultWorkFactor.SKIPPED
         if (snapshot.vault_kdf_iterations == VaultKdf.LEVEL2_ITERATIONS) return@withLock VaultWorkFactor.CURRENT
@@ -320,7 +330,9 @@ class VaultUpdater(
         send: suspend (JSONObject, SealedVault, ServerVaultSnapshot) -> Boolean,
     ): VaultUpdateOutcome = lock.withLock {
         require_publish_owner()
-        val user = user_id() ?: return@withLock VaultUpdateOutcome.Failed("no_account")
+        val user = user_id()
+        account_refusal(user)?.let { return@withLock VaultUpdateOutcome.Failed(it) }
+        if (user == null) return@withLock VaultUpdateOutcome.Failed("no_account")
         val snapshot = fetch_snapshot() ?: return@withLock VaultUpdateOutcome.Failed("vault_unavailable")
         require_publish_owner()
         val server = decrypt_snapshot(snapshot) ?: return@withLock VaultUpdateOutcome.Failed("vault_unreadable")
@@ -346,8 +358,11 @@ class VaultUpdater(
         allow_storage_key_change: Boolean = false,
         edit: suspend (VaultDraft) -> VaultEdit,
     ): VaultUpdateOutcome {
-        val user = user_id() ?: return VaultUpdateOutcome.Failed("no_account")
+        val user = user_id()
+        account_refusal(user)?.let { return VaultUpdateOutcome.Failed(it) }
+        if (user == null) return VaultUpdateOutcome.Failed("no_account")
         repeat(MAX_VAULT_CONFLICT_RETRIES + 1) {
+            if (!same_account(user_id(), user)) return VaultUpdateOutcome.Failed("account_changed")
             require_publish_owner()
             val snapshot = fetch_snapshot() ?: return VaultUpdateOutcome.Failed("vault_unavailable")
             require_publish_owner()
