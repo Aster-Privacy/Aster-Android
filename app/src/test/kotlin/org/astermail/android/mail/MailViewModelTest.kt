@@ -4962,6 +4962,51 @@ class MailViewModelTest {
     }
 
     @Test
+    fun `a failed label keeps the other labels picked in the same sheet`() = runTest {
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns
+            Result.success(fake_inbox_page(2))
+        vm.load_inbox("inbox")
+        advanceUntilIdle()
+        val ids = vm.inbox_state.value.items.map { it.id }
+        index_search_results(ids.associateWith { emptyList() })
+        advanceUntilIdle()
+        coEvery { repository.add_tag_bulk(any(), "tag_a") } returns ids.toSet()
+        coEvery { repository.add_tag_bulk(any(), "tag_b") } returns emptySet()
+
+        vm.apply_tag_bulk(ids, "tag_a", "Receipts")
+        vm.apply_tag_bulk(ids, "tag_b", "Travel")
+        advanceUntilIdle()
+
+        ids.forEach { id ->
+            assertEquals(listOf("tag_b"), vm.inbox_state.value.items.first { it.id == id }.tag_tokens)
+            assertEquals(listOf("tag_b"), search_tags(id))
+        }
+    }
+
+    @Test
+    fun `a failed removal keeps the other changes made in the same sheet`() = runTest {
+        val session = org.astermail.android.labels.bulk_label_session { deliver -> deliver(listOf("s1", "s2")) }
+        index_search_results(mapOf("s1" to listOf("tag_a"), "s2" to listOf("tag_a")))
+        advanceUntilIdle()
+        coEvery { repository.remove_tag_bulk(any(), "tag_a") } returns setOf("s1", "s2")
+        coEvery { repository.add_tag_bulk(any(), "tag_b") } returns emptySet()
+
+        listOf("tag_a", "tag_b").forEach { token ->
+            session.toggle(
+                tag_token = token,
+                applied = setOf("tag_a"),
+                on_apply = { ids -> vm.apply_tag_bulk(ids, token, token) },
+                on_remove = { ids -> vm.remove_tag_bulk(ids, token, token) },
+            )
+        }
+        advanceUntilIdle()
+
+        listOf("s1", "s2").forEach { id ->
+            assertEquals(setOf("tag_a", "tag_b"), search_tags(id).toSet())
+        }
+    }
+
+    @Test
     fun `labeling one search result updates it in place`() = runTest {
         index_search_results(mapOf("s1" to emptyList()))
         advanceUntilIdle()

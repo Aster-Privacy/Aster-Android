@@ -812,6 +812,33 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun `creating a label hands back the token that was saved`() = runTest {
+        every { session_key_store.get_identity_key() } returns "identity-key"
+        val request = slot<org.astermail.android.api.tags.CreateTagRequest>()
+        coEvery { tags_api.create_tag(capture(request)) } returns mockk(relaxed = true)
+        val created = mutableListOf<String>()
+
+        vm.create_tag("Travel", "#3b82f6", parent_token = "parent", on_created = { created += it })
+        advanceUntilIdle()
+
+        assertEquals(listOf(request.captured.tag_token), created)
+        assertEquals("parent", request.captured.parent_token)
+        assertFalse(request.captured.encrypted_name.contains("Travel"))
+    }
+
+    @Test
+    fun `a label that could not be created is never applied`() = runTest {
+        every { session_key_store.get_identity_key() } returns "identity-key"
+        coEvery { tags_api.create_tag(any()) } throws RuntimeException("offline")
+        val created = mutableListOf<String>()
+
+        vm.create_tag("Travel", "#3b82f6", on_created = { created += it })
+        advanceUntilIdle()
+
+        assertEquals(emptyList<String>(), created)
+    }
+
+    @Test
     fun `recovery email save asks for a password when the server requires one`() = runTest {
         every { session_key_store.get_identity_key() } returns "identity-key"
         coEvery { recovery_email_api.get_state() } returns RecoveryEmailStateResponse()

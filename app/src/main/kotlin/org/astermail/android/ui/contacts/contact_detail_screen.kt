@@ -333,6 +333,16 @@ fun ContactDetailScreen(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (contact.pronouns.isNotBlank()) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = contact.pronouns,
+                            color = colors.text_secondary,
+                            fontSize = 14.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     if (header_email.isNotBlank() && header_email != header_title) {
                         Spacer(Modifier.height(2.dp))
                         Text(

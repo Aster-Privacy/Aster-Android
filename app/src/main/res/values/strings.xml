@@ -1820,7 +1820,6 @@
     <string name="pgp_signature_invalid">Signature does not match</string>
     <string name="pgp_recipient_description">The sender encrypted this message with OpenPGP before sending it. Only a device holding your private key can decrypt it, so no one in between can read it.</string>
     <string name="no_folders_yet_create">No folders yet. To create one, open Settings &gt; Folders.</string>
-    <string name="no_labels_yet_create">No labels yet. To create one, open Settings &gt; Labels.</string>
     <string name="clipboard_label_smtp_token">SMTP settings</string>
     <string name="clipboard_label_referral">Referral link</string>
     <string name="clipboard_label_identity_fingerprint">Identity fingerprint</string>

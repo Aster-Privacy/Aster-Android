@@ -1240,7 +1240,7 @@
         <item quantity="many">Sua senha mudou. %1$d e-mails enviados foram criptografados com uma senha anterior e continuam bloqueados. Para desbloqueá-los, toque em Recuperar dados no banner no topo da sua caixa de entrada.</item>
         <item quantity="other">Sua senha mudou. %1$d e-mails enviados foram criptografados com uma senha anterior e continuam bloqueados. Para desbloqueá-los, toque em Recuperar dados no banner no topo da sua caixa de entrada.</item>
     </plurals>
-    <string name="compose_email_hint">Escrever e-mail</string>
+    <string name="compose_email_hint">Redigir e-mail</string>
     <string name="snooze_later_today">Mais tarde hoje</string>
     <string name="snooze_tomorrow_morning">Amanhã de manhã</string>
     <string name="snooze_this_weekend">Neste fim de semana</string>
@@ -1253,7 +1253,6 @@
     <string name="pgp_encrypted_subject">Mensagem criptografada</string>
     <string name="pgp_encrypted_body">Esta mensagem está criptografada com PGP. Abra o app web do Aster em um dispositivo que tenha a chave PGP correspondente para lê-la.</string>
     <string name="no_folders_yet_create">Nenhuma pasta ainda. Para criar uma, abra Configurações &gt; Pastas.</string>
-    <string name="no_labels_yet_create">Nenhuma etiqueta ainda. Para criar uma, abra Configurações &gt; Etiquetas.</string>
     <string name="clipboard_label_referral">Link de indicação</string>
     <string name="clipboard_label_identity_fingerprint">Impressão digital de identidade</string>
     <string name="clipboard_label_identity_public_key">Chave pública de identidade</string>
@@ -2040,9 +2039,9 @@
     <string name="reply_include_quoted_subtitle">Cada resposta começa com a mensagem original citada abaixo do seu texto</string>
     <string name="reply_prefix_subject">Adicionar Re: ao assunto</string>
     <string name="reply_prefix_subject_subtitle">Coloca Re: antes do assunto original quando você responde</string>
-    <string name="compose_from_selected_alias">Escrever a partir do alias selecionado</string>
+    <string name="compose_from_selected_alias">Redigir a partir do alias selecionado</string>
     <string name="compose_from_selected_alias_subtitle">Novas mensagens usam como remetente o alias que você abriu na barra lateral</string>
-    <string name="compose_from_selected_alias_info_title">Escrever a partir do alias selecionado</string>
+    <string name="compose_from_selected_alias_info_title">Redigir a partir do alias selecionado</string>
     <string name="compose_from_selected_alias_info_desc">Quando esta opção está ativada, uma nova mensagem que você começa com um alias aberto na barra lateral é enviada por esse alias. Respostas, encaminhamentos e rascunhos mantêm o próprio remetente, e você ainda pode alterar o endereço De antes de enviar.</string>
     <string name="section_account_protection">Proteção da conta</string>
     <string name="protection_score">Pontuação de proteção</string>

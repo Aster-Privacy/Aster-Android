@@ -38,6 +38,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -93,6 +94,10 @@ import org.astermail.android.notifications.UnifiedPushState
 import org.astermail.android.security.LockdownStore
 import org.astermail.android.crypto.storage_rotation.VaultEdit
 import org.astermail.android.crypto.storage_rotation.VaultUpdateOutcome
+import org.astermail.android.mail.ratchet.PublishOwner
+import org.astermail.android.mail.ratchet.PublishOwnerChangedException
+import org.astermail.android.mail.ratchet.PublishOwnerSource
+import org.astermail.android.mail.ratchet.require_publish_owner
 import org.astermail.android.storage.ThemeStore
 import org.astermail.android.storage.TokenStore
 import org.astermail.android.storage.TrustedDeviceStore
@@ -382,6 +387,7 @@ class AuthRepository @Inject constructor(
         } catch (_: Throwable) {
         }
     }
+    private val publish_owner_source = PublishOwnerSource(session_key_store, token_store)
     private val pgp_publish_attempted_user_ids =
         java.util.Collections.synchronizedSet(mutableSetOf<String>())
     private val pgp_publish_waiting_user_ids =
@@ -2271,7 +2277,7 @@ class AuthRepository @Inject constructor(
                     }
                     schedule_storage_rekey()
 
-                    val pgp_rewrapped = runCatching { rewrap_server_pgp_key(new_password) }.isSuccess
+                    val pgp_rewrapped = runCatching { rewrap_server_pgp_key(owner_id, new_password) }.isSuccess
 
                     runCatching { session_key_store.get_user_id()?.let { save_session_snapshot(it) } }
 
@@ -2560,9 +2566,17 @@ class AuthRepository @Inject constructor(
     }
 
     suspend fun refresh_profile(): Result<Unit> = runCatching {
+        val owner_id = session_key_store.get_user_id()
+        val epoch = session_key_store.account_session_epoch()
         val profile = auth_api.me()
-        val email = adopt_server_email(profile)?.let { uid_form(it) }
-        absorb_profile(profile)
+        if (owner_id != null && !profile_belongs_to(profile, owner_id)) return@runCatching
+        var adopted_email: String? = null
+        val adopted = write_for_account(owner_id, epoch) {
+            adopted_email = adopt_server_email(profile)?.let { uid_form(it) }
+            absorb_profile(profile)
+        }
+        if (!adopted || owner_id == null) return@runCatching
+        val email = adopted_email
         if (profile.pgp_uid_update_required &&
             !email.isNullOrBlank() &&
             uid_update_attempted_for != email &&
@@ -2570,15 +2584,23 @@ class AuthRepository @Inject constructor(
         ) {
             uid_update_attempted_for = email
             val uid_updated = runCatching {
-                add_address_to_identity_key(email, profile.display_name.orEmpty())
+                add_address_to_identity_key(owner_id, email, profile.display_name.orEmpty())
             }.getOrDefault(false)
             if (!uid_updated) uid_update_attempted_for = null
         }
-        val account_email = profile.email?.trim()?.takeIf { profile_matches_session(profile) }
+        val account_email = profile.email?.trim()
         if (!account_email.isNullOrBlank()) {
-            runCatching { heal_identity_key_account_addresses(account_email, profile.display_name.orEmpty()) }
+            runCatching {
+                heal_identity_key_account_addresses(owner_id, account_email, profile.display_name.orEmpty())
+            }
         }
     }
+
+    private fun profile_belongs_to(
+        profile: org.astermail.android.api.auth.UserInfo,
+        owner_id: String,
+    ): Boolean = session_key_store.get_user_id() == owner_id &&
+        (profile.user_id.isBlank() || same_account(profile.user_id, owner_id))
 
     private fun profile_matches_session(
         profile: org.astermail.android.api.auth.UserInfo,
@@ -2912,6 +2934,25 @@ class AuthRepository @Inject constructor(
             true
         }
 
+    private suspend fun <T> bound_to_account(
+        owner_id: String?,
+        same_session: Boolean = true,
+        block: suspend () -> T,
+    ): T {
+        if (currentCoroutineContext()[PublishOwner] != null) return block()
+        val epoch = session_key_store.account_session_epoch()
+        if (session_key_store.get_user_id() != owner_id) throw PublishOwnerChangedException()
+        val current_owner = {
+            when {
+                same_session && session_key_store.account_session_epoch() != epoch -> null
+                session_key_store.get_user_id() != owner_id -> null
+                owner_id.isNullOrBlank() -> owner_id.orEmpty()
+                else -> publish_owner_source.current()
+            }
+        }
+        return withContext(PublishOwner(owner_id.orEmpty(), current_owner)) { block() }
+    }
+
     private fun absorb_recovered_ratchet_keys(vault_ratchet_keys: org.json.JSONArray) {
         org.astermail.android.mail.ratchet.merge_retained_ratchet_keys(
             session_key_store.get_ratchet_previous_keys_json(),
@@ -3026,12 +3067,19 @@ class AuthRepository @Inject constructor(
         if (merged != current) session_key_store.put_legacy_keks(merged)
     }
 
-    suspend fun add_address_to_identity_key(new_address: String, display_name: String): Boolean =
+    suspend fun add_address_to_identity_key(owner_id: String?, new_address: String, display_name: String): Boolean =
         withContext(Dispatchers.Default) {
-            add_address_to_identity_key_blocking(new_address, display_name)
+            try {
+                bound_to_account(owner_id) {
+                    add_address_to_identity_key_blocking(owner_id, new_address, display_name)
+                }
+            } catch (_: PublishOwnerChangedException) {
+                false
+            }
         }
 
     private suspend fun add_address_to_identity_key_blocking(
+        owner_id: String?,
         new_address: String,
         display_name: String,
     ): Boolean {
@@ -3040,6 +3088,7 @@ class AuthRepository @Inject constructor(
 
         val passphrase_bytes = session_key_store.get_passphrase() ?: return false
         try {
+            require_publish_owner()
             val passphrase = passphrase_chars(passphrase_bytes)
             try {
                 val updated = org.astermail.android.crypto.add_address_to_pgp_key(
@@ -3065,8 +3114,7 @@ class AuthRepository @Inject constructor(
                     if (!store_identity_key_in_vault(updated, passphrase_bytes)) {
                         return@withContext false
                     }
-                    session_key_store.put_identity_key(updated)
-                    true
+                    write_for_account(owner_id) { session_key_store.put_identity_key(updated) }
                 }
 
                 if (!stored) return false
@@ -3133,12 +3181,14 @@ class AuthRepository @Inject constructor(
         try {
             if (old_bytes.contentEquals(passphrase)) return@withContext 0
             var changed = 0
-            val outcome = vault_updates.update_identity(vault_updates.with_passphrase(passphrase)) { draft ->
-                changed = reprotect_vault_pgp_keys(draft.vault, old_chars, current_chars)
-                if (changed > 0) {
-                    org.astermail.android.crypto.storage_rotation.VaultEdit.CHANGED
-                } else {
-                    org.astermail.android.crypto.storage_rotation.VaultEdit.UNCHANGED
+            val outcome = bound_to_account(owner_id) {
+                vault_updates.update_identity(vault_updates.with_passphrase(passphrase)) { draft ->
+                    changed = reprotect_vault_pgp_keys(draft.vault, old_chars, current_chars)
+                    if (changed > 0) {
+                        org.astermail.android.crypto.storage_rotation.VaultEdit.CHANGED
+                    } else {
+                        org.astermail.android.crypto.storage_rotation.VaultEdit.UNCHANGED
+                    }
                 }
             }
             val saved = when (outcome) {
@@ -3458,11 +3508,29 @@ class AuthRepository @Inject constructor(
         val user_id = session_key_store.get_user_id() ?: return
         if (secrets_locked()) return
         retry_waiting_pgp_publish(user_id, moment)
+        val epoch = session_key_store.account_session_epoch()
         if (!pgp_publish_attempted_user_ids.add(user_id)) return
 
+        try {
+            bound_to_account(user_id) { ensure_pgp_key_published_for(user_id, moment) }
+        } catch (cancelled: CancellationException) {
+            pgp_publish_attempted_user_ids.remove(user_id)
+            throw cancelled
+        } catch (_: PublishOwnerChangedException) {
+            pgp_publish_attempted_user_ids.remove(user_id)
+        } finally {
+            if (account_session_changed(user_id, epoch)) pgp_publish_attempted_user_ids.remove(user_id)
+        }
+    }
+
+    private fun account_session_changed(user_id: String, epoch: Long): Boolean =
+        session_key_store.get_user_id() != user_id || session_key_store.account_session_epoch() != epoch
+
+    private suspend fun ensure_pgp_key_published_for(user_id: String, moment: KeyPublishMoment) {
         if (!is_pgp_private_key(session_key_store.get_identity_key())) {
             install_identity_key_if_missing(user_id)
         }
+        require_publish_owner()
 
         val identity_key = session_key_store.get_identity_key() ?: return
         if (!is_pgp_private_key(identity_key)) return
@@ -3470,7 +3538,10 @@ class AuthRepository @Inject constructor(
         val passphrase_bytes = session_key_store.get_passphrase() ?: return
 
         try {
-            when (val lookup = published_pgp_key_lookup()) {
+            require_publish_owner()
+            val lookup = published_pgp_key_lookup()
+            require_publish_owner()
+            when (lookup) {
                 PublishedPgpKeyLookup.Absent -> {
                     val passphrase = passphrase_chars(passphrase_bytes)
                     try {
@@ -3485,26 +3556,29 @@ class AuthRepository @Inject constructor(
                         runCatching {
                             heal_published_identity_key(user_id, identity_key, passphrase_bytes, lookup.info, offer_proof)
                         }.onFailure {
-                            if (it is CancellationException) throw it
+                            if (it is CancellationException || it is PublishOwnerChangedException) throw it
                             if (it is PgpPublishNeedsProof) pgp_publish_waiting_user_ids.add(user_id)
                         }
                     }
                 PublishedPgpKeyLookup.Failed -> Unit
             }
+            require_publish_owner()
         } finally {
             passphrase_bytes.fill(0)
         }
 
         val profile = withTimeoutOrNull(8_000L) { auth_api.me() } ?: return
-        if (!profile_matches_session(profile)) return
+        require_publish_owner()
+        if (!profile_belongs_to(profile, user_id)) return
         val account_email = profile.email?.trim()?.takeIf { it.isNotBlank() } ?: return
-        heal_identity_key_account_addresses(account_email, profile.display_name.orEmpty())
+        heal_identity_key_account_addresses(user_id, account_email, profile.display_name.orEmpty())
     }
 
     private suspend fun install_identity_key_if_missing(user_id: String) {
         if (published_pgp_key_state() != PublishedPgpKey.Absent) return
         val profile = withTimeoutOrNull(8_000L) { auth_api.me() } ?: return
-        if (!profile_matches_session(profile)) return
+        require_publish_owner()
+        if (!profile_belongs_to(profile, user_id)) return
         val account_email = profile.email?.trim()?.takeIf { it.isNotBlank() } ?: return
         val display_name = profile.display_name?.trim()?.takeIf { it.isNotBlank() } ?: account_email
         val passphrase = session_key_store.get_passphrase() ?: return
@@ -3538,7 +3612,7 @@ class AuthRepository @Inject constructor(
                 val password = passphrase_chars(passphrase)
                 try {
                     runCatching { republish_pgp_key_with_password(installed_key, password) }
-                        .onFailure { if (it is CancellationException) throw it }
+                        .onFailure { if (it is CancellationException || it is PublishOwnerChangedException) throw it }
                 } finally {
                     password.fill(' ')
                 }
@@ -3569,22 +3643,31 @@ class AuthRepository @Inject constructor(
     }
 
     private suspend fun heal_identity_key_account_addresses(
+        user_id: String,
         account_email: String,
         display_name: String,
     ) = withContext(Dispatchers.Default) {
         if (org.astermail.android.crypto.identity_addresses_for(account_email).size < 2) return@withContext
-        val user_id = session_key_store.get_user_id() ?: return@withContext
+        if (session_key_store.get_user_id() != user_id) return@withContext
         val attempt_key = "$user_id|${account_email.lowercase(Locale.ROOT)}"
         if (secrets_locked()) return@withContext
+        val epoch = session_key_store.account_session_epoch()
         if (!pgp_address_heal_attempted.add(attempt_key)) return@withContext
 
         val healed = try {
-            heal_identity_key_account_addresses_once(account_email, display_name)
+            bound_to_account(user_id) {
+                heal_identity_key_account_addresses_once(user_id, account_email, display_name)
+            }
         } catch (cancelled: CancellationException) {
             pgp_address_heal_attempted.remove(attempt_key)
             throw cancelled
+        } catch (_: PublishOwnerChangedException) {
+            pgp_address_heal_attempted.remove(attempt_key)
+            false
         } catch (_: Throwable) {
             false
+        } finally {
+            if (account_session_changed(user_id, epoch)) pgp_address_heal_attempted.remove(attempt_key)
         }
         if (BuildConfig.DEBUG && !healed) {
             android.util.Log.w("AuthRepository", "pgp address heal skipped")
@@ -3592,6 +3675,7 @@ class AuthRepository @Inject constructor(
     }
 
     private suspend fun heal_identity_key_account_addresses_once(
+        owner_id: String,
         account_email: String,
         display_name: String,
     ): Boolean {
@@ -3615,6 +3699,7 @@ class AuthRepository @Inject constructor(
 
         val passphrase_bytes = session_key_store.get_passphrase() ?: return false
         try {
+            require_publish_owner()
             val passphrase = passphrase_chars(passphrase_bytes)
             try {
                 if (local_missing.isEmpty()) {
@@ -3633,8 +3718,7 @@ class AuthRepository @Inject constructor(
                     if (!store_identity_key_in_vault(updated, passphrase_bytes)) {
                         return@withContext false
                     }
-                    session_key_store.put_identity_key(updated)
-                    true
+                    write_for_account(owner_id) { session_key_store.put_identity_key(updated) }
                 }
                 if (!stored) return false
 
@@ -3739,7 +3823,14 @@ class AuthRepository @Inject constructor(
                     PublishedPgpKey.Present(fingerprint),
                     offer_proof = offer_proof,
                 )
-            }.onFailure { if (it is CancellationException || it is PgpPublishNeedsProof) throw it }.isSuccess
+            }.onFailure {
+                if (it is CancellationException ||
+                    it is PgpPublishNeedsProof ||
+                    it is PublishOwnerChangedException
+                ) {
+                    throw it
+                }
+            }.isSuccess
         } finally {
             password.fill(' ')
         }
@@ -3781,6 +3872,8 @@ class AuthRepository @Inject constructor(
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (changed: PublishOwnerChangedException) {
+            throw changed
         } catch (_: Throwable) {
             return false
         }
@@ -3812,7 +3905,8 @@ class AuthRepository @Inject constructor(
 
     private suspend fun publish_new_identity_key(user_id: String, passphrase_bytes: ByteArray, offer_proof: Boolean) {
         val profile = withTimeoutOrNull(8_000L) { auth_api.me() } ?: return
-        if (!profile_matches_session(profile)) return
+        require_publish_owner()
+        if (!profile_belongs_to(profile, user_id)) return
         val account_email = profile.email?.trim()?.takeIf { it.isNotBlank() } ?: return
         val display_name = profile.display_name?.trim()?.takeIf { it.isNotBlank() } ?: account_email
         var generated: String? = null
@@ -3837,6 +3931,8 @@ class AuthRepository @Inject constructor(
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (changed: PublishOwnerChangedException) {
+            throw changed
         } catch (_: Throwable) {
             return
         }
@@ -3852,6 +3948,9 @@ class AuthRepository @Inject constructor(
         } catch (refused: PgpPublishNeedsProof) {
             waiting_key_prefs.edit().putString(user_id, pgp_key_fingerprint(published_key)).apply()
             throw refused
+        } catch (changed: PublishOwnerChangedException) {
+            waiting_key_prefs.edit().putString(user_id, pgp_key_fingerprint(published_key)).apply()
+            throw changed
         }
         if (published && waiting_key_prefs.contains(user_id)) waiting_key_prefs.edit().remove(user_id).apply()
     }
@@ -3982,6 +4081,7 @@ class AuthRepository @Inject constructor(
         offer_proof: Boolean = false,
     ) {
         val owner = session_key_store.get_user_id()
+        require_publish_owner()
         val secret_ring = org.bouncycastle.openpgp.PGPSecretKeyRing(
             org.bouncycastle.openpgp.PGPUtil.getDecoderStream(identity_key.byteInputStream()),
             org.bouncycastle.openpgp.operator.bc.BcKeyFingerprintCalculator(),
@@ -4000,10 +4100,12 @@ class AuthRepository @Inject constructor(
         )
         val key_id = String.format(Locale.US, "%016X", master_public.keyID)
 
+        val published_state = published ?: published_pgp_key_state()
+        require_publish_owner()
         val decision = decide_pgp_republish(
             local_fingerprint = fingerprint,
             local_key_non_standard = armored_pgp_key_is_non_standard(identity_key),
-            published = published ?: published_pgp_key_state(),
+            published = published_state,
         )
         if (decision != PgpRepublishDecision.REPUBLISH) {
             log_pgp_republish_skipped(decision)
@@ -4021,6 +4123,7 @@ class AuthRepository @Inject constructor(
             private_key_nonce = private_key_nonce,
             password_hash = password_hash,
         )
+        require_publish_owner()
         try {
             encryption_api.republish_pgp_key(request)
         } catch (refused: org.astermail.android.api.ApiError.ForbiddenError) {
@@ -4035,8 +4138,10 @@ class AuthRepository @Inject constructor(
         owner: String,
         refused: Throwable,
     ) {
+        require_publish_owner()
         if (owner in pgp_proof_refused_user_ids) throw PgpPublishNeedsProof(refused)
         val password_hash = stored_password_hash_b64()
+        require_publish_owner()
         if (password_hash == null || session_key_store.get_user_id() != owner) throw PgpPublishNeedsProof(refused)
         try {
             encryption_api.republish_pgp_key(request.copy(password_hash = password_hash))
@@ -4048,7 +4153,10 @@ class AuthRepository @Inject constructor(
         }
     }
 
-    private suspend fun rewrap_server_pgp_key(new_password: String) {
+    private suspend fun rewrap_server_pgp_key(owner_id: String?, new_password: String) =
+        bound_to_account(owner_id, same_session = false) { rewrap_server_pgp_key_bound(new_password) }
+
+    private suspend fun rewrap_server_pgp_key_bound(new_password: String) {
         val current_identity = session_key_store.get_identity_key() ?: return
         if (!current_identity.trimStart().startsWith("-----BEGIN PGP PRIVATE KEY")) return
         val published = published_pgp_key_state()
@@ -4057,6 +4165,7 @@ class AuthRepository @Inject constructor(
             ?.takeIf { it.isNotBlank() }
             ?.let { matching_signing_key(it) }
             ?: current_identity
+        require_publish_owner()
         republish_pgp_key_with_password(identity_key, new_password, published, stored_password_hash_b64())
     }
 

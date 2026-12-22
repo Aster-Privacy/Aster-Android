@@ -16,4 +16,5 @@
     <plurals name="contacts_import_progress">
         <item quantity="other">正在导入 %1$d/%2$d 个联系人</item>
     </plurals>
+    <string name="contact_pronouns">代词</string>
 </resources>

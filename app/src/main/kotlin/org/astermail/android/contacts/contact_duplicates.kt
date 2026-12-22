@@ -205,6 +205,7 @@ fun merge_contacts(ordered: List<Contact>): Contact {
         work_phone = first_non_blank(ordered) { it.work_phone },
         company = first_non_blank(ordered) { it.company },
         title = first_non_blank(ordered) { it.title },
+        pronouns = first_non_blank(ordered) { it.pronouns },
         birthday = first_non_blank(ordered) { it.birthday },
         address = first_non_blank(ordered) { it.address },
         city = first_non_blank(ordered) { it.city },

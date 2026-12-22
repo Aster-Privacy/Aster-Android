@@ -177,7 +177,7 @@
     <string name="empty_trash_confirm">Eliminar permanentemente todas as mensagens no Lixo? Esta ação não pode ser anulada.</string>
     <string name="delete_all">Eliminar tudo</string>
     <string name="open_drawer">Abrir gaveta</string>
-    <string name="compose">Escrever</string>
+    <string name="compose">Compor</string>
     <string name="sort">Ordenar</string>
     <string name="switch_folder">Mudar de pasta</string>
     <string name="more_options">Mais opções</string>
@@ -922,7 +922,7 @@
     <string name="filters_description">As regras de correio no servidor ainda não estão disponíveis em nenhum cliente do Aster. Use Remetentes bloqueados, Reencaminhamento automático e Subscrições para controlos relacionados.</string>
     <string name="external_accounts">Contas externas</string>
     <string name="connect_external">Ligar contas externas</string>
-    <string name="external_description">Associe uma conta Gmail, Outlook, Yahoo ou qualquer conta IMAP. O Aster obtém o correio, encripta-o neste dispositivo e guarda apenas texto cifrado nos nossos servidores.</string>
+    <string name="external_description">Associe uma conta Gmail, Outlook, Yahoo ou qualquer conta IMAP. O Aster obtém o correio, encripta-o neste dispositivo e guarda apenas texto encriptado nos nossos servidores.</string>
     <string name="ext_add_manual_imap">Adicionar conta IMAP</string>
     <string name="ext_imap_host">Anfitrião IMAP</string>
     <string name="ext_imap_port">Porta IMAP</string>
@@ -1241,7 +1241,7 @@
         <item quantity="many">A sua palavra-passe foi alterada. %1$d e-mails enviados foram encriptados com uma palavra-passe anterior e continuam bloqueados. Para os desbloquear, toque em Recuperar dados no aviso na parte superior da sua caixa de entrada.</item>
         <item quantity="other">A sua palavra-passe foi alterada. %1$d e-mails enviados foram encriptados com uma palavra-passe anterior e continuam bloqueados. Para os desbloquear, toque em Recuperar dados no aviso na parte superior da sua caixa de entrada.</item>
     </plurals>
-    <string name="compose_email_hint">Escrever e-mail</string>
+    <string name="compose_email_hint">Compor e-mail</string>
     <string name="snooze_later_today">Mais tarde hoje</string>
     <string name="snooze_tomorrow_morning">Amanhã de manhã</string>
     <string name="snooze_this_weekend">Este fim de semana</string>
@@ -1254,7 +1254,6 @@
     <string name="pgp_encrypted_subject">Mensagem encriptada</string>
     <string name="pgp_encrypted_body">Esta mensagem está encriptada com PGP. Abra a aplicação web do Aster num dispositivo que tenha a chave PGP correspondente para a ler.</string>
     <string name="no_folders_yet_create">Ainda não há pastas. Para criar uma, abra Definições &gt; Pastas.</string>
-    <string name="no_labels_yet_create">Ainda não há etiquetas. Para criar uma, abra Definições &gt; Etiquetas.</string>
     <string name="clipboard_label_referral">Ligação de recomendação</string>
     <string name="clipboard_label_identity_fingerprint">Impressão digital de identidade</string>
     <string name="clipboard_label_identity_public_key">Chave pública de identidade</string>
@@ -1573,7 +1572,7 @@
     <string name="onboarding_slide2_title">Encriptação ponto a ponto</string>
     <string name="onboarding_slide2_body">Cada mensagem é encriptada com as suas chaves antes de sair do dispositivo. Nem o Aster consegue ler o seu correio.</string>
     <string name="onboarding_slide3_title">Sem rastreio</string>
-    <string name="onboarding_slide3_body">Guardamos apenas texto cifrado - nunca texto simples, nunca metadados. Os seus dados são sempre seus.</string>
+    <string name="onboarding_slide3_body">Guardamos apenas texto encriptado - nunca texto simples, nunca metadados. Os seus dados são sempre seus.</string>
     <string name="onboarding_slide4_title">Proteja a sua identidade</string>
     <string name="onboarding_slide4_body">Crie aliases descartáveis que reencaminham para a sua caixa de entrada real. Elimine qualquer um sem afetar os restantes.</string>
     <string name="recovery_step_up_description">Para sua segurança, confirme a sua palavra-passe para continuar.</string>
@@ -1591,7 +1590,7 @@
     <string name="confirm_spam_message">Marcar este e-mail como spam e bloquear o remetente?</string>
     <string name="confirm_delete_permanent_title">Eliminar definitivamente?</string>
     <string name="confirm_delete_permanent_message">Eliminar este e-mail definitivamente? Esta ação não pode ser anulada.</string>
-    <string name="compose_task_label">Escrever</string>
+    <string name="compose_task_label">Compor</string>
     <string name="compose_locked_title">O Aster está bloqueado</string>
     <string name="compose_locked_message">Desbloqueie o Aster para continuar a escrever. O seu rascunho está seguro.</string>
     <string name="standard">Padrão</string>
@@ -2041,9 +2040,9 @@
     <string name="reply_include_quoted_subtitle">Iniciar cada resposta com a mensagem original citada abaixo do seu texto</string>
     <string name="reply_prefix_subject">Adicionar Re: ao assunto</string>
     <string name="reply_prefix_subject_subtitle">Colocar Re: antes do assunto original quando responde</string>
-    <string name="compose_from_selected_alias">Escrever a partir do alias selecionado</string>
+    <string name="compose_from_selected_alias">Compor a partir do alias selecionado</string>
     <string name="compose_from_selected_alias_subtitle">As novas mensagens usam como remetente o alias que tem aberto na barra lateral</string>
-    <string name="compose_from_selected_alias_info_title">Escrever a partir do alias selecionado</string>
+    <string name="compose_from_selected_alias_info_title">Compor a partir do alias selecionado</string>
     <string name="compose_from_selected_alias_info_desc">Quando esta opção está ativada, uma nova mensagem que começa com um alias aberto na barra lateral é enviada a partir desse alias. As respostas, os reencaminhamentos e os rascunhos mantêm o respetivo remetente, e pode alterar o endereço De antes de enviar.</string>
     <string name="section_account_protection">Proteção da conta</string>
     <string name="protection_score">Pontuação de proteção</string>

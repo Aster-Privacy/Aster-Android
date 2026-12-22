@@ -515,6 +515,53 @@ class ContactsRepositoryTest {
         assertEquals("(555) 999-8888", card.phones.first().value)
     }
 
+    private fun encrypted_item(id: String, json: String): ContactItem {
+        val (data, nonce) = encrypt_contact_json(json)
+        return ContactItem(id = id, encrypted_data = data, data_nonce = nonce)
+    }
+
+    private suspend fun saved_json(contact: Contact): org.json.JSONObject {
+        val captured = slot<org.astermail.android.api.contacts.UpdateContactRequest>()
+        coEvery { contacts_api.update_contact(eq(contact.id), capture(captured)) } returns
+            org.astermail.android.api.contacts.UpdateContactResponse(success = true)
+        assertTrue(repo.update_contact(contact.id, contact).isSuccess)
+        return decrypt_request_json(captured.captured.encrypted_data, captured.captured.data_nonce)
+    }
+
+    @Test
+    fun `update_contact keeps pronouns saved by another client`() = runTest {
+        coEvery { contacts_api.get_contact("c_pro") } returns
+            encrypted_item("c_pro", """{"first_name":"Alice","pronouns":"they/them"}""")
+        val contact = repo.fetch_contact("c_pro").getOrThrow()
+        assertEquals("they/them", contact.pronouns)
+        assertEquals("they/them", saved_json(contact.copy(company = "Acme")).getString("pronouns"))
+    }
+
+    @Test
+    fun `update_contact changes and clears pronouns`() = runTest {
+        val contact = Contact(id = "c_pro", name = "Alice", email = "", raw_json = """{"first_name":"Alice","pronouns":"she/her"}""")
+        assertEquals("they/them", saved_json(contact.copy(pronouns = "they/them")).getString("pronouns"))
+        assertFalse(saved_json(contact.copy(pronouns = "")).has("pronouns"))
+    }
+
+    @Test
+    fun `fetch_contact reads missing or malformed pronouns as empty`() = runTest {
+        for (raw in listOf("""{"first_name":"Alice"}""", """{"first_name":"Alice","pronouns":null}""", """{"first_name":"Alice","pronouns":7}""")) {
+            coEvery { contacts_api.get_contact("c_pro") } returns encrypted_item("c_pro", raw)
+            assertEquals("", repo.fetch_contact("c_pro").getOrThrow().pronouns)
+        }
+    }
+
+    @Test
+    fun `pronouns travel only inside the ciphertext`() = runTest {
+        val captured = slot<org.astermail.android.api.contacts.CreateContactRequest>()
+        coEvery { contacts_api.create_contact(capture(captured)) } returns CreateContactResponse(id = "c_new", success = true)
+        assertTrue(repo.create_contact(Contact(id = "", name = "Alice", email = "", pronouns = "they/them")).isSuccess)
+        assertFalse(captured.captured.toString().contains("they/them"))
+        val json = decrypt_request_json(captured.captured.encrypted_data, captured.captured.data_nonce)
+        assertEquals("they/them", json.getString("pronouns"))
+    }
+
     @Test
     fun `update_contact removes the primary typed entry when the primary email is cleared`() = runTest {
         val raw = """{"first_name":"Bob","emails":["bob@example.org"],""" +

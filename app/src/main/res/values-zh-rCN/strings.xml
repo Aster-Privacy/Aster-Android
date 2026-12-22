@@ -1250,7 +1250,6 @@
     <string name="pgp_encrypted_subject">加密邮件</string>
     <string name="pgp_encrypted_body">此邮件已使用 PGP 加密。请在持有匹配 PGP 密钥的设备上打开 Aster 网页版阅读。</string>
     <string name="no_folders_yet_create">还没有文件夹。若要创建文件夹，请打开“设置”&gt;“文件夹”。</string>
-    <string name="no_labels_yet_create">还没有标签。若要创建标签，请打开“设置”&gt;“标签”。</string>
     <string name="clipboard_label_referral">推荐链接</string>
     <string name="clipboard_label_identity_fingerprint">身份指纹</string>
     <string name="clipboard_label_identity_public_key">身份公钥</string>

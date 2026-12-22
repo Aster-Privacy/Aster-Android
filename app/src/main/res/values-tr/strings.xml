@@ -1252,7 +1252,6 @@
     <string name="pgp_encrypted_subject">Şifreli mesaj</string>
     <string name="pgp_encrypted_body">Bu mesaj PGP ile şifrelenmiştir. Okumak için eşleşen PGP anahtarına sahip bir cihazda Aster web uygulamasını açın.</string>
     <string name="no_folders_yet_create">Henüz klasör yok. Bir klasör oluşturmak için Ayarlar &gt; Klasörler bölümünü açın.</string>
-    <string name="no_labels_yet_create">Henüz etiket yok. Bir etiket oluşturmak için Ayarlar &gt; Etiketler bölümünü açın.</string>
     <string name="clipboard_label_referral">Yönlendirme bağlantısı</string>
     <string name="clipboard_label_identity_fingerprint">Kimlik parmak izi</string>
     <string name="clipboard_label_identity_public_key">Genel kimlik anahtarı</string>

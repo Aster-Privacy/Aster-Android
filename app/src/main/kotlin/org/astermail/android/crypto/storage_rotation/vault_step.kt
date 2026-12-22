@@ -64,9 +64,20 @@ class StorageVaultRotator(
     local_keys: () -> LocalStorageKeys = { LocalStorageKeys.NONE },
     upgrade_on_rotation: Boolean = false,
     generation_floor: () -> Long = { 0L },
+    owner: String? = user_id(),
 ) {
-    private val updater =
-        VaultUpdater(api, codec, user_id, lock, on_vault_changed, now, local_keys, upgrade_on_rotation, generation_floor)
+    private val updater = VaultUpdater(
+        api,
+        codec,
+        user_id,
+        lock,
+        on_vault_changed,
+        now,
+        local_keys,
+        upgrade_on_rotation,
+        generation_floor,
+        owner,
+    )
 
     suspend fun fetch_snapshot(): ServerVaultSnapshot? = updater.fetch_snapshot()
 

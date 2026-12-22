@@ -1250,7 +1250,6 @@
     <string name="pgp_encrypted_subject">암호화된 메시지</string>
     <string name="pgp_encrypted_body">이 메시지는 PGP로 암호화되어 있습니다. 일치하는 PGP 키가 있는 기기에서 Aster 웹 앱을 열어 읽어보세요.</string>
     <string name="no_folders_yet_create">아직 폴더가 없습니다. 만들려면 설정 &gt; 폴더를 여세요.</string>
-    <string name="no_labels_yet_create">아직 라벨이 없습니다. 만들려면 설정 &gt; 라벨을 여세요.</string>
     <string name="clipboard_label_referral">추천 링크</string>
     <string name="clipboard_label_identity_fingerprint">신원 지문</string>
     <string name="clipboard_label_identity_public_key">신원 공개 키</string>

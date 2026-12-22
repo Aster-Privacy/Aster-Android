@@ -38,9 +38,7 @@ internal class AccountFieldRead(private val store: SessionKeyStore, private val 
     fun open(field: AccountField, key: ByteArray, nonce: ByteArray, data: ByteArray): ByteArray {
         check(current())
         val opened = if (framed(data)) {
-            require(data.size >= prefix.size + 16)
-            require(!StorageWriteKey.is_public_mail_kek(key))
-            AesGcm.decrypt(key, nonce, data.copyOfRange(prefix.size, data.size), resealed)
+            open_stored(key, nonce, data)
         } else {
             try {
                 AesGcm.decrypt(key, nonce, data)
@@ -63,6 +61,13 @@ internal class AccountFieldRead(private val store: SessionKeyStore, private val 
 
         fun framed(data: ByteArray): Boolean =
             data.size >= prefix.size && prefix.indices.all { data[it] == prefix[it] }
+
+        fun open_stored(key: ByteArray, nonce: ByteArray, data: ByteArray): ByteArray {
+            if (!framed(data)) return AesGcm.decrypt(key, nonce, data)
+            require(data.size >= prefix.size + 16)
+            require(!StorageWriteKey.is_public_mail_kek(key))
+            return AesGcm.decrypt(key, nonce, data.copyOfRange(prefix.size, data.size), resealed)
+        }
 
         private fun valid_id(value: String?): Boolean =
             !value.isNullOrBlank() && '/' !in value && '|' !in value
