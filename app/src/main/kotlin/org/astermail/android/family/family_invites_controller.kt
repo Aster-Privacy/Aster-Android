@@ -46,6 +46,7 @@ import org.astermail.android.api.family.FAMILY_UNAVAILABLE_CODE
 import org.astermail.android.api.family.FamilyApi
 import org.astermail.android.api.family.FamilyInvitation
 import org.astermail.android.api.family.FamilyInvitePreview
+import org.astermail.android.auth.same_account
 import org.astermail.android.storage.PendingFamilyInvite
 
 object family_invite_states {
@@ -110,6 +111,8 @@ class FamilyInvitesController(
     private val store_lock = Mutex()
     private val handled_ids = mutableSetOf<String>()
     private var link: family_invite_link? = null
+    private var link_owner: String? = null
+    private var keeps_link_for_switch = false
     private var last_resume: resume_key? = null
     private var seen_serial = 0
     private var list_job: Job? = null
@@ -123,13 +126,16 @@ class FamilyInvitesController(
     fun open_link(opened: family_invite_link) {
         if (is_sending && link?.value == opened.value) return
         link = opened
+        link_owner = null
+        keeps_link_for_switch = false
         if (approved != null && !is_sending) approved = null
         scope.launch { store_lock.withLock { if (link?.value == opened.value) store.write(opened.value) } }
         _state.update { it.copy(link_serial = it.link_serial + 1) }
     }
 
     fun set_account(account_id: String?) {
-        if (_state.value.account_id == account_id) return
+        val previous_id = _state.value.account_id
+        if (previous_id == account_id) return
         list_job?.cancel()
         list_job = null
         list_again = false
@@ -148,6 +154,25 @@ class FamilyInvitesController(
                 joined_serial = it.joined_serial,
             )
         }
+        settle_link(previous_id, account_id)
+    }
+
+    suspend fun forget_link() {
+        scope.launch {
+            set_account(null)
+            show(null)
+            discard_link().join()
+        }.join()
+    }
+
+    suspend fun end_session(account_id: String) {
+        scope.launch {
+            val current_id = _state.value.account_id
+            when {
+                same_account(current_id, account_id) -> set_account(null)
+                current_id == null && !keeps_link_for_switch -> hold_link(account_id)
+            }
+        }.join()
     }
 
     fun is_session_ready(): Boolean {
@@ -168,7 +193,7 @@ class FamilyInvitesController(
         if (account_id == null && !opened_now) return
         step_job?.cancel()
         step_job = scope.launch {
-            val pending = link ?: store_lock.withLock { store.read() }?.let { family_invite_link(it) } ?: return@launch
+            val pending = store_lock.withLock { link ?: store.read()?.let { family_invite_link(it) } } ?: return@launch
             link = pending
             if (account_id == null) preview(pending) else check_link(pending, account_id, auto_join = true)
         }
@@ -254,6 +279,7 @@ class FamilyInvitesController(
         if (is_sending) return
         step_job?.cancel()
         step_job = null
+        if (_state.value.account_id != null) keeps_link_for_switch = true
         show(null)
     }
 
@@ -519,6 +545,38 @@ class FamilyInvitesController(
     private fun forget(id: String) {
         handled_ids += id
         _state.update { current -> current.copy(invitations = current.invitations.filterNot { it.id == id }) }
+    }
+
+    private fun settle_link(previous_id: String?, account_id: String?) {
+        if (previous_id != null && !keeps_link_for_switch) link_owner = previous_id
+        val owner = link_owner
+        when {
+            account_id == null -> if (owner != null) hold_link(owner)
+            owner != null && !same_account(owner, account_id) -> discard_link()
+            else -> {
+                link_owner = null
+                keeps_link_for_switch = false
+            }
+        }
+    }
+
+    private fun hold_link(owner: String) {
+        link_owner = owner
+        scope.launch {
+            store_lock.withLock {
+                if (link_owner != owner) return@withLock
+                val saved = store.read() ?: return@withLock
+                if (link == null) link = family_invite_link(saved)
+                store.clear(saved)
+            }
+        }
+    }
+
+    private fun discard_link(): Job {
+        link = null
+        link_owner = null
+        keeps_link_for_switch = false
+        return scope.launch { store_lock.withLock { if (link == null) store.read()?.let { store.clear(it) } } }
     }
 
     private fun drop_link(done: family_invite_link?) {

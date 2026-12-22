@@ -19,7 +19,7 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 //
 
-package org.astermail.android.ui.family
+package org.astermail.android.ui.family.screenshots
 
 import android.app.Application
 import android.content.pm.ActivityInfo
@@ -37,6 +37,8 @@ import androidx.test.core.app.ApplicationProvider
 import org.astermail.android.api.family.FamilyInvitation
 import org.astermail.android.api.family.FamilyReplacedPlan
 import org.astermail.android.design.AsterTheme
+import org.astermail.android.ui.family.family_invite_banner
+import org.astermail.android.ui.family.invite_about_dialog
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test

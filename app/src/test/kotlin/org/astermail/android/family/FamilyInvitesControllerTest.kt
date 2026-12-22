@@ -355,6 +355,142 @@ class FamilyInvitesControllerTest {
         assertNull(h.prompt)
     }
 
+    private suspend fun TestScope.offline_link(h: harness) {
+        h.api.status = { throw ApiError.NetworkError }
+        h.open()
+        advanceUntilIdle()
+        assertTrue(h.prompt is family_invite_prompt.retry)
+        h.api.status = { invitation() }
+    }
+
+    private fun TestScope.assert_link_forgotten(h: harness) {
+        h.controller.resume()
+        advanceUntilIdle()
+        assertNull(h.prompt)
+        assertTrue(h.api.joins.isEmpty())
+        assertNull(h.store.saved)
+    }
+
+    @Test
+    fun signing_out_forgets_the_link_for_the_next_account() = check { h ->
+        offline_link(h)
+        h.controller.forget_link()
+        assertNull(h.store.saved)
+        h.switch(null)
+        h.controller.resume()
+        advanceUntilIdle()
+        assertNull(h.prompt)
+        h.switch("two")
+        assert_link_forgotten(h)
+    }
+
+    @Test
+    fun signing_out_forgets_a_link_saved_by_an_earlier_run() = check(fake_store(link().value)) { h ->
+        h.controller.forget_link()
+        h.switch("two")
+        assert_link_forgotten(h)
+    }
+
+    @Test
+    fun signing_out_right_after_opening_a_link_leaves_nothing_saved() = check { h ->
+        h.controller.open_link(link())
+        h.controller.forget_link()
+        advanceUntilIdle()
+        assertNull(h.store.saved)
+        h.switch("two")
+        assert_link_forgotten(h)
+    }
+
+    @Test
+    fun signing_out_after_choosing_another_account_still_forgets_the_link() = check { h ->
+        offline_link(h)
+        h.controller.close_keeping_link()
+        h.controller.forget_link()
+        h.switch("two")
+        assert_link_forgotten(h)
+    }
+
+    @Test
+    fun choosing_another_account_from_the_invitation_keeps_the_link() = check { h ->
+        h.api.status = { invitation(state = family_invite_states.other_account) }
+        h.open()
+        advanceUntilIdle()
+        h.controller.close_keeping_link()
+        h.api.status = { invitation() }
+        h.switch("two")
+        h.controller.resume()
+        advanceUntilIdle()
+        assertEquals(listOf(false), h.api.joins)
+        assertNull(h.store.saved)
+    }
+
+    @Test
+    fun an_ordinary_switch_forgets_the_link() = check { h ->
+        offline_link(h)
+        h.switch("two")
+        assert_link_forgotten(h)
+    }
+
+    @Test
+    fun the_choice_to_switch_covers_one_switch_only() = check { h ->
+        offline_link(h)
+        h.controller.close_keeping_link()
+        h.api.status = { throw ApiError.NetworkError }
+        h.switch("two")
+        h.controller.resume()
+        advanceUntilIdle()
+        assertTrue(h.prompt is family_invite_prompt.retry)
+        h.switch("three")
+        assert_link_forgotten(h)
+    }
+
+    @Test
+    fun a_link_opened_after_signing_out_survives_sign_in() = check { h ->
+        h.controller.forget_link()
+        h.switch(null)
+        h.open()
+        advanceUntilIdle()
+        assertTrue(h.prompt is family_invite_prompt.sign_in_needed)
+        assertEquals(link().value, h.store.saved)
+        h.controller.close_keeping_link()
+        h.switch("two")
+        h.controller.resume()
+        advanceUntilIdle()
+        assertEquals(listOf(false), h.api.joins)
+    }
+
+    @Test
+    fun an_expired_session_keeps_the_link_for_the_same_account_only() {
+        for ((next, joins) in mapOf("one" to listOf(false), "two" to emptyList())) check { h ->
+            offline_link(h)
+            h.controller.end_session("one")
+            h.switch(null)
+            advanceUntilIdle()
+            assertNull(next, h.store.saved)
+            h.switch(next)
+            h.controller.resume()
+            advanceUntilIdle()
+            assertEquals(next, joins, h.api.joins)
+            assertNull(next, h.store.saved)
+            if (next == "two") assertNull(h.prompt)
+        }
+    }
+
+    @Test
+    fun a_session_that_expires_at_launch_ties_the_saved_link_to_its_account() {
+        for ((next, joins) in mapOf("one" to listOf(false), "two" to emptyList())) {
+            check(fake_store(link().value), account = null) { h ->
+                h.controller.end_session("one")
+                advanceUntilIdle()
+                assertNull(next, h.store.saved)
+                h.switch(next)
+                h.controller.resume()
+                advanceUntilIdle()
+                assertEquals(next, joins, h.api.joins)
+            }
+        }
+    }
+
     @Test
     fun switching_accounts_clears_the_list_and_ignores_the_old_buttons() = check { h ->
         h.api.invitations = listOf(invitation())
