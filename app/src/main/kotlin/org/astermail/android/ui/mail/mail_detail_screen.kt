@@ -236,6 +236,7 @@ import org.astermail.android.mail.MailViewModel
 import org.astermail.android.mail.can_move_to_inbox
 import org.astermail.android.mail.body_starts_with
 import org.astermail.android.mail.group_reaction_chips
+import org.astermail.android.mail.is_self_reaction
 import org.astermail.android.mail.strip_non_rendered_blocks
 import org.astermail.android.settings.SettingsViewModel
 import org.astermail.android.translation.TranslationDownloadPolicy
@@ -963,13 +964,13 @@ fun MailDetailScreen(
         val options = mutableListOf<String>()
         if (my_email.isNotBlank()) options.add(my_email)
         settings_state.aliases
-            .filter { it.is_enabled && !it.decryption_failed && it.address.contains('@') }
+            .filter { it.can_send && !it.decryption_failed && it.address.contains('@') }
             .forEach { if (it.address !in options) options.add(it.address) }
         settings_state.custom_domain_addresses
-            .filter { it.is_enabled && !it.decryption_failed && it.address.contains('@') }
+            .filter { it.can_send && !it.decryption_failed && it.address.contains('@') }
             .forEach { if (it.address !in options) options.add(it.address) }
         settings_state.ghost_aliases
-            .filter { it.is_enabled && !it.decryption_failed && it.decrypted_address.contains('@') }
+            .filter { it.can_send && !it.decryption_failed && it.decrypted_address.contains('@') }
             .forEach { if (it.decrypted_address !in options) options.add(it.decrypted_address) }
         options.toList()
     }
@@ -1245,6 +1246,7 @@ fun MailDetailScreen(
     val metadata_shows_transit = remember(api_item) { api_item?.raw_item?.let(::metadata_shows_transit_only) == true }
     val is_thread_pgp = remember(messages) { thread_is_pgp_encrypted(messages) }
     val is_thread_outside_pgp = remember(messages) { thread_reaches_outside_with_pgp(messages) }
+    val is_thread_from_aster = remember(messages) { thread_is_from_aster(messages) }
     val thread_trackers_blocked = remember(messages) { messages.sumOf { it.trackers_blocked } }
 
     val bottom_bar_height_state = remember { mutableStateOf(132.dp) }
@@ -2298,6 +2300,7 @@ fun MailDetailScreen(
         is_thread_encrypted = is_thread_encrypted,
         is_thread_pgp = is_thread_pgp,
         is_thread_outside_pgp = is_thread_outside_pgp,
+        is_thread_from_aster = is_thread_from_aster,
         scope = scope,
         request_storage_access = request_storage_access,
         save_as_pending = save_as_pending,
@@ -2995,6 +2998,7 @@ private fun detail_overlays(
     is_thread_encrypted: Boolean,
     is_thread_pgp: Boolean,
     is_thread_outside_pgp: Boolean,
+    is_thread_from_aster: Boolean,
     scope: kotlinx.coroutines.CoroutineScope,
     request_storage_access: (() -> Unit) -> Unit,
     save_as_pending: Array<ByteArray?>,
@@ -3493,7 +3497,14 @@ private fun detail_overlays(
         org.astermail.android.design.components.AsterDialog(
             on_dismiss = { show_encryption_info = false },
             title = encryption_badge_label(is_thread_encrypted, is_thread_pgp),
-            body = { encryption_info_body(is_thread_encrypted, is_thread_pgp, is_thread_outside_pgp) },
+            body = {
+                encryption_info_body(
+                    is_encrypted = is_thread_encrypted,
+                    is_pgp = is_thread_pgp,
+                    is_outside = is_thread_outside_pgp,
+                    is_from_aster = is_thread_from_aster,
+                )
+            },
             footer = {
                 org.astermail.android.design.components.AsterDialogPrimaryButton(
                     label = stringResource(R.string.done),
@@ -5090,10 +5101,10 @@ private fun reaction_chip_row(
         val reactors = reactions.filter { it.emoji == emoji }
         val you_label = stringResource(R.string.reaction_info_you, emoji)
         val others = reactors
-            .filterNot { it.is_own || it.reactor_email.equals(my_email, ignoreCase = true) }
+            .filterNot { is_self_reaction(it, my_email) }
             .map { it.reactor_email }
             .distinct()
-        val mine = reactors.any { it.is_own || it.reactor_email.equals(my_email, ignoreCase = true) }
+        val mine = reactors.any { is_self_reaction(it, my_email) }
         org.astermail.android.design.components.AsterAlertDialog(
             on_dismiss = { info_emoji = null },
             title = stringResource(R.string.reaction_info_title),
@@ -5107,7 +5118,7 @@ private fun reaction_chip_row(
                     }
                     others.forEach { email ->
                         Text(
-                            text = stringResource(R.string.reaction_info_other, email, emoji),
+                            text = if (email.isBlank()) emoji else stringResource(R.string.reaction_info_other, email, emoji),
                             color = colors.text_secondary,
                             fontSize = 14.sp,
                         )
@@ -10782,8 +10793,17 @@ internal fun thread_reaches_outside_with_pgp(messages: List<ThreadMessage>): Boo
         messages.any { it.reaches_outside_with_pgp } &&
         messages.none { it.pgp_encrypted }
 
+internal fun thread_is_from_aster(messages: List<ThreadMessage>): Boolean =
+    messages.isNotEmpty() &&
+        messages.all { org.astermail.android.mail.is_system_mail(it.system_origin, it.is_external) }
+
 @Composable
-internal fun encryption_info_body(is_encrypted: Boolean, is_pgp: Boolean = false, is_outside: Boolean = false) {
+internal fun encryption_info_body(
+    is_encrypted: Boolean,
+    is_pgp: Boolean = false,
+    is_outside: Boolean = false,
+    is_from_aster: Boolean = false,
+) {
     val colors = AsterMaterial.colors
     Text(
         text = if (is_encrypted && is_pgp && is_outside)
@@ -10792,6 +10812,8 @@ internal fun encryption_info_body(is_encrypted: Boolean, is_pgp: Boolean = false
             stringResource(R.string.pgp_recipient_description)
         else if (is_encrypted)
             stringResource(R.string.e2e_recipient_description)
+        else if (is_from_aster)
+            stringResource(R.string.transit_from_aster_description)
         else
             stringResource(R.string.transit_recipient_description),
         color = colors.text_secondary,

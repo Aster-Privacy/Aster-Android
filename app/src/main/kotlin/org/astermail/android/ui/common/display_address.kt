@@ -77,10 +77,10 @@ fun effective_display_sender_id(display_sender_id: String?, entitled: Boolean): 
 }
 
 private fun usable_alias(alias: AliasInfo): Boolean =
-    alias.is_enabled && !alias.decryption_failed && alias.address.contains('@') && !alias.address.startsWith("@")
+    alias.can_send && !alias.decryption_failed && alias.address.contains('@') && !alias.address.startsWith("@")
 
 private fun usable_domain_address(address: CustomDomainAddressInfo, domains: List<CustomDomain>): Boolean {
-    if (!address.is_enabled || address.decryption_failed) return false
+    if (!address.can_send || address.decryption_failed) return false
     if (!address.address.contains('@') || address.address.startsWith("@")) return false
     if (domains.isEmpty()) return true
     val domain = domains.firstOrNull { address.domain_id.isNotBlank() && it.id == address.domain_id }

@@ -589,6 +589,7 @@
     <string name="recipients_required">Add at least one recipient</string>
     <string name="e2e_recipient_description">Messages to this recipient are encrypted with their identity key. Only they can read them.</string>
     <string name="transit_recipient_description">Messages to this recipient are encrypted in transit using TLS. The recipient\'s server may be able to read them.</string>
+    <string name="transit_from_aster_description">This message is from Aster, so Aster knew its contents when sending it. It\'s protected in transit, but not end-to-end encrypted.</string>
     <string name="phishing_signal_authentication_failed">%1$s did not pass sender authentication</string>
     <string name="identity_changed_title">Encryption key changed</string>
     <string name="identity_changed_description">The encryption key for %1$s is different from the one you saw before. This happens when someone signs in on a new device or resets their account, but it can also mean someone is intercepting your messages. Confirm with them through another channel before you trust this conversation.</string>
@@ -4033,4 +4034,10 @@
     <string name="copy_display_address">Copy display address</string>
     <string name="copy_aster_address">Copy Aster address</string>
     <string name="plan_required_for_display_address">%1$s plan required for choosing a display address</string>
+    <string name="sending_limited_title">Sending is limited</string>
+    <string name="sending_limited_body_upgrade">We\'ve limited sending on this account while we review some unusual activity. You can still read, search and export all of your mail. Upgrading to a paid plan verifies your account and turns sending back on.</string>
+    <string name="sending_limited_body">We\'ve limited sending on this account while we review some unusual activity. You can still read, search and export all of your mail.</string>
+    <string name="sending_limited_upgrade_action">Upgrade to verify</string>
+    <string name="alias_removed_for_safety">Removed for safety</string>
+    <string name="alias_removed_for_safety_description">This alias was removed because it looked like it could be used to impersonate someone else.</string>
 </resources>

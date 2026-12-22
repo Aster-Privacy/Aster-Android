@@ -314,6 +314,7 @@
     <string name="draft_saved">Bozza salvata</string>
     <string name="e2e_recipient_description">I messaggi a questo destinatario sono crittografati con la sua chiave di identità. Solo questa persona può leggerli.</string>
     <string name="transit_recipient_description">I messaggi a questo destinatario sono crittografati in transito tramite TLS. Il server del destinatario potrebbe essere in grado di leggerli.</string>
+    <string name="transit_from_aster_description">Questo messaggio proviene da Aster, che quindi ne conosceva il contenuto al momento dell\'invio. È protetto in transito, ma non è crittografato end-to-end.</string>
     <string name="format">Formato</string>
     <string name="bold">Grassetto</string>
     <string name="italic">Corsivo</string>
@@ -4006,4 +4007,10 @@
     <string name="copy_display_address">Copia indirizzo visualizzato</string>
     <string name="copy_aster_address">Copia indirizzo Aster</string>
     <string name="plan_required_for_display_address">Piano %1$s richiesto per scegliere un indirizzo visualizzato</string>
+    <string name="sending_limited_title">L\'invio è limitato</string>
+    <string name="sending_limited_body_upgrade">Abbiamo limitato l\'invio su questo account mentre esaminiamo alcune attività insolite. Puoi ancora leggere, cercare ed esportare tutta la tua posta. Il passaggio a un piano a pagamento verifica il tuo account e riattiva l\'invio.</string>
+    <string name="sending_limited_body">Abbiamo limitato l\'invio su questo account mentre esaminiamo alcune attività insolite. Puoi ancora leggere, cercare ed esportare tutta la tua posta.</string>
+    <string name="sending_limited_upgrade_action">Aggiorna per verificare</string>
+    <string name="alias_removed_for_safety">Rimosso per sicurezza</string>
+    <string name="alias_removed_for_safety_description">Questo alias è stato rimosso perché sembrava poter essere usato per impersonare qualcun altro.</string>
 </resources>

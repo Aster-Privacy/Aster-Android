@@ -61,6 +61,7 @@ data class invite_card_input(
     val dmarc_result: String?,
     val timestamp: Long,
     val sender_identity_mismatch: Boolean,
+    val e2e_verified: Boolean,
 ) {
     val key: String
         get() = listOf(
@@ -71,6 +72,7 @@ data class invite_card_input(
             attachments.joinToString(",") { it.id },
             item_type,
             sender_identity_mismatch.toString(),
+            e2e_verified.toString(),
         ).joinToString("|")
 }
 
@@ -90,6 +92,7 @@ data class invite_card_state(
     val event: invite_stored_event? = null,
     val series: invite_stored_event? = null,
     val provenance: invite_provenance = untrusted_provenance,
+    val sender_proven: Boolean = false,
     val is_own_copy: Boolean = false,
     val calendar_ok: Boolean = false,
     val stored_answer: invite_answer? = null,
@@ -260,6 +263,7 @@ class invite_card_view_model @Inject constructor(
                     event = event,
                     series = series,
                     provenance = provenance,
+                    sender_proven = invite_sender_proven(input.e2e_verified, input.is_external, input.sender_email),
                     is_own_copy = input.item_type == "sent",
                     calendar_ok = available,
                     stored_answer = answer,
@@ -289,8 +293,8 @@ class invite_card_view_model @Inject constructor(
         val current = _state.value
         val message = current.message ?: return
         if (current.load != invite_load_state.ready || message.method != itip_method.reply || !current.calendar_ok) return
-        val trusted_sender = invite_trusted_sender(current.provenance, current.sender_email)
-        val key = "${current.email_id}:${trusted_sender.orEmpty()}"
+        val proven_sender = invite_proven_sender(current)
+        val key = "${current.email_id}:${proven_sender.orEmpty()}"
         if (applied_reply == key) return
         applied_reply = key
         val event = current.event
@@ -298,7 +302,7 @@ class invite_card_view_model @Inject constructor(
             _state.update { it.copy(reply_note = R.string.itip_invite_card_reply_no_event) }
             return
         }
-        if (reply_from_sender(message, event.blob, trusted_sender) == null) {
+        if (reply_from_sender(message, event.blob, proven_sender) == null) {
             _state.update { it.copy(reply_note = R.string.itip_invite_card_reply_unmatched) }
             return
         }
@@ -306,7 +310,7 @@ class invite_card_view_model @Inject constructor(
         val self_email = identity.self_email
         val updated = invite_guard {
             calendar.with_session(write = true) { session ->
-                invite_store(session, own).apply_reply(message, event, trusted_sender, self_email, current.provenance.received_at)
+                invite_store(session, own).apply_reply(message, event, proven_sender, self_email, current.provenance.received_at)
             }
         }
         if (token != generation) return
@@ -451,7 +455,10 @@ class invite_card_view_model @Inject constructor(
                     next_state
                 }
             }
-            outcome.toast?.let { toast(it) }
+            outcome.toast
+                ?.takeUnless { it == invite_toast_kind.reply_send_failed && reply_limited }
+                ?.let { toast(it) }
+            reply_limited = false
         }
     }
 
@@ -509,7 +516,11 @@ class invite_card_view_model @Inject constructor(
         }
     }
 
+    private var reply_limited = false
+
     private suspend fun send_reply(request: invite_reply_request): Boolean {
+        reply_limited = org.astermail.android.api.SendingLimitBus.block_send()
+        if (reply_limited) return false
         val ics = withContext(Dispatchers.Default) {
             build_itip_reply(
                 event = request.event,
@@ -544,6 +555,7 @@ class invite_card_view_model @Inject constructor(
                 sender_alias_hash = request.sender?.address_hash,
             )
         }
+        reply_limited = org.astermail.android.is_sending_limited(result.exceptionOrNull())
         return result.isSuccess && result.getOrNull()?.success == true
     }
 }

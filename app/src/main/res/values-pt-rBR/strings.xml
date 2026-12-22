@@ -313,6 +313,7 @@
     <string name="draft_saved">Rascunho salvo</string>
     <string name="e2e_recipient_description">As mensagens para este destinatário são criptografadas com a chave de identidade dele. Só o destinatário pode lê-las.</string>
     <string name="transit_recipient_description">Mensagens para este destinatário são criptografadas em trânsito usando TLS. O servidor do destinatário pode conseguir lê-las.</string>
+    <string name="transit_from_aster_description">Esta mensagem é da Aster, então a Aster conhecia o conteúdo ao enviá-la. Ela está protegida em trânsito, mas não é criptografada de ponta a ponta.</string>
     <string name="format">Formatar</string>
     <string name="bold">Negrito</string>
     <string name="italic">Itálico</string>
@@ -4006,4 +4007,10 @@
     <string name="copy_display_address">Copiar endereço de exibição</string>
     <string name="copy_aster_address">Copiar endereço Aster</string>
     <string name="plan_required_for_display_address">Plano %1$s necessário para escolher um endereço de exibição</string>
+    <string name="sending_limited_title">O envio está limitado</string>
+    <string name="sending_limited_body_upgrade">Limitamos o envio nesta conta enquanto analisamos uma atividade incomum. Você ainda pode ler, pesquisar e exportar todos os seus e-mails. A atualização para um plano pago verifica sua conta e reativa o envio.</string>
+    <string name="sending_limited_body">Limitamos o envio nesta conta enquanto analisamos uma atividade incomum. Você ainda pode ler, pesquisar e exportar todos os seus e-mails.</string>
+    <string name="sending_limited_upgrade_action">Atualizar para verificar</string>
+    <string name="alias_removed_for_safety">Removido por segurança</string>
+    <string name="alias_removed_for_safety_description">Este alias foi removido porque parecia que poderia ser usado para se passar por outra pessoa.</string>
 </resources>

@@ -314,6 +314,7 @@
     <string name="draft_saved">草稿已保存</string>
     <string name="e2e_recipient_description">发送给此收件人的邮件将使用其身份密钥加密。只有对方可以阅读。</string>
     <string name="transit_recipient_description">发送给此收件人的邮件将通过 TLS 在传输中加密。收件人的服务器可能可以读取这些邮件。</string>
+    <string name="transit_from_aster_description">此邮件来自 Aster，因此 Aster 在发送时知道其内容。它在传输中受保护，但未进行端到端加密。</string>
     <string name="format">格式</string>
     <string name="bold">加粗</string>
     <string name="italic">斜体</string>
@@ -3948,4 +3949,10 @@
     <string name="copy_display_address">复制显示地址</string>
     <string name="copy_aster_address">复制 Aster 地址</string>
     <string name="plan_required_for_display_address">选择显示地址需要 %1$s 套餐</string>
+    <string name="sending_limited_title">发送受限</string>
+    <string name="sending_limited_body_upgrade">我们正在审核一些异常活动，因此限制了此账户的发送功能。您仍然可以阅读、搜索和导出所有邮件。升级到付费方案即可验证您的账户并重新启用发送功能。</string>
+    <string name="sending_limited_body">我们正在审核一些异常活动，因此限制了此账户的发送功能。您仍然可以阅读、搜索和导出所有邮件。</string>
+    <string name="sending_limited_upgrade_action">升级以验证</string>
+    <string name="alias_removed_for_safety">出于安全考虑已移除</string>
+    <string name="alias_removed_for_safety_description">此别名已被移除，因为它看起来可能被用来冒充他人。</string>
 </resources>

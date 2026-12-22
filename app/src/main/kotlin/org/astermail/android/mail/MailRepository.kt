@@ -2762,7 +2762,7 @@ class MailRepository @Inject constructor(
                 runCatching { pending_send_dao().mark_pending(pending_id) }
                 PendingSendOutcome.WAIT_FOR_NETWORK
             } else if (permanent || attempt >= SEND_RETRY_MAX_ATTEMPTS) {
-                _send_problem.value = true
+                if (!org.astermail.android.is_sending_limited(err)) _send_problem.value = true
                 _send_result_events.tryEmit(
                     Result.failure(server_rejection_cause(err) ?: err ?: IllegalStateException("send rejected")),
                 )
@@ -2967,7 +2967,10 @@ class MailRepository @Inject constructor(
             runCatching { UndoSendWorker.enqueue_if_absent(context, row.id, remaining, row.account_id) }
         }
         refresh_failed_send_count()
-        if (_failed_send_notice.value != null) _send_problem.value = true
+        val notice = _failed_send_notice.value
+        val held_by_limit = notice?.reason == SendFailureReason.SENDING_LIMITED &&
+            org.astermail.android.api.SendingLimitBus.state.value.limited
+        if (notice != null && !held_by_limit) _send_problem.value = true
     }
 
     private val send_failure_prefs by lazy {
@@ -9278,7 +9281,12 @@ class MailRepository @Inject constructor(
                 DecryptedReaction(
                     reaction_mail_item_id = mail_item_id,
                     emoji = emoji,
-                    reactor_email = envelope.from_email,
+                    reactor_email = opened_reaction_sender(
+                        ratchet_verified = envelope.ratchet_verified,
+                        from_email = envelope.from_email,
+                        item_type = item.item_type,
+                        own_email = session_key_store.get_user_email(),
+                    ),
                 )
             }.getOrNull()
         }
@@ -11283,6 +11291,7 @@ enum class SendFailureReason(val code: String) {
     ENCRYPTION("encryption"),
     SENDER_REFUSED("sender_refused"),
     SENDING_DISABLED("sending_disabled"),
+    SENDING_LIMITED("sending_limited"),
     REJECTED("rejected"),
     CONNECTION("connection"),
     ATTACHMENT("attachment"),
@@ -11328,6 +11337,7 @@ internal fun send_failure_reason_for(err: Throwable?): SendFailureReason = when 
         SendFailureReason.POST_QUANTUM
     has_cause(err) { it is org.astermail.android.mail.ratchet.RatchetIdentityPinException } ->
         SendFailureReason.IDENTITY_CHANGED
+    org.astermail.android.is_sending_limited(err) -> SendFailureReason.SENDING_LIMITED
     has_cause(err) { is_alias_sending_disabled(it) } -> SendFailureReason.SENDING_DISABLED
     has_cause(err) { is_sender_refusal(it) } -> SendFailureReason.SENDER_REFUSED
     server_rejection_cause(err) != null -> SendFailureReason.REJECTED

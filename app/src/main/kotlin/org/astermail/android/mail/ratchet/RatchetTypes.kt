@@ -128,6 +128,10 @@ data class RatchetState(
     var account_unbound: Boolean = false,
 )
 
+internal fun session_peer_key(state: RatchetState?): String? =
+    state?.bootstrap?.recipient_identity_key?.takeIf { it.isNotBlank() }
+        ?: state?.remote_identity_key?.takeIf { it.isNotBlank() }
+
 data class RatchetIdentity(
     val identity_private: java.security.PrivateKey,
     val identity_public_raw: ByteArray,

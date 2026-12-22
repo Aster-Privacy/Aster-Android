@@ -314,6 +314,7 @@
     <string name="draft_saved">下書きを保存しました</string>
     <string name="e2e_recipient_description">この受信者へのメッセージは相手のIDキーで暗号化されます。相手だけが読めます。</string>
     <string name="transit_recipient_description">この受信者へのメッセージはTLSで転送中に暗号化されます。受信者のサーバーが読める可能性があります。</string>
+    <string name="transit_from_aster_description">このメッセージはAsterからのもので、Asterは送信時に内容を把握していました。転送中は保護されていますが、エンドツーエンドでは暗号化されていません。</string>
     <string name="format">書式</string>
     <string name="bold">太字</string>
     <string name="italic">斜体</string>
@@ -3955,4 +3956,10 @@
     <string name="copy_display_address">表示アドレスをコピー</string>
     <string name="copy_aster_address">Aster アドレスをコピー</string>
     <string name="plan_required_for_display_address">表示アドレスを選ぶには %1$s プランが必要です</string>
+    <string name="sending_limited_title">送信制限中</string>
+    <string name="sending_limited_body_upgrade">通常と異なるアクティビティを確認しているため、このアカウントからの送信を制限しています。メールの閲覧、検索、エクスポートは引き続きすべてご利用いただけます。有料プランにアップグレードすると、アカウントが確認され、送信が再び有効になります。</string>
+    <string name="sending_limited_body">通常と異なるアクティビティを確認しているため、このアカウントからの送信を制限しています。メールの閲覧、検索、エクスポートは引き続きすべてご利用いただけます。</string>
+    <string name="sending_limited_upgrade_action">アップグレードして確認</string>
+    <string name="alias_removed_for_safety">安全のため削除済み</string>
+    <string name="alias_removed_for_safety_description">このエイリアスは、他の人へのなりすましに使われる可能性があると判断されたため削除されました。</string>
 </resources>

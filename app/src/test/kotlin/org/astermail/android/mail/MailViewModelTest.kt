@@ -46,6 +46,7 @@ import kotlinx.coroutines.test.setMain
 import org.astermail.android.api.mail.BulkScopeResponse
 import org.astermail.android.api.mail.MailItem
 import org.astermail.android.api.mail.MailUserStatsResponse
+import org.astermail.android.api.mail.ReactionSummary
 import org.astermail.android.api.mail.ThreadMessageItem
 import org.astermail.android.api.mail.ThreadWithMessages
 import org.astermail.android.api.send.SimpleSendResponse
@@ -2307,6 +2308,60 @@ class MailViewModelTest {
 
         advanceUntilIdle()
         assertFalse(vm.thread_state.value.is_loading)
+    }
+
+    private fun TestScope.shown_reactions(
+        summary: ReactionSummary,
+        opened: DecryptedReaction?,
+    ): List<DecryptedReaction> {
+        val item = fake_inbox_page(1).items[0].copy(thread_token = null)
+        coEvery { repository.fetch_single_message("id_1") } returns Result.success(item)
+        coEvery { repository.resolve_reaction(summary.reaction_mail_item_id) } returns opened
+        coEvery { repository.decrypt_single_thread_message(any()) } returns ThreadMessageDecrypted(
+            id = "id_1",
+            sender_name = "",
+            sender_email = "",
+            to_label = "me",
+            timestamp = "2026-04-26T10:01:00Z",
+            body_text = "",
+            body_html = null,
+            is_encrypted = false,
+            is_read = true,
+            raw_item = ThreadMessageItem(id = "id_1", reactions = listOf(summary)),
+        )
+        vm.load_thread("id_1")
+        advanceUntilIdle()
+        return vm.message_reactions.value["id_1"].orEmpty()
+    }
+
+    @Test
+    fun `an internal reaction takes its details from the opened message`() = runTest {
+        val shown = shown_reactions(
+            ReactionSummary("r1", source = "internal", emoji = "A", reactor_email = "listed@astermail.org"),
+            DecryptedReaction("r1", "B", ""),
+        )
+        assertEquals(listOf("B"), shown.map { it.emoji })
+        assertEquals(listOf(""), shown.map { it.reactor_email })
+    }
+
+    @Test
+    fun `a reaction from a confirmed sender keeps its name`() = runTest {
+        val shown = shown_reactions(
+            ReactionSummary("r1", source = "internal"),
+            DecryptedReaction("r1", "B", "friend@astermail.org"),
+        )
+        assertEquals(listOf("friend@astermail.org"), shown.map { it.reactor_email })
+    }
+
+    @Test
+    fun `the users own reaction keeps its name`() = runTest {
+        val shown = shown_reactions(
+            ReactionSummary("r1", source = "internal", emoji = "A", reactor_email = "me@astermail.org", is_own = true),
+            null,
+        )
+        assertEquals(listOf("A"), shown.map { it.emoji })
+        assertEquals(listOf("me@astermail.org"), shown.map { it.reactor_email })
+        assertTrue(shown.single().is_own)
     }
 
     @Test
@@ -5551,5 +5606,130 @@ class MailViewModelTest {
     @Test
     fun `sending queued offline actions requests no label unread counts while the setting is off`() = runTest {
         assertEquals(0, label_count_requests_after_drain(enabled = false))
+    }
+
+    private fun limit_sending() =
+        org.astermail.android.api.SendingLimitBus.on_status(limited = true, can_verify_by_upgrade = true)
+
+    private fun assert_limited(result: Result<*>) {
+        assertTrue(org.astermail.android.is_sending_limited(result.exceptionOrNull()))
+        assertTrue(org.astermail.android.api.SendingLimitBus.take_notice())
+        org.astermail.android.api.SendingLimitBus.reset()
+    }
+
+    @Test
+    fun `an undo send makes no call while sending is limited`() = runTest {
+        limit_sending()
+        val result = vm.schedule_send_with_undo(
+            to = listOf("user@example.com"),
+            cc = emptyList(),
+            bcc = emptyList(),
+            subject = "Hello",
+            body_html = "<p>Hi</p>",
+            sender_email = null,
+            sender_display_name = null,
+            thread_token = "thread_1",
+            undo_seconds = 10,
+        )
+
+        assert_limited(result)
+        coVerify(exactly = 0) {
+            repository.schedule_send_with_undo(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+        }
+    }
+
+    @Test
+    fun `a scheduled send makes no call while sending is limited`() = runTest {
+        limit_sending()
+        val result = vm.schedule_email(
+            to = listOf("user@example.com"),
+            subject = "Hello",
+            body_html = "<p>Hi</p>",
+            scheduled_at = "2030-01-01T00:00:00Z",
+        )
+
+        assert_limited(result)
+        coVerify(exactly = 0) {
+            repository.schedule_email(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+        }
+    }
+
+    @Test
+    fun `a direct send makes no call while sending is limited`() = runTest {
+        limit_sending()
+        val result = vm.send_email(
+            to = listOf("user@example.com"),
+            subject = "Hello",
+            body_html = "<p>Hi</p>",
+        )
+
+        assert_limited(result)
+    }
+
+    @Test
+    fun `sending a scheduled message now makes no call while sending is limited`() = runTest {
+        limit_sending()
+        vm.send_scheduled_now("sched_1")
+        advanceUntilIdle()
+
+        assertTrue(org.astermail.android.api.SendingLimitBus.take_notice())
+        org.astermail.android.api.SendingLimitBus.reset()
+        coVerify(exactly = 0) { repository.send_scheduled_now(any()) }
+    }
+
+    @Test
+    fun `retrying a failed send keeps it and makes no call while sending is limited`() = runTest {
+        limit_sending()
+        vm.retry_failed_send("pend_1")
+        vm.retry_failed_sends()
+        advanceUntilIdle()
+
+        assertTrue(org.astermail.android.api.SendingLimitBus.take_notice())
+        org.astermail.android.api.SendingLimitBus.reset()
+        coVerify(exactly = 0) { repository.retry_failed_send(any(), any()) }
+        coVerify(exactly = 0) { repository.retry_failed_sends() }
+        coVerify(exactly = 0) { repository.discard_failed_sends() }
+    }
+
+    @Test
+    fun `a reaction makes no call and shows no chip while sending is limited`() = runTest {
+        val inbox_item = fake_inbox_page(1).items[0]
+        val message = ThreadMessageDecrypted(
+            id = "id_1",
+            sender_name = "Friend",
+            sender_email = "friend@astermail.org",
+            to_label = "me",
+            timestamp = "2026-04-26T10:00:00Z",
+            body_text = "Hello",
+            body_html = "<p>Hello</p>",
+            is_encrypted = true,
+            is_read = true,
+            raw_item = mockk(relaxed = true),
+            to_addresses = listOf("me@astermail.org"),
+        )
+        coEvery { repository.fetch_single_message("id_1") } returns Result.success(inbox_item)
+        every { repository.get_user_email() } returns "me@astermail.org"
+        coEvery { repository.fetch_thread(any(), any(), any()) } returns Result.success(listOf(message))
+        coEvery { repository.decrypt_single_thread_message(any()) } returns message
+        vm.load_thread("id_1")
+        advanceUntilIdle()
+        limit_sending()
+
+        var outcome: String? = "unset"
+        vm.send_reaction(
+            message_id = "id_1",
+            emoji = "x",
+            sender_email = "me@astermail.org",
+            sender_resolved = true,
+        ) { outcome = it }
+        advanceUntilIdle()
+
+        assertNull(outcome)
+        assertTrue(org.astermail.android.api.SendingLimitBus.take_notice())
+        org.astermail.android.api.SendingLimitBus.reset()
+        assertTrue(vm.message_reactions.value["id_1"].isNullOrEmpty())
+        coVerify(exactly = 0) {
+            repository.send_reaction(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+        }
     }
 }
