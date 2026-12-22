@@ -11135,6 +11135,7 @@ internal fun server_rejection_cause(err: Throwable?): Throwable? {
 
 enum class SendFailureReason(val code: String) {
     POST_QUANTUM("post_quantum"),
+    POST_QUANTUM_UNVERIFIED("post_quantum_unverified"),
     IDENTITY_CHANGED("identity_changed"),
     KEY_CHANGED("key_changed"),
     WEAK_PASSWORD("weak_password"),
@@ -11178,6 +11179,10 @@ internal fun send_failure_reason_for(err: Throwable?): SendFailureReason = when 
     has_cause(err) { it is ExternalKeyChangedException } -> SendFailureReason.KEY_CHANGED
     has_cause(err) { it is ExternalKeyPinUnavailableException } -> SendFailureReason.ENCRYPTION
     has_cause(err) { it is EncryptionRequiredException } -> SendFailureReason.ENCRYPTION
+    has_cause(err) {
+        it is org.astermail.android.mail.ratchet.PostQuantumUnavailableException &&
+            (it.unverified.isNotEmpty() || it.downgraded.isNotEmpty())
+    } -> SendFailureReason.POST_QUANTUM_UNVERIFIED
     has_cause(err) { it is org.astermail.android.mail.ratchet.PostQuantumUnavailableException } ->
         SendFailureReason.POST_QUANTUM
     has_cause(err) { it is org.astermail.android.mail.ratchet.RatchetIdentityPinException } ->

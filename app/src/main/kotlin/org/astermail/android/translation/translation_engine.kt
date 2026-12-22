@@ -42,7 +42,7 @@ internal const val TRANSLATION_ENGINE_ORIGIN = "https://mail-content.invalid/"
 
 internal const val TRANSLATION_ENGINE_PAGE_PATH = "/engine.html"
 
-internal const val MAX_DETECTION_CHARACTERS = 4000
+internal const val MAX_DETECTION_CHARACTERS = 16000
 
 internal fun translation_engine_document(nonce: String): String =
     "<!DOCTYPE html><html><head><meta charset=\"utf-8\">" +

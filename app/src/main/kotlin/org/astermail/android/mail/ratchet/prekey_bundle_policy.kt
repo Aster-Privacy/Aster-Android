@@ -162,7 +162,7 @@ suspend fun seal_internal_body(
             throw PostQuantumUnavailableException(
                 uncovered,
                 uncovered.associate { consent_recipient_key(it) to (shown[consent_recipient_key(it)] ?: NO_BUNDLE_IDENTITY) },
-                keys_unverified = true,
+                unverified = uncovered,
             )
         }
         seal_pgp()

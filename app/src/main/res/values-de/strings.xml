@@ -37,6 +37,7 @@
     <string name="remove">Entfernen</string>
     <string name="revoke">Widerrufen</string>
     <string name="unsubscribe">Abbestellen</string>
+    <string name="unsubscribe_keep">Behalten</string>
 
     <string name="welcome_tagline">Willkommen bei Aster</string>
     <string name="welcome_subtitle">Private, bequeme, verschlüsselte E-Mail.</string>
@@ -1386,7 +1387,7 @@
     <string name="post_quantum_downgrade_title">Ohne die erwarteten post-quantensicheren Schlüssel senden?</string>
     <string name="post_quantum_downgrade_message">%1$s veröffentlicht post-quantensichere Schlüssel, aber das für diese Nachricht gelieferte Schlüsselpaket enthält keine. Das kann an einem Serverproblem liegen oder an einer Manipulation der Schlüsselabfrage. Um den post-quantensicheren Schutz zu behalten, brechen Sie ab und versuchen Sie es später erneut.</string>
     <string name="post_quantum_unverified_title">Ohne Post-Quanten-Verschlüsselung senden?</string>
-    <string name="post_quantum_unverified_message">%1$s hat Post-Quanten-Schlüssel, aber Aster konnte ihre Echtheit nicht bestätigen. Diese Nachricht kann daher nur die standardmäßige Ende-zu-Ende-Verschlüsselung verwenden. Versuche es gleich noch einmal oder bitte die Person, Aster zu öffnen, um die Schlüssel erneut zu veröffentlichen.</string>
+    <string name="post_quantum_unverified_message">Aster konnte die Post-Quanten-Schlüssel für %1$s nicht bestätigen. Diese Nachricht kann daher nur die standardmäßige Ende-zu-Ende-Verschlüsselung verwenden. Versuche es gleich noch einmal oder bitte die Person, Aster zu öffnen, um die Schlüssel erneut zu veröffentlichen.</string>
     <string name="key_trust_change_title">Verschlüsselungsschlüssel geändert</string>
     <string name="key_trust_change_message">Der Verschlüsselungsschlüssel von %1$s hat sich seit der letzten Abfrage geändert. Prüfen Sie den neuen Fingerabdruck über einen anderen Kanal mit der Empfängerin oder dem Empfänger, bevor Sie senden.</string>
     <string name="key_trust_change_detail">%1$s: vorher %2$s, jetzt %3$s.</string>
@@ -3096,6 +3097,7 @@
     <string name="translation_storage_removed">Sprachpakete entfernt</string>
     <string name="translation_offer_download">Diese Nachricht ist auf %1$s. Beim Übersetzen wird ein Sprachpaket heruntergeladen.</string>
     <string name="translation_bar_translate_to">Auf %1$s übersetzen</string>
+    <string name="translation_message_language">Sprache der Nachricht</string>
     <string name="translation_bar_translated_from">Übersetzt aus: %1$s</string>
     <string name="translation_bar_downloading">Sprachpaket für %1$s wird heruntergeladen</string>
     <string name="contact_support">Support kontaktieren</string>
@@ -3612,6 +3614,7 @@
     <string name="outbox_failed_detail">Betreff: %1$s\nAn: %2$s</string>
     <string name="outbox_failed_waiting">Wartende ungesendete Nachrichten: %1$d</string>
     <string name="outbox_failed_reason_post_quantum">Ein Empfänger hat noch keine Post-Quanten-Schlüssel veröffentlicht, daher hat Aster diese Nachricht nicht gesendet. Um sie mit normaler Ende-zu-Ende-Verschlüsselung zu senden, tippe auf „Trotzdem senden“.</string>
+    <string name="outbox_failed_reason_post_quantum_unverified">Aster konnte die Post-Quanten-Schlüssel eines Empfängers nicht bestätigen und hat diese Nachricht daher nicht gesendet. Um sie mit normaler Ende-zu-Ende-Verschlüsselung zu senden, tippe auf „Trotzdem senden“.</string>
     <string name="outbox_failed_reason_identity">Der Verschlüsselungsschlüssel eines Empfängers hat sich geändert, daher hat Aster diese Nachricht nicht gesendet. Um sie zu senden, bestätige die Schlüsseländerung in deinem Posteingang und tippe dann auf „Erneut versuchen“.</string>
     <string name="outbox_failed_reason_encryption">Aster konnte diese Nachricht für einen Empfänger nicht verschlüsseln. Du kannst es erneut versuchen oder die Nachricht verwerfen.</string>
     <string name="outbox_failed_reason_sender_refused">Aster konnte diese Nachricht nicht von der Adresse im Feld „Von“ senden. Um sie zu senden, öffne die Nachricht in den Entwürfen und wähle eine andere Adresse.</string>

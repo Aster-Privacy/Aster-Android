@@ -60,6 +60,7 @@
     <string name="remove">Remove</string>
     <string name="revoke">Revoke</string>
     <string name="unsubscribe">Unsubscribe</string>
+    <string name="unsubscribe_keep">Keep</string>
 
     <!-- Onboarding -->
     <string name="onboarding_skip">Skip</string>
@@ -2637,7 +2638,7 @@
     <string name="post_quantum_downgrade_title">Send without the expected post-quantum keys?</string>
     <string name="post_quantum_downgrade_message">%1$s publishes post-quantum keys, but the key bundle delivered for this message has none. A server problem can cause this, and so can tampering with the key lookup. To keep post-quantum protection, cancel and try again later.</string>
     <string name="post_quantum_unverified_title">Send without post-quantum encryption?</string>
-    <string name="post_quantum_unverified_message">%1$s has post-quantum keys, but Aster could not confirm that they are authentic, so this message can only use standard end-to-end encryption. Try again in a moment, or ask them to open Aster to republish their keys.</string>
+    <string name="post_quantum_unverified_message">Aster could not confirm post-quantum keys for %1$s, so this message can only use standard end-to-end encryption. Try again in a moment, or ask them to open Aster to republish their keys.</string>
     <string name="key_trust_change_title">Encryption key changed</string>
     <string name="key_trust_change_message">The encryption key for %1$s changed since the last lookup. Check the new fingerprint with the recipient over another channel before you send.</string>
     <string name="key_trust_change_detail">%1$s: was %2$s, now %3$s.</string>
@@ -3301,6 +3302,7 @@
     <string name="translation_storage_removed">Language packs removed</string>
     <string name="translation_offer_download">This message is in %1$s. Translating it downloads a language pack.</string>
     <string name="translation_bar_translate_to">Translate to %1$s</string>
+    <string name="translation_message_language">Message language</string>
     <string name="translation_bar_translated_from">Translated from %1$s</string>
     <string name="translation_bar_downloading">Downloading the %1$s language pack</string>
     <string name="contact_support">Contact support</string>
@@ -3662,6 +3664,7 @@
     <string name="outbox_failed_detail">Subject: %1$s\nTo: %2$s</string>
     <string name="outbox_failed_waiting">Unsent messages waiting: %1$d</string>
     <string name="outbox_failed_reason_post_quantum">A recipient hasn’t published post-quantum keys, so Aster didn’t send this message. To send it with standard end-to-end encryption, tap Send anyway.</string>
+    <string name="outbox_failed_reason_post_quantum_unverified">Aster couldn’t confirm a recipient’s post-quantum keys, so it didn’t send this message. To send it with standard end-to-end encryption, tap Send anyway.</string>
     <string name="outbox_failed_reason_identity">A recipient’s encryption key changed, so Aster didn’t send this message. To send it, confirm the key change in your inbox, then tap Retry.</string>
     <string name="outbox_failed_reason_encryption">Aster couldn’t encrypt this message for a recipient. You can try again or discard it.</string>
     <string name="outbox_failed_reason_sender_refused">Aster couldn’t send this message from the address in the From field. To send it, open the message in Drafts and choose a different address.</string>

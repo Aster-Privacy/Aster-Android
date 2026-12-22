@@ -36,6 +36,7 @@
     <string name="remove">Verwijderen</string>
     <string name="revoke">Intrekken</string>
     <string name="unsubscribe">Uitschrijven</string>
+    <string name="unsubscribe_keep">Bewaar</string>
 
     <string name="welcome_tagline">Welkom bij Aster</string>
     <string name="welcome_subtitle">Privé, handige en versleutelde e-mail.</string>
@@ -1385,7 +1386,7 @@
     <string name="post_quantum_downgrade_title">Verzenden zonder de verwachte post-quantumsleutels?</string>
     <string name="post_quantum_downgrade_message">%1$s publiceert post-quantumsleutels, maar de sleutelset die voor dit bericht is opgehaald bevat er geen. Dit kan door een serverprobleem komen of door manipulatie van de sleutelopvraging. Annuleer en probeer het later opnieuw om de post-quantumbescherming te behouden.</string>
     <string name="post_quantum_unverified_title">Verzenden zonder post-kwantumversleuteling?</string>
-    <string name="post_quantum_unverified_message">%1$s heeft post-kwantumsleutels, maar Aster kon niet bevestigen dat ze echt zijn. Dit bericht kan daarom alleen de standaard end-to-end-versleuteling gebruiken. Probeer het zo opnieuw of vraag de ontvanger om Aster te openen om de sleutels opnieuw te publiceren.</string>
+    <string name="post_quantum_unverified_message">Aster kon de post-kwantumsleutels van %1$s niet bevestigen. Dit bericht kan daarom alleen de standaard end-to-end-versleuteling gebruiken. Probeer het zo opnieuw of vraag de ontvanger om Aster te openen om de sleutels opnieuw te publiceren.</string>
     <string name="key_trust_change_title">Versleutelingssleutel gewijzigd</string>
     <string name="key_trust_change_message">De versleutelingssleutel van %1$s is sinds de vorige opvraging gewijzigd. Controleer de nieuwe vingerafdruk via een ander kanaal bij de ontvanger voordat je verzendt.</string>
     <string name="key_trust_change_detail">%1$s: was %2$s, nu %3$s.</string>
@@ -3095,6 +3096,7 @@
     <string name="translation_storage_removed">Taalpakketten verwijderd</string>
     <string name="translation_offer_download">Dit bericht is in het %1$s. Vertalen downloadt een taalpakket.</string>
     <string name="translation_bar_translate_to">Vertalen naar het %1$s</string>
+    <string name="translation_message_language">Taal van het bericht</string>
     <string name="translation_bar_translated_from">Vertaald uit het %1$s</string>
     <string name="translation_bar_downloading">Taalpakket voor %1$s downloaden</string>
     <string name="contact_support">Contact opnemen met support</string>
@@ -3611,6 +3613,7 @@
     <string name="outbox_failed_detail">Onderwerp: %1$s\nAan: %2$s</string>
     <string name="outbox_failed_waiting">Wachtende niet-verzonden berichten: %1$d</string>
     <string name="outbox_failed_reason_post_quantum">Een ontvanger heeft nog geen post-kwantumsleutels gepubliceerd, dus Aster heeft dit bericht niet verzonden. Tik op Toch verzenden om het te verzenden met standaard end-to-end-versleuteling.</string>
+    <string name="outbox_failed_reason_post_quantum_unverified">Aster kon de post-kwantumsleutels van een ontvanger niet bevestigen en heeft dit bericht daarom niet verzonden. Tik op Toch verzenden om het te verzenden met standaard end-to-end-versleuteling.</string>
     <string name="outbox_failed_reason_identity">De versleutelingssleutel van een ontvanger is gewijzigd, dus Aster heeft dit bericht niet verzonden. Bevestig de sleutelwijziging in je inbox en tik daarna op Opnieuw proberen om het te verzenden.</string>
     <string name="outbox_failed_reason_encryption">Aster kon dit bericht niet versleutelen voor een ontvanger. Je kunt het opnieuw proberen of het bericht verwijderen.</string>
     <string name="outbox_failed_reason_sender_refused">Aster kon dit bericht niet verzenden vanaf het adres in het veld Van. Open het bericht in Concepten en kies een ander adres om het te verzenden.</string>

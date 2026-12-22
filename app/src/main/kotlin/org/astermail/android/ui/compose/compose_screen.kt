@@ -1107,12 +1107,8 @@ private fun compose_screen_content(
         val refusal = generateSequence(t) { it.cause }.take(8)
             .filterIsInstance<org.astermail.android.mail.ratchet.PostQuantumUnavailableException>()
             .firstOrNull() ?: return false
-        val coverage = org.astermail.android.mail.ratchet.PostQuantumCoverage(
-            missing = refusal.recipients,
-            unverified = if (refusal.keys_unverified) refusal.recipients else emptyList(),
-            identities = refusal.identities,
-        )
-        post_quantum_downgraded = emptyList()
+        val coverage = refusal.coverage()
+        post_quantum_downgraded = coverage.downgraded
         post_quantum_unverified = coverage.unverified
         post_quantum_shown = coverage.consent()
         post_quantum_missing = coverage.missing

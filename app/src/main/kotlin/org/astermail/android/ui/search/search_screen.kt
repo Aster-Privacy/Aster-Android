@@ -21,6 +21,7 @@
 
 package org.astermail.android.ui.search
 
+import org.astermail.android.ui.common.keeps_toast_above
 import org.astermail.android.ui.common.vertical_scroll_with_indicator
 import org.astermail.android.ui.common.lazy_top_fade
 import compose.icons.TablerIcons
@@ -2024,6 +2025,7 @@ internal fun search_select_bottom_bar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
+                    .keeps_toast_above()
                     .padding(horizontal = AsterSpacing.sm, vertical = AsterSpacing.sm),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceEvenly,
