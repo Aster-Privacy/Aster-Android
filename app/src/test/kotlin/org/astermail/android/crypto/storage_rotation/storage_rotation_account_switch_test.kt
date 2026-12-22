@@ -20,8 +20,12 @@
 //
 package org.astermail.android.crypto.storage_rotation
 
+import io.mockk.coEvery
 import io.mockk.every
+import io.mockk.mockk
+import io.mockk.mockkConstructor
 import io.mockk.mockkStatic
+import io.mockk.unmockkConstructor
 import io.mockk.unmockkStatic
 import java.security.MessageDigest
 import java.util.Base64
@@ -32,6 +36,7 @@ import kotlinx.coroutines.yield
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import org.astermail.android.storage.SessionKeyStore
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -180,6 +185,49 @@ class storage_rotation_account_switch_test {
         val server = Server(random_vault())
         val outcome = change_identity(server)
         assertTrue(outcome is VaultUpdateOutcome.Written)
+        assertEquals(1, server.posts)
+    }
+
+    private fun service_copies(on_second_list: () -> Unit): Pair<StorageVaultOutcome, Server> = runBlocking {
+        val server = Server(random_vault())
+        var lists = 0
+        server.on_list = {
+            lists += 1
+            if (lists == 2) on_second_list()
+        }
+        val store = mockk<SessionKeyStore>(relaxed = true)
+        every { store.get_user_id() } answers { current_user }
+        every { store.get_passphrase() } answers { ByteArray(8) { 1 } }
+        mockkConstructor(KtorResealApi::class, SessionVaultCodec::class, PgpStorageKeyWrapCrypto::class)
+        try {
+            coEvery { anyConstructed<KtorResealApi>().get(any()) } coAnswers { server.get(firstArg()) }
+            coEvery { anyConstructed<KtorResealApi>().post(any(), any()) } coAnswers {
+                server.post(firstArg(), secondArg())
+            }
+            every { anyConstructed<SessionVaultCodec>().decrypt_at(any(), any(), any()) } answers {
+                Codec().decrypt(firstArg(), secondArg())
+            }
+            every { anyConstructed<PgpStorageKeyWrapCrypto>().seal(any(), any()) } answers { ByteArray(32) { 9 } }
+            val service = StorageRekeyService(mockk(relaxed = true), mockk(relaxed = true), store)
+            val outcome = service.ensure_random_storage_key()
+            assertEquals(2, lists)
+            outcome to server
+        } finally {
+            unmockkConstructor(KtorResealApi::class, SessionVaultCodec::class, PgpStorageKeyWrapCrypto::class)
+        }
+    }
+
+    @Test
+    fun the_service_does_not_send_a_key_copy_after_an_account_change() {
+        val (outcome, server) = service_copies { current_user = "user-2" }
+        assertTrue(outcome is StorageVaultOutcome.Current)
+        assertEquals(0, server.posts)
+    }
+
+    @Test
+    fun the_service_sends_a_key_copy_for_the_same_account() {
+        val (outcome, server) = service_copies {}
+        assertTrue(outcome is StorageVaultOutcome.Current)
         assertEquals(1, server.posts)
     }
 }
