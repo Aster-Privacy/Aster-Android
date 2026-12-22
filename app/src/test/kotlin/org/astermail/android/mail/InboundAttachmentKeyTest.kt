@@ -258,6 +258,17 @@ class InboundAttachmentKeyTest {
     }
 
     @Test
+    fun an_imported_file_with_an_entry_waits_for_its_message() {
+        val payload = "%PDF-1.7 imported file".toByteArray()
+        InboundAttachmentKeyStore.register("item-import", 0, b64(ByteArray(32) { 9 }))
+        org.junit.Assert.assertThrows(AttachmentKeyUnavailableException::class.java) { open_stored(payload) }
+
+        InboundAttachmentKeyStore.note_body_checked("item-import")
+
+        assertArrayEquals(payload, open_stored(payload))
+    }
+
+    @Test
     fun an_imported_file_is_refused_when_its_message_has_a_list() {
         val payload = "%PDF-1.7 imported".toByteArray()
         val entry = org.json.JSONObject().put("seq", 0).put("key", b64(ByteArray(32) { 9 })).put("size", payload.size)
