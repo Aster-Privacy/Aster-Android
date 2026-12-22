@@ -20,7 +20,7 @@ enum class ToastEdge { top, bottom }
 
 const val toast_position_top = "top"
 const val toast_position_bottom = "bottom-center"
-const val default_toast_position = toast_position_top
+const val default_toast_position = toast_position_bottom
 
 val toast_position_choices: List<String> = listOf(toast_position_top, toast_position_bottom)
 
@@ -30,7 +30,7 @@ internal const val toast_gravity_start = 0x00800003
 
 fun toast_edge_for(value: String?): ToastEdge {
     val trimmed = value?.trim().orEmpty()
-    return if (trimmed.startsWith("bottom-")) ToastEdge.bottom else ToastEdge.top
+    return if (trimmed.startsWith("top")) ToastEdge.top else ToastEdge.bottom
 }
 
 fun toast_position_choice_for(value: String?): String =
@@ -52,7 +52,36 @@ internal data class toast_window_spec(
     val height_px: Int,
     val offset_px: Int,
     val secure: Boolean,
+    val clearance_px: Int = 0,
 )
+
+internal fun toast_clearance_above(
+    minimum_px: Int,
+    tallest_bar_px: Int,
+    navigation_px: Int,
+    bottom_inset_px: Int,
+): Int {
+    if (tallest_bar_px <= 0) return minimum_px
+    return maxOf(minimum_px, navigation_px + tallest_bar_px - bottom_inset_px)
+}
+
+internal fun toast_window_spec_for(
+    edge: ToastEdge,
+    status_top_px: Int,
+    bottom_inset_px: Int,
+    clearance_px: Int,
+    band_px: Int,
+): toast_window_spec = if (edge == ToastEdge.top) {
+    toast_window_spec(edge, status_top_px + band_px, status_top_px, secure = false)
+} else {
+    toast_window_spec(
+        edge,
+        bottom_inset_px + clearance_px + band_px,
+        bottom_inset_px,
+        secure = false,
+        clearance_px = clearance_px,
+    )
+}
 
 internal fun toast_hidden_offset(edge: ToastEdge, card_height_px: Float, margin_px: Float): Float =
     toast_enter_sign(edge) * (card_height_px + margin_px)
