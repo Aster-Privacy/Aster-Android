@@ -26,7 +26,19 @@ import org.astermail.android.api.send.ExternalAttachmentPayload
 internal const val DRAFT_MAX_SIZE_BYTES = 52_428_800L
 internal const val DRAFT_MAX_ATTACHMENT_COUNT = 100
 internal const val DRAFT_ATTACHMENTS_KEY = "attachments"
+internal const val DRAFT_MAX_ATTACHMENT_BYTES = DRAFT_MAX_SIZE_BYTES * 9L / 16L
 private const val DRAFT_CIPHER_OVERHEAD_BYTES = 44L
+
+sealed interface DraftAttachmentProblem {
+    data class Unreadable(val name: String) : DraftAttachmentProblem
+    data object TooLarge : DraftAttachmentProblem
+    data object TooMany : DraftAttachmentProblem
+}
+
+data class DraftAttachmentLoad(
+    val payloads: List<ExternalAttachmentPayload> = emptyList(),
+    val problem: DraftAttachmentProblem? = null,
+)
 
 data class DraftAttachmentFile(
     val path: String,

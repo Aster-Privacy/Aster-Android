@@ -9613,6 +9613,7 @@ class MailRepository @Inject constructor(
         send_owner: String? = null,
         strict_version: Boolean = false,
         hold_if_refused: Boolean = true,
+        on_attachments_left_out: (() -> Unit)? = null,
     ): Result<String> = runCatching {
         if (!send_owner_holds(send_owner)) throw org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException(null)
         fun envelope_for(list: List<ExternalAttachmentPayload>): String = build_envelope_json(
@@ -9639,6 +9640,7 @@ class MailRepository @Inject constructor(
             val sealed = with_attachments_sealed ?: encrypt_draft_envelope(envelope_for(emptyList()))
             Triple(with_attachments_sealed, sealed, content_hash_of(sealed.first))
         }
+        if (attachments.isNotEmpty() && sealed_with_attachments == null) on_attachments_left_out?.invoke()
         val stored_attachment_count = if (sealed_with_attachments != null) attachments.size else 0
         val (encrypted_envelope, envelope_nonce) = sealed_envelope
 
