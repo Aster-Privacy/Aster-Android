@@ -32,8 +32,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -52,7 +56,45 @@ import org.astermail.android.ui.common.aster_modal_sheet
 import org.astermail.android.ui.common.sheet_container_color
 
 internal object translation_requests {
+    private val open_bodies = mutableStateListOf<String>()
+
     var pending by mutableStateOf<String?>(null)
+        private set
+
+    fun can_translate(body_key: String): Boolean = body_key in open_bodies
+
+    fun request(body_key: String) {
+        if (can_translate(body_key)) pending = body_key
+    }
+
+    fun take(body_key: String): Boolean {
+        if (pending != body_key) return false
+        pending = null
+        return true
+    }
+
+    fun body_opened(body_key: String) {
+        open_bodies.add(body_key)
+    }
+
+    fun body_closed(body_key: String) {
+        open_bodies.remove(body_key)
+        if (!can_translate(body_key)) take(body_key)
+    }
+}
+
+@Composable
+internal fun translation_request_effect(body_key: String, enabled: Boolean, on_request: () -> Unit) {
+    val current_on_request by rememberUpdatedState(on_request)
+    DisposableEffect(body_key, enabled) {
+        if (enabled) translation_requests.body_opened(body_key)
+        onDispose {
+            if (enabled) translation_requests.body_closed(body_key)
+        }
+    }
+    LaunchedEffect(translation_requests.pending, body_key, enabled) {
+        if (enabled && translation_requests.take(body_key)) current_on_request()
+    }
 }
 
 internal sealed interface manual_translation_step {

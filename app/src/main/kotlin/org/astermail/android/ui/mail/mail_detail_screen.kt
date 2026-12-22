@@ -3181,14 +3181,11 @@ private fun detail_overlays(
                     }
                 },
             on_translate = action_target_id
-                ?.takeIf { id ->
-                    org.astermail.android.translation.translation_supported &&
-                        messages.any { it.id == id && !it.is_undecryptable }
-                }
+                ?.takeIf { id -> translation_requests.can_translate(id) }
                 ?.let { id ->
                     {
                         show_action_sheet = false
-                        translation_requests.pending = id
+                        translation_requests.request(id)
                     }
                 },
             on_snooze = {
@@ -9035,13 +9032,11 @@ internal fun email_html_view(
         }
     }
 
-    LaunchedEffect(translation_requests.pending) {
-        if (translation_requests.pending != translation_memo_key) return@LaunchedEffect
-        translation_requests.pending = null
-        if (org.astermail.android.translation.translation_supported && translation_enabled && html.isNotEmpty()) {
-            translation_scope.launch { begin_manual_translation() }
-        }
-    }
+    translation_request_effect(
+        body_key = translation_memo_key,
+        enabled = org.astermail.android.translation.translation_supported && translation_enabled && html.isNotEmpty(),
+        on_request = { translation_scope.launch { begin_manual_translation() } },
+    )
 
     if (show_translation_source) {
         translation_source_sheet(
