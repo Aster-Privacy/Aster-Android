@@ -501,6 +501,7 @@ class AsterApplication : Application(), ImageLoaderFactory, androidx.work.Config
             .addInterceptor(org.astermail.android.api.network.idle_connections.await_reset)
             .addInterceptor(bearer_interceptor(token_store, api_host))
             .addInterceptor(lockdown_interceptor(api_host))
+            .addNetworkInterceptor(org.astermail.android.notifications.sender_picture_redirect_guard())
             .build()
         image_http_client = ok_http
 
