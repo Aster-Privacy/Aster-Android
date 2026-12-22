@@ -24,6 +24,12 @@ package org.astermail.android.ui.mail.screenshots
 import android.app.Application
 import android.content.pm.ActivityInfo
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -79,7 +85,7 @@ class TagPickerCreateTest {
         encrypted_color = "#3b82f6",
     )
 
-    private fun show(items: List<TagItem>) {
+    private fun show(items: List<TagItem>, applied: Set<String> = emptySet()) {
         rule.setContent {
             AsterTheme(use_dark_theme = false) {
                 tag_picker_sheet(
@@ -88,6 +94,7 @@ class TagPickerCreateTest {
                     items = items,
                     on_close = { closes += 1 },
                     on_pick = { picked += it.tag_token },
+                    applied_tokens = applied,
                     on_create = { name, _, _, _ -> created += name },
                 )
             }
@@ -132,5 +139,14 @@ class TagPickerCreateTest {
         assertEquals(0, closes)
         rule.onNodeWithContentDescription(text(R.string.delete_label)).assertDoesNotExist()
         rule.onNodeWithText(text(R.string.delete_label)).assertDoesNotExist()
+    }
+
+    @Test
+    fun screen_readers_hear_which_labels_are_applied() {
+        show(listOf(tag("Work"), tag("Travel")), applied = setOf("Work"))
+        val is_checkbox = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox)
+
+        rule.onNodeWithText("Work").assert(is_checkbox).assertIsOn()
+        rule.onNodeWithText("Travel").assert(is_checkbox).assertIsOff()
     }
 }

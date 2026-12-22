@@ -192,6 +192,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.pluralStringResource
@@ -7207,7 +7208,11 @@ internal fun tag_picker_sheet(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { on_pick(item) }
+                            .toggleable(
+                                value = item.tag_token in applied_tokens,
+                                role = Role.Checkbox,
+                                onValueChange = { on_pick(item) },
+                            )
                             .padding(horizontal = AsterSpacing.xl, vertical = AsterSpacing.md),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
