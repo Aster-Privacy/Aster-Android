@@ -38,7 +38,7 @@
     <string name="search_keywords_aliases">alias, ocultar mi correo, correo enmascarado, desechable, temporal</string>
     <string name="search_keywords_domains">dominio personalizado, dominio propio, comprar dominio</string>
     <string name="search_keywords_referral">invitar, invitar amigos, compartir, recompensas, recomendar</string>
-    <string name="search_keywords_family">plan familiar, miembros, niños, hijos, hogar</string>
+    <string name="search_keywords_family">plan familiar, miembros, niños, hijos, hogar, invitación, invitar, unirse</string>
     <string name="search_keywords_trusted_devices">dispositivos, teléfono, ordenador, dispositivos conocidos</string>
     <string name="search_keywords_link_device">emparejar, código QR, vincular teléfono, escanear</string>
     <string name="search_keywords_privacy">rastreo, rastreadores, datos, confirmaciones de lectura</string>

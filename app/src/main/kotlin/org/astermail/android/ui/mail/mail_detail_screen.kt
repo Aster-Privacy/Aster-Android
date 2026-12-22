@@ -3359,7 +3359,15 @@ private fun detail_overlays(
                 }
             }
         }
-        if (settings_state.preferences?.warn_suspicious_links == false) {
+        if (org.astermail.android.family.parse_family_invite(link) != null) {
+            LaunchedEffect(link) {
+                pending_link = null
+                context.startActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse(link), context, org.astermail.android.MainActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                )
+            }
+        } else if (settings_state.preferences?.warn_suspicious_links == false) {
             LaunchedEffect(link) { open_external_link() }
         } else {
             org.astermail.android.design.components.AsterAlertDialog(

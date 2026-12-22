@@ -186,6 +186,7 @@ class AuthRepository @Inject constructor(
     private val external_pgp_key_store: dagger.Lazy<org.astermail.android.crypto.ExternalPgpKeyStore>,
     private val guard_device_store: dagger.Lazy<org.astermail.android.guard.GuardDeviceStore>,
     private val app_lock_store: dagger.Lazy<org.astermail.android.security.AppLockStore>,
+    private val family_invites: dagger.Lazy<org.astermail.android.family.FamilyInvitesController>,
     @ApplicationContext private val context: Context,
 ) {
 
@@ -2338,11 +2339,21 @@ class AuthRepository @Inject constructor(
         Unit
     }
 
-    suspend fun logout(): Result<Unit> = sign_out(remove_account = true)
+    suspend fun logout(): Result<Unit> {
+        forget_family_link()
+        return sign_out(remove_account = true)
+    }
+
+    private suspend fun forget_family_link() {
+        withContext(NonCancellable) { runCatching { family_invites.get().forget_link() } }
+    }
 
     suspend fun force_sign_out(expected_account_id: String? = null): Result<Unit> {
         val previous_id = session_key_store.get_user_id()
         if (expected_account_id != null && !same_account(expected_account_id, previous_id)) return Result.success(Unit)
+        previous_id?.let { ended_id ->
+            withContext(NonCancellable) { runCatching { family_invites.get().end_session(ended_id) } }
+        }
         val result = sign_out(remove_account = false, expected_account_id = expected_account_id)
         if (!_is_signed_in.value) {
             _session_expired.value = true
@@ -2353,6 +2364,7 @@ class AuthRepository @Inject constructor(
     }
 
     suspend fun logout_all(): Result<Unit> = withContext(NonCancellable) {
+        forget_family_link()
         withContext(Dispatchers.IO) {
             runCatching {
                 var remaining = account_store.count() + 1

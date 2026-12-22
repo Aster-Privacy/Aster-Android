@@ -28,6 +28,11 @@ import org.junit.Test
 class LiveSyncFrameTest {
 
     @Test
+    fun parses_a_family_change() {
+        assertEquals(LiveSyncFrame.family_changed, parse_live_sync_frame("""{"type":"family_changed"}"""))
+    }
+
+    @Test
     fun parses_read_state_mutation() {
         val frame = """{"type":"mail_mutation","action":"update_metadata","item_ids":["a"]}"""
         assertEquals(LiveSyncFrame.mail_mutation, parse_live_sync_frame(frame))

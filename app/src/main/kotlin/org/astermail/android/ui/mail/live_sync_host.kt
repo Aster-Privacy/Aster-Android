@@ -55,6 +55,8 @@ fun live_sync_host(
     active: Boolean,
     on_folders_changed: () -> Unit,
     on_tags_changed: () -> Unit,
+    on_family_changed: () -> Unit,
+    on_connected: () -> Unit,
 ) {
     if (!active) return
     val context = LocalContext.current
@@ -65,6 +67,8 @@ fun live_sync_host(
     }
     val folders_changed by rememberUpdatedState(on_folders_changed)
     val tags_changed by rememberUpdatedState(on_tags_changed)
+    val family_changed by rememberUpdatedState(on_family_changed)
+    val connected by rememberUpdatedState(on_connected)
     val lifecycle_owner = LocalLifecycleOwner.current
     LaunchedEffect(lifecycle_owner, socket) {
         lifecycle_owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -83,9 +87,14 @@ fun live_sync_host(
                                 live_sync_hub.mark_activity()
                                 tags_changed()
                             }
+                            LiveSyncEvent.family_changed -> {
+                                live_sync_hub.mark_activity()
+                                family_changed()
+                            }
                             LiveSyncEvent.connected -> {
                                 folders_changed()
                                 tags_changed()
+                                connected()
                                 live_sync_hub.dispatch_event(event)
                             }
                             else -> live_sync_hub.dispatch_event(event)
