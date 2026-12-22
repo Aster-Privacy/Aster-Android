@@ -72,6 +72,7 @@ import org.astermail.android.design.AsterEasing
 import org.astermail.android.design.AsterSpring
 import org.astermail.android.design.aster_reduce_motion
 import org.astermail.android.mail.folder_keeps_archived
+import org.astermail.android.mail.folder_label_token
 
 const val swipe_claim_slop_multiplier = 1f
 const val swipe_dominance_ratio = 1.2f
@@ -114,7 +115,8 @@ fun is_removing_swipe_action(action: String): Boolean = action in setOf(
     "restore_trash", "unmark_spam", "delete_permanent",
 )
 
-fun archive_removes_row(folder: String): Boolean = !folder_keeps_archived(folder)
+fun archive_removes_row(folder: String): Boolean =
+    folder_label_token(folder) != null || !folder_keeps_archived(folder)
 
 fun swipe_action_removes_row(action: String, folder: String): Boolean =
     is_removing_swipe_action(action) && (action != "archive" || archive_removes_row(folder))
