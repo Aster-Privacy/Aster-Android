@@ -36,6 +36,7 @@
     <string name="remove">移除</string>
     <string name="revoke">撤销</string>
     <string name="unsubscribe">取消订阅</string>
+    <string name="unsubscribe_keep">保留</string>
 
     <string name="welcome_tagline">欢迎使用 Aster</string>
     <string name="welcome_subtitle">私密、便捷的加密邮件。</string>
