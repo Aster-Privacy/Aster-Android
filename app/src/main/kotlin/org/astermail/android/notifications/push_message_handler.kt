@@ -90,8 +90,7 @@ fun handle_reaction_added(context: Context, frame: ReactionFrame): PushResult {
     val app_lock_hides = runCatching { entry.app_lock_store().hides_notification_content() }.getOrDefault(true)
     val is_locked = org.astermail.android.security.LockdownStore.is_enabled(context) || app_lock_hides
     if (!is_locked) {
-        if (!MailPollingWorker.protected_folder_state_known(context)) return PushResult.NeedsFetch
-        if (MailPollingWorker.protected_folder_tokens(context).isNotEmpty()) return PushResult.NeedsFetch
+        if (MailPollingWorker.protected_folder_tokens(context)?.isEmpty() != true) return PushResult.NeedsFetch
         if (MailPollingWorker.muted_folder_tokens(context).isNotEmpty()) return PushResult.NeedsFetch
         if (MailPollingWorker.muted_notification_categories(context).isNotEmpty()) return PushResult.NeedsFetch
     }
@@ -262,10 +261,7 @@ fun handle_push_payload(context: Context, payload: String): PushResult {
         return post_push_generic(context, pushed_item_id)
     }
     if (type == "wake") return PushResult.NeedsFetch
-    if (!MailPollingWorker.protected_folder_state_known(context)) {
-        return PushResult.NeedsFetch
-    }
-    if (MailPollingWorker.protected_folder_tokens(context).isNotEmpty()) {
+    if (MailPollingWorker.protected_folder_tokens(context)?.isEmpty() != true) {
         return PushResult.NeedsFetch
     }
     if (MailPollingWorker.muted_folder_tokens(context).isNotEmpty()) {

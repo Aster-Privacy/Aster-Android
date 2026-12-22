@@ -25,12 +25,23 @@ import android.content.Context
 import android.content.SharedPreferences
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
 import org.astermail.android.api.mail.MailItem
 import org.astermail.android.mail.InboxItem
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 class NotificationCountTest {
+
+    @Before
+    fun set_up() = mockkObject(MailPollingWorker.Companion)
+
+    @After
+    fun tear_down() = unmockkObject(MailPollingWorker.Companion)
 
     private fun fake_context(stored: Map<String, Any>): Context {
         val prefs = mockk<SharedPreferences>(relaxed = true)
@@ -66,7 +77,14 @@ class NotificationCountTest {
 
     @Test
     fun `mail in a muted folder is left out of the count`() {
-        val context = fake_context(mapOf("muted_folder_tokens" to "tok_muted"))
+        val context = fake_context(
+            mapOf(
+                "muted_folder_tokens" to "tok_muted",
+                "protected_folder_tokens_known" to true,
+                "protected_folder_tokens_account" to "account-a",
+            ),
+        )
+        every { MailPollingWorker.current_account_tag(any()) } returns "account-a"
         val items = listOf(
             item("a"),
             item("b", folder_token = "tok_muted"),
@@ -76,6 +94,15 @@ class NotificationCountTest {
         val eligible = MailPollingWorker.pick_notifiable_candidates(context, items)
         assertEquals(listOf("a", "d"), eligible.map { it.id })
         assertEquals(2, MailPollingWorker.generic_notification_count(inbox_arrivals = 0, eligible = eligible.size, page_limit = 5))
+    }
+
+    @Test
+    fun `mail in a folder gets a generic notification until the folder list is known`() {
+        val context = fake_context(emptyMap())
+        val items = listOf(item("a", folder_token = "tok_other"))
+
+        assertTrue(MailPollingWorker.pick_notifiable_candidates(context, items).isEmpty())
+        assertTrue(MailPollingWorker.has_protected_candidate(context, items))
     }
 
     @Test

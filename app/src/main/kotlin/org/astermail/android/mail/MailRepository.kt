@@ -571,6 +571,7 @@ data class AttachmentMeta(
     val is_placeholder: Boolean = false,
     val is_unverified: Boolean = false,
     val verification_failed: Boolean = false,
+    val is_plain_details: Boolean = false,
 )
 
 data class DecryptedReaction(
@@ -6798,6 +6799,7 @@ class MailRepository @Inject constructor(
             is_placeholder = filename == null,
             is_unverified = row_unverified && shows_row_fields,
             verification_failed = row_meta?.verification_failed == true && shows_row_fields,
+            is_plain_details = row_meta?.is_plain_details == true && shows_row_fields,
         )
     }
 
@@ -7086,7 +7088,7 @@ class MailRepository @Inject constructor(
 
     private fun attachment_row_unverified(mail_item_id: String?, seq_num: Int?, meta: AttachmentMeta): Boolean {
         if (meta.verification_failed) return true
-        if (!InboundAttachmentKeyStore.is_sealed(mail_item_id)) return false
+        if (!InboundAttachmentKeyStore.is_sealed(mail_item_id)) return meta.is_plain_details
         return InboundAttachmentKeyStore.entry(mail_item_id, seq_num)?.sealed != true
     }
 
@@ -11110,7 +11112,11 @@ class MailRepository @Inject constructor(
             if (row_key.isNullOrBlank() || json.opt("filename") !is String || json.opt("content_type") !is String) {
                 return null
             }
-            parse_attachment_meta_json(raw)?.copy(session_key = ROW_KEY_MARK + row_key, is_unverified = true)
+            parse_attachment_meta_json(raw)?.copy(
+                session_key = ROW_KEY_MARK + row_key,
+                is_unverified = true,
+                is_plain_details = true,
+            )
         }.getOrNull()
 
         fun read_imported_attachment_meta(encrypted_meta: String): AttachmentMeta? = runCatching {
@@ -11119,7 +11125,7 @@ class MailRepository @Inject constructor(
             if (json.opt("session_key") != "" || json.opt("filename") !is String || json.opt("content_type") !is String) {
                 return null
             }
-            parse_attachment_meta_json(raw)?.copy(is_unverified = true)
+            parse_attachment_meta_json(raw)?.copy(is_unverified = true, is_plain_details = true)
         }.getOrNull()
 
         private fun is_imported_file(stored: ByteArray, envelope_key: String, used_key: String, size: Long?): Boolean =
