@@ -152,4 +152,5 @@
     <string name="rules_local_stopped">توقف فحص الرسائل المشفّرة: فُحصت %1$s، وتم تحديث %2$s.</string>
     <string name="rules_local_failed">تعذّر تحديث بعض الرسائل المشفّرة. حاول مرة أخرى.</string>
     <string name="rules_local_unsupported">تستخدم هذه القاعدة شروطًا لا يمكن التحقق منها إلا على الخادم، لذا لا يمكنها فرز الرسائل المشفّرة.</string>
+    <string name="rules_toggle_from_script">هذه القاعدة مصدرها نص برمجي. لتشغيلها أو إيقافها، عدّل النص البرمجي.</string>
 </resources>

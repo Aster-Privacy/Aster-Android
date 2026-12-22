@@ -3986,6 +3986,8 @@
     <string name="review_keys_left_locked">As suas chaves de encriptação são mantidas, mas continuam bloqueadas com a palavra-passe anterior. Para ler o seu correio, selecione Recuperar dados no aviso e introduza essa palavra-passe.</string>
     <string name="date_headers">Cabeçalhos de data</string>
     <string name="date_headers_description">Agrupa os e-mails sob cabeçalhos como Hoje, Ontem e Semana passada. Cada cabeçalho pode recolher o seu grupo.</string>
+    <string name="show_label_unread_count">Mostrar o número de não lidos nas etiquetas</string>
+    <string name="show_label_unread_count_description">Mostra o número de conversas não lidas junto a cada etiqueta na barra lateral.</string>
     <string name="date_group_today">Hoje</string>
     <string name="date_group_yesterday">Ontem</string>
     <string name="date_group_this_week">Esta semana</string>

@@ -399,13 +399,20 @@ fun guard_setup_screen(
                 },
             ) {
                 val notice_text = guard_setup_notice_text(state)
-                val code_notice = guard_setup_notice_on_code(state)
+                val on_code = guard_setup_notice_on_code(state)
+                val on_password_field = !on_code && guard_setup_notice_on_password(state)
+                val screen_notice = notice_text.takeUnless { on_code || on_password_field }
+                    ?: guard_passkey_failure_text(state.passkey_failure)
+                screen_notice?.let {
+                    error_banner(it)
+                    Spacer(Modifier.height(AsterSpacing.md))
+                }
                 AsterTextField(
                     value = state.password,
                     onValueChange = on_password,
                     modifier = Modifier.fillMaxWidth(),
                     label = stringResource(R.string.guard_setup_password_label),
-                    error_text = notice_text.takeUnless { code_notice } ?: guard_passkey_failure_text(state.passkey_failure),
+                    error_text = notice_text.takeIf { on_password_field },
                     keyboard_options = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                     visual_transformation = PasswordVisualTransformation(),
                 )
@@ -416,7 +423,7 @@ fun guard_setup_screen(
                         onValueChange = on_totp,
                         modifier = Modifier.fillMaxWidth(),
                         label = stringResource(R.string.guard_setup_totp_label),
-                        error_text = notice_text.takeIf { code_notice },
+                        error_text = notice_text.takeIf { on_code },
                         keyboard_options = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                     )
                 }
@@ -607,13 +614,18 @@ internal fun guard_setup_phase_failure(phase: guard_setup_phase?): Int = when (p
     null -> R.string.guard_setup_failed
 }
 
+internal fun guard_setup_failure_lead(state: guard_setup_ui): Int? {
+    val covered = state.error != null &&
+        (state.failed_phase == null || state.error.res == R.string.guard_error_keys_not_saved)
+    return if (covered) null else guard_setup_phase_failure(state.failed_phase)
+}
+
 @Composable
 private fun guard_setup_notice_text(state: guard_setup_ui): String? {
     state.error?.takeIf { it.step_up_field != null && state.notice != null }?.let { return it.resolve() }
     if (state.notice != guard_setup_notice.failed) return guard_setup_notice_text(state.notice)
-    val lead = stringResource(guard_setup_phase_failure(state.failed_phase))
-    val detail = state.error?.resolve()
-    return if (state.failed_phase != null && detail != null) "$lead $detail" else detail ?: lead
+    val lead = guard_setup_failure_lead(state)?.let { stringResource(it) }
+    return listOfNotNull(lead, state.error?.resolve()).joinToString(" ")
 }
 
 @Composable

@@ -228,6 +228,7 @@ data class drawer_label_item(
     val has_next: Boolean = false,
     val parent_token: String? = null,
     val blocked_parent_tokens: Set<String> = emptySet(),
+    val count: Int = 0,
 )
 
 data class label_menu_actions(
@@ -823,6 +824,7 @@ fun DrawerContent(
                                                     depth = item.depth,
                                                     trail = item.trail,
                                                     has_next = item.has_next,
+                                                    count = item.count,
                                                 )
                                                 label_actions_menu(
                                                     item = item,
@@ -3092,7 +3094,7 @@ private fun special_offer_drawer_entry(
 }
 
 @Composable
-private fun drawer_row(
+internal fun drawer_row(
     icon: ImageVector,
     label: String,
     count: Int,
@@ -3217,7 +3219,7 @@ private fun count_badge(value: Int, emphasized: Boolean, selected: Boolean) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun drawer_label_row(
+internal fun drawer_label_row(
     color: Color,
     label: String,
     icon: ImageVector,
@@ -3227,6 +3229,7 @@ private fun drawer_label_row(
     depth: Int = 0,
     trail: List<Boolean> = emptyList(),
     has_next: Boolean = false,
+    count: Int = 0,
 ) {
     val colors = AsterMaterial.colors
     val bg by animateColorAsState(
@@ -3273,6 +3276,9 @@ private fun drawer_label_row(
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
+        if (count > 0) {
+            count_badge(value = count, emphasized = true, selected = selected)
+        }
     }
 }
 

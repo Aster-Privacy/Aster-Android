@@ -152,4 +152,5 @@
     <string name="rules_local_stopped">Se detuvo la comprobación de mensajes cifrados: %1$s comprobados, actualizados: %2$s.</string>
     <string name="rules_local_failed">No se pudieron actualizar algunos mensajes cifrados. Inténtalo de nuevo.</string>
     <string name="rules_local_unsupported">Esta regla usa condiciones que solo el servidor puede comprobar, así que no puede ordenar mensajes cifrados.</string>
+    <string name="rules_toggle_from_script">Esta regla proviene de un script. Para activarla o desactivarla, edita el script.</string>
 </resources>

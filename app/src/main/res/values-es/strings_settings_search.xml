@@ -24,6 +24,7 @@
     <string name="search_keywords_mail_rules">filtro, filtros, filtro de correo, regla, reglas, automatización, ordenar correo</string>
     <string name="search_keywords_sender_filters">spam, correo no deseado, darse de baja, remitentes, boletines</string>
     <string name="search_keywords_labels">etiquetas, etiqueta de color, categorizar</string>
+    <string name="search_keywords_more_label_unread">no leídos, número de no leídos, contador, contador de etiquetas, números en etiquetas, barra lateral</string>
     <string name="search_keywords_folders">directorios, organizar, buzón</string>
     <string name="search_keywords_import">migrar, migración, transferir, mover correo</string>
     <string name="search_keywords_export">copia de seguridad, descargar, archivo, guardar correo</string>

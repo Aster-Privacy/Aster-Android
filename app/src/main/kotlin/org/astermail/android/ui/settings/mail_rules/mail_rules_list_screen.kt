@@ -68,6 +68,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -208,7 +210,7 @@ fun MailRulesListScreen(
                                         applied_count = maxOf(rule.applied_count, state.applied_counts[rule.id] ?: 0L),
                                         folder_names = folder_names,
                                         on_open = { on_edit(rule.id) },
-                                        on_toggle = { vm.toggle_enabled(rule.id) },
+                                        on_toggle = { enabled -> vm.set_enabled(rule.id, enabled) },
                                         on_duplicate = { vm.duplicate_rule(rule.id, copy_suffix) },
                                         on_delete = { vm.delete_rule(rule.id) },
                                         on_run = { vm.run_on_existing(rule.id) },
@@ -449,7 +451,7 @@ private fun rule_row(
     applied_count: Long,
     folder_names: Map<String, String>,
     on_open: () -> Unit,
-    on_toggle: () -> Unit,
+    on_toggle: (Boolean) -> Unit,
     on_duplicate: () -> Unit,
     on_delete: () -> Unit,
     on_run: () -> Unit,
@@ -566,7 +568,8 @@ private fun rule_row(
         Spacer(Modifier.width(AsterSpacing.sm))
         AsterSwitch(
             checked = rule.enabled,
-            onCheckedChange = { on_toggle() },
+            onCheckedChange = on_toggle,
+            modifier = Modifier.semantics { contentDescription = rule.name },
         )
         Box {
             IconButton(onClick = { menu_open = true }) {

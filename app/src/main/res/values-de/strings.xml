@@ -3961,6 +3961,8 @@
     <string name="review_keys_left_locked">Deine Verschlüsselungsschlüssel bleiben erhalten, sind aber noch mit deinem vorherigen Passwort gesperrt. Um deine E-Mails zu lesen, wähle im Banner Daten wiederherstellen und gib dieses Passwort ein.</string>
     <string name="date_headers">Datumsüberschriften</string>
     <string name="date_headers_description">Gruppiert E-Mails unter Überschriften wie Heute, Gestern und Letzte Woche. Jede Gruppe lässt sich über ihre Überschrift einklappen.</string>
+    <string name="show_label_unread_count">Anzahl ungelesener Unterhaltungen bei Labels anzeigen</string>
+    <string name="show_label_unread_count_description">Zeigt in der Seitenleiste neben jedem Label die Anzahl der ungelesenen Unterhaltungen an.</string>
     <string name="date_group_today">Heute</string>
     <string name="date_group_yesterday">Gestern</string>
     <string name="date_group_this_week">Diese Woche</string>

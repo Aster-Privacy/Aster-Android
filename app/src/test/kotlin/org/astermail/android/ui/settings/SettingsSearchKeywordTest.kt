@@ -93,4 +93,12 @@ class SettingsSearchKeywordTest {
         assertFalse(UpgradeStore.is_uncapped("aliases"))
         assertFalse(UpgradeStore.is_uncapped(null))
     }
+
+    @Test
+    fun label_unread_queries_open_the_labels_screen() {
+        listOf("show unread count", "unread badge", "label count", "tag count").forEach { query ->
+            val top = settings_search_fixture.search(query).take(3).map { it.candidate.screen_id }
+            assertTrue(query, "labels" in top)
+        }
+    }
 }

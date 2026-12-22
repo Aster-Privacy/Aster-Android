@@ -3986,6 +3986,8 @@
     <string name="review_keys_left_locked">Le chiavi di crittografia vengono conservate, ma restano bloccate con la password precedente. Per leggere la posta, seleziona Recupera dati nel banner e inserisci quella password.</string>
     <string name="date_headers">Intestazioni per data</string>
     <string name="date_headers_description">Raggruppa le email sotto intestazioni come Oggi, Ieri e Settimana scorsa. Ogni gruppo si può comprimere dalla sua intestazione.</string>
+    <string name="show_label_unread_count">Mostra il numero di non letti sulle etichette</string>
+    <string name="show_label_unread_count_description">Mostra il numero di conversazioni non lette accanto a ogni etichetta nella barra laterale.</string>
     <string name="date_group_today">Oggi</string>
     <string name="date_group_yesterday">Ieri</string>
     <string name="date_group_this_week">Questa settimana</string>

@@ -152,4 +152,5 @@
     <string name="rules_local_stopped">Stopped checking encrypted messages: %1$s checked, %2$s updated.</string>
     <string name="rules_local_failed">Some encrypted messages couldn\'t be updated. Try again.</string>
     <string name="rules_local_unsupported">This rule uses conditions that only the server can check, so it can\'t sort encrypted messages.</string>
+    <string name="rules_toggle_from_script">This rule comes from a script. To turn it on or off, edit the script.</string>
 </resources>

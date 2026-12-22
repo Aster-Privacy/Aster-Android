@@ -152,4 +152,5 @@
     <string name="rules_local_stopped">Şifreli ileti denetimi durduruldu: %1$s denetlendi, güncellenen: %2$s.</string>
     <string name="rules_local_failed">Bazı şifreli iletiler güncellenemedi. Tekrar deneyin.</string>
     <string name="rules_local_unsupported">Bu kural yalnızca sunucunun denetleyebildiği koşullar kullanıyor, bu yüzden şifreli iletileri sıralayamaz.</string>
+    <string name="rules_toggle_from_script">Bu kural bir betikten geliyor. Açmak veya kapatmak için betiği düzenleyin.</string>
 </resources>

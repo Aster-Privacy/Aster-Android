@@ -4095,6 +4095,8 @@
     <string name="review_keys_left_locked">تم الاحتفاظ بمفاتيح التشفير لكنها لا تزال مقفلة بكلمة المرور السابقة. لقراءة بريدك، اختر استعادة البيانات في الشريط وأدخل كلمة المرور تلك.</string>
     <string name="date_headers">عناوين التاريخ</string>
     <string name="date_headers_description">يجمع الرسائل تحت عناوين مثل اليوم وأمس والأسبوع الماضي. يمكن طي كل مجموعة من عنوانها.</string>
+    <string name="show_label_unread_count">إظهار عدد غير المقروء على التصنيفات</string>
+    <string name="show_label_unread_count_description">يعرض عدد المحادثات غير المقروءة بجانب كل تصنيف في الشريط الجانبي.</string>
     <string name="date_group_today">اليوم</string>
     <string name="date_group_yesterday">أمس</string>
     <string name="date_group_this_week">هذا الأسبوع</string>
