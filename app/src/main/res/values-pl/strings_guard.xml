@@ -369,7 +369,7 @@
     <string name="guard_rotate_prompt_subtitle">Zastąp kod ratunkowy</string>
     <string name="guard_rotate_done_title">Kod ratunkowy zastąpiony</string>
     <string name="guard_rotate_done_body">Stary kod ratunkowy już nie działa. Przechowuj nowy offline w bezpiecznym miejscu.</string>
-    <string name="guard_passkey_use">Use a passkey</string>
+    <string name="guard_passkey_use">Użyj klucza dostępu</string>
     <string name="guard_changes_skip_passkey">Skip the wait with a passkey</string>
     <string name="guard_passkey_interrupted">The passkey request was interrupted. Try again.</string>
     <string name="guard_passkey_none">No passkey for this account is saved on this device. Use your password instead.</string>

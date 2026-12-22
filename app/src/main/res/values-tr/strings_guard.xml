@@ -351,7 +351,7 @@
     <string name="guard_rotate_prompt_subtitle">Kurtarma kodunuzu değiştirin</string>
     <string name="guard_rotate_done_title">Kurtarma kodu değiştirildi</string>
     <string name="guard_rotate_done_body">Eski kurtarma kodunuz artık çalışmıyor. Yeni kodu çevrimdışı ve güvenli bir yerde saklayın.</string>
-    <string name="guard_passkey_use">Use a passkey</string>
+    <string name="guard_passkey_use">Geçiş anahtarı kullan</string>
     <string name="guard_changes_skip_passkey">Skip the wait with a passkey</string>
     <string name="guard_passkey_interrupted">The passkey request was interrupted. Try again.</string>
     <string name="guard_passkey_none">No passkey for this account is saved on this device. Use your password instead.</string>

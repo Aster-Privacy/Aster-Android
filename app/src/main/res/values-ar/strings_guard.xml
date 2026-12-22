@@ -387,7 +387,7 @@
     <string name="guard_rotate_prompt_subtitle">استبدل رمز الإنقاذ</string>
     <string name="guard_rotate_done_title">تم استبدال رمز الإنقاذ</string>
     <string name="guard_rotate_done_body">لم يعد رمز الإنقاذ القديم يعمل. احفظ الرمز الجديد في مكان آمن غير متصل بالإنترنت.</string>
-    <string name="guard_passkey_use">Use a passkey</string>
+    <string name="guard_passkey_use">استخدام مفتاح مرور</string>
     <string name="guard_changes_skip_passkey">Skip the wait with a passkey</string>
     <string name="guard_passkey_interrupted">The passkey request was interrupted. Try again.</string>
     <string name="guard_passkey_none">No passkey for this account is saved on this device. Use your password instead.</string>

@@ -80,6 +80,8 @@ import org.astermail.android.ui.guard.guard_entry_ui
 import org.astermail.android.ui.guard.guard_action_notice
 import org.astermail.android.ui.guard.guard_panic_screen
 import org.astermail.android.ui.guard.guard_panic_state
+import org.astermail.android.ui.guard.guard_rotate_rescue_screen
+import org.astermail.android.ui.guard.guard_rotate_ui
 import org.astermail.android.ui.guard.guard_security_row
 import org.astermail.android.ui.guard.guard_setup_notice
 import org.astermail.android.ui.guard.guard_setup_phase
@@ -296,6 +298,50 @@ class GuardScreenshotTest(private val dark: Boolean) {
     @Test
     fun setup_20_join_keys_not_saved() = shoot("setup_20_join_keys_not_saved") {
         setup(guard_setup_ui(step = guard_setup_step.failed, error = guard_error_message_for(GuardKeysNotSavedException())))
+    }
+
+    @Test
+    @Config(qualifiers = "ar-ldrtl-w411dp-h891dp-xxhdpi")
+    fun setup_21_key_lost_ar() = shoot("setup_21_key_lost_ar") { setup(identity_check(guard_setup_notice.key_lost)) }
+
+    @Test
+    @Config(qualifiers = "ar-ldrtl-w411dp-h891dp-xxhdpi")
+    fun setup_22_keys_not_saved_ar() = shoot("setup_22_keys_not_saved_ar") {
+        setup(
+            identity_check(
+                guard_setup_notice.failed,
+                guard_setup_phase.register,
+                guard_error_message_for(GuardKeysNotSavedException()),
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "ar-ldrtl-w411dp-h891dp-xxhdpi")
+    fun setup_23_wrong_password_ar() = shoot("setup_23_wrong_password_ar") {
+        setup(identity_check(guard_setup_notice.wrong_password))
+    }
+
+    @Test
+    @Config(qualifiers = "ar-ldrtl-w411dp-h891dp-xxhdpi")
+    fun setup_24_code_used_ar() = shoot("setup_24_code_used_ar") {
+        setup(identity_check(guard_setup_notice.totp_used).copy(show_totp = true))
+    }
+
+    @Test
+    @Config(qualifiers = "ar-ldrtl-w411dp-h891dp-xxhdpi")
+    fun rotate_01_passkey_ar() = shoot("rotate_01_passkey_ar") {
+        guard_rotate_rescue_screen(
+            state = guard_rotate_ui(rescue_code = rescue_code),
+            on_save_file = {},
+            on_print = {},
+            on_copy = {},
+            on_confirm_input = {},
+            on_password = {},
+            on_totp = {},
+            on_submit = {},
+            on_back = {},
+        )
     }
 
     @Test

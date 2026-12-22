@@ -167,6 +167,12 @@ fun guard_setup_notice_on_code(state: guard_setup_ui): Boolean = state.show_totp
         (state.notice != null && state.error?.step_up_field == guard_step_up_field.code)
     )
 
+fun guard_setup_notice_on_password(state: guard_setup_ui): Boolean = when (state.error?.step_up_field) {
+    null -> state.notice == guard_setup_notice.wrong_password
+    guard_step_up_field.password -> state.notice != null
+    else -> false
+}
+
 fun guard_setup_entry_step(status: GuardStatus): guard_setup_step = when {
     !guard_is_on(status) && status.backup_device_available == false -> guard_setup_step.needs_backup
     !guard_is_on(status) -> guard_setup_step.intro

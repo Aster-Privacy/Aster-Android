@@ -351,7 +351,7 @@
     <string name="guard_rotate_prompt_subtitle">अपना रेस्क्यू कोड बदलें</string>
     <string name="guard_rotate_done_title">रेस्क्यू कोड बदल दिया गया</string>
     <string name="guard_rotate_done_body">आपका पुराना रेस्क्यू कोड अब काम नहीं करता। नए कोड को ऑफ़लाइन किसी सुरक्षित जगह पर रखें।</string>
-    <string name="guard_passkey_use">Use a passkey</string>
+    <string name="guard_passkey_use">पासकी का उपयोग करें</string>
     <string name="guard_changes_skip_passkey">Skip the wait with a passkey</string>
     <string name="guard_passkey_interrupted">The passkey request was interrupted. Try again.</string>
     <string name="guard_passkey_none">No passkey for this account is saved on this device. Use your password instead.</string>
