@@ -29,7 +29,7 @@ object AsterColors {
     val accent_blue = Color(0xFF3B82F6)
     val accent_blue_light = Color(0xFF2563EB)
     val accent_blue_hover_light = Color(0xFF1D4ED8)
-    val accent_blue_hover_dark = Color(0xFF60A5FA)
+    val accent_blue_hover_dark = Color(0xFF4F8FF7)
 
     val danger = Color(0xFFEF4444)
     val warning = Color(0xFFF59E0B)
