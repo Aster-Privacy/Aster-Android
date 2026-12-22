@@ -144,4 +144,30 @@ class EncryptionLabelParityTest {
         assertEquals(Label.END_TO_END, detail_label(sealed))
         assertEquals(Label.IN_TRANSIT, detail_label(plain))
     }
+
+    @Test
+    fun a_message_the_server_marked_as_its_own_is_from_aster() {
+        val marked = message(sender_email = "updates@astermail.org", system_origin = true)
+        assertEquals(true, thread_is_from_aster(listOf(marked)))
+        assertEquals(true, thread_is_from_aster(listOf(marked, marked)))
+        assertEquals(Label.IN_TRANSIT, header_label(listOf(marked)))
+    }
+
+    @Test
+    fun an_official_looking_sender_without_the_mark_is_not_from_aster() {
+        assertEquals(false, thread_is_from_aster(emptyList()))
+        assertEquals(false, thread_is_from_aster(listOf(message(sender_email = "updates@astermail.org"))))
+        assertEquals(
+            false,
+            thread_is_from_aster(
+                listOf(message(sender_email = "updates@astermail.org", system_origin = true, is_external = true)),
+            ),
+        )
+    }
+
+    @Test
+    fun a_mixed_thread_is_not_from_aster() {
+        val marked = message(sender_email = "hello@astermail.org", system_origin = true)
+        assertEquals(false, thread_is_from_aster(listOf(marked, message())))
+    }
 }

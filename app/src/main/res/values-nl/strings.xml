@@ -314,6 +314,7 @@
     <string name="draft_saved">Concept opgeslagen</string>
     <string name="e2e_recipient_description">Berichten aan deze ontvanger worden versleuteld met hun identiteitssleutel. Alleen zij kunnen ze lezen.</string>
     <string name="transit_recipient_description">Berichten aan deze ontvanger worden versleuteld tijdens verzending via TLS. De server van de ontvanger kan ze mogelijk lezen.</string>
+    <string name="transit_from_aster_description">Dit bericht komt van Aster, dus Aster kende de inhoud bij het verzenden. Het is beschermd tijdens verzending, maar niet end-to-end versleuteld.</string>
     <string name="format">Opmaak</string>
     <string name="bold">Vet</string>
     <string name="italic">Cursief</string>

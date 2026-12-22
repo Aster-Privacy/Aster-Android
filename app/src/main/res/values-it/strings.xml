@@ -314,6 +314,7 @@
     <string name="draft_saved">Bozza salvata</string>
     <string name="e2e_recipient_description">I messaggi a questo destinatario sono crittografati con la sua chiave di identità. Solo questa persona può leggerli.</string>
     <string name="transit_recipient_description">I messaggi a questo destinatario sono crittografati in transito tramite TLS. Il server del destinatario potrebbe essere in grado di leggerli.</string>
+    <string name="transit_from_aster_description">Questo messaggio proviene da Aster, che quindi ne conosceva il contenuto al momento dell\'invio. È protetto in transito, ma non è crittografato end-to-end.</string>
     <string name="format">Formato</string>
     <string name="bold">Grassetto</string>
     <string name="italic">Corsivo</string>

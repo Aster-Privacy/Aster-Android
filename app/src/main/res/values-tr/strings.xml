@@ -314,6 +314,7 @@
     <string name="draft_saved">Taslak kaydedildi</string>
     <string name="e2e_recipient_description">Bu alıcıya gönderilen mesajlar kimlik anahtarıyla şifrelenir. Yalnızca alıcı okuyabilir.</string>
     <string name="transit_recipient_description">Bu alıcıya gönderilen mesajlar TLS ile aktarımda şifrelenir. Alıcının sunucusu bunları okuyabilir.</string>
+    <string name="transit_from_aster_description">Bu mesaj Aster\'dan geliyor, bu nedenle Aster gönderirken içeriğini biliyordu. Aktarımda korunur ancak uçtan uca şifreli değildir.</string>
     <string name="format">Biçim</string>
     <string name="bold">Kalın</string>
     <string name="italic">İtalik</string>

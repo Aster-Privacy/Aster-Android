@@ -314,6 +314,7 @@
     <string name="draft_saved">Zapisano wersję roboczą</string>
     <string name="e2e_recipient_description">Wiadomości do tego odbiorcy są szyfrowane jego kluczem tożsamości. Tylko on może je przeczytać.</string>
     <string name="transit_recipient_description">Wiadomości do tego odbiorcy są szyfrowane w tranzycie za pomocą TLS. Serwer odbiorcy może je przeczytać.</string>
+    <string name="transit_from_aster_description">Ta wiadomość pochodzi od firmy Aster, więc firma znała jej treść w chwili wysyłki. Jest chroniona w tranzycie, ale nie jest szyfrowana end-to-end.</string>
     <string name="format">Formatowanie</string>
     <string name="bold">Pogrubienie</string>
     <string name="italic">Kursywa</string>
