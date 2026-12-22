@@ -153,6 +153,8 @@ object CryptoNative {
         own_vault: Boolean = true,
         recovered_write_count: Long? = null,
     ): UnwrappedVault {
+        val binding_account = VaultBindingFloor.current_account()
+        val open_account = VaultOpenFloor.current_account()
         val first = if (reported_iterations == VaultKdf.LEVEL2_ITERATIONS) {
             VaultKdf.LEVEL2_ITERATIONS
         } else {
@@ -174,8 +176,16 @@ object CryptoNative {
                 throw primary
             }
         }
-        VaultBindingFloor.note_opened(unwrapped.bound)
-        if (own_vault) VaultOpenFloor.note_opened(unwrapped.iterations, unwrapped.plaintext, recovered_write_count, unwrapped.bound)
+        VaultBindingFloor.note_opened(unwrapped.bound, binding_account)
+        if (own_vault) {
+            VaultOpenFloor.note_opened(
+                unwrapped.iterations,
+                unwrapped.plaintext,
+                recovered_write_count,
+                unwrapped.bound,
+                open_account,
+            )
+        }
         return unwrapped
     }
 
