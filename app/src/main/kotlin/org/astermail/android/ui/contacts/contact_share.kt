@@ -32,7 +32,7 @@ import kotlinx.coroutines.withContext
 import org.astermail.android.R
 import org.astermail.android.contacts.contact_share_file_name
 import org.astermail.android.contacts.contact_share_text
-import org.astermail.android.contacts.contact_to_vcard
+import org.astermail.android.contacts.contact_share_vcard
 
 private const val SHARED_CONTACTS_DIR = "exports/shared_contacts"
 private const val SHARED_CONTACT_TTL_MS = 60L * 60L * 1000L
@@ -55,7 +55,7 @@ suspend fun share_contact_as_vcard(context: Context, contact: Contact): Boolean 
             root.listFiles()?.filter { it.lastModified() < cutoff }?.forEach { it.deleteRecursively() }
             val dir = File(root, System.nanoTime().toString()).apply { mkdirs() }
             val target = File(dir, contact_share_file_name(contact))
-            target.writeText(contact_to_vcard(contact) + "\r\n", Charsets.UTF_8)
+            target.writeText(contact_share_vcard(contact), Charsets.UTF_8)
             FileProvider.getUriForFile(context, context.packageName + ".fileprovider", target)
         }.getOrNull()
     } ?: return false

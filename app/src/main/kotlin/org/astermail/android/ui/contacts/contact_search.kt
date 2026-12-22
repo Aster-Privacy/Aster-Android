@@ -42,6 +42,7 @@ internal fun contact_matches_query(
         contact.work_email,
         contact.company,
         contact.title,
+        contact.pronouns,
     ) + contact.emails.asSequence().map { it.value }
     if (text_fields.any { fold_text(it).contains(needle) }) return true
     if (contact.relation_entries().any { relation_matches(it, relation_name(it), needle, ::fold_text) }) return true

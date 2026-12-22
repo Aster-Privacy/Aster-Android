@@ -19,4 +19,5 @@
         <item quantity="many">Importowanie %1$d z %2$d kontaktów</item>
         <item quantity="other">Importowanie %1$d z %2$d kontaktów</item>
     </plurals>
+    <string name="contact_pronouns">Zaimki</string>
 </resources>

@@ -61,6 +61,7 @@ data class Contact(
     val social_networks: List<ContactSocial>? = null,
     val events: List<ContactEvent>? = null,
     val created_at: String = "",
+    val pronouns: String = "",
 ) {
     val display_name: String
         get() = name.ifBlank { email }.ifBlank { company }.ifBlank { phone }
