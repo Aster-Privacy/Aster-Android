@@ -63,6 +63,7 @@ import org.astermail.android.guard.guard_error_message_for
 import org.astermail.android.guard.guard_event
 import org.astermail.android.guard.guard_held_notice
 import org.astermail.android.guard.guard_hold_kind
+import org.astermail.android.guard.guard_passkey_failure
 import org.astermail.android.guard.guard_push
 import org.astermail.android.notifications.LoginAlertNotifier
 import org.astermail.android.ui.guard.GUARD_ALL_SCOPES
@@ -326,6 +327,18 @@ class GuardScreenshotTest(private val dark: Boolean) {
     @Config(qualifiers = "ar-ldrtl-w411dp-h891dp-xxhdpi")
     fun setup_24_code_used_ar() = shoot("setup_24_code_used_ar") {
         setup(identity_check(guard_setup_notice.totp_used).copy(show_totp = true))
+    }
+
+    @Test
+    @Config(qualifiers = "ar-ldrtl-w411dp-h891dp-xxhdpi")
+    fun setup_25_passkey_failure_ar() = shoot("setup_25_passkey_failure_ar") {
+        setup(
+            guard_setup_ui(
+                step = guard_setup_step.password,
+                rescue_code = rescue_code,
+                passkey_failure = guard_passkey_failure.no_passkey,
+            ),
+        )
     }
 
     @Test
