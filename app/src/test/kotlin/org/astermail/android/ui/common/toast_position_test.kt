@@ -30,13 +30,42 @@ class toast_position_test {
     }
 
     @Test
-    fun only_an_explicit_bottom_corner_maps_to_the_bottom_edge() {
-        listOf("bottom-center", "bottom-left", "bottom-right").forEach {
-            assertEquals(it, ToastEdge.bottom, toast_edge_for(it))
+    fun every_other_value_maps_to_the_bottom_edge() {
+        listOf("bottom", "bottom-center", "bottom-left", "bottom-right", "middle", "", "  ", "sideways", null).forEach {
+            assertEquals(it.toString(), ToastEdge.bottom, toast_edge_for(it))
         }
-        listOf("bottom", "middle", "", "  ", "TOP", "sideways", null).forEach {
-            assertEquals(it.toString(), ToastEdge.top, toast_edge_for(it))
-        }
+    }
+
+    @Test
+    fun the_toast_clears_the_compose_button_when_no_bar_is_shown() {
+        assertEquals(216, toast_clearance_above(minimum_px = 216, tallest_bar_px = 0, navigation_px = 72, bottom_inset_px = 72))
+    }
+
+    @Test
+    fun the_toast_moves_above_a_taller_bottom_bar() {
+        assertEquals(324, toast_clearance_above(minimum_px = 216, tallest_bar_px = 324, navigation_px = 72, bottom_inset_px = 72))
+        assertEquals(216, toast_clearance_above(minimum_px = 216, tallest_bar_px = 180, navigation_px = 72, bottom_inset_px = 72))
+    }
+
+    @Test
+    fun a_bar_behind_the_keyboard_adds_no_extra_room() {
+        assertEquals(216, toast_clearance_above(minimum_px = 216, tallest_bar_px = 324, navigation_px = 72, bottom_inset_px = 900))
+    }
+
+    @Test
+    fun the_bottom_window_leaves_room_for_the_inset_and_the_bar() {
+        val spec = toast_window_spec_for(ToastEdge.bottom, status_top_px = 80, bottom_inset_px = 72, clearance_px = 324, band_px = 400)
+        assertEquals(796, spec.height_px)
+        assertEquals(72, spec.offset_px)
+        assertEquals(324, spec.clearance_px)
+    }
+
+    @Test
+    fun the_top_window_ignores_the_bottom_bar() {
+        val spec = toast_window_spec_for(ToastEdge.top, status_top_px = 80, bottom_inset_px = 72, clearance_px = 324, band_px = 400)
+        assertEquals(480, spec.height_px)
+        assertEquals(80, spec.offset_px)
+        assertEquals(0, spec.clearance_px)
     }
 
     @Test
@@ -54,9 +83,9 @@ class toast_position_test {
     }
 
     @Test
-    fun the_default_is_the_top_edge() {
-        assertEquals("top", default_toast_position)
-        assertEquals(ToastEdge.top, toast_edge_for(default_toast_position))
+    fun the_default_is_the_bottom_edge() {
+        assertEquals("bottom-center", default_toast_position)
+        assertEquals(ToastEdge.bottom, toast_edge_for(default_toast_position))
     }
 
     @Test
@@ -64,14 +93,14 @@ class toast_position_test {
         assertEquals(listOf("top", "bottom-center"), toast_position_choices)
         assertEquals("top", toast_position_choice_for("top-right"))
         assertEquals("bottom-center", toast_position_choice_for("bottom-left"))
-        assertEquals("top", toast_position_choice_for("unknown"))
+        assertEquals("bottom-center", toast_position_choice_for("unknown"))
     }
 
     @Test
     fun picking_the_same_edge_keeps_the_stored_value() {
         assertEquals("top-left", toast_position_after_pick("top-left", "top"))
         assertEquals("bottom-right", toast_position_after_pick("bottom-right", "bottom-center"))
-        assertEquals("middle", toast_position_after_pick("middle", "top"))
+        assertEquals("middle", toast_position_after_pick("middle", "bottom-center"))
     }
 
     @Test

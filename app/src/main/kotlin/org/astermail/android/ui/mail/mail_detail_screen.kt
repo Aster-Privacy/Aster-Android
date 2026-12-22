@@ -245,6 +245,7 @@ import org.astermail.android.util.clip_with_ellipsis
 import org.astermail.android.design.acrylic
 import org.astermail.android.design.acrylic_backdrop
 import org.astermail.android.ui.common.glass_bar
+import org.astermail.android.ui.common.keeps_toast_above
 import org.astermail.android.ui.common.chrome_surface
 import org.astermail.android.ui.common.page_surface
 
@@ -2788,7 +2789,8 @@ private fun detail_bottom_bar(
                     bottom_bar_height = measured
                 }
             }
-            .navigationBarsPadding(),
+            .navigationBarsPadding()
+            .keeps_toast_above(),
     ) {
         if (!colors.is_glass) AsterDivider(modifier = Modifier.fillMaxWidth())
         val react_target = messages.lastOrNull { reaction_restriction_for(it) == null } ?: latest_msg
