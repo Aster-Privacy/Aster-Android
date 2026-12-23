@@ -48,6 +48,8 @@
     <string name="rules_delete_title">要删除规则吗？</string>
     <string name="rules_delete_message">此规则将不再应用于新邮件。已做出的更改不会被撤销。</string>
     <string name="rules_save_failed">无法保存规则</string>
+    <string name="forwarding_rule_turned_off">此规则的筛选条件未保存，因此规则现已关闭。</string>
+    <string name="forwarding_rule_may_forward_all">此规则的筛选条件未保存，因此它可能正在转发您的所有邮件。请在转发规则列表中关闭或删除此规则。</string>
     <string name="rules_copy_suffix">（副本）</string>
     <string name="rules_error_load">无法加载规则</string>
     <string name="rules_error_delete">无法删除规则</string>

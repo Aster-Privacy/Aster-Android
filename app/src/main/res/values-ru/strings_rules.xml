@@ -48,6 +48,8 @@
     <string name="rules_delete_title">Удалить правило?</string>
     <string name="rules_delete_message">Правило перестанет применяться к новым письмам. Уже внесённые изменения не отменяются.</string>
     <string name="rules_save_failed">Не удалось сохранить правило</string>
+    <string name="forwarding_rule_turned_off">Фильтры этого правила не сохранены, поэтому правило сейчас выключено.</string>
+    <string name="forwarding_rule_may_forward_all">Фильтры этого правила не сохранены, поэтому оно может пересылать всю вашу почту. В списке правил пересылки выключите или удалите это правило.</string>
     <string name="rules_copy_suffix">(копия)</string>
     <string name="rules_error_load">Не удалось загрузить правила</string>
     <string name="rules_error_delete">Не удалось удалить правило</string>

@@ -46,6 +46,8 @@
     <string name="rules_delete_title">नियम हटाएं?</string>
     <string name="rules_delete_message">यह नियम नई मेल पर चलना बंद कर देगा। पहले हो चुके बदलाव पलटे नहीं जाते।</string>
     <string name="rules_save_failed">नियम सहेजा नहीं जा सका</string>
+    <string name="forwarding_rule_turned_off">इस नियम के फ़िल्टर सहेजे नहीं गए, इसलिए नियम अब बंद है।</string>
+    <string name="forwarding_rule_may_forward_all">इस नियम के फ़िल्टर सहेजे नहीं गए, इसलिए हो सकता है कि यह आपके सभी ईमेल फ़ॉरवर्ड कर रहा हो। फ़ॉरवर्डिंग नियमों की सूची में, इस नियम को बंद करें या हटाएँ।</string>
     <string name="rules_copy_suffix">(कॉपी)</string>
     <string name="rules_error_load">नियम लोड नहीं हो सके</string>
     <string name="rules_error_delete">नियम नहीं हटाया जा सका</string>

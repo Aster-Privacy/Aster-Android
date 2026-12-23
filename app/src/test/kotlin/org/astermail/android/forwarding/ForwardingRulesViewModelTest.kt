@@ -22,6 +22,7 @@
 package org.astermail.android.forwarding
 
 import android.content.Context
+import androidx.lifecycle.viewModelScope
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -29,6 +30,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -36,6 +38,9 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.astermail.android.R
 import org.astermail.android.api.ApiError
 import org.astermail.android.api.autoforward.AutoForwardApi
@@ -63,6 +68,25 @@ class ForwardingRulesViewModelTest {
     )
     private val second = first.copy(id = "r2", name = "Home")
     private val held = ApiError.GuardHeld("c1", "forwarding_change", "2026-11-14T11:00:00Z")
+    private val sender_filter = JsonObject(
+        mapOf(
+            "match_mode" to JsonPrimitive("all"),
+            "conditions" to JsonArray(
+                listOf(
+                    JsonObject(
+                        mapOf(
+                            "field" to JsonPrimitive("from"),
+                            "op" to JsonPrimitive("contains"),
+                            "value" to JsonPrimitive("billing"),
+                        ),
+                    ),
+                ),
+            ),
+        ),
+    )
+    private val filtered = first.copy(filter = sender_filter, forward_all = null)
+    private val unfiltered = first.copy(filter = null, forward_all = null)
+    private val stray = unfiltered.copy(id = "r3", forward_to = listOf("a@example.com"))
     private lateinit var api: AutoForwardApi
     private lateinit var context: Context
 
@@ -345,5 +369,209 @@ class ForwardingRulesViewModelTest {
         advanceUntilIdle()
 
         assertTrue(vm.is_on("r1"))
+    }
+
+    private fun filter_change(vararg addresses: String) =
+        ForwardingRuleChange(name = "Work", addresses = addresses.toList(), keep_copy = true, filter = sender_filter)
+
+    private fun serve(vararg initial: ForwardingRule): MutableList<ForwardingRule> {
+        val server = initial.toMutableList()
+        coEvery { api.list_rules() } answers { ForwardingRulesResponse(server.toList()) }
+        coEvery { api.delete_rule(any()) } answers {
+            val id = firstArg<String>()
+            server.removeAll { it.id == id }
+            Unit
+        }
+        coEvery { api.toggle_rule(any()) } answers {
+            val request = firstArg<ToggleForwardingRuleRequest>()
+            server.replaceAll { if (it.id == request.id) it.copy(is_enabled = request.is_enabled) else it }
+        }
+        coEvery { api.create_rule(any()) } answers { stray.also { server += it } }
+        coEvery { api.update_rule(any()) } answers {
+            server.replaceAll { if (it.id == "r1") unfiltered.copy(is_enabled = it.is_enabled) else it }
+            server.first { it.id == "r1" }
+        }
+        return server
+    }
+
+    private fun TestScope.save_filter(vm: ForwardingRulesViewModel, rule_id: String?): Boolean {
+        var done = false
+        vm.save(rule_id, filter_change("a@example.com")) { done = true }
+        advanceUntilIdle()
+        assertFalse(vm.state.value.is_saving)
+        return done
+    }
+
+    @Test
+    fun `a new rule saved without its filter is deleted`() = runTest(dispatcher) {
+        val server = serve(second)
+        val vm = loaded()
+
+        assertFalse(save_filter(vm, null))
+
+        assertEquals(listOf("r2"), server.map { it.id })
+        assertEquals(listOf("r2"), vm.state.value.rules.map { it.id })
+        assertEquals(R.string.rules_save_failed.toString(), vm.state.value.error)
+        coVerify(exactly = 1) { api.delete_rule("r3") }
+    }
+
+    @Test
+    fun `a new rule that stays after the delete is turned off`() = runTest(dispatcher) {
+        val server = serve(second)
+        coEvery { api.delete_rule(any()) } returns Unit
+        val vm = loaded()
+
+        assertFalse(save_filter(vm, null))
+
+        assertFalse(server.first { it.id == "r3" }.is_enabled)
+        assertFalse(vm.is_on("r3"))
+        assertEquals(R.string.forwarding_rule_turned_off.toString(), vm.state.value.error)
+    }
+
+    @Test
+    fun `a new rule that can be neither deleted nor turned off shows a warning`() = runTest(dispatcher) {
+        serve(second)
+        coEvery { api.delete_rule(any()) } throws held
+        coEvery { api.toggle_rule(any()) } throws ApiError.NetworkError
+        val vm = loaded()
+
+        assertFalse(save_filter(vm, null))
+
+        assertTrue(vm.is_on("r3"))
+        assertEquals(R.string.forwarding_rule_may_forward_all.toString(), vm.state.value.error)
+        coVerify(exactly = 1) { api.toggle_rule(ToggleForwardingRuleRequest("r3", false)) }
+    }
+
+    @Test
+    fun `an edited rule saved without its filter is turned off`() = runTest(dispatcher) {
+        val server = serve(filtered, second)
+        val vm = loaded()
+
+        assertFalse(save_filter(vm, "r1"))
+
+        assertFalse(server.first { it.id == "r1" }.is_enabled)
+        assertFalse(vm.is_on("r1"))
+        assertTrue(vm.is_on("r2"))
+        assertEquals(R.string.forwarding_rule_turned_off.toString(), vm.state.value.error)
+        coVerify(exactly = 0) { api.delete_rule(any()) }
+    }
+
+    @Test
+    fun `an edited rule that cannot be turned off shows a warning`() = runTest(dispatcher) {
+        serve(filtered, second)
+        coEvery { api.toggle_rule(any()) } throws ApiError.NetworkError
+        val vm = loaded()
+
+        assertFalse(save_filter(vm, "r1"))
+
+        assertTrue(vm.is_on("r1"))
+        assertEquals(R.string.forwarding_rule_may_forward_all.toString(), vm.state.value.error)
+    }
+
+    @Test
+    fun `a switch reply without a list to confirm it shows a warning`() = runTest(dispatcher) {
+        serve(filtered, second)
+        val vm = loaded()
+        coEvery { api.list_rules() } throws ApiError.NetworkError
+
+        assertFalse(save_filter(vm, "r1"))
+
+        assertEquals(R.string.forwarding_rule_may_forward_all.toString(), vm.state.value.error)
+    }
+
+    @Test
+    fun `a rule saved with its filter stays on`() = runTest(dispatcher) {
+        serve(filtered, second)
+        coEvery { api.create_rule(any()) } returns filtered.copy(id = "r3")
+        coEvery { api.update_rule(any()) } returns filtered
+        val vm = loaded()
+
+        assertTrue(save_filter(vm, null))
+        assertTrue(save_filter(vm, "r1"))
+
+        assertNull(vm.state.value.error)
+        assertTrue(vm.is_on("r1"))
+        coVerify(exactly = 0) { api.delete_rule(any()) }
+        coVerify(exactly = 0) { api.toggle_rule(any()) }
+    }
+
+    @Test
+    fun `a lost reply to a save without its filter turns the rule off`() = runTest(dispatcher) {
+        val server = serve(second)
+        coEvery { api.create_rule(any()) } answers {
+            server += stray
+            throw ApiError.NetworkError
+        }
+        val vm = loaded()
+
+        assertFalse(save_filter(vm, null))
+
+        assertFalse(server.first { it.id == "r3" }.is_enabled)
+        assertEquals(R.string.forwarding_rule_turned_off.toString(), vm.state.value.error)
+    }
+
+    @Test
+    fun `a save that never arrived leaves the rules alone`() = runTest(dispatcher) {
+        serve(first, second)
+        coEvery { api.create_rule(any()) } throws ApiError.NetworkError
+        coEvery { api.update_rule(any()) } throws ApiError.NetworkError
+        val vm = loaded()
+
+        assertFalse(save_filter(vm, null))
+        assertFalse(save_filter(vm, "r1"))
+
+        assertNotNull(vm.state.value.error)
+        assertTrue(vm.is_on("r1"))
+        coVerify(exactly = 0) { api.delete_rule(any()) }
+        coVerify(exactly = 0) { api.toggle_rule(any()) }
+    }
+
+    @Test
+    fun `leaving the screen does not stop the cleanup`() = runTest(dispatcher) {
+        val server = serve(second)
+        val reply = CompletableDeferred<Unit>()
+        coEvery { api.create_rule(any()) } coAnswers {
+            server += stray
+            reply.await()
+            stray
+        }
+        val vm = loaded()
+        var done = false
+
+        vm.save(null, filter_change("a@example.com")) { done = true }
+        runCurrent()
+        vm.viewModelScope.cancel()
+        reply.complete(Unit)
+        advanceUntilIdle()
+
+        assertFalse(done)
+        assertEquals(listOf("r2"), server.map { it.id })
+    }
+
+    @Test
+    fun `turning on a rule that lost its filter turns it off again`() = runTest(dispatcher) {
+        val server = serve(filtered.copy(is_enabled = false), second)
+        val vm = loaded()
+        server.replaceAll { if (it.id == "r1") unfiltered.copy(is_enabled = false) else it }
+
+        vm.set_enabled("r1", true)
+        advanceUntilIdle()
+
+        assertFalse(server.first { it.id == "r1" }.is_enabled)
+        assertFalse(vm.is_on("r1"))
+        assertEquals(R.string.forwarding_rule_turned_off.toString(), vm.state.value.error)
+    }
+
+    @Test
+    fun `saving a rule for all mail accepts a reply with no conditions`() = runTest(dispatcher) {
+        coEvery { api.update_rule(any()) } returns unfiltered.copy(conditions = emptyList())
+        val vm = loaded()
+        var done = false
+
+        vm.save("r1", change("a@example.com")) { done = true }
+        advanceUntilIdle()
+
+        assertTrue(done)
+        assertNull(vm.state.value.error)
     }
 }

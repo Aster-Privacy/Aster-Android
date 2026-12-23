@@ -48,6 +48,8 @@
     <string name="rules_delete_title">Regel verwijderen?</string>
     <string name="rules_delete_message">Deze regel wordt niet meer toegepast op nieuwe e-mail. Al doorgevoerde wijzigingen worden niet teruggedraaid.</string>
     <string name="rules_save_failed">Regel kon niet worden opgeslagen</string>
+    <string name="forwarding_rule_turned_off">De filters voor deze regel zijn niet opgeslagen, dus de regel staat nu uit.</string>
+    <string name="forwarding_rule_may_forward_all">De filters voor deze regel zijn niet opgeslagen, dus de regel stuurt mogelijk al je e-mail door. Zet de regel uit of verwijder deze in je lijst met doorstuurregels.</string>
     <string name="rules_copy_suffix">(kopie)</string>
     <string name="rules_error_load">Regels konden niet worden geladen</string>
     <string name="rules_error_delete">Regel kon niet worden verwijderd</string>

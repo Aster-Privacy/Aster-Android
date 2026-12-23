@@ -48,6 +48,8 @@
     <string name="rules_delete_title">Supprimer la règle ?</string>
     <string name="rules_delete_message">Cette règle ne s\'appliquera plus aux nouveaux messages. Les modifications existantes ne sont pas annulées.</string>
     <string name="rules_save_failed">Impossible d\'enregistrer la règle</string>
+    <string name="forwarding_rule_turned_off">Les filtres de cette règle n\'ont pas été enregistrés, la règle est donc maintenant désactivée.</string>
+    <string name="forwarding_rule_may_forward_all">Les filtres de cette règle n\'ont pas été enregistrés, elle transfère donc peut-être tous vos e-mails. Dans la liste de vos règles de transfert, désactivez ou supprimez la règle.</string>
     <string name="rules_copy_suffix">(copie)</string>
     <string name="rules_error_load">Impossible de charger les règles</string>
     <string name="rules_error_delete">Impossible de supprimer la règle</string>

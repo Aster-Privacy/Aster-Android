@@ -48,6 +48,8 @@
     <string name="rules_delete_title">Usunąć regułę?</string>
     <string name="rules_delete_message">Ta reguła przestanie działać dla nowych wiadomości. Wprowadzone już zmiany nie zostaną cofnięte.</string>
     <string name="rules_save_failed">Nie udało się zapisać reguły</string>
+    <string name="forwarding_rule_turned_off">Filtry tej reguły nie zostały zapisane, więc reguła jest teraz wyłączona.</string>
+    <string name="forwarding_rule_may_forward_all">Filtry tej reguły nie zostały zapisane, więc reguła może przekazywać całą Twoją pocztę. Na liście reguł przekazywania wyłącz lub usuń tę regułę.</string>
     <string name="rules_copy_suffix">(kopia)</string>
     <string name="rules_error_load">Nie udało się wczytać reguł</string>
     <string name="rules_error_delete">Nie udało się usunąć reguły</string>

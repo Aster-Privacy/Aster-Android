@@ -29,11 +29,14 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import org.astermail.android.R
 import org.astermail.android.api.ApiError
@@ -42,6 +45,7 @@ import org.astermail.android.api.autoforward.CreateForwardingRuleRequest
 import org.astermail.android.api.autoforward.ForwardingRule
 import org.astermail.android.api.autoforward.ResendForwardingConfirmationRequest
 import org.astermail.android.api.autoforward.ToggleForwardingRuleRequest
+import org.astermail.android.api.autoforward.clean_forwarding_addresses
 import org.astermail.android.auth.AuthRepository
 import org.astermail.android.guard.guard_held_notice
 import org.astermail.android.guard.guard_held_of
@@ -94,6 +98,12 @@ class ForwardingRulesViewModel @Inject constructor(
 
     private class RulesReply(val rules: List<ForwardingRule>, val started: Long)
 
+    private sealed interface SaveResult {
+        class Saved(val rule: ForwardingRule) : SaveResult
+        class Held(val held: guard_held_notice) : SaveResult
+        class Failed(val message: String) : SaveResult
+    }
+
     private val pending_switches = mutableMapOf<String, PendingSwitch>()
     private val switch_history = RuleSwitchHistory()
     private val deleted_ids = mutableSetOf<String>()
@@ -137,6 +147,8 @@ class ForwardingRulesViewModel @Inject constructor(
             if (failure != null) {
                 _state.update { it.copy(error = failure) }
                 reload_quietly()
+            } else if (pending.confirmed && rule.filter != null) {
+                withContext(NonCancellable) { check_filter_kept(rule_id) }
             }
         }
     }
@@ -150,45 +162,16 @@ class ForwardingRulesViewModel @Inject constructor(
         }
         _state.update { it.copy(is_saving = true, held = null, error = null) }
         viewModelScope.launch {
-            try {
-                val saved = if (existing == null) {
-                    api.create_rule(
-                        CreateForwardingRuleRequest(
-                            name = change.name,
-                            forward_to = change.addresses,
-                            keep_copy = change.keep_copy,
-                            filter = change.filter,
-                            forward_all = change.forward_all,
-                        ),
-                    )
-                } else {
-                    api.update_rule(
-                        existing.update_request(
-                            change.name,
-                            change.addresses,
-                            change.keep_copy,
-                            change.filter,
-                            change.forward_all,
-                        ),
-                    )
-                }
-                val sent_scope = change.filter != null || change.forward_all != null
-                if (sent_scope && saved.filter == null && saved.forward_all != true) {
-                    _state.update {
-                        it.copy(is_saving = false, error = context.getString(R.string.rules_save_failed))
-                    }
-                    reload_quietly()
-                    return@launch
-                }
-                _state.update { it.copy(is_saving = false) }
-                on_done(notice_for(saved))
-            } catch (t: Throwable) {
-                if (t is CancellationException) throw t
-                val held = guard_held_of(t)
-                _state.update {
-                    it.copy(is_saving = false, held = held, error = if (held == null) message_of(t) else null)
-                }
+            val result = withContext(NonCancellable) { send_change(existing, change) }
+            _state.update {
+                it.copy(
+                    is_saving = false,
+                    held = (result as? SaveResult.Held)?.held,
+                    error = (result as? SaveResult.Failed)?.message,
+                )
             }
+            ensureActive()
+            if (result is SaveResult.Saved) on_done(notice_for(result.rule))
         }
     }
 
@@ -252,12 +235,144 @@ class ForwardingRulesViewModel @Inject constructor(
         return null
     }
 
-    private suspend fun reload_quietly() {
+    private suspend fun send_change(existing: ForwardingRule?, change: ForwardingRuleChange): SaveResult {
+        val known_ids = _state.value.takeIf { !it.is_loading && it.load_error == null }
+            ?.rules?.map { it.id }?.toSet()
+        val saved = try {
+            if (existing == null) {
+                api.create_rule(
+                    CreateForwardingRuleRequest(
+                        name = change.name,
+                        forward_to = change.addresses,
+                        keep_copy = change.keep_copy,
+                        filter = change.filter,
+                        forward_all = change.forward_all,
+                    ),
+                )
+            } else {
+                api.update_rule(
+                    existing.update_request(
+                        change.name,
+                        change.addresses,
+                        change.keep_copy,
+                        change.filter,
+                        change.forward_all,
+                    ),
+                )
+            }
+        } catch (t: Throwable) {
+            if (t is CancellationException) throw t
+            guard_held_of(t)?.let { return SaveResult.Held(it) }
+            val stray = if (change.filter != null && may_have_saved(t)) {
+                find_unconfirmed(existing, change, known_ids)
+            } else {
+                null
+            }
+            return SaveResult.Failed(if (stray == null) message_of(t) else turn_off_message(stray))
+        }
+        if (is_confirmed(saved, change)) return SaveResult.Saved(saved)
+        if (existing != null) {
+            if (change.filter != null) return SaveResult.Failed(turn_off_message(saved.copy(id = existing.id)))
+            reload_quietly()
+            return SaveResult.Failed(context.getString(R.string.rules_save_failed))
+        }
+        if (saved.id.isNotBlank()) {
+            if (remove_rule(saved.id)) return SaveResult.Failed(context.getString(R.string.rules_save_failed))
+            return SaveResult.Failed(turn_off_message(saved.copy(is_enabled = true)))
+        }
+        val stray = find_unconfirmed(null, change, known_ids)
+        return SaveResult.Failed(
+            if (stray == null) context.getString(R.string.forwarding_rule_may_forward_all) else turn_off_message(stray),
+        )
+    }
+
+    private fun is_confirmed(rule: ForwardingRule, change: ForwardingRuleChange): Boolean = when {
+        change.filter != null -> rule.filter != null && rule.forward_all != true
+        change.forward_all != null -> forwarding_scope_of(rule) == ForwardingScope.All
+        else -> true
+    }
+
+    private fun may_have_saved(t: Throwable): Boolean =
+        t !is ApiError || t is ApiError.NetworkError || t is ApiError.ServerError || t is ApiError.UnknownError
+
+    private suspend fun find_unconfirmed(
+        existing: ForwardingRule?,
+        change: ForwardingRuleChange,
+        known_ids: Set<String>?,
+    ): ForwardingRule? {
+        val rules = reload_quietly() ?: return null
+        if (existing != null) {
+            return rules.firstOrNull { it.id == existing.id }
+                ?.takeIf { !is_confirmed(it, change) && !is_same_setup(it, existing) }
+        }
+        if (known_ids == null) return null
+        val addresses = address_set(change.addresses)
+        return rules.firstOrNull {
+            it.id !in known_ids && it.name == change.name && address_set(it.forward_to) == addresses &&
+                !is_confirmed(it, change)
+        }
+    }
+
+    private fun is_same_setup(rule: ForwardingRule, earlier: ForwardingRule): Boolean =
+        rule.name == earlier.name &&
+            address_set(rule.forward_to) == address_set(earlier.forward_to) &&
+            rule.keep_copy == earlier.keep_copy &&
+            rule.filter == earlier.filter &&
+            rule.forward_all == earlier.forward_all &&
+            rule.conditions == earlier.conditions
+
+    private fun address_set(addresses: List<String>): Set<String> =
+        clean_forwarding_addresses(addresses).map { it.lowercase() }.toSet()
+
+    private suspend fun check_filter_kept(rule_id: String) {
+        val rule = reload_quietly()?.firstOrNull { it.id == rule_id } ?: return
+        if (rule.filter != null) return
+        val message = turn_off_message(rule)
+        _state.update { it.copy(error = message) }
+    }
+
+    private suspend fun remove_rule(rule_id: String): Boolean {
+        attempt { api.delete_rule(rule_id) }
+        val rules = reload_quietly() ?: return false
+        if (rules.any { it.id == rule_id }) return false
+        deleted_ids += rule_id
+        return true
+    }
+
+    private suspend fun turn_off_message(rule: ForwardingRule): String {
+        val is_off = turn_off(rule)
+        return context.getString(
+            if (is_off) R.string.forwarding_rule_turned_off else R.string.forwarding_rule_may_forward_all,
+        )
+    }
+
+    private suspend fun turn_off(rule: ForwardingRule): Boolean {
+        pending_switches[rule.id]?.desired = false
+        if (rule.is_enabled) {
+            attempt {
+                api.toggle_rule(ToggleForwardingRuleRequest(id = rule.id, is_enabled = false))
+                switch_history.switch_saved(rule.id, false)
+            }
+        }
+        val rules = reload_quietly() ?: return !rule.is_enabled
+        return rules.none { it.id == rule.id && it.is_enabled }
+    }
+
+    private suspend fun attempt(action: suspend () -> Unit) {
         try {
-            show_rules(fetch_rules())
+            action()
         } catch (t: Throwable) {
             if (t is CancellationException) throw t
         }
+    }
+
+    private suspend fun reload_quietly(): List<ForwardingRule>? = try {
+        val reply = fetch_rules()
+        show_rules(reply)
+        reply.rules
+    } catch (t: Throwable) {
+        if (t is CancellationException) throw t
+        null
     }
 
     private suspend fun fetch_rules(): RulesReply {
