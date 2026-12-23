@@ -1,5 +1,11 @@
-Bug fixes:
+What's new:
+- Aster Mail supports aster.me, the new domain for Aster addresses.
+- Accept a family plan invitation in the app.
+- Trust a sender's domain to always load its images.
+- Add several labels at once.
 
-- If imported attachments stay locked after a password change, you can recover them in Settings > Security.
-- Recovering your data unlocks imported attachments faster.
-- A message shows only the attachments that belong to it.
+Fixed:
+- Aster Guard bugs
+- Search finds words inside sent messages.
+- Messages you mark as unread stay unread.
+- Files imported with an earlier version open again.
