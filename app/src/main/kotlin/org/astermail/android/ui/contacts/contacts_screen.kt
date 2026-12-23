@@ -155,7 +155,7 @@ import androidx.compose.material.icons.filled.Star
 import org.astermail.android.ui.common.page_surface
 import org.astermail.android.ui.mail.inbox_card_content_padding
 import org.astermail.android.ui.mail.inbox_card_horizontal_margin
-import org.astermail.android.ui.mail.inbox_card_read_color
+import org.astermail.android.ui.mail.inbox_row_surface_color
 import org.astermail.android.ui.mail.inbox_card_selected_color
 import org.astermail.android.ui.mail.inbox_group_shape
 import org.astermail.android.ui.mail.inbox_group_split
@@ -1978,7 +1978,7 @@ internal fun contact_card_modifier(
 ): Modifier {
     val colors = AsterMaterial.colors
     val shape = remember(is_first, is_last) { inbox_group_shape(is_first, is_last) }
-    val surface = if (is_selected) inbox_card_selected_color(colors) else inbox_card_read_color(colors)
+    val surface = if (is_selected) inbox_card_selected_color(colors) else inbox_row_surface_color(colors)
     return Modifier
         .fillMaxWidth()
         .padding(

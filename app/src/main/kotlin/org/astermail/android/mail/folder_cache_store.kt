@@ -25,13 +25,17 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.astermail.android.auth.same_account
 import org.astermail.android.storage.search.AsterDatabase
 import org.astermail.android.storage.search.FolderRowDao
 
 private const val folder_cache_meta_prefs = "aster_folder_cache_meta"
 private const val folder_cache_layout_key = "layout_signature"
 private const val folder_cache_categories_key = "categories_signature"
+private const val folder_cache_rows_owner_key = "rows_owner"
 private const val folder_cache_stats_prefix = "stats_"
 private val folder_cache_stats_json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
 
@@ -48,18 +52,22 @@ fun clear_folder_cache_stats(context: android.content.Context, account_id: Strin
     }
 }
 
+private data class OwnedRows(val owner: String?, val rows: List<InboxItem>)
+
 @Singleton
 class FolderCacheStore @Inject constructor(
     private val db_provider: dagger.Lazy<AsterDatabase>,
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
 ) {
+    private val rows_gate = Mutex()
+
     @Volatile
     private var dao_cache: FolderRowDao? = null
 
     private suspend fun dao(): FolderRowDao =
         dao_cache ?: org.astermail.android.di.database_open_gate.await("folder rows", db_provider).folder_row_dao().also { dao_cache = it }
 
-    private val prefetched = StartupPrefetch<String, List<InboxItem>>(
+    private val prefetched = StartupPrefetch<String, OwnedRows>(
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob()),
         Dispatchers.IO,
         ready = { org.astermail.android.storage.SecurePrefs.warm_complete.first { it } },
@@ -111,32 +119,51 @@ class FolderCacheStore @Inject constructor(
         }
     }
 
-    suspend fun rows(folder: String, limit: Int = folder_cache_row_limit): List<InboxItem> {
-        if (limit == folder_cache_row_limit) prefetched.take(folder)?.let { return it }
-        return withContext(Dispatchers.IO) { read_rows(folder, limit) }
+    suspend fun rows(folder: String, owner: String?, limit: Int = folder_cache_row_limit): List<InboxItem> {
+        if (owner.isNullOrBlank()) return emptyList()
+        val warmed = if (limit == folder_cache_row_limit) prefetched.take(folder) else null
+        val stored = warmed ?: withContext(Dispatchers.IO) { read_rows(folder, limit) }
+        return if (same_account(stored.owner, owner)) stored.rows else emptyList()
     }
 
-    private suspend fun read_rows(folder: String, limit: Int): List<InboxItem> =
-        runCatching { dao().rows_for_folder(folder, limit).map { it.to_inbox_item() } }.getOrDefault(emptyList())
+    private fun rows_owner(): String? =
+        runCatching { meta?.getString(folder_cache_rows_owner_key, null) }.getOrNull()
 
-    suspend fun save(folder: String, items: List<InboxItem>, cached_at: Long) {
+    private suspend fun read_rows(folder: String, limit: Int): OwnedRows = rows_gate.withLock {
+        val owner = rows_owner() ?: return@withLock OwnedRows(null, emptyList())
+        OwnedRows(
+            owner,
+            runCatching { dao().rows_for_folder(folder, limit).map { it.to_inbox_item() } }.getOrDefault(emptyList()),
+        )
+    }
+
+    suspend fun save(folder: String, items: List<InboxItem>, cached_at: Long, owner: String?) {
+        if (owner.isNullOrBlank()) return
         prefetched.invalidate(folder)
         withContext(Dispatchers.IO) {
-            runCatching {
-                val rows = folder_cache_rows(folder, items, cached_at)
-                val stale = folder_cache_prune_ids(dao().ids_for_folder(folder), rows.map { it.id })
-                dao().replace_folder(folder, rows, stale)
+            rows_gate.withLock {
+                runCatching {
+                    if (!same_account(rows_owner(), owner)) {
+                        prefetched.clear()
+                        dao().clear_all()
+                        val tagged = meta?.edit()?.putString(folder_cache_rows_owner_key, owner)?.commit() == true
+                        if (!tagged) return@runCatching
+                    }
+                    val rows = folder_cache_rows(folder, items, cached_at)
+                    val stale = folder_cache_prune_ids(dao().ids_for_folder(folder), rows.map { it.id })
+                    dao().replace_folder(folder, rows, stale)
+                }
             }
         }
     }
 
     suspend fun clear_folder(folder: String) {
         prefetched.invalidate(folder)
-        withContext(Dispatchers.IO) { runCatching { dao().clear_folder(folder) } }
+        withContext(Dispatchers.IO) { rows_gate.withLock { runCatching { dao().clear_folder(folder) } } }
     }
 
     suspend fun clear_all() {
         prefetched.clear()
-        withContext(Dispatchers.IO) { runCatching { dao().clear_all() } }
+        withContext(Dispatchers.IO) { rows_gate.withLock { runCatching { dao().clear_all() } } }
     }
 }

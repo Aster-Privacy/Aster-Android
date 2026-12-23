@@ -393,8 +393,7 @@ fun EmailRow(
     val row_bg = aster_animate_color(
         target = when {
             is_selected -> inbox_card_selected_color(colors)
-            is_unread -> inbox_card_unread_color(colors)
-            else -> inbox_card_read_color(colors)
+            else -> inbox_row_surface_color(colors)
         },
         label = "row_bg",
     )
@@ -797,8 +796,7 @@ fun ThreadInboxRow(
     val row_bg = aster_animate_color(
         target = when {
             is_selected -> inbox_card_selected_color(colors)
-            is_unread -> inbox_card_unread_color(colors)
-            else -> inbox_card_read_color(colors)
+            else -> inbox_row_surface_color(colors)
         },
         label = "row_bg",
     )
@@ -1316,8 +1314,8 @@ internal fun inbox_card_read_color(colors: AsterSemanticColors): Color {
     return value
 }
 
-internal fun inbox_card_unread_color(colors: AsterSemanticColors): Color =
-    inbox_card_read_color(colors)
+internal fun inbox_row_surface_color(colors: AsterSemanticColors): Color =
+    colors.glass_surface(inbox_card_read_color(colors))
 
 private const val read_sender_fade = 0.34f
 private const val read_subject_fade = 0.46f

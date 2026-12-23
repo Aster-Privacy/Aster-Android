@@ -439,7 +439,7 @@ fun inbox_skeleton_row(
     val content_height = if (row_height > 0.dp && !is_last) row_height - inbox_group_split else row_height
     val draw_preview = skeleton_row_shows_preview(show_preview, content_height, metrics)
     val shape = remember(is_first, is_last) { inbox_group_shape(is_first, is_last) }
-    val card_color = remember(colors) { inbox_card_read_color(colors) }
+    val card_color = remember(colors) { inbox_row_surface_color(colors) }
     val sender_style = inbox_sender_text_style()
     val time_style = inbox_time_text_style()
     val subject_style = inbox_subject_text_style()

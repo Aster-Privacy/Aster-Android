@@ -1,11 +1,11 @@
 What's new:
 - Aster Mail supports aster.me, the new domain for Aster addresses.
 - Accept a family plan invitation in the app.
-- Trust a sender's domain to always load its images.
 - Add several labels at once.
+- Image theme transparency applies to message rows.
 
 Fixed:
-- Aster Guard bugs
+- Switching accounts shows only that account's messages.
+- Password managers no longer prompt while you write.
+- Aster Guard turns on after you finish setup.
 - Search finds words inside sent messages.
-- Messages you mark as unread stay unread.
-- Files imported with an earlier version open again.
