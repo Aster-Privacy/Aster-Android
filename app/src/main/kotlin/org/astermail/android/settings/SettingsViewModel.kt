@@ -229,6 +229,7 @@ data class SettingsUiState(
     val blocked_senders_loading: Boolean = false,
     val blocked_senders_loaded: Boolean = false,
     val labels_loaded_types: Set<String> = emptySet(),
+    val all_labels_fetched: Boolean = false,
     val tags_loaded: Boolean = false,
     val blocked_senders_error: String? = null,
     val blocked_senders_default_mode: BlockMode = BlockMode.default_mode,
@@ -5897,6 +5898,7 @@ class SettingsViewModel @Inject constructor(
             val current = _state.value
             _state.value = current.copy(
                 labels = decrypted + surviving + preserved,
+                all_labels_fetched = current.all_labels_fetched || folder_type == null,
                 is_loading = if (silent) current.is_loading else false,
             )
             if (folder_type == "label") return
@@ -6304,11 +6306,13 @@ class SettingsViewModel @Inject constructor(
         sort_order: Int? = null,
         parent_token: String? = null,
         on_created: ((String) -> Unit)? = null,
+        on_failed: (() -> Unit)? = null,
     ) {
         viewModelScope.launch {
             try {
                 val identity_key = session_key_store.get_identity_key() ?: run {
                     _state.value = _state.value.copy(action_result = context.getString(R.string.failed_create_folder))
+                    on_failed?.invoke()
                     return@launch
                 }
                 val token = generate_token_b64()
@@ -6367,6 +6371,7 @@ class SettingsViewModel @Inject constructor(
                 _state.value = _state.value.copy(
                     action_result = localized_api_error(context, t, context.getString(R.string.failed_create_folder)),
                 )
+                on_failed?.invoke()
             }
         }
     }
