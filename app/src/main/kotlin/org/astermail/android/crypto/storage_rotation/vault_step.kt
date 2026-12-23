@@ -93,7 +93,8 @@ class StorageVaultRotator(
             val vault = draft.vault
             val password_keys = runCatching { codec.password_keys(vault) }.getOrDefault(emptyList())
             try {
-                if (!is_weak_storage_vault(vault, password_keys, ::decode_required)) {
+                val marked_random = vault.opt("data_kek_random") == true
+                if (marked_random && !is_weak_storage_vault(vault, password_keys, ::decode_required)) {
                     VaultEdit.UNCHANGED
                 } else {
                     val prior = collect_prior_storage_keys(vault, password_keys, ::decode_required)

@@ -186,6 +186,20 @@ class StorageRotationTest {
     }
 
     @Test
+    fun a_key_that_is_not_marked_random_is_replaced_once() = runBlocking {
+        val server = VaultServer(weak_vault(key(7)))
+        val rot = rotator(server)
+        assertTrue(rot.ensure_random_storage_key() is StorageVaultOutcome.Rotated)
+        assertEquals(true, server.vault.opt("data_kek_random"))
+        assertEquals(encode_b64(fresh_key), server.vault.getString("data_kek"))
+        val legacy_array = server.vault.getJSONArray("legacy_keks")
+        val legacy = (0 until legacy_array.length()).map { legacy_array.getJSONObject(it).getString("k") }
+        assertTrue(encode_b64(key(7)) in legacy)
+        assertTrue(rot.ensure_random_storage_key() is StorageVaultOutcome.Current)
+        assertEquals(1, server.puts)
+    }
+
+    @Test
     fun random_vault_is_left_untouched() = runBlocking {
         val vault = weak_vault(key(7)).put("data_kek_random", true)
         val before = vault.toString()
