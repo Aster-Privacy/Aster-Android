@@ -48,6 +48,8 @@
     <string name="rules_delete_title">ルールを削除しますか？</string>
     <string name="rules_delete_message">このルールは今後の新着メールに適用されなくなります。すでに行われた変更は元に戻りません。</string>
     <string name="rules_save_failed">ルールを保存できませんでした</string>
+    <string name="forwarding_rule_turned_off">このルールのフィルタは保存されなかったため、ルールは現在オフになっています。</string>
+    <string name="forwarding_rule_may_forward_all">このルールのフィルタは保存されなかったため、すべてのメールが転送されている可能性があります。転送ルールの一覧で、このルールをオフにするか削除してください。</string>
     <string name="rules_copy_suffix">(コピー)</string>
     <string name="rules_error_load">ルールを読み込めませんでした</string>
     <string name="rules_error_delete">ルールを削除できませんでした</string>

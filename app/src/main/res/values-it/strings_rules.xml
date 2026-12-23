@@ -48,6 +48,8 @@
     <string name="rules_delete_title">Eliminare la regola?</string>
     <string name="rules_delete_message">Questa regola non verrà più applicata ai nuovi messaggi. Le modifiche già effettuate non vengono annullate.</string>
     <string name="rules_save_failed">Impossibile salvare la regola</string>
+    <string name="forwarding_rule_turned_off">I filtri di questa regola non sono stati salvati, quindi ora la regola è disattivata.</string>
+    <string name="forwarding_rule_may_forward_all">I filtri di questa regola non sono stati salvati, quindi la regola potrebbe inoltrare tutte le tue email. Nell\'elenco delle regole di inoltro, disattiva o elimina la regola.</string>
     <string name="rules_copy_suffix">(copia)</string>
     <string name="rules_error_load">Impossibile caricare le regole</string>
     <string name="rules_error_delete">Impossibile eliminare la regola</string>

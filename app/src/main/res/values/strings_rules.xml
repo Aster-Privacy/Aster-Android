@@ -51,6 +51,8 @@
     <string name="rules_delete_title">Delete rule?</string>
     <string name="rules_delete_message">This rule will stop running on new mail. Existing changes are not reverted.</string>
     <string name="rules_save_failed">Couldn\'t save the rule</string>
+    <string name="forwarding_rule_turned_off">The filters for this rule weren\'t saved, so the rule is now off.</string>
+    <string name="forwarding_rule_may_forward_all">The filters for this rule weren\'t saved, so it may be forwarding all your mail. In your list of forwarding rules, turn the rule off or delete it.</string>
     <string name="rules_copy_suffix">(copy)</string>
     <string name="rules_error_load">Couldn\'t load rules</string>
     <string name="rules_error_delete">Couldn\'t delete the rule</string>

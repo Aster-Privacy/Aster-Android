@@ -48,6 +48,8 @@
     <string name="rules_delete_title">Regel löschen?</string>
     <string name="rules_delete_message">Diese Regel wird nicht mehr auf neue E-Mails angewendet. Bereits vorgenommene Änderungen werden nicht rückgängig gemacht.</string>
     <string name="rules_save_failed">Regel konnte nicht gespeichert werden</string>
+    <string name="forwarding_rule_turned_off">Die Filter für diese Regel wurden nicht gespeichert, daher ist die Regel jetzt deaktiviert.</string>
+    <string name="forwarding_rule_may_forward_all">Die Filter für diese Regel wurden nicht gespeichert, daher leitet sie möglicherweise alle deine E-Mails weiter. Deaktiviere oder lösche die Regel in der Liste deiner Weiterleitungsregeln.</string>
     <string name="rules_copy_suffix">(Kopie)</string>
     <string name="rules_error_load">Regeln konnten nicht geladen werden</string>
     <string name="rules_error_delete">Regel konnte nicht gelöscht werden</string>

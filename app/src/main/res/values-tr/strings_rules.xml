@@ -48,6 +48,8 @@
     <string name="rules_delete_title">Kural silinsin mi?</string>
     <string name="rules_delete_message">Bu kural yeni e-postalara artık uygulanmayacak. Daha önce yapılan değişiklikler geri alınmaz.</string>
     <string name="rules_save_failed">Kural kaydedilemedi</string>
+    <string name="forwarding_rule_turned_off">Bu kuralın filtreleri kaydedilmedi, bu nedenle kural artık kapalı.</string>
+    <string name="forwarding_rule_may_forward_all">Bu kuralın filtreleri kaydedilmedi, bu nedenle kural tüm e-postalarınızı iletiyor olabilir. Yönlendirme kuralları listenizde kuralı kapatın veya silin.</string>
     <string name="rules_copy_suffix">(kopya)</string>
     <string name="rules_error_load">Kurallar yüklenemedi</string>
     <string name="rules_error_delete">Kural silinemedi</string>

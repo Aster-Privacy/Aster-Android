@@ -48,6 +48,8 @@
     <string name="rules_delete_title">حذف القاعدة؟</string>
     <string name="rules_delete_message">لن تُطبَّق هذه القاعدة على الرسائل الجديدة بعد الآن. لن يتم التراجع عن التغييرات التي تمت بالفعل.</string>
     <string name="rules_save_failed">تعذّر حفظ القاعدة</string>
+    <string name="forwarding_rule_turned_off">لم تُحفظ عوامل تصفية هذه القاعدة، لذلك أصبحت القاعدة متوقفة الآن.</string>
+    <string name="forwarding_rule_may_forward_all">لم تُحفظ عوامل تصفية هذه القاعدة، لذلك قد تعيد توجيه جميع رسائلك. في قائمة قواعد إعادة التوجيه، أوقف القاعدة أو احذفها.</string>
     <string name="rules_copy_suffix">(نسخة)</string>
     <string name="rules_error_load">تعذّر تحميل القواعد</string>
     <string name="rules_error_delete">تعذّر حذف القاعدة</string>

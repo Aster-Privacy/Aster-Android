@@ -48,6 +48,8 @@
     <string name="rules_delete_title">Eliminar a regra?</string>
     <string name="rules_delete_message">Esta regra deixa de ser aplicada ao correio novo. As alterações já feitas não são revertidas.</string>
     <string name="rules_save_failed">Não foi possível guardar a regra</string>
+    <string name="forwarding_rule_turned_off">Os filtros desta regra não foram guardados, por isso a regra está agora desativada.</string>
+    <string name="forwarding_rule_may_forward_all">Os filtros desta regra não foram guardados, por isso a regra pode estar a encaminhar todos os seus e-mails. Na lista de regras de encaminhamento, desative ou elimine a regra.</string>
     <string name="rules_copy_suffix">(cópia)</string>
     <string name="rules_error_load">Não foi possível carregar as regras</string>
     <string name="rules_error_delete">Não foi possível eliminar a regra</string>
