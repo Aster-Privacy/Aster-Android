@@ -200,4 +200,110 @@ class MailRulesSwitchTest {
         assertEquals(listOf("r1", "r2"), vm.state.value.rules.map { it.id })
         assertFalse(vm.is_on("r2"))
     }
+
+    @Test
+    fun `a list reply from before a switch keeps the saved position`() = runTest(dispatcher) {
+        val late = CompletableDeferred<MailRulesListResponse>()
+        coEvery { api.update("r1", any()) } returns first.copy(enabled = false)
+        val vm = loaded()
+        coEvery { api.list() } coAnswers { late.await() }
+
+        vm.load(quiet = true)
+        runCurrent()
+        vm.set_enabled("r1", false)
+        runCurrent()
+        assertFalse(vm.is_on("r1"))
+        late.complete(MailRulesListResponse(listOf(first, second.copy(name = "Renamed"))))
+        advanceUntilIdle()
+
+        assertFalse(vm.is_on("r1"))
+        assertTrue(vm.is_on("r2"))
+        assertEquals("Renamed", vm.state.value.rules.last().name)
+    }
+
+    @Test
+    fun `a late list reply after a failed switch keeps the last saved position`() = runTest(dispatcher) {
+        val late = CompletableDeferred<MailRulesListResponse>()
+        val saved = CompletableDeferred<Unit>()
+        var lists = 0
+        var switches = 0
+        coEvery { api.update("r1", any()) } coAnswers {
+            if (switches++ > 0) throw ApiError.NetworkError
+            saved.await()
+            first.copy(enabled = false)
+        }
+        val vm = loaded()
+        coEvery { api.list() } coAnswers { if (lists++ == 0) late.await() else throw ApiError.NetworkError }
+
+        vm.load(quiet = true)
+        runCurrent()
+        vm.set_enabled("r1", false)
+        runCurrent()
+        vm.set_enabled("r1", true)
+        saved.complete(Unit)
+        runCurrent()
+        assertEquals(2, switches)
+        assertEquals(2, lists)
+        assertFalse(vm.is_on("r1"))
+        late.complete(MailRulesListResponse(listOf(first, second)))
+        advanceUntilIdle()
+
+        assertFalse(vm.is_on("r1"))
+    }
+
+    @Test
+    fun `an older list reply does not replace the one after a failed switch`() = runTest(dispatcher) {
+        val late = CompletableDeferred<MailRulesListResponse>()
+        var lists = 0
+        coEvery { api.update("r1", any()) } throws ApiError.NetworkError
+        val vm = loaded()
+        coEvery { api.list() } coAnswers {
+            if (lists++ == 0) late.await() else MailRulesListResponse(listOf(first.copy(enabled = false), second))
+        }
+
+        vm.load(quiet = true)
+        runCurrent()
+        vm.set_enabled("r1", false)
+        runCurrent()
+        assertEquals(2, lists)
+        assertFalse(vm.is_on("r1"))
+        late.complete(MailRulesListResponse(listOf(first, second)))
+        advanceUntilIdle()
+
+        assertFalse(vm.is_on("r1"))
+        assertFalse(vm.state.value.is_loading)
+    }
+
+    @Test
+    fun `a refresh after a switch shows the position on the server`() = runTest(dispatcher) {
+        coEvery { api.update("r1", any()) } returns first.copy(enabled = false)
+        val vm = loaded()
+
+        vm.set_enabled("r1", false)
+        advanceUntilIdle()
+        assertFalse(vm.is_on("r1"))
+        vm.load(quiet = true)
+        advanceUntilIdle()
+
+        assertTrue(vm.is_on("r1"))
+    }
+
+    @Test
+    fun `a late edit reply keeps a newer switch position`() = runTest(dispatcher) {
+        val late = CompletableDeferred<MailRule>()
+        coEvery { api.update("r1", any()) } coAnswers {
+            if (secondArg<UpdateRuleRequest>().enabled == null) late.await() else first.copy(enabled = false)
+        }
+        val vm = loaded()
+
+        vm.update_rule("r1", name = "Invoices")
+        runCurrent()
+        vm.set_enabled("r1", false)
+        runCurrent()
+        late.complete(first.copy(name = "Invoices"))
+        advanceUntilIdle()
+
+        assertFalse(vm.is_on("r1"))
+        assertEquals("Invoices", vm.state.value.rules.first().name)
+    }
 }

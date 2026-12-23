@@ -74,6 +74,7 @@ class MailRulesViewModel @Inject constructor(
     val state: StateFlow<MailRulesUiState> = _state.asStateFlow()
 
     private val pending_switches = mutableMapOf<String, PendingSwitch>()
+    private val switch_history = RuleSwitchHistory()
 
     init {
         _state.update {
@@ -111,9 +112,9 @@ class MailRulesViewModel @Inject constructor(
                 _state.value = _state.value.copy(is_loading = true, error = null)
             }
             try {
-                val response = api.list()
+                val rules = fetch_rules()
                 _state.value = _state.value.copy(
-                    rules = with_pending_switches(response.rules),
+                    rules = rules,
                     is_loading = false,
                     is_refreshing = false,
                     error = null,
@@ -182,6 +183,7 @@ class MailRulesViewModel @Inject constructor(
         viewModelScope.launch {
             _state.value = _state.value.copy(held = null)
             try {
+                val started = switch_history.request_started()
                 val updated = api.update(
                     rule_id,
                     UpdateRuleRequest(
@@ -193,10 +195,10 @@ class MailRulesViewModel @Inject constructor(
                         actions = actions,
                     ),
                 )
+                val current = with_current_switch(updated, started)
+                if (rule_id !in pending_switches) switch_history.switch_saved(rule_id, current.enabled)
                 _state.value = _state.value.copy(
-                    rules = with_pending_switches(
-                        _state.value.rules.map { if (it.id == rule_id) updated else it },
-                    ),
+                    rules = _state.value.rules.map { if (it.id == rule_id) current else it },
                 )
                 on_done(true)
             } catch (t: Throwable) {
@@ -267,6 +269,7 @@ class MailRulesViewModel @Inject constructor(
             try {
                 val saved = api.update(rule_id, UpdateRuleRequest(enabled = target))
                 pending.confirmed = saved.enabled
+                switch_history.switch_saved(rule_id, saved.enabled)
                 _state.value = _state.value.copy(
                     rules = with_pending_switches(
                         _state.value.rules.map { if (it.id == rule_id) saved else it },
@@ -292,11 +295,24 @@ class MailRulesViewModel @Inject constructor(
 
     private suspend fun reload_quietly() {
         try {
-            val response = api.list()
-            _state.value = _state.value.copy(rules = with_pending_switches(response.rules))
+            val rules = fetch_rules()
+            _state.value = _state.value.copy(rules = rules)
         } catch (t: Throwable) {
             if (t is kotlinx.coroutines.CancellationException) throw t
         }
+    }
+
+    private suspend fun fetch_rules(): List<MailRule> {
+        val started = switch_history.request_started()
+        val reply = api.list().rules
+        if (!switch_history.accept_list(started)) return _state.value.rules
+        return reply.map { with_current_switch(it, started) }
+    }
+
+    private fun with_current_switch(rule: MailRule, started: Long): MailRule {
+        val enabled = pending_switches[rule.id]?.desired
+            ?: switch_history.position(rule.id, rule.enabled, started)
+        return rule.copy(enabled = enabled)
     }
 
     private fun show_enabled(rule_id: String, enabled: Boolean) {

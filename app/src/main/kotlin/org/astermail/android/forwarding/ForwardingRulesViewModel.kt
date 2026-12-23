@@ -46,6 +46,7 @@ import org.astermail.android.auth.AuthRepository
 import org.astermail.android.guard.guard_held_notice
 import org.astermail.android.guard.guard_held_of
 import org.astermail.android.localized_api_error
+import org.astermail.android.mail_rules.RuleSwitchHistory
 import org.astermail.android.settings.await_settings_network
 import org.astermail.android.settings.await_settings_session
 import org.astermail.android.settings.load_settings_resource
@@ -91,7 +92,10 @@ class ForwardingRulesViewModel @Inject constructor(
 
     private class PendingSwitch(var desired: Boolean, var confirmed: Boolean)
 
+    private class RulesReply(val rules: List<ForwardingRule>, val started: Long)
+
     private val pending_switches = mutableMapOf<String, PendingSwitch>()
+    private val switch_history = RuleSwitchHistory()
     private val deleted_ids = mutableSetOf<String>()
     private var load_job: Job? = null
 
@@ -100,9 +104,7 @@ class ForwardingRulesViewModel @Inject constructor(
         load_job = viewModelScope.launch {
             if (!quiet) _state.update { it.copy(is_loading = it.rules.isEmpty(), load_error = null) }
             try {
-                val rules = load_settings_resource(await_session_ready, load_backoff) { api.list_rules() }
-                    .getOrThrow().rules
-                _state.update { it.copy(rules = current_rules(rules), is_loading = false, load_error = null) }
+                show_rules(load_settings_resource(await_session_ready, load_backoff) { fetch_rules() }.getOrThrow())
             } catch (t: Throwable) {
                 if (t is CancellationException) throw t
                 _state.update {
@@ -239,6 +241,7 @@ class ForwardingRulesViewModel @Inject constructor(
             try {
                 api.toggle_rule(ToggleForwardingRuleRequest(id = rule_id, is_enabled = target))
                 pending.confirmed = target
+                switch_history.switch_saved(rule_id, target)
             } catch (t: Throwable) {
                 if (t is CancellationException) throw t
                 val held = guard_held_of(t) ?: return message_of(t)
@@ -251,20 +254,32 @@ class ForwardingRulesViewModel @Inject constructor(
 
     private suspend fun reload_quietly() {
         try {
-            val rules = api.list_rules().rules
-            _state.update { it.copy(rules = current_rules(rules), is_loading = false, load_error = null) }
+            show_rules(fetch_rules())
         } catch (t: Throwable) {
             if (t is CancellationException) throw t
         }
+    }
+
+    private suspend fun fetch_rules(): RulesReply {
+        val started = switch_history.request_started()
+        return RulesReply(rules = api.list_rules().rules, started = started)
+    }
+
+    private fun show_rules(reply: RulesReply) {
+        val rules = if (switch_history.accept_list(reply.started)) current_rules(reply) else _state.value.rules
+        _state.update { it.copy(rules = rules, is_loading = false, load_error = null) }
     }
 
     private fun show_enabled(rule_id: String, enabled: Boolean) = _state.update { current ->
         current.copy(rules = current.rules.map { if (it.id == rule_id) it.copy(is_enabled = enabled) else it })
     }
 
-    private fun current_rules(rules: List<ForwardingRule>): List<ForwardingRule> =
-        rules.filter { it.id !in deleted_ids }
-            .map { rule -> pending_switches[rule.id]?.let { rule.copy(is_enabled = it.desired) } ?: rule }
+    private fun current_rules(reply: RulesReply): List<ForwardingRule> =
+        reply.rules.filter { it.id !in deleted_ids }.map { rule ->
+            val enabled = pending_switches[rule.id]?.desired
+                ?: switch_history.position(rule.id, rule.is_enabled, reply.started)
+            rule.copy(is_enabled = enabled)
+        }
 
     private fun notice_for(rule: ForwardingRule): String? =
         rule.pending_destinations.takeIf { it.isNotEmpty() }?.let { pending ->

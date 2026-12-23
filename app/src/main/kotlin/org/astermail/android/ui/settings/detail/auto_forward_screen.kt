@@ -22,8 +22,11 @@
 package org.astermail.android.ui.settings.detail
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -45,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -247,6 +251,7 @@ private fun forwarding_rule_summary(rule: ForwardingRule): String {
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun forwarding_rule_row(
     rule: ForwardingRule,
@@ -285,14 +290,38 @@ private fun forwarding_rule_row(
             )
             Spacer(Modifier.width(AsterSpacing.md))
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = rule.name,
-                    color = if (rule.is_enabled) colors.text_primary else colors.text_secondary,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(AsterSpacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(AsterSpacing.xs),
+                ) {
+                    Text(
+                        text = rule.name,
+                        color = if (rule.is_enabled) colors.text_primary else colors.text_secondary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.align(Alignment.CenterVertically),
+                    )
+                    if (rule.pending_destinations.isNotEmpty()) {
+                        tone_badge(
+                            text = stringResource(R.string.forwarding_pending_verification),
+                            tone = colors.warning,
+                            modifier = Modifier
+                                .align(Alignment.CenterVertically)
+                                .testTag("forwarding_pending_badge"),
+                        )
+                    }
+                    if (rule.is_failing) {
+                        tone_badge(
+                            text = stringResource(R.string.forwarding_failed_badge),
+                            tone = colors.danger,
+                            modifier = Modifier
+                                .align(Alignment.CenterVertically)
+                                .testTag("forwarding_failed_badge"),
+                        )
+                    }
+                }
                 Text(
                     text = forwarding_rule_summary(rule),
                     color = colors.text_tertiary,
@@ -362,9 +391,9 @@ private fun forwarding_rule_status(
             ),
     ) {
         if (rule.is_failing) {
-            status_title(stringResource(R.string.forwarding_failed_badge), colors.danger)
             status_text(
-                if (rule.encryption_blocked) {
+                color = colors.danger,
+                text = if (rule.encryption_blocked) {
                     stringResource(R.string.forwarding_failed_encryption, rule.failing_address)
                 } else {
                     stringResource(
@@ -380,7 +409,6 @@ private fun forwarding_rule_status(
         }
         if (pending.isNotEmpty()) {
             if (rule.is_failing) v_gap(AsterSpacing.md)
-            status_title(stringResource(R.string.forwarding_pending_verification), colors.warning)
             pending.forEach { destination ->
                 status_text(stringResource(R.string.forwarding_awaiting_verification, destination.address))
                 v_gap(AsterSpacing.sm)
@@ -396,12 +424,7 @@ private fun forwarding_rule_status(
 }
 
 @Composable
-private fun status_title(text: String, color: androidx.compose.ui.graphics.Color) {
-    Text(text = text, color = color, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-}
-
-@Composable
-private fun status_text(text: String) {
+private fun status_text(text: String, color: Color = AsterMaterial.colors.text_tertiary) {
     v_gap(AsterSpacing.xs)
-    Text(text = text, color = AsterMaterial.colors.text_tertiary, fontSize = 13.sp)
+    Text(text = text, color = color, fontSize = 13.sp)
 }
