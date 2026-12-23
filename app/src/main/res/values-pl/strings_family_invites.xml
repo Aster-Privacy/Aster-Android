@@ -23,6 +23,7 @@
     <string name="family_invite_confirm_title">Dołączyć do tego planu rodzinnego?</string>
     <string name="family_invite_confirm_account">Dołączasz jako %1$s.</string>
     <string name="family_invite_replace_card">Twój plan %1$s kończy się natychmiast i bez zwrotu pieniędzy. Nie pobierzemy za niego kolejnych opłat.</string>
+    <string name="family_invite_replace_app_store">Twój plan %1$s kończy się natychmiast i bez zwrotu pieniędzy. Dołączenie nie anuluje subskrypcji w App Store, więc anuluj ją w App Store, aby uniknąć kolejnych opłat.</string>
     <string name="family_invite_replace_google">Twój plan %1$s kończy się natychmiast i bez zwrotu pieniędzy. Dołączenie nie anuluje subskrypcji w Google Play, więc anuluj ją w Google Play, aby uniknąć kolejnych opłat.</string>
     <string name="family_invite_replace_prepaid">Twój plan %1$s kończy się natychmiast i bez zwrotu pieniędzy, a pozostały czas przepada.</string>
     <string name="family_invite_replace_lifetime">Twój dożywotni plan %1$s kończy się natychmiast i bez zwrotu pieniędzy.</string>
@@ -57,5 +58,5 @@
     <string name="family_invite_about_visible">Właściciel planu widzi Twój główny adres, datę dołączenia, ilość używanego miejsca i to, czy uwierzytelnianie dwuskładnikowe jest włączone. Inni członkowie widzą to samo, z wyjątkiem uwierzytelniania dwuskładnikowego.</string>
     <string name="family_invite_about_private">Właściciel planu nie może czytać Twojej poczty ani zobaczyć Twojego hasła.</string>
     <string name="family_invite_about_rules">Właściciel planu może ustalać zasady bezpieczeństwa i wybierać, jak długo przechowywane są spam i kosz.</string>
-    <string name="family_invite_about_paid">Jeśli już płacisz za plan, kończy się on z chwilą dołączenia, a pozostały czas nie podlega zwrotowi. Jeśli subskrybujesz przez Google Play, anuluj subskrypcję również tam, ponieważ dołączenie jej nie anuluje.</string>
+    <string name="family_invite_about_paid">Jeśli już płacisz za plan, kończy się on z chwilą dołączenia, a pozostały czas nie podlega zwrotowi. Jeśli subskrybujesz przez App Store lub Google Play, anuluj subskrypcję również tam, ponieważ dołączenie jej nie anuluje.</string>
 </resources>

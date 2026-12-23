@@ -23,6 +23,7 @@
     <string name="family_invite_confirm_title">Join this family plan?</string>
     <string name="family_invite_confirm_account">You\'re joining as %1$s.</string>
     <string name="family_invite_replace_card">Your %1$s plan ends right away with no refund. You aren\'t charged for it again.</string>
+    <string name="family_invite_replace_app_store">Your %1$s plan ends right away with no refund. Joining doesn\'t cancel your App Store subscription, so cancel it in the App Store to stop future charges.</string>
     <string name="family_invite_replace_google">Your %1$s plan ends right away with no refund. Joining doesn\'t cancel your Google Play subscription, so cancel it in Google Play to stop future charges.</string>
     <string name="family_invite_replace_prepaid">Your %1$s plan ends right away with no refund, and you lose the time you have left.</string>
     <string name="family_invite_replace_lifetime">Your lifetime %1$s plan ends right away with no refund.</string>
@@ -57,5 +58,5 @@
     <string name="family_invite_about_visible">The plan owner sees your main address, when you joined, how much storage you use, and whether two-factor authentication is on. Other members see the same, except for two-factor authentication.</string>
     <string name="family_invite_about_private">The plan owner can\'t read your mail or see your password.</string>
     <string name="family_invite_about_rules">The plan owner can set security rules and choose how long spam and trash are kept.</string>
-    <string name="family_invite_about_paid">If you already pay for a plan, it ends as soon as you join, and the remaining time isn\'t refunded. If you subscribed through Google Play, also cancel the subscription there, because joining doesn\'t cancel it.</string>
+    <string name="family_invite_about_paid">If you already pay for a plan, it ends as soon as you join, and the remaining time isn\'t refunded. If you subscribed through the App Store or Google Play, also cancel the subscription there, because joining doesn\'t cancel it.</string>
 </resources>

@@ -23,6 +23,7 @@
     <string name="family_invite_confirm_title">इस परिवार प्लान में शामिल हों?</string>
     <string name="family_invite_confirm_account">आप %1$s के रूप में शामिल हो रहे हैं।</string>
     <string name="family_invite_replace_card">आपका %1$s प्लान बिना रिफ़ंड के तुरंत समाप्त हो जाएगा। इसके लिए आपसे दोबारा शुल्क नहीं लिया जाएगा।</string>
+    <string name="family_invite_replace_app_store">आपका %1$s प्लान बिना रिफ़ंड के तुरंत समाप्त हो जाएगा। शामिल होने से आपकी App Store सदस्यता रद्द नहीं होती, इसलिए आगे के शुल्क रोकने के लिए उसे App Store में रद्द करें।</string>
     <string name="family_invite_replace_google">आपका %1$s प्लान बिना रिफ़ंड के तुरंत समाप्त हो जाएगा। शामिल होने से आपकी Google Play सदस्यता रद्द नहीं होती, इसलिए आगे के शुल्क रोकने के लिए उसे Google Play में रद्द करें।</string>
     <string name="family_invite_replace_prepaid">आपका %1$s प्लान बिना रिफ़ंड के तुरंत समाप्त हो जाएगा और बचा हुआ समय चला जाएगा।</string>
     <string name="family_invite_replace_lifetime">आपका लाइफ़टाइम %1$s प्लान बिना रिफ़ंड के तुरंत समाप्त हो जाएगा।</string>
@@ -57,5 +58,5 @@
     <string name="family_invite_about_visible">प्लान का मालिक आपका मुख्य पता, आपके शामिल होने की तारीख, आपका इस्तेमाल किया गया स्टोरेज और दो-चरणीय प्रमाणीकरण चालू है या नहीं, यह देख सकता है। दूसरे सदस्य भी यही जानकारी देखते हैं, लेकिन दो-चरणीय प्रमाणीकरण की स्थिति नहीं।</string>
     <string name="family_invite_about_private">प्लान का मालिक आपका मेल नहीं पढ़ सकता और आपका पासवर्ड नहीं देख सकता।</string>
     <string name="family_invite_about_rules">प्लान का मालिक सुरक्षा नियम तय कर सकता है और चुन सकता है कि स्पैम और ट्रैश कितने समय तक रखे जाएँ।</string>
-    <string name="family_invite_about_paid">अगर आप पहले से किसी प्लान का भुगतान करते हैं, तो शामिल होते ही वह समाप्त हो जाता है और बचे हुए समय का रिफ़ंड नहीं मिलता। अगर आपने Google Play से सदस्यता ली है, तो उसे वहाँ भी रद्द करें, क्योंकि शामिल होने से वह रद्द नहीं होती।</string>
+    <string name="family_invite_about_paid">अगर आप पहले से किसी प्लान का भुगतान करते हैं, तो शामिल होते ही वह समाप्त हो जाता है और बचे हुए समय का रिफ़ंड नहीं मिलता। अगर आपने App Store या Google Play से सदस्यता ली है, तो उसे वहाँ भी रद्द करें, क्योंकि शामिल होने से वह रद्द नहीं होती।</string>
 </resources>

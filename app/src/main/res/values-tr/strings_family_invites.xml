@@ -23,6 +23,7 @@
     <string name="family_invite_confirm_title">Bu aile planına katılmak istiyor musunuz?</string>
     <string name="family_invite_confirm_account">%1$s olarak katılıyorsunuz.</string>
     <string name="family_invite_replace_card">%1$s planınız para iadesi olmadan hemen sona erer. Bu plan için sizden tekrar ücret alınmaz.</string>
+    <string name="family_invite_replace_app_store">%1$s planınız para iadesi olmadan hemen sona erer. Katılmak App Store aboneliğinizi iptal etmez. Yeni ücretleri önlemek için aboneliği App Store\'da iptal edin.</string>
     <string name="family_invite_replace_google">%1$s planınız para iadesi olmadan hemen sona erer. Katılmak Google Play aboneliğinizi iptal etmez. Yeni ücretleri önlemek için aboneliği Google Play\'de iptal edin.</string>
     <string name="family_invite_replace_prepaid">%1$s planınız para iadesi olmadan hemen sona erer ve kalan sürenizi kaybedersiniz.</string>
     <string name="family_invite_replace_lifetime">Ömür boyu %1$s planınız para iadesi olmadan hemen sona erer.</string>
@@ -57,5 +58,5 @@
     <string name="family_invite_about_visible">Plan sahibi ana adresinizi, ne zaman katıldığınızı, ne kadar depolama alanı kullandığınızı ve iki faktörlü kimlik doğrulamanın açık olup olmadığını görür. Diğer üyeler, iki faktörlü kimlik doğrulama dışında aynı bilgileri görür.</string>
     <string name="family_invite_about_private">Plan sahibi e-postalarınızı okuyamaz ve parolanızı göremez.</string>
     <string name="family_invite_about_rules">Plan sahibi güvenlik kurallarını belirleyebilir ve önemsiz postalar ile çöp kutusunun ne kadar süre saklanacağını seçebilir.</string>
-    <string name="family_invite_about_paid">Zaten bir plan için ödeme yapıyorsanız, planınız katıldığınız anda sona erer ve kalan süre iade edilmez. Google Play üzerinden abone olduysanız, katılmak aboneliği iptal etmediği için aboneliği orada da iptal edin.</string>
+    <string name="family_invite_about_paid">Zaten bir plan için ödeme yapıyorsanız, planınız katıldığınız anda sona erer ve kalan süre iade edilmez. App Store veya Google Play üzerinden abone olduysanız, katılmak aboneliği iptal etmediği için aboneliği orada da iptal edin.</string>
 </resources>

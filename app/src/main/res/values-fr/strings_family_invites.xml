@@ -23,6 +23,7 @@
     <string name="family_invite_confirm_title">Rejoindre ce forfait famille ?</string>
     <string name="family_invite_confirm_account">Vous rejoignez le forfait en tant que %1$s.</string>
     <string name="family_invite_replace_card">Votre forfait %1$s prend fin immédiatement, sans remboursement. Il ne vous sera plus facturé.</string>
+    <string name="family_invite_replace_app_store">Votre forfait %1$s prend fin immédiatement, sans remboursement. Rejoindre la famille n\'annule pas votre abonnement App Store. Annulez-le dans l\'App Store pour éviter d\'autres prélèvements.</string>
     <string name="family_invite_replace_google">Votre forfait %1$s prend fin immédiatement, sans remboursement. Rejoindre la famille n\'annule pas votre abonnement Google Play. Annulez-le dans Google Play pour éviter d\'autres prélèvements.</string>
     <string name="family_invite_replace_prepaid">Votre forfait %1$s prend fin immédiatement, sans remboursement, et vous perdez le temps restant.</string>
     <string name="family_invite_replace_lifetime">Votre forfait %1$s à vie prend fin immédiatement, sans remboursement.</string>
@@ -57,5 +58,5 @@
     <string name="family_invite_about_visible">Le propriétaire du forfait voit votre adresse principale, votre date d\'arrivée, l\'espace de stockage que vous utilisez et si l\'authentification à deux facteurs est activée. Les autres membres voient les mêmes informations, sauf l\'authentification à deux facteurs.</string>
     <string name="family_invite_about_private">Le propriétaire du forfait ne peut ni lire vos e-mails ni voir votre mot de passe.</string>
     <string name="family_invite_about_rules">Le propriétaire du forfait peut définir des règles de sécurité et choisir la durée de conservation des indésirables et de la corbeille.</string>
-    <string name="family_invite_about_paid">Si vous payez déjà un forfait, il prend fin dès que vous rejoignez celui-ci, et le temps restant n\'est pas remboursé. Si vous êtes abonné via Google Play, résiliez aussi l\'abonnement dans Google Play, car rejoindre ce forfait ne le résilie pas.</string>
+    <string name="family_invite_about_paid">Si vous payez déjà un forfait, il prend fin dès que vous rejoignez celui-ci, et le temps restant n\'est pas remboursé. Si vous êtes abonné via l\'App Store ou Google Play, résiliez aussi l\'abonnement dans la boutique concernée, car rejoindre ce forfait ne le résilie pas.</string>
 </resources>

@@ -23,6 +23,7 @@
     <string name="family_invite_confirm_title">هل تريد الانضمام إلى خطة العائلة هذه؟</string>
     <string name="family_invite_confirm_account">ستنضم باسم %1$s.</string>
     <string name="family_invite_replace_card">تنتهي خطة %1$s فورًا دون استرداد المبلغ، ولن تُحاسَب عليها مرة أخرى.</string>
+    <string name="family_invite_replace_app_store">تنتهي خطة %1$s فورًا دون استرداد المبلغ. لا يؤدي الانضمام إلى إلغاء اشتراكك في App Store، لذا ألغِه من App Store لإيقاف الرسوم المستقبلية.</string>
     <string name="family_invite_replace_google">تنتهي خطة %1$s فورًا دون استرداد المبلغ. لا يؤدي الانضمام إلى إلغاء اشتراكك في Google Play، لذا ألغِه من Google Play لإيقاف الرسوم المستقبلية.</string>
     <string name="family_invite_replace_prepaid">تنتهي خطة %1$s فورًا دون استرداد المبلغ، وتفقد المدة المتبقية.</string>
     <string name="family_invite_replace_lifetime">تنتهي خطة %1$s مدى الحياة فورًا دون استرداد المبلغ.</string>
@@ -57,5 +58,5 @@
     <string name="family_invite_about_visible">يرى مالك الخطة عنوانك الأساسي وتاريخ انضمامك ومقدار مساحة التخزين التي تستخدمها وما إذا كانت المصادقة الثنائية مفعّلة. ويرى الأعضاء الآخرون المعلومات نفسها باستثناء المصادقة الثنائية.</string>
     <string name="family_invite_about_private">لا يمكن لمالك الخطة قراءة بريدك أو رؤية كلمة مرورك.</string>
     <string name="family_invite_about_rules">يمكن لمالك الخطة تحديد قواعد الأمان ومدة الاحتفاظ بالرسائل المزعجة وسلة المهملات.</string>
-    <string name="family_invite_about_paid">إذا كنت تدفع بالفعل مقابل خطة، فستنتهي فور انضمامك، ولا يُسترد مبلغ المدة المتبقية. وإذا اشتركت عبر Google Play، فألغِ الاشتراك هناك أيضًا، لأن الانضمام لا يلغيه.</string>
+    <string name="family_invite_about_paid">إذا كنت تدفع بالفعل مقابل خطة، فستنتهي فور انضمامك، ولا يُسترد مبلغ المدة المتبقية. وإذا اشتركت عبر App Store أو Google Play، فألغِ الاشتراك هناك أيضًا، لأن الانضمام لا يلغيه.</string>
 </resources>

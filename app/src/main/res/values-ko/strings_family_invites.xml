@@ -23,6 +23,7 @@
     <string name="family_invite_confirm_title">이 가족 요금제에 참여하시겠습니까?</string>
     <string name="family_invite_confirm_account">%1$s(으)로 참여합니다.</string>
     <string name="family_invite_replace_card">%1$s 요금제가 환불 없이 즉시 종료됩니다. 이 요금제 비용은 더 이상 청구되지 않습니다.</string>
+    <string name="family_invite_replace_app_store">%1$s 요금제가 환불 없이 즉시 종료됩니다. 참여해도 App Store 구독은 취소되지 않으므로, 추가 청구를 막으려면 App Store에서 구독을 취소하세요.</string>
     <string name="family_invite_replace_google">%1$s 요금제가 환불 없이 즉시 종료됩니다. 참여해도 Google Play 구독은 취소되지 않으므로, 추가 청구를 막으려면 Google Play에서 구독을 취소하세요.</string>
     <string name="family_invite_replace_prepaid">%1$s 요금제가 환불 없이 즉시 종료되며, 남은 기간은 사라집니다.</string>
     <string name="family_invite_replace_lifetime">평생 %1$s 요금제가 환불 없이 즉시 종료됩니다.</string>
@@ -57,5 +58,5 @@
     <string name="family_invite_about_visible">요금제 소유자는 기본 주소, 참여한 날짜, 저장 공간 사용량, 2단계 인증이 켜져 있는지를 볼 수 있습니다. 다른 구성원은 2단계 인증을 제외한 같은 정보를 볼 수 있습니다.</string>
     <string name="family_invite_about_private">요금제 소유자는 메일을 읽거나 비밀번호를 볼 수 없습니다.</string>
     <string name="family_invite_about_rules">요금제 소유자는 보안 규칙과 스팸 및 휴지통 보관 기간을 설정할 수 있습니다.</string>
-    <string name="family_invite_about_paid">이미 유료 요금제를 사용 중이라면 참여하는 즉시 종료되며 남은 기간은 환불되지 않습니다. Google Play에서 구독했다면 참여해도 구독이 취소되지 않으므로 Google Play에서도 취소하세요.</string>
+    <string name="family_invite_about_paid">이미 유료 요금제를 사용 중이라면 참여하는 즉시 종료되며 남은 기간은 환불되지 않습니다. App Store 또는 Google Play에서 구독했다면 참여해도 구독이 취소되지 않으므로 해당 스토어에서도 취소하세요.</string>
 </resources>

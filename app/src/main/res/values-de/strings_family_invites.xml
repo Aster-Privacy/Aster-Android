@@ -23,6 +23,7 @@
     <string name="family_invite_confirm_title">Diesem Familientarif beitreten?</string>
     <string name="family_invite_confirm_account">Du trittst als %1$s bei.</string>
     <string name="family_invite_replace_card">Dein Tarif %1$s endet sofort und ohne Erstattung. Er wird dir nicht mehr berechnet.</string>
+    <string name="family_invite_replace_app_store">Dein Tarif %1$s endet sofort und ohne Erstattung. Dein App Store-Abo wird durch den Beitritt nicht gekündigt. Kündige es im App Store, um weitere Abbuchungen zu vermeiden.</string>
     <string name="family_invite_replace_google">Dein Tarif %1$s endet sofort und ohne Erstattung. Dein Google Play-Abo wird durch den Beitritt nicht gekündigt. Kündige es in Google Play, um weitere Abbuchungen zu vermeiden.</string>
     <string name="family_invite_replace_prepaid">Dein Tarif %1$s endet sofort und ohne Erstattung. Die verbleibende Laufzeit verfällt.</string>
     <string name="family_invite_replace_lifetime">Dein lebenslanger Tarif %1$s endet sofort und ohne Erstattung.</string>
@@ -57,5 +58,5 @@
     <string name="family_invite_about_visible">Der Tarifinhaber sieht Ihre Hauptadresse, das Datum Ihres Beitritts, wie viel Speicherplatz Sie nutzen und ob die Zwei-Faktor-Authentifizierung aktiviert ist. Andere Mitglieder sehen dasselbe, mit Ausnahme der Zwei-Faktor-Authentifizierung.</string>
     <string name="family_invite_about_private">Der Tarifinhaber kann weder Ihre E-Mails lesen noch Ihr Passwort sehen.</string>
     <string name="family_invite_about_rules">Der Tarifinhaber kann Sicherheitsregeln festlegen und bestimmen, wie lange Spam und Papierkorb aufbewahrt werden.</string>
-    <string name="family_invite_about_paid">Wenn Sie bereits für einen Tarif bezahlen, endet er mit dem Beitritt, und die verbleibende Zeit wird nicht erstattet. Wenn Sie das Abo über Google Play abgeschlossen haben, kündigen Sie es auch dort, da der Beitritt es nicht kündigt.</string>
+    <string name="family_invite_about_paid">Wenn Sie bereits für einen Tarif bezahlen, endet er mit dem Beitritt, und die verbleibende Zeit wird nicht erstattet. Wenn Sie das Abo über den App Store oder Google Play abgeschlossen haben, kündigen Sie es auch dort, da der Beitritt es nicht kündigt.</string>
 </resources>
