@@ -21,6 +21,7 @@
 
 package org.astermail.android.ui.compose
 
+import org.astermail.android.ui.common.no_autofill
 import org.astermail.android.ui.common.remember_multiple_image_picker
 import org.astermail.android.ui.mail.with_account_week_start
 import org.astermail.android.ui.common.aster_modal_sheet
@@ -3320,7 +3321,7 @@ private fun compose_screen_content(
                         fontWeight = FontWeight.SemiBold,
                     ),
                     cursorBrush = SolidColor(colors.accent_blue),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().no_autofill(),
                     decorationBox = { inner ->
                         if (subject.isEmpty()) {
                             Text(
@@ -3361,6 +3362,7 @@ private fun compose_screen_content(
                 androidx.compose.ui.viewinterop.AndroidView(
                     factory = { ctx ->
                         RichBodyEditText(ctx).apply {
+                            importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO
                             background = null
                             setPadding(0, 0, 0, 0)
                             compoundDrawablePadding = 0
@@ -4367,6 +4369,7 @@ private fun chip_input(
                     onSend = { on_commit() },
                 ),
                 modifier = Modifier
+                    .no_autofill()
                     .widthIn(min = 140.dp)
                     .heightIn(min = 32.dp)
                     .focusRequester(active_focus_requester)
@@ -5787,6 +5790,7 @@ internal fun signature_html_web_preview(html: String, modifier: Modifier = Modif
     androidx.compose.ui.viewinterop.AndroidView(
         factory = { ctx ->
             android.webkit.WebView(ctx).apply {
+                importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
                 settings.javaScriptEnabled = false
                 settings.blockNetworkLoads = true
                 settings.allowFileAccess = false
@@ -6184,6 +6188,7 @@ internal fun ExpiringSheet(
                         modifier = Modifier
                             .weight(1f)
                             .padding(vertical = 6.dp)
+                            .no_autofill()
                             .testTag("expiry_password_field"),
                         decorationBox = { inner ->
                             if (password.isEmpty()) {

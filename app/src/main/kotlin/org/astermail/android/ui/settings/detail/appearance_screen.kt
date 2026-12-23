@@ -817,7 +817,7 @@ fun AppearanceScreen(
 
         if (background_image != no_theme_background) {
             v_gap(AsterSpacing.xxl)
-            section_label(stringResource(R.string.glass_mode))
+            section_label(stringResource(R.string.theme_transparency))
             val glass_on = !reduce_transparency && background_opacity < solid_theme_opacity - 0.01f
             AsterCard(modifier = Modifier.fillMaxWidth()) {
                 settings_toggle_row(
@@ -839,8 +839,7 @@ fun AppearanceScreen(
                 exit = org.astermail.android.design.aster_collapse_out(org.astermail.android.design.aster_reduce_motion()),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    v_gap(AsterSpacing.xxl)
-                    section_label(stringResource(R.string.theme_transparency))
+                    v_gap(AsterSpacing.md)
                     AsterCard(modifier = Modifier.fillMaxWidth()) {
                         glass_opacity_levels.forEachIndexed { index, level ->
                             theme_option_row(

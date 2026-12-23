@@ -914,6 +914,19 @@ class MailViewModel @Inject constructor(
     private fun current_account_id_or_null(): String? =
         runCatching { repository.current_account_id() }.getOrNull()
 
+    private var list_owner_account: String? = null
+
+    private fun list_owner(): String? =
+        list_owner_account ?: current_account_id_or_null()?.takeIf { it.isNotBlank() }?.also { list_owner_account = it }
+
+    private fun save_folder_rows(folder: String, rows: List<InboxItem>) {
+        val owner = list_owner() ?: return
+        viewModelScope.launch {
+            if (!org.astermail.android.auth.same_account(owner, current_account_id_or_null())) return@launch
+            runCatching { folder_cache_store.save(folder, rows, System.currentTimeMillis(), owner) }
+        }
+    }
+
     fun lane_account(): String = current_account_id_or_null()?.trim().orEmpty()
 
     internal fun direct_send_owner_holds(send_owner: String): Boolean {
@@ -1256,9 +1269,7 @@ class MailViewModel @Inject constructor(
             val adopted = adopt_opened_row(rows, opened)
             if (adopted === rows) return@forEach
             disk_rows[folder] = adopted
-            viewModelScope.launch {
-                runCatching { folder_cache_store.save(folder, adopted, System.currentTimeMillis()) }
-            }
+            save_folder_rows(folder, adopted)
         }
     }
 
@@ -1269,17 +1280,16 @@ class MailViewModel @Inject constructor(
         )
         disk_rows[folder] = snapshot
         disk_probed.add(folder)
-        viewModelScope.launch {
-            runCatching { folder_cache_store.save(folder, snapshot, System.currentTimeMillis()) }
-        }
+        save_folder_rows(folder, snapshot)
     }
 
     private fun prime_folder_cache(folder: String) {
         if (disk_probed.contains(folder)) return
         if (disk_probe_jobs[folder]?.isActive == true) return
+        val owner = list_owner()
         val job = viewModelScope.launch {
             val rows = folder_cache_mark_placeholders(
-                runCatching { folder_cache_store.rows(folder) }.getOrNull().orEmpty(),
+                runCatching { folder_cache_store.rows(folder, owner) }.getOrNull().orEmpty(),
                 context.getString(R.string.encrypted),
                 context.getString(R.string.decrypt_failed_title),
                 context.getString(R.string.loading),
@@ -1411,6 +1421,7 @@ class MailViewModel @Inject constructor(
 
     fun reset_for_account_switch() {
         account_generation++
+        list_owner_account = null
         stuck_row_deadlines.reset()
         org.astermail.android.ui.search.clear_search_screen_cache()
         list_scroll_anchors.clear()
@@ -2092,6 +2103,7 @@ class MailViewModel @Inject constructor(
     }
 
     fun load_inbox(folder: String = "inbox", force: Boolean = false) {
+        list_owner()
         load_more_failures = 0
         load_more_retry_at = 0L
         val current = _inbox_state.value

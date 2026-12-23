@@ -354,7 +354,7 @@ class MailViewModelTest {
 
     @Test
     fun `a refresh that supersedes a cold load clears cache_pending`() = runTest {
-        coEvery { folder_cache_store.rows(any(), any()) } coAnswers { kotlinx.coroutines.awaitCancellation() }
+        coEvery { folder_cache_store.rows(any(), any(), any()) } coAnswers { kotlinx.coroutines.awaitCancellation() }
         coEvery { repository.fetch_sent(any(), any(), include_envelope = any()) } returns Result.success(fake_inbox_page(3))
 
         vm.load_inbox("sent")
@@ -5819,5 +5819,28 @@ class MailViewModelTest {
         coVerify(exactly = 0) {
             repository.send_reaction(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
         }
+    }
+
+    @Test
+    fun `inbox rows are saved under the account that loaded them`() = runTest {
+        every { repository.current_account_id() } returns "account_a"
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } returns Result.success(fake_inbox_page(3))
+        vm.load_inbox("inbox", force = true)
+        advanceUntilIdle()
+        coVerify(atLeast = 1) { folder_cache_store.save("inbox", any(), any(), "account_a") }
+    }
+
+    @Test
+    fun `inbox rows loaded for one account are not saved after another becomes current`() = runTest {
+        var current = "account_a"
+        every { repository.current_account_id() } answers { current }
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } coAnswers {
+            current = "account_b"
+            Result.success(fake_inbox_page(3))
+        }
+        vm.load_inbox("inbox", force = true)
+        advanceUntilIdle()
+        assertEquals("account_b", current)
+        coVerify(exactly = 0) { folder_cache_store.save(any(), any(), any(), any()) }
     }
 }

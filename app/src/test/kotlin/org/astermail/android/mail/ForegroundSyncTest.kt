@@ -103,7 +103,7 @@ class ForegroundSyncTest {
         val context = view_context
         val folder_cache_store = mockk<FolderCacheStore>(relaxed = true)
         every { folder_cache_store.cached_stats(any()) } returns null
-        coEvery { folder_cache_store.rows(any(), any()) } answers { disk_rows }
+        coEvery { folder_cache_store.rows(any(), any(), any()) } answers { disk_rows }
         every { folder_cache_store.layout_signature() } answers { stored_layout }
         every { folder_cache_store.categories_signature() } answers { stored_categories }
         coEvery { folder_cache_store.clear_all() } coAnswers { cache_clears += 1 }
