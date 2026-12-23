@@ -30,12 +30,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -176,7 +178,7 @@ class DomainAnnouncementScreenshotTest(private val dark: Boolean) {
             Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888).also { target ->
                 val canvas = Canvas(target)
                 page.draw(canvas)
-                val dialog = ShadowDialog.getLatestDialog()?.takeIf { it.isShowing }?.window?.decorView
+                val dialog = ShadowDialog.getShownDialogs().lastOrNull { it.isShowing }?.window?.decorView
                 if (dialog != null) {
                     canvas.drawColor(Color.argb(110, 0, 0, 0))
                     canvas.translate((page.width - dialog.width) / 2f, (page.height - dialog.height) / 2f)
@@ -269,6 +271,14 @@ class DomainAnnouncementScreenshotTest(private val dark: Boolean) {
         button(R.string.announcement_new_domain_move_action).performScrollTo().performClick()
         compose_rule.waitForIdle()
         save("04_change_address_start")
+        val hidden = text(R.string.address_change_keep_old_body)
+        compose_rule.onAllNodesWithText(hidden, substring = true).assertCountEquals(0)
+        compose_rule.onAllNodesWithContentDescription(text(R.string.info))[0].performScrollTo().performClick()
+        compose_rule.waitForIdle()
+        compose_rule.onNodeWithText(hidden, substring = true).assertExists()
+        button(R.string.got_it).performClick()
+        compose_rule.waitForIdle()
+        compose_rule.onAllNodesWithText(hidden, substring = true).assertCountEquals(0)
         button(R.string.continue_action).performClick()
         wait_for(text(R.string.address_change_pick_title))
         compose_rule.mainClock.advanceTimeBy(1_000)
