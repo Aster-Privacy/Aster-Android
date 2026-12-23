@@ -56,7 +56,7 @@ data class LocalRuleInput(
     val bcc: List<String> = emptyList(),
     val subject: String = "",
     val body_text: String = "",
-    val headers: Map<String, String> = emptyMap(),
+    val headers: Map<String, List<String>> = emptyMap(),
     val has_attachment: Boolean = false,
     val attachment_names: List<String>? = emptyList(),
     val attachment_sizes: List<Long> = emptyList(),
@@ -121,11 +121,6 @@ private fun attachment_name_matches(
     return if (op == AttachmentNameOp.CONTAINS) haystack.contains(needle) else haystack.endsWith(needle)
 }
 
-private fun header_value(input: LocalRuleInput, name: String): String =
-    input.headers[name] ?: input.headers[name.lowercase(Locale.ROOT)] ?: ""
-
-private fun lower_header(input: LocalRuleInput, name: String): String = input.headers[name] ?: ""
-
 private fun integer_matches(actual: Long, op: NumericOp, value: Long): Boolean = when (op) {
     NumericOp.GREATER_THAN -> actual > value
     NumericOp.LESS_THAN -> actual < value
@@ -157,7 +152,7 @@ fun is_forward_subject(subject: String): Boolean {
 }
 
 private fun has_calendar_invite(input: LocalRuleInput): Boolean {
-    if (header_value(input, "content-type").lowercase(Locale.ROOT).contains("text/calendar")) return true
+    if (header_first(input.headers, "content-type").lowercase(Locale.ROOT).contains("text/calendar")) return true
     return input.attachment_names.orEmpty().any { name ->
         val lower = name.lowercase(Locale.ROOT)
         calendar_extensions.any { lower.endsWith(it) }
@@ -200,9 +195,14 @@ fun local_condition_matches(condition: Condition, input: LocalRuleInput, now_ms:
     is Condition.Body ->
         text_matches(input.body_text, condition.op, condition.value, condition.case_sensitive ?: false)
     is Condition.ListId ->
-        text_matches(lower_header(input, "list-id"), condition.op, condition.value, condition.case_sensitive ?: false)
-    is Condition.Header -> text_matches(
-        header_value(input, condition.name),
+        header_values_match(
+            header_values(input.headers, "list-id"),
+            condition.op,
+            condition.value,
+            condition.case_sensitive ?: false,
+        )
+    is Condition.Header -> header_values_match(
+        header_values(input.headers, condition.name),
         condition.op,
         condition.value,
         condition.case_sensitive ?: false,
@@ -211,13 +211,13 @@ fun local_condition_matches(condition: Condition, input: LocalRuleInput, now_ms:
         attachment_name_matches(it, condition.op, condition.value, condition.case_sensitive ?: false)
     }
     is Condition.HasAttachment -> input.has_attachment == condition.`is`
-    is Condition.HasListId -> lower_header(input, "list-id").isNotBlank() == condition.`is`
+    is Condition.HasListId -> header_first(input.headers, "list-id").isNotBlank() == condition.`is`
     is Condition.IsReply -> (
-        lower_header(input, "in-reply-to").isNotBlank() || lower_header(input, "references").isNotBlank()
+        header_first(input.headers, "in-reply-to").isNotBlank() || header_first(input.headers, "references").isNotBlank()
         ) == condition.`is`
     is Condition.IsForward -> is_forward_subject(input.subject) == condition.`is`
     is Condition.IsAutoSubmitted -> {
-        val value = lower_header(input, "auto-submitted").trim().lowercase(Locale.ROOT)
+        val value = header_first(input.headers, "auto-submitted").trim().lowercase(Locale.ROOT)
         (value.isNotEmpty() && value != "no") == condition.`is`
     }
     is Condition.HasCalendarInvite -> has_calendar_invite(input) == condition.`is`
@@ -361,6 +361,15 @@ private fun parse_timestamp_ms(value: String?): Long? {
         ?: runCatching { Instant.parse(value).toEpochMilli() }.getOrNull()
 }
 
+private fun envelope_headers(value: Any?): List<HeaderEntry> {
+    val entries = value as? JSONArray ?: return emptyList()
+    return (0 until entries.length()).mapNotNull { index ->
+        (entries.opt(index) as? JSONObject)?.let {
+            HeaderEntry(envelope_string(it.opt("name")), envelope_string(it.opt("value")))
+        }
+    }
+}
+
 fun local_input_from_envelope(
     envelope: JSONObject,
     item: SealedRuleItem,
@@ -369,29 +378,14 @@ fun local_input_from_envelope(
     val from = envelope_address_value(envelope.opt("from"))
         ?: envelope_address_value(envelope.opt("from_email"))
         ?: ""
-    val headers = LinkedHashMap<String, String>()
-    val raw_headers = envelope.opt("raw_headers") as? JSONArray
-    if (raw_headers != null) {
-        for (index in 0 until raw_headers.length()) {
-            val header = raw_headers.opt(index) as? JSONObject ?: continue
-            val name = envelope_string(header.opt("name")).lowercase(Locale.ROOT)
-            if (name.isNotEmpty() && name !in headers) headers[name] = envelope_string(header.opt("value"))
-        }
-    }
-    val reply_to_raw = headers["reply-to"].orEmpty()
-    val reply_to = if (reply_to_raw.isNotBlank()) {
-        reply_to_raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-    } else if (from.isNotEmpty()) {
-        listOf(from)
-    } else {
-        emptyList()
-    }
+    val raw_headers = envelope_headers(envelope.opt("raw_headers"))
+    val headers = collect_header_values(raw_headers)
     val attachments = envelope_attachments(envelope, item.has_attachments, item.attachment_sizes)
     val body_text = body_text_override?.takeIf { it.isNotEmpty() }
         ?: envelope_string(envelope.opt("body_text")).ifEmpty { envelope_string(envelope.opt("text_body")) }
     return LocalRuleInput(
         from = from,
-        reply_to = reply_to,
+        reply_to = collect_reply_to(raw_headers, from),
         to = envelope_addresses(envelope.opt("to")),
         cc = envelope_addresses(envelope.opt("cc")),
         bcc = envelope_addresses(envelope.opt("bcc")),
@@ -403,7 +397,7 @@ fun local_input_from_envelope(
         attachment_sizes = attachments.sizes,
         total_size = item.size_bytes ?: 0L,
         spam_score = item.spam_score,
-        date_received_ms = parse_header_date_ms(headers["date"]) ?: parse_timestamp_ms(item.message_ts),
+        date_received_ms = parse_header_date_ms(header_first(headers, "date")) ?: parse_timestamp_ms(item.message_ts),
         dkim_result = parse_local_auth_result(item.dkim_result),
         spf_result = parse_local_auth_result(item.spf_result),
         dmarc_result = parse_local_auth_result(item.dmarc_result),

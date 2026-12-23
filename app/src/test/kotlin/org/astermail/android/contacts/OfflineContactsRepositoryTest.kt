@@ -298,6 +298,20 @@ class OfflineContactsRepositoryTest {
     }
 
     @Test
+    fun `export page holds contact details and marks unreadable entries`() = runBlocking {
+        val readable = item("c_1", "Alice", "Smith", "alice@astermail.org")
+        serve(readable, readable.copy(id = "c_2", encrypted_data = readable.data_nonce))
+
+        val entries = repo.export_page(null).entries.map { JSONObject(it) }
+
+        assertEquals("Alice", entries[0].getString("first_name"))
+        assertEquals("alice@astermail.org", entries[0].getJSONArray("emails").getString(0))
+        assertEquals("c_1", entries[0].getString("id"))
+        assertEquals("c_2", entries[1].getString("id"))
+        assertTrue(entries[1].getBoolean("unreadable"))
+    }
+
+    @Test
     fun `cache holds ciphertext only`() = runBlocking {
         seed_online(item("c_1", "Alice", "Smith", "alice@astermail.org"))
 
@@ -821,6 +835,92 @@ class OfflineContactsRepositoryTest {
         assertTrue(result.exceptionOrNull() is IOException)
         coVerify(exactly = 0) { contacts_api.create_contact(any()) }
         assertTrue(repo.pending_contact_ids.first().isEmpty())
+    }
+
+    private suspend fun without_readable_keys(block: suspend () -> Unit) {
+        every { session_key_store.get_data_kek() } answers { ByteArray(32) { 7 } }
+        every { session_key_store.get_passphrase() } answers { "another-passphrase".toByteArray(Charsets.UTF_8) }
+        block()
+        every { session_key_store.get_data_kek() } answers { derive_test_key() }
+        every { session_key_store.get_passphrase() } answers { test_passphrase.copyOf() }
+    }
+
+    @Test
+    fun `queued create waits until its content is readable`() = runBlocking {
+        online = false
+        repo.create_contact(Contact(id = "", name = "Carol White", email = "carol@astermail.org")).getOrThrow()
+        online = true
+        coEvery { contacts_api.create_contact(any()) } returns CreateContactResponse(id = "c_9", success = true)
+
+        without_readable_keys { drain_contacts() }
+
+        assertEquals(1, contact_ops().size)
+        coVerify(exactly = 0) { contacts_api.create_contact(any()) }
+
+        drain_contacts()
+
+        assertTrue(contact_ops().isEmpty())
+        coVerify(exactly = 1) { contacts_api.create_contact(any()) }
+    }
+
+    private suspend fun queue_offline_edit(original: ContactItem) {
+        seed_online(original)
+        online = false
+        val contact = repo.fetch_contacts().getOrThrow().single()
+        repo.update_contact(original.id, contact.copy(phone = "+1 555 0100")).getOrThrow()
+        online = true
+    }
+
+    @Test
+    fun `queued update waits until its content is readable`() = runBlocking {
+        val original = item("c_1", "Alice", "Smith", "alice@astermail.org")
+        queue_offline_edit(original)
+        coEvery { contacts_api.get_contact("c_1") } returns original
+        coEvery { contacts_api.update_contact(any(), any()) } returns
+            UpdateContactResponse(success = true, revision = 2)
+
+        without_readable_keys { drain_contacts() }
+
+        assertEquals(1, contact_ops().size)
+        coVerify(exactly = 0) { contacts_api.update_contact(any(), any()) }
+
+        drain_contacts()
+
+        assertTrue(contact_ops().isEmpty())
+        coVerify(exactly = 1) { contacts_api.update_contact("c_1", any()) }
+    }
+
+    @Test
+    fun `replay update stops when the account changes midway`() = runBlocking {
+        val original = item("c_1", "Alice", "Smith", "alice@astermail.org")
+        queue_offline_edit(original)
+        coEvery { contacts_api.get_contact("c_1") } answers {
+            account = ACCOUNT_B
+            original
+        }
+
+        val result = repo.replay_pending_op(ACCOUNT_A, contact_ops().single())
+
+        assertTrue(result.exceptionOrNull() is IOException)
+        coVerify(exactly = 0) { contacts_api.update_contact(any(), any()) }
+    }
+
+    @Test
+    fun `replay delete stops when the account changes midway`() = runBlocking {
+        val original = item("c_1", "Alice", "Smith", "alice@astermail.org")
+        seed_online(original)
+        online = false
+        repo.delete_contact("c_1").getOrThrow()
+        online = true
+        coEvery { contacts_api.get_contact("c_1") } answers {
+            account = ACCOUNT_B
+            throw ApiError.NotFoundError
+        }
+
+        val result = repo.replay_pending_op(ACCOUNT_A, contact_ops().single())
+
+        assertTrue(result.exceptionOrNull() is IOException)
+        coVerify(exactly = 0) { contacts_api.delete_contact(any()) }
     }
 
     @Test

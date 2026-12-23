@@ -116,9 +116,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.astermail.android.ui.common.account_row_avatar_size
 import org.astermail.android.ui.common.plan_ring
-import org.astermail.android.ui.common.plan_ring_gap
-import org.astermail.android.ui.common.plan_ring_stroke
 import org.astermail.android.ui.common.remember_has_paid_plan
 import org.astermail.android.ui.mail.SenderAvatar
 import org.astermail.android.ui.mail.avatar_colors_for
@@ -2637,24 +2636,17 @@ internal fun workspace_switcher_sheet(
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(
-                        modifier = if (paid_other_ids.isEmpty()) {
-                            Modifier
-                        } else {
-                            Modifier.size(32.dp + (plan_ring_stroke + plan_ring_gap) * 2)
-                        },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        plan_ring(size = 32.dp, enabled = account.id in paid_other_ids) {
-                            SenderAvatar(
-                                email = account.email,
-                                name = name,
-                                size = 32.dp,
-                                profile_picture_url = account.profile_picture,
-                                profile_color = account.profile_color,
-                                use_contact_photo = false,
-                            )
-                        }
+                    val ringed = account.id in paid_other_ids
+                    val avatar_size = account_row_avatar_size(ringed)
+                    plan_ring(size = avatar_size, enabled = ringed) {
+                        SenderAvatar(
+                            email = account.email,
+                            name = name,
+                            size = avatar_size,
+                            profile_picture_url = account.profile_picture,
+                            profile_color = account.profile_color,
+                            use_contact_photo = false,
+                        )
                     }
                     Spacer(Modifier.width(14.dp))
                     Column(

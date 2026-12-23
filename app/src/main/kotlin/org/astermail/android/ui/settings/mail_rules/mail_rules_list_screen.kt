@@ -63,6 +63,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -77,6 +78,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.astermail.android.R
 import org.astermail.android.api.mail_rules.Action
 import org.astermail.android.api.mail_rules.Condition
@@ -88,6 +92,7 @@ import org.astermail.android.design.AsterSpacing
 import org.astermail.android.design.components.shimmer
 import org.astermail.android.design.components.skeleton_reveal
 import org.astermail.android.design.components.AsterButton
+import org.astermail.android.design.components.AsterGhostButton
 import org.astermail.android.design.components.AsterDialog
 import org.astermail.android.design.components.AsterDialogDestructiveButton
 import org.astermail.android.design.components.AsterDialogOutlineButton
@@ -102,8 +107,17 @@ import org.astermail.android.folders.flatten_folder_tree
 import org.astermail.android.mail_rules.LocalApplyPass
 import org.astermail.android.mail_rules.LocalApplyStatus
 import org.astermail.android.mail_rules.MailRulesViewModel
+import org.astermail.android.mail_rules.sieve.RuleListItem
+import org.astermail.android.mail_rules.sieve.RuleScriptOutcome
+import org.astermail.android.mail_rules.sieve.RuleScriptStatus
+import org.astermail.android.mail_rules.sieve.RuleScriptText
+import org.astermail.android.mail_rules.sieve.RuleScriptUiState
+import org.astermail.android.mail_rules.sieve.RuleScriptViewModel
+import org.astermail.android.mail_rules.sieve.compile_script
+import org.astermail.android.mail_rules.sieve.group_rules
 import org.astermail.android.settings.SettingsViewModel
 import org.astermail.android.settings.shared_settings_view_model
+import org.astermail.android.ui.common.app_toast
 import org.astermail.android.ui.common.page_surface
 import org.astermail.android.ui.settings.join_launched
 
@@ -112,7 +126,9 @@ fun MailRulesListScreen(
     on_back: () -> Unit,
     on_edit: (String) -> Unit,
     on_new: () -> Unit,
+    on_script: () -> Unit,
     vm: MailRulesViewModel = hiltViewModel(),
+    script_vm: RuleScriptViewModel = hiltViewModel(),
 ) {
     val colors = AsterMaterial.colors
     val state by vm.state.collectAsStateWithLifecycle()
@@ -120,9 +136,53 @@ fun MailRulesListScreen(
     val settings_state by settings_vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) {
         vm.load()
-        settings_vm.load_labels()
+        script_vm.load()
+        settings_vm.load_labels(force = !settings_state.all_labels_fetched)
+        settings_vm.load_tags(force = false)
     }
     val rules_context = androidx.compose.ui.platform.LocalContext.current
+    val script_state by script_vm.state.collectAsStateWithLifecycle()
+    val script_strings = remember_script_strings()
+    val build_directory = remember_directory_builder(settings_state)
+    val scope = rememberCoroutineScope()
+
+    fun finish_toggle(outcome: RuleScriptOutcome) {
+        when (outcome) {
+            RuleScriptOutcome.SAVED, RuleScriptOutcome.HELD -> vm.load(force_refresh = true, quiet = true)
+            else -> {
+                val message = if (outcome == RuleScriptOutcome.CHANGED) {
+                    R.string.rule_script_changed_elsewhere
+                } else {
+                    script_outcome_message(outcome)
+                }
+                app_toast.show(rules_context.getString(message))
+                if (outcome == RuleScriptOutcome.CHANGED) vm.load(force_refresh = true, quiet = true)
+            }
+        }
+    }
+
+    fun toggle_script(turn_on: Boolean, script_rules: List<MailRule>) {
+        if (!turn_on) {
+            script_vm.turn_off(script_rules, ::finish_toggle)
+            return
+        }
+        val text = script_state.script?.text
+        if (text == null || !settings_state.all_labels_fetched || !settings_state.tags_loaded) {
+            on_script()
+            return
+        }
+        scope.launch {
+            val compiled = withContext(Dispatchers.Default) {
+                compile_script(text.source, build_directory(settings_state.labels), script_strings)
+            }
+            val result = compiled.result
+            if (result.problems.isNotEmpty() || result.folders_to_create.isNotEmpty() || result.rules.isEmpty()) {
+                on_script()
+            } else {
+                script_vm.save(RuleScriptText(text.source, compiled.folders), true, result.rules, ::finish_toggle)
+            }
+        }
+    }
 
     val system_folder_names = org.astermail.android.mail_rules.RuleSystemFolder.entries.associateWith {
         stringResource(rule_system_folder_name_res(it))
@@ -149,7 +209,7 @@ fun MailRulesListScreen(
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             AsterTopBar(title = stringResource(R.string.mail_rules_title), on_back = on_back)
-            state.held?.let {
+            (script_state.held ?: state.held)?.let {
                 org.astermail.android.guard.GuardHeldBanner(
                     it,
                     Modifier.padding(horizontal = AsterSpacing.lg, vertical = AsterSpacing.sm),
@@ -167,6 +227,7 @@ fun MailRulesListScreen(
                 on_refresh = {
                     vm.join_launched {
                         vm.load(force_refresh = true, quiet = true)
+                        script_vm.load()
                         settings_vm.load_labels(force = true)
                     }
                 },
@@ -188,7 +249,10 @@ fun MailRulesListScreen(
                 ) { key ->
                     when (key) {
                         0 -> mail_rules_skeleton()
-                        1 -> empty_state(on_new = on_new)
+                        1 -> empty_state(
+                            on_new = on_new,
+                            on_script = on_script.takeIf { script_state.status == RuleScriptStatus.READY },
+                        )
                         3 -> error_state(
                             message = stringResource(state.error ?: R.string.rules_error_load),
                             on_retry = { vm.load(force_refresh = true) },
@@ -201,21 +265,32 @@ fun MailRulesListScreen(
                                 .padding(top = AsterSpacing.lg),
                         ) {
                             settings_group {
-                                sort_rules_for_display(state.rules).forEachIndexed { index, rule ->
-                                    androidx.compose.runtime.key(rule.id) {
+                                group_rules(sort_rules_for_display(state.rules)).forEachIndexed { index, item ->
+                                    androidx.compose.runtime.key(item.id) {
                                     if (index > 0) settings_row_gap()
-                                    rule_row(
-                                        rule = rule,
-                                        run = state.runs[rule.id],
-                                        local_pass = state.local_passes[rule.id],
-                                        applied_count = maxOf(rule.applied_count, state.applied_counts[rule.id] ?: 0L),
-                                        folder_names = folder_names,
-                                        on_open = { on_edit(rule.id) },
-                                        on_toggle = { enabled -> vm.set_enabled(rule.id, enabled) },
-                                        on_duplicate = { vm.duplicate_rule(rule.id, copy_suffix) },
-                                        on_delete = { vm.delete_rule(rule.id) },
-                                        on_run = { vm.run_on_existing(rule.id) },
-                                    )
+                                    if (item is RuleListItem.Script) {
+                                        script_row(
+                                            state = script_state,
+                                            rules = item.rules,
+                                            on_open = on_script,
+                                            on_retry = { script_vm.load() },
+                                            on_toggle = { toggle_script(it, item.rules) },
+                                        )
+                                    } else if (item is RuleListItem.Single) {
+                                        val rule = item.rule
+                                        rule_row(
+                                            rule = rule,
+                                            run = state.runs[rule.id],
+                                            local_pass = state.local_passes[rule.id],
+                                            applied_count = maxOf(rule.applied_count, state.applied_counts[rule.id] ?: 0L),
+                                            folder_names = folder_names,
+                                            on_open = { on_edit(rule.id) },
+                                            on_toggle = { enabled -> vm.set_enabled(rule.id, enabled) },
+                                            on_duplicate = { vm.duplicate_rule(rule.id, copy_suffix) },
+                                            on_delete = { vm.delete_rule(rule.id) },
+                                            on_run = { vm.run_on_existing(rule.id) },
+                                        )
+                                    }
                                     }
                                 }
                             }
@@ -227,6 +302,13 @@ fun MailRulesListScreen(
                                     icon_tint = colors.accent_blue,
                                     on_click = on_new,
                                 )
+                                if (state.rules.none { it.from_script }) {
+                                    script_entry_row(
+                                        state = script_state,
+                                        on_open = on_script,
+                                        on_retry = { script_vm.load() },
+                                    )
+                                }
                             }
                             Spacer(Modifier.height(AsterSpacing.xxl))
                         }
@@ -309,7 +391,62 @@ private fun mail_rules_skeleton() {
 }
 
 @Composable
-private fun empty_state(on_new: () -> Unit) {
+private fun script_entry_row(state: RuleScriptUiState, on_open: () -> Unit, on_retry: () -> Unit) {
+    val failed = state.status == RuleScriptStatus.FAILED
+    if (!failed && state.status != RuleScriptStatus.READY) return
+    settings_row_gap()
+    detail_row(
+        title = stringResource(R.string.rule_script_title),
+        subtitle = stringResource(if (failed) R.string.rule_script_load_failed else R.string.rule_script_subtitle),
+        on_click = if (failed) on_retry else on_open,
+    )
+}
+
+@Composable
+private fun script_row(
+    state: RuleScriptUiState,
+    rules: List<MailRule>,
+    on_open: () -> Unit,
+    on_retry: () -> Unit,
+    on_toggle: (Boolean) -> Unit,
+) {
+    val colors = AsterMaterial.colors
+    val failed = state.status == RuleScriptStatus.FAILED
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = if (failed) on_retry else on_open)
+            .heightIn(min = 56.dp)
+            .padding(horizontal = AsterSpacing.lg, vertical = AsterSpacing.sm)
+            .testTag("rule_script_row"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.rule_script_title),
+                color = colors.text_primary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+            )
+            Text(
+                text = stringResource(
+                    if (failed) R.string.rule_script_load_failed else R.string.rule_script_card_description,
+                ),
+                color = colors.text_tertiary,
+                fontSize = 13.sp,
+            )
+        }
+        Spacer(Modifier.width(AsterSpacing.sm))
+        AsterSwitch(
+            checked = state.script?.stored?.enabled ?: rules.any { it.enabled },
+            onCheckedChange = on_toggle,
+            enabled = state.status == RuleScriptStatus.READY && state.script != null && !state.is_saving,
+        )
+    }
+}
+
+@Composable
+private fun empty_state(on_new: () -> Unit, on_script: (() -> Unit)?) {
     val colors = AsterMaterial.colors
     Column(
         modifier = Modifier
@@ -345,6 +482,14 @@ private fun empty_state(on_new: () -> Unit) {
             onClick = on_new,
             modifier = Modifier.fillMaxWidth().testTag("add_rule"),
         )
+        if (on_script != null) {
+            Spacer(Modifier.height(AsterSpacing.sm))
+            AsterGhostButton(
+                label = stringResource(R.string.rule_script_title),
+                onClick = on_script,
+                modifier = Modifier.fillMaxWidth().testTag("rule_script_entry"),
+            )
+        }
     }
 }
 

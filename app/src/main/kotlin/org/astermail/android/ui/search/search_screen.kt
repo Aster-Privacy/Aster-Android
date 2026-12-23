@@ -890,7 +890,7 @@ fun SearchScreen(
 
     fun archive_selected() {
         val ids = expand_selection(selected_ids.toList())
-        mail_vm.archive(ids, selected_ids.size)
+        mail_vm.archive(ids, selected_ids.size, from_folder_view = false)
         exit_select_mode()
     }
 

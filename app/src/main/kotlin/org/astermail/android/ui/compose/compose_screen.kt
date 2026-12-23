@@ -251,37 +251,35 @@ private suspend fun draft_attachment_payloads(
     context: android.content.Context,
     items: List<AttachmentItem>,
     cache: DraftAttachmentCache,
-): List<org.astermail.android.api.send.ExternalAttachmentPayload> = withContext(Dispatchers.IO) {
-    if (items.isEmpty()) return@withContext emptyList()
-    if (items.size > org.astermail.android.mail.DRAFT_MAX_ATTACHMENT_COUNT) return@withContext emptyList()
-    val estimated_base64 = items.sumOf { it.size.coerceAtLeast(0L) } * 4L / 3L
-    if (org.astermail.android.mail.encrypted_draft_length(estimated_base64) > org.astermail.android.mail.DRAFT_MAX_SIZE_BYTES) {
-        return@withContext emptyList()
-    }
+): org.astermail.android.mail.DraftAttachmentLoad = withContext(Dispatchers.IO) {
     synchronized(cache) {
-        if (cache.items == items) return@withContext cache.payloads
+        if (cache.items == items) return@withContext org.astermail.android.mail.DraftAttachmentLoad(cache.payloads)
     }
-    val payloads = items.mapNotNull { att ->
-        try {
-            val bytes = context.contentResolver.openInputStream(att.uri)?.use { it.readBytes() }
-                ?: return@mapNotNull null
-            org.astermail.android.api.send.ExternalAttachmentPayload(
-                data = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP),
-                filename = att.name,
-                content_type = att.mime_type,
-                size_bytes = bytes.size.toLong(),
-            )
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (t: Throwable) {
-            null
+    val loaded = load_draft_attachments(items) { item ->
+        context.contentResolver.openInputStream(item.uri)?.use { it.readBytes() }
+    }
+    if (loaded.problem == null) {
+        synchronized(cache) {
+            cache.items = items
+            cache.payloads = loaded.payloads
         }
     }
-    synchronized(cache) {
-        cache.items = items
-        cache.payloads = payloads
-    }
-    payloads
+    loaded
+}
+
+private fun draft_attachment_problem_message(
+    context: android.content.Context,
+    problem: org.astermail.android.mail.DraftAttachmentProblem,
+): String = when (problem) {
+    is org.astermail.android.mail.DraftAttachmentProblem.Unreadable ->
+        context.getString(R.string.attachment_read_failed, problem.name)
+    org.astermail.android.mail.DraftAttachmentProblem.TooLarge ->
+        context.getString(
+            R.string.attachment_total_too_large,
+            format_file_size(org.astermail.android.mail.DRAFT_MAX_ATTACHMENT_BYTES),
+        )
+    org.astermail.android.mail.DraftAttachmentProblem.TooMany ->
+        context.getString(R.string.attachment_too_many, org.astermail.android.mail.DRAFT_MAX_ATTACHMENT_COUNT)
 }
 
 @Composable
@@ -1738,7 +1736,24 @@ private fun compose_screen_content(
     val opened_saved_draft = mode == "draft" && !draft_id.isNullOrBlank()
     val draft_save_mode = settings_state.preferences?.draft_save_mode
 
-    fun start_draft_save(on_handed_off: () -> Unit = {}, on_complete: (Boolean) -> Unit) {
+    var draft_problem_shown_for by remember { mutableStateOf<List<AttachmentItem>?>(null) }
+
+    fun show_draft_attachment_problem(
+        problem: org.astermail.android.mail.DraftAttachmentProblem,
+        items: List<AttachmentItem>,
+    ): Boolean {
+        draft_status = draft_save_status.failed
+        if (draft_problem_shown_for == items) return false
+        draft_problem_shown_for = items
+        send_error_upgrade = false
+        send_error = draft_attachment_problem_message(context, problem)
+        return true
+    }
+
+    fun start_draft_save(
+        on_handed_off: () -> Unit = {},
+        on_complete: (Boolean, org.astermail.android.mail.DraftAttachmentProblem?) -> Unit,
+    ) {
         draft_save_job?.cancel()
         val save_subject = subject
         val save_sender = from_alias
@@ -1773,8 +1788,14 @@ private fun compose_screen_content(
     fun save_draft_and_leave() {
         if (preparing_draft_exit) return
         preparing_draft_exit = true
-        start_draft_save(on_handed_off = { preparing_draft_exit = false }) { ok ->
-            if (ok) {
+        val exit_attachments = attachments
+        start_draft_save(on_handed_off = { preparing_draft_exit = false }) { ok, problem ->
+            if (ok && problem != null) {
+                if (!show_draft_attachment_problem(problem, exit_attachments)) {
+                    app_toast.show(draft_attachment_problem_message(context, problem))
+                    on_back()
+                }
+            } else if (ok) {
                 app_toast.show(context.getString(R.string.draft_saved))
                 on_back()
             } else {
@@ -1839,7 +1860,9 @@ private fun compose_screen_content(
             if (!autosave_allowed()) return@launch
             if (is_empty_new_draft()) return@launch
             draft_status = draft_save_status.saving
-            val draft_payloads = draft_attachment_payloads(context, attachments, draft_attachment_cache)
+            val save_attachments = attachments
+            val loaded_attachments = draft_attachment_payloads(context, save_attachments, draft_attachment_cache)
+            var attachment_problem = loaded_attachments.problem
             if (!autosave_allowed()) return@launch
             val draft_body_html = draft_body_for_save_off_main()
             if (!autosave_allowed()) return@launch
@@ -1856,12 +1879,20 @@ private fun compose_screen_content(
                 thread_token = draft_save_thread_token,
                 session_id = draft_session_id,
                 on_id_assigned = { assigned -> current_draft_id = assigned },
-                attachments = draft_payloads,
+                attachments = loaded_attachments.payloads,
                 send_owner = compose_owner,
+                on_attachments_left_out = {
+                    attachment_problem = org.astermail.android.mail.DraftAttachmentProblem.TooLarge
+                },
             )
             if (result.isSuccess) {
                 current_draft_id = result.getOrNull().orEmpty()
-                draft_status = draft_save_status.saved
+                val problem = attachment_problem
+                if (problem == null) {
+                    draft_status = draft_save_status.saved
+                } else {
+                    show_draft_attachment_problem(problem, save_attachments)
+                }
             } else if (isActive) {
                 draft_status = draft_save_status.failed
             }
@@ -2105,7 +2136,10 @@ private fun compose_screen_content(
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) {
                 if (autosave_allowed() && !is_empty_new_draft()) {
-                    start_draft_save { _ -> }
+                    val paused_attachments = attachments
+                    start_draft_save { ok, problem ->
+                        if (ok && problem != null) show_draft_attachment_problem(problem, paused_attachments)
+                    }
                 }
             }
         }

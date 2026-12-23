@@ -68,7 +68,7 @@ class LocalRuleEvaluatorTest {
         bcc = bcc,
         subject = subject,
         body_text = body_text,
-        headers = headers,
+        headers = headers.mapValues { listOf(it.value) },
         has_attachment = has_attachment,
         attachment_names = attachment_names,
         attachment_sizes = attachment_sizes,
@@ -335,7 +335,7 @@ class LocalRuleEvaluatorTest {
         assertEquals(listOf("d@w.org"), value.cc)
         assertEquals(emptyList<String>(), value.bcc)
         assertEquals(listOf("r1@x.org", "r2@x.org"), value.reply_to)
-        assertEquals("first", value.headers["x-tag"])
+        assertEquals(listOf("first", "second"), value.headers["x-tag"])
         assertEquals("Hello", value.subject)
         assertEquals("Body", value.body_text)
         assertEquals(2048L, value.total_size)

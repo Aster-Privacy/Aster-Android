@@ -2250,7 +2250,11 @@ private fun AsterNavHost() {
                 on_back = { back(); Unit },
                 on_edit = { id -> nav_controller.navigate("mail_rule_edit/$id") },
                 on_new = { nav_controller.navigate("mail_rule_edit/new") },
+                on_script = { nav_controller.navigate("mail_rule_script") },
             )
+        }
+        composable("mail_rule_script") {
+            org.astermail.android.ui.settings.mail_rules.RuleScriptScreen(on_back = { back(); Unit })
         }
         composable(
             route = "mail_rule_edit/{rule_id}",

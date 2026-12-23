@@ -297,6 +297,7 @@ data class MailRule(
     val created_at: String? = null,
     val updated_at: String? = null,
     val expression: String? = null,
+    val from_script: Boolean = false,
 )
 
 @Serializable

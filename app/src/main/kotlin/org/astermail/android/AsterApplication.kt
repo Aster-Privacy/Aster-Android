@@ -305,6 +305,7 @@ class AsterApplication : Application(), ImageLoaderFactory, androidx.work.Config
             runCatching { prime_profile_resolver() }
             runCatching { report_previous_exits() }
             runCatching { org.astermail.android.util.purge_sensitive_export_files(this) }
+            runCatching { org.astermail.android.auth.wipe_send_bodies(cacheDir) }
             runCatching { org.astermail.android.share.clear_opened_attachments(cacheDir) }
             runCatching { org.astermail.android.auth.remove_email_image_disk_cache(cacheDir) }
             runCatching { java.io.File(cacheDir, "image_cache").deleteRecursively() }

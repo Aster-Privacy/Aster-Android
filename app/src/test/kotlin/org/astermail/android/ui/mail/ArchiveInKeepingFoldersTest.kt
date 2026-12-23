@@ -46,7 +46,7 @@ class ArchiveInKeepingFoldersTest {
 
     @Test
     fun archiving_keeps_the_row_where_archived_mail_stays_listed() {
-        listOf("sent", "starred", "snoozed", "all", "label:work", "tag:urgent").forEach { folder ->
+        listOf("sent", "starred", "snoozed", "all", "tag:urgent").forEach { folder ->
             assertFalse(folder, archive_removes_row(folder))
         }
     }
@@ -54,6 +54,12 @@ class ArchiveInKeepingFoldersTest {
     @Test
     fun archiving_removes_the_row_from_the_inbox() {
         assertTrue(archive_removes_row("inbox"))
+    }
+
+    @Test
+    fun archiving_removes_the_row_from_a_custom_folder() {
+        assertTrue(archive_removes_row("label:work"))
+        assertTrue(swipe_action_removes_row("archive", "label:work"))
     }
 
     @Test
