@@ -23,6 +23,7 @@
     <string name="family_invite_confirm_title">¿Unirte a este plan familiar?</string>
     <string name="family_invite_confirm_account">Te unes como %1$s.</string>
     <string name="family_invite_replace_card">Tu plan %1$s termina de inmediato y sin reembolso. No se te volverá a cobrar.</string>
+    <string name="family_invite_replace_app_store">Tu plan %1$s termina de inmediato y sin reembolso. Unirte no cancela tu suscripción del App Store, así que cancélala en el App Store para evitar más cobros.</string>
     <string name="family_invite_replace_google">Tu plan %1$s termina de inmediato y sin reembolso. Unirte no cancela tu suscripción de Google Play, así que cancélala en Google Play para evitar más cobros.</string>
     <string name="family_invite_replace_prepaid">Tu plan %1$s termina de inmediato y sin reembolso, y pierdes el tiempo que te queda.</string>
     <string name="family_invite_replace_lifetime">Tu plan %1$s de por vida termina de inmediato y sin reembolso.</string>
@@ -57,5 +58,5 @@
     <string name="family_invite_about_visible">El propietario del plan ve tu dirección principal, cuándo te uniste, cuánto almacenamiento usas y si la autenticación de dos factores está activada. Los demás miembros ven lo mismo, excepto la autenticación de dos factores.</string>
     <string name="family_invite_about_private">El propietario del plan no puede leer tu correo ni ver tu contraseña.</string>
     <string name="family_invite_about_rules">El propietario del plan puede definir reglas de seguridad y elegir cuánto tiempo se conservan el spam y la papelera.</string>
-    <string name="family_invite_about_paid">Si ya pagas un plan, termina en cuanto te unes y no se reembolsa el tiempo restante. Si te suscribiste a través de Google Play, cancela también la suscripción allí, porque unirte no la cancela.</string>
+    <string name="family_invite_about_paid">Si ya pagas un plan, termina en cuanto te unes y no se reembolsa el tiempo restante. Si te suscribiste a través del App Store o de Google Play, cancela también la suscripción allí, porque unirte no la cancela.</string>
 </resources>

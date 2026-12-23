@@ -23,6 +23,7 @@
     <string name="family_invite_confirm_title">このファミリープランに参加しますか？</string>
     <string name="family_invite_confirm_account">%1$sとして参加します。</string>
     <string name="family_invite_replace_card">%1$sプランは直ちに終了し、返金はありません。今後このプランの請求は発生しません。</string>
+    <string name="family_invite_replace_app_store">%1$sプランは直ちに終了し、返金はありません。参加してもApp Storeのサブスクリプションは解約されません。今後の請求を止めるには、App Storeで解約してください。</string>
     <string name="family_invite_replace_google">%1$sプランは直ちに終了し、返金はありません。参加してもGoogle Playの定期購入は解約されません。今後の請求を止めるには、Google Playで解約してください。</string>
     <string name="family_invite_replace_prepaid">%1$sプランは直ちに終了し、返金はありません。残りの期間は失われます。</string>
     <string name="family_invite_replace_lifetime">買い切りの%1$sプランは直ちに終了し、返金はありません。</string>
@@ -57,5 +58,5 @@
     <string name="family_invite_about_visible">プランの所有者には、メインのアドレス、参加日、ストレージの使用量、二要素認証がオンかどうかが表示されます。ほかのメンバーには、二要素認証を除く同じ情報が表示されます。</string>
     <string name="family_invite_about_private">プランの所有者があなたのメールを読んだり、パスワードを見たりすることはできません。</string>
     <string name="family_invite_about_rules">プランの所有者は、セキュリティのルールと、スパムやゴミ箱の保存期間を設定できます。</string>
-    <string name="family_invite_about_paid">すでに有料プランをご利用の場合、そのプランは参加するとすぐに終了し、残りの期間は返金されません。Google Playで定期購入した場合は、参加しても解約されないため、Google Playでも解約してください。</string>
+    <string name="family_invite_about_paid">すでに有料プランをご利用の場合、そのプランは参加するとすぐに終了し、残りの期間は返金されません。App StoreまたはGoogle Playで定期購入した場合は、参加しても解約されないため、該当するストアでも解約してください。</string>
 </resources>

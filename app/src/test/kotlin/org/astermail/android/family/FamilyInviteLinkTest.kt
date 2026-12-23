@@ -118,7 +118,7 @@ class FamilyInviteLinkTest {
 
     @Test
     fun each_kind_of_billing_has_its_own_warning() {
-        val texts = listOf("card", "google_play", "prepaid", "lifetime", "other").map {
+        val texts = listOf("card", "app_store", "google_play", "prepaid", "lifetime", "other").map {
             replaced_plan_text(FamilyReplacedPlan("Star", it))
         }
         assertEquals(texts.size, texts.toSet().size)

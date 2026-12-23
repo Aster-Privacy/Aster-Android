@@ -23,6 +23,7 @@
     <string name="family_invite_confirm_title">Aderire a questo piano famiglia?</string>
     <string name="family_invite_confirm_account">Stai aderendo come %1$s.</string>
     <string name="family_invite_replace_card">Il tuo piano %1$s termina subito e senza rimborso. Non ti verrà più addebitato.</string>
+    <string name="family_invite_replace_app_store">Il tuo piano %1$s termina subito e senza rimborso. L\'adesione non annulla il tuo abbonamento App Store: annullalo nell\'App Store per evitare altri addebiti.</string>
     <string name="family_invite_replace_google">Il tuo piano %1$s termina subito e senza rimborso. L\'adesione non annulla il tuo abbonamento Google Play: annullalo in Google Play per evitare altri addebiti.</string>
     <string name="family_invite_replace_prepaid">Il tuo piano %1$s termina subito e senza rimborso e perdi il tempo rimanente.</string>
     <string name="family_invite_replace_lifetime">Il tuo piano %1$s a vita termina subito e senza rimborso.</string>
@@ -57,5 +58,5 @@
     <string name="family_invite_about_visible">Il proprietario del piano vede il tuo indirizzo principale, quando ti sei unito, quanto spazio di archiviazione usi e se l\'autenticazione a due fattori è attiva. Gli altri membri vedono le stesse informazioni, tranne l\'autenticazione a due fattori.</string>
     <string name="family_invite_about_private">Il proprietario del piano non può leggere la tua posta né vedere la tua password.</string>
     <string name="family_invite_about_rules">Il proprietario del piano può impostare regole di sicurezza e scegliere per quanto tempo conservare spam e cestino.</string>
-    <string name="family_invite_about_paid">Se paghi già un piano, questo termina appena ti unisci e il tempo rimanente non viene rimborsato. Se ti sei abbonato tramite Google Play, annulla l\'abbonamento anche lì, perché unirsi non lo annulla.</string>
+    <string name="family_invite_about_paid">Se paghi già un piano, questo termina appena ti unisci e il tempo rimanente non viene rimborsato. Se ti sei abbonato tramite l\'App Store o Google Play, annulla l\'abbonamento anche lì, perché unirsi non lo annulla.</string>
 </resources>

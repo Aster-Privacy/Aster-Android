@@ -23,6 +23,7 @@
     <string name="family_invite_confirm_title">Aderir a este plano família?</string>
     <string name="family_invite_confirm_account">Vai aderir como %1$s.</string>
     <string name="family_invite_replace_card">O seu plano %1$s termina de imediato e sem reembolso. Não voltará a ser cobrado.</string>
+    <string name="family_invite_replace_app_store">O seu plano %1$s termina de imediato e sem reembolso. Aderir não cancela a sua subscrição da App Store, por isso cancele-a na App Store para evitar mais cobranças.</string>
     <string name="family_invite_replace_google">O seu plano %1$s termina de imediato e sem reembolso. Aderir não cancela a sua subscrição do Google Play, por isso cancele-a no Google Play para evitar mais cobranças.</string>
     <string name="family_invite_replace_prepaid">O seu plano %1$s termina de imediato e sem reembolso, e perde o tempo restante.</string>
     <string name="family_invite_replace_lifetime">O seu plano %1$s vitalício termina de imediato e sem reembolso.</string>
@@ -57,5 +58,5 @@
     <string name="family_invite_about_visible">O proprietário do plano vê o seu endereço principal, quando aderiu, quanto armazenamento utiliza e se a autenticação de dois fatores está ativada. Os outros membros veem o mesmo, exceto a autenticação de dois fatores.</string>
     <string name="family_invite_about_private">O proprietário do plano não pode ler o seu correio nem ver a sua palavra-passe.</string>
     <string name="family_invite_about_rules">O proprietário do plano pode definir regras de segurança e escolher durante quanto tempo o spam e o lixo são guardados.</string>
-    <string name="family_invite_about_paid">Se já paga por um plano, este termina assim que aderir, e o tempo restante não é reembolsado. Se subscreveu através do Google Play, cancele também a subscrição aí, porque aderir não a cancela.</string>
+    <string name="family_invite_about_paid">Se já paga por um plano, este termina assim que aderir, e o tempo restante não é reembolsado. Se subscreveu através da App Store ou do Google Play, cancele também a subscrição aí, porque aderir não a cancela.</string>
 </resources>

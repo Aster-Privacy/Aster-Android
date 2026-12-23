@@ -23,6 +23,7 @@
     <string name="family_invite_confirm_title">Entrar neste plano família?</string>
     <string name="family_invite_confirm_account">Você vai entrar como %1$s.</string>
     <string name="family_invite_replace_card">Seu plano %1$s termina imediatamente e sem reembolso. Você não será mais cobrado por ele.</string>
+    <string name="family_invite_replace_app_store">Seu plano %1$s termina imediatamente e sem reembolso. Entrar não cancela sua assinatura da App Store, então cancele-a na App Store para evitar novas cobranças.</string>
     <string name="family_invite_replace_google">Seu plano %1$s termina imediatamente e sem reembolso. Entrar não cancela sua assinatura do Google Play, então cancele-a no Google Play para evitar novas cobranças.</string>
     <string name="family_invite_replace_prepaid">Seu plano %1$s termina imediatamente e sem reembolso, e você perde o tempo restante.</string>
     <string name="family_invite_replace_lifetime">Seu plano %1$s vitalício termina imediatamente e sem reembolso.</string>
@@ -57,5 +58,5 @@
     <string name="family_invite_about_visible">O proprietário do plano vê seu endereço principal, quando você entrou, quanto armazenamento você usa e se a autenticação de dois fatores está ativada. Os outros membros veem o mesmo, exceto a autenticação de dois fatores.</string>
     <string name="family_invite_about_private">O proprietário do plano não pode ler seus e-mails nem ver sua senha.</string>
     <string name="family_invite_about_rules">O proprietário do plano pode definir regras de segurança e escolher por quanto tempo o spam e a lixeira são mantidos.</string>
-    <string name="family_invite_about_paid">Se você já paga por um plano, ele termina assim que você entra, e o tempo restante não é reembolsado. Se você assinou pelo Google Play, cancele a assinatura lá também, porque entrar não a cancela.</string>
+    <string name="family_invite_about_paid">Se você já paga por um plano, ele termina assim que você entra, e o tempo restante não é reembolsado. Se você assinou pela App Store ou pelo Google Play, cancele a assinatura lá também, porque entrar não a cancela.</string>
 </resources>

@@ -40,6 +40,7 @@ import org.astermail.android.ui.settings.detail.format_storage_short
 @StringRes
 internal fun replaced_plan_text(plan: FamilyReplacedPlan): Int = when (plan.billing) {
     "card" -> R.string.family_invite_replace_card
+    "app_store" -> R.string.family_invite_replace_app_store
     "google_play" -> R.string.family_invite_replace_google
     "prepaid" -> R.string.family_invite_replace_prepaid
     "lifetime" -> R.string.family_invite_replace_lifetime
