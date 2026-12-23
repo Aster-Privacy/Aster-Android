@@ -828,6 +828,13 @@ class ContactsRepository @Inject constructor(
     private fun cipher_json(id: String, cipher: PendingContactCipher): String? =
         decrypt_contact(cipher.to_item(id, null, null, null))?.raw_json?.takeIf { it.isNotBlank() }
 
+    private fun readable_cipher_json(id: String, cipher: PendingContactCipher): String =
+        cipher_json(id, cipher) ?: throw ContactUndecryptableException()
+
+    private fun require_active(account: String?) {
+        if (account != null && current_account() != account) throw java.io.IOException("account not active")
+    }
+
     suspend fun export_page(cursor: String?): ContactExportPage {
         val response = contacts_api.list_contacts(limit = CONTACT_EXPORT_PAGE_SIZE, cursor = cursor)
         return ContactExportPage(
@@ -866,20 +873,21 @@ class ContactsRepository @Inject constructor(
 
     private suspend fun create_or_adopt(account: String, local_id: String, json: String, created_at: String?): String {
         val adopted = try {
-            val (response, request) = create_raw_contact_request(json, unique_token = false)
+            val (response, request) = create_raw_contact_request(json, unique_token = false, account = account)
             val id = response.id ?: throw java.io.IOException("create returned no id")
             store_created(account, local_id, id, request, response.created_at ?: created_at, response.revision, response.change_seq)
             return id
         } catch (e: ApiError.Conflict) {
             find_equivalent_by_token(json, contact_token_for_json(json))
         }
+        require_active(account)
         if (adopted != null) {
             resolved_ids[local_id] = adopted.id
             if (adopted.id != local_id) forget_cached(account, local_id)
             store_item(account, adopted)
             return adopted.id
         }
-        val (response, request) = create_raw_contact_request(json, unique_token = true)
+        val (response, request) = create_raw_contact_request(json, unique_token = true, account = account)
         val id = response.id ?: throw java.io.IOException("create returned no id")
         store_created(account, local_id, id, request, response.created_at ?: created_at, response.revision, response.change_seq)
         return id
@@ -912,18 +920,19 @@ class ContactsRepository @Inject constructor(
 
     private suspend fun replay_create(account: String, payload: PendingContactPayload) {
         val local = payload.local ?: return
-        val json = cipher_json(payload.contact_id, local) ?: return
+        val json = readable_cipher_json(payload.contact_id, local)
         create_or_adopt(account, payload.contact_id, json, payload.created_at)
     }
 
     private suspend fun replay_update(account: String, payload: PendingContactPayload) {
         val id = resolve_contact_id(payload.contact_id)
         val local = payload.local ?: return
-        val local_json = cipher_json(id, local) ?: return
-        val base_json = payload.base?.let { cipher_json(id, it) }
+        val local_json = readable_cipher_json(id, local)
+        val base_json = payload.base?.let { readable_cipher_json(id, it) }
         var attempts = 0
         while (true) {
             val item = fetch_remote_item(id)
+            require_active(account)
             if (item == null) {
                 if (contact_json_trashed(local_json)) {
                     forget_cached(account, id)
@@ -939,8 +948,10 @@ class ContactsRepository @Inject constructor(
                 return
             }
             try {
-                val (response, request) = update_raw_contact_request(id, merged, item.revision)
-                drop_removed_photo(id, remote_json, org.json.JSONObject(merged).optString("avatar_url", ""))
+                val (response, request) = update_raw_contact_request(id, merged, item.revision, account)
+                if (current_account() == account) {
+                    drop_removed_photo(id, remote_json, org.json.JSONObject(merged).optString("avatar_url", ""))
+                }
                 store_updated_row(account, id, request, response)
                 return
             } catch (e: ApiError.Conflict) {
@@ -958,6 +969,7 @@ class ContactsRepository @Inject constructor(
         val id = resolve_contact_id(payload.contact_id)
         if (is_local_contact_id(id)) return
         val item = fetch_remote_item(id)
+        require_active(account)
         if (item == null) {
             forget_cached(account, id)
             return
@@ -970,6 +982,7 @@ class ContactsRepository @Inject constructor(
         try {
             contacts_api.delete_contact(id)
         } catch (_: ApiError.NotFoundError) {
+            require_active(account)
         }
         forget_cached(account, id)
     }
@@ -1207,7 +1220,11 @@ class ContactsRepository @Inject constructor(
     suspend fun create_raw_contact(json: String, unique_token: Boolean): CreateContactResponse =
         create_raw_contact_request(json, unique_token).first
 
-    private suspend fun create_raw_contact_request(json: String, unique_token: Boolean): Pair<CreateContactResponse, CreateContactRequest> {
+    private suspend fun create_raw_contact_request(
+        json: String,
+        unique_token: Boolean,
+        account: String? = null,
+    ): Pair<CreateContactResponse, CreateContactRequest> {
         val key = write_contacts_key()
         return try {
             val contact = parse_contact_json("", json) ?: throw IllegalArgumentException("invalid contact json")
@@ -1226,6 +1243,7 @@ class ContactsRepository @Inject constructor(
                     email_search_token = generate_email_token(contact, key),
                     company_search_token = generate_company_token(contact, key),
                 )
+            require_active(account)
             contacts_api.create_contact(request) to request
         } finally {
             key.fill(0)
@@ -1240,6 +1258,7 @@ class ContactsRepository @Inject constructor(
         contact_id: String,
         json: String,
         expected_revision: Long?,
+        account: String? = null,
     ): Pair<UpdateContactResponse, UpdateContactRequest> {
         val key = write_contacts_key()
         return try {
@@ -1255,6 +1274,7 @@ class ContactsRepository @Inject constructor(
                     company_search_token = generate_company_token(contact, key),
                     expected_revision = expected_revision,
                 )
+            require_active(account)
             contacts_api.update_contact(contact_id, request) to request
         } finally {
             key.fill(0)

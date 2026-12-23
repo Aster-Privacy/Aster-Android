@@ -2351,6 +2351,33 @@ class MailRepositoryTest {
     }
 
     @Test
+    fun `a draft save reports files that do not fit`() = runTest {
+        coEvery { mail_api.create_draft(any()) } returns
+            org.astermail.android.api.mail.CreateDraftResponse(id = "text_only", success = true)
+        val files = List(org.astermail.android.mail.DRAFT_MAX_ATTACHMENT_COUNT + 1) {
+            ExternalAttachmentPayload(
+                data = "YQ==",
+                filename = "file_$it.txt",
+                content_type = "text/plain",
+                size_bytes = 1L,
+            )
+        }
+        var left_out = 0
+
+        val result = repo.save_draft(
+            subject = "Hi",
+            body_html = "<p>draft</p>",
+            sender_email = "me@astermail.org",
+            to = listOf("friend@astermail.org"),
+            attachments = files,
+            on_attachments_left_out = { left_out++ },
+        )
+
+        assertTrue(result.isSuccess)
+        assertEquals(1, left_out)
+    }
+
+    @Test
     fun `a refused draft save keeps the edits and saves them once its account is back`() = runTest {
         var live = "user_b"
         every { session_key_store.get_user_id() } answers { live }

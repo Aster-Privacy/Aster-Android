@@ -8254,6 +8254,7 @@ class MailViewModel @Inject constructor(
         on_id_assigned: ((String) -> Unit)? = null,
         attachments: List<ExternalAttachmentPayload> = emptyList(),
         send_owner: String? = null,
+        on_attachments_left_out: (() -> Unit)? = null,
     ): Result<String> {
         val result = repository.save_draft(
             subject = subject,
@@ -8271,6 +8272,7 @@ class MailViewModel @Inject constructor(
             attachments = attachments,
             queue_offline = true,
             send_owner = send_owner,
+            on_attachments_left_out = on_attachments_left_out,
         )
         if (result.isSuccess && repository.is_network_available()) invalidate_caches(listOf("drafts"))
         return result
@@ -8288,21 +8290,23 @@ class MailViewModel @Inject constructor(
         reply_to_id: String? = null,
         thread_token: String? = null,
         session_id: String? = null,
-        attachments_loader: (suspend () -> List<ExternalAttachmentPayload>)? = null,
+        attachments_loader: (suspend () -> DraftAttachmentLoad)? = null,
         send_owner: String? = null,
-        on_complete: (Boolean) -> Unit,
+        on_complete: (Boolean, DraftAttachmentProblem?) -> Unit,
     ) {
         viewModelScope.launch {
+            var attachment_problem: DraftAttachmentProblem? = null
             val result = kotlinx.coroutines.withContext(Dispatchers.IO) {
-                val attachments = attachments_loader?.let { loader ->
+                val loaded = attachments_loader?.let { loader ->
                     try {
                         loader()
                     } catch (cancelled: kotlinx.coroutines.CancellationException) {
                         throw cancelled
                     } catch (t: Throwable) {
-                        emptyList()
+                        DraftAttachmentLoad(problem = DraftAttachmentProblem.TooLarge)
                     }
-                }.orEmpty()
+                } ?: DraftAttachmentLoad()
+                attachment_problem = loaded.problem
                 repository.save_draft(
                     subject = subject,
                     body_html = body_html,
@@ -8315,22 +8319,25 @@ class MailViewModel @Inject constructor(
                     reply_to_id = reply_to_id,
                     thread_token = thread_token,
                     session_id = session_id,
-                    attachments = attachments,
+                    attachments = loaded.payloads,
                     queue_offline = true,
                     send_owner = send_owner,
+                    on_attachments_left_out = { attachment_problem = DraftAttachmentProblem.TooLarge },
                 )
             }
             if (result.isSuccess) {
                 if (repository.is_network_available()) runCatching { invalidate_caches(listOf("drafts")) }
-                runCatching {
-                    emit_toast(context.getString(R.string.email_saved_as_draft))
+                if (attachment_problem == null) {
+                    runCatching {
+                        emit_toast(context.getString(R.string.email_saved_as_draft))
+                    }
                 }
             } else if (result.exceptionOrNull() !is DraftSessionClosedException) {
                 runCatching {
                     emit_toast(context.getString(R.string.failed_to_save_draft))
                 }
             }
-            on_complete(result.isSuccess)
+            on_complete(result.isSuccess, attachment_problem)
         }
     }
 
