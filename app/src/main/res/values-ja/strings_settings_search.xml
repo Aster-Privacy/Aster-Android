@@ -38,7 +38,7 @@
     <string name="search_keywords_aliases">エイリアス, メールを非公開, マスクメール, 使い捨て, 一時アドレス</string>
     <string name="search_keywords_domains">カスタムドメイン, 独自ドメイン, ドメイン購入</string>
     <string name="search_keywords_referral">招待, 友達を招待, 共有, 特典, 紹介</string>
-    <string name="search_keywords_family">ファミリープラン, メンバー, 子ども, 家族</string>
+    <string name="search_keywords_family">ファミリープラン, メンバー, 子ども, 家族, 招待, 参加</string>
     <string name="search_keywords_trusted_devices">デバイス, 電話, コンピュータ, 既知のデバイス</string>
     <string name="search_keywords_link_device">ペアリング, QRコード, 電話をリンク, スキャン</string>
     <string name="search_keywords_privacy">トラッキング, トラッカー, データ, 開封確認</string>

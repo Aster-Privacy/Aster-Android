@@ -145,6 +145,7 @@ class auth_work_dispatch_test {
         external_pgp_key_store = mockk(relaxed = true),
         guard_device_store = mockk(relaxed = true),
         app_lock_store = dagger.Lazy { app_lock_store },
+        family_invites = dagger.Lazy { mockk(relaxed = true) },
         context = ApplicationProvider.getApplicationContext(),
     )
 

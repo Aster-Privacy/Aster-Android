@@ -222,6 +222,7 @@ data class ReportEnvelopeCapabilityRequest(
     val ratchet_sync_version: Int? = null,
     val recovery_backup_version: Int? = null,
     val recovery_lane_version: Int? = null,
+    val stored_field_version: Int? = null,
 )
 
 @Serializable

@@ -33,6 +33,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 import org.astermail.android.crypto.FieldFormat
+import org.astermail.android.crypto.StorageWriteKey
 
 const val STORAGE_REKEY_PATH = "/core/v1/auth/me/storage-rekey"
 const val USER_REKEY_PATH = "/core/v1/auth/me/rekey"
@@ -165,14 +166,25 @@ sealed class SealedState {
     object Current : SealedState()
     object Unreadable : SealedState()
     object Held : SealedState()
-    class Stale(val plaintext: ByteArray) : SealedState()
+    class Stale(val plaintext: ByteArray, val aad: ByteArray? = null) : SealedState()
 }
 
-fun classify_sealed(keys: ResealKeys, ciphertext: String?, nonce: String?): SealedState {
+fun classify_sealed(keys: ResealKeys, ciphertext: String?, nonce: String?, aad: ByteArray? = null): SealedState {
     if (opens_under_new(keys, ciphertext, nonce)) return SealedState.Current
     val plaintext = open_under_old(keys, ciphertext, nonce)
     if (plaintext != null) return SealedState.Stale(plaintext)
-    return if (opens_under_readable(keys, ciphertext, nonce)) SealedState.Held else SealedState.Unreadable
+    if (opens_under_readable(keys, ciphertext, nonce)) return SealedState.Held
+    return if (aad == null) SealedState.Unreadable else classify_bound(keys, ciphertext, nonce, aad)
+}
+
+private fun classify_bound(keys: ResealKeys, ciphertext_b64: String?, nonce_b64: String?, aad: ByteArray): SealedState {
+    val ciphertext = decode_b64(ciphertext_b64) ?: return SealedState.Unreadable
+    val nonce = decode_b64(nonce_b64) ?: return SealedState.Unreadable
+    if (opens_under_any(listOf(keys.new_aes), ciphertext, nonce, listOf(aad))) return SealedState.Current
+    val private_keys = keys.old_aes.filterNot(StorageWriteKey::is_public_mail_kek)
+    val plaintext = private_keys.firstNotNullOfOrNull { gcm_open(it, ciphertext, nonce, aad) }
+    if (plaintext != null) return SealedState.Stale(plaintext, aad)
+    return if (opens_under_any(keys.readable_aes, ciphertext, nonce, listOf(aad))) SealedState.Held else SealedState.Unreadable
 }
 
 sealed class ResealResult {
@@ -183,14 +195,14 @@ sealed class ResealResult {
     data class Sealed(val value: SealedValue) : ResealResult()
 }
 
-fun reseal_field(keys: ResealKeys, ciphertext: String?, nonce: String?): ResealResult {
+fun reseal_field(keys: ResealKeys, ciphertext: String?, nonce: String?, aad: ByteArray? = null): ResealResult {
     if (ciphertext.isNullOrEmpty() || nonce.isNullOrEmpty()) return ResealResult.Absent
-    return when (val sealed = classify_sealed(keys, ciphertext, nonce)) {
+    return when (val sealed = classify_sealed(keys, ciphertext, nonce, aad)) {
         SealedState.Current -> ResealResult.Current
         SealedState.Unreadable -> ResealResult.Unreadable
         SealedState.Held -> ResealResult.Held
         is SealedState.Stale -> try {
-            ResealResult.Sealed(seal_under_new(keys, sealed.plaintext))
+            ResealResult.Sealed(seal_under_new(keys, sealed.plaintext, sealed.aad))
         } finally {
             sealed.plaintext.fill(0)
         }

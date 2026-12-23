@@ -215,6 +215,7 @@ suspend fun store_side_copy(
     vault: JSONObject,
     wraps: List<StorageKeyWrap>,
     force: Boolean = false,
+    may_write: () -> Boolean = { true },
 ): SideCopyStore {
     val identity = vault_identity_key(vault).takeIf { it.isNotBlank() } ?: return SideCopyStore.SKIPPED
     val fingerprint = runCatching { vault_identity_fingerprint(vault) }.getOrNull() ?: return SideCopyStore.SKIPPED
@@ -227,6 +228,7 @@ suspend fun store_side_copy(
         key.fill(0)
     }
     if (sealed == null) return SideCopyStore.FAILED
+    if (!may_write()) return SideCopyStore.SKIPPED
     val reply = api.post(
         STORAGE_KEY_WRAPS_PATH,
         json_object("key_id" to key_id, "wrap" to encode_b64(sealed), "identity_fingerprint" to fingerprint),
@@ -237,9 +239,16 @@ suspend fun store_side_copy(
 fun vault_identity_marker(vault: JSONObject): String =
     vault_identity_key(vault) + "|" + runCatching { vault_identity_fingerprint(vault) }.getOrNull().orEmpty()
 
-suspend fun refresh_side_copy(api: ResealApi, crypto: StorageKeyWrapCrypto, vault: JSONObject): SideCopyStore {
+suspend fun refresh_side_copy(
+    api: ResealApi,
+    crypto: StorageKeyWrapCrypto,
+    vault: JSONObject,
+    may_write: () -> Boolean = { true },
+): SideCopyStore {
+    if (!may_write()) return SideCopyStore.SKIPPED
     val wraps = runCatching { list_storage_key_wraps(api) }.getOrNull() ?: return SideCopyStore.FAILED
-    return runCatching { store_side_copy(api, crypto, vault, wraps, force = true) }.getOrDefault(SideCopyStore.FAILED)
+    return runCatching { store_side_copy(api, crypto, vault, wraps, force = true, may_write = may_write) }
+        .getOrDefault(SideCopyStore.FAILED)
 }
 
 suspend fun update_identity_with_side_copy(
@@ -254,7 +263,7 @@ suspend fun update_identity_with_side_copy(
         edit(draft)
     }
     if (outcome is VaultUpdateOutcome.Written && vault_identity_marker(outcome.vault) != before) {
-        refresh_side_copy(api, crypto, outcome.vault)
+        refresh_side_copy(api, crypto, outcome.vault, updater::still_owned)
     }
     return outcome
 }

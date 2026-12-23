@@ -38,7 +38,7 @@
     <string name="search_keywords_aliases">उपनाम, ईमेल छिपाएँ, मास्क्ड ईमेल, डिस्पोज़ेबल, अस्थायी</string>
     <string name="search_keywords_domains">कस्टम डोमेन, अपना डोमेन, डोमेन खरीदें</string>
     <string name="search_keywords_referral">आमंत्रित करें, दोस्तों को आमंत्रित करें, शेयर, इनाम</string>
-    <string name="search_keywords_family">फ़ैमिली प्लान, सदस्य, बच्चे, परिवार</string>
+    <string name="search_keywords_family">फ़ैमिली प्लान, सदस्य, बच्चे, परिवार, आमंत्रण, शामिल हों</string>
     <string name="search_keywords_trusted_devices">डिवाइस, फ़ोन, कंप्यूटर, ज्ञात डिवाइस</string>
     <string name="search_keywords_link_device">पेयर करें, QR कोड, फ़ोन लिंक करें, स्कैन</string>
     <string name="search_keywords_privacy">ट्रैकिंग, ट्रैकर, डेटा, पढ़ने की रसीद</string>

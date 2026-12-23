@@ -99,4 +99,14 @@ class MutedFolderFilterTest {
         )
         assertFalse(MailPollingWorker.is_item_in_muted_folder(foldered, setOf("tokY")))
     }
+
+    @Test
+    fun mail_in_a_folder_counts_as_protected_until_the_folder_list_is_known() {
+        val foldered = item(folder_token = "tokX")
+
+        assertTrue(MailPollingWorker.is_item_in_protected_folder(foldered, null))
+        assertTrue(MailPollingWorker.is_item_in_protected_folder(foldered, setOf("tokX")))
+        assertFalse(MailPollingWorker.is_item_in_protected_folder(foldered, emptySet()))
+        assertFalse(MailPollingWorker.is_item_in_protected_folder(item(), null))
+    }
 }

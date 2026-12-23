@@ -38,7 +38,7 @@
     <string name="search_keywords_aliases">Alias, E-Mail verbergen, maskierte E-Mail, Wegwerfadresse, Einweg</string>
     <string name="search_keywords_domains">eigene Domain, benutzerdefinierte Domain, Domain kaufen</string>
     <string name="search_keywords_referral">einladen, Freunde einladen, teilen, Prämien, empfehlen</string>
-    <string name="search_keywords_family">Familientarif, Mitglieder, Kinder, Haushalt</string>
+    <string name="search_keywords_family">Familientarif, Mitglieder, Kinder, Haushalt, Einladung, einladen, beitreten</string>
     <string name="search_keywords_trusted_devices">Geräte, Telefon, Computer, bekannte Geräte</string>
     <string name="search_keywords_link_device">koppeln, QR-Code, Telefon verknüpfen, scannen</string>
     <string name="search_keywords_privacy">Tracking, Tracker, Daten, Lesebestätigungen</string>

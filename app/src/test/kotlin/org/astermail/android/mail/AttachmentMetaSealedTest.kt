@@ -582,6 +582,37 @@ class AttachmentMetaSealedTest {
         assertFalse("plain row fields without a signature are not a verification failure", attachment.is_unverified)
     }
 
+    private fun fetched_with_plain_row(id: String, row: String): org.astermail.android.ui.mail.MessageAttachment {
+        val response = org.astermail.android.api.mail.AttachmentResponse(
+            id = "att-$id",
+            mail_item_id = id,
+            encrypted_data = "",
+            data_nonce = b64(meta_nonce),
+            encrypted_meta = b64(row.toByteArray(Charsets.UTF_8)),
+            meta_nonce = zero_nonce,
+            seq_num = 0,
+            size_bytes = 7L,
+        )
+        io.mockk.coEvery { mail_api.get_attachment("att-$id") } returns response
+        return kotlinx.coroutines.runBlocking { repo.fetch_attachment("att-$id") }.getOrThrow()
+    }
+
+    @Test
+    fun a_file_described_only_by_its_plain_row_is_marked_unverified() {
+        InboundAttachmentKeyStore.note_body_checked("item-plain")
+
+        val keyed = fetched_with_plain_row("item-plain", keyed_row)
+        val imported = fetched_with_plain_row(
+            "item-imported",
+            """{"filename":"scan.pdf","content_type":"application/pdf","session_key":""}""",
+        )
+
+        assertEquals("scan.pdf", keyed.filename)
+        assertTrue(keyed.is_unverified)
+        assertEquals("scan.pdf", imported.filename)
+        assertTrue(imported.is_unverified)
+    }
+
     private val own_pgp_key by lazy {
         org.astermail.android.crypto.PgpKeyGenerator.generate("Me", "me@astermail.org", "pw".toCharArray())
     }

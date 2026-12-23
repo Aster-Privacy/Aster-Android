@@ -38,7 +38,7 @@
     <string name="search_keywords_aliases">alias, e-mail verbergen, gemaskeerd e-mailadres, wegwerp, tijdelijk</string>
     <string name="search_keywords_domains">eigen domein, aangepast domein, domein kopen</string>
     <string name="search_keywords_referral">uitnodigen, vrienden uitnodigen, delen, beloningen, aanbevelen</string>
-    <string name="search_keywords_family">gezinsabonnement, leden, kinderen, huishouden</string>
+    <string name="search_keywords_family">gezinsabonnement, leden, kinderen, huishouden, uitnodiging, uitnodigen, deelnemen</string>
     <string name="search_keywords_trusted_devices">apparaten, telefoon, computer, bekende apparaten</string>
     <string name="search_keywords_link_device">koppelen, QR-code, telefoon koppelen, scannen</string>
     <string name="search_keywords_privacy">tracking, trackers, gegevens, leesbevestigingen</string>

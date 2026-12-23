@@ -3676,6 +3676,95 @@ class MailViewModelTest {
         coVerify { search_index_manager.mark_unarchived(listOf("id_2")) }
     }
 
+    private fun kotlinx.coroutines.test.TestScope.open_folder_for_archive(folder: String) {
+        coEvery {
+            repository.fetch_inbox(any(), any(), any(), any(), any(), any(), include_envelope = any())
+        } returns Result.success(fake_inbox_page(3))
+        coEvery { repository.archive(any(), any(), any()) } returns Result.success(Unit)
+        coEvery { repository.unarchive(any(), any(), any()) } returns Result.success(BulkScopeResponse(affected_count = 1))
+        coEvery { repository.remove_label_bulk(any(), any()) } returns emptySet()
+        coEvery { repository.add_label_bulk(any(), any()) } returns emptySet()
+        coEvery { repository.remove_label_from_item(any(), any()) } returns Result.success(Unit)
+        vm.load_inbox(folder, force = true)
+        advanceUntilIdle()
+        assertEquals(3, vm.inbox_state.value.items.size)
+    }
+
+    @Test
+    fun `archive in a folder takes the mail out of that folder`() = runTest {
+        open_folder_for_archive("label:year")
+
+        vm.archive(listOf("id_1", "id_2"), 2)
+        advanceUntilIdle()
+
+        assertEquals(listOf("id_3"), vm.inbox_state.value.items.map { it.id })
+        clear_dispatcher_records()
+        coVerify(exactly = 1) { repository.remove_label_bulk(listOf("id_1", "id_2"), "year") }
+    }
+
+    @Test
+    fun `archive of one message in a folder leaves the rest of its thread filed`() = runTest {
+        open_folder_for_archive("label:year")
+
+        vm.archive(listOf("id_1"), message_scope = true)
+        advanceUntilIdle()
+
+        clear_dispatcher_records()
+        coVerify(exactly = 1) { repository.remove_label_from_item("id_1", "year") }
+        coVerify(exactly = 0) { repository.remove_label_bulk(any(), any()) }
+    }
+
+    @Test
+    fun `undo archive in a folder returns the mail to that folder`() = runTest {
+        open_folder_for_archive("label:year")
+        vm.archive(listOf("id_2"))
+        advanceUntilIdle()
+
+        vm.batch_action_state.value!!.on_undo!!.invoke()
+        advanceUntilIdle()
+
+        assertTrue("id_2" in vm.inbox_state.value.items.map { it.id })
+        clear_dispatcher_records()
+        coVerify(exactly = 1) { repository.unarchive(listOf("id_2"), any(), any()) }
+        coVerify(exactly = 1) { repository.add_label_bulk(listOf("id_2"), "year") }
+    }
+
+    @Test
+    fun `archive in a tag view changes no folder`() = runTest {
+        open_folder_for_archive("tag:year")
+
+        vm.archive(listOf("id_2"))
+        advanceUntilIdle()
+
+        assertEquals(3, vm.inbox_state.value.items.size)
+        clear_dispatcher_records()
+        coVerify(exactly = 0) { repository.remove_label_bulk(any(), any()) }
+    }
+
+    @Test
+    fun `archive from search changes no folder`() = runTest {
+        open_folder_for_archive("label:year")
+
+        vm.archive(listOf("id_2"), from_folder_view = false)
+        advanceUntilIdle()
+
+        clear_dispatcher_records()
+        coVerify(exactly = 0) { repository.remove_label_bulk(any(), any()) }
+    }
+
+    @Test
+    fun `failed archive in a folder keeps the mail there`() = runTest {
+        open_folder_for_archive("label:year")
+        coEvery { repository.archive(any(), any(), any()) } returns Result.failure(java.io.IOException("offline"))
+
+        vm.archive(listOf("id_2"))
+        advanceUntilIdle()
+
+        assertTrue("id_2" in vm.inbox_state.value.items.map { it.id })
+        clear_dispatcher_records()
+        coVerify(exactly = 0) { repository.remove_label_bulk(any(), any()) }
+    }
+
     @Test
     fun `undo trash clears the trashed flag in the search index`() = runTest {
         val page = fake_inbox_page(3)

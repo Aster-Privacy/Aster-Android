@@ -21,6 +21,23 @@ import org.junit.Test
 
 class toast_window_action_test {
     @Test
+    fun an_empty_window_drops_the_secure_flag() {
+        assertEquals(false, toast_window_secure(host_secure = true, wants_window = false, present = false))
+    }
+
+    @Test
+    fun a_toast_over_a_secure_screen_stays_secure_until_it_leaves() {
+        assertEquals(true, toast_window_secure(host_secure = true, wants_window = true, present = false))
+        assertEquals(true, toast_window_secure(host_secure = true, wants_window = true, present = true))
+        assertEquals(true, toast_window_secure(host_secure = true, wants_window = false, present = true))
+    }
+
+    @Test
+    fun a_toast_over_an_ordinary_screen_is_not_secure() {
+        assertEquals(false, toast_window_secure(host_secure = false, wants_window = true, present = true))
+    }
+
+    @Test
     fun nothing_happens_while_idle() {
         assertEquals(
             ToastWindowAction.none,

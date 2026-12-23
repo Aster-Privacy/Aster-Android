@@ -488,4 +488,19 @@ class EnvelopeCapabilityReporterTest {
         assertFalse(tag.contains("session-a"))
         assertFalse(tag.contains('|'))
     }
+
+    @Test
+    fun reports_the_stored_field_version_again_after_an_update_adds_it() = runTest {
+        val store = FakeStore()
+        val api = FakeRatchetApi()
+        reporter(store, api, now = { 1_000L })
+            .report_if_due(user_id, identity, pq_identity, holds_pq_identity_secret = true)
+        assertEquals(1, api.requests[0].stored_field_version)
+        store.last_reported[user_id] = store.last_reported.getValue(user_id).copy(stored_field_version = 0)
+
+        reporter(store, api, now = { 2_000L })
+            .report_if_due(user_id, identity, pq_identity, holds_pq_identity_secret = true)
+
+        assertEquals(2, api.requests.size)
+    }
 }

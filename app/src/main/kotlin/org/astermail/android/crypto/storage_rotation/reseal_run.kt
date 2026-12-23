@@ -104,6 +104,7 @@ suspend fun run_legacy_key_sweep(
     extra_old_keys: List<ByteArray> = emptyList(),
     held_old_keys: List<ByteArray> = emptyList(),
     held_moves: ProgressStore,
+    owner_id: String? = null,
 ): ResealRunResult {
     if (legacy_keys.isEmpty()) return ResealRunResult(ResealRunStatus.NOT_NEEDED, StepCounts())
     val result = run_storage_reseal(
@@ -125,6 +126,7 @@ suspend fun run_legacy_key_sweep(
         swept_old_keys = legacy_keys,
         blocking = ::sweep_blocked_rows,
         held_moves = held_moves,
+        owner_id = owner_id,
     )
     if (result.status != ResealRunStatus.DONE) return result
     if (result.held_stale > 0) return result.copy(status = ResealRunStatus.INTERRUPTED, reason = LEGACY_KEY_HELD_STALE)
@@ -156,6 +158,7 @@ suspend fun run_storage_reseal(
     swept_old_keys: List<ByteArray> = emptyList(),
     blocking: (StepCounts) -> Int = ::blocked_rows,
     held_moves: ProgressStore? = null,
+    owner_id: String? = null,
 ): ResealRunResult {
     val counts = StepCounts()
     val data_kek = view.data_kek
@@ -218,6 +221,7 @@ suspend fun run_storage_reseal(
             escrow_holds = escrow_holds?.also { it.open(keys.key_id) },
             swept_old_keys = swept_old_keys,
             held_moves = held_list,
+            owner_id = owner_id,
         )
         val incomplete_steps = ArrayList<String>()
         val carried = held_list?.toList().orEmpty()
@@ -307,6 +311,7 @@ suspend fun run_public_constant_verify(
     escrow_holds: EscrowHoldTracker? = null,
     extra_old_keys: List<ByteArray> = emptyList(),
     held_old_keys: List<ByteArray> = emptyList(),
+    owner_id: String? = null,
 ): ResealRunResult {
     val seen_seq = use_seq()
     val poisoned = use_pending()
@@ -330,6 +335,7 @@ suspend fun run_public_constant_verify(
         escrow_holds = escrow_holds,
         extra_old_keys = extra_old_keys,
         held_old_keys = held_old_keys,
+        owner_id = owner_id,
     )
     if (result.status != ResealRunStatus.DONE) return result
     escrow_holds?.finish_pass()

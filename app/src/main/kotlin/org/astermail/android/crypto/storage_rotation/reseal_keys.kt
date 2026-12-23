@@ -28,6 +28,7 @@ import javax.crypto.Cipher
 import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
+import org.astermail.android.crypto.AccountFieldRead
 import org.astermail.android.crypto.StorageWriteKey
 import org.json.JSONObject
 
@@ -122,6 +123,9 @@ fun storage_key_id(raw: ByteArray): String = encode_b64(sha256(raw).copyOf(12))
 
 fun gcm_open(key: ByteArray, ciphertext: ByteArray, nonce: ByteArray, aad: ByteArray? = null): ByteArray? {
     if (nonce.isEmpty() || key.size != RESEAL_KEY_LENGTH) return null
+    if (aad == null && AccountFieldRead.framed(ciphertext)) {
+        return runCatching { AccountFieldRead.open_stored(key, nonce, ciphertext) }.getOrNull()
+    }
     return runCatching {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, nonce))
@@ -362,10 +366,15 @@ fun opens_under_new(keys: ResealKeys, ciphertext_b64: String?, nonce_b64: String
     return true
 }
 
-fun open_under_readable(keys: ResealKeys, ciphertext_b64: String?, nonce_b64: String?): ByteArray? {
+fun open_under_readable(
+    keys: ResealKeys,
+    ciphertext_b64: String?,
+    nonce_b64: String?,
+    aad: ByteArray? = null,
+): ByteArray? {
     val ciphertext = decode_b64(ciphertext_b64) ?: return null
     val nonce = decode_b64(nonce_b64) ?: return null
-    return open_with_any(keys.readable_aes.toMutableList(), ciphertext, nonce)
+    return open_with_any(keys.readable_aes.toMutableList(), ciphertext, nonce, aad)
 }
 
 fun open_under_old(keys: ResealKeys, ciphertext_b64: String?, nonce_b64: String?): ByteArray? {

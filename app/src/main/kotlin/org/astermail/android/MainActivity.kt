@@ -242,6 +242,9 @@ class MainActivity :
     @javax.inject.Inject
     lateinit var auth_repository: dagger.Lazy<org.astermail.android.auth.AuthRepository>
 
+    @javax.inject.Inject
+    lateinit var family_invites: dagger.Lazy<org.astermail.android.family.FamilyInvitesController>
+
     private val lockdown_listener =
         android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
             runOnUiThread { enforce_secure_flag() }
@@ -524,9 +527,17 @@ class MainActivity :
         pending_launch.pending_guard_veto.value = link
     }
 
+    private fun consume_family_invite(intent: Intent?) {
+        val link = org.astermail.android.family.parse_family_invite(intent?.dataString) ?: return
+        intent?.data = null
+        val from_recents = (intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (!from_recents) family_invites.get().open_link(link)
+    }
+
     private fun consume_open_email_extra(intent: Intent?) {
         consume_billing_return(intent)
         consume_guard_veto(intent)
+        consume_family_invite(intent)
         val trusted = internal_launch_token.is_trusted(this, intent)
         intent?.removeExtra(internal_launch_token.EXTRA_TOKEN)
         if (intent?.getBooleanExtra(EXTRA_OPEN_SESSIONS, false) == true) {
@@ -875,6 +886,8 @@ private fun AsterNavHost() {
         return
     }
 
+    val family_invites_vm: org.astermail.android.family.FamilyInvitesViewModel = hiltViewModel()
+
     val guard_context = androidx.compose.ui.platform.LocalContext.current
     androidx.compose.runtime.LaunchedEffect(is_signed_in_state) {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -1175,6 +1188,12 @@ private fun AsterNavHost() {
             active = !is_locked,
             on_folders_changed = { preferences_sync_vm.reload_labels_from_sync() },
             on_tags_changed = { preferences_sync_vm.reload_tags_from_sync() },
+            on_family_changed = {
+                family_invites_vm.controller.refresh(force = true)
+                preferences_sync_vm.load_subscription(force = true)
+                preferences_sync_vm.load_storage(force = true)
+            },
+            on_connected = { family_invites_vm.controller.refresh(force = true) },
         )
         val undo_toast_allowed by remember(nav_controller) {
             nav_controller.currentBackStackEntryFlow.map { it.destination.route != routes.pending_send_preview }
@@ -2405,7 +2424,8 @@ composable(routes.settings_detail("family")) {
         val offer_allowed by remember(nav_controller) {
             nav_controller.currentBackStackEntryFlow.map { special_offer_allowed_on(it.destination.route) }
         }.collectAsState(initial = special_offer_allowed_on(nav_controller.currentDestination?.route))
-        if (!is_locked && offer_allowed && pending.pending_account_link.value == null) {
+        val invite_state by family_invites_vm.state.collectAsStateWithLifecycle()
+        if (!is_locked && offer_allowed && pending.pending_account_link.value == null && invite_state.prompt == null) {
             if (BuildConfig.SPECIAL_OFFER) org.astermail.android.ui.upgrade.SpecialOfferHost()
         }
     }
@@ -2466,6 +2486,31 @@ composable(routes.settings_detail("family")) {
         org.astermail.android.accountlink.account_link_confirm_dialog(
             request_id = pending_link,
             on_done = { pending.pending_account_link.value = null },
+        )
+    }
+
+    val invite_route_allowed by remember(nav_controller, is_signed_in_state) {
+        nav_controller.currentBackStackEntryFlow.map { !is_signed_in_state || special_offer_allowed_on(it.destination.route) }
+    }.collectAsState(initial = !is_signed_in_state || special_offer_allowed_on(nav_controller.currentDestination?.route))
+    if (!(is_locked && is_signed_in_state) && invite_route_allowed) {
+        val invite_accounts_vm: org.astermail.android.accounts.AccountsViewModel = hiltViewModel()
+        val invite_accounts by invite_accounts_vm.state.collectAsStateWithLifecycle()
+        val invite_settings_vm = org.astermail.android.settings.shared_settings_view_model()
+        org.astermail.android.ui.family.family_invites_host(
+            vm = family_invites_vm,
+            is_signed_in = is_signed_in_state,
+            accounts = invite_accounts.accounts,
+            on_sign_in = { nav_controller.navigate(routes.sign_in_for("")) { launchSingleTop = true } },
+            on_create_account = { nav_controller.navigate(routes.register) { launchSingleTop = true } },
+            on_use_account = { account ->
+                switch_to_stored_account(account, nav_controller, invite_accounts_vm, invite_settings_vm, null) {}
+            },
+            on_use_another = { open_add_account(nav_controller, invite_accounts.can_add_more) },
+            on_joined = {
+                invite_settings_vm.load_subscription(force = true)
+                invite_settings_vm.load_storage(force = true)
+                if (invite_settings_vm.state.value.family_seats != null) invite_settings_vm.load_reserved_addresses()
+            },
         )
     }
 
