@@ -49,6 +49,14 @@ import org.astermail.android.settings.optional_shared_settings_view_model
 
 val plan_ring_stroke: Dp = 2.dp
 val plan_ring_gap: Dp = 3.dp
+private val account_row_ringed_avatar_size: Dp = 32.dp
+
+fun account_row_avatar_size(ringed: Boolean): Dp =
+    if (ringed) {
+        account_row_ringed_avatar_size
+    } else {
+        account_row_ringed_avatar_size + (plan_ring_stroke + plan_ring_gap) * 2
+    }
 
 @Composable
 fun plan_ring_brush(): Brush {
