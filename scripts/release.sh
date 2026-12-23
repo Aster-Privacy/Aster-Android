@@ -203,6 +203,11 @@ fi
 cp "$full_apk" "$out_dir/Aster-Mail.apk"
 cp "$full_apk" "$out_dir/Aster-Mail-$ver-full.apk"
 cp "$aab" "$out_dir/Aster-Mail-$ver-full.aab"
+apks=("Aster-Mail.apk" "Aster-Mail-$ver-full.apk")
+if [ "$skip_fdroid" != "1" ]; then apks+=("Aster-Mail-fdroid-$ver.apk"); fi
+for apk in "${apks[@]}"; do
+  (cd "$out_dir" && sha256sum --text "$apk" > "$apk.sha256") || die "could not write $apk.sha256"
+done
 
 say "verify signatures"
 signed=("$out_dir/Aster-Mail.apk")
@@ -314,14 +319,15 @@ say "GitHub release"
 # Aster-Mail-fdroid-<ver>.apk is what the F-Droid recipe's Binaries: line fetches. The
 # recipe is on AutoUpdateMode: Version / UpdateCheckMode: Tags, so their bot adds a
 # build entry for this tag on its own cycle and 404s if the asset is missing.
-assets=("$out_dir/Aster-Mail.apk" "$out_dir/Aster-Mail-$ver-full.apk")
-if [ "$skip_fdroid" != "1" ]; then assets+=("$out_dir/Aster-Mail-fdroid-$ver.apk"); fi
+assets=()
+for apk in "${apks[@]}"; do assets+=("$out_dir/$apk" "$out_dir/$apk.sha256"); done
 gh release create "v$ver" --repo Aster-Privacy/Aster-Android --title "v$ver" \
   --notes-file "$final_notes" "${assets[@]}"
 
 say "carry APK to the site download target"
 mail_tag=$(gh api repos/Aster-Privacy/Aster-Mail/releases/latest -q .tag_name)
-gh release upload "$mail_tag" --repo Aster-Privacy/Aster-Mail --clobber "$out_dir/Aster-Mail.apk"
+gh release upload "$mail_tag" --repo Aster-Privacy/Aster-Mail --clobber \
+  "$out_dir/Aster-Mail.apk" "$out_dir/Aster-Mail.apk.sha256"
 echo "uploaded Aster-Mail.apk to Aster-Mail $mail_tag"
 mail_body="$out_dir/mail-body-$mail_tag.md"
 gh release view "$mail_tag" --repo Aster-Privacy/Aster-Mail --json body --jq .body > "$mail_body"

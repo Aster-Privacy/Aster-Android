@@ -35,7 +35,8 @@ jobs:
           assets=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" --jq '[.assets[].name] | join(" ")')
           echo "tag ${TAG} carries: ${assets}"
           fail=0
-          for want in "Aster-Mail.apk" "Aster-Mail-${ver}-full.apk" "Aster-Mail-fdroid-${ver}.apk"; do
+          for want in "Aster-Mail.apk" "Aster-Mail-${ver}-full.apk" "Aster-Mail-fdroid-${ver}.apk" \
+            "Aster-Mail.apk.sha256" "Aster-Mail-${ver}-full.apk.sha256" "Aster-Mail-fdroid-${ver}.apk.sha256"; do
             case " ${assets} " in
               *" ${want} "*) echo "  OK   ${want}" ;;
               *) echo "  MISS ${want}"; fail=1 ;;
@@ -105,6 +106,19 @@ jobs:
               echo "  OK   ${apk} is signed with the release certificate"
             else
               echo "  BAD  ${apk} signers: ${digests:-none}, expected ${CERT_SHA}"
+              fail=1
+            fi
+            if ! gh release download "${TAG}" --repo "${GITHUB_REPOSITORY}" --pattern "${apk}.sha256" --dir apks --clobber; then
+              echo "  MISS ${apk}.sha256 could not be downloaded"
+              fail=1
+              continue
+            fi
+            listed=$(tr -d '\r' < "apks/${apk}.sha256")
+            actual=$(cd apks && sha256sum --text "${apk}")
+            if [ "${listed}" = "${actual}" ]; then
+              echo "  OK   ${apk} matches its checksum file"
+            else
+              echo "  BAD  ${apk} does not match ${apk}.sha256"
               fail=1
             fi
           done

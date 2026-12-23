@@ -39,6 +39,7 @@ states which build each one is:
 | Asset | What it is |
 |---|---|
 | `Aster-Mail.apk` | Fixed name, `full` flavor. `releases/latest/download/Aster-Mail.apk` always resolves to the newest build, so the website and the in-app download link keep working. Never rename it. |
+| `<APK name>.sha256` | One checksum file for each APK. `Aster-Mail.apk.sha256` is also uploaded with `Aster-Mail.apk` to the Aster-Mail **Latest** release. |
 | `Aster-Mail-<version>-full.apk` | The same bytes as `Aster-Mail.apk`, pinned to one version. The `-full` suffix names the product flavor. |
 | `Aster-Mail-fdroid-<version>.apk` | The `fdroid` flavor, built from the same tag and signed with the same key. This exact name is what the F-Droid recipe fetches. |
 
