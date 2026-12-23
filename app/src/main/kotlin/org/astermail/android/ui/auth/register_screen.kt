@@ -41,6 +41,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.drop
 import org.astermail.android.auth.AuthUiState
 import org.astermail.android.auth.AuthViewModel
+import org.astermail.android.auth.signup_domain_selection
 import org.astermail.android.design.AsterMaterial
 import org.astermail.android.design.aster_reduce_motion
 import org.astermail.android.design.aster_shared_axis_slide_px
@@ -66,6 +67,20 @@ fun RegisterScreen(
     val is_retrying_recovery_backup by view_model.is_retrying_recovery_backup.collectAsStateWithLifecycle()
     val is_checking_username by view_model.is_checking_username.collectAsStateWithLifecycle()
     val extended_wait by view_model.registration_extended_wait.collectAsStateWithLifecycle()
+
+    val signup_domains by view_model.signup_domains.collectAsStateWithLifecycle()
+
+    LaunchedEffect(Unit) { view_model.load_signup_domains() }
+
+    LaunchedEffect(signup_domains, state.step.value) {
+        if (state.step.value == RegisterStep.email) {
+            state.email_domain.value = signup_domain_selection(
+                state.email_domain.value,
+                state.email_domain_chosen.value,
+                signup_domains,
+            )
+        }
+    }
 
     LaunchedEffect(recovery_codes) {
         if (recovery_codes != null && state.step.value == RegisterStep.generating) {
@@ -164,9 +179,11 @@ fun RegisterScreen(
                 when (step) {
                     RegisterStep.email -> RegisterUsernameStep(
                         state = state,
+                        domain_options = signup_domains,
                         error_message = username_error_message,
                         is_checking = is_checking_username,
                         on_next = {
+                            state.email_domain_chosen.value = true
                             view_model.check_username_availability(
                                 state.username.value,
                                 state.email_domain.value,

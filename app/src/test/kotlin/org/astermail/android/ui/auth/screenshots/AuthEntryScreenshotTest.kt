@@ -115,6 +115,7 @@ class AuthEntryScreenshotTest(private val dark: Boolean) {
             onboarding_header(show_back = true, on_back = {})
             RegisterUsernameStep(
                 state = remember_register_flow_state(),
+                domain_options = listOf("astermail.org", "aster.cx"),
                 error_message = null,
                 on_next = {},
                 on_sign_in = {},

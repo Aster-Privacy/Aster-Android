@@ -503,6 +503,7 @@ internal fun email_step(
         trailing_icon = {
             domain_picker(
                 selected = email_domain,
+                options = recovery_account_domains,
                 on_select = {
                     email_domain = it
                     if (error != null) on_clear_error()

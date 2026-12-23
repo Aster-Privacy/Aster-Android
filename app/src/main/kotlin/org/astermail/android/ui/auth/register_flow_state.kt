@@ -44,6 +44,7 @@ class RegisterFlowState(
     val username: MutableState<String>,
     val display_name: MutableState<String>,
     val email_domain: MutableState<String>,
+    val email_domain_chosen: MutableState<Boolean>,
     val password: MutableState<String>,
     val confirm_password: MutableState<String>,
     val remember_me: MutableState<Boolean>,
@@ -81,6 +82,7 @@ fun remember_register_flow_state(): RegisterFlowState {
     val username = rememberSaveable { mutableStateOf("") }
     val display_name = rememberSaveable { mutableStateOf("") }
     val email_domain = rememberSaveable { mutableStateOf("astermail.org") }
+    val email_domain_chosen = rememberSaveable { mutableStateOf(false) }
     val password = remember { mutableStateOf("") }
     val confirm_password = remember { mutableStateOf("") }
     val remember_me = rememberSaveable { mutableStateOf(true) }
@@ -95,6 +97,7 @@ fun remember_register_flow_state(): RegisterFlowState {
         username,
         display_name,
         email_domain,
+        email_domain_chosen,
         password,
         confirm_password,
         remember_me,

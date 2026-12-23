@@ -1677,6 +1677,76 @@ class SettingsViewModelTest {
         assertEquals(routing_hash_of("jesper.floymo@aster.cx"), created.captured.legacy_routing_address_hash)
     }
 
+    @Test
+    fun `the plain name goes to the server only for aster me aliases`() = runTest {
+        coEvery { settings_api.check_alias_availability(any()) } returns
+            CheckAliasAvailabilityResponse(available = true)
+        coEvery { settings_api.create_alias(any()) } returns
+            CreateAliasResponse(id = "new", success = true)
+        coEvery { settings_api.list_aliases(limit = any(), offset = any()) } returns AliasListResponse(emptyList())
+        every { session_key_store.get_identity_key() } returns null
+
+        for (domain in listOf("aster.me", "astermail.org")) {
+            vm.check_alias_availability("Shop.List", domain)
+            vm.create_alias_now("Shop.List", domain)
+        }
+        advanceUntilIdle()
+
+        val checks = mutableListOf<CheckAliasAvailabilityRequest>()
+        coVerify(exactly = 2) { settings_api.check_alias_availability(capture(checks)) }
+        assertEquals(listOf("shop.list", null), checks.map { it.local_part })
+        val created = mutableListOf<CreateAliasRequest>()
+        coVerify(exactly = 2) { settings_api.create_alias(capture(created)) }
+        assertEquals(listOf("shop.list", null), created.map { it.local_part })
+    }
+
+    @Test
+    fun `imported aster me aliases carry the plain name`() = runTest {
+        every { session_key_store.get_identity_key() } returns null
+        val requests = mutableListOf<org.astermail.android.api.settings.BulkCreateAliasRequest>()
+        coEvery { settings_api.bulk_create_aliases(capture(requests)) } returns mockk(relaxed = true)
+        val rows = listOf("aster.me", "aster.cx").map { domain ->
+            ImportPreviewRow(
+                local_part = "Shop",
+                display_name = null,
+                enabled = true,
+                address = "shop@$domain",
+                domain = domain,
+                status = ImportRowStatus.entries.first(),
+            )
+        }
+
+        vm.import_aliases(rows, emptyList()) {}
+        advanceUntilIdle()
+
+        assertEquals(listOf("shop", null), requests.single().aliases.map { it.local_part })
+    }
+
+    @Test
+    fun `the offered alias domains come from the server`() = runTest {
+        coEvery { settings_api.get_alias_limit() } returns
+            org.astermail.android.api.settings.AliasLimitResponse(listOf("aster.me", "astermail.org"))
+
+        vm.load_alias_offered_domains()
+        advanceUntilIdle()
+
+        assertEquals(listOf("aster.me", "astermail.org"), vm.state.value.alias_offered_domains)
+    }
+
+    @Test
+    fun `a failed offer load keeps the domains already offered`() = runTest {
+        coEvery { settings_api.get_alias_limit() } returns
+            org.astermail.android.api.settings.AliasLimitResponse(listOf("aster.me", "astermail.org"))
+        vm.load_alias_offered_domains()
+        advanceUntilIdle()
+        coEvery { settings_api.get_alias_limit() } throws java.io.IOException("offline")
+
+        vm.load_alias_offered_domains()
+        advanceUntilIdle()
+
+        assertEquals(listOf("aster.me", "astermail.org"), vm.state.value.alias_offered_domains)
+    }
+
     private fun routing_hash_of(address: String): String =
         Base64.getEncoder().encodeToString(
             MessageDigest.getInstance("SHA-256")
