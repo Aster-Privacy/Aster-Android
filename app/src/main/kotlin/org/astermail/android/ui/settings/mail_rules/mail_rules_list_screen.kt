@@ -21,11 +21,12 @@
 
 package org.astermail.android.ui.settings.mail_rules
 
+import androidx.compose.ui.draw.alpha
+import org.astermail.android.design.island_surface_color
 import org.astermail.android.ui.common.vertical_scroll_with_fade
 import compose.icons.TablerIcons
 import compose.icons.tablericons.*
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,6 +56,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,13 +67,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -80,6 +83,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.astermail.android.R
 import org.astermail.android.api.mail_rules.Action
+import org.astermail.android.api.mail_rules.Condition
 import org.astermail.android.api.mail_rules.MailRule
 import org.astermail.android.api.mail_rules.RuleRun
 import org.astermail.android.api.mail_rules.MatchMode
@@ -99,7 +103,6 @@ import org.astermail.android.design.components.AsterSwitch
 import org.astermail.android.design.components.AsterTopBar
 import org.astermail.android.design.components.aster_menu_item
 import org.astermail.android.design.components.aster_menu
-import org.astermail.android.design.parse_hex_color_safe
 import org.astermail.android.folders.flatten_folder_tree
 import org.astermail.android.mail_rules.LocalApplyPass
 import org.astermail.android.mail_rules.LocalApplyStatus
@@ -282,7 +285,7 @@ fun MailRulesListScreen(
                                             applied_count = maxOf(rule.applied_count, state.applied_counts[rule.id] ?: 0L),
                                             folder_names = folder_names,
                                             on_open = { on_edit(rule.id) },
-                                            on_toggle = { vm.toggle_enabled(rule.id) },
+                                            on_toggle = { enabled -> vm.set_enabled(rule.id, enabled) },
                                             on_duplicate = { vm.duplicate_rule(rule.id, copy_suffix) },
                                             on_delete = { vm.delete_rule(rule.id) },
                                             on_run = { vm.run_on_existing(rule.id) },
@@ -357,7 +360,7 @@ private fun mail_rules_skeleton() {
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(10.dp)
+                            .size(rule_icon_size)
                             .shimmer(shimmer_state, CircleShape),
                     )
                     Spacer(Modifier.width(AsterSpacing.md))
@@ -516,8 +519,8 @@ private fun error_state(message: String, on_retry: () -> Unit) {
 }
 
 @Composable
-private fun rule_condition_summaries(rule: MailRule): List<String> =
-    rule.conditions.map { condition ->
+internal fun rule_condition_summaries(conditions: List<Condition>): List<String> =
+    conditions.map { condition ->
         listOfNotNull(
             field_display(field_of(condition)),
             operator_display(condition)?.takeIf { it.isNotBlank() },
@@ -539,7 +542,7 @@ private fun rule_action_summaries(rule: MailRule, folder_names: Map<String, Stri
 private fun rule_summary_text(rule: MailRule, folder_names: Map<String, String>): String {
     val advanced_label = stringResource(R.string.mail_rules_field_advanced)
     val is_advanced = rule_is_advanced(rule)
-    val conditions = if (is_advanced) listOf(advanced_label) else rule_condition_summaries(rule)
+    val conditions = if (is_advanced) listOf(advanced_label) else rule_condition_summaries(rule.conditions)
     val actions = if (is_advanced) emptyList() else rule_action_summaries(rule, folder_names)
     val joiner = stringResource(
         if (rule.match_mode == MatchMode.ANY) R.string.mail_rules_or else R.string.mail_rules_and,
@@ -548,6 +551,7 @@ private fun rule_summary_text(rule: MailRule, folder_names: Map<String, String>)
         conditions = conditions,
         actions = actions,
         joiner = joiner,
+        rtl = LocalLayoutDirection.current == LayoutDirection.Rtl,
     )
 }
 
@@ -594,7 +598,7 @@ private fun rule_row(
     applied_count: Long,
     folder_names: Map<String, String>,
     on_open: () -> Unit,
-    on_toggle: () -> Unit,
+    on_toggle: (Boolean) -> Unit,
     on_duplicate: () -> Unit,
     on_delete: () -> Unit,
     on_run: () -> Unit,
@@ -651,11 +655,14 @@ private fun rule_row(
             ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
+        Icon(
+            imageVector = rule_icon(rule.actions),
+            contentDescription = null,
+            tint = rule_icon_tint(rule.color, island_surface_color(colors), colors.text_secondary),
             modifier = Modifier
-                .size(10.dp)
-                .clip(CircleShape)
-                .background(parse_color(rule.color)),
+                .size(rule_icon_size)
+                .alpha(if (rule.enabled) 1f else 0.6f)
+                .testTag("rule_icon"),
         )
         Spacer(Modifier.width(AsterSpacing.md))
         Column(modifier = Modifier.weight(1f)) {
@@ -711,7 +718,8 @@ private fun rule_row(
         Spacer(Modifier.width(AsterSpacing.sm))
         AsterSwitch(
             checked = rule.enabled,
-            onCheckedChange = { on_toggle() },
+            onCheckedChange = on_toggle,
+            modifier = Modifier.semantics { contentDescription = rule.name },
         )
         Box {
             IconButton(onClick = { menu_open = true }) {
@@ -749,6 +757,3 @@ private fun rule_row(
         }
     }
 }
-
-private fun parse_color(hex: String): Color =
-    parse_hex_color_safe(hex) ?: Color(0xFF3B82F6)

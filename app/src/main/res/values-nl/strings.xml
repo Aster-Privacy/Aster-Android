@@ -834,18 +834,18 @@
 
     <string name="auto_forward_title">Automatisch doorsturen</string>
     <string name="auto_forward_description">Stuur inkomende e-mail door naar een ander adres terwijl je een kopie in je inbox behoudt.</string>
-    <string name="enable_auto_forward">Automatisch doorsturen inschakelen</string>
-    <string name="all_mail_forwarded">Alle inkomende e-mail wordt doorgestuurd</string>
     <string name="forward_to">Doorsturen naar</string>
     <string name="forward_to_placeholder">destination@example.com</string>
     <string name="keep_copy_in_inbox">Kopie in inbox bewaren</string>
-    <string name="create_rule">Regel aanmaken</string>
     <string name="auto_forward_saved">Doorstuurinstellingen opgeslagen</string>
     <string name="forwarding_pending_verification">Verificatie in behandeling</string>
     <string name="resend_verification_email">Verificatiemail opnieuw verzenden</string>
     <string name="forwarding_awaiting_verification">Wacht op verificatie: %1$s</string>
     <string name="forwarding_verification_sent">Verificatiemail verzonden naar %1$s. Doorsturen begint na bevestiging.</string>
     <string name="forwarding_verification_resent">Verificatiemail opnieuw verzonden naar %1$s</string>
+    <string name="forwarding_when_mail_matches">Wanneer e-mail overeenkomt met</string>
+    <string name="forwarding_conditions_newer">Deze regel gebruikt filters die deze versie van de app niet ondersteunt. Werk de app bij om de filters te wijzigen.</string>
+    <string name="forwarding_conditions_unreadable">Deze voorwaarden kunnen niet worden gelezen, dus deze regel stuurt geen e-mail door. Bewerk of verwijder de regel.</string>
     <string name="forwarding_failed_badge">Wordt niet bezorgd</string>
     <string name="forwarding_failed_encryption">Versleuteling vereisen staat aan, maar %1$s heeft geen PGP-sleutel, dus berichten worden niet doorgestuurd. Zet Versleuteling vereisen uit in de versleutelingsinstellingen of voeg de openbare sleutel van de ontvanger toe.</string>
     <string name="forwarding_failed_generic">De laatste doorstuuractie naar %1$s is mislukt: %2$s</string>

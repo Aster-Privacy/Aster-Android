@@ -1314,18 +1314,18 @@
     <!-- Auto-forward -->
     <string name="auto_forward_title">Auto-forward</string>
     <string name="auto_forward_description">Forward incoming mail to another address while keeping a copy in your inbox.</string>
-    <string name="enable_auto_forward">Enable auto-forward</string>
-    <string name="all_mail_forwarded">All incoming mail will be forwarded</string>
     <string name="forward_to">Forward to</string>
     <string name="forward_to_placeholder">destination@example.com</string>
     <string name="keep_copy_in_inbox">Keep a copy in inbox</string>
-    <string name="create_rule">Create rule</string>
     <string name="auto_forward_saved">Auto-forward settings saved</string>
     <string name="forwarding_pending_verification">Pending verification</string>
     <string name="resend_verification_email">Resend verification email</string>
     <string name="forwarding_awaiting_verification">Awaiting verification: %1$s</string>
     <string name="forwarding_verification_sent">Verification email sent to %1$s. Forwarding starts once it is confirmed.</string>
     <string name="forwarding_verification_resent">Verification email resent to %1$s</string>
+    <string name="forwarding_when_mail_matches">When mail matches</string>
+    <string name="forwarding_conditions_newer">This rule uses filters that this version of the app doesn\'t support. To change the filters, update the app.</string>
+    <string name="forwarding_conditions_unreadable">These conditions can\'t be read, so this rule doesn\'t forward mail. Edit or delete the rule.</string>
     <string name="forwarding_failed_badge">Not delivering</string>
     <string name="forwarding_failed_encryption">Require encryption is turned on, but %1$s has no PGP key, so messages are not forwarded. Turn off Require encryption in the encryption settings, or add the recipient\'s public key.</string>
     <string name="forwarding_failed_generic">The last forward to %1$s failed: %2$s</string>

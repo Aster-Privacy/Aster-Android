@@ -56,6 +56,10 @@ data class MailRulesUiState(
     val applied_counts: Map<String, Long> = emptyMap(),
 )
 
+private const val RULE_FROM_SCRIPT_CODE = "RULE_FROM_SCRIPT"
+
+private class PendingSwitch(var desired: Boolean, var confirmed: Boolean)
+
 @HiltViewModel
 class MailRulesViewModel @Inject constructor(
     private val api: MailRulesApi,
@@ -68,6 +72,9 @@ class MailRulesViewModel @Inject constructor(
 
     private val _state = MutableStateFlow(MailRulesUiState())
     val state: StateFlow<MailRulesUiState> = _state.asStateFlow()
+
+    private val pending_switches = mutableMapOf<String, PendingSwitch>()
+    private val switch_history = RuleSwitchHistory()
 
     init {
         _state.update {
@@ -105,9 +112,9 @@ class MailRulesViewModel @Inject constructor(
                 _state.value = _state.value.copy(is_loading = true, error = null)
             }
             try {
-                val response = api.list()
+                val rules = fetch_rules()
                 _state.value = _state.value.copy(
-                    rules = response.rules,
+                    rules = rules,
                     is_loading = false,
                     is_refreshing = false,
                     error = null,
@@ -176,6 +183,7 @@ class MailRulesViewModel @Inject constructor(
         viewModelScope.launch {
             _state.value = _state.value.copy(held = null)
             try {
+                val started = switch_history.request_started()
                 val updated = api.update(
                     rule_id,
                     UpdateRuleRequest(
@@ -187,8 +195,10 @@ class MailRulesViewModel @Inject constructor(
                         actions = actions,
                     ),
                 )
+                val current = with_current_switch(updated, started)
+                if (rule_id !in pending_switches) switch_history.switch_saved(rule_id, current.enabled)
                 _state.value = _state.value.copy(
-                    rules = _state.value.rules.map { if (it.id == rule_id) updated else it },
+                    rules = _state.value.rules.map { if (it.id == rule_id) current else it },
                 )
                 on_done(true)
             } catch (t: Throwable) {
@@ -214,10 +224,11 @@ class MailRulesViewModel @Inject constructor(
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
                 val held = org.astermail.android.guard.guard_held_of(t)
+                val restored = with_restored_rule(original, rule_id)
                 _state.value = if (held != null) {
-                    _state.value.copy(rules = original, held = held, error = null)
+                    _state.value.copy(rules = restored, held = held, error = null)
                 } else {
-                    _state.value.copy(rules = original, error = R.string.rules_error_delete)
+                    _state.value.copy(rules = restored, error = R.string.rules_error_delete)
                 }
                 on_done(false)
             }
@@ -228,9 +239,104 @@ class MailRulesViewModel @Inject constructor(
         _state.value = _state.value.copy(held = null)
     }
 
-    fun toggle_enabled(rule_id: String) {
+    fun set_enabled(rule_id: String, enabled: Boolean) {
+        pending_switches[rule_id]?.let { active ->
+            active.desired = enabled
+            show_enabled(rule_id, enabled)
+            return
+        }
         val rule = _state.value.rules.firstOrNull { it.id == rule_id } ?: return
-        update_rule(rule_id = rule_id, enabled = !rule.enabled)
+        if (rule.enabled == enabled) return
+        val pending = PendingSwitch(desired = enabled, confirmed = rule.enabled)
+        pending_switches[rule_id] = pending
+        _state.value = _state.value.copy(held = null, error = null)
+        show_enabled(rule_id, enabled)
+        viewModelScope.launch {
+            val failure = send_switch(rule_id, pending)
+            pending_switches.remove(rule_id)
+            show_enabled(rule_id, pending.confirmed)
+            if (failure != null) {
+                _state.value = _state.value.copy(error = failure)
+                reload_quietly()
+            }
+        }
+    }
+
+    @StringRes
+    private suspend fun send_switch(rule_id: String, pending: PendingSwitch): Int? {
+        while (pending.desired != pending.confirmed) {
+            val target = pending.desired
+            try {
+                val saved = api.update(rule_id, UpdateRuleRequest(enabled = target))
+                pending.confirmed = saved.enabled
+                switch_history.switch_saved(rule_id, saved.enabled)
+                _state.value = _state.value.copy(
+                    rules = with_pending_switches(
+                        _state.value.rules.map { if (it.id == rule_id) saved else it },
+                    ),
+                )
+                if (saved.enabled != target) return R.string.rules_save_failed
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                val held = org.astermail.android.guard.guard_held_of(t) ?: return switch_error(t)
+                _state.value = _state.value.copy(held = held, error = null)
+                if (pending.desired == target) return null
+            }
+        }
+        return null
+    }
+
+    @StringRes
+    private fun switch_error(t: Throwable): Int = when {
+        t is ApiError.Conflict && t.code == RULE_FROM_SCRIPT_CODE -> R.string.rules_toggle_from_script
+        t is ApiError.NetworkError || t is java.io.IOException -> R.string.error_no_connection
+        else -> rule_save_error(t)
+    }
+
+    private suspend fun reload_quietly() {
+        try {
+            val rules = fetch_rules()
+            _state.value = _state.value.copy(rules = rules)
+        } catch (t: Throwable) {
+            if (t is kotlinx.coroutines.CancellationException) throw t
+        }
+    }
+
+    private suspend fun fetch_rules(): List<MailRule> {
+        val started = switch_history.request_started()
+        val reply = api.list().rules
+        if (!switch_history.accept_list(started)) return _state.value.rules
+        return reply.map { with_current_switch(it, started) }
+    }
+
+    private fun with_current_switch(rule: MailRule, started: Long): MailRule {
+        val enabled = pending_switches[rule.id]?.desired
+            ?: switch_history.position(rule.id, rule.enabled, started)
+        return rule.copy(enabled = enabled)
+    }
+
+    private fun show_enabled(rule_id: String, enabled: Boolean) {
+        _state.value = _state.value.copy(
+            rules = _state.value.rules.map { if (it.id == rule_id) it.copy(enabled = enabled) else it },
+        )
+    }
+
+    private fun with_pending_switches(rules: List<MailRule>): List<MailRule> =
+        rules.map { rule -> pending_switches[rule.id]?.let { rule.copy(enabled = it.desired) } ?: rule }
+
+    private fun with_restored_rule(original: List<MailRule>, rule_id: String): List<MailRule> {
+        val index = original.indexOfFirst { it.id == rule_id }
+        if (index < 0) return _state.value.rules
+        val rules = _state.value.rules.filter { it.id != rule_id }.toMutableList()
+        val after = original.drop(index + 1).map { it.id }.toSet()
+        val position = rules.indexOfFirst { it.id in after }
+        rules.add(if (position < 0) rules.size else position, original[index])
+        return with_pending_switches(rules)
+    }
+
+    private fun with_original_order(original: List<MailRule>): List<MailRule> {
+        val positions = original.withIndex().associate { (index, rule) -> rule.id to index }
+        return _state.value.rules.sortedBy { positions[it.id] ?: Int.MAX_VALUE }
     }
 
     fun duplicate_rule(rule_id: String, copy_suffix: String) {
@@ -312,7 +418,10 @@ class MailRulesViewModel @Inject constructor(
                 api.reorder(current.map { it.id })
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
-                _state.value = _state.value.copy(rules = original, error = R.string.rules_error_reorder)
+                _state.value = _state.value.copy(
+                    rules = with_original_order(original),
+                    error = R.string.rules_error_reorder,
+                )
             }
         }
     }

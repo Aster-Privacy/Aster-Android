@@ -147,4 +147,5 @@
     <string name="rules_local_stopped">एन्क्रिप्टेड संदेशों की जांच रोकी गई: %1$s जांचे गए, %2$s अपडेट हुए।</string>
     <string name="rules_local_failed">कुछ एन्क्रिप्टेड संदेश अपडेट नहीं हो सके। फिर से कोशिश करें।</string>
     <string name="rules_local_unsupported">यह नियम ऐसी शर्तों का इस्तेमाल करता है जिन्हें सिर्फ़ सर्वर जांच सकता है, इसलिए यह एन्क्रिप्टेड संदेशों को व्यवस्थित नहीं कर सकता।</string>
+    <string name="rules_toggle_from_script">यह नियम एक स्क्रिप्ट से आता है। इसे चालू या बंद करने के लिए, स्क्रिप्ट में बदलाव करें।</string>
 </resources>

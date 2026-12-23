@@ -834,18 +834,18 @@
 
     <string name="auto_forward_title">自动转发</string>
     <string name="auto_forward_description">将收到的邮件转发到另一个地址，同时在收件箱中保留副本。</string>
-    <string name="enable_auto_forward">启用自动转发</string>
-    <string name="all_mail_forwarded">所有收到的邮件将被转发</string>
     <string name="forward_to">转发至</string>
     <string name="forward_to_placeholder">destination@example.com</string>
     <string name="keep_copy_in_inbox">在收件箱中保留副本</string>
-    <string name="create_rule">创建规则</string>
     <string name="auto_forward_saved">自动转发设置已保存</string>
     <string name="forwarding_pending_verification">等待验证</string>
     <string name="resend_verification_email">重新发送验证邮件</string>
     <string name="forwarding_awaiting_verification">等待验证：%1$s</string>
     <string name="forwarding_verification_sent">验证邮件已发送至 %1$s，确认后即开始转发。</string>
     <string name="forwarding_verification_resent">验证邮件已重新发送至 %1$s</string>
+    <string name="forwarding_when_mail_matches">当邮件匹配</string>
+    <string name="forwarding_conditions_newer">此规则使用了当前应用版本不支持的筛选条件。要更改筛选条件，请更新应用。</string>
+    <string name="forwarding_conditions_unreadable">无法读取这些条件，因此此规则不会转发邮件。请编辑或删除此规则。</string>
     <string name="forwarding_failed_badge">未送达</string>
     <string name="forwarding_failed_encryption">已开启要求加密，但 %1$s 没有 PGP 密钥，因此邮件不会被转发。请在加密设置中关闭要求加密，或添加收件人的公钥。</string>
     <string name="forwarding_failed_generic">最近一次转发至 %1$s 失败：%2$s</string>

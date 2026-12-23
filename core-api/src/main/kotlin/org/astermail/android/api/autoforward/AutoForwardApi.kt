@@ -61,6 +61,10 @@ data class ForwardingRule(
     val last_error_address: String? = null,
     val last_failed_at: String? = null,
     val failed_count: Long = 0,
+    val conditions_readable: Boolean = true,
+    val filter: JsonObject? = null,
+    val forward_all: Boolean? = null,
+    val conditions: List<JsonObject>? = null,
 ) {
     val target_address: String get() = forward_to.firstOrNull().orEmpty()
     val is_failing: Boolean get() = is_enabled && !last_error_code.isNullOrBlank()
@@ -71,7 +75,29 @@ data class ForwardingRule(
         get() = destinations.filter { !it.confirmed }
     val all_destinations_internal: Boolean
         get() = destinations.isNotEmpty() && destinations.all { it.is_internal }
+
+    fun update_request(
+        name: String,
+        addresses: List<String>,
+        keep_copy: Boolean,
+        filter: JsonObject? = null,
+        forward_all: Boolean? = null,
+    ): UpdateForwardingRuleRequest {
+        val next = clean_forwarding_addresses(addresses)
+        return UpdateForwardingRuleRequest(
+            id = id,
+            name = name,
+            forward_to = next,
+            keep_copy = keep_copy,
+            removed_destinations = forward_to.filter { old -> next.none { it.equals(old, ignoreCase = true) } },
+            filter = filter,
+            forward_all = forward_all,
+        )
+    }
 }
+
+fun clean_forwarding_addresses(addresses: List<String>): List<String> =
+    addresses.map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
 
 @Serializable
 data class ForwardingRulesResponse(
@@ -82,9 +108,10 @@ data class ForwardingRulesResponse(
 data class CreateForwardingRuleRequest(
     val name: String,
     val forward_to: List<String>,
-    val conditions: List<JsonObject> = emptyList(),
     val keep_copy: Boolean = true,
     val priority: Int = 0,
+    val filter: JsonObject? = null,
+    val forward_all: Boolean? = null,
 )
 
 @Serializable
@@ -94,6 +121,9 @@ data class UpdateForwardingRuleRequest(
     val forward_to: List<String>? = null,
     val keep_copy: Boolean? = null,
     val is_enabled: Boolean? = null,
+    val removed_destinations: List<String>? = null,
+    val filter: JsonObject? = null,
+    val forward_all: Boolean? = null,
 )
 
 @Serializable
@@ -111,7 +141,7 @@ data class ResendForwardingConfirmationRequest(
 interface AutoForwardApi {
     suspend fun list_rules(): ForwardingRulesResponse
     suspend fun create_rule(request: CreateForwardingRuleRequest): ForwardingRule
-    suspend fun update_rule(request: UpdateForwardingRuleRequest)
+    suspend fun update_rule(request: UpdateForwardingRuleRequest): ForwardingRule
     suspend fun toggle_rule(request: ToggleForwardingRuleRequest)
     suspend fun delete_rule(rule_id: String)
     suspend fun resend_confirmation(request: ResendForwardingConfirmationRequest)
@@ -134,15 +164,13 @@ class AutoForwardApiImpl(private val client: ApiClient) : AutoForwardApi {
         return decode_or_throw(response)
     }
 
-    override suspend fun update_rule(request: UpdateForwardingRuleRequest) {
+    override suspend fun update_rule(request: UpdateForwardingRuleRequest): ForwardingRule {
         val response = client.http.put("${client.base_url}$base/update") {
             contentType(ContentType.Application.Json)
             client.get_csrf()?.let { header("X-CSRF-Token", it) }
             setBody(request)
         }
-        if (response.status.value !in 200..299) {
-            throw client.map_http_status(response.status.value, "")
-        }
+        return decode_or_throw(response)
     }
 
     override suspend fun toggle_rule(request: ToggleForwardingRuleRequest) {
@@ -152,7 +180,7 @@ class AutoForwardApiImpl(private val client: ApiClient) : AutoForwardApi {
             setBody(request)
         }
         if (response.status.value !in 200..299) {
-            throw client.map_http_status(response.status.value, "")
+            throw client.map_http_status(response.status.value, error_body(response))
         }
     }
 
@@ -163,8 +191,7 @@ class AutoForwardApiImpl(private val client: ApiClient) : AutoForwardApi {
             setBody(request)
         }
         if (response.status.value !in 200..299) {
-            val body = try { response.body<String>() } catch (_: Throwable) { "" }
-            throw client.map_http_status(response.status.value, body)
+            throw client.map_http_status(response.status.value, error_body(response))
         }
     }
 
@@ -174,14 +201,21 @@ class AutoForwardApiImpl(private val client: ApiClient) : AutoForwardApi {
             client.get_csrf()?.let { header("X-CSRF-Token", it) }
         }
         if (response.status.value !in 200..299) {
-            throw client.map_http_status(response.status.value, "")
+            throw client.map_http_status(response.status.value, error_body(response))
         }
+    }
+
+    private suspend fun error_body(response: HttpResponse): String = try {
+        response.body<String>()
+    } catch (t: kotlin.coroutines.cancellation.CancellationException) {
+        throw t
+    } catch (_: Throwable) {
+        ""
     }
 
     private suspend inline fun <reified T> decode_or_throw(response: HttpResponse): T {
         if (response.status.value !in 200..299) {
-            val body = try { response.body<String>() } catch (_: Throwable) { "" }
-            throw client.map_http_status(response.status.value, body)
+            throw client.map_http_status(response.status.value, error_body(response))
         }
         return try {
             response.body()

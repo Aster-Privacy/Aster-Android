@@ -36,7 +36,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -69,7 +68,6 @@ import org.astermail.android.api.mail_rules.AuthResult
 import org.astermail.android.api.mail_rules.Condition
 import org.astermail.android.api.mail_rules.DateOp
 import org.astermail.android.api.mail_rules.MailRule
-import org.astermail.android.api.mail_rules.MatchMode
 import org.astermail.android.api.mail_rules.NumericOp
 import org.astermail.android.api.mail_rules.ReadState
 import org.astermail.android.api.mail_rules.TextOp
@@ -78,7 +76,6 @@ import org.astermail.android.design.AsterSpacing
 import org.astermail.android.design.components.AsterAlert
 import org.astermail.android.design.components.AsterAlertSeverity
 import org.astermail.android.design.components.AsterButton
-import org.astermail.android.design.components.AsterCompactGhostButton
 import org.astermail.android.design.components.AsterDestructiveButton
 import org.astermail.android.design.components.AsterDialog
 import org.astermail.android.design.components.AsterDialogDestructiveButton
@@ -114,8 +111,6 @@ import org.astermail.android.ui.settings.detail.skeleton_card_list
 import org.astermail.android.ui.settings.detail.skeleton_hero_card
 import org.astermail.android.ui.settings.detail.skeleton_section_label
 import org.astermail.android.ui.settings.detail.v_gap
-import org.astermail.android.ui.settings.mail_rules.pickers.address_value_picker
-import org.astermail.android.ui.settings.mail_rules.pickers.alias_option
 import org.astermail.android.ui.settings.mail_rules.pickers.color_picker
 import org.astermail.android.ui.settings.mail_rules.pickers.picker_item
 
@@ -218,7 +213,6 @@ fun RuleEditorScreen(
     var open_menu by rememberSaveable { mutableStateOf<String?>(null) }
     var create_target by rememberSaveable { mutableStateOf<String?>(null) }
     var create_for_action by rememberSaveable { mutableStateOf<Int?>(null) }
-    var alias_picker_index by rememberSaveable { mutableStateOf<Int?>(null) }
     var show_color by rememberSaveable { mutableStateOf(false) }
     var confirm_delete by rememberSaveable { mutableStateOf(false) }
     var show_discard by rememberSaveable { mutableStateOf(false) }
@@ -226,9 +220,6 @@ fun RuleEditorScreen(
     var deleting by remember { mutableStateOf(false) }
     var save_error by remember { mutableStateOf<Int?>(null) }
     var save_held by remember { mutableStateOf<org.astermail.android.guard.guard_held_notice?>(null) }
-    var duplicate_warning by remember { mutableStateOf<Int?>(null) }
-    var skipped_duplicates by remember { mutableIntStateOf(0) }
-    var switched_to_any by remember { mutableStateOf(false) }
 
     val busy = saving || deleting
     val request_back: () -> Unit = {
@@ -276,17 +267,6 @@ fun RuleEditorScreen(
         org.astermail.android.ui.drawer.tag_parent_options(
             org.astermail.android.labels.tag_tree_index(settings_state.tags),
         )
-    }
-    val alias_options = remember(settings_state.aliases) {
-        settings_state.aliases
-            .asSequence()
-            .filter { !it.decryption_failed }
-            .map { it.address to it.encrypted_display_name?.takeIf { name -> name.isNotBlank() } }
-            .filter { (address, _) -> address.contains('@') && !address.startsWith('@') }
-            .distinctBy { (address, _) -> address.lowercase() }
-            .sortedBy { (address, _) -> address.lowercase() }
-            .map { (address, display_name) -> alias_option(address = address, display_name = display_name) }
-            .toList()
     }
     val folder_parent_options = remember(settings_state.labels) {
         flatten_folder_tree(settings_state.labels)
@@ -387,127 +367,16 @@ fun RuleEditorScreen(
 
             v_gap(AsterSpacing.lg)
 
-            val duplicate_indices = remember(draft.conditions) { duplicate_condition_indices(draft.conditions) }
-            settings_group(
-                title = stringResource(R.string.rules_when_title),
-                modifier = Modifier.testTag("rule_when_group"),
-            ) {
-                Box(Modifier.padding(horizontal = AsterSpacing.lg, vertical = AsterSpacing.md)) {
-                    rule_dropdown(
-                        value = stringResource(
-                            if (draft.match_mode == MatchMode.ALL) R.string.rules_match_all_sentence else R.string.rules_match_any_sentence,
-                        ),
-                        expanded = open_menu == "match",
-                        on_expand = { open_menu = "match" },
-                        on_dismiss = { open_menu = null },
-                        enabled = editable,
-                        test_tag = "rule_match_mode",
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        aster_menu_item(
-                            label = stringResource(R.string.rules_match_all_sentence),
-                            selected = draft.match_mode == MatchMode.ALL,
-                            on_click = {
-                                open_menu = null
-                                edit { it.copy(match_mode = MatchMode.ALL) }
-                            },
-                        )
-                        aster_menu_item(
-                            label = stringResource(R.string.rules_match_any_sentence),
-                            selected = draft.match_mode == MatchMode.ANY,
-                            on_click = {
-                                open_menu = null
-                                switched_to_any = false
-                                edit { it.copy(match_mode = MatchMode.ANY) }
-                            },
-                        )
+            rule_conditions_group(
+                filter = rule_filter(draft.match_mode, draft.conditions),
+                editable = editable,
+                on_edit = { transform ->
+                    edit { current ->
+                        val next = transform(rule_filter(current.match_mode, current.conditions))
+                        current.copy(match_mode = next.match_mode, conditions = next.conditions)
                     }
-                }
-                draft.conditions.forEachIndexed { index, condition ->
-                    settings_row_gap()
-                    condition_block(
-                        index = index,
-                        condition = condition,
-                        editable = editable,
-                        is_duplicate = index in duplicate_indices,
-                        open_menu = open_menu,
-                        on_open_menu = { open_menu = it },
-                        on_change = { updated ->
-                            duplicate_warning = null
-                            skipped_duplicates = 0
-                            edit { replace_condition(it, index, updated) }
-                        },
-                        on_remove = {
-                            duplicate_warning = null
-                            skipped_duplicates = 0
-                            edit { remove_condition(it, index) }
-                        },
-                        on_pick_aliases = { alias_picker_index = index },
-                    )
-                }
-                if (editable) {
-                    settings_row_gap()
-                    Box(Modifier.fillMaxWidth().testTag("add_condition")) {
-                        detail_row(
-                            title = stringResource(R.string.mail_rules_add_condition),
-                            icon = TablerIcons.Plus,
-                            on_click = { open_menu = "add_condition" },
-                        )
-                        aster_menu(
-                            expanded = open_menu == "add_condition",
-                            on_dismiss = { open_menu = null },
-                        ) {
-                            field_menu_items(selected = null) { picked ->
-                                open_menu = null
-                                edit { it.copy(conditions = it.conditions + default_condition_for(picked)) }
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (editable) {
-                duplicate_warning?.let {
-                    v_gap(AsterSpacing.md)
-                    AsterAlert(
-                        message = stringResource(it),
-                        severity = AsterAlertSeverity.danger,
-                        modifier = Modifier.testTag("rule_duplicate_warning"),
-                    )
-                }
-                if (skipped_duplicates > 0) {
-                    v_gap(AsterSpacing.md)
-                    AsterAlert(
-                        message = pluralStringResource(
-                            R.plurals.mail_rules_aliases_skipped,
-                            skipped_duplicates,
-                            skipped_duplicates,
-                        ),
-                        severity = AsterAlertSeverity.info,
-                    )
-                }
-                if (switched_to_any && draft.match_mode == MatchMode.ANY) {
-                    v_gap(AsterSpacing.md)
-                    AsterAlert(
-                        message = stringResource(R.string.mail_rules_switched_to_any),
-                        severity = AsterAlertSeverity.info,
-                    )
-                }
-                if (conditions_conflict_under_all(draft.conditions, draft.match_mode)) {
-                    v_gap(AsterSpacing.md)
-                    Column(Modifier.fillMaxWidth().testTag("rule_conflict_warning")) {
-                        AsterAlert(
-                            message = stringResource(R.string.mail_rules_conflict_warning),
-                            severity = AsterAlertSeverity.warning,
-                        )
-                        AsterCompactGhostButton(
-                            label = stringResource(R.string.mail_rules_conflict_switch),
-                            onClick = { edit { it.copy(match_mode = MatchMode.ANY) } },
-                            modifier = Modifier.align(Alignment.End),
-                        )
-                    }
-                }
-            }
+                },
+            )
 
             v_gap(AsterSpacing.lg)
 
@@ -726,46 +595,6 @@ fun RuleEditorScreen(
         }
     }
 
-    val picker_index = alias_picker_index
-    if (picker_index != null) {
-        val index = picker_index
-        val target = draft.conditions.getOrNull(index)
-        if (target == null || !condition_is_address_field(target)) {
-            LaunchedEffect(index) { alias_picker_index = null }
-        } else {
-            LaunchedEffect(index) { settings_vm.load_aliases() }
-            address_value_picker(
-                on_dismiss = { alias_picker_index = null },
-                title = stringResource(R.string.rules_choose_alias),
-                initial = condition_text_value(target),
-                case_sensitive = case_sensitive_of(target),
-                is_regex = uses_regex_op(target),
-                show_aliases = condition_offers_alias_picker(target),
-                aliases = alias_options,
-                aliases_loading = settings_state.aliases_loading && settings_state.aliases.isEmpty(),
-                on_confirm = { values, case ->
-                    val result = insert_condition_values(
-                        conditions = draft.conditions,
-                        index = index,
-                        template = target,
-                        values = values,
-                        case = case,
-                        match_mode = draft.match_mode,
-                    )
-                    switched_to_any = result.match_mode != draft.match_mode
-                    if (normalize_address_values(values).size <= 1) {
-                        skipped_duplicates = 0
-                        duplicate_warning = if (result.skipped_duplicates > 0) R.string.mail_rules_duplicate_alias else null
-                    } else {
-                        duplicate_warning = null
-                        skipped_duplicates = result.skipped_duplicates
-                    }
-                    edit { it.copy(conditions = result.conditions, match_mode = result.match_mode) }
-                },
-            )
-        }
-    }
-
     if (show_color) {
         color_picker(
             on_dismiss = { show_color = false },
@@ -892,7 +721,7 @@ fun RuleEditorScreen(
 }
 
 @Composable
-private fun field_menu_items(selected: field_id?, on_pick: (field_id) -> Unit) {
+internal fun field_menu_items(selected: field_id?, on_pick: (field_id) -> Unit) {
     field_sections.forEach { (title_res, fields) ->
         aster_menu_section_label(stringResource(title_res))
         fields.forEach { field ->
@@ -908,7 +737,7 @@ private fun field_menu_items(selected: field_id?, on_pick: (field_id) -> Unit) {
 }
 
 @Composable
-private fun condition_block(
+internal fun condition_block(
     index: Int,
     condition: Condition,
     editable: Boolean,
@@ -937,87 +766,85 @@ private fun condition_block(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(AsterSpacing.sm),
             ) {
-                rule_dropdown(
-                    value = field_display(field),
-                    icon = field_icon(field),
-                    expanded = open_menu == "field_$index",
-                    on_expand = { on_open_menu("field_$index") },
-                    on_dismiss = { on_open_menu(null) },
-                    enabled = editable && field != null,
-                    test_tag = "cond_field_$index",
-                    modifier = Modifier.weight(1f),
-                ) {
-                    field_menu_items(selected = field) { picked ->
-                        on_open_menu(null)
-                        if (picked != field) on_change(switch_condition_field(condition, picked))
-                    }
-                }
-                when {
-                    op_ids.isNotEmpty() -> rule_dropdown(
-                        value = operator_display(condition).orEmpty(),
-                        expanded = open_menu == "op_$index",
-                        on_expand = { on_open_menu("op_$index") },
+                dropdown_pair(Modifier.weight(1f)) {
+                    rule_dropdown(
+                        value = field_display(field),
+                        icon = field_icon(field),
+                        expanded = open_menu == "field_$index",
+                        on_expand = { on_open_menu("field_$index") },
                         on_dismiss = { on_open_menu(null) },
-                        enabled = editable,
-                        test_tag = "cond_op_$index",
-                        modifier = Modifier.weight(1f),
+                        enabled = editable && field != null,
+                        test_tag = "cond_field_$index",
                     ) {
-                        val current = current_operator_id(condition)
-                        op_ids.forEach { op_id ->
-                            aster_menu_item(
-                                label = operator_display(apply_operator(condition, op_id)).orEmpty(),
-                                selected = op_id == current,
-                                test_tag = "op_$op_id",
-                                on_click = {
-                                    on_open_menu(null)
-                                    if (op_id != current) on_change(apply_operator(condition, op_id))
-                                },
-                            )
+                        field_menu_items(selected = field) { picked ->
+                            on_open_menu(null)
+                            if (picked != field) on_change(switch_condition_field(condition, picked))
                         }
                     }
-                    kind == field_kind.boolean -> {
-                        val flag = condition_flag_of(condition) ?: true
-                        rule_dropdown(
-                            value = stringResource(if (flag) R.string.rules_value_yes else R.string.rules_value_no),
-                            expanded = open_menu == "value_$index",
-                            on_expand = { on_open_menu("value_$index") },
+                    when {
+                        op_ids.isNotEmpty() -> rule_dropdown(
+                            value = operator_display(condition).orEmpty(),
+                            expanded = open_menu == "op_$index",
+                            on_expand = { on_open_menu("op_$index") },
                             on_dismiss = { on_open_menu(null) },
                             enabled = editable,
-                            test_tag = "cond_value_$index",
-                            modifier = Modifier.weight(1f),
+                            test_tag = "cond_op_$index",
                         ) {
-                            listOf(true, false).forEach { choice ->
+                            val current = current_operator_id(condition)
+                            op_ids.forEach { op_id ->
                                 aster_menu_item(
-                                    label = stringResource(if (choice) R.string.rules_value_yes else R.string.rules_value_no),
-                                    selected = choice == flag,
+                                    label = operator_display(apply_operator(condition, op_id)).orEmpty(),
+                                    selected = op_id == current,
+                                    test_tag = "op_$op_id",
                                     on_click = {
                                         on_open_menu(null)
-                                        on_change(set_condition_flag(condition, choice))
+                                        if (op_id != current) on_change(apply_operator(condition, op_id))
                                     },
                                 )
                             }
                         }
-                    }
-                    kind == field_kind.auth -> {
-                        val result = auth_result_of(condition)
-                        rule_dropdown(
-                            value = result?.let { auth_result_label(it) }.orEmpty(),
-                            expanded = open_menu == "value_$index",
-                            on_expand = { on_open_menu("value_$index") },
-                            on_dismiss = { on_open_menu(null) },
-                            enabled = editable,
-                            test_tag = "cond_value_$index",
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            AuthResult.entries.forEach { choice ->
-                                aster_menu_item(
-                                    label = auth_result_label(choice),
-                                    selected = choice == result,
-                                    on_click = {
-                                        on_open_menu(null)
-                                        on_change(set_auth_result(condition, choice))
-                                    },
-                                )
+                        kind == field_kind.boolean -> {
+                            val flag = condition_flag_of(condition) ?: true
+                            rule_dropdown(
+                                value = stringResource(if (flag) R.string.rules_value_yes else R.string.rules_value_no),
+                                expanded = open_menu == "value_$index",
+                                on_expand = { on_open_menu("value_$index") },
+                                on_dismiss = { on_open_menu(null) },
+                                enabled = editable,
+                                test_tag = "cond_value_$index",
+                            ) {
+                                listOf(true, false).forEach { choice ->
+                                    aster_menu_item(
+                                        label = stringResource(if (choice) R.string.rules_value_yes else R.string.rules_value_no),
+                                        selected = choice == flag,
+                                        on_click = {
+                                            on_open_menu(null)
+                                            on_change(set_condition_flag(condition, choice))
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                        kind == field_kind.auth -> {
+                            val result = auth_result_of(condition)
+                            rule_dropdown(
+                                value = result?.let { auth_result_label(it) }.orEmpty(),
+                                expanded = open_menu == "value_$index",
+                                on_expand = { on_open_menu("value_$index") },
+                                on_dismiss = { on_open_menu(null) },
+                                enabled = editable,
+                                test_tag = "cond_value_$index",
+                            ) {
+                                AuthResult.entries.forEach { choice ->
+                                    aster_menu_item(
+                                        label = auth_result_label(choice),
+                                        selected = choice == result,
+                                        on_click = {
+                                            on_open_menu(null)
+                                            on_change(set_auth_result(condition, choice))
+                                        },
+                                    )
+                                }
                             }
                         }
                     }

@@ -835,18 +835,18 @@
 
     <string name="auto_forward_title">Reenvío automático</string>
     <string name="auto_forward_description">Reenviar correo entrante a otra dirección manteniendo una copia en tu bandeja de entrada.</string>
-    <string name="enable_auto_forward">Activar reenvío automático</string>
-    <string name="all_mail_forwarded">Se reenviará todo el correo entrante</string>
     <string name="forward_to">Reenviar a</string>
     <string name="forward_to_placeholder">destino@example.com</string>
     <string name="keep_copy_in_inbox">Mantener una copia en la bandeja de entrada</string>
-    <string name="create_rule">Crear regla</string>
     <string name="auto_forward_saved">Configuración de reenvío automático guardada</string>
     <string name="forwarding_pending_verification">Verificación pendiente</string>
     <string name="resend_verification_email">Reenviar correo de verificación</string>
     <string name="forwarding_awaiting_verification">Esperando verificación: %1$s</string>
     <string name="forwarding_verification_sent">Correo de verificación enviado a %1$s. El reenvío empezará cuando se confirme.</string>
     <string name="forwarding_verification_resent">Correo de verificación reenviado a %1$s</string>
+    <string name="forwarding_when_mail_matches">Cuando el correo coincide con</string>
+    <string name="forwarding_conditions_newer">Esta regla usa filtros que esta versión de la app no admite. Para cambiar los filtros, actualiza la app.</string>
+    <string name="forwarding_conditions_unreadable">No se pueden leer estas condiciones, así que esta regla no reenvía correo. Edita o elimina la regla.</string>
     <string name="forwarding_failed_badge">Sin entregar</string>
     <string name="forwarding_failed_encryption">Requerir cifrado está activado, pero %1$s no tiene clave PGP, así que los mensajes no se reenvían. Desactiva Requerir cifrado en los ajustes de cifrado o añade la clave pública del destinatario.</string>
     <string name="forwarding_failed_generic">El último reenvío a %1$s falló: %2$s</string>

@@ -834,18 +834,18 @@
 
     <string name="auto_forward_title">Reencaminhamento automático</string>
     <string name="auto_forward_description">Reencaminhe o correio recebido para outro endereço e mantenha uma cópia na sua caixa de entrada.</string>
-    <string name="enable_auto_forward">Ativar reencaminhamento automático</string>
-    <string name="all_mail_forwarded">Todo o correio recebido será reencaminhado</string>
     <string name="forward_to">Encaminhar para</string>
     <string name="forward_to_placeholder">destination@example.com</string>
     <string name="keep_copy_in_inbox">Manter cópia na caixa de entrada</string>
-    <string name="create_rule">Criar regra</string>
     <string name="auto_forward_saved">Definições de reencaminhamento automático guardadas</string>
     <string name="forwarding_pending_verification">Verificação pendente</string>
     <string name="resend_verification_email">Reenviar e-mail de verificação</string>
     <string name="forwarding_awaiting_verification">A aguardar verificação: %1$s</string>
     <string name="forwarding_verification_sent">E-mail de verificação enviado para %1$s. O encaminhamento começa após a confirmação.</string>
     <string name="forwarding_verification_resent">E-mail de verificação reenviado para %1$s</string>
+    <string name="forwarding_when_mail_matches">Quando o e-mail corresponder</string>
+    <string name="forwarding_conditions_newer">Esta regra utiliza filtros que esta versão da aplicação não suporta. Para alterar os filtros, atualize a aplicação.</string>
+    <string name="forwarding_conditions_unreadable">Não é possível ler estas condições, por isso esta regra não encaminha e-mails. Edite ou elimine a regra.</string>
     <string name="forwarding_failed_badge">Não entregue</string>
     <string name="forwarding_failed_encryption">Exigir encriptação está ativado, mas %1$s não tem chave PGP, então as mensagens não são encaminhadas. Desative Exigir encriptação nas definições de encriptação ou adicione a chave pública do destinatário.</string>
     <string name="forwarding_failed_generic">O último encaminhamento para %1$s falhou: %2$s</string>

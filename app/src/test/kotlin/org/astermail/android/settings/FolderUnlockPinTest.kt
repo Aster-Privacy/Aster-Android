@@ -40,9 +40,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.astermail.android.api.auth.AuthApi
 import org.astermail.android.api.auth.UserInfo
-import org.astermail.android.api.autoforward.AutoForwardApi
-import org.astermail.android.api.autoforward.ForwardingRule
-import org.astermail.android.api.autoforward.ForwardingRulesResponse
 import org.astermail.android.api.developer.ApiKeyInfo
 import org.astermail.android.api.developer.ApiKeyListResponse
 import org.astermail.android.api.developer.DeveloperApi
@@ -105,7 +102,6 @@ class FolderUnlockPinTest {
     private lateinit var preferences_api: PreferencesApi
     private lateinit var signatures_api: org.astermail.android.api.signatures.SignaturesApi
     private lateinit var ghost_alias_api: GhostAliasApi
-    private lateinit var auto_forward_api: AutoForwardApi
     private lateinit var developer_api: DeveloperApi
     private lateinit var subscriptions_api: SubscriptionsApi
     private lateinit var recovery_email_api: org.astermail.android.api.recovery_email.RecoveryEmailApi
@@ -198,7 +194,6 @@ class FolderUnlockPinTest {
         preferences_api = mockk(relaxed = true)
         signatures_api = mockk(relaxed = true)
         ghost_alias_api = mockk(relaxed = true)
-        auto_forward_api = mockk(relaxed = true)
         developer_api = mockk(relaxed = true)
         subscriptions_api = mockk(relaxed = true)
         recovery_email_api = mockk(relaxed = true)
@@ -253,7 +248,6 @@ class FolderUnlockPinTest {
             preferences_api = preferences_api,
             signatures_api = signatures_api,
             ghost_alias_api = ghost_alias_api,
-            auto_forward_api = auto_forward_api,
             developer_api = developer_api,
             subscriptions_api = subscriptions_api,
             recovery_email_api = recovery_email_api,

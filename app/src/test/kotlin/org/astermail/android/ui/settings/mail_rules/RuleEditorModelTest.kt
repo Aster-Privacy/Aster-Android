@@ -308,6 +308,15 @@ class RuleEditorModelTest {
     }
 
     @Test
+    fun arrow_summary_points_left_and_isolates_each_part_in_rtl() {
+        assertEquals(
+            "\u2068A or B\u2069 \u2190 \u2068a@example.com\u2069, \u2068b@example.com\u2069",
+            rule_arrow_summary(listOf("A", "B"), listOf("a@example.com", " b@example.com ", " "), "or", rtl = true),
+        )
+        assertEquals("\u2068A\u2069", rule_arrow_summary(listOf("A"), emptyList(), "and", rtl = true))
+    }
+
+    @Test
     fun draft_of_an_existing_rule_strips_unavailable_actions() {
         val rule = MailRule(
             id = "r1",

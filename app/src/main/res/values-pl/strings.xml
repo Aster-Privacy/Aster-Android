@@ -834,18 +834,18 @@
 
     <string name="auto_forward_title">Automatyczne przekazywanie</string>
     <string name="auto_forward_description">Przekazuj przychodzącą pocztę na inny adres, zachowując kopię w skrzynce odbiorczej.</string>
-    <string name="enable_auto_forward">Włącz automatyczne przekazywanie</string>
-    <string name="all_mail_forwarded">Cała przychodząca poczta będzie przekazywana</string>
     <string name="forward_to">Przekaż do</string>
     <string name="forward_to_placeholder">destination@example.com</string>
     <string name="keep_copy_in_inbox">Zachowaj kopię w skrzynce</string>
-    <string name="create_rule">Utwórz regułę</string>
     <string name="auto_forward_saved">Ustawienia automatycznego przekazywania zapisane</string>
     <string name="forwarding_pending_verification">Oczekuje na weryfikację</string>
     <string name="resend_verification_email">Wyślij ponownie e-mail weryfikacyjny</string>
     <string name="forwarding_awaiting_verification">Oczekuje na weryfikację: %1$s</string>
     <string name="forwarding_verification_sent">E-mail weryfikacyjny wysłany na %1$s. Przekazywanie ruszy po potwierdzeniu.</string>
     <string name="forwarding_verification_resent">E-mail weryfikacyjny wysłany ponownie na %1$s</string>
+    <string name="forwarding_when_mail_matches">Gdy poczta spełnia</string>
+    <string name="forwarding_conditions_newer">Ta reguła używa filtrów, których ta wersja aplikacji nie obsługuje. Aby zmienić filtry, zaktualizuj aplikację.</string>
+    <string name="forwarding_conditions_unreadable">Nie można odczytać tych warunków, więc ta reguła nie przekazuje poczty. Edytuj lub usuń regułę.</string>
     <string name="forwarding_failed_badge">Nie dostarcza</string>
     <string name="forwarding_failed_encryption">Opcja Wymagaj szyfrowania jest włączona, ale %1$s nie ma klucza PGP, więc wiadomości nie są przekazywane. Wyłącz Wymagaj szyfrowania w ustawieniach szyfrowania lub dodaj klucz publiczny odbiorcy.</string>
     <string name="forwarding_failed_generic">Ostatnie przekazanie na %1$s nie powiodło się: %2$s</string>

@@ -152,4 +152,5 @@
     <string name="rules_local_stopped">Vérification des messages chiffrés arrêtée : %1$s vérifiés, mis à jour : %2$s.</string>
     <string name="rules_local_failed">Certains messages chiffrés n\'ont pas pu être mis à jour. Réessayez.</string>
     <string name="rules_local_unsupported">Cette règle utilise des conditions que seul le serveur peut vérifier. Elle ne peut donc pas trier les messages chiffrés.</string>
+    <string name="rules_toggle_from_script">Cette règle provient d’un script. Pour l’activer ou la désactiver, modifiez le script.</string>
 </resources>

@@ -5629,7 +5629,6 @@ class MailViewModelTest {
             preferences_api = preferences_api,
             signatures_api = mockk(relaxed = true),
             ghost_alias_api = mockk(relaxed = true),
-            auto_forward_api = mockk(relaxed = true),
             developer_api = mockk(relaxed = true),
             subscriptions_api = mockk(relaxed = true),
             recovery_email_api = mockk(relaxed = true),

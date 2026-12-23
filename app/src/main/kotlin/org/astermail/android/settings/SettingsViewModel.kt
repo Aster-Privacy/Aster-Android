@@ -69,11 +69,6 @@ import org.astermail.android.api.ApiError
 import org.astermail.android.api.UpgradeEventBus
 import org.astermail.android.api.auth.AuthApi
 import org.astermail.android.api.auth.UserInfo
-import org.astermail.android.api.autoforward.AutoForwardApi
-import org.astermail.android.api.autoforward.CreateForwardingRuleRequest
-import org.astermail.android.api.autoforward.ForwardingRule
-import org.astermail.android.api.autoforward.ResendForwardingConfirmationRequest
-import org.astermail.android.api.autoforward.ToggleForwardingRuleRequest
 import org.astermail.android.api.developer.ApiKeyInfo
 import org.astermail.android.api.developer.CreateApiKeyRequest
 import org.astermail.android.api.developer.DeveloperApi
@@ -221,7 +216,6 @@ data class SettingsUiState(
     val revoking_session_ids: Set<String> = emptySet(),
     val revoking_all_sessions: Boolean = false,
     val sessions_held: org.astermail.android.guard.guard_held_notice? = null,
-    val forwarding_held: org.astermail.android.guard.guard_held_notice? = null,
     val recovery_email_held: org.astermail.android.guard.guard_held_notice? = null,
     val pgp_export_held: org.astermail.android.guard.guard_held_notice? = null,
     val hardware_key_held: org.astermail.android.guard.guard_held_notice? = null,
@@ -264,13 +258,8 @@ data class SettingsUiState(
     val reserved_addresses: List<ReservedAddress> = emptyList(),
     val family_seats: FamilySeatUsage? = null,
     val ghost_aliases: List<GhostAlias> = emptyList(),
-    val forwarding_rules: List<ForwardingRule> = emptyList(),
-    val forwarding_resending_address: String? = null,
-    val forwarding_notice: String? = null,
     val api_keys: List<ApiKeyInfo> = emptyList(),
     val api_key_creating: Boolean = false,
-    val forwarding_rules_load_failed: Boolean = false,
-    val forwarding_rules_loaded: Boolean = false,
     val webhooks: List<WebhookInfo> = emptyList(),
     val directories: List<AliasDirectory> = emptyList(),
     val directories_loading: Boolean = false,
@@ -456,7 +445,6 @@ class SettingsViewModel @Inject constructor(
     private val signatures_api: org.astermail.android.api.signatures.SignaturesApi,
     private val family_api: FamilyApi,
     private val ghost_alias_api: GhostAliasApi,
-    private val auto_forward_api: AutoForwardApi,
     private val developer_api: DeveloperApi,
     private val subscriptions_api: SubscriptionsApi,
     private val recovery_email_api: RecoveryEmailApi,
@@ -1224,7 +1212,6 @@ class SettingsViewModel @Inject constructor(
         _state.update {
             it.copy(
                 sessions_held = null,
-                forwarding_held = null,
                 recovery_email_held = null,
                 pgp_export_held = null,
                 hardware_key_held = null,
@@ -8446,189 +8433,6 @@ class SettingsViewModel @Inject constructor(
         } catch (t: Throwable) {
             if (t is kotlinx.coroutines.CancellationException) throw t
             org.astermail.android.localized_api_error(context, t, context.getString(R.string.ghost_action_failed))
-        }
-    }
-
-    fun load_forwarding_rules() {
-        viewModelScope.launch {
-            _state.value = _state.value.copy(is_loading = true, error = null)
-            try {
-                val response = load_settings_resource(await_session_ready, settings_load_backoff) { auto_forward_api.list_rules() }.getOrThrow()
-                _state.value = _state.value.copy(
-                    forwarding_rules = response.rules,
-                    forwarding_rules_load_failed = false,
-                    forwarding_rules_loaded = true,
-                    is_loading = false,
-                )
-            } catch (t: Throwable) {
-                if (t is kotlinx.coroutines.CancellationException) throw t
-                _state.value = _state.value.copy(
-                    is_loading = false,
-                    forwarding_rules_load_failed = true,
-                    forwarding_rules_loaded = true,
-                    error = user_facing_error(t),
-                )
-            }
-        }
-    }
-
-    private fun forwarding_notice_for(rule: ForwardingRule?): String? {
-        if (rule == null) return null
-        val pending = rule.pending_destinations
-        if (pending.isNotEmpty()) {
-            return context.getString(
-                R.string.forwarding_verification_sent,
-                pending.joinToString(", ") { it.address },
-            )
-        }
-        return null
-    }
-
-    fun clear_forwarding_notice() {
-        _state.update { s -> s.copy(forwarding_notice = null) }
-    }
-
-    fun create_forwarding_rule(target: String, keep_copy: Boolean, enabled: Boolean = true) {
-        viewModelScope.launch {
-            _state.value = _state.value.copy(save_status = SaveStatus.SAVING)
-            try {
-                val created = auto_forward_api.create_rule(
-                    CreateForwardingRuleRequest(
-                        name = target.take(200),
-                        forward_to = listOf(target),
-                        keep_copy = keep_copy,
-                    ),
-                )
-                if (created.is_enabled != enabled && created.id.isNotBlank()) {
-                    auto_forward_api.toggle_rule(
-                        ToggleForwardingRuleRequest(id = created.id, is_enabled = enabled),
-                    )
-                }
-                _state.value = _state.value.copy(
-                    save_status = SaveStatus.SAVED,
-                    forwarding_notice = forwarding_notice_for(created),
-                )
-                load_forwarding_rules()
-            } catch (t: Throwable) {
-                if (t is kotlinx.coroutines.CancellationException) throw t
-                val held = org.astermail.android.guard.guard_held_of(t)
-                _state.value = if (held != null) {
-                    _state.value.copy(save_status = SaveStatus.IDLE, forwarding_held = held, error = null)
-                } else {
-                    _state.value.copy(
-                        save_status = SaveStatus.ERROR,
-                        error = user_facing_error(t),
-                    )
-                }
-            }
-        }
-    }
-
-    fun update_forwarding_rule(rule_id: String, target: String, keep_copy: Boolean) {
-        viewModelScope.launch {
-            _state.value = _state.value.copy(save_status = SaveStatus.SAVING)
-            try {
-                auto_forward_api.update_rule(
-                    org.astermail.android.api.autoforward.UpdateForwardingRuleRequest(
-                        id = rule_id,
-                        name = target.take(200),
-                        forward_to = listOf(target),
-                        keep_copy = keep_copy,
-                    ),
-                )
-                val rules = auto_forward_api.list_rules().rules
-                _state.value = _state.value.copy(
-                    save_status = SaveStatus.SAVED,
-                    forwarding_rules = rules,
-                    forwarding_notice = forwarding_notice_for(rules.firstOrNull { it.id == rule_id }),
-                )
-            } catch (t: Throwable) {
-                if (t is kotlinx.coroutines.CancellationException) throw t
-                val held = org.astermail.android.guard.guard_held_of(t)
-                _state.value = if (held != null) {
-                    _state.value.copy(save_status = SaveStatus.IDLE, forwarding_held = held, error = null)
-                } else {
-                    _state.value.copy(
-                        save_status = SaveStatus.ERROR,
-                        error = user_facing_error(t),
-                    )
-                }
-            }
-        }
-    }
-
-    fun resend_forwarding_confirmation(rule_id: String, address: String) {
-        if (_state.value.forwarding_resending_address != null) return
-        viewModelScope.launch {
-            _state.update { s -> s.copy(forwarding_resending_address = address, error = null) }
-            try {
-                auto_forward_api.resend_confirmation(
-                    ResendForwardingConfirmationRequest(id = rule_id, address = address),
-                )
-                val rules = auto_forward_api.list_rules().rules
-                _state.update { s ->
-                    s.copy(
-                        forwarding_resending_address = null,
-                        forwarding_rules = rules,
-                        forwarding_notice = context.getString(
-                            R.string.forwarding_verification_resent,
-                            address,
-                        ),
-                    )
-                }
-            } catch (t: Throwable) {
-                if (t is kotlinx.coroutines.CancellationException) throw t
-                _state.update { s ->
-                    s.copy(
-                        forwarding_resending_address = null,
-                        error = user_facing_error(t),
-                    )
-                }
-            }
-        }
-    }
-
-    fun toggle_forwarding_rule(rule_id: String, enabled: Boolean) {
-        val previous = _state.value.forwarding_rules
-        _state.update { s ->
-            s.copy(
-                forwarding_rules = s.forwarding_rules.map {
-                    if (it.id == rule_id) it.copy(is_enabled = enabled) else it
-                },
-            )
-        }
-        viewModelScope.launch {
-            try {
-                auto_forward_api.toggle_rule(
-                    ToggleForwardingRuleRequest(id = rule_id, is_enabled = enabled),
-                )
-            } catch (t: Throwable) {
-                if (t is kotlinx.coroutines.CancellationException) throw t
-                _state.update { s -> s.copy(forwarding_rules = previous) }
-                val held = org.astermail.android.guard.guard_held_of(t)
-                _state.value = if (held != null) {
-                    _state.value.copy(forwarding_held = held, error = null)
-                } else {
-                    _state.value.copy(
-                        error = user_facing_error(t),
-                    )
-                }
-            }
-        }
-    }
-
-    fun delete_forwarding_rule(rule_id: String) {
-        viewModelScope.launch {
-            try {
-                auto_forward_api.delete_rule(rule_id)
-                _state.update { s -> s.copy(forwarding_rules = s.forwarding_rules.filter { it.id != rule_id }) }
-            } catch (t: Throwable) {
-                if (t is kotlinx.coroutines.CancellationException) throw t
-                val held = org.astermail.android.guard.guard_held_of(t)
-                _state.update { s ->
-                    if (held != null) s.copy(forwarding_held = held, error = null) else s.copy(error = user_facing_error(t))
-                }
-            }
         }
     }
 
