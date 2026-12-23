@@ -40,8 +40,8 @@ android {
             dimension = "distribution"
             buildConfigField("boolean", "SPECIAL_OFFER", "true")
             buildConfigField("boolean", "ENFORCE_VAULT_OPEN_FLOOR", "true")
-            buildConfigField("boolean", "REFUSE_UNGENERATED_RECOVERY_BACKUP", "true")
-            buildConfigField("boolean", "REFUSE_SHORT_RECOVERY_CODES", "true")
+            buildConfigField("boolean", "REFUSE_UNGENERATED_RECOVERY_BACKUP", "false")
+            buildConfigField("boolean", "REFUSE_SHORT_RECOVERY_CODES", "false")
             buildConfigField("boolean", "ENFORCE_REMEMBERED_HANDSHAKE_FLOOR", "true")
             buildConfigField("boolean", "MOVE_ARCHIVED_CODE_WRAPS", "false")
             buildConfigField("boolean", "FOLD_VAULT_HISTORY", "false")
@@ -50,8 +50,8 @@ android {
             dimension = "distribution"
             buildConfigField("boolean", "SPECIAL_OFFER", "false")
             buildConfigField("boolean", "ENFORCE_VAULT_OPEN_FLOOR", "true")
-            buildConfigField("boolean", "REFUSE_UNGENERATED_RECOVERY_BACKUP", "true")
-            buildConfigField("boolean", "REFUSE_SHORT_RECOVERY_CODES", "true")
+            buildConfigField("boolean", "REFUSE_UNGENERATED_RECOVERY_BACKUP", "false")
+            buildConfigField("boolean", "REFUSE_SHORT_RECOVERY_CODES", "false")
             buildConfigField("boolean", "ENFORCE_REMEMBERED_HANDSHAKE_FLOOR", "true")
             buildConfigField("boolean", "MOVE_ARCHIVED_CODE_WRAPS", "false")
             buildConfigField("boolean", "FOLD_VAULT_HISTORY", "false")

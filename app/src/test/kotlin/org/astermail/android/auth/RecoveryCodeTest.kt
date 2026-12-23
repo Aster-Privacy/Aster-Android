@@ -75,6 +75,12 @@ class RecoveryCodeTest {
     }
 
     @Test
+    fun `this build accepts three segment codes`() {
+        assertEquals(RecoveryCodeEntry.accepted, recovery_code_entry(three_segment))
+        assertTrue(is_accepted_recovery_code(three_segment))
+    }
+
+    @Test
     fun `short codes are retired once the switch is on`() {
         listOf("ASTER-ABCD-EFGH-JKLM", "asterabcdefghjklm").forEach {
             assertEquals(RecoveryCodeEntry.retired, recovery_code_entry(it, refuse_short = true))

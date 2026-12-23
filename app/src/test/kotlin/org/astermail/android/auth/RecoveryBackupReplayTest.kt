@@ -120,10 +120,14 @@ class RecoveryBackupReplayTest {
         return "email:" + digest.joinToString("") { "%02x".format(it) }
     }
 
-    private fun recover_with(response: InitiateRecoveryResponse): RecoveryViewModel {
+    private fun recover_with(
+        response: InitiateRecoveryResponse,
+        floors: RecoveryBackupFloors? = null,
+    ): RecoveryViewModel {
         coEvery { recovery_api.initiate(any()) } returns response
         val vm = RecoveryViewModel(application, recovery_api, mockk(relaxed = true))
         vm.compute_dispatcher = dispatcher
+        floors?.let { vm.recovery_backup_floors = it }
         vm.submit_email(email)
         vm.verify_code(code)
         return vm
@@ -141,8 +145,20 @@ class RecoveryBackupReplayTest {
     }
 
     @Test
-    fun `recovery refuses a backup without a generation even on the first device`() = runTest {
+    fun `this build recovers with a backup without a generation`() = runTest {
         val vm = recover_with(legacy_backup_response("legacy"))
+        advanceUntilIdle()
+
+        assertEquals(RecoveryStep.password, vm.state.value.step)
+        assertEquals(null, vm.state.value.error)
+    }
+
+    @Test
+    fun `with the generation switch on recovery refuses a backup without one`() = runTest {
+        val vm = recover_with(
+            legacy_backup_response("legacy"),
+            RecoveryBackupFloors(null, refuse_ungenerated = { true }),
+        )
         advanceUntilIdle()
 
         assertNotEquals(RecoveryStep.password, vm.state.value.step)

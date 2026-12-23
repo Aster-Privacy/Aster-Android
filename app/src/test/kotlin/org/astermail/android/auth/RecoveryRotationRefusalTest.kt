@@ -27,6 +27,7 @@ import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.mockkConstructor
+import io.mockk.mockkObject
 import io.mockk.runs
 import io.mockk.spyk
 import io.mockk.unmockkAll
@@ -245,7 +246,22 @@ class RecoveryRotationRefusalTest {
     }
 
     @Test
-    fun `an unavailable first rotation makes no backup or archive request`() = runBlocking {
+    fun `this build renews codes while another device is not ready`() = runBlocking {
+        sync_format_readiness.install { SyncFormatReadiness(ratchet_state_v2 = true, recovery_backup_v2 = false) }
+        val repository = repository_refusing_once_with(RECOVERY_BACKUP_OUTDATED_CODE)
+        vault_recovery_codes = generate_recovery_codes(3)
+        repository.move_archived_code_wraps = { false }
+
+        val codes = repository.rotate_recovery_codes(step_up_token)
+
+        assertEquals(RECOVERY_CODE_SET_SIZE, codes.size)
+        coVerify(exactly = 2) { recovery_api.backup(any()) }
+    }
+
+    @Test
+    fun `with the generation switch on an unavailable rotation makes no backup or archive request`() = runBlocking {
+        mockkObject(RecoveryBackupFloors.Companion)
+        every { RecoveryBackupFloors.of(any()) } returns RecoveryBackupFloors(null, refuse_ungenerated = { true })
         sync_format_readiness.install { SyncFormatReadiness(ratchet_state_v2 = true, recovery_backup_v2 = false) }
         val repository = repository_refusing_once_with(RECOVERY_BACKUP_OUTDATED_CODE)
         vault_recovery_codes = generate_recovery_codes(3)

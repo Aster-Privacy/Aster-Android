@@ -106,6 +106,34 @@ class RecoveryBackupFormatTest {
     }
 
     @Test
+    fun `this build opens the backup that sign up writes`() {
+        val floors = RecoveryBackupFloors(fake_prefs())
+        val key = random(32)
+        val signed_up = seal_vault_backup(vault("signed up"), key, floors.next_binding(null), format_v2 = false)
+
+        val opened = floors.open_for_recovery(
+            signed_up.encrypted_data,
+            signed_up.nonce,
+            signed_up.salt,
+            key,
+            "user@astermail.org",
+        )
+
+        assertEquals("signed up", identity(opened.plain))
+    }
+
+    @Test
+    fun `this build renews codes while another device is not ready`() {
+        val floors = RecoveryBackupFloors(fake_prefs())
+        val renewed = JSONObject()
+
+        val plan = apply_rotated_codes(renewed, listOf("AAAA-BBBB"), floors, "user-1", null, ready_v2 = false)
+
+        assertFalse(plan.format_v2)
+        assertEquals("AAAA-BBBB", renewed.getJSONArray("recovery_codes").getString(0))
+    }
+
+    @Test
     fun `a backup written before generations is refused once the switch is on`() {
         val key = random(32)
         val legacy = legacy_seal(vault("legacy"), key)
