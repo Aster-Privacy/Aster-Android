@@ -24,6 +24,7 @@ package org.astermail.android.ui.settings
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -156,7 +157,11 @@ class RuleScriptScreenTest {
     @Test
     fun an_unreadable_script_leaves_the_field_empty() {
         show(AsterThemeMode.light, StoredRuleScript("r1", "AAAA", "AAAA", true))
-        wait_for(context.getString(R.string.rule_script_unreadable))
+        val message = context.getString(R.string.rule_script_unreadable)
+        compose_rule.waitUntil(10_000) {
+            compose_rule.onAllNodesWithContentDescription(message).fetchSemanticsNodes().size == 1
+        }
+        compose_rule.onNodeWithContentDescription(message).assertIsDisplayed()
         compose_rule.onNodeWithTag("rule_script_source").assertExists()
         assertEquals(0, example_count())
         capture_device_screenshot("rule_script_unreadable")
