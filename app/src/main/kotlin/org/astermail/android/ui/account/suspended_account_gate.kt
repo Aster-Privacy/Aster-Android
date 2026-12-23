@@ -86,6 +86,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import org.astermail.android.R
+import org.astermail.android.SITE_TERMS_URL
 import org.astermail.android.account.SuspendedAccountViewModel
 import org.astermail.android.accounts.AccountsViewModel
 import org.astermail.android.design.AsterMaterial
@@ -103,7 +104,7 @@ import org.astermail.android.ui.mail.SenderAvatar
 import org.astermail.android.ui.settings.detail.ExportScreen
 import org.astermail.android.design.mirror_in_rtl
 
-private const val TERMS_URL = "https://astermail.org/terms"
+private const val TERMS_URL = SITE_TERMS_URL
 internal fun appeal_url_for(
     address: String,
     base: String = SuspendedAccountViewModel.DEFAULT_APPEAL_URL,

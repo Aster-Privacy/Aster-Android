@@ -23,6 +23,7 @@ package org.astermail.android.auth
 
 import java.text.Normalizer
 import org.astermail.android.api.ApiError
+import org.astermail.android.api.CAPTCHA_FAILED_CODE
 
 object PasswordForms {
     fun of(typed: String): List<String> =
@@ -51,8 +52,9 @@ object PasswordForms {
                 fresh_captcha?.invoke()?.takeIf { it.isNotBlank() } ?: return first
             }
             val next = attempt(form, token)
-            if (next.isSuccess) return next
-            if (next.exceptionOrNull() !is ApiError.InvalidCredentials) return first
+            val cause = next.exceptionOrNull() ?: return next
+            if (cause is ApiError.ForbiddenError && cause.code == CAPTCHA_FAILED_CODE) return first
+            if (cause !is ApiError.InvalidCredentials) return next
         }
         return first
     }

@@ -48,13 +48,14 @@ import androidx.compose.ui.unit.sp
 import compose.icons.TablerIcons
 import compose.icons.tablericons.AlertOctagon
 import org.astermail.android.R
+import org.astermail.android.SITE_APPEAL_URL
 import org.astermail.android.design.AsterMaterial
 import org.astermail.android.design.AsterSpacing
 import org.astermail.android.design.components.AsterButton
 import org.astermail.android.design.components.AsterSecondaryButton
 import org.astermail.android.ui.common.page_surface
 
-private const val APPEAL_URL = "https://astermail.org/appeal"
+private const val APPEAL_URL = SITE_APPEAL_URL
 
 @Composable
 internal fun account_suspended_screen(on_back: () -> Unit) {

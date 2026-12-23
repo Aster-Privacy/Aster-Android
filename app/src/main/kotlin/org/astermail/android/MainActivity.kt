@@ -1386,7 +1386,7 @@ private fun AsterNavHost() {
                 on_terms_click = {
                     try {
                         context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse("https://astermail.org/terms"))
+                            Intent(Intent.ACTION_VIEW, Uri.parse(SITE_TERMS_URL))
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                         )
                     } catch (_: Throwable) {
@@ -1396,7 +1396,7 @@ private fun AsterNavHost() {
                 on_privacy_click = {
                     try {
                         context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse("https://astermail.org/privacy"))
+                            Intent(Intent.ACTION_VIEW, Uri.parse(SITE_PRIVACY_URL))
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                         )
                     } catch (_: Throwable) {
@@ -2446,7 +2446,16 @@ composable(routes.settings_detail("family")) {
         }.collectAsState(initial = special_offer_allowed_on(nav_controller.currentDestination?.route))
         val invite_state by family_invites_vm.state.collectAsStateWithLifecycle()
         if (!is_locked && offer_allowed && pending.pending_account_link.value == null && invite_state.prompt == null) {
-            if (BuildConfig.SPECIAL_OFFER) org.astermail.android.ui.upgrade.SpecialOfferHost()
+            val account by guard_accounts_vm.state.collectAsStateWithLifecycle()
+            val route by remember(nav_controller) {
+                nav_controller.currentBackStackEntryFlow.map { it.destination.route }
+            }.collectAsState(initial = nav_controller.currentDestination?.route)
+            org.astermail.android.ui.upgrade.domain_announcement_host(
+                owner = account.current_account_id,
+                inbox = route == routes.inbox && !pending.has_pending_target(),
+                settings = guard_switch_settings_vm,
+                on_plans = { navigate_once(nav_controller, routes.settings_detail("billing")) },
+            )
         }
     }
 

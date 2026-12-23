@@ -33,7 +33,7 @@ fun same_address_ignoring_dots(left: String?, right: String?): Boolean {
     return normalize_address_ignoring_dots(left) == normalize_address_ignoring_dots(right)
 }
 
-private val dot_insensitive_domains = setOf("astermail.org", "aster.cx")
+private val dot_insensitive_domains = setOf("astermail.org", "aster.cx", "aster.me")
 
 fun same_mailbox(left: String?, right: String?): Boolean {
     if (left.isNullOrBlank() || right.isNullOrBlank()) return false

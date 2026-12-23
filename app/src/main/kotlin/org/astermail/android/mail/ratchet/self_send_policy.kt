@@ -57,6 +57,7 @@ suspend fun seal_with_self_policy(
 private val dot_insensitive_domains = setOf(
     "astermail.org",
     "aster.cx",
+    "aster.me",
     "astermail.me",
     "astermail.net",
     "realiased.me",

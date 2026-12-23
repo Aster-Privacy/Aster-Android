@@ -54,6 +54,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -141,6 +142,9 @@ import org.astermail.android.ui.settings.detail.payment_method_crypto
 import org.astermail.android.ui.settings.detail.payment_review_dialog
 import org.astermail.android.ui.settings.detail.review_offer_price
 import kotlinx.coroutines.delay
+import org.astermail.android.SITE_TERMS_URL
+
+private val link_padding = PaddingValues(vertical = 8.dp)
 
 private const val SPECIAL_OFFER_INTERVAL = "month"
 private const val SPECIAL_OFFER_YEARLY_INTERVAL = "year"
@@ -222,6 +226,150 @@ fun special_offer_view_model(): SpecialOfferViewModel {
     val context = LocalContext.current
     val activity = remember(context) { context.find_offer_activity() }
     return if (activity != null) hiltViewModel(activity) else hiltViewModel()
+}
+
+private val deferred_domain_offers = mutableSetOf<String>()
+
+@Composable
+internal fun domain_announcement_host(
+    owner: String?,
+    inbox: Boolean,
+    settings: org.astermail.android.settings.SettingsViewModel,
+    on_plans: () -> Unit,
+) {
+    if (owner.isNullOrBlank()) return
+    domain_announcement(
+        owner = owner,
+        inbox = inbox,
+        settings = settings,
+        vm = hiltViewModel(key = "domain_notice_$owner"),
+        offer_vm = special_offer_view_model(),
+        on_plans = on_plans,
+        offer_host = { SpecialOfferHost() },
+    )
+}
+
+@Composable
+internal fun domain_announcement(
+    owner: String,
+    inbox: Boolean,
+    settings: org.astermail.android.settings.SettingsViewModel,
+    vm: org.astermail.android.settings.PrimaryAddressViewModel,
+    offer_vm: SpecialOfferViewModel,
+    on_plans: () -> Unit,
+    offer_host: @Composable () -> Unit,
+) {
+    val context = LocalContext.current
+    val prefs = remember(context) { context.getSharedPreferences("domain_announcement", Context.MODE_PRIVATE) }
+    val offer by offer_vm.state.collectAsStateWithLifecycle()
+    val raw_profile by settings.state.collectAsStateWithLifecycle()
+    val profile = org.astermail.android.ui.common.settings_for_current_account(raw_profile, owner)
+    var checked by remember(owner) { mutableStateOf(prefs.getBoolean(owner, false)) }
+    var result by remember(owner) {
+        mutableStateOf<org.astermail.android.api.account.PrimaryAddressEligibilityResponse?>(null)
+    }
+    var changing by remember(owner) { mutableStateOf(false) }
+    LaunchedEffect(owner, inbox, offer.is_open) {
+        if (!inbox || offer.is_open) {
+            result = null
+            return@LaunchedEffect
+        }
+        if (checked) return@LaunchedEffect
+        delay(1500)
+        result = vm.domain_notice(owner)
+        checked = true
+    }
+    if (changing && inbox) {
+        org.astermail.android.ui.settings.detail.change_primary_address_dialog(
+            current_address = profile.user?.email.orEmpty(),
+            display_name = profile.user?.display_name.orEmpty(),
+            alias_addresses = profile.aliases.filter {
+                it.is_enabled && !it.decryption_failed && !it.is_retained_primary
+            }.map { it.address },
+            on_dismiss = { changing = false; vm.reset() },
+            on_changed = {
+                settings.load_profile(force = true)
+                settings.load_aliases(force = true)
+                vm.load_eligibility()
+            },
+            vm = vm,
+        )
+        return
+    }
+    val notice = result
+    if (notice != null && inbox && !offer.is_open) {
+        val colors = AsterMaterial.colors
+        val uri = androidx.compose.ui.platform.LocalUriHandler.current
+        val paid = profile.subscription?.plan?.code?.lowercase() !in listOf(null, "", "free")
+        androidx.compose.ui.window.Dialog(onDismissRequest = { result = null }) {
+            LaunchedEffect(owner) {
+                prefs.edit().putBoolean(owner, true).apply()
+                deferred_domain_offers.add(owner)
+            }
+            Column(
+                Modifier.fillMaxWidth().clip(SPECIAL_OFFER_CARD_SHAPE)
+                    .acrylic(colors, SPECIAL_OFFER_CARD_SHAPE, colors.bg_card)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr,
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().background(
+                            Brush.verticalGradient(listOf(colors.accent_blue.copy(alpha = 0.18f), Color.Transparent)),
+                        ).padding(vertical = 28.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Image(painterResource(R.drawable.aster_wordmark), "Aster", Modifier.width(124.dp))
+                        Text(".me", fontSize = 38.sp, fontWeight = FontWeight.Bold, color = colors.accent_blue)
+                    }
+                }
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(stringResource(R.string.announcement_new_domain_title), color = colors.text_primary, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.announcement_new_domain_intro), color = colors.text_secondary)
+                    domain_point(R.string.announcement_new_domain_keep_title, stringResource(R.string.announcement_new_domain_keep_body, notice.current_address))
+                    notice.new_domain_move?.let { move ->
+                        domain_point(R.string.announcement_new_domain_move_title, if (move.own_name_available)
+                            stringResource(R.string.announcement_new_domain_move_body, move.suggested_address)
+                        else stringResource(R.string.announcement_new_domain_move_body_any))
+                        androidx.compose.material3.TextButton(contentPadding = link_padding, onClick = {
+                            vm.reset()
+                            vm.load_eligibility()
+                            changing = true
+                            result = null
+                        }) { Text(stringResource(R.string.announcement_new_domain_move_action), color = colors.accent_blue) }
+                    }
+                    domain_point(R.string.announcement_new_domain_cx_title, stringResource(R.string.announcement_new_domain_cx_body))
+                    domain_point(R.string.announcement_new_domain_terms_title, stringResource(R.string.announcement_new_domain_terms_body))
+                    androidx.compose.material3.TextButton(contentPadding = link_padding, onClick = { uri.openUri(SITE_TERMS_URL) }) {
+                        Text(stringResource(R.string.announcement_new_domain_terms_action), color = colors.accent_blue)
+                    }
+                    domain_point(R.string.announcement_new_domain_support_title, stringResource(
+                        if (paid) R.string.announcement_new_domain_support_paid else R.string.announcement_new_domain_support_body,
+                        "\$15,000",
+                    ))
+                    if (!paid) {
+                        androidx.compose.material3.Button(modifier = Modifier.fillMaxWidth(), onClick = { result = null; on_plans() }) {
+                            Text(stringResource(R.string.upgrade_view_plans))
+                        }
+                    }
+                    androidx.compose.material3.TextButton(modifier = Modifier.fillMaxWidth(), onClick = { result = null }) {
+                        Text(stringResource(if (paid) R.string.done else R.string.upgrade_not_now), color = colors.accent_blue)
+                    }
+                }
+            }
+        }
+    } else if (org.astermail.android.BuildConfig.SPECIAL_OFFER && (offer.is_open || (checked && owner !in deferred_domain_offers))) {
+        offer_host()
+    }
+}
+
+@Composable
+private fun domain_point(title: Int, body: String) {
+    val colors = AsterMaterial.colors
+    Text(stringResource(title), color = colors.text_primary, fontWeight = FontWeight.SemiBold)
+    Text(body, color = colors.text_secondary)
 }
 
 @OptIn(ExperimentalLayoutApi::class)

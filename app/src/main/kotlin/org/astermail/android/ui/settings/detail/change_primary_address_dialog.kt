@@ -21,15 +21,18 @@
 
 package org.astermail.android.ui.settings.detail
 
+import org.astermail.android.design.keep_visible_above_keyboard
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
@@ -43,8 +46,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -57,23 +58,15 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import compose.icons.TablerIcons
-import compose.icons.tablericons.AlertTriangle
-import compose.icons.tablericons.At
 import compose.icons.tablericons.ChevronDown
-import compose.icons.tablericons.CircleCheck
-import compose.icons.tablericons.Clock
 import compose.icons.tablericons.Eye
 import compose.icons.tablericons.EyeOff
-import compose.icons.tablericons.Inbox
-import compose.icons.tablericons.Key
-import compose.icons.tablericons.Refresh
-import compose.icons.tablericons.Send
 import java.util.Locale
 import org.astermail.android.R
 import org.astermail.android.design.AsterMaterial
+import org.astermail.android.design.AsterShapes
 import org.astermail.android.design.AsterSpacing
 import org.astermail.android.design.SquircleShape
-import org.astermail.android.design.auto_mirrored
 import org.astermail.android.design.components.AsterDialog
 import org.astermail.android.design.components.AsterDialogOutlineButton
 import org.astermail.android.design.components.AsterDialogPrimaryButton
@@ -81,10 +74,9 @@ import org.astermail.android.design.components.AsterIconButton
 import org.astermail.android.design.components.AsterTextField
 import org.astermail.android.design.components.aster_menu
 import org.astermail.android.design.components.aster_menu_item
+import org.astermail.android.design.field_surface_color
 import org.astermail.android.settings.PrimaryAddressStep
 import org.astermail.android.settings.PrimaryAddressViewModel
-import org.astermail.android.settings.primary_address_domains
-import org.astermail.android.settings.primary_local_part_valid
 import org.astermail.android.settings.primary_address_reason_account_kind
 import org.astermail.android.settings.primary_address_reason_cooldown
 import org.astermail.android.settings.primary_address_reason_custom_domain
@@ -116,13 +108,16 @@ internal fun change_primary_address_dialog(
 
 
     val shown_current = state.current_address.ifEmpty { current_address }
-    val eligible_aliases = remember(alias_addresses, shown_current) {
+    val eligible_aliases = remember(
+        alias_addresses,
+        shown_current,
+        state.eligible,
+        state.new_domain_move,
+        state.retained_addresses,
+        state.server_domains,
+    ) {
         alias_addresses.filter { address ->
-            val at = address.lastIndexOf('@')
-            at > 0 &&
-                address.substring(at + 1).lowercase(Locale.ROOT) in primary_address_domains &&
-                !address.equals(shown_current, ignoreCase = true) &&
-                primary_local_part_valid(address.substring(0, at).lowercase(Locale.ROOT))
+            state.offers_alias(address) && !address.equals(shown_current, ignoreCase = true)
         }
     }
     val new_address_is_existing_alias =
@@ -147,6 +142,8 @@ internal fun change_primary_address_dialog(
     AsterDialog(
         on_dismiss = { if (!state.busy) on_dismiss() },
         is_busy = state.busy,
+        max_content_height = Dp.Infinity,
+        content_key = state.step,
         title = when (state.step) {
             PrimaryAddressStep.INTRO -> stringResource(R.string.address_change_title)
             PrimaryAddressStep.PICK -> stringResource(R.string.address_change_pick_title)
@@ -165,45 +162,38 @@ internal fun change_primary_address_dialog(
             ) {
                 when (state.step) {
                     PrimaryAddressStep.INTRO -> {
-                        Text(
-                            text = stringResource(R.string.address_change_intro_lead),
-                            color = colors.text_secondary,
-                            fontSize = 13.sp,
-                        )
-                        address_change_point(
-                            icon = TablerIcons.Inbox,
+                        address_change_row(
                             title = stringResource(
                                 R.string.address_change_keep_old_title,
                                 shown_current,
                             ),
-                            body = stringResource(R.string.address_change_keep_old_body),
+                            info = stringResource(R.string.address_change_keep_old_body) +
+                                "\n\n" +
+                                stringResource(R.string.address_change_no_limit_body),
                         )
-                        address_change_point(
-                            icon = TablerIcons.CircleCheck,
-                            title = stringResource(R.string.address_change_no_limit_title),
-                            body = stringResource(R.string.address_change_no_limit_body),
-                        )
-                        address_change_point(
-                            icon = TablerIcons.Refresh,
-                            title = stringResource(R.string.address_change_once_title),
-                            body = if (next_change_label.isEmpty()) {
-                                stringResource(R.string.address_change_once_body_no_date)
+                        address_change_row(
+                            title = stringResource(
+                                if (state.has_free_move) {
+                                    R.string.address_change_free_title
+                                } else {
+                                    R.string.address_change_once_title
+                                },
+                            ),
+                            info = if (state.has_free_move) {
+                                stringResource(R.string.address_change_free_body)
                             } else {
-                                stringResource(
-                                    R.string.address_change_once_body,
-                                    next_change_label,
-                                )
+                                next_change_body
                             },
                         )
-                        address_change_warning_card(
+                        address_change_row(
                             title = stringResource(R.string.address_change_permanent_title),
-                            body = stringResource(
+                            info = stringResource(
                                 R.string.address_change_permanent_body,
                                 shown_current,
                             ),
                         )
                         address_change_lock_message(
-                            reason = state.lock_reason,
+                            reason = state.lock_reason.takeUnless { state.has_free_move },
                             eligibility_failed = state.eligibility_failed,
                             next_change_available_at = state.next_change_available_at,
                         )?.let { locked ->
@@ -223,8 +213,8 @@ internal fun change_primary_address_dialog(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(SquircleShape(12.dp))
-                                        .background(colors.bg_secondary, SquircleShape(12.dp))
+                                        .clip(AsterShapes.control)
+                                        .background(colors.bg_secondary, AsterShapes.control)
                                         .clickable(role = Role.Button) { vm.use_alias(alias) }
                                         .padding(
                                             horizontal = AsterSpacing.md,
@@ -247,12 +237,14 @@ internal fun change_primary_address_dialog(
                             value = state.local_part,
                             onValueChange = vm::set_local_part,
                             label = stringResource(R.string.address_change_use_new),
+                            enabled = !state.is_name_fixed,
                             keyboard_options = KeyboardOptions(
                                 keyboardType = KeyboardType.Email,
                             ),
                         )
                         domain_picker(
                             domain = state.domain,
+                            options = state.offered_domains,
                             on_select = vm::set_domain,
                         )
 
@@ -282,13 +274,6 @@ internal fun change_primary_address_dialog(
                         verdict?.let { (label, tint) ->
                             Text(text = label, color = tint, fontSize = 13.sp)
                         }
-                        address_change_warning_card(
-                            title = stringResource(R.string.address_change_permanent_title),
-                            body = stringResource(
-                                R.string.address_change_permanent_body,
-                                shown_current,
-                            ),
-                        )
                     }
 
                     PrimaryAddressStep.REVIEW -> {
@@ -301,57 +286,58 @@ internal fun change_primary_address_dialog(
                             value = state.new_address,
                             emphasized = true,
                         )
-                        address_change_point(
-                            icon = TablerIcons.Inbox,
+                        address_change_row(
                             title = stringResource(
                                 R.string.address_change_keep_old_title,
                                 shown_current,
                             ),
-                            body = stringResource(R.string.address_change_keep_old_body),
+                            info = stringResource(R.string.address_change_keep_old_body) +
+                                "\n\n" +
+                                stringResource(R.string.address_change_no_limit_body),
                         )
-                        address_change_point(
-                            icon = TablerIcons.Send.auto_mirrored(),
-                            title = stringResource(
+                        address_change_row(
+                            title = stringResource(R.string.address_change_sending_title),
+                            info = stringResource(
                                 R.string.address_change_effect_sending,
                                 state.new_address,
                             ),
-                            body = null,
                         )
-                        address_change_point(
-                            icon = TablerIcons.Key,
-                            title = stringResource(
+                        address_change_row(
+                            title = stringResource(R.string.address_change_key_title),
+                            info = stringResource(
                                 R.string.address_change_effect_key,
                                 state.new_address,
-                            ),
-                            body = null,
-                        )
-                        address_change_point(
-                            icon = TablerIcons.CircleCheck,
-                            title = stringResource(R.string.address_change_effect_signed_in),
-                            body = null,
+                            ) + "\n\n" + stringResource(R.string.address_change_effect_signed_in),
                         )
                         if (new_address_is_existing_alias) {
-                            address_change_point(
-                                icon = TablerIcons.At,
+                            address_change_row(
                                 title = stringResource(
                                     R.string.address_change_effect_alias_title,
                                     state.new_address,
                                 ),
-                                body = stringResource(
-                                    R.string.address_change_effect_alias_body,
-                                ),
+                                info = stringResource(R.string.address_change_effect_alias_body),
                             )
                         }
-                        address_change_point(
-                            icon = TablerIcons.Clock,
-                            title = stringResource(R.string.address_change_once_title),
-                            body = next_change_body,
+                        address_change_row(
+                            title = stringResource(
+                                if (state.is_free_move) {
+                                    R.string.address_change_free_title
+                                } else {
+                                    R.string.address_change_once_title
+                                },
+                            ),
+                            info = if (state.is_free_move) {
+                                stringResource(R.string.address_change_free_body)
+                            } else {
+                                next_change_body
+                            },
                         )
-                        address_change_point(
-                            icon = TablerIcons.AlertTriangle,
-                            tint = colors.warning,
+                        address_change_row(
                             title = stringResource(R.string.address_change_permanent_title),
-                            body = stringResource(R.string.address_change_effect_final),
+                            info = stringResource(
+                                R.string.address_change_permanent_body,
+                                shown_current,
+                            ),
                         )
                         AsterTextField(
                             value = state.confirm_text,
@@ -360,6 +346,9 @@ internal fun change_primary_address_dialog(
                                 R.string.address_change_type_to_confirm,
                                 state.new_address,
                             ),
+                            modifier = Modifier
+                                .keep_visible_above_keyboard()
+                                .testTag("address_change_confirm"),
                             keyboard_options = KeyboardOptions(
                                 keyboardType = KeyboardType.Email,
                             ),
@@ -459,11 +448,13 @@ internal fun change_primary_address_dialog(
                             color = colors.text_secondary,
                             fontSize = 13.sp,
                         )
-                        Text(
-                            text = next_change_body,
-                            color = colors.text_secondary,
-                            fontSize = 13.sp,
-                        )
+                        if (!state.completed_free_move || next_change_label.isNotEmpty()) {
+                            Text(
+                                text = next_change_body,
+                                color = colors.text_secondary,
+                                fontSize = 13.sp,
+                            )
+                        }
                         state.status?.let { status ->
                             Text(text = status, color = colors.warning, fontSize = 13.sp)
                         }
@@ -491,7 +482,7 @@ internal fun change_primary_address_dialog(
                     } else {
                         AsterDialogPrimaryButton(
                             label = stringResource(R.string.continue_action),
-                            enabled = state.eligible,
+                            enabled = state.can_open,
                             onClick = vm::go_to_pick,
                         )
                     }
@@ -569,7 +560,7 @@ internal fun change_primary_address_dialog(
 }
 
 @Composable
-private fun domain_picker(domain: String, on_select: (String) -> Unit) {
+private fun domain_picker(domain: String, options: List<String>, on_select: (String) -> Unit) {
     val colors = AsterMaterial.colors
     var open by remember { mutableStateOf(false) }
 
@@ -577,11 +568,11 @@ private fun domain_picker(domain: String, on_select: (String) -> Unit) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(SquircleShape(18.dp))
-                .background(colors.input_bg, SquircleShape(18.dp))
-                .border(1.5.dp, colors.input_border, SquircleShape(18.dp))
-                .clickable(role = Role.DropdownList) { open = true }
-                .padding(horizontal = AsterSpacing.md, vertical = 12.dp),
+                .heightIn(min = 52.dp)
+                .clip(AsterShapes.control)
+                .background(field_surface_color(colors), AsterShapes.control)
+                .clickable(enabled = options.size > 1, role = Role.DropdownList) { open = true }
+                .padding(horizontal = AsterSpacing.md),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -591,15 +582,17 @@ private fun domain_picker(domain: String, on_select: (String) -> Unit) {
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f),
             )
-            Icon(
-                imageVector = TablerIcons.ChevronDown,
-                contentDescription = null,
-                tint = colors.text_muted,
-                modifier = Modifier.size(20.dp),
-            )
+            if (options.size > 1) {
+                Icon(
+                    imageVector = TablerIcons.ChevronDown,
+                    contentDescription = null,
+                    tint = colors.text_muted,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
         aster_menu(expanded = open, on_dismiss = { open = false }) {
-            primary_address_domains.forEach { option ->
+            options.forEach { option ->
                 aster_menu_item(
                     label = "@$option",
                     selected = option == domain,
@@ -614,71 +607,19 @@ private fun domain_picker(domain: String, on_select: (String) -> Unit) {
 }
 
 @Composable
-private fun address_change_warning_card(title: String, body: String) {
-    val colors = AsterMaterial.colors
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(SquircleShape(14.dp))
-            .background(colors.warning, SquircleShape(14.dp))
-            .padding(horizontal = AsterSpacing.md, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(AsterSpacing.sm),
-    ) {
-        Icon(
-            imageVector = TablerIcons.AlertTriangle,
-            contentDescription = null,
-            tint = Color.Black,
-            modifier = Modifier
-                .padding(top = 1.dp)
-                .size(18.dp),
-        )
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                color = Color.Black,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = body,
-                color = Color.Black.copy(alpha = 0.8f),
-                fontSize = 12.sp,
-            )
-        }
-    }
-}
-
-@Composable
-private fun address_change_point(
-    icon: ImageVector,
-    title: String,
-    body: String?,
-    tint: Color? = null,
-) {
-    val colors = AsterMaterial.colors
+private fun address_change_row(title: String, info: String) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(AsterSpacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(AsterSpacing.xs),
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = tint ?: colors.text_secondary,
-            modifier = Modifier
-                .padding(top = 2.dp)
-                .size(18.dp),
+        Text(
+            text = title,
+            color = AsterMaterial.colors.text_primary,
+            fontSize = 14.sp,
+            modifier = Modifier.weight(1f, fill = false),
         )
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                color = colors.text_primary,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-            )
-            if (body != null) {
-                Text(text = body, color = colors.text_secondary, fontSize = 13.sp)
-            }
-        }
+        info_dialog_button(title = title, description = info)
     }
 }
 
@@ -692,8 +633,8 @@ private fun address_change_compare(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(SquircleShape(12.dp))
-            .background(colors.bg_secondary, SquircleShape(12.dp))
+            .clip(AsterShapes.control)
+            .background(colors.bg_secondary, AsterShapes.control)
             .padding(horizontal = AsterSpacing.md, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(AsterSpacing.sm),

@@ -40,6 +40,10 @@ class EmailDotNormalizationTest {
             "johnsmith@aster.cx",
             normalize_address_ignoring_dots("John.Smith@Aster.cx"),
         )
+        assertEquals(
+            "johnsmith@aster.me",
+            normalize_address_ignoring_dots("John.Smith@Aster.me"),
+        )
     }
 
     @Test

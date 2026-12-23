@@ -85,7 +85,7 @@ import org.astermail.android.ui.settings.detail.settings_row_gap
 import org.astermail.android.ui.icons.alias_at_icon
 
 private val internal_sender_domains =
-    setOf("aster.cx", "astermail.org", "astermail.me", "astermail.net")
+    setOf("aster.cx", "aster.me", "astermail.org", "astermail.me", "astermail.net")
 
 private const val contact_save_timeout_ms = 15_000L
 

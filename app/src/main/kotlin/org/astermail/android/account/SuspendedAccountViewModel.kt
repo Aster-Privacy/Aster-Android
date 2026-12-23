@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.astermail.android.SITE_APPEAL_URL
 import org.astermail.android.api.ACCOUNT_SUSPENDED_CODE
 import org.astermail.android.api.ApiError
 import org.astermail.android.api.AuthEventBus
@@ -132,7 +133,7 @@ class SuspendedAccountViewModel @Inject constructor(
         t is ApiError.ForbiddenError && t.code == ACCOUNT_SUSPENDED_CODE
 
     companion object {
-        const val DEFAULT_APPEAL_URL = "https://astermail.org/appeal"
+        const val DEFAULT_APPEAL_URL = SITE_APPEAL_URL
 
         fun safe_appeal_url(raw: String?): String? =
             raw?.trim()?.takeIf { it.startsWith("https://") }

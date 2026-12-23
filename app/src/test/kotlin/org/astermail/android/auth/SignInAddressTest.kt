@@ -27,14 +27,22 @@ import org.junit.Test
 class SignInAddressTest {
 
     @Test
-    fun `bare username tries the picked domain first and then the other one`() {
+    fun `bare username tries the picked domain first and then the others`() {
         assertEquals(
-            listOf("robin@astermail.org", "robin@aster.cx"),
+            listOf("robin@astermail.org", "robin@aster.cx", "robin@aster.me"),
             SignInAddress.candidates("robin", "astermail.org", domain_explicit = false),
         )
         assertEquals(
-            listOf("robin@aster.cx", "robin@astermail.org"),
+            listOf("robin@aster.cx", "robin@astermail.org", "robin@aster.me"),
             SignInAddress.candidates("robin", "aster.cx", domain_explicit = false),
+        )
+    }
+
+    @Test
+    fun `bare username starts with the newest domain when it is picked`() {
+        assertEquals(
+            listOf("robin@aster.me", "robin@astermail.org", "robin@aster.cx"),
+            SignInAddress.candidates("robin", "aster.me", domain_explicit = false),
         )
     }
 
@@ -51,6 +59,10 @@ class SignInAddressTest {
         assertEquals(
             listOf("robin@aster.cx"),
             SignInAddress.candidates(" Robin@Aster.cx ", "astermail.org", domain_explicit = false),
+        )
+        assertEquals(
+            listOf("robin@aster.me"),
+            SignInAddress.candidates("Robin@Aster.me", "astermail.org", domain_explicit = false),
         )
     }
 

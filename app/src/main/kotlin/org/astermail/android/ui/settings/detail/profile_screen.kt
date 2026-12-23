@@ -417,14 +417,21 @@ fun ProfileScreen(
             next_change_available_at = address_state.next_change_available_at,
         )
         val address_plan_locked = address_state.eligibility_loaded &&
-            address_state.lock_reason == primary_address_reason_plan
+            address_state.lock_reason == primary_address_reason_plan &&
+            !address_state.has_free_move
         AsterCard(modifier = Modifier.fillMaxWidth()) {
             Box {
                 val primary_address_label = stringResource(R.string.primary_address)
-                val address_cadence_label = stringResource(R.string.address_change_once_title)
+                val address_cadence_label = stringResource(
+                    if (address_state.has_free_move) {
+                        R.string.address_change_free_title
+                    } else {
+                        R.string.address_change_once_title
+                    },
+                )
                 detail_row(
                     title = email,
-                    subtitle = if (address_state.eligibility_loaded && address_state.eligible) {
+                    subtitle = if (address_state.eligibility_loaded && address_state.can_open) {
                         "$primary_address_label\n$address_cadence_label"
                     } else {
                         primary_address_label
@@ -472,10 +479,10 @@ fun ProfileScreen(
                                     show_address_locked = true
                                 }
                                 !address_state.eligibility_loaded -> address_vm.load_eligibility()
+                                address_state.can_open -> show_address_dialog = true
                                 address_state.lock_reason == primary_address_reason_plan ->
                                     show_address_upsell = true
-                                !address_state.eligible -> show_address_locked = true
-                                else -> show_address_dialog = true
+                                else -> show_address_locked = true
                             }
                         },
                     )

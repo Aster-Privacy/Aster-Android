@@ -24,6 +24,8 @@ package org.astermail.android.api
 import org.astermail.android.api.auth.Argon2Params
 import org.astermail.android.api.auth.GetSaltRequest
 import org.astermail.android.api.auth.LoginRequest
+import org.astermail.android.api.auth.LoginV3FinishRequest
+import org.astermail.android.api.auth.LoginV3StartRequest
 import org.astermail.android.api.auth.LoginResponse
 import org.astermail.android.api.auth.RefreshResponse
 import org.astermail.android.api.auth.RegisterRequest
@@ -79,6 +81,30 @@ class AuthModelsTest {
         assertFalse(copied.remember_me!!)
         assertEquals("new_token", copied.captcha_token)
         assertEquals("h1", copied.user_hash)
+    }
+
+    @Test
+    fun `sign in group is sent only when set`() {
+        val json = Json { explicitNulls = false; encodeDefaults = true }
+        val login = LoginRequest(user_hash = "h", password_hash = "p")
+        val start = LoginV3StartRequest(user_hash = "h")
+        val finish = LoginV3FinishRequest(state_id = "s", credential_finalization = "f")
+
+        assertFalse(json.encodeToString(LoginRequest.serializer(), login).contains("sign_in_group"))
+        assertFalse(json.encodeToString(LoginV3StartRequest.serializer(), start).contains("sign_in_group"))
+        assertFalse(json.encodeToString(LoginV3FinishRequest.serializer(), finish).contains("sign_in_group"))
+        assertTrue(
+            json.encodeToString(LoginV3FinishRequest.serializer(), finish.copy(sign_in_group = "g1"))
+                .contains("\"sign_in_group\":\"g1\""),
+        )
+        assertTrue(
+            json.encodeToString(LoginRequest.serializer(), login.copy(sign_in_group = "g1"))
+                .contains("\"sign_in_group\":\"g1\""),
+        )
+        assertTrue(
+            json.encodeToString(LoginV3StartRequest.serializer(), start.copy(sign_in_group = "g1"))
+                .contains("\"sign_in_group\":\"g1\""),
+        )
     }
 
     @Test

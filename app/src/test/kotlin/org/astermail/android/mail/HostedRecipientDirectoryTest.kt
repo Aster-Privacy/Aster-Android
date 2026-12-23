@@ -75,6 +75,9 @@ class HostedRecipientDirectoryTest {
         assertFalse(HostedRecipientDirectory.needs_lookup("user@astermail.org"))
         HostedRecipientDirectory.record("user@astermail.org", internal = false)
         assertTrue(is_internal_recipient("user@astermail.org"))
+        assertTrue(is_internal_recipient("User@Aster.me"))
+        assertFalse(HostedRecipientDirectory.needs_lookup("user@aster.me"))
+        assertFalse(is_internal_recipient("user@notaster.me"))
     }
 
     @Test

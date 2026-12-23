@@ -40,6 +40,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.astermail.android.R
 import org.astermail.android.api.ApiError
+import org.astermail.android.api.account.NewDomainMove
 import org.astermail.android.api.account.PrimaryAddressApi
 import org.astermail.android.api.account.PrimaryAddressAvailabilityRequest
 import org.astermail.android.api.account.PrimaryAddressConfirmRequest
@@ -51,6 +52,8 @@ import org.astermail.android.localized_api_error
 import org.astermail.android.storage.SessionKeyStore
 
 val primary_address_domains = listOf("astermail.org", "aster.cx")
+
+private const val new_primary_domain = "aster.me"
 
 const val primary_address_code_length = 6
 
@@ -65,6 +68,23 @@ private fun address_ignoring_dots(address: String): String {
     val local = address.substring(0, at).replace(".", "").lowercase(Locale.ROOT)
     val domain = address.substring(at + 1).lowercase(Locale.ROOT)
     return "$local@$domain"
+}
+
+private fun comparable_name(local_part: String): String =
+    local_part.trim().lowercase(Locale.ROOT).replace(".", "")
+
+private fun is_on_new_domain(address: String): Boolean =
+    address.trim().endsWith("@$new_primary_domain", ignoreCase = true)
+
+fun is_covered_by_free_move(
+    move: NewDomainMove?,
+    current_address: String,
+    local_part: String,
+    domain: String,
+): Boolean {
+    if (move == null || !domain.equals(move.domain, ignoreCase = true)) return false
+    if (!move.own_name_available) return true
+    return comparable_name(local_part) == comparable_name(current_address.substringBeforeLast('@'))
 }
 
 fun primary_local_part_valid(local_part: String): Boolean {
@@ -94,6 +114,10 @@ data class PrimaryAddressUiState(
     val lock_reason: String? = null,
     val next_change_available_at: String? = null,
     val renames_allowed: Int = 0,
+    val retained_addresses: List<String> = emptyList(),
+    val new_domain_move: NewDomainMove? = null,
+    val server_domains: List<String> = emptyList(),
+    val completed_free_move: Boolean = false,
     val eligibility_failed: Boolean = false,
     val eligibility_checked: Boolean = false,
     val local_part: String = "",
@@ -131,7 +155,54 @@ data class PrimaryAddressUiState(
 
     val can_continue_from_pick: Boolean
         get() = local_part_valid && (is_available == true || availability_check_failed) &&
-            !checking && !same_as_current
+            !checking && !same_as_current && (!is_free_move_only || is_free_move)
+
+    val has_free_move: Boolean
+        get() = new_domain_move != null
+
+    val can_open: Boolean
+        get() = eligible || has_free_move
+
+    val is_free_move_only: Boolean
+        get() = has_free_move && !eligible
+
+    val is_name_fixed: Boolean
+        get() = is_free_move_only && new_domain_move?.own_name_available == true
+
+    val is_free_move: Boolean
+        get() = covers(local_part, domain)
+
+    val free_move_name: String
+        get() = new_domain_move?.suggested_address.orEmpty()
+            .substringBeforeLast('@')
+            .trim()
+            .lowercase(Locale.ROOT)
+
+    val offered_domains: List<String>
+        get() {
+            val move = new_domain_move
+            return when {
+                move != null && !eligible -> listOf(move.domain)
+                server_domains.isNotEmpty() -> server_domains
+                move != null -> (listOf(move.domain) + primary_address_domains).distinct()
+                is_on_new_domain(current_address) || retained_addresses.any(::is_on_new_domain) ->
+                    primary_address_domains + new_primary_domain
+                else -> primary_address_domains
+            }
+        }
+
+    fun covers(name: String, name_domain: String): Boolean =
+        is_covered_by_free_move(new_domain_move, current_address, name, name_domain)
+
+    fun offers_alias(address: String): Boolean {
+        val at = address.lastIndexOf('@')
+        if (at <= 0 || at == address.length - 1) return false
+        val name = address.substring(0, at).lowercase(Locale.ROOT)
+        val name_domain = address.substring(at + 1).lowercase(Locale.ROOT)
+        return name_domain in offered_domains &&
+            primary_local_part_valid(name) &&
+            (!is_free_move_only || covers(name, name_domain))
+    }
 
     val can_continue_from_review: Boolean
         get() = confirm_text.trim().equals(new_address, ignoreCase = true)
@@ -154,9 +225,11 @@ class PrimaryAddressViewModel @Inject constructor(
     private val session_key_store: SessionKeyStore,
 ) : ViewModel() {
 
+    private var state_account: String? = session_key_store.get_user_id()
+
     private val _state = MutableStateFlow(
         PrimaryAddressUiState().with_eligibility(
-            primary_address_eligibility_cache.memo.read(session_key_store.get_user_id()),
+            primary_address_eligibility_cache.memo.read(state_account),
         ),
     )
     val state = _state.asStateFlow()
@@ -165,10 +238,35 @@ class PrimaryAddressViewModel @Inject constructor(
     private var resend_job: Job? = null
     private var eligibility_job: Job? = null
 
+    suspend fun domain_notice(owner: String): org.astermail.android.api.account.PrimaryAddressEligibilityResponse? {
+        if (owner.isBlank() || session_key_store.get_user_id() != owner) return null
+        return try {
+            val response = primary_address_api.get_eligibility()
+            response.takeIf { it.predates_new_domain && session_key_store.get_user_id() == owner }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     fun load_eligibility() {
-        if (eligibility_job?.isActive == true) return
+        val account = session_key_store.get_user_id()
+        if (account != state_account) {
+            eligibility_job?.cancel()
+            availability_job?.cancel()
+            resend_job?.cancel()
+            state_account = account
+            _state.value = PrimaryAddressUiState().with_eligibility(
+                primary_address_eligibility_cache.memo.read(account),
+            )
+        } else if (eligibility_job?.isActive == true) {
+            return
+        }
         eligibility_job = viewModelScope.launch {
-            runCatching { primary_address_api.get_eligibility() }
+            val result = runCatching { primary_address_api.get_eligibility() }
+            if (session_key_store.get_user_id() != account) return@launch
+            result
                 .onSuccess { response ->
                     val snapshot = primary_address_eligibility_snapshot(
                         eligible = response.eligible,
@@ -176,14 +274,21 @@ class PrimaryAddressViewModel @Inject constructor(
                         current_address = response.current_address,
                         next_change_available_at = response.next_change_available_at,
                         renames_allowed = response.renames_allowed,
+                        retained_addresses = response.retained_addresses,
+                        new_domain_move = response.new_domain_move?.takeIf { it.domain.isNotBlank() },
+                        server_domains = response.offered_domains.orEmpty()
+                            .map { it.trim().lowercase(Locale.ROOT) }
+                            .filter { it.isNotEmpty() }
+                            .distinct(),
                     )
-                    primary_address_eligibility_cache.memo.write(session_key_store.get_user_id(), snapshot)
+                    primary_address_eligibility_cache.memo.write(account, snapshot)
                     _state.value = _state.value.with_eligibility(snapshot)
                 }
                 .onFailure { throwable ->
                     if (throwable is CancellationException) throw throwable
                     _state.value = _state.value.copy(
                         eligible = false,
+                        new_domain_move = null,
                         eligibility_failed = true,
                         eligibility_checked = true,
                     )
@@ -203,14 +308,39 @@ class PrimaryAddressViewModel @Inject constructor(
             lock_reason = kept.lock_reason,
             next_change_available_at = kept.next_change_available_at,
             renames_allowed = kept.renames_allowed,
+            retained_addresses = kept.retained_addresses,
+            new_domain_move = kept.new_domain_move,
+            server_domains = kept.server_domains,
             eligibility_failed = kept.eligibility_failed,
             eligibility_checked = kept.eligibility_checked,
         )
     }
 
     fun go_to_pick() {
-        if (!_state.value.eligible) return
-        _state.value = _state.value.copy(step = PrimaryAddressStep.PICK, error = null)
+        val current = _state.value
+        if (!current.can_open) return
+        val move = current.new_domain_move?.takeIf { it.domain in current.offered_domains }
+        val domain_allowed = current.domain in current.offered_domains
+        if (move == null) {
+            _state.value = current.copy(
+                step = PrimaryAddressStep.PICK,
+                domain = if (domain_allowed) current.domain else current.offered_domains.first(),
+                error = null,
+            )
+            return
+        }
+        val prefill = current.is_name_fixed || current.local_part.isBlank()
+        _state.value = current.copy(
+            step = PrimaryAddressStep.PICK,
+            local_part = if (prefill) current.free_move_name else current.local_part,
+            domain = if (prefill || !domain_allowed) move.domain else current.domain,
+            is_available = null,
+            availability_check_failed = false,
+            consumes_alias = false,
+            checking = false,
+            error = null,
+        )
+        schedule_availability_check()
     }
 
     fun go_to_review() {
@@ -255,6 +385,7 @@ class PrimaryAddressViewModel @Inject constructor(
     }
 
     fun set_local_part(value: String) {
+        if (_state.value.is_name_fixed) return
         _state.value = _state.value.copy(
             local_part = value.trim().lowercase(Locale.ROOT),
             is_available = null,
@@ -267,6 +398,7 @@ class PrimaryAddressViewModel @Inject constructor(
     }
 
     fun set_domain(value: String) {
+        if (value !in _state.value.offered_domains) return
         _state.value = _state.value.copy(
             domain = value,
             is_available = null,
@@ -281,6 +413,7 @@ class PrimaryAddressViewModel @Inject constructor(
     fun use_alias(address: String) {
         val at = address.lastIndexOf('@')
         if (at <= 0 || at == address.length - 1) return
+        if (!_state.value.offers_alias(address)) return
         _state.value = _state.value.copy(
             local_part = address.substring(0, at).lowercase(Locale.ROOT),
             domain = address.substring(at + 1).lowercase(Locale.ROOT),
@@ -351,6 +484,7 @@ class PrimaryAddressViewModel @Inject constructor(
                 availability_check_failed = probe.isFailure,
                 consumes_alias = probe.getOrNull()?.second == true,
             )
+            if (latest.is_name_fixed && probe.getOrNull()?.first == false) load_eligibility()
         }
     }
 
@@ -391,7 +525,8 @@ class PrimaryAddressViewModel @Inject constructor(
                     error = request_error_message(throwable, resend = false),
                 )
                 if (throwable is ApiError.ForbiddenError ||
-                    throwable is ApiError.PlanLimitExceeded
+                    throwable is ApiError.PlanLimitExceeded ||
+                    (throwable is ApiError.Conflict && snapshot.has_free_move)
                 ) {
                     load_eligibility()
                 }
@@ -666,6 +801,7 @@ class PrimaryAddressViewModel @Inject constructor(
 
         auth_repository.refresh_session_snapshot()
         primary_address_eligibility_cache.memo.clear()
+        val was_free_move = _state.value.is_free_move
         _state.value = _state.value.copy(
             busy = false,
             error = null,
@@ -676,8 +812,10 @@ class PrimaryAddressViewModel @Inject constructor(
             },
             key_retry_available = !republished,
             eligible = false,
+            new_domain_move = null,
+            completed_free_move = was_free_move,
             next_change_available_at = next_change_available_at
-                ?: _state.value.next_change_available_at,
+                ?: _state.value.next_change_available_at.takeUnless { was_free_move },
             final_address = _state.value.new_address.takeIf {
                 routing_form(it) == routing_form(new_address)
             } ?: new_address,

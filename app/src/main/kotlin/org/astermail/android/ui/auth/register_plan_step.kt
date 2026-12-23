@@ -90,6 +90,8 @@ import org.astermail.android.ui.upgrade.upgrade_plan_display_name
 import org.astermail.android.ui.upgrade.upgrade_plans_split_by_period
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import org.astermail.android.SITE_PRIVACY_URL
+import org.astermail.android.SITE_TERMS_URL
 
 private val signup_plan_codes = listOf("star", "nova", "supernova")
 
@@ -614,5 +616,5 @@ private fun signup_plan_legal_link(label: String, on_click: () -> Unit) {
     )
 }
 
-private const val SIGNUP_TERMS_URL = "https://astermail.org/terms"
-private const val SIGNUP_PRIVACY_URL = "https://astermail.org/privacy"
+private const val SIGNUP_TERMS_URL = SITE_TERMS_URL
+private const val SIGNUP_PRIVACY_URL = SITE_PRIVACY_URL

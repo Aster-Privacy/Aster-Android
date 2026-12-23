@@ -230,6 +230,7 @@ class SelfSendPolicyTest {
     @Test
     fun `canonical form parity with the server on shared and custom domains`() {
         assertEquals("me@astermail.org", canonical_own_address_form("M.e+tag@AsterMail.org"))
+        assertEquals("me@aster.me", canonical_own_address_form("M.e+tag@Aster.me"))
         assertEquals("a.b@custom.example", canonical_own_address_form("a.b@custom.example"))
         assertFalse(matches_own_address("ab@custom.example", listOf("a.b@custom.example")))
         assertTrue(matches_own_address("a.b@realiased.me", listOf("ab@realiased.me")))

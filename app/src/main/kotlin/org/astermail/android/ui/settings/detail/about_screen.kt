@@ -58,6 +58,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.sp
 import org.astermail.android.BuildConfig
 import org.astermail.android.R
+import org.astermail.android.SITE_PRIVACY_URL
+import org.astermail.android.SITE_TERMS_URL
 import org.astermail.android.design.SquircleShape
 import org.astermail.android.design.AsterMaterial
 import org.astermail.android.design.AsterSpacing
@@ -122,9 +124,9 @@ fun AboutScreen(
             )
         }
         AsterCard(modifier = Modifier.fillMaxWidth()) {
-            detail_row(title = stringResource(R.string.privacy_policy), icon = TablerIcons.FileText, on_click = { open_url("https://astermail.org/privacy") })
+            detail_row(title = stringResource(R.string.privacy_policy), icon = TablerIcons.FileText, on_click = { open_url(SITE_PRIVACY_URL) })
             settings_row_gap()
-            detail_row(title = stringResource(R.string.terms_of_service), icon = TablerIcons.Scale, on_click = { open_url("https://astermail.org/terms") })
+            detail_row(title = stringResource(R.string.terms_of_service), icon = TablerIcons.Scale, on_click = { open_url(SITE_TERMS_URL) })
             settings_row_gap()
             detail_row(title = stringResource(R.string.source_on_github), subtitle = stringResource(R.string.licensed_agpl), icon = TablerIcons.ExternalLink, on_click = { open_url("https://github.com/Aster-Privacy/Aster-Android") })
         }

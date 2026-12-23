@@ -117,6 +117,7 @@ class SenderBlockTest {
     fun aster_system_senders_cannot_be_blocked() {
         assertTrue(is_aster_system_sender("noreply@astermail.org"))
         assertTrue(is_aster_system_sender("<Support@Aster.cx>"))
+        assertTrue(is_aster_system_sender("<Support@Aster.me>"))
         assertTrue(is_aster_system_sender("mailer-daemon@astermail.org"))
         assertFalse(is_aster_system_sender("friend@astermail.org"))
         assertFalse(is_aster_system_sender("noreply@example.com"))

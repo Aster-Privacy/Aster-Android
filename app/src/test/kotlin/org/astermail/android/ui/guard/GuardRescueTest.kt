@@ -268,6 +268,25 @@ class GuardRescueTest {
     }
 
     @Test
+    fun veto_link_accepts_exactly_the_two_web_hosts() {
+        val expected = guard_veto_link("a", "b")
+        assertEquals(expected, parse_guard_veto("https://app.astermail.org/guard/veto?id=a&t=b"))
+        assertEquals(expected, parse_guard_veto("https://mail.aster.me/guard/veto?id=a&t=b"))
+        assertNull(parse_guard_veto("http://mail.aster.me/guard/veto?id=a&t=b"))
+        listOf(
+            "mail.aster.me.evil.example",
+            "evil-mail.aster.me",
+            "x.mail.aster.me",
+            "aster.me",
+            "app.aster.me",
+            "app.astermail.org.evil.example",
+            "mail.aster.me@evil.example",
+        ).forEach { host ->
+            assertNull(host, parse_guard_veto("https://$host/guard/veto?id=a&t=b"))
+        }
+    }
+
+    @Test
     fun veto_link_parses_id_and_token() {
         val link = parse_guard_veto("https://app.astermail.org/guard/veto?id=$rescue_id&t=tok_abc-1")
         assertEquals(guard_veto_link(rescue_id, "tok_abc-1"), link)

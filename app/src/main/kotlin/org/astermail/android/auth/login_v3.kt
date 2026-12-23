@@ -73,6 +73,7 @@ object LoginV3 {
             LoginV3FinishRequest(
                 state_id = challenge.state_id,
                 credential_finalization = encode(finalization),
+                sign_in_group = request.sign_in_group,
             ),
             trusted_device_token,
         )

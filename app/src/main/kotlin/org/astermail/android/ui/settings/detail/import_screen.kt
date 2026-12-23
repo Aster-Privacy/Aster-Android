@@ -71,6 +71,7 @@ import org.astermail.android.R
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import org.astermail.android.MAIL_WEB_URL
 import org.astermail.android.api.imports.ImportApi
 import org.astermail.android.api.imports.JobDetails
 import org.astermail.android.api.imports.JobSummary
@@ -455,7 +456,7 @@ fun ImportScreen(
                     icon_res = R.drawable.ic_brand_outlook,
                     label = stringResource(R.string.import_provider_outlook),
                     trailing_label = null,
-                    on_click = { open_url("https://app.astermail.org/settings?section=import&provider=microsoft") },
+                    on_click = { open_url("$MAIL_WEB_URL/settings?section=import&provider=microsoft") },
                 )
                 Spacer(Modifier.size(AsterSpacing.sm))
                 provider_row(

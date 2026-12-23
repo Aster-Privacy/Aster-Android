@@ -405,7 +405,7 @@ fun attachment_shows_unverified(msg: ThreadMessage, attachment: MessageAttachmen
 
 enum class SenderAuthStatus { verified, failed, unknown }
 
-private val aster_sender_domains = listOf("@astermail.org", "@aster.cx")
+private val aster_sender_domains = listOf("@astermail.org", "@aster.cx", "@aster.me")
 
 fun is_aster_system_address(email: String): Boolean {
     val address = email.trim().lowercase()

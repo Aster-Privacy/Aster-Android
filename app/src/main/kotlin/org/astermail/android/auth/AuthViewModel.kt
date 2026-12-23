@@ -111,16 +111,19 @@ class AuthViewModel @Inject constructor(
         }
         _ui_state.value = AuthUiState.Loading
         viewModelScope.launch(Dispatchers.IO) {
+            val alternates = other_addresses.filter { it != email && is_supported_sign_in_domain(it) }
+            val sign_in_group = if (alternates.isEmpty()) null else java.util.UUID.randomUUID().toString()
             val attempt: suspend (String, String?) -> Result<LoginOutcome> = { address, token ->
                 runCatching {
                     kotlinx.coroutines.withTimeout(25_000L) {
-                        repository.login(address, password, token, remember_me, fresh_captcha).getOrThrow()
+                        repository.login(address, password, token, remember_me, fresh_captcha, sign_in_group)
+                            .getOrThrow()
                     }
                 }
             }
             var result = attempt(email, captcha_token)
             if (result.exceptionOrNull() is ApiError.InvalidCredentials) {
-                for (address in other_addresses.filter { it != email && is_supported_sign_in_domain(it) }) {
+                for (address in alternates) {
                     val token = if (captcha_token == null) {
                         null
                     } else {
@@ -132,7 +135,10 @@ class AuthViewModel @Inject constructor(
                         result = next
                         break
                     }
-                    if (cause !is ApiError.InvalidCredentials) break
+                    if (cause !is ApiError.InvalidCredentials) {
+                        _login_captcha_required.value = true
+                        break
+                    }
                 }
             }
             _ui_state.value = result.fold(
@@ -483,7 +489,8 @@ class AuthViewModel @Inject constructor(
         val domain = email.substring(at_index + 1).lowercase(java.util.Locale.ROOT).trimEnd('.')
 
         return domain == "astermail.org" || domain.endsWith(".astermail.org") ||
-            domain == "aster.cx" || domain.endsWith(".aster.cx")
+            domain == "aster.cx" || domain.endsWith(".aster.cx") ||
+            domain == "aster.me" || domain.endsWith(".aster.me")
     }
     private fun is_valid_email(email: String): Boolean {
         val at = email.indexOf('@')
