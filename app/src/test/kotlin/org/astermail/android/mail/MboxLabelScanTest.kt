@@ -68,6 +68,19 @@ class MboxLabelScanTest {
     }
 
     @Test
+    fun `reads only the first label header of each message`() {
+        val labels = scan_mbox_labels(
+            mbox(
+                message("Inbox,Work\r\nX-Gmail-Labels: Extra"),
+                message("\r\nX-Gmail-Labels: Other"),
+                message("Receipts"),
+            ),
+        )
+
+        assertEquals(listOf("Work", "Receipts"), labels)
+    }
+
+    @Test
     fun `caps the number of folders`() {
         val text = (1..MAX_IMPORT_FOLDERS + 20).joinToString("") { message("Folder $it") }
 

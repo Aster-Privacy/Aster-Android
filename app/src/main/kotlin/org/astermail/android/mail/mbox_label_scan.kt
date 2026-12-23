@@ -52,6 +52,7 @@ fun scan_mbox_labels(stream: InputStream): List<String> {
     var in_headers = false
     var header = StringBuilder()
     var capturing = false
+    var labels_read = false
 
     fun flush_header() {
         if (capturing) {
@@ -69,6 +70,7 @@ fun scan_mbox_labels(stream: InputStream): List<String> {
         if (line.startsWith("From ")) {
             flush_header()
             in_headers = true
+            labels_read = false
             continue
         }
         if (!in_headers) continue
@@ -82,8 +84,9 @@ fun scan_mbox_labels(stream: InputStream): List<String> {
             continue
         }
         flush_header()
-        if (line.length > LABELS_HEADER.length && line.substring(0, LABELS_HEADER.length).equals(LABELS_HEADER, ignoreCase = true)) {
+        if (!labels_read && line.startsWith(LABELS_HEADER, ignoreCase = true)) {
             capturing = true
+            labels_read = true
             header.append(line.substring(LABELS_HEADER.length).trim())
         }
     }
