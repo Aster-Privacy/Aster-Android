@@ -67,6 +67,61 @@ class ForwardingFilterTest {
         assertEquals(json(subject_filter), forwarding_filter_payload(scope.match_mode, scope.conditions))
     }
 
+    private fun is_same(sent: String, returned: String) = is_same_forwarding_filter(json(sent), json(returned))
+
+    private fun filter_of(vararg conditions: String, match_mode: String = "all") =
+        """{"match_mode":"$match_mode","conditions":[${conditions.joinToString(",")}]}"""
+
+    private val from_billing = """{"field":"from","op":"contains","value":"Billing"}"""
+    private val large_file = """{"field":"attachment_size","op":"greater_than","value":9007199254740993}"""
+
+    @Test
+    fun `a filter stored in another form is the same`() {
+        val stored_from = """{"op":"contains","field":"from","value":"Billing","case_sensitive":null}"""
+
+        assertTrue(is_same(filter_of(from_billing), """{"conditions":[$stored_from],"match_mode":"all"}"""))
+        assertTrue(is_same(filter_of(from_billing, large_file), filter_of(large_file, stored_from)))
+        assertTrue(
+            is_same(
+                filter_of("""{"field":"or","conditions":[$from_billing,$large_file]}"""),
+                filter_of("""{"conditions":[$large_file,$stored_from],"field":"or"}"""),
+            ),
+        )
+        listOf("5.0" to "5", "1.0E10" to "10000000000.0", "0.30000000000000004" to "0.3").forEach { (sent, stored) ->
+            assertTrue(
+                sent,
+                is_same(
+                    filter_of("""{"field":"spam_score","op":"greater_than","value":$sent}"""),
+                    filter_of("""{"field":"spam_score","op":"greater_than","value":$stored}"""),
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun `any real change makes a filter different`() {
+        val sent = filter_of(from_billing, large_file)
+        val changed = listOf(
+            filter_of(from_billing, large_file, match_mode = "any"),
+            filter_of(from_billing),
+            filter_of(from_billing, from_billing),
+            filter_of(from_billing, large_file, large_file),
+            filter_of(from_billing.replace("Billing", "billing"), large_file),
+            filter_of(from_billing.replace("Billing", "Billing "), large_file),
+            filter_of(from_billing.replace("contains", "is"), large_file),
+            filter_of(from_billing.replace("from", "to"), large_file),
+            filter_of(from_billing.replace("}", ""","case_sensitive":true}"""), large_file),
+            filter_of(from_billing.replace("}", ""","fuzzy":true}"""), large_file),
+            filter_of(from_billing, large_file.replace("993", "992")),
+            filter_of(from_billing, large_file.replace("9007199254740993", "\"9007199254740993\"")),
+        )
+
+        changed.forEach {
+            assertFalse(it, is_same(sent, it))
+            assertFalse(it, is_same(it, sent))
+        }
+    }
+
     @Test
     fun `anything this version does not know is newer`() {
         val newer = listOf(

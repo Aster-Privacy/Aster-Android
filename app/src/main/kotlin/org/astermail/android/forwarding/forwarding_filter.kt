@@ -21,6 +21,8 @@
 
 package org.astermail.android.forwarding
 
+import kotlin.math.abs
+import kotlin.math.ulp
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -44,6 +46,8 @@ private val filter_json = Json {
     encodeDefaults = true
     explicitNulls = false
 }
+
+private const val decimal_tolerance_ulps = 4
 
 private val match_modes = mapOf("all" to MatchMode.ALL, "any" to MatchMode.ANY)
 
@@ -76,6 +80,8 @@ fun forwarding_filter_payload(match_mode: MatchMode, conditions: List<Condition>
         ),
     ),
 )
+
+fun is_same_forwarding_filter(sent: JsonObject, returned: JsonObject): Boolean = is_same_json(sent, returned)
 
 fun is_forwarding_address(address: String): Boolean {
     val at = address.indexOf('@')
@@ -119,6 +125,32 @@ private fun same_value(raw: JsonPrimitive, encoded: JsonPrimitive): Boolean {
     val left = raw.content.toBigDecimalOrNull() ?: return false
     val right = encoded.content.toBigDecimalOrNull() ?: return false
     return left.compareTo(right) == 0
+}
+
+private fun is_same_json(left: JsonElement, right: JsonElement): Boolean = when (left) {
+    is JsonNull -> right is JsonNull
+    is JsonObject -> right is JsonObject &&
+        (left.keys + right.keys).all { is_same_json(left[it] ?: JsonNull, right[it] ?: JsonNull) }
+    is JsonArray -> right is JsonArray && has_same_items(left, right)
+    is JsonPrimitive -> right is JsonPrimitive && right !is JsonNull &&
+        (same_value(left, right) || same_decimal(left, right))
+}
+
+private fun has_same_items(left: JsonArray, right: JsonArray): Boolean {
+    val unmatched = right.toMutableList()
+    return left.size == right.size && left.all { item ->
+        val index = unmatched.indexOfFirst { is_same_json(item, it) }
+        if (index >= 0) unmatched.removeAt(index)
+        index >= 0
+    }
+}
+
+private fun same_decimal(left: JsonPrimitive, right: JsonPrimitive): Boolean {
+    if (left.isString || right.isString) return false
+    if (left.content.toLongOrNull() != null && right.content.toLongOrNull() != null) return false
+    val first = left.content.toDoubleOrNull() ?: return false
+    val second = right.content.toDoubleOrNull() ?: return false
+    return abs(first - second) <= decimal_tolerance_ulps * maxOf(abs(first), abs(second)).ulp
 }
 
 private fun legacy_scope(conditions: List<JsonObject>?): ForwardingScope {

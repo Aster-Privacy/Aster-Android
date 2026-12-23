@@ -287,7 +287,8 @@ class ForwardingRulesViewModel @Inject constructor(
     }
 
     private fun is_confirmed(rule: ForwardingRule, change: ForwardingRuleChange): Boolean = when {
-        change.filter != null -> rule.filter != null && rule.forward_all != true
+        change.filter != null -> rule.forward_all != true &&
+            rule.filter?.let { is_same_forwarding_filter(change.filter, it) } == true
         change.forward_all != null -> forwarding_scope_of(rule) == ForwardingScope.All
         else -> true
     }

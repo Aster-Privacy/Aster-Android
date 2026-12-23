@@ -39,6 +39,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.astermail.android.R
@@ -371,8 +372,15 @@ class ForwardingRulesViewModelTest {
         assertTrue(vm.is_on("r1"))
     }
 
-    private fun filter_change(vararg addresses: String) =
-        ForwardingRuleChange(name = "Work", addresses = addresses.toList(), keep_copy = true, filter = sender_filter)
+    private fun filter_change(vararg addresses: String, filter: JsonObject = sender_filter) =
+        ForwardingRuleChange(name = "Work", addresses = addresses.toList(), keep_copy = true, filter = filter)
+
+    private fun condition(vararg fields: Pair<String, String?>) =
+        JsonObject(fields.associate { (key, value) -> key to (if (value == null) JsonNull else JsonPrimitive(value)) })
+
+    private fun filter_of(vararg conditions: JsonObject) = JsonObject(
+        mapOf("match_mode" to JsonPrimitive("all"), "conditions" to JsonArray(conditions.toList())),
+    )
 
     private fun serve(vararg initial: ForwardingRule): MutableList<ForwardingRule> {
         val server = initial.toMutableList()
@@ -394,9 +402,23 @@ class ForwardingRulesViewModelTest {
         return server
     }
 
-    private fun TestScope.save_filter(vm: ForwardingRulesViewModel, rule_id: String?): Boolean {
+    private fun MutableList<ForwardingRule>.stores(filter: JsonObject) {
+        coEvery { api.create_rule(any()) } answers {
+            stray.copy(filter = filter, forward_all = false).also { this@stores += it }
+        }
+        coEvery { api.update_rule(any()) } answers {
+            replaceAll { if (it.id == "r1") it.copy(filter = filter, forward_all = false) else it }
+            first { it.id == "r1" }
+        }
+    }
+
+    private fun TestScope.save_filter(
+        vm: ForwardingRulesViewModel,
+        rule_id: String?,
+        filter: JsonObject = sender_filter,
+    ): Boolean {
         var done = false
-        vm.save(rule_id, filter_change("a@example.com")) { done = true }
+        vm.save(rule_id, filter_change("a@example.com", filter = filter)) { done = true }
         advanceUntilIdle()
         assertFalse(vm.state.value.is_saving)
         return done
@@ -491,6 +513,56 @@ class ForwardingRulesViewModelTest {
 
         assertNull(vm.state.value.error)
         assertTrue(vm.is_on("r1"))
+        coVerify(exactly = 0) { api.delete_rule(any()) }
+        coVerify(exactly = 0) { api.toggle_rule(any()) }
+    }
+
+    @Test
+    fun `a new rule saved with a changed filter is deleted`() = runTest(dispatcher) {
+        val server = serve(second)
+        server.stores(filter_of(condition("field" to "from", "op" to "contains", "value" to "bill")))
+        val vm = loaded()
+
+        assertFalse(save_filter(vm, null))
+
+        assertEquals(listOf("r2"), server.map { it.id })
+        assertEquals(R.string.rules_save_failed.toString(), vm.state.value.error)
+        coVerify(exactly = 1) { api.delete_rule("r3") }
+    }
+
+    @Test
+    fun `an edited rule saved with a changed filter is turned off`() = runTest(dispatcher) {
+        val server = serve(filtered, second)
+        server.stores(filter_of(condition("field" to "from", "op" to "contains", "value" to "bill")))
+        val vm = loaded()
+
+        assertFalse(save_filter(vm, "r1"))
+
+        assertFalse(server.first { it.id == "r1" }.is_enabled)
+        assertEquals(R.string.forwarding_rule_turned_off.toString(), vm.state.value.error)
+        coVerify(exactly = 0) { api.delete_rule(any()) }
+    }
+
+    @Test
+    fun `a filter returned in another order stays on`() = runTest(dispatcher) {
+        val server = serve(filtered, second)
+        server.stores(
+            filter_of(
+                condition("op" to "is", "field" to "subject", "value" to "Hi", "case_sensitive" to null),
+                condition("op" to "contains", "field" to "from", "value" to "billing", "case_sensitive" to null),
+            ),
+        )
+        val sent = filter_of(
+            condition("field" to "from", "op" to "contains", "value" to "billing"),
+            condition("field" to "subject", "op" to "is", "value" to "Hi"),
+        )
+        val vm = loaded()
+
+        assertTrue(save_filter(vm, null, sent))
+        assertTrue(save_filter(vm, "r1", sent))
+
+        assertNull(vm.state.value.error)
+        assertTrue(server.all { it.is_enabled })
         coVerify(exactly = 0) { api.delete_rule(any()) }
         coVerify(exactly = 0) { api.toggle_rule(any()) }
     }
