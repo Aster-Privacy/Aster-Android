@@ -22,6 +22,8 @@
 package org.astermail.android.auth
 
 import java.io.File
+import org.astermail.android.api.send.SEND_BODY_FILE_PREFIX
+import org.astermail.android.api.send.SEND_BODY_FILE_SUFFIX
 import org.astermail.android.share.OPENED_ATTACHMENTS_DIR_NAME
 import org.astermail.android.util.EXPORTS_CACHE_DIR_NAME
 
@@ -49,8 +51,25 @@ private fun delete_children(dir: File): Int {
 fun remove_email_image_disk_cache(cache_dir: File): Boolean =
     File(cache_dir, EMAIL_IMAGE_CACHE_DIR_NAME).deleteRecursively()
 
+const val SEND_BODY_MAX_AGE_MS = 60L * 60L * 1000L
+
+fun wipe_send_bodies(
+    cache_dir: File,
+    max_age_ms: Long = SEND_BODY_MAX_AGE_MS,
+    now_ms: Long = System.currentTimeMillis(),
+): Int {
+    val files = cache_dir.listFiles() ?: return 0
+    return files.count { file ->
+        file.name.startsWith(SEND_BODY_FILE_PREFIX) &&
+            file.name.endsWith(SEND_BODY_FILE_SUFFIX) &&
+            now_ms - file.lastModified() >= max_age_ms &&
+            runCatching { file.isFile && file.delete() }.getOrDefault(false)
+    }
+}
+
 fun wipe_decrypted_caches(cache_dir: File): Int =
-    DECRYPTED_CACHE_DIR_NAMES.sumOf { delete_children(File(cache_dir, it)) }
+    DECRYPTED_CACHE_DIR_NAMES.sumOf { delete_children(File(cache_dir, it)) } +
+        wipe_send_bodies(cache_dir, max_age_ms = 0L, now_ms = Long.MAX_VALUE)
 
 fun wipe_held_drafts(files_dir: File): Int =
     delete_children(File(files_dir, org.astermail.android.mail.HELD_DRAFTS_DIR_NAME))

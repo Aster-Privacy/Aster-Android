@@ -298,6 +298,20 @@ class OfflineContactsRepositoryTest {
     }
 
     @Test
+    fun `export page holds contact details and marks unreadable entries`() = runBlocking {
+        val readable = item("c_1", "Alice", "Smith", "alice@astermail.org")
+        serve(readable, readable.copy(id = "c_2", encrypted_data = readable.data_nonce))
+
+        val entries = repo.export_page(null).entries.map { JSONObject(it) }
+
+        assertEquals("Alice", entries[0].getString("first_name"))
+        assertEquals("alice@astermail.org", entries[0].getJSONArray("emails").getString(0))
+        assertEquals("c_1", entries[0].getString("id"))
+        assertEquals("c_2", entries[1].getString("id"))
+        assertTrue(entries[1].getBoolean("unreadable"))
+    }
+
+    @Test
     fun `cache holds ciphertext only`() = runBlocking {
         seed_online(item("c_1", "Alice", "Smith", "alice@astermail.org"))
 

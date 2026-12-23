@@ -202,11 +202,14 @@ private fun app_lock_content(store: AppLockStore, on_sign_out: () -> Unit) {
     val reveal_alpha = remember { Animatable(1f) }
     var revealing by remember { mutableStateOf(false) }
 
-    fun reveal_app() {
+    fun reveal_app(token: Long) {
         if (revealing) return
+        if (!store.begin_reveal(token)) {
+            input = ""
+            return
+        }
         revealing = true
         scope.launch {
-            store.begin_reveal()
             var finished = false
             try {
                 reveal_alpha.animateTo(
@@ -220,7 +223,11 @@ private fun app_lock_content(store: AppLockStore, on_sign_out: () -> Unit) {
             } finally {
                 if (!finished) store.cancel_reveal()
             }
-            store.mark_session_unlocked()
+            if (!store.complete_reveal(token)) {
+                input = ""
+                reveal_alpha.snapTo(1f)
+                revealing = false
+            }
         }
     }
 
@@ -242,11 +249,11 @@ private fun app_lock_content(store: AppLockStore, on_sign_out: () -> Unit) {
         }
     }
 
-    fun finish_pin_unlock() {
+    fun finish_pin_unlock(token: Long) {
         val activity = host_activity
         val rebind = should_rebind_after_pin(BiometricUnlockGate.is_rebind_pending(context), biometric_available)
         if (activity == null || !rebind) {
-            reveal_app()
+            reveal_app(token)
             return
         }
         run_off_main(work = { BiometricUnlockGate.clear_rebind_pending(context) }) {
@@ -255,7 +262,7 @@ private fun app_lock_content(store: AppLockStore, on_sign_out: () -> Unit) {
                 origin = BiometricEnrollOrigin.AFTER_PIN_ON_LOCK_SCREEN,
                 pin_verified = true,
                 biometric_available = biometric_available,
-            ) { reveal_app() }
+            ) { reveal_app(token) }
         }
     }
 
@@ -283,7 +290,7 @@ private fun app_lock_content(store: AppLockStore, on_sign_out: () -> Unit) {
         ) { result ->
             device_prompt_in_flight = false
             when (result) {
-                DeviceCredentialResult.SUCCESS -> finish_pin_unlock()
+                DeviceCredentialResult.SUCCESS -> finish_pin_unlock(store.reveal_token())
                 DeviceCredentialResult.CANCELED -> {}
                 DeviceCredentialResult.UNAVAILABLE -> {
                     error_msg = if (DeviceCredentialUnlockGate.is_enrolled(context)) device_unavailable_str else device_key_lost_str
@@ -344,9 +351,10 @@ private fun app_lock_content(store: AppLockStore, on_sign_out: () -> Unit) {
             val callback = object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                     val confirmed = result.cryptoObject?.cipher ?: cipher
+                    val token = store.reveal_token()
                     run_off_main(work = { finish_biometric_unlock(store, context, confirmed) }) { ok ->
                         if (ok) {
-                            reveal_app()
+                            reveal_app(token)
                         } else {
                             biometric_enrolled = false
                             error_msg = biometric_reset_str
@@ -400,6 +408,7 @@ private fun app_lock_content(store: AppLockStore, on_sign_out: () -> Unit) {
 
     fun attempt_verify(value: String) {
         if (!state_loaded || verifying || locked_out) return
+        val token = store.reveal_token()
         scope.launch {
             verifying = true
             val ok = try {
@@ -412,7 +421,7 @@ private fun app_lock_content(store: AppLockStore, on_sign_out: () -> Unit) {
                 verifying = false
             }
             if (ok) {
-                finish_pin_unlock()
+                finish_pin_unlock(token)
                 return@launch
             }
             input = ""

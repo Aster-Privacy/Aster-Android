@@ -109,6 +109,8 @@ private const val CONTACT_DECRYPT_PARALLEL_MIN = 48
 
 private const val CONTACT_DECRYPT_MAX_WORKERS = 4
 
+private const val CONTACT_EXPORT_PAGE_SIZE = 100
+
 class ContactUndecryptableException : IllegalStateException("failed to decrypt contact")
 
 @Singleton
@@ -825,6 +827,26 @@ class ContactsRepository @Inject constructor(
 
     private fun cipher_json(id: String, cipher: PendingContactCipher): String? =
         decrypt_contact(cipher.to_item(id, null, null, null))?.raw_json?.takeIf { it.isNotBlank() }
+
+    suspend fun export_page(cursor: String?): ContactExportPage {
+        val response = contacts_api.list_contacts(limit = CONTACT_EXPORT_PAGE_SIZE, cursor = cursor)
+        return ContactExportPage(
+            entries = withContext(default_dispatcher) { response.items.map { export_entry(it) } },
+            next_cursor = response.next_cursor,
+            has_more = response.has_more,
+        )
+    }
+
+    private fun export_entry(item: ContactItem): String {
+        val json = decrypt_contact(item)?.raw_json?.takeIf { it.isNotBlank() }
+        val entry = json?.let { org.json.JSONObject(it) } ?: org.json.JSONObject().put("unreadable", true)
+        entry.remove("_version")
+        entry.remove("_encrypted_at")
+        return entry
+            .put("id", item.id)
+            .put("created_at", item.created_at ?: "")
+            .toString()
+    }
 
     private suspend fun fetch_remote_item(id: String): ContactItem? = try {
         contacts_api.get_contact(id)
@@ -1917,6 +1939,12 @@ class ContactsRepository @Inject constructor(
         private val ENVELOPE_VERSIONS = listOf("astermail-envelope-v1", "astermail-import-v1")
     }
 }
+
+data class ContactExportPage(
+    val entries: List<String>,
+    val next_cursor: String?,
+    val has_more: Boolean,
+)
 
 data class RawContactRecord(
     val id: String,

@@ -24,12 +24,17 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import io.mockk.slot
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.astermail.android.api.auth.AuthApi
 import org.astermail.android.api.auth.BatchProfilesResponse
 import org.astermail.android.api.auth.PublicProfile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AsterProfileResolverLookupTest {
@@ -70,5 +75,73 @@ class AsterProfileResolverLookupTest {
         subject.resolve_pictures(listOf("someone@example.com"))
         assertNull(subject.resolve_picture("someone@example.com"))
         coVerify(exactly = 0) { api.batch_profiles(any()) }
+    }
+
+    private val found = BatchProfilesResponse(
+        mapOf("one@astermail.org" to PublicProfile(profile_picture = picture)),
+    )
+
+    @Test
+    fun `a direct lookup that ends after a clear is dropped`() = runBlocking {
+        val api = mockk<AuthApi>()
+        val started = CompletableDeferred<Unit>()
+        val answer = CompletableDeferred<BatchProfilesResponse>()
+        coEvery { api.batch_profiles(any()) } coAnswers {
+            started.complete(Unit)
+            answer.await()
+        }
+        val subject = AsterProfileResolver(dagger.Lazy { api })
+        val lookup = async { subject.resolve_pictures(listOf("one@astermail.org")) }
+        withTimeout(5_000) { started.await() }
+        subject.clear()
+        answer.complete(found)
+        lookup.await()
+        assertTrue(subject.profiles.value.isEmpty())
+        assertEquals(picture, subject.resolve_picture("one@astermail.org"))
+        coVerify(exactly = 2) { api.batch_profiles(any()) }
+    }
+
+    @Test
+    fun `a queued lookup that ends after a clear is dropped`() = runBlocking {
+        val api = mockk<AuthApi>()
+        val started = CompletableDeferred<Unit>()
+        val answer = CompletableDeferred<BatchProfilesResponse>()
+        coEvery { api.batch_profiles(any()) } coAnswers {
+            started.complete(Unit)
+            answer.await()
+        }
+        val subject = AsterProfileResolver(dagger.Lazy { api })
+        subject.request("one@astermail.org")
+        withTimeout(5_000) { started.await() }
+        subject.clear()
+        answer.complete(found)
+        delay(300)
+        assertTrue(subject.profiles.value.isEmpty())
+    }
+
+    @Test
+    fun `a queued lookup that fails after a clear is dropped`() = runBlocking {
+        val api = mockk<AuthApi>()
+        val started = CompletableDeferred<Unit>()
+        val answer = CompletableDeferred<BatchProfilesResponse>()
+        coEvery { api.batch_profiles(any()) } coAnswers {
+            started.complete(Unit)
+            answer.await()
+        }
+        val subject = AsterProfileResolver(dagger.Lazy { api })
+        subject.request("one@astermail.org")
+        withTimeout(5_000) { started.await() }
+        subject.clear()
+        answer.completeExceptionally(java.io.IOException("offline"))
+        delay(300)
+        assertTrue(subject.profiles.value.isEmpty())
+    }
+
+    @Test
+    fun `clearing empties the cache before it returns`() {
+        val subject = AsterProfileResolver(dagger.Lazy { mockk<AuthApi>() })
+        subject.prime("one@astermail.org", "One", picture)
+        subject.clear()
+        assertTrue(subject.profiles.value.isEmpty())
     }
 }

@@ -167,7 +167,6 @@ fun AppLockSetupSheet(
             scope.launch {
                 val ok = try {
                     withContext(Dispatchers.Default) { store.setup_pin(next, "numeric", chosen_digits) }
-                    true
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -175,7 +174,12 @@ fun AppLockSetupSheet(
                 } finally {
                     saving = false
                 }
-                if (ok) on_success() else error_msg = setup_failed_str
+                if (ok) {
+                    on_success()
+                } else {
+                    confirm_input = ""
+                    error_msg = setup_failed_str
+                }
             }
         }
     }
@@ -205,7 +209,6 @@ fun AppLockSetupSheet(
             scope.launch {
                 val ok = try {
                     withContext(Dispatchers.Default) { store.setup_pin(text_input, "text", null) }
-                    true
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
