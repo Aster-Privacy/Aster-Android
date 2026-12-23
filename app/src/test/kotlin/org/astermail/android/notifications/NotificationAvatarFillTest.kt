@@ -105,6 +105,48 @@ class NotificationAvatarFillTest {
     }
 
     @Test
+    fun opaque_sender_logo_fills_every_edge_of_the_icon() {
+        listOf(16, 64, 180, 256).forEach { side ->
+            assert_filled(sender_logo_bitmap(solid(side, side, logo_color), size, Color.WHITE), logo_color)
+        }
+    }
+
+    @Test
+    fun opaque_logo_artwork_is_not_enlarged() {
+        val logo = solid(180, 180, Color.BLACK)
+        Canvas(logo).drawRect(45f, 45f, 135f, 135f, Paint().apply { color = Color.WHITE })
+        val icon = sender_logo_bitmap(logo, size, Color.WHITE)
+        assert_filled(icon, Color.BLACK)
+        assert_color("artwork", Color.WHITE, icon.getPixel(size / 2, size / 4 + 3))
+        assert_color("outside artwork", Color.BLACK, icon.getPixel(size / 2, size / 4 - 4))
+    }
+
+    @Test
+    fun round_opaque_logo_reaches_the_circle_edge() {
+        val logo = Bitmap.createBitmap(180, 180, Bitmap.Config.ARGB_8888)
+        Canvas(logo).drawCircle(90f, 90f, 90f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = logo_color })
+        val icon = sender_logo_bitmap(logo, size, Color.WHITE)
+        assert_color("top", logo_color, icon.getPixel(size / 2, 1))
+        assert_color("corner", logo_color, icon.getPixel(0, 0))
+    }
+
+    @Test
+    fun wide_opaque_logo_is_not_cropped() {
+        val icon = sender_logo_bitmap(solid(240, 96, logo_color), size, Color.WHITE)
+        assert_filled(icon, Color.WHITE)
+        assert_color("center", logo_color, icon.getPixel(size / 2, size / 2))
+    }
+
+    @Test
+    fun logo_with_a_clear_margin_keeps_its_plate() {
+        val logo = Bitmap.createBitmap(180, 180, Bitmap.Config.ARGB_8888)
+        Canvas(logo).drawRect(30f, 30f, 150f, 150f, Paint().apply { color = logo_color })
+        val icon = sender_logo_bitmap(logo, size, Color.WHITE)
+        assert_filled(icon, Color.WHITE)
+        assert_color("center", logo_color, icon.getPixel(size / 2, size / 2))
+    }
+
+    @Test
     fun app_icon_uses_the_full_bleed_adaptive_layers() {
         val layer = 324
         val mark = Bitmap.createBitmap(layer, layer, Bitmap.Config.ARGB_8888)

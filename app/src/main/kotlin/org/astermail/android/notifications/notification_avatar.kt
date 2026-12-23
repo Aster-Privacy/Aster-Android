@@ -79,6 +79,7 @@ import org.astermail.android.ui.mail.is_aster_system_address
 import org.astermail.android.ui.mail.is_definitive_favicon_miss
 import org.astermail.android.ui.mail.is_system_local_part
 import org.astermail.android.ui.mail.SENDER_LOGO_CACHE_VERSION
+import org.astermail.android.ui.mail.logo_fill_color_of
 import org.astermail.android.ui.mail.SENDER_LOGO_MIN_PX
 import org.astermail.android.ui.mail.crisp_logo_scale
 import org.astermail.android.ui.mail.is_personal_mail_domain
@@ -599,7 +600,7 @@ object NotificationAvatars {
     private fun toned_logo(context: Context, source: Bitmap): Bitmap? {
         val software = software_bitmap(source) ?: return null
         val backdrop = sender_logo_plate(logo_tone_of(software)).toArgb()
-        return square_logo_bitmap(software, avatar_px(context), backdrop, sender_logo_padding_ratio)
+        return sender_logo_bitmap(software, avatar_px(context), backdrop)
     }
 
     private fun system_logo_bitmap(context: Context): Bitmap? {
@@ -650,6 +651,12 @@ object NotificationAvatars {
 
     private fun is_dark(context: Context): Boolean =
         (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+}
+
+internal fun sender_logo_bitmap(source: Bitmap, size: Int, backdrop: Int): Bitmap {
+    val fill = logo_fill_color_of(source)
+        ?: return square_logo_bitmap(source, size, backdrop, sender_logo_padding_ratio)
+    return square_photo_bitmap(source, size, fill)
 }
 
 internal fun square_photo_bitmap(source: Bitmap, size: Int, backdrop: Int): Bitmap {
