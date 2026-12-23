@@ -70,6 +70,10 @@ class AuthViewModel @Inject constructor(
     private val _is_checking_username = MutableStateFlow(false)
     val is_checking_username: StateFlow<Boolean> = _is_checking_username.asStateFlow()
 
+    private val signup_probe_length = 16
+    private val _signup_domains = MutableStateFlow(CURRENT_SIGNUP_DOMAINS)
+    val signup_domains: StateFlow<List<String>> = _signup_domains.asStateFlow()
+
     private val _login_captcha_required = MutableStateFlow(false)
     val login_captcha_required: StateFlow<Boolean> = _login_captcha_required.asStateFlow()
 
@@ -329,6 +333,18 @@ class AuthViewModel @Inject constructor(
         return AuthUiState.Error(map_error(cause))
     }
 
+    fun load_signup_domains() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val probe_name = (1..signup_probe_length).map { ('a'..'z').random() }.joinToString("")
+            val result = repository.check_username_availability(probe_name, NEW_SIGNUP_DOMAIN)
+            when {
+                result.isSuccess -> _signup_domains.value = signup_domains_for(true)
+                result.exceptionOrNull() is ApiError.ValidationError ->
+                    _signup_domains.value = signup_domains_for(false)
+            }
+        }
+    }
+
     fun check_username_availability(username: String, domain: String, on_available: () -> Unit) {
         if (_is_checking_username.value) return
         _is_checking_username.value = true
@@ -344,6 +360,13 @@ class AuthViewModel @Inject constructor(
                     message = ctx.getString(R.string.error_username_taken),
                     username_taken = true,
                 )
+                failure is ApiError.ValidationError -> {
+                    _ui_state.value = AuthUiState.Error(
+                        message = map_error(failure),
+                        username_taken = true,
+                    )
+                    load_signup_domains()
+                }
                 failure is ApiError.RateLimited -> _ui_state.value = AuthUiState.Error(
                     message = map_error(failure),
                     username_taken = true,

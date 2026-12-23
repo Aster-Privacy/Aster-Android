@@ -21,10 +21,27 @@
 
 package org.astermail.android.settings
 
+import java.util.Locale
 import org.astermail.android.api.settings.TwinAddressResponse
 import org.astermail.android.api.settings.TwinSibling
 
 val PREMIUM_ALIAS_DOMAINS = listOf("astermail.me", "astermail.net")
+
+const val NEW_ALIAS_DOMAIN = "aster.me"
+
+private val FREE_ALIAS_DOMAINS = listOf("astermail.org", "aster.cx")
+
+fun offered_alias_domains(offered: List<String>?): List<String> =
+    (free_domains_offered(offered) ?: FREE_ALIAS_DOMAINS) + PREMIUM_ALIAS_DOMAINS
+
+private fun free_domains_offered(offered: List<String>?): List<String>? {
+    val normalized = offered.orEmpty().map { it.trim().lowercase(Locale.ROOT) }.toSet()
+    return (listOf(NEW_ALIAS_DOMAIN) + FREE_ALIAS_DOMAINS).filter { it in normalized }.ifEmpty { null }
+}
+
+fun claimed_alias_name(local_part: String, domain: String): String? =
+    local_part.trim().lowercase(Locale.ROOT)
+        .takeIf { domain.trim().equals(NEW_ALIAS_DOMAIN, ignoreCase = true) }
 
 private val PREMIUM_ALIAS_DOMAIN_PLANS = setOf(
     "star",

@@ -135,6 +135,74 @@ class AuthViewModelTest {
     }
 
     @Test
+    fun `sign-up offers aster me first once the server accepts it`() = runTest {
+        coEvery { repository.check_username_availability(any(), "aster.me") } returns Result.success(true)
+
+        vm.load_signup_domains()
+        advanceUntilIdle()
+
+        assertEquals(listOf("aster.me", "astermail.org"), vm.signup_domains.value)
+    }
+
+    @Test
+    fun `sign-up drops aster me again when the server refuses it`() = runTest {
+        coEvery { repository.check_username_availability(any(), "aster.me") } returnsMany listOf(
+            Result.success(true),
+            Result.failure(ApiError.ValidationError(listOf("Invalid domain"))),
+        )
+
+        vm.load_signup_domains()
+        advanceUntilIdle()
+        assertEquals("aster.me", vm.signup_domains.value.first())
+        vm.load_signup_domains()
+        advanceUntilIdle()
+
+        assertEquals(listOf("astermail.org", "aster.cx"), vm.signup_domains.value)
+    }
+
+    @Test
+    fun `a failed connection keeps the sign-up domains as they were`() = runTest {
+        coEvery { repository.check_username_availability(any(), "aster.me") } returnsMany listOf(
+            Result.success(true),
+            Result.failure(java.io.IOException("offline")),
+        )
+
+        vm.load_signup_domains()
+        advanceUntilIdle()
+        vm.load_signup_domains()
+        advanceUntilIdle()
+
+        assertEquals(listOf("aster.me", "astermail.org"), vm.signup_domains.value)
+    }
+
+    @Test
+    fun `a refused sign-up domain stays on the address step and reloads the domains`() = runTest {
+        coEvery { repository.check_username_availability("jane", "aster.cx") } returns
+            Result.failure(ApiError.ValidationError(emptyList()))
+        coEvery { repository.check_username_availability(any(), "aster.me") } returns Result.success(true)
+        var continued = false
+
+        vm.check_username_availability("jane", "aster.cx") { continued = true }
+        advanceUntilIdle()
+
+        assertEquals(false, continued)
+        assertTrue((vm.ui_state.value as AuthUiState.Error).username_taken)
+        assertEquals(listOf("aster.me", "astermail.org"), vm.signup_domains.value)
+    }
+
+    @Test
+    fun `a failed connection during the name check still continues`() = runTest {
+        coEvery { repository.check_username_availability("jane", any()) } returns
+            Result.failure(java.io.IOException("offline"))
+        var continued = false
+
+        vm.check_username_availability("jane", "astermail.org") { continued = true }
+        advanceUntilIdle()
+
+        assertTrue(continued)
+    }
+
+    @Test
     fun `submit_login transitions to loading then success`() = runTest {
         coEvery { repository.login(any(), any(), any(), any()) } returns Result.success(LoginOutcome.Success)
 

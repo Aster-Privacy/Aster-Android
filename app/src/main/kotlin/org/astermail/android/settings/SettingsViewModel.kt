@@ -277,6 +277,7 @@ data class SettingsUiState(
     val deleted_aliases_loading: Boolean = false,
     val alias_preferences: AliasPreferences? = null,
     val alias_preferences_load_failed: Boolean = false,
+    val alias_offered_domains: List<String>? = null,
     val twin_address: org.astermail.android.api.settings.TwinAddressResponse? = null,
     val twin_address_verified: Boolean = false,
     val aliases_loaded: Boolean = false,
@@ -3640,6 +3641,7 @@ class SettingsViewModel @Inject constructor(
                     alias_address_hash = addr_hash,
                     routing_address_hash = routing_hash,
                     legacy_routing_address_hash = compute_legacy_routing_address_hash(local_part, domain),
+                    local_part = claimed_alias_name(local_part, domain),
                 )
             )
             if (response.available) AliasAvailability.Available else AliasAvailability.Taken
@@ -3944,6 +3946,18 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun load_alias_offered_domains() {
+        viewModelScope.launch {
+            try {
+                val limit = load_settings_resource(await_session_ready, settings_load_backoff) { settings_api.get_alias_limit() }.getOrThrow()
+                _state.update { it.copy(alias_offered_domains = limit.offered_domains) }
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                if (org.astermail.android.BuildConfig.DEBUG) android.util.Log.w("SettingsVM", "load_alias_offered_domains", t)
+            }
+        }
+    }
+
     fun load_twin_address() {
         hydrate_twin_address()
         val key = cache_account_key()
@@ -4084,6 +4098,7 @@ class SettingsViewModel @Inject constructor(
                     encrypted_note = note_pair?.first,
                     note_nonce = note_pair?.second,
                     captcha_token = captcha_token,
+                    local_part = claimed_alias_name(local_part, domain),
                 )
             )
             load_aliases(force = true)
@@ -4150,6 +4165,7 @@ class SettingsViewModel @Inject constructor(
                     encrypted_display_name = name_pair?.first,
                     display_name_nonce = name_pair?.second,
                     is_enabled = row.enabled,
+                    local_part = claimed_alias_name(normalized, row.domain),
                 )
             }
             items.chunked(IMPORT_BATCH_SIZE).forEach { batch ->

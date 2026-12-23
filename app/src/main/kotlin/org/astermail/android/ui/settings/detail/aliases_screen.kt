@@ -231,6 +231,7 @@ fun AliasesScreen(
         vm.load_deleted_aliases()
         vm.load_labels(folder_type = "folder")
         vm.load_alias_preferences()
+        vm.load_alias_offered_domains()
         vm.load_mail_rules()
         vm.load_twin_address()
     }
@@ -283,6 +284,7 @@ fun AliasesScreen(
                 vm.load_deleted_aliases()
                 vm.load_labels(folder_type = "folder", force = true)
                 vm.load_alias_preferences()
+                vm.load_alias_offered_domains()
                 vm.load_mail_rules(force = true)
                 vm.load_twin_address()
                 when (selected_tab) {
@@ -2244,11 +2246,13 @@ private fun directories_tab(
     val colors = AsterMaterial.colors
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
-    val domain_options = remember(state.domains, premium_domains_allowed) {
-        alias_domain_options(state.domains.filter { !it.is_shared }, include_premium = premium_domains_allowed)
+    val domain_options = remember(state.domains, state.alias_offered_domains, premium_domains_allowed) {
+        alias_domain_options(state.domains.filter { !it.is_shared }, state.alias_offered_domains, include_premium = premium_domains_allowed)
     }
     var dir_key by remember { mutableStateOf("") }
-    var dir_domain by remember { mutableStateOf(domain_options.first().domain_name) }
+    var chosen_dir_domain by remember { mutableStateOf<String?>(null) }
+    val dir_domain = domain_options.firstOrNull { it.domain_name == chosen_dir_domain }?.domain_name
+        ?: domain_options.first().domain_name
     var captcha_token by remember { mutableStateOf<String?>(null) }
     var captcha_reset by remember { mutableStateOf(0) }
     var domain_menu_open by remember { mutableStateOf(false) }
@@ -2318,7 +2322,7 @@ private fun directories_tab(
                     aster_menu_item(
                         label = "@${option.domain_name}",
                         selected = option.domain_name == dir_domain,
-                        on_click = { dir_domain = option.domain_name; domain_menu_open = false },
+                        on_click = { chosen_dir_domain = option.domain_name; domain_menu_open = false },
                     )
                 }
             }
@@ -2871,8 +2875,8 @@ private fun preferences_tab(
         return
     }
 
-    val available_domains = remember(state.domains, premium_domains_allowed) {
-        alias_domain_options(state.domains, include_premium = premium_domains_allowed)
+    val available_domains = remember(state.domains, state.alias_offered_domains, premium_domains_allowed) {
+        alias_domain_options(state.domains, state.alias_offered_domains, include_premium = premium_domains_allowed)
     }
     val default_domain = resolve_default_alias_domain(prefs.alias_default_domain, available_domains)
 
@@ -3713,17 +3717,12 @@ internal data class AliasDomainOption(
 
 internal fun alias_domain_options(
     domains: List<CustomDomain>,
+    offered_domains: List<String>?,
     include_premium: Boolean = true,
 ): List<AliasDomainOption> =
-    listOf(AliasDomainOption("astermail.org"), AliasDomainOption("aster.cx")) +
-        (
-            if (include_premium) {
-                org.astermail.android.settings.PREMIUM_ALIAS_DOMAINS
-                    .map { AliasDomainOption(it, is_premium = true) }
-            } else {
-                emptyList()
-            }
-            ) +
+    org.astermail.android.settings.offered_alias_domains(offered_domains)
+        .map { AliasDomainOption(it, is_premium = org.astermail.android.settings.is_premium_alias_domain(it)) }
+        .filter { include_premium || !it.is_premium } +
         domains
             .filter { it.status == "active" && it.can_create_aliases }
             .map { AliasDomainOption(it.domain_name, it.id) }
@@ -3802,8 +3801,8 @@ private fun create_alias_dialog(
     val colors = AsterMaterial.colors
     val scope = rememberCoroutineScope()
     val settings_state by vm.state.collectAsStateWithLifecycle()
-    val available_domains = remember(settings_state.domains) {
-        alias_domain_options(settings_state.domains)
+    val available_domains = remember(settings_state.domains, settings_state.alias_offered_domains) {
+        alias_domain_options(settings_state.domains, settings_state.alias_offered_domains)
     }
     val selectable_domains = remember(available_domains, premium_domains_allowed) {
         available_domains.filter { premium_domains_allowed || !it.is_premium }

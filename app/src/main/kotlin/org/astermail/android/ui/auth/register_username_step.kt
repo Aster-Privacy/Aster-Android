@@ -78,6 +78,7 @@ import org.astermail.android.design.components.AsterTextField
 @Composable
 fun RegisterUsernameStep(
     state: RegisterFlowState,
+    domain_options: List<String>,
     error_message: String?,
     on_next: () -> Unit,
     is_checking: Boolean = false,
@@ -120,7 +121,11 @@ fun RegisterUsernameStep(
             trailing_icon = {
                 domain_picker(
                     selected = state.email_domain.value,
-                    on_select = { state.email_domain.value = it },
+                    options = domain_options,
+                    on_select = {
+                        state.email_domain.value = it
+                        state.email_domain_chosen.value = true
+                    },
                 )
             },
             content_type = ContentType.NewUsername,
@@ -160,10 +165,10 @@ fun RegisterUsernameStep(
 @Composable
 internal fun domain_picker(
     selected: String,
+    options: List<String>,
     on_select: (String) -> Unit,
 ) {
     val colors = AsterMaterial.colors
-    val options = listOf("astermail.org", "aster.cx")
     var expanded by remember { mutableStateOf(false) }
     val switch_label = stringResource(R.string.switch_domain)
     Box {

@@ -359,6 +359,7 @@ data class CheckAliasAvailabilityRequest(
     val alias_address_hash: String,
     val routing_address_hash: String,
     val legacy_routing_address_hash: String? = null,
+    val local_part: String? = null,
 )
 
 @Serializable
@@ -513,6 +514,11 @@ data class UpdateDirectoryRequest(
 )
 
 @Serializable
+data class AliasLimitResponse(
+    val offered_domains: List<String>? = null,
+)
+
+@Serializable
 data class AliasPreferences(
     val alias_default_domain: String? = null,
     val alias_sender_format: String? = null,
@@ -570,6 +576,7 @@ data class CreateAliasRequest(
     val encrypted_note: String? = null,
     val note_nonce: String? = null,
     val captcha_token: String? = null,
+    val local_part: String? = null,
 )
 
 @Serializable
@@ -583,6 +590,7 @@ data class BulkCreateAliasItem(
     val encrypted_display_name: String? = null,
     val display_name_nonce: String? = null,
     val is_enabled: Boolean? = null,
+    val local_part: String? = null,
 )
 
 @Serializable
@@ -929,6 +937,7 @@ interface SettingsApi {
     suspend fun update_directory(directory_id: String, request: UpdateDirectoryRequest): Boolean
     suspend fun delete_directory(directory_id: String)
     suspend fun get_alias_preferences(): AliasPreferences
+    suspend fun get_alias_limit(): AliasLimitResponse
     suspend fun update_alias_preferences(request: UpdateAliasPreferencesRequest)
     suspend fun get_sending_blocks(): SendingBlocksResponse
     suspend fun update_sending_blocks(request: UpdateSendingBlocksRequest): SendingBlocksResponse
@@ -1579,6 +1588,11 @@ class SettingsApiImpl(private val client: ApiClient) : SettingsApi {
 
     override suspend fun get_alias_preferences(): AliasPreferences {
         val response = client.http.get("${client.base_url}/api/addresses/v1/aliases/preferences")
+        return decode_or_throw(response)
+    }
+
+    override suspend fun get_alias_limit(): AliasLimitResponse {
+        val response = client.http.get("${client.base_url}/api/addresses/v1/aliases/limit")
         return decode_or_throw(response)
     }
 

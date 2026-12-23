@@ -261,8 +261,8 @@ fun alias_import_dialog(
     var error_message by remember { mutableStateOf<String?>(null) }
     var picked_file by remember { mutableStateOf<ImportFileContent?>(null) }
 
-    val domain_options = remember(state.domains, premium_domains_allowed) {
-        alias_domain_options(state.domains, include_premium = premium_domains_allowed)
+    val domain_options = remember(state.domains, state.alias_offered_domains, premium_domains_allowed) {
+        alias_domain_options(state.domains, state.alias_offered_domains, include_premium = premium_domains_allowed)
     }
     val available_domains = remember(domain_options) { domain_options.map { it.domain_name } }
     val existing_aliases = remember(state.aliases) {

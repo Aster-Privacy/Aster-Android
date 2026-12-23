@@ -25,6 +25,7 @@ import compose.icons.TablerIcons
 import compose.icons.tablericons.*
 
 import androidx.activity.compose.BackHandler
+import org.astermail.android.auth.SignInAddress
 import org.astermail.android.design.AsterExpandVisibility
 import org.astermail.android.design.AsterFadeThrough
 import androidx.compose.foundation.Image
@@ -438,6 +439,7 @@ private fun aster_variant_body(
             trailing_icon = {
                 domain_picker(
                     selected = fields.email_domain,
+                    options = SignInAddress.domains,
                     on_select = cb.on_domain_select,
                 )
             },
