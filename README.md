@@ -10,7 +10,7 @@ You can sign up at [aster.me](https://aster.me). A phone number and recovery ema
 
 ## How it works
 
-All Aster-to-Aster messages are end-to-end encrypted with post-quantum encryption (ML-KEM-768 and P-256 ECDH) inside an X3DH and Double Ratchet protocol, which protects against store-now-decrypt-later attacks. The subject lines of these messages are encrypted too, so we can't read them. Mail you send outside Aster uses standard OpenPGP (Ed25519 and Curve25519) when the recipient publishes a key. Post-quantum protection applies only between Aster accounts.
+Messages between Aster accounts are end-to-end encrypted, including their subject lines. With compatible apps and keys, the X3DH handshake combines ML-KEM-768 with P-256 ECDH for post-quantum key exchange, and the Double Ratchet protects the messages that follow. Older sessions, OpenPGP delivery, and the OpenPGP copy of each attachment key use classical encryption. Mail you send outside Aster uses standard OpenPGP (Ed25519 and Curve25519) when the recipient publishes a key. Post-quantum key exchange applies only between Aster accounts.
 
 Your keys are yours, and they are fully portable. You can export them and use them with GPG or any OpenPGP client. Encryption between Aster users needs no setup. To let people outside Aster find your public key, turn on **Publish to WKD** or **Publish to keyservers** in the encryption settings. Both are off by default.
 
