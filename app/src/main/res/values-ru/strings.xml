@@ -3584,6 +3584,9 @@
     <string name="address_change_resend">Отправить новый код</string>
     <string name="address_change_resend_in">Повторная отправка через %1$d с</string>
     <string name="address_change_code_resent">Aster Mail отправил новый код.</string>
+    <string name="address_change_open_inbox">Открыть входящие</string>
+    <string name="address_change_resume_title">Введите код подтверждения</string>
+    <string name="address_change_resume_subtitle">Завершите смену адреса на %1$s</string>
     <string name="address_change_code_label">Код подтверждения</string>
     <string name="address_change_done_title">Теперь ваш адрес %1$s</string>
     <string name="address_change_done_body">%1$s продолжает получать почту и позволяет входить в аккаунт.</string>

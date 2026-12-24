@@ -150,7 +150,13 @@ class DomainAnnouncementScreenshotTest(private val dark: Boolean) {
         )
         val offer = mockk<SpecialOfferViewModel>(relaxed = true)
         every { offer.state } returns MutableStateFlow(SpecialOfferState())
-        val vm = PrimaryAddressViewModel(context, api, auth, key_store)
+        val vm = PrimaryAddressViewModel(
+            context,
+            api,
+            auth,
+            key_store,
+            org.astermail.android.settings.pending_primary_address_store(context),
+        )
         compose_rule.setContent {
             root = LocalView.current
             AsterTheme(use_dark_theme = dark) {

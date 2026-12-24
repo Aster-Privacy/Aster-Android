@@ -3499,6 +3499,9 @@
     <string name="address_change_resend">새 코드 보내기</string>
     <string name="address_change_resend_in">%1$d초 후에 다시 보낼 수 있습니다</string>
     <string name="address_change_code_resent">Aster Mail에서 새 코드를 보냈습니다.</string>
+    <string name="address_change_open_inbox">받은편지함 열기</string>
+    <string name="address_change_resume_title">인증 코드 입력</string>
+    <string name="address_change_resume_subtitle">주소를 %1$s(으)로 변경하는 작업을 완료하세요</string>
     <string name="address_change_code_label">확인 코드</string>
     <string name="address_change_done_title">주소가 %1$s으로 변경되었습니다</string>
     <string name="address_change_done_body">%1$s은 계속 메일을 받고 로그인에도 계속 사용할 수 있습니다.</string>

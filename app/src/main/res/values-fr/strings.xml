@@ -3581,6 +3581,9 @@
     <string name="address_change_resend">Envoyer un nouveau code</string>
     <string name="address_change_resend_in">Renvoi possible dans %1$d s</string>
     <string name="address_change_code_resent">Aster Mail a envoyé un nouveau code.</string>
+    <string name="address_change_open_inbox">Ouvrir la boîte de réception</string>
+    <string name="address_change_resume_title">Saisissez le code de vérification</string>
+    <string name="address_change_resume_subtitle">Terminez le changement de votre adresse en %1$s</string>
     <string name="address_change_code_label">Code de confirmation</string>
     <string name="address_change_done_title">Votre adresse est maintenant %1$s</string>
     <string name="address_change_done_body">%1$s continue de recevoir vos messages et de vous connecter.</string>

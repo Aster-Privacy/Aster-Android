@@ -1987,6 +1987,11 @@ private fun AsterNavHost() {
             ProfileScreen(
                 on_back = { back(); Unit },
                 on_open = open_detail,
+                on_open_inbox = {
+                    if (!nav_controller.popBackStack(routes.inbox, inclusive = false)) {
+                        nav_controller.navigate(routes.inbox) { launchSingleTop = true }
+                    }
+                },
             )
         }
         composable(routes.settings_detail("default_sender")) {

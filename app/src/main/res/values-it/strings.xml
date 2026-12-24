@@ -3552,6 +3552,9 @@
     <string name="address_change_resend">Invia un nuovo codice</string>
     <string name="address_change_resend_in">Puoi reinviarlo tra %1$d s</string>
     <string name="address_change_code_resent">Aster Mail ha inviato un nuovo codice.</string>
+    <string name="address_change_open_inbox">Apri la posta in arrivo</string>
+    <string name="address_change_resume_title">Inserisci il codice di verifica</string>
+    <string name="address_change_resume_subtitle">Completa la modifica del tuo indirizzo in %1$s</string>
     <string name="address_change_code_label">Codice di conferma</string>
     <string name="address_change_done_title">Il tuo indirizzo ora è %1$s</string>
     <string name="address_change_done_body">%1$s continua a ricevere la posta e a farti accedere.</string>
