@@ -1432,6 +1432,9 @@ class MailViewModel @Inject constructor(
         inbox_load_job?.cancel()
         silent_revalidate_job?.cancel()
         refresh_job?.cancel()
+        thread_load_job?.cancel()
+        thread_more_job?.cancel()
+        thread_load_generation++
         folder_cache.clear()
         folder_cache_time.clear()
         clear_folder_cache_store()
