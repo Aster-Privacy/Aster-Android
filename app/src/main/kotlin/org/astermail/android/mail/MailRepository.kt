@@ -322,13 +322,13 @@ fun merge_pgp_signature(
 ): org.astermail.android.crypto.PgpSignatureStatus {
     val rank = { status: org.astermail.android.crypto.PgpSignatureStatus ->
         when (status) {
-            org.astermail.android.crypto.PgpSignatureStatus.NONE -> 0
-            org.astermail.android.crypto.PgpSignatureStatus.UNVERIFIED -> 1
-            org.astermail.android.crypto.PgpSignatureStatus.VALID -> 2
-            org.astermail.android.crypto.PgpSignatureStatus.INVALID -> 3
+            org.astermail.android.crypto.PgpSignatureStatus.INVALID -> 0
+            org.astermail.android.crypto.PgpSignatureStatus.NONE -> 1
+            org.astermail.android.crypto.PgpSignatureStatus.UNVERIFIED -> 2
+            org.astermail.android.crypto.PgpSignatureStatus.VALID -> 3
         }
     }
-    return if (rank(incoming) > rank(current)) incoming else current
+    return if (rank(incoming) < rank(current)) incoming else current
 }
 
 const val ASTER_SUBJECT_BUNDLE_MARKER = "ASTER_BUNDLE_V2"
@@ -358,6 +358,7 @@ internal data class SubjectBundle(
     val body: String,
     val details: SealedMessageDetails? = null,
     val attachment_manifest: org.json.JSONArray? = null,
+    val details_unusable: Boolean = false,
 )
 
 private fun unescape_json_char(escape: Char): Char = when (escape) {
@@ -439,6 +440,7 @@ private fun scan_bundle_payload(payload: String): SubjectBundle? {
 private const val MAX_SUBJECT_BUNDLE_DEPTH = 8
 private const val ATTACHMENT_LIST_FIELD = "attachment_manifest"
 private const val ATTACHMENT_COUNT_FIELD = "attachment_count"
+private const val DETAILS_FIELD = "details"
 
 private fun unusable_attachment_list(): org.json.JSONArray = org.json.JSONArray().put(org.json.JSONObject.NULL)
 
@@ -470,16 +472,19 @@ private fun unwrap_subject_bundle_layer(text: String): SubjectBundle? {
         val s = obj.opt("s")
         val b = obj.opt("b")
         if (s is String && b is String) {
+            val details = parse_sealed_details(obj.opt(DETAILS_FIELD))
             return SubjectBundle(
                 s,
                 b,
-                parse_sealed_details(obj.opt("details")),
+                details,
                 declared_attachment_list(obj),
+                details_unusable = details == null && !obj.isNull(DETAILS_FIELD),
             )
         }
     } catch (_: Throwable) {
     }
-    val scanned = scan_bundle_payload(payload) ?: SubjectBundle(null, payload)
+    val scanned = (scan_bundle_payload(payload) ?: SubjectBundle(null, payload))
+        .copy(details_unusable = payload.contains("\"$DETAILS_FIELD\""))
     if (!payload.contains("\"$ATTACHMENT_LIST_FIELD\"") && !payload.contains("\"$ATTACHMENT_COUNT_FIELD\"")) return scanned
     return scanned.copy(attachment_manifest = unusable_attachment_list())
 }
@@ -490,6 +495,7 @@ internal fun extract_subject_bundle(body: String): SubjectBundle {
     var subject: String? = null
     var details: SealedMessageDetails? = null
     var attachment_manifest: org.json.JSONArray? = null
+    var details_unusable = false
     var current = body
     var unwrapped = false
 
@@ -498,6 +504,7 @@ internal fun extract_subject_bundle(body: String): SubjectBundle {
         if (depth == 0) {
             details = layer.details
             attachment_manifest = layer.attachment_manifest
+            details_unusable = layer.details_unusable
         }
         if (subject.isNullOrEmpty()) subject = layer.subject
         current = layer.body
@@ -505,7 +512,7 @@ internal fun extract_subject_bundle(body: String): SubjectBundle {
     }
 
     if (!unwrapped) return SubjectBundle(null, body)
-    return SubjectBundle(subject, current, details, attachment_manifest)
+    return SubjectBundle(subject, current, details, attachment_manifest, details_unusable)
 }
 
 data class InboxItem(
@@ -8149,7 +8156,6 @@ class MailRepository @Inject constructor(
         }
 
         val pgp_source_bytes = HashMap<String, ByteArray>()
-        val pgp_text_signatures = HashMap<String, org.astermail.android.crypto.PgpSignatureStatus>()
         val pgp_fields = resolve_pgp_body_fields(
             PgpBodyFields(body_text, body_html, envelope.pgp_encrypted, envelope.pgp_signature),
         ) { armored ->
@@ -8164,9 +8170,8 @@ class MailRepository @Inject constructor(
             )
             verify_with_outside_sender_key(armored, envelope.from_email, allow_external_pgp, settled)
                 .also { remember_pgp_bytes(pgp_source_bytes, it) }
-                .also { result -> result?.plaintext?.let { pgp_text_signatures[it] = result.signature } }
         }
-        val text_signature = pgp_text_signatures[pgp_fields.body_text]
+        val text_signature = pgp_fields.text_signature
         if (pgp_fields.body_text != body_text) {
             DecryptedMimeAttachments.keep_from_plaintext(
                 message_id,
@@ -8177,7 +8182,7 @@ class MailRepository @Inject constructor(
         body_text = pgp_fields.body_text
         body_html = pgp_fields.body_html
         val pgp_encrypted = pgp_fields.pgp_encrypted
-        val pgp_signature = pgp_fields.pgp_signature
+        var pgp_signature = pgp_fields.pgp_signature
 
         if (MimeParser.looks_like_mime(body_text)) {
             val parsed = MimeParser.parse(body_text)
@@ -8224,6 +8229,12 @@ class MailRepository @Inject constructor(
             carries_sealed_details(ratchet_decrypted, is_unauthenticated, is_unconfirmed_sender) ||
                 carries_signed_details(text_signature, is_unauthenticated, is_unconfirmed_sender)
         val sealed_details = bundle.details.takeIf { sealed_fields_trusted }
+        if (
+            pgp_signature == org.astermail.android.crypto.PgpSignatureStatus.VALID &&
+            signed_details_left_out(text_signature, bundle, sealed_details)
+        ) {
+            pgp_signature = org.astermail.android.crypto.PgpSignatureStatus.UNVERIFIED
+        }
         if (ratchet_decrypted &&
             InboundAttachmentKeyStore.register_sealed_manifest(
                 message_id,
