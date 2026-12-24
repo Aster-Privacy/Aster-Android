@@ -204,7 +204,6 @@ class MailingListsViewModel @Inject constructor(
             try {
                 coroutineScope {
                     val stored_job = async {
-                        info_cache.load()
                         cache_sync.sync_subscriptions()
                     }
                     val first = api.list(limit = subscription_page_size, offset = 0)
@@ -359,7 +358,6 @@ class MailingListsViewModel @Inject constructor(
             var left_out_protected = false
             var is_stored = false
             try {
-                info_cache.load()
                 val full = force_full || !info_cache.is_primed()
                 val tombstones = cache_sync.sync_tombstones()
                 val result = withTimeoutOrNull(SCAN_TIMEOUT_MS) {

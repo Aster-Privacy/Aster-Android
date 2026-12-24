@@ -21,6 +21,7 @@
 
 package org.astermail.android.ui.auth
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -54,8 +55,19 @@ import org.astermail.android.design.AsterSpacing
 import org.astermail.android.design.components.AsterButton
 import org.astermail.android.design.components.AsterSecondaryButton
 import org.astermail.android.ui.common.page_surface
+import org.astermail.android.ui.mail.keep_web_link_closed
 
 private const val APPEAL_URL = SITE_APPEAL_URL
+
+internal fun open_suspension_appeal(context: Context) {
+    if (keep_web_link_closed(context, APPEAL_URL)) return
+    runCatching {
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW, Uri.parse(APPEAL_URL))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }
+}
 
 @Composable
 internal fun account_suspended_screen(on_back: () -> Unit) {
@@ -116,14 +128,7 @@ internal fun account_suspended_screen(on_back: () -> Unit) {
 
             AsterButton(
                 label = stringResource(R.string.account_suspended_appeal_action),
-                onClick = {
-                    runCatching {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse(APPEAL_URL))
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                        )
-                    }
-                },
+                onClick = { open_suspension_appeal(context) },
                 modifier = Modifier.fillMaxWidth(),
             )
 

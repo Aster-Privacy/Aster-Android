@@ -317,7 +317,7 @@ fun SuspendedAccountGate(
                         modifier = Modifier.weight(1f),
                         onClick = { offset ->
                             alert_text.getStringAnnotations("terms", offset, offset).firstOrNull()?.let {
-                                open_url(context, it.item)
+                                open_suspended_account_link(context, it.item)
                             }
                         },
                     )
@@ -332,7 +332,7 @@ fun SuspendedAccountGate(
                         background = card,
                         enabled = !state.is_signing_out,
                         tag = "suspended_start_appeal",
-                        onClick = { open_url(context, appeal_url_for(account_email, appeal_base)) },
+                        onClick = { open_suspended_account_link(context, appeal_url_for(account_email, appeal_base)) },
                     )
 
                     Spacer(Modifier.height(8.dp))
@@ -501,7 +501,8 @@ private fun format_date(instant: Instant): String =
         .withZone(ZoneId.systemDefault())
         .format(instant)
 
-private fun open_url(context: android.content.Context, url: String) {
+internal fun open_suspended_account_link(context: android.content.Context, url: String) {
+    if (org.astermail.android.ui.mail.keep_web_link_closed(context, url)) return
     runCatching {
         context.startActivity(
             Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),

@@ -1146,6 +1146,7 @@ private fun AsterNavHost() {
     }
 
     org.astermail.android.ui.upgrade.ClientUpdatePrompt()
+    if (!is_signed_in_state) org.astermail.android.ui.mail.mail_link_host(warn = true)
     org.astermail.android.ui.upgrade.MailKeyUpgradePrompt(active = is_signed_in_state && keys_settled && !is_locked)
 
     if (is_signed_in_state) {
@@ -1390,24 +1391,12 @@ private fun AsterNavHost() {
                     }
                 },
                 on_terms_click = {
-                    try {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse(SITE_TERMS_URL))
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                        )
-                    } catch (_: Throwable) {
-                        org.astermail.android.ui.common.app_toast.show(context.getString(R.string.could_not_open_link))
-                    }
+                    org.astermail.android.ui.common.open_external_url(context, SITE_TERMS_URL)
+                    Unit
                 },
                 on_privacy_click = {
-                    try {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse(SITE_PRIVACY_URL))
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                        )
-                    } catch (_: Throwable) {
-                        org.astermail.android.ui.common.app_toast.show(context.getString(R.string.could_not_open_link))
-                    }
+                    org.astermail.android.ui.common.open_external_url(context, SITE_PRIVACY_URL)
+                    Unit
                 },
             )
         }

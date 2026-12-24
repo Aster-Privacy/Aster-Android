@@ -107,6 +107,12 @@ internal fun open_mail_link(link: String, on_result: ((MailLinkResult) -> Unit)?
     mail_link_requests.open(link, on_result)
 }
 
+internal fun keep_web_link_closed(context: Context, link: String): Boolean {
+    if (mail_link_scheme(link) !in web_link_schemes || !LockdownStore.is_enabled(context)) return false
+    open_mail_link(link)
+    return true
+}
+
 internal fun launch_mail_link(context: Context, link: String): Boolean {
     val action = mail_link_action_for(link, LockdownStore.is_enabled(context), warn = false)
     if (action == MailLinkAction.open_in_app) {
@@ -198,6 +204,7 @@ internal fun mail_link_host(warn: Boolean) {
                     external_link_destination_card(
                         link = request.link,
                         on_copy = { copy_mail_link(context, request.link) },
+                        selectable = true,
                     )
                 },
             )

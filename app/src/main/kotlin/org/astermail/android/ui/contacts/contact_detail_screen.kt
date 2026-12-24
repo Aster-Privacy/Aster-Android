@@ -29,7 +29,9 @@ import compose.icons.tablericons.*
 import android.content.ClipData
 import android.widget.Toast
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.net.Uri
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -73,6 +75,7 @@ import androidx.compose.material3.ripple
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
@@ -112,10 +115,12 @@ import org.astermail.android.design.components.AsterDestructiveButton
 import org.astermail.android.design.components.AsterIconButton
 import org.astermail.android.design.components.aster_menu
 import org.astermail.android.design.components.aster_menu_item
+import org.astermail.android.security.LockdownStore
 import org.astermail.android.ui.search.build_contact_mail_query
 import androidx.compose.material.icons.filled.Star
 import org.astermail.android.ui.common.page_surface
 import org.astermail.android.ui.common.show_copy_failed_toast
+import org.astermail.android.ui.mail.keep_web_link_closed
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -130,6 +135,7 @@ fun ContactDetailScreen(
     val colors = AsterMaterial.colors
     val ui_state by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val lockdown = lockdown_enabled(context)
     val clipboard = LocalClipboard.current
     val clipboard_scope = rememberCoroutineScope()
     val share_scope = rememberCoroutineScope()
@@ -391,24 +397,6 @@ fun ContactDetailScreen(
                     org.astermail.android.ui.common.app_toast.show(context.getString(R.string.could_not_open_link).toString())
                 }
             }
-            fun open_in_maps(postal: ContactPostal) {
-                val query = build_contact_map_query(postal)
-                val targets = listOfNotNull(build_contact_geo_uri(query), build_contact_map_web_url(query))
-                if (targets.isEmpty()) return
-                for (target in targets) {
-                    try {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target)))
-                        return
-                    } catch (_: ActivityNotFoundException) {
-                    } catch (_: SecurityException) {
-                    }
-                }
-                Toast.makeText(
-                    context,
-                    context.getString(R.string.could_not_open_link),
-                    Toast.LENGTH_SHORT,
-                ).show()
-            }
             val can_mail = on_compose != null && primary_email.isNotBlank()
             val can_call = primary_phone.isNotBlank()
             val can_search = on_search_mail != null && mail_query.isNotEmpty()
@@ -531,7 +519,7 @@ fun ContactDetailScreen(
                         DetailRow(
                             label = contact_entry_type_label(postal.type, postal.label),
                             value = postal.lines().joinToString("\n"),
-                            on_open = { open_in_maps(postal) },
+                            on_open = if (lockdown) null else ({ open_contact_address(context, postal) }),
                             on_copy = copy_value,
                             open_label = stringResource(R.string.open_address_in_maps),
                         )
@@ -561,24 +549,13 @@ fun ContactDetailScreen(
                 contact.linkedin.isNotBlank() ||
                 social_rows.isNotEmpty()
             if (has_social) {
-                fun open_contact_url(url: String) {
-                    val uri = Uri.parse(url)
-                    if (uri.scheme?.lowercase() !in setOf("http", "https")) return
-                    try {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Throwable) {
-                        org.astermail.android.ui.common.app_toast.show(context.getString(R.string.could_not_open_link).toString())
-                    }
-                }
                 detail_section(stringResource(R.string.social)) {
                     if (contact.website.isNotBlank()) {
                         val url = build_contact_social_url("website", contact.website)
                         DetailRow(
                             stringResource(R.string.website),
                             contact.website,
-                            on_open = url?.let { { open_contact_url(it) } },
+                            on_open = url?.let { { open_contact_url(context, it) } },
                             on_copy = copy_value,
                         )
                     }
@@ -590,7 +567,7 @@ fun ContactDetailScreen(
                         DetailRow(
                             stringResource(R.string.twitter),
                             contact.twitter,
-                            on_open = url?.let { { open_contact_url(it) } },
+                            on_open = url?.let { { open_contact_url(context, it) } },
                             on_copy = copy_value,
                         )
                     }
@@ -602,7 +579,7 @@ fun ContactDetailScreen(
                         DetailRow(
                             stringResource(R.string.linkedin),
                             contact.linkedin,
-                            on_open = url?.let { { open_contact_url(it) } },
+                            on_open = url?.let { { open_contact_url(context, it) } },
                             on_copy = copy_value,
                         )
                     }
@@ -617,7 +594,7 @@ fun ContactDetailScreen(
                         DetailRow(
                             label = name,
                             value = social.value,
-                            on_open = url?.let { { open_contact_url(it) } },
+                            on_open = url?.let { { open_contact_url(context, it) } },
                             on_copy = copy_value,
                             a11y_text = "$name: ${social.value}",
                         )
@@ -838,6 +815,53 @@ private fun DetailRow(
             }
         }
     }
+}
+
+internal fun open_contact_address(context: Context, postal: ContactPostal) {
+    if (LockdownStore.is_enabled(context)) return
+    val query = build_contact_map_query(postal)
+    val targets = listOfNotNull(build_contact_geo_uri(query), build_contact_map_web_url(query))
+    if (targets.isEmpty()) return
+    for (target in targets) {
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target)))
+            return
+        } catch (_: ActivityNotFoundException) {
+        } catch (_: SecurityException) {
+        }
+    }
+    Toast.makeText(
+        context,
+        context.getString(R.string.could_not_open_link),
+        Toast.LENGTH_SHORT,
+    ).show()
+}
+
+internal fun open_contact_url(context: Context, url: String) {
+    val uri = Uri.parse(url)
+    if (uri.scheme?.lowercase() !in setOf("http", "https")) return
+    if (keep_web_link_closed(context, url)) return
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Throwable) {
+        org.astermail.android.ui.common.app_toast.show(context.getString(R.string.could_not_open_link).toString())
+    }
+}
+
+@Composable
+private fun lockdown_enabled(context: Context): Boolean {
+    var enabled by remember(context) { mutableStateOf(LockdownStore.is_enabled(context)) }
+    DisposableEffect(context) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+            enabled = LockdownStore.is_enabled(context)
+        }
+        LockdownStore.register_listener(context, listener)
+        enabled = LockdownStore.is_enabled(context)
+        onDispose { LockdownStore.unregister_listener(context, listener) }
+    }
+    return enabled
 }
 
 private val social_url_scheme_pattern = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:")
