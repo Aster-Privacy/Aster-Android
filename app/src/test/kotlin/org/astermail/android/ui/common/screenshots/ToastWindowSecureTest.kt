@@ -18,6 +18,7 @@ package org.astermail.android.ui.common.screenshots
 
 import android.app.Application
 import android.content.pm.ActivityInfo
+import android.os.Looper
 import android.view.View
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -28,9 +29,11 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import org.astermail.android.R
 import org.astermail.android.design.AsterTheme
+import org.astermail.android.ui.common.TopToastState
 import org.astermail.android.ui.common.app_toast
 import org.astermail.android.ui.common.app_toast_host
 import org.astermail.android.ui.common.secure_screen
+import org.astermail.android.ui.common.toast_exit_gap_ms
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -44,6 +47,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
@@ -67,7 +71,7 @@ class ToastWindowSecureTest {
 
     @After
     fun clear_toast() {
-        app_toast.dismiss()
+        dismiss_toast()
     }
 
     @Test
@@ -75,12 +79,12 @@ class ToastWindowSecureTest {
         val flag = WindowManager.LayoutParams.FLAG_SECURE
         rule.runOnUiThread { rule.activity.window.addFlags(flag) }
         rule.setContent { AsterTheme { app_toast_host() } }
-        rule.runOnUiThread { app_toast.show("Saved") }
+        show_held_toast()
         rule.waitUntil(5_000) { toast_window_params() != null }
         rule.waitForIdle()
         assertEquals(flag, toast_window_params()!!.flags and flag)
 
-        rule.runOnUiThread { app_toast.dismiss() }
+        dismiss_toast()
         rule.waitForIdle()
         rule.mainClock.advanceTimeBy(2_000)
         rule.waitForIdle()
@@ -91,12 +95,12 @@ class ToastWindowSecureTest {
     fun a_second_toast_shows_after_the_first_window_is_removed() {
         rule.setContent { AsterTheme { app_toast_host() } }
         repeat(2) {
-            rule.runOnUiThread { app_toast.show("Saved") }
+            show_held_toast()
             rule.waitUntil(5_000) { toast_window_params() != null }
             rule.waitForIdle()
             assertEquals(0, toast_window_params()!!.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
 
-            rule.runOnUiThread { app_toast.dismiss() }
+            dismiss_toast()
             rule.waitForIdle()
             rule.mainClock.advanceTimeBy(2_000)
             rule.waitForIdle()
@@ -119,6 +123,19 @@ class ToastWindowSecureTest {
         rule.runOnIdle { assertTrue(root.filterTouchesWhenObscured) }
         rule.runOnIdle { second = false }
         rule.runOnIdle { assertFalse(root.filterTouchesWhenObscured) }
+    }
+
+    private fun show_held_toast() {
+        val toast = TopToastState(message = "Saved")
+        rule.runOnUiThread {
+            app_toast.show(toast)
+            app_toast.hold(toast.key, true)
+        }
+    }
+
+    private fun dismiss_toast() {
+        rule.runOnUiThread { app_toast.dismiss() }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(toast_exit_gap_ms * 2))
     }
 
     private fun toast_window_params(): WindowManager.LayoutParams? {
