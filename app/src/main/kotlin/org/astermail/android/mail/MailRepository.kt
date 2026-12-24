@@ -1043,6 +1043,25 @@ class MailRepository @Inject constructor(
         }
     }
 
+    private data class CacheOwner(val user_id: String?, val epoch: Long)
+
+    private fun current_cache_owner(): CacheOwner =
+        CacheOwner(session_key_store.get_user_id(), session_key_store.account_session_epoch())
+
+    private suspend fun store_for_owner(owner: CacheOwner, store: suspend () -> Unit) {
+        if (current_cache_owner() != owner) return
+        try {
+            store()
+        } finally {
+            if (current_cache_owner() != owner) {
+                withContext(kotlinx.coroutines.NonCancellable) {
+                    clear_cached_message_bodies()
+                    runCatching { body_index_dao_provider?.get()?.clear_all() }
+                }
+            }
+        }
+    }
+
     private suspend fun store_thread_snapshot(
         thread_token: String,
         messages: List<ThreadMessageDecrypted>,
@@ -1087,12 +1106,13 @@ class MailRepository @Inject constructor(
         expected_ids: Collection<String>,
         on_bodies: ((Map<String, String>) -> Unit)? = null,
     ): Result<Int> = runCatching {
+        val owner = current_cache_owner()
         val response = mail_api.get_thread_messages(thread_token)
         withContext(Dispatchers.IO) {
             val decrypted = response.messages.distinctBy { it.id }.map { msg ->
                 async(thread_decrypt_dispatcher) { decrypt_thread_message(msg) }
             }.awaitAll()
-            store_body_index(decrypted, expected_ids)
+            store_for_owner(owner) { store_body_index(decrypted, expected_ids) }
             if (on_bodies != null) {
                 val expected = expected_ids.toHashSet()
                 val bodies = decrypted.asSequence()
@@ -4022,9 +4042,12 @@ class MailRepository @Inject constructor(
 
     suspend fun persist_opened_thread(thread_token: String, messages: List<ThreadMessageDecrypted>) {
         if (messages.isEmpty()) return
+        val owner = current_cache_owner()
         withContext(Dispatchers.IO) {
-            store_message_bodies(messages)
-            store_thread_snapshot(thread_token, messages)
+            store_for_owner(owner) {
+                store_message_bodies(messages)
+                store_thread_snapshot(thread_token, messages)
+            }
             prefetch_sender_profiles(messages.map { org.astermail.android.ui.mail.displayed_sender_email(it.display_sender_email, it.sender_email) })
         }
     }
@@ -4052,6 +4075,7 @@ class MailRepository @Inject constructor(
         persist: Boolean = true,
         on_partial: ((ThreadDecryptProgress<ThreadMessageDecrypted>) -> Unit)? = null,
     ): Result<List<ThreadMessageDecrypted>> = runCatching {
+        val owner = current_cache_owner()
         val page_limit = current_thread_page_limit()
         val response = mail_api.get_thread_page(thread_token, page_limit)
         if (thread_page_states[thread_token]?.has_progressed != true) {
@@ -4063,8 +4087,10 @@ class MailRepository @Inject constructor(
             val decrypted = decrypt_thread_items(capped, on_partial)
             val healed = heal_undecryptable_thread_messages(decrypted)
             if (persist) {
-                store_message_bodies(healed)
-                store_thread_snapshot(thread_token, healed)
+                store_for_owner(owner) {
+                    store_message_bodies(healed)
+                    store_thread_snapshot(thread_token, healed)
+                }
                 prefetch_sender_profiles(healed.map { org.astermail.android.ui.mail.displayed_sender_email(it.display_sender_email, it.sender_email) })
             }
             healed
@@ -4090,6 +4116,7 @@ class MailRepository @Inject constructor(
         thread_token: String,
         known_ids: Set<String>,
     ): Result<List<ThreadMessageDecrypted>> = runCatching {
+        val owner = current_cache_owner()
         val state = thread_page_states[thread_token] ?: return@runCatching emptyList()
         val cursor = state.claim() ?: return@runCatching emptyList()
         val page = try {
@@ -4108,7 +4135,7 @@ class MailRepository @Inject constructor(
         withContext(Dispatchers.IO) {
             val decrypted = decrypt_thread_items(fresh, null)
             val healed = heal_undecryptable_thread_messages(decrypted)
-            store_message_bodies(healed)
+            store_for_owner(owner) { store_message_bodies(healed) }
             healed
         }
     }
@@ -5779,6 +5806,7 @@ class MailRepository @Inject constructor(
 
     suspend fun decrypt_single_thread_message(item: ThreadMessageItem): ThreadMessageDecrypted =
         withContext(Dispatchers.IO) {
+            val owner = current_cache_owner()
             val decrypted = decrypt_thread_message(item)
             val resolved =
                 if (needs_envelope_heal(decrypted.is_undecryptable, decrypted.is_pgp_placeholder, item.envelope_nonce) &&
@@ -5788,7 +5816,7 @@ class MailRepository @Inject constructor(
                 } else {
                     decrypted
                 }
-            store_message_bodies(listOf(resolved))
+            store_for_owner(owner) { store_message_bodies(listOf(resolved)) }
             resolved
         }
 
