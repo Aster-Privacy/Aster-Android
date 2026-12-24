@@ -3501,6 +3501,7 @@
     <string name="address_change_permanent_body">%1$s kan niet opnieuw je primaire adres worden.</string>
     <string name="address_change_pick_title">Kies je nieuwe adres</string>
     <string name="address_change_use_alias">Een van je aliassen gebruiken</string>
+    <string name="address_change_choose_alias">Kies een alias</string>
     <string name="address_change_use_new">Een nieuw adres kiezen</string>
     <string name="address_change_checking">Beschikbaarheid controleren</string>
     <string name="address_change_available">%1$s is beschikbaar</string>

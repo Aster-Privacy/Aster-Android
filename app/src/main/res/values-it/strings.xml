@@ -3527,6 +3527,7 @@
     <string name="address_change_permanent_body">%1$s non può tornare a essere il tuo indirizzo principale.</string>
     <string name="address_change_pick_title">Scegli il tuo nuovo indirizzo</string>
     <string name="address_change_use_alias">Usa uno dei tuoi alias</string>
+    <string name="address_change_choose_alias">Scegli un alias</string>
     <string name="address_change_use_new">Scegli un nuovo indirizzo</string>
     <string name="address_change_checking">Verifica della disponibilità</string>
     <string name="address_change_available">%1$s è disponibile</string>

@@ -3393,6 +3393,7 @@
     <string name="address_change_permanent_body">%1$s दोबारा आपका प्राथमिक पता नहीं बन सकता।</string>
     <string name="address_change_pick_title">अपना नया पता चुनें</string>
     <string name="address_change_use_alias">अपने किसी उपनाम का उपयोग करें</string>
+    <string name="address_change_choose_alias">कोई उपनाम चुनें</string>
     <string name="address_change_use_new">नया पता चुनें</string>
     <string name="address_change_checking">उपलब्धता जाँची जा रही है</string>
     <string name="address_change_available">%1$s उपलब्ध है</string>

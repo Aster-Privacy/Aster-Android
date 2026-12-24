@@ -3481,6 +3481,7 @@
     <string name="address_change_permanent_body">%1$s を再びメインのアドレスにすることはできません。</string>
     <string name="address_change_pick_title">新しいアドレスを選ぶ</string>
     <string name="address_change_use_alias">エイリアスから選ぶ</string>
+    <string name="address_change_choose_alias">エイリアスを選択</string>
     <string name="address_change_use_new">新しいアドレスを入力する</string>
     <string name="address_change_checking">利用できるか確認しています</string>
     <string name="address_change_available">%1$s は利用できます</string>

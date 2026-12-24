@@ -3474,6 +3474,7 @@
     <string name="address_change_permanent_body">%1$s 无法再成为您的主地址。</string>
     <string name="address_change_pick_title">选择您的新地址</string>
     <string name="address_change_use_alias">使用您的某个别名</string>
+    <string name="address_change_choose_alias">选择别名</string>
     <string name="address_change_use_new">选择一个新地址</string>
     <string name="address_change_checking">正在检查可用性</string>
     <string name="address_change_available">%1$s 可以使用</string>

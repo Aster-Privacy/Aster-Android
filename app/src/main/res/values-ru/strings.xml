@@ -3559,6 +3559,7 @@
     <string name="address_change_permanent_body">%1$s больше не сможет стать вашим основным адресом.</string>
     <string name="address_change_pick_title">Выберите новый адрес</string>
     <string name="address_change_use_alias">Использовать один из ваших псевдонимов</string>
+    <string name="address_change_choose_alias">Выберите псевдоним</string>
     <string name="address_change_use_new">Выбрать новый адрес</string>
     <string name="address_change_checking">Проверка доступности</string>
     <string name="address_change_available">%1$s доступен</string>

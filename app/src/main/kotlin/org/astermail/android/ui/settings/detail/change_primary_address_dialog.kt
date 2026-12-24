@@ -209,28 +209,13 @@ internal fun change_primary_address_dialog(
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                             )
-                            eligible_aliases.forEach { alias ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(AsterShapes.control)
-                                        .background(colors.bg_secondary, AsterShapes.control)
-                                        .clickable(role = Role.Button) { vm.use_alias(alias) }
-                                        .padding(
-                                            horizontal = AsterSpacing.md,
-                                            vertical = 10.dp,
-                                        ),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = alias,
-                                        color = colors.text_primary,
-                                        fontSize = 14.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
+                            primary_address_alias_picker(
+                                aliases = eligible_aliases,
+                                selected = eligible_aliases.firstOrNull {
+                                    it.equals(state.new_address, ignoreCase = true)
+                                },
+                                on_select = vm::use_alias,
+                            )
                         }
 
                         AsterTextField(

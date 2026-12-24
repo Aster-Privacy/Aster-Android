@@ -3502,6 +3502,7 @@
     <string name="address_change_permanent_body">%1$s kann nicht wieder Ihre primäre Adresse werden.</string>
     <string name="address_change_pick_title">Wählen Sie Ihre neue Adresse</string>
     <string name="address_change_use_alias">Einen Ihrer Aliase verwenden</string>
+    <string name="address_change_choose_alias">Alias auswählen</string>
     <string name="address_change_use_new">Neue Adresse wählen</string>
     <string name="address_change_checking">Verfügbarkeit wird geprüft</string>
     <string name="address_change_available">%1$s ist verfügbar</string>
