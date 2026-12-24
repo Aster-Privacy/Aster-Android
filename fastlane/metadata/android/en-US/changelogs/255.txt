@@ -1,11 +1,6 @@
 What's new:
-- Aster Mail supports aster.me, the new domain for Aster addresses.
-- Accept a family plan invitation in the app.
-- Add several labels at once.
-- Image theme transparency applies to message rows.
+- When you save a forwarding rule with filters, Aster Mail confirms that your filters were saved.
 
 Fixed:
-- Switching accounts shows only that account's messages.
-- Password managers no longer prompt while you write.
-- Aster Guard turns on after you finish setup.
-- You see a warning if forwarding filters aren't saved.
+- If your filters can't be confirmed, you see a warning that the rule might forward all of your mail, so you can turn it off.
+- A forwarding rule no longer appears as filtered when its filters weren't saved.
