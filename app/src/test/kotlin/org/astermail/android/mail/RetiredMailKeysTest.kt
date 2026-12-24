@@ -118,16 +118,14 @@ class RetiredMailKeysTest {
     }
 
     @Test
-    fun a_retired_vault_stops_previous_identity_keys_opening_mail() {
+    fun a_retired_vault_keeps_previous_identity_keys_opening_mail() {
         session_key_store.put_identity_key(current_identity_key)
         session_key_store.put_previous_keys(listOf(old_identity_key))
         val (ciphertext, nonce) = identity_envelope(old_identity_key)
 
         read_retired_vault()
 
-        assertThrows(Exception::class.java) {
-            repo.decrypt_envelope_identity_key(ciphertext, nonce)
-        }
+        assertEquals(envelope_json, String(repo.decrypt_envelope_identity_key(ciphertext, nonce), Charsets.UTF_8))
     }
 
     @Test

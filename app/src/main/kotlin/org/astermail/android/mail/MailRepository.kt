@@ -6403,7 +6403,11 @@ class MailRepository @Inject constructor(
         allow_legacy: Boolean = !mail_legacy_retired_now(),
     ): ByteArray {
         val ciphertext = android.util.Base64.decode(encrypted_b64, android.util.Base64.DEFAULT)
-        if (!allow_legacy) return decrypt_envelope_current_keys(ciphertext, nonce)
+        if (!allow_legacy) {
+            return open_with_current_keys(ciphertext, nonce)
+                ?: open_with_older_identity_keys(ciphertext, nonce)
+                ?: throw EnvelopeKeysMissingException()
+        }
         val identity_key = session_key_store.get_identity_key()
             ?: throw IllegalStateException("no identity key")
 
@@ -6492,7 +6496,25 @@ class MailRepository @Inject constructor(
         }
     }
 
-    private fun decrypt_envelope_current_keys(ciphertext: ByteArray, nonce: ByteArray): ByteArray {
+    private fun decrypt_envelope_current_keys(encrypted_b64: String, nonce: ByteArray): ByteArray {
+        val ciphertext = android.util.Base64.decode(encrypted_b64, android.util.Base64.DEFAULT)
+        return open_with_current_keys(ciphertext, nonce) ?: throw EnvelopeKeysMissingException()
+    }
+
+    private fun open_with_older_identity_keys(ciphertext: ByteArray, nonce: ByteArray): ByteArray? {
+        val older_keys = session_key_store.get_previous_keys().orEmpty() +
+            session_key_store.get_legacy_identity_keys().orEmpty()
+        for (older_key in older_keys.distinct().filter(::is_secret_identity_key)) {
+            val tag = identity_key_cache_tag(older_key)
+            for (version in ENVELOPE_VERSIONS) {
+                open_identity_derived(ciphertext, nonce, older_key, "prev_${tag}_$version", version, constants_retired = true)
+                    ?.let { return it }
+            }
+        }
+        return null
+    }
+
+    private fun open_with_current_keys(ciphertext: ByteArray, nonce: ByteArray): ByteArray? {
         val identity_key = session_key_store.get_identity_key()?.takeIf(::is_secret_identity_key)
         if (identity_key != null) {
             val identity_tag = identity_key_cache_tag(identity_key)
@@ -6515,7 +6537,7 @@ class MailRepository @Inject constructor(
                 write_key.fill(0)
             }
         }
-        throw EnvelopeKeysMissingException()
+        return null
     }
 
     private fun inbound_ratchet_key_sets(): List<InboundRatchetKeySet> = inbound_key_sets_from(
@@ -6915,7 +6937,7 @@ class MailRepository @Inject constructor(
         val nonce = runCatching { android.util.Base64.decode(nonce_b64, android.util.Base64.DEFAULT) }.getOrNull()
             ?: return null
         if (nonce.size != LEGACY_KEY_MATERIAL_NONCE_LENGTH) return null
-        return runCatching { decrypt_envelope_identity_key(encrypted, nonce, allow_legacy = false) }.getOrNull()
+        return runCatching { decrypt_envelope_current_keys(encrypted, nonce) }.getOrNull()
     }
 
     suspend fun strip_recovery_lanes(item_id: String): Boolean {
@@ -10623,7 +10645,7 @@ class MailRepository @Inject constructor(
             if (is_password_marker(nonce)) {
                 decrypt_envelope_pbkdf2(encrypted, allow_legacy = false)
             } else {
-                decrypt_envelope_identity_key(encrypted, nonce, allow_legacy = false)
+                decrypt_envelope_current_keys(encrypted, nonce)
             }
         }.getOrNull()
 
@@ -10764,7 +10786,7 @@ class MailRepository @Inject constructor(
 
         override fun classify_attachment_meta(encrypted: String, nonce: String): StoredRecord {
             val nonce_bytes = decode(nonce) ?: return StoredRecord.Unreadable
-            runCatching { decrypt_envelope_identity_key(encrypted, nonce_bytes, allow_legacy = false) }.getOrNull()?.let {
+            runCatching { decrypt_envelope_current_keys(encrypted, nonce_bytes) }.getOrNull()?.let {
                 it.fill(0)
                 return StoredRecord.Current
             }
