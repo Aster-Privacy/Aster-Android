@@ -26,7 +26,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
-internal class SignOutTokens(val access: String, val refresh: String?, val csrf: String?)
+internal class SignOutTokens(
+    val access: String,
+    val refresh: String?,
+    val csrf: String?,
+    val id: String = java.util.UUID.randomUUID().toString(),
+)
 
 internal suspend fun <T : Any> run_sign_out(
     wipe: suspend () -> T?,

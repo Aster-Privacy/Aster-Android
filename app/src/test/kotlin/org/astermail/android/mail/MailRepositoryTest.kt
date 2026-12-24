@@ -323,6 +323,37 @@ class MailRepositoryTest {
     }
 
     @Test
+    fun `an earlier off reading does not count while the setting is unreachable`() = runTest {
+        var online = true
+        every { session_key_store.get_user_id() } returns "user_1"
+        val guarded = require_encryption_repo {
+            if (!online) throw java.net.UnknownHostException("offline")
+            org.astermail.android.api.encryption.EncryptionSettings(require_encryption = false)
+        }
+        assertEquals(false, guarded.require_encryption_setting())
+        online = false
+        assertEquals(null, guarded.require_encryption_setting())
+        val sent = guarded.send_email(
+            to = listOf("friend@outside.example"),
+            subject = "Hi",
+            body_html = "<p>hi</p>",
+        )
+        val reaction = guarded.send_reaction("msg_1", null, null, "friend@outside.example", "x")
+        val scheduled = guarded.schedule_email(
+            subject = "Hi",
+            body_html = "<p>hi</p>",
+            to = listOf("to@astermail.org"),
+            bcc = listOf("friend@outside.example"),
+            scheduled_at = java.time.Instant.now().plus(java.time.Duration.ofDays(1)).toString(),
+        )
+        assertTrue(sent.exceptionOrNull() is EncryptionSettingUnavailableException)
+        assertTrue(reaction.exceptionOrNull() is EncryptionSettingUnavailableException)
+        assertTrue(scheduled.exceptionOrNull() is EncryptionSettingUnavailableException)
+        coVerify(exactly = 0) { send_api.react(any()) }
+        coVerify(exactly = 0) { scheduled_api.create_scheduled(any()) }
+    }
+
+    @Test
     fun `a server false does not lower the local require encryption choice`() = runTest {
         every { session_key_store.get_user_id() } returns "user_1"
         val guarded = require_encryption_repo {

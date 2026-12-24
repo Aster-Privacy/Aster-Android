@@ -8599,7 +8599,7 @@ class MailRepository @Inject constructor(
             if (account != null && current_account_id() == account) last_known_require_encryption[account] = fresh
             return RequireEncryptionFloor.effective(local, fresh) ?: fresh
         }
-        return account?.let { last_known_require_encryption[it] }
+        return account?.let { last_known_require_encryption[it] }?.takeIf { it }
             ?: throw EncryptionSettingUnavailableException(
                 context.getString(R.string.send_encryption_setting_unavailable),
                 failure,

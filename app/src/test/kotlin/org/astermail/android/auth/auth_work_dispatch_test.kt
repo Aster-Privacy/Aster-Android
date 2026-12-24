@@ -439,6 +439,178 @@ class auth_work_dispatch_test {
         coVerify(atLeast = 1) { pending_sends.clear_for_account(inactive_id) }
     }
 
+    private fun signed_in(access: String, refresh: String) {
+        var signed_in = true
+        every { token_store.access_token } answers { access.takeIf { signed_in } }
+        every { token_store.refresh_token } answers { refresh.takeIf { signed_in } }
+        every { session_key_store.get_user_id() } answers { account_id.takeIf { signed_in } }
+        coEvery { token_store.clear() } answers { signed_in = false }
+    }
+
+    @Test
+    fun signing_out_offline_keeps_the_session_for_a_later_try() = runBlocking {
+        val context = local_preferences()
+        val access = session_token(account_id, "access")
+        val refresh = session_token(account_id, "refresh")
+        signed_in(access, refresh)
+        val auth = repository(AccountStore(), SessionSnapshotStore(context))
+        var scheduled = 0
+        var online = false
+        val plans = mutableListOf<SignOutPlan>()
+        auth.schedule_sign_out_retry = { scheduled++ }
+        auth.send_sign_out = { _, plan ->
+            plans += plan
+            if (online) SignOutOutcome.Ended else SignOutOutcome.TryAgain
+        }
+
+        auth.logout()
+
+        val held = PendingSignOutStore(context).all().single()
+        assertEquals(access, held.access)
+        assertEquals(refresh, held.refresh)
+        assertEquals(1, scheduled)
+        assertEquals(null, token_store.access_token)
+        assertFalse(auth.retry_pending_sign_outs())
+        assertEquals(1, PendingSignOutStore(context).all().size)
+        online = true
+        assertTrue(auth.retry_pending_sign_outs())
+        assertTrue(PendingSignOutStore(context).all().isEmpty())
+        assertTrue(plans.last().release_slot)
+    }
+
+    @Test
+    fun a_finished_sign_out_keeps_nothing() = runBlocking {
+        val context = local_preferences()
+        signed_in(session_token(account_id, "access"), session_token(account_id, "refresh"))
+        val auth = repository(AccountStore(), SessionSnapshotStore(context))
+        var held_while_sending = 0
+        auth.schedule_sign_out_retry = {}
+        auth.send_sign_out = { _, _ ->
+            held_while_sending = PendingSignOutStore(context).all().size
+            SignOutOutcome.Ended
+        }
+
+        auth.logout()
+
+        assertEquals(1, held_while_sending)
+        assertTrue(PendingSignOutStore(context).all().isEmpty())
+    }
+
+    @Test
+    fun removing_an_inactive_account_offline_keeps_its_session_for_a_later_try() = runBlocking {
+        val context = local_preferences()
+        val snapshots = SessionSnapshotStore(context)
+        val access = session_token(inactive_id, "access")
+        save_session(snapshots, inactive_id, access, session_token(inactive_id, "refresh"))
+        val auth = repository(two_accounts(), snapshots)
+        val sent = Channel<Unit>(Channel.UNLIMITED)
+        auth.schedule_sign_out_retry = {}
+        auth.send_sign_out = { _, _ ->
+            sent.send(Unit)
+            throw java.io.IOException("offline")
+        }
+
+        auth.remove_stored_account(inactive_id)
+        withTimeout(5_000L) { sent.receive() }
+
+        assertFalse(snapshots.has(inactive_id))
+        assertEquals(access, PendingSignOutStore(context).all().single().access)
+    }
+
+    @Test
+    fun a_later_try_keeps_the_account_slot_when_signed_in_again() = runBlocking {
+        val context = local_preferences()
+        PendingSignOutStore(context).hold(SignOutTokens(session_token(account_id, "old"), "refresh", null))
+        val auth = repository(AccountStore(), SessionSnapshotStore(context))
+        val plans = mutableListOf<SignOutPlan>()
+        auth.send_sign_out = { _, plan ->
+            plans += plan
+            SignOutOutcome.Ended
+        }
+
+        assertTrue(auth.retry_pending_sign_outs())
+
+        assertFalse(plans.single().release_slot)
+    }
+
+    @Test
+    fun a_sign_in_during_a_later_try_keeps_the_new_session_slot() = runBlocking {
+        val context = local_preferences()
+        var signed_in = false
+        every { session_key_store.get_user_id() } answers { account_id.takeIf { signed_in } }
+        PendingSignOutStore(context).hold(SignOutTokens(session_token(account_id, "old"), "refresh", null))
+        val auth = repository(AccountStore(), SessionSnapshotStore(context))
+        val checks = mutableListOf<Boolean>()
+        auth.send_sign_out = { _, plan ->
+            checks += plan.may_release()
+            signed_in = true
+            checks += plan.may_release()
+            SignOutOutcome.Ended
+        }
+
+        assertTrue(auth.retry_pending_sign_outs())
+
+        assertEquals(listOf(true, false), checks)
+        coVerify(exactly = 0) { token_store.clear() }
+    }
+
+    @Test
+    fun a_later_try_uses_the_tokens_saved_last_and_only_its_own_entry() = runBlocking {
+        val context = local_preferences()
+        val held = PendingSignOutStore(context)
+        held.hold(SignOutTokens(session_token(account_id, "one"), "refresh-1", null, "one"))
+        held.hold(SignOutTokens(session_token(inactive_id, "two"), "refresh-2", null, "two"))
+        val auth = repository(AccountStore(), SessionSnapshotStore(context))
+        val sent = mutableListOf<String?>()
+        auth.send_sign_out = { tokens, _ ->
+            sent += tokens.refresh
+            held.update(SignOutTokens(tokens.access, "renewed", null, tokens.id))
+            SignOutOutcome.TryAgain
+        }
+
+        assertFalse(auth.retry_pending_sign_outs("one"))
+        assertFalse(auth.retry_pending_sign_outs("one"))
+        assertTrue(auth.retry_pending_sign_outs("gone"))
+
+        assertEquals(listOf<String?>("refresh-1", "renewed"), sent)
+        assertEquals("refresh-2", held.find("two")?.refresh)
+    }
+
+    @Test
+    fun signing_out_everywhere_offline_keeps_one_entry_for_each_account() = runBlocking {
+        val context = local_preferences()
+        val snapshots = SessionSnapshotStore(context)
+        val current_access = session_token(account_id, "access")
+        val inactive_access = session_token(inactive_id, "access")
+        save_session(snapshots, inactive_id, inactive_access, session_token(inactive_id, "refresh"))
+        signed_in(current_access, session_token(account_id, "refresh"))
+        every { session_key_store.has_sealed_values() } returns true
+        val auth = repository(two_accounts(), snapshots)
+        val scheduled = mutableListOf<String>()
+        auth.schedule_sign_out_retry = { scheduled += it }
+        auth.send_sign_out = { _, _ -> SignOutOutcome.TryAgain }
+
+        assertTrue(auth.logout_all().isSuccess)
+
+        val held = PendingSignOutStore(context).all()
+        assertEquals(setOf(current_access, inactive_access), held.map { it.access }.toSet())
+        assertEquals(2, held.size)
+        assertEquals(held.map { it.id }.toSet(), scheduled.toSet())
+    }
+
+    @Test
+    fun deleting_the_account_keeps_no_session_for_a_later_try() = runBlocking {
+        val context = local_preferences()
+        signed_in(session_token(account_id, "access"), session_token(account_id, "refresh"))
+        every { session_key_store.get_password_salt() } answers { ByteArray(32) { 7 } }
+        val auth = repository(AccountStore(), SessionSnapshotStore(context))
+        auth.schedule_sign_out_retry = {}
+
+        assertTrue(auth.delete_account("current-password").isSuccess)
+
+        assertTrue(PendingSignOutStore(context).all().isEmpty())
+    }
+
     @Test
     fun locking_and_signing_out_clear_calendar_data_and_ignore_late_loads() {
         val store = StorageModule.provide_session_key_store(local_preferences())
