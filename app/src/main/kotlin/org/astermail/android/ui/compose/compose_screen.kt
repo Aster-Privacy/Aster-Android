@@ -22,7 +22,6 @@
 package org.astermail.android.ui.compose
 
 import org.astermail.android.ui.common.no_autofill
-import org.astermail.android.ui.common.remember_multiple_image_picker
 import org.astermail.android.ui.mail.with_account_week_start
 import org.astermail.android.ui.common.aster_modal_sheet
 import org.astermail.android.ui.common.vertical_scroll_with_indicator
@@ -44,8 +43,6 @@ import org.astermail.android.design.components.aster_menu
 import org.astermail.android.BuildConfig
 import android.net.Uri
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
@@ -1503,8 +1500,8 @@ private fun compose_screen_content(
         }
     }
 
-    suspend fun attach_uris(uris: List<Uri>) {
-        if (uris.isEmpty()) return
+    suspend fun attach_uris(uris: List<Uri>): Boolean {
+        if (uris.isEmpty()) return true
         send_error = null
         val existing_names = attachments.map { it.name }.toMutableSet()
         var running_total = attachments.sumOf { it.size } + inline_images.sumOf { it.size }
@@ -1559,10 +1556,11 @@ private fun compose_screen_content(
         org.astermail.android.share.release_share_imports(rejected)
         if (accepted.isNotEmpty()) attachments = attachments + accepted
         if (error != null) send_error = error
+        return error == null
     }
 
-    LaunchedEffect(share_payload) {
-        attach_uris(share_payload?.stream_uris.orEmpty())
+    val attachment_sources = remember_compose_attachment_sources(scope, pending_images, share_payload) { uris ->
+        attach_uris(uris)
     }
 
     val forward_source = remember(effective_mode, reply_to, thread_state.messages) {
@@ -1622,16 +1620,6 @@ private fun compose_screen_content(
                 format_file_size(AttachmentLimits.total_max_bytes()),
             )
         }
-    }
-
-    val file_picker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenMultipleDocuments(),
-    ) { uris ->
-        scope.launch { attach_uris(uris) }
-    }
-
-    val image_picker = remember_multiple_image_picker(include_videos = true) { uris ->
-        scope.launch { attach_uris(uris) }
     }
 
     fun has_unsaved_changes(): Boolean = compose_has_unsaved_changes(
@@ -3695,11 +3683,11 @@ private fun compose_screen_content(
             on_close = { show_attach_sheet = false },
             on_pick_file = {
                 close_attach_sheet()
-                file_picker.launch(arrayOf("*/*"))
+                attachment_sources.file_picker.launch(arrayOf("*/*"))
             },
             on_pick_photo = {
                 close_attach_sheet()
-                image_picker.launch()
+                attachment_sources.image_picker.launch()
             },
         )
     }
