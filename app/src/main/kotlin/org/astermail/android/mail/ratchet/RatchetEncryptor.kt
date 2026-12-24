@@ -969,7 +969,8 @@ class RatchetEncryptor @Inject constructor(
         sender_email: String = "",
     ): RecipientEncryption? {
         require_owner(recipient_email)
-        var state = state_store.load(conversation_id)
+        val loaded_state = state_store.load(conversation_id)
+        var state = loaded_state
         if (state != null && state.bootstrap == null) {
             state = null
         }
@@ -1324,7 +1325,7 @@ class RatchetEncryptor @Inject constructor(
         }
 
         require_owner(recipient_email)
-        state_store.save(state)
+        state_store.save_replacing(loaded_state, state)
         require_owner(recipient_email)
         syncer.sync(conversation_id, state)
 

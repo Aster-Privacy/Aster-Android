@@ -101,6 +101,71 @@ object RatchetStateMerge {
             a.dh_remote_public == b.dh_remote_public &&
             constant_time_equals(a.root_key, b.root_key)
 
+    fun shares_session_sender(a: RatchetState, b: RatchetState): Boolean {
+        val first = session_peer_key(a)
+        val second = session_peer_key(b)
+        if (first != null && second != null) return LaneReplay.same_key_text(first, second)
+        return a.created_at > 0L && a.created_at == b.created_at
+    }
+
+    fun same_session(a: RatchetState, b: RatchetState): Boolean {
+        if (a.conversation_id != b.conversation_id) return false
+        if (same_epoch(a, b)) return true
+        val first = session_peer_key(a)
+        val second = session_peer_key(b)
+        return a.created_at == b.created_at &&
+            (first == null || second == null || LaneReplay.same_key_text(first, second))
+    }
+
+    fun archived_session_supersedes(archived: RatchetState, active: RatchetState?): Boolean =
+        active == null || archived.created_at > active.created_at
+
+    private fun chain_already_used(copy: RatchetState, known: RatchetState): Boolean {
+        val chain = copy.dh_remote_public ?: return false
+        if (known.chain_key_recv != null &&
+            known.dh_remote_public == chain &&
+            known.recv_message_number > copy.recv_message_number
+        ) {
+            return true
+        }
+        return known.consumed_message_keys.any {
+            it.dh_public == chain && it.message_number >= copy.recv_message_number
+        }
+    }
+
+    fun pending_copy(copy: RatchetState, known: List<RatchetState>): RatchetState {
+        var pending = copy
+        for (state in known) {
+            if (state.conversation_id != copy.conversation_id) continue
+            pending = pending.copy(
+                chain_key_recv = pending.chain_key_recv.takeUnless { chain_already_used(pending, state) },
+                skipped_message_keys = remote_keys_still_pending(state, pending, state.consumed_message_keys)
+                    .toMutableList(),
+            )
+        }
+        return pending
+    }
+
+    fun resume_archived(archived: RatchetState, copy: RatchetState): RatchetState {
+        val merged = merge(archived, copy)
+        if (merged.chain_key_recv != null || merged.dh_remote_public != archived.dh_remote_public) return merged
+        return merged.copy(
+            chain_key_recv = archived.chain_key_recv,
+            recv_message_number = archived.recv_message_number,
+        )
+    }
+
+    fun session_left_by_merge(
+        local: RatchetState,
+        remote: RatchetState,
+        remote_versioned: Boolean = true,
+    ): RatchetState? {
+        if (local.conversation_id != remote.conversation_id) return null
+        if (same_epoch(local, remote) || shares_session_sender(local, remote)) return null
+        if (pick_winner(local, remote, remote_versioned) === remote) return local
+        return if (remote_versioned) pending_copy(remote, listOf(local)) else null
+    }
+
     private fun constant_time_equals(a: String, b: String): Boolean {
         val left = a.toByteArray(Charsets.UTF_8)
         val right = b.toByteArray(Charsets.UTF_8)
@@ -137,11 +202,20 @@ object RatchetStateMerge {
 
         if (!same_epoch(local, remote)) {
             val winner = pick_winner(local, remote, remote_versioned)
-            val keep_local_skipped = !remote_versioned && winner === local
+            val same_sender = shares_session_sender(local, remote)
+            val kept_skipped = when {
+                winner === local && (!remote_versioned || !same_sender) -> local_skipped
+                same_sender -> skipped
+                else -> merge_skipped_keys(remote_keys_still_pending(local, remote, consumed), emptyList())
+            }
             return winner.copy(
-                skipped_message_keys = if (keep_local_skipped) local_skipped else skipped,
+                skipped_message_keys = kept_skipped,
                 updated_at = updated_at,
-                remote_identity_key = local.remote_identity_key ?: remote.remote_identity_key,
+                remote_identity_key = if (same_sender) {
+                    local.remote_identity_key ?: remote.remote_identity_key
+                } else {
+                    winner.remote_identity_key
+                },
                 header_bound = local.header_bound || remote.header_bound,
                 key_committed = local.key_committed || remote.key_committed,
                 consumed_message_keys = consumed,

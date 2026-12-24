@@ -65,7 +65,56 @@ class RatchetStateStore @Inject constructor(
     }
 
     suspend fun delete(conversation_id: String): Unit = mutex.withLock {
-        prefs.edit().remove(key_for(conversation_id)).commit()
+        prefs.edit().remove(key_for(conversation_id)).remove(archive_key_for(conversation_id)).commit()
+    }
+
+    suspend fun load_archived(conversation_id: String): List<RatchetState> = mutex.withLock {
+        read_archive(conversation_id).map { it.state }
+    }
+
+    suspend fun archive(state: RatchetState, keep_progress: Boolean = false): Unit = mutex.withLock {
+        val entries = read_archive(state.conversation_id)
+        val previous = entries.firstOrNull { RatchetStateMerge.same_session(it.state, state) }
+        val copy = if (keep_progress) RatchetStateMerge.pending_copy(state, entries.map { it.state }) else state
+        val combined = when {
+            previous == null -> copy
+            keep_progress -> RatchetStateMerge.resume_archived(previous.state, copy)
+            else -> RatchetStateMerge.merge(copy, previous.state)
+        }
+        val entry = ArchivedRatchetState(combined, previous?.archived_at ?: System.currentTimeMillis())
+        val kept = (listOf(entry) + entries.filterNot { it === previous })
+            .sortedByDescending { it.archived_at }
+            .take(max_archived_sessions)
+        write_archive(state.conversation_id, kept)
+    }
+
+    suspend fun forget_archived(state: RatchetState): Unit = mutex.withLock {
+        val entries = read_archive(state.conversation_id)
+        val kept = entries.filterNot { RatchetStateMerge.same_session(it.state, state) }
+        if (kept.size != entries.size) write_archive(state.conversation_id, kept)
+    }
+
+    private fun read_archive(conversation_id: String): List<ArchivedRatchetState> {
+        val raw = prefs.getString(archive_key_for(conversation_id), null) ?: return emptyList()
+        val oldest = System.currentTimeMillis() - max_archived_age_ms
+        return try {
+            json.decodeFromString<List<ArchivedRatchetState>>(raw).filter {
+                it.archived_at >= oldest &&
+                    it.state.conversation_id == conversation_id &&
+                    DoubleRatchet.is_well_formed(it.state)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            emptyList()
+        }
+    }
+
+    private fun write_archive(conversation_id: String, entries: List<ArchivedRatchetState>) {
+        val key = archive_key_for(conversation_id)
+        val editor = prefs.edit()
+        if (entries.isEmpty()) editor.remove(key) else editor.putString(key, json.encodeToString(entries))
+        editor.commit()
     }
 
     suspend fun sync_floor(conversation_id: String): Long = mutex.withLock {
@@ -200,10 +249,14 @@ class RatchetStateStore @Inject constructor(
 
     private fun key_for(conversation_id: String): String = scope() + "ratchet_state_$conversation_id"
 
+    private fun archive_key_for(conversation_id: String): String = scope() + "ratchet_archive_$conversation_id"
+
     private fun floor_key_for(conversation_id: String): String = scope() + "ratchet_sync_floor_$conversation_id"
 
     companion object {
         const val prefs_name = "aster_ratchet_state_v1"
+        private const val max_archived_sessions = 2
+        private const val max_archived_age_ms = 30L * 24 * 60 * 60 * 1000
 
         fun sealed_store(context: android.content.Context) =
             org.astermail.android.storage.SealedPrefs(SecurePrefs.open(context, prefs_name), prefs_name)
@@ -251,6 +304,12 @@ class RatchetStateStore @Inject constructor(
                 }
             }
     }
+}
+
+internal suspend fun RatchetStateStore.save_replacing(previous: RatchetState?, next: RatchetState) {
+    if (previous != null && !RatchetStateMerge.same_session(previous, next)) archive(previous)
+    save(next)
+    forget_archived(next)
 }
 
 class RatchetSyncKeys(
