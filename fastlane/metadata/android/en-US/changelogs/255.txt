@@ -1,0 +1,6 @@
+What's new:
+- When you save a forwarding rule with filters, Aster Mail confirms that your filters were saved.
+
+Fixed:
+- If your filters can't be confirmed, you see a warning that the rule might forward all of your mail, so you can turn it off.
+- A forwarding rule no longer appears as filtered when its filters weren't saved.
