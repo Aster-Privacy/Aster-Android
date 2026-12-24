@@ -23,6 +23,7 @@ package org.astermail.android.auth
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
@@ -30,14 +31,21 @@ import io.mockk.mockkConstructor
 import io.mockk.mockkObject
 import io.mockk.runs
 import io.mockk.unmockkAll
+import io.mockk.verify
 import java.io.File
+import java.util.Base64
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.astermail.android.api.auth.AuthApi
 import org.astermail.android.api.auth.LoginResponse
 import org.astermail.android.api.billing.PlanLimitsResponse
@@ -63,6 +71,10 @@ import org.astermail.android.storage.SessionSnapshot
 import org.astermail.android.storage.SessionSnapshotStore
 import org.astermail.android.storage.StoredAccount
 import org.astermail.android.storage.TokenStore
+import org.astermail.android.storage.contacts.ContactCacheDao
+import org.astermail.android.storage.contacts.ContactGroupCacheDao
+import org.astermail.android.storage.outbox.PendingSendDao
+import org.astermail.android.storage.outbox.PendingSendEntity
 import org.astermail.android.storage.search.AsterDatabase
 import org.astermail.android.ui.mail.remote_image_cache
 import org.astermail.android.ui.mail.remote_image_cache_store
@@ -119,6 +131,7 @@ class auth_work_dispatch_test {
     private fun repository(
         accounts: AccountStore = account_store,
         snapshots: SessionSnapshotStore = session_snapshot_store,
+        database: AsterDatabase = mockk(relaxed = true),
     ) = AuthRepository(
         auth_api = auth_api,
         recovery_api = mockk(relaxed = true),
@@ -131,7 +144,7 @@ class auth_work_dispatch_test {
         token_store = token_store,
         session_key_store = session_key_store,
         account_store = accounts,
-        database_provider = mockk<AsterDatabase>(relaxed = true).let { database -> dagger.Lazy { database } },
+        database_provider = dagger.Lazy { database },
         session_snapshot_store = snapshots,
         trusted_device_store = mockk(relaxed = true),
         mail_repository = mail_repository,
@@ -239,6 +252,191 @@ class auth_work_dispatch_test {
         assertFalse(snapshots.has(account_id))
         assertFalse(snapshots.has("other"))
         assertEquals(0, accounts.count())
+    }
+
+    private val inactive_id = "1a2b3c4d-5e6f-4a5b-8c7d-9e0f1a2b3c4d"
+
+    private fun session_token(subject: String, nonce: String): String {
+        val encoder = Base64.getUrlEncoder().withoutPadding()
+        val header = encoder.encodeToString("{\"alg\":\"none\"}".toByteArray())
+        val body = encoder.encodeToString("{\"sub\":\"$subject\",\"jti\":\"$nonce\"}".toByteArray())
+        return "$header.$body.sig"
+    }
+
+    private fun save_session(snapshots: SessionSnapshotStore, id: String, access: String, refresh: String) {
+        snapshots.save(
+            account_id = id,
+            token_access = access,
+            token_refresh = refresh,
+            csrf_token = "csrf-$id",
+            session_key = null,
+            passphrase = null,
+            identity_key = null,
+            encrypted_vault = null,
+            vault_nonce = null,
+            password_salt = null,
+            user_id = id,
+            user_email = null,
+            recovery_codes = null,
+            previous_keys = null,
+            legacy_keks = null,
+        )
+    }
+
+    private fun two_accounts(): AccountStore = AccountStore().also { accounts ->
+        for (id in listOf(inactive_id, account_id)) {
+            accounts.add_or_update(StoredAccount(id, "$id@example.invalid", added_at = 1L), max_accounts = 2)
+        }
+    }
+
+    private fun queued_send(id: String, owner: String) = PendingSendEntity(
+        id = id,
+        to_json = "[]",
+        cc_json = "[]",
+        bcc_json = "[]",
+        subject = "",
+        body_html = "",
+        sender_email = null,
+        sender_display_name = null,
+        thread_token = null,
+        expires_at = null,
+        expiry_password = null,
+        attachments_json = "[]",
+        sender_alias_hash = null,
+        suppress_branding = null,
+        draft_id = null,
+        fire_at_ms = 0L,
+        status = "pending",
+        created_at_ms = 0L,
+        account_id = owner,
+    )
+
+    @Test
+    fun removing_an_inactive_account_signs_out_its_own_session_once() = runBlocking {
+        val snapshots = SessionSnapshotStore(local_preferences())
+        val accounts = two_accounts()
+        val access = session_token(inactive_id, "access")
+        val refresh = session_token(inactive_id, "refresh")
+        save_session(snapshots, inactive_id, access, refresh)
+        save_session(snapshots, account_id, session_token(account_id, "access"), session_token(account_id, "refresh"))
+        val sent = Channel<SignOutTokens>(Channel.UNLIMITED)
+        val auth = repository(accounts, snapshots)
+        auth.notify_removed_session = { sent.send(it) }
+
+        auth.remove_stored_account(account_id)
+        auth.remove_stored_account(inactive_id)
+
+        val tokens = withTimeout(5_000L) { sent.receive() }
+        assertEquals(access, tokens.access)
+        assertEquals(refresh, tokens.refresh)
+        assertEquals("csrf-$inactive_id", tokens.csrf)
+        delay(100L)
+        assertTrue(sent.tryReceive().isFailure)
+        assertFalse(snapshots.has(inactive_id))
+        assertTrue(snapshots.has(account_id))
+        assertEquals(listOf(account_id), accounts.get_all().map { it.id })
+        coVerify(exactly = 0) { token_store.clear() }
+        verify(exactly = 0) { session_key_store.clear() }
+    }
+
+    @Test
+    fun removing_an_inactive_account_never_uses_another_accounts_tokens() = runBlocking {
+        val snapshots = SessionSnapshotStore(local_preferences())
+        val foreign = session_token(account_id, "access")
+        val own = session_token(inactive_id, "access")
+        val shared = session_token(inactive_id, "shared")
+        val cases = listOf(foreign to foreign, own to foreign, foreign to own, "opaque" to "opaque", shared to own, own to shared)
+        every { token_store.access_token } returns shared
+        every { token_store.refresh_token } returns shared
+        val sent = Channel<SignOutTokens>(Channel.UNLIMITED)
+        for ((access, refresh) in cases) {
+            val accounts = two_accounts()
+            save_session(snapshots, inactive_id, access, refresh)
+            val auth = repository(accounts, snapshots)
+            auth.notify_removed_session = { sent.send(it) }
+            auth.remove_stored_account(inactive_id)
+            assertFalse(snapshots.has(inactive_id))
+            assertEquals(1, accounts.count())
+        }
+        delay(200L)
+        assertTrue(sent.tryReceive().isFailure)
+    }
+
+    @Test
+    fun removing_an_inactive_account_does_not_wait_for_the_server() = runBlocking {
+        val snapshots = SessionSnapshotStore(local_preferences())
+        for (stalls in listOf(true, false)) {
+            val accounts = two_accounts()
+            save_session(
+                snapshots,
+                inactive_id,
+                session_token(inactive_id, "access"),
+                session_token(inactive_id, "refresh"),
+            )
+            val started = CompletableDeferred<Unit>()
+            val auth = repository(accounts, snapshots)
+            auth.notify_removed_session = {
+                started.complete(Unit)
+                if (stalls) awaitCancellation() else throw java.io.IOException("offline")
+            }
+            withTimeout(5_000L) { auth.remove_stored_account(inactive_id) }
+            assertFalse(snapshots.has(inactive_id))
+            assertEquals(1, accounts.count())
+            withTimeout(5_000L) { started.await() }
+        }
+    }
+
+    @Test
+    fun removing_an_inactive_account_clears_its_queued_mail_and_contacts_only() = runBlocking {
+        val context = local_preferences()
+        val database = mockk<AsterDatabase>(relaxed = true)
+        val pending_sends = mockk<PendingSendDao>(relaxed = true)
+        val contacts = mockk<ContactCacheDao>(relaxed = true)
+        val contact_groups = mockk<ContactGroupCacheDao>(relaxed = true)
+        every { database.pending_send_dao() } returns pending_sends
+        every { database.contact_cache_dao() } returns contacts
+        every { database.contact_group_cache_dao() } returns contact_groups
+        coEvery { pending_sends.get_owned_by(inactive_id) } returns
+            listOf(queued_send("queued_inactive", inactive_id))
+        val files = File(context.filesDir, OUTBOX_ATTACHMENTS_DIR_NAME).apply { mkdirs() }
+        val removed = File(files, "queued_inactive.json").apply { writeText("{}") }
+        val kept = File(files, "queued_active.json").apply { writeText("{}") }
+
+        repository(two_accounts(), SessionSnapshotStore(context), database).remove_stored_account(inactive_id)
+
+        coVerify(exactly = 1) { pending_sends.clear_for_account(inactive_id) }
+        coVerify(exactly = 1) { contacts.clear_for_account(inactive_id) }
+        coVerify(exactly = 1) { contact_groups.clear_for_account(inactive_id) }
+        coVerify(exactly = 0) { pending_sends.clear_for_account(account_id) }
+        coVerify(exactly = 0) { contacts.clear_for_account(account_id) }
+        coVerify(exactly = 0) { contact_groups.clear_for_account(account_id) }
+        coVerify(exactly = 0) { pending_sends.clear_all() }
+        assertFalse(removed.exists())
+        assertTrue(kept.exists())
+        kept.delete()
+        Unit
+    }
+
+    @Test
+    fun signing_out_everywhere_also_ends_sessions_that_could_not_be_restored() = runBlocking {
+        val snapshots = SessionSnapshotStore(local_preferences())
+        val accounts = two_accounts()
+        val access = session_token(inactive_id, "access")
+        save_session(snapshots, inactive_id, access, session_token(inactive_id, "refresh"))
+        every { session_key_store.has_sealed_values() } returns true
+        val database = mockk<AsterDatabase>(relaxed = true)
+        val pending_sends = mockk<PendingSendDao>(relaxed = true)
+        every { database.pending_send_dao() } returns pending_sends
+        val sent = Channel<SignOutTokens>(Channel.UNLIMITED)
+        val auth = repository(accounts, snapshots, database)
+        auth.notify_removed_session = { sent.send(it) }
+
+        assertTrue(auth.logout_all().isSuccess)
+
+        assertEquals(access, withTimeout(5_000L) { sent.receive() }.access)
+        assertFalse(snapshots.has(inactive_id))
+        assertEquals(0, accounts.count())
+        coVerify(atLeast = 1) { pending_sends.clear_for_account(inactive_id) }
     }
 
     @Test
