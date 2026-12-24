@@ -97,7 +97,6 @@
     <string name="free_forever">영원히 무료</string>
     <string name="setting_up_account">계정 설정 중</string>
     <string name="creating_encryption_keys">암호화 키 생성 중...</string>
-    <string name="encryption_keys_local_only">암호화 키는 이 기기에 로컬로 저장되며 서버로 전송되지 않습니다.</string>
 
 
     <string name="recover_your_account">계정 복구</string>

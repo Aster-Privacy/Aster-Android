@@ -97,7 +97,6 @@
     <string name="free_forever">Бесплатно навсегда</string>
     <string name="setting_up_account">Настройка вашего аккаунта</string>
     <string name="creating_encryption_keys">Создание ключей шифрования...</string>
-    <string name="encryption_keys_local_only">Ваши ключи шифрования хранятся локально на этом устройстве и никогда не передаются на наши серверы.</string>
 
 
     <string name="recover_your_account">Восстановить ваш аккаунт</string>

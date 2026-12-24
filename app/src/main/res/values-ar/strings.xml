@@ -97,7 +97,6 @@
     <string name="free_forever">مجاني للأبد</string>
     <string name="setting_up_account">جارٍ إعداد حسابك</string>
     <string name="creating_encryption_keys">جارٍ إنشاء مفاتيح التشفير...</string>
-    <string name="encryption_keys_local_only">مفاتيح التشفير الخاصة بك مخزنة محليًا على هذا الجهاز ولا يتم إرسالها أبدًا إلى خوادمنا.</string>
 
 
     <string name="recover_your_account">استرداد حسابك</string>

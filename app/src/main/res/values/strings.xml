@@ -141,7 +141,6 @@
     <string name="plan_features_format_v2">%1$s storage  -  %2$s  -  %3$s</string>
     <string name="setting_up_account">Setting up your account</string>
     <string name="creating_encryption_keys">Creating your encryption keys...</string>
-    <string name="encryption_keys_local_only">Your encryption keys are stored locally on this device and are never sent to our servers.</string>
 
     <!-- Recovery -->
 

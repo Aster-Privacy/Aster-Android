@@ -799,7 +799,7 @@ class SessionKeyStore(context: Context? = null) {
         val raw = try {
             scheduled_untagged_file.prefs?.getString(voucher_key_prefix + owner_id, null)
         } catch (t: Throwable) {
-            android.util.Log.w("SessionKeyStore", "scheduled vouchers unreadable", t)
+            android.util.Log.w("SessionKeyStore", "scheduled vouchers unreadable: ${t.javaClass.simpleName}")
             return null
         }
         val parsed = ArrayList<Pair<String, String>>()

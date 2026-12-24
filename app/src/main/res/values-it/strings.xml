@@ -97,7 +97,6 @@
     <string name="free_forever">Gratuito per sempre</string>
     <string name="setting_up_account">Configurazione del tuo account</string>
     <string name="creating_encryption_keys">Creazione delle chiavi di crittografia...</string>
-    <string name="encryption_keys_local_only">Le tue chiavi di crittografia sono archiviate localmente su questo dispositivo e non vengono mai inviate ai nostri server.</string>
 
 
     <string name="recover_your_account">Recupera il tuo account</string>

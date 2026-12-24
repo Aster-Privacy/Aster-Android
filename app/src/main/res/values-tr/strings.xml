@@ -97,7 +97,6 @@
     <string name="free_forever">Sonsuza dek ücretsiz</string>
     <string name="setting_up_account">Hesabınız kuruluyor</string>
     <string name="creating_encryption_keys">Şifreleme anahtarlarınız oluşturuluyor...</string>
-    <string name="encryption_keys_local_only">Şifreleme anahtarlarınız bu cihazda yerel olarak saklanır ve asla sunucularımıza gönderilmez.</string>
 
 
     <string name="recover_your_account">Hesabınızı kurtarın</string>
