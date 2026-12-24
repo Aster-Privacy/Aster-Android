@@ -6865,4 +6865,61 @@ class RatchetDecryptorTest {
         assertEquals("hello kchaos", text)
         assertTrue(saved.isNotEmpty())
     }
+
+    private suspend fun open_lane_twice(
+        plaintext_cache: RatchetPlaintextCache,
+        second_key: (String) -> String,
+    ): Pair<String?, Int> {
+        val fixture = build_fixture()
+        val (body, stale_state) = lane_only_body(fixture, RecoveryLaneBinding.TRANSCRIPT)
+        val decryptor = lane_decryptor(
+            fixture,
+            stale_state,
+            plaintext_cache,
+            escrow_returning(null),
+            known_sender_store(fixture),
+        )
+        var first_key: String? = null
+        var openings = 0
+        mockkObject(RecoveryLane)
+        try {
+            every { RecoveryLane.open(any(), any(), any(), any(), any(), any()) } answers {
+                val key = callOriginal()
+                val earlier = first_key
+                if (earlier != null && openings == 1) {
+                    openings += 1
+                    second_key(earlier)
+                } else {
+                    if (key != null && earlier == null) {
+                        first_key = key
+                        openings += 1
+                    }
+                    key
+                }
+            }
+            val opened = decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_lane_keys")
+            return opened to openings
+        } finally {
+            unmockkObject(RecoveryLane)
+        }
+    }
+
+    @Test
+    fun `a recovery lane that opens to two message keys stays closed`() = runTest {
+        val plaintext_cache = mockk<RatchetPlaintextCache>(relaxed = true)
+
+        val (text, openings) = open_lane_twice(plaintext_cache) { RatchetCrypto.b64_encode(ByteArray(32) { 7 }) }
+
+        assertEquals(2, openings)
+        assertEquals(RATCHET_UNDECRYPTABLE_SENTINEL, text)
+        coVerify(exactly = 0) { plaintext_cache.put("msg_lane_keys", "third message", any(), any(), any()) }
+    }
+
+    @Test
+    fun `a recovery lane that opens to the same message key twice is shown`() = runTest {
+        val (text, openings) = open_lane_twice(mockk(relaxed = true)) { it }
+
+        assertEquals(2, openings)
+        assertEquals("third message", text)
+    }
 }
