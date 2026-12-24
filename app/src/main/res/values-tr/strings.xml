@@ -3501,6 +3501,7 @@
     <string name="address_change_permanent_body">%1$s yeniden birincil adresiniz olamaz.</string>
     <string name="address_change_pick_title">Yeni adresinizi seçin</string>
     <string name="address_change_use_alias">Takma adlarınızdan birini kullanın</string>
+    <string name="address_change_choose_alias">Bir takma ad seçin</string>
     <string name="address_change_use_new">Yeni bir adres seçin</string>
     <string name="address_change_checking">Uygunluk kontrol ediliyor</string>
     <string name="address_change_available">%1$s kullanılabilir</string>
@@ -3525,6 +3526,9 @@
     <string name="address_change_resend">Yeni kod gönder</string>
     <string name="address_change_resend_in">%1$d sn sonra yeniden gönderebilirsiniz</string>
     <string name="address_change_code_resent">Aster Mail yeni bir kod gönderdi.</string>
+    <string name="address_change_open_inbox">Gelen kutusunu aç</string>
+    <string name="address_change_resume_title">Doğrulama kodunu girin</string>
+    <string name="address_change_resume_subtitle">Adresinizi %1$s olarak değiştirme işlemini tamamlayın</string>
     <string name="address_change_code_label">Onay kodu</string>
     <string name="address_change_done_title">Adresiniz artık %1$s</string>
     <string name="address_change_done_body">%1$s posta almayı ve oturum açmanızı sağlamayı sürdürür.</string>

@@ -815,7 +815,7 @@ fun MailDetailScreen(
     LaunchedEffect(thread_state.messages) {
         thread_state.messages.forEach { message ->
             val sighting = org.astermail.android.mail.locked_message_sighting_id(message.id)
-            if (message.is_undecryptable) {
+            if (org.astermail.android.mail.should_note_locked_message(message.is_undecryptable, message.is_sealed_to_missing_keys)) {
                 locked_data_vm.note_locked_item(sighting)
             } else if (!message.is_body_pending) {
                 locked_data_vm.note_item_opened(sighting)

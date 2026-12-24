@@ -3474,6 +3474,7 @@
     <string name="address_change_permanent_body">%1$s 无法再成为您的主地址。</string>
     <string name="address_change_pick_title">选择您的新地址</string>
     <string name="address_change_use_alias">使用您的某个别名</string>
+    <string name="address_change_choose_alias">选择别名</string>
     <string name="address_change_use_new">选择一个新地址</string>
     <string name="address_change_checking">正在检查可用性</string>
     <string name="address_change_available">%1$s 可以使用</string>
@@ -3498,6 +3499,9 @@
     <string name="address_change_resend">发送新验证码</string>
     <string name="address_change_resend_in">%1$d 秒后可重新发送</string>
     <string name="address_change_code_resent">Aster Mail 已发送新的验证码。</string>
+    <string name="address_change_open_inbox">打开收件箱</string>
+    <string name="address_change_resume_title">输入验证码</string>
+    <string name="address_change_resume_subtitle">完成将你的地址更改为 %1$s</string>
     <string name="address_change_code_label">确认码</string>
     <string name="address_change_done_title">您的地址现在是 %1$s</string>
     <string name="address_change_done_body">%1$s 仍会接收邮件，也仍可用于登录。</string>

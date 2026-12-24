@@ -3481,6 +3481,7 @@
     <string name="address_change_permanent_body">%1$s を再びメインのアドレスにすることはできません。</string>
     <string name="address_change_pick_title">新しいアドレスを選ぶ</string>
     <string name="address_change_use_alias">エイリアスから選ぶ</string>
+    <string name="address_change_choose_alias">エイリアスを選択</string>
     <string name="address_change_use_new">新しいアドレスを入力する</string>
     <string name="address_change_checking">利用できるか確認しています</string>
     <string name="address_change_available">%1$s は利用できます</string>
@@ -3505,6 +3506,9 @@
     <string name="address_change_resend">新しいコードを送信</string>
     <string name="address_change_resend_in">%1$d 秒後に再送信できます</string>
     <string name="address_change_code_resent">Aster Mail が新しいコードを送信しました。</string>
+    <string name="address_change_open_inbox">受信トレイを開く</string>
+    <string name="address_change_resume_title">確認コードを入力</string>
+    <string name="address_change_resume_subtitle">アドレスを %1$s に変更する手続きを完了してください</string>
     <string name="address_change_code_label">確認コード</string>
     <string name="address_change_done_title">アドレスが %1$s になりました</string>
     <string name="address_change_done_body">%1$s は引き続きメールを受信し、サインインにも使えます。</string>

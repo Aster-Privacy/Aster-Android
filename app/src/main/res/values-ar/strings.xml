@@ -3617,6 +3617,7 @@
     <string name="address_change_permanent_body">لا يمكن أن يعود %1$s عنوانك الأساسي.</string>
     <string name="address_change_pick_title">اختر عنوانك الجديد</string>
     <string name="address_change_use_alias">استخدام أحد أسمائك المستعارة</string>
+    <string name="address_change_choose_alias">اختر اسمًا مستعارًا</string>
     <string name="address_change_use_new">اختيار عنوان جديد</string>
     <string name="address_change_checking">جارٍ التحقق من التوفر</string>
     <string name="address_change_available">%1$s متاح</string>
@@ -3641,6 +3642,9 @@
     <string name="address_change_resend">إرسال رمز جديد</string>
     <string name="address_change_resend_in">يمكنك إعادة الإرسال بعد %1$d ث</string>
     <string name="address_change_code_resent">أرسل Aster Mail رمزًا جديدًا.</string>
+    <string name="address_change_open_inbox">فتح البريد الوارد</string>
+    <string name="address_change_resume_title">أدخل رمز التحقق</string>
+    <string name="address_change_resume_subtitle">أكمل تغيير عنوانك إلى %1$s</string>
     <string name="address_change_code_label">رمز التأكيد</string>
     <string name="address_change_done_title">عنوانك الآن %1$s</string>
     <string name="address_change_done_body">يواصل %1$s استقبال البريد ويظل يتيح لك تسجيل الدخول.</string>

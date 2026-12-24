@@ -494,6 +494,22 @@ class LockedDataTest {
     }
 
     @Test
+    fun an_unreadable_item_alone_does_not_show_the_inbox_banner() {
+        val status = locked_data_status(emptyList(), 0, locked_items = 1)
+
+        assertTrue(should_show_recover_data_row(status, vault_unlocked = true))
+        assertFalse(should_show_locked_data_banner(status, true, true, ""))
+        assertTrue(should_show_locked_data_banner(locked_data_status(listOf("set_1"), 0, locked_items = 1), true, true, ""))
+    }
+
+    @Test
+    fun only_messages_sealed_to_missing_keys_are_noted_as_locked() {
+        assertTrue(should_note_locked_message(is_undecryptable = true, is_sealed_to_missing_keys = true))
+        assertFalse(should_note_locked_message(is_undecryptable = true, is_sealed_to_missing_keys = false))
+        assertFalse(should_note_locked_message(is_undecryptable = false, is_sealed_to_missing_keys = true))
+    }
+
+    @Test
     fun opening_the_item_later_hides_the_row_again() = runTest {
         val sightings = MemorySightings()
         sightings.note("acct", locked_attachment_sighting_id("att-1"))

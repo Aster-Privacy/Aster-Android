@@ -3552,6 +3552,7 @@
     <string name="address_change_permanent_body">%1$s cannot become your primary address again.</string>
     <string name="address_change_pick_title">Pick your new address</string>
     <string name="address_change_use_alias">Use one of your aliases</string>
+    <string name="address_change_choose_alias">Choose an alias</string>
     <string name="address_change_use_new">Choose a new address</string>
     <string name="address_change_checking">Checking availability</string>
     <string name="address_change_available">%1$s is available</string>
@@ -3576,6 +3577,9 @@
     <string name="address_change_resend">Send a new code</string>
     <string name="address_change_resend_in">You can resend in %1$ds</string>
     <string name="address_change_code_resent">Aster Mail sent a new code.</string>
+    <string name="address_change_open_inbox">Open inbox</string>
+    <string name="address_change_resume_title">Enter verification code</string>
+    <string name="address_change_resume_subtitle">Finish changing your address to %1$s</string>
     <string name="address_change_code_label">Confirmation code</string>
     <string name="address_change_done_title">Your address is now %1$s</string>
     <string name="address_change_done_body">%1$s keeps receiving mail and still signs you in.</string>

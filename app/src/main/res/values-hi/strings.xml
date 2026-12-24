@@ -3393,6 +3393,7 @@
     <string name="address_change_permanent_body">%1$s दोबारा आपका प्राथमिक पता नहीं बन सकता।</string>
     <string name="address_change_pick_title">अपना नया पता चुनें</string>
     <string name="address_change_use_alias">अपने किसी उपनाम का उपयोग करें</string>
+    <string name="address_change_choose_alias">कोई उपनाम चुनें</string>
     <string name="address_change_use_new">नया पता चुनें</string>
     <string name="address_change_checking">उपलब्धता जाँची जा रही है</string>
     <string name="address_change_available">%1$s उपलब्ध है</string>
@@ -3417,6 +3418,9 @@
     <string name="address_change_resend">नया कोड भेजें</string>
     <string name="address_change_resend_in">%1$d सेकंड बाद फिर से भेज सकते हैं</string>
     <string name="address_change_code_resent">Aster Mail ने नया कोड भेजा।</string>
+    <string name="address_change_open_inbox">इनबॉक्स खोलें</string>
+    <string name="address_change_resume_title">पुष्टि कोड डालें</string>
+    <string name="address_change_resume_subtitle">अपना पता %1$s में बदलना पूरा करें</string>
     <string name="address_change_code_label">पुष्टिकरण कोड</string>
     <string name="address_change_done_title">आपका पता अब %1$s है</string>
     <string name="address_change_done_body">%1$s मेल पाता रहता है और आपको साइन इन करने देता रहता है।</string>
