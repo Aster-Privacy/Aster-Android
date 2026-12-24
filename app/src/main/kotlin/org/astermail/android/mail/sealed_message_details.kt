@@ -29,6 +29,7 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import org.astermail.android.api.send.ExternalAttachmentPayload
+import org.astermail.android.crypto.PgpSignatureStatus
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -232,6 +233,12 @@ internal fun carries_sealed_details(
     is_unauthenticated: Boolean,
     is_unconfirmed_sender: Boolean,
 ): Boolean = ratchet_decrypted && !is_unauthenticated && !is_unconfirmed_sender
+
+internal fun carries_signed_details(
+    text_signature: PgpSignatureStatus?,
+    is_unauthenticated: Boolean,
+    is_unconfirmed_sender: Boolean,
+): Boolean = text_signature == PgpSignatureStatus.VALID && !is_unauthenticated && !is_unconfirmed_sender
 
 internal fun DecryptedEnvelope.with_sealed_details(
     details: SealedMessageDetails?,
