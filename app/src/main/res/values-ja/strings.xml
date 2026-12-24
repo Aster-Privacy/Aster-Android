@@ -97,7 +97,6 @@
     <string name="free_forever">永久無料</string>
     <string name="setting_up_account">アカウントを設定中</string>
     <string name="creating_encryption_keys">暗号化キーを作成中...</string>
-    <string name="encryption_keys_local_only">暗号化キーはこのデバイスにローカル保存され、サーバーに送信されることはありません。</string>
 
 
     <string name="recover_your_account">アカウントの復旧</string>

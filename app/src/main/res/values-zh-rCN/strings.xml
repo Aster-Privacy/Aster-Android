@@ -97,7 +97,6 @@
     <string name="free_forever">永久免费</string>
     <string name="setting_up_account">正在设置您的账户</string>
     <string name="creating_encryption_keys">正在创建加密密钥...</string>
-    <string name="encryption_keys_local_only">您的加密密钥存储在本设备上，永远不会发送到我们的服务器。</string>
 
 
     <string name="recover_your_account">恢复您的账户</string>

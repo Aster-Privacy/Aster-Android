@@ -98,7 +98,6 @@
     <string name="free_forever">Gratis para siempre</string>
     <string name="setting_up_account">Configurando tu cuenta</string>
     <string name="creating_encryption_keys">Creando tus claves de cifrado...</string>
-    <string name="encryption_keys_local_only">Tus claves de cifrado se almacenan localmente en este dispositivo y nunca se envían a nuestros servidores.</string>
 
 
     <string name="recover_your_account">Recupera tu cuenta</string>

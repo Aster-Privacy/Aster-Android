@@ -98,7 +98,6 @@
     <string name="free_forever">Für immer kostenlos</string>
     <string name="setting_up_account">Ihr Konto wird eingerichtet</string>
     <string name="creating_encryption_keys">Ihre Verschlüsselungsschlüssel werden erstellt...</string>
-    <string name="encryption_keys_local_only">Ihre Verschlüsselungsschlüssel werden lokal auf diesem Gerät gespeichert und werden niemals an unsere Server gesendet.</string>
 
 
     <string name="recover_your_account">Stellen Sie Ihr Konto wieder her</string>

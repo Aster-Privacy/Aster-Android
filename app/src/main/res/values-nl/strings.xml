@@ -97,7 +97,6 @@
     <string name="free_forever">Voor altijd gratis</string>
     <string name="setting_up_account">Je account instellen</string>
     <string name="creating_encryption_keys">Je versleutelingssleutels worden aangemaakt...</string>
-    <string name="encryption_keys_local_only">Je versleutelingssleutels worden lokaal op dit apparaat opgeslagen en worden nooit naar onze servers verzonden.</string>
 
 
     <string name="recover_your_account">Herstel je account</string>

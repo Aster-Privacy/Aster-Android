@@ -97,7 +97,6 @@
     <string name="free_forever">Darmowy na zawsze</string>
     <string name="setting_up_account">Konfigurowanie konta</string>
     <string name="creating_encryption_keys">Tworzenie kluczy szyfrowania...</string>
-    <string name="encryption_keys_local_only">Twoje klucze szyfrowania są przechowywane lokalnie na tym urządzeniu i nigdy nie są wysyłane na nasze serwery.</string>
 
 
     <string name="recover_your_account">Odzyskaj swoje konto</string>

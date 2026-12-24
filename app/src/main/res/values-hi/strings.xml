@@ -134,7 +134,6 @@
     <string name="plan_features_format_v2">%1$s स्टोरेज  -  %2$s  -  %3$s</string>
     <string name="setting_up_account">आपका खाता सेट किया जा रहा है</string>
     <string name="creating_encryption_keys">आपकी एन्क्रिप्शन कुंजियां बन रही हैं...</string>
-    <string name="encryption_keys_local_only">आपकी एन्क्रिप्शन कुंजियां इसी डिवाइस पर सहेजी जाती हैं और हमारे सर्वर पर कभी नहीं भेजी जातीं।</string>
     <string name="recover_your_account">अपना खाता रिकवर करें</string>
     <string name="enter_email_for_recovery">उस खाते का उपयोगकर्ता नाम दर्ज करें जिसे आप रिकवर करना चाहते हैं।</string>
     <string name="email_address">ईमेल पता</string>

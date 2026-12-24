@@ -100,7 +100,6 @@
     <string name="free_forever">Gratuit pour toujours</string>
     <string name="setting_up_account">Configuration de votre compte</string>
     <string name="creating_encryption_keys">Création de vos clés de chiffrement...</string>
-    <string name="encryption_keys_local_only">Vos clés de chiffrement sont stockées localement sur cet appareil et ne sont jamais envoyées à nos serveurs.</string>
 
     <!-- Recovery -->
 
