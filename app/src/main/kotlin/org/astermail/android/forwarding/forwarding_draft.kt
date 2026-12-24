@@ -100,18 +100,39 @@ fun forwarding_address_blocker_of(draft: forwarding_draft): forwarding_address_b
     }
 }
 
-fun forwarding_filter_blocker_of(draft: forwarding_draft, access: forwarding_scope_access): rule_save_blocker? =
-    when (access) {
-        forwarding_scope_access.grouped, forwarding_scope_access.newer -> null
-        forwarding_scope_access.filter_only -> condition_save_blocker_of(draft.conditions)
+fun keeps_stored_scope(
+    draft: forwarding_draft,
+    access: forwarding_scope_access,
+    initial: forwarding_draft?,
+): Boolean {
+    val same_filter = initial != null &&
+        draft.match_mode == initial.match_mode && draft.conditions == initial.conditions
+    return when (access) {
+        forwarding_scope_access.grouped, forwarding_scope_access.newer -> true
+        forwarding_scope_access.filter_only -> draft.conditions.isEmpty() || same_filter
         forwarding_scope_access.editable ->
-            if (draft.forward_all) null else condition_save_blocker_of(draft.conditions)
+            initial != null && draft.forward_all == initial.forward_all && (draft.forward_all || same_filter)
     }
+}
 
-fun forwarding_change_of(draft: forwarding_draft, access: forwarding_scope_access): ForwardingRuleChange {
+fun forwarding_filter_blocker_of(
+    draft: forwarding_draft,
+    access: forwarding_scope_access,
+    initial: forwarding_draft?,
+): rule_save_blocker? = when {
+    keeps_stored_scope(draft, access, initial) -> null
+    access == forwarding_scope_access.editable && draft.forward_all -> null
+    else -> condition_save_blocker_of(draft.conditions)
+}
+
+fun forwarding_change_of(
+    draft: forwarding_draft,
+    access: forwarding_scope_access,
+    initial: forwarding_draft?,
+): ForwardingRuleChange {
     val addresses = clean_forwarding_addresses(draft.addresses)
-    val keeps_scope = access == forwarding_scope_access.grouped || access == forwarding_scope_access.newer
-    val sends_all = access == forwarding_scope_access.editable && draft.forward_all
+    val keeps_scope = keeps_stored_scope(draft, access, initial)
+    val sends_all = !keeps_scope && access == forwarding_scope_access.editable && draft.forward_all
     return ForwardingRuleChange(
         name = draft.name.trim().ifEmpty { addresses.joinToString(", ") }.take(forwarding_name_max_length),
         addresses = addresses,
