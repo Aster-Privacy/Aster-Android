@@ -24,11 +24,13 @@ package org.astermail.android.ui.common
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.view.View
 import android.view.WindowManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import java.util.WeakHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 object SecureScreenGuard {
@@ -42,6 +44,26 @@ object SecureScreenGuard {
 
     fun release() {
         active.updateAndGet { if (it > 0) it - 1 else 0 }
+    }
+}
+
+internal object obscured_touch_filter {
+    private class holder(val previous: Boolean, var count: Int)
+
+    private val holders = WeakHashMap<View, holder>()
+
+    fun acquire(view: View) {
+        val held = holders.getOrPut(view) { holder(view.filterTouchesWhenObscured, 0) }
+        held.count += 1
+        view.filterTouchesWhenObscured = true
+    }
+
+    fun release(view: View) {
+        val held = holders[view] ?: return
+        held.count -= 1
+        if (held.count > 0) return
+        holders.remove(view)
+        view.filterTouchesWhenObscured = held.previous
     }
 }
 
@@ -70,15 +92,13 @@ fun secure_screen() {
             WindowManager.LayoutParams.FLAG_SECURE,
         )
         val root = activity?.window?.decorView?.rootView
-        val previous_filter = root?.filterTouchesWhenObscured ?: false
-        root?.filterTouchesWhenObscured = true
+        root?.let(obscured_touch_filter::acquire)
         val own_root = view.rootView.takeIf { it !== root }
-        val previous_own_filter = own_root?.filterTouchesWhenObscured ?: false
-        own_root?.filterTouchesWhenObscured = true
+        own_root?.let(obscured_touch_filter::acquire)
         onDispose {
             SecureScreenGuard.release()
-            root?.filterTouchesWhenObscured = previous_filter
-            own_root?.filterTouchesWhenObscured = previous_own_filter
+            root?.let(obscured_touch_filter::release)
+            own_root?.let(obscured_touch_filter::release)
             (activity as? SecureFlagHost)?.enforce_secure_flag()
         }
     }

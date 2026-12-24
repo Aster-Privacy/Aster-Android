@@ -16,7 +16,7 @@
 
 package org.astermail.android.ui.common
 
-internal enum class ToastWindowAction { none, attach, raise, relayout }
+internal enum class ToastWindowAction { none, attach, raise, relayout, remove }
 
 internal enum class ToastTouchRoute { toast, host, drop }
 
@@ -51,6 +51,7 @@ internal fun toast_window_action(
 ): ToastWindowAction = when {
     !attached -> if (wants_window) ToastWindowAction.attach else ToastWindowAction.none
     !idle -> ToastWindowAction.none
+    !wants_window -> ToastWindowAction.remove
     attached_generation != generation -> ToastWindowAction.raise
     !spec_matches -> ToastWindowAction.relayout
     else -> ToastWindowAction.none
@@ -86,4 +87,5 @@ internal fun toast_window_step(
         removes = ledger.removes + 1,
     )
     ToastWindowAction.relayout -> ledger.copy(spec = spec, relayouts = ledger.relayouts + 1)
+    ToastWindowAction.remove -> ledger.copy(attached = false, spec = null, removes = ledger.removes + 1)
 }

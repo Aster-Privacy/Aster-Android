@@ -21,14 +21,21 @@ import android.content.pm.ActivityInfo
 import android.view.View
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import org.astermail.android.R
 import org.astermail.android.design.AsterTheme
 import org.astermail.android.ui.common.app_toast
 import org.astermail.android.ui.common.app_toast_host
+import org.astermail.android.ui.common.secure_screen
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TestWatcher
@@ -77,7 +84,41 @@ class ToastWindowSecureTest {
         rule.waitForIdle()
         rule.mainClock.advanceTimeBy(2_000)
         rule.waitForIdle()
-        assertEquals(0, toast_window_params()!!.flags and flag)
+        assertNull(toast_window_params())
+    }
+
+    @Test
+    fun a_second_toast_shows_after_the_first_window_is_removed() {
+        rule.setContent { AsterTheme { app_toast_host() } }
+        repeat(2) {
+            rule.runOnUiThread { app_toast.show("Saved") }
+            rule.waitUntil(5_000) { toast_window_params() != null }
+            rule.waitForIdle()
+            assertEquals(0, toast_window_params()!!.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
+
+            rule.runOnUiThread { app_toast.dismiss() }
+            rule.waitForIdle()
+            rule.mainClock.advanceTimeBy(2_000)
+            rule.waitForIdle()
+            assertNull(toast_window_params())
+        }
+    }
+
+    @Test
+    fun overlapping_secure_screens_leave_the_window_taking_touches() {
+        var first by mutableStateOf(true)
+        var second by mutableStateOf(false)
+        rule.setContent {
+            if (first) secure_screen()
+            if (second) secure_screen()
+        }
+        val root = rule.activity.window.decorView.rootView
+        rule.runOnIdle { assertTrue(root.filterTouchesWhenObscured) }
+        rule.runOnIdle { second = true }
+        rule.runOnIdle { first = false }
+        rule.runOnIdle { assertTrue(root.filterTouchesWhenObscured) }
+        rule.runOnIdle { second = false }
+        rule.runOnIdle { assertFalse(root.filterTouchesWhenObscured) }
     }
 
     private fun toast_window_params(): WindowManager.LayoutParams? {
