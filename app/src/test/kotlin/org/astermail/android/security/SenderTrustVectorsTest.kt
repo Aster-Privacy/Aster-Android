@@ -284,6 +284,18 @@ class SenderTrustVectorsTest {
         }
     }
 
+    @Test(timeout = 5000)
+    fun very_long_labels_are_refused_without_encoding() {
+        val label = buildString { for (index in 0 until 20000) append((0x4e00 + index).toChar()) }
+        assertEquals("", sender_domain_to_ascii(label.repeat(20) + ".example"))
+    }
+
+    @Test
+    fun the_longest_label_that_fits_is_kept() {
+        val ascii = sender_domain_to_ascii("a".repeat(55) + "\u00fc.example")
+        assertEquals(63, ascii.substringBefore(".").length)
+    }
+
     @Test
     fun undecodable_punycode_labels_stay_ascii() {
         assertEquals("xn--999999999.example", sender_domain_for_display("xn--999999999.example"))
