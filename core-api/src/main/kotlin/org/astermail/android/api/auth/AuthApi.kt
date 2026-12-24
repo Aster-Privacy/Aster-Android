@@ -576,9 +576,11 @@ class AuthApiImpl(private val client: ApiClient) : AuthApi {
     }
 
     override suspend fun logout() {
+        val access_token = client.session_access_token()?.takeIf { it.isNotEmpty() }
         val response = client.http.post("${client.base_url}$base/logout") {
             contentType(ContentType.Application.Json)
             attributes.put(AuthCircuitBreaker, Unit)
+            access_token?.let { header(HttpHeaders.Authorization, "Bearer $it") }
             client.get_csrf()?.let { header("X-CSRF-Token", it) }
             setBody("{}")
         }

@@ -199,6 +199,7 @@ class AuthRepository @Inject constructor(
     private val recovery_backup_floors by lazy { RecoveryBackupFloors.of(context) }
     internal var move_archived_code_wraps: () -> Boolean = { org.astermail.android.BuildConfig.MOVE_ARCHIVED_CODE_WRAPS }
     internal var fold_vault_history: () -> Boolean = { org.astermail.android.BuildConfig.FOLD_VAULT_HISTORY }
+    internal var sign_out_base_url: String = org.astermail.android.api.BuildConfig.API_BASE_URL
     internal var notify_removed_session: suspend (SignOutTokens) -> Unit = { tokens ->
         notify_server_of_sign_out(tokens, remove_account = true)
     }
@@ -2489,10 +2490,10 @@ class AuthRepository @Inject constructor(
             override suspend fun clear() {}
         }
         client = ApiClient(
-            base_url = org.astermail.android.api.BuildConfig.API_BASE_URL,
+            base_url = sign_out_base_url,
             token_provider = provider,
             initial_csrf = tokens.csrf,
-            allow_cleartext_for_test = org.astermail.android.api.BuildConfig.API_BASE_URL.startsWith("http://"),
+            allow_cleartext_for_test = sign_out_base_url.startsWith("http://"),
             device_id = org.astermail.android.api.DeviceIdStore.get(context),
             csrf_refresher = { provider.refresh()?.let { client.get_csrf() } },
         )
