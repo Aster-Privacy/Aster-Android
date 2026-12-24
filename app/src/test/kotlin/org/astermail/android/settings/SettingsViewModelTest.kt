@@ -3291,6 +3291,84 @@ class SettingsViewModelTest {
         coVerify(exactly = 0) { preferences_api.save_encrypted_preferences(any()) }
     }
 
+    private val bound_owner = "00112233-4455-6677-8899-aabbccddeeff"
+
+    private fun preferences_key(identity_key: String): ByteArray =
+        MessageDigest.getInstance("SHA-256").digest("${identity_key}astermail-preferences-v1".toByteArray())
+
+    private fun bound_server_copy(json: String, identity_key: String, version: Int) {
+        val nonce = ByteArray(12) { 7 }
+        val sealed = org.astermail.android.crypto.PreferenceRecord.seal(
+            preferences_key(identity_key),
+            nonce,
+            json.toByteArray(),
+            bound_owner,
+            version,
+        )
+        coEvery { preferences_api.get_encrypted_preferences() } returns EncryptedPreferencesResponse(
+            encrypted_preferences = Base64.getEncoder().encodeToString(sealed),
+            preferences_nonce = Base64.getEncoder().encodeToString(nonce),
+            preferences_version = version,
+        )
+    }
+
+    private fun TestScope.vm_before_the_key_changed_elsewhere(): SettingsViewModel {
+        every { session_key_store.get_user_id() } returns bound_owner
+        every { session_key_store.get_identity_key() } returns "ik-before"
+        every { session_key_store.get_previous_keys() } returns emptyList()
+        bound_server_copy("""{"color_theme":"rose"}""", "ik-before", 7)
+        val target = new_vm()
+        advanceUntilIdle()
+        assertTrue(target.state.value.preferences_authoritative)
+        assertEquals("rose", target.state.value.preferences?.color_theme)
+        bound_server_copy("""{"color_theme":"rose","web_only_setting":"keep_me"}""", "ik-after", 8)
+        return target
+    }
+
+    @Test
+    fun `theme save picks up an identity key that changed on another device`() = runTest {
+        val target = vm_before_the_key_changed_elsewhere()
+        coEvery { auth_repository.try_refresh_vault_keys() } answers {
+            every { session_key_store.get_identity_key() } returns "ik-after"
+            every { session_key_store.get_previous_keys() } returns listOf("ik-before")
+            true
+        }
+        val saved = mutableListOf<SaveVersionedPreferencesRequest>()
+        coEvery { preferences_api.save_encrypted_preferences_if_version(capture(saved)) } returns PreferencesSaveResult.SAVED
+
+        target.save_preferences(target.state.value.preferences!!.copy(color_theme = "black"))
+        advanceUntilIdle()
+
+        assertEquals(SaveStatus.SAVED, target.state.value.save_status)
+        assertEquals("black", target.state.value.preferences?.color_theme)
+        val written = saved.single()
+        assertEquals(8, written.expected_version)
+        val text = org.astermail.android.crypto.PreferenceRecord.decrypt(
+            preferences_key("ik-after"),
+            Base64.getDecoder().decode(written.preferences_nonce),
+            Base64.getDecoder().decode(written.encrypted_preferences),
+            bound_owner,
+            9,
+        ).decodeToString()
+        assertTrue(text, text.contains("\"color_theme\":\"black\""))
+        assertTrue(text, text.contains("\"web_only_setting\":\"keep_me\""))
+    }
+
+    @Test
+    fun `theme save writes nothing when a vault refresh brings no new key`() = runTest {
+        val target = vm_before_the_key_changed_elsewhere()
+        coEvery { auth_repository.try_refresh_vault_keys() } returns false
+
+        target.save_preferences(target.state.value.preferences!!.copy(color_theme = "black"))
+        advanceUntilIdle()
+
+        assertEquals(SaveStatus.ERROR, target.state.value.save_status)
+        assertEquals("rose", target.state.value.preferences?.color_theme)
+        coVerify(exactly = 1) { auth_repository.try_refresh_vault_keys() }
+        coVerify(exactly = 0) { preferences_api.save_encrypted_preferences_if_version(any()) }
+        coVerify(exactly = 0) { preferences_api.save_encrypted_preferences(any()) }
+    }
+
     private fun server_blob(blob: Pair<String, String>) {
         coEvery { preferences_api.get_encrypted_preferences() } returns
             EncryptedPreferencesResponse(

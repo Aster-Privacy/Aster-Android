@@ -8115,6 +8115,7 @@ class SettingsViewModel @Inject constructor(
                 val identity_key = await_identity_key()
                 record.check_session()
                 if (!identity_key.isNullOrBlank()) {
+                    var sealing_key: String = identity_key
                     var to_save = prefs
                     val fresh = preferences_api.get_encrypted_preferences()
                     val fresh_enc = fresh.encrypted_preferences
@@ -8126,7 +8127,15 @@ class SettingsViewModel @Inject constructor(
                         return@launch
                     }
                     if (!fresh_enc.isNullOrBlank() && !fresh_nonce.isNullOrBlank()) {
-                        val server_prefs = decrypt_preferences_after_key_load(fresh_enc, fresh_nonce, identity_key, baseline, record, revision)
+                        var server_prefs = decrypt_preferences_after_key_load(fresh_enc, fresh_nonce, identity_key, baseline, record, revision)
+                        if (server_prefs == null && auth_repository.try_refresh_vault_keys()) {
+                            val refreshed_key = await_identity_key()
+                            record.check_session()
+                            if (!refreshed_key.isNullOrBlank()) {
+                                sealing_key = refreshed_key
+                                server_prefs = decrypt_preferences_after_key_load(fresh_enc, fresh_nonce, refreshed_key, baseline, record, revision)
+                            }
+                        }
                         check(revision == null || server_prefs != null)
                         if (server_prefs != null && preferences_constant_sealed) {
                             to_save = rebase_preferences_changes(prefs_json, UserPreferences(), edit_reference ?: server_prefs, prefs)
@@ -8144,7 +8153,7 @@ class SettingsViewModel @Inject constructor(
                     }
                     val unknown_source = if (preferences_constant_sealed) null else last_preferences_raw_json
                     val payload = encode_preferences_preserving_unknown(prefs_json, to_save, unknown_source)
-                    val sealed = encrypt_preferences_payload(payload, identity_key, record, revision)
+                    val sealed = encrypt_preferences_payload(payload, sealing_key, record, revision)
                     val expected = fresh.preferences_version
                     if (revision == null) record.require_legacy() else record.check_session()
                     if (expected == null) {
