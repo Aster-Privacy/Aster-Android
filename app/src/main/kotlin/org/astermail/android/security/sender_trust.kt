@@ -133,6 +133,7 @@ private const val sender_trust_confusables_resource = "sender_trust_confusables.
 private const val max_address_length = 320
 private const val max_raw_name_length = 2048
 private const val max_trust_domain_length = 253
+private const val max_trust_label_length = 63
 private const val min_contact_name_length = 5
 
 private const val puny_base = 36
@@ -578,7 +579,7 @@ private fun is_label_code(code: Int): Boolean =
     code in 0x61..0x7a || code in 0x30..0x39 || code == 0x2d
 
 private fun is_ascii_label(label: String): Boolean {
-    if (label.isEmpty() || label.length > 63) return false
+    if (label.isEmpty() || label.length > max_trust_label_length) return false
     if (label.startsWith("-") || label.endsWith("-")) return false
     return label.all { is_label_code(it.code) }
 }
@@ -586,6 +587,7 @@ private fun is_ascii_label(label: String): Boolean {
 private fun label_to_ascii(label: String): String? {
     if (is_ascii(label)) return if (is_ascii_label(label)) label else null
     val points = code_points(label)
+    if (points.size > max_trust_label_length) return null
     for (code in points) {
         if (code < 0x80 && !is_label_code(code)) return null
         if (code >= 0x80 && in_ranges(code, separator_ranges)) return null
