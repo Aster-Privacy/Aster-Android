@@ -243,6 +243,111 @@ class PgpBodyFieldsTest {
         assertEquals(armored_stub, resolved.body_html)
     }
 
+    private val armored_html_stub = armored_stub.replace("wcBMA0", "wcBMA1")
+
+    private fun resolve_parts(
+        text: PgpDecryptionResult,
+        html: PgpDecryptionResult,
+        envelope_signature: PgpSignatureStatus = PgpSignatureStatus.NONE,
+    ) = resolve_pgp_body_fields(
+        fields(armored_stub, armored_html_stub, pgp_signature = envelope_signature),
+    ) { armor -> if (armor == armored_stub) text else html }
+
+    @Test
+    fun an_html_part_without_its_own_verified_signature_is_left_out() {
+        for (status in listOf(PgpSignatureStatus.NONE, PgpSignatureStatus.UNVERIFIED)) {
+            val resolved = resolve_parts(
+                PgpDecryptionResult("Signed text", PgpSignatureStatus.VALID),
+                PgpDecryptionResult("<p>Other</p>", status),
+            )
+
+            assertEquals("Signed text", resolved.body_text)
+            assertNull(resolved.body_html)
+            assertEquals(PgpSignatureStatus.VALID, resolved.pgp_signature)
+            assertEquals(PgpSignatureStatus.VALID, resolved.text_signature)
+        }
+    }
+
+    @Test
+    fun a_broken_html_signature_is_reported_even_when_the_part_is_left_out() {
+        val resolved = resolve_parts(
+            PgpDecryptionResult("Signed text", PgpSignatureStatus.VALID),
+            PgpDecryptionResult("<p>Other</p>", PgpSignatureStatus.INVALID),
+        )
+
+        assertEquals("Signed text", resolved.body_text)
+        assertNull(resolved.body_html)
+        assertEquals(PgpSignatureStatus.INVALID, resolved.pgp_signature)
+    }
+
+    @Test
+    fun a_text_part_without_its_own_verified_signature_is_replaced_by_the_verified_html() {
+        val resolved = resolve_parts(
+            PgpDecryptionResult("Other", PgpSignatureStatus.NONE),
+            PgpDecryptionResult("<p>Signed</p>", PgpSignatureStatus.VALID),
+        )
+
+        assertEquals("Signed", resolved.body_text)
+        assertEquals("<p>Signed</p>", resolved.body_html)
+        assertEquals(PgpSignatureStatus.VALID, resolved.pgp_signature)
+    }
+
+    @Test
+    fun two_verified_parts_are_both_kept() {
+        val resolved = resolve_parts(
+            PgpDecryptionResult("Hello", PgpSignatureStatus.VALID),
+            PgpDecryptionResult("<p>Hello</p>", PgpSignatureStatus.VALID),
+        )
+
+        assertEquals("Hello", resolved.body_text)
+        assertEquals("<p>Hello</p>", resolved.body_html)
+        assertEquals(PgpSignatureStatus.VALID, resolved.pgp_signature)
+    }
+
+    @Test
+    fun two_parts_without_a_verified_signature_are_both_kept_with_the_weaker_status() {
+        val resolved = resolve_parts(
+            PgpDecryptionResult("Hello", PgpSignatureStatus.UNVERIFIED),
+            PgpDecryptionResult("<p>Hello</p>", PgpSignatureStatus.NONE),
+        )
+
+        assertEquals("Hello", resolved.body_text)
+        assertEquals("<p>Hello</p>", resolved.body_html)
+        assertEquals(PgpSignatureStatus.NONE, resolved.pgp_signature)
+    }
+
+    @Test
+    fun a_whole_signed_message_is_not_combined_with_another_signed_part() {
+        val bundle = build_subject_bundle_text("Plan", "Signed text", null, null)
+        val other = PgpDecryptionResult("<p>Other</p>", PgpSignatureStatus.VALID)
+        val whole = PgpDecryptionResult(bundle, PgpSignatureStatus.VALID)
+
+        val from_text = resolve_parts(whole, other)
+        val from_html = resolve_parts(other, whole)
+
+        for (resolved in listOf(from_text, from_html)) {
+            assertEquals(bundle, resolved.body_text)
+            assertEquals(PgpSignatureStatus.VALID, resolved.text_signature)
+        }
+        assertNull(from_text.body_html)
+        assertEquals(bundle, from_html.body_html)
+    }
+
+    @Test
+    fun the_envelope_signature_does_not_cover_an_unsigned_inner_part() {
+        val unsigned = PgpDecryptionResult("Hello", PgpSignatureStatus.NONE)
+
+        val verified_envelope = resolve_pgp_body_fields(
+            fields(armored_stub, pgp_signature = PgpSignatureStatus.VALID),
+        ) { unsigned }
+        val broken_envelope = resolve_pgp_body_fields(
+            fields(armored_stub, pgp_signature = PgpSignatureStatus.INVALID),
+        ) { unsigned }
+
+        assertEquals(PgpSignatureStatus.NONE, verified_envelope.pgp_signature)
+        assertEquals(PgpSignatureStatus.INVALID, broken_envelope.pgp_signature)
+    }
+
     @Test
     fun the_signature_state_comes_from_the_decryption_result() {
         val valid = resolve_pgp_body_fields(fields(armored_stub)) {

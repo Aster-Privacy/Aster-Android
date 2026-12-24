@@ -240,6 +240,13 @@ internal fun carries_signed_details(
     is_unconfirmed_sender: Boolean,
 ): Boolean = text_signature == PgpSignatureStatus.VALID && !is_unauthenticated && !is_unconfirmed_sender
 
+internal fun signed_details_left_out(
+    text_signature: PgpSignatureStatus?,
+    bundle: SubjectBundle,
+    applied: SealedMessageDetails?,
+): Boolean = text_signature == PgpSignatureStatus.VALID && applied == null &&
+    (bundle.details != null || bundle.details_unusable)
+
 internal fun DecryptedEnvelope.with_sealed_details(
     details: SealedMessageDetails?,
     sealed_subject: String? = null,
