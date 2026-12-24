@@ -722,6 +722,34 @@ class AuthRepositoryKeyRepairTest {
     }
 
     @Test
+    fun profile_refresh_keeps_the_replaced_identity_key_for_older_data() = runBlocking {
+        val identity = generated_key("Identity")
+        val repository = repository_for_profile(identity, user_id) {}
+
+        repository.refresh_profile()
+
+        assertNotEquals(identity, store.get_identity_key())
+        assertTrue(store.get_previous_keys().orEmpty().contains(identity))
+    }
+
+    @Test
+    fun address_step_keeps_the_replaced_identity_key_for_older_data() = runBlocking {
+        val dotted_email = "repair.case@astermail.org"
+        val identity = generated_key("Identity")
+        store.put_identity_key(identity)
+        store.put_user_email(dotted_email)
+        seed_vault(JSONObject().put("identity_key", identity))
+        answer_publishes { RepublishPgpKeyResponse("", true) }
+        coEvery { auth_api.me() } returns UserInfo(user_id = user_id, email = dotted_email, display_name = "Repair")
+        coEvery { encryption_api.get_pgp_key_info() } returns published(identity)
+
+        build_repository().refresh_profile()
+
+        assertNotEquals(identity, store.get_identity_key())
+        assertTrue(store.get_previous_keys().orEmpty().contains(identity))
+    }
+
+    @Test
     fun account_change_during_the_profile_refresh_leaves_the_second_key_as_it_is() = runBlocking {
         val second = generated_key("Second")
         val repository = repository_for_profile(generated_key("Identity"), user_id) {

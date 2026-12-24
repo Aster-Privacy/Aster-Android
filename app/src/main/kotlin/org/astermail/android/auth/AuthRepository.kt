@@ -3198,10 +3198,12 @@ class AuthRepository @Inject constructor(
                 }
 
                 val stored = withContext(NonCancellable) {
-                    if (!store_identity_key_in_vault(updated, passphrase_bytes)) {
-                        return@withContext false
+                    val vault = store_identity_key_in_vault(updated, passphrase_bytes)
+                        ?: return@withContext false
+                    write_for_account(owner_id) {
+                        session_key_store.put_identity_key(updated)
+                        absorb_previous_keys_and_keks(vault)
                     }
-                    write_for_account(owner_id) { session_key_store.put_identity_key(updated) }
                 }
 
                 if (!stored) return false
@@ -3223,12 +3225,12 @@ class AuthRepository @Inject constructor(
     private suspend fun store_identity_key_in_vault(
         identity_key: String,
         passphrase: ByteArray,
-    ): Boolean {
+    ): org.json.JSONObject? {
         val outcome = vault_updates.update_identity(vault_updates.with_passphrase(passphrase)) { draft ->
             replace_vault_identity_key(draft.vault, identity_key)
             org.astermail.android.crypto.storage_rotation.VaultEdit.CHANGED
         }
-        return outcome is org.astermail.android.crypto.storage_rotation.VaultUpdateOutcome.Written
+        return (outcome as? org.astermail.android.crypto.storage_rotation.VaultUpdateOutcome.Written)?.vault
     }
 
     @Volatile
@@ -3802,10 +3804,12 @@ class AuthRepository @Inject constructor(
                 ) ?: return false
 
                 val stored = withContext(NonCancellable) {
-                    if (!store_identity_key_in_vault(updated, passphrase_bytes)) {
-                        return@withContext false
+                    val vault = store_identity_key_in_vault(updated, passphrase_bytes)
+                        ?: return@withContext false
+                    write_for_account(owner_id) {
+                        session_key_store.put_identity_key(updated)
+                        absorb_previous_keys_and_keks(vault)
                     }
-                    write_for_account(owner_id) { session_key_store.put_identity_key(updated) }
                 }
                 if (!stored) return false
 
