@@ -8121,6 +8121,7 @@ class MailRepository @Inject constructor(
         }
 
         val pgp_source_bytes = HashMap<String, ByteArray>()
+        val pgp_text_signatures = HashMap<String, org.astermail.android.crypto.PgpSignatureStatus>()
         val pgp_fields = resolve_pgp_body_fields(
             PgpBodyFields(body_text, body_html, envelope.pgp_encrypted, envelope.pgp_signature),
         ) { armored ->
@@ -8135,7 +8136,9 @@ class MailRepository @Inject constructor(
             )
             verify_with_outside_sender_key(armored, envelope.from_email, allow_external_pgp, settled)
                 .also { remember_pgp_bytes(pgp_source_bytes, it) }
+                .also { result -> result?.plaintext?.let { pgp_text_signatures[it] = result.signature } }
         }
+        val text_signature = pgp_text_signatures[pgp_fields.body_text]
         if (pgp_fields.body_text != body_text) {
             DecryptedMimeAttachments.keep_from_plaintext(
                 message_id,
@@ -8190,7 +8193,8 @@ class MailRepository @Inject constructor(
 
         val ratchet_verified = ratchet_decrypted && !is_unauthenticated && !is_unconfirmed_sender
         val sealed_fields_trusted =
-            carries_sealed_details(ratchet_decrypted, is_unauthenticated, is_unconfirmed_sender)
+            carries_sealed_details(ratchet_decrypted, is_unauthenticated, is_unconfirmed_sender) ||
+                carries_signed_details(text_signature, is_unauthenticated, is_unconfirmed_sender)
         val sealed_details = bundle.details.takeIf { sealed_fields_trusted }
         if (ratchet_decrypted &&
             InboundAttachmentKeyStore.register_sealed_manifest(
