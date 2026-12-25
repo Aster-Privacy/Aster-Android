@@ -293,6 +293,11 @@ object StorageWriteKey {
         return without_login_proof(store, dedupe(password_keys))
     }
 
+    fun retired_sweep_keys(store: SessionKeyStore): List<ByteArray> {
+        if (!store.legacy_storage_keys_retired()) return emptyList()
+        return without_login_proof(store, dedupe(unhashed_retired_password_keys(store)))
+    }
+
     fun retire_legacy_keys(store: SessionKeyStore, swept_keys: List<ByteArray>): Boolean {
         val hashes = retirement_hashes(swept_keys) ?: return false
         val proof_hash = store.get()?.let { proof ->

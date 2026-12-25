@@ -1239,6 +1239,18 @@ class AuthRepository @Inject constructor(
         if (enrolled && session_key_store.get_user_id() == user_id) {
             session_key_store.put(enrollment.v2)
             runCatching { save_session_snapshot(user_id) }
+            record_login_proofs(user_id, listOf(enrollment.v1, enrollment.v2))
+        }
+    }
+
+    private suspend fun record_login_proofs(user_id: String, proofs: List<ByteArray>) {
+        val ids = proofs.mapNotNull { org.astermail.android.crypto.storage_rotation.server_known_kek_id(it) }
+        if (session_key_store.get_user_id() != user_id) return
+        try {
+            org.astermail.android.crypto.storage_rotation.publish_server_known_ids(vault_updates.session(), ids)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
         }
     }
 
@@ -1331,6 +1343,7 @@ class AuthRepository @Inject constructor(
                     runCatching { save_session_snapshot(user_id) }
                 }
             }
+            record_login_proofs(user_id, listOf(current_v1, new_v1, new_v2))
             return true
         } finally {
             new_v1.fill(0)
@@ -2197,6 +2210,16 @@ class AuthRepository @Inject constructor(
                     current_password_bytes,
                     ::base64_encode,
                     retired_hashes = session_key_store.retired_storage_key_hashes(),
+                )
+                org.astermail.android.crypto.storage_rotation.record_server_known_ids(
+                    vault_obj,
+                    org.astermail.android.crypto.storage_rotation.session_login_proof_ids(
+                        session_key_store,
+                        current_password_bytes,
+                        listOf(stored_salt),
+                    ) + listOfNotNull(
+                        org.astermail.android.crypto.storage_rotation.server_known_kek_id(current_password_hash),
+                    ),
                 )
 
                 org.astermail.android.mail.ratchet.fold_local_ratchet_keys_into_vault(vault_obj, session_key_store)

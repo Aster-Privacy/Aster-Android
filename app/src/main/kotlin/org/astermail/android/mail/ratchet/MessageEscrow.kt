@@ -21,6 +21,7 @@
 
 package org.astermail.android.mail.ratchet
 
+import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -172,7 +173,7 @@ class MessageEscrow @Inject constructor(
 
     private suspend fun fetch_older(dedupe_key: String, history: RatchetStateStore.CopyHistory): String? {
         if (!history.allows_older()) return null
-        val opened = open_row(dedupe_key, aad_for(dedupe_key)) ?: return null
+        val opened = open_row(dedupe_key, aad_for(dedupe_key))?.payload ?: return null
         return try {
             if (!history.allows_older()) return null
             String(opened, Charsets.UTF_8)
@@ -185,15 +186,19 @@ class MessageEscrow @Inject constructor(
         if (dedupe_key.isBlank()) return null
         val history = state_store.copy_history(dedupe_key) ?: return null
         val opened = open_row(bound_key(dedupe_key), bound_aad_for(dedupe_key))
-        val bound = opened?.let { bytes ->
+        val bound = opened?.let { row ->
             try {
-                decode_bound_payload(bytes)
+                decode_bound_payload(row.payload)
             } finally {
-                bytes.fill(0)
+                row.payload.fill(0)
             }
         }
         if (bound != null) {
             if (!payload_matches_binding(bound, sender, conversation_id)) return null
+            if (!opened.under_write_key) {
+                if (!history.is_current()) return null
+                return EscrowedPlaintext(bound.plaintext, verified = false, unconfirmed_sender = true, flagged = bound.flagged)
+            }
             if (!history.remember()) return null
             return EscrowedPlaintext(
                 plaintext = bound.plaintext,
@@ -207,7 +212,9 @@ class MessageEscrow @Inject constructor(
         return EscrowedPlaintext(plaintext = legacy, verified = false, unconfirmed_sender = true)
     }
 
-    private suspend fun open_row(row_key: String, aad: ByteArray): ByteArray? {
+    private class OpenedRow(val payload: ByteArray, val under_write_key: Boolean)
+
+    private suspend fun open_row(row_key: String, aad: ByteArray): OpenedRow? {
         val entry = try {
             ratchet_api.fetch_plaintext_escrow(row_key)
         } catch (cancelled: CancellationException) {
@@ -236,12 +243,21 @@ class MessageEscrow @Inject constructor(
                 }
                 if (opened != null) {
                     state_store.note_master_key_use(base)
-                    return opened
+                    return OpenedRow(opened, is_write_key(base))
                 }
             }
             return null
         } finally {
             bases.forEach { it.fill(0) }
+        }
+    }
+
+    private fun is_write_key(base: ByteArray): Boolean {
+        val write_key = state_store.write_master_key() ?: return false
+        return try {
+            MessageDigest.isEqual(write_key, base)
+        } finally {
+            write_key.fill(0)
         }
     }
 

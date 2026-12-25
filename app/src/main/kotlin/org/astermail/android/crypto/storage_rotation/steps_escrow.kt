@@ -51,6 +51,7 @@ fun open_escrow_row(keys: ResealKeys, message_id: String, ciphertext_b64: String
     val ciphertext = decode_b64(ciphertext_b64) ?: return EscrowOpen.Unreadable
     val nonce = decode_b64(nonce_b64) ?: return EscrowOpen.Unreadable
     val modes = escrow_aad_modes(message_id)
+    val bound = message_id.startsWith(ESCROW_BOUND_PREFIX)
     for (aad in modes) {
         val current = gcm_open(keys.new_escrow, ciphertext, nonce, aad)
         if (current != null) {
@@ -59,10 +60,11 @@ fun open_escrow_row(keys: ResealKeys, message_id: String, ciphertext_b64: String
         }
     }
     for (aad in modes) {
-        val stale = open_with_any(keys.old_escrow, ciphertext, nonce, aad)
+        val stale = open_with_any(if (bound) keys.old_bound_escrow else keys.old_escrow, ciphertext, nonce, aad)
         if (stale != null) return EscrowOpen.Stale(stale, aad)
     }
     if (opens_under_any(keys.readable_escrow, ciphertext, nonce, modes)) return EscrowOpen.Readable
+    if (bound && opens_under_any(keys.old_escrow, ciphertext, nonce, modes)) return EscrowOpen.Readable
     for (aad in modes) {
         for (key in keys.held_escrow) {
             val held = gcm_open(key, ciphertext, nonce, aad) ?: continue
@@ -71,6 +73,18 @@ fun open_escrow_row(keys: ResealKeys, message_id: String, ciphertext_b64: String
         }
     }
     return EscrowOpen.Unreadable
+}
+
+private fun escrow_row_under_listed(keys: ResealKeys, message_id: String, ciphertext_b64: String?, nonce_b64: String?): Boolean {
+    if (keys.listed_raws.isEmpty()) return false
+    val ciphertext = decode_b64(ciphertext_b64) ?: return false
+    val nonce = decode_b64(nonce_b64) ?: return false
+    val listed = keys.listed_raws.map(::derive_escrow_key)
+    return try {
+        opens_under_any(listed, ciphertext, nonce, escrow_aad_modes(message_id))
+    } finally {
+        listed.forEach { it.fill(0) }
+    }
 }
 
 val escrow_step: ResealStep = object : ResealStep {
@@ -109,6 +123,9 @@ val escrow_step: ResealStep = object : ResealStep {
                     }
                     EscrowOpen.Readable -> {
                         ctx.counts.current += 1
+                        if (escrow_row_under_listed(ctx.keys, message_id, row.str("encrypted_plaintext"), row.str("plaintext_nonce"))) {
+                            ctx.counts.under_listed += 1
+                        }
                         ctx.escrow_holds?.observe_readable(message_id)
                         continue
                     }

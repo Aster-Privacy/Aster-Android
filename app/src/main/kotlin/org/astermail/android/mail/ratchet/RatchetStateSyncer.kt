@@ -118,6 +118,20 @@ class RatchetStateSyncer @Inject constructor(
         }
     }
 
+    private fun open_under_placeholder(
+        bytes: ByteArray,
+        nonce: ByteArray,
+        conversation_id: String,
+        user_id: String,
+    ): OpenedState? {
+        val placeholders = state_store.placeholder_state_keys()
+        return try {
+            placeholders.firstNotNullOfOrNull { key -> open_state(bytes, nonce, conversation_id, user_id, key, key) }
+        } finally {
+            placeholders.forEach { it.fill(0) }
+        }
+    }
+
     private fun decode_retired(opened: OpenedState, conversation_id: String, vault: RatchetVaultFloors): RatchetState? {
         try {
             if (vault.state_v2 && opened.header == null) return null
@@ -212,7 +226,14 @@ class RatchetStateSyncer @Inject constructor(
             val opened = open_state(bytes, nonce, conversation_id, keys.user_id, keys.state_key, keys.compat_key)
             if (opened == null) {
                 val retired = open_under_retired_key(bytes, nonce, conversation_id, keys.user_id)
-                    ?: return RemoteFetch.Unreadable
+                if (retired == null) {
+                    val placeholder = open_under_placeholder(bytes, nonce, conversation_id, keys.user_id)
+                        ?: return RemoteFetch.Unreadable
+                    placeholder.plaintext.fill(0)
+                    if (placeholder.header != null) remote_v3_seen[conversation_id] = true
+                    known_versions[conversation_id] = resp.state_version
+                    return RemoteFetch.Rejected
+                }
                 if (vault.state_v2 && retired.header == null) {
                     retired.plaintext.fill(0)
                     return RemoteFetch.Legacy

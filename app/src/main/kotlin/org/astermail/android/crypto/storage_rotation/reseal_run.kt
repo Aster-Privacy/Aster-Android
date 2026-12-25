@@ -63,10 +63,12 @@ data class ResealRunResult(
     val full_pass: Boolean = false,
     val blocked_total: Int = 0,
     val held_stale: Int = 0,
+    val unsettled_ratchet: Int = 0,
 )
 
 const val LEGACY_KEY_SWEEP_STEP = "legacy_key_sweep"
 const val LEGACY_KEY_HELD_STALE = "held_stale"
+const val LEGACY_KEY_ROWS_UNSETTLED = "legacy_key_rows_unsettled"
 const val LEGACY_KEY_SWEEP_BLOCKED = "legacy_key_sweep_blocked"
 const val HELD_MOVES_ID = "held_moves"
 const val HELD_MOVES_UNAVAILABLE = "held_moves_unavailable"
@@ -105,8 +107,13 @@ suspend fun run_legacy_key_sweep(
     held_old_keys: List<ByteArray> = emptyList(),
     held_moves: ProgressStore,
     owner_id: String? = null,
+    settled_sweep: ProgressStore? = null,
 ): ResealRunResult {
     if (legacy_keys.isEmpty()) return ResealRunResult(ResealRunStatus.NOT_NEEDED, StepCounts())
+    val sweep_id = legacy_sweep_id(view, legacy_keys + extra_old_keys)
+    if (runCatching { settled_sweep?.load()?.key_id }.getOrNull() == sweep_id) {
+        return ResealRunResult(ResealRunStatus.NOT_NEEDED, StepCounts())
+    }
     val result = run_storage_reseal(
         view = view,
         api = api,
@@ -131,7 +138,14 @@ suspend fun run_legacy_key_sweep(
     if (result.status != ResealRunStatus.DONE) return result
     if (result.held_stale > 0) return result.copy(status = ResealRunStatus.INTERRUPTED, reason = LEGACY_KEY_HELD_STALE)
     if (result.blocked_total > 0) return result.copy(status = ResealRunStatus.INTERRUPTED, reason = LEGACY_KEY_SWEEP_BLOCKED)
-    if (runCatching { retire() }.getOrDefault(false)) return result
+    if (result.unsettled_ratchet > 0) {
+        settled_sweep?.save(ResealProgress(sweep_id, blocked = result.unsettled_ratchet))
+        return result.copy(reason = LEGACY_KEY_ROWS_UNSETTLED)
+    }
+    if (runCatching { retire() }.getOrDefault(false)) {
+        settled_sweep?.save(ResealProgress(sweep_id))
+        return result
+    }
     return ResealRunResult(ResealRunStatus.INTERRUPTED, result.counts, LEGACY_KEY_RETIRE_PENDING)
 }
 
@@ -252,6 +266,7 @@ suspend fun run_storage_reseal(
         }
         tally_progress = null
         val held_stale = progress.held_stale
+        val unsettled_ratchet = progress.steps[RATCHET_STATES_STEP]?.unsettled_rows ?: 0
         store.clear()
         val status = if (finished == StorageRekeyFinish.SUPERSEDED) ResealRunStatus.SUPERSEDED else ResealRunStatus.DONE
         return ResealRunResult(
@@ -260,6 +275,7 @@ suspend fun run_storage_reseal(
             full_pass = !resumed || pass_seq != null,
             blocked_total = saturating_add(prior_blocked, blocking(counts)),
             held_stale = held_stale,
+            unsettled_ratchet = unsettled_ratchet,
         )
     } catch (deferred: ResealDeferred) {
         return ResealRunResult(ResealRunStatus.DEFERRED, counts, deferred.reason, retry_after_secs = deferred.retry_after_secs)
@@ -286,7 +302,7 @@ private fun save_held_moves(store: ProgressStore, moves: List<HashMove>) {
 }
 
 fun sweep_blocked_rows(counts: StepCounts): Int =
-    saturating_add(counts.skipped, saturating_add(counts.conflicts, counts.rejected))
+    saturating_add(counts.skipped, saturating_add(counts.conflicts, counts.rejected - counts.rejected_ratchet))
 
 internal fun saturating_add(a: Int, b: Int): Int {
     val sum = a.toLong() + b.toLong()

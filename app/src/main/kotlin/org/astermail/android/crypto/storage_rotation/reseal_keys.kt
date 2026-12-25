@@ -30,6 +30,7 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 import org.astermail.android.crypto.AccountFieldRead
 import org.astermail.android.crypto.StorageWriteKey
+import org.astermail.android.mail.ratchet.RatchetStateStore
 import org.json.JSONObject
 
 const val ESCROW_HKDF_SALT = "Aster_Mail_Plaintext_Escrow"
@@ -49,6 +50,8 @@ data class VaultKeyView(
     val storage_rekey_state: String?,
     val prior_keys: List<String>,
     val legacy_keks: List<String>,
+    val server_known_kek_ids: List<String> = emptyList(),
+    val retired_key_hashes: List<String> = emptyList(),
 ) {
     companion object {
         fun of(vault: JSONObject): VaultKeyView {
@@ -71,6 +74,8 @@ data class VaultKeyView(
                 storage_rekey_state = rekey?.optString("state", "")?.takeIf { it.isNotBlank() },
                 prior_keys = prior_values,
                 legacy_keks = legacy_values,
+                server_known_kek_ids = (server_known_kek_ids(vault) + pending_kek_ids(vault)).distinct(),
+                retired_key_hashes = vault_retired_hashes(vault),
             )
         }
     }
@@ -194,21 +199,38 @@ class ResealKeys(
     private val held_raws: List<ByteArray> = emptyList(),
     val hold_unreadable: Boolean = false,
     private val readable_raws: List<ByteArray> = emptyList(),
+    server_known_ids: Collection<String> = emptyList(),
+    retired_hashes: Collection<String> = emptyList(),
+    probe_hashes: Collection<String> = emptyList(),
     derive_step: (ByteArray) -> Unit = {},
 ) {
+    val old_ratchet_raw: MutableList<ByteArray> =
+        StorageWriteKey.not_retired(old_raws.filter { server_known_kek_id(it) !in server_known_ids }, retired_hashes + probe_hashes)
+            .toMutableList()
+    val probe_ratchet_raw: List<ByteArray> =
+        (old_raws + held_raws).filter { StorageWriteKey.retired_key_hash(it) in probe_hashes }
+    val listed_raws: List<ByteArray> = old_raws.filter { server_known_kek_id(it) in server_known_ids }
     val key_id: String = storage_key_id(new_raw)
-    private val derived = derive_reseal_material(new_raw, old_raws, held_raws, readable_raws, derive_step)
+    private val derived = derive_reseal_material(new_raw, old_raws, old_ratchet_raw, held_raws, readable_raws, probe_ratchet_raw, derive_step)
     val new_aes: ByteArray = new_raw
     val reseal_mark: ByteArray = derive_reseal_mark_key(new_raw)
     val new_escrow: ByteArray = derived.new_escrow
     val new_ratchet: ByteArray = derived.new_ratchet
+    val new_ratchet_sync: ByteArray = derived.new_ratchet_sync
     val old_aes: MutableList<ByteArray> = old_raws.toMutableList()
     val old_escrow: MutableList<ByteArray> = derived.old_escrow
+    val old_bound_escrow: MutableList<ByteArray> = derived.old_escrow
+        .filterIndexed { index, _ -> old_ratchet_raw.any { it === old_raws[index] } }
+        .toMutableList()
     val old_ratchet: MutableList<ByteArray> = derived.old_ratchet
+    val old_ratchet_sync: MutableList<ByteArray> = derived.old_ratchet_sync
     val held_escrow: List<ByteArray> = derived.held_escrow
     val readable_aes: List<ByteArray> = readable_raws
     val readable_escrow: List<ByteArray> = derived.readable_escrow
     val readable_ratchet: List<ByteArray> = derived.readable_ratchet
+    val readable_ratchet_sync: List<ByteArray> = derived.readable_ratchet_sync
+    val probe_ratchet: List<ByteArray> = derived.probe_ratchet
+    val probe_ratchet_sync: List<ByteArray> = derived.probe_ratchet_sync
     private val readable_metadata_cache = HashMap<String, List<ByteArray>>()
     private val hmac_cache = HashMap<String, ByteArray>()
     private val old_hmac_cache = HashMap<String, List<ByteArray>>()
@@ -240,8 +262,10 @@ class ResealKeys(
         disposed = true
         new_escrow.fill(0)
         new_ratchet.fill(0)
+        new_ratchet_sync.fill(0)
         old_escrow.forEach { it.fill(0) }
         old_ratchet.forEach { it.fill(0) }
+        old_ratchet_sync.forEach { it.fill(0) }
         held_escrow.forEach { it.fill(0) }
         hmac_cache.values.forEach { it.fill(0) }
         old_hmac_cache.values.forEach { list -> list.forEach { it.fill(0) } }
@@ -253,6 +277,9 @@ class ResealKeys(
         held_raws.forEach { it.fill(0) }
         readable_escrow.forEach { it.fill(0) }
         readable_ratchet.forEach { it.fill(0) }
+        readable_ratchet_sync.forEach { it.fill(0) }
+        probe_ratchet.forEach { it.fill(0) }
+        probe_ratchet_sync.forEach { it.fill(0) }
         readable_metadata_cache.values.forEach { list -> list.forEach { it.fill(0) } }
         readable_raws.forEach { it.fill(0) }
     }
@@ -261,18 +288,25 @@ class ResealKeys(
 private class ResealMaterial(
     val new_escrow: ByteArray,
     val new_ratchet: ByteArray,
+    val new_ratchet_sync: ByteArray,
     val old_escrow: MutableList<ByteArray>,
     val old_ratchet: MutableList<ByteArray>,
+    val old_ratchet_sync: MutableList<ByteArray>,
     val held_escrow: List<ByteArray>,
     val readable_escrow: List<ByteArray>,
     val readable_ratchet: List<ByteArray>,
+    val readable_ratchet_sync: List<ByteArray>,
+    val probe_ratchet: List<ByteArray>,
+    val probe_ratchet_sync: List<ByteArray>,
 )
 
 private fun derive_reseal_material(
     new_raw: ByteArray,
     old_raws: List<ByteArray>,
+    old_ratchet_raws: List<ByteArray>,
     held_raws: List<ByteArray>,
     readable_raws: List<ByteArray>,
+    probe_raws: List<ByteArray>,
     derive_step: (ByteArray) -> Unit,
 ): ResealMaterial {
     val made = ArrayList<ByteArray>()
@@ -285,11 +319,17 @@ private fun derive_reseal_material(
         return ResealMaterial(
             new_escrow = track(derive_escrow_key(new_raw)),
             new_ratchet = track(derive_ratchet_key(new_raw)),
+            new_ratchet_sync = track(RatchetStateStore.sync_state_key_from_master(new_raw)),
             old_escrow = old_raws.map { track(derive_escrow_key(it)) }.toMutableList(),
-            old_ratchet = old_raws.map { track(derive_ratchet_key(it)) }.toMutableList(),
+            old_ratchet = old_ratchet_raws.map { track(derive_ratchet_key(it)) }.toMutableList(),
+            old_ratchet_sync = old_ratchet_raws.map { track(RatchetStateStore.sync_state_key_from_master(it)) }
+                .toMutableList(),
             held_escrow = held_raws.map { track(derive_escrow_key(it)) },
             readable_escrow = readable_raws.map { track(derive_escrow_key(it)) },
             readable_ratchet = readable_raws.map { track(derive_ratchet_key(it)) },
+            readable_ratchet_sync = readable_raws.map { track(RatchetStateStore.sync_state_key_from_master(it)) },
+            probe_ratchet = probe_raws.map { track(derive_ratchet_key(it)) },
+            probe_ratchet_sync = probe_raws.map { track(RatchetStateStore.sync_state_key_from_master(it)) },
         )
     } catch (failure: Throwable) {
         made.forEach { it.fill(0) }
@@ -313,7 +353,13 @@ fun build_reseal_keys(
     include_constants: Boolean = false,
     constant_materials: List<String?> = emptyList(),
     held_old: List<ByteArray> = emptyList(),
-): ResealKeys? = assemble_reseal_keys(view, extra_old, refused_old, include_constants, constant_materials, held_old) { a, b, c, d, e -> ResealKeys(a, b, c, d, e) }
+): ResealKeys? = assemble_reseal_keys(view, extra_old, refused_old, include_constants, constant_materials, held_old) { a, b, c, d, e ->
+    val given = extra_old.map(StorageWriteKey::retired_key_hash)
+    val probes = StorageWriteKey.placeholder_probe_keys(constant_materials)
+    val probe_hashes = probes.map(StorageWriteKey::retired_key_hash).toSet()
+    probes.forEach { it.fill(0) }
+    ResealKeys(a, b, c, d, e, view.server_known_kek_ids, view.retired_key_hashes - given.toSet(), probe_hashes)
+}
 
 internal fun assemble_reseal_keys(
     view: VaultKeyView,

@@ -662,7 +662,7 @@ class HeldFieldMixedRowTest {
         val captured = mutableListOf<ByteArray>()
         val keys = ResealKeys(key(1), listOf(key(2)), listOf(key(4)), false, listOf(key(5))) { captured.add(it) }
 
-        assertEquals(7, captured.size)
+        assertEquals(10, captured.size)
         assertTrue(captured.all { derived -> derived.any { it != 0.toByte() } })
         keys.dispose()
     }

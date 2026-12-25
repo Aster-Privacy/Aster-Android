@@ -30,10 +30,22 @@ import io.mockk.mockkStatic
 import io.mockk.slot
 import io.mockk.unmockkStatic
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import org.astermail.android.api.ratchet.EscrowUpload
 import org.astermail.android.api.ratchet.PlaintextEscrowEntry
 import org.astermail.android.api.ratchet.RatchetApi
 import org.astermail.android.crypto.StorageWriteKey
+import org.astermail.android.crypto.storage_rotation.ApiReply
+import org.astermail.android.crypto.storage_rotation.MemoryProgressStore
+import org.astermail.android.crypto.storage_rotation.ResealApi
+import org.astermail.android.crypto.storage_rotation.VaultKeyView
+import org.astermail.android.crypto.storage_rotation.escrow_step
+import org.astermail.android.crypto.storage_rotation.json_object
+import org.astermail.android.crypto.storage_rotation.run_public_constant_verify
+import org.astermail.android.crypto.storage_rotation.str
 import org.astermail.android.storage.SecurePrefs
 import org.astermail.android.storage.SessionKeyStore
 import org.astermail.android.storage.fake_prefs
@@ -244,6 +256,7 @@ class MessageEscrowTest {
         every { store.copy_history(any()) } returns history
         coEvery { history.remember() } returns true
         coEvery { history.allows_older() } returns true
+        every { store.write_master_key() } answers { b64(base_key_b64) }
         return store
     }
 
@@ -361,6 +374,95 @@ class MessageEscrowTest {
         }
     }
 
+    @Test
+    fun a_bound_copy_under_an_earlier_key_opens_as_unverified() = runTest {
+        val earlier = ByteArray(32) { (it + 40).toByte() }
+        with_history { keys, api, reader ->
+            keys.put_legacy_keks(listOf(java.util.Base64.getEncoder().encodeToString(earlier)))
+            val bound = MessageEscrow.bound_key(dedupe_key)
+            val sender = "peer@astermail.org"
+            coEvery { api.fetch_plaintext_escrow(bound) } returns
+                bound_entry(sender, "conv_1", "earlier", false, account_bound = true, base_key = earlier)
+
+            assertEquals(
+                EscrowedPlaintext("earlier", verified = false, unconfirmed_sender = true),
+                reader().fetch_bound(dedupe_key, sender, "conv_1"),
+            )
+            assertNull(reader().fetch_bound(dedupe_key, sender, "conv_2"))
+            coEvery { api.fetch_plaintext_escrow(bound) } returns null
+            assertEquals(plaintext, reader().fetch_bound(dedupe_key, sender, "conv_1")?.plaintext)
+        }
+    }
+
+    @Test
+    fun a_bound_copy_still_opens_after_the_storage_key_changes() = runTest {
+        with_history { keys, api, reader ->
+            val sender = "peer@astermail.org"
+            coEvery { api.fetch_plaintext_escrow(MessageEscrow.bound_key(dedupe_key)) } returns
+                bound_entry(sender, "conv_1", "kept", false)
+            assertEquals(true, reader().fetch_bound(dedupe_key, sender, "conv_1")?.verified)
+
+            keys.put_data_kek(ByteArray(32) { (it + 90).toByte() })
+            keys.put_legacy_keks(listOf(base_key_b64))
+
+            val read = reader().fetch_bound(dedupe_key, sender, "conv_1")
+            assertEquals("kept", read?.plaintext)
+            assertEquals(false, read?.verified)
+        }
+    }
+
+    private class CopyRowApi(var row: JsonObject) : ResealApi {
+        override suspend fun get(path: String): ApiReply =
+            ApiReply(200, json_object("entries" to JsonArray(listOf(row)), "next_cursor" to JsonNull))
+
+        override suspend fun post(path: String, body: JsonElement): ApiReply {
+            row = body as JsonObject
+            return ApiReply(200, json_object("ok" to true))
+        }
+
+        override suspend fun put(path: String, body: JsonElement): ApiReply = ApiReply(404)
+    }
+
+    @Test
+    fun a_bound_copy_under_a_probe_key_is_not_read_after_a_reseal_pass() = runTest {
+        val materials = listOf(" Undefined ")
+        for (probe in StorageWriteKey.placeholder_probe_keys(materials)) {
+            with_history { _, api, reader ->
+                val sender = "peer@astermail.org"
+                val bound = MessageEscrow.bound_key(dedupe_key)
+                val entry = bound_entry(sender, "conv_1", "other", false, base_key = probe)
+                val server = CopyRowApi(
+                    json_object(
+                        "message_id" to bound,
+                        "encrypted_plaintext" to entry.encrypted_plaintext,
+                        "plaintext_nonce" to entry.plaintext_nonce,
+                    ),
+                )
+                run_public_constant_verify(
+                    view = VaultKeyView(base_key_b64, true, null, emptyList(), emptyList()),
+                    api = server,
+                    store = MemoryProgressStore(),
+                    use_pending = { false },
+                    use_seq = { 0L },
+                    clear_use = {},
+                    retire = { true },
+                    sleep = {},
+                    identity_materials = { materials },
+                    steps = listOf(escrow_step),
+                    owner_id = "owner-a",
+                )
+                coEvery { api.fetch_plaintext_escrow(any()) } returns null
+                coEvery { api.fetch_plaintext_escrow(bound) } returns PlaintextEscrowEntry(
+                    message_id = bound,
+                    encrypted_plaintext = server.row.str("encrypted_plaintext")!!,
+                    plaintext_nonce = server.row.str("plaintext_nonce")!!,
+                )
+
+                assertNull(reader().fetch_bound(dedupe_key, sender, "conv_1"))
+            }
+        }
+    }
+
     private fun bound_entry(
         sender: String,
         conversation_id: String,
@@ -368,11 +470,12 @@ class MessageEscrowTest {
         unconfirmed_sender: Boolean,
         flagged: Boolean = false,
         account_bound: Boolean = false,
+        base_key: ByteArray = b64(base_key_b64),
     ): PlaintextEscrowEntry {
         val nonce = ByteArray(12) { 7 }
         val sealed = org.astermail.android.crypto.ratchet.RatchetCrypto.aes_gcm_encrypt(
             MessageEscrow.encode_bound_payload(sender, conversation_id, body, unconfirmed_sender, flagged, account_bound),
-            b64(escrow_key_b64),
+            MessageEscrow.derive_escrow_key(base_key),
             nonce,
             MessageEscrow.bound_aad_for(dedupe_key),
         )
