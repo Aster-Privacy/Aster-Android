@@ -214,6 +214,7 @@ private const val STATUS_SENDING = "sending"
 private const val STATUS_UNDONE = "undone"
 private const val SEND_FAILURE_PREFS = "outbox_send_failures"
 private const val SEND_FAILURE_REASON_PREFIX = "reason_"
+private const val SEND_FAILURE_HELD_PREFIX = "held_"
 private const val SEND_FAILURE_ACKNOWLEDGED_KEY = "acknowledged"
 private const val SENDING_CLAIM_STALE_MS = 5 * 60 * 1000L
 private const val MAX_ATTACHMENT_META_BATCH_SIZE = 50
@@ -2772,7 +2773,7 @@ class MailRepository @Inject constructor(
                     Result.failure(server_rejection_cause(err) ?: err ?: IllegalStateException("send rejected")),
                 )
                 note_post_quantum_refusal(pending_id, err)
-                mark_send_failed(pending_id, send_failure_reason_for(err))
+                mark_send_failed(pending_id, send_failure_reason_for(err), held_recipient_positions(row, err))
                 refresh_failed_send_count()
                 preserve_failed_send_draft(pending_id, row, recipients, attachments)
                 _draft_changes.tryEmit(Unit)
@@ -2996,15 +2997,47 @@ class MailRepository @Inject constructor(
         runCatching {
             send_failure_prefs.edit()
                 .remove(SEND_FAILURE_REASON_PREFIX + pending_id)
+                .remove(SEND_FAILURE_HELD_PREFIX + pending_id)
                 .putStringSet(SEND_FAILURE_ACKNOWLEDGED_KEY, acknowledged_failure_ids() - pending_id)
                 .apply()
         }
     }
 
-    private suspend fun mark_send_failed(pending_id: String, reason: SendFailureReason) {
+    private fun outbox_recipients(row: PendingSendEntity): List<String> =
+        listOf(row.to_json, row.cc_json, row.bcc_json).flatMap { raw ->
+            runCatching { outbox_json.decodeFromString<List<String>>(raw) }.getOrDefault(emptyList())
+        }
+
+    private fun held_recipient_positions(row: PendingSendEntity, err: Throwable?): List<Int> {
+        val held = generateSequence(err) { it.cause }
+            .take(8)
+            .filterIsInstance<org.astermail.android.mail.ratchet.RecipientRouteUnconfirmedException>()
+            .firstOrNull()
+            ?.recipients
+            ?.toSet()
+            ?: return emptyList()
+        return outbox_recipients(row).mapIndexedNotNull { position, address ->
+            position.takeIf { HostedRecipientDirectory.normalize(address) in held }
+        }
+    }
+
+    private fun stored_held_recipients(pending_id: String, recipients: List<String>): List<String> =
+        runCatching { send_failure_prefs.getString(SEND_FAILURE_HELD_PREFIX + pending_id, null) }
+            .getOrNull()
+            .orEmpty()
+            .split(',')
+            .mapNotNull { it.toIntOrNull() }
+            .mapNotNull { recipients.getOrNull(it) }
+
+    private suspend fun mark_send_failed(
+        pending_id: String,
+        reason: SendFailureReason,
+        held_positions: List<Int> = emptyList(),
+    ) {
         runCatching {
             send_failure_prefs.edit()
                 .putString(SEND_FAILURE_REASON_PREFIX + pending_id, reason.code)
+                .putString(SEND_FAILURE_HELD_PREFIX + pending_id, held_positions.joinToString(","))
                 .putStringSet(SEND_FAILURE_ACKNOWLEDGED_KEY, acknowledged_failure_ids() - pending_id)
                 .apply()
         }
@@ -3015,15 +3048,14 @@ class MailRepository @Inject constructor(
         row: org.astermail.android.storage.outbox.PendingSendEntity,
         more_count: Int,
     ): FailedSendNotice {
-        val recipients = listOf(row.to_json, row.cc_json, row.bcc_json).flatMap { raw ->
-            runCatching { outbox_json.decodeFromString<List<String>>(raw) }.getOrDefault(emptyList())
-        }
+        val recipients = outbox_recipients(row)
         return FailedSendNotice(
             id = row.id,
             subject = row.subject,
             recipients = recipients,
             reason = stored_failure_reason(row.id),
             more_count = more_count,
+            held_recipients = stored_held_recipients(row.id, recipients),
         )
     }
 
@@ -8347,7 +8379,9 @@ class MailRepository @Inject constructor(
         outside_recipients: List<String>,
     ): Map<String, org.astermail.android.crypto.RecipientLockStatus> {
         classify_recipients(outside_recipients)
-        val (hosted, outside) = outside_recipients.partition { HostedRecipientDirectory.is_hosted(it) }
+        val (hosted, outside) = outside_recipients.partition {
+            HostedRecipientDirectory.is_hosted(it) && !HostedRecipientDirectory.is_held(it)
+        }
         val found = if (outside.isEmpty()) {
             emptyMap()
         } else {
@@ -11390,6 +11424,7 @@ data class FailedSendNotice(
     val recipients: List<String>,
     val reason: SendFailureReason,
     val more_count: Int,
+    val held_recipients: List<String> = emptyList(),
 )
 
 private inline fun has_cause(err: Throwable?, predicate: (Throwable) -> Boolean): Boolean {

@@ -4079,7 +4079,7 @@
     <string name="alias_removed_for_safety">Usunięto ze względów bezpieczeństwa</string>
     <string name="alias_removed_for_safety_description">Ten alias został usunięty, ponieważ wyglądał tak, jakby mógł posłużyć do podszywania się pod kogoś innego.</string>
     <string name="route_change_title">Wysłać bez szyfrowania end-to-end?</string>
-    <string name="route_change_message">Na tym urządzeniu jest zapis szyfrowania end-to-end dla %1$s, ale serwer zgłasza teraz adres spoza Aster. Jeśli kontynuujesz, ta wiadomość zostanie wysłana bez szyfrowania end-to-end, a serwer będzie mógł ją odczytać. Przed wysłaniem potwierdź to z odbiorcą innym kanałem.</string>
+    <string name="route_change_message">Na tym urządzeniu jest zapis szyfrowania end-to-end dla %1$s, ale serwer zgłasza teraz adres spoza Aster. Jeśli kontynuujesz, ta wiadomość i późniejsze wiadomości na ten adres zostaną wysłane bez szyfrowania end-to-end, a serwer będzie mógł je odczytać. Przed wysłaniem potwierdź to z odbiorcą innym kanałem.</string>
     <string name="route_change_confirm">Wyślij bez szyfrowania</string>
     <string name="route_change_notice">Na tym urządzeniu jest zapis szyfrowania end-to-end dla %1$s, ale serwer zgłasza teraz adres spoza Aster. Przed wysłaniem potwierdź to z odbiorcą innym kanałem.</string>
     <string name="recipient_lookup_unavailable">Nie udało się potwierdzić sposobu dostarczenia wiadomości do %1$s. Sprawdź połączenie i spróbuj ponownie.</string>

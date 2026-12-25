@@ -8126,8 +8126,18 @@ class MailViewModel @Inject constructor(
 
     fun accept_external_routes_and_retry(pending_id: String, recipients: List<String>) {
         viewModelScope.launch {
-            val accepted = runCatching { repository.accept_external_routes(recipients) }.getOrDefault(false)
-            if (accepted) retry_failed_send(pending_id)
+            val accepted = try {
+                repository.accept_external_routes(recipients)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            }
+            if (accepted) {
+                retry_failed_send(pending_id)
+            } else {
+                emit_toast(context.getString(R.string.send_key_check_failed))
+            }
         }
     }
 

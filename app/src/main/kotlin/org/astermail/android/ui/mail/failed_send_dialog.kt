@@ -42,7 +42,8 @@ fun failed_send_dialog(mail_vm: MailViewModel) {
                 open_failed_send.recipients,
                 pending_identity_changes.map { it.sender_email },
             )
-        val route_recipients = open_failed_send.recipients.let { addresses ->
+        val route_recipients = open_failed_send.held_recipients.ifEmpty {
+            val addresses = open_failed_send.recipients
             addresses.filter { org.astermail.android.mail.HostedRecipientDirectory.is_held(it) }
                 .ifEmpty { addresses.filter { org.astermail.android.mail.HostedRecipientDirectory.is_routable(it) } }
         }

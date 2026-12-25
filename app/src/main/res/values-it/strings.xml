@@ -4037,7 +4037,7 @@
     <string name="alias_removed_for_safety">Rimosso per sicurezza</string>
     <string name="alias_removed_for_safety_description">Questo alias è stato rimosso perché sembrava poter essere usato per impersonare qualcun altro.</string>
     <string name="route_change_title">Inviare senza crittografia end-to-end?</string>
-    <string name="route_change_message">Questo dispositivo ha un record di crittografia end-to-end per %1$s, ma ora il server segnala un indirizzo esterno ad Aster. Se continui, questo messaggio viene inviato senza crittografia end-to-end e il server può leggerlo. Verifica con il destinatario su un altro canale prima di inviare.</string>
+    <string name="route_change_message">Questo dispositivo ha un record di crittografia end-to-end per %1$s, ma ora il server segnala un indirizzo esterno ad Aster. Se continui, questo messaggio e quelli successivi a questo indirizzo vengono inviati senza crittografia end-to-end e il server può leggerli. Verifica con il destinatario su un altro canale prima di inviare.</string>
     <string name="route_change_confirm">Invia senza crittografia</string>
     <string name="route_change_notice">Questo dispositivo ha un record di crittografia end-to-end per %1$s, ma ora il server segnala un indirizzo esterno ad Aster. Verifica con il destinatario su un altro canale prima di inviare.</string>
     <string name="recipient_lookup_unavailable">Impossibile confermare come recapitare il messaggio a %1$s. Controlla la connessione e riprova.</string>

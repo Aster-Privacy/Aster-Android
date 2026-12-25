@@ -90,6 +90,7 @@ class MailRepositoryTest {
     private lateinit var pending_send_dao: FakePendingSendDao
     private lateinit var repo: MailRepository
     private lateinit var send_failure_editor: android.content.SharedPreferences.Editor
+    private lateinit var send_failure_store: android.content.SharedPreferences
 
     private class FakePendingSendDao : PendingSendDao {
         val rows = java.util.concurrent.ConcurrentHashMap<String, PendingSendEntity>()
@@ -169,7 +170,7 @@ class MailRepositoryTest {
         ratchet_plaintext_cache = mockk(relaxed = true)
         context = mockk(relaxed = true)
         send_failure_editor = mockk(relaxed = true)
-        val send_failure_store: android.content.SharedPreferences = mockk(relaxed = true)
+        send_failure_store = mockk(relaxed = true)
         every { context.getSharedPreferences("outbox_send_failures", any()) } returns send_failure_store
         every { send_failure_store.edit() } returns send_failure_editor
         every { send_failure_editor.putString(any(), any()) } returns send_failure_editor
@@ -7834,6 +7835,62 @@ class MailRepositoryTest {
             verify { send_failure_editor.putString("reason_pend_moved", SendFailureReason.ROUTE_CHANGED.code) }
             coVerify(exactly = 0) { send_api.send_external(any()) }
             coVerify(exactly = 0) { mail_api.delete_draft(any()) }
+        }
+    }
+
+    @Test
+    fun `a failed send names only the contact that moved off Aster after a restart`() = runTest {
+        with_recipient_directory {
+            val stored = java.util.concurrent.ConcurrentHashMap<String, String>()
+            every { send_failure_editor.putString(any(), any()) } answers {
+                stored[firstArg()] = secondArg()
+                send_failure_editor
+            }
+            every { send_failure_store.getString(any(), any()) } answers { stored[firstArg<String>()] }
+            held_routes.add("friend@moved-named.example")
+            pending_send_dao.upsert(
+                pending_row("pend_named", draft_id = "draft_named", to = "other@stayed-named.example")
+                    .copy(cc_json = "[\"Friend@Moved-Named.example\"]"),
+            )
+            coEvery { keys_api.get_recipient_public_key(any(), any()) } throws
+                org.astermail.android.api.ApiError.NotFoundError
+
+            assertEquals(PendingSendOutcome.FAILED, repo.run_pending_send("pend_named"))
+            assertEquals("1", stored["held_pend_named"])
+            assertFalse(stored.values.any { it.contains("@") })
+
+            HostedRecipientDirectory.clear()
+            repo.reconcile_pending_sends()
+
+            val notice = repo.failed_send_notice.value
+            assertEquals(SendFailureReason.ROUTE_CHANGED, notice?.reason)
+            assertEquals(listOf("Friend@Moved-Named.example"), notice?.held_recipients)
+            assertEquals(2, notice?.recipients?.size)
+        }
+    }
+
+    @Test
+    fun `a contact that moved off Aster does not show the encrypted lock`() = runTest {
+        with_recipient_directory {
+            held_routes.add("friend@moved-lock.example")
+            coEvery { keys_api.discover_external_keys_batch(any()) } returns emptyList()
+            coEvery { keys_api.get_recipient_public_key(any(), any()) } throws
+                org.astermail.android.api.ApiError.NotFoundError
+            HostedRecipientDirectory.record("friend@hosted-lock.example", true)
+
+            val statuses = repo.recipient_lock_statuses(
+                listOf("friend@moved-lock.example", "friend@hosted-lock.example"),
+            )
+
+            assertTrue(HostedRecipientDirectory.is_held("friend@moved-lock.example"))
+            assertEquals(
+                org.astermail.android.crypto.RecipientLockStatus.TRANSIT,
+                statuses["friend@moved-lock.example"],
+            )
+            assertEquals(
+                org.astermail.android.crypto.RecipientLockStatus.ENCRYPTED,
+                statuses["friend@hosted-lock.example"],
+            )
         }
     }
 
