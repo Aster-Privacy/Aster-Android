@@ -94,7 +94,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.astermail.android.contacts.ContactsViewModel
 import org.astermail.android.contacts.safe_social_url
@@ -120,7 +119,7 @@ import org.astermail.android.ui.search.build_contact_mail_query
 import androidx.compose.material.icons.filled.Star
 import org.astermail.android.ui.common.page_surface
 import org.astermail.android.ui.common.show_copy_failed_toast
-import org.astermail.android.ui.mail.keep_web_link_closed
+import org.astermail.android.ui.mail.open_mail_link
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -555,7 +554,7 @@ fun ContactDetailScreen(
                         DetailRow(
                             stringResource(R.string.website),
                             contact.website,
-                            on_open = url?.let { { open_contact_url(context, it) } },
+                            on_open = url?.let { { open_contact_url(it) } },
                             on_copy = copy_value,
                         )
                     }
@@ -567,7 +566,7 @@ fun ContactDetailScreen(
                         DetailRow(
                             stringResource(R.string.twitter),
                             contact.twitter,
-                            on_open = url?.let { { open_contact_url(context, it) } },
+                            on_open = url?.let { { open_contact_url(it) } },
                             on_copy = copy_value,
                         )
                     }
@@ -579,7 +578,7 @@ fun ContactDetailScreen(
                         DetailRow(
                             stringResource(R.string.linkedin),
                             contact.linkedin,
-                            on_open = url?.let { { open_contact_url(context, it) } },
+                            on_open = url?.let { { open_contact_url(it) } },
                             on_copy = copy_value,
                         )
                     }
@@ -594,7 +593,7 @@ fun ContactDetailScreen(
                         DetailRow(
                             label = name,
                             value = social.value,
-                            on_open = url?.let { { open_contact_url(context, it) } },
+                            on_open = url?.let { { open_contact_url(it) } },
                             on_copy = copy_value,
                             a11y_text = "$name: ${social.value}",
                         )
@@ -837,17 +836,9 @@ internal fun open_contact_address(context: Context, postal: ContactPostal) {
     ).show()
 }
 
-internal fun open_contact_url(context: Context, url: String) {
-    val uri = Uri.parse(url)
-    if (uri.scheme?.lowercase() !in setOf("http", "https")) return
-    if (keep_web_link_closed(context, url)) return
-    try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (_: Throwable) {
-        org.astermail.android.ui.common.app_toast.show(context.getString(R.string.could_not_open_link).toString())
-    }
+internal fun open_contact_url(url: String) {
+    if (Uri.parse(url).scheme?.lowercase() !in setOf("http", "https")) return
+    open_mail_link(url)
 }
 
 @Composable

@@ -26,6 +26,8 @@ import android.app.Application
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import org.astermail.android.security.LockdownStore
+import org.astermail.android.ui.mail.MailLinkAction
+import org.astermail.android.ui.mail.mail_link_action_for
 import org.astermail.android.ui.mail.mail_link_requests
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -54,15 +56,24 @@ class ContactLinksTest {
     @Test
     fun a_contact_link_shows_its_address_in_lockdown() {
         LockdownStore.set_enabled(application, true)
-        open_contact_url(application, link)
+        open_contact_url(link)
         assertNull(shadowOf(application).nextStartedActivity)
         assertEquals(link, mail_link_requests.current.value?.link)
     }
 
     @Test
-    fun a_contact_link_opens_outside_lockdown() {
-        open_contact_url(application, link)
-        assertEquals(link, shadowOf(application).nextStartedActivity.dataString)
+    fun a_contact_link_asks_first_outside_lockdown() {
+        open_contact_url(link)
+        assertNull(shadowOf(application).nextStartedActivity)
+        val asked = mail_link_requests.current.value?.link
+        assertEquals(link, asked)
+        assertEquals(MailLinkAction.confirm, mail_link_action_for(link, lockdown = false, warn = true))
+    }
+
+    @Test
+    fun a_contact_link_with_another_scheme_is_ignored() {
+        open_contact_url("intent://garden.example#Intent;end")
+        assertNull(shadowOf(application).nextStartedActivity)
         assertNull(mail_link_requests.current.value)
     }
 
