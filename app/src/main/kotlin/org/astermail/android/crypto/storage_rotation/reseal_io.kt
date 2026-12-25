@@ -106,12 +106,11 @@ class StepCounts {
     var unreadable = 0
     var conflicts = 0
     var rejected = 0
-    var deleted = 0
     var skipped = 0
 
     override fun toString(): String =
         "resealed=$resealed current=$current unreadable=$unreadable conflicts=$conflicts " +
-            "rejected=$rejected deleted=$deleted skipped=$skipped"
+            "rejected=$rejected skipped=$skipped"
 }
 
 open class ResealInterrupted(message: String) : Exception(message)

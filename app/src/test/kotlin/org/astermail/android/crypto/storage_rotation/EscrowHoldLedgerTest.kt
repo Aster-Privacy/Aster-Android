@@ -39,6 +39,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+private const val ROW_DELETE_PATH = "/crypto/v1/ratchet/plaintexts/delete"
+
 class EscrowHoldLedgerTest {
 
     private class EscrowServer(rows: List<JsonObject>) : ResealApi {
@@ -59,7 +61,7 @@ class EscrowHoldLedgerTest {
                     upserts.add(id)
                     rows[id] = obj
                 }
-                ESCROW_DELETE_PATH -> (obj["message_ids"] as JsonArray).forEach {
+                ROW_DELETE_PATH -> (obj["message_ids"] as JsonArray).forEach {
                     val id = it.jsonPrimitive.content
                     deleted.add(id)
                     rows.remove(id)
@@ -433,7 +435,7 @@ class EscrowHoldLedgerTest {
     }
 
     @Test
-    fun a_normal_pass_still_deletes_unreadable_rows_and_ignores_the_ledger() = runBlocking {
+    fun a_normal_pass_keeps_unreadable_rows_and_ignores_the_ledger() = runBlocking {
         val server = EscrowServer(listOf(escrow_row("foreign", foreign_key, "foreign copy")))
         val holds = MemoryHoldLedgerStore()
         run_storage_reseal(
@@ -447,7 +449,8 @@ class EscrowHoldLedgerTest {
             sweep = true,
             escrow_holds = EscrowHoldTracker(holds, vault_fresh = true, now = { start }),
         )
-        assertEquals(listOf("foreign"), server.deleted)
+        assertTrue(server.deleted.isEmpty())
+        assertTrue("foreign" in server.rows)
         assertTrue(decode_hold_ledger(holds.raw)?.holds.isNullOrEmpty())
     }
 
@@ -805,13 +808,15 @@ class EscrowHoldLedgerTest {
     }
 
     @Test
-    fun local_materials_alone_would_delete_that_row() = runBlocking {
+    fun local_materials_alone_keep_that_row_too() = runBlocking {
         val store = SessionKeyStore(null)
         val (_, server) = vault_only_placeholder()
+        val before = server.rows["variant"]
 
         sweep_with(server, { StorageWriteKey.stored_identity_materials(store) })
 
-        assertEquals(listOf("variant"), server.deleted)
+        assertTrue(server.deleted.isEmpty())
+        assertEquals(before, server.rows["variant"])
     }
 
     private fun account_kek_store(): Pair<SessionKeyStore, EscrowServer> {
