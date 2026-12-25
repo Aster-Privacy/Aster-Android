@@ -43,6 +43,8 @@ android {
             buildConfigField("boolean", "REFUSE_UNGENERATED_RECOVERY_BACKUP", "false")
             buildConfigField("boolean", "REFUSE_SHORT_RECOVERY_CODES", "false")
             buildConfigField("boolean", "ENFORCE_REMEMBERED_HANDSHAKE_FLOOR", "true")
+            buildConfigField("boolean", "ENFORCE_MINIMUM_HANDSHAKE_VERSION", "false")
+            buildConfigField("long", "MINIMUM_HANDSHAKE_SINCE_MS", "0L")
             buildConfigField("boolean", "MOVE_ARCHIVED_CODE_WRAPS", "false")
             buildConfigField("boolean", "FOLD_VAULT_HISTORY", "false")
         }
@@ -53,6 +55,8 @@ android {
             buildConfigField("boolean", "REFUSE_UNGENERATED_RECOVERY_BACKUP", "false")
             buildConfigField("boolean", "REFUSE_SHORT_RECOVERY_CODES", "false")
             buildConfigField("boolean", "ENFORCE_REMEMBERED_HANDSHAKE_FLOOR", "true")
+            buildConfigField("boolean", "ENFORCE_MINIMUM_HANDSHAKE_VERSION", "false")
+            buildConfigField("long", "MINIMUM_HANDSHAKE_SINCE_MS", "0L")
             buildConfigField("boolean", "MOVE_ARCHIVED_CODE_WRAPS", "false")
             buildConfigField("boolean", "FOLD_VAULT_HISTORY", "false")
         }

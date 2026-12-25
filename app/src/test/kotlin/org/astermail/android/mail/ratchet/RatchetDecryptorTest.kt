@@ -120,6 +120,8 @@ class RatchetDecryptorTest {
 
     @After
     fun teardown() {
+        MinimumHandshakeSwitch.enforced_override = null
+        MinimumHandshakeSwitch.since_ms_override = null
         unmockkObject(SecurePrefs)
         unmockkStatic(Base64::class)
     }
@@ -4366,7 +4368,17 @@ class RatchetDecryptorTest {
     }
 
     @Test
+    fun `an account-bound opening meets the minimum handshake version`() = runTest {
+        require_minimum_handshake()
+        open_account_bound_once()
+    }
+
+    @Test
     fun `an account-bound opening checks the sender owner key once and binds the session to it`() = runTest {
+        open_account_bound_once()
+    }
+
+    private suspend fun open_account_bound_once() {
         val owner = owner_key()
         val binding = HandshakeV5.Binding(
             initiator_fingerprint = HandshakeV5.fingerprint_bytes(owner.fingerprint)!!,
@@ -6787,5 +6799,287 @@ class RatchetDecryptorTest {
                 text == RATCHET_UNDECRYPTABLE_SENTINEL || marks.unauthenticated["msg_second"] == true,
             )
         }
+    }
+
+    private fun require_minimum_handshake() {
+        MinimumHandshakeSwitch.enforced_override = true
+        MinimumHandshakeSwitch.since_ms_override = FLOOR_AT / 1_000L
+    }
+
+    private fun opening_of_version(version: Int?): Pair<Fixture, String> {
+        val fixture = build_fixture(x3dh_version = version ?: X3dh.VERSION_LEGACY)
+        val sealed = DoubleRatchet.encrypt(fixture.sender_state, "hello kchaos")
+        return fixture to envelope_json(
+            fixture.sender_identity_raw,
+            recipient_data_for(fixture, sealed).copy(x3dh_v = version),
+        )
+    }
+
+    private suspend fun open_with_store(
+        fixture: Fixture,
+        body: String,
+        saved: MutableList<RatchetState>,
+        received_at_us: Long?,
+        pins: RatchetIdentityPinStore = pin_store(),
+        escrow: MessageEscrow = escrow_returning(null),
+        cache: RatchetPlaintextCache = mockk(relaxed = true),
+    ): String = chain_decryptor(fixture, stateful_store(saved), pins, cache, escrow)
+        .try_decrypt(body, listOf(recipient_email), sender_email, "msg_minimum", received_at_us)
+
+    @Test
+    fun `earlier handshake versions open while the minimum is off`() = runTest {
+        for (version in listOf(null, X3dh.VERSION_KEY_BOUND)) {
+            val (fixture, body) = opening_of_version(version)
+            assertEquals("hello kchaos", open_with_store(fixture, body, mutableListOf(), AFTER_FLOOR))
+        }
+    }
+
+    @Test
+    fun `an opening below the minimum handshake version stays closed and saves nothing`() = runTest {
+        require_minimum_handshake()
+        for (version in listOf(null, X3dh.VERSION_KEY_BOUND, X3dh.VERSION_ONE_TIME_BOUND)) {
+            val fixture = build_fixture()
+            val sealed = DoubleRatchet.encrypt(fixture.sender_state, "hello kchaos")
+            val body = envelope_json(
+                fixture.sender_identity_raw,
+                recipient_data_for(fixture, sealed).copy(x3dh_v = version, recovery = lane_for(fixture, sealed)),
+            )
+            val saved = mutableListOf<RatchetState>()
+            val pins = pin_store()
+            val cache = mockk<RatchetPlaintextCache>(relaxed = true)
+
+            assertEquals(RATCHET_UNDECRYPTABLE_SENTINEL, open_with_store(fixture, body, saved, AFTER_FLOOR, pins, cache = cache))
+            assertTrue(saved.isEmpty())
+            coVerify(exactly = 0) { pins.claim_bootstrap(any(), any(), any(), any(), any()) }
+            coVerify(exactly = 0) { cache.put(any(), any(), any(), any(), any()) }
+        }
+    }
+
+    @Test
+    fun `a closed opening leaves the current session as it was`() = runTest {
+        val (first_fixture, first_body) = opening_of_version(X3dh.VERSION_KEY_BOUND)
+        val saved = mutableListOf<RatchetState>()
+        assertEquals("hello kchaos", open_with_store(first_fixture, first_body, saved, FLOOR_AT - 1_000_000L))
+        val before = saved.toList()
+        assertTrue(before.isNotEmpty())
+
+        require_minimum_handshake()
+        val (fixture, body) = opening_of_version(X3dh.VERSION_KEY_BOUND)
+        assertEquals(RATCHET_UNDECRYPTABLE_SENTINEL, open_with_store(fixture, body, saved, AFTER_FLOOR))
+        assertEquals(before, saved)
+
+        val next = DoubleRatchet.encrypt(first_fixture.sender_state, "second message")
+        val next_body = envelope_json(
+            first_fixture.sender_identity_raw,
+            recipient_data_for(first_fixture, next).copy(x3dh_v = X3dh.VERSION_KEY_BOUND),
+        )
+        assertEquals("second message", open_with_store(first_fixture, next_body, saved, AFTER_FLOOR))
+    }
+
+    @Test
+    fun `mail received before the minimum or without a received time still opens`() = runTest {
+        require_minimum_handshake()
+        for (received_at_us in listOf(FLOOR_AT - 1_000_000L, null)) {
+            val (fixture, body) = opening_of_version(X3dh.VERSION_KEY_BOUND)
+            assertEquals("hello kchaos", open_with_store(fixture, body, mutableListOf(), received_at_us))
+        }
+    }
+
+    @Test
+    fun `a saved copy still opens below the minimum handshake version`() = runTest {
+        require_minimum_handshake()
+        val (fixture, body) = opening_of_version(X3dh.VERSION_KEY_BOUND)
+        val saved = mutableListOf<RatchetState>()
+        val result = open_with_store(fixture, body, saved, AFTER_FLOOR, escrow = escrow_returning("saved copy"))
+        assertEquals("saved copy", result)
+        assertTrue(saved.isEmpty())
+    }
+
+    private fun binding_of(owner: OwnerKey): HandshakeV5.Binding = HandshakeV5.Binding(
+        initiator_fingerprint = HandshakeV5.fingerprint_bytes(owner.fingerprint)!!,
+        responder_fingerprint = HandshakeV5.fingerprint_bytes(own_owner.fingerprint)!!,
+    )
+
+    private fun labelled_account_bound(
+        fixture: Fixture,
+        sealed: DoubleRatchet.EncryptResult,
+        owner: OwnerKey,
+    ): RatchetRecipientData = recipient_data_for(fixture, sealed).copy(
+        x3dh_v = HandshakeV5.VERSION,
+        ifp = HandshakeV5.fingerprint_to_hex(HandshakeV5.fingerprint_bytes(owner.fingerprint)!!),
+        recovery = lane_for(fixture, sealed),
+    )
+
+    private fun without_prekey(keys: ReceiverKeys): ReceiverKeys {
+        val replacement = build_fixture().receiver_keys
+        return keys.copy(spk_jwk = replacement.spk_jwk, spk_public_b64 = replacement.spk_public_b64)
+    }
+
+    private suspend fun open_account_bound(
+        fixture: Fixture,
+        recipient: RatchetRecipientData,
+        owner: OwnerKey,
+        received_at_us: Long,
+        receiver_keys: ReceiverKeys = fixture.receiver_keys,
+        cache: RatchetPlaintextCache = mockk(relaxed = true),
+    ): String {
+        val pins = pin_store()
+        every { pins.owner_key_pin(any()) } returns owner.fingerprint
+        val session_key_store = SessionKeyStore(null)
+        seed_session_key_store(session_key_store, receiver_keys)
+        session_key_store.put_user_email(recipient_email)
+        session_key_store.put_identity_key(own_owner.armored_secret)
+        val syncer = mockk<RatchetStateSyncer>(relaxed = true)
+        coEvery { syncer.fetch_from_server(any()) } returns null
+        val auth_repo = mockk<AuthRepository>(relaxed = true)
+        coEvery { auth_repo.try_refresh_vault_keys() } returns false
+        val keys_api = mockk<KeysApi>(relaxed = true)
+        coEvery { keys_api.get_recipient_public_key(any(), sender_email) } returns
+            PublicKeyResponse(username = "hello", public_key = owner.armored_public)
+        coEvery { keys_api.get_recipient_public_key(any(), recipient_email) } returns
+            PublicKeyResponse(username = "me", public_key = own_owner.armored_public)
+        return new_decryptor(
+            stateful_store(),
+            session_key_store,
+            directory_publishing(RatchetCrypto.b64_encode(fixture.sender_identity_raw)),
+            syncer,
+            auth_repo,
+            cache,
+            identity_pins = pins,
+            keys_api = keys_api,
+        ).try_decrypt(
+            envelope_json(fixture.sender_identity_raw, recipient),
+            listOf(recipient_email),
+            sender_email,
+            "msg_minimum",
+            received_at_us,
+        )
+    }
+
+    private suspend fun open_relabelled(
+        received_at_us: Long,
+        cache: RatchetPlaintextCache = mockk(relaxed = true),
+    ): String {
+        val owner = owner_key()
+        val fixture = build_fixture(x3dh_version = X3dh.VERSION_KEY_BOUND)
+        val sealed = DoubleRatchet.encrypt(fixture.sender_state, "hello kchaos")
+        return open_account_bound(fixture, labelled_account_bound(fixture, sealed, owner), owner, received_at_us, cache = cache)
+    }
+
+    @Test
+    fun `an earlier opening labelled with the minimum version stays closed`() = runTest {
+        require_minimum_handshake()
+        val cache = mockk<RatchetPlaintextCache>(relaxed = true)
+        assertEquals(RATCHET_UNDECRYPTABLE_SENTINEL, open_relabelled(AFTER_FLOOR, cache))
+        coVerify(exactly = 0) { cache.put(any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `an earlier opening labelled with the minimum version is unchanged while the minimum is off`() = runTest {
+        assertEquals("hello kchaos", open_relabelled(AFTER_FLOOR))
+    }
+
+    @Test
+    fun `an earlier opening labelled with the minimum version still opens when received before it`() = runTest {
+        require_minimum_handshake()
+        assertEquals("hello kchaos", open_relabelled(FLOOR_AT - 1_000_000L))
+    }
+
+    @Test
+    fun `an account-bound opening still opens from its recovery copy`() = runTest {
+        require_minimum_handshake()
+        val owner = owner_key()
+        val fixture = build_fixture(x3dh_version = HandshakeV5.VERSION, account_binding = binding_of(owner))
+        val sealed = DoubleRatchet.encrypt(fixture.sender_state, "bound")
+        val result = open_account_bound(
+            fixture,
+            labelled_account_bound(fixture, sealed, owner),
+            owner,
+            AFTER_FLOOR,
+            receiver_keys = without_prekey(fixture.receiver_keys),
+        )
+        assertEquals("bound", result)
+    }
+
+    @Test
+    fun `an earlier version received before the minimum still opens from its recovery copy`() = runTest {
+        require_minimum_handshake()
+        val fixture = build_fixture(x3dh_version = X3dh.VERSION_KEY_BOUND)
+        val sealed = DoubleRatchet.encrypt(fixture.sender_state, "hello kchaos")
+        val body = envelope_json(
+            fixture.sender_identity_raw,
+            recipient_data_for(fixture, sealed).copy(
+                x3dh_v = X3dh.VERSION_KEY_BOUND,
+                recovery = lane_for(fixture, sealed),
+            ),
+        )
+        val lost = SessionKeyStore(null).also { seed_session_key_store(it, without_prekey(fixture.receiver_keys)) }
+        val decryptor = chain_decryptor(
+            fixture,
+            stateful_store(),
+            pin_store(),
+            mockk(relaxed = true),
+            escrow_returning(null),
+            session_key_store = lost,
+        )
+        assertEquals(
+            "hello kchaos",
+            decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_minimum", FLOOR_AT - 1_000_000L),
+        )
+    }
+
+    @Test
+    fun `a continuing message without its session still opens from its recovery copy`() = runTest {
+        require_minimum_handshake()
+        val fixture = build_fixture()
+        DoubleRatchet.encrypt(fixture.sender_state, "first message")
+        val sealed = DoubleRatchet.encrypt(fixture.sender_state, "second message")
+        val body = envelope_json(
+            fixture.sender_identity_raw,
+            recipient_data_for(fixture, sealed).copy(ephemeral_key = null, recovery = lane_for(fixture, sealed)),
+        )
+        assertEquals("second message", open_with_store(fixture, body, mutableListOf(), AFTER_FLOOR))
+    }
+
+    private suspend fun assert_altered_message_is_reported() {
+        val (fixture, first_body) = opening_of_version(X3dh.VERSION_KEY_BOUND)
+        val saved = mutableListOf<RatchetState>()
+        assertEquals("hello kchaos", open_with_store(fixture, first_body, saved, FLOOR_AT - 1_000_000L))
+        val before = saved.toList()
+
+        val sealed = DoubleRatchet.encrypt(fixture.sender_state, "second message")
+        val altered = sealed.ciphertext.copyOf().also { it[it.lastIndex] = (it.last().toInt() xor 1).toByte() }
+        val body = envelope_json(
+            fixture.sender_identity_raw,
+            recipient_data_for(fixture, sealed).copy(
+                x3dh_v = X3dh.VERSION_KEY_BOUND,
+                ciphertext = RatchetCrypto.b64_encode(altered),
+            ),
+        )
+        val decryptor = chain_decryptor(
+            fixture,
+            stateful_store(saved),
+            pin_store(),
+            mockk(relaxed = true),
+            escrow_returning(null),
+        )
+
+        assertEquals(
+            RATCHET_UNDECRYPTABLE_SENTINEL,
+            decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_altered", AFTER_FLOOR),
+        )
+        assertTrue(decryptor.take_authentication_failure("msg_altered"))
+        assertEquals(before, saved)
+    }
+
+    @Test
+    fun `an altered message in a current session is reported while the minimum applies`() = runTest {
+        require_minimum_handshake()
+        assert_altered_message_is_reported()
+    }
+
+    @Test
+    fun `an altered message in a current session is reported while the minimum is off`() = runTest {
+        assert_altered_message_is_reported()
     }
 }

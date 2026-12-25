@@ -20,20 +20,37 @@
 //
 package org.astermail.android.mail_rules
 
+import android.content.Context
+import android.content.SharedPreferences
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.astermail.android.api.mail_rules.AddressOp
 import org.astermail.android.api.mail_rules.ApplyToItemsResponse
 import org.astermail.android.api.mail_rules.Condition
 import org.astermail.android.api.mail_rules.MailRule
+import org.astermail.android.api.mail_rules.MailRulesApi
 import org.astermail.android.api.mail_rules.SealedItemsResponse
 import org.astermail.android.api.mail_rules.SealedRuleItem
+import org.astermail.android.auth.AuthRepository
+import org.astermail.android.mail.MailRepository
+import org.astermail.android.mail.ratchet.MinimumHandshakeSwitch
+import org.astermail.android.storage.SessionKeyStore
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -258,5 +275,94 @@ class MailRulesLocalApplyTest {
         advanceUntilIdle()
         assertTrue(backend.fetched_cursors.isEmpty())
         assertNull(runner.applied_counts.value["r1"])
+    }
+
+    @After
+    fun clear_minimum() {
+        MinimumHandshakeSwitch.enforced_override = null
+        MinimumHandshakeSwitch.since_ms_override = null
+    }
+
+    private val message_time = "2026-01-01T00:00:00Z"
+    private val received_time = "2026-12-01T00:00:00Z"
+
+    private suspend fun run_service(received_times: Map<String, String>): Pair<LocalApplyPass, MailRepository> {
+        val prefs = mockk<SharedPreferences>(relaxed = true)
+        every { prefs.getString(any(), any()) } returns null
+        val context = mockk<Context>(relaxed = true)
+        every { context.getSharedPreferences(any(), any()) } returns prefs
+        val api = mockk<MailRulesApi>(relaxed = true)
+        coEvery { api.get_sealed_items(any(), any()) } returns SealedItemsResponse(
+            items = listOf(
+                SealedRuleItem(id = "m1", encrypted_envelope = "e", envelope_nonce = "n", message_ts = message_time),
+            ),
+            total = 1L,
+        )
+        val repository = mockk<MailRepository>(relaxed = true)
+        coEvery { repository.received_times_for(any()) } returns received_times
+        coEvery { repository.decrypt_envelope_for_rules(any(), any(), any(), any()) } returns null
+        val auth = mockk<AuthRepository>(relaxed = true)
+        every { auth.active_account_id } returns MutableStateFlow("acc")
+        val keys = mockk<SessionKeyStore>(relaxed = true)
+        every { keys.keys_settled() } returns true
+        every { keys.is_locked() } returns false
+        val service = MailRulesLocalApply(context, api, dagger.Lazy { repository }, dagger.Lazy { auth }, keys)
+
+        service.start(rule)
+        val pass = withTimeout(20_000L) {
+            service.passes.mapNotNull { it["r1"] }.first { it.status != LocalApplyStatus.RUNNING }
+        }
+        return pass to repository
+    }
+
+    @Test
+    fun `rules judge the minimum by the time the server received the message`() = runBlocking {
+        MinimumHandshakeSwitch.enforced_override = true
+        MinimumHandshakeSwitch.since_ms_override = 1_780_000_000_000L
+        val (pass, repository) = run_service(mapOf("m1" to received_time))
+        assertEquals(LocalApplyStatus.COMPLETED, pass.status)
+        coVerify(exactly = 1) { repository.received_times_for(listOf("m1")) }
+        coVerify(exactly = 1) { repository.decrypt_envelope_for_rules("e", "n", "m1", received_time) }
+        coVerify(exactly = 0) { repository.decrypt_envelope_for_rules(any(), any(), any(), message_time) }
+    }
+
+    @Test
+    fun `rules leave a message unread when its received time is unknown`() = runBlocking {
+        MinimumHandshakeSwitch.enforced_override = true
+        MinimumHandshakeSwitch.since_ms_override = 1_780_000_000_000L
+        val (pass, repository) = run_service(emptyMap())
+        assertEquals(LocalApplyStatus.COMPLETED, pass.status)
+        assertEquals(1L, pass.unreadable)
+        coVerify(exactly = 0) { repository.decrypt_envelope_for_rules(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `rules are unchanged while the minimum is off`() = runBlocking {
+        val (pass, repository) = run_service(mapOf("m1" to received_time))
+        assertEquals(LocalApplyStatus.COMPLETED, pass.status)
+        coVerify(exactly = 0) { repository.received_times_for(any()) }
+        coVerify(exactly = 1) { repository.decrypt_envelope_for_rules("e", "n", "m1", message_time) }
+    }
+
+    @Test
+    fun `received times are only looked up for messages without one`() = runBlocking {
+        val page = SealedItemsResponse(
+            items = listOf(
+                SealedRuleItem("m1", "e", "n", message_ts = message_time),
+                SealedRuleItem("m2", "e", "n", message_ts = message_time, created_at = "known"),
+            ),
+            next_cursor = "next",
+            total = 2L,
+        )
+        val asked = ArrayList<List<String>>()
+        val filled = fill_received_times(page, minimum_active = true) { ids ->
+            asked += ids
+            ids.associateWith { received_time }
+        }
+        assertEquals(listOf(listOf("m1")), asked)
+        assertEquals(listOf(received_time, "known"), filled.items.map { it.created_at })
+        assertEquals(listOf(message_time, message_time), filled.items.map { it.message_ts })
+        assertEquals("next", filled.next_cursor)
+        assertEquals(2L, filled.total)
     }
 }

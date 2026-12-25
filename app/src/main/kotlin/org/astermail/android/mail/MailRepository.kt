@@ -5518,6 +5518,9 @@ class MailRepository @Inject constructor(
     private suspend fun fetch_envelope_batch(ids: List<String>): List<MailItem> =
         mail_api.batch_messages(ids).items
 
+    suspend fun received_times_for(ids: List<String>): Map<String, String> =
+        fetch_envelope_batch(ids).mapNotNull { item -> item.created_at?.let { item.id to it } }.toMap()
+
     private suspend fun fetch_envelope_single(id: String): MailItem? = mail_api.get_message(id)
 
     suspend fun refill_missing_envelopes(
