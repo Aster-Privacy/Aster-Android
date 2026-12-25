@@ -37,6 +37,8 @@ class HandshakeFloorTest {
     @After
     fun teardown() {
         HandshakeFloorSwitch.enforced_override = null
+        MinimumHandshakeSwitch.enforced_override = null
+        MinimumHandshakeSwitch.since_ms_override = null
         X3dh.require_signed_ratchet_keys = false
     }
 
@@ -46,6 +48,37 @@ class HandshakeFloorTest {
         assertTrue(BuildConfig.ENFORCE_REMEMBERED_HANDSHAKE_FLOOR)
         HandshakeFloorSwitch.enforced_override = false
         assertFalse(HandshakeFloorSwitch.enforced)
+    }
+
+    @Test
+    fun `the minimum handshake version is off in the build`() {
+        assertFalse(BuildConfig.ENFORCE_MINIMUM_HANDSHAKE_VERSION)
+        assertEquals(0L, BuildConfig.MINIMUM_HANDSHAKE_SINCE_MS)
+        assertFalse(MinimumHandshakeSwitch.enforced)
+        assertEquals(0L, MinimumHandshakeSwitch.since_ms)
+    }
+
+    @Test
+    fun `every version opens while the minimum is off`() {
+        for (version in listOf(null, 1, 2, 3, 4, 5)) {
+            assertFalse(MinimumHandshake.refuses_opening(version, 2_000_000L, enforced = false, since_ms = 1_000L))
+        }
+    }
+
+    @Test
+    fun `the minimum applies from the configured time`() {
+        for (version in listOf(null, 1, 2, 3, 4)) {
+            assertTrue(MinimumHandshake.refuses_opening(version, 1_000_000L, enforced = true, since_ms = 1_000L))
+            assertTrue(MinimumHandshake.refuses_opening(version, 2_000_000L, enforced = true, since_ms = 1_000L))
+            assertFalse(MinimumHandshake.refuses_opening(version, 999_999L, enforced = true, since_ms = 1_000L))
+        }
+        assertFalse(MinimumHandshake.refuses_opening(HandshakeV5.VERSION, 2_000_000L, enforced = true, since_ms = 1_000L))
+    }
+
+    @Test
+    fun `the minimum waits for a received time and a configured time`() {
+        assertFalse(MinimumHandshake.refuses_opening(3, null, enforced = true, since_ms = 1_000L))
+        assertFalse(MinimumHandshake.refuses_opening(3, 2_000_000L, enforced = true, since_ms = 0L))
     }
 
     @Test

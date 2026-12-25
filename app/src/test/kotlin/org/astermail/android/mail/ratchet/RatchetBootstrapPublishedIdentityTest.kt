@@ -250,6 +250,25 @@ class RatchetBootstrapPublishedIdentityTest {
     }
 
     @Test
+    fun a_second_device_keeps_the_identity_published_by_the_first() = runTest {
+        coEvery { ratchet_api.fetch_own_ratchet_identity(any(), any()) } returns OwnRatchetIdentityLookup.NotFound
+        service().bootstrap_if_needed()
+        val first = saved.single()
+        val published = JSONObject()
+            .put("ratchet_identity_key", first.identity_jwk)
+            .put("ratchet_identity_public", first.identity_public)
+            .put("ratchet_signed_prekey", first.prekey_jwk)
+            .put("ratchet_signed_prekey_public", first.prekey_public)
+        publish(published)
+        every { session_key_store.get_encrypted_vault() } returns sealed_vault(
+            JSONObject().put("ratchet_previous_keys", JSONArray().put(published)),
+        )
+        saved.clear()
+        service().bootstrap_if_needed()
+        assert_restored(published)
+    }
+
+    @Test
     fun a_device_identity_without_a_prekey_is_kept() = runTest {
         val local = ratchet_set()
         every { session_key_store.get_ratchet_identity_jwk() } returns local.getString("ratchet_identity_key")

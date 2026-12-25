@@ -630,7 +630,9 @@ class RatchetDecryptor @Inject constructor(
                 null
             }
             val unverified_sender = plaintext == null && claims_account_bound && verified_sender_fingerprint == null
-            if (plaintext == null && can_bootstrap && !unverified_sender) {
+            val below_minimum = plaintext == null && can_bootstrap &&
+                MinimumHandshake.refuses_opening(recipient.x3dh_v, received_at_us)
+            if (plaintext == null && can_bootstrap && !unverified_sender && !below_minimum) {
                 val tried = mutableSetOf<String>()
                 val account_binding = verified_sender_fingerprint?.let { account_binding_for(it, matched_address) }
                 var recovered = decrypt_with_key_sets(
@@ -755,6 +757,7 @@ class RatchetDecryptor @Inject constructor(
                     )
                     return@with_lock escrowed.plaintext
                 }
+                if (below_minimum) return@with_lock null
                 val recovered = try_recovery_lane(
                     recipient,
                     conversation_id,
