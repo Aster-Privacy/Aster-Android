@@ -21,18 +21,24 @@
 
 package org.astermail.android.subscriptions
 
-import android.content.Context
-import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.astermail.android.api.subscriptions.MailingListSubscription
+import org.astermail.android.di.database_open_gate
+import org.astermail.android.storage.SessionKeyStore
+import org.astermail.android.storage.subscriptions.UnsubscribeInfoDao
+import org.astermail.android.storage.subscriptions.UnsubscribeInfoEntity
 import org.astermail.android.ui.mail.UnsubscribeInfo
 import org.json.JSONObject
 
-private const val INFO_PREFS_NAME = "aster_unsubscribe_info"
-private const val INFO_PREFIX = "info_"
-private const val PRIMED_PREFIX = "primed_"
+internal const val RETIRED_INFO_PREFS_FILE = "aster_unsubscribe_info"
 private const val PRIMED_MARKER = "\u0000primed"
+private const val PRIMED_PAYLOAD = "1"
 private const val MAX_INFO_FIELD_LENGTH = 2048
 
 private val safe_unsubscribe_schemes = setOf("http", "https", "mailto")
@@ -127,44 +133,83 @@ internal fun decode_unsubscribe_info(raw: String?): UnsubscribeInfo? {
 
 @Singleton
 class UnsubscribeInfoCache @Inject constructor(
-    @ApplicationContext private val context: Context,
+    private val dao_provider: dagger.Lazy<UnsubscribeInfoDao>,
     private val unsubscribed_store: UnsubscribedSendersStore,
+    private val session_key_store: SessionKeyStore,
 ) {
-    private val lock = Any()
+    private val write_lock = Mutex()
 
-    private fun prefs() = context.getSharedPreferences(INFO_PREFS_NAME, Context.MODE_PRIVATE)
+    fun current_account(): String? = session_key_store.get_user_id()?.takeIf { it.isNotBlank() }
 
-    fun get(sender_email: String): UnsubscribeInfo? {
-        if (!sender_email.contains('@')) return null
-        val key = INFO_PREFIX + unsubscribed_store.token_for(sender_email)
-        return decode_unsubscribe_info(prefs().getString(key, null))
-    }
-
-    fun put_all(entries: Map<String, UnsubscribeInfo>) {
-        if (entries.isEmpty()) return
-        synchronized(lock) {
-            val stored = prefs()
-            val editor = stored.edit()
-            var changed = false
-            for ((sender_email, info) in entries) {
-                if (!info.has_unsubscribe || !sender_email.contains('@')) continue
-                val key = INFO_PREFIX + unsubscribed_store.token_for(sender_email)
-                val existing = decode_unsubscribe_info(stored.getString(key, null))
-                val chosen = better_unsubscribe_info(existing, info, candidate_wins_tie = true)
-                if (chosen == existing) continue
-                editor.putString(key, encode_unsubscribe_info(chosen))
-                changed = true
-            }
-            if (changed) editor.apply()
+    private suspend fun <T> with_rows(work: suspend (UnsubscribeInfoDao) -> T): T? = withContext(Dispatchers.IO) {
+        try {
+            work(database_open_gate.await("unsubscribe info", dao_provider))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
         }
     }
 
-    fun is_primed(): Boolean =
-        prefs().getBoolean(PRIMED_PREFIX + unsubscribed_store.token_for(PRIMED_MARKER), false)
+    private suspend fun store(dao: UnsubscribeInfoDao, account_id: String, rows: List<UnsubscribeInfoEntity>): Boolean {
+        if (current_account() != account_id) return false
+        dao.upsert_all(rows)
+        if (current_account() == account_id) return true
+        dao.clear_for_account(account_id)
+        return false
+    }
 
-    fun mark_primed() {
-        prefs().edit()
-            .putBoolean(PRIMED_PREFIX + unsubscribed_store.token_for(PRIMED_MARKER), true)
-            .apply()
+    suspend fun get(sender_email: String): UnsubscribeInfo? {
+        if (!sender_email.contains('@')) return null
+        val account_id = current_account() ?: return null
+        return with_rows { dao ->
+            decode_unsubscribe_info(dao.get(account_id, unsubscribed_store.token_for(sender_email))?.payload)
+        }
+    }
+
+    suspend fun get_all(account_id: String?, sender_emails: Collection<String>): Map<String, UnsubscribeInfo> {
+        if (account_id == null || sender_emails.isEmpty() || current_account() != account_id) return emptyMap()
+        return with_rows { dao ->
+            val stored = dao.get_for_account(account_id).associate { it.sender_token to it.payload }
+            sender_emails.filter { it.contains('@') }.mapNotNull { sender_email ->
+                decode_unsubscribe_info(stored[unsubscribed_store.token_for(sender_email)])?.let { sender_email to it }
+            }.toMap()
+        }.orEmpty()
+    }
+
+    suspend fun put_all(account_id: String?, entries: Map<String, UnsubscribeInfo>): Boolean {
+        if (account_id == null) return false
+        if (entries.isEmpty()) return true
+        return write_lock.withLock {
+            with_rows { dao ->
+                if (current_account() != account_id) return@with_rows false
+                val stored = dao.get_for_account(account_id).associate { it.sender_token to it.payload }
+                val changed = LinkedHashMap<String, UnsubscribeInfoEntity>()
+                for ((sender_email, info) in entries) {
+                    if (!info.has_unsubscribe || !sender_email.contains('@')) continue
+                    val token = unsubscribed_store.token_for(sender_email)
+                    val existing = decode_unsubscribe_info(changed[token]?.payload ?: stored[token])
+                    val chosen = better_unsubscribe_info(existing, info, candidate_wins_tie = true)
+                    if (chosen == existing) continue
+                    changed[token] = UnsubscribeInfoEntity(account_id, token, encode_unsubscribe_info(chosen))
+                }
+                changed.isEmpty() || store(dao, account_id, changed.values.toList())
+            } ?: false
+        }
+    }
+
+    suspend fun is_primed(): Boolean {
+        val account_id = current_account() ?: return false
+        return with_rows { dao -> dao.get(account_id, unsubscribed_store.token_for(PRIMED_MARKER)) != null } ?: false
+    }
+
+    suspend fun mark_primed(account_id: String?) {
+        if (account_id == null) return
+        write_lock.withLock {
+            with_rows { dao ->
+                val token = unsubscribed_store.token_for(PRIMED_MARKER)
+                store(dao, account_id, listOf(UnsubscribeInfoEntity(account_id, token, PRIMED_PAYLOAD)))
+            }
+        }
     }
 }

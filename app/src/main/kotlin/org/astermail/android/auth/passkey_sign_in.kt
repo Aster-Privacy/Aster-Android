@@ -360,7 +360,7 @@ class PasskeyRegistration(
 fun registration_complete_request(
     response_json: String,
     options: PasskeyRegistrationOptions,
-    name: String,
+    sealed_name: String?,
 ): PasskeyRegistration {
     val parsed = JSONObject(response_json)
     val inner = parsed.optJSONObject("response")
@@ -383,7 +383,7 @@ fun registration_complete_request(
                 attestation_object = b64url_to_standard(attestation_object),
                 client_data_json = b64url_to_standard(client_data_json),
             ),
-            name_encrypted = name,
+            name_encrypted = sealed_name?.takeIf { is_sealed_passkey_name(it) },
             challenge_token = options.challenge_token,
             is_passkey = true,
         )

@@ -23,7 +23,10 @@ package org.astermail.android.auth
 import java.util.Base64
 import org.astermail.android.api.security.HardwareKey
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PasskeyNameTest {
@@ -76,5 +79,38 @@ class PasskeyNameTest {
     fun never_shows_a_sealed_name_it_could_not_open() {
         assertEquals("", HardwareKey(id = "k", name = web_sealed).display_name)
         assertEquals("Phone", HardwareKey(id = "k", name = "Phone").display_name)
+    }
+
+    @Test
+    fun seals_a_name_that_opens_with_the_same_key() {
+        val sealed = seal_passkey_name("Kitchen tablet \u00e9", storage_key)!!
+        assertTrue(is_sealed_passkey_name(sealed))
+        assertEquals("Kitchen tablet \u00e9", open_passkey_name(sealed, listOf(storage_key)))
+        assertNull(open_passkey_name(sealed, listOf(other_key)))
+    }
+
+    @Test
+    fun a_sealed_name_has_the_same_shape_as_the_web_form() {
+        val sealed = seal_passkey_name("Work laptop", storage_key)!!
+        assertEquals(web_sealed.length, sealed.length)
+        val packed = Base64.getDecoder().decode(sealed.removePrefix(sealed_passkey_name_prefix))
+        assertFalse(String(packed, Charsets.ISO_8859_1).contains("Work laptop"))
+    }
+
+    @Test
+    fun sealing_twice_uses_a_fresh_nonce() {
+        assertNotEquals(seal_passkey_name("Phone", storage_key), seal_passkey_name("Phone", storage_key))
+    }
+
+    @Test
+    fun does_not_seal_without_a_usable_key_or_name() {
+        assertNull(seal_passkey_name("Phone", ByteArray(0)))
+        assertNull(seal_passkey_name("Phone", ByteArray(16)))
+        assertNull(seal_passkey_name("  ", storage_key))
+    }
+
+    @Test
+    fun the_longest_name_fits_the_stored_field() {
+        assertTrue(seal_passkey_name("\u6f22".repeat(128), storage_key)!!.length <= 768)
     }
 }

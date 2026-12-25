@@ -307,6 +307,7 @@ data class SettingsUiState(
     val hardware_keys: List<HardwareKey> = emptyList(),
     val hardware_keys_load_failed: Boolean = false,
     val hardware_keys_loaded: Boolean = false,
+    val hardware_key_rename_enabled: Boolean = false,
     val is_adding_passkey: Boolean = false,
     val hardware_key_step_up_id: String? = null,
     val hardware_key_step_up: ReauthPrompt = ReauthPrompt(),
@@ -4488,16 +4489,34 @@ class SettingsViewModel @Inject constructor(
             hardware_keys_job?.cancel()
         }
         _state.update { it.copy(hardware_keys_load_failed = false) }
+        val gen = account_generation
         hardware_keys_job = viewModelScope.launch {
-            load_settings_resource(await_session = await_session_ready, backoff_ms = settings_load_backoff) {
-                open_hardware_key_names(security_api.list_hardware_keys().keys)
-            }.onSuccess { keys ->
-                _state.update { it.copy(hardware_keys = keys, hardware_keys_load_failed = false, hardware_keys_loaded = true) }
-            }.onFailure { t ->
-                _state.update { it.copy(hardware_keys_load_failed = !it.hardware_keys_loaded) }
-                if (org.astermail.android.BuildConfig.DEBUG) android.util.Log.w("SettingsVM", "load_hardware_keys", t)
-            }
+            while (!apply_hardware_keys(gen)) continue
+            if (_state.value.hardware_keys.isNotEmpty()) sealed_passkey_names_enabled()
         }
+    }
+
+    private suspend fun apply_hardware_keys(gen: Int): Boolean {
+        hardware_key_name_lock.lock()
+        hardware_key_name_lock.unlock()
+        val ticket = hardware_key_rename_ticket
+        var plain_keys = emptyList<HardwareKey>()
+        val loaded = load_settings_resource(await_session = await_session_ready, backoff_ms = settings_load_backoff) {
+            val stored = security_api.list_hardware_keys().keys
+            plain_keys = stored.filter {
+                !it.name.isNullOrBlank() && !org.astermail.android.auth.is_sealed_passkey_name(it.name)
+            }
+            open_hardware_key_names(stored)
+        }
+        if (loaded.isSuccess && ticket != hardware_key_rename_ticket) return false
+        loaded.onSuccess { keys ->
+            _state.update { it.copy(hardware_keys = keys, hardware_keys_load_failed = false, hardware_keys_loaded = true) }
+            seal_plain_hardware_key_names(plain_keys, gen, ticket)
+        }.onFailure { t ->
+            _state.update { it.copy(hardware_keys_load_failed = !it.hardware_keys_loaded) }
+            if (org.astermail.android.BuildConfig.DEBUG) android.util.Log.w("SettingsVM", "load_hardware_keys", t)
+        }
+        return true
     }
 
     suspend fun load_two_factor_prompt_signals(): TwoFactorPromptSignals? = try {
@@ -4626,7 +4645,9 @@ class SettingsViewModel @Inject constructor(
                 val registration = org.astermail.android.auth.registration_complete_request(
                     response_json = response_json,
                     options = options,
-                    name = context.getString(R.string.passkey_default_name, android.os.Build.MODEL.orEmpty().trim()).trim(),
+                    sealed_name = sealed_hardware_key_name(
+                        context.getString(R.string.passkey_default_name, android.os.Build.MODEL.orEmpty().trim()).trim(),
+                    ),
                 )
                 val completed = security_api.complete_passkey_registration(registration.request)
                 val prf_saved = runCatching {
@@ -4736,10 +4757,66 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun rename_hardware_key(key_id: String, name: String) {
-        viewModelScope.launch {
+    private val hardware_key_name_lock = kotlinx.coroutines.sync.Mutex()
+    private var hardware_key_rename_ticket = 0
+
+    private suspend fun sealed_passkey_names_enabled(): Boolean {
+        val gen = account_generation
+        val enabled = try {
+            keys_api.get_account_key_capabilities().sealed_passkey_names
+        } catch (t: Throwable) {
+            if (t is kotlinx.coroutines.CancellationException) throw t
+            false
+        }
+        if (gen == account_generation) _state.update { it.copy(hardware_key_rename_enabled = enabled) }
+        return enabled
+    }
+
+    private suspend fun sealed_hardware_key_name(name: String): String? {
+        if (!sealed_passkey_names_enabled()) return null
+        return kotlinx.coroutines.withContext(default_dispatcher) {
+            val key = org.astermail.android.crypto.StorageWriteKey.write_key(session_key_store)
+                ?: return@withContext null
             try {
-                val resp = security_api.rename_hardware_key(key_id, name.trim())
+                org.astermail.android.auth.seal_passkey_name(name, key)
+            } finally {
+                key.fill(0)
+            }
+        }
+    }
+
+    private suspend fun seal_plain_hardware_key_names(plain_keys: List<HardwareKey>, gen: Int, ticket: Int) {
+        for (key in plain_keys.distinctBy { it.id }) {
+            val name = key.name ?: continue
+            hardware_key_name_lock.lock()
+            try {
+                val unchanged = _state.value.hardware_keys.any { it.id == key.id && it.name == name }
+                if (!unchanged) continue
+                val sealed = sealed_hardware_key_name(name) ?: return
+                if (gen != account_generation || ticket != hardware_key_rename_ticket) return
+                security_api.rename_hardware_key(key.id, sealed)
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                if (org.astermail.android.BuildConfig.DEBUG) android.util.Log.w("SettingsVM", "seal_plain_hardware_key_names", t)
+            } finally {
+                hardware_key_name_lock.unlock()
+            }
+        }
+    }
+
+    fun rename_hardware_key(key_id: String, name: String) {
+        val gen = account_generation
+        hardware_key_rename_ticket++
+        viewModelScope.launch {
+            hardware_key_name_lock.lock()
+            try {
+                val sealed = sealed_hardware_key_name(name.trim())
+                if (gen != account_generation) return@launch
+                if (sealed == null) {
+                    _state.update { it.copy(action_result = context.getString(R.string.something_went_wrong)) }
+                    return@launch
+                }
+                val resp = security_api.rename_hardware_key(key_id, sealed)
                 if (resp.success) {
                     _state.update { st ->
                         st.copy(
@@ -4755,6 +4832,9 @@ class SettingsViewModel @Inject constructor(
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
                 _state.value = _state.value.copy(action_result = org.astermail.android.localized_api_error(context, t, context.getString(R.string.something_went_wrong)))
+            } finally {
+                hardware_key_rename_ticket++
+                hardware_key_name_lock.unlock()
             }
         }
     }

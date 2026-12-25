@@ -44,6 +44,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -6558,5 +6559,295 @@ class SettingsViewModelTest {
         advanceUntilIdle()
 
         assertTrue(target.state.value.tag_unread_counts.isEmpty())
+    }
+
+    private fun sealed_passkey_names_flag(enabled: Boolean) {
+        coEvery { keys_api.get_account_key_capabilities() } returns org.astermail.android.api.keys.AccountKeyCapabilityFlags(
+            format_writes = false,
+            data_conversion = false,
+            sealed_passkey_names = enabled,
+        )
+    }
+
+    private fun hardware_keys_of(vararg names: Pair<String, String?>) {
+        coEvery { security_api.list_hardware_keys() } returns org.astermail.android.api.security.HardwareKeysResponse(
+            keys = names.map { (id, name) -> org.astermail.android.api.security.HardwareKey(id = id, name = name) },
+        )
+    }
+
+    private fun record_hardware_key_renames(fail_for: String? = null): MutableList<Pair<String, String>> {
+        val sent = mutableListOf<Pair<String, String>>()
+        coEvery { security_api.rename_hardware_key(any(), any()) } answers {
+            sent.add(firstArg<String>() to secondArg<String>())
+            if (firstArg<String>() == fail_for) throw ApiError.ServerError(502)
+            org.astermail.android.api.security.RenameHardwareKeyResponse(success = true)
+        }
+        return sent
+    }
+
+    private fun open_hardware_key_name(sealed: String): String? =
+        org.astermail.android.auth.open_passkey_name(sealed, listOf(test_data_kek))
+
+    private fun no_storage_key() {
+        every { session_key_store.get_data_kek() } returns null
+        every { session_key_store.get() } returns null
+    }
+
+    @Test
+    fun `renaming a passkey sends only the sealed name`() = runTest {
+        sealed_passkey_names_flag(true)
+        hardware_keys_of("k1" to null)
+        val sent = record_hardware_key_renames()
+        vm.load_hardware_keys()
+        advanceUntilIdle()
+
+        vm.rename_hardware_key("k1", " Kitchen tablet ")
+        advanceUntilIdle()
+
+        assertEquals(1, sent.size)
+        assertTrue(org.astermail.android.auth.is_sealed_passkey_name(sent.single().second))
+        assertFalse(sent.single().second.contains("Kitchen"))
+        assertEquals("Kitchen tablet", open_hardware_key_name(sent.single().second))
+        assertEquals("Kitchen tablet", vm.state.value.hardware_keys.single().name)
+    }
+
+    @Test
+    fun `renaming a passkey without a storage key sends nothing`() = runTest {
+        sealed_passkey_names_flag(true)
+        no_storage_key()
+        val sent = record_hardware_key_renames()
+
+        vm.rename_hardware_key("k1", "Kitchen tablet")
+        advanceUntilIdle()
+
+        assertTrue(sent.isEmpty())
+        assertEquals("Something went wrong", vm.state.value.action_result)
+    }
+
+    @Test
+    fun `loading passkeys seals each plain name once and keeps an item that fails`() = runTest {
+        sealed_passkey_names_flag(true)
+        hardware_keys_of("k1" to "Laptop", "k2" to "Phone", "k3" to null)
+        val sent = record_hardware_key_renames(fail_for = "k1")
+
+        vm.load_hardware_keys()
+        advanceUntilIdle()
+
+        assertEquals(listOf("k1", "k2"), sent.map { it.first })
+        assertEquals(listOf("Laptop", "Phone"), sent.map { open_hardware_key_name(it.second) })
+        assertTrue(sent.all { org.astermail.android.auth.is_sealed_passkey_name(it.second) })
+        assertEquals(listOf("Laptop", "Phone", null), vm.state.value.hardware_keys.map { it.name })
+        assertFalse(vm.state.value.hardware_keys_load_failed)
+    }
+
+    @Test
+    fun `loading passkeys leaves sealed names alone even when they do not open`() = runTest {
+        sealed_passkey_names_flag(true)
+        val readable = org.astermail.android.auth.seal_passkey_name("Laptop", test_data_kek)
+        val unreadable = org.astermail.android.auth.seal_passkey_name("Phone", ByteArray(32) { 0x55 })
+        hardware_keys_of("k1" to readable, "k2" to unreadable)
+        val sent = record_hardware_key_renames()
+
+        vm.load_hardware_keys()
+        vm.state.first { it.hardware_keys_loaded }
+        advanceUntilIdle()
+
+        assertTrue(sent.isEmpty())
+        assertEquals(listOf("Laptop", null), vm.state.value.hardware_keys.map { it.name })
+    }
+
+    @Test
+    fun `loading passkeys without a storage key leaves plain names as they are`() = runTest {
+        sealed_passkey_names_flag(true)
+        no_storage_key()
+        hardware_keys_of("k1" to "Laptop")
+        val sent = record_hardware_key_renames()
+
+        vm.load_hardware_keys()
+        advanceUntilIdle()
+
+        assertTrue(sent.isEmpty())
+        assertEquals("Laptop", vm.state.value.hardware_keys.single().name)
+    }
+
+    private fun prepare_passkey_registration(): CompletableDeferred<org.astermail.android.api.security.PasskeyRegistrationCompleteRequest> {
+        val sent = CompletableDeferred<org.astermail.android.api.security.PasskeyRegistrationCompleteRequest>()
+        coEvery { auth_repository.derive_password_hash_b64(any()) } returns "hash"
+        every { context.getString(R.string.passkey_default_name, *anyVararg()) } returns "Kitchen tablet"
+        coEvery { security_api.initiate_passkey_registration(any()) } returns org.astermail.android.api.security.PasskeyRegistrationOptions(
+            challenge = "Y2hhbGxlbmdlLWJ5dGVz",
+            challenge_token = "token-1",
+            rp = org.astermail.android.api.security.PasskeyRegistrationRp(name = "Aster Mail", id = "app.astermail.org"),
+            user = org.astermail.android.api.security.PasskeyRegistrationUser(id = "AAAAAAAAAAAAAAAAAAAAAA==", name = "user", displayName = "user"),
+        )
+        coEvery { security_api.complete_passkey_registration(any()) } answers {
+            sent.complete(firstArg())
+            org.astermail.android.api.security.PasskeyRegistrationCompleteResponse(key_id = "k1", success = true)
+        }
+        return sent
+    }
+
+    private val created_passkey =
+        """{"rawId":"Y3JlZC1pZA","response":{"attestationObject":"AQIDBA","clientDataJSON":"e30"}}"""
+
+    @Test
+    fun `adding a passkey sends only the sealed name`() = runTest {
+        sealed_passkey_names_flag(true)
+        val sent = prepare_passkey_registration()
+
+        vm.add_passkey("password", null, { created_passkey }, { throw IllegalStateException("unused") })
+        val request = sent.await()
+        advanceUntilIdle()
+
+        val name = request.name_encrypted!!
+        assertTrue(org.astermail.android.auth.is_sealed_passkey_name(name))
+        assertFalse(request.toString().contains("Kitchen"))
+        assertEquals("Kitchen tablet", open_hardware_key_name(name))
+    }
+
+    @Test
+    fun `adding a passkey without a storage key leaves the name out`() = runTest {
+        sealed_passkey_names_flag(true)
+        no_storage_key()
+        val sent = prepare_passkey_registration()
+
+        vm.add_passkey("password", null, { created_passkey }, { throw IllegalStateException("unused") })
+
+        val request = sent.await()
+        advanceUntilIdle()
+
+        assertNull(request.name_encrypted)
+    }
+
+    @Test
+    fun `a list fetched before a rename does not undo it`() = runTest {
+        sealed_passkey_names_flag(true)
+        val answers = mutableListOf(CompletableDeferred<String>(), CompletableDeferred<String>())
+        val fetches = answers.toList()
+        coEvery { security_api.list_hardware_keys() } coAnswers {
+            val name = answers.removeAt(0).await()
+            org.astermail.android.api.security.HardwareKeysResponse(
+                keys = listOf(org.astermail.android.api.security.HardwareKey(id = "k1", name = name)),
+            )
+        }
+        val sent = record_hardware_key_renames()
+        vm.load_hardware_keys()
+        advanceUntilIdle()
+
+        vm.rename_hardware_key("k1", "Kitchen tablet")
+        advanceUntilIdle()
+        vm.state.first { it.action_result != null }
+        fetches[0].complete("Laptop")
+        advanceUntilIdle()
+        fetches[1].complete(sent.first().second)
+        vm.state.first { it.hardware_keys_loaded }
+        advanceUntilIdle()
+
+        assertEquals(listOf("Kitchen tablet"), sent.map { open_hardware_key_name(it.second) })
+        assertEquals("Kitchen tablet", vm.state.value.hardware_keys.single().name)
+    }
+
+    @Test
+    fun `a rename during sealing is the last name sent`() = runTest {
+        val flags = CompletableDeferred<org.astermail.android.api.keys.AccountKeyCapabilityFlags>()
+        coEvery { keys_api.get_account_key_capabilities() } coAnswers { flags.await() }
+        hardware_keys_of("k1" to "Laptop")
+        val sent = record_hardware_key_renames()
+        vm.load_hardware_keys()
+        vm.state.first { it.hardware_keys_loaded }
+        advanceUntilIdle()
+
+        vm.rename_hardware_key("k1", "Kitchen tablet")
+        flags.complete(
+            org.astermail.android.api.keys.AccountKeyCapabilityFlags(
+                format_writes = false,
+                data_conversion = false,
+                sealed_passkey_names = true,
+            ),
+        )
+        vm.state.first { it.action_result != null }
+        advanceUntilIdle()
+
+        assertEquals(listOf("Kitchen tablet"), sent.map { open_hardware_key_name(it.second) })
+        assertEquals("Kitchen tablet", vm.state.value.hardware_keys.single().name)
+    }
+
+    @Test
+    fun `without the server flag no stored passkey name is written`() = runTest {
+        sealed_passkey_names_flag(false)
+        hardware_keys_of("k1" to "Laptop", "k2" to "Phone")
+        val sent = record_hardware_key_renames()
+
+        vm.load_hardware_keys()
+        vm.state.first { it.hardware_keys_loaded }
+        advanceUntilIdle()
+        vm.rename_hardware_key("k1", "Kitchen tablet")
+        vm.state.first { it.action_result != null }
+        advanceUntilIdle()
+
+        assertTrue(sent.isEmpty())
+        assertEquals("Something went wrong", vm.state.value.action_result)
+        assertEquals(listOf("Laptop", "Phone"), vm.state.value.hardware_keys.map { it.name })
+    }
+
+    @Test
+    fun `without the server flag a new passkey is added without a name`() = runTest {
+        sealed_passkey_names_flag(false)
+        val sent = prepare_passkey_registration()
+
+        vm.add_passkey("password", null, { created_passkey }, { throw IllegalStateException("unused") })
+        val request = sent.await()
+        advanceUntilIdle()
+
+        assertNull(request.name_encrypted)
+        assertFalse(request.toString().contains("Kitchen"))
+    }
+
+    @Test
+    fun `a failed flag request leaves passkey names alone`() = runTest {
+        coEvery { keys_api.get_account_key_capabilities() } throws ApiError.ServerError(503)
+        hardware_keys_of("k1" to "Laptop")
+        val sent = record_hardware_key_renames()
+
+        vm.load_hardware_keys()
+        vm.state.first { it.hardware_keys_loaded }
+        advanceUntilIdle()
+
+        assertTrue(sent.isEmpty())
+        assertEquals("Laptop", vm.state.value.hardware_keys.single().name)
+        assertFalse(vm.state.value.hardware_keys_load_failed)
+    }
+
+    @Test
+    fun `renaming passkeys is offered only while the server flag is on`() = runTest {
+        hardware_keys_of("k1" to null)
+        assertFalse(vm.state.value.hardware_key_rename_enabled)
+
+        sealed_passkey_names_flag(true)
+        vm.load_hardware_keys()
+        advanceUntilIdle()
+        assertTrue(vm.state.value.hardware_key_rename_enabled)
+
+        sealed_passkey_names_flag(false)
+        vm.load_hardware_keys(force = true)
+        advanceUntilIdle()
+        assertTrue(vm.state.value.hardware_keys_loaded)
+        assertFalse(vm.state.value.hardware_key_rename_enabled)
+    }
+
+    @Test
+    fun `renaming passkeys is not offered after a failed flag request`() = runTest {
+        hardware_keys_of("k1" to null)
+        sealed_passkey_names_flag(true)
+        vm.load_hardware_keys()
+        advanceUntilIdle()
+        assertTrue(vm.state.value.hardware_key_rename_enabled)
+
+        coEvery { keys_api.get_account_key_capabilities() } throws ApiError.ServerError(503)
+        vm.load_hardware_keys(force = true)
+        advanceUntilIdle()
+
+        assertTrue(vm.state.value.hardware_keys_loaded)
+        assertFalse(vm.state.value.hardware_key_rename_enabled)
     }
 }

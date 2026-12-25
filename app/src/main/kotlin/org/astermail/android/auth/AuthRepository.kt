@@ -1903,9 +1903,13 @@ class AuthRepository @Inject constructor(
 
     fun has_stored_session(account_id: String): Boolean = session_snapshot_store.has(account_id)
 
-    private fun clear_account_caches(id: String?) {
+    private suspend fun clear_account_caches(id: String?) {
         runCatching { org.astermail.android.mail.ratchet.RatchetStateStore.clear_account(context, id) }
         runCatching { if (id == null) preferences_cache.clear_all() else preferences_cache.clear(id) }
+        runCatching {
+            val unsubscribe_info = database().unsubscribe_info_dao()
+            if (id == null) unsubscribe_info.clear_all() else unsubscribe_info.clear_for_account(id)
+        }
         runCatching { org.astermail.android.ui.mail.favicon_miss_store.clear() }
         runCatching { org.astermail.android.ui.mail.remote_image_cache.clear_account(context, id) }
         runCatching { coil.Coil.imageLoader(context).memoryCache?.clear() }

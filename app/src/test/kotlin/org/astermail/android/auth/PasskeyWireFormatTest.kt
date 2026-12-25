@@ -29,9 +29,11 @@ import androidx.credentials.exceptions.CreateCredentialUnknownException
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialProviderConfigurationException
 import androidx.credentials.exceptions.NoCredentialException
+import kotlinx.serialization.json.Json
 import org.astermail.android.api.ApiError
 import org.astermail.android.api.auth.WebAuthnAssertionOptions
 import org.astermail.android.api.security.PasskeyCredentialDescriptor
+import org.astermail.android.api.security.PasskeyRegistrationCompleteRequest
 import org.astermail.android.api.security.PasskeyRegistrationOptions
 import org.astermail.android.api.security.PasskeyRegistrationParam
 import org.astermail.android.api.security.PasskeyRegistrationRp
@@ -321,5 +323,52 @@ class PasskeyWireFormatTest {
     fun error_code_is_absent_without_an_underlying_failure() {
         assertNull(passkey_error_code(PasskeyFailedException()))
         assertNull(passkey_error_code(null))
+    }
+
+    @Test
+    fun registration_body_only_carries_a_sealed_name() {
+        val url = Base64.getUrlEncoder().withoutPadding()
+        val response = JSONObject()
+            .put("rawId", "Y3JlZC1pZA")
+            .put(
+                "response",
+                JSONObject()
+                    .put("attestationObject", url.encodeToString(byteArrayOf(1, 2, 3, 4)))
+                    .put("clientDataJSON", url.encodeToString("{}".toByteArray())),
+            )
+            .toString()
+        fun body(name: String?): String = Json.encodeToString(
+            PasskeyRegistrationCompleteRequest.serializer(),
+            registration_complete_request(response, registration_options, name).request,
+        )
+        val key = ByteArray(32) { 0x21 }
+        val sealed = seal_passkey_name("Kitchen tablet", key)!!
+
+        assertTrue(body(sealed).contains("\"name_encrypted\":\"an1:"))
+        assertFalse(body(sealed).contains("Kitchen"))
+        assertFalse(body("Kitchen tablet").contains("Kitchen"))
+        assertFalse(body(null).contains("an1:"))
+    }
+
+    @Test
+    fun registration_body_without_a_name_keeps_every_other_field() {
+        val url = Base64.getUrlEncoder().withoutPadding()
+        val response = JSONObject()
+            .put("rawId", "Y3JlZC1pZA")
+            .put(
+                "response",
+                JSONObject()
+                    .put("attestationObject", url.encodeToString(byteArrayOf(1, 2, 3, 4)))
+                    .put("clientDataJSON", url.encodeToString("{}".toByteArray())),
+            )
+            .toString()
+        val request = registration_complete_request(response, registration_options, null).request
+        val body = JSONObject(Json.encodeToString(PasskeyRegistrationCompleteRequest.serializer(), request))
+
+        assertNull(request.name_encrypted)
+        assertTrue(body.isNull("name_encrypted"))
+        assertEquals("token-1", body.getString("challenge_token"))
+        assertEquals("Y3JlZC1pZA", body.getString("raw_id"))
+        assertTrue(body.has("response"))
     }
 }
