@@ -64,6 +64,14 @@ class AccountDataConversionContractTest {
     }
 
     @Test
+    fun reads_the_sealed_passkey_names_capability() {
+        assertTrue(parse_account_key_capabilities("""{"format_writes":true,"sealed_passkey_names":true}""").sealed_passkey_names)
+        assertFalse(parse_account_key_capabilities("""{"format_writes":true,"data_conversion":true}""").sealed_passkey_names)
+        assertFalse(parse_account_key_capabilities("""{"sealed_passkey_names":"true"}""").sealed_passkey_names)
+        assertFalse(parse_account_key_capabilities("not json").sealed_passkey_names)
+    }
+
+    @Test
     fun reads_the_conversion_status_only_when_enabled_with_valid_counts() {
         assertEquals(
             AccountDataConversionStatus(

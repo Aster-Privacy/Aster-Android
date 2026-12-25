@@ -76,6 +76,7 @@ import org.astermail.android.storage.contacts.ContactGroupCacheDao
 import org.astermail.android.storage.outbox.PendingSendDao
 import org.astermail.android.storage.outbox.PendingSendEntity
 import org.astermail.android.storage.search.AsterDatabase
+import org.astermail.android.subscriptions.memory_unsubscribe_info_dao
 import org.astermail.android.ui.mail.remote_image_cache
 import org.astermail.android.ui.mail.remote_image_cache_store
 import org.junit.After
@@ -785,5 +786,44 @@ class auth_work_dispatch_test {
         }
         assertTrue(published)
         assertEquals(null, limits_when_published)
+    }
+
+    private fun database_with(dao: memory_unsubscribe_info_dao): AsterDatabase = mockk(relaxed = true) {
+        every { unsubscribe_info_dao() } returns dao
+    }
+
+    @Test
+    fun removing_an_account_clears_only_its_mailing_list_links() = runBlocking {
+        val dao = memory_unsubscribe_info_dao()
+        dao.seed(account_id)
+        dao.seed("other")
+
+        repository(database = database_with(dao)).remove_stored_account("other")
+
+        assertEquals(listOf(account_id), dao.all().map { it.account_id })
+    }
+
+    @Test
+    fun signing_out_clears_the_mailing_list_links_of_that_account() = runBlocking {
+        val dao = memory_unsubscribe_info_dao()
+        dao.seed(account_id)
+        dao.seed("other")
+
+        val result = repository(database = database_with(dao)).logout()
+
+        assertTrue("${result.exceptionOrNull()}", result.isSuccess)
+        assertEquals(listOf("other"), dao.all().map { it.account_id })
+    }
+
+    @Test
+    fun signing_out_everywhere_clears_all_mailing_list_links() = runBlocking {
+        val dao = memory_unsubscribe_info_dao()
+        dao.seed(account_id)
+        dao.seed("other")
+
+        val result = repository(database = database_with(dao)).logout_all()
+
+        assertTrue("${result.exceptionOrNull()}", result.isSuccess)
+        assertTrue(dao.all().isEmpty())
     }
 }

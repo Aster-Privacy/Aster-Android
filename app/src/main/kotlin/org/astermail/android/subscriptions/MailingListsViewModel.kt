@@ -202,6 +202,7 @@ class MailingListsViewModel @Inject constructor(
         }
         load_job = viewModelScope.launch {
             try {
+                val account_id = info_cache.current_account()
                 coroutineScope {
                     val stored_job = async {
                         cache_sync.sync_subscriptions()
@@ -209,7 +210,7 @@ class MailingListsViewModel @Inject constructor(
                     val first = api.list(limit = subscription_page_size, offset = 0)
                     val stored = stored_job.await()
                     val entries = stored.entries.orEmpty()
-                    remember_entries(entries)
+                    remember_entries(account_id, entries)
                     val merged = { records: List<MailingListSubscription> ->
                         merge_subscription_list(records, entries, stored.tombstones)
                     }
@@ -235,7 +236,7 @@ class MailingListsViewModel @Inject constructor(
                         )
                     }
                     list_memory.put(items, stats)
-                    if (stored.entries != null) move_server_records(records)
+                    if (stored.entries != null) move_server_records(account_id, records)
                     if (items.any { it.status == "active" }) prime_info_cache()
                 }
             } catch (e: CancellationException) {
@@ -256,17 +257,17 @@ class MailingListsViewModel @Inject constructor(
         }
     }
 
-    private fun move_server_records(records: List<MailingListSubscription>) {
+    private fun move_server_records(account_id: String?, records: List<MailingListSubscription>) {
         if (records.isEmpty() || move_job?.isActive == true) return
         move_job = viewModelScope.launch {
-            cache_sync.move_server_records(records) { sender_email ->
-                info_cache.get(sender_email)?.list_unsubscribe_header
-            }
+            val known = info_cache.get_all(account_id, records.map { normalize_sender_email(it.sender_email) })
+            cache_sync.move_server_records(records) { sender_email -> known[sender_email]?.list_unsubscribe_header }
         }
     }
 
-    private fun remember_entries(entries: List<CachedSubscriptionEntry>) {
+    private suspend fun remember_entries(account_id: String?, entries: List<CachedSubscriptionEntry>) {
         info_cache.put_all(
+            account_id,
             entries.filter { it.list_unsubscribe_header != null }.associate { entry ->
                 entry.sender_email to detect_unsubscribe_info(
                     list_unsubscribe = entry.list_unsubscribe_header,
@@ -318,8 +319,12 @@ class MailingListsViewModel @Inject constructor(
             category = sender.category,
         )
 
-    private fun publish_scan_progress(progress: SubscriptionScanProgress, tombstones: Map<String, String>) {
-        remember_info(progress.found)
+    private fun publish_scan_progress(
+        progress: SubscriptionScanProgress,
+        tombstones: Map<String, String>,
+        account_id: String?,
+    ) {
+        viewModelScope.launch { remember_info(account_id, progress.found) }
         val found = progress.found.filterNot {
             is_deleted_subscription(tombstones, it.sender_email, it.last_received)
         }
@@ -358,15 +363,16 @@ class MailingListsViewModel @Inject constructor(
             var left_out_protected = false
             var is_stored = false
             try {
+                val account_id = info_cache.current_account()
                 val full = force_full || !info_cache.is_primed()
                 val tombstones = cache_sync.sync_tombstones()
                 val result = withTimeoutOrNull(SCAN_TIMEOUT_MS) {
-                    scanner.scan(force_full = full) { progress -> publish_scan_progress(progress, tombstones) }
+                    scanner.scan(force_full = full) { progress -> publish_scan_progress(progress, tombstones, account_id) }
                 }
                 if (result == null) {
                     scan_error = context.getString(R.string.scan_failed)
                 } else {
-                    remember_info(result.senders)
+                    val remembered = remember_info(account_id, result.senders)
                     left_out_protected = result.left_out_protected
                     val discovered = result.senders.filterNot {
                         is_deleted_subscription(tombstones, it.sender_email, it.last_received)
@@ -377,9 +383,9 @@ class MailingListsViewModel @Inject constructor(
                             is_stored = true
                             new_count = stored.new_senders.size
                             scanner.save_watermark(result.watermark)
-                            if (full) info_cache.mark_primed()
+                            if (full && remembered) info_cache.mark_primed(account_id)
                         }
-                        SubscriptionCacheSave.unwritable -> if (full) info_cache.mark_primed()
+                        SubscriptionCacheSave.unwritable -> if (full && remembered) info_cache.mark_primed(account_id)
                         SubscriptionCacheSave.failed -> scan_error = context.getString(R.string.scan_failed)
                     }
                 }
@@ -454,16 +460,17 @@ class MailingListsViewModel @Inject constructor(
         }
     }
 
-    private fun remember_info(found: List<DiscoveredSubscription>) {
+    private suspend fun remember_info(account_id: String?, found: List<DiscoveredSubscription>): Boolean =
         info_cache.put_all(
+            account_id,
             found.mapNotNull { sender -> sender.unsubscribe_info?.let { sender.sender_email to it } }.toMap(),
         )
-    }
 
     private fun prime_info_cache() {
         if (prime_job?.isActive == true || scan_job?.isActive == true) return
-        if (info_cache.is_primed()) return
         prime_job = viewModelScope.launch {
+            val account_id = info_cache.current_account()
+            if (info_cache.is_primed()) return@launch
             val found = try {
                 withTimeoutOrNull(SCAN_TIMEOUT_MS) {
                     scanner.scan(force_full = true)
@@ -473,8 +480,7 @@ class MailingListsViewModel @Inject constructor(
             } catch (_: Throwable) {
                 null
             } ?: return@launch
-            remember_info(found.senders)
-            info_cache.mark_primed()
+            if (remember_info(account_id, found.senders)) info_cache.mark_primed(account_id)
         }
     }
 

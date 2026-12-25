@@ -41,8 +41,10 @@ import org.astermail.android.storage.search.create_message_body_fts_triggers
 import org.astermail.android.storage.search.create_message_body_index
 import org.astermail.android.storage.search.create_pending_mail_action
 import org.astermail.android.storage.search.create_thread_snapshot_cache
+import org.astermail.android.storage.search.create_unsubscribe_info_cache
 import org.astermail.android.storage.search.migration_columns
 import org.astermail.android.storage.search.migration_statements
+import org.astermail.android.storage.subscriptions.UnsubscribeInfoEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -57,6 +59,7 @@ class AsterDatabaseMigrationCoverageTest {
     private val pending_mail_action_table = "pending_mail_action"
     private val contact_cache_table = "contact_cache"
     private val contact_group_cache_table = "contact_group_cache"
+    private val unsubscribe_info_table = "unsubscribe_info_cache"
 
     private val decrypted_mail_baseline = listOf(
         "id",
@@ -123,7 +126,7 @@ class AsterDatabaseMigrationCoverageTest {
 
         assertEquals(listOf("TEXT"), added.map { it.definition })
         assertTrue(AsterDatabase.all_migrations.any { it.startVersion == 26 && it.endVersion == 27 })
-        assertEquals(27, aster_database_version)
+        assertEquals(28, aster_database_version)
     }
 
     @Test
@@ -277,5 +280,20 @@ class AsterDatabaseMigrationCoverageTest {
         val steps = AsterDatabase.all_migrations.map { it.startVersion to it.endVersion }
 
         assertEquals(steps.size, steps.toSet().size)
+    }
+
+    @Test
+    fun the_unsubscribe_info_table_is_created_by_its_migration_step() {
+        assertEquals(listOf(create_unsubscribe_info_cache), migration_statements.getValue(28))
+        assertTrue(create_unsubscribe_info_cache.contains("PRIMARY KEY(`account_id`, `sender_token`)"))
+        assertTrue(AsterDatabase.all_migrations.any { it.startVersion == 27 && it.endVersion == 28 })
+    }
+
+    @Test
+    fun every_unsubscribe_info_column_is_created_by_its_migration() {
+        val expected = entity_columns(UnsubscribeInfoEntity::class.java).sorted()
+        val actual = created_columns(create_unsubscribe_info_cache, unsubscribe_info_table).sorted()
+
+        assertEquals(expected, actual)
     }
 }

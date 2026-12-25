@@ -20,6 +20,8 @@
 //
 package org.astermail.android.auth
 
+import java.security.GeneralSecurityException
+import java.security.SecureRandom
 import java.util.Base64
 import org.astermail.android.crypto.AesGcm
 
@@ -52,6 +54,19 @@ fun open_passkey_name(stored: String?, keys: List<ByteArray>): String? {
         return text.substring(passkey_name_tag.length)
     }
     return null
+}
+
+fun seal_passkey_name(name: String, key: ByteArray): String? {
+    if (name.isBlank() || key.size != 32) return null
+    val nonce = ByteArray(passkey_name_nonce_length).also { SecureRandom().nextBytes(it) }
+    val plain = (passkey_name_tag + name).toByteArray(Charsets.UTF_8)
+    return try {
+        sealed_passkey_name_prefix + Base64.getEncoder().encodeToString(nonce + AesGcm.encrypt(key, nonce, plain))
+    } catch (_: GeneralSecurityException) {
+        null
+    } finally {
+        plain.fill(0)
+    }
 }
 
 fun passkey_name_keys(data_kek: ByteArray?, decrypt_keks: List<String>): List<ByteArray> {
