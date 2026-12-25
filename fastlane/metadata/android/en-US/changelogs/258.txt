@@ -1,0 +1,4 @@
+Fixed:
+- When a conversation starts a new encrypted session, messages that arrive late from the earlier one still open.
+- If you sign out while you're offline, the app ends your session on the server when you're back online.
+- If the app can't load your encryption setting when you send a message, it doesn't use an earlier "off" setting.
