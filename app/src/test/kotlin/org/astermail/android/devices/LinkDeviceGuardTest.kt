@@ -108,7 +108,7 @@ class LinkDeviceGuardTest {
     private fun vm_with(switches: Int): LinkDeviceViewModel {
         coEvery { guard_api.status() } returns GuardStatus(switches = switches)
         val approver = GuardLinkApprover(guard_api, mockk(relaxed = true), guard_current_user { user_id })
-        return LinkDeviceViewModel(api, store, approver)
+        return LinkDeviceViewModel(api, store, approver, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true))
     }
 
     private suspend fun kotlinx.coroutines.test.TestScope.ready(vm: LinkDeviceViewModel, device: PendingDevice) {

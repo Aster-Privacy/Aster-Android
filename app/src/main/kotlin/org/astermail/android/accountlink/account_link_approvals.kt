@@ -33,6 +33,8 @@ data class AccountLinkPrompt(
     val account_email: String,
 )
 
+data class AccountLinkResult(val error: String?)
+
 class AccountLinkApprovals(
     private val now_ms: () -> Long = System::currentTimeMillis,
     private val ttl_ms: Long = DEFAULT_TTL_MS,
@@ -41,8 +43,9 @@ class AccountLinkApprovals(
     private class Entry(
         val request: AccountLinkRequest,
         val prompt: AccountLinkPrompt,
-        val opened_at: Long,
+        var opened_at: Long,
         var approved: Boolean = false,
+        var result: AccountLinkResult? = null,
     )
 
     private val entries = LinkedHashMap<String, Entry>()
@@ -60,15 +63,40 @@ class AccountLinkApprovals(
     @Synchronized
     fun prompt_for(id: String): AccountLinkPrompt? {
         drop_expired()
-        return entries[id]?.takeIf { !it.approved }?.prompt
+        return entries[id]?.takeIf { it.is_open() }?.prompt
+    }
+
+    @Synchronized
+    fun request_for(id: String): AccountLinkRequest? {
+        drop_expired()
+        return entries[id]?.takeIf { it.is_open() }?.request
     }
 
     @Synchronized
     fun approve(id: String): Boolean {
         drop_expired()
-        val entry = entries[id] ?: return false
+        val entry = entries[id]?.takeIf { it.result == null } ?: return false
         entry.approved = true
         return true
+    }
+
+    @Synchronized
+    fun finish(id: String, error: String?): Boolean {
+        drop_expired()
+        val entry = entries[id]?.takeIf { it.is_open() } ?: return false
+        entry.result = AccountLinkResult(error)
+        entry.opened_at = now_ms()
+        return true
+    }
+
+    @Synchronized
+    fun take_result(request: AccountLinkRequest): AccountLinkResult? {
+        drop_expired()
+        val (id, entry) = entries.entries.firstOrNull { it.value.result != null && it.value.request == request }
+            ?: return null
+        val result = entry.result
+        entries.remove(id)
+        return result
     }
 
     @Synchronized
@@ -84,6 +112,8 @@ class AccountLinkApprovals(
         entries.remove(id)
         return true
     }
+
+    private fun Entry.is_open(): Boolean = !approved && result == null
 
     private fun drop_expired() {
         val now = now_ms()

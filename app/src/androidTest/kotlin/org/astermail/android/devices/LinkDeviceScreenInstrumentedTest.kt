@@ -86,6 +86,7 @@ class LinkDeviceScreenInstrumentedTest {
             code: String,
             sealed_envelope: String,
             action: org.astermail.android.api.guard.SignedAction?,
+            proof: org.astermail.android.api.security.ReauthProofRequest?,
         ): DeviceCodeConfirmResponse {
             confirm_calls += 1
             confirmed_envelope = sealed_envelope
@@ -115,7 +116,7 @@ class LinkDeviceScreenInstrumentedTest {
     }
 
     private fun show(api: DeviceCodeApi, store: SessionKeyStore) {
-        show_vm(LinkDeviceViewModel(api, store, guard_off_approver()))
+        show_vm(LinkDeviceViewModel(api, store, guard_off_approver(), context, io.mockk.mockk(relaxed = true), io.mockk.mockk(relaxed = true)))
     }
 
     private fun show_vm(vm: LinkDeviceViewModel) {
@@ -228,7 +229,7 @@ class LinkDeviceScreenInstrumentedTest {
     @Test
     fun tapping_confirm_twice_links_the_device_once() {
         val api = FakeApi(pending(), confirm_delay_ms = 750)
-        val vm = LinkDeviceViewModel(api, session_store(), guard_off_approver())
+        val vm = LinkDeviceViewModel(api, session_store(), guard_off_approver(), context, io.mockk.mockk(relaxed = true), io.mockk.mockk(relaxed = true))
         show_vm(vm)
 
         enter_code_and_continue()

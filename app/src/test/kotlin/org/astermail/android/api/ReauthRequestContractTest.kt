@@ -32,6 +32,7 @@ import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import org.astermail.android.api.devices.DeviceCodeApiImpl
 import org.astermail.android.api.recovery.RecoveryApiImpl
 import org.astermail.android.api.recovery.VerifyCodesStepUpRequest
 import org.astermail.android.api.recovery_email.RecoveryEmailApiImpl
@@ -216,5 +217,33 @@ class ReauthRequestContractTest {
         assertEquals("DELETE", sent.method)
         assertEquals(test_origin, sent.getHeader("Origin"))
         assert_key_assertion(JSONObject(sent.body.readUtf8()))
+    }
+
+    private val device_confirm_path = "/api/core/v1/auth/device/code/confirm"
+
+    @Test
+    fun linking_a_device_sends_the_password_proof() = runBlocking {
+        val proof = json.decodeFromString(ReauthProofRequest.serializer(), proof_json)
+        runCatching { DeviceCodeApiImpl(build_client()).confirm_code("ABCD2345", "sealed", null, proof) }
+        val body = body_of(device_confirm_path)
+        assertEquals("sealed", body.getString("sealed_envelope"))
+        assertEquals("cGFzc3dvcmQtaGFzaA", body.optString("password_hash"))
+        assertEquals("123456", body.optString("totp_code"))
+    }
+
+    @Test
+    fun linking_a_device_sends_the_key_proof_with_the_origin() = runBlocking {
+        val proof = json.decodeFromString(ReauthProofRequest.serializer(), key_proof_json)
+        runCatching { DeviceCodeApiImpl(build_client()).confirm_code("ABCD2345", "sealed", null, proof) }
+        val sent = sent_to(device_confirm_path)
+        assertEquals(test_origin, sent.getHeader("Origin"))
+        assert_key_assertion(JSONObject(sent.body.readUtf8()))
+    }
+
+    @Test
+    fun linking_a_device_without_a_proof_adds_no_proof_fields() = runBlocking {
+        runCatching { DeviceCodeApiImpl(build_client()).confirm_code("ABCD2345", "sealed") }
+        val body = body_of(device_confirm_path)
+        listOf("password_hash", "totp_code", "hardware_key_assertion").forEach { assertEquals(false, body.has(it)) }
     }
 }

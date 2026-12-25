@@ -21,6 +21,7 @@ package org.astermail.android.accountlink
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.verify
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class AccountLinkProviderApprovedTest : AccountLinkProviderConfirmTest() {
@@ -47,6 +48,19 @@ class AccountLinkProviderApprovedTest : AccountLinkProviderConfirmTest() {
 
         runCatching { provider.call(AccountLinkProvider.METHOD_LINK, null, link_extras()) }
 
+        verify(exactly = 0) { session_key_store.get_passphrase() }
+        coVerify(exactly = 0) { device_code_api.verify_code(any()) }
+    }
+
+    @Test
+    fun a_request_the_dialog_finished_is_reported_without_linking_again() {
+        val request = AccountLinkRequest(code, account_id, binding_tag, "")
+        val id = AccountLinkApprovals.shared.open(request, AccountLinkPrompt("Aster Calendar", "a@example.org"))
+        AccountLinkApprovals.shared.finish(id, null)
+
+        runCatching { provider.call(AccountLinkProvider.METHOD_LINK, null, link_extras()) }
+
+        assertNull(AccountLinkApprovals.shared.take_result(request))
         verify(exactly = 0) { session_key_store.get_passphrase() }
         coVerify(exactly = 0) { device_code_api.verify_code(any()) }
     }

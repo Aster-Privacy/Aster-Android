@@ -141,6 +141,14 @@ private fun reauth_retry_prompt(
     )
 }
 
+suspend fun <T> outcome_unless_reauth(block: suspend () -> T): Result<T> = try {
+    Result.success(block())
+} catch (t: Throwable) {
+    if (t is kotlinx.coroutines.CancellationException) throw t
+    if (reauth_demand_of(t) != null || guard_step_up_rejection(t) != null) throw t
+    Result.failure(t)
+}
+
 suspend fun <T> reauthorize(
     context: Context,
     prompt: ReauthPrompt,
