@@ -1,0 +1,9 @@
+What's new:
+- In Lockdown Mode, web links show an address to copy instead of opening, and live updates pause.
+- Mailbox exports leave out locked folders and tell you.
+- Mailing list scans skip password-protected folders.
+
+Fixed:
+- Late messages from an earlier encrypted session still open.
+- If you sign out offline, your session ends on the server when you reconnect.
+- The app doesn't use an old encryption setting if the current one can't load.
