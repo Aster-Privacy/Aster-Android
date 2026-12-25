@@ -36,9 +36,13 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import org.astermail.android.api.labels.LabelsApi
 import org.astermail.android.api.mail.MailApi
 import org.astermail.android.api.mail.MailItem
 import org.astermail.android.api.mail.MailItemsListResponse
+import org.astermail.android.folders.folder_lock_store
+import org.astermail.android.folders.is_mail_item_in_folders
+import org.astermail.android.folders.refresh_folder_locks
 import org.astermail.android.mail.MailRepository
 import org.astermail.android.ui.mail.UnsubscribeInfo
 import org.astermail.android.ui.mail.detect_unsubscribe_info
@@ -65,6 +69,12 @@ data class SubscriptionScanProgress(
     val scanned: Int,
     val total: Int,
     val found: List<DiscoveredSubscription>,
+)
+
+data class SubscriptionScanResult(
+    val senders: List<DiscoveredSubscription>,
+    val watermark: String,
+    val left_out_protected: Boolean,
 )
 
 private data class ScannedHit(
@@ -168,6 +178,7 @@ internal fun categorize_sender(
 @Singleton
 class SubscriptionScanner @Inject constructor(
     private val mail_api: MailApi,
+    private val labels_api: LabelsApi,
     private val repository: MailRepository,
     @ApplicationContext private val context: Context,
 ) {
@@ -281,9 +292,10 @@ class SubscriptionScanner @Inject constructor(
         page_size: Int = 100,
         force_full: Boolean = false,
         budget_ms: Long = SCAN_BUDGET_MS,
-        persist_watermark: Boolean = true,
         on_progress: (SubscriptionScanProgress) -> Unit = {},
-    ): List<DiscoveredSubscription> = withContext(Dispatchers.Default) {
+    ): SubscriptionScanResult = withContext(Dispatchers.Default) {
+        refresh_folder_locks(labels_api)
+        val protected_at_start = folder_lock_store.protected_tokens()
         val watermark = if (force_full) "" else last_scan_watermark()
         val senders = LinkedHashMap<String, DiscoveredSubscription>()
         val deadline = SystemClock.elapsedRealtime() + budget_ms
@@ -296,6 +308,7 @@ class SubscriptionScanner @Inject constructor(
         var newest_seen = ""
         var stop = false
         var heal_pending_failure = false
+        var left_out_protected = false
         var next_page: Deferred<MailItemsListResponse?>? = null
 
         try {
@@ -318,9 +331,13 @@ class SubscriptionScanner @Inject constructor(
                 if (fresh.size < response.items.size) stop = true
                 if (has_next && !stop) next_page = async { fetch_page(page_size, next_cursor) }
 
+                val protected_tokens = protected_at_start + folder_lock_store.protected_tokens()
+                val left_out = fresh.map { item -> is_mail_item_in_folders(item, protected_tokens) }
+                if (left_out.any { it }) left_out_protected = true
                 val results = coroutineScope {
-                    fresh.map { item ->
+                    fresh.mapIndexed { index, item ->
                         async {
+                            if (left_out[index]) return@async null
                             gate.withPermit {
                                 if (SystemClock.elapsedRealtime() >= deadline) unfinished_sender else inspect_item(item)
                             }
@@ -350,7 +367,10 @@ class SubscriptionScanner @Inject constructor(
             next_page?.cancel()
         }
 
-        if (persist_watermark && newest_seen.isNotEmpty() && !heal_pending_failure) save_watermark(newest_seen)
-        senders.values.toList()
+        SubscriptionScanResult(
+            senders = senders.values.toList(),
+            watermark = if (heal_pending_failure) "" else newest_seen,
+            left_out_protected = left_out_protected,
+        )
     }
 }

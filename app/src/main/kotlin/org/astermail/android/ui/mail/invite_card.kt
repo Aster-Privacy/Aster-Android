@@ -280,7 +280,7 @@ private fun invite_card_body(msg: ThreadMessage, my_email: String, sender_identi
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AsterCompactButton(
                     label = stringResource(R.string.itip_invite_card_join),
-                    onClick = { open_invite_link(context, link) },
+                    onClick = { open_invite_link(link) },
                     modifier = Modifier.testTag("invite_card_join"),
                 )
                 Spacer(Modifier.width(AsterSpacing.sm))
@@ -464,12 +464,6 @@ private fun guest_chip(guest: invite_guest) {
     }
 }
 
-private fun open_invite_link(context: android.content.Context, link: String) {
-    val safe = org.astermail.android.mail.invite.safe_http_url(link) ?: return
-    try {
-        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(safe))
-            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(intent)
-    } catch (_: Exception) {
-    }
+private fun open_invite_link(link: String) {
+    org.astermail.android.mail.invite.safe_http_url(link)?.let { open_mail_link(it) }
 }

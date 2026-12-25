@@ -1146,6 +1146,7 @@ private fun AsterNavHost() {
     }
 
     org.astermail.android.ui.upgrade.ClientUpdatePrompt()
+    if (!is_signed_in_state) org.astermail.android.ui.mail.mail_link_host(warn = true)
     org.astermail.android.ui.upgrade.MailKeyUpgradePrompt(active = is_signed_in_state && keys_settled && !is_locked)
 
     if (is_signed_in_state) {
@@ -1183,6 +1184,12 @@ private fun AsterNavHost() {
         val preferences_sync_vm: org.astermail.android.settings.SettingsViewModel = org.astermail.android.settings.shared_settings_view_model()
         androidx.compose.runtime.LaunchedEffect(is_signed_in_state) {
             preferences_sync_vm.load_preferences()
+        }
+        if (!is_locked) {
+            val link_settings by preferences_sync_vm.state.collectAsStateWithLifecycle()
+            org.astermail.android.ui.mail.mail_link_host(
+                warn = link_settings.preferences?.warn_suspicious_links != false,
+            )
         }
         org.astermail.android.ui.mail.live_sync_host(
             active = !is_locked,
@@ -1384,24 +1391,12 @@ private fun AsterNavHost() {
                     }
                 },
                 on_terms_click = {
-                    try {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse(SITE_TERMS_URL))
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                        )
-                    } catch (_: Throwable) {
-                        org.astermail.android.ui.common.app_toast.show(context.getString(R.string.could_not_open_link))
-                    }
+                    org.astermail.android.ui.common.open_external_url(context, SITE_TERMS_URL)
+                    Unit
                 },
                 on_privacy_click = {
-                    try {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse(SITE_PRIVACY_URL))
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                        )
-                    } catch (_: Throwable) {
-                        org.astermail.android.ui.common.app_toast.show(context.getString(R.string.could_not_open_link))
-                    }
+                    org.astermail.android.ui.common.open_external_url(context, SITE_PRIVACY_URL)
+                    Unit
                 },
             )
         }

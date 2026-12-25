@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.MailOutline
@@ -86,9 +87,15 @@ internal fun describe_external_link(link: String): ExternalLinkDestination {
 }
 
 @Composable
+private fun destination_text(selectable: Boolean, content: @Composable () -> Unit) {
+    if (selectable) SelectionContainer(content = content) else content()
+}
+
+@Composable
 internal fun external_link_destination_card(
     link: String,
     on_copy: () -> Boolean,
+    selectable: Boolean = false,
 ) {
     val colors = AsterMaterial.colors
     val shape = AsterShapes.island
@@ -115,24 +122,28 @@ internal fun external_link_destination_card(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(
-                text = destination.heading,
-                color = colors.text_primary,
-                fontSize = 16.sp,
-                lineHeight = 20.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (destination.address != null) {
+            destination_text(selectable = selectable && destination.address == null) {
                 Text(
-                    text = destination.address,
-                    color = colors.text_tertiary,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    maxLines = 3,
+                    text = destination.heading,
+                    color = colors.text_primary,
+                    fontSize = 16.sp,
+                    lineHeight = 20.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = if (selectable) Int.MAX_VALUE else 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+            if (destination.address != null) {
+                destination_text(selectable = selectable) {
+                    Text(
+                        text = destination.address,
+                        color = colors.text_tertiary,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        maxLines = if (selectable) Int.MAX_VALUE else 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
         Spacer(Modifier.width(AsterSpacing.xs))

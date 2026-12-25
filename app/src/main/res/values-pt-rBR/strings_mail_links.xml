@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="export_folders_unavailable">Não foi possível carregar suas pastas, então nada foi exportado. Verifique sua conexão e tente novamente.</string>
+    <string name="export_locked_folders_left_out">As mensagens em pastas bloqueadas não estão incluídas nesta exportação.</string>
+    <string name="scan_folders_unavailable">Não foi possível carregar suas pastas, então a análise não foi feita. Verifique sua conexão e tente novamente.</string>
+    <string name="scan_locked_folders_left_out">As mensagens em pastas protegidas por senha não foram analisadas.</string>
+    <string name="mail_link_lockdown_title">Links não abrem no modo de bloqueio</string>
+    <string name="mail_link_lockdown_body">O modo de bloqueio mantém os links fechados para que o site não veja seu endereço IP. Você pode copiar o endereço.</string>
+</resources>

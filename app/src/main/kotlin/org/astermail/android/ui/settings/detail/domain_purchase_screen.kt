@@ -118,6 +118,7 @@ internal fun format_domain_price(cents: Int, currency: String): String =
     org.astermail.android.billing.format_money(cents.toLong(), currency)
 
 internal fun open_url(context: android.content.Context, url: String) {
+    if (org.astermail.android.ui.mail.keep_web_link_closed(context, url)) return
     try {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     } catch (_: Throwable) {

@@ -32,6 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.astermail.android.R
 import org.astermail.android.api.ClientUpdateNotice
 import org.astermail.android.design.components.AsterAlertDialog
+import org.astermail.android.ui.mail.keep_web_link_closed
 import org.astermail.android.ui.mail.onboarding_download_url
 
 fun open_app_update(context: Context) {
@@ -39,6 +40,7 @@ fun open_app_update(context: Context) {
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     val opened = runCatching { context.startActivity(market) }.isSuccess
     if (opened) return
+    if (keep_web_link_closed(context, onboarding_download_url)) return
     runCatching {
         context.startActivity(
             Intent(Intent.ACTION_VIEW, Uri.parse(onboarding_download_url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),

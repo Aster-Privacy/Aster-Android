@@ -32,6 +32,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,16 +51,16 @@ import org.astermail.android.api.subscriptions.MailingListSubscription
 import org.astermail.android.api.subscriptions.MailingListsResponse
 import org.astermail.android.api.subscriptions.ProxyUnsubscribeRequest
 import org.astermail.android.api.subscriptions.SubscriptionsApi
-import org.astermail.android.api.subscriptions.TrackSubscriptionRequest
 import org.astermail.android.api.subscriptions.UnsubscribeRequest
+import org.astermail.android.folders.folder_list_unavailable_exception
 import org.astermail.android.ui.mail.UnsubscribeInfo
 import org.astermail.android.ui.mail.ProxyUnsubscribeResult
 import org.astermail.android.ui.mail.UnsubscribeOutcome
+import org.astermail.android.ui.mail.detect_unsubscribe_info
 import org.astermail.android.ui.mail.execute_unsubscribe_checked
 import org.astermail.android.ui.mail.get_manual_unsubscribe_url
 
 private const val SCAN_TIMEOUT_MS = 90_000L
-private const val TRACK_BUDGET_MS = 45_000L
 private const val subscription_page_size = 100
 private const val max_subscription_pages = 50
 private const val PRIME_WAIT_MS = 3_000L
@@ -70,7 +71,6 @@ private const val ATTEMPT_TIMEOUT_MS = 140_000L
 private const val BATCH_SETTLE_MS = 350L
 private const val RATE_LIMIT_COOLDOWN_MS = 60_000L
 private const val LIST_CONCURRENCY = 4
-private const val TRACK_CONCURRENCY = 6
 internal const val PROVISIONAL_PREFIX = "scan:"
 
 data class ManualUnsubscribePrompt(
@@ -82,10 +82,7 @@ data class ManualUnsubscribePrompt(
 )
 
 internal sealed interface UnsubscribeAttempt {
-    data class done(
-        val recorded_on_server: Boolean,
-        val list_unsubscribe_header: String? = null,
-    ) : UnsubscribeAttempt
+    data class done(val list_unsubscribe_header: String? = null) : UnsubscribeAttempt
     data class manual(val url: String, val list_unsubscribe_header: String? = null) : UnsubscribeAttempt
     data object failed : UnsubscribeAttempt
     data object rate_limited : UnsubscribeAttempt
@@ -148,6 +145,7 @@ class MailingListsViewModel @Inject constructor(
     private var scan_job: Job? = null
     private var prime_job: Job? = null
     private var flush_job: Job? = null
+    private var move_job: Job? = null
     private val unsubscribe_gate = Semaphore(UNSUBSCRIBE_CONCURRENCY)
     private val batch = UnsubscribeBatch()
     @Volatile private var rate_limited_until = 0L
@@ -205,43 +203,39 @@ class MailingListsViewModel @Inject constructor(
         load_job = viewModelScope.launch {
             try {
                 coroutineScope {
-                    val tombstones_job = async { cache_sync.sync_tombstones() }
-                    val stats_job = async {
-                        try {
-                            api.stats()
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Throwable) {
-                            null
-                        }
+                    val stored_job = async {
+                        cache_sync.sync_subscriptions()
                     }
                     val first = api.list(limit = subscription_page_size, offset = 0)
-                    val tombstones = tombstones_job.await()
-                    val visible = { list: List<MailingListSubscription> ->
-                        list.filterNot { is_deleted_subscription(tombstones, it.sender_email, it.last_received) }
+                    val stored = stored_job.await()
+                    val entries = stored.entries.orEmpty()
+                    remember_entries(entries)
+                    val merged = { records: List<MailingListSubscription> ->
+                        merge_subscription_list(records, entries, stored.tombstones)
                     }
                     if (_state.value.items.isEmpty()) {
                         _state.update { current ->
-                            current.copy(items = settle_items(visible(first.subscriptions), current.succeeded_ids))
+                            current.copy(items = settle_items(merged(first.subscriptions), current.succeeded_ids))
                         }
                     }
-                    val items = visible(
-                        (first.subscriptions + load_remaining_pages(first)).distinctBy { it.id },
-                    )
-                    if (items.size < subscription_page_size * max_subscription_pages) {
+                    val records = (first.subscriptions + load_remaining_pages(first)).distinctBy { it.id }
+                    val items = merged(records)
+                    val is_complete = records.size < subscription_page_size * max_subscription_pages
+                    if (is_complete && stored.entries != null) {
                         unsubscribed_store.replace_confirmed(
                             items.filter { it.status == "unsubscribed" }.map { it.sender_email },
                         )
                     }
-                    val stats = stats_job.await()
+                    val stats = subscription_list_stats(items)
                     _state.update { current ->
                         current.copy(
                             items = settle_items(items, current.succeeded_ids),
-                            stats = stats ?: current.stats,
+                            stats = stats,
                             load_error = null,
                         )
                     }
                     list_memory.put(items, stats)
+                    if (stored.entries != null) move_server_records(records)
                     if (items.any { it.status == "active" }) prime_info_cache()
                 }
             } catch (e: CancellationException) {
@@ -260,6 +254,26 @@ class MailingListsViewModel @Inject constructor(
                 _state.update { it.copy(is_loading = false) }
             }
         }
+    }
+
+    private fun move_server_records(records: List<MailingListSubscription>) {
+        if (records.isEmpty() || move_job?.isActive == true) return
+        move_job = viewModelScope.launch {
+            cache_sync.move_server_records(records) { sender_email ->
+                info_cache.get(sender_email)?.list_unsubscribe_header
+            }
+        }
+    }
+
+    private fun remember_entries(entries: List<CachedSubscriptionEntry>) {
+        info_cache.put_all(
+            entries.filter { it.list_unsubscribe_header != null }.associate { entry ->
+                entry.sender_email to detect_unsubscribe_info(
+                    list_unsubscribe = entry.list_unsubscribe_header,
+                    list_unsubscribe_post = entry.list_unsubscribe_post,
+                )
+            },
+        )
     }
 
     private suspend fun load_remaining_pages(first: MailingListsResponse): List<MailingListSubscription> {
@@ -323,38 +337,8 @@ class MailingListsViewModel @Inject constructor(
         }
     }
 
-    private suspend fun track_discovered(discovered: List<DiscoveredSubscription>): Int {
-        val track_deadline = SystemClock.elapsedRealtime() + TRACK_BUDGET_MS
-        val gate = Semaphore(TRACK_CONCURRENCY)
-        return coroutineScope {
-            discovered.map { sender ->
-                async {
-                    gate.withPermit {
-                        if (SystemClock.elapsedRealtime() > track_deadline) return@withPermit false
-                        try {
-                            api.track_subscription(
-                                TrackSubscriptionRequest(
-                                    sender_email = sender.sender_email,
-                                    sender_name = sender.sender_name.ifBlank { null },
-                                    unsubscribe_link = sender.unsubscribe_link,
-                                    list_unsubscribe_header = sender.list_unsubscribe_header,
-                                    category = sender.category,
-                                ),
-                            ).is_new
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Throwable) {
-                            false
-                        }
-                    }
-                }
-            }.awaitAll().count { it }
-        }
-    }
-
     fun scan(force_full: Boolean = false) {
         if (scan_job?.isActive == true) return
-        val full = force_full || !info_cache.is_primed()
         prime_job?.cancel()
         prime_job = null
         _state.update {
@@ -370,25 +354,44 @@ class MailingListsViewModel @Inject constructor(
         scan_job = viewModelScope.launch {
             var scan_error: String? = null
             var cancelled = false
-            var tracked = 0
+            var new_count = 0
+            var left_out_protected = false
+            var is_stored = false
             try {
+                val full = force_full || !info_cache.is_primed()
                 val tombstones = cache_sync.sync_tombstones()
-                val discovered = withTimeoutOrNull(SCAN_TIMEOUT_MS) {
+                val result = withTimeoutOrNull(SCAN_TIMEOUT_MS) {
                     scanner.scan(force_full = full) { progress -> publish_scan_progress(progress, tombstones) }
-                }.also { found ->
-                    if (found != null) {
-                        remember_info(found)
-                        if (full) info_cache.mark_primed()
-                    }
-                }.orEmpty().filterNot {
-                    is_deleted_subscription(tombstones, it.sender_email, it.last_received)
                 }
-                tracked = track_discovered(discovered)
+                if (result == null) {
+                    scan_error = context.getString(R.string.scan_failed)
+                } else {
+                    remember_info(result.senders)
+                    left_out_protected = result.left_out_protected
+                    val discovered = result.senders.filterNot {
+                        is_deleted_subscription(tombstones, it.sender_email, it.last_received)
+                    }
+                    val stored = cache_sync.store_scan_results(discovered, full)
+                    when (stored.save) {
+                        SubscriptionCacheSave.saved -> {
+                            is_stored = true
+                            new_count = stored.new_senders.size
+                            scanner.save_watermark(result.watermark)
+                            if (full) info_cache.mark_primed()
+                        }
+                        SubscriptionCacheSave.unwritable -> if (full) info_cache.mark_primed()
+                        SubscriptionCacheSave.failed -> scan_error = context.getString(R.string.scan_failed)
+                    }
+                }
             } catch (e: CancellationException) {
                 cancelled = true
                 throw e
             } catch (t: Throwable) {
-                scan_error = org.astermail.android.localized_api_error(context, t, context.getString(R.string.scan_failed))
+                scan_error = if (t is folder_list_unavailable_exception) {
+                    context.getString(R.string.scan_folders_unavailable)
+                } else {
+                    org.astermail.android.localized_api_error(context, t, context.getString(R.string.scan_failed))
+                }
             } finally {
                 _state.update {
                     it.copy(
@@ -397,23 +400,29 @@ class MailingListsViewModel @Inject constructor(
                         scan_total = 0,
                         scan_found = 0,
                         error = scan_error,
-                        message = when {
-                            cancelled || scan_error != null -> null
-                            tracked > 0 -> context.resources.getQuantityString(
-                                R.plurals.subscriptions_found_count,
-                                tracked,
-                                tracked,
-                            )
-                            else -> context.getString(R.string.scan_complete)
+                        message = if (cancelled || scan_error != null) {
+                            null
+                        } else {
+                            scan_summary(new_count, left_out_protected)
                         },
                     )
                 }
             }
-            if (scan_error == null) {
+            if (is_stored) {
                 load_job?.join()
                 load()
             }
         }
+    }
+
+    private fun scan_summary(new_count: Int, left_out_protected: Boolean): String {
+        val summary = if (new_count > 0) {
+            context.resources.getQuantityString(R.plurals.subscriptions_found_count, new_count, new_count)
+        } else {
+            context.getString(R.string.scan_complete)
+        }
+        if (!left_out_protected) return summary
+        return summary + "\n" + context.getString(R.string.scan_locked_folders_left_out)
     }
 
     fun cancel_scan() {
@@ -457,14 +466,14 @@ class MailingListsViewModel @Inject constructor(
         prime_job = viewModelScope.launch {
             val found = try {
                 withTimeoutOrNull(SCAN_TIMEOUT_MS) {
-                    scanner.scan(force_full = true, persist_watermark = false)
+                    scanner.scan(force_full = true)
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Throwable) {
                 null
             } ?: return@launch
-            remember_info(found)
+            remember_info(found.senders)
             info_cache.mark_primed()
         }
     }
@@ -494,7 +503,7 @@ class MailingListsViewModel @Inject constructor(
         val cached = info_for(item)
         if (cached != null) {
             return when (client_unsubscribe(cached)) {
-                UnsubscribeOutcome.unsubscribed -> UnsubscribeAttempt.done(false, cached.list_unsubscribe_header)
+                UnsubscribeOutcome.unsubscribed -> UnsubscribeAttempt.done(cached.list_unsubscribe_header)
                 UnsubscribeOutcome.rate_limited -> UnsubscribeAttempt.rate_limited
                 UnsubscribeOutcome.manual_required -> manual_or_failed(cached)
             }
@@ -502,14 +511,14 @@ class MailingListsViewModel @Inject constructor(
         val fallback = fallback_unsubscribe_info(item)
         if (item.has_list_unsubscribe && !item.id.startsWith(PROVISIONAL_PREFIX)) {
             when (server_unsubscribe(item.id)) {
-                ProxyUnsubscribeResult.accepted -> return UnsubscribeAttempt.done(recorded_on_server = true)
+                ProxyUnsubscribeResult.accepted -> return UnsubscribeAttempt.done()
                 ProxyUnsubscribeResult.rate_limited -> return UnsubscribeAttempt.rate_limited
                 ProxyUnsubscribeResult.rejected -> Unit
             }
         }
         if (fallback?.unsubscribe_mailto != null) {
             when (client_unsubscribe(fallback)) {
-                UnsubscribeOutcome.unsubscribed -> return UnsubscribeAttempt.done(recorded_on_server = false)
+                UnsubscribeOutcome.unsubscribed -> return UnsubscribeAttempt.done()
                 UnsubscribeOutcome.rate_limited -> return UnsubscribeAttempt.rate_limited
                 UnsubscribeOutcome.manual_required -> Unit
             }
@@ -526,21 +535,13 @@ class MailingListsViewModel @Inject constructor(
             UnsubscribeAttempt.failed
         }
 
-    private fun record_success(
-        item: MailingListSubscription,
-        recorded_on_server: Boolean,
-        list_unsubscribe_header: String?,
-    ) {
-        if (recorded_on_server) {
-            unsubscribed_store.mark_unsubscribed(item.sender_email)
-        } else {
-            unsubscribed_store.record_unsubscribed(
-                item.sender_email,
-                item.sender_name.ifBlank { null },
-                item.unsubscribe_link,
-                list_unsubscribe_header,
-            )
-        }
+    private fun record_success(item: MailingListSubscription, list_unsubscribe_header: String?) {
+        unsubscribed_store.record_unsubscribed(
+            item.sender_email,
+            item.sender_name.ifBlank { null },
+            item.unsubscribe_link,
+            list_unsubscribe_header,
+        )
     }
 
     private suspend fun settle_success(ids: Set<String>) {
@@ -610,7 +611,7 @@ class MailingListsViewModel @Inject constructor(
         try {
             when (val attempt = unsubscribe_gate.withPermit { safe_attempt(item) }) {
                 is UnsubscribeAttempt.done -> {
-                    record_success(item, attempt.recorded_on_server, attempt.list_unsubscribe_header)
+                    record_success(item, attempt.list_unsubscribe_header)
                     kind = UnsubscribeResultKind.succeeded
                     viewModelScope.launch { settle_success(setOf(item.id)) }
                 }
@@ -675,7 +676,7 @@ class MailingListsViewModel @Inject constructor(
         _state.update { current -> current.copy(manual_prompt = current.manual_prompt?.takeIf { it != prompt }) }
         val item = _state.value.items.firstOrNull { it.id == prompt.subscription_id } ?: return
         if (item.status != "active" || is_busy(item.id)) return
-        record_success(item, recorded_on_server = false, list_unsubscribe_header = prompt.list_unsubscribe_header)
+        record_success(item, list_unsubscribe_header = prompt.list_unsubscribe_header)
         viewModelScope.launch { settle_success(setOf(item.id)) }
     }
 
@@ -683,15 +684,30 @@ class MailingListsViewModel @Inject constructor(
         _state.update { it.copy(manual_prompt = null) }
     }
 
+    private suspend fun make_active(item: MailingListSubscription): Boolean {
+        val saved = cache_sync.set_sender_status(item.sender_email, unsubscribed = false)
+        if (saved == SubscriptionCacheSave.failed) return false
+        if (item.id.startsWith(PROVISIONAL_PREFIX)) return saved == SubscriptionCacheSave.saved
+        try {
+            api.reactivate(item.id)
+        } catch (missing: ApiError.NotFoundError) {
+            if (saved != SubscriptionCacheSave.saved) throw missing
+        }
+        return true
+    }
+
     fun reactivate(subscription_id: String) {
         if (subscription_id in _state.value.pending_ids) return
         _state.value = _state.value.copy(pending_ids = _state.value.pending_ids + subscription_id)
         viewModelScope.launch {
             try {
-                api.reactivate(subscription_id)
-                _state.value.items.firstOrNull { it.id == subscription_id }?.let {
-                    unsubscribed_store.mark_active(it.sender_email)
+                val item = _state.value.items.firstOrNull { it.id == subscription_id } ?: return@launch
+                move_job?.cancelAndJoin()
+                if (!make_active(item)) {
+                    _state.update { it.copy(error = context.getString(R.string.reactivate_failed)) }
+                    return@launch
                 }
+                unsubscribed_store.mark_active(item.sender_email)
                 _state.value = _state.value.copy(
                     items = _state.value.items.map { item ->
                         if (item.id == subscription_id) item.copy(status = "active") else item

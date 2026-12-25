@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="export_folders_unavailable">Your folders couldn\'t load, so nothing was exported. Check your connection and try again.</string>
+    <string name="export_locked_folders_left_out">Messages in locked folders aren\'t included in this export.</string>
+    <string name="scan_folders_unavailable">Your folders couldn\'t load, so the scan didn\'t run. Check your connection and try again.</string>
+    <string name="scan_locked_folders_left_out">Messages in password-protected folders weren\'t scanned.</string>
+    <string name="mail_link_lockdown_title">Links don\'t open in Lockdown Mode</string>
+    <string name="mail_link_lockdown_body">Lockdown Mode keeps links closed so the site can\'t see your IP address. You can copy the address instead.</string>
+</resources>

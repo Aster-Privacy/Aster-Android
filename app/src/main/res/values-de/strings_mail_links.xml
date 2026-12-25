@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="export_folders_unavailable">Ihre Ordner konnten nicht geladen werden, daher wurde nichts exportiert. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.</string>
+    <string name="export_locked_folders_left_out">Nachrichten in gesperrten Ordnern sind in diesem Export nicht enthalten.</string>
+    <string name="scan_folders_unavailable">Ihre Ordner konnten nicht geladen werden, daher wurde der Scan nicht ausgeführt. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.</string>
+    <string name="scan_locked_folders_left_out">Nachrichten in passwortgeschützten Ordnern wurden nicht gescannt.</string>
+    <string name="mail_link_lockdown_title">Links öffnen sich im Blockierungsmodus nicht</string>
+    <string name="mail_link_lockdown_body">Der Blockierungsmodus hält Links geschlossen, damit die Website Ihre IP-Adresse nicht sieht. Sie können die Adresse stattdessen kopieren.</string>
+</resources>

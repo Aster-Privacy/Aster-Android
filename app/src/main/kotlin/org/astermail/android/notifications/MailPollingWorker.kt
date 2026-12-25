@@ -661,7 +661,7 @@ class MailPollingWorker(
 
         private var reactions_checked_this_run = false
 
-        private fun notify_for_unseen_reactions(items: List<org.astermail.android.mail.InboxItem>) {
+        internal fun notify_for_unseen_reactions(items: List<org.astermail.android.mail.InboxItem>) {
             if (reactions_checked_this_run) return
             reactions_checked_this_run = true
             for (item in items) {
@@ -679,6 +679,7 @@ class MailPollingWorker(
             var can_notify = !is_quiet_hours_now(context)
             for ((key, group) in groups) {
                 val target = group.first()
+                if (can_notify && protected_tokens == null && is_item_in_protected_folder(target, null)) continue
                 val is_new = claim_item_notification(context, key)
                 val target_key = reaction_claim_key(null, target.id)
                 val target_is_new = target_key == key || claim_item_notification(context, target_key)

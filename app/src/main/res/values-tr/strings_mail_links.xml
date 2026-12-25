@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="export_folders_unavailable">Klasörleriniz yüklenemediği için hiçbir şey dışa aktarılmadı. Bağlantınızı kontrol edip tekrar deneyin.</string>
+    <string name="export_locked_folders_left_out">Kilitli klasörlerdeki iletiler bu dışa aktarmaya dahil değildir.</string>
+    <string name="scan_folders_unavailable">Klasörleriniz yüklenemediği için tarama yapılmadı. Bağlantınızı kontrol edip tekrar deneyin.</string>
+    <string name="scan_locked_folders_left_out">Parola korumalı klasörlerdeki iletiler taranmadı.</string>
+    <string name="mail_link_lockdown_title">Kilitleme modunda bağlantılar açılmaz</string>
+    <string name="mail_link_lockdown_body">Kilitleme modu, sitenin IP adresinizi görmemesi için bağlantıları kapalı tutar. Bunun yerine adresi kopyalayabilirsiniz.</string>
+</resources>

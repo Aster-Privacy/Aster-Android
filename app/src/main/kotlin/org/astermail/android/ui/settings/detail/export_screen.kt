@@ -47,6 +47,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,6 +71,7 @@ import org.astermail.android.design.components.AsterCard
 import org.astermail.android.design.components.AsterSecondaryButton
 import org.astermail.android.design.components.AsterSwitch
 import org.astermail.android.export.ExportViewModel
+import org.astermail.android.ui.mail.find_activity
 
 @Composable
 fun ExportScreen(
@@ -88,6 +90,13 @@ fun ExportScreen(
 
     androidx.activity.compose.BackHandler(enabled = embedded && state.is_running) {
         vm.cancel_export()
+    }
+
+    DisposableEffect(vm) {
+        onDispose {
+            val rotating = find_activity(context)?.isChangingConfigurations == true
+            if (!embedded && !rotating) vm.reset()
+        }
     }
 
     embeddable_detail_scaffold(
@@ -134,6 +143,7 @@ fun ExportScreen(
                     processed = state.processed,
                     bytes_written = state.bytes_written,
                     skipped_undecryptable = state.skipped_undecryptable,
+                    skipped_locked = state.skipped_locked,
                     error = state.error,
                     on_share = { vm.share_export() },
                     on_done = { vm.reset(); on_back() },
@@ -418,6 +428,7 @@ private fun complete_step(
     processed: Int,
     bytes_written: Long,
     skipped_undecryptable: Int,
+    skipped_locked: Int,
     error: String?,
     on_share: () -> Unit,
     on_done: () -> Unit,
@@ -456,6 +467,16 @@ private fun complete_step(
         v_gap(AsterSpacing.md)
         Text(
             text = pluralStringResource(R.plurals.export_undecryptable_skipped, skipped_undecryptable, skipped_undecryptable),
+            color = colors.warning,
+            fontSize = 13.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+    if (skipped_locked > 0) {
+        v_gap(AsterSpacing.md)
+        Text(
+            text = stringResource(R.string.export_locked_folders_left_out),
             color = colors.warning,
             fontSize = 13.sp,
             textAlign = TextAlign.Center,
