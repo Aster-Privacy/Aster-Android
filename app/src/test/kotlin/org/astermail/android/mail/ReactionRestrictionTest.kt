@@ -469,5 +469,7 @@ class ReactionRestrictionTest {
         assertTrue(arrived_encrypted(thread_message(is_external = true, e2e_verified = true)))
         assertTrue(arrived_encrypted(thread_message(is_external = false)))
         assertTrue(arrived_encrypted(thread_message(is_external = null)))
+        assertTrue(arrived_encrypted(thread_message(is_external = true).copy(is_sealed_to_missing_keys = true)))
+        assertTrue(arrived_encrypted(thread_message(is_external = true).copy(sealed_sent_at = "2026-12-01T10:00:00Z")))
     }
 }

@@ -188,6 +188,7 @@ fun reaction_restriction(
 
 fun arrived_encrypted(message: ThreadMessageDecrypted): Boolean =
     message.e2e_verified || message.pgp_encrypted || message.is_pgp_placeholder || message.own_sealed ||
+        message.is_sealed_to_missing_keys || message.sealed_sent_at != null ||
         message.sent_encryption_scope != null || message.raw_item.is_external != true
 
 fun is_handshake_floor_refusal(error: Throwable): Boolean =

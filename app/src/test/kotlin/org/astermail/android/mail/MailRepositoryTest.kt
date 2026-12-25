@@ -7722,6 +7722,101 @@ class MailRepositoryTest {
         }
     }
 
+    private fun answer_external_key_lookups() {
+        coEvery { keys_api.discover_external_keys_batch(any()) } answers {
+            firstArg<List<String>>().map { address ->
+                org.astermail.android.api.keys.ExternalKeyInfo(email = address, found = true)
+            }
+        }
+        coEvery { send_api.send_external(any()) } returns
+            org.astermail.android.api.send.ExternalSendResponse(success = true, mail_item_id = "m1")
+        coEvery { mail_api.delete_draft(any()) } returns DeleteResponse(success = true, deleted_count = 1)
+    }
+
+    private suspend fun assert_lookup_failure_stops_at_the_cap(id: String, failure: Throwable) {
+        with_recipient_directory {
+            answer_external_key_lookups()
+            pending_send_dao.upsert(
+                pending_row(id, draft_id = "draft_$id", to = "friend@lookup-cap.example")
+                    .copy(created_at_ms = System.currentTimeMillis()),
+            )
+            coEvery { keys_api.get_recipient_public_key(any(), any()) } throws failure
+
+            for (attempt in 0 until SEND_RETRY_MAX_ATTEMPTS) {
+                assertEquals(PendingSendOutcome.RETRY, repo.run_pending_send(id, attempt = attempt))
+                assertEquals("pending", pending_send_dao.get_by_id(id)?.status)
+            }
+            val outcome = repo.run_pending_send(id, attempt = SEND_RETRY_MAX_ATTEMPTS)
+
+            assertEquals(PendingSendOutcome.FAILED, outcome)
+            assertEquals("failed", pending_send_dao.get_by_id(id)?.status)
+            assertEquals("draft_$id", pending_send_dao.get_by_id(id)?.draft_id)
+            assertFalse("draft_$id" in pending_send_dao.active_draft_ids())
+            assertTrue(repo.send_problem.value)
+            assertEquals(1, repo.failed_send_count.value)
+            assertEquals(id, repo.failed_send_notice.value?.id)
+            verify { send_failure_editor.putString("reason_$id", SendFailureReason.CONNECTION.code) }
+            coVerify(exactly = 0) { send_api.send_external(any()) }
+            coVerify(exactly = 0) { send_api.send_simple(any()) }
+            coVerify(exactly = 0) { mail_api.delete_draft(any()) }
+        }
+    }
+
+    @Test
+    fun `a queued message whose recipient lookup keeps failing stops at the retry cap`() = runTest {
+        assert_lookup_failure_stops_at_the_cap("pend_cap_error", org.astermail.android.api.ApiError.ServerError(503))
+    }
+
+    @Test
+    fun `a queued message whose recipient lookup keeps timing out stops at the retry cap`() = runTest {
+        assert_lookup_failure_stops_at_the_cap("pend_cap_timeout", java.net.SocketTimeoutException("read timed out"))
+    }
+
+    @Test
+    fun `a queued message dropped after failed recipient lookups is saved as a draft`() = runTest {
+        with_recipient_directory {
+            answer_external_key_lookups()
+            val keys = org.astermail.android.crypto.PgpKeyGenerator.generate("Me", "me@astermail.org", "pw".toCharArray())
+            every { session_key_store.get_identity_key() } returns keys.armored_private_key
+            pending_send_dao.upsert(pending_row("pend_cap_draft", to = "friend@lookup-draft.example"))
+            coEvery { keys_api.get_recipient_public_key(any(), any()) } throws
+                org.astermail.android.api.ApiError.ServerError(503)
+            coEvery { mail_api.create_draft(any()) } returns
+                org.astermail.android.api.mail.CreateDraftResponse(id = "kept_draft", success = true)
+
+            val outcome = repo.run_pending_send("pend_cap_draft", attempt = SEND_RETRY_MAX_ATTEMPTS)
+
+            assertEquals(PendingSendOutcome.FAILED, outcome)
+            assertEquals("kept_draft", pending_send_dao.get_by_id("pend_cap_draft")?.draft_id)
+            coVerify(exactly = 0) { send_api.send_external(any()) }
+        }
+    }
+
+    @Test
+    fun `a failing recipient lookup does not hold the next queued message`() = runTest {
+        with_recipient_directory {
+            answer_external_key_lookups()
+            pending_send_dao.upsert(
+                pending_row("pend_stuck", draft_id = "draft_stuck", to = "stuck@lookup-first.example"),
+            )
+            pending_send_dao.upsert(
+                pending_row("pend_next", draft_id = "draft_next", to = "friend@lookup-next.example"),
+            )
+            coEvery { keys_api.get_recipient_public_key(any(), any()) } answers {
+                if (firstArg<String>() == "stuck") throw java.net.SocketTimeoutException("read timed out")
+                throw org.astermail.android.api.ApiError.NotFoundError
+            }
+
+            assertEquals(PendingSendOutcome.RETRY, repo.run_pending_send("pend_stuck"))
+            assertEquals(PendingSendOutcome.SENT, repo.run_pending_send("pend_next"))
+
+            coVerify(exactly = 1) { send_api.send_external(any()) }
+            assertTrue(HostedRecipientDirectory.needs_lookup("stuck@lookup-first.example"))
+            assertEquals("pending", pending_send_dao.get_by_id("pend_stuck")?.status)
+            coVerify(exactly = 0) { mail_api.delete_draft("draft_stuck") }
+        }
+    }
+
     @Test
     fun `run_pending_send waits for a choice when a contact moved off Aster`() = runTest {
         with_recipient_directory {
@@ -7768,6 +7863,46 @@ class MailRepositoryTest {
 
             assertTrue(second.exceptionOrNull().toString(), second.isSuccess)
             coVerify(exactly = 1) { send_api.send_external(any()) }
+        }
+    }
+
+    @Test
+    fun `a scheduled message waits for a choice when a contact moved off Aster`() = runTest {
+        with_recipient_directory {
+            held_routes.add("friend@moved-schedule.example")
+            coEvery { keys_api.get_recipient_public_key(any(), any()) } throws
+                org.astermail.android.api.ApiError.NotFoundError
+            coEvery { scheduled_api.create_scheduled(any()) } returns
+                org.astermail.android.api.scheduled.CreateScheduledResponse(id = "sched_moved", success = true)
+
+            suspend fun schedule() = repo.schedule_email(
+                subject = "Later",
+                body_html = "<p>later</p>",
+                to = listOf("friend@moved-schedule.example"),
+                scheduled_at = java.time.Instant.now().plus(java.time.Duration.ofDays(1)).toString(),
+            )
+
+            assertTrue(route_unconfirmed(schedule().exceptionOrNull()))
+            coVerify(exactly = 0) { scheduled_api.create_scheduled(any()) }
+
+            assertTrue(repo.accept_external_routes(listOf("friend@moved-schedule.example")))
+
+            assertEquals("sched_moved", schedule().getOrThrow())
+            coVerify(exactly = 1) { scheduled_api.create_scheduled(any()) }
+        }
+    }
+
+    @Test
+    fun `a reaction waits for a choice when a contact moved off Aster`() = runTest {
+        with_recipient_directory {
+            held_routes.add("friend@moved-react.example")
+            coEvery { keys_api.get_recipient_public_key(any(), any()) } throws
+                org.astermail.android.api.ApiError.NotFoundError
+
+            val result = repo.send_reaction("msg_1", "group_1", null, "friend@moved-react.example", "x")
+
+            assertTrue(route_unconfirmed(result.exceptionOrNull()))
+            coVerify(exactly = 0) { send_api.react(any()) }
         }
     }
 
@@ -7825,6 +7960,59 @@ class MailRepositoryTest {
             assertFalse(request.captured.is_e2e_encrypted)
             assertNull(request.captured.hosted_recipients)
             assertEquals("Plans", request.captured.reply_subject)
+        }
+    }
+
+    private suspend fun assert_sealed_reaction_sent_once(
+        answer: () -> org.astermail.android.api.send.ReactResponse,
+    ) {
+        with_recipient_directory {
+            every { session_key_store.has_ratchet_keys() } returns true
+            coEvery { ratchet_encryptor.encrypt_envelope(any(), any(), any(), any()) } returns "sealed_reaction"
+            coEvery { keys_api.get_recipient_public_key(any(), any()) } returns
+                org.astermail.android.api.keys.PublicKeyResponse(username = "friend", public_key = "k", internal = true)
+            val requests = mutableListOf<org.astermail.android.api.send.ReactRequest>()
+            coEvery { send_api.react(any()) } answers {
+                requests += firstArg<org.astermail.android.api.send.ReactRequest>()
+                answer()
+            }
+
+            val result = repo.send_reaction(
+                "msg_1", "group_1", null, "friend@hosted-react.example", "x",
+                reply_subject = "Plans",
+                in_reply_to = "<m1@example.com>",
+            )
+
+            assertTrue(result.isFailure)
+            assertEquals(1, requests.size)
+            val request = requests.single()
+            assertTrue(request.is_e2e_encrypted)
+            assertEquals("sealed_reaction", request.body)
+            assertEquals(listOf("friend@hosted-react.example"), request.hosted_recipients)
+            assertNull(request.reply_subject)
+            assertNull(request.in_reply_to)
+        }
+    }
+
+    @Test
+    fun `a sealed reaction reports an error when the server does not accept the recipient`() = runTest {
+        assert_sealed_reaction_sent_once {
+            throw org.astermail.android.api.ApiError.ValidationError(
+                listOf("reaction body must be plaintext for external recipients"),
+                "VALIDATION_ERROR",
+            )
+        }
+    }
+
+    @Test
+    fun `a sealed reaction reports an error when the server fails`() = runTest {
+        assert_sealed_reaction_sent_once { throw org.astermail.android.api.ApiError.ServerError(500) }
+    }
+
+    @Test
+    fun `a sealed reaction reports an error when the server answers without success`() = runTest {
+        assert_sealed_reaction_sent_once {
+            org.astermail.android.api.send.ReactResponse(success = false, message = "not accepted")
         }
     }
 }

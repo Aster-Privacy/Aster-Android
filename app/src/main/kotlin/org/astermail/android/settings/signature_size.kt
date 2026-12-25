@@ -25,6 +25,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import java.io.ByteArrayOutputStream
 import java.util.Base64
+import org.astermail.android.util.strip_metadata
+import org.astermail.android.util.strip_status
 
 const val SIGNATURE_MAX_ENCRYPTED_BYTES = 65_536
 const val SIGNATURE_GCM_TAG_BYTES = 16
@@ -58,12 +60,33 @@ fun signature_byte_size(content: String): Int = content.toByteArray(Charsets.UTF
 
 fun signature_fits(content: String): Boolean = signature_byte_size(content) <= SIGNATURE_MAX_PLAINTEXT_BYTES
 
+private fun data_image(mime: String, bytes: ByteArray): String =
+    "data:image/$mime;base64,${Base64.getEncoder().encodeToString(bytes)}"
+
+private fun clean_signature_image(match: MatchResult, encoder: SignatureImageEncoder): String {
+    val original = runCatching { Base64.getDecoder().decode(match.groupValues[2]) }.getOrNull() ?: return match.value
+    val cleaned = strip_metadata(original)
+    return when (cleaned.status) {
+        strip_status.unsupported -> match.value
+        strip_status.stripped ->
+            if (cleaned.data.contentEquals(original)) match.value else data_image(match.groupValues[1], cleaned.data)
+        strip_status.failed ->
+            runCatching { encoder.reencode(original, SIGNATURE_IMAGE_LEVELS.first()) }.getOrNull()
+                ?.let { data_image(it.mime, it.bytes) }
+                ?: match.value
+    }
+}
+
+private fun clean_signature_images(content: String, encoder: SignatureImageEncoder): String =
+    data_image_regex.replace(content) { clean_signature_image(it, encoder) }
+
 fun fit_signature_content(
-    content: String,
+    raw_content: String,
     encoder: SignatureImageEncoder,
     target_bytes: Int = SIGNATURE_TARGET_BYTES,
     max_bytes: Int = SIGNATURE_MAX_PLAINTEXT_BYTES,
 ): String? {
+    val content = clean_signature_images(raw_content, encoder)
     if (signature_byte_size(content) <= target_bytes) return content
     val images = data_image_regex.findAll(content).toList()
     if (images.isEmpty()) return content.takeIf { signature_byte_size(it) <= max_bytes }
@@ -80,7 +103,7 @@ fun fit_signature_content(
             val original = decoded[index]
             val replacement = original
                 ?.let { runCatching { encoder.reencode(it, level) }.getOrNull() }
-                ?.let { "data:image/${it.mime};base64,${Base64.getEncoder().encodeToString(it.bytes)}" }
+                ?.let { data_image(it.mime, it.bytes) }
                 ?.takeIf { it.length < match.value.length }
             rebuilt.append(replacement ?: match.value)
             cursor = match.range.last + 1
