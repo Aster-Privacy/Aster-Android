@@ -307,6 +307,7 @@ data class SettingsUiState(
     val hardware_keys: List<HardwareKey> = emptyList(),
     val hardware_keys_load_failed: Boolean = false,
     val hardware_keys_loaded: Boolean = false,
+    val hardware_key_rename_enabled: Boolean = false,
     val is_adding_passkey: Boolean = false,
     val hardware_key_step_up_id: String? = null,
     val hardware_key_step_up: ReauthPrompt = ReauthPrompt(),
@@ -4491,6 +4492,7 @@ class SettingsViewModel @Inject constructor(
         val gen = account_generation
         hardware_keys_job = viewModelScope.launch {
             while (!apply_hardware_keys(gen)) continue
+            if (_state.value.hardware_keys.isNotEmpty()) sealed_passkey_names_enabled()
         }
     }
 
@@ -4758,11 +4760,16 @@ class SettingsViewModel @Inject constructor(
     private val hardware_key_name_lock = kotlinx.coroutines.sync.Mutex()
     private var hardware_key_rename_ticket = 0
 
-    private suspend fun sealed_passkey_names_enabled(): Boolean = try {
-        keys_api.get_account_key_capabilities().sealed_passkey_names
-    } catch (t: Throwable) {
-        if (t is kotlinx.coroutines.CancellationException) throw t
-        false
+    private suspend fun sealed_passkey_names_enabled(): Boolean {
+        val gen = account_generation
+        val enabled = try {
+            keys_api.get_account_key_capabilities().sealed_passkey_names
+        } catch (t: Throwable) {
+            if (t is kotlinx.coroutines.CancellationException) throw t
+            false
+        }
+        if (gen == account_generation) _state.update { it.copy(hardware_key_rename_enabled = enabled) }
+        return enabled
     }
 
     private suspend fun sealed_hardware_key_name(name: String): String? {

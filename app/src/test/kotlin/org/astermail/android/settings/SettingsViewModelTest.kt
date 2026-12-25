@@ -6817,4 +6817,37 @@ class SettingsViewModelTest {
         assertEquals("Laptop", vm.state.value.hardware_keys.single().name)
         assertFalse(vm.state.value.hardware_keys_load_failed)
     }
+
+    @Test
+    fun `renaming passkeys is offered only while the server flag is on`() = runTest {
+        hardware_keys_of("k1" to null)
+        assertFalse(vm.state.value.hardware_key_rename_enabled)
+
+        sealed_passkey_names_flag(true)
+        vm.load_hardware_keys()
+        advanceUntilIdle()
+        assertTrue(vm.state.value.hardware_key_rename_enabled)
+
+        sealed_passkey_names_flag(false)
+        vm.load_hardware_keys(force = true)
+        advanceUntilIdle()
+        assertTrue(vm.state.value.hardware_keys_loaded)
+        assertFalse(vm.state.value.hardware_key_rename_enabled)
+    }
+
+    @Test
+    fun `renaming passkeys is not offered after a failed flag request`() = runTest {
+        hardware_keys_of("k1" to null)
+        sealed_passkey_names_flag(true)
+        vm.load_hardware_keys()
+        advanceUntilIdle()
+        assertTrue(vm.state.value.hardware_key_rename_enabled)
+
+        coEvery { keys_api.get_account_key_capabilities() } throws ApiError.ServerError(503)
+        vm.load_hardware_keys(force = true)
+        advanceUntilIdle()
+
+        assertTrue(vm.state.value.hardware_keys_loaded)
+        assertFalse(vm.state.value.hardware_key_rename_enabled)
+    }
 }
