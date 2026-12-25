@@ -95,8 +95,12 @@ class StorageKeySourceTest {
         Triple("mail/sent_mail_reseal.kt", "SentMailResealCrypto.seal", 2),
     )
 
+    private val key_identifiers = listOf(
+        Triple("crypto/storage_rotation/server_known_keys.kt", "derive_pbkdf2_hash", 1),
+    )
+
     private val allowed: Map<Pair<String, String>, Int> =
-        (vault_wrap + key_files_outside_storage + legacy_readers + not_admitted_fallbacks)
+        (vault_wrap + key_files_outside_storage + legacy_readers + not_admitted_fallbacks + key_identifiers)
             .associate { (file, call, count) -> (file to call) to count }
 
     private val source_root = File("src/main/kotlin/org/astermail/android")

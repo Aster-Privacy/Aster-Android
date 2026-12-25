@@ -140,7 +140,7 @@ private fun open_ratchet_under_old(
 ): RatchetOpened? {
     val bound = open_with_any(keys.old_ratchet, ciphertext, nonce, bound_aad)
     if (bound != null) return RatchetOpened(bound, bound = true, derived = false)
-    val legacy = open_with_any(keys.old_aes, ciphertext, nonce)
+    val legacy = open_with_any(keys.old_ratchet_raw, ciphertext, nonce)
     if (legacy != null) return RatchetOpened(legacy, bound = false, derived = false)
     val derived = open_with_any(keys.old_ratchet, ciphertext, nonce)
     return if (derived != null) RatchetOpened(derived, bound = false, derived = true) else null
@@ -181,12 +181,29 @@ private fun ratchet_state_accepted(opened: RatchetOpened, conversation_id: Strin
     return kind == "accepted"
 }
 
+private fun ratchet_item(row: JsonObject, sealed: SealedValue): JsonObject = json_object(
+    "id" to row["id"],
+    "encrypted_state" to sealed.ciphertext,
+    "state_nonce" to sealed.nonce,
+    "expected_version" to row["state_version"],
+)
+
+private fun unsettled_row_count(counts: StepCounts): Int =
+    counts.unreadable + counts.rejected + counts.conflicts + counts.skipped
+
 private fun build_ratchet_item(ctx: ResealContext, row: JsonObject): JsonObject? {
     val conversation_id = conversation_text(row.str("conversation_id"))
     val ciphertext = decode_b64(row.str("encrypted_state"))
     val nonce = decode_b64(row.str("state_nonce"))
     if (conversation_id.isNullOrEmpty() || ciphertext == null || nonce == null) {
         ctx.counts.unreadable += 1
+        return null
+    }
+    val sync_state = reseal_ratchet_sync_state(ctx.keys, ctx.owner_id, conversation_id, ciphertext, nonce)
+    if (sync_state != null) {
+        val sealed = sync_state.sealed
+        if (sealed != null) return ratchet_item(row, sealed)
+        ctx.counts.current += 1
         return null
     }
     val bound_aad = ratchet_state_bound_aad(conversation_id)
@@ -201,8 +218,12 @@ private fun build_ratchet_item(ctx: ResealContext, row: JsonObject): JsonObject?
     val opened = open_ratchet_under_old(ctx.keys, ciphertext, nonce, bound_aad)
     if (opened == null) {
         val held = opens_under_any(ctx.keys.readable_ratchet, ciphertext, nonce, listOf(bound_aad, null)) ||
-            opens_under_any(ctx.keys.readable_aes, ciphertext, nonce)
+            opens_under_any(ctx.keys.readable_aes, ciphertext, nonce) ||
+            ratchet_state_under_probe(ctx.keys, ctx.owner_id, conversation_id, ciphertext, nonce, bound_aad)
         if (held) ctx.counts.current += 1 else ctx.counts.unreadable += 1
+        if (ratchet_state_under_listed(ctx.keys, ctx.owner_id, conversation_id, ciphertext, nonce, bound_aad)) {
+            ctx.counts.under_listed += 1
+        }
         return null
     }
     try {
@@ -216,12 +237,7 @@ private fun build_ratchet_item(ctx: ResealContext, row: JsonObject): JsonObject?
             if (opened.bound) bound_aad else null,
             ctx.keys.new_ratchet,
         )
-        return json_object(
-            "id" to row["id"],
-            "encrypted_state" to sealed.ciphertext,
-            "state_nonce" to sealed.nonce,
-            "expected_version" to row["state_version"],
-        )
+        return ratchet_item(row, sealed)
     } finally {
         opened.plaintext.fill(0)
     }
@@ -242,16 +258,22 @@ private fun ratchet_conflicts_of(data: JsonElement?): List<RatchetConflict> {
 
 private suspend fun list_ratchet_rows(ctx: ResealContext): List<JsonObject> {
     val rows = require_ok(request_with_backoff(ctx) { ctx.api.get(RATCHET_STATES_PATH) }, "ratchet_states_list")
-    return (rows as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
+    val listed = rows as? JsonArray ?: throw ResealInterrupted("ratchet_states_list")
+    return listed.mapNotNull { it as? JsonObject }
 }
 
 private suspend fun post_ratchet_items(ctx: ResealContext, items: List<JsonObject>): List<RatchetConflict> {
     val conflicts = ArrayList<RatchetConflict>()
     for (batch in chunk_by_chars(items, RATCHET_BATCH_SIZE) { js_string_length(it["encrypted_state"]) }) {
-        send_items_splitting(ctx, batch, "storage_rekey:ratchet_states") { entries ->
-            val response = ctx.api.post(STORAGE_REKEY_PATH, json_object("ratchet_states" to JsonArray(entries)))
-            if (!response.error) conflicts.addAll(ratchet_conflicts_of(response.data))
-            response
+        val rejected_before = ctx.counts.rejected
+        try {
+            send_items_splitting(ctx, batch, "storage_rekey:ratchet_states") { entries ->
+                val response = ctx.api.post(STORAGE_REKEY_PATH, json_object("ratchet_states" to JsonArray(entries)))
+                if (!response.error) conflicts.addAll(ratchet_conflicts_of(response.data))
+                response
+            }
+        } finally {
+            ctx.counts.rejected_ratchet += ctx.counts.rejected - rejected_before
         }
         pause_between_batches(ctx)
     }
@@ -284,17 +306,19 @@ private suspend fun retry_ratchet_conflicts(ctx: ResealContext, conflicts: List<
 }
 
 val ratchet_states_step: ResealStep = object : ResealStep {
-    override val name: String = "ratchet_states"
+    override val name: String = RATCHET_STATES_STEP
 
     override suspend fun run(ctx: ResealContext): StepResult {
-        val progress = step_progress(ctx, "ratchet_states")
-        if (progress.done) return StepResult.DONE
+        val progress = step_progress(ctx, RATCHET_STATES_STEP)
+        if (progress.done && progress.unsettled_rows != null) return StepResult.DONE
+        val unsettled_before = unsettled_row_count(ctx.counts)
         val items = ArrayList<JsonObject>()
         for (row in list_ratchet_rows(ctx)) {
             val item = build_ratchet_item(ctx, row)
             if (item != null) items.add(item)
         }
         retry_ratchet_conflicts(ctx, post_ratchet_items(ctx, items))
+        progress.unsettled_rows = unsettled_row_count(ctx.counts) - unsettled_before
         progress.done = true
         ctx.persist()
         return StepResult.DONE

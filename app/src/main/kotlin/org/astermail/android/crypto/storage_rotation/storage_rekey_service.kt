@@ -765,7 +765,13 @@ class StorageRekeyService @Inject constructor(
             )
         runCatching { keep_side_copy(api, vault, user_id) }
         runCatching { refresh_backup_for(api, vault, user_id, ask_server = true) }
-        val view = VaultKeyView.of(vault)
+        val proof_ids = current_login_proof_ids()
+        val view = VaultKeyView.of(vault).let {
+            it.copy(
+                server_known_kek_ids = it.server_known_kek_ids + proof_ids,
+                retired_key_hashes = it.retired_key_hashes + session_key_store.retired_storage_key_hashes(),
+            )
+        }
         val expected = view.data_kek.orEmpty()
         val materials = { reseal_identity_materials(session_key_store, vault) }
         val refused_old = listOfNotNull(session_key_store.get())
@@ -797,7 +803,14 @@ class StorageRekeyService @Inject constructor(
                 return@withContext reseal
             }
             if (!view.data_kek_random || !local_key_matches(view)) return@withContext reseal
-            val legacy_keys = StorageWriteKey.sweep_keys(session_key_store)
+            val retired_before = session_key_store.legacy_storage_keys_retired()
+            val sweep_step = if (retired_before) SETTLED_SWEEP_ID + "_repeat" else LEGACY_KEY_SWEEP_STEP
+            val settled_sweep = PrefsProgressStore(prefs, SETTLED_SWEEP_ID + "_" + user_id)
+            val legacy_keys = if (retired_before) {
+                repeat_sweep_keys(session_key_store, settled_sweep)
+            } else {
+                StorageWriteKey.sweep_keys(session_key_store)
+            }
             val legacy = if (legacy_keys == null) {
                 ResealRunResult(ResealRunStatus.INTERRUPTED, StepCounts(), LEGACY_KEY_RETIRE_PENDING)
             } else {
@@ -809,9 +822,12 @@ class StorageRekeyService @Inject constructor(
                     run_legacy_key_sweep(
                         view = view,
                         api = GatedResealApi(api, sleep = { delay(it) }, is_cancelled = is_cancelled),
-                        store = PrefsProgressStore(prefs, LEGACY_KEY_SWEEP_STEP + "_" + user_id),
+                        store = PrefsProgressStore(prefs, sweep_step + "_" + user_id),
                         legacy_keys = legacy_keys,
-                        retire = { StorageWriteKey.retire_legacy_keys(session_key_store, legacy_keys) },
+                        retire = {
+                            retired_before || StorageWriteKey.retire_legacy_keys(session_key_store, legacy_keys)
+                        },
+                        steps = if (retired_before) listOf(ratchet_states_step) else DEFAULT_RESEAL_STEPS,
                         still_current = { vault_rotator.server_storage_key_matches(expected) },
                         is_cancelled = is_cancelled,
                         gate = { check_rekey_gate(api) },
@@ -819,8 +835,9 @@ class StorageRekeyService @Inject constructor(
                         constant_materials = materials,
                         extra_old_keys = sweep_extra_old,
                         held_old_keys = sweep_held_old,
-                        held_moves = PrefsProgressStore(prefs, LEGACY_KEY_SWEEP_STEP + "_moves_" + user_id),
+                        held_moves = PrefsProgressStore(prefs, sweep_step + "_moves_" + user_id),
                         owner_id = user_id,
+                        settled_sweep = settled_sweep,
                     )
                 } finally {
                     legacy_keys.forEach { it.fill(0) }
@@ -833,6 +850,55 @@ class StorageRekeyService @Inject constructor(
             refused_old.forEach { it.fill(0) }
         }
         runCatching { publish_retired_marker(api, vault) }
+        val recorded = JSONObject(vault.toString())
+        val ids_changed = record_server_known_ids(recorded, proof_ids)
+        val session_proof = listOfNotNull(session_key_store.get())
+        val pending_keys = pending_storage_keys(recorded, session_proof)
+        val resealed_ids = try {
+            settle_pending_ids(
+                view = view,
+                pending_keys = if (local_key_matches(view)) pending_keys else emptyList(),
+                reseal = after_legacy,
+                attempts = PrefsProgressStore(prefs, PENDING_ID_SWEEP_STEP + "_attempts_" + user_id),
+            ) { keys ->
+                var held_keys: List<ByteArray> = emptyList()
+                try {
+                    held_keys = reseal_held_keks(session_key_store)
+                    run_storage_reseal(
+                        view = view,
+                        api = GatedResealApi(api, sleep = { delay(it) }, is_cancelled = is_cancelled),
+                        store = PrefsProgressStore(prefs, PENDING_ID_SWEEP_STEP + "_" + user_id),
+                        finish = { StorageRekeyFinish.DONE },
+                        still_current = { vault_rotator.server_storage_key_matches(expected) },
+                        is_cancelled = is_cancelled,
+                        extra_old_keys = keys,
+                        gate = { check_rekey_gate(api) },
+                        sweep = true,
+                        refused_old_keys = session_proof,
+                        constant_materials = materials,
+                        tally = true,
+                        held_old_keys = held_keys,
+                        blocking = ::pending_blocked_rows,
+                        owner_id = user_id,
+                    )
+                } finally {
+                    held_keys.forEach { it.fill(0) }
+                }
+            }
+        } finally {
+            pending_keys.forEach { it.fill(0) }
+            session_proof.forEach { it.fill(0) }
+        }
+        if (ids_changed || resealed_ids.isNotEmpty()) {
+            runCatching {
+                publish_server_known_ids(
+                    session_vault_updater(api, session_key_store),
+                    proof_ids,
+                    resealed_ids,
+                    expected,
+                )
+            }
+        }
         val refusal_key = LEVEL2_REFUSED_UNTIL_KEY + user_id
         val pause_admission: (Long) -> Unit = { until -> prefs?.edit()?.putLong(refusal_key, until)?.apply() }
         val admitted = request_level2_admission_paced(
@@ -911,6 +977,15 @@ class StorageRekeyService @Inject constructor(
             verify_refused.forEach { it.fill(0) }
         }
         if (verify.status == ResealRunStatus.DONE || verify.status == ResealRunStatus.NOT_NEEDED) after_legacy else verify
+    }
+
+    private fun current_login_proof_ids(): List<String> {
+        val passphrase = session_key_store.get_passphrase() ?: return emptyList()
+        return try {
+            session_login_proof_ids(session_key_store, passphrase)
+        } finally {
+            passphrase.fill(0)
+        }
     }
 
     private suspend fun publish_retired_marker(api: ResealApi, vault: JSONObject) {

@@ -180,6 +180,13 @@ class RatchetStateStore @Inject constructor(
         }
     }
 
+    fun placeholder_state_keys(): List<ByteArray> {
+        val materials = StorageWriteKey.stored_identity_materials(session_key_store)
+        return StorageWriteKey.placeholder_probe_keys(materials).flatMap { raw ->
+            listOf(raw, derive_sync_state_key(raw), derive_state_key(raw))
+        }
+    }
+
     private fun derive_sync_state_key(master: ByteArray): ByteArray = sync_state_key_from_master(master)
 
     private fun derive_state_key(master: ByteArray): ByteArray = state_key_from_master(master)
@@ -216,6 +223,8 @@ class RatchetStateStore @Inject constructor(
 
     internal inner class CopyHistory(private val epoch: Long, private val key: String) {
         private fun current() = epoch == session_key_store.account_session_epoch()
+
+        fun is_current(): Boolean = current()
 
         suspend fun allows_older(): Boolean = mutex.withLock {
             if (!current() || key in pending_copies) return@withLock false

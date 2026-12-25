@@ -61,6 +61,7 @@ data class HashMove(
 data class StepProgress(
     var done: Boolean = false,
     var cursor: String? = null,
+    var unsettled_rows: Int? = null,
 )
 
 @Serializable
@@ -106,7 +107,9 @@ class StepCounts {
     var unreadable = 0
     var conflicts = 0
     var rejected = 0
+    var rejected_ratchet = 0
     var skipped = 0
+    var under_listed = 0
 
     override fun toString(): String =
         "resealed=$resealed current=$current unreadable=$unreadable conflicts=$conflicts " +
