@@ -6812,6 +6812,66 @@ class MailRepository @Inject constructor(
         return merge_attachment_meta(entry, row_meta, size_bytes)
     }
 
+    fun opens_imported_row(row: org.astermail.android.api.mail.AttachmentMetaItem): Boolean {
+        val meta = decrypt_attachment_meta(row.encrypted_meta, row.meta_nonce)
+        return !meta.is_placeholder && !meta.verification_failed
+    }
+
+    suspend fun imported_row_message_key(
+        row: org.astermail.android.api.mail.AttachmentMetaItem,
+        refresh_keys: Boolean = false,
+    ): ImportedRowKey = withContext(Dispatchers.IO) {
+        if (row.mail_item_id.isBlank()) return@withContext ImportedRowKey.MISSING
+        val known = InboundAttachmentKeyStore.entry(row.mail_item_id, row.seq_num)
+        if (known != null && (known.sealed || key_opens_row(row, known.key))) {
+            return@withContext ImportedRowKey.CARRIED
+        }
+        val item = try {
+            mail_api.get_message(row.mail_item_id)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            val retry_later = is_transient_failure(error) ||
+                error is org.astermail.android.api.ApiError.UnauthorizedError ||
+                error is org.astermail.android.api.ApiError.RefreshTokenRevoked
+            return@withContext if (retry_later) ImportedRowKey.UNKNOWN else ImportedRowKey.MISSING
+        }
+        if (item.encrypted_envelope.isNullOrBlank()) {
+            return@withContext if (item.payload_unavailable == true) ImportedRowKey.UNKNOWN else ImportedRowKey.MISSING
+        }
+        var envelope_json: String? = null
+        val open = {
+            envelope_json = null
+            try_decrypt_envelope(
+                item.encrypted_envelope,
+                item.envelope_nonce,
+                decrypt_body_fields = false,
+                allow_external_pgp = ExternalPgpKeyCodec.allows_item_type(item.item_type),
+                json_sink = { envelope_json = it },
+            )
+        }
+        var envelope = open()
+        val needs_refresh = needs_envelope_heal(
+            is_undecryptable = envelope == null,
+            is_pgp_placeholder = envelope?.is_pgp_placeholder == true,
+            envelope_nonce = item.envelope_nonce,
+        )
+        if (refresh_keys && needs_refresh && heal_envelope_keys()) envelope = open()
+        val key = envelope_attachment_key(envelope_json, row.seq_num)
+        when {
+            envelope == null || key == null -> ImportedRowKey.MISSING
+            !envelope.is_unauthenticated || key_opens_row(row, key) -> ImportedRowKey.CARRIED
+            else -> ImportedRowKey.MISSING
+        }
+    }
+
+    private fun key_opens_row(row: org.astermail.android.api.mail.AttachmentMetaItem, key: String): Boolean {
+        val nonce = runCatching {
+            android.util.Base64.decode(row.meta_nonce.orEmpty(), android.util.Base64.DEFAULT)
+        }.getOrNull() ?: return false
+        return is_sealed_meta_nonce(nonce) && decrypt_sealed_attachment_meta(row.encrypted_meta, nonce, key) != null
+    }
+
     private fun sealed_attachment_meta(entry: InboundAttachmentEntry): AttachmentMeta {
         val filename = entry.filename?.takeIf { it.isNotBlank() }
         return AttachmentMeta(
@@ -10929,6 +10989,16 @@ class MailRepository @Inject constructor(
                 plaintext?.fill(0)
             }
         }
+
+        fun envelope_attachment_key(envelope_json: String?, seq_num: Int): String? = runCatching {
+            val entries = org.json.JSONObject(envelope_json.orEmpty()).optJSONArray("attachment_keys")
+                ?: return null
+            (0 until entries.length())
+                .mapNotNull { entries.optJSONObject(it) }
+                .firstOrNull { it.has("seq") && it.optInt("seq", -1) == seq_num }
+                ?.optString("key", "")
+                ?.takeIf { android.util.Base64.decode(it, android.util.Base64.DEFAULT).size == 32 }
+        }.getOrNull()
 
         fun parse_attachment_meta_json(plaintext: ByteArray): AttachmentMeta? {
             return try {

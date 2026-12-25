@@ -110,6 +110,26 @@ class AccountDataConversionTest {
     private val handed_out_passphrases = mutableListOf<ByteArray>()
     private val scans = mutableMapOf<String, Long>()
 
+    private var row_key = ImportedRowKey.MISSING
+    private val imported_access = object : ImportedAttachmentAccess {
+        override fun opens_row(row: AttachmentMetaItem): Boolean = false
+        override suspend fun message_key(row: AttachmentMetaItem, refresh_keys: Boolean): ImportedRowKey = row_key
+    }
+    private val counts = mutableMapOf<String, Int>()
+    private var recount = false
+    private var kept_retired = 0
+    private val locked_counts = object : LockedSentMailCounts {
+        override fun read(account_id: String): Int = counts[account_id] ?: 0
+        override fun write(account_id: String, count: Int) {
+            counts[account_id] = count
+            recount = false
+        }
+        override fun needs_recount(account_id: String): Boolean = recount
+        override fun keep_retired(account_id: String) {
+            kept_retired++
+        }
+    }
+
     private val scan_store = object : AccountDataConversionScanStore {
         override fun read_last_scan(account_id: String): Long = scans[account_id] ?: 0L
         override fun write_last_scan(account_id: String, at_ms: Long) {
@@ -192,6 +212,8 @@ class AccountDataConversionTest {
             preferences_api,
             session_key_store,
             scan_store,
+            locked_counts,
+            imported_access,
         ) { clock }
     }
 
@@ -481,6 +503,68 @@ class AccountDataConversionTest {
         meta_nonce = legacy_nonce(),
         size_bytes = 10,
     )
+
+    private fun unopened_imported_page() = mutableListOf(
+        ImportedPasswordMetaPage(attachments = listOf(imported_row("imp-1", b64(ByteArray(96) { 9 })))),
+    )
+
+    @Test
+    fun imported_row_with_its_key_in_the_message_is_not_counted_as_unreadable() = runBlocking {
+        status = status_of(remaining_attachments = 1)
+        imported_pages = unopened_imported_page()
+        row_key = ImportedRowKey.CARRIED
+
+        val summary = conversion.run("account-1")!!
+
+        assertEquals(0, summary.unreadable)
+        assertEquals(1, summary.skipped)
+        assertEquals(0, counts["account-1"])
+    }
+
+    @Test
+    fun imported_row_without_a_key_is_still_counted_as_unreadable() = runBlocking {
+        status = status_of(remaining_attachments = 1)
+        imported_pages = unopened_imported_page()
+
+        assertEquals(1, conversion.run("account-1")!!.unreadable)
+        assertEquals(1, counts["account-1"])
+    }
+
+    @Test
+    fun imported_row_that_could_not_be_checked_keeps_the_earlier_count() = runBlocking {
+        status = status_of(remaining_attachments = 1)
+        imported_pages = unopened_imported_page()
+        row_key = ImportedRowKey.UNKNOWN
+        counts["account-1"] = 2
+
+        val summary = conversion.run("account-1")!!
+
+        assertEquals(0, summary.unreadable)
+        assertEquals(1, summary.failed)
+        assertEquals(2, counts["account-1"])
+        assertFalse(progress.contains(ConversionProgressRequest(sent_mail_done = true)))
+    }
+
+    @Test
+    fun a_count_from_an_older_version_is_taken_again_before_the_next_scan_is_due() = runBlocking {
+        status = status_of(remaining_attachments = 1)
+        imported_pages = unopened_imported_page()
+        scans["account-1"] = clock
+        recount = true
+
+        assertEquals(1, conversion.run("account-1")?.unreadable)
+        assertEquals(1, counts["account-1"])
+        assertNull(conversion.run("account-1"))
+    }
+
+    @Test
+    fun a_count_from_an_older_version_is_kept_when_it_cannot_be_taken_again() = runBlocking {
+        status = null
+        recount = true
+
+        assertNull(conversion.run("account-1"))
+        assertEquals(1, kept_retired)
+    }
 
     @Test
     fun never_reseals_attachment_meta_that_opens_only_in_plain_text_or_unsigned() = runBlocking {

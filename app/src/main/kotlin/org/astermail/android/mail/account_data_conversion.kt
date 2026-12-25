@@ -78,6 +78,7 @@ data class AccountDataConversionSummary(
     val skipped: Int = 0,
     val unreadable: Int = 0,
     val failed: Int = 0,
+    val unchecked: Int = 0,
 )
 
 enum class ConversionItemOutcome { CONVERTED, SKIPPED, UNREADABLE, FAILED }
@@ -130,6 +131,7 @@ class AccountDataConversion internal constructor(
     private val session_key_store: SessionKeyStore,
     private val scan_store: AccountDataConversionScanStore,
     private val locked_counts: LockedSentMailCounts = NoLockedSentMailCounts,
+    private val imported_access: ImportedAttachmentAccess = NoImportedAttachmentAccess,
     private val now_ms: () -> Long,
 ) {
     @Inject
@@ -139,6 +141,7 @@ class AccountDataConversion internal constructor(
         preferences_api: PreferencesApi,
         session_key_store: SessionKeyStore,
         locked_sent_mail_store: LockedSentMailStore,
+        imported_access: ImportedAttachmentAccess,
         @ApplicationContext context: Context,
     ) : this(
         mail_api,
@@ -147,6 +150,7 @@ class AccountDataConversion internal constructor(
         session_key_store,
         SharedPreferencesConversionScanStore(context),
         locked_sent_mail_store,
+        imported_access,
         System::currentTimeMillis,
     )
 
@@ -187,8 +191,11 @@ class AccountDataConversion internal constructor(
 
     private suspend fun run_locked(account_id: String): AccountDataConversionSummary? {
         val capabilities = keys_api.get_account_key_capabilities()
-        if (!capabilities.data_conversion) return null
-        val status = keys_api.get_account_data_conversion() ?: return null
+        val status = if (capabilities.data_conversion) keys_api.get_account_data_conversion() else null
+        if (status == null) {
+            locked_counts.keep_retired(account_id)
+            return null
+        }
         val keys = capture_keys(account_id) ?: return null
         try {
             if (status.preferences_done_at == null) convert_preferences(keys, capabilities.format_writes)
@@ -199,11 +206,12 @@ class AccountDataConversion internal constructor(
                 }
                 return AccountDataConversionSummary()
             }
-            if (now_ms() - scan_store.read_last_scan(account_id) < RESCAN_INTERVAL_MS) return null
+            val scanned_recently = now_ms() - scan_store.read_last_scan(account_id) < RESCAN_INTERVAL_MS
+            if (scanned_recently && !locked_counts.needs_recount(account_id)) return null
             val (summary, complete) = convert_sent_mail(status, keys)
             if (!complete) return summary
             scan_store.write_last_scan(account_id, now_ms())
-            locked_counts.write(account_id, summary.unreadable)
+            write_locked_count(account_id, summary)
             if (summary.failed == 0 && summary.unreadable == 0) {
                 keys_api.report_account_data_conversion(ConversionProgressRequest(sent_mail_done = true))
             }
@@ -211,6 +219,11 @@ class AccountDataConversion internal constructor(
         } finally {
             keys.zero()
         }
+    }
+
+    private fun write_locked_count(account_id: String, summary: AccountDataConversionSummary) {
+        val earlier = if (summary.unchecked > 0) locked_counts.read(account_id) else 0
+        locked_counts.write(account_id, maxOf(earlier, summary.unreadable))
     }
 
     suspend fun recover_sent_mail_with_password(
@@ -241,7 +254,7 @@ class AccountDataConversion internal constructor(
         try {
             val (summary, complete) = convert_sent_mail(status, keys)
             if (!complete) return summary
-            locked_counts.write(account_id, summary.unreadable)
+            write_locked_count(account_id, summary)
             if (summary.failed == 0 && summary.unreadable == 0) {
                 keys_api.report_account_data_conversion(ConversionProgressRequest(sent_mail_done = true))
             }
@@ -371,6 +384,7 @@ class AccountDataConversion internal constructor(
         var skipped = 0
         var unreadable = 0
         var failed = 0
+        var unchecked = 0
 
         fun tally(outcome: ConversionItemOutcome) {
             when (outcome) {
@@ -383,7 +397,7 @@ class AccountDataConversion internal constructor(
 
         fun not_converted(): Int = skipped + unreadable + failed
 
-        fun snapshot() = AccountDataConversionSummary(checked, converted, skipped, unreadable, failed)
+        fun snapshot() = AccountDataConversionSummary(checked, converted, skipped, unreadable, failed, unchecked)
     }
 
     private suspend fun convert_sent_mail(
@@ -465,12 +479,29 @@ class AccountDataConversion internal constructor(
             for (row in page.attachments) {
                 if (!keys_still_current(keys) || (deadline != null && now_ms() >= deadline)) return false
                 counts.checked += 1
-                counts.tally(convert_attachment_row(imported_attachment(row), keys))
+                counts.tally(convert_imported_row(row, keys, counts))
                 yield()
             }
             val next = page.next_cursor
             if (next.isNullOrEmpty() || next == after || page.attachments.isEmpty()) return true
             after = next
+        }
+    }
+
+    private suspend fun convert_imported_row(
+        row: AttachmentMetaItem,
+        keys: ConversionKeys,
+        counts: Counts,
+    ): ConversionItemOutcome {
+        val outcome = convert_attachment_row(imported_attachment(row), keys)
+        if (outcome != ConversionItemOutcome.UNREADABLE) return outcome
+        return when (imported_access.message_key(row)) {
+            ImportedRowKey.CARRIED -> ConversionItemOutcome.SKIPPED
+            ImportedRowKey.MISSING -> ConversionItemOutcome.UNREADABLE
+            ImportedRowKey.UNKNOWN -> {
+                counts.unchecked += 1
+                ConversionItemOutcome.FAILED
+            }
         }
     }
 

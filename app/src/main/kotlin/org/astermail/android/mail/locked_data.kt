@@ -43,6 +43,8 @@ import org.astermail.android.storage.SessionKeyStore
 interface LockedSentMailCounts {
     fun read(account_id: String): Int
     fun write(account_id: String, count: Int)
+    fun needs_recount(account_id: String): Boolean = false
+    fun keep_retired(account_id: String) = Unit
 }
 
 object NoLockedSentMailCounts : LockedSentMailCounts {
@@ -60,14 +62,27 @@ class LockedSentMailStore @Inject constructor(
 
     override fun read(account_id: String): Int {
         if (account_id.isEmpty()) return 0
-        return runCatching { prefs.getInt(KEY_PREFIX + account_id, 0) }.getOrDefault(0).coerceAtLeast(0)
+        return stored(KEY_PREFIX + account_id)
     }
+
+    override fun needs_recount(account_id: String): Boolean =
+        account_id.isNotEmpty() &&
+            runCatching { prefs.contains(RETIRED_KEY_PREFIX + account_id) }.getOrDefault(false)
+
+    override fun keep_retired(account_id: String) {
+        if (!needs_recount(account_id)) return
+        write(account_id, maxOf(read(account_id), stored(RETIRED_KEY_PREFIX + account_id)))
+    }
+
+    private fun stored(key: String): Int =
+        runCatching { prefs.getInt(key, 0) }.getOrDefault(0).coerceAtLeast(0)
 
     override fun write(account_id: String, count: Int) {
         if (account_id.isEmpty()) return
         runCatching {
             val editor = prefs.edit()
             if (count > 0) editor.putInt(KEY_PREFIX + account_id, count) else editor.remove(KEY_PREFIX + account_id)
+            editor.remove(RETIRED_KEY_PREFIX + account_id)
             editor.apply()
         }
         _version.update { it + 1 }
@@ -79,7 +94,8 @@ class LockedSentMailStore @Inject constructor(
 
     companion object {
         private const val PREFS_NAME = "aster_locked_sent_mail"
-        private const val KEY_PREFIX = "aster_locked_sent_mail_"
+        private const val KEY_PREFIX = "aster_locked_sent_mail_v2_"
+        private const val RETIRED_KEY_PREFIX = "aster_locked_sent_mail_"
     }
 }
 
@@ -186,23 +202,24 @@ class ImportedAttachmentLockProbe @Inject constructor(
     private val results = mutableMapOf<String, Pair<Boolean, Long>>()
     private val lock = Mutex()
 
-    suspend fun locked(account_id: String): Boolean {
+    suspend fun locked(account_id: String): Boolean? {
         if (account_id.isEmpty()) return false
         return lock.withLock {
             val now = System.currentTimeMillis()
             results[account_id]?.takeIf { now - it.second < PROBE_TTL_MS }?.first ?: run {
+                if (session_key_store.get_identity_key().isNullOrEmpty()) return@withLock null
                 val passphrase = session_key_store.get_passphrase()
-                if (passphrase == null || passphrase.isEmpty()) return@withLock false
+                if (passphrase == null || passphrase.isEmpty()) return@withLock null
                 val locked = try {
                     withContext(Dispatchers.Default) { resealer.imported_attachments_locked(passphrase) }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Throwable) {
-                    false
+                    null
                 } finally {
                     passphrase.fill(0)
                 }
-                results[account_id] = locked to now
+                if (locked != null) results[account_id] = locked to now
                 locked
             }
         }
@@ -314,7 +331,7 @@ class LockedDataService internal constructor(
     private val restore_inactive_key_sets_with_code: suspend (String) -> CodeRestoreResult = { CodeRestoreResult() },
     private val vault_pgp_keys_locked: () -> Boolean = { false },
     private val repair_vault_pgp_keys: suspend (String) -> Int = { 0 },
-    private val imported_attachments_locked: suspend (String) -> Boolean = { false },
+    private val imported_attachments_locked: suspend (String) -> Boolean? = { false },
     private val forget_imported_probe: suspend (String) -> Unit = {},
     private val reseal_imported_attachments: suspend (ByteArray, ByteArray) -> SentMailResealSummary =
         { _, _ -> SentMailResealSummary() },
@@ -364,7 +381,7 @@ class LockedDataService internal constructor(
             runCatching { vault_pgp_keys_locked() }.getOrDefault(false)
         }
         val imported_locked = try {
-            imported_attachments_locked(account_id)
+            imported_attachments_locked(account_id) == true
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Throwable) {
@@ -452,7 +469,7 @@ class LockedDataService internal constructor(
         current: ByteArray,
     ): SentMailResealSummary {
         forget_imported_probe(account_id)
-        if (!imported_attachments_locked(account_id)) return SentMailResealSummary()
+        if (imported_attachments_locked(account_id) == false) return SentMailResealSummary()
         return reseal_imported_attachments(old, current)
     }
 

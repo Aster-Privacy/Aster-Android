@@ -484,9 +484,9 @@ class SentMailResealTest {
         val failing_api = mail_api()
         coEvery { failing_api.list_imported_password_meta(any(), any()) } throws IllegalStateException("offline")
 
-        assertTrue(SentMailResealer(locked_api).imported_attachments_locked(new_pass))
-        assertFalse(SentMailResealer(open_api).imported_attachments_locked(new_pass))
-        assertFalse(SentMailResealer(failing_api).imported_attachments_locked(new_pass))
+        assertEquals(true, SentMailResealer(locked_api).imported_attachments_locked(new_pass))
+        assertEquals(false, SentMailResealer(open_api).imported_attachments_locked(new_pass))
+        assertNull(SentMailResealer(failing_api).imported_attachments_locked(new_pass))
     }
 
     private fun mail_api(): MailApi = mockk<MailApi>().also {
