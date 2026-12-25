@@ -99,7 +99,7 @@ class MailLegacyRetirementTest {
         JSONObject().put("mail_legacy_retired", JSONObject().put("v", 1).put("at", "2026-11-17T00:00:00Z"))
 
     @Test
-    fun previous_identity_keys_stop_opening_mail_once_retired() {
+    fun previous_identity_keys_still_open_mail_once_retired() {
         session_key_store.put_identity_key(current_identity_key)
         session_key_store.put_previous_keys(listOf(old_identity_key))
         val (ciphertext, nonce) = seal(old_identity_key, "astermail-envelope-v1")
@@ -107,9 +107,7 @@ class MailLegacyRetirementTest {
         absorb_vault_markers(session_key_store, retired_vault())
 
         assertTrue(session_key_store.mail_legacy_retired())
-        assertThrows(IllegalStateException::class.java) {
-            repo.decrypt_envelope_identity_key(ciphertext, nonce)
-        }
+        assertEquals(envelope_json, String(repo.decrypt_envelope_identity_key(ciphertext, nonce), Charsets.UTF_8))
     }
 
     @Test

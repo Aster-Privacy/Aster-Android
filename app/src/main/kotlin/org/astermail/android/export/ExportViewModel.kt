@@ -35,6 +35,9 @@ import java.util.zip.ZipOutputStream
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.yield
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -42,17 +45,28 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.astermail.android.R
+import org.astermail.android.api.labels.LabelsApi
 import org.astermail.android.api.mail.MailApi
 import org.astermail.android.contacts.ContactsRepository
+import org.astermail.android.folders.folder_list_unavailable_exception
+import org.astermail.android.folders.folder_lock_store
+import org.astermail.android.folders.is_mail_item_in_folders
+import org.astermail.android.folders.refresh_folder_locks
 import org.astermail.android.mail.MailRepository
+import org.astermail.android.util.EXPORTS_CACHE_DIR_NAME
 import org.astermail.android.util.MAILBOX_EXPORT_FILE_PREFIX
+import org.astermail.android.util.delete_export_file_quietly
 import org.astermail.android.util.keep_export_file_while_shared
+import org.astermail.android.util.mark_export_file_shared
+import org.astermail.android.util.release_export_file
+import org.astermail.android.util.release_mail_export_files
 
 @HiltViewModel
 class ExportViewModel @Inject constructor(
     private val mail_api: MailApi,
     private val contacts_repository: ContactsRepository,
     private val mail_repository: MailRepository,
+    private val labels_api: LabelsApi,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
@@ -74,6 +88,7 @@ class ExportViewModel @Inject constructor(
         val total: Int = 0,
         val bytes_written: Long = 0,
         val skipped_undecryptable: Int = 0,
+        val skipped_locked: Int = 0,
         val error: String? = null,
         val export_file: File? = null,
         val is_running: Boolean = false,
@@ -108,18 +123,26 @@ class ExportViewModel @Inject constructor(
                 total = 0,
                 bytes_written = 0,
                 skipped_undecryptable = 0,
+                skipped_locked = 0,
                 error = null,
             )
         }
         export_job = viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { run_export() }
     }
 
+    @Volatile
     private var in_progress_file: File? = null
 
     private fun discard_export_files() {
-        _state.value.export_file?.delete()
-        in_progress_file?.delete()
+        _state.value.export_file?.let { release_export_file(it) }
+        in_progress_file?.let { delete_export_file_quietly(it) }
         in_progress_file = null
+    }
+
+    override fun onCleared() {
+        export_job?.cancel()
+        discard_export_files()
+        super.onCleared()
     }
 
     fun cancel_export() {
@@ -149,13 +172,14 @@ class ExportViewModel @Inject constructor(
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            org.astermail.android.ui.common.start_external_intent(
+            val opened = org.astermail.android.ui.common.start_external_intent(
                 context,
                 Intent.createChooser(
                     intent,
                     context.getString(org.astermail.android.R.string.export_share_save),
                 ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
+            if (opened) mark_export_file_shared(file)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Throwable) {
@@ -170,16 +194,19 @@ class ExportViewModel @Inject constructor(
     }
 
     private suspend fun run_export() {
+        var zip_file: File? = null
         try {
-            val ts = java.text.SimpleDateFormat("yyyy-MM-dd_HHmm", java.util.Locale.US)
+            if (_state.value.include_mail) refresh_folder_locks(labels_api)
+            val ts = java.text.SimpleDateFormat("yyyy-MM-dd_HHmmss", java.util.Locale.US)
                 .format(java.util.Date())
-            val export_dir = File(context.cacheDir, "exports").apply { mkdirs() }
-            export_dir.listFiles()?.forEach { runCatching { it.delete() } }
-            val zip_file = File(export_dir, "$MAILBOX_EXPORT_FILE_PREFIX$ts.zip")
-            in_progress_file = zip_file
+            val export_dir = File(context.cacheDir, EXPORTS_CACHE_DIR_NAME).apply { mkdirs() }
+            release_mail_export_files(export_dir)
+            val target = File(export_dir, "$MAILBOX_EXPORT_FILE_PREFIX$ts.zip")
+            zip_file = target
+            in_progress_file = target
             var total_bytes = 0L
 
-            val zos = ZipOutputStream(BufferedOutputStream(zip_file.outputStream()))
+            val zos = ZipOutputStream(BufferedOutputStream(target.outputStream()))
             try {
                 if (_state.value.include_mail) total_bytes += export_mail(zos)
                 if (_state.value.include_contacts) total_bytes += export_contacts(zos)
@@ -188,27 +215,31 @@ class ExportViewModel @Inject constructor(
                 runCatching { zos.close() }
             }
 
+            currentCoroutineContext().ensureActive()
             in_progress_file = null
             _state.update {
                 it.copy(
                     step = ExportStep.Complete,
                     is_running = false,
-                    export_file = zip_file,
+                    export_file = target,
                     bytes_written = total_bytes,
                 )
             }
+            if (!currentCoroutineContext().isActive) discard_export_files()
         } catch (c: CancellationException) {
-            in_progress_file?.delete()
-            in_progress_file = null
+            zip_file?.let { delete_export_file_quietly(it) }
             throw c
         } catch (t: Throwable) {
-            in_progress_file?.delete()
+            zip_file?.let { delete_export_file_quietly(it) }
             in_progress_file = null
             _state.update {
                 it.copy(
                     is_running = false,
-                    error = org.astermail.android.localized_api_error(context, t, context.getString(R.string.something_went_wrong),
-                    ),
+                    error = if (t is folder_list_unavailable_exception) {
+                        context.getString(R.string.export_folders_unavailable)
+                    } else {
+                        org.astermail.android.localized_api_error(context, t, context.getString(R.string.something_went_wrong))
+                    },
                 )
             }
         }
@@ -223,6 +254,7 @@ class ExportViewModel @Inject constructor(
         var eml_idx = 0
         var cursor: String? = null
         var has_more = true
+        val locked_at_start = folder_lock_store.locked_folder_tokens()
 
         while (has_more) {
             yield()
@@ -236,6 +268,15 @@ class ExportViewModel @Inject constructor(
             if (cursor == null) _state.update { it.copy(total = it.total + response.total) }
 
             for (item in response.items) {
+                if (is_mail_item_in_folders(item, locked_at_start + folder_lock_store.locked_folder_tokens())) {
+                    _state.update {
+                        it.copy(
+                            total = (it.total - 1).coerceAtLeast(0),
+                            skipped_locked = it.skipped_locked + 1,
+                        )
+                    }
+                    continue
+                }
                 val env = mail_repository.decrypt_item_for_export(item)
                 if (env == null) {
                     _state.update {
@@ -309,6 +350,10 @@ class ExportViewModel @Inject constructor(
                 else appendLine("- eml/          " + context.getString(R.string.export_readme_eml))
             }
             if (s.include_contacts) appendLine("- contacts.json " + context.getString(R.string.export_readme_contacts))
+            if (s.skipped_locked > 0) {
+                appendLine()
+                appendLine(context.getString(R.string.export_locked_folders_left_out))
+            }
             appendLine()
             appendLine(context.getString(R.string.export_readme_warning))
         }

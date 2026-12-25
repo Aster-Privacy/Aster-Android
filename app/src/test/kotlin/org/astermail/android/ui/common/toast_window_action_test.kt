@@ -79,11 +79,30 @@ class toast_window_action_test {
     }
 
     @Test
-    fun an_ended_toast_keeps_the_window_attached() {
+    fun an_ended_toast_removes_its_window_once_the_card_is_gone() {
         assertEquals(
             ToastWindowAction.none,
-            toast_window_action(attached = true, attached_generation = 4, generation = 4, wants_window = false),
+            toast_window_action(attached = true, attached_generation = 4, generation = 4, wants_window = false, idle = false),
         )
+        assertEquals(
+            ToastWindowAction.remove,
+            toast_window_action(attached = true, attached_generation = 4, generation = 4, wants_window = false, idle = true),
+        )
+        assertEquals(
+            ToastWindowAction.remove,
+            toast_window_action(attached = true, attached_generation = 4, generation = 5, wants_window = false, idle = true),
+        )
+    }
+
+    @Test
+    fun a_toast_after_a_removed_window_attaches_a_new_one() {
+        var ledger = toast_window_step(toast_window_ledger(), wants_window = true, generation = 1, idle = true, spec = top_spec)
+        ledger = toast_window_step(ledger, wants_window = false, generation = 1, idle = true, spec = top_spec)
+        assertEquals(false, ledger.attached)
+        assertEquals(1, ledger.removes)
+        ledger = toast_window_step(ledger, wants_window = true, generation = 1, idle = true, spec = top_spec)
+        assertEquals(true, ledger.attached)
+        assertEquals(2, ledger.adds)
     }
 
     @Test
@@ -119,7 +138,7 @@ class toast_window_action_test {
         repeat(12) { tap ->
             ledger = toast_window_step(ledger, wants_window = true, generation = 3, idle = tap % 3 == 0, spec = top_spec)
             ledger = toast_window_step(ledger, wants_window = true, generation = 3, idle = false, spec = top_spec)
-            ledger = toast_window_step(ledger, wants_window = false, generation = 3, idle = tap % 2 == 0, spec = top_spec)
+            ledger = toast_window_step(ledger, wants_window = false, generation = 3, idle = false, spec = top_spec)
         }
         assertEquals(1, ledger.adds)
         assertEquals(0, ledger.removes)

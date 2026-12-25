@@ -22,6 +22,7 @@
 package org.astermail.android.mail
 
 import java.time.Instant
+import org.astermail.android.crypto.PgpSignatureStatus
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -188,6 +189,17 @@ class SealedMessageDetailsTest {
         assertFalse(carries_sealed_details(false, false, false))
         assertFalse(carries_sealed_details(true, true, false))
         assertFalse(carries_sealed_details(true, false, true))
+    }
+
+    @Test
+    fun details_apply_to_a_signed_message() {
+        assertTrue(carries_signed_details(PgpSignatureStatus.VALID, false, false))
+        PgpSignatureStatus.values().filter { it != PgpSignatureStatus.VALID }.forEach {
+            assertFalse(carries_signed_details(it, false, false))
+        }
+        assertFalse(carries_signed_details(null, false, false))
+        assertFalse(carries_signed_details(PgpSignatureStatus.VALID, true, false))
+        assertFalse(carries_signed_details(PgpSignatureStatus.VALID, false, true))
     }
 
     @Test

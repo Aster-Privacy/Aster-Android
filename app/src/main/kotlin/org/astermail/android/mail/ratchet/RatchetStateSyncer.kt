@@ -293,8 +293,18 @@ class RatchetStateSyncer @Inject constructor(
         return when (val remote = fetch_remote(conversation_id, for_merge = true)) {
             is RemoteFetch.Found -> {
                 if (!still_bound(keys)) return Absorb.Abort
-                val merged = RatchetStateMerge.merge(working, remote.state, remote.versioned)
+                val archived = state_store.load_archived(conversation_id)
+                val server = RatchetStateMerge.pending_copy(remote.state, archived)
+                val kept = RatchetStateMerge.merge(working, server, remote.versioned)
+                val earlier = archived.firstOrNull {
+                    RatchetStateMerge.same_session(it, kept) && RatchetStateMerge.shares_session_sender(it, kept)
+                }
+                val merged = if (earlier == null) kept else RatchetStateMerge.resume_archived(earlier, kept)
+                RatchetStateMerge.session_left_by_merge(working, server, remote.versioned)?.let {
+                    state_store.archive(it, keep_progress = it !== working)
+                }
                 state_store.save(merged)
+                state_store.forget_archived(merged)
                 Absorb.Merged(merged)
             }
             is RemoteFetch.Retired -> if (RatchetStateMerge.shares_epoch(working, remote.state)) {

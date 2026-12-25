@@ -20,12 +20,15 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import org.astermail.android.R
+import org.astermail.android.ui.mail.keep_web_link_closed
 
 fun open_external_url(context: Context, url: String): Boolean {
     return start_external_intent(context, Intent(Intent.ACTION_VIEW, Uri.parse(url)))
 }
 
 fun start_external_intent(context: Context, intent: Intent): Boolean {
+    val link = intent.dataString.takeIf { intent.action == Intent.ACTION_VIEW }
+    if (link != null && keep_web_link_closed(context, link)) return false
     return try {
         context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         true

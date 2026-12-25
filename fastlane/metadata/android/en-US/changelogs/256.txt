@@ -1,0 +1,9 @@
+What's new:
+- To change your address, pick an alias from a compact list.
+- An address change that waits for its code resumes after you restart the app.
+
+Fixed:
+- Your theme stays the way you set it.
+- When you choose Later on the recovery codes reminder, it stays hidden for 7 days.
+- When you switch accounts, conversations stay with the account they belong to.
+- Messages with several parts show one signature status for all of them.

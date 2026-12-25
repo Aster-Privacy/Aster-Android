@@ -30,6 +30,7 @@ import org.astermail.android.MAIL_WEB_URL
 import org.astermail.android.PRIMARY_WEB_LINK_HOST
 import org.astermail.android.SITE_PRICING_URL
 import org.astermail.android.is_web_link_host
+import org.astermail.android.ui.mail.keep_web_link_closed
 
 const val BILLING_RETURN_HOST = PRIMARY_WEB_LINK_HOST
 const val BILLING_RETURN_PATH = "/settings/billing"
@@ -66,6 +67,7 @@ private tailrec fun Context.billing_link_activity(): android.app.Activity? = whe
 }
 
 fun open_billing_tab(context: Context, url: String): Boolean {
+    if (keep_web_link_closed(context, url)) return false
     val uri = Uri.parse(url)
     if (uri.host == "play.google.com") {
         val activity = context.billing_link_activity()

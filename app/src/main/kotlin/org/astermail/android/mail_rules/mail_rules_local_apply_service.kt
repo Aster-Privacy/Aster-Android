@@ -40,6 +40,7 @@ import org.astermail.android.api.mail_rules.SealedItemsResponse
 import org.astermail.android.api.mail_rules.SealedRuleItem
 import org.astermail.android.auth.AuthRepository
 import org.astermail.android.mail.MailRepository
+import org.astermail.android.mail.ratchet.MinimumHandshakeSwitch
 import org.astermail.android.storage.SessionKeyStore
 import org.json.JSONObject
 
@@ -72,7 +73,9 @@ class MailRulesLocalApply @Inject constructor(
 
     private val backend = object : LocalApplyBackend {
         override suspend fun fetch_page(cursor: String?, limit: Int): SealedItemsResponse =
-            api.get_sealed_items(cursor, limit)
+            fill_received_times(api.get_sealed_items(cursor, limit)) { ids ->
+                mail_repository.get().received_times_for(ids)
+            }
 
         override suspend fun apply_to_items(rule_id: String, ids: List<String>): ApplyToItemsResponse =
             api.apply_to_items(rule_id, ids)
@@ -84,11 +87,14 @@ class MailRulesLocalApply @Inject constructor(
                 steps += 1
             }
             if (!keys_ready()) return null
+            val minimum_active = MinimumHandshakeSwitch.active
+            val received_at = rule_received_at(item, minimum_active)
+            if (minimum_active && received_at.isNullOrBlank()) return null
             val opened = mail_repository.get().decrypt_envelope_for_rules(
                 encrypted_envelope = item.encrypted_envelope,
                 envelope_nonce = item.envelope_nonce,
                 message_id = item.id,
-                received_at = item.message_ts,
+                received_at = received_at,
             ) ?: return null
             val envelope = runCatching { JSONObject(opened.envelope_json) }.getOrNull() ?: return null
             return local_input_from_envelope(envelope, item, opened.body_text)

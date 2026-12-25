@@ -28,8 +28,12 @@ import android.content.res.Resources
 import androidx.test.core.app.ApplicationProvider
 import io.mockk.mockk
 import java.io.File
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.astermail.android.export.ExportViewModel
 import org.junit.After
@@ -37,14 +41,19 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class ExportFileCleanupTest {
+    @get:Rule
+    val folder = TemporaryFolder()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val export_context = object : ContextWrapper(context) {
@@ -116,7 +125,7 @@ class ExportFileCleanupTest {
 
     @Test
     fun sharing_a_finished_export_keeps_it_through_the_next_cleanup() = runBlocking {
-        val vm = ExportViewModel(mockk(), mockk(), mockk(), export_context)
+        val vm = ExportViewModel(mockk(), mockk(), mockk(), mockk(), export_context)
         vm.set_include_mail(false)
         vm.set_include_contacts(false)
         vm.start_export()
@@ -128,5 +137,64 @@ class ExportFileCleanupTest {
 
         assertEquals(0, purge_sensitive_export_files(context))
         assertTrue(file.exists())
+    }
+
+    private fun file(name: String): File = folder.newFile(name).apply { writeText("mail") }
+
+    @Test
+    fun mail_exports_count_as_sensitive_in_every_format() {
+        for (name in listOf(
+            "aster_export_2026.mbox",
+            "aster_export_2026.zip",
+            "aster_export_2026.zip.part",
+            "ASTER_EXPORT_2026.MBOX",
+            "aster-recovery-codes.txt",
+            "aster-aliases-export-1.zip",
+        )) {
+            assertTrue(name, is_sensitive_export_file_name(name))
+        }
+        assertFalse(is_sensitive_export_file_name("photo.jpg"))
+        assertFalse(is_sensitive_export_file_name("notes.txt"))
+    }
+
+    @Test
+    fun a_file_that_was_not_shared_is_deleted_at_once() = runTest {
+        val export = file("aster_export_a.mbox")
+        release_export_file(export, this)
+        assertFalse(export.exists())
+    }
+
+    @Test
+    fun a_shared_file_stays_readable_and_is_deleted_later() = runTest {
+        val export = file("aster_export_b.zip")
+        mark_export_file_shared(export)
+        release_export_file(export, this)
+        runCurrent()
+        assertTrue(export.exists())
+        advanceUntilIdle()
+        assertFalse(export.exists())
+    }
+
+    @Test
+    fun the_wait_after_sharing_runs_out() {
+        val export = file("aster_export_c.zip")
+        assertEquals(0L, shared_export_wait_ms(export, 1_000L))
+        mark_export_file_shared(export, now_ms = 1_000L)
+        assertEquals(SHARED_EXPORT_GRACE_MS, shared_export_wait_ms(export, 1_000L))
+        assertEquals(0L, shared_export_wait_ms(export, 1_000L + SHARED_EXPORT_GRACE_MS))
+    }
+
+    @Test
+    fun closing_the_screen_removes_only_mail_exports() {
+        val finished = file("aster_export_d.mbox")
+        val partial = file("aster_export_d.zip.part")
+        val shared = file("aster_export_e.zip")
+        val other = file("photo.jpg")
+        mark_export_file_shared(shared)
+        release_mail_export_files(folder.root)
+        assertFalse(finished.exists())
+        assertFalse(partial.exists())
+        assertTrue(shared.exists())
+        assertTrue(other.exists())
     }
 }

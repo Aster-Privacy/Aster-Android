@@ -35,6 +35,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+private const val ROW_DELETE_PATH = "/crypto/v1/ratchet/plaintexts/delete"
+
 class PublicConstantVerifyTest {
 
     private class FakeApi(
@@ -161,7 +163,7 @@ class PublicConstantVerifyTest {
             )
             assertNotNull(opened)
         }
-        assertTrue(api.posts.none { it.first == ESCROW_DELETE_PATH })
+        assertTrue(api.posts.none { it.first == ROW_DELETE_PATH })
         assertEquals(1, retired)
     }
 
@@ -334,7 +336,7 @@ class PublicConstantVerifyTest {
             val obj = body as JsonObject
             when (path) {
                 ESCROW_UPSERT_PATH -> rows[obj["message_id"]!!.jsonPrimitive.content] = obj
-                ESCROW_DELETE_PATH -> (obj["message_ids"] as JsonArray).forEach {
+                ROW_DELETE_PATH -> (obj["message_ids"] as JsonArray).forEach {
                     val id = it.jsonPrimitive.content
                     deleted.add(id)
                     rows.remove(id)

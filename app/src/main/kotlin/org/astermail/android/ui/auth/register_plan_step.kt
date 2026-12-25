@@ -579,27 +579,28 @@ private fun plan_step_notice(title: String?, message: String) {
     }
 }
 
+internal fun open_signup_plan_link(context: android.content.Context, url: String) {
+    if (org.astermail.android.ui.mail.keep_web_link_closed(context, url)) return
+    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+}
+
 @Composable
 private fun signup_plan_legal_links() {
     val colors = AsterMaterial.colors
     val context = LocalContext.current
-    val open = { url: String ->
-        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-        Unit
-    }
     Row(
         modifier = Modifier.fillMaxWidth().padding(top = AsterSpacing.sm),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        signup_plan_legal_link(stringResource(R.string.terms_of_service)) { open(SIGNUP_TERMS_URL) }
+        signup_plan_legal_link(stringResource(R.string.terms_of_service)) { open_signup_plan_link(context, SIGNUP_TERMS_URL) }
         Text(
             text = "\u00B7",
             color = colors.text_tertiary,
             fontSize = 12.sp,
             modifier = Modifier.padding(horizontal = AsterSpacing.sm),
         )
-        signup_plan_legal_link(stringResource(R.string.privacy_policy)) { open(SIGNUP_PRIVACY_URL) }
+        signup_plan_legal_link(stringResource(R.string.privacy_policy)) { open_signup_plan_link(context, SIGNUP_PRIVACY_URL) }
     }
 }
 

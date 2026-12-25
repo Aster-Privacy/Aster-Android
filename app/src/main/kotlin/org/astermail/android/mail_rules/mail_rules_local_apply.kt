@@ -36,6 +36,7 @@ import org.astermail.android.api.mail_rules.MailRule
 import org.astermail.android.api.mail_rules.SEALED_ITEMS_MAX_LIMIT
 import org.astermail.android.api.mail_rules.SealedItemsResponse
 import org.astermail.android.api.mail_rules.SealedRuleItem
+import org.astermail.android.mail.ratchet.MinimumHandshakeSwitch
 import org.json.JSONObject
 
 private const val LOCAL_APPLY_ATTEMPTS = 4
@@ -65,6 +66,28 @@ interface LocalApplyBackend {
     suspend fun apply_to_items(rule_id: String, ids: List<String>): ApplyToItemsResponse
     suspend fun decrypt(item: SealedRuleItem): LocalRuleInput?
     suspend fun load_rule(rule_id: String): MailRule?
+}
+
+internal fun rule_received_at(
+    item: SealedRuleItem,
+    minimum_active: Boolean = MinimumHandshakeSwitch.active,
+): String? = if (minimum_active) item.created_at else item.message_ts
+
+internal suspend fun fill_received_times(
+    page: SealedItemsResponse,
+    minimum_active: Boolean = MinimumHandshakeSwitch.active,
+    received_times_for: suspend (List<String>) -> Map<String, String>,
+): SealedItemsResponse {
+    if (!minimum_active) return page
+    val missing = page.items.filter { it.created_at.isNullOrBlank() }.map { it.id }
+    if (missing.isEmpty()) return page
+    val received_times = missing.chunked(SEALED_ITEMS_MAX_LIMIT)
+        .fold(emptyMap<String, String>()) { known, ids -> known + received_times_for(ids) }
+    return page.copy(
+        items = page.items.map { item ->
+            if (item.created_at.isNullOrBlank()) item.copy(created_at = received_times[item.id]) else item
+        },
+    )
 }
 
 internal fun encode_local_passes(passes: Collection<LocalApplyPass>): String {

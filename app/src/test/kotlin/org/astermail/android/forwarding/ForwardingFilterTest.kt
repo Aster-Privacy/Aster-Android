@@ -21,10 +21,14 @@
 
 package org.astermail.android.forwarding
 
+import io.mockk.mockk
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
+import org.astermail.android.api.ApiClient
 import org.astermail.android.api.autoforward.ForwardingRule
+import org.astermail.android.api.autoforward.UpdateForwardingRuleRequest
 import org.astermail.android.api.mail_rules.Condition
 import org.astermail.android.api.mail_rules.MatchMode
 import org.astermail.android.api.mail_rules.TextOp
@@ -47,8 +51,8 @@ class ForwardingFilterTest {
         conditions_readable = readable,
     )
 
-    private val subject_filter =
-        """{"match_mode":"any","conditions":[{"field":"subject","op":"does_not_contain","value":"sale"}]}"""
+    private val subject_condition = """{"field":"subject","op":"does_not_contain","value":"sale"}"""
+    private val subject_filter = """{"match_mode":"any","conditions":[$subject_condition]}"""
 
     @Test
     fun `a filter keeps its match mode and operators`() {
@@ -164,8 +168,8 @@ class ForwardingFilterTest {
 
         assertEquals(forwarding_scope_access.filter_only, access)
         assertFalse(draft.forward_all)
-        assertEquals(rule_save_blocker.add_condition, forwarding_filter_blocker_of(draft, access))
-        assertNull(forwarding_change_of(draft.copy(forward_all = true), access).forward_all)
+        assertNull(forwarding_filter_blocker_of(draft, access, draft))
+        assertNull(forwarding_change_of(draft.copy(forward_all = true), access, draft).forward_all)
     }
 
     @Test
@@ -180,10 +184,10 @@ class ForwardingFilterTest {
         assertEquals(forwarding_scope_access.grouped, forwarding_scope_access_of(grouped))
         listOf(newer, grouped).forEach {
             val access = forwarding_scope_access_of(it)
-            val change = forwarding_change_of(forwarding_draft_of(it), access)
+            val change = forwarding_change_of(forwarding_draft_of(it), access, forwarding_draft_of(it))
             assertNull(change.filter)
             assertNull(change.forward_all)
-            assertNull(forwarding_filter_blocker_of(forwarding_draft_of(it), access))
+            assertNull(forwarding_filter_blocker_of(forwarding_draft_of(it), access, forwarding_draft_of(it)))
         }
     }
 
@@ -191,10 +195,11 @@ class ForwardingFilterTest {
     fun `an edited rule sends either the filter or all mail`() {
         val source = rule(subject_filter, forward_all = false)
         val access = forwarding_scope_access_of(source)
-        val filtered = forwarding_change_of(forwarding_draft_of(source), access)
-        val all = forwarding_change_of(forwarding_draft_of(source).copy(forward_all = true), access)
+        val initial = forwarding_draft_of(source)
+        val filtered = forwarding_change_of(initial.copy(match_mode = MatchMode.ALL), access, initial)
+        val all = forwarding_change_of(initial.copy(forward_all = true), access, initial)
 
-        assertEquals(json(subject_filter), filtered.filter)
+        assertEquals(json(subject_filter.replace("any", "all")), filtered.filter)
         assertNull(filtered.forward_all)
         assertNull(all.filter)
         assertEquals(true, all.forward_all)
@@ -204,7 +209,104 @@ class ForwardingFilterTest {
     fun `a blank name becomes the addresses`() {
         val draft = forwarding_draft(name = " ", addresses = listOf("a@example.com", "", "b@example.com"))
 
-        assertEquals("a@example.com, b@example.com", forwarding_change_of(draft, forwarding_scope_access.editable).name)
+        assertEquals("a@example.com, b@example.com", forwarding_change_of(draft, forwarding_scope_access.editable, null).name)
+    }
+
+    private fun sent_body(source: ForwardingRule, edit: (forwarding_draft) -> forwarding_draft): JsonObject {
+        val access = forwarding_scope_access_of(source)
+        val initial = forwarding_draft_of(source)
+        val draft = edit(initial)
+        assertNull(forwarding_filter_blocker_of(draft, access, initial))
+        val change = forwarding_change_of(draft, access, initial)
+        val request = source.update_request(
+            change.name,
+            change.addresses,
+            change.keep_copy,
+            change.filter,
+            change.forward_all,
+        )
+        val client_json = ApiClient("http://localhost", mockk(relaxed = true)).json
+        return client_json.encodeToJsonElement(UpdateForwardingRuleRequest.serializer(), request).jsonObject
+    }
+
+    private fun assert_renamed_without_scope(source: ForwardingRule) {
+        val body = sent_body(source) { it.copy(name = "Renamed") }
+
+        assertEquals(setOf("id", "name", "forward_to", "keep_copy", "removed_destinations"), body.keys)
+        assertEquals(JsonPrimitive("Renamed"), body["name"])
+    }
+
+    @Test
+    fun `conditions that were not edited are left out of the request`() {
+        assert_renamed_without_scope(rule(subject_filter, forward_all = false))
+        assert_renamed_without_scope(rule(forward_all = true))
+    }
+
+    @Test
+    fun `an unreadable rule can be renamed without its conditions`() {
+        assert_renamed_without_scope(rule(readable = false))
+        assert_renamed_without_scope(rule(forward_all = false))
+    }
+
+    @Test
+    fun `new conditions for an unreadable rule are sent`() {
+        val body = sent_body(rule(readable = false)) {
+            it.copy(match_mode = MatchMode.ANY, conditions = listOf(Condition.Subject(TextOp.DOES_NOT_CONTAIN, "sale")))
+        }
+
+        assertEquals(json(subject_filter), body["filter"])
+        assertFalse("forward_all" in body)
+    }
+
+    @Test
+    fun `edited conditions are sent in full`() {
+        val body = sent_body(rule(subject_filter, forward_all = false)) {
+            it.copy(conditions = it.conditions + Condition.Subject(TextOp.IS, "Hi"))
+        }
+
+        assertEquals(
+            json(filter_of(subject_condition, """{"field":"subject","op":"is","value":"Hi"}""", match_mode = "any")),
+            body["filter"],
+        )
+        assertFalse("forward_all" in body)
+    }
+
+    @Test
+    fun `all mail is sent once it is chosen`() {
+        val body = sent_body(rule(subject_filter, forward_all = false)) { it.copy(forward_all = true) }
+
+        assertEquals(JsonPrimitive(true), body["forward_all"])
+        assertFalse("filter" in body)
+    }
+
+    @Test
+    fun `removing every condition still blocks a save`() {
+        val source = rule(subject_filter, forward_all = false)
+        val initial = forwarding_draft_of(source)
+
+        assertEquals(
+            rule_save_blocker.add_condition,
+            forwarding_filter_blocker_of(
+                initial.copy(conditions = emptyList()),
+                forwarding_scope_access_of(source),
+                initial,
+            ),
+        )
+    }
+
+    @Test
+    fun `a new rule always sends its scope`() {
+        val access = forwarding_scope_access_of(null)
+        val all = forwarding_draft_of(null)
+        val filtered = forwarding_draft_of(rule(subject_filter, forward_all = false))
+
+        assertEquals(true, forwarding_change_of(all, access, null).forward_all)
+        assertNull(forwarding_change_of(all, access, null).filter)
+        assertEquals(json(subject_filter), forwarding_change_of(filtered, access, null).filter)
+        assertEquals(
+            rule_save_blocker.add_condition,
+            forwarding_filter_blocker_of(all.copy(forward_all = false), access, null),
+        )
     }
 
     @Test

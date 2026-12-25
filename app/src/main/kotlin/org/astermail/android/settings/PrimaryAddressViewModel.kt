@@ -122,6 +122,7 @@ data class PrimaryAddressUiState(
     val eligibility_checked: Boolean = false,
     val local_part: String = "",
     val domain: String = primary_address_domains.first(),
+    val picked_alias: Boolean = false,
     val checking: Boolean = false,
     val is_available: Boolean? = null,
     val availability_check_failed: Boolean = false,
@@ -139,7 +140,11 @@ data class PrimaryAddressUiState(
     val resend_seconds: Int = 0,
     val code_locked: Boolean = false,
     val key_retry_available: Boolean = false,
+    val pending_address: String = "",
 ) {
+    val has_pending_change: Boolean
+        get() = pending_address.isNotEmpty()
+
     val new_address: String
         get() = "$local_part@$domain"
 
@@ -154,8 +159,8 @@ data class PrimaryAddressUiState(
         get() = eligibility_checked
 
     val can_continue_from_pick: Boolean
-        get() = local_part_valid && (is_available == true || availability_check_failed) &&
-            !checking && !same_as_current && (!is_free_move_only || is_free_move)
+        get() = local_part_valid && !same_as_current && (!is_free_move_only || is_free_move) &&
+            (picked_alias || ((is_available == true || availability_check_failed) && !checking))
 
     val has_free_move: Boolean
         get() = new_domain_move != null
@@ -223,16 +228,45 @@ class PrimaryAddressViewModel @Inject constructor(
     private val primary_address_api: PrimaryAddressApi,
     private val auth_repository: AuthRepository,
     private val session_key_store: SessionKeyStore,
+    private val pending_store: pending_primary_address_store,
 ) : ViewModel() {
 
     private var state_account: String? = session_key_store.get_user_id()
 
-    private val _state = MutableStateFlow(
-        PrimaryAddressUiState().with_eligibility(
-            primary_address_eligibility_cache.memo.read(state_account),
-        ),
-    )
+    private val _state = MutableStateFlow(initial_state(state_account))
     val state = _state.asStateFlow()
+
+    private fun initial_state(account: String?): PrimaryAddressUiState =
+        PrimaryAddressUiState()
+            .with_eligibility(primary_address_eligibility_cache.memo.read(account))
+            .with_pending(pending_store.read(account))
+
+    private fun PrimaryAddressUiState.with_pending(
+        pending: pending_primary_address_change?,
+    ): PrimaryAddressUiState {
+        if (pending == null) return copy(pending_address = "")
+        return copy(
+            step = PrimaryAddressStep.CODE,
+            current_address = pending.current_address,
+            local_part = pending.local_part,
+            domain = pending.domain,
+            pending_address = pending.new_address,
+            code = "",
+            busy = false,
+            error = null,
+            status = null,
+        )
+    }
+
+    private fun clear_pending(account: String?) {
+        pending_store.clear(account)
+        _state.value = _state.value.copy(pending_address = "")
+    }
+
+    fun cancel_pending() {
+        clear_pending(state_account)
+        reset()
+    }
 
     private var availability_job: Job? = null
     private var resend_job: Job? = null
@@ -257,9 +291,7 @@ class PrimaryAddressViewModel @Inject constructor(
             availability_job?.cancel()
             resend_job?.cancel()
             state_account = account
-            _state.value = PrimaryAddressUiState().with_eligibility(
-                primary_address_eligibility_cache.memo.read(account),
-            )
+            _state.value = initial_state(account)
         } else if (eligibility_job?.isActive == true) {
             return
         }
@@ -283,6 +315,7 @@ class PrimaryAddressViewModel @Inject constructor(
                     )
                     primary_address_eligibility_cache.memo.write(account, snapshot)
                     _state.value = _state.value.with_eligibility(snapshot)
+                    drop_stale_pending(account, response.current_address)
                 }
                 .onFailure { throwable ->
                     if (throwable is CancellationException) throw throwable
@@ -296,13 +329,40 @@ class PrimaryAddressViewModel @Inject constructor(
         }
     }
 
+    private fun drop_stale_pending(account: String?, server_current_address: String) {
+        val pending = pending_store.read(account)
+        val matches = pending != null && server_current_address.isNotBlank() &&
+            routing_form(pending.current_address) == routing_form(server_current_address)
+        if (matches) {
+            val latest = _state.value
+            if (!latest.has_pending_change && latest.step == PrimaryAddressStep.INTRO && !latest.busy) {
+                _state.value = latest.with_pending(pending)
+            }
+            return
+        }
+        pending_store.clear(account)
+        val latest = _state.value
+        if (!latest.has_pending_change) return
+        _state.value = if (latest.step == PrimaryAddressStep.CODE && !latest.busy) {
+            latest.copy(
+                step = PrimaryAddressStep.INTRO,
+                pending_address = "",
+                code = "",
+                status = null,
+                error = null,
+            )
+        } else {
+            latest.copy(pending_address = "")
+        }
+    }
+
     fun reset() {
         availability_job?.cancel()
         availability_job = null
         resend_job?.cancel()
         resend_job = null
         val kept = _state.value
-        _state.value = PrimaryAddressUiState(
+        val base = PrimaryAddressUiState(
             current_address = kept.current_address,
             eligible = kept.eligible,
             lock_reason = kept.lock_reason,
@@ -314,6 +374,7 @@ class PrimaryAddressViewModel @Inject constructor(
             eligibility_failed = kept.eligibility_failed,
             eligibility_checked = kept.eligibility_checked,
         )
+        _state.value = base.with_pending(pending_store.read(state_account))
     }
 
     fun go_to_pick() {
@@ -388,6 +449,7 @@ class PrimaryAddressViewModel @Inject constructor(
         if (_state.value.is_name_fixed) return
         _state.value = _state.value.copy(
             local_part = value.trim().lowercase(Locale.ROOT),
+            picked_alias = false,
             is_available = null,
             availability_check_failed = false,
             consumes_alias = false,
@@ -401,6 +463,7 @@ class PrimaryAddressViewModel @Inject constructor(
         if (value !in _state.value.offered_domains) return
         _state.value = _state.value.copy(
             domain = value,
+            picked_alias = false,
             is_available = null,
             availability_check_failed = false,
             consumes_alias = false,
@@ -417,6 +480,7 @@ class PrimaryAddressViewModel @Inject constructor(
         _state.value = _state.value.copy(
             local_part = address.substring(0, at).lowercase(Locale.ROOT),
             domain = address.substring(at + 1).lowercase(Locale.ROOT),
+            picked_alias = true,
             is_available = null,
             availability_check_failed = false,
             consumes_alias = false,
@@ -493,6 +557,7 @@ class PrimaryAddressViewModel @Inject constructor(
         if (snapshot.busy || snapshot.password.isBlank()) return
 
         _state.value = snapshot.copy(busy = true, error = null)
+        val owner_id = session_key_store.get_user_id()
         viewModelScope.launch {
             val result = runCatching {
                 val password_hash = withContext(Dispatchers.Default) {
@@ -508,13 +573,23 @@ class PrimaryAddressViewModel @Inject constructor(
                 )
             }
 
-            result.onSuccess {
+            result.onSuccess { response ->
+                val pending = pending_primary_address_change(
+                    current_address = snapshot.current_address,
+                    local_part = snapshot.local_part,
+                    domain = snapshot.domain,
+                    expires_at_ms = parse_pending_expiry(response.expires_at, pending_store.now()),
+                )
+                val saved = session_key_store.get_user_id() == owner_id &&
+                    snapshot.current_address.isNotBlank()
+                if (saved) pending_store.write(owner_id, pending)
                 _state.value = _state.value.copy(
                     busy = false,
                     password = "",
                     code = "",
                     code_locked = false,
                     step = PrimaryAddressStep.CODE,
+                    pending_address = if (saved) pending.new_address else "",
                 )
                 start_resend_countdown()
             }.onFailure { throwable ->
@@ -584,7 +659,16 @@ class PrimaryAddressViewModel @Inject constructor(
         _state.value = snapshot.copy(busy = true, error = null, status = null)
         viewModelScope.launch {
             runCatching { primary_address_api.resend() }
-                .onSuccess {
+                .onSuccess { response ->
+                    val account = session_key_store.get_user_id()
+                    pending_store.read(account)?.let { pending ->
+                        pending_store.write(
+                            account,
+                            pending.copy(
+                                expires_at_ms = parse_pending_expiry(response.expires_at, pending_store.now()),
+                            ),
+                        )
+                    }
                     _state.value = _state.value.copy(
                         busy = false,
                         code = "",
@@ -594,6 +678,7 @@ class PrimaryAddressViewModel @Inject constructor(
                 }
                 .onFailure { throwable ->
                     if (throwable is CancellationException) throw throwable
+                    if (throwable is ApiError.NotFoundError) clear_pending(session_key_store.get_user_id())
                     _state.value = _state.value.copy(
                         busy = false,
                         error = request_error_message(throwable, resend = true),
@@ -684,6 +769,7 @@ class PrimaryAddressViewModel @Inject constructor(
                     return@onFailure
                 }
 
+                if (throwable is ApiError.NotFoundError) clear_pending(owner_id)
                 _state.value = _state.value.copy(
                     busy = false,
                     status = null,
@@ -769,6 +855,8 @@ class PrimaryAddressViewModel @Inject constructor(
         display_name: String,
         on_changed: (String) -> Unit,
     ) {
+        pending_store.clear(owner_id)
+        _state.value = _state.value.copy(pending_address = "")
         if (session_key_store.get_user_id() != owner_id) {
             _state.value = _state.value.copy(busy = false, code = "", status = null, error = null)
             return

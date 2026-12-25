@@ -27,23 +27,30 @@ import android.content.ContextWrapper
 import android.content.res.Resources
 import androidx.test.core.app.ApplicationProvider
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import java.util.zip.ZipFile
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.astermail.android.api.labels.LabelItem
+import org.astermail.android.api.labels.LabelsApi
+import org.astermail.android.api.labels.LabelsListResponse
 import org.astermail.android.api.mail.MailApi
 import org.astermail.android.api.mail.MailItem
 import org.astermail.android.api.mail.MailItemsListResponse
 import org.astermail.android.contacts.ContactExportPage
 import org.astermail.android.contacts.ContactsRepository
+import org.astermail.android.folders.folder_lock_store
 import org.astermail.android.mail.DecryptedEnvelope
 import org.astermail.android.mail.MailRepository
 import org.json.JSONArray
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -68,6 +75,25 @@ class ExportContentTest {
     private val mail_api = mockk<MailApi>()
     private val contacts_repository = mockk<ContactsRepository>()
     private val mail_repository = mockk<MailRepository>()
+    private val labels_api = mockk<LabelsApi>()
+
+    private fun folder(protected: Boolean) = LabelItem(
+        id = "export-folder",
+        label_token = "export-token",
+        is_password_protected = protected,
+        password_set = protected,
+    )
+
+    @Before
+    fun set_up() = clear_folders()
+
+    @After
+    fun tear_down() = clear_folders()
+
+    private fun clear_folders() {
+        folder_lock_store.set_folders(listOf(folder(protected = false)))
+        folder_lock_store.reset()
+    }
 
     private fun envelope(
         subject: String = "Hello",
@@ -84,9 +110,13 @@ class ExportContentTest {
         sent_at = "2026-12-22T10:00:00Z",
     )
 
-    private fun export(format: String, mail: DecryptedEnvelope?): Map<String, String> = runBlocking {
+    private fun export(
+        format: String,
+        mail: DecryptedEnvelope?,
+        items: List<MailItem> = if (mail == null) emptyList() else listOf(MailItem(id = "m_1")),
+        folders: List<LabelItem> = emptyList(),
+    ): Map<String, String> = runBlocking {
         val response = mockk<MailItemsListResponse>(relaxed = true)
-        val items = if (mail == null) emptyList() else listOf(MailItem(id = "m_1"))
         every { response.items } returns items
         every { response.has_more } returns false
         every { response.next_cursor } returns null
@@ -94,7 +124,8 @@ class ExportContentTest {
             mail_api.list_messages(limit = 50, item_type = "all", include_spam = true, include_trash = false)
         } returns response
         coEvery { mail_repository.decrypt_item_for_export(any()) } returns mail
-        val vm = ExportViewModel(mail_api, contacts_repository, mail_repository, export_context)
+        coEvery { labels_api.list_labels(any(), any()) } returns LabelsListResponse(labels = folders, total = folders.size.toLong())
+        val vm = ExportViewModel(mail_api, contacts_repository, mail_repository, labels_api, export_context)
         vm.set_include_mail(mail != null)
         vm.set_include_contacts(mail == null)
         vm.set_format(format)
@@ -154,5 +185,30 @@ class ExportContentTest {
         assertEquals(2, contacts.length())
         assertEquals("Alice", contacts.getJSONObject(0).getString("first_name"))
         assertEquals("Bob", contacts.getJSONObject(1).getString("first_name"))
+    }
+
+    @Test
+    fun messages_in_a_locked_folder_are_left_out() {
+        val kept = MailItem(id = "m_1")
+        val locked = MailItem(id = "m_2", folder_token = "export-token")
+
+        for (format in listOf("eml", "mbox")) {
+            val entries = export(format, envelope(), listOf(kept, locked), listOf(folder(protected = true)))
+            val messages = if (format == "eml") {
+                entries.keys.count { it.startsWith("eml/") }
+            } else {
+                entries.getValue("mailbox.mbox").lines().count { it.startsWith("From ") }
+            }
+            assertEquals(format, 1, messages)
+        }
+        coVerify(exactly = 0) { mail_repository.decrypt_item_for_export(locked) }
+    }
+
+    @Test
+    fun messages_in_an_open_folder_are_exported() {
+        val item = MailItem(id = "m_1", folder_token = "export-token")
+        val entries = export("eml", envelope(), listOf(item), listOf(folder(protected = false)))
+
+        assertEquals(1, entries.keys.count { it.startsWith("eml/") })
     }
 }

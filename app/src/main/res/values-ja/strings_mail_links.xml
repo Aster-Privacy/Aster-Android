@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="export_folders_unavailable">フォルダを読み込めなかったため、何もエクスポートされませんでした。接続を確認して、もう一度お試しください。</string>
+    <string name="export_locked_folders_left_out">ロックされたフォルダ内のメッセージは、このエクスポートに含まれていません。</string>
+    <string name="scan_folders_unavailable">フォルダを読み込めなかったため、スキャンは実行されませんでした。接続を確認して、もう一度お試しください。</string>
+    <string name="scan_locked_folders_left_out">パスワードで保護されたフォルダ内のメッセージはスキャンされませんでした。</string>
+    <string name="mail_link_lockdown_title">ロックダウンモードではリンクは開きません</string>
+    <string name="mail_link_lockdown_body">ロックダウンモードでは、サイトに IP アドレスが知られないようにリンクを開きません。代わりにアドレスをコピーできます。</string>
+</resources>

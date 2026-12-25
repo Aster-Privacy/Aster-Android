@@ -324,13 +324,13 @@ fun merge_pgp_signature(
 ): org.astermail.android.crypto.PgpSignatureStatus {
     val rank = { status: org.astermail.android.crypto.PgpSignatureStatus ->
         when (status) {
-            org.astermail.android.crypto.PgpSignatureStatus.NONE -> 0
-            org.astermail.android.crypto.PgpSignatureStatus.UNVERIFIED -> 1
-            org.astermail.android.crypto.PgpSignatureStatus.VALID -> 2
-            org.astermail.android.crypto.PgpSignatureStatus.INVALID -> 3
+            org.astermail.android.crypto.PgpSignatureStatus.INVALID -> 0
+            org.astermail.android.crypto.PgpSignatureStatus.NONE -> 1
+            org.astermail.android.crypto.PgpSignatureStatus.UNVERIFIED -> 2
+            org.astermail.android.crypto.PgpSignatureStatus.VALID -> 3
         }
     }
-    return if (rank(incoming) > rank(current)) incoming else current
+    return if (rank(incoming) < rank(current)) incoming else current
 }
 
 const val ASTER_SUBJECT_BUNDLE_MARKER = "ASTER_BUNDLE_V2"
@@ -360,6 +360,7 @@ internal data class SubjectBundle(
     val body: String,
     val details: SealedMessageDetails? = null,
     val attachment_manifest: org.json.JSONArray? = null,
+    val details_unusable: Boolean = false,
 )
 
 private fun unescape_json_char(escape: Char): Char = when (escape) {
@@ -441,6 +442,7 @@ private fun scan_bundle_payload(payload: String): SubjectBundle? {
 private const val MAX_SUBJECT_BUNDLE_DEPTH = 8
 private const val ATTACHMENT_LIST_FIELD = "attachment_manifest"
 private const val ATTACHMENT_COUNT_FIELD = "attachment_count"
+private const val DETAILS_FIELD = "details"
 
 private fun unusable_attachment_list(): org.json.JSONArray = org.json.JSONArray().put(org.json.JSONObject.NULL)
 
@@ -472,16 +474,19 @@ private fun unwrap_subject_bundle_layer(text: String): SubjectBundle? {
         val s = obj.opt("s")
         val b = obj.opt("b")
         if (s is String && b is String) {
+            val details = parse_sealed_details(obj.opt(DETAILS_FIELD))
             return SubjectBundle(
                 s,
                 b,
-                parse_sealed_details(obj.opt("details")),
+                details,
                 declared_attachment_list(obj),
+                details_unusable = details == null && !obj.isNull(DETAILS_FIELD),
             )
         }
     } catch (_: Throwable) {
     }
-    val scanned = scan_bundle_payload(payload) ?: SubjectBundle(null, payload)
+    val scanned = (scan_bundle_payload(payload) ?: SubjectBundle(null, payload))
+        .copy(details_unusable = payload.contains("\"$DETAILS_FIELD\""))
     if (!payload.contains("\"$ATTACHMENT_LIST_FIELD\"") && !payload.contains("\"$ATTACHMENT_COUNT_FIELD\"")) return scanned
     return scanned.copy(attachment_manifest = unusable_attachment_list())
 }
@@ -492,6 +497,7 @@ internal fun extract_subject_bundle(body: String): SubjectBundle {
     var subject: String? = null
     var details: SealedMessageDetails? = null
     var attachment_manifest: org.json.JSONArray? = null
+    var details_unusable = false
     var current = body
     var unwrapped = false
 
@@ -500,6 +506,7 @@ internal fun extract_subject_bundle(body: String): SubjectBundle {
         if (depth == 0) {
             details = layer.details
             attachment_manifest = layer.attachment_manifest
+            details_unusable = layer.details_unusable
         }
         if (subject.isNullOrEmpty()) subject = layer.subject
         current = layer.body
@@ -507,7 +514,7 @@ internal fun extract_subject_bundle(body: String): SubjectBundle {
     }
 
     if (!unwrapped) return SubjectBundle(null, body)
-    return SubjectBundle(subject, current, details, attachment_manifest)
+    return SubjectBundle(subject, current, details, attachment_manifest, details_unusable)
 }
 
 data class InboxItem(
@@ -1045,6 +1052,25 @@ class MailRepository @Inject constructor(
         }
     }
 
+    private data class CacheOwner(val user_id: String?, val epoch: Long)
+
+    private fun current_cache_owner(): CacheOwner =
+        CacheOwner(session_key_store.get_user_id(), session_key_store.account_session_epoch())
+
+    private suspend fun store_for_owner(owner: CacheOwner, store: suspend () -> Unit) {
+        if (current_cache_owner() != owner) return
+        try {
+            store()
+        } finally {
+            if (current_cache_owner() != owner) {
+                withContext(kotlinx.coroutines.NonCancellable) {
+                    clear_cached_message_bodies()
+                    runCatching { body_index_dao_provider?.get()?.clear_all() }
+                }
+            }
+        }
+    }
+
     private suspend fun store_thread_snapshot(
         thread_token: String,
         messages: List<ThreadMessageDecrypted>,
@@ -1089,12 +1115,13 @@ class MailRepository @Inject constructor(
         expected_ids: Collection<String>,
         on_bodies: ((Map<String, String>) -> Unit)? = null,
     ): Result<Int> = runCatching {
+        val owner = current_cache_owner()
         val response = mail_api.get_thread_messages(thread_token)
         withContext(Dispatchers.IO) {
             val decrypted = response.messages.distinctBy { it.id }.map { msg ->
                 async(thread_decrypt_dispatcher) { decrypt_thread_message(msg) }
             }.awaitAll()
-            store_body_index(decrypted, expected_ids)
+            store_for_owner(owner) { store_body_index(decrypted, expected_ids) }
             if (on_bodies != null) {
                 val expected = expected_ids.toHashSet()
                 val bodies = decrypted.asSequence()
@@ -4056,9 +4083,12 @@ class MailRepository @Inject constructor(
 
     suspend fun persist_opened_thread(thread_token: String, messages: List<ThreadMessageDecrypted>) {
         if (messages.isEmpty()) return
+        val owner = current_cache_owner()
         withContext(Dispatchers.IO) {
-            store_message_bodies(messages)
-            store_thread_snapshot(thread_token, messages)
+            store_for_owner(owner) {
+                store_message_bodies(messages)
+                store_thread_snapshot(thread_token, messages)
+            }
             prefetch_sender_profiles(messages.map { org.astermail.android.ui.mail.displayed_sender_email(it.display_sender_email, it.sender_email) })
         }
     }
@@ -4086,6 +4116,7 @@ class MailRepository @Inject constructor(
         persist: Boolean = true,
         on_partial: ((ThreadDecryptProgress<ThreadMessageDecrypted>) -> Unit)? = null,
     ): Result<List<ThreadMessageDecrypted>> = runCatching {
+        val owner = current_cache_owner()
         val page_limit = current_thread_page_limit()
         val response = mail_api.get_thread_page(thread_token, page_limit)
         if (thread_page_states[thread_token]?.has_progressed != true) {
@@ -4097,8 +4128,10 @@ class MailRepository @Inject constructor(
             val decrypted = decrypt_thread_items(capped, on_partial)
             val healed = heal_undecryptable_thread_messages(decrypted)
             if (persist) {
-                store_message_bodies(healed)
-                store_thread_snapshot(thread_token, healed)
+                store_for_owner(owner) {
+                    store_message_bodies(healed)
+                    store_thread_snapshot(thread_token, healed)
+                }
                 prefetch_sender_profiles(healed.map { org.astermail.android.ui.mail.displayed_sender_email(it.display_sender_email, it.sender_email) })
             }
             healed
@@ -4124,6 +4157,7 @@ class MailRepository @Inject constructor(
         thread_token: String,
         known_ids: Set<String>,
     ): Result<List<ThreadMessageDecrypted>> = runCatching {
+        val owner = current_cache_owner()
         val state = thread_page_states[thread_token] ?: return@runCatching emptyList()
         val cursor = state.claim() ?: return@runCatching emptyList()
         val page = try {
@@ -4142,7 +4176,7 @@ class MailRepository @Inject constructor(
         withContext(Dispatchers.IO) {
             val decrypted = decrypt_thread_items(fresh, null)
             val healed = heal_undecryptable_thread_messages(decrypted)
-            store_message_bodies(healed)
+            store_for_owner(owner) { store_message_bodies(healed) }
             healed
         }
     }
@@ -5518,6 +5552,9 @@ class MailRepository @Inject constructor(
     private suspend fun fetch_envelope_batch(ids: List<String>): List<MailItem> =
         mail_api.batch_messages(ids).items
 
+    suspend fun received_times_for(ids: List<String>): Map<String, String> =
+        fetch_envelope_batch(ids).mapNotNull { item -> item.created_at?.let { item.id to it } }.toMap()
+
     private suspend fun fetch_envelope_single(id: String): MailItem? = mail_api.get_message(id)
 
     suspend fun refill_missing_envelopes(
@@ -5813,6 +5850,7 @@ class MailRepository @Inject constructor(
 
     suspend fun decrypt_single_thread_message(item: ThreadMessageItem): ThreadMessageDecrypted =
         withContext(Dispatchers.IO) {
+            val owner = current_cache_owner()
             val decrypted = decrypt_thread_message(item)
             val resolved =
                 if (needs_envelope_heal(decrypted.is_undecryptable, decrypted.is_pgp_placeholder, item.envelope_nonce) &&
@@ -5822,7 +5860,7 @@ class MailRepository @Inject constructor(
                 } else {
                     decrypted
                 }
-            store_message_bodies(listOf(resolved))
+            store_for_owner(owner) { store_message_bodies(listOf(resolved)) }
             resolved
         }
 
@@ -6402,7 +6440,11 @@ class MailRepository @Inject constructor(
         allow_legacy: Boolean = !mail_legacy_retired_now(),
     ): ByteArray {
         val ciphertext = android.util.Base64.decode(encrypted_b64, android.util.Base64.DEFAULT)
-        if (!allow_legacy) return decrypt_envelope_current_keys(ciphertext, nonce)
+        if (!allow_legacy) {
+            return open_with_current_keys(ciphertext, nonce)
+                ?: open_with_older_identity_keys(ciphertext, nonce)
+                ?: throw EnvelopeKeysMissingException()
+        }
         val identity_key = session_key_store.get_identity_key()
             ?: throw IllegalStateException("no identity key")
 
@@ -6491,7 +6533,25 @@ class MailRepository @Inject constructor(
         }
     }
 
-    private fun decrypt_envelope_current_keys(ciphertext: ByteArray, nonce: ByteArray): ByteArray {
+    private fun decrypt_envelope_current_keys(encrypted_b64: String, nonce: ByteArray): ByteArray {
+        val ciphertext = android.util.Base64.decode(encrypted_b64, android.util.Base64.DEFAULT)
+        return open_with_current_keys(ciphertext, nonce) ?: throw EnvelopeKeysMissingException()
+    }
+
+    private fun open_with_older_identity_keys(ciphertext: ByteArray, nonce: ByteArray): ByteArray? {
+        val older_keys = session_key_store.get_previous_keys().orEmpty() +
+            session_key_store.get_legacy_identity_keys().orEmpty()
+        for (older_key in older_keys.distinct().filter(::is_secret_identity_key)) {
+            val tag = identity_key_cache_tag(older_key)
+            for (version in ENVELOPE_VERSIONS) {
+                open_identity_derived(ciphertext, nonce, older_key, "prev_${tag}_$version", version, constants_retired = true)
+                    ?.let { return it }
+            }
+        }
+        return null
+    }
+
+    private fun open_with_current_keys(ciphertext: ByteArray, nonce: ByteArray): ByteArray? {
         val identity_key = session_key_store.get_identity_key()?.takeIf(::is_secret_identity_key)
         if (identity_key != null) {
             val identity_tag = identity_key_cache_tag(identity_key)
@@ -6514,7 +6574,7 @@ class MailRepository @Inject constructor(
                 write_key.fill(0)
             }
         }
-        throw EnvelopeKeysMissingException()
+        return null
     }
 
     private fun inbound_ratchet_key_sets(): List<InboundRatchetKeySet> = inbound_key_sets_from(
@@ -6914,7 +6974,7 @@ class MailRepository @Inject constructor(
         val nonce = runCatching { android.util.Base64.decode(nonce_b64, android.util.Base64.DEFAULT) }.getOrNull()
             ?: return null
         if (nonce.size != LEGACY_KEY_MATERIAL_NONCE_LENGTH) return null
-        return runCatching { decrypt_envelope_identity_key(encrypted, nonce, allow_legacy = false) }.getOrNull()
+        return runCatching { decrypt_envelope_current_keys(encrypted, nonce) }.getOrNull()
     }
 
     suspend fun strip_recovery_lanes(item_id: String): Boolean {
@@ -8170,6 +8230,7 @@ class MailRepository @Inject constructor(
             verify_with_outside_sender_key(armored, envelope.from_email, allow_external_pgp, settled)
                 .also { remember_pgp_bytes(pgp_source_bytes, it) }
         }
+        val text_signature = pgp_fields.text_signature
         if (pgp_fields.body_text != body_text) {
             DecryptedMimeAttachments.keep_from_plaintext(
                 message_id,
@@ -8180,7 +8241,7 @@ class MailRepository @Inject constructor(
         body_text = pgp_fields.body_text
         body_html = pgp_fields.body_html
         val pgp_encrypted = pgp_fields.pgp_encrypted
-        val pgp_signature = pgp_fields.pgp_signature
+        var pgp_signature = pgp_fields.pgp_signature
 
         if (MimeParser.looks_like_mime(body_text)) {
             val parsed = MimeParser.parse(body_text)
@@ -8224,8 +8285,15 @@ class MailRepository @Inject constructor(
 
         val ratchet_verified = ratchet_decrypted && !is_unauthenticated && !is_unconfirmed_sender
         val sealed_fields_trusted =
-            carries_sealed_details(ratchet_decrypted, is_unauthenticated, is_unconfirmed_sender)
+            carries_sealed_details(ratchet_decrypted, is_unauthenticated, is_unconfirmed_sender) ||
+                carries_signed_details(text_signature, is_unauthenticated, is_unconfirmed_sender)
         val sealed_details = bundle.details.takeIf { sealed_fields_trusted }
+        if (
+            pgp_signature == org.astermail.android.crypto.PgpSignatureStatus.VALID &&
+            signed_details_left_out(text_signature, bundle, sealed_details)
+        ) {
+            pgp_signature = org.astermail.android.crypto.PgpSignatureStatus.UNVERIFIED
+        }
         if (ratchet_decrypted &&
             InboundAttachmentKeyStore.register_sealed_manifest(
                 message_id,
@@ -8631,7 +8699,7 @@ class MailRepository @Inject constructor(
             if (account != null && current_account_id() == account) last_known_require_encryption[account] = fresh
             return RequireEncryptionFloor.effective(local, fresh) ?: fresh
         }
-        return account?.let { last_known_require_encryption[it] }
+        return account?.let { last_known_require_encryption[it] }?.takeIf { it }
             ?: throw EncryptionSettingUnavailableException(
                 context.getString(R.string.send_encryption_setting_unavailable),
                 failure,
@@ -10679,7 +10747,7 @@ class MailRepository @Inject constructor(
             if (is_password_marker(nonce)) {
                 decrypt_envelope_pbkdf2(encrypted, allow_legacy = false)
             } else {
-                decrypt_envelope_identity_key(encrypted, nonce, allow_legacy = false)
+                decrypt_envelope_current_keys(encrypted, nonce)
             }
         }.getOrNull()
 
@@ -10820,7 +10888,7 @@ class MailRepository @Inject constructor(
 
         override fun classify_attachment_meta(encrypted: String, nonce: String): StoredRecord {
             val nonce_bytes = decode(nonce) ?: return StoredRecord.Unreadable
-            runCatching { decrypt_envelope_identity_key(encrypted, nonce_bytes, allow_legacy = false) }.getOrNull()?.let {
+            runCatching { decrypt_envelope_current_keys(encrypted, nonce_bytes) }.getOrNull()?.let {
                 it.fill(0)
                 return StoredRecord.Current
             }

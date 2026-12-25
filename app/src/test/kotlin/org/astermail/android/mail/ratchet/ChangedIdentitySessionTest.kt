@@ -37,9 +37,11 @@ import org.astermail.android.api.keys.PublicKeyResponse
 import org.astermail.android.api.network.TransientFailureSignal
 import org.astermail.android.api.ratchet.AddressBundleUpload
 import org.astermail.android.api.ratchet.EcOneTimePrekeyInfo
+import org.astermail.android.api.ratchet.OwnRatchetIdentityLookup
 import org.astermail.android.api.ratchet.PqPrekeyInfo
 import org.astermail.android.api.ratchet.PrekeyBundleResponse
 import org.astermail.android.api.ratchet.RatchetApi
+import org.astermail.android.api.ratchet.RatchetIdentityResponse
 import org.astermail.android.auth.AuthRepository
 import org.astermail.android.crypto.ratchet.AddressIdentity
 import org.astermail.android.crypto.ratchet.AddressKeySource
@@ -78,6 +80,8 @@ class ChangedIdentitySessionTest {
     private val onetime_key_id = 77
     private val local_states = mutableMapOf<String, RatchetState>()
     private val server_states = mutableMapOf<String, RatchetState>()
+    private val archived_states = mutableMapOf<String, List<RatchetState>>()
+    private val opening_keys = mutableMapOf<String, String?>()
     private val pin_values = mutableMapOf<String, Any?>()
     private val pq_secrets = mutableMapOf<Int, ByteArray>()
     private val ec_secrets = mutableMapOf<Int, ByteArray>()
@@ -206,6 +210,14 @@ class ChangedIdentitySessionTest {
             val s = firstArg<RatchetState>()
             local_states[s.conversation_id] = copy(s)
         }
+        coEvery { state_store.load_archived(any()) } answers {
+            archived_states[firstArg()].orEmpty().map { copy(it) }
+        }
+        coEvery { state_store.archive(any(), any()) } answers { archive_session(firstArg()) }
+        coEvery { state_store.forget_archived(any()) } answers {
+            val s = firstArg<RatchetState>()
+            archived_states[s.conversation_id] = other_archived_sessions(s)
+        }
         val syncer = mockk<RatchetStateSyncer>(relaxed = true)
         coEvery { syncer.sync(any(), any()) } answers {
             server_states[firstArg()] = copy(secondArg())
@@ -258,6 +270,10 @@ class ChangedIdentitySessionTest {
         val escrow = mockk<MessageEscrow>(relaxed = true)
         coEvery { escrow.fetch(any()) } returns null
         coEvery { escrow.fetch_bound(any(), any(), any()) } returns null
+        val plaintext_cache = mockk<RatchetPlaintextCache>(relaxed = true)
+        coEvery { plaintext_cache.record_opening_key(any(), any(), any()) } answers {
+            opening_keys[firstArg()] = thirdArg<String?>()
+        }
         decryptor = RatchetDecryptor(
             state_store,
             session_key_store,
@@ -266,12 +282,19 @@ class ChangedIdentitySessionTest {
             locks,
             dagger.Lazy { mockk<AuthRepository>(relaxed = true) },
             pins,
-            mockk(relaxed = true),
+            plaintext_cache,
             escrow,
             address_directory,
             keys_api,
             MemoryLaneReplayVault(),
         )
+    }
+
+    private fun other_archived_sessions(state: RatchetState): List<RatchetState> =
+        archived_states[state.conversation_id].orEmpty().filterNot { RatchetStateMerge.same_session(it, state) }
+
+    private fun archive_session(state: RatchetState) {
+        archived_states[state.conversation_id] = listOf(copy(state)) + other_archived_sessions(state)
     }
 
     private fun sealed_for_me(envelope: String): JSONObject =
@@ -611,5 +634,94 @@ class ChangedIdentitySessionTest {
         use_records_unreadable = true
         assertEquals("m0", open(first, "id-0"))
         assertNotNull(pq_secrets[onetime_key_id])
+    }
+
+    private fun publish_sender_identity(identity: String) {
+        coEvery { ratchet_api.fetch_own_ratchet_identity(any(), any()) } returns
+            OwnRatchetIdentityLookup.Found(RatchetIdentityResponse(kem_identity_key = identity, signed_prekey = "spk"))
+    }
+
+    private fun recorded_key(identity: String): String =
+        java.security.MessageDigest.getInstance("SHA-256")
+            .digest(identity.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+
+    private suspend fun open_around_a_delayed_message(conversation_id: String): String {
+        val first = send("m0", with_recovery = false)
+        val delayed = send("m1", with_recovery = false)
+        val third = send("m2", with_recovery = false)
+        assertEquals("m0", open(first, "id-0"))
+        assertEquals("m2", open(third, "id-2"))
+        pins.pin_if_absent(conversation_id, replier, sender_source.identity_public)
+        return delayed
+    }
+
+    private suspend fun open_first_message_of_moved_sender(conversation_id: String): String {
+        val moved = move_sender_to_address_identity()
+        publish_sender_identity(moved)
+        assertEquals("m3", open(send("m3", with_recovery = false), "id-3"))
+        assertEquals(moved, local_states.getValue(conversation_id).remote_identity_key)
+        return moved
+    }
+
+    @Test
+    fun `a delayed message of a replaced session opens under its own sender`() = runTest {
+        val conversation_id = X3dh.derive_conversation_id(me, replier)
+        val original = sender_source.identity_public
+        val delayed = open_around_a_delayed_message(conversation_id)
+        val moved = open_first_message_of_moved_sender(conversation_id)
+        assertTrue(local_states.getValue(conversation_id).skipped_message_keys.isEmpty())
+
+        assertEquals("m1", open(delayed, "id-1"))
+
+        assertEquals(recorded_key(moved), opening_keys["id-3"])
+        assertEquals(recorded_key(original), opening_keys["id-1"])
+        assertEquals(moved, local_states.getValue(conversation_id).remote_identity_key)
+        assertEquals(original, archived_states.getValue(conversation_id).single().remote_identity_key)
+        assertEquals("m4", open(send("m4", with_recovery = false), "id-4"))
+        assertEquals(recorded_key(moved), opening_keys["id-4"])
+    }
+
+    @Test
+    fun `delayed messages keep their own sender after a merge keeps the server session`() = runTest {
+        val conversation_id = X3dh.derive_conversation_id(me, replier)
+        val original = sender_source.identity_public
+        val delayed = open_around_a_delayed_message(conversation_id)
+        val earlier = copy(local_states.getValue(conversation_id))
+        val moved = open_first_message_of_moved_sender(conversation_id)
+        val later = copy(local_states.getValue(conversation_id))
+        val server = earlier.copy(epoch = later.epoch + 1)
+
+        val merged = RatchetStateMerge.merge(later, server)
+        archived_states.clear()
+        archive_session(checkNotNull(RatchetStateMerge.session_left_by_merge(later, server)))
+        local_states[conversation_id] = copy(merged)
+        server_states[conversation_id] = copy(merged)
+
+        assertEquals(original, merged.remote_identity_key)
+        assertEquals("m1", open(delayed, "id-1"))
+        assertEquals(recorded_key(original), opening_keys["id-1"])
+        assertEquals("m4", open(send("m4", with_recovery = false), "id-4"))
+        assertEquals(recorded_key(moved), opening_keys["id-4"])
+    }
+
+    @Test
+    fun `the first message of a replaced session does not start it again`() = runTest {
+        val conversation_id = X3dh.derive_conversation_id(me, replier)
+        val original = sender_source.identity_public
+        val first_secret = checkNotNull(pq_secrets[onetime_key_id]).copyOf()
+        val first = send("m0", with_recovery = false)
+        assertEquals("m0", open(first, "id-0"))
+        assertEquals("m1", open(send("m1", with_recovery = false), "id-1"))
+        pins.pin_if_absent(conversation_id, replier, original)
+        val moved = open_first_message_of_moved_sender(conversation_id)
+
+        publish_sender_identity(original)
+        pq_secrets[onetime_key_id] = first_secret
+        val received_records = listOf("boot_", "bootseen_", "pqused_", "ecused_", "deliverylog")
+        pin_values.keys.removeAll { key -> received_records.any { key.contains(it) } }
+
+        assertEquals("m0", open(first, "id-0-again"))
+        assertEquals(moved, local_states.getValue(conversation_id).remote_identity_key)
     }
 }

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="export_folders_unavailable">Je mappen konden niet worden geladen, dus er is niets geëxporteerd. Controleer je verbinding en probeer het opnieuw.</string>
+    <string name="export_locked_folders_left_out">Berichten in vergrendelde mappen zijn niet opgenomen in deze export.</string>
+    <string name="scan_folders_unavailable">Je mappen konden niet worden geladen, dus de scan is niet uitgevoerd. Controleer je verbinding en probeer het opnieuw.</string>
+    <string name="scan_locked_folders_left_out">Berichten in mappen met wachtwoordbeveiliging zijn niet gescand.</string>
+    <string name="mail_link_lockdown_title">Links worden niet geopend in de blokkeringsmodus</string>
+    <string name="mail_link_lockdown_body">De blokkeringsmodus houdt links gesloten zodat de site je IP-adres niet ziet. Je kunt het adres in plaats daarvan kopiëren.</string>
+</resources>

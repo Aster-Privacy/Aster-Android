@@ -277,6 +277,15 @@ fun has_locked_data(status: LockedDataStatus?): Boolean =
             status.locked_items > 0
         )
 
+fun should_note_locked_message(is_undecryptable: Boolean, is_sealed_to_missing_keys: Boolean): Boolean =
+    is_undecryptable && is_sealed_to_missing_keys
+
+private fun has_recoverable_locked_data(status: LockedDataStatus): Boolean =
+    status.inactive_key_sets > 0 ||
+        status.locked_sent_mail > 0 ||
+        status.locked_pgp_keys ||
+        status.locked_imported_attachments
+
 fun should_show_recover_data_row(status: LockedDataStatus?, vault_unlocked: Boolean): Boolean =
     vault_unlocked && has_locked_data(status)
 
@@ -290,7 +299,7 @@ fun should_show_locked_data_banner(
     dismissed_signature: String,
 ): Boolean {
     if (!vault_unlocked || !preferences_loaded || status == null) return false
-    if (!has_locked_data(status)) return false
+    if (!has_recoverable_locked_data(status)) return false
     return status.signature != dismissed_signature
 }
 

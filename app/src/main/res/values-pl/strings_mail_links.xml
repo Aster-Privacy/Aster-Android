@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="export_folders_unavailable">Nie udało się wczytać folderów, więc nic nie wyeksportowano. Sprawdź połączenie i spróbuj ponownie.</string>
+    <string name="export_locked_folders_left_out">Ten eksport nie zawiera wiadomości z zablokowanych folderów.</string>
+    <string name="scan_folders_unavailable">Nie udało się wczytać folderów, więc skanowanie się nie odbyło. Sprawdź połączenie i spróbuj ponownie.</string>
+    <string name="scan_locked_folders_left_out">Wiadomości w folderach chronionych hasłem nie zostały przeskanowane.</string>
+    <string name="mail_link_lockdown_title">Linki nie otwierają się w trybie blokady</string>
+    <string name="mail_link_lockdown_body">Tryb blokady nie otwiera linków, aby strona nie zobaczyła Twojego adresu IP. Zamiast tego możesz skopiować adres.</string>
+</resources>

@@ -1,0 +1,5 @@
+Fixed:
+- Mail you imported before a password change opens again.
+- When you send a message, the app waits for the files you picked to finish attaching.
+- When you edit a mail rule, conditions you didn't change stay as they were.
+- When you sign out, the app also ends your session on the server.

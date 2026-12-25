@@ -134,7 +134,6 @@
     <string name="plan_features_format_v2">%1$s स्टोरेज  -  %2$s  -  %3$s</string>
     <string name="setting_up_account">आपका खाता सेट किया जा रहा है</string>
     <string name="creating_encryption_keys">आपकी एन्क्रिप्शन कुंजियां बन रही हैं...</string>
-    <string name="encryption_keys_local_only">आपकी एन्क्रिप्शन कुंजियां इसी डिवाइस पर सहेजी जाती हैं और हमारे सर्वर पर कभी नहीं भेजी जातीं।</string>
     <string name="recover_your_account">अपना खाता रिकवर करें</string>
     <string name="enter_email_for_recovery">उस खाते का उपयोगकर्ता नाम दर्ज करें जिसे आप रिकवर करना चाहते हैं।</string>
     <string name="email_address">ईमेल पता</string>
@@ -3394,6 +3393,7 @@
     <string name="address_change_permanent_body">%1$s दोबारा आपका प्राथमिक पता नहीं बन सकता।</string>
     <string name="address_change_pick_title">अपना नया पता चुनें</string>
     <string name="address_change_use_alias">अपने किसी उपनाम का उपयोग करें</string>
+    <string name="address_change_choose_alias">कोई उपनाम चुनें</string>
     <string name="address_change_use_new">नया पता चुनें</string>
     <string name="address_change_checking">उपलब्धता जाँची जा रही है</string>
     <string name="address_change_available">%1$s उपलब्ध है</string>
@@ -3418,6 +3418,9 @@
     <string name="address_change_resend">नया कोड भेजें</string>
     <string name="address_change_resend_in">%1$d सेकंड बाद फिर से भेज सकते हैं</string>
     <string name="address_change_code_resent">Aster Mail ने नया कोड भेजा।</string>
+    <string name="address_change_open_inbox">इनबॉक्स खोलें</string>
+    <string name="address_change_resume_title">पुष्टि कोड डालें</string>
+    <string name="address_change_resume_subtitle">अपना पता %1$s में बदलना पूरा करें</string>
     <string name="address_change_code_label">पुष्टिकरण कोड</string>
     <string name="address_change_done_title">आपका पता अब %1$s है</string>
     <string name="address_change_done_body">%1$s मेल पाता रहता है और आपको साइन इन करने देता रहता है।</string>

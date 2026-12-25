@@ -27,7 +27,7 @@ import org.astermail.android.api.mail.ThreadMessageItem
 import org.astermail.android.crypto.PgpSignatureStatus
 import org.astermail.android.crypto.SentEncryptionScope
 
-const val THREAD_SNAPSHOT_ENCRYPTION_RULES = 2
+const val THREAD_SNAPSHOT_ENCRYPTION_RULES = 3
 
 const val THREAD_SNAPSHOT_SENT_SCOPE_RULES = 1
 

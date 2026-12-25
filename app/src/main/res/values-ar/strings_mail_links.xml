@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="export_folders_unavailable">تعذّر تحميل مجلداتك، لذلك لم يُصدَّر أي شيء. تحقق من اتصالك وحاول مرة أخرى.</string>
+    <string name="export_locked_folders_left_out">لا يتضمن هذا التصدير الرسائل الموجودة في المجلدات المقفلة.</string>
+    <string name="scan_folders_unavailable">تعذّر تحميل مجلداتك، لذلك لم يبدأ الفحص. تحقق من اتصالك وحاول مرة أخرى.</string>
+    <string name="scan_locked_folders_left_out">لم تُفحص الرسائل الموجودة في المجلدات المحمية بكلمة مرور.</string>
+    <string name="mail_link_lockdown_title">لا تُفتح الروابط في وضع الإغلاق</string>
+    <string name="mail_link_lockdown_body">يُبقي وضع الإغلاق الروابط مغلقة حتى لا يتمكن الموقع من رؤية عنوان IP الخاص بك. يمكنك نسخ العنوان بدلاً من ذلك.</string>
+</resources>

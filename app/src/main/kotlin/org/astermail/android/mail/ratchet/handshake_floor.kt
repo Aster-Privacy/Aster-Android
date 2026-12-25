@@ -31,6 +31,46 @@ object HandshakeFloorSwitch {
         get() = enforced_override ?: BuildConfig.ENFORCE_REMEMBERED_HANDSHAKE_FLOOR
 }
 
+object MinimumHandshakeSwitch {
+    @Volatile
+    var enforced_override: Boolean? = null
+
+    @Volatile
+    var since_ms_override: Long? = null
+
+    val enforced: Boolean
+        get() = enforced_override ?: BuildConfig.ENFORCE_MINIMUM_HANDSHAKE_VERSION
+
+    val since_ms: Long
+        get() = since_ms_override ?: BuildConfig.MINIMUM_HANDSHAKE_SINCE_MS
+
+    val active: Boolean
+        get() = enforced && since_ms > 0L
+}
+
+object MinimumHandshake {
+    const val VERSION = HandshakeV5.VERSION
+
+    fun refuses_opening(
+        version: Int?,
+        received_at_us: Long?,
+        enforced: Boolean = MinimumHandshakeSwitch.enforced,
+        since_ms: Long = MinimumHandshakeSwitch.since_ms,
+    ): Boolean = applies(received_at_us, enforced, since_ms) &&
+        (version ?: X3dh.VERSION_LEGACY) < VERSION
+
+    fun refuses_recovery_copy(
+        header_version: Int?,
+        received_at_us: Long?,
+        enforced: Boolean = MinimumHandshakeSwitch.enforced,
+        since_ms: Long = MinimumHandshakeSwitch.since_ms,
+    ): Boolean = applies(received_at_us, enforced, since_ms) &&
+        (header_version ?: X3dh.VERSION_LEGACY) < HandshakeV5.HEADER_VERSION_BOUND
+
+    private fun applies(received_at_us: Long?, enforced: Boolean, since_ms: Long): Boolean =
+        enforced && since_ms > 0L && received_at_us != null && received_at_us / 1_000L >= since_ms
+}
+
 class HandshakeFloorRefusedException(
     recipient: String?,
 ) : RatchetEncryptionException(recipient, "recipient keys no longer meet the remembered handshake version")

@@ -638,7 +638,11 @@ fun SecurityScreen(
                                 hardware_key_row(
                                     key = key,
                                     on_delete = { vm.start_hardware_key_removal(key.id) },
-                                    on_rename = { new_name -> vm.rename_hardware_key(key.id, new_name) },
+                                    on_rename = if (state.hardware_key_rename_enabled) {
+                                        { new_name -> vm.rename_hardware_key(key.id, new_name) }
+                                    } else {
+                                        null
+                                    },
                                     colors = colors,
                                 )
                             }
@@ -1375,7 +1379,7 @@ private fun protection_item_row(item: protection_item) {
 private fun hardware_key_row(
     key: HardwareKey,
     on_delete: () -> Unit,
-    on_rename: (String) -> Unit,
+    on_rename: ((String) -> Unit)?,
     colors: org.astermail.android.design.AsterSemanticColors,
 ) {
     var show_rename by remember(key.id) { mutableStateOf(false) }
@@ -1408,15 +1412,17 @@ private fun hardware_key_row(
                 fontSize = 12.sp,
             )
         }
-        AsterIconButton(
-            icon = TablerIcons.Edit,
-            content_description = stringResource(R.string.hardware_key_rename),
-            onClick = {
-                rename_text = key.display_name
-                show_rename = true
-            },
-            tint = colors.text_secondary,
-        )
+        if (on_rename != null) {
+            AsterIconButton(
+                icon = TablerIcons.Edit,
+                content_description = stringResource(R.string.hardware_key_rename),
+                onClick = {
+                    rename_text = key.display_name
+                    show_rename = true
+                },
+                tint = colors.text_secondary,
+            )
+        }
         AsterIconButton(
             icon = TablerIcons.Trash,
             content_description = stringResource(R.string.hardware_key_remove),
@@ -1440,7 +1446,7 @@ private fun hardware_key_row(
         )
     }
 
-    if (show_rename) {
+    if (show_rename && on_rename != null) {
         AsterAlertDialog(
             on_dismiss = { show_rename = false },
             title = stringResource(R.string.hardware_key_rename),

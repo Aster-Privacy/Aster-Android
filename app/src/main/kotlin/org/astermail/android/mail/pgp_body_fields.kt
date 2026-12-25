@@ -31,9 +31,42 @@ data class PgpBodyFields(
     val body_html: String?,
     val pgp_encrypted: Boolean,
     val pgp_signature: PgpSignatureStatus,
+    val text_signature: PgpSignatureStatus? = null,
 )
 
 private const val PGP_ARMOR_PREFIX = "-----BEGIN PGP"
+
+private enum class ShownParts { TEXT, HTML, BOTH }
+
+private fun carries_subject_bundle(text: String): Boolean = extract_subject_bundle(text).body != text
+
+private fun choose_shown_parts(
+    text: String,
+    text_signature: PgpSignatureStatus,
+    html: String,
+    html_signature: PgpSignatureStatus,
+): ShownParts {
+    val text_verified = text_signature == PgpSignatureStatus.VALID
+    val html_verified = html_signature == PgpSignatureStatus.VALID
+    return when {
+        text_verified && !html_verified -> ShownParts.TEXT
+        html_verified && !text_verified -> ShownParts.HTML
+        !text_verified || text == html -> ShownParts.BOTH
+        carries_subject_bundle(text) -> ShownParts.TEXT
+        carries_subject_bundle(html) -> ShownParts.HTML
+        else -> ShownParts.BOTH
+    }
+}
+
+private fun shown_signature(
+    parts: List<PgpSignatureStatus>,
+    shown: List<PgpSignatureStatus>,
+    envelope_signature: PgpSignatureStatus,
+): PgpSignatureStatus = when {
+    shown.isEmpty() -> envelope_signature
+    PgpSignatureStatus.INVALID in parts || envelope_signature == PgpSignatureStatus.INVALID -> PgpSignatureStatus.INVALID
+    else -> shown.reduce(::merge_pgp_signature)
+}
 
 fun settle_sender_signature(
     result: PgpDecryptionResult?,
@@ -53,7 +86,8 @@ fun resolve_pgp_body_fields(
     var body_text = fields.body_text
     var body_html = fields.body_html
     var pgp_encrypted = fields.pgp_encrypted
-    var pgp_signature = fields.pgp_signature
+    var text_signature: PgpSignatureStatus? = null
+    var html_signature: PgpSignatureStatus? = null
 
     var text_pgp_decrypted = false
     if (body_starts_with(body_text, PGP_ARMOR_PREFIX)) {
@@ -62,7 +96,7 @@ fun resolve_pgp_body_fields(
         if (result != null && plaintext != null) {
             body_text = plaintext
             pgp_encrypted = true
-            pgp_signature = merge_pgp_signature(pgp_signature, result.signature)
+            text_signature = result.signature
             text_pgp_decrypted = true
         }
     }
@@ -80,7 +114,7 @@ fun resolve_pgp_body_fields(
                 body_text = plaintext
                 body_html = null
                 pgp_encrypted = true
-                pgp_signature = merge_pgp_signature(pgp_signature, result.signature)
+                text_signature = result.signature
             }
         }
     }
@@ -92,10 +126,32 @@ fun resolve_pgp_body_fields(
         if (result != null && plaintext != null) {
             body_html = plaintext
             pgp_encrypted = true
-            pgp_signature = merge_pgp_signature(pgp_signature, result.signature)
+            html_signature = result.signature
             html_pgp_decrypted = true
         }
     }
+    val part_signatures = listOfNotNull(text_signature, html_signature)
+    val opened_text_signature = text_signature
+    val opened_html_signature = html_signature
+    val opened_html = body_html
+    if (opened_text_signature != null && opened_html_signature != null && opened_html != null) {
+        when (choose_shown_parts(body_text, opened_text_signature, opened_html, opened_html_signature)) {
+            ShownParts.TEXT -> {
+                html_signature = null
+                html_pgp_decrypted = false
+            }
+            ShownParts.HTML -> {
+                text_signature = null
+                text_pgp_decrypted = false
+            }
+            ShownParts.BOTH -> Unit
+        }
+    }
+    val pgp_signature = shown_signature(
+        part_signatures,
+        listOfNotNull(text_signature, html_signature),
+        fields.pgp_signature,
+    )
     if (text_pgp_decrypted && !html_pgp_decrypted) {
         body_html = null
     }
@@ -104,11 +160,15 @@ fun resolve_pgp_body_fields(
         if (MimeParser.looks_like_mime(decrypted_html)) {
             body_text = decrypted_html
             body_html = null
+            text_signature = html_signature
+        } else if (carries_subject_bundle(decrypted_html)) {
+            body_text = decrypted_html
+            text_signature = html_signature
         } else {
             body_text = html_to_plain_text(decrypted_html)
         }
     }
-    return PgpBodyFields(body_text, body_html, pgp_encrypted, pgp_signature)
+    return PgpBodyFields(body_text, body_html, pgp_encrypted, pgp_signature, text_signature)
 }
 
 fun is_body_still_encrypted(body_text: String, body_html: String?): Boolean {

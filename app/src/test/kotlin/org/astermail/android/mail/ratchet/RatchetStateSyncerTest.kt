@@ -129,6 +129,37 @@ class RatchetStateSyncerTest {
     }
 
     @Test
+    fun `a local session replaced by a server session of another sender is archived`() = runTest {
+        val first_identity = "aWRlbnRpdHktYQ=="
+        val second_identity = "aWRlbnRpdHktYg=="
+        val local = sample_state(conversation_id, "local").copy(
+            remote_identity_key = first_identity,
+            skipped_message_keys = mutableListOf(
+                SkippedMessageKey(dh_public = "older", message_number = 1, message_key = "key", timestamp = 1L),
+            ),
+        )
+        val remote = sample_state(conversation_id, "remote").copy(remote_identity_key = second_identity, epoch = 1)
+        coEvery { state_store.load_archived(any()) } returns emptyList()
+        coEvery { ratchet_api.fetch_state(any()) } returns server_state(device_key, conversation_id, remote)
+        coEvery { ratchet_api.put_state(any(), any(), any(), any()) } returns PutStateOutcome.Success(stored(4))
+
+        val synced = RatchetStateSyncer(state_store, ratchet_api).sync(conversation_id, local)
+
+        assertTrue(synced)
+        coVerify(exactly = 1) {
+            state_store.archive(
+                match { it.remote_identity_key == first_identity && it.skipped_message_keys.size == 1 },
+                false,
+            )
+        }
+        coVerify(exactly = 1) {
+            state_store.save(
+                match { it.remote_identity_key == second_identity && it.skipped_message_keys.isEmpty() },
+            )
+        }
+    }
+
+    @Test
     fun `a readable state bound to another conversation is replaced`() = runTest {
         coEvery { ratchet_api.fetch_state(any()) } returns
             server_state(device_key, "conv-other", sample_state("conv-other", "remote"))

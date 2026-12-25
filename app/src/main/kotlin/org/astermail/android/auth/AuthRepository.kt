@@ -127,6 +127,7 @@ private const val RECOVERY_BACKUP_RETRY_DELAY_MS = 1_200L
 private const val ACCOUNT_SLOT_TIMEOUT_MS = 10_000L
 private const val ACCOUNT_SLOT_RELEASE_TIMEOUT_MS = 3_000L
 private const val SIGN_OUT_REQUEST_TIMEOUT_MS = 5_000L
+private const val SIGN_OUT_RETRY_TIMEOUT_MS = 20_000L
 
 class GuardLoginCredentials(
     val password_bytes: ByteArray,
@@ -199,6 +200,23 @@ class AuthRepository @Inject constructor(
     private val recovery_backup_floors by lazy { RecoveryBackupFloors.of(context) }
     internal var move_archived_code_wraps: () -> Boolean = { org.astermail.android.BuildConfig.MOVE_ARCHIVED_CODE_WRAPS }
     internal var fold_vault_history: () -> Boolean = { org.astermail.android.BuildConfig.FOLD_VAULT_HISTORY }
+    internal var sign_out_base_url: String = org.astermail.android.api.BuildConfig.API_BASE_URL
+    internal var notify_removed_session: suspend (SignOutTokens) -> Unit = { tokens ->
+        notify_server_of_sign_out(tokens, remove_account = true)
+    }
+    private val pending_sign_outs by lazy { PendingSignOutStore(context) }
+    private val active_sign_outs = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    internal var schedule_sign_out_retry: (String) -> Unit = { entry_id ->
+        PendingSignOutWorker.enqueue(androidx.work.WorkManager.getInstance(context), entry_id)
+    }
+    internal var send_sign_out: suspend (SignOutTokens, SignOutPlan) -> SignOutOutcome = { tokens, plan ->
+        SignOutRequest(
+            tokens = tokens,
+            base_url = sign_out_base_url,
+            device_id = org.astermail.android.api.DeviceIdStore.get(context),
+            save_tokens = { renewed -> runCatching { pending_sign_outs.update(renewed) } },
+        ).send(plan)
+    }
     private val preferences_cache by lazy { org.astermail.android.storage.PreferencesCacheStore(context) }
 
     private val _is_signed_in = MutableStateFlow(token_store.access_token != null)
@@ -1885,9 +1903,13 @@ class AuthRepository @Inject constructor(
 
     fun has_stored_session(account_id: String): Boolean = session_snapshot_store.has(account_id)
 
-    private fun clear_account_caches(id: String?) {
+    private suspend fun clear_account_caches(id: String?) {
         runCatching { org.astermail.android.mail.ratchet.RatchetStateStore.clear_account(context, id) }
         runCatching { if (id == null) preferences_cache.clear_all() else preferences_cache.clear(id) }
+        runCatching {
+            val unsubscribe_info = database().unsubscribe_info_dao()
+            if (id == null) unsubscribe_info.clear_all() else unsubscribe_info.clear_for_account(id)
+        }
         runCatching { org.astermail.android.ui.mail.favicon_miss_store.clear() }
         runCatching { org.astermail.android.ui.mail.remote_image_cache.clear_account(context, id) }
         runCatching { coil.Coil.imageLoader(context).memoryCache?.clear() }
@@ -1911,18 +1933,78 @@ class AuthRepository @Inject constructor(
         account_store.remove(account_id)
     }
 
-    suspend fun remove_stored_account(account_id: String): Unit = keep_finished_work(Dispatchers.IO) {
-        if (account_id == session_key_store.get_user_id()) return@keep_finished_work
+    private fun inactive_session_tokens(account_id: String): SignOutTokens? = runCatching {
+        if (same_account(account_id, session_key_store.get_user_id())) return@runCatching null
+        val saved = session_snapshot_store.load(account_id) ?: return@runCatching null
+        saved.session_key?.fill(0)
+        saved.passphrase?.fill(0)
+        saved.password_salt?.fill(0)
+        val access = saved.token_access.takeIf { it.isNotEmpty() } ?: return@runCatching null
+        val refresh = saved.token_refresh.takeIf { it.isNotEmpty() }
+        val subjects = listOfNotNull(jwt_subject(access), jwt_subject(refresh))
+        if (subjects.isEmpty() || subjects.any { !same_account(it, account_id) }) return@runCatching null
+        if (access == token_store.access_token) return@runCatching null
+        if (refresh != null && refresh == token_store.refresh_token) return@runCatching null
+        SignOutTokens(access, refresh, saved.csrf_token)
+    }.getOrNull()
+
+    private fun sign_out_removed_sessions(sessions: List<SignOutTokens>) {
+        if (sessions.isEmpty()) return
+        background_scope.launch {
+            sessions.forEach { tokens -> runCatching { notify_removed_session(tokens) } }
+        }
+    }
+
+    private suspend fun clear_inactive_account_data(account_id: String, email: String?) = withContext(NonCancellable) {
         clear_account_caches(account_id)
-        val email = account_store.get_all().firstOrNull { it.id == account_id }?.email
         email?.let { runCatching { trusted_device_store.clear(it) } }
         email?.let { runCatching { org.astermail.android.ui.common.display_address_store.forget(context, it) } }
+        email?.let { runCatching { org.astermail.android.subscriptions.forget_deleted_subscriptions(context, it) } }
         runCatching { identity_pins.get().clear_account(account_id) }
         runCatching { org.astermail.android.mail.ratchet.RecoveryLaneDrops.clear_account(account_id) }
-        runCatching { mail_repository.clear_pending_actions(account_id) }
-        remove_inactive_session(account_id)
-        runCatching { org.astermail.android.crypto.VaultOpenFloor.forget(account_id) }
+        runCatching { mail_repository.forget_own_authored(account_id) }
+        runCatching { mail_repository.forget_seal_marks(account_id) }
+        runCatching { database().contact_cache_dao().clear_for_account(account_id) }
+        runCatching { database().contact_group_cache_dao().clear_for_account(account_id) }
+        runCatching { org.astermail.android.mail.clear_folder_cache_stats(context, account_id) }
+        runCatching { forget_deleted_account_device_recovery(context, account_id) }
+        val outbox_ids = runCatching {
+            database().pending_send_dao().get_owned_by(account_id).map { it.id }
+        }.getOrNull()
+        runCatching { database().pending_send_dao().clear_for_account(account_id) }
+        runCatching { wipe_outbox_attachments(context.filesDir, outbox_ids.orEmpty()) }
+        runCatching { forget_guard_device(account_id) }
+        runCatching { org.astermail.android.ui.drawer.folder_expansion_store.clear(context, account_id) }
+        runCatching { org.astermail.android.ui.drawer.sidebar_show_all_store.clear(context, account_id) }
         Unit
+    }
+
+    private fun drop_removed_contact_sync(account_id: String) {
+        background_scope.launch {
+            runCatching {
+                val sync_accounts = org.astermail.android.contacts.sync.ContactSyncAccounts
+                if (sync_accounts.system_account_for(context, account_id) != null) sync_accounts.reconcile(context)
+            }
+        }
+    }
+
+    suspend fun remove_stored_account(account_id: String): Unit = keep_finished_work(Dispatchers.IO) {
+        if (same_account(account_id, session_key_store.get_user_id())) return@keep_finished_work
+        val tokens = if (same_account(account_id, account_store.get_current_id())) {
+            null
+        } else {
+            inactive_session_tokens(account_id)
+        }
+        tokens?.let { hold_sign_out(it) }
+        val email = account_store.get_all().firstOrNull { it.id == account_id }?.email
+        withContext(NonCancellable) {
+            clear_inactive_account_data(account_id, email)
+            runCatching { mail_repository.clear_pending_actions(account_id) }
+            remove_inactive_session(account_id)
+            runCatching { org.astermail.android.crypto.VaultOpenFloor.forget(account_id) }
+        }
+        sign_out_removed_sessions(listOfNotNull(tokens))
+        drop_removed_contact_sync(account_id)
     }
 
     private fun key_history_limit(): Int {
@@ -2373,9 +2455,23 @@ class AuthRepository @Inject constructor(
                     sign_out(remove_account = true)
                     if (!_is_signed_in.value) break
                 }
+                val leftover_accounts = mutableListOf<StoredAccount>()
+                val leftover_sessions = mutableListOf<SignOutTokens>()
                 SessionRefreshGate.mutex.withLock {
                     restore_deferred_by_lock = false
-                    account_store.get_all().forEach { remove_inactive_session(it.id) }
+                    account_store.get_all().forEach { account ->
+                        inactive_session_tokens(account.id)?.let {
+                            hold_sign_out(it)
+                            leftover_sessions += it
+                        }
+                        leftover_accounts += account
+                        remove_inactive_session(account.id)
+                    }
+                }
+                sign_out_removed_sessions(leftover_sessions)
+                leftover_accounts.forEach { account ->
+                    clear_inactive_account_data(account.id, account.email)
+                    runCatching { mail_repository.clear_pending_actions(account.id) }
                 }
                 clear_account_caches(null)
                 runCatching { org.astermail.android.mail.clear_folder_cache_stats(context, null) }
@@ -2393,55 +2489,62 @@ class AuthRepository @Inject constructor(
         notify_server = { tokens -> notify_server_of_sign_out(tokens, remove_account) },
     )
 
-    private fun sign_out_client(tokens: SignOutTokens): ApiClient {
-        var current = io.ktor.client.plugins.auth.providers.BearerTokens(tokens.access, tokens.refresh)
-        lateinit var client: ApiClient
-        val provider = object : org.astermail.android.api.TokenProvider {
-            override suspend fun load(): io.ktor.client.plugins.auth.providers.BearerTokens = current
-            override suspend fun refresh(): io.ktor.client.plugins.auth.providers.BearerTokens? {
-                val presented = current.refreshToken ?: return null
-                val response = try {
-                    org.astermail.android.api.auth.AuthApiImpl(client).refresh(presented)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Throwable) {
-                    return null
-                }
-                current = io.ktor.client.plugins.auth.providers.BearerTokens(
-                    response.access_token,
-                    response.refresh_token ?: presented,
-                )
-                return current
-            }
-            override suspend fun clear() {}
+    private fun hold_sign_out(tokens: SignOutTokens) {
+        val held = runCatching { pending_sign_outs.hold(tokens) }.getOrDefault(false)
+        if (held) runCatching { schedule_sign_out_retry(tokens.id) }
+    }
+
+    private suspend fun settle_sign_out(tokens: SignOutTokens, plan: SignOutPlan): SignOutOutcome {
+        if (!active_sign_outs.add(tokens.id)) return SignOutOutcome.TryAgain
+        return try {
+            val latest = runCatching { pending_sign_outs.find(tokens.id) }.getOrNull() ?: tokens
+            val outcome = send_sign_out(latest, plan)
+            if (outcome == SignOutOutcome.Ended) runCatching { pending_sign_outs.remove(tokens.id) }
+            outcome
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            SignOutOutcome.TryAgain
+        } finally {
+            active_sign_outs.remove(tokens.id)
         }
-        client = ApiClient(
-            base_url = org.astermail.android.api.BuildConfig.API_BASE_URL,
-            token_provider = provider,
-            initial_csrf = tokens.csrf,
-            allow_cleartext_for_test = org.astermail.android.api.BuildConfig.API_BASE_URL.startsWith("http://"),
-            device_id = org.astermail.android.api.DeviceIdStore.get(context),
-        )
-        return client
     }
 
     private suspend fun notify_server_of_sign_out(tokens: SignOutTokens, remove_account: Boolean) {
-        val client = sign_out_client(tokens)
-        try {
-            val unlink_timeout = if (remove_account) SIGN_OUT_REQUEST_TIMEOUT_MS else ACCOUNT_SLOT_RELEASE_TIMEOUT_MS
-            runCatching {
-                withTimeoutOrNull(unlink_timeout) {
-                    org.astermail.android.api.billing.BillingApiImpl(client).unlink_account_device()
-                }
+        settle_sign_out(
+            tokens,
+            SignOutPlan(
+                release_slot = true,
+                release_timeout_ms = if (remove_account) SIGN_OUT_REQUEST_TIMEOUT_MS else ACCOUNT_SLOT_RELEASE_TIMEOUT_MS,
+                end_timeout_ms = SIGN_OUT_REQUEST_TIMEOUT_MS,
+            ),
+        )
+    }
+
+    private fun is_signed_in_here(account_id: String): Boolean =
+        same_account(account_id, session_key_store.get_user_id()) ||
+            same_account(account_id, jwt_subject(token_store.access_token)) ||
+            session_snapshot_store.has(account_id)
+
+    internal suspend fun retry_pending_sign_outs(entry_id: String? = null): Boolean = withContext(Dispatchers.IO) {
+        var finished = true
+        pending_sign_outs.all().filter { entry_id == null || it.id == entry_id }.forEach { tokens ->
+            val owner = jwt_subject(tokens.access)
+            val may_release = {
+                owner != null && runCatching { !is_signed_in_here(owner) }.getOrDefault(false)
             }
-            runCatching {
-                withTimeoutOrNull(SIGN_OUT_REQUEST_TIMEOUT_MS) {
-                    org.astermail.android.api.auth.AuthApiImpl(client).logout()
-                }
-            }
-        } finally {
-            runCatching { client.close() }
+            val outcome = settle_sign_out(
+                tokens,
+                SignOutPlan(
+                    release_slot = may_release(),
+                    release_timeout_ms = SIGN_OUT_RETRY_TIMEOUT_MS,
+                    end_timeout_ms = SIGN_OUT_RETRY_TIMEOUT_MS,
+                    may_release = may_release,
+                ),
+            )
+            if (outcome != SignOutOutcome.Ended) finished = false
         }
+        finished
     }
 
     @OptIn(coil.annotation.ExperimentalCoilApi::class)
@@ -2464,6 +2567,7 @@ class AuthRepository @Inject constructor(
                     SignOutTokens(access, token_store.refresh_token, api_client.get_csrf())
                 }
             }.getOrNull()
+            tokens?.let { hold_sign_out(it) }
             runCatching { seed_login_salt_record_from_session() }
             runCatching { token_store.clear() }
             runCatching { api_client.clear_csrf() }
@@ -3124,10 +3228,12 @@ class AuthRepository @Inject constructor(
                 }
 
                 val stored = withContext(NonCancellable) {
-                    if (!store_identity_key_in_vault(updated, passphrase_bytes)) {
-                        return@withContext false
+                    val vault = store_identity_key_in_vault(updated, passphrase_bytes)
+                        ?: return@withContext false
+                    write_for_account(owner_id) {
+                        session_key_store.put_identity_key(updated)
+                        absorb_previous_keys_and_keks(vault)
                     }
-                    write_for_account(owner_id) { session_key_store.put_identity_key(updated) }
                 }
 
                 if (!stored) return false
@@ -3149,12 +3255,12 @@ class AuthRepository @Inject constructor(
     private suspend fun store_identity_key_in_vault(
         identity_key: String,
         passphrase: ByteArray,
-    ): Boolean {
+    ): org.json.JSONObject? {
         val outcome = vault_updates.update_identity(vault_updates.with_passphrase(passphrase)) { draft ->
             replace_vault_identity_key(draft.vault, identity_key)
             org.astermail.android.crypto.storage_rotation.VaultEdit.CHANGED
         }
-        return outcome is org.astermail.android.crypto.storage_rotation.VaultUpdateOutcome.Written
+        return (outcome as? org.astermail.android.crypto.storage_rotation.VaultUpdateOutcome.Written)?.vault
     }
 
     @Volatile
@@ -3728,10 +3834,12 @@ class AuthRepository @Inject constructor(
                 ) ?: return false
 
                 val stored = withContext(NonCancellable) {
-                    if (!store_identity_key_in_vault(updated, passphrase_bytes)) {
-                        return@withContext false
+                    val vault = store_identity_key_in_vault(updated, passphrase_bytes)
+                        ?: return@withContext false
+                    write_for_account(owner_id) {
+                        session_key_store.put_identity_key(updated)
+                        absorb_previous_keys_and_keks(vault)
                     }
-                    write_for_account(owner_id) { session_key_store.put_identity_key(updated) }
                 }
                 if (!stored) return false
 

@@ -73,6 +73,15 @@ const val first_run_recovery_delay_ms = 24L * 60L * 60L * 1000L
 const val first_run_plan_delay_ms = 72L * 60L * 60L * 1000L
 const val first_run_recovery_snooze_ms = 3L * 24L * 60L * 60L * 1000L
 const val phrase_prompt_snooze_ms = 7L * 24L * 60L * 60L * 1000L
+const val codes_refresh_snooze_ms = 7L * 24L * 60L * 60L * 1000L
+
+fun should_show_codes_refresh(
+    outdated: Boolean,
+    setup_pending: Boolean,
+    dismissed: Boolean,
+    now_ms: Long,
+    snooze_until_ms: Long,
+): Boolean = outdated && !setup_pending && !dismissed && now_ms >= snooze_until_ms
 
 @Composable
 fun FirstRunSetupSheet(

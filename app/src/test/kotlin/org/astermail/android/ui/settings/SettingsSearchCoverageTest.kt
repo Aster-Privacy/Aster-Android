@@ -48,7 +48,7 @@ class SettingsSearchCoverageTest {
         "security_activity_empty_filter", "smtp_token_address_label", "storage_locked_title",
         "storage_almost_full_title", "storage_locked_description", "storage_almost_full_body",
         "storage_nothing_to_clean", "fix_billing_history_empty", "billing_crypto_resume_title",
-        "billing_crypto_resume_expires", "no_other_devices", "glass_mode_reduced_subtitle",
+        "billing_crypto_resume_expires", "address_change_resume_title", "no_other_devices", "glass_mode_reduced_subtitle",
         "color_theme_default", "color_theme_show_all", "font_option_default", "font_option_system",
         "font_option_system_mono", "integrations", "connected_apps", "slack", "slack_subtitle", "calendar",
         "calendar_subtitle", "zapier", "zapier_subtitle", "webhooks", "manage_webhooks",

@@ -249,6 +249,11 @@ internal fun domain_announcement_host(
     )
 }
 
+internal fun open_announcement_terms(context: Context, open: (String) -> Unit) {
+    if (org.astermail.android.ui.mail.keep_web_link_closed(context, SITE_TERMS_URL)) return
+    open(SITE_TERMS_URL)
+}
+
 @Composable
 internal fun domain_announcement(
     owner: String,
@@ -342,7 +347,7 @@ internal fun domain_announcement(
                     }
                     domain_point(R.string.announcement_new_domain_cx_title, stringResource(R.string.announcement_new_domain_cx_body))
                     domain_point(R.string.announcement_new_domain_terms_title, stringResource(R.string.announcement_new_domain_terms_body))
-                    androidx.compose.material3.TextButton(contentPadding = link_padding, onClick = { uri.openUri(SITE_TERMS_URL) }) {
+                    androidx.compose.material3.TextButton(contentPadding = link_padding, onClick = { open_announcement_terms(context, uri::openUri) }) {
                         Text(stringResource(R.string.announcement_new_domain_terms_action), color = colors.accent_blue)
                     }
                     domain_point(R.string.announcement_new_domain_support_title, stringResource(

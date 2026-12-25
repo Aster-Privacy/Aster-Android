@@ -113,7 +113,11 @@ fun ForwardingRuleEditorScreen(
     val current_base by rememberUpdatedState(base_draft)
     var draft_json by rememberSaveable(rule_id) { mutableStateOf<String?>(null) }
     var initial_json by rememberSaveable(rule_id) { mutableStateOf<String?>(null) }
+    var scope_sent by rememberSaveable(rule_id) { mutableStateOf(false) }
     val draft = remember(draft_json, base_draft) { decode_forwarding_draft(draft_json) ?: base_draft }
+    val initial_draft = remember(rule_id, initial_json, base_draft, scope_sent) {
+        if (rule_id == null || scope_sent) null else decode_forwarding_draft(initial_json) ?: base_draft
+    }
 
     fun edit(transform: (forwarding_draft) -> forwarding_draft) {
         val current = decode_forwarding_draft(draft_json) ?: current_base
@@ -249,7 +253,7 @@ fun ForwardingRuleEditorScreen(
                     modifier = Modifier.padding(bottom = AsterSpacing.sm).testTag("rule_save_error"),
                 )
             }
-            val filter_blocker = forwarding_filter_blocker_of(draft, access)
+            val filter_blocker = forwarding_filter_blocker_of(draft, access, initial_draft)
             val address_blocker = forwarding_address_blocker_of(draft)
             val hint = when {
                 filter_blocker != null -> rule_save_blocker_res(filter_blocker)
@@ -275,7 +279,9 @@ fun ForwardingRuleEditorScreen(
                 enabled = hint == null && !busy,
                 modifier = Modifier.fillMaxWidth().testTag("save_rule"),
                 onClick = {
-                    vm.save(rule_id, forwarding_change_of(draft, access)) { notice ->
+                    val change = forwarding_change_of(draft, access, initial_draft)
+                    if (change.filter != null || change.forward_all != null) scope_sent = true
+                    vm.save(rule_id, change) { notice ->
                         app_toast.show(
                             TopToastState(message = notice ?: saved_text, duration_ms = toast_action_duration_ms),
                         )

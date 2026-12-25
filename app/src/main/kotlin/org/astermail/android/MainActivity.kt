@@ -1146,6 +1146,7 @@ private fun AsterNavHost() {
     }
 
     org.astermail.android.ui.upgrade.ClientUpdatePrompt()
+    if (!is_signed_in_state) org.astermail.android.ui.mail.mail_link_host(warn = true)
     org.astermail.android.ui.upgrade.MailKeyUpgradePrompt(active = is_signed_in_state && keys_settled && !is_locked)
 
     if (is_signed_in_state) {
@@ -1183,6 +1184,12 @@ private fun AsterNavHost() {
         val preferences_sync_vm: org.astermail.android.settings.SettingsViewModel = org.astermail.android.settings.shared_settings_view_model()
         androidx.compose.runtime.LaunchedEffect(is_signed_in_state) {
             preferences_sync_vm.load_preferences()
+        }
+        if (!is_locked) {
+            val link_settings by preferences_sync_vm.state.collectAsStateWithLifecycle()
+            org.astermail.android.ui.mail.mail_link_host(
+                warn = link_settings.preferences?.warn_suspicious_links != false,
+            )
         }
         org.astermail.android.ui.mail.live_sync_host(
             active = !is_locked,
@@ -1384,24 +1391,12 @@ private fun AsterNavHost() {
                     }
                 },
                 on_terms_click = {
-                    try {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse(SITE_TERMS_URL))
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                        )
-                    } catch (_: Throwable) {
-                        org.astermail.android.ui.common.app_toast.show(context.getString(R.string.could_not_open_link))
-                    }
+                    org.astermail.android.ui.common.open_external_url(context, SITE_TERMS_URL)
+                    Unit
                 },
                 on_privacy_click = {
-                    try {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse(SITE_PRIVACY_URL))
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                        )
-                    } catch (_: Throwable) {
-                        org.astermail.android.ui.common.app_toast.show(context.getString(R.string.could_not_open_link))
-                    }
+                    org.astermail.android.ui.common.open_external_url(context, SITE_PRIVACY_URL)
+                    Unit
                 },
             )
         }
@@ -1987,6 +1982,11 @@ private fun AsterNavHost() {
             ProfileScreen(
                 on_back = { back(); Unit },
                 on_open = open_detail,
+                on_open_inbox = {
+                    if (!nav_controller.popBackStack(routes.inbox, inclusive = false)) {
+                        nav_controller.navigate(routes.inbox) { launchSingleTop = true }
+                    }
+                },
             )
         }
         composable(routes.settings_detail("default_sender")) {
@@ -3788,6 +3788,8 @@ private fun InboxWithDrawer(nav_controller: NavHostController) {
     val recovery_snooze_until by theme_vm_inbox.recovery_snooze_until.collectAsStateWithLifecycle()
     val phrase_prompt_snooze_until by theme_vm_inbox.phrase_prompt_snooze_until
         .collectAsStateWithLifecycle()
+    val codes_refresh_snooze_until by theme_vm_inbox.codes_refresh_snooze_until
+        .collectAsStateWithLifecycle()
 
     var recovery_prompt_dismissed by androidx.compose.runtime.saveable.rememberSaveable {
         mutableStateOf(false)
@@ -3827,9 +3829,13 @@ private fun InboxWithDrawer(nav_controller: NavHostController) {
         recovery_methods.has_codes &&
         recovery_methods.codes_remaining <= 3L
 
-    val show_codes_refresh_prompt = !first_run_setup_pending &&
-        settings_state.recovery_codes_outdated &&
-        !codes_refresh_prompt_dismissed
+    val show_codes_refresh_prompt = org.astermail.android.ui.onboarding.should_show_codes_refresh(
+        outdated = settings_state.recovery_codes_outdated,
+        setup_pending = first_run_setup_pending,
+        dismissed = codes_refresh_prompt_dismissed,
+        now_ms = now_ms,
+        snooze_until_ms = codes_refresh_snooze_until,
+    )
 
     val show_phrase_prompt = !show_codes_refresh_prompt &&
         recovery_methods != null &&
@@ -3898,6 +3904,9 @@ private fun InboxWithDrawer(nav_controller: NavHostController) {
                     },
                     on_later = {
                         codes_refresh_prompt_dismissed = true
+                        theme_vm_inbox.snooze_codes_refresh(
+                            org.astermail.android.ui.onboarding.codes_refresh_snooze_ms,
+                        )
                     },
                 )
             } else if (show_phrase_prompt) {

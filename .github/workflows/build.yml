@@ -67,7 +67,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    timeout-minutes: 40
+    timeout-minutes: 70
     env:
       ASTER_UNSIGNED: '1'
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'

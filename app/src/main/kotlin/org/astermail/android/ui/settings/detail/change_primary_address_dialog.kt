@@ -99,6 +99,7 @@ internal fun change_primary_address_dialog(
     alias_addresses: List<String>,
     on_dismiss: () -> Unit,
     on_changed: (String) -> Unit,
+    on_open_inbox: (() -> Unit)? = null,
     vm: PrimaryAddressViewModel = hiltViewModel(),
 ) {
     val colors = AsterMaterial.colors
@@ -209,28 +210,13 @@ internal fun change_primary_address_dialog(
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                             )
-                            eligible_aliases.forEach { alias ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(AsterShapes.control)
-                                        .background(colors.bg_secondary, AsterShapes.control)
-                                        .clickable(role = Role.Button) { vm.use_alias(alias) }
-                                        .padding(
-                                            horizontal = AsterSpacing.md,
-                                            vertical = 10.dp,
-                                        ),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = alias,
-                                        color = colors.text_primary,
-                                        fontSize = 14.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
+                            primary_address_alias_picker(
+                                aliases = eligible_aliases,
+                                selected = eligible_aliases.firstOrNull {
+                                    it.equals(state.new_address, ignoreCase = true)
+                                },
+                                on_select = vm::use_alias,
+                            )
                         }
 
                         AsterTextField(
@@ -434,6 +420,20 @@ internal fun change_primary_address_dialog(
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
+                        Text(
+                            modifier = Modifier
+                                .testTag("address_change_open_inbox")
+                                .clip(SquircleShape(8.dp))
+                                .clickable(enabled = !state.busy, role = Role.Button) {
+                                    on_dismiss()
+                                    on_open_inbox?.invoke()
+                                }
+                                .padding(vertical = 4.dp),
+                            text = stringResource(R.string.address_change_open_inbox),
+                            color = if (state.busy) colors.text_tertiary else colors.accent_blue,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
                         state.status?.let { status ->
                             Text(text = status, color = colors.text_secondary, fontSize = 13.sp)
                         }
@@ -530,7 +530,10 @@ internal fun change_primary_address_dialog(
                     AsterDialogOutlineButton(
                         label = stringResource(R.string.cancel),
                         enabled = !state.busy,
-                        onClick = on_dismiss,
+                        onClick = {
+                            vm.cancel_pending()
+                            on_dismiss()
+                        },
                     )
                     AsterDialogPrimaryButton(
                         label = stringResource(R.string.address_change_title),

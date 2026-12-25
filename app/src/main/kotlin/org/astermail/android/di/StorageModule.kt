@@ -49,6 +49,7 @@ import org.astermail.android.storage.search.AsterDatabase
 import org.astermail.android.storage.search.MessageBodyDao
 import org.astermail.android.storage.search.MessageBodyIndexDao
 import org.astermail.android.storage.search.ThreadSnapshotDao
+import org.astermail.android.storage.subscriptions.UnsubscribeInfoDao
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -84,6 +85,11 @@ object StorageModule {
     @Singleton
     fun provide_contact_group_cache_dao(database: AsterDatabase): ContactGroupCacheDao =
         database.contact_group_cache_dao()
+
+    @Provides
+    @Singleton
+    fun provide_unsubscribe_info_dao(database: AsterDatabase): UnsubscribeInfoDao =
+        database.unsubscribe_info_dao()
 
     @Provides
     @Singleton
@@ -173,7 +179,9 @@ object StorageModule {
     }
 
     fun delete_retired_prefs(context: Context) {
-        org.astermail.android.mail.InboundSealOpener.RETIRED_FLOOR_PREFS_FILES.forEach { name ->
+        val retired = org.astermail.android.mail.InboundSealOpener.RETIRED_FLOOR_PREFS_FILES +
+            org.astermail.android.subscriptions.RETIRED_INFO_PREFS_FILE
+        retired.forEach { name ->
             runCatching { context.deleteSharedPreferences(name) }
         }
     }

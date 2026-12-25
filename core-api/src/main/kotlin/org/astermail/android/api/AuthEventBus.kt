@@ -21,12 +21,21 @@
 
 package org.astermail.android.api
 
+import kotlinx.coroutines.asContextElement
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.withContext
 
 object AuthEventBus {
+    private val signals_suppressed = ThreadLocal<Boolean>()
+
+    suspend fun <T> without_signals(block: suspend () -> T): T =
+        withContext(signals_suppressed.asContextElement(value = true)) { block() }
+
+    private fun suppressed(): Boolean = signals_suppressed.get() == true
+
     private val _unauthorized = MutableSharedFlow<Unit>(
         replay = 1,
         extraBufferCapacity = 4,
@@ -36,6 +45,7 @@ object AuthEventBus {
     val unauthorized: SharedFlow<Unit> = _unauthorized.asSharedFlow()
 
     fun emit_unauthorized() {
+        if (suppressed()) return
         _unauthorized.tryEmit(Unit)
     }
 
@@ -47,6 +57,7 @@ object AuthEventBus {
     val suspended: SharedFlow<Unit> = _suspended.asSharedFlow()
 
     fun emit_suspended() {
+        if (suppressed()) return
         _suspended.tryEmit(Unit)
     }
 }

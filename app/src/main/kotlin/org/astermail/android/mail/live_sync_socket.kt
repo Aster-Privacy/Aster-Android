@@ -47,12 +47,15 @@ import org.astermail.android.api.auth.SessionRefresher
 import org.astermail.android.contacts.sync.ContactSyncAccounts
 import org.astermail.android.contacts.sync.contact_sync_entry_point
 import org.astermail.android.notifications.websocket_url_for
+import org.astermail.android.security.LockdownStore
 import org.astermail.android.storage.TokenStore
 import org.json.JSONObject
 import java.time.Duration
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.random.Random
+
+internal fun live_socket_allowed(lockdown: Boolean): Boolean = !lockdown
 
 enum class LiveSyncEvent { connected, mail_changed, new_mail, folders_changed, tags_changed, family_changed }
 
@@ -191,6 +194,7 @@ class LiveSyncSocket @Inject constructor(
         var attempt = 0
         var last_refresh_ms = 0L
         while (currentCoroutineContext().isActive) {
+            if (!live_socket_allowed(LockdownStore.is_enabled(context))) return
             val token = runCatching { TokenStore(context).access_token }.getOrNull()
             if (token.isNullOrBlank()) return
             var authenticated = false

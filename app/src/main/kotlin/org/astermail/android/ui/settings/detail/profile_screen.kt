@@ -80,6 +80,7 @@ import java.io.ByteArrayOutputStream
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.ui.text.style.TextAlign
 import compose.icons.tablericons.At
+import compose.icons.tablericons.Mail
 import compose.icons.tablericons.Lock
 import compose.icons.tablericons.Eye
 import compose.icons.tablericons.Calendar
@@ -125,6 +126,7 @@ import org.astermail.android.ui.settings.join_launched
 fun ProfileScreen(
     on_back: () -> Unit,
     on_open: (id: String) -> Unit = {},
+    on_open_inbox: (() -> Unit)? = null,
 ) {
     val colors = AsterMaterial.colors
     val vm: SettingsViewModel = shared_settings_view_model()
@@ -474,6 +476,7 @@ fun ProfileScreen(
                         on_click = {
                             address_menu_open = false
                             when {
+                                address_state.has_pending_change -> show_address_dialog = true
                                 address_state.eligibility_failed -> {
                                     address_vm.load_eligibility()
                                     show_address_locked = true
@@ -487,6 +490,18 @@ fun ProfileScreen(
                         },
                     )
                 }
+            }
+            if (address_state.has_pending_change) {
+                settings_row_gap()
+                detail_row(
+                    title = stringResource(R.string.address_change_resume_title),
+                    subtitle = stringResource(
+                        R.string.address_change_resume_subtitle,
+                        address_state.pending_address,
+                    ),
+                    icon = TablerIcons.Mail,
+                    on_click = { show_address_dialog = true },
+                )
             }
             settings_row_gap()
             val display_locked = owned_state.display_address_loaded && !owned_state.display_address_entitled
@@ -605,6 +620,7 @@ fun ProfileScreen(
                     vm.load_aliases(force = true)
                     address_vm.load_eligibility()
                 },
+                on_open_inbox = on_open_inbox,
                 vm = address_vm,
             )
         }

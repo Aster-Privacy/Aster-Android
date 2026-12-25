@@ -176,6 +176,7 @@ class ComposeActivity :
                     compose_locked_overlay()
                 } else {
                     org.astermail.android.ui.common.sending_limit_host()
+                    org.astermail.android.ui.mail.mail_link_host(warn = true)
                 }
             }
         }

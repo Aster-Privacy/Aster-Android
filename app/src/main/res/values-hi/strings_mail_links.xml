@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="export_folders_unavailable">आपके फ़ोल्डर लोड नहीं हो सके, इसलिए कुछ भी निर्यात नहीं हुआ। अपना कनेक्शन जांचें और फिर से कोशिश करें।</string>
+    <string name="export_locked_folders_left_out">लॉक किए गए फ़ोल्डर के संदेश इस निर्यात में शामिल नहीं हैं।</string>
+    <string name="scan_folders_unavailable">आपके फ़ोल्डर लोड नहीं हो सके, इसलिए जांच नहीं हुई। अपना कनेक्शन जांचें और फिर से कोशिश करें।</string>
+    <string name="scan_locked_folders_left_out">पासवर्ड से सुरक्षित फ़ोल्डर के संदेशों की जांच नहीं हुई।</string>
+    <string name="mail_link_lockdown_title">लॉकडाउन मोड में लिंक नहीं खुलते</string>
+    <string name="mail_link_lockdown_body">लॉकडाउन मोड लिंक बंद रखता है ताकि साइट आपका IP पता न देख सके। आप इसकी जगह पता कॉपी कर सकते हैं।</string>
+</resources>

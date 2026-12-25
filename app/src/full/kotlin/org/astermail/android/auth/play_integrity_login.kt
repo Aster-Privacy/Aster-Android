@@ -58,7 +58,7 @@ object PlayIntegrityLogin {
                 response.token().takeIf { it.isNotBlank() }?.let { LoginIntegrity(token = it, nonce = nonce) }
             }
         } catch (t: Throwable) {
-            Log.w(TAG, "integrity token unavailable", t)
+            if (org.astermail.android.BuildConfig.DEBUG) Log.w(TAG, "integrity token unavailable", t)
             null
         }
     }
@@ -78,7 +78,7 @@ object PlayIntegrityLogin {
                         .await()
                 }
             } catch (t: Throwable) {
-                Log.w(TAG, "integrity provider unavailable", t)
+                if (org.astermail.android.BuildConfig.DEBUG) Log.w(TAG, "integrity provider unavailable", t)
                 null
             }
             provider = prepared

@@ -33,8 +33,10 @@ import org.astermail.android.storage.contacts.ContactGroupCacheDao
 import org.astermail.android.storage.contacts.ContactGroupCacheEntity
 import org.astermail.android.storage.outbox.PendingSendDao
 import org.astermail.android.storage.outbox.PendingSendEntity
+import org.astermail.android.storage.subscriptions.UnsubscribeInfoDao
+import org.astermail.android.storage.subscriptions.UnsubscribeInfoEntity
 
-const val aster_database_version = 27
+const val aster_database_version = 28
 
 data class schema_column(val table: String, val name: String, val definition: String)
 
@@ -149,6 +151,13 @@ const val create_contact_cache =
         "`revision` INTEGER, " +
         "PRIMARY KEY(`account_id`, `id`))"
 
+const val create_unsubscribe_info_cache =
+    "CREATE TABLE IF NOT EXISTS `unsubscribe_info_cache` (" +
+        "`account_id` TEXT NOT NULL, " +
+        "`sender_token` TEXT NOT NULL, " +
+        "`payload` TEXT NOT NULL, " +
+        "PRIMARY KEY(`account_id`, `sender_token`))"
+
 const val create_contact_group_cache =
     "CREATE TABLE IF NOT EXISTS `contact_group_cache` (" +
         "`account_id` TEXT NOT NULL, " +
@@ -251,6 +260,7 @@ val migration_statements: Map<Int, List<String>> = mapOf(
         create_message_body_index_received,
         create_message_body_fts,
     ) + create_message_body_fts_triggers,
+    28 to listOf(create_unsubscribe_info_cache),
 )
 
 private fun has_table(db: SupportSQLiteDatabase, table: String): Boolean =
@@ -300,6 +310,7 @@ private fun step_migration(to_version: Int): Migration = object : Migration(to_v
         ContactGroupCacheEntity::class,
         MessageBodyIndexEntity::class,
         MessageBodyFtsEntity::class,
+        UnsubscribeInfoEntity::class,
     ],
     version = aster_database_version,
     exportSchema = false,
@@ -314,6 +325,7 @@ abstract class AsterDatabase : RoomDatabase() {
     abstract fun contact_cache_dao(): ContactCacheDao
     abstract fun contact_group_cache_dao(): ContactGroupCacheDao
     abstract fun message_body_index_dao(): MessageBodyIndexDao
+    abstract fun unsubscribe_info_dao(): UnsubscribeInfoDao
 
     companion object {
         val migration_1_2 = step_migration(2)
@@ -342,6 +354,7 @@ abstract class AsterDatabase : RoomDatabase() {
         val migration_24_25 = step_migration(25)
         val migration_25_26 = step_migration(26)
         val migration_26_27 = step_migration(27)
+        val migration_27_28 = step_migration(28)
 
         val all_migrations: Array<Migration> = arrayOf(
             migration_1_2,
@@ -370,6 +383,7 @@ abstract class AsterDatabase : RoomDatabase() {
             migration_24_25,
             migration_25_26,
             migration_26_27,
+            migration_27_28,
         )
     }
 }

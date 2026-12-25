@@ -43,6 +43,8 @@ android {
             buildConfigField("boolean", "REFUSE_UNGENERATED_RECOVERY_BACKUP", "false")
             buildConfigField("boolean", "REFUSE_SHORT_RECOVERY_CODES", "false")
             buildConfigField("boolean", "ENFORCE_REMEMBERED_HANDSHAKE_FLOOR", "true")
+            buildConfigField("boolean", "ENFORCE_MINIMUM_HANDSHAKE_VERSION", "false")
+            buildConfigField("long", "MINIMUM_HANDSHAKE_SINCE_MS", "0L")
             buildConfigField("boolean", "MOVE_ARCHIVED_CODE_WRAPS", "false")
             buildConfigField("boolean", "FOLD_VAULT_HISTORY", "false")
         }
@@ -53,6 +55,8 @@ android {
             buildConfigField("boolean", "REFUSE_UNGENERATED_RECOVERY_BACKUP", "false")
             buildConfigField("boolean", "REFUSE_SHORT_RECOVERY_CODES", "false")
             buildConfigField("boolean", "ENFORCE_REMEMBERED_HANDSHAKE_FLOOR", "true")
+            buildConfigField("boolean", "ENFORCE_MINIMUM_HANDSHAKE_VERSION", "false")
+            buildConfigField("long", "MINIMUM_HANDSHAKE_SINCE_MS", "0L")
             buildConfigField("boolean", "MOVE_ARCHIVED_CODE_WRAPS", "false")
             buildConfigField("boolean", "FOLD_VAULT_HISTORY", "false")
         }
@@ -62,8 +66,8 @@ android {
         applicationId = "org.astermail.android"
         minSdk = 26
         targetSdk = 36
-        versionCode = 253
-        versionName = "1.0.49"
+        versionCode = 258
+        versionName = "1.0.54"
 
         testInstrumentationRunner = "org.astermail.android.StrictMainThreadRunner"
         vectorDrawables { useSupportLibrary = true }

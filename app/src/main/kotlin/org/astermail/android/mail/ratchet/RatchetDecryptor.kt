@@ -549,11 +549,15 @@ class RatchetDecryptor @Inject constructor(
             val can_bootstrap = recipient.ephemeral_key != null
 
             var state = state_store.load(conversation_id)
+            val loaded_state = state
+            val archived = pending_archived_sessions(conversation_id, loaded_state)
             val state_loaded_locally = state != null
             val locally_committed = state?.key_committed == true
-            val loaded_dh_chains = state?.let { loaded ->
-                setOfNotNull(loaded.dh_remote_public) + loaded.skipped_message_keys.map { it.dh_public }
-            }.orEmpty()
+            val loaded_dh_chains = (listOfNotNull(loaded_state) + archived).flatMapTo(HashSet<String>()) { known ->
+                listOfNotNull(known.dh_remote_public) +
+                    known.skipped_message_keys.map { it.dh_public } +
+                    known.consumed_message_keys.map { it.dh_public }
+            }
             val established_identity_key = session_peer_key(state)
             val bootstrap_already_accepted = can_bootstrap && runCatching {
                 identity_pins.is_replayed_bootstrap(conversation_id, recipient.ephemeral_key.orEmpty())
@@ -562,10 +566,11 @@ class RatchetDecryptor @Inject constructor(
             if (state != null && is_fresh_bootstrap && !replayed_bootstrap) {
                 state = null
             }
-            if (state == null) {
+            var archived_opening = if (state == null) open_archived(archived, loaded_state, recipient) else null
+            if (state == null && archived_opening == null) {
                 val from_server = syncer.fetch_from_server(conversation_id)
                 if (from_server != null) {
-                    state = from_server
+                    state = RatchetStateMerge.pending_copy(from_server, archived)
                 }
             }
 
@@ -584,11 +589,20 @@ class RatchetDecryptor @Inject constructor(
                     decrypt_error = e
                 }
             }
+            if (plaintext == null && archived_opening == null) {
+                archived_opening = open_archived(archived, loaded_state, recipient)
+            }
+            if (archived_opening != null) {
+                state = archived_opening.first
+                plaintext = archived_opening.second
+                chained = true
+                decrypt_error = null
+            }
 
             val forced = forced_recovery_active()
             if (plaintext == null && (decrypt_error != null || forced) && state_loaded_locally && !is_fresh_bootstrap) {
                 val refreshed = try {
-                    syncer.fetch_from_server(conversation_id)
+                    syncer.fetch_from_server(conversation_id)?.let { RatchetStateMerge.pending_copy(it, archived) }
                 } catch (c: kotlinx.coroutines.CancellationException) {
                     throw c
                 } catch (_: Throwable) {
@@ -620,7 +634,9 @@ class RatchetDecryptor @Inject constructor(
                 null
             }
             val unverified_sender = plaintext == null && claims_account_bound && verified_sender_fingerprint == null
-            if (plaintext == null && can_bootstrap && !unverified_sender) {
+            val below_minimum = plaintext == null && can_bootstrap &&
+                MinimumHandshake.refuses_opening(recipient.x3dh_v, received_at_us)
+            if (plaintext == null && can_bootstrap && !unverified_sender && !below_minimum) {
                 val tried = mutableSetOf<String>()
                 val account_binding = verified_sender_fingerprint?.let { account_binding_for(it, matched_address) }
                 var recovered = decrypt_with_key_sets(
@@ -666,6 +682,11 @@ class RatchetDecryptor @Inject constructor(
                 }
             }
             val bootstrapped = bootstrap_claim != null
+            val stays_archived = chained && state?.let { opened ->
+                opened !== loaded_state &&
+                    archived.any { RatchetStateMerge.same_session(it, opened) } &&
+                    !RatchetStateMerge.archived_session_supersedes(opened, loaded_state)
+            } == true
             var floor_unknown = false
             var opened_by: String? = null
             var replayed_delivery = false
@@ -714,7 +735,9 @@ class RatchetDecryptor @Inject constructor(
                             judge_delivery(recipient, message_id, sender_email, conversation_id, record = true, proven_sender = it)
                         }
                     }
-                    saved_state?.let { state_store.save(it) }
+                    saved_state?.let {
+                        if (stays_archived) state_store.archive(it) else state_store.save_replacing(loaded_state, it)
+                    }
                     if (bootstrapped) {
                         consume_pq_prekey(recipient)
                         consume_ec_one_time_prekey(recipient)
@@ -737,6 +760,12 @@ class RatchetDecryptor @Inject constructor(
                         delivery_identity = delivery_identity(envelope, sender_email, our_addresses),
                     )
                     return@with_lock escrowed.plaintext
+                }
+                val copy_below_minimum = can_bootstrap &&
+                    MinimumHandshake.refuses_recovery_copy(recipient.header.v, received_at_us)
+                if (below_minimum || copy_below_minimum) {
+                    decrypt_error?.let { throw it }
+                    return@with_lock null
                 }
                 val recovered = try_recovery_lane(
                     recipient,
@@ -851,7 +880,7 @@ class RatchetDecryptor @Inject constructor(
                 identity_key,
                 session_bound = session_key != null,
                 matched_address,
-                adopt_rotation = session_key != null,
+                adopt_rotation = session_key != null && !stays_archived,
             )
             val standing = if (stored_continuity != SenderIdentityContinuity.KNOWN || bootstrapped) {
                 sender_key_standing(sender_email, identity_key, received_at_us)
@@ -1018,10 +1047,12 @@ class RatchetDecryptor @Inject constructor(
                 }
             }
 
-            if (continuity == SenderIdentityContinuity.CHANGED) {
-                flag_sender_rotation(conversation_id, sender_email, identity_key)
-            } else if (trusted_sighting) {
-                remember_sender_identity(sender_email, identity_key)
+            if (!stays_archived) {
+                if (continuity == SenderIdentityContinuity.CHANGED) {
+                    flag_sender_rotation(conversation_id, sender_email, identity_key)
+                } else if (trusted_sighting) {
+                    remember_sender_identity(sender_email, identity_key)
+                }
             }
             settle(resolved, unconfirmed_sender, final_state, downgraded_from_account_bound, sender_held)
             upload_escrow(
@@ -1040,9 +1071,41 @@ class RatchetDecryptor @Inject constructor(
                     continuity = continuity,
                 ),
             )
-            syncer.sync(conversation_id, final_state)
+            if (!stays_archived) syncer.sync(conversation_id, final_state)
             resolved
         }
+    }
+
+    private suspend fun pending_archived_sessions(
+        conversation_id: String,
+        active: RatchetState?,
+    ): List<RatchetState> {
+        val archived = state_store.load_archived(conversation_id)
+        return archived.map { entry ->
+            RatchetStateMerge.pending_copy(entry, listOfNotNull(active) + archived.filterNot { it === entry })
+        }
+    }
+
+    private fun open_archived(
+        archived: List<RatchetState>,
+        active: RatchetState?,
+        recipient: RatchetRecipientData,
+    ): Pair<RatchetState, String>? {
+        val header = recipient.header
+        val held_by_active = active?.skipped_message_keys.orEmpty().any {
+            it.dh_public == header.dh_public && it.message_number == header.message_number
+        }
+        if (held_by_active) return null
+        for (session in archived) {
+            try {
+                return session to DoubleRatchet.decrypt(session, recipient)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+                continue
+            }
+        }
+        return null
     }
 
     private suspend fun judge_delivery(

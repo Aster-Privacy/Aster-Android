@@ -30,17 +30,17 @@ import org.junit.Test
 class PgpSignatureMergeTest {
 
     @Test
-    fun a_signature_replaces_the_absence_of_one() {
+    fun an_unverified_signature_does_not_cover_an_unsigned_part() {
         assertEquals(
-            PgpSignatureStatus.UNVERIFIED,
+            PgpSignatureStatus.NONE,
             merge_pgp_signature(PgpSignatureStatus.NONE, PgpSignatureStatus.UNVERIFIED),
         )
     }
 
     @Test
-    fun a_verified_signature_outranks_an_unverified_one() {
+    fun a_verified_signature_does_not_cover_an_unverified_part() {
         assertEquals(
-            PgpSignatureStatus.VALID,
+            PgpSignatureStatus.UNVERIFIED,
             merge_pgp_signature(PgpSignatureStatus.UNVERIFIED, PgpSignatureStatus.VALID),
         )
     }
@@ -54,11 +54,28 @@ class PgpSignatureMergeTest {
     }
 
     @Test
-    fun a_weaker_status_never_downgrades_a_stronger_one() {
+    fun a_verified_signature_does_not_cover_an_unsigned_part() {
         assertEquals(
-            PgpSignatureStatus.VALID,
+            PgpSignatureStatus.NONE,
             merge_pgp_signature(PgpSignatureStatus.VALID, PgpSignatureStatus.NONE),
         )
+    }
+
+    @Test
+    fun two_verified_parts_stay_verified() {
+        assertEquals(
+            PgpSignatureStatus.VALID,
+            merge_pgp_signature(PgpSignatureStatus.VALID, PgpSignatureStatus.VALID),
+        )
+    }
+
+    @Test
+    fun the_order_of_the_parts_does_not_matter() {
+        for (first in PgpSignatureStatus.entries) {
+            for (second in PgpSignatureStatus.entries) {
+                assertEquals(merge_pgp_signature(first, second), merge_pgp_signature(second, first))
+            }
+        }
     }
 
     @Test

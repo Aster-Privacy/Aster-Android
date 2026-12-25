@@ -79,6 +79,7 @@ class PrimaryAddressFreeMoveTest {
         api,
         mockk<AuthRepository>(relaxed = true),
         key_store,
+        pending_primary_address_store(memory_pending_primary_address_storage()),
     )
 
     @Before
@@ -225,6 +226,25 @@ class PrimaryAddressFreeMoveTest {
         assertTrue(state.can_continue_from_pick)
         assertTrue(state.offers_alias("robinlee@aster.me"))
         assertFalse(state.offers_alias("someone@aster.me"))
+    }
+
+    @Test
+    fun `picking an alias enables continue while its check is still running`() = runTest(dispatcher) {
+        coEvery { api.get_eligibility() } returns response(false, any_name)
+        coEvery { api.check_availability(any()) } coAnswers { kotlinx.coroutines.awaitCancellation() }
+        val vm = view_model()
+        vm.load_eligibility()
+        advanceUntilIdle()
+        vm.go_to_pick()
+        advanceUntilIdle()
+
+        vm.use_alias("someone@aster.me")
+        advanceUntilIdle()
+
+        val state = vm.state.value
+        assertEquals("someone@aster.me", state.new_address)
+        assertTrue(state.checking)
+        assertTrue(state.can_continue_from_pick)
     }
 
     @Test

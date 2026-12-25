@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="export_folders_unavailable">无法加载你的文件夹，因此未导出任何内容。请检查网络连接，然后重试。</string>
+    <string name="export_locked_folders_left_out">此次导出不包含已锁定文件夹中的邮件。</string>
+    <string name="scan_folders_unavailable">无法加载你的文件夹，因此未进行扫描。请检查网络连接，然后重试。</string>
+    <string name="scan_locked_folders_left_out">受密码保护的文件夹中的邮件未被扫描。</string>
+    <string name="mail_link_lockdown_title">锁定模式下链接不会打开</string>
+    <string name="mail_link_lockdown_body">锁定模式会保持链接关闭，使网站无法看到你的 IP 地址。你可以改为复制地址。</string>
+</resources>

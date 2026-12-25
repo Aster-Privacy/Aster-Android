@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="export_folders_unavailable">No se pudieron cargar tus carpetas, así que no se exportó nada. Comprueba tu conexión e inténtalo de nuevo.</string>
+    <string name="export_locked_folders_left_out">Los mensajes de las carpetas bloqueadas no se incluyen en esta exportación.</string>
+    <string name="scan_folders_unavailable">No se pudieron cargar tus carpetas, así que no se hizo el análisis. Comprueba tu conexión e inténtalo de nuevo.</string>
+    <string name="scan_locked_folders_left_out">Los mensajes de las carpetas protegidas con contraseña no se analizaron.</string>
+    <string name="mail_link_lockdown_title">Los enlaces no se abren en el modo de bloqueo</string>
+    <string name="mail_link_lockdown_body">El modo de bloqueo mantiene los enlaces cerrados para que el sitio no vea tu dirección IP. Puedes copiar la dirección en su lugar.</string>
+</resources>

@@ -42,6 +42,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+private const val ROW_DELETE_PATH = "/crypto/v1/ratchet/plaintexts/delete"
+
 class StorageRotationTest {
 
     private fun key(seed: Int): ByteArray = ByteArray(32) { (seed + it).toByte() }
@@ -265,7 +267,7 @@ class StorageRotationTest {
 
         override suspend fun post(path: String, body: JsonElement): ApiReply {
             val obj = body as JsonObject
-            if (path == ESCROW_DELETE_PATH) {
+            if (path == ROW_DELETE_PATH) {
                 obj["message_ids"].as_array().forEach { id ->
                     val value = (id as JsonPrimitive).content
                     deleted.add(value)
@@ -319,7 +321,9 @@ class StorageRotationTest {
         assertEquals(ResealRunStatus.DONE, first.status)
         assertEquals(1, finished)
         assertEquals(3, server.upserts)
-        assertEquals(listOf("m5"), server.deleted)
+        assertTrue(server.deleted.isEmpty())
+        assertEquals("lost", opens(key(240), "m5", server.rows.getValue("m5")))
+        assertEquals(1, first.counts.unreadable)
         assertNull(store.snapshot())
         assertEquals("one", opens(fresh_key, "m1", server.rows.getValue("m1")))
         assertEquals("two", opens(fresh_key, "v3:m2", server.rows.getValue("v3:m2")))
@@ -348,6 +352,39 @@ class StorageRotationTest {
             steps = listOf(escrow_step),
         )
         assertEquals(ResealRunStatus.NOT_NEEDED, third.status)
+    }
+
+    @Test
+    fun a_row_under_a_missing_key_is_kept_and_resealed_once_the_key_returns() = runBlocking {
+        val missing_key = key(240)
+        val server = EscrowServer()
+        seal_escrow(server, missing_key, "m5", "kept")
+        val before = server.rows.getValue("m5")
+        val without_key = run_storage_reseal(
+            view = pending_view(),
+            api = server,
+            store = MemoryProgressStore(),
+            finish = { StorageRekeyFinish.DONE },
+            still_current = { true },
+            sleep = {},
+            steps = listOf(escrow_step),
+        )
+        assertEquals(ResealRunStatus.DONE, without_key.status)
+        assertEquals(1, without_key.counts.unreadable)
+        assertTrue(server.deleted.isEmpty())
+        assertEquals(before, server.rows["m5"])
+        val restored = pending_view().let { it.copy(prior_keys = it.prior_keys + encode_b64(missing_key)) }
+        val with_key = run_storage_reseal(
+            view = restored,
+            api = server,
+            store = MemoryProgressStore(),
+            finish = { StorageRekeyFinish.DONE },
+            still_current = { true },
+            sleep = {},
+            steps = listOf(escrow_step),
+        )
+        assertEquals(1, with_key.counts.resealed)
+        assertEquals("kept", opens(fresh_key, "m5", server.rows.getValue("m5")))
     }
 
     @Test

@@ -32,12 +32,14 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 import org.astermail.android.auth.vault_identity_key
 import org.astermail.android.auth.vault_older_identity_keys
+import org.astermail.android.crypto.storage_rotation.absorb_vault_markers
 import org.astermail.android.storage.SessionKeyStore
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -135,5 +137,96 @@ class ImportedMailOlderIdentityKeyTest {
         val opened = repo.decrypt_envelope_identity_key(ciphertext, nonce)
 
         assertEquals(envelope_json, String(opened, Charsets.UTF_8))
+    }
+
+    private fun retire_older_mail_forms() {
+        session_key_store.put_user_id("user-a")
+        absorb_vault_markers(
+            session_key_store,
+            JSONObject().put("mail_legacy_retired", JSONObject().put("v", 1).put("at", "2026-11-17T00:00:00Z")),
+        )
+        assertTrue(session_key_store.mail_legacy_retired())
+    }
+
+    private fun absorb_keys(vault: JSONObject) {
+        session_key_store.put_identity_key(vault_identity_key(vault))
+        session_key_store.put_previous_keys(vault_older_identity_keys(vault))
+    }
+
+    private fun encoded(nonce: ByteArray): String = java.util.Base64.getEncoder().encodeToString(nonce)
+
+    @Test
+    fun mail_imported_under_an_older_identity_key_opens_with_the_marker_set() {
+        absorb_keys(vault_after_address_added())
+        retire_older_mail_forms()
+        val (ciphertext, nonce) = seal_import(old_identity_key, envelope_json)
+
+        val opened = repo.decrypt_envelope_identity_key(ciphertext, nonce)
+
+        assertEquals(envelope_json, String(opened, Charsets.UTF_8))
+    }
+
+    @Test
+    fun legacy_identity_key_list_opens_imported_mail_with_the_marker_set() {
+        session_key_store.put_identity_key(new_identity_key)
+        session_key_store.put_legacy_identity_keys(listOf(old_identity_key))
+        retire_older_mail_forms()
+        val (ciphertext, nonce) = seal_import(old_identity_key, envelope_json)
+
+        val opened = repo.decrypt_envelope_identity_key(ciphertext, nonce)
+
+        assertEquals(envelope_json, String(opened, Charsets.UTF_8))
+    }
+
+    @Test
+    fun mail_imported_under_the_current_identity_key_opens_with_the_marker_set() {
+        absorb_keys(vault_after_address_added())
+        retire_older_mail_forms()
+        val (ciphertext, nonce) = seal_import(new_identity_key, envelope_json)
+
+        val opened = repo.decrypt_envelope_identity_key(ciphertext, nonce)
+
+        assertEquals(envelope_json, String(opened, Charsets.UTF_8))
+    }
+
+    @Test
+    fun a_placeholder_older_key_is_refused_with_the_marker_set() {
+        session_key_store.put_identity_key(new_identity_key)
+        session_key_store.put_previous_keys(listOf("undefined", "null", ""))
+        session_key_store.put_legacy_identity_keys(listOf("undefined", "null", ""))
+        retire_older_mail_forms()
+
+        for (placeholder in listOf("undefined", "null", "")) {
+            val (ciphertext, nonce) = seal_import(placeholder, envelope_json)
+            assertThrows(IllegalStateException::class.java) {
+                repo.decrypt_envelope_identity_key(ciphertext, nonce)
+            }
+        }
+    }
+
+    @Test
+    fun migration_reseals_mail_held_under_an_older_identity_key() {
+        absorb_keys(vault_after_address_added())
+        val (ciphertext, nonce) = seal_import(old_identity_key, envelope_json)
+
+        for (marker_set in listOf(false, true)) {
+            if (marker_set) retire_older_mail_forms()
+            val crypto = repo.mail_legacy_crypto()
+            val record = crypto.classify_envelope(ciphertext, encoded(nonce))
+            assertTrue(record is StoredRecord.Legacy)
+            val resealed = crypto.reseal_envelope((record as StoredRecord.Legacy).plaintext)!!
+            assertTrue(crypto.classify_envelope(resealed.encrypted, resealed.nonce) is StoredRecord.Current)
+        }
+    }
+
+    @Test
+    fun migration_reseals_attachment_details_held_under_an_older_identity_key() {
+        absorb_keys(vault_after_address_added())
+        retire_older_mail_forms()
+        val (ciphertext, nonce) = seal_import(old_identity_key, """{"filename":"a.pdf"}""")
+
+        val record = repo.mail_legacy_crypto().classify_attachment_meta(ciphertext, encoded(nonce))
+
+        assertTrue(record is StoredRecord.Legacy)
     }
 }

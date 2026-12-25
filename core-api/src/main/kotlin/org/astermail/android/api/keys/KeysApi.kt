@@ -105,6 +105,7 @@ data class AccountKeyCapabilityFlags(
     val format_writes: Boolean,
     val data_conversion: Boolean,
     val device_recovery: Boolean = false,
+    val sealed_passkey_names: Boolean = false,
 )
 
 data class AccountDataConversionStatus(
@@ -529,6 +530,7 @@ fun parse_account_key_capabilities(body: String): AccountKeyCapabilityFlags {
         format_writes = json_boolean_true(element["format_writes"]),
         data_conversion = json_boolean_true(element["data_conversion"]),
         device_recovery = json_boolean_true(element["device_recovery"]),
+        sealed_passkey_names = json_boolean_true(element["sealed_passkey_names"]),
     )
 }
 

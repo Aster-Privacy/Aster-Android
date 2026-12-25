@@ -21,15 +21,10 @@
 
 package org.astermail.android.crypto.storage_rotation
 
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonPrimitive
-
 const val ESCROW_LIST_PATH = "/crypto/v1/ratchet/plaintexts"
 const val ESCROW_UPSERT_PATH = "/crypto/v1/ratchet/plaintext"
-const val ESCROW_DELETE_PATH = "/crypto/v1/ratchet/plaintexts/delete"
 private const val ESCROW_PAGE_SIZE = 500
 private const val ESCROW_WRITES_PER_PAUSE = 25
-private const val ESCROW_DELETE_BATCH = 500
 private const val MAX_ESCROW_PAGES = 10_000
 private const val ESCROW_BOUND_PREFIX = "v3:"
 
@@ -78,17 +73,6 @@ fun open_escrow_row(keys: ResealKeys, message_id: String, ciphertext_b64: String
     return EscrowOpen.Unreadable
 }
 
-private suspend fun delete_unreadable_escrow(ctx: ResealContext, message_ids: List<String>) {
-    if (message_ids.isEmpty()) return
-    val still_current = ctx.still_current ?: return
-    if (!still_current()) return
-    for (batch in message_ids.chunked(ESCROW_DELETE_BATCH)) {
-        val body = json_object("message_ids" to JsonArray(batch.map { JsonPrimitive(it) }))
-        val outcome = send_batch(ctx, "escrow_delete") { ctx.api.post(ESCROW_DELETE_PATH, body) }
-        if (outcome == BatchOutcome.OK) ctx.counts.deleted += batch.size
-    }
-}
-
 val escrow_step: ResealStep = object : ResealStep {
     override val name = "escrow"
 
@@ -102,7 +86,6 @@ val escrow_step: ResealStep = object : ResealStep {
                 if (!cursor.isNullOrEmpty()) append("&cursor=").append(url_component(cursor!!))
             }
             val data = get_required(ctx, "$ESCROW_LIST_PATH?$query", "escrow_list").as_object()
-            val unreadable = ArrayList<String>()
             var writes = 0
             for (row in data.objects("entries")) {
                 val message_id = row.str("message_id") ?: continue
@@ -115,7 +98,6 @@ val escrow_step: ResealStep = object : ResealStep {
                     EscrowOpen.Unreadable -> {
                         if (!ctx.keys.hold_unreadable) {
                             ctx.counts.unreadable += 1
-                            unreadable.add(message_id)
                         } else if (ctx.escrow_holds?.observe_unreadable(message_id, row.str("encrypted_plaintext"), row.str("plaintext_nonce")) != true) {
                             ctx.counts.unreadable += 1
                         }
@@ -147,7 +129,6 @@ val escrow_step: ResealStep = object : ResealStep {
                 writes += 1
                 if (writes % ESCROW_WRITES_PER_PAUSE == 0) pause_between_batches(ctx)
             }
-            delete_unreadable_escrow(ctx, unreadable)
             ctx.escrow_holds?.save()
             cursor = data.str("next_cursor")
             if (cursor.isNullOrEmpty()) {

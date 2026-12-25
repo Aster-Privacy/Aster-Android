@@ -357,6 +357,7 @@ data class SealedRuleItem(
     val encrypted_envelope: String,
     val envelope_nonce: String,
     val message_ts: String? = null,
+    val created_at: String? = null,
     val has_attachments: Boolean = false,
     val size_bytes: Long? = null,
     val spam_score: Double? = null,
