@@ -2087,7 +2087,11 @@ fun MailDetailScreen(
                             on_track = { _, _, _ -> },
                             access_token = settings_vm.get_access_token(),
                             on_link_click = { url ->
-                                if (!url.startsWith("aster:") || is_system_sender) pending_link = url
+                                if (!url.startsWith("aster:")) {
+                                    open_mail_link(url)
+                                } else if (is_system_sender) {
+                                    pending_link = url
+                                }
                             },
                             on_image_click = { src -> lightbox_src = src },
                             on_unsubscribe = { info ->
@@ -2126,26 +2130,21 @@ fun MailDetailScreen(
                                         show_toast(context.getString(R.string.could_not_unsubscribe))
                                         return@launch
                                     }
+                                    val open_unsubscribe_link = { opened_toast: String? ->
+                                        open_mail_link(manual_url) { result ->
+                                            if (result == MailLinkResult.opened) {
+                                                record_unsubscribed()
+                                                opened_toast?.let { show_toast(it) }
+                                            } else {
+                                                dismissed_unsub_ids = dismissed_unsub_ids - msg.id
+                                                if (result == MailLinkResult.failed) {
+                                                    show_toast(context.getString(R.string.could_not_unsubscribe))
+                                                }
+                                            }
+                                        }
+                                    }
                                     if (is_web_unsubscribe_url(manual_url)) {
-                                        val opened = try {
-                                            context.startActivity(
-                                                Intent(Intent.ACTION_VIEW, Uri.parse(manual_url))
-                                                    .addCategory(Intent.CATEGORY_BROWSABLE)
-                                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                                            )
-                                            true
-                                        } catch (cancelled: CancellationException) {
-                                            throw cancelled
-                                        } catch (_: Throwable) {
-                                            false
-                                        }
-                                        if (opened) {
-                                            record_unsubscribed()
-                                            show_toast(context.getString(R.string.unsubscribe_opened_in_browser))
-                                        } else {
-                                            dismissed_unsub_ids = dismissed_unsub_ids - msg.id
-                                            show_toast(context.getString(R.string.could_not_unsubscribe))
-                                        }
+                                        open_unsubscribe_link(context.getString(R.string.unsubscribe_opened_in_browser))
                                         return@launch
                                     }
                                     app_toast.show(
@@ -2153,20 +2152,7 @@ fun MailDetailScreen(
                                             message = context.getString(R.string.unsubscribe_manual_required),
                                             undo_label = context.getString(R.string.open_unsubscribe_page),
                                             duration_ms = 15000L,
-                                            on_undo = {
-                                                try {
-                                                    context.startActivity(
-                                                        Intent(Intent.ACTION_VIEW, Uri.parse(manual_url))
-                                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                                                    )
-                                                    record_unsubscribed()
-                                                } catch (cancelled: CancellationException) {
-                                                    throw cancelled
-                                                } catch (_: Throwable) {
-                                                    dismissed_unsub_ids = dismissed_unsub_ids - msg.id
-                                                    show_toast(context.getString(R.string.could_not_unsubscribe))
-                                                }
-                                            },
+                                            on_undo = { open_unsubscribe_link(null) },
                                         ),
                                     )
                                 }
@@ -3338,66 +3324,6 @@ private fun detail_overlays(
         LaunchedEffect(aster_path) {
             pending_link = null
             on_navigate?.invoke(aster_path)
-        }
-    }
-
-    if (current_link != null && !current_link.startsWith("aster:")) {
-        val link = current_link
-        val open_external_link = {
-            pending_link = null
-            if (!is_safe_external_url(link)) {
-                show_toast(context.getString(R.string.could_not_open_link))
-            } else {
-                try {
-                    context.startActivity(
-                        Intent(Intent.ACTION_VIEW, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                    )
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Throwable) {
-                    show_toast(context.getString(R.string.could_not_open_link))
-                }
-            }
-        }
-        if (org.astermail.android.family.parse_family_invite(link) != null) {
-            LaunchedEffect(link) {
-                pending_link = null
-                context.startActivity(
-                    Intent(Intent.ACTION_VIEW, Uri.parse(link), context, org.astermail.android.MainActivity::class.java)
-                        .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-                )
-            }
-        } else if (settings_state.preferences?.warn_suspicious_links == false) {
-            LaunchedEffect(link) { open_external_link() }
-        } else {
-            org.astermail.android.design.components.AsterAlertDialog(
-                on_dismiss = { pending_link = null },
-                title = stringResource(R.string.open_external_link),
-                message = stringResource(R.string.leaving_aster_warning),
-                confirm_label = stringResource(R.string.open),
-                cancel_label = stringResource(R.string.cancel),
-                on_confirm = open_external_link,
-                extra_content = {
-                    external_link_destination_card(
-                        link = link,
-                        on_copy = {
-                            var copied = false
-                            copy_external_link(
-                                link = link,
-                                write_clip = { label, text ->
-                                    write_to_clipboard(context, android.content.ClipData.newPlainText(label, text))
-                                },
-                                on_copied = {
-                                    copied = true
-                                    show_toast(context.getString(R.string.link_copied))
-                                },
-                                on_failed = { show_copy_failed_toast(context) },
-                            )
-                            copied
-                        },
-                    )
-                },
-            )
         }
     }
 
@@ -7576,7 +7502,6 @@ private fun info_banner(
     }
 }
 
-private val safe_external_schemes = setOf("http", "https", "mailto", "tel")
 private val safe_unsubscribe_schemes = setOf("https", "mailto")
 
 internal fun copy_external_link(
@@ -7586,11 +7511,6 @@ internal fun copy_external_link(
     on_failed: () -> Unit,
 ) {
     if (write_clip("link", link)) on_copied() else on_failed()
-}
-
-private fun is_safe_external_url(url: String): Boolean {
-    val scheme = runCatching { Uri.parse(url).scheme?.lowercase() }.getOrNull() ?: return false
-    return scheme in safe_external_schemes
 }
 
 private fun is_safe_unsubscribe_url(url: String): Boolean {

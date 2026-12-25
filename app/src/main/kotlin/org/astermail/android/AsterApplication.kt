@@ -316,6 +316,7 @@ class AsterApplication : Application(), ImageLoaderFactory, androidx.work.Config
             runCatching { org.astermail.android.notifications.MailPollingWorker.enqueue(this) }
             runCatching { org.astermail.android.auth.PendingSignOutWorker.enqueue_if_needed(this) }
             runCatching {
+                org.astermail.android.notifications.PersistentPushService.watch_lockdown(this)
                 org.astermail.android.notifications.PersistentPushService.start_if_enabled(this)
             }
             runCatching { org.astermail.android.notifications.UnifiedPushState.sync_registration(this) }

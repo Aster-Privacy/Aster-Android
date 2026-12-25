@@ -91,7 +91,6 @@ import org.astermail.android.mail.extraction.receipt_review_store_for
 import org.astermail.android.mail.extraction.write_receipt_banner_collapsed
 import org.astermail.android.security.safe_sender_name
 import org.astermail.android.ui.common.app_toast
-import org.astermail.android.ui.common.open_external_url
 import org.astermail.android.ui.common.remember_copy_action
 import java.util.Locale
 
@@ -244,16 +243,12 @@ private fun order_details_card(
     val view_url = purchase?.receipt_url
     val copied_text = stringResource(R.string.copied_to_clipboard)
     val tracking_label = stringResource(R.string.order_card_tracking_number)
-    val could_not_open = stringResource(R.string.could_not_open_link)
     val privacy_text = stringResource(R.string.receipt_card_privacy)
     val saved_text = stringResource(R.string.receipt_card_review_saved)
     val thanks_text = stringResource(R.string.receipt_card_review_thanks)
     val payment_text = when {
         purchase?.card_last_four != null -> stringResource(R.string.receipt_card_card_ending_in, purchase.card_last_four)
         else -> purchase?.payment_method
-    }
-    val open_link: (String) -> Unit = { url ->
-        if (!open_external_url(context, url)) app_toast.show(could_not_open)
     }
     val show_once: (String) -> Unit = { text ->
         if (app_toast.state.value?.message != text) app_toast.show(text)
@@ -449,7 +444,7 @@ private fun order_details_card(
                             receipt_link_button(
                                 label = stringResource(R.string.order_card_track_package),
                                 test_tag = "order_card_track_package",
-                                on_click = { open_link(tracking_url) },
+                                on_click = { open_mail_link(tracking_url) },
                             )
                         }
                         if (view_url != null) {
@@ -458,7 +453,7 @@ private fun order_details_card(
                                     if (is_receipt) R.string.receipt_card_view_receipt else R.string.order_card_view_order,
                                 ),
                                 test_tag = "order_card_view_order",
-                                on_click = { open_link(view_url) },
+                                on_click = { open_mail_link(view_url) },
                             )
                         }
                         Spacer(Modifier.weight(1f))

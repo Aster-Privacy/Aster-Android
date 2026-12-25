@@ -188,27 +188,22 @@ fun MailingListsScreen(
     LaunchedEffect(state.manual_prompt) {
         val prompt = state.manual_prompt ?: return@LaunchedEffect
         vm.dismiss_manual_prompt()
-        val open_prompt_url: () -> Boolean = {
-            try {
-                context.startActivity(
-                    android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(prompt.url))
-                        .addCategory(android.content.Intent.CATEGORY_BROWSABLE)
-                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
-                )
-                true
-            } catch (_: android.content.ActivityNotFoundException) {
-                false
-            } catch (_: SecurityException) {
-                false
+        val open_prompt_link = { opened_toast: String? ->
+            open_mail_link(prompt.url) { result ->
+                when (result) {
+                    MailLinkResult.opened -> {
+                        vm.confirm_manual_unsubscribe(prompt)
+                        opened_toast?.let { org.astermail.android.ui.common.app_toast.show(it) }
+                    }
+                    MailLinkResult.failed -> org.astermail.android.ui.common.app_toast.show(
+                        context.getString(R.string.could_not_unsubscribe),
+                    )
+                    MailLinkResult.closed -> Unit
+                }
             }
         }
         if (is_web_unsubscribe_url(prompt.url)) {
-            if (open_prompt_url()) {
-                vm.confirm_manual_unsubscribe(prompt)
-                org.astermail.android.ui.common.app_toast.show(context.getString(R.string.unsubscribe_opened_in_browser))
-            } else {
-                org.astermail.android.ui.common.app_toast.show(context.getString(R.string.could_not_unsubscribe))
-            }
+            open_prompt_link(context.getString(R.string.unsubscribe_opened_in_browser))
             return@LaunchedEffect
         }
         org.astermail.android.ui.common.app_toast.show(
@@ -216,14 +211,7 @@ fun MailingListsScreen(
                 message = context.getString(R.string.unsubscribe_manual_required),
                 undo_label = context.getString(R.string.open_unsubscribe_page),
                 duration_ms = 15000L,
-                on_undo = {
-                    val opened = open_prompt_url()
-                    if (opened) {
-                        vm.confirm_manual_unsubscribe(prompt)
-                    } else {
-                        org.astermail.android.ui.common.app_toast.show(context.getString(R.string.could_not_unsubscribe))
-                    }
-                },
+                on_undo = { open_prompt_link(null) },
             ),
         )
     }

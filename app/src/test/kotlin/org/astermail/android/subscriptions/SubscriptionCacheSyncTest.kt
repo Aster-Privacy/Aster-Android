@@ -34,7 +34,11 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.astermail.android.api.ApiError
+import org.astermail.android.api.subscriptions.DeleteSubscriptionsRequest
+import org.astermail.android.api.subscriptions.DeleteSubscriptionsResult
 import org.astermail.android.api.subscriptions.EncryptedSubscriptionCache
+import org.astermail.android.api.subscriptions.MailingListSubscription
 import org.astermail.android.api.subscriptions.SaveEncryptedSubscriptionCacheRequest
 import org.astermail.android.api.subscriptions.SaveEncryptedSubscriptionCacheResult
 import org.astermail.android.api.subscriptions.SubscriptionsApi
@@ -342,5 +346,119 @@ class SubscriptionCacheSyncTest {
         coEvery { api.get_encrypted_cache() } throws IllegalStateException("offline")
         assertEquals(local, SubscriptionCacheSync(api, keys, store).sync_tombstones())
         coVerify(exactly = 0) { api.save_encrypted_cache(any()) }
+    }
+
+    private val scanned = DiscoveredSubscription(
+        sender_email = "scan@shop.example",
+        sender_name = "Shop",
+        domain = "shop.example",
+        email_count = 3,
+        last_received = "2026-12-10T00:00:00Z",
+        unsubscribe_link = "https://shop.example/u",
+        list_unsubscribe_header = null,
+        category = "newsletter",
+    )
+    private val server_record = MailingListSubscription(
+        id = "s1",
+        sender_email = "server@shop.example",
+        last_received = "2026-12-10T00:00:00Z",
+    )
+
+    private fun readable_keys(identity_key: String = web_identity_key): SessionKeyStore {
+        val keys = mockk<SessionKeyStore>()
+        every { keys.get_identity_key() } returns identity_key
+        every { keys.get_previous_keys() } returns null
+        every { keys.get_decrypt_keks() } returns emptyList()
+        every { keys.public_constants_retired() } returns false
+        return keys
+    }
+
+    private fun empty_deletions(): DeletedSubscriptionsStore {
+        val store = mockk<DeletedSubscriptionsStore>(relaxed = true)
+        every { store.tombstones() } returns emptyMap()
+        return store
+    }
+
+    private fun sealed_cache(value: String): EncryptedSubscriptionCache {
+        val (cipher, nonce) = seal_subscription_cache(value.toByteArray(), web_identity_key)
+        return EncryptedSubscriptionCache(cipher, nonce)
+    }
+
+    private fun opened_senders(request: SaveEncryptedSubscriptionCacheRequest): List<String> {
+        val plaintext = open_subscription_cache(
+            request.encrypted_subscriptions,
+            request.subscriptions_nonce,
+            listOf(web_identity_key),
+            emptyList(),
+        )
+        return senders(parse(String(plaintext!!)))
+    }
+
+    @Test
+    fun scan_results_are_saved_only_in_the_encrypted_cache() = runTest {
+        val api = mockk<SubscriptionsApi>()
+        val remote = sealed_cache("""{"subscriptions":[{"sender_email":"keep@shop.example"}]}""")
+        val saved = slot<SaveEncryptedSubscriptionCacheRequest>()
+        coEvery { api.get_encrypted_cache() } returns remote
+        coEvery { api.save_encrypted_cache(capture(saved)) } returns SaveEncryptedSubscriptionCacheResult(true)
+        val result = SubscriptionCacheSync(api, readable_keys(), empty_deletions())
+            .store_scan_results(listOf(scanned), is_full_scan = true)
+        assertEquals(SubscriptionCacheSave.saved, result.save)
+        assertEquals(setOf("scan@shop.example"), result.new_senders)
+        assertEquals(listOf("keep@shop.example", "scan@shop.example"), opened_senders(saved.captured))
+        assertEquals(remote.subscriptions_nonce, saved.captured.expected_nonce)
+        coVerify(exactly = 0) { api.track_subscription(any()) }
+    }
+
+    @Test
+    fun a_newer_copy_from_another_device_is_merged() = runTest {
+        val api = mockk<SubscriptionsApi>()
+        val requests = mutableListOf<SaveEncryptedSubscriptionCacheRequest>()
+        coEvery { api.get_encrypted_cache() } returnsMany listOf(
+            sealed_cache("""{"subscriptions":[]}"""),
+            sealed_cache("""{"subscriptions":[{"sender_email":"late@shop.example"}]}"""),
+        )
+        coEvery { api.save_encrypted_cache(capture(requests)) } throws ApiError.Conflict("changed") andThen
+            SaveEncryptedSubscriptionCacheResult(true)
+        val result = SubscriptionCacheSync(api, readable_keys(), empty_deletions())
+            .store_scan_results(listOf(scanned), is_full_scan = true)
+        assertEquals(SubscriptionCacheSave.saved, result.save)
+        assertEquals(listOf("late@shop.example", "scan@shop.example"), opened_senders(requests.last()))
+    }
+
+    @Test
+    fun an_unreadable_cache_is_not_replaced() = runTest {
+        val api = mockk<SubscriptionsApi>()
+        coEvery { api.get_encrypted_cache() } returns sealed_cache("""{"subscriptions":[]}""")
+        val result = SubscriptionCacheSync(api, readable_keys("another-key"), empty_deletions())
+            .store_scan_results(listOf(scanned), is_full_scan = true)
+        assertEquals(SubscriptionCacheSave.failed, result.save)
+        coVerify(exactly = 0) { api.save_encrypted_cache(any()) }
+    }
+
+    @Test
+    fun server_records_are_removed_after_they_are_saved() = runTest {
+        val api = mockk<SubscriptionsApi>()
+        val removed = slot<DeleteSubscriptionsRequest>()
+        coEvery { api.get_encrypted_cache() } returns EncryptedSubscriptionCache()
+        coEvery { api.save_encrypted_cache(any()) } returns SaveEncryptedSubscriptionCacheResult(true)
+        coEvery { api.delete_senders(capture(removed)) } returns DeleteSubscriptionsResult(success = true, deleted = 1L)
+        val moved = SubscriptionCacheSync(api, readable_keys(), empty_deletions())
+            .move_server_records(listOf(server_record)) { null }
+        assertEquals(setOf("server@shop.example"), moved)
+        assertEquals(listOf("server@shop.example"), removed.captured.sender_emails)
+    }
+
+    @Test
+    fun server_records_stay_when_the_save_does_not_succeed() = runTest {
+        val api = mockk<SubscriptionsApi>()
+        coEvery { api.get_encrypted_cache() } returns EncryptedSubscriptionCache()
+        coEvery { api.save_encrypted_cache(any()) } throws IllegalStateException("offline")
+        val moved = runCatching {
+            SubscriptionCacheSync(api, readable_keys(), empty_deletions())
+                .move_server_records(listOf(server_record)) { null }
+        }.getOrDefault(emptySet())
+        assertTrue(moved.isEmpty())
+        coVerify(exactly = 0) { api.delete_senders(any()) }
     }
 }

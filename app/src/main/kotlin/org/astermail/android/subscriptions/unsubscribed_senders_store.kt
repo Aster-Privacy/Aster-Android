@@ -38,7 +38,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.astermail.android.api.subscriptions.SubscriptionsApi
 import org.astermail.android.api.subscriptions.TrackSubscriptionRequest
-import org.astermail.android.api.subscriptions.UnsubscribeRequest
 import org.astermail.android.mail.MailRepository
 
 private const val PREFS_NAME = "aster_unsubscribed_senders"
@@ -130,6 +129,7 @@ internal fun build_unsubscribe_track_request(
 class UnsubscribedSendersStore @Inject constructor(
     private val api: SubscriptionsApi,
     private val repository: MailRepository,
+    private val cache_sync: SubscriptionCacheSync,
     @ApplicationContext private val context: Context,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -218,9 +218,14 @@ class UnsubscribedSendersStore @Inject constructor(
                 } catch (_: Throwable) {
                     null
                 } ?: return@launch
+                val entries = cache_sync.sync_subscriptions().entries
                 if (account_key_for(account_email()) != account_key) return@launch
-                update(account_key) { _, current_pending ->
-                    server_tokens to (current_pending - server_tokens)
+                val known_tokens = server_tokens + entries.orEmpty()
+                    .filter { it.is_unsubscribed }
+                    .map { unsubscribed_sender_token(token_key, account, it.sender_email) }
+                update(account_key) { current_confirmed, current_pending ->
+                    val next_confirmed = if (entries == null) current_confirmed + known_tokens else known_tokens
+                    next_confirmed to (current_pending - next_confirmed)
                 }
                 synchronized(lock) {
                     if (loaded_account_key == account_key) {
@@ -262,14 +267,6 @@ class UnsubscribedSendersStore @Inject constructor(
         }
     }
 
-    fun mark_unsubscribed(sender_email: String) {
-        val account_key = ensure_loaded()
-        val token = token_for(sender_email)
-        update(account_key) { current_confirmed, current_pending ->
-            (current_confirmed + token) to (current_pending - token)
-        }
-    }
-
     fun mark_active(sender_email: String) {
         val account_key = ensure_loaded()
         val token = token_for(sender_email)
@@ -299,17 +296,22 @@ class UnsubscribedSendersStore @Inject constructor(
             repeat(RECORD_ATTEMPTS) { attempt ->
                 if (account_key_for(account_email()) != account_key) return@launch
                 val recorded = try {
-                    val tracked = api.track_subscription(request)
-                    tracked.subscription_id.isNotBlank() &&
-                        api.unsubscribe(
-                            UnsubscribeRequest(tracked.subscription_id, method = "manual"),
-                        ).success
+                    cache_sync.set_sender_status(
+                        request.sender_email,
+                        unsubscribed = true,
+                        details = UnsubscribedSenderDetails(
+                            sender_name = request.sender_name.orEmpty(),
+                            unsubscribe_link = request.unsubscribe_link,
+                            list_unsubscribe_header = request.list_unsubscribe_header,
+                        ),
+                    )
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Throwable) {
-                    false
+                    SubscriptionCacheSave.failed
                 }
-                if (recorded) {
+                if (recorded == SubscriptionCacheSave.unwritable) return@launch
+                if (recorded == SubscriptionCacheSave.saved) {
                     update(account_key) { current_confirmed, current_pending ->
                         if (token in current_pending) {
                             (current_confirmed + token) to (current_pending - token)

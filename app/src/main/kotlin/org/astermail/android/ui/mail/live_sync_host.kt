@@ -21,11 +21,15 @@
 
 package org.astermail.android.ui.mail
 
+import android.content.SharedPreferences
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -41,6 +45,7 @@ import org.astermail.android.mail.live_sync_hub
 import org.astermail.android.mail.live_sync_next_step
 import org.astermail.android.mail.live_sync_poll_due
 import org.astermail.android.mail.live_sync_poll_interval_ms
+import org.astermail.android.security.LockdownStore
 
 private const val LIVE_SYNC_START_GRACE_MS = 5_000L
 
@@ -70,7 +75,16 @@ fun live_sync_host(
     val family_changed by rememberUpdatedState(on_family_changed)
     val connected by rememberUpdatedState(on_connected)
     val lifecycle_owner = LocalLifecycleOwner.current
-    LaunchedEffect(lifecycle_owner, socket) {
+    var lockdown by remember(context) { mutableStateOf(LockdownStore.is_enabled(context)) }
+    DisposableEffect(context) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+            lockdown = LockdownStore.is_enabled(context)
+        }
+        LockdownStore.register_listener(context, listener)
+        lockdown = LockdownStore.is_enabled(context)
+        onDispose { LockdownStore.unregister_listener(context, listener) }
+    }
+    LaunchedEffect(lifecycle_owner, socket, lockdown) {
         lifecycle_owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             live_sync_hub.reset_activity()
             coroutineScope {

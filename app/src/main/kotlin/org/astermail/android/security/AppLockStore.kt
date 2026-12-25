@@ -175,6 +175,17 @@ class AppLockStore @Inject constructor(
     private val _is_locked = MutableStateFlow(marker_present())
     val is_locked: StateFlow<Boolean> = _is_locked.asStateFlow()
 
+    init {
+        if (_is_locked.value) clear_kept_images()
+    }
+
+    private fun clear_kept_images() {
+        seal_off_main {
+            runCatching { org.astermail.android.ui.mail.evict_email_image_cache() }
+            runCatching { org.astermail.android.ui.mail.remote_image_cache.clear_all(context) }
+        }
+    }
+
     private val _reveal_started = MutableStateFlow(false)
     val reveal_started: StateFlow<Boolean> = _reveal_started.asStateFlow()
 
@@ -290,6 +301,7 @@ class AppLockStore @Inject constructor(
         runCatching { context.getSystemService(android.app.NotificationManager::class.java)?.cancelAll() }
         runCatching { org.astermail.android.folders.folder_lock_store.lock_all() }
         org.astermail.android.mail.message_preloader.clear()
+        clear_kept_images()
     }
 
     fun lock() {

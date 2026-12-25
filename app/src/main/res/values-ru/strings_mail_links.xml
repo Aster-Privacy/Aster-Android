@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="export_folders_unavailable">Не удалось загрузить папки, поэтому ничего не экспортировано. Проверьте подключение и повторите попытку.</string>
+    <string name="export_locked_folders_left_out">Письма из заблокированных папок не включены в этот экспорт.</string>
+    <string name="scan_folders_unavailable">Не удалось загрузить папки, поэтому сканирование не выполнено. Проверьте подключение и повторите попытку.</string>
+    <string name="scan_locked_folders_left_out">Письма в папках, защищённых паролем, не проверены.</string>
+    <string name="mail_link_lockdown_title">В режиме блокировки ссылки не открываются</string>
+    <string name="mail_link_lockdown_body">Режим блокировки не открывает ссылки, чтобы сайт не увидел ваш IP-адрес. Вместо этого вы можете скопировать адрес.</string>
+</resources>

@@ -26,6 +26,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.webkit.WebViewCompat
+import org.astermail.android.ui.mail.keep_web_link_closed
 
 object TranslationRuntime {
     const val MIN_WEBVIEW_MAJOR = 91
@@ -61,9 +62,11 @@ object TranslationRuntime {
         try {
             context.startActivity(market)
         } catch (_: ActivityNotFoundException) {
+            val store_page = "https://play.google.com/store/apps/details?id=$name"
+            if (keep_web_link_closed(context, store_page)) return
             runCatching {
                 context.startActivity(
-                    Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$name"))
+                    Intent(Intent.ACTION_VIEW, Uri.parse(store_page))
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 )
             }
