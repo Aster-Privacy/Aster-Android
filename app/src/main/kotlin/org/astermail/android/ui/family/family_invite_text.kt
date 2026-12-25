@@ -109,12 +109,26 @@ internal fun invite_date(
     }.getOrNull()
 }
 
+internal data class confirm_reason(@StringRes val text: Int, val argument: String? = null)
+
+internal fun confirm_reason_texts(invitation: FamilyInvitation): List<confirm_reason> = buildList {
+    invitation.replaces_plan?.let { add(confirm_reason(replaced_plan_text(it), it.name)) }
+    if (invitation.shares_main_address) {
+        add(confirm_reason(R.string.family_invite_shares_address, invitation.account_address))
+    }
+    if (invitation.open_link) add(confirm_reason(R.string.family_invite_open_link))
+    if (invitation.require_two_factor) add(confirm_reason(R.string.family_invite_two_factor))
+}
+
 @Composable
 internal fun confirm_reasons(invitation: FamilyInvitation): List<String> = buildList {
-    invitation.replaces_plan?.let { add(stringResource(replaced_plan_text(it), it.name)) }
-    if (invitation.shares_main_address) {
-        add(stringResource(R.string.family_invite_shares_address, invitation.account_address))
+    confirm_reason_texts(invitation).forEach { reason ->
+        val argument = reason.argument
+        add(if (argument == null) stringResource(reason.text) else stringResource(reason.text, argument))
     }
-    if (invitation.open_link) add(stringResource(R.string.family_invite_open_link))
-    if (invitation.require_two_factor) add(stringResource(R.string.family_invite_two_factor))
+    invitation.retention_rule?.let { rule ->
+        add(stringResource(R.string.family_rule_join))
+        addAll(rule_lines(rule))
+        addAll(accept_lines(rule))
+    }
 }

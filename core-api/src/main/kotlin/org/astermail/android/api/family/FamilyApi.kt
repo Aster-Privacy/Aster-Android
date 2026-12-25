@@ -31,6 +31,7 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 import org.astermail.android.api.ApiClient
 import org.astermail.android.api.ApiError
 
@@ -107,6 +108,9 @@ const val FAMILY_OTHER_FAMILY_CODE = "FAMILY_OTHER_FAMILY"
 const val FAMILY_FULL_CODE = "FAMILY_FULL"
 const val FAMILY_UNAVAILABLE_CODE = "FAMILY_UNAVAILABLE"
 const val FAMILY_CONFIRMATION_REQUIRED_CODE = "FAMILY_CONFIRMATION_REQUIRED"
+const val FAMILY_RULE_CHANGED_CODE = "FAMILY_RULE_CHANGED"
+const val FAMILY_CONSENT_CHANGED_CODE = "FAMILY_CONSENT_CHANGED"
+const val FAMILY_CONSENT_CANCELLED_CODE = "FAMILY_CONSENT_CANCELLED"
 
 class FamilyAccountChanged : IllegalStateException("account changed")
 
@@ -114,6 +118,13 @@ class FamilyAccountChanged : IllegalStateException("account changed")
 data class FamilyReplacedPlan(
     val name: String = "",
     val billing: String = "",
+)
+
+@Serializable
+data class FamilyRetentionRule(
+    val version: Long,
+    val trash_days: Int? = null,
+    val spam_days: Int? = null,
 )
 
 @Serializable
@@ -132,6 +143,8 @@ data class FamilyInvitation(
     val shares_main_address: Boolean = false,
     val replaces_plan: FamilyReplacedPlan? = null,
     val current_owner_name: String? = null,
+    val retention_rule: FamilyRetentionRule? = null,
+    val ending_plans_key: String? = null,
 )
 
 @Serializable
@@ -155,13 +168,61 @@ data class FamilyInvitePreview(
 )
 
 @Serializable
+data class FamilyMemberRetention(
+    val trash_retention_days: Int? = null,
+    val spam_retention_days: Int? = null,
+    val sent_retention_days: Int? = null,
+    val all_mail_retention_days: Int? = null,
+    val enforce_on_members: Boolean = false,
+    val plan_rule: FamilyRetentionRule? = null,
+    val state: String? = null,
+    val needs_answer: Boolean = false,
+    val limit_starts_at: String? = null,
+)
+
+@Serializable
+data class FamilyConsentRequest(
+    val id: String,
+    val kind: String = "",
+    val description: String? = null,
+    val admin_username: String? = null,
+    val created_at: String? = null,
+    val expires_at: String? = null,
+    val responded: Boolean = false,
+    val accepted: Boolean? = null,
+    val change: JsonElement? = null,
+    val payload_hash: String? = null,
+    val status: String = "pending",
+)
+
+@Serializable
+data class FamilyConsentAnswered(
+    val status: String = "",
+)
+
+@Serializable
+internal class FamilyRuleAnswerRequest(val version: Long, val accepted: Boolean)
+
+@Serializable
+internal class FamilyConsentAnswerRequest(val accepted: Boolean, val payload_hash: String? = null)
+
+@Serializable
 internal class FamilyLinkStatusRequest(val token: String)
 
 @Serializable
-internal class FamilyJoinRequest(val token: String, val confirmed: Boolean)
+internal class FamilyJoinRequest(
+    val token: String,
+    val confirmed: Boolean? = null,
+    val accepted_rule_version: Long? = null,
+    val ending_plans_key: String? = null,
+)
 
 @Serializable
-internal class FamilyAcceptRequest(val confirmed: Boolean)
+internal class FamilyAcceptRequest(
+    val confirmed: Boolean,
+    val accepted_rule_version: Long? = null,
+    val ending_plans_key: String? = null,
+)
 
 interface FamilyApi {
     suspend fun list_shared_mailboxes(): ListSharedMailboxesResponse = ListSharedMailboxesResponse()
@@ -171,13 +232,36 @@ interface FamilyApi {
     suspend fun list_invitations(): ListFamilyInvitationsResponse = ListFamilyInvitationsResponse()
     suspend fun invitation_status(link_token: String): FamilyInvitation = throw ApiError.NotFoundError
     suspend fun preview_invitation(link_token: String): FamilyInvitePreview = throw ApiError.NotFoundError
-    suspend fun join_with_link(link_token: String, confirmed: Boolean, still_current: () -> Boolean): FamilyJoined =
-        throw ApiError.NotFoundError
-    suspend fun accept_invitation(id: String, confirmed: Boolean, still_current: () -> Boolean): FamilyJoined =
-        throw ApiError.NotFoundError
+    suspend fun join_with_link(
+        link_token: String,
+        confirmed: Boolean?,
+        accepted_rule_version: Long? = null,
+        ending_plans_key: String? = null,
+        still_current: () -> Boolean,
+    ): FamilyJoined = throw ApiError.NotFoundError
+    suspend fun accept_invitation(
+        id: String,
+        confirmed: Boolean,
+        accepted_rule_version: Long? = null,
+        ending_plans_key: String? = null,
+        still_current: () -> Boolean,
+    ): FamilyJoined = throw ApiError.NotFoundError
     suspend fun decline_invitation(id: String, still_current: () -> Boolean) {
         throw ApiError.NotFoundError
     }
+    suspend fun member_retention(): FamilyMemberRetention = throw ApiError.NotFoundError
+    suspend fun answer_retention(
+        version: Long,
+        accepted: Boolean,
+        still_current: () -> Boolean,
+    ): FamilyMemberRetention = throw ApiError.NotFoundError
+    suspend fun list_consent_requests(): List<FamilyConsentRequest> = emptyList()
+    suspend fun answer_consent_request(
+        id: String,
+        accepted: Boolean,
+        payload_hash: String?,
+        still_current: () -> Boolean,
+    ): FamilyConsentAnswered = throw ApiError.NotFoundError
 }
 
 class FamilyApiImpl(private val client: ApiClient) : FamilyApi {
@@ -220,22 +304,71 @@ class FamilyApiImpl(private val client: ApiClient) : FamilyApi {
 
     override suspend fun join_with_link(
         link_token: String,
-        confirmed: Boolean,
+        confirmed: Boolean?,
+        accepted_rule_version: Long?,
+        ending_plans_key: String?,
         still_current: () -> Boolean,
     ): FamilyJoined =
-        decode_invitation(post_invitation("/join", FamilyJoinRequest(link_token, confirmed), still_current))
+        decode_invitation(
+            post_invitation(
+                "/join",
+                FamilyJoinRequest(link_token, confirmed, accepted_rule_version, ending_plans_key),
+                still_current,
+            ),
+        )
 
     override suspend fun accept_invitation(
         id: String,
         confirmed: Boolean,
+        accepted_rule_version: Long?,
+        ending_plans_key: String?,
         still_current: () -> Boolean,
     ): FamilyJoined =
-        decode_invitation(post_invitation("/invitations/$id/accept", FamilyAcceptRequest(confirmed), still_current))
+        decode_invitation(
+            post_invitation(
+                "/invitations/$id/accept",
+                FamilyAcceptRequest(confirmed, accepted_rule_version, ending_plans_key),
+                still_current,
+            ),
+        )
 
     override suspend fun decline_invitation(id: String, still_current: () -> Boolean) {
         val response = post_invitation<FamilyAcceptRequest>("/invitations/$id/decline", null, still_current)
         if (response.status.value !in 200..299) throw invitation_error(response)
     }
+
+    override suspend fun member_retention(): FamilyMemberRetention =
+        decode_or_throw(client.http.get("${client.base_url}$base/member/retention-policy"))
+
+    override suspend fun answer_retention(
+        version: Long,
+        accepted: Boolean,
+        still_current: () -> Boolean,
+    ): FamilyMemberRetention =
+        decode_or_throw(
+            post_invitation(
+                "/member/retention-policy/answer",
+                FamilyRuleAnswerRequest(version, accepted),
+                still_current,
+            ),
+        )
+
+    override suspend fun list_consent_requests(): List<FamilyConsentRequest> =
+        decode_or_throw(client.http.get("${client.base_url}$base/member/consent-requests?include_cancelled=true"))
+
+    override suspend fun answer_consent_request(
+        id: String,
+        accepted: Boolean,
+        payload_hash: String?,
+        still_current: () -> Boolean,
+    ): FamilyConsentAnswered =
+        decode_or_throw(
+            post_invitation(
+                "/member/consent-requests/$id/respond",
+                FamilyConsentAnswerRequest(accepted, payload_hash),
+                still_current,
+            ),
+        )
 
     private suspend inline fun <reified B : Any> post_invitation(
         path: String,

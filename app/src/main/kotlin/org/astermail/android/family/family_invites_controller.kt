@@ -42,6 +42,7 @@ import org.astermail.android.api.family.FAMILY_FULL_CODE
 import org.astermail.android.api.family.FAMILY_INVITE_GONE_CODE
 import org.astermail.android.api.family.FAMILY_INVITE_OTHER_ACCOUNT_CODE
 import org.astermail.android.api.family.FAMILY_OTHER_FAMILY_CODE
+import org.astermail.android.api.family.FAMILY_RULE_CHANGED_CODE
 import org.astermail.android.api.family.FAMILY_UNAVAILABLE_CODE
 import org.astermail.android.api.family.FamilyApi
 import org.astermail.android.api.family.FamilyInvitation
@@ -219,7 +220,7 @@ class FamilyInvitesController(
     fun accept(id: String) {
         val invitation = usable_invitation(id) ?: return
         if (invitation.state != family_invite_states.ready) return
-        if (invitation.needs_confirmation) {
+        if (needs_review(invitation)) {
             show(family_invite_prompt.confirm(invitation, from_link = false))
         } else {
             send_accept(invitation, confirmed = false)
@@ -236,8 +237,8 @@ class FamilyInvitesController(
         when (val prompt = _state.value.prompt) {
             is family_invite_prompt.confirm -> {
                 approved = prompt.invitation
-                if (prompt.from_link) send_join(prompt.invitation, confirmed = true)
-                else send_accept(prompt.invitation, confirmed = true)
+                if (prompt.from_link) send_join(prompt.invitation, confirmed = join_confirmation(prompt.invitation))
+                else send_accept(prompt.invitation, confirmed = confirms(prompt.invitation))
             }
             is family_invite_prompt.confirm_decline -> send_decline(prompt.invitation)
             else -> Unit
@@ -254,7 +255,7 @@ class FamilyInvitesController(
                 step_job?.cancel()
                 step_job = scope.launch { check_link(pending, account_id, auto_join = true) }
             }
-            family_invite_step.accept -> prompt.invitation?.let { send_accept(it, confirmed = is_approved(it)) }
+            family_invite_step.accept -> prompt.invitation?.let { retry_accept(it, account_id) }
             family_invite_step.decline -> prompt.invitation?.let { send_decline(it) }
         }
     }
@@ -305,7 +306,12 @@ class FamilyInvitesController(
         if (_state.value.account_id == null) show(prompt)
     }
 
-    private suspend fun check_link(pending: family_invite_link, account_id: String, auto_join: Boolean) {
+    private suspend fun check_link(
+        pending: family_invite_link,
+        account_id: String,
+        auto_join: Boolean,
+        refused: FamilyInvitation? = null,
+    ) {
         show(family_invite_prompt.checking)
         val invitation = try {
             api().invitation_status(pending.value)
@@ -323,7 +329,13 @@ class FamilyInvitesController(
             }
             return
         }
-        if (is_current(account_id)) present_link(invitation, pending, auto_join) else abandon_check(account_id)
+        if (!is_current(account_id)) {
+            abandon_check(account_id)
+        } else if (refused != null && asks_the_same(refused, invitation)) {
+            show(family_invite_prompt.retry(family_invite_failure.server, family_invite_step.open_link, null))
+        } else {
+            present_link(invitation, pending, auto_join)
+        }
     }
 
     private fun abandon_check(account_id: String) {
@@ -335,15 +347,17 @@ class FamilyInvitesController(
     private fun present_link(invitation: FamilyInvitation, pending: family_invite_link, auto_join: Boolean) {
         when (invitation.state) {
             family_invite_states.ready -> when {
-                is_approved(invitation) && auto_join -> send_join(invitation, confirmed = true)
-                invitation.needs_confirmation || !auto_join ->
-                    show(family_invite_prompt.confirm(invitation, from_link = true))
-                else -> send_join(invitation, confirmed = false)
+                is_approved(invitation) && auto_join -> send_join(invitation, confirmed = join_confirmation(invitation))
+                else -> show(family_invite_prompt.confirm(invitation, from_link = true))
             }
             family_invite_states.already_member -> {
                 val was_sent = sent_link == pending.value
                 drop_link(pending)
-                if (was_sent) finish_join(invitation) else show(family_invite_prompt.blocked(invitation, from_link = true))
+                if (was_sent) {
+                    finish_join(invitation)
+                } else {
+                    show(family_invite_prompt.blocked(invitation, from_link = true))
+                }
             }
             family_invite_states.gone -> {
                 drop_link(pending)
@@ -354,13 +368,27 @@ class FamilyInvitesController(
         }
     }
 
-    private fun send_join(invitation: FamilyInvitation, confirmed: Boolean) {
+    private fun retry_accept(invitation: FamilyInvitation, account_id: String) {
+        val agreed = is_approved(invitation)
+        if (agreed || !needs_review(invitation)) {
+            send_accept(invitation, confirmed = agreed && confirms(invitation))
+            return
+        }
+        send(family_invite_step.accept, invitation, account_id) {
+            show_latest(invitation, FAMILY_RULE_CHANGED_CODE, account_id)
+        }
+    }
+
+    private fun send_join(invitation: FamilyInvitation, confirmed: Boolean?) {
         val pending = link ?: return
         val account_id = _state.value.account_id ?: return
+        val rule_version = agreed_rule_version(invitation)
         send(family_invite_step.open_link, invitation, account_id) {
             sent_link = pending.value
             try {
-                api().join_with_link(pending.value, confirmed) { current_account() == account_id }
+                api().join_with_link(pending.value, confirmed, rule_version, invitation.ending_plans_key) {
+                    current_account() == account_id
+                }
             } catch (t: CancellationException) {
                 throw t
             } catch (t: Throwable) {
@@ -371,7 +399,8 @@ class FamilyInvitesController(
                     finish_join(invitation)
                 } else if (code in settled_codes) {
                     approved = null
-                    check_link(pending, account_id, auto_join = false)
+                    val refused = invitation.takeIf { code == FAMILY_CONFIRMATION_REQUIRED_CODE }
+                    check_link(pending, account_id, auto_join = false, refused = refused)
                     refresh(force = true)
                 } else {
                     show(family_invite_prompt.retry(failure_of(t), family_invite_step.open_link, null))
@@ -386,9 +415,23 @@ class FamilyInvitesController(
     private fun send_accept(invitation: FamilyInvitation, confirmed: Boolean) {
         val id = invitation.id ?: return
         val account_id = _state.value.account_id ?: return
+        val rule_version = agreed_rule_version(invitation)
         send(family_invite_step.accept, invitation, account_id) {
             try {
-                api().accept_invitation(id, confirmed) { current_account() == account_id }
+                var is_confirmed = confirmed
+                if (confirmed && invitation.replaces_plan == null) {
+                    val latest = api().list_invitations().invitations.firstOrNull { it.id == id }
+                    if (!is_current(account_id)) return@send
+                    if (latest != null && !(latest.state == family_invite_states.ready && is_approved(latest))) {
+                        approved = null
+                        show_latest(invitation, FAMILY_CONFIRMATION_REQUIRED_CODE, account_id)
+                        return@send
+                    }
+                    is_confirmed = latest != null
+                }
+                api().accept_invitation(id, is_confirmed, rule_version, invitation.ending_plans_key) {
+                    current_account() == account_id
+                }
             } catch (t: CancellationException) {
                 throw t
             } catch (t: Throwable) {
@@ -418,10 +461,12 @@ class FamilyInvitesController(
                 invitation.id?.let(::forget)
                 family_invite_prompt.blocked(gone_invitation, from_link = false)
             }
+            code == FAMILY_CONFIRMATION_REQUIRED_CODE && reached && latest != null && asks_the_same(invitation, latest) ->
+                family_invite_prompt.retry(family_invite_failure.server, family_invite_step.accept, invitation)
             reached && latest != null && latest.state == family_invite_states.ready ->
                 family_invite_prompt.confirm(latest, from_link = false)
             reached && latest != null -> family_invite_prompt.blocked(latest, from_link = false)
-            code == FAMILY_CONFIRMATION_REQUIRED_CODE ->
+            code == FAMILY_CONFIRMATION_REQUIRED_CODE || code == FAMILY_RULE_CHANGED_CODE ->
                 family_invite_prompt.retry(family_invite_failure.server, family_invite_step.accept, invitation)
             else -> family_invite_prompt.blocked(
                 invitation.copy(state = state_for_code(code)),
@@ -592,14 +637,37 @@ class FamilyInvitesController(
     private fun is_current(account_id: String): Boolean =
         _state.value.account_id == account_id && current_account() == account_id
 
+    private fun needs_review(invitation: FamilyInvitation): Boolean =
+        invitation.needs_confirmation || invitation.retention_rule != null
+
+    private fun confirms(invitation: FamilyInvitation): Boolean =
+        invitation.needs_confirmation
+
+    private fun join_confirmation(invitation: FamilyInvitation): Boolean? = when {
+        invitation.ending_plans_key != null -> true
+        invitation.replaces_plan != null -> true
+        invitation.needs_confirmation -> null
+        else -> false
+    }
+
+    private fun agreed_rule_version(invitation: FamilyInvitation): Long? =
+        invitation.retention_rule?.version?.takeIf { is_approved(invitation) }
+
     private fun is_approved(invitation: FamilyInvitation): Boolean {
         val agreed = approved ?: return false
-        return agreed.id == invitation.id &&
-            agreed.owner_name == invitation.owner_name &&
-            agreed.replaces_plan == invitation.replaces_plan &&
-            agreed.shares_main_address == invitation.shares_main_address &&
-            agreed.open_link == invitation.open_link
+        return asks_the_same(agreed, invitation)
     }
+
+    private fun asks_the_same(shown: FamilyInvitation, latest: FamilyInvitation): Boolean =
+        shown.state == latest.state &&
+            shown.id == latest.id &&
+            shown.owner_name == latest.owner_name &&
+            shown.needs_confirmation == latest.needs_confirmation &&
+            shown.replaces_plan == latest.replaces_plan &&
+            shown.ending_plans_key == latest.ending_plans_key &&
+            shown.retention_rule == latest.retention_rule &&
+            shown.shares_main_address == latest.shares_main_address &&
+            shown.open_link == latest.open_link
 
     private fun is_gone(t: Throwable): Boolean = api_error_code(t) == FAMILY_INVITE_GONE_CODE
 
@@ -634,6 +702,7 @@ class FamilyInvitesController(
             FAMILY_FULL_CODE,
             FAMILY_UNAVAILABLE_CODE,
             FAMILY_CONFIRMATION_REQUIRED_CODE,
+            FAMILY_RULE_CHANGED_CODE,
         )
     }
 }

@@ -33,6 +33,7 @@ import kotlinx.coroutines.SupervisorJob
 import org.astermail.android.api.family.FamilyApi
 import org.astermail.android.auth.same_account
 import org.astermail.android.auth.session_token_owner
+import org.astermail.android.family.FamilyAnswersController
 import org.astermail.android.family.FamilyInvitesController
 import org.astermail.android.storage.AccountStore
 import org.astermail.android.storage.FamilyInviteStore
@@ -52,15 +53,29 @@ object FamilyInviteModule {
     ): FamilyInvitesController = FamilyInvitesController(
         api = { api.get() },
         store = store,
-        current_account = {
-            val stored = tokens.get()
-            signed_in_account(
-                current_id = accounts.get().get_current_id(),
-                session_owner = session_token_owner(stored.refresh_token, stored.access_token),
-            )
-        },
+        current_account = { current_account_id(accounts, tokens) },
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
     )
+
+    @Provides
+    @Singleton
+    fun provide_family_answers_controller(
+        api: Lazy<FamilyApi>,
+        accounts: Lazy<AccountStore>,
+        tokens: Lazy<TokenStore>,
+    ): FamilyAnswersController = FamilyAnswersController(
+        api = { api.get() },
+        current_account = { current_account_id(accounts, tokens) },
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    )
+
+    private fun current_account_id(accounts: Lazy<AccountStore>, tokens: Lazy<TokenStore>): String? {
+        val stored = tokens.get()
+        return signed_in_account(
+            current_id = accounts.get().get_current_id(),
+            session_owner = session_token_owner(stored.refresh_token, stored.access_token),
+        )
+    }
 
     fun signed_in_account(current_id: String?, session_owner: String?): String? =
         current_id?.takeIf { session_owner == null || same_account(session_owner, it) }

@@ -29,8 +29,10 @@ import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import org.astermail.android.api.family.FamilyAccountChanged
 import org.astermail.android.api.family.FamilyApiImpl
+import org.astermail.android.api.family.FamilyRetentionRule
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -113,6 +115,108 @@ class FamilyInvitationsApiTest {
     }
 
     @Test
+    fun a_join_that_named_no_plan_leaves_the_confirmation_out() = runBlocking {
+        body = """{"family_group_id":"g","plan_code":"family","allocated_storage_bytes":0}"""
+        api().join_with_link("invite-link-for-tests", null) { true }
+        assertEquals("""{"token":"invite-link-for-tests"}""", family_calls.single().body.readUtf8())
+    }
+
+    @Test
+    fun accepting_with_a_rule_sends_its_version() = runBlocking {
+        body = """{"family_group_id":"g","plan_code":"family","allocated_storage_bytes":5}"""
+        api().accept_invitation("abc", true, 3) { true }
+        assertEquals("""{"confirmed":true,"accepted_rule_version":3}""", family_calls.single().body.readUtf8())
+    }
+
+    @Test
+    fun joining_with_a_rule_sends_its_version() = runBlocking {
+        body = """{"family_group_id":"g","plan_code":"family","allocated_storage_bytes":0}"""
+        api().join_with_link("invite-link-for-tests", true, 3) { true }
+        assertTrue(family_calls.single().body.readUtf8().contains("\"accepted_rule_version\":3"))
+    }
+
+    @Test
+    fun the_plans_key_is_read_and_sent_with_both_calls() = runBlocking {
+        body = """{"invitations":[{"state":"ready","id":"abc","account_address":"me@example.org",
+            "ending_plans_key":"plans-key"},{"state":"full","id":"def","account_address":"me@example.org",
+            "ending_plans_key":null},{"state":"ready","id":"ghi","account_address":"me@example.org"}]}"""
+        val keys = api().list_invitations().invitations.map { it.ending_plans_key }
+        assertEquals(listOf("plans-key", null, null), keys)
+        body = """{"family_group_id":"g","plan_code":"family","allocated_storage_bytes":0}"""
+        api().join_with_link("invite-link-for-tests", true, null, keys.first()) { true }
+        api().accept_invitation("abc", true, null, keys.first()) { true }
+        assertEquals(
+            listOf(
+                """{"token":"invite-link-for-tests","confirmed":true,"ending_plans_key":"plans-key"}""",
+                """{"confirmed":true,"ending_plans_key":"plans-key"}""",
+            ),
+            family_calls.takeLast(2).map { it.body.readUtf8() },
+        )
+    }
+
+    @Test
+    fun reads_the_rule_of_an_invitation() = runBlocking {
+        body = """{"invitations":[{"state":"ready","id":"abc","account_address":"me@example.org",
+            "retention_rule":{"version":3,"trash_days":30,"spam_days":null}}]}"""
+        val rule = api().list_invitations().invitations.single().retention_rule
+        assertEquals(FamilyRetentionRule(version = 3, trash_days = 30, spam_days = null), rule)
+    }
+
+    @Test
+    fun an_older_policy_answer_has_no_rule_question() = runBlocking {
+        body = """{"trash_retention_days":30,"spam_retention_days":null,"sent_retention_days":null,
+            "all_mail_retention_days":null,"enforce_on_members":true}"""
+        val policy = api().member_retention()
+        assertFalse(policy.needs_answer)
+        assertNull(policy.plan_rule)
+        assertNull(policy.state)
+        assertEquals("/api/payments/v1/family/member/retention-policy", family_calls.single().path)
+    }
+
+    @Test
+    fun the_start_of_an_accepted_rule_is_read() = runBlocking {
+        body = """{"state":"accepted","needs_answer":false,"limit_starts_at":"2099-01-01T00:00:00Z",
+            "plan_rule":{"version":3,"trash_days":30,"spam_days":7}}"""
+        assertEquals("2099-01-01T00:00:00Z", api().member_retention().limit_starts_at)
+    }
+
+    @Test
+    fun answering_the_rule_sends_the_version_and_the_choice() = runBlocking {
+        body = """{"state":"declined","needs_answer":false,"plan_rule":{"version":3,"trash_days":30,"spam_days":7}}"""
+        assertEquals("declined", api().answer_retention(3, false) { true }.state)
+        val sent = family_calls.single()
+        assertEquals("POST", sent.method)
+        assertEquals("/api/payments/v1/family/member/retention-policy/answer", sent.path)
+        assertEquals("""{"version":3,"accepted":false}""", sent.body.readUtf8())
+    }
+
+    @Test
+    fun reads_requests_from_an_older_server() = runBlocking {
+        body = """[{"id":"r1","kind":"retention_policy","description":"Note","admin_username":"sam",
+            "created_at":"2026-12-01T00:00:00Z","expires_at":"2026-12-08T00:00:00Z","responded":false,"accepted":null}]"""
+        val request = api().list_consent_requests().single()
+        assertEquals("pending", request.status)
+        assertNull(request.change)
+        assertNull(request.payload_hash)
+        assertEquals(
+            "/api/payments/v1/family/member/consent-requests?include_cancelled=true",
+            family_calls.single().path,
+        )
+    }
+
+    @Test
+    fun answering_a_request_sends_the_hash_only_when_there_is_one() = runBlocking {
+        body = """{"status":"pending"}"""
+        api().answer_consent_request("r1", true, "abc") { true }
+        api().answer_consent_request("r1", false, null) { true }
+        assertEquals("/api/payments/v1/family/member/consent-requests/r1/respond", family_calls.first().path)
+        assertEquals(
+            listOf("""{"accepted":true,"payload_hash":"abc"}""", """{"accepted":false}"""),
+            family_calls.map { it.body.readUtf8() },
+        )
+    }
+
+    @Test
     fun nothing_is_sent_after_the_account_changed() = runBlocking {
         val thrown = runCatching { api().accept_invitation("abc", false) { false } }.exceptionOrNull()
         assertTrue(thrown is FamilyAccountChanged)
@@ -127,6 +231,9 @@ class FamilyInvitationsApiTest {
             409 to "FAMILY_ALREADY_MEMBER",
             409 to "FAMILY_FULL",
             409 to "FAMILY_CONFIRMATION_REQUIRED",
+            409 to "FAMILY_RULE_CHANGED",
+            409 to "FAMILY_CONSENT_CHANGED",
+            409 to "FAMILY_CONSENT_CANCELLED",
         ).forEach { (http, code) ->
             assertEquals(code, api_error_code(failure(http, """{"error":"text","code":"$code"}""")!!))
         }
