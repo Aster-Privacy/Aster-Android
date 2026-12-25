@@ -757,7 +757,12 @@ class RatchetDecryptor @Inject constructor(
                     )
                     return@with_lock escrowed.plaintext
                 }
-                if (below_minimum) return@with_lock null
+                val copy_below_minimum = can_bootstrap &&
+                    MinimumHandshake.refuses_recovery_copy(recipient.header.v, received_at_us)
+                if (below_minimum || copy_below_minimum) {
+                    decrypt_error?.let { throw it }
+                    return@with_lock null
+                }
                 val recovered = try_recovery_lane(
                     recipient,
                     conversation_id,

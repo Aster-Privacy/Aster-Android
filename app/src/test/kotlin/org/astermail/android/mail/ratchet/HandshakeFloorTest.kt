@@ -222,4 +222,23 @@ class HandshakeFloorTest {
         val refusal = source.substringAfter("HandshakeFloor.refuses_started_version(").substringBefore("DoubleRatchet.init_sender(")
         assertTrue(refusal.contains("HandshakeFloor.discard_started(x3dh_result)"))
     }
+
+    @Test
+    fun `a recovery copy is judged by its bound header version`() {
+        for (version in listOf(null, 1, 2)) {
+            assertTrue(MinimumHandshake.refuses_recovery_copy(version, 1_000_000L, enforced = true, since_ms = 1_000L))
+            assertFalse(MinimumHandshake.refuses_recovery_copy(version, 999_999L, enforced = true, since_ms = 1_000L))
+            assertFalse(MinimumHandshake.refuses_recovery_copy(version, null, enforced = true, since_ms = 1_000L))
+            assertFalse(MinimumHandshake.refuses_recovery_copy(version, 2_000_000L, enforced = false, since_ms = 1_000L))
+            assertFalse(MinimumHandshake.refuses_recovery_copy(version, 2_000_000L, enforced = true, since_ms = 0L))
+        }
+        assertFalse(
+            MinimumHandshake.refuses_recovery_copy(
+                HandshakeV5.HEADER_VERSION_BOUND,
+                2_000_000L,
+                enforced = true,
+                since_ms = 1_000L,
+            ),
+        )
+    }
 }

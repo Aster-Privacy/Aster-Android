@@ -43,6 +43,9 @@ object MinimumHandshakeSwitch {
 
     val since_ms: Long
         get() = since_ms_override ?: BuildConfig.MINIMUM_HANDSHAKE_SINCE_MS
+
+    val active: Boolean
+        get() = enforced && since_ms > 0L
 }
 
 object MinimumHandshake {
@@ -53,11 +56,19 @@ object MinimumHandshake {
         received_at_us: Long?,
         enforced: Boolean = MinimumHandshakeSwitch.enforced,
         since_ms: Long = MinimumHandshakeSwitch.since_ms,
-    ): Boolean {
-        if (!enforced || since_ms <= 0L || received_at_us == null) return false
-        if (received_at_us / 1_000L < since_ms) return false
-        return (version ?: X3dh.VERSION_LEGACY) < VERSION
-    }
+    ): Boolean = applies(received_at_us, enforced, since_ms) &&
+        (version ?: X3dh.VERSION_LEGACY) < VERSION
+
+    fun refuses_recovery_copy(
+        header_version: Int?,
+        received_at_us: Long?,
+        enforced: Boolean = MinimumHandshakeSwitch.enforced,
+        since_ms: Long = MinimumHandshakeSwitch.since_ms,
+    ): Boolean = applies(received_at_us, enforced, since_ms) &&
+        (header_version ?: X3dh.VERSION_LEGACY) < HandshakeV5.HEADER_VERSION_BOUND
+
+    private fun applies(received_at_us: Long?, enforced: Boolean, since_ms: Long): Boolean =
+        enforced && since_ms > 0L && received_at_us != null && received_at_us / 1_000L >= since_ms
 }
 
 class HandshakeFloorRefusedException(
