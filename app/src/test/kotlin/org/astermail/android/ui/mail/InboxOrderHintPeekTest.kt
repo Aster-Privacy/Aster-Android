@@ -22,6 +22,7 @@
 
 package org.astermail.android.ui.mail
 
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -72,6 +73,31 @@ class InboxOrderHintPeekTest {
         val lookup = peek_inbox_order_hint("m4", "", "")
         assertTrue(lookup.known)
         assertNull(lookup.hint)
+    }
+
+    @Test
+    fun classification_ignores_oversized_tails_but_keeps_a_leading_order() {
+        val long_subject = "x".repeat(inbox_order_subject_chars)
+        val long_preview = "x".repeat(inbox_order_preview_chars)
+        assertNull(detect_inbox_order_hint("$long_subject $subject", "$long_preview $preview"))
+        assertNotNull(detect_inbox_order_hint(subject, "$preview $long_preview"))
+    }
+
+    @Test
+    fun only_visible_thread_keys_trigger_extraction() = runBlocking {
+        val first = Email(
+            id = "m1", thread_id = "thread-1", sender_name = "Shop", sender_email = "shop@example.org",
+            subject = subject, preview = preview, received_at = 0L,
+            is_read = false, is_starred = false, has_attachment = false,
+        )
+        val second = first.copy(id = "m2", thread_id = "thread-2")
+        val rows = group_by_thread(listOf(first, second)).associateBy { it.thread_id }
+        val visible = listOf("_date_group_today", "thread-2")
+
+        assertTrue(precompute_inbox_order_hints(rows, visible))
+        assertFalse(peek_inbox_order_hint(first.id, subject, preview).known)
+        assertNotNull(peek_inbox_order_hint(second.id, subject, preview).hint)
+        assertFalse(precompute_inbox_order_hints(rows, visible))
     }
 
     @Test

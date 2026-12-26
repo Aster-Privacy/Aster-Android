@@ -172,6 +172,7 @@ import org.astermail.android.design.components.AsterDivider
 import org.astermail.android.design.components.AsterIconButton
 import org.astermail.android.mail.DEFAULT_SWIPE_LEFT_ACTION
 import org.astermail.android.mail.DEFAULT_SWIPE_RIGHT_ACTION
+import org.astermail.android.mail.InboxItem
 import org.astermail.android.mail.ListScrollAnchor
 import org.astermail.android.mail.MailViewModel
 import org.astermail.android.mail.all_mail_folder
@@ -388,63 +389,65 @@ internal data class selection_flag_set(
     val system: Boolean = false,
 )
 
-internal data class inbox_email_result(val folder: String, val emails: List<Email>, val ids_signature: Int)
+internal data class inbox_email_result(
+    val folder: String,
+    val emails: List<Email>,
+    val ids_signature: Int,
+    val complete: Boolean = true,
+)
 
-private class inbox_built_rows(val rows: TabThreadRows, val ids_signature: Int, val hints_added: Boolean)
+private class inbox_built_rows(val rows: TabThreadRows, val ids_signature: Int)
 
-private const val INBOX_HINT_PRIME_ROWS = 40
+internal const val INBOX_FIRST_FRAME_ROWS = 24
 
 internal class inbox_email_cache {
+    private class snapshot(
+        val items: List<InboxItem>,
+        val signature: List<Any?>,
+        val attachment_ids: Set<String>,
+        val result: inbox_email_result,
+    )
+
+    @Volatile
+    private var published: snapshot? = null
     private var signature: List<Any?>? = null
-    private val entries = HashMap<String, Pair<org.astermail.android.mail.InboxItem, Email>>()
-    private var last_result: List<Email> = emptyList()
-    private var signed_result: List<Email>? = null
-    private var signed_value = 0
+    private val entries = HashMap<String, Pair<InboxItem, Email>>()
 
-    @Synchronized
-    fun ids_signature_of(emails: List<Email>): Int {
-        if (signed_result === emails) return signed_value
-        val value = email_ids_signature(emails)
-        signed_result = emails
-        signed_value = value
-        return value
-    }
-
-    @Synchronized
-    fun peek(
-        items: List<org.astermail.android.mail.InboxItem>,
+    fun seed(
+        folder: String,
+        items: List<InboxItem>,
         next_signature: List<Any?>,
-        effective: (org.astermail.android.mail.InboxItem) -> org.astermail.android.mail.InboxItem,
-    ): List<Email>? {
-        if (next_signature != signature) return null
-        val out = ArrayList<Email>(items.size)
-        var unchanged = last_result.size == items.size
-        items.forEachIndexed { index, raw ->
-            val item = effective(raw)
-            val cached = entries[item.id] ?: return null
-            if (cached.first !== item && cached.first != item) return null
-            if (unchanged && last_result[index] !== cached.second) unchanged = false
-            out.add(cached.second)
-        }
-        if (unchanged) return last_result
-        last_result = out
-        return out
+        attachment_ids: Set<String>,
+        allow_cold: Boolean,
+        effective: (InboxItem) -> InboxItem,
+        to_email: (InboxItem) -> Email,
+    ): inbox_email_result? {
+        val cached = published
+        if (cached != null && cached.items === items && cached.signature == next_signature &&
+            cached.attachment_ids === attachment_ids && cached.result.folder == folder
+        ) return cached.result
+        if (!allow_cold) return null
+        val rows = items.take(INBOX_FIRST_FRAME_ROWS).map { to_email(effective(it)) }
+        return inbox_email_result(folder, rows, email_ids_signature(rows), complete = rows.size == items.size)
     }
 
     @Synchronized
     fun convert(
-        items: List<org.astermail.android.mail.InboxItem>,
+        folder: String,
+        items: List<InboxItem>,
         next_signature: List<Any?>,
-        effective: (org.astermail.android.mail.InboxItem) -> org.astermail.android.mail.InboxItem,
-        to_email: (org.astermail.android.mail.InboxItem) -> Email,
-    ): List<Email> {
+        attachment_ids: Set<String>,
+        effective: (InboxItem) -> InboxItem,
+        to_email: (InboxItem) -> Email,
+    ): inbox_email_result {
         if (next_signature != signature) {
             entries.clear()
             signature = next_signature
         }
+        val previous = published?.result
         val live = HashSet<String>(items.size)
         val out = ArrayList<Email>(items.size)
-        var unchanged = last_result.size == items.size
+        var unchanged = previous != null && previous.folder == folder && previous.emails.size == items.size
         items.forEachIndexed { index, raw ->
             val item = effective(raw)
             val cached = entries[item.id]
@@ -454,13 +457,15 @@ internal class inbox_email_cache {
                 to_email(item).also { entries[item.id] = item to it }
             }
             live.add(item.id)
-            if (unchanged && last_result[index] !== email) unchanged = false
+            if (unchanged && previous?.emails?.get(index) !== email) unchanged = false
             out.add(email)
         }
         if (entries.size > live.size) entries.keys.retainAll(live)
-        if (unchanged) return last_result
-        last_result = out
-        return out
+        val result = if (unchanged && previous != null) previous else {
+            inbox_email_result(folder, out, email_ids_signature(out))
+        }
+        published = snapshot(items, next_signature, attachment_ids, result)
+        return result
     }
 }
 
@@ -829,6 +834,7 @@ fun InboxScreen(
     }
     val prefetch_context = LocalContext.current
     val toast_context = LocalContext.current
+    val api_locale = androidx.compose.ui.platform.LocalConfiguration.current.locales.toLanguageTags()
 
     failed_send_dialog(mail_vm)
 
@@ -993,7 +999,7 @@ fun InboxScreen(
         current_folder,
         archived_chip_name,
         is_all_mail_view,
-        System.identityHashCode(toast_context),
+        api_locale,
     )
     val api_effective: (org.astermail.android.mail.InboxItem) -> org.astermail.android.mail.InboxItem = {
         if (!it.has_attachments && it.id in api_attachment_ids) it.copy(has_attachments = true) else it
@@ -1015,12 +1021,10 @@ fun InboxScreen(
         if (!state_matches_folder) {
             null
         } else {
-            val seeded = if (api_seed_cold_allowed[0]) {
-                api_email_cache.convert(api_items, api_signature, api_effective, api_to_email)
-            } else {
-                api_email_cache.peek(api_items, api_signature, api_effective)
-            }
-            seeded?.let { inbox_email_result(current_folder, it, api_email_cache.ids_signature_of(it)) }
+            api_email_cache.seed(
+                current_folder, api_items, api_signature, api_attachment_ids,
+                api_seed_cold_allowed[0], api_effective, api_to_email,
+            )
         }
     }
     SideEffect { api_seed_cold_allowed[0] = false }
@@ -1034,14 +1038,16 @@ fun InboxScreen(
         current_folder,
         state_matches_folder,
         archived_chip_name,
+        api_locale,
     ) {
         if (!state_matches_folder) {
             value = null
             return@produceState
         }
         value = withContext(Dispatchers.Default) {
-            val converted = api_email_cache.convert(api_items, api_signature, api_effective, api_to_email)
-            inbox_email_result(api_folder, converted, api_email_cache.ids_signature_of(converted))
+            api_email_cache.convert(
+                api_folder, api_items, api_signature, api_attachment_ids, api_effective, api_to_email,
+            )
         }
     }
     val api_result: inbox_email_result? = when {
@@ -1234,27 +1240,14 @@ fun InboxScreen(
                 grouping_enabled = grouping_enabled,
                 count_corrections = count_corrections,
             ) ?: build_tab_thread_rows(
-                emails = source,
+                emails = source.take(INBOX_FIRST_FRAME_ROWS),
                 categories_enabled = categories_enabled,
                 active_tabs = active_tabs,
                 sort_mode = sort_mode,
-                sticky_participants = HashMap(sticky_participants),
+                sticky_participants = emptyMap(),
                 grouping_enabled = grouping_enabled,
                 count_corrections = count_corrections,
-            ).also { built ->
-                inbox_tab_rows_store.put(
-                    api_cache_key,
-                    inbox_tab_rows_snapshot(
-                        source = source,
-                        categories_enabled = categories_enabled,
-                        active_tabs = active_tabs,
-                        sort_mode = sort_mode,
-                        grouping_enabled = grouping_enabled,
-                        count_corrections = count_corrections,
-                        rows = built,
-                    ),
-                )
-            }
+            )
         }
     }
     var tab_rows by remember { mutableStateOf(initial_tab_rows) }
@@ -1263,13 +1256,16 @@ fun InboxScreen(
         inbox_tab_filter(categories_enabled, active_category, active_tabs),
     )
     var threads_pending by remember {
-        mutableStateOf(tab_rows_for(initial_tab_rows, categories_enabled, active_category).isEmpty())
+        mutableStateOf(
+            api_result?.complete != true || emails.size > INBOX_FIRST_FRAME_ROWS ||
+                tab_rows_for(initial_tab_rows, categories_enabled, active_category).isEmpty(),
+        )
     }
     var threads_folder by remember { mutableStateOf(current_folder) }
     var threads_source_ids by remember {
         mutableStateOf(api_result?.ids_signature ?: email_ids_signature(emails))
     }
-    val loaded_ids_signature = api_result?.ids_signature
+    val loaded_ids_signature = api_result?.takeIf { it.complete }?.ids_signature
     val thread_gate = remember { InboxThreadGate() }
     val category_only = thread_gate.observe(current_folder, active_category, emails_fingerprint)
     LaunchedEffect(
@@ -1290,7 +1286,6 @@ fun InboxScreen(
         val snapshot = emails.toList()
         val sticky_snapshot = HashMap(sticky_participants)
         val rows_key = api_cache_key
-        val hint_category = active_category
         val built = withContext(Dispatchers.Default) {
             val rows = build_tab_thread_rows(
                 emails = snapshot,
@@ -1313,11 +1308,7 @@ fun InboxScreen(
                     rows = rows,
                 ),
             )
-            val hints_added = inbox_order_patterns_ready && prime_inbox_order_hints(
-                tab_rows_for(rows, categories_enabled, hint_category).map { it.newest },
-                INBOX_HINT_PRIME_ROWS,
-            )
-            inbox_built_rows(rows, email_ids_signature(snapshot), hints_added)
+            inbox_built_rows(rows, email_ids_signature(snapshot))
         }
         val computed = built.rows
         sticky_participants.keys.retainAll(computed.participants.keys)
@@ -1325,7 +1316,6 @@ fun InboxScreen(
         tab_rows = computed
         threads_source_ids = built.ids_signature
         threads_pending = false
-        if (built.hints_added) inbox_order_hint_version.intValue += 1
     }
 
     val prefs_sort_oldest_first = settings_state.preferences
@@ -1428,11 +1418,16 @@ fun InboxScreen(
     )
     val visible_threads = date_state.visible
     val list_entries = date_state.entries
-    LaunchedEffect(listed_threads) {
-        val hints_added = withContext(Dispatchers.Default) {
-            precompute_inbox_order_hints(listed_threads.map { it.newest })
+    LaunchedEffect(list_state, visible_threads) {
+        val by_id = withContext(Dispatchers.Default) { visible_threads.associateBy { it.thread_id } }
+        snapshotFlow {
+            list_state.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? String }
+        }.collect { keys ->
+            val hints_added = withContext(Dispatchers.Default) {
+                precompute_inbox_order_hints(by_id, keys)
+            }
+            if (hints_added) inbox_order_hint_version.intValue += 1
         }
-        if (hints_added) inbox_order_hint_version.intValue += 1
     }
     val visible_has_unread = remember(listed_threads) { listed_threads.any { it.has_unread } }
     val folder_has_unread = org.astermail.android.mail.mark_all_has_unread(

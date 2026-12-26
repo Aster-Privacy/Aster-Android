@@ -59,4 +59,42 @@ class InboxMainThreadBudgetTest {
     fun web_view_warm_is_skipped_on_low_ram_devices() {
         assertNull(body_web_view_warm_delay_ms(low_ram = true, process_age_ms = 60_000L))
     }
+
+    @Test
+    fun a_cancelled_idle_callback_cannot_allocate_or_consume_a_new_request() {
+        val old = body_web_view_warm_request { true }
+        assertTrue(old.can_start())
+        old.cancel()
+        val next = body_web_view_warm_request { true }
+        assertFalse(old.claim_on_idle())
+        assertTrue(next.claim_on_idle())
+        assertFalse(next.claim_on_idle())
+    }
+
+    @Test
+    fun idle_allocation_rechecks_focus_lifecycle_and_scrolling_after_the_probe() {
+        var resumed = true
+        var focused = true
+        var busy = false
+        fun request() = body_web_view_warm_request {
+            body_web_view_warm_allowed(resumed, focused, busy)
+        }
+
+        val background = request()
+        assertTrue(background.can_start())
+        resumed = false
+        assertFalse(background.claim_on_idle())
+        resumed = true
+
+        val unfocused = request()
+        assertTrue(unfocused.can_start())
+        focused = false
+        assertFalse(unfocused.claim_on_idle())
+        focused = true
+
+        val scrolling = request()
+        assertTrue(scrolling.can_start())
+        busy = true
+        assertFalse(scrolling.claim_on_idle())
+    }
 }
