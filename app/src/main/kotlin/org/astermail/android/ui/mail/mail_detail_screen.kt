@@ -1296,6 +1296,13 @@ fun MailDetailScreen(
     val current_expanded_ids = user_expanded_ids.value ?: open_layout?.expanded_ids.orEmpty()
     val ready_body_ids = remember(email_id) { mutableStateOf(emptySet<String>()) }
     var body_wait_expired by remember(email_id) { mutableStateOf(false) }
+    val held_body_ids = remember(email_id) { mutableStateOf(emptySet<String>()) }
+    var body_hold_expired by remember(email_id) { mutableStateOf(false) }
+    LaunchedEffect(email_id, open_layout != null) {
+        if (open_layout == null) return@LaunchedEffect
+        kotlinx.coroutines.delay(TRANSLATION_HOLD_LIMIT_MS)
+        body_hold_expired = true
+    }
     LaunchedEffect(email_id, open_layout != null) {
         if (open_layout == null) return@LaunchedEffect
         kotlinx.coroutines.delay(thread_body_wait_ms)
@@ -1312,6 +1319,8 @@ fun MailDetailScreen(
         hidden_id_set,
         ready_body_ids.value,
         body_wait_expired,
+        held_body_ids.value,
+        body_hold_expired,
     ) {
         val layout = open_layout ?: return@LaunchedEffect
         if (thread_revealed) return@LaunchedEffect
@@ -1321,6 +1330,8 @@ fun MailDetailScreen(
                 hidden_ids = hidden_id_set,
                 ready_body_ids = ready_body_ids.value,
                 body_wait_expired = body_wait_expired,
+                held_ids = held_body_ids.value,
+                hold_expired = body_hold_expired,
             )
         ) {
             thread_revealed = true
@@ -1992,257 +2003,265 @@ fun MailDetailScreen(
                             .then(if (is_expanded) Modifier else Modifier.kept_offscreen()),
                     ) {
                         order_details_card_for_message(msg = msg, subject = email?.subject.orEmpty())
-                        expanded_message(
-                            settings_vm = settings_vm,
-                            msg = msg,
-                            is_last = is_last,
-                            message_index = idx,
-                            allow_auto_translate = !is_spam,
-                            show_code_card = !is_spam,
-                            code_card_subject = email?.subject,
-                            translation_subject = if (msg.id == subject_translation_owner) email?.subject else null,
-                            on_subject_translated = { translated ->
-                                if (msg.id == subject_translation_owner) translated_thread_subject = translated
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            local_body_reveal_hold provides { held ->
+                                if (held) thread_revealed_cache.mark_held(email_id)
+                                held_body_ids.value =
+                                    if (held) held_body_ids.value + msg.id else held_body_ids.value - msg.id
                             },
-                            thread_attachments = all_thread_attachments,
-                            my_email = my_email,
-                            my_profile_pic = my_profile_pic,
-                            is_first_card = is_first_card,
-                            is_last_card = is_last_card,
-                            allow_external = message_loads_remote_content(
-                                blocked = block_external_images,
-                                granted = msg.id in allow_external_ids,
-                                grant_allowed = image_grant_allowed,
-                                is_system_sender = is_system_sender,
-                                lockdown = lockdown,
-                            ),
-                            blocked_for_traffic = blocked_for_traffic_only,
-                            offer_load_once = image_grant_allowed,
-                            offer_always_allow = offer_always_allow_external,
-                            show_raw_headers = settings_state.preferences?.show_raw_headers == true,
-                            on_retry_decrypt = { mail_vm.retry_decrypt_thread() },
-                            retry_in_progress = decrypt_retry_active,
-                            on_recover_data = if (
-                                org.astermail.android.mail.message_locked_by_reset(
-                                    msg.is_undecryptable && msg.is_sealed_to_missing_keys,
-                                    locked_data_state.status,
-                                )
-                            ) {
-                                { show_recover_data_dialog = true }
-                            } else {
-                                null
-                            },
-                            attachments_failed = msg.id in attachment_failure_ids,
-                            attachments_loading = msg.id in attachment_loading_ids,
-                            pending_attachments = pending_attachment_slots_by_id[msg.id].orEmpty(),
-                            on_retry_attachments = { mail_vm.retry_thread_attachments() },
-                            identity_changed = identity_changed_senders.contains(
-                                org.astermail.android.mail.ratchet.PinIdentity.canonical_id(msg.sender_email),
-                            ),
-                            sender_unauthenticated = msg.id in unauthenticated_message_ids,
-                            trust_links_enabled = msg.id in trust_links_enabled_ids,
-                            trust_dismissed = msg.id in trust_dismissed_ids,
-                            trust_reported = msg.id in trust_reported_ids || email_id in trust_reported_ids,
-                            on_trust_enable_links = { mail_vm.enable_trust_links(msg.id) },
-                            on_trust_report = {
-                                mail_vm.report_phishing(
-                                    listOf(msg.id),
-                                    sender_emails_hint = listOf(msg.sender_email),
-                                    in_spam = is_spam,
-                                )
-                                mail_vm.send_phishing_verdict("phishing", msg.sender_email, msg.body_html)
-                                if (!is_spam) {
-                                    is_spam_override_state.value = true
-                                    on_back()
-                                }
-                            },
-                            on_trust_not_phishing = {
-                                mail_vm.mark_not_phishing(msg.id, msg.sender_email, msg.body_html)
-                            },
-                            on_acknowledge_identity = {
-                                mail_vm.acknowledge_identity_change(msg.sender_email)
-                            },
-                            on_load_external = {
-                                allow_external_ids = allow_external_ids + msg.id
-                            },
-                            on_always_allow_external = {
-                                allow_external_ids = allow_external_ids + msg.id
-                                val base = settings_state.preferences
-                                if (base != null) {
-                                    settings_vm.save_preferences(
-                                        base.copy(
-                                            block_external_images = false,
-                                            load_remote_images = "always",
-                                        ),
+                        ) {
+                            expanded_message(
+                                settings_vm = settings_vm,
+                                msg = msg,
+                                is_last = is_last,
+                                message_index = idx,
+                                allow_auto_translate = !is_spam,
+                                show_code_card = !is_spam,
+                                code_card_subject = email?.subject,
+                                translation_subject = if (msg.id == subject_translation_owner) email?.subject else null,
+                                on_subject_translated = { translated ->
+                                    if (msg.id == subject_translation_owner) translated_thread_subject = translated
+                                },
+                                thread_attachments = all_thread_attachments,
+                                my_email = my_email,
+                                my_profile_pic = my_profile_pic,
+                                is_first_card = is_first_card,
+                                is_last_card = is_last_card,
+                                allow_external = message_loads_remote_content(
+                                    blocked = block_external_images,
+                                    granted = msg.id in allow_external_ids,
+                                    grant_allowed = image_grant_allowed,
+                                    is_system_sender = is_system_sender,
+                                    lockdown = lockdown,
+                                ),
+                                blocked_for_traffic = blocked_for_traffic_only,
+                                offer_load_once = image_grant_allowed,
+                                offer_always_allow = offer_always_allow_external,
+                                show_raw_headers = settings_state.preferences?.show_raw_headers == true,
+                                on_retry_decrypt = { mail_vm.retry_decrypt_thread() },
+                                retry_in_progress = decrypt_retry_active,
+                                on_recover_data = if (
+                                    org.astermail.android.mail.message_locked_by_reset(
+                                        msg.is_undecryptable && msg.is_sealed_to_missing_keys,
+                                        locked_data_state.status,
                                     )
-                                }
-                            },
-                            trusted_image_domains = trusted_image_domains,
-                            on_trust_image_domain = { domain ->
-                                val base = settings_state.preferences
-                                val trusted = trusted_image_domains
-                                if (base != null && trusted != null && domain !in trusted) {
-                                    if (trusted.size >= MAX_TRUSTED_IMAGE_DOMAINS) {
-                                        show_toast(
-                                            context.getString(
-                                                R.string.trusted_image_domains_full,
-                                                MAX_TRUSTED_IMAGE_DOMAINS,
+                                ) {
+                                    { show_recover_data_dialog = true }
+                                } else {
+                                    null
+                                },
+                                attachments_failed = msg.id in attachment_failure_ids,
+                                attachments_loading = msg.id in attachment_loading_ids,
+                                pending_attachments = pending_attachment_slots_by_id[msg.id].orEmpty(),
+                                on_retry_attachments = { mail_vm.retry_thread_attachments() },
+                                identity_changed = identity_changed_senders.contains(
+                                    org.astermail.android.mail.ratchet.PinIdentity.canonical_id(msg.sender_email),
+                                ),
+                                sender_unauthenticated = msg.id in unauthenticated_message_ids,
+                                trust_links_enabled = msg.id in trust_links_enabled_ids,
+                                trust_dismissed = msg.id in trust_dismissed_ids,
+                                trust_reported = msg.id in trust_reported_ids || email_id in trust_reported_ids,
+                                on_trust_enable_links = { mail_vm.enable_trust_links(msg.id) },
+                                on_trust_report = {
+                                    mail_vm.report_phishing(
+                                        listOf(msg.id),
+                                        sender_emails_hint = listOf(msg.sender_email),
+                                        in_spam = is_spam,
+                                    )
+                                    mail_vm.send_phishing_verdict("phishing", msg.sender_email, msg.body_html)
+                                    if (!is_spam) {
+                                        is_spam_override_state.value = true
+                                        on_back()
+                                    }
+                                },
+                                on_trust_not_phishing = {
+                                    mail_vm.mark_not_phishing(msg.id, msg.sender_email, msg.body_html)
+                                },
+                                on_acknowledge_identity = {
+                                    mail_vm.acknowledge_identity_change(msg.sender_email)
+                                },
+                                on_load_external = {
+                                    allow_external_ids = allow_external_ids + msg.id
+                                },
+                                on_always_allow_external = {
+                                    allow_external_ids = allow_external_ids + msg.id
+                                    val base = settings_state.preferences
+                                    if (base != null) {
+                                        settings_vm.save_preferences(
+                                            base.copy(
+                                                block_external_images = false,
+                                                load_remote_images = "always",
                                             ),
                                         )
-                                    } else {
-                                        settings_vm.save_preferences(base.copy(trusted_image_domains = trusted + domain))
                                     }
-                                }
-                            },
-                            on_domain_images = { loads ->
-                                domain_image_ids = if (loads) domain_image_ids + msg.id else domain_image_ids - msg.id
-                            },
-                            on_disable_low_network = {
-                                allow_external_ids = allow_external_ids + msg.id
-                                val base = settings_state.preferences
-                                if (base != null) {
-                                    settings_vm.save_preferences(base.copy(low_network_mode = false))
-                                }
-                            },
-                            show_unsub = msg.id !in dismissed_unsub_ids &&
-                                !is_sender_kept(settings_state.preferences?.kept_unsubscribe_senders, msg.sender_email) &&
-                                remember(msg.sender_email) { subscriptions_vm.sender_token(msg.sender_email) } !in unsubscribed_tokens,
-                            on_dismiss_unsub = {
-                                dismissed_unsub_ids = dismissed_unsub_ids + msg.id
-                                settings_vm.keep_unsubscribe_sender(msg.sender_email)
-                            },
-                            on_body_ready = { ready_body_ids.value = ready_body_ids.value + msg.id },
-                            on_track = { _, _, _ -> },
-                            access_token = settings_vm.get_access_token(),
-                            on_link_click = { url ->
-                                if (!url.startsWith("aster:")) {
-                                    open_mail_link(url)
-                                } else if (is_system_sender) {
-                                    pending_link = url
-                                }
-                            },
-                            on_image_click = { src -> lightbox_src = src },
-                            on_unsubscribe = { info ->
-                                dismissed_unsub_ids = dismissed_unsub_ids + msg.id
-                                val unsubscribe_sender = resolve_unsubscribe_sender(
-                                    reaction_identity_for(msg.id),
-                                    thread_state.messages.find { it.id == msg.id }?.raw_item?.routing_token,
-                                )
-                                show_toast(context.getString(R.string.unsubscribe_in_progress))
-                                scope.launch {
-                                    val outcome = execute_unsubscribe_checked(info, unsubscribe_sender) { request ->
-                                        subscriptions_vm.proxy_unsubscribe_checked(request)
+                                },
+                                trusted_image_domains = trusted_image_domains,
+                                on_trust_image_domain = { domain ->
+                                    val base = settings_state.preferences
+                                    val trusted = trusted_image_domains
+                                    if (base != null && trusted != null && domain !in trusted) {
+                                        if (trusted.size >= MAX_TRUSTED_IMAGE_DOMAINS) {
+                                            show_toast(
+                                                context.getString(
+                                                    R.string.trusted_image_domains_full,
+                                                    MAX_TRUSTED_IMAGE_DOMAINS,
+                                                ),
+                                            )
+                                        } else {
+                                            settings_vm.save_preferences(base.copy(trusted_image_domains = trusted + domain))
+                                        }
                                     }
-                                    val record_unsubscribed = {
-                                        subscriptions_vm.record_unsubscribed(
-                                            msg.sender_email,
-                                            msg.sender_name,
-                                            info.unsubscribe_link,
-                                            info.list_unsubscribe_header,
-                                        )
+                                },
+                                on_domain_images = { loads ->
+                                    domain_image_ids = if (loads) domain_image_ids + msg.id else domain_image_ids - msg.id
+                                },
+                                on_disable_low_network = {
+                                    allow_external_ids = allow_external_ids + msg.id
+                                    val base = settings_state.preferences
+                                    if (base != null) {
+                                        settings_vm.save_preferences(base.copy(low_network_mode = false))
                                     }
-                                    if (outcome == UnsubscribeOutcome.unsubscribed) {
-                                        record_unsubscribed()
-                                        show_toast(context.getString(R.string.toast_unsubscribed))
-                                        return@launch
+                                },
+                                show_unsub = msg.id !in dismissed_unsub_ids &&
+                                    !is_sender_kept(settings_state.preferences?.kept_unsubscribe_senders, msg.sender_email) &&
+                                    remember(msg.sender_email) { subscriptions_vm.sender_token(msg.sender_email) } !in unsubscribed_tokens,
+                                on_dismiss_unsub = {
+                                    dismissed_unsub_ids = dismissed_unsub_ids + msg.id
+                                    settings_vm.keep_unsubscribe_sender(msg.sender_email)
+                                },
+                                on_body_ready = { ready_body_ids.value = ready_body_ids.value + msg.id },
+                                on_track = { _, _, _ -> },
+                                access_token = settings_vm.get_access_token(),
+                                on_link_click = { url ->
+                                    if (!url.startsWith("aster:")) {
+                                        open_mail_link(url)
+                                    } else if (is_system_sender) {
+                                        pending_link = url
                                     }
-                                    if (outcome == UnsubscribeOutcome.rate_limited) {
-                                        dismissed_unsub_ids = dismissed_unsub_ids - msg.id
-                                        show_toast(context.getString(R.string.unsubscribe_rate_limited))
-                                        return@launch
-                                    }
-                                    val manual_url = get_manual_unsubscribe_url(info)
-                                        ?.takeIf { is_safe_unsubscribe_url(it) }
-                                    if (manual_url == null) {
-                                        dismissed_unsub_ids = dismissed_unsub_ids - msg.id
-                                        show_toast(context.getString(R.string.could_not_unsubscribe))
-                                        return@launch
-                                    }
-                                    val open_unsubscribe_link = { opened_toast: String? ->
-                                        open_mail_link(manual_url) { result ->
-                                            if (result == MailLinkResult.opened) {
-                                                record_unsubscribed()
-                                                opened_toast?.let { show_toast(it) }
-                                            } else {
-                                                dismissed_unsub_ids = dismissed_unsub_ids - msg.id
-                                                if (result == MailLinkResult.failed) {
-                                                    show_toast(context.getString(R.string.could_not_unsubscribe))
+                                },
+                                on_image_click = { src -> lightbox_src = src },
+                                on_unsubscribe = { info ->
+                                    dismissed_unsub_ids = dismissed_unsub_ids + msg.id
+                                    val unsubscribe_sender = resolve_unsubscribe_sender(
+                                        reaction_identity_for(msg.id),
+                                        thread_state.messages.find { it.id == msg.id }?.raw_item?.routing_token,
+                                    )
+                                    show_toast(context.getString(R.string.unsubscribe_in_progress))
+                                    scope.launch {
+                                        val outcome = execute_unsubscribe_checked(info, unsubscribe_sender) { request ->
+                                            subscriptions_vm.proxy_unsubscribe_checked(request)
+                                        }
+                                        val record_unsubscribed = {
+                                            subscriptions_vm.record_unsubscribed(
+                                                msg.sender_email,
+                                                msg.sender_name,
+                                                info.unsubscribe_link,
+                                                info.list_unsubscribe_header,
+                                            )
+                                        }
+                                        if (outcome == UnsubscribeOutcome.unsubscribed) {
+                                            record_unsubscribed()
+                                            show_toast(context.getString(R.string.toast_unsubscribed))
+                                            return@launch
+                                        }
+                                        if (outcome == UnsubscribeOutcome.rate_limited) {
+                                            dismissed_unsub_ids = dismissed_unsub_ids - msg.id
+                                            show_toast(context.getString(R.string.unsubscribe_rate_limited))
+                                            return@launch
+                                        }
+                                        val manual_url = get_manual_unsubscribe_url(info)
+                                            ?.takeIf { is_safe_unsubscribe_url(it) }
+                                        if (manual_url == null) {
+                                            dismissed_unsub_ids = dismissed_unsub_ids - msg.id
+                                            show_toast(context.getString(R.string.could_not_unsubscribe))
+                                            return@launch
+                                        }
+                                        val open_unsubscribe_link = { opened_toast: String? ->
+                                            open_mail_link(manual_url) { result ->
+                                                if (result == MailLinkResult.opened) {
+                                                    record_unsubscribed()
+                                                    opened_toast?.let { show_toast(it) }
+                                                } else {
+                                                    dismissed_unsub_ids = dismissed_unsub_ids - msg.id
+                                                    if (result == MailLinkResult.failed) {
+                                                        show_toast(context.getString(R.string.could_not_unsubscribe))
+                                                    }
                                                 }
                                             }
                                         }
-                                    }
-                                    if (is_web_unsubscribe_url(manual_url)) {
-                                        open_unsubscribe_link(context.getString(R.string.unsubscribe_opened_in_browser))
-                                        return@launch
-                                    }
-                                    app_toast.show(
-                                        TopToastState(
-                                            message = context.getString(R.string.unsubscribe_manual_required),
-                                            undo_label = context.getString(R.string.open_unsubscribe_page),
-                                            duration_ms = 15000L,
-                                            on_undo = { open_unsubscribe_link(null) },
-                                        ),
-                                    )
-                                }
-                            },
-                            on_collapse = {
-                                anchor_toggle(msg.id)
-                                user_expanded_ids.value = current_expanded_ids - msg.id
-                            },
-                            on_sender_trust = { tapped_trust -> profile_sender_trust = tapped_trust },
-                            on_sender_tap = { email, name ->
-                                profile_sender = email to name
-                            },
-                            on_reply = { on_reply(msg.id, thread_ghost_email) },
-                            on_reply_all = { on_reply_all(msg.id, thread_ghost_email) },
-                            on_forward = { on_forward(msg.id, thread_ghost_email) },
-                            on_more = { bounds ->
-                                action_target_id = msg.id
-                                action_menu_anchor = bounds.takeUnless { it == IntRect.Zero }
-                                show_action_sheet = true
-                            },
-                            on_attachment_tap = { att ->
-                                is_downloading_attachment = true
-                                mail_vm.download_attachment(att, msg.id) { result ->
-                                    result.onSuccess { (resolved_att, bytes) ->
-                                        locked_data_vm.note_item_opened(
-                                            org.astermail.android.mail.locked_attachment_sighting_id(att.id),
+                                        if (is_web_unsubscribe_url(manual_url)) {
+                                            open_unsubscribe_link(context.getString(R.string.unsubscribe_opened_in_browser))
+                                            return@launch
+                                        }
+                                        app_toast.show(
+                                            TopToastState(
+                                                message = context.getString(R.string.unsubscribe_manual_required),
+                                                undo_label = context.getString(R.string.open_unsubscribe_page),
+                                                duration_ms = 15000L,
+                                                on_undo = { open_unsubscribe_link(null) },
+                                            ),
                                         )
-                                        preview_attachment = resolved_att.copy(is_unverified = att.is_unverified)
-                                        preview_bytes = bytes
-                                    }.onFailure { error ->
-                                        if (error is AttachmentKeyUnavailableException) {
-                                            show_attachment_locked(att)
-                                        } else {
-                                            show_toast(
-                                                if (error is AttachmentIntegrityException) context.getString(R.string.attachment_content_mismatch)
-                                                else context.getString(R.string.failed_to_load_preview),
+                                    }
+                                },
+                                on_collapse = {
+                                    anchor_toggle(msg.id)
+                                    user_expanded_ids.value = current_expanded_ids - msg.id
+                                },
+                                on_sender_trust = { tapped_trust -> profile_sender_trust = tapped_trust },
+                                on_sender_tap = { email, name ->
+                                    profile_sender = email to name
+                                },
+                                on_reply = { on_reply(msg.id, thread_ghost_email) },
+                                on_reply_all = { on_reply_all(msg.id, thread_ghost_email) },
+                                on_forward = { on_forward(msg.id, thread_ghost_email) },
+                                on_more = { bounds ->
+                                    action_target_id = msg.id
+                                    action_menu_anchor = bounds.takeUnless { it == IntRect.Zero }
+                                    show_action_sheet = true
+                                },
+                                on_attachment_tap = { att ->
+                                    is_downloading_attachment = true
+                                    mail_vm.download_attachment(att, msg.id) { result ->
+                                        result.onSuccess { (resolved_att, bytes) ->
+                                            locked_data_vm.note_item_opened(
+                                                org.astermail.android.mail.locked_attachment_sighting_id(att.id),
                                             )
+                                            preview_attachment = resolved_att.copy(is_unverified = att.is_unverified)
+                                            preview_bytes = bytes
+                                        }.onFailure { error ->
+                                            if (error is AttachmentKeyUnavailableException) {
+                                                show_attachment_locked(att)
+                                            } else {
+                                                show_toast(
+                                                    if (error is AttachmentIntegrityException) context.getString(R.string.attachment_content_mismatch)
+                                                    else context.getString(R.string.failed_to_load_preview),
+                                                )
+                                            }
+                                        }
+                                        is_downloading_attachment = false
+                                    }
+                                },
+                                on_attachment_download = { att ->
+                                    show_toast(context.getString(R.string.downloading_file, att.filename))
+                                    with_attachment_bytes(att, msg.id) { resolved_att, bytes ->
+                                        request_storage_access {
+                                            scope.launch {
+                                                announce_saved(save_attachment_to_storage(context, resolved_att, bytes))
+                                            }
                                         }
                                     }
-                                    is_downloading_attachment = false
-                                }
-                            },
-                            on_attachment_download = { att ->
-                                show_toast(context.getString(R.string.downloading_file, att.filename))
-                                with_attachment_bytes(att, msg.id) { resolved_att, bytes ->
-                                    request_storage_access {
-                                        scope.launch {
-                                            announce_saved(save_attachment_to_storage(context, resolved_att, bytes))
-                                        }
-                                    }
-                                }
-                            },
-                            on_attachment_options = { att -> options_attachment = msg.id to att },
-                            reactions = if (reactions_enabled && !is_pending_send) message_reactions[msg.id].orEmpty() else emptyList(),
-                            reaction_placeholders = if (reactions_enabled && !is_pending_send) reaction_placeholders[msg.id] ?: 0 else 0,
-                            on_react = react_to_message,
-                            on_unreact = unreact_message,
-                            is_system = is_system_sender,
-                            can_collapse = !is_pending_send && thread_items.size > 1,
-                            is_pending_send = is_pending_send,
-                            on_retry_pending_send = { mail_vm.retry_pending_send(msg.id) },
-                        )
+                                },
+                                on_attachment_options = { att -> options_attachment = msg.id to att },
+                                reactions = if (reactions_enabled && !is_pending_send) message_reactions[msg.id].orEmpty() else emptyList(),
+                                reaction_placeholders = if (reactions_enabled && !is_pending_send) reaction_placeholders[msg.id] ?: 0 else 0,
+                                on_react = react_to_message,
+                                on_unreact = unreact_message,
+                                is_system = is_system_sender,
+                                can_collapse = !is_pending_send && thread_items.size > 1,
+                                is_pending_send = is_pending_send,
+                                on_retry_pending_send = { mail_vm.retry_pending_send(msg.id) },
+                            )
+                        }
                     }
                     }
                 }
@@ -7949,10 +7968,12 @@ private val expanded_ids_saver = Saver<MutableState<Set<String>?>, ArrayList<Str
 
 private object thread_revealed_cache {
     private const val max_entries = 64
+    private val held_keys = HashSet<String>()
     private val store = object : java.util.LinkedHashMap<String, Boolean>(max_entries, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?): Boolean = size > max_entries
     }
-    @Synchronized fun was_revealed(key: String): Boolean = store[key] == true
+    @Synchronized fun was_revealed(key: String): Boolean = store[key] == true && key !in held_keys
+    @Synchronized fun mark_held(key: String) { held_keys.add(key) }
     @Synchronized fun mark_revealed(key: String) { store[key] = true }
 }
 
@@ -8406,6 +8427,12 @@ internal fun email_html_view(
     val current_translation_state = remember { arrayOfNulls<TranslationBannerState>(1) }
     val on_subject_translated_ref = remember { arrayOfNulls<(String?) -> Unit>(1) }
     val allow_auto_translate_ref = remember { booleanArrayOf(true) }
+    var detection_done by remember(html) { mutableStateOf(translation_state is TranslationBannerState.Offer) }
+    var hold_expired by remember(html) { mutableStateOf(false) }
+    val translated_built_ref = remember(html) { arrayOfNulls<String>(1) }
+    val reported_ready = remember(html) { booleanArrayOf(false) }
+    val mark_detected = remember { arrayOfNulls<() -> Unit>(1) }
+    mark_detected[0] = { detection_done = true }
     translation_subject_ref[0] = subject?.takeIf { it.isNotBlank() }
     on_subject_translated_ref[0] = on_subject_translated
     allow_auto_translate_ref[0] = allow_auto_translate
@@ -8435,6 +8462,7 @@ internal fun email_html_view(
     fun run_translation(from: String) {
         val source = source_body_ref[0] ?: return
         translation_from_ref[0] = from
+        if (translation_engine_ref[0] != null) set_translation_state[0]?.invoke(TranslationBannerState.Translating)
         translation_scope.launch {
             val segments = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                 extract_translatable_segments(source)
@@ -8486,6 +8514,7 @@ internal fun email_html_view(
     }
 
     fun handle_translation_detect(json: String) {
+        mark_detected[0]?.invoke()
         val language = Regex("\"language\"\\s*:\\s*\"([a-z]{2})\"").find(json)?.groupValues?.get(1)
         val detected = json.contains("\"detected\":true") || json.contains("\"detected\": true")
         if (!detected || language == null) return
@@ -8867,9 +8896,33 @@ internal fun email_html_view(
         }
     }
 
-    LaunchedEffect(measure, base_height_key, measure.measured, measure.probing, visual_ready.value) {
+    val translation_pending = translation_reveal_pending(
+        enabled = translate_active_early && html.isNotEmpty() && webview_usable && !renderer_exhausted.value,
+        detection_done = detection_done,
+        translating = translation_state is TranslationBannerState.Translating,
+        awaiting_translated_paint = translated_body != null && !(
+            translated_built_ref[0] != null &&
+                measure.loaded_built == translated_built_ref[0] &&
+                visual_ready.value && measure.measured && !measure.probing
+            ),
+        expired = hold_expired,
+    )
+    val reveal_hold = local_body_reveal_hold.current
+    LaunchedEffect(translation_pending) { reveal_hold?.invoke(translation_pending) }
+    LaunchedEffect(html) {
+        delay(TRANSLATION_HOLD_LIMIT_MS)
+        hold_expired = true
+    }
+
+    fun report_ready() {
+        if (translation_pending) return
+        reported_ready[0] = true
+        on_ready()
+    }
+
+    LaunchedEffect(measure, base_height_key, measure.measured, measure.probing, visual_ready.value, translation_pending) {
         if (measure.settled) {
-            on_ready()
+            report_ready()
             return@LaunchedEffect
         }
         if (!measure.measured || measure.probing) return@LaunchedEffect
@@ -8877,7 +8930,7 @@ internal fun email_html_view(
         if (wait_ms > 0L) delay(wait_ms)
         if (!measure.measured || measure.probing) return@LaunchedEffect
         measure.settled = true
-        on_ready()
+        report_ready()
     }
 
     val proxy_base = REMOTE_IMAGE_PROXY_BASE
@@ -8903,6 +8956,7 @@ internal fun email_html_view(
                 runCatching { build_html(override) }
                     .getOrElse { plain_text_fallback_document(html, bg_hex, fg_hex) }
             }
+            translated_built_ref[0] = prebuilt_html
             return@LaunchedEffect
         }
         val cached = html_cache.get(cache_key)
@@ -9132,13 +9186,23 @@ internal fun email_html_view(
         if (!measure.measured || translate_mode == "off") return@LaunchedEffect
         if (translated_body != null || kept_translation[0] != null) return@LaunchedEffect
         delay(150)
-        val engine = translation_engine_ref[0] ?: return@LaunchedEffect
+        val engine = translation_engine_ref[0]
+        if (engine == null) {
+            detection_done = true
+            return@LaunchedEffect
+        }
         val source = source_body_ref[0] ?: return@LaunchedEffect
-        if (restore_remembered_translation(source)) return@LaunchedEffect
+        if (restore_remembered_translation(source)) {
+            detection_done = true
+            return@LaunchedEffect
+        }
         val text = withContext(Dispatchers.Default) {
             runCatching { org.astermail.android.mail.html_to_plain_text(source) }.getOrDefault("")
         }
-        if (text.isBlank()) return@LaunchedEffect
+        if (text.isBlank()) {
+            detection_done = true
+            return@LaunchedEffect
+        }
         engine.detect(org.astermail.android.translation.detection_text_of(text), translate_accepted)
     }
 
@@ -9459,7 +9523,11 @@ internal fun email_html_view(
       if (translation_state !is TranslationBannerState.Hidden) last_visible_translation = translation_state
       androidx.compose.animation.AnimatedVisibility(
         visible = translation_state !is TranslationBannerState.Hidden,
-        enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+        enter = if (reported_ready[0]) {
+            expandVertically(expandFrom = Alignment.Top) + fadeIn()
+        } else {
+            androidx.compose.animation.EnterTransition.None
+        },
         exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
       ) {
         translation_banner(

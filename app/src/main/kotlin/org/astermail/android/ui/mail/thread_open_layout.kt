@@ -144,10 +144,14 @@ fun thread_reveal_ready(
     hidden_ids: Set<String>,
     ready_body_ids: Set<String>,
     body_wait_expired: Boolean,
+    held_ids: Set<String> = emptySet(),
+    hold_expired: Boolean = false,
 ): Boolean {
     if (!complete) return false
-    if (body_wait_expired) return true
-    return expanded_ids.none { it !in hidden_ids && it !in ready_body_ids }
+    val waiting = expanded_ids.filter { it !in hidden_ids && it !in ready_body_ids }
+    if (waiting.isEmpty()) return true
+    if (!body_wait_expired) return false
+    return hold_expired || waiting.none { it in held_ids }
 }
 
 const val thread_anchor_hold_ms = 10_000L
