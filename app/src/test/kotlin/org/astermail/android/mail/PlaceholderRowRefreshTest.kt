@@ -142,10 +142,23 @@ class PlaceholderRowRefreshTest {
     }
 
     @Test
-    fun a_placeholder_row_is_never_written_to_the_folder_cache() {
+    fun a_placeholder_row_is_cached_without_its_placeholder_content() {
         val rows = folder_cache_rows("inbox", listOf(placeholder("m1"), good("m2")), 1L)
 
-        assertEquals(listOf("m2"), rows.map { it.id })
+        assertEquals(listOf("m1", "m2"), rows.map { it.id })
+        assertEquals("", rows.first().subject)
+        assertEquals("", rows.first().sender_email)
+        assertEquals("", rows.first().preview)
+    }
+
+    @Test
+    fun a_fetch_without_content_keeps_the_placeholder_row() {
+        val bare = placeholder().copy(is_pgp_placeholder = false, is_envelope_missing = true, subject = "", sender_email = "")
+
+        val carried = folder_cache_carry_decrypted(listOf(bare), listOf(placeholder())).single()
+
+        assertTrue(carried.is_pgp_placeholder)
+        assertEquals(placeholder().subject, carried.subject)
     }
 
     @Test

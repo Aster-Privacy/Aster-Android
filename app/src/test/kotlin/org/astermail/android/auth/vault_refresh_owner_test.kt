@@ -232,6 +232,16 @@ class vault_refresh_owner_test {
     }
 
     @Test
+    fun storing_the_same_ratchet_keys_again_is_not_a_key_change() {
+        store.put_ratchet_keys("identity", "public", "prekey", "prekey_public")
+        val after_first = store.key_material_events().value
+        store.put_ratchet_keys("identity", "public", "prekey", "prekey_public")
+        assertEquals(after_first, store.key_material_events().value)
+        store.put_ratchet_keys("identity two", "public", "prekey", "prekey_public")
+        assertNotEquals(after_first, store.key_material_events().value)
+    }
+
+    @Test
     fun an_account_switch_during_the_fetch_keeps_the_new_account_as_it_was() = runBlocking {
         coEvery { auth_api.get_vault() } answers {
             sign_in(second_id, "held_second")

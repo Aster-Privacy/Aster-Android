@@ -44,11 +44,12 @@ fun folder_cache_rows(
     val rows = ArrayList<FolderRowEntity>(minOf(items.size, limit))
     for (item in items) {
         if (rows.size >= limit) break
-        if (item.id.isBlank() || item.is_envelope_missing || item.is_decrypt_pending || item.is_pgp_placeholder ||
+        if (item.id.isBlank() || item.is_envelope_missing || item.is_decrypt_pending ||
             !seen.add(item.id)
         ) {
             continue
         }
+        val blank = item.is_pgp_placeholder
         rows.add(
             FolderRowEntity(
                 folder = folder,
@@ -56,10 +57,10 @@ fun folder_cache_rows(
                 position = rows.size,
                 thread_token = item.thread_token,
                 thread_message_count = item.thread_message_count,
-                sender_name = item.sender_name,
-                sender_email = item.sender_email,
-                subject = item.subject,
-                preview = item.preview,
+                sender_name = if (blank) "" else item.sender_name,
+                sender_email = if (blank) "" else item.sender_email,
+                subject = if (blank) "" else item.subject,
+                preview = if (blank) "" else item.preview,
                 timestamp = item.timestamp,
                 is_read = item.is_read,
                 is_starred = item.is_starred,
@@ -74,8 +75,8 @@ fun folder_cache_rows(
                 tag_tokens = join_tokens(item.tag_tokens),
                 category = item.category,
                 received_on = item.received_on,
-                display_sender_name = item.display_sender_name,
-                display_sender_email = item.display_sender_email,
+                display_sender_name = item.display_sender_name.takeUnless { blank },
+                display_sender_email = item.display_sender_email.takeUnless { blank },
                 to_addresses = join_tokens(item.to_addresses),
                 routing_token = item.routing_token,
                 item_type = item.raw_item.item_type,
@@ -231,6 +232,17 @@ fun folder_cache_apply_overrides(
 
 fun carry_decrypted_content(item: InboxItem, previous: InboxItem?): InboxItem {
     if (!lacks_content(item)) return item
+    if (previous != null && previous.is_pgp_placeholder && item.is_envelope_missing) {
+        return item.copy(
+            sender_name = previous.sender_name,
+            sender_email = previous.sender_email,
+            subject = previous.subject,
+            preview = previous.preview,
+            is_undecryptable = false,
+            is_envelope_missing = false,
+            is_pgp_placeholder = true,
+        )
+    }
     if (previous == null || lacks_content(previous)) return item
     if (inbox_row_is_blank(previous)) return item
     return item.copy(

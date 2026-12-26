@@ -1073,6 +1073,7 @@ class MailViewModel @Inject constructor(
     }
 
     private var envelopes_wanted = false
+    private val envelope_asked_ids = HashSet<String>()
 
     private fun watch_identity_key_arrival() {
         val events = runCatching { repository.identity_key_events() }.getOrNull() ?: return
@@ -1099,6 +1100,7 @@ class MailViewModel @Inject constructor(
                     delay(KEY_CHANGE_SETTLE_MS)
                     if (_inbox_state.value.items.any { it.is_undecryptable || it.is_pgp_placeholder }) {
                         envelopes_wanted = true
+                        envelope_asked_ids.clear()
                         reload_keeping_items(replace_items = false)
                     }
                 }
@@ -2489,6 +2491,11 @@ class MailViewModel @Inject constructor(
         }
     }
 
+    private fun note_envelopes_fetched(page: InboxPage) {
+        envelopes_wanted = false
+        page.items.filter(::row_wants_envelope).forEach { envelope_asked_ids.add(it.id) }
+    }
+
     private fun silent_revalidate(folder: String) {
         if (_inbox_state.value.is_refreshing) return
         silent_revalidate_job?.cancel()
@@ -2498,8 +2505,7 @@ class MailViewModel @Inject constructor(
         val refresh_gen = refresh_generation
         val read_filter = current_read_filter(folder)
         val include_envelope =
-            if (envelopes_wanted) null else list_refresh_include_envelope(_inbox_state.value.items)
-        envelopes_wanted = false
+            if (envelopes_wanted) null else list_refresh_include_envelope(_inbox_state.value.items, envelope_asked_ids)
         silent_revalidate_job = viewModelScope.launch {
             val is_read = list_read_filter_query(read_filter)
             val result = runCatching {
@@ -2521,6 +2527,7 @@ class MailViewModel @Inject constructor(
             if (_inbox_state.value.read_filter != read_filter) return@launch
             if (_inbox_state.value.is_refreshing) return@launch
             result.onSuccess { page ->
+                if (include_envelope == null) note_envelopes_fetched(page)
                 val prior = _inbox_state.value
                 val merge = merge_page(page, prior.items, folder)
                 val merged_items = apply_demo_overlay(
@@ -7882,7 +7889,8 @@ class MailViewModel @Inject constructor(
             }
             TagCountEvents.notify_changed()
             val is_read = list_read_filter_query(read_filter)
-            val include_envelope = list_refresh_include_envelope(_inbox_state.value.items)
+            val include_envelope =
+                if (envelopes_wanted) null else list_refresh_include_envelope(_inbox_state.value.items)
             val result = runCatching {
                 kotlinx.coroutines.withTimeout(PULL_REFRESH_BACKSTOP_MS) {
                     fetch_for_folder(folder, is_read = is_read, include_envelope = include_envelope).getOrThrow()
@@ -7903,6 +7911,7 @@ class MailViewModel @Inject constructor(
             }
             result.fold(
                 onSuccess = { page ->
+                    if (include_envelope == null) note_envelopes_fetched(page)
                     val prior = _inbox_state.value
                     val merge = merge_page(page, prior.items, folder)
                     val merged_items = apply_demo_overlay(
@@ -8760,8 +8769,11 @@ internal const val PRELOAD_JOIN_WAIT_MS = 1_000L
 internal const val NOTIFICATION_SYNC_WAIT_MS = 10_000L
 internal const val KEY_CHANGE_SETTLE_MS = 300L
 
-internal fun list_refresh_include_envelope(shown: List<InboxItem>): Boolean? =
-    if (shown.any(::inbox_row_is_settled) && shown.none { it.is_pgp_placeholder }) false else null
+internal fun row_wants_envelope(item: InboxItem): Boolean =
+    item.is_pgp_placeholder || (item.is_envelope_missing && item.is_decrypt_pending)
+
+internal fun list_refresh_include_envelope(shown: List<InboxItem>, asked: Set<String> = emptySet()): Boolean? =
+    if (shown.any(::inbox_row_is_settled) && shown.none { row_wants_envelope(it) && it.id !in asked }) false else null
 
 internal fun shown_list_needs_first_sync(
     list_loaded_at: Long,
