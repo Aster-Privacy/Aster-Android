@@ -1,0 +1,10 @@
+What's new:
+- Conversations of up to eight messages show every message.
+- Drafts keep expiration, password, and encryption choices.
+- The app asks before a reply includes a protected original.
+
+Fixed:
+- Inbox rows fill in without a manual refresh.
+- Reactions appear with the message you open.
+- Long conversations and translated messages open without flickering.
+- Attachment lists load again on their own when your connection is slow.
