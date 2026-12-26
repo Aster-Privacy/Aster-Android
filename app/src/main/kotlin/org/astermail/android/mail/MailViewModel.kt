@@ -8234,6 +8234,7 @@ class MailViewModel @Inject constructor(
         priority: String? = null,
         post_quantum_consent: Map<String, String> = emptyMap(),
         send_owner: String? = null,
+        forward_source_id: String? = null,
     ): Result<String> {
         if (org.astermail.android.api.SendingLimitBus.block_send()) {
             return Result.failure(org.astermail.android.sending_limited_error())
@@ -8265,6 +8266,7 @@ class MailViewModel @Inject constructor(
             priority = priority,
             post_quantum_consent = post_quantum_consent,
             send_owner = send_owner,
+            forward_source_id = forward_source_id,
         )
     }
 

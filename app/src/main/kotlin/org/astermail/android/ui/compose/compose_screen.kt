@@ -2893,6 +2893,7 @@ private fun compose_screen_content(
                         draft_id = current_draft_id.takeIf { it.isNotBlank() },
                         allow_non_post_quantum = allow_non_post_quantum,
                         reply_to_id = if (mode == "reply" || mode == "reply_all") reply_to?.takeIf { it.isNotBlank() } else null,
+                        forward_source_id = if (effective_mode == "forward") reply_to?.takeIf { it.isNotBlank() } else null,
                         force_pgp = snap_force_pgp,
                         pgp_recipients = snap_pgp_recipients,
                         ack_scope = draft_session_id,

@@ -4369,6 +4369,31 @@ class MailRepositoryTest {
     }
 
     @Test
+    fun `an undo send safety draft of a forward keeps its source`() = runTest {
+        every { session_key_store.get_identity_key() } returns "test_identity_key"
+        val captured = slot<org.astermail.android.api.mail.CreateDraftRequestBody>()
+        coEvery { mail_api.create_draft(capture(captured)) } returns
+            org.astermail.android.api.mail.CreateDraftResponse(id = "safety_draft_fwd", success = true)
+
+        repo.schedule_send_with_undo(
+            to = listOf("friend@astermail.org"),
+            cc = emptyList(),
+            bcc = emptyList(),
+            subject = "Fwd: Hi",
+            body_html = "<p>hello</p>",
+            sender_email = "me@astermail.org",
+            sender_display_name = null,
+            undo_seconds = 10,
+            forward_source_id = "550e8400-e29b-41d4-a716-446655440000",
+        )
+
+        assertEquals("forward", captured.captured.draft_type)
+        assertEquals("550e8400-e29b-41d4-a716-446655440000", captured.captured.reply_to_id)
+        repo.pending_undo_send.value!!.undo()
+        wait_until { pending_send_dao.rows.isEmpty() }
+    }
+
+    @Test
     fun `undo cancels a scheduled send without deleting the draft`() = runTest {
         coEvery { mail_api.create_message(any()) } returns CreateMailItemResponse(id = "safety_draft_6", success = true)
 

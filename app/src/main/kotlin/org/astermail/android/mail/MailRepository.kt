@@ -1997,6 +1997,7 @@ class MailRepository @Inject constructor(
         priority: String? = null,
         post_quantum_consent: Map<String, String> = emptyMap(),
         send_owner: String? = null,
+        forward_source_id: String? = null,
     ): Result<String> {
         if (!send_owner_holds(send_owner)) {
             return Result.failure(org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException(null))
@@ -2048,6 +2049,7 @@ class MailRepository @Inject constructor(
                     priority = priority,
                     post_quantum_consent = post_quantum_consent,
                     send_owner = owner_id,
+                    forward_source_id = forward_source_id,
                 )
             }
         }
@@ -2109,6 +2111,7 @@ class MailRepository @Inject constructor(
         priority: String? = null,
         post_quantum_consent: Map<String, String> = emptyMap(),
         send_owner: String? = null,
+        forward_source_id: String? = null,
     ): String {
         if (!send_owner_holds(send_owner)) throw org.astermail.android.mail.ratchet.QueuedSendOwnerChangedException(null)
         val owner_id = send_owner?.trim() ?: session_key_store.get_user_id()
@@ -2170,8 +2173,12 @@ class MailRepository @Inject constructor(
                     cc = cc,
                     bcc = bcc,
                     existing_draft_id = null,
-                    draft_type = if (thread_token.isNullOrBlank()) "new" else "reply",
-                    reply_to_id = reply_to_id?.takeIf { it.isNotBlank() },
+                    draft_type = when {
+                        !forward_source_id.isNullOrBlank() -> "forward"
+                        thread_token.isNullOrBlank() -> "new"
+                        else -> "reply"
+                    },
+                    reply_to_id = (forward_source_id ?: reply_to_id)?.takeIf { it.isNotBlank() },
                     thread_token = thread_token?.takeIf { it.isNotBlank() },
                     attachments = without_inline_images(attachments),
                     on_id_assigned = { assigned ->
