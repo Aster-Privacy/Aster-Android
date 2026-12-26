@@ -64,7 +64,7 @@ data class thread_snapshot_message(
     val e2e_verified: Boolean = false,
     val own_sealed: Boolean = false,
     val sealed_sent_at: String? = null,
-    val signed_details_covered: Boolean = false,
+    val signed_sender_name: String? = null,
 )
 
 fun thread_snapshot_of(message: ThreadMessageDecrypted): thread_snapshot_message = thread_snapshot_message(
@@ -94,7 +94,7 @@ fun thread_snapshot_of(message: ThreadMessageDecrypted): thread_snapshot_message
     e2e_verified = message.e2e_verified,
     own_sealed = message.own_sealed,
     sealed_sent_at = message.sealed_sent_at,
-    signed_details_covered = message.signed_details_covered,
+    signed_sender_name = message.signed_sender_name,
 )
 
 fun thread_message_of(snapshot: thread_snapshot_message): ThreadMessageDecrypted = ThreadMessageDecrypted(
@@ -129,5 +129,5 @@ fun thread_message_of(snapshot: thread_snapshot_message): ThreadMessageDecrypted
     e2e_verified = snapshot.e2e_verified,
     own_sealed = snapshot.own_sealed,
     sealed_sent_at = snapshot.sealed_sent_at,
-    signed_details_covered = snapshot.signed_details_covered,
+    signed_sender_name = snapshot.signed_sender_name,
 )

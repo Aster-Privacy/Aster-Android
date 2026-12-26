@@ -310,7 +310,7 @@ data class DecryptedEnvelope(
     val sent_encryption_scope: SentEncryptionScope? = null,
     val is_pgp_placeholder: Boolean = false,
     val ratchet_verified: Boolean = false,
-    val signed_details_covered: Boolean = false,
+    val signed_sender_name: String? = null,
     val own_sealed: Boolean = false,
     val details_sealed: Boolean = false,
     val send_options: DraftSendOptions = DraftSendOptions(),
@@ -623,7 +623,7 @@ data class ThreadMessageDecrypted(
     val is_trashed: Boolean = false,
     val is_pgp_placeholder: Boolean = false,
     val e2e_verified: Boolean = false,
-    val signed_details_covered: Boolean = false,
+    val signed_sender_name: String? = null,
     val own_sealed: Boolean = false,
     val sealed_sent_at: String? = null,
     val send_options: DraftSendOptions = DraftSendOptions(),
@@ -5957,7 +5957,7 @@ class MailRepository @Inject constructor(
             e2e_verified = envelope?.ratchet_verified == true,
             own_sealed = envelope?.own_sealed == true,
             sealed_sent_at = envelope?.takeIf { it.details_sealed }?.sent_at,
-            signed_details_covered = envelope?.signed_details_covered == true,
+            signed_sender_name = envelope?.signed_sender_name,
         )
     }
 
@@ -8339,9 +8339,12 @@ class MailRepository @Inject constructor(
             carries_sealed_details(ratchet_decrypted, is_unauthenticated, is_unconfirmed_sender) ||
                 carries_signed_details(text_signature, is_unauthenticated, is_unconfirmed_sender)
         val sealed_details = bundle.details.takeIf { sealed_fields_trusted }
-        val signed_details_covered = envelope.signed_details_covered ||
-            sealed_details != null ||
-            pgp_fields.signed_headers_cover
+        val signed_sender_name = covered_sender_name(
+            envelope.signed_sender_name,
+            pgp_fields,
+            sealed_details?.from_name,
+            bundle.subject,
+        )
         if (
             pgp_signature == org.astermail.android.crypto.PgpSignatureStatus.VALID &&
             signed_details_left_out(text_signature, bundle, sealed_details)
@@ -8383,7 +8386,7 @@ class MailRepository @Inject constructor(
             pgp_encrypted != envelope.pgp_encrypted ||
             pgp_signature != envelope.pgp_signature ||
             ratchet_verified != envelope.ratchet_verified ||
-            signed_details_covered != envelope.signed_details_covered
+            signed_sender_name != envelope.signed_sender_name
         ) {
             envelope.copy(
                 subject = resolved_subject,
@@ -8396,7 +8399,7 @@ class MailRepository @Inject constructor(
                 pgp_encrypted = pgp_encrypted,
                 pgp_signature = pgp_signature,
                 ratchet_verified = ratchet_verified,
-                signed_details_covered = signed_details_covered,
+                signed_sender_name = signed_sender_name,
             ).with_sealed_details(sealed_details, bundle.subject)
         } else {
             envelope

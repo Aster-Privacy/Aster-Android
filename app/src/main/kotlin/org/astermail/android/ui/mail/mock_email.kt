@@ -281,7 +281,7 @@ data class ThreadMessage(
     val sent_encryption_scope: org.astermail.android.crypto.SentEncryptionScope? = null,
     val is_trashed: Boolean = false,
     val e2e_verified: Boolean = false,
-    val signed_details_covered: Boolean = false,
+    val signed_sender_name: String? = null,
     val own_sealed: Boolean = false,
     val body_plain_fallback: String? = null,
 )
@@ -668,7 +668,7 @@ internal fun thread_message_from_parts(
         has_recipient_key = msg.raw_item.has_recipient_key,
         pgp_encrypted = msg.pgp_encrypted,
         pgp_signature = msg.pgp_signature,
-        signed_details_covered = msg.signed_details_covered,
+        signed_sender_name = msg.signed_sender_name,
         send_status = msg.raw_item.send_status,
         send_error = msg.raw_item.send_error,
         trust_message = thread_message_trust_message(msg),
