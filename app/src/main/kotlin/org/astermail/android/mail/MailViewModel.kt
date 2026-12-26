@@ -925,6 +925,11 @@ class MailViewModel @Inject constructor(
     private fun list_owner(): String? =
         list_owner_account ?: current_account_id_or_null()?.takeIf { it.isNotBlank() }?.also { list_owner_account = it }
 
+    private fun shown_rows_belong_to_live_account(): Boolean {
+        val owner = list_owner_account ?: return true
+        return org.astermail.android.auth.same_account(owner, current_account_id_or_null())
+    }
+
     private fun save_folder_rows(folder: String, rows: List<InboxItem>) {
         val owner = list_owner() ?: return
         viewModelScope.launch {
@@ -1098,6 +1103,7 @@ class MailViewModel @Inject constructor(
             try {
                 events.distinctUntilChanged().drop(1).collectLatest {
                     delay(KEY_CHANGE_SETTLE_MS)
+                    if (!shown_rows_belong_to_live_account()) return@collectLatest
                     if (_inbox_state.value.items.any { it.is_undecryptable || it.is_pgp_placeholder }) {
                         envelopes_wanted = true
                         envelope_asked_ids.clear()
@@ -1450,6 +1456,8 @@ class MailViewModel @Inject constructor(
     fun reset_for_account_switch() {
         account_generation++
         list_owner_account = null
+        envelopes_wanted = false
+        envelope_asked_ids.clear()
         synchronized(resolved_reaction_cache) { resolved_reaction_cache.clear() }
         reaction_resolve_inflight.clear()
         _message_reactions.value = emptyMap()

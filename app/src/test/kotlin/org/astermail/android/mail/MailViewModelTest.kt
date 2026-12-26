@@ -2651,6 +2651,36 @@ class MailViewModelTest {
     }
 
     @Test
+    fun `keys of another account do not refresh the rows still on screen`() = runTest {
+        val readiness = kotlinx.coroutines.flow.MutableStateFlow(0L)
+        var live_account = "account-a"
+        every { repository.current_account_id() } answers { live_account }
+        every { repository.has_identity_key() } returns true
+        every { repository.key_readiness_events() } returns readiness
+        val good = fake_inbox_page(2)
+        val broken = good.copy(items = listOf(good.items[0].copy(is_undecryptable = true), good.items[1]))
+        var fetches = 0
+        coEvery { repository.fetch_inbox(any(), any(), any(), any(), include_envelope = any()) } answers {
+            fetches++
+            Result.success(broken)
+        }
+        val target = key_watching_vm(kotlinx.coroutines.flow.MutableStateFlow(0L))
+        target.load_inbox(force = true)
+        advanceUntilIdle()
+        val before_switch = fetches
+
+        live_account = "account-b"
+        readiness.value = 1L
+        advanceUntilIdle()
+        assertEquals(before_switch, fetches)
+
+        live_account = "account-a"
+        readiness.value = 2L
+        advanceUntilIdle()
+        assertTrue(fetches > before_switch)
+    }
+
+    @Test
     fun `a failed fetch after a key change asks for message content again`() = runTest {
         val readiness = kotlinx.coroutines.flow.MutableStateFlow(0L)
         every { repository.has_identity_key() } returns true
