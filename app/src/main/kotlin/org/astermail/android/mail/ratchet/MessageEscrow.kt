@@ -147,8 +147,12 @@ class MessageEscrow @Inject constructor(
         } finally {
             base?.fill(0)
         }
-        if (escrow_key == null || !saved_copy_owner_holds()) {
-            escrow_key?.fill(0)
+        if (escrow_key == null) {
+            payload.fill(0)
+            return EscrowUpload.Failed
+        }
+        if (!saved_copy_owner_holds()) {
+            escrow_key.fill(0)
             payload.fill(0)
             return EscrowUpload.Failed
         }
