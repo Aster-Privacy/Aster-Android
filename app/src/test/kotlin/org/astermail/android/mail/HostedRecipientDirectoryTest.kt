@@ -123,4 +123,26 @@ class HostedRecipientDirectoryTest {
         HostedRecipientDirectory.clear()
         assertFalse(is_internal_recipient("lucas@example-domain.de"))
     }
+
+    @Test
+    fun a_held_address_counts_as_internal_until_a_new_answer() {
+        HostedRecipientDirectory.record("lucas@example-domain.de", internal = false)
+        HostedRecipientDirectory.hold("Lucas@Example-Domain.de")
+        assertTrue(HostedRecipientDirectory.is_held("lucas@example-domain.de"))
+        assertTrue(is_internal_recipient("lucas@example-domain.de"))
+        assertFalse(HostedRecipientDirectory.is_recorded_external("lucas@example-domain.de"))
+        assertTrue(HostedRecipientDirectory.needs_lookup("lucas@example-domain.de"))
+        assertEquals(listOf("lucas@example-domain.de"), hosted_recipients_of(listOf("lucas@example-domain.de")))
+
+        HostedRecipientDirectory.record("lucas@example-domain.de", internal = false)
+        assertFalse(HostedRecipientDirectory.is_held("lucas@example-domain.de"))
+        assertFalse(is_internal_recipient("lucas@example-domain.de"))
+    }
+
+    @Test
+    fun clear_forgets_held_addresses() {
+        HostedRecipientDirectory.hold("lucas@example-domain.de")
+        HostedRecipientDirectory.clear()
+        assertFalse(HostedRecipientDirectory.is_held("lucas@example-domain.de"))
+    }
 }

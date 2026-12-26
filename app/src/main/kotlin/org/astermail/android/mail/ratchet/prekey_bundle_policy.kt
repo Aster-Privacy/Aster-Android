@@ -63,6 +63,10 @@ class RecipientPublicKeyMissingException(
     val recipients: List<String>,
 ) : Exception("no public key for ${recipients.joinToString(", ")}")
 
+class RecipientRouteUnconfirmedException(
+    val recipients: List<String>,
+) : Exception("delivery route not confirmed for ${recipients.joinToString(", ")}")
+
 class PgpFallbackSealException(message: String) : Exception(message)
 
 const val OWNER_KEY_SEND_PIN_WINDOW_MS = 10L * 60L * 1000L

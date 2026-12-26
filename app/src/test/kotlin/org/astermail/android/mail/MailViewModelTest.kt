@@ -5784,6 +5784,77 @@ class MailViewModelTest {
     }
 
     @Test
+    fun `an accepted address change sends the message again`() = runTest {
+        org.astermail.android.api.SendingLimitBus.reset()
+        coEvery { repository.accept_external_routes(listOf("friend@example.com")) } returns true
+
+        vm.accept_external_routes_and_retry("pend_1", listOf("friend@example.com"))
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { repository.retry_failed_send("pend_1", false) }
+    }
+
+    @Test
+    fun `an address change that cannot be saved does not send the message again`() = runTest {
+        org.astermail.android.api.SendingLimitBus.reset()
+        coEvery { repository.accept_external_routes(any()) } returns false
+        vm.accept_external_routes_and_retry("pend_1", listOf("friend@example.com"))
+        advanceUntilIdle()
+
+        coEvery { repository.accept_external_routes(any()) } throws IllegalStateException("not saved")
+        vm.accept_external_routes_and_retry("pend_1", listOf("friend@example.com"))
+        advanceUntilIdle()
+
+        coVerify(exactly = 2) { repository.accept_external_routes(any()) }
+        coVerify(exactly = 0) { repository.retry_failed_send(any(), any()) }
+    }
+
+    @Test
+    fun `an address change that cannot be saved shows an error`() = runTest {
+        org.astermail.android.api.SendingLimitBus.reset()
+        every { context.getString(org.astermail.android.R.string.send_key_check_failed) } returns "not sent"
+        val toasts = mutableListOf<MailViewModel.ToastEvent>()
+        backgroundScope.launch { vm.toast_events.collect { toasts.add(it) } }
+        runCurrent()
+
+        coEvery { repository.accept_external_routes(any()) } returns false
+        vm.accept_external_routes_and_retry("pend_1", listOf("friend@example.com"))
+        advanceUntilIdle()
+        runCurrent()
+        assertEquals(listOf("not sent"), toasts.map { it.message })
+
+        coEvery { repository.accept_external_routes(any()) } throws IllegalStateException("not saved")
+        vm.accept_external_routes_and_retry("pend_1", listOf("friend@example.com"))
+        advanceUntilIdle()
+        runCurrent()
+        assertEquals(listOf("not sent", "not sent"), toasts.map { it.message })
+        coVerify(exactly = 0) { repository.retry_failed_send(any(), any()) }
+    }
+
+    @Test
+    fun `a canceled address change stays canceled and shows no error`() = runTest {
+        org.astermail.android.api.SendingLimitBus.reset()
+        every { context.getString(org.astermail.android.R.string.send_key_check_failed) } returns "not sent"
+        val toasts = mutableListOf<MailViewModel.ToastEvent>()
+        backgroundScope.launch { vm.toast_events.collect { toasts.add(it) } }
+        runCurrent()
+        coEvery { repository.accept_external_routes(any()) } throws
+            kotlinx.coroutines.CancellationException("scope closed")
+        val parent = checkNotNull(vm.viewModelScope.coroutineContext[kotlinx.coroutines.Job])
+        val earlier = parent.children.toSet()
+
+        vm.accept_external_routes_and_retry("pend_1", listOf("friend@example.com"))
+        val change = parent.children.first { it !in earlier }
+        advanceUntilIdle()
+        runCurrent()
+
+        coVerify(exactly = 1) { repository.accept_external_routes(any()) }
+        assertTrue(change.isCancelled)
+        assertTrue(toasts.isEmpty())
+        coVerify(exactly = 0) { repository.retry_failed_send(any(), any()) }
+    }
+
+    @Test
     fun `retrying a failed send keeps it and makes no call while sending is limited`() = runTest {
         limit_sending()
         vm.retry_failed_send("pend_1")

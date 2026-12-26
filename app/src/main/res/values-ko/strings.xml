@@ -3985,6 +3985,11 @@
     <string name="sending_limited_upgrade_action">업그레이드하여 인증</string>
     <string name="alias_removed_for_safety">안전을 위해 삭제됨</string>
     <string name="alias_removed_for_safety_description">이 별칭은 다른 사람을 사칭하는 데 사용될 수 있는 것으로 보여 삭제되었습니다.</string>
+    <string name="route_change_title">종단 간 암호화 없이 보낼까요?</string>
+    <string name="route_change_message">이 기기에 %1$s의 종단 간 암호화 기록이 있지만 서버가 이제 Aster 외부 주소라고 알립니다. 계속하면 이 메시지와 이후 이 주소로 보내는 메시지는 종단 간 암호화 없이 전송되며 서버가 내용을 읽을 수 있습니다. 보내기 전에 다른 경로로 수신자에게 확인하세요.</string>
+    <string name="route_change_confirm">암호화 없이 보내기</string>
+    <string name="route_change_notice">이 기기에 %1$s의 종단 간 암호화 기록이 있지만 서버가 이제 Aster 외부 주소라고 알립니다. 보내기 전에 다른 경로로 수신자에게 확인하세요.</string>
+    <string name="recipient_lookup_unavailable">%1$s에게 전달할 방법을 확인할 수 없습니다. 연결을 확인하고 다시 시도하세요.</string>
     <string name="draft_send_options_review">보내기 전에 비밀번호 또는 만료를 다시 설정하거나 삭제하세요.</string>
     <string name="draft_password_protected">비밀번호로 보호됨</string>
 </resources>

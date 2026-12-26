@@ -197,6 +197,7 @@ fun bounded_retry_outcome(attempt: Int): PendingSendOutcome =
 
 private const val SEND_RETRY_QUIET_ATTEMPTS = 2
 internal const val SEND_RETRY_MAX_ATTEMPTS = 8
+private val RECIPIENT_LOOKUP_RETRY_DELAYS_MS = listOf(200L, 600L)
 internal const val SEND_OFFLINE_MAX_AGE_MS = 3L * 24 * 60 * 60 * 1000
 
 fun should_wait_for_network(err: Throwable?, is_permanent: Boolean, created_at_ms: Long, now_ms: Long): Boolean =
@@ -213,6 +214,7 @@ private const val STATUS_SENDING = "sending"
 private const val STATUS_UNDONE = "undone"
 private const val SEND_FAILURE_PREFS = "outbox_send_failures"
 private const val SEND_FAILURE_REASON_PREFIX = "reason_"
+private const val SEND_FAILURE_HELD_PREFIX = "held_"
 private const val SEND_FAILURE_ACKNOWLEDGED_KEY = "acknowledged"
 private const val SENDING_CLAIM_STALE_MS = 5 * 60 * 1000L
 private const val MAX_ATTACHMENT_META_BATCH_SIZE = 50
@@ -2695,6 +2697,7 @@ class MailRepository @Inject constructor(
         val row_pgp_recipients = row.pgp_recipients_json
             ?.let { decode_outbox_recipients(outbox_json, it, "pgp_recipients") }
             .orEmpty()
+        classify_recipients(all_recipients)
         val key_changes = if (all_recipients.any { !is_internal_recipient(it) }) {
             verified_external_key_fingerprint_changes(
                 all_recipients,
@@ -2810,7 +2813,7 @@ class MailRepository @Inject constructor(
                     Result.failure(server_rejection_cause(err) ?: err ?: IllegalStateException("send rejected")),
                 )
                 note_post_quantum_refusal(pending_id, err)
-                mark_send_failed(pending_id, send_failure_reason_for(err))
+                mark_send_failed(pending_id, send_failure_reason_for(err), held_recipient_positions(row, err))
                 refresh_failed_send_count()
                 preserve_failed_send_draft(pending_id, row, recipients, attachments)
                 _draft_changes.tryEmit(Unit)
@@ -3035,15 +3038,47 @@ class MailRepository @Inject constructor(
         runCatching {
             send_failure_prefs.edit()
                 .remove(SEND_FAILURE_REASON_PREFIX + pending_id)
+                .remove(SEND_FAILURE_HELD_PREFIX + pending_id)
                 .putStringSet(SEND_FAILURE_ACKNOWLEDGED_KEY, acknowledged_failure_ids() - pending_id)
                 .apply()
         }
     }
 
-    private suspend fun mark_send_failed(pending_id: String, reason: SendFailureReason) {
+    private fun outbox_recipients(row: PendingSendEntity): List<String> =
+        listOf(row.to_json, row.cc_json, row.bcc_json).flatMap { raw ->
+            runCatching { outbox_json.decodeFromString<List<String>>(raw) }.getOrDefault(emptyList())
+        }
+
+    private fun held_recipient_positions(row: PendingSendEntity, err: Throwable?): List<Int> {
+        val held = generateSequence(err) { it.cause }
+            .take(8)
+            .filterIsInstance<org.astermail.android.mail.ratchet.RecipientRouteUnconfirmedException>()
+            .firstOrNull()
+            ?.recipients
+            ?.toSet()
+            ?: return emptyList()
+        return outbox_recipients(row).mapIndexedNotNull { position, address ->
+            position.takeIf { HostedRecipientDirectory.normalize(address) in held }
+        }
+    }
+
+    private fun stored_held_recipients(pending_id: String, recipients: List<String>): List<String> =
+        runCatching { send_failure_prefs.getString(SEND_FAILURE_HELD_PREFIX + pending_id, null) }
+            .getOrNull()
+            .orEmpty()
+            .split(',')
+            .mapNotNull { it.toIntOrNull() }
+            .mapNotNull { recipients.getOrNull(it) }
+
+    private suspend fun mark_send_failed(
+        pending_id: String,
+        reason: SendFailureReason,
+        held_positions: List<Int> = emptyList(),
+    ) {
         runCatching {
             send_failure_prefs.edit()
                 .putString(SEND_FAILURE_REASON_PREFIX + pending_id, reason.code)
+                .putString(SEND_FAILURE_HELD_PREFIX + pending_id, held_positions.joinToString(","))
                 .putStringSet(SEND_FAILURE_ACKNOWLEDGED_KEY, acknowledged_failure_ids() - pending_id)
                 .apply()
         }
@@ -3054,15 +3089,14 @@ class MailRepository @Inject constructor(
         row: org.astermail.android.storage.outbox.PendingSendEntity,
         more_count: Int,
     ): FailedSendNotice {
-        val recipients = listOf(row.to_json, row.cc_json, row.bcc_json).flatMap { raw ->
-            runCatching { outbox_json.decodeFromString<List<String>>(raw) }.getOrDefault(emptyList())
-        }
+        val recipients = outbox_recipients(row)
         return FailedSendNotice(
             id = row.id,
             subject = row.subject,
             recipients = recipients,
             reason = stored_failure_reason(row.id),
             more_count = more_count,
+            held_recipients = stored_held_recipients(row.id, recipients),
         )
     }
 
@@ -8506,7 +8540,9 @@ class MailRepository @Inject constructor(
         outside_recipients: List<String>,
     ): Map<String, org.astermail.android.crypto.RecipientLockStatus> {
         classify_recipients(outside_recipients)
-        val (hosted, outside) = outside_recipients.partition { HostedRecipientDirectory.is_hosted(it) }
+        val (hosted, outside) = outside_recipients.partition {
+            HostedRecipientDirectory.is_hosted(it) && !HostedRecipientDirectory.is_held(it)
+        }
         val found = if (outside.isEmpty()) {
             emptyMap()
         } else {
@@ -8523,32 +8559,93 @@ class MailRepository @Inject constructor(
     }
 
     suspend fun classify_recipients(recipients: List<String>) {
-        val pending = recipients
-            .filter { HostedRecipientDirectory.needs_lookup(it) }
+        resolve_recipient_routes(recipients)
+    }
+
+    suspend fun require_classified_recipients(recipients: List<String>) {
+        var unresolved = resolve_recipient_routes(recipients)
+        for (wait_ms in RECIPIENT_LOOKUP_RETRY_DELAYS_MS) {
+            if (unresolved.isEmpty()) break
+            kotlinx.coroutines.delay(wait_ms)
+            unresolved = resolve_recipient_routes(unresolved.keys.toList())
+        }
+        unresolved.entries.firstOrNull()?.let { (address, cause) ->
+            throw org.astermail.android.mail.ratchet.RecipientLookupUnavailableException(address, cause)
+        }
+        val held = recipients
+            .filter { HostedRecipientDirectory.is_held(it) }
             .map { HostedRecipientDirectory.normalize(it) }
             .distinct()
-        if (pending.isEmpty()) return
+        if (held.isNotEmpty()) throw org.astermail.android.mail.ratchet.RecipientRouteUnconfirmedException(held)
+    }
+
+    suspend fun accept_external_routes(recipients: List<String>): Boolean {
+        val store = identity_pins_provider?.get() ?: return false
+        val addresses = recipients
+            .filter { HostedRecipientDirectory.is_routable(it) }
+            .map { HostedRecipientDirectory.normalize(it) }
+            .distinct()
+        for (address in addresses) {
+            val held = runCatching { store.is_external_route_held(address) }.getOrElse { return false }
+            if (!held) continue
+            if (!store.accept_external_route(address)) return false
+            HostedRecipientDirectory.record(address, false)
+        }
+        return true
+    }
+
+    private suspend fun resolve_recipient_routes(recipients: List<String>): Map<String, Throwable> {
+        val addresses = recipients
+            .filter { HostedRecipientDirectory.is_routable(it) }
+            .map { HostedRecipientDirectory.normalize(it) }
+            .distinct()
+        val failures = java.util.concurrent.ConcurrentHashMap<String, Throwable>()
+        val pending = ArrayList<String>()
+        for (address in addresses) {
+            if (HostedRecipientDirectory.needs_lookup(address)) {
+                pending.add(address)
+            } else if (HostedRecipientDirectory.is_recorded_external(address)) {
+                try {
+                    if (is_external_route_held(address)) pending.add(address)
+                } catch (e: Exception) {
+                    failures[address] = e
+                }
+            }
+        }
+        if (pending.isEmpty()) return failures
         coroutineScope {
             pending.map { address ->
                 async {
-                    val username = HostedRecipientDirectory.lookup_username(address) ?: return@async
-                    val internal = try {
-                        keys_api.get_recipient_public_key(username, recipient_lookup_address(address)).internal
+                    try {
+                        resolve_recipient_route(address)
                     } catch (e: CancellationException) {
                         throw e
-                    } catch (_: org.astermail.android.api.ApiError.NotFoundError) {
-                        false
-                    } catch (_: Exception) {
-                        null
-                    }
-                    if (internal != null) {
-                        HostedRecipientDirectory.record(
-                            address,
-                            HostedRecipientDirectory.classify(internal, pinned_external_key(address)),
-                        )
+                    } catch (e: Exception) {
+                        failures[address] = e
                     }
                 }
             }.awaitAll()
+        }
+        return failures
+    }
+
+    private fun is_external_route_held(address: String): Boolean =
+        identity_pins_provider?.get()?.is_external_route_held(address) ?: false
+
+    private suspend fun resolve_recipient_route(address: String) {
+        val username = HostedRecipientDirectory.lookup_username(address) ?: return
+        val served_internal = try {
+            keys_api.get_recipient_public_key(username, recipient_lookup_address(address)).internal
+        } catch (_: org.astermail.android.api.ApiError.NotFoundError) {
+            false
+        }
+        if (HostedRecipientDirectory.classify(served_internal, pinned_external_key(address))) {
+            identity_pins_provider?.get()?.forget_external_route(address)
+            HostedRecipientDirectory.record(address, true)
+        } else if (is_external_route_held(address)) {
+            HostedRecipientDirectory.hold(address)
+        } else {
+            HostedRecipientDirectory.record(address, false)
         }
     }
 
@@ -8776,7 +8873,7 @@ class MailRepository @Inject constructor(
         priority: String?,
     ): Result<SimpleSendResponse> = runCatching {
         await_sending_keys()
-        classify_recipients(to + cc + bcc)
+        require_classified_recipients(to + cc + bcc)
         val is_mixed = has_mixed_recipients(to + cc + bcc)
         if (is_mixed && !expiry_password.isNullOrEmpty()) throw MixedRecipientsPasswordException()
         val require_encryption = has_external_recipient(to + cc + bcc) && require_encryption_enabled()
@@ -9340,7 +9437,8 @@ class MailRepository @Inject constructor(
         if (target.isEmpty() || !PinIdentity.trims_alike(recipient)) {
             throw IllegalStateException(context.getString(R.string.reaction_failed))
         }
-        val internal = is_aster_domain_recipient(target)
+        require_classified_recipients(listOf(target))
+        val internal = is_internal_recipient(target)
         if (!internal && require_encryption_enabled()) {
             throw EncryptionRequiredException(context.getString(R.string.send_requires_encryption))
         }
@@ -9398,6 +9496,7 @@ class MailRepository @Inject constructor(
                 sender_alias_hash = sender_alias_hash?.takeIf { it.isNotBlank() },
                 reply_subject = if (internal) null else reply_subject?.takeIf { it.isNotBlank() }?.let(::clamp_subject),
                 in_reply_to = if (internal) null else in_reply_to?.takeIf { it.isNotBlank() },
+                hosted_recipients = hosted_recipients_of(listOf(target)).takeIf { it.isNotEmpty() },
             ),
         )
         if (!response.success) {
@@ -10429,7 +10528,7 @@ class MailRepository @Inject constructor(
     ): Result<String> = runCatching {
         val all_recipients = to + cc + bcc
         await_sending_keys()
-        classify_recipients(all_recipients)
+        require_classified_recipients(all_recipients)
         org.astermail.android.mail.ratchet.require_queued_send_owner(null) { session_key_store.get_user_id() }
         if (has_external_recipient(all_recipients) && require_encryption_enabled()) {
             throw EncryptionRequiredException(context.getString(R.string.send_requires_encryption))
@@ -11488,6 +11587,7 @@ enum class SendFailureReason(val code: String) {
     CONNECTION("connection"),
     ATTACHMENT("attachment"),
     RECIPIENT_NOT_FOUND("recipient_not_found"),
+    ROUTE_CHANGED("route_changed"),
     OTHER("other"),
     ;
 
@@ -11502,6 +11602,7 @@ data class FailedSendNotice(
     val recipients: List<String>,
     val reason: SendFailureReason,
     val more_count: Int,
+    val held_recipients: List<String> = emptyList(),
 )
 
 private inline fun has_cause(err: Throwable?, predicate: (Throwable) -> Boolean): Boolean {
@@ -11517,6 +11618,8 @@ private inline fun has_cause(err: Throwable?, predicate: (Throwable) -> Boolean)
 
 internal fun send_failure_reason_for(err: Throwable?): SendFailureReason = when {
     has_cause(err) { it is RecipientNotOnAsterException } -> SendFailureReason.RECIPIENT_NOT_FOUND
+    has_cause(err) { it is org.astermail.android.mail.ratchet.RecipientRouteUnconfirmedException } ->
+        SendFailureReason.ROUTE_CHANGED
     has_cause(err) { it is WeakMessagePasswordException } -> SendFailureReason.WEAK_PASSWORD
     has_cause(err) { it is ExternalKeyChangedException } -> SendFailureReason.KEY_CHANGED
     has_cause(err) { it is ExternalKeyPinUnavailableException } -> SendFailureReason.ENCRYPTION
@@ -11554,6 +11657,7 @@ internal fun is_permanent_send_failure_cause(err: Throwable?): Boolean {
     if (has_cause(err) { it is ExternalKeyPinUnavailableException }) return false
     if (has_cause(err) { it is org.astermail.android.mail.ratchet.RecipientLookupUnavailableException }) return false
     if (has_cause(err) { it is ExternalKeyChangedException }) return true
+    if (has_cause(err) { it is org.astermail.android.mail.ratchet.RecipientRouteUnconfirmedException }) return true
     if (has_cause(err) { it is WeakMessagePasswordException || it is EncryptionRequiredException }) return true
     if (server_rejection_cause(err) != null) return true
     if (is_transient_send_cause(err)) return false

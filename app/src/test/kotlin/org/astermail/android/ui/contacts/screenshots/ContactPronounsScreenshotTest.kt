@@ -100,8 +100,10 @@ class ContactPronounsScreenshotTest(private val dark: Boolean) {
     fun provide_safety_numbers() {
         val repository = mockk<SafetyNumberRepository>(relaxed = true)
         every { repository.revision } returns MutableStateFlow(0L)
+        every { repository.read_state(any()) } returns null
         val deps = mockk<SafetyNumberDeps>()
         every { deps.safety_number_repository() } returns repository
+        every { deps.mail_repository() } returns mockk(relaxed = true)
         mockkStatic(EntryPoints::class)
         every { EntryPoints.get(any(), SafetyNumberDeps::class.java) } returns deps
     }

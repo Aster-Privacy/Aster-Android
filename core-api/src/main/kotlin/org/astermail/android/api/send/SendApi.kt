@@ -219,6 +219,7 @@ data class ReactRequest(
     val sender_display_name: String? = null,
     val reply_subject: String? = null,
     val in_reply_to: String? = null,
+    val hosted_recipients: List<String>? = null,
 )
 
 @Serializable

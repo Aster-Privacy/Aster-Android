@@ -42,6 +42,11 @@ fun failed_send_dialog(mail_vm: MailViewModel) {
                 open_failed_send.recipients,
                 pending_identity_changes.map { it.sender_email },
             )
+        val route_recipients = open_failed_send.held_recipients.ifEmpty {
+            val addresses = open_failed_send.recipients
+            addresses.filter { org.astermail.android.mail.HostedRecipientDirectory.is_held(it) }
+                .ifEmpty { addresses.filter { org.astermail.android.mail.HostedRecipientDirectory.is_routable(it) } }
+        }
         val reason_text = when (open_failed_send.reason) {
             org.astermail.android.mail.SendFailureReason.POST_QUANTUM -> stringResource(R.string.outbox_failed_reason_post_quantum)
             org.astermail.android.mail.SendFailureReason.POST_QUANTUM_UNVERIFIED ->
@@ -67,6 +72,8 @@ fun failed_send_dialog(mail_vm: MailViewModel) {
                     .ifEmpty { open_failed_send.recipients }
                     .joinToString(", "),
             )
+            org.astermail.android.mail.SendFailureReason.ROUTE_CHANGED ->
+                stringResource(R.string.route_change_message, route_recipients.joinToString(", "))
             org.astermail.android.mail.SendFailureReason.OTHER -> stringResource(R.string.send_problem_failed_message)
         }
         val subject_text = open_failed_send.subject.ifBlank { stringResource(R.string.no_subject) }
@@ -101,6 +108,11 @@ fun failed_send_dialog(mail_vm: MailViewModel) {
                     org.astermail.android.design.components.AsterDialogPrimaryButton(
                         label = stringResource(R.string.identity_trust_new_key),
                         onClick = { mail_vm.trust_new_keys_and_retry(failed_id, failed_recipients) },
+                    )
+                } else if (open_failed_send.reason == org.astermail.android.mail.SendFailureReason.ROUTE_CHANGED) {
+                    org.astermail.android.design.components.AsterDialogPrimaryButton(
+                        label = stringResource(R.string.route_change_confirm),
+                        onClick = { mail_vm.accept_external_routes_and_retry(failed_id, route_recipients) },
                     )
                 } else {
                     org.astermail.android.design.components.AsterDialogPrimaryButton(

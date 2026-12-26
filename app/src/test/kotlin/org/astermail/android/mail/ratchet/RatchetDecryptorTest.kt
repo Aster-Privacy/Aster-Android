@@ -7082,6 +7082,141 @@ class RatchetDecryptorTest {
     fun `an altered message in a current session is reported while the minimum is off`() = runTest {
         assert_altered_message_is_reported()
     }
+
+    private fun store_with_previous_keys(fixture: Fixture): SessionKeyStore = SessionKeyStore(null).also { store ->
+        seed_session_key_store(store, fixture.receiver_keys)
+        store.put_ratchet_previous_keys(
+            JSONArray().put(
+                JSONObject()
+                    .put("ratchet_identity_key", fixture.receiver_keys.identity_jwk)
+                    .put("ratchet_signed_prekey", fixture.receiver_keys.spk_jwk)
+                    .put("ratchet_signed_prekey_public", fixture.receiver_keys.spk_public_b64),
+            ).toString(),
+        )
+    }
+
+    private suspend fun open_under_two_key_sets(
+        saved: MutableList<RatchetState>,
+        escrow: MessageEscrow,
+        second_opening: (String) -> String,
+    ): Pair<String?, Int> {
+        val fixture = build_fixture()
+        val enc0 = DoubleRatchet.encrypt(fixture.sender_state, "hello kchaos")
+        val body = envelope_json(fixture.sender_identity_raw, recipient_data_for(fixture, enc0))
+        val decryptor = chain_decryptor(
+            fixture,
+            stateful_store(saved),
+            real_pin_store(),
+            mockk(relaxed = true),
+            escrow,
+            store_with_previous_keys(fixture),
+        )
+        var openings = 0
+        mockkObject(DoubleRatchet)
+        try {
+            every { DoubleRatchet.decrypt(any(), any()) } answers {
+                val text = callOriginal()
+                openings += 1
+                if (openings == 2) second_opening(text) else text
+            }
+            val opened = decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_key_sets")
+            return opened to openings
+        } finally {
+            unmockkObject(DoubleRatchet)
+        }
+    }
+
+    @Test
+    fun `a message is handled the same way across two key sets`() = runTest {
+        val saved = mutableListOf<RatchetState>()
+        val escrow = escrow_returning(null)
+
+        val (text, openings) = open_under_two_key_sets(saved, escrow) { "other text" }
+
+        assertEquals(2, openings)
+        assertEquals(RATCHET_UNDECRYPTABLE_SENTINEL, text)
+        assertTrue(saved.isEmpty())
+        coVerify(exactly = 0) { escrow.fetch_bound(any(), any(), any()) }
+    }
+
+    @Test
+    fun `a message that opens to the same text under two key sets is shown`() = runTest {
+        val saved = mutableListOf<RatchetState>()
+
+        val (text, openings) = open_under_two_key_sets(saved, escrow_returning(null)) { it }
+
+        assertEquals(2, openings)
+        assertEquals("hello kchaos", text)
+        assertTrue(saved.isNotEmpty())
+    }
+
+    @Test
+    fun `a message that opens under only one of two key sets is shown`() = runTest {
+        val saved = mutableListOf<RatchetState>()
+
+        val (text, _) = open_under_two_key_sets(saved, escrow_returning(null)) { error("does not open") }
+
+        assertEquals("hello kchaos", text)
+        assertTrue(saved.isNotEmpty())
+    }
+
+    private suspend fun open_lane_twice(
+        plaintext_cache: RatchetPlaintextCache,
+        second_key: (String) -> String,
+    ): Pair<String?, Int> {
+        val fixture = build_fixture()
+        val (body, stale_state) = lane_only_body(fixture, RecoveryLaneBinding.TRANSCRIPT)
+        val decryptor = lane_decryptor(
+            fixture,
+            stale_state,
+            plaintext_cache,
+            escrow_returning(null),
+            known_sender_store(fixture),
+        )
+        var first_key: String? = null
+        var openings = 0
+        mockkObject(RecoveryLane)
+        try {
+            every { RecoveryLane.open(any(), any(), any(), any(), any(), any()) } answers {
+                val key = callOriginal()
+                val earlier = first_key
+                if (earlier != null && openings == 1) {
+                    openings += 1
+                    second_key(earlier)
+                } else {
+                    if (key != null && earlier == null) {
+                        first_key = key
+                        openings += 1
+                    }
+                    key
+                }
+            }
+            val opened = decryptor.try_decrypt(body, listOf(recipient_email), sender_email, "msg_lane_keys")
+            return opened to openings
+        } finally {
+            unmockkObject(RecoveryLane)
+        }
+    }
+
+    @Test
+    fun `a recovery lane is handled the same way with two message keys`() = runTest {
+        val plaintext_cache = mockk<RatchetPlaintextCache>(relaxed = true)
+
+        val (text, openings) = open_lane_twice(plaintext_cache) { RatchetCrypto.b64_encode(ByteArray(32) { 7 }) }
+
+        assertEquals(2, openings)
+        assertEquals(RATCHET_UNDECRYPTABLE_SENTINEL, text)
+        coVerify(exactly = 0) { plaintext_cache.put("msg_lane_keys", "third message", any(), any(), any()) }
+    }
+
+    @Test
+    fun `a recovery lane that opens to the same message key twice is shown`() = runTest {
+        val (text, openings) = open_lane_twice(mockk(relaxed = true)) { it }
+
+        assertEquals(2, openings)
+        assertEquals("third message", text)
+    }
+
     private class SavedCopyRun(val text: String, val saved: Set<String>)
 
     private suspend fun saved_copies(user_id: String?, switch_to: String?): SavedCopyRun {

@@ -505,6 +505,8 @@ object NotificationAvatars {
     ): Bitmap? {
         val lower = email.trim().lowercase(Locale.ROOT)
         val resolver = AsterProfileResolverHolder.shared
+        if (org.astermail.android.security.LockdownStore.is_enabled(context)) return null
+        if (resolver?.saved_pictures_allowed() == false) return null
         return resolve_sender_picture(
             known_url = {
                 runCatching { OwnAddressAvatars.get(lower) }.getOrNull()?.takeIf { it.isNotBlank() }

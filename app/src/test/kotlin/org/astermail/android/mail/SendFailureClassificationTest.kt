@@ -28,6 +28,8 @@ import org.astermail.android.mail.ratchet.PostQuantumUnavailableException
 import org.astermail.android.mail.ratchet.RatchetEncryptionException
 import org.astermail.android.mail.ratchet.RatchetIdentityPinException
 import org.astermail.android.mail.ratchet.RecipientKeyUntrustedException
+import org.astermail.android.mail.ratchet.RecipientLookupUnavailableException
+import org.astermail.android.mail.ratchet.RecipientRouteUnconfirmedException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -396,5 +398,21 @@ class SendFailureClassificationTest {
         assertTrue(is_permanent_send_failure_cause(err))
         assertFalse(is_transient_send_cause(err))
         assertEquals(SendFailureReason.SENDING_LIMITED, send_failure_reason_for(err))
+    }
+
+    @Test
+    fun `a recipient whose route changed waits for a choice`() {
+        val err = IllegalStateException("send failed", RecipientRouteUnconfirmedException(listOf("friend@custom.example")))
+
+        assertTrue(is_permanent_send_failure_cause(err))
+        assertFalse(is_transient_send_cause(err))
+        assertEquals(SendFailureReason.ROUTE_CHANGED, send_failure_reason_for(err))
+    }
+
+    @Test
+    fun `a recipient lookup that fails offline can be tried again`() {
+        val err = RecipientLookupUnavailableException("friend@custom.example", IOException("offline"))
+
+        assertFalse(is_permanent_send_failure_cause(err))
     }
 }

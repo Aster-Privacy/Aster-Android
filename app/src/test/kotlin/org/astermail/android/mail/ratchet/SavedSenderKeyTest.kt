@@ -359,4 +359,36 @@ class SavedSenderKeyTest {
             RatchetIdentityPinRules.stored_continuity(emptyList(), null, true, "AAAA"),
         )
     }
+
+    @Test
+    fun `a custom domain contact with a saved identity key needs a choice before the route changes`() = runTest {
+        val store = open_store()
+        assertFalse(store.is_external_route_held("peer@custom.example"))
+
+        assertTrue(store.pin_owner_key_if_absent("peer@custom.example", "AAAA"))
+
+        assertTrue(store.is_external_route_held("Peer@Custom.example"))
+        assertTrue(store.is_external_route_held("peer+news@custom.example"))
+        assertFalse(store.is_external_route_held("friend@outside.example"))
+    }
+
+    @Test
+    fun `an accepted route stays accepted until the contact is on Aster again`() = runTest {
+        val store = open_store()
+        store.pin_owner_key_if_absent("peer@custom.example", "AAAA")
+
+        assertTrue(store.accept_external_route("peer@custom.example"))
+        assertFalse(open_store().is_external_route_held("peer@custom.example"))
+
+        store.forget_external_route("peer@custom.example")
+        assertTrue(store.is_external_route_held("peer@custom.example"))
+    }
+
+    @Test
+    fun `an unreadable contact list does not count as an outside contact`() {
+        val store = open_store()
+        listing_unreadable = true
+
+        assertThrows(IllegalStateException::class.java) { store.is_external_route_held("peer@custom.example") }
+    }
 }

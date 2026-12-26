@@ -4017,6 +4017,11 @@
     <string name="sending_limited_upgrade_action">Upgraden om te verifiëren</string>
     <string name="alias_removed_for_safety">Verwijderd voor de veiligheid</string>
     <string name="alias_removed_for_safety_description">Deze alias is verwijderd omdat het leek alsof iemand zich ermee als een ander zou kunnen voordoen.</string>
+    <string name="route_change_title">Verzenden zonder end-to-end-versleuteling?</string>
+    <string name="route_change_message">Dit apparaat heeft een record voor end-to-end-versleuteling voor %1$s, maar de server meldt nu een adres buiten Aster. Als je doorgaat, worden dit bericht en latere berichten aan dit adres zonder end-to-end-versleuteling verzonden en kan de server ze lezen. Controleer dit via een ander kanaal bij de ontvanger voordat je verzendt.</string>
+    <string name="route_change_confirm">Zonder versleuteling verzenden</string>
+    <string name="route_change_notice">Dit apparaat heeft een record voor end-to-end-versleuteling voor %1$s, maar de server meldt nu een adres buiten Aster. Controleer dit via een ander kanaal bij de ontvanger voordat je verzendt.</string>
+    <string name="recipient_lookup_unavailable">Kan niet bevestigen hoe het bericht bij %1$s moet worden bezorgd. Controleer je verbinding en probeer het opnieuw.</string>
     <string name="draft_send_options_review">Stel het wachtwoord of de vervaldatum opnieuw in, of verwijder ze, voordat je verzendt.</string>
     <string name="draft_password_protected">Beveiligd met wachtwoord</string>
 </resources>

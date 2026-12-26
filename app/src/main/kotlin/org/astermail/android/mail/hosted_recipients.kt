@@ -30,6 +30,7 @@ object HostedRecipientDirectory {
     private val address_shape = Regex("""^[^\s@]+@[^\s@]+\.[^\s@]+$""")
     private val lookup_username_shape = Regex("^[A-Za-z0-9_.-]{1,64}$")
     private val entries = ConcurrentHashMap<String, Boolean>()
+    private val held = ConcurrentHashMap.newKeySet<String>()
 
     fun normalize(email: String): String =
         trim_lookup_address(email).lowercase(Locale.ROOT).trimEnd('.')
@@ -44,13 +45,17 @@ object HostedRecipientDirectory {
         return local.takeIf { lookup_username_shape.matches(it) }?.lowercase(Locale.ROOT)
     }
 
-    fun needs_lookup(email: String): Boolean {
+    fun is_routable(email: String): Boolean {
         val address = normalize(email)
         if (address.isEmpty() || address.length > MAX_ADDRESS_LENGTH) return false
         if (!address_shape.matches(address) || lookup_username(address) == null) return false
-        if (is_aster_domain_recipient(address)) return false
-        return !entries.containsKey(address)
+        return !is_aster_domain_recipient(address)
     }
+
+    fun needs_lookup(email: String): Boolean =
+        is_routable(email) && !entries.containsKey(normalize(email))
+
+    fun is_recorded_external(email: String): Boolean = entries[normalize(email)] == false
 
     fun classify(server_internal: Boolean, pinned_external_key: String?): Boolean =
         server_internal && pinned_external_key.isNullOrBlank()
@@ -59,16 +64,27 @@ object HostedRecipientDirectory {
         val address = normalize(email)
         if (address.isEmpty() || is_aster_domain_recipient(address)) return
         entries[address] = internal
+        held.remove(address)
     }
+
+    fun hold(email: String) {
+        val address = normalize(email)
+        if (address.isEmpty() || is_aster_domain_recipient(address)) return
+        held.add(address)
+        entries.remove(address)
+    }
+
+    fun is_held(email: String): Boolean = normalize(email) in held
 
     fun is_hosted(email: String): Boolean {
         val address = normalize(email)
         if (address.isEmpty() || is_aster_domain_recipient(address)) return false
-        return entries[address] == true
+        return entries[address] == true || address in held
     }
 
     fun clear() {
         entries.clear()
+        held.clear()
     }
 }
 

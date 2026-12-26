@@ -186,6 +186,8 @@ class RatchetDecryptor @Inject constructor(
             return RATCHET_UNDECRYPTABLE_SENTINEL
         } catch (_: SenderIdentityUnverifiedException) {
             return RATCHET_UNDECRYPTABLE_SENTINEL
+        } catch (_: AmbiguousRatchetMessageException) {
+            return RATCHET_UNDECRYPTABLE_SENTINEL
         } catch (t: Throwable) {
             if (org.astermail.android.BuildConfig.DEBUG) android.util.Log.e("AsterRatchet", "decrypt threw")
             if (org.astermail.android.mail.is_transient_decrypt_error(t)) {
@@ -530,6 +532,8 @@ class RatchetDecryptor @Inject constructor(
                 null
             } catch (u: SenderIdentityUnverifiedException) {
                 throw u
+            } catch (a: AmbiguousRatchetMessageException) {
+                throw a
             } catch (_: Throwable) {
                 null
             }
@@ -1999,6 +2003,7 @@ class RatchetDecryptor @Inject constructor(
             return open_keyed_lane(data, conversation_id, sender_identity_key, transcript, ordered)
         }
 
+        var first_opened: OpenedRecoveryLane? = null
         for (binding in bindings) {
             for (candidate in ordered) {
                 val opened = if (binding == RecoveryLaneBinding.NONE) {
@@ -2019,19 +2024,23 @@ class RatchetDecryptor @Inject constructor(
                         if (binding == RecoveryLaneBinding.TRANSCRIPT) transcript else null,
                     )
                 }
-                if (opened != null) {
-                    return OpenedRecoveryLane(
+                if (opened == null) continue
+                val earlier = first_opened
+                if (earlier == null) {
+                    first_opened = OpenedRecoveryLane(
                         opened,
                         binding,
                         if (binding == RecoveryLaneBinding.NONE) "" else lane.snonce.orEmpty(),
                         if (binding == RecoveryLaneBinding.TRANSCRIPT) sent_at ?: 0L else 0L,
                         candidate.account_keys,
                     )
+                } else if (earlier.message_key != opened) {
+                    throw AmbiguousRatchetMessageException()
                 }
             }
         }
 
-        return null
+        return first_opened
     }
 
     private suspend fun open_keyed_lane(
@@ -2120,6 +2129,7 @@ class RatchetDecryptor @Inject constructor(
         if (org.astermail.android.BuildConfig.DEBUG) {
             android.util.Log.i("AsterRatchet", "bootstrap over ${key_sets.size} receiver key sets")
         }
+        var opened: BootstrapOpening? = null
         for (keys in key_sets) {
             val tag = receiver_key_set_tag(keys.identity_public_b64, keys.identity_jwk, keys.signed_prekey_public_b64)
             if (!tried.add(tag)) continue
@@ -2128,7 +2138,7 @@ class RatchetDecryptor @Inject constructor(
             } catch (c: kotlinx.coroutines.CancellationException) {
                 throw c
             } catch (unreadable: UnreadableUseRecord) {
-                if (tried.add("unreadable:${unreadable.record}")) note_unreadable_use_record(unreadable.record)
+                if (opened == null && tried.add("unreadable:${unreadable.record}")) note_unreadable_use_record(unreadable.record)
                 emptyList()
             } catch (t: Throwable) {
                 if (org.astermail.android.BuildConfig.DEBUG) {
@@ -2137,18 +2147,25 @@ class RatchetDecryptor @Inject constructor(
                 emptyList()
             }
             for (candidate in candidates) {
-                try {
-                    return BootstrapOpening(candidate, DoubleRatchet.decrypt(candidate, recipient), keys.account_keys)
+                val text = try {
+                    DoubleRatchet.decrypt(candidate, recipient)
                 } catch (c: kotlinx.coroutines.CancellationException) {
                     throw c
                 } catch (t: Throwable) {
                     if (org.astermail.android.BuildConfig.DEBUG) {
                         android.util.Log.w("AsterRatchet", "bootstrapped state failed to decrypt: ${t.javaClass.simpleName}")
                     }
+                    continue
+                }
+                val earlier = opened
+                if (earlier == null) {
+                    opened = BootstrapOpening(candidate, text, keys.account_keys)
+                } else if (earlier.plaintext != text) {
+                    throw AmbiguousRatchetMessageException()
                 }
             }
         }
-        return null
+        return opened
     }
 
     private fun order_receiver_key_sets(
@@ -2466,6 +2483,8 @@ class RatchetDecryptor @Inject constructor(
 }
 
 private class ReplayedOpeningException : IllegalStateException("opening message was already used")
+
+private class AmbiguousRatchetMessageException : IllegalStateException("message opens under more than one key")
 
 private class SessionOwnerChangedException : java.io.IOException("account changed before the session was saved")
 

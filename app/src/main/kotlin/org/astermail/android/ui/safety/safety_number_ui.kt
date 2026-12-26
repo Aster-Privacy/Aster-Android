@@ -91,7 +91,10 @@ import org.astermail.android.design.components.AsterDialog
 import org.astermail.android.design.components.AsterDialogOutlineButton
 import org.astermail.android.design.components.AsterDialogPrimaryButton
 import org.astermail.android.design.components.aster_menu
+import org.astermail.android.mail.HostedRecipientDirectory
+import org.astermail.android.mail.MailRepository
 import org.astermail.android.mail.is_aster_domain_recipient
+import org.astermail.android.mail.is_internal_recipient
 import org.astermail.android.mail.ratchet.trim_lookup_address
 import org.astermail.android.mail.safety.SafetyNumberRepository
 import org.astermail.android.mail.safety.SafetyNumberState
@@ -103,6 +106,7 @@ import org.astermail.android.ui.contacts.ContactAvatar
 @InstallIn(SingletonComponent::class)
 interface SafetyNumberDeps {
     fun safety_number_repository(): SafetyNumberRepository
+    fun mail_repository(): MailRepository
 }
 
 @Composable
@@ -114,8 +118,41 @@ fun remember_safety_number_repository(): SafetyNumberRepository {
     }
 }
 
-fun safety_number_target(emails: List<String>): String? =
-    emails.map { trim_lookup_address(it) }.firstOrNull { it.isNotEmpty() && is_aster_domain_recipient(it) }
+fun safety_number_target(emails: List<String>): String? {
+    val addresses = emails.map { trim_lookup_address(it) }.filter { it.isNotEmpty() }
+    return addresses.firstOrNull { is_aster_domain_recipient(it) }
+        ?: addresses.firstOrNull { HostedRecipientDirectory.is_hosted(it) }
+        ?: addresses.firstOrNull { awaits_classification(it) }
+}
+
+fun safety_number_notice_target(email: String?): String? =
+    email?.let { trim_lookup_address(it) }
+        ?.takeIf { it.isNotEmpty() && !HostedRecipientDirectory.is_recorded_external(it) }
+
+fun safety_number_row_visible(email: String, state: SafetyNumberState): Boolean =
+    state != SafetyNumberState.UNVERIFIED || is_internal_recipient(email)
+
+private fun awaits_classification(address: String): Boolean =
+    address.none { it.isISOControl() } && HostedRecipientDirectory.needs_lookup(address)
+
+@Composable
+private fun remember_section_target(emails: List<String>): String? {
+    val context = LocalContext.current
+    var target by remember(emails) { mutableStateOf(safety_number_target(emails)) }
+    LaunchedEffect(emails) {
+        val addresses = emails.map { trim_lookup_address(it) }
+        if (addresses.any { is_aster_domain_recipient(it) } || addresses.none { awaits_classification(it) }) {
+            return@LaunchedEffect
+        }
+        withContext(Dispatchers.IO) {
+            EntryPointAccessors.fromApplication(context.applicationContext, SafetyNumberDeps::class.java)
+                .mail_repository()
+                .classify_recipients(addresses)
+        }
+        target = safety_number_target(emails)
+    }
+    return target
+}
 
 @Composable
 fun remember_safety_number_state(email: String?): SafetyNumberState? {
@@ -418,7 +455,7 @@ fun SafetyNumberChangedInfo(
 
 @Composable
 fun SafetyNumberNotice(email: String?, name: String?, modifier: Modifier = Modifier) {
-    val target = email?.let { trim_lookup_address(it) }?.takeIf { it.isNotEmpty() && is_aster_domain_recipient(it) }
+    val target = safety_number_notice_target(email)
     val state = remember_safety_number_state(target)
     var show_dialog by remember(target) { mutableStateOf(false) }
     if (target == null || state != SafetyNumberState.CHANGED) return
@@ -439,10 +476,10 @@ fun SafetyNumberNotice(email: String?, name: String?, modifier: Modifier = Modif
 
 @Composable
 fun SafetyNumberSection(emails: List<String>, name: String) {
-    val target = remember(emails) { safety_number_target(emails) }
+    val target = remember_section_target(emails)
     val state = remember_safety_number_state(target)
     var show_dialog by remember(target) { mutableStateOf(false) }
-    if (target == null || state == null) return
+    if (target == null || state == null || !safety_number_row_visible(target, state)) return
     val colors = AsterMaterial.colors
     val shape = SquircleShape(AsterRadius.xl)
     val display_name = name.trim().ifEmpty { target }

@@ -1530,17 +1530,87 @@ class RatchetIdentityPinStore @Inject constructor(
         val scope = refresh_scope()
         val entry = read_owner_entry(scope, contact)
         when (entry.state) {
-            SavedKeyState.FOUND -> entry.values.first().equals(fingerprint, ignoreCase = true)
+            SavedKeyState.FOUND -> {
+                val matches = entry.values.first().equals(fingerprint, ignoreCase = true)
+                if (matches) mark_hosted_contact(scope, contact)
+                matches
+            }
             SavedKeyState.CONFLICT, SavedKeyState.UNREADABLE -> false
             SavedKeyState.ABSENT -> runCatching {
                 val first_contact = may_grant_owner_authority(scope, contact)
                 val editor = prefs.edit().putString(scoped(scope, owner_key(contact.id)), fingerprint)
                 if (first_contact) write_contact_value(editor, scope, owner_authorized_prefix, contact, fingerprint)
+                if (contact.kind == PeerKind.EXTERNAL) {
+                    write_contact_value(editor, scope, hosted_contact_prefix, contact, marker_value)
+                }
                 val saved = editor.commit()
                 indexed_names = null
                 saved
             }.getOrDefault(false)
         }
+    }
+
+    private fun mark_hosted_contact(scope: String, contact: PinContact) {
+        if (contact.kind != PeerKind.EXTERNAL) return
+        runCatching {
+            if (contact_marker(scope, hosted_contact_prefix, contact) != null) return@runCatching
+            val editor = prefs.edit()
+            write_contact_value(editor, scope, hosted_contact_prefix, contact, marker_value)
+            editor.commit()
+            indexed_names = null
+        }
+    }
+
+    private fun route_contacts(email: String): List<PinContact> {
+        val contact = contact_of(email) ?: return emptyList()
+        val at = contact.id.lastIndexOf('@')
+        val plus = contact.id.indexOf('+')
+        if (plus <= 0 || plus > at) return listOf(contact)
+        val base = contact_of(contact.id.substring(0, plus) + contact.id.substring(at))
+        return listOfNotNull(contact, base).distinctBy { it.id }
+    }
+
+    private fun has_encrypted_record(scope: String, contact: PinContact): Boolean {
+        if (encrypted_record_prefixes.any { contact_marker(scope, it, contact) != null }) return true
+        if (encrypted_flag_prefixes.any { prefix -> route_names(scope, prefix, contact).any { read_boolean(scope, prefix + it) } }) {
+            return true
+        }
+        return route_names(scope, contact_advertised_prefix, contact).any { read_int(scope, contact_advertised_key(it)) > 0 }
+    }
+
+    private fun route_names(scope: String, prefix: String, contact: PinContact): List<String> =
+        contact_names(scope, prefix, contact) ?: throw IllegalStateException("saved contact history unavailable")
+
+    fun is_external_route_held(recipient_email: String): Boolean {
+        val scope = refresh_scope()
+        val contacts = route_contacts(recipient_email)
+        val accepted = contacts.firstOrNull() ?: return false
+        if (contacts.none { has_encrypted_record(scope, it) }) return false
+        return contact_marker(scope, route_accepted_prefix, accepted) == null
+    }
+
+    suspend fun accept_external_route(recipient_email: String): Boolean = mutex.withLock {
+        val contact = contact_of(recipient_email) ?: return@withLock false
+        runCatching {
+            val editor = prefs.edit()
+            write_contact_value(editor, refresh_scope(), route_accepted_prefix, contact, marker_value)
+            val saved = editor.commit()
+            indexed_names = null
+            saved
+        }.getOrDefault(false)
+    }
+
+    suspend fun forget_external_route(recipient_email: String): Unit = mutex.withLock {
+        val contact = contact_of(recipient_email) ?: return@withLock
+        runCatching {
+            val scope = refresh_scope()
+            if (contact_marker(scope, route_accepted_prefix, contact) == null) return@runCatching
+            val editor = prefs.edit()
+            write_contact_value(editor, scope, route_accepted_prefix, contact, null)
+            editor.commit()
+            indexed_names = null
+        }
+        Unit
     }
 
     fun owner_key_authorizes_siblings(recipient_email: String, served_fingerprint: String): Boolean {
@@ -1913,7 +1983,7 @@ class RatchetIdentityPinStore @Inject constructor(
     private fun confirmed_key(conversation_id: String): String = "confirmed_$conversation_id"
 
 
-    private fun peer_rooted_key(normalized_email: String): String = "peerrooted_$normalized_email"
+    private fun peer_rooted_key(normalized_email: String): String = "$peer_rooted_prefix$normalized_email"
 
     private fun bootstrap_key(conversation_id: String): String = "boot_$conversation_id"
 
@@ -1993,7 +2063,26 @@ class RatchetIdentityPinStore @Inject constructor(
         private const val replaced_contact_prefix = "idreplaced_"
         private const val owner_authorized_prefix = "ownerauth_"
         private const val max_sibling_identities = 32
+        private const val hosted_contact_prefix = "hostedkey_"
+        private const val route_accepted_prefix = "routeaccept_"
+        private const val peer_rooted_prefix = "peerrooted_"
         private const val marker_value = "1"
+        private val encrypted_record_prefixes = listOf(
+            hosted_contact_prefix,
+            history_prefix,
+            retired_contact_prefix,
+            confirmed_contact_prefix,
+            rotated_contact_prefix,
+            sibling_contact_prefix,
+            replaced_contact_prefix,
+            safety_number_prefix,
+            lane_sender_prefix,
+        )
+        private val encrypted_flag_prefixes = listOf(
+            binding_prefix,
+            contact_pq_signed_prefix,
+            peer_rooted_prefix,
+        )
         private val contact_prefixes = listOf(
             retired_contact_prefix,
             confirmed_contact_prefix,
@@ -2010,6 +2099,8 @@ class RatchetIdentityPinStore @Inject constructor(
             lane_sender_prefix,
             lane_replay_prefix,
             bootstrap_seen_prefix,
+            hosted_contact_prefix,
+            route_accepted_prefix,
         )
     }
 }

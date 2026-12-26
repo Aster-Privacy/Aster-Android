@@ -3992,6 +3992,11 @@
     <string name="sending_limited_upgrade_action">アップグレードして確認</string>
     <string name="alias_removed_for_safety">安全のため削除済み</string>
     <string name="alias_removed_for_safety_description">このエイリアスは、他の人へのなりすましに使われる可能性があると判断されたため削除されました。</string>
+    <string name="route_change_title">エンドツーエンド暗号化なしで送信しますか？</string>
+    <string name="route_change_message">このデバイスには %1$s のエンドツーエンド暗号化の記録がありますが、サーバーは現在 Aster 外のアドレスと報告しています。続行すると、このメッセージと、このアドレスへの今後のメッセージはエンドツーエンド暗号化なしで送信され、サーバーが内容を読み取れます。送信する前に、別の手段で受信者に確認してください。</string>
+    <string name="route_change_confirm">暗号化せずに送信</string>
+    <string name="route_change_notice">このデバイスには %1$s のエンドツーエンド暗号化の記録がありますが、サーバーは現在 Aster 外のアドレスと報告しています。送信する前に、別の手段で受信者に確認してください。</string>
+    <string name="recipient_lookup_unavailable">%1$s への配信方法を確認できませんでした。接続を確認して、もう一度お試しください。</string>
     <string name="draft_send_options_review">送信する前に、パスワードまたは有効期限を再設定するか、削除してください。</string>
     <string name="draft_password_protected">パスワード保護</string>
 </resources>

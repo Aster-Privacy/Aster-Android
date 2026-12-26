@@ -22,6 +22,9 @@
 package org.astermail.android.mail.safety
 
 import kotlinx.coroutines.runBlocking
+import org.astermail.android.mail.HostedRecipientDirectory
+import org.astermail.android.ui.safety.safety_number_notice_target
+import org.astermail.android.ui.safety.safety_number_row_visible
 import org.astermail.android.ui.safety.safety_number_target
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -282,5 +285,51 @@ class SafetyNumberEngineTest {
         assertEquals("\u001cbob@astermail.org", safety_number_target(listOf("\u001cbob@astermail.org")))
         assertNull(safety_number_target(listOf("bob@astermail.org\u001c")))
         assertEquals("bob@astermail.org", safety_number_target(listOf("\u0085bob@astermail.org")))
+    }
+
+    private fun with_directory(block: () -> Unit) {
+        HostedRecipientDirectory.clear()
+        try {
+            block()
+        } finally {
+            HostedRecipientDirectory.clear()
+        }
+    }
+
+    @Test
+    fun safety_number_target_covers_custom_domain_contacts() = with_directory {
+        val hosted = "lucas@example-domain.de"
+        val unknown = "someone@unseen-domain.de"
+        HostedRecipientDirectory.record(hosted, internal = true)
+        assertEquals(hosted, safety_number_target(listOf(hosted)))
+        assertEquals(contact, safety_number_target(listOf(hosted, contact)))
+        assertEquals(hosted, safety_number_target(listOf(unknown, hosted)))
+        assertEquals(unknown, safety_number_target(listOf(unknown)))
+    }
+
+    @Test
+    fun safety_number_target_skips_outside_contacts() = with_directory {
+        HostedRecipientDirectory.record("friend@outside.example", internal = false)
+        assertNull(safety_number_target(listOf("friend@outside.example")))
+        assertNull(safety_number_notice_target("friend@outside.example"))
+    }
+
+    @Test
+    fun safety_number_notice_covers_custom_domain_contacts() = with_directory {
+        assertEquals("lucas@example-domain.de", safety_number_notice_target(" lucas@example-domain.de "))
+        HostedRecipientDirectory.record("lucas@example-domain.de", internal = true)
+        assertEquals("lucas@example-domain.de", safety_number_notice_target("lucas@example-domain.de"))
+        assertEquals(contact, safety_number_notice_target(contact))
+        assertNull(safety_number_notice_target(null))
+        assertNull(safety_number_notice_target(" "))
+    }
+
+    @Test
+    fun safety_number_row_shows_for_aster_contacts_and_recorded_states() = with_directory {
+        assertTrue(safety_number_row_visible(contact, SafetyNumberState.UNVERIFIED))
+        assertFalse(safety_number_row_visible("lucas@example-domain.de", SafetyNumberState.UNVERIFIED))
+        assertTrue(safety_number_row_visible("lucas@example-domain.de", SafetyNumberState.CHANGED))
+        HostedRecipientDirectory.record("lucas@example-domain.de", internal = true)
+        assertTrue(safety_number_row_visible("lucas@example-domain.de", SafetyNumberState.UNVERIFIED))
     }
 }
