@@ -312,6 +312,7 @@ data class SettingsUiState(
     val hardware_key_step_up_id: String? = null,
     val hardware_key_step_up: ReauthPrompt = ReauthPrompt(),
     val passkey_reauth: ReauthPrompt? = null,
+    val encryption_reauth: ReauthPrompt? = null,
     val trusted_devices: List<TrustedDevice> = emptyList(),
     val trusted_devices_load_failed: Boolean = false,
     val trusted_devices_loaded: Boolean = false,
@@ -5125,13 +5126,21 @@ class SettingsViewModel @Inject constructor(
         val current = _state.value.encryption_settings?.auto_discover_keys ?: false
         _state.update { it.copy(encryption_settings = it.encryption_settings?.copy(auto_discover_keys = !current)) }
         viewModelScope.launch {
+            var demanded = false
+            val request = org.astermail.android.api.encryption.UpdateEncryptionSettingsRequest(auto_discover_keys = !current)
             val saved = try {
-                encryption_api.update_encryption_settings(
-                    org.astermail.android.api.encryption.UpdateEncryptionSettingsRequest(auto_discover_keys = !current)
-                )
+                encryption_api.update_encryption_settings(request)
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
+                demanded = reauth_demand_of(t) != null
                 false
+            }
+            if (demanded) {
+                ask_password_for_encryption_change(request) {
+                    _state.update { it.copy(encryption_settings = it.encryption_settings?.copy(auto_discover_keys = !current)) }
+                }
+                _state.update { it.copy(encryption_settings = it.encryption_settings?.copy(auto_discover_keys = current)) }
+                return@launch
             }
             if (!saved) {
                 _state.update {
@@ -5148,13 +5157,21 @@ class SettingsViewModel @Inject constructor(
         val current = _state.value.encryption_settings?.alias_pgp_enabled ?: return
         _state.update { it.copy(encryption_settings = it.encryption_settings?.copy(alias_pgp_enabled = !current)) }
         viewModelScope.launch {
+            var demanded = false
+            val request = org.astermail.android.api.encryption.UpdateEncryptionSettingsRequest(alias_pgp_enabled = !current)
             val saved = try {
-                encryption_api.update_encryption_settings(
-                    org.astermail.android.api.encryption.UpdateEncryptionSettingsRequest(alias_pgp_enabled = !current)
-                )
+                encryption_api.update_encryption_settings(request)
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
+                demanded = reauth_demand_of(t) != null
                 false
+            }
+            if (demanded) {
+                ask_password_for_encryption_change(request) {
+                    _state.update { it.copy(encryption_settings = it.encryption_settings?.copy(alias_pgp_enabled = !current)) }
+                }
+                _state.update { it.copy(encryption_settings = it.encryption_settings?.copy(alias_pgp_enabled = current)) }
+                return@launch
             }
             if (!saved) {
                 _state.update {
@@ -5171,13 +5188,22 @@ class SettingsViewModel @Inject constructor(
         val current = _state.value.encryption_settings?.encrypt_by_default ?: false
         _state.update { it.copy(encryption_settings = it.encryption_settings?.copy(encrypt_by_default = !current)) }
         viewModelScope.launch {
+            var demanded = false
+            val request = org.astermail.android.api.encryption.UpdateEncryptionSettingsRequest(encrypt_by_default = !current)
             val saved = try {
-                encryption_api.update_encryption_settings(
-                    org.astermail.android.api.encryption.UpdateEncryptionSettingsRequest(encrypt_by_default = !current)
-                )
+                encryption_api.update_encryption_settings(request)
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
+                demanded = reauth_demand_of(t) != null
                 false
+            }
+            if (demanded) {
+                ask_password_for_encryption_change(request) {
+                    _state.update { it.copy(encryption_settings = it.encryption_settings?.copy(encrypt_by_default = !current)) }
+                    sync_encrypt_emails_preference(!current)
+                }
+                _state.update { it.copy(encryption_settings = it.encryption_settings?.copy(encrypt_by_default = current)) }
+                return@launch
             }
             if (!saved) {
                 _state.update {
@@ -5188,14 +5214,7 @@ class SettingsViewModel @Inject constructor(
                 }
                 return@launch
             }
-            _state.value.preferences?.let { prefs ->
-                if (prefs.encrypt_emails != !current &&
-                    prefs_load_succeeded &&
-                    (!account_uses_encrypted_prefs || _state.value.preferences_authoritative)
-                ) {
-                    save_preferences(prefs.copy(encrypt_emails = !current))
-                }
-            }
+            sync_encrypt_emails_preference(!current)
         }
     }
 
@@ -5211,13 +5230,22 @@ class SettingsViewModel @Inject constructor(
         }
         _state.update { it.copy(encryption_settings = it.encryption_settings?.copy(require_encryption = next)) }
         viewModelScope.launch {
+            var demanded = false
+            val request = org.astermail.android.api.encryption.UpdateEncryptionSettingsRequest(require_encryption = next)
             val saved = try {
-                encryption_api.update_encryption_settings(
-                    org.astermail.android.api.encryption.UpdateEncryptionSettingsRequest(require_encryption = next)
-                )
+                encryption_api.update_encryption_settings(request)
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
+                demanded = reauth_demand_of(t) != null
                 false
+            }
+            if (demanded) {
+                ask_password_for_encryption_change(request) {
+                    _state.update { it.copy(encryption_settings = it.encryption_settings?.copy(require_encryption = next)) }
+                    sync_require_encryption_preference(next)
+                }
+                _state.update { it.copy(encryption_settings = it.encryption_settings?.copy(require_encryption = current)) }
+                return@launch
             }
             if (!saved) {
                 _state.update {
@@ -5228,12 +5256,79 @@ class SettingsViewModel @Inject constructor(
                 }
                 return@launch
             }
-            _state.value.preferences?.let { prefs ->
-                if (prefs.require_encryption != next &&
-                    prefs_load_succeeded &&
-                    (!account_uses_encrypted_prefs || _state.value.preferences_authoritative)
-                ) {
-                    save_preferences(prefs.copy(require_encryption = next))
+            sync_require_encryption_preference(next)
+        }
+    }
+
+    private fun sync_encrypt_emails_preference(enabled: Boolean) {
+        val prefs = _state.value.preferences ?: return
+        if (prefs.encrypt_emails != enabled &&
+            prefs_load_succeeded &&
+            (!account_uses_encrypted_prefs || _state.value.preferences_authoritative)
+        ) {
+            save_preferences(prefs.copy(encrypt_emails = enabled))
+        }
+    }
+
+    private fun sync_require_encryption_preference(enabled: Boolean) {
+        val prefs = _state.value.preferences ?: return
+        if (prefs.require_encryption != enabled &&
+            prefs_load_succeeded &&
+            (!account_uses_encrypted_prefs || _state.value.preferences_authoritative)
+        ) {
+            save_preferences(prefs.copy(require_encryption = enabled))
+        }
+    }
+
+    private var pending_encryption_change:
+        Pair<org.astermail.android.api.encryption.UpdateEncryptionSettingsRequest, () -> Unit>? = null
+
+    private fun ask_password_for_encryption_change(
+        request: org.astermail.android.api.encryption.UpdateEncryptionSettingsRequest,
+        applied: () -> Unit,
+    ) {
+        pending_encryption_change = request to applied
+        _state.update { it.copy(encryption_reauth = ReauthPrompt()) }
+    }
+
+    fun dismiss_encryption_reauth() {
+        pending_encryption_change = null
+        _state.update { it.copy(encryption_reauth = null) }
+    }
+
+    fun confirm_encryption_change(
+        password: String,
+        totp_code: String?,
+        get_credential: suspend (String) -> String,
+    ) {
+        val prompt = _state.value.encryption_reauth ?: return
+        val (request, applied) = pending_encryption_change ?: return
+        if (prompt.busy) return
+        _state.update { it.copy(encryption_reauth = prompt.copy(busy = true, error = null)) }
+        viewModelScope.launch {
+            val reauthorized = reauthorize(
+                context = context,
+                prompt = prompt,
+                password = password,
+                totp_code = totp_code,
+                derive_password_hash = { auth_repository.derive_password_hash_b64(it) },
+                load_key_options = { security_api.step_up_assertion_options() },
+                get_credential = get_credential,
+            ) { proof ->
+                encryption_api.update_encryption_settings(
+                    request.copy(
+                        password_hash = proof.password_hash,
+                        totp_code = proof.totp_code,
+                        hardware_key_assertion = proof.hardware_key_assertion,
+                    ),
+                )
+            }
+            if (_state.value.encryption_reauth == null) return@launch
+            when (reauthorized) {
+                is Reauthorized.Retry -> _state.update { it.copy(encryption_reauth = reauthorized.prompt) }
+                is Reauthorized.Done -> {
+                    dismiss_encryption_reauth()
+                    applied()
                 }
             }
         }

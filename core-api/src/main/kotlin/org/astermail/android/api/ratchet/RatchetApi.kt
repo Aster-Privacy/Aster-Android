@@ -140,6 +140,12 @@ data class StorePqSecretRequest(
 data class ResealEcPrekeySecretRequest(
     val encrypted_secret: String,
     val secret_nonce: String,
+    val password_hash: String? = null,
+)
+
+@Serializable
+data class DeleteEcPrekeyRequest(
+    val password_hash: String,
 )
 
 @Serializable
@@ -209,6 +215,7 @@ data class UploadPrekeyBundleRequest(
     val signing_public_key: String? = null,
     val account_signature: String? = null,
     val x3dh_max_version: Int? = null,
+    val password_hash: String? = null,
 )
 
 @Serializable
@@ -348,6 +355,7 @@ interface RatchetApi {
     suspend fun upload_ec_prekeys(request: UploadEcPrekeysRequest): Boolean = false
     suspend fun fetch_ec_prekey_secret(key_id: Int): PqSecretResponse? = null
     suspend fun delete_ec_prekey(key_id: Int): Boolean = false
+    suspend fun delete_ec_prekey_with_proof(key_id: Int, request: DeleteEcPrekeyRequest): Boolean = false
     suspend fun fetch_sync_format_readiness(): SyncFormatReadinessResponse? = null
     suspend fun put_ec_prekey_secret(key_id: Int, request: ResealEcPrekeySecretRequest): Boolean = false
     suspend fun store_pq_secret(request: StorePqSecretRequest): Boolean = false
@@ -523,6 +531,7 @@ class RatchetApiImpl(private val client: ApiClient) : RatchetApi {
             client.get_csrf()?.let { header("X-CSRF-Token", it) }
             setBody(request)
         }
+        throw_if_forbidden(response)
         return response.status.value in 200..299
     }
 
@@ -633,6 +642,7 @@ class RatchetApiImpl(private val client: ApiClient) : RatchetApi {
             client.get_csrf()?.let { header("X-CSRF-Token", it) }
             setBody(request)
         }
+        throw_if_forbidden(response)
         return response.status.value in 200..299 || response.status.value == 404
     }
 
@@ -640,7 +650,24 @@ class RatchetApiImpl(private val client: ApiClient) : RatchetApi {
         val response = client.http.delete("${client.base_url}$ec_prekeys/$key_id") {
             client.get_csrf()?.let { header("X-CSRF-Token", it) }
         }
+        throw_if_forbidden(response)
         return response.status.value in 200..299 || response.status.value == 404
+    }
+
+    override suspend fun delete_ec_prekey_with_proof(key_id: Int, request: DeleteEcPrekeyRequest): Boolean {
+        val response = client.http.delete("${client.base_url}$ec_prekeys/$key_id") {
+            contentType(ContentType.Application.Json)
+            client.get_csrf()?.let { header("X-CSRF-Token", it) }
+            setBody(request)
+        }
+        throw_if_forbidden(response)
+        return response.status.value in 200..299 || response.status.value == 404
+    }
+
+    private suspend fun throw_if_forbidden(response: io.ktor.client.statement.HttpResponse) {
+        if (response.status.value != 403) return
+        val body = try { response.body<String>() } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (_: Throwable) { "" }
+        throw client.map_http_status(403, body)
     }
 
     override suspend fun fetch_sync_format_readiness(): SyncFormatReadinessResponse? {

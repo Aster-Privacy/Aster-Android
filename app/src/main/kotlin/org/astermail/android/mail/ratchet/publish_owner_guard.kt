@@ -28,7 +28,10 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import org.astermail.android.api.ratchet.AddressBundleUpload
 import org.astermail.android.api.ratchet.EnvelopeCapabilityResponse
+import org.astermail.android.api.ratchet.DeleteEcPrekeyRequest
 import org.astermail.android.api.ratchet.RatchetApi
+import org.astermail.android.settings.ReauthDemand
+import org.astermail.android.settings.reauth_demand_of
 import org.astermail.android.api.ratchet.ReportEnvelopeCapabilityRequest
 import org.astermail.android.api.ratchet.ResealEcPrekeySecretRequest
 import org.astermail.android.api.ratchet.StorePqSecretRequest
@@ -90,13 +93,32 @@ suspend fun require_publish_owner(fallback: PublishOwnerSource?) {
 class OwnerBoundRatchetApi(
     private val delegate: RatchetApi,
     private val fallback: PublishOwnerSource? = null,
+    private val password_hash: suspend () -> String? = { null },
 ) : RatchetApi by delegate {
     private suspend fun guard() = require_publish_owner(fallback)
 
+    private suspend fun <T> with_proof_on_demand(send: suspend () -> T, send_proved: suspend (String) -> T): T =
+        try {
+            send()
+        } catch (refused: Throwable) {
+            if (reauth_demand_of(refused) != ReauthDemand.password) throw refused
+            val hash = password_hash() ?: throw refused
+            guard()
+            send_proved(hash)
+        }
+
     override suspend fun upload_prekey_bundle(request: UploadPrekeyBundleRequest): Boolean {
         guard()
-        return delegate.upload_prekey_bundle(request)
+        return with_proof_on_demand(
+            send = { delegate.upload_prekey_bundle(request) },
+            send_proved = { delegate.upload_prekey_bundle(request.copy(password_hash = it)) },
+        )
     }
+
+    override suspend fun delete_ec_prekey(key_id: Int): Boolean = with_proof_on_demand(
+        send = { delegate.delete_ec_prekey(key_id) },
+        send_proved = { delegate.delete_ec_prekey_with_proof(key_id, DeleteEcPrekeyRequest(it)) },
+    )
 
     override suspend fun upload_address_bundle(request: UploadAddressBundleRequest): AddressBundleUpload {
         guard()
@@ -115,7 +137,10 @@ class OwnerBoundRatchetApi(
 
     override suspend fun put_ec_prekey_secret(key_id: Int, request: ResealEcPrekeySecretRequest): Boolean {
         guard()
-        return delegate.put_ec_prekey_secret(key_id, request)
+        return with_proof_on_demand(
+            send = { delegate.put_ec_prekey_secret(key_id, request) },
+            send_proved = { delegate.put_ec_prekey_secret(key_id, request.copy(password_hash = it)) },
+        )
     }
 
     override suspend fun store_pq_secret(request: StorePqSecretRequest): Boolean {

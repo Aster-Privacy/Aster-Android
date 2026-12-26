@@ -72,7 +72,7 @@ class RatchetDecryptor @Inject constructor(
     private val owner_source = PublishOwnerSource(session_key_store, token_store)
 
     internal val reseal_api: RatchetApi by lazy {
-        OwnerBoundRatchetApi(ratchet_api, owner_source)
+        OwnerBoundRatchetApi(ratchet_api, owner_source) { auth_repository.get().stored_password_hash_b64() }
     }
 
     private data class ReceiverKeySet(
@@ -102,7 +102,7 @@ class RatchetDecryptor @Inject constructor(
     private val ec_one_time_prekeys by lazy {
         EcOneTimePrekeyStore(
             storage = SessionEcOneTimeSecretStorage(session_key_store),
-            ratchet_api = ratchet_api,
+            ratchet_api = reseal_api,
             sync_key_candidates = { state_store.state_encryption_key_candidates() },
             prekey_seal = { PrekeySeal.from_store(session_key_store) },
         )

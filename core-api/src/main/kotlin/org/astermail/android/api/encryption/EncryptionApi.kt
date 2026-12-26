@@ -105,6 +105,9 @@ data class UpdateEncryptionSettingsRequest(
     val require_encryption: Boolean? = null,
     val ipfs_storage_enabled: Boolean? = null,
     val alias_pgp_enabled: Boolean? = null,
+    val password_hash: String? = null,
+    val totp_code: String? = null,
+    val hardware_key_assertion: org.astermail.android.api.security.StepUpKeyAssertion? = null,
 )
 
 @Serializable
@@ -209,7 +212,11 @@ class EncryptionApiImpl(private val client: ApiClient) : EncryptionApi {
             client.get_csrf()?.let { header("X-CSRF-Token", it) }
             setBody(request)
         }
-        return response.status.value in 200..299
+        if (response.status.value !in 200..299) {
+            val body = try { response.body<String>() } catch (cancelled: kotlin.coroutines.cancellation.CancellationException) { throw cancelled } catch (_: Throwable) { "" }
+            throw client.map_http_status(response.status.value, body)
+        }
+        return true
     }
 
     override suspend fun get_encryption_salt(): EncryptionSaltResponse =
