@@ -288,6 +288,7 @@
 
     <string name="compose_reply">Odpowiedz</string>
     <string name="compose_forward">Przekaż</string>
+    <string name="compose_include_original">Dołącz oryginalną wiadomość</string>
     <string name="new_message">Nowa wiadomość</string>
     <string name="attach">Załącz</string>
     <string name="from">Od</string>

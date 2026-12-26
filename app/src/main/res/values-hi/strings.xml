@@ -479,6 +479,7 @@
     <string name="stop_senders_body">Aster इनमें से हर प्रेषक से कहेगा कि वे आपको अपनी सूची से हटा दें। जब तक वे इस पर काम करते हैं, कुछ दिन मेल आती रह सकती है, और आप इनमें से किसी को भी सदस्यता छोड़ी गई टैब से कभी भी वापस चालू कर सकते हैं।</string>
     <string name="compose_reply">जवाब दें</string>
     <string name="compose_forward">फ़ॉरवर्ड करें</string>
+    <string name="compose_include_original">मूल संदेश शामिल करें</string>
     <string name="new_message">नया संदेश</string>
     <string name="attach">अटैच करें</string>
     <string name="from">प्रेषक</string>

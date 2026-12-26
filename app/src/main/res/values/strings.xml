@@ -563,6 +563,7 @@
     <!-- Compose -->
     <string name="compose_reply">Reply</string>
     <string name="compose_forward">Forward</string>
+    <string name="compose_include_original">Include original message</string>
     <string name="new_message">New message</string>
     <string name="attach">Attach</string>
     <string name="from">From</string>

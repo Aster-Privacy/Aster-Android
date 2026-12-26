@@ -308,6 +308,7 @@
     <!-- Compose -->
     <string name="compose_reply">Répondre</string>
     <string name="compose_forward">Transférer</string>
+    <string name="compose_include_original">Inclure le message original</string>
     <string name="new_message">Nouveau message</string>
     <string name="attach">Joindre</string>
     <string name="from">De</string>

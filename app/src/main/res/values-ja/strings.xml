@@ -288,6 +288,7 @@
 
     <string name="compose_reply">返信</string>
     <string name="compose_forward">転送</string>
+    <string name="compose_include_original">元のメッセージを含める</string>
     <string name="new_message">新規メッセージ</string>
     <string name="attach">添付</string>
     <string name="from">差出人</string>

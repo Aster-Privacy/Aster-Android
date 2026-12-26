@@ -288,6 +288,7 @@
 
     <string name="compose_reply">回复</string>
     <string name="compose_forward">转发</string>
+    <string name="compose_include_original">包含原始邮件</string>
     <string name="new_message">新邮件</string>
     <string name="attach">添加附件</string>
     <string name="from">发件人</string>

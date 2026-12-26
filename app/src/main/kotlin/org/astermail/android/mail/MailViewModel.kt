@@ -155,6 +155,9 @@ data class ThreadUiState(
     val item: InboxItem? = null,
     val attachments: Map<String, List<MessageAttachment>> = emptyMap(),
     val attachments_failed: Boolean = false,
+    val draft_source: ThreadMessageDecrypted? = null,
+    val draft_source_unreadable: Boolean = false,
+    val draft_source_forward: Boolean = false,
     val attachments_loading: Set<String> = emptySet(),
     val attachments_settled: Set<String> = emptySet(),
     val offline: Boolean = false,
@@ -3009,10 +3012,21 @@ class MailViewModel @Inject constructor(
                             )
                         }.getOrDefault(emptyList()),
                     )
+                    val source_link = repository.fetch_draft_source_link(draft_id)
+                    val source = source_link?.let { (source_id, _) ->
+                        runCatching {
+                            repository.decrypt_single_thread_message(
+                                thread_item_from_mail_item(repository.fetch_source_item(source_id)),
+                            )
+                        }.getOrNull()
+                    }
                     if (thread_gen != thread_load_generation) return@launch
                     _thread_state.value = ThreadUiState(
                         messages = listOf(msg),
                         item = item,
+                        draft_source = source,
+                        draft_source_unreadable = source_link != null && source == null,
+                        draft_source_forward = source_link?.second == true,
                     )
                 },
                 onFailure = { t ->
@@ -8220,6 +8234,7 @@ class MailViewModel @Inject constructor(
         priority: String? = null,
         post_quantum_consent: Map<String, String> = emptyMap(),
         send_owner: String? = null,
+        forward_source_id: String? = null,
     ): Result<String> {
         if (org.astermail.android.api.SendingLimitBus.block_send()) {
             return Result.failure(org.astermail.android.sending_limited_error())
@@ -8251,6 +8266,7 @@ class MailViewModel @Inject constructor(
             priority = priority,
             post_quantum_consent = post_quantum_consent,
             send_owner = send_owner,
+            forward_source_id = forward_source_id,
         )
     }
 
