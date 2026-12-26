@@ -267,6 +267,8 @@ class AsterProfileResolver @Inject constructor(
         )
     }
 
+    fun saved_pictures_allowed(): Boolean = lookups_allowed() == true
+
     private fun lookups_allowed(): Boolean? = if (lookup_settings == null) true else lookup_settings.lookups_allowed()
 
     private suspend fun await_lookups_allowed(): Boolean {

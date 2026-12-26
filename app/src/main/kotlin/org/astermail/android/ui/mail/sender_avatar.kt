@@ -236,6 +236,18 @@ private fun remember_avatar_wait_expired(key: Any?, active: Boolean): Boolean {
 }
 
 @Composable
+private fun remember_saved_picture(url: String?): String? {
+    val context = LocalContext.current
+    val resolver = AsterProfileResolverHolder.shared
+    return remember(url, resolver) {
+        url?.takeIf {
+            !org.astermail.android.security.LockdownStore.is_enabled(context) &&
+                resolver?.saved_pictures_allowed() != false
+        }
+    }
+}
+
+@Composable
 private fun remember_avatar_colors(email: String, name: String, profile_color: String?): Pair<Color, Color> =
     remember(email, name, profile_color) { avatar_colors_for(avatar_key_for(email, name), profile_color) }
 
@@ -284,7 +296,7 @@ fun SenderAvatar(
     val own_avatars = own_address_avatar_entries()
     val own_picture = remember(email, own_avatars) { allowed_profile_picture(OwnAddressAvatars.get(email)) }
     val passed_picture = remember(profile_picture_url) { allowed_profile_picture(profile_picture_url) }
-    val resolved_profile_picture = passed_picture ?: own_picture
+    val resolved_profile_picture = remember_saved_picture(passed_picture ?: own_picture)
     if (!resolved_profile_picture.isNullOrBlank() && remote_avatars_allowed) {
         val (bg_fb, fg_fb) = remember_avatar_colors(email, name, profile_color)
         var loaded_pp by remember(resolved_profile_picture) {
@@ -627,7 +639,7 @@ private fun AsterDomainAvatar(
     val profile_wait_expired = remember_avatar_wait_expired(lower_email, active = !profile_known)
 
     val allowed_pic = remember(profile?.profile_picture) { allowed_profile_picture(profile?.profile_picture) }
-    val resolved_pic = allowed_pic
+    val resolved_pic = remember_saved_picture(allowed_pic)
         ?.takeIf { org.astermail.android.api.network.should_load_remote_avatar(low_network) }
     val chosen_profile_color = profile_color?.takeIf { it.isNotEmpty() }
     val (aster_bg, aster_fg) = remember_avatar_colors(email, name, chosen_profile_color)

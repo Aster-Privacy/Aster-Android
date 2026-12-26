@@ -35,6 +35,8 @@ import coil.EventListener
 import coil.ImageLoader
 import coil.request.ImageRequest
 import coil.request.SuccessResult
+import io.mockk.every
+import io.mockk.mockk
 import java.util.concurrent.CopyOnWriteArrayList
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -48,6 +50,7 @@ import org.astermail.android.design.AsterTheme
 import org.astermail.android.mail.AsterProfileResolver
 import org.astermail.android.mail.AsterProfileResolverHolder
 import org.astermail.android.mail.OwnAddressAvatars
+import org.astermail.android.mail.SenderLookupSettings
 import org.astermail.android.notifications.SenderPictureRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -185,6 +188,41 @@ class SenderAvatarPictureSourceTest {
         render(resolved = hosted)
         wait_until { hosted in loaded }
         assertEquals(setOf(control_picture, hosted), requested_urls())
+    }
+
+    private fun render_with_pictures_off(passed: String? = null, resolved: String? = null) {
+        val settings = mockk<SenderLookupSettings>()
+        every { settings.lookups_allowed() } returns false
+        val resolver = AsterProfileResolver(
+            dagger.Lazy<AuthApi> { throw IllegalStateException("no network in this test") },
+            settings,
+        )
+        AsterProfileResolverHolder.shared = resolver
+        resolver.prime("mallory@astermail.org", "Mallory", resolved, "#123456")
+        compose_rule.setContent {
+            AsterTheme(use_dark_theme = false) {
+                SenderAvatar(
+                    email = "mallory@astermail.org",
+                    name = "Mallory",
+                    size = 40.dp,
+                    profile_picture_url = passed,
+                )
+            }
+        }
+        wait_for_initial()
+        compose_rule.waitForIdle()
+    }
+
+    @Test
+    fun a_passed_picture_is_not_loaded_when_pictures_are_off() {
+        render_with_pictures_off(passed = "https://api.astermail.org/pictures/passed.png")
+        assertEquals(emptySet<String>(), requested_urls())
+    }
+
+    @Test
+    fun a_resolved_picture_is_not_loaded_when_pictures_are_off() {
+        render_with_pictures_off(resolved = "https://api.astermail.org/pictures/resolved.png")
+        assertEquals(emptySet<String>(), requested_urls())
     }
 
     @Test
