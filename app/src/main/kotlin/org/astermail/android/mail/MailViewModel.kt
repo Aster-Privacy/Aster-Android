@@ -3002,6 +3002,7 @@ class MailViewModel @Inject constructor(
                             item_type = "draft",
                         ),
                         own_sealed = envelope?.own_sealed == true,
+                        signed_sender_name = envelope?.signed_sender_name,
                         to_addresses = addresses?.first ?: emptyList(),
                         cc_addresses = addresses?.second ?: emptyList(),
                         bcc_addresses = addresses?.third ?: emptyList(),

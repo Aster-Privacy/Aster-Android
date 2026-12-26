@@ -3130,6 +3130,8 @@
     <string name="pgp_signature_label">Digitale handtekening</string>
     <string name="pgp_signature_none">Niet ondertekend</string>
     <string name="pgp_signature_unverified">Ondertekend, niet geverifieerd</string>
+    <string name="pgp_signature_signed">Ondertekend</string>
+    <string name="pgp_signature_signed_description">Dit bericht is ondertekend met de gepubliceerde sleutel van de afzender. Aster kan niet bevestigen dat de handtekening het onderwerp, de naam van de afzender, de ontvangers of de datum omvat.</string>
     <string name="pgp_signature_valid">Handtekening geverifieerd</string>
     <string name="pgp_signature_invalid">Handtekening komt niet overeen</string>
     <string name="pgp_recipient_description">De afzender heeft dit bericht met OpenPGP versleuteld voordat het werd verzonden. Alleen een apparaat met jouw privésleutel kan het ontsleutelen, dus niemand onderweg kan het lezen.</string>

@@ -34,6 +34,9 @@ data class PgpBodyFields(
     val text_signature: PgpSignatureStatus? = null,
     val signed_mime: Boolean = false,
     val sender_email: String? = null,
+    val subject: String? = null,
+    val signed_sender_name: String? = null,
+    val separate_signed_html: Boolean = false,
 )
 
 private const val PGP_ARMOR_PREFIX = "-----BEGIN PGP"
@@ -176,7 +179,22 @@ fun resolve_pgp_body_fields(
         text_signature = PgpSignatureStatus.UNVERIFIED
         if (pgp_signature == PgpSignatureStatus.VALID) pgp_signature = PgpSignatureStatus.UNVERIFIED
     }
-    return PgpBodyFields(body_text, body_html, pgp_encrypted, pgp_signature, text_signature, signed_mime)
+    val separate_signed_html = text_pgp_decrypted && html_pgp_decrypted && body_html != body_text
+    val covered_name = if (signed_mime && text_signature == PgpSignatureStatus.VALID) {
+        signed_headers_cover(body_text, fields.sender_email, fields.subject)
+    } else {
+        null
+    }
+    return PgpBodyFields(
+        body_text,
+        body_html,
+        pgp_encrypted,
+        pgp_signature,
+        text_signature,
+        signed_mime,
+        signed_sender_name = covered_name,
+        separate_signed_html = separate_signed_html,
+    )
 }
 
 fun is_body_still_encrypted(body_text: String, body_html: String?): Boolean {

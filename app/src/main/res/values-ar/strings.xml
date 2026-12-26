@@ -3226,6 +3226,8 @@
     <string name="pgp_signature_label">التوقيع الرقمي</string>
     <string name="pgp_signature_none">غير موقّع</string>
     <string name="pgp_signature_unverified">موقّع، غير متحقق منه</string>
+    <string name="pgp_signature_signed">موقّعة</string>
+    <string name="pgp_signature_signed_description">هذه الرسالة موقّعة بمفتاح المرسل المنشور. لا يستطيع Aster تأكيد أن التوقيع يشمل الموضوع أو اسم المرسل أو المستلمين أو التاريخ.</string>
     <string name="pgp_signature_valid">تم التحقق من التوقيع</string>
     <string name="pgp_signature_invalid">التوقيع غير مطابق</string>
     <string name="pgp_recipient_description">شفّر المرسل هذه الرسالة باستخدام OpenPGP قبل إرسالها. لا يمكن فك تشفيرها إلا على جهاز يحمل مفتاحك الخاص، لذا لا يستطيع أي طرف وسيط قراءتها.</string>

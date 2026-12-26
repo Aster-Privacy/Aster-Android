@@ -3130,6 +3130,8 @@
     <string name="pgp_signature_label">Dijital imza</string>
     <string name="pgp_signature_none">İmzalanmamış</string>
     <string name="pgp_signature_unverified">İmzalanmış, doğrulanmamış</string>
+    <string name="pgp_signature_signed">İmzalı</string>
+    <string name="pgp_signature_signed_description">Bu mesaj, göndericinin yayımlanmış anahtarıyla imzalanmış. Aster imzanın konuyu, gönderen adını, alıcıları veya tarihi kapsadığını doğrulayamıyor.</string>
     <string name="pgp_signature_valid">İmza doğrulandı</string>
     <string name="pgp_signature_invalid">İmza eşleşmiyor</string>
     <string name="pgp_recipient_description">Gönderen bu mesajı göndermeden önce OpenPGP ile şifreledi. Mesajı yalnızca özel anahtarınızın bulunduğu bir cihaz çözebilir, bu yüzden başka kimse okuyamaz.</string>
