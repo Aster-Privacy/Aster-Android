@@ -36,7 +36,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Spacer
@@ -94,7 +93,6 @@ import org.astermail.android.auth.AuthUiState
 import org.astermail.android.debugtools.debug_build_banner
 import org.astermail.android.auth.AuthViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
-import org.astermail.android.auth.SecurityKeyNfcStatus
 import org.astermail.android.auth.SecurityKeySession
 import org.astermail.android.auth.SecurityKeyUiState
 import org.astermail.android.auth.open_nfc_settings
@@ -108,7 +106,6 @@ import org.astermail.android.design.AsterShapes
 import org.astermail.android.design.AsterMaterial
 import org.astermail.android.design.AsterSpacing
 import org.astermail.android.design.components.AsterButton
-import org.astermail.android.design.components.AsterGhostButton
 import org.astermail.android.design.components.AsterIconButton
 import org.astermail.android.design.components.AsterSecondaryButton
 import org.astermail.android.design.components.AsterTextField
@@ -908,116 +905,10 @@ internal fun TotpVerifyScreen(
     }
 }
 
-@Composable
-private fun ColumnScope.security_key_status(
-    state: SecurityKeyUiState,
-    pin: String,
-    on_pin_change: (String) -> Unit,
-    on_submit_pin: () -> Unit,
-    on_open_nfc_settings: () -> Unit,
-) {
-    val colors = AsterMaterial.colors
-    when (state) {
-        is SecurityKeyUiState.Waiting -> {
-            if (state.from_fallback && !state.tap_again) {
-                Text(
-                    text = stringResource(R.string.security_key_fallback),
-                    color = colors.text_tertiary,
-                    fontSize = 13.sp,
-                )
-                Spacer(Modifier.height(AsterSpacing.sm))
-            }
-            val transports = state.transports
-            val message = when {
-                state.tap_again -> R.string.security_key_tap_again
-                transports.nfc == SecurityKeyNfcStatus.ready && transports.usb -> R.string.security_key_waiting
-                transports.nfc == SecurityKeyNfcStatus.ready -> R.string.security_key_waiting_nfc
-                transports.nfc == SecurityKeyNfcStatus.off && transports.usb -> R.string.security_key_waiting_nfc_off
-                transports.nfc == SecurityKeyNfcStatus.off -> R.string.security_key_waiting_nfc_off_only
-                else -> R.string.security_key_waiting_usb
-            }
-            Text(
-                text = stringResource(message),
-                color = colors.text_primary,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
-            )
-            if (transports.nfc == SecurityKeyNfcStatus.off) {
-                second_factor_method_switch(
-                    label = stringResource(R.string.security_key_turn_on_nfc),
-                    visible = true,
-                    enabled = true,
-                    on_click = on_open_nfc_settings,
-                )
-            }
-        }
-        SecurityKeyUiState.Working -> Text(
-            text = stringResource(R.string.security_key_working),
-            color = colors.text_primary,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Medium,
-        )
-        is SecurityKeyUiState.NeedPin -> {
-            val retries = state.retries
-            Text(
-                text = when {
-                    state.wrong && retries != null -> stringResource(R.string.security_key_pin_wrong, retries)
-                    state.wrong -> stringResource(R.string.security_key_pin_wrong_unknown)
-                    else -> stringResource(R.string.security_key_pin_prompt)
-                },
-                color = if (state.wrong) colors.danger else colors.text_primary,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
-            )
-            Spacer(Modifier.height(AsterSpacing.sm))
-            AsterTextField(
-                value = pin,
-                onValueChange = on_pin_change,
-                label = stringResource(R.string.security_key_pin_label),
-                keyboard_options = KeyboardOptions(
-                    keyboardType = KeyboardType.Password,
-                    imeAction = ImeAction.Done,
-                ),
-                keyboard_actions = KeyboardActions(onDone = { on_submit_pin() }),
-                visual_transformation = PasswordVisualTransformation(),
-                leading_icon = {
-                    Icon(
-                        imageVector = TablerIcons.Lock,
-                        contentDescription = null,
-                        tint = colors.text_muted,
-                    )
-                },
-            )
-        }
-        SecurityKeyUiState.Idle -> Unit
-    }
-}
-
-@Composable
-private fun ColumnScope.second_factor_method_switch(
-    label: String,
-    visible: Boolean,
-    enabled: Boolean,
-    on_click: () -> Unit,
-) {
-    AsterExpandVisibility(visible = visible) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Spacer(Modifier.height(AsterSpacing.xs))
-            AsterGhostButton(
-                label = label,
-                onClick = on_click,
-                enabled = enabled,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-    }
-}
-
 private const val second_factor_method_totp = "totp"
 private const val second_factor_method_webauthn = "webauthn"
 private const val second_factor_ui_method_passkey = "passkey"
 private const val second_factor_ui_method_security_key = "security_key"
-private const val security_key_max_pin_input = 63
 private const val second_factor_ui_method_totp = "totp"
 private const val second_factor_ui_method_backup = "backup"
 

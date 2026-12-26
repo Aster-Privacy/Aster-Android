@@ -4556,6 +4556,8 @@ class SettingsViewModel @Inject constructor(
         key_id: String,
         password: String,
         totp_code: String?,
+        use_key: Boolean = false,
+        key_session: KeySessionRunner? = null,
         get_credential: suspend (String) -> String,
     ) {
         val prompt = _state.value.hardware_key_step_up
@@ -4571,6 +4573,9 @@ class SettingsViewModel @Inject constructor(
                 derive_password_hash = { auth_repository.derive_password_hash_b64(it) },
                 load_key_options = { security_api.step_up_assertion_options() },
                 get_credential = get_credential,
+                use_key = use_key,
+                key_fallback = step_up_key_fallback(context, key_session) { auth_repository.webauthn_origin() },
+                has_keys = { has_hardware_keys() },
             ) { proof ->
                 try {
                     security_api.delete_hardware_key(key_id, proof)
@@ -4605,6 +4610,24 @@ class SettingsViewModel @Inject constructor(
         _state.update { it.copy(passkey_reauth = ReauthPrompt()) }
     }
 
+    private suspend fun has_hardware_keys(): Boolean = security_api.list_hardware_keys().keys.isNotEmpty()
+
+    fun retry_hardware_key_step_up_keys() {
+        _state.update { it.copy(hardware_key_step_up = it.hardware_key_step_up.copy(keys_load_failed = false)) }
+        viewModelScope.launch {
+            val available = load_key_choice { has_hardware_keys() }
+            _state.update { it.copy(hardware_key_step_up = it.hardware_key_step_up.with_loaded_keys(available)) }
+        }
+    }
+
+    fun retry_passkey_reauth_keys() {
+        _state.update { it.copy(passkey_reauth = it.passkey_reauth?.copy(keys_load_failed = false)) }
+        viewModelScope.launch {
+            val available = load_key_choice { has_hardware_keys() }
+            _state.update { it.copy(passkey_reauth = it.passkey_reauth?.with_loaded_keys(available)) }
+        }
+    }
+
     fun dismiss_passkey_reauth() {
         _state.update { it.copy(passkey_reauth = null) }
     }
@@ -4614,6 +4637,8 @@ class SettingsViewModel @Inject constructor(
         totp_code: String?,
         create_credential: suspend (String) -> String,
         get_credential: suspend (String) -> String,
+        use_key: Boolean = false,
+        key_session: KeySessionRunner? = null,
     ) {
         val prompt = _state.value.passkey_reauth ?: ReauthPrompt()
         if (_state.value.is_adding_passkey || prompt.busy) return
@@ -4627,6 +4652,9 @@ class SettingsViewModel @Inject constructor(
                 derive_password_hash = { auth_repository.derive_password_hash_b64(it) },
                 load_key_options = { security_api.step_up_assertion_options() },
                 get_credential = get_credential,
+                use_key = use_key,
+                key_fallback = step_up_key_fallback(context, key_session) { auth_repository.webauthn_origin() },
+                has_keys = { has_hardware_keys() },
             ) { proof -> security_api.initiate_passkey_registration(proof) }
             val options = when (reauthorized) {
                 is Reauthorized.Retry -> {
@@ -5381,8 +5409,16 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    private fun step_up_key(get_credential: suspend (String) -> String): suspend () -> StepUpKeyAssertion =
-        { collect_step_up_assertion({ security_api.step_up_assertion_options() }, get_credential) }
+    private fun step_up_key(
+        get_credential: suspend (String) -> String,
+        key_session: KeySessionRunner? = null,
+    ): suspend () -> StepUpKeyAssertion = {
+        collect_step_up_assertion(
+            load_options = { security_api.step_up_assertion_options() },
+            get_credential = get_credential,
+            key_fallback = step_up_key_fallback(context, key_session) { auth_repository.webauthn_origin() },
+        )
+    }
 
     suspend fun verify_recovery_step_up(
         password: String,
@@ -5683,6 +5719,8 @@ class SettingsViewModel @Inject constructor(
         email: String,
         password: String?,
         totp_code: String?,
+        use_key: Boolean = false,
+        key_session: KeySessionRunner? = null,
         get_credential: suspend (String) -> String,
     ) {
         viewModelScope.launch {
@@ -5710,7 +5748,8 @@ class SettingsViewModel @Inject constructor(
                         password_hash = password_hash,
                         totp_code = totp_code?.ifBlank { null },
                     ),
-                    key_assertion = step_up_key(get_credential),
+                    key_assertion = step_up_key(get_credential, key_session),
+                    use_key = use_key,
                 )
                 _state.value = _state.value.copy(
                     recovery_email_address = normalized,
@@ -5805,6 +5844,8 @@ class SettingsViewModel @Inject constructor(
     fun remove_recovery_email(
         password: String,
         totp_code: String?,
+        use_key: Boolean = false,
+        key_session: KeySessionRunner? = null,
         get_credential: suspend (String) -> String,
     ) {
         viewModelScope.launch {
@@ -5816,7 +5857,8 @@ class SettingsViewModel @Inject constructor(
                     recovery_email_api = recovery_email_api,
                     password_hash = password_hash,
                     totp_code = totp_code,
-                    key_assertion = step_up_key(get_credential),
+                    key_assertion = step_up_key(get_credential, key_session),
+                    use_key = use_key,
                 )
                 _state.value = _state.value.copy(
                     recovery_email_address = null,

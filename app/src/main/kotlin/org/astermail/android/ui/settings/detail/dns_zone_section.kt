@@ -193,11 +193,14 @@ internal fun dns_zone_section(state: DnsZoneUiState, vm: DnsZoneViewModel) {
             confirm_label = stringResource(R.string.dns_zone_unlock_action),
             prompt = prompt,
             on_dismiss = { vm.dismiss_reauth() },
-            on_confirm = { password, code ->
+            on_retry_keys = { vm.retry_reauth_keys() },
+            on_confirm = { submission ->
                 val host = context.host_activity() ?: context
                 vm.confirm_reauth(
-                    password = password,
-                    totp_code = code,
+                    password = submission.password,
+                    totp_code = submission.totp_code,
+                    use_key = submission.use_key,
+                    key_session = submission.key_session,
                     get_credential = { json -> request_passkey_json(host, json) },
                 )
             },

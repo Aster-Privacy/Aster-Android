@@ -303,6 +303,7 @@ fun AsterAlertDialog(
     secondary_label: String? = null,
     on_secondary: (() -> Unit)? = null,
     secure: Boolean = false,
+    on_cancel: (() -> Unit)? = null,
 ) {
     val colors = AsterMaterial.colors
     val reduce_motion = aster_reduce_motion()
@@ -342,9 +343,10 @@ fun AsterAlertDialog(
             on_confirm()
         }
     }
-    Dialog(onDismissRequest = start_dismiss, properties = if (secure) secure_dialog_properties else dialog_properties) {
+    val cancel: () -> Unit = { (on_cancel ?: start_dismiss)() }
+    Dialog(onDismissRequest = cancel, properties = if (secure) secure_dialog_properties else dialog_properties) {
         prepare_dialog_window()
-        dialog_scrim(progress = scrim_progress, on_dismiss = { if (!is_busy) start_dismiss() }) {
+        dialog_scrim(progress = scrim_progress, on_dismiss = { if (!is_busy) cancel() }) {
         Surface(
             modifier = Modifier
                 .widthIn(max = dialog_max_width)
@@ -411,8 +413,8 @@ fun AsterAlertDialog(
                     if (cancel_label != null) {
                         AsterDialogOutlineButton(
                             label = cancel_label,
-                            onClick = start_dismiss,
-                            enabled = !is_busy,
+                            onClick = cancel,
+                            enabled = !is_busy || on_cancel != null,
                         )
                     }
                     when (confirm_style) {

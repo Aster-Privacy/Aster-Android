@@ -1135,12 +1135,15 @@ private fun vanguard_section(
             prompt = state.hardware_key_step_up,
             confirm_style = org.astermail.android.design.components.DialogConfirmStyle.destructive,
             on_dismiss = { vm.dismiss_hardware_key_step_up() },
-            on_confirm = { password, code ->
+            on_retry_keys = { vm.retry_hardware_key_step_up_keys() },
+            on_confirm = { submission ->
                 val host = lock_context.host_activity() ?: lock_context
                 vm.delete_hardware_key(
                     key_id = step_up_key_id,
-                    password = password,
-                    totp_code = code,
+                    password = submission.password,
+                    totp_code = submission.totp_code,
+                    use_key = submission.use_key,
+                    key_session = submission.key_session,
                     get_credential = { json -> request_passkey_json(host, json) },
                 )
             },
@@ -1159,11 +1162,14 @@ private fun vanguard_section(
             confirm_label = stringResource(R.string.continue_action),
             prompt = prompt,
             on_dismiss = { vm.dismiss_passkey_reauth() },
-            on_confirm = { password, code ->
+            on_retry_keys = { vm.retry_passkey_reauth_keys() },
+            on_confirm = { submission ->
                 val host = lock_context.host_activity() ?: lock_context
                 vm.add_passkey(
-                    password = password,
-                    totp_code = code,
+                    password = submission.password,
+                    totp_code = submission.totp_code,
+                    use_key = submission.use_key,
+                    key_session = submission.key_session,
                     create_credential = { json -> create_passkey_json(host, json) },
                     get_credential = { json -> request_passkey_json(host, json) },
                 )

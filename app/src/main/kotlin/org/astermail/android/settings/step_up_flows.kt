@@ -34,6 +34,8 @@ import org.astermail.android.api.security.StepUpKeyAssertion
 import org.astermail.android.auth.PasskeyCancelledException
 import org.astermail.android.auth.PasskeyFailedException
 import org.astermail.android.auth.PasskeyUnavailableException
+import org.astermail.android.auth.SecurityKeyException
+import org.astermail.android.auth.security_key_error_message
 
 suspend fun verify_codes_with_reauth(
     recovery_api: RecoveryApi,
@@ -54,9 +56,10 @@ suspend fun save_recovery_email_with_reauth(
     recovery_email_api: RecoveryEmailApi,
     request: SaveRecoveryEmailRequest,
     key_assertion: suspend () -> StepUpKeyAssertion,
+    use_key: Boolean = false,
 ): RecoveryEmailSuccessResponse {
     val password_hash = request.password_hash ?: return recovery_email_api.save(request)
-    return run_with_reauth(password_hash, request.totp_code, key_assertion) { proof ->
+    return run_with_reauth(password_hash, request.totp_code, key_assertion, use_key) { proof ->
         recovery_email_api.save(
             request.copy(
                 totp_code = proof.totp_code,
@@ -71,7 +74,8 @@ suspend fun remove_recovery_email_with_reauth(
     password_hash: String,
     totp_code: String?,
     key_assertion: suspend () -> StepUpKeyAssertion,
-): RecoveryEmailSuccessResponse = run_with_reauth(password_hash, totp_code, key_assertion) { proof ->
+    use_key: Boolean = false,
+): RecoveryEmailSuccessResponse = run_with_reauth(password_hash, totp_code, key_assertion, use_key) { proof ->
     recovery_email_api.remove(
         RemoveRecoveryEmailRequest(
             password_hash = proof.password_hash,
@@ -89,6 +93,9 @@ fun key_check_error_res(t: Throwable): Int? = when (t) {
     is PasskeyUnavailableException ->
         if (t.no_provider) R.string.reauth_key_check_unavailable else R.string.reauth_key_check_no_credential
     is PasskeyFailedException -> R.string.reauth_key_check_failed
+    is SecurityKeyException -> security_key_error_message(t)
+        ?.takeUnless { it == R.string.security_key_error_failed }
+        ?: R.string.reauth_key_check_failed
     else -> null
 }
 

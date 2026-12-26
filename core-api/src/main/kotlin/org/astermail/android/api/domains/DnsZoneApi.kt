@@ -29,6 +29,7 @@ import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import io.ktor.http.encodeURLPathPart
 import kotlinx.serialization.Serializable
@@ -129,6 +130,9 @@ class DnsZoneApiImpl(private val client: ApiClient) : DnsZoneApi {
     override suspend fun unlock(domain_id: String, proof: ReauthProofRequest): DnsZoneUnlockResponse {
         val response = client.http.post("${zone_url(domain_id)}/unlock") {
             contentType(ContentType.Application.Json)
+            if (proof.hardware_key_assertion != null) {
+                header(HttpHeaders.Origin, client.webauthn_origin.trimEnd('/'))
+            }
             client.get_csrf()?.let { header("X-CSRF-Token", it) }
             setBody(proof)
         }

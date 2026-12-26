@@ -36,6 +36,8 @@ import org.astermail.android.api.domains.DnsZoneApi
 import org.astermail.android.api.domains.DnsZoneLimits
 import org.astermail.android.api.domains.DnsZoneRecord
 import org.astermail.android.api.domains.DnsZoneResponse
+import org.astermail.android.api.security.HardwareKey
+import org.astermail.android.api.security.HardwareKeysResponse
 import org.astermail.android.api.security.SecurityApi
 import org.astermail.android.auth.AuthRepository
 import org.junit.After
@@ -51,6 +53,7 @@ import org.junit.Test
 class DnsZoneViewModelTest {
 
     private val dispatcher = StandardTestDispatcher()
+    private lateinit var security_api: SecurityApi
     private lateinit var api: DnsZoneApi
     private lateinit var vm: DnsZoneViewModel
 
@@ -68,11 +71,12 @@ class DnsZoneViewModelTest {
     fun setup() {
         Dispatchers.setMain(dispatcher)
         api = mockk(relaxed = true)
+        security_api = mockk(relaxed = true)
         vm = DnsZoneViewModel(
             mockk<Context>(relaxed = true),
             api,
             mockk<AuthRepository>(relaxed = true),
-            mockk<SecurityApi>(relaxed = true),
+            security_api,
         )
     }
 
@@ -241,6 +245,24 @@ class DnsZoneViewModelTest {
         vm.dismiss_reauth()
         assertNull(vm.state.value.reauth)
         assertFalse(vm.state.value.saving)
+    }
+
+    @Test
+    fun a_failed_key_lookup_can_be_retried_during_confirmation() = runTest(dispatcher) {
+        coEvery { api.get_zone("d1") } returns managed(www)
+        coEvery { api.create_record("d1", any()) } throws ApiError.StepUpRequired()
+        vm.bind("d1", "example.com")
+        advanceUntilIdle()
+        vm.submit(a_draft(), null)
+        advanceUntilIdle()
+        coEvery { security_api.list_hardware_keys() } throws ApiError.NetworkError
+        vm.retry_reauth_keys()
+        advanceUntilIdle()
+        assertTrue(vm.state.value.reauth!!.run { keys_load_failed && !key_available })
+        coEvery { security_api.list_hardware_keys() } returns HardwareKeysResponse(listOf(HardwareKey(id = "k1")))
+        vm.retry_reauth_keys()
+        advanceUntilIdle()
+        assertTrue(vm.state.value.reauth!!.run { key_available && !keys_load_failed })
     }
 
     @Test
