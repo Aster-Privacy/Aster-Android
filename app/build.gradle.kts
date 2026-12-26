@@ -129,8 +129,12 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
         unitTests.isIncludeAndroidResources = project.hasProperty("screenshots")
+        val unit_test_excludes = providers.gradleProperty("unit_test_excludes").orNull
+            ?.let { rootProject.file(it).readLines().filter(String::isNotBlank) }
+            .orEmpty()
         unitTests.all { test ->
             test.maxHeapSize = "2g"
+            test.exclude(unit_test_excludes)
             if (!project.hasProperty("screenshots")) test.exclude("**/screenshots/**")
         }
     }
