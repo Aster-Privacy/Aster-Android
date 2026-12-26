@@ -76,7 +76,7 @@ class LockedDataTest {
         restore_with_code: suspend (String) -> CodeRestoreResult = { CodeRestoreResult() },
         pgp_locked: Boolean = false,
         repair: suspend (String) -> Int = { 0 },
-        imported_locked: suspend (String) -> Boolean = { false },
+        imported_locked: suspend (String) -> Boolean? = { false },
         imported_reseal: SentMailResealSummary = SentMailResealSummary(),
         sightings: LockedItemSightings = NoLockedItemSightings,
     ) = LockedDataService(
@@ -243,6 +243,20 @@ class LockedDataTest {
         assertEquals(1, calls.reseal)
         assertEquals("old pass", calls.reseal_old)
         assertEquals(2, counts.read("acct"))
+    }
+
+    @Test
+    fun a_reseal_that_could_not_check_everything_keeps_the_earlier_count() = runTest {
+        val counts = MemoryCounts(mapOf("acct" to 3))
+        suspend fun recover(reseal: SentMailResealSummary) =
+            service(counts = counts, reseal = reseal).recover_locked_data("acct", "old pass")
+
+        recover(SentMailResealSummary(checked = 2, unreadable = 1, failed = 1))
+        assertEquals(3, counts.read("acct"))
+        recover(SentMailResealSummary(checked = 6, unreadable = 5, failed = 1))
+        assertEquals(5, counts.read("acct"))
+        recover(SentMailResealSummary(checked = 6))
+        assertEquals(0, counts.read("acct"))
     }
 
     @Test
@@ -561,7 +575,7 @@ class LockedDataTest {
             "page-2" to ImportedProbePage(listOf(false, true), null),
         )
 
-        assertTrue(any_imported_row_locked(fetch_page = { pages.getValue(it) }, is_locked = { it }))
+        assertEquals(true, any_imported_row_locked(fetch_page = { pages.getValue(it) }, is_locked = { it }))
     }
 
     @Test
@@ -575,8 +589,14 @@ class LockedDataTest {
             is_locked = { it },
         )
 
-        assertFalse(endless)
+        assertEquals(false, endless)
         assertEquals(IMPORTED_PROBE_MAX_ROWS / 100, fetched)
-        assertFalse(any_imported_row_locked<Boolean>(fetch_page = { error("offline") }, is_locked = { it }))
+        assertNull(any_imported_row_locked<Boolean>(fetch_page = { error("offline") }, is_locked = { it }))
+    }
+
+    @Test
+    fun unknown_imported_status_is_not_shown_as_locked() = runTest {
+        assertFalse(service(imported_locked = { null }).status("account-1")!!.locked_imported_attachments)
+        assertTrue(service(imported_locked = { true }).status("account-1")!!.locked_imported_attachments)
     }
 }

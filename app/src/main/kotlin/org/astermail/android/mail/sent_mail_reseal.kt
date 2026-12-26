@@ -49,6 +49,8 @@ data class SentMailResealSummary(
     val failed: Int = 0,
     val locked_attachments: Int = 0,
 ) {
+    val is_complete: Boolean get() = failed == 0
+
     fun locked_after_reseal(): Int = unreadable + locked_attachments
 }
 
@@ -134,6 +136,7 @@ object SentMailResealCrypto {
 class SentMailResealer @Inject constructor(
     private val mail_api: MailApi,
     private val session_key_store: SessionKeyStore? = null,
+    private val imported_access: ImportedAttachmentAccess = NoImportedAttachmentAccess,
 ) {
     suspend fun run(
         old_passphrase: ByteArray,
@@ -164,20 +167,34 @@ class SentMailResealer @Inject constructor(
         new_passphrase: ByteArray,
     ): SentMailResealSummary = reseal_imported_attachments(old_passphrase, new_passphrase, SentMailResealSummary(), null)
 
-    suspend fun imported_attachments_locked(passphrase: ByteArray): Boolean =
-        any_imported_row_locked(
+    suspend fun imported_attachments_locked(passphrase: ByteArray): Boolean? {
+        var message_checks = 0
+        return any_imported_row_locked(
             fetch_page = { after ->
                 val page = retry(3) { mail_api.list_imported_password_meta(after, IMPORTED_PROBE_SIZE) }
                 ImportedProbePage(page.attachments, page.next_cursor)
             },
-            is_locked = { row -> imported_row_locked(row, passphrase) },
+            is_locked = { row ->
+                if (imported_row_opens(row, passphrase)) {
+                    false
+                } else {
+                    message_checks += 1
+                    when (imported_access.message_key(row, refresh_keys = true)) {
+                        ImportedRowKey.CARRIED -> false
+                        ImportedRowKey.MISSING -> true
+                        ImportedRowKey.UNKNOWN -> null
+                    }
+                }
+            },
+            stop = { message_checks >= IMPORTED_PROBE_MESSAGE_CHECKS },
         )
+    }
 
-    private fun imported_row_locked(row: AttachmentMetaItem, passphrase: ByteArray): Boolean {
+    private fun imported_row_opens(row: AttachmentMetaItem, passphrase: ByteArray): Boolean {
         val sealed = row.encrypted_meta
-        if (sealed.isEmpty() || SentMailResealCrypto.is_pgp_armored_b64(sealed)) return false
-        if (opens_as_level2(sealed)) return false
-        return !SentMailResealCrypto.opens_with(sealed, passphrase)
+        if (sealed.isEmpty() || SentMailResealCrypto.is_pgp_armored_b64(sealed)) return true
+        if (opens_as_level2(sealed) || is_plain_imported_row(row)) return true
+        return SentMailResealCrypto.opens_with(sealed, passphrase) || imported_access.opens_row(row)
     }
 
     private suspend fun reseal_imported_attachments(
@@ -233,13 +250,14 @@ class SentMailResealer @Inject constructor(
     ): Outcome {
         val sealed = row.encrypted_meta
         if (sealed.isEmpty() || SentMailResealCrypto.is_pgp_armored_b64(sealed)) return Outcome.SKIPPED
-        if (opens_as_level2(sealed)) return Outcome.SKIPPED
+        if (opens_as_level2(sealed) || is_plain_imported_row(row)) return Outcome.SKIPPED
         val plaintext = SentMailResealCrypto.open(sealed, old_passphrase, ::is_login_salt)
         if (plaintext == null) {
-            return if (SentMailResealCrypto.opens_with(sealed, new_passphrase, ::is_login_salt)) {
-                Outcome.SKIPPED
-            } else {
-                Outcome.UNREADABLE
+            if (SentMailResealCrypto.opens_with(sealed, new_passphrase, ::is_login_salt)) return Outcome.SKIPPED
+            return when (imported_access.message_key(row)) {
+                ImportedRowKey.CARRIED -> Outcome.SKIPPED
+                ImportedRowKey.MISSING -> Outcome.UNREADABLE
+                ImportedRowKey.UNKNOWN -> Outcome.FAILED
             }
         }
         val (resealed, resealed_nonce) = try {
@@ -432,29 +450,42 @@ class SentMailResealer @Inject constructor(
 data class ImportedProbePage<T>(val rows: List<T>, val next_cursor: String?)
 
 const val IMPORTED_PROBE_MAX_ROWS = 200
+const val IMPORTED_PROBE_MESSAGE_CHECKS = 20
 
 suspend fun <T> any_imported_row_locked(
     fetch_page: suspend (String?) -> ImportedProbePage<T>,
-    is_locked: (T) -> Boolean,
+    is_locked: suspend (T) -> Boolean?,
     max_rows: Int = IMPORTED_PROBE_MAX_ROWS,
-): Boolean {
+    stop: () -> Boolean = { false },
+): Boolean? {
     var after: String? = null
-    var seen = 0
-    while (seen < max_rows) {
+    var checked = 0
+    var unknown = false
+    while (checked < max_rows) {
         val page = try {
             fetch_page(after)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Throwable) {
-            return false
-        }
-        for (row in page.rows.take(max_rows - seen)) {
-            if (is_locked(row)) return true
-            seen++
+            return null
         }
         val next = page.next_cursor
-        if (next.isNullOrEmpty() || next == after || page.rows.isEmpty()) return false
+        val has_next_page = !next.isNullOrEmpty() && next != after && page.rows.isNotEmpty()
+        val rows = page.rows.take(max_rows - checked)
+        for ((index, row) in rows.withIndex()) {
+            when (is_locked(row)) {
+                true -> return true
+                null -> unknown = true
+                false -> Unit
+            }
+            if (stop()) {
+                val has_more = index < page.rows.lastIndex || has_next_page
+                return if (unknown || has_more) null else false
+            }
+        }
+        checked += page.rows.size
+        if (!has_next_page) break
         after = next
     }
-    return false
+    return if (unknown) null else false
 }
