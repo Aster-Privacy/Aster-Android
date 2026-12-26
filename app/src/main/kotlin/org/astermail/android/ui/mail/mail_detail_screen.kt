@@ -866,6 +866,8 @@ fun MailDetailScreen(
     val unread_thread_ids = remember(thread_state.messages, thread_matches_email) {
         if (thread_matches_email) thread_state.messages.filter { !it.is_read }.map { it.id } else emptyList()
     }
+    val unread_at_open = remember(email_id) { mutableSetOf<String>() }
+    unread_at_open.addAll(unread_thread_ids)
     LaunchedEffect(email_id, thread_matches_email, unread_thread_ids) {
         if (!thread_matches_email) return@LaunchedEffect
         mail_vm.on_opened_thread_known(email_id, unread_thread_ids)
@@ -1245,7 +1247,7 @@ fun MailDetailScreen(
     val layout_ready = thread_complete || single_message_open
     var open_layout by remember(email_id, detail_grouping) {
         mutableStateOf(
-            if (layout_ready) initial_thread_layout(display_ids, email_id) else null,
+            if (layout_ready) initial_thread_layout(display_ids, email_id, unread_ids = unread_at_open) else null,
         )
     }
     var initial_scroll_done by remember(email_id) { mutableStateOf(false) }
@@ -1253,9 +1255,9 @@ fun MailDetailScreen(
         if (!layout_ready) return@LaunchedEffect
         val layout = open_layout
         if (layout == null) {
-            open_layout = initial_thread_layout(display_ids, email_id)
+            open_layout = initial_thread_layout(display_ids, email_id, unread_ids = unread_at_open)
         } else if (!initial_scroll_done && thread_layout_needs_refresh(layout.known_ids, display_ids, own_sent_ids)) {
-            open_layout = initial_thread_layout(display_ids, email_id)
+            open_layout = initial_thread_layout(display_ids, email_id, unread_ids = unread_at_open)
         } else {
             val absorbed = absorb_late_thread_messages(layout, display_ids, email_id)
             if (absorbed != layout) open_layout = absorbed
