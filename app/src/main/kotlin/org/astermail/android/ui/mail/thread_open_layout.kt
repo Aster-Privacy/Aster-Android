@@ -24,6 +24,8 @@ package org.astermail.android.ui.mail
 const val thread_visible_tail_count = 2
 const val thread_body_wait_ms = 700L
 const val thread_min_hidden_run = 2
+const val thread_max_unfolded_count = 8
+const val thread_max_auto_expanded_unread = 10
 
 data class ThreadOpenLayout(
     val known_ids: Set<String>,
@@ -46,6 +48,7 @@ fun initial_thread_layout(
     message_ids: List<String>,
     opened_id: String,
     tail_count: Int = thread_visible_tail_count,
+    unread_ids: Set<String> = emptySet(),
 ): ThreadOpenLayout {
     val known = message_ids.toSet()
     if (message_ids.size <= 1) {
@@ -53,11 +56,14 @@ fun initial_thread_layout(
     }
     val last_id = message_ids.last()
     val opened_index = message_ids.indexOf(opened_id)
-    val hidden = if (message_ids.size <= tail_count + 2) {
+    val unread = message_ids.filter { it in unread_ids }
+        .takeLast(thread_max_auto_expanded_unread)
+        .toSet()
+    val hidden = if (message_ids.size <= thread_max_unfolded_count) {
         emptySet()
     } else {
         val range = 1 until message_ids.size - tail_count
-        range.filter { it != opened_index }
+        range.filter { it != opened_index && message_ids[it] !in unread }
             .fold(mutableListOf<MutableList<Int>>()) { runs, index ->
                 val current = runs.lastOrNull()
                 if (current != null && current.last() == index - 1) current.add(index)
@@ -69,7 +75,8 @@ fun initial_thread_layout(
             .map { message_ids[it] }
             .toSet()
     }
-    val expanded = if (opened_index >= 0) setOf(last_id, opened_id) else setOf(last_id)
+    val opened = if (opened_index >= 0) setOf(last_id, opened_id) else setOf(last_id)
+    val expanded = opened + unread
     return ThreadOpenLayout(known_ids = known, hidden_ids = hidden, expanded_ids = expanded)
 }
 

@@ -54,8 +54,30 @@ class ThreadOpenLayoutTest {
 
     @Test
     fun the_middle_of_a_long_thread_is_collapsed_into_the_hidden_group() {
-        val layout = initial_thread_layout(ids, "m5")
-        assertEquals(setOf("m2", "m3"), layout.hidden_ids)
+        val long_ids = (1..9).map { "m$it" }
+        val layout = initial_thread_layout(long_ids, "m9")
+        assertEquals((2..7).map { "m$it" }.toSet(), layout.hidden_ids)
+    }
+
+    @Test
+    fun a_thread_of_eight_messages_folds_nothing() {
+        val layout = initial_thread_layout((1..8).map { "m$it" }, "m8")
+        assertTrue(layout.hidden_ids.isEmpty())
+    }
+
+    @Test
+    fun unread_messages_open_expanded_and_stay_out_of_the_fold() {
+        val long_ids = (1..12).map { "m$it" }
+        val layout = initial_thread_layout(long_ids, "m12", unread_ids = setOf("m5", "m11"))
+        assertTrue(layout.expanded_ids.containsAll(setOf("m5", "m11", "m12")))
+        assertFalse("m5" in layout.hidden_ids)
+    }
+
+    @Test
+    fun only_the_newest_unread_messages_open_expanded() {
+        val long_ids = (1..20).map { "m$it" }
+        val layout = initial_thread_layout(long_ids, "m20", unread_ids = long_ids.toSet())
+        assertEquals((11..20).map { "m$it" }.toSet(), layout.expanded_ids)
     }
 
     @Test
