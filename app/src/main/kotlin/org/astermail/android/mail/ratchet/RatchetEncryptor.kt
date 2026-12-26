@@ -137,7 +137,8 @@ internal fun session_reused_for_send(
 }
 
 internal fun session_uses_signed_pq_key(bootstrap: BootstrapData): Boolean =
-    bootstrap.pq_ciphertext != null && bootstrap.pq_key_id == X3dh.PQ_IDENTITY_KEY_ID
+    bootstrap.pq_ciphertext != null &&
+        (bootstrap.pq_key_id == X3dh.PQ_IDENTITY_KEY_ID || bootstrap.recipient_pq_signed == true)
 
 internal fun session_restarts_for_signed_pq_key(
     bootstrap: BootstrapData,
@@ -154,8 +155,7 @@ internal fun session_post_quantum_status(
     signature_covers_pq_identity: Boolean,
 ): PostQuantumRecipientStatus =
     if (signature_covers_pq_identity &&
-        bootstrap.pq_ciphertext != null &&
-        bootstrap.pq_key_id == X3dh.PQ_IDENTITY_KEY_ID &&
+        session_uses_signed_pq_key(bootstrap) &&
         !advertised_pq_identity.isNullOrBlank() &&
         advertised_pq_identity == bootstrap.recipient_pq_identity_key
     ) {
@@ -1264,6 +1264,7 @@ class RatchetEncryptor @Inject constructor(
                     one_time_prekey_id = one_time_prekey_id,
                     signed_prekey_id = signed_prekey_id,
                     initiator_fingerprint = initiator_fingerprint,
+                    recipient_pq_signed = post_quantum_signed,
                 )
             } finally {
                 x3dh_result.shared_secret.fill(0)
