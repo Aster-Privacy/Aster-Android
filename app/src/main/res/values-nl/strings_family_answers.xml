@@ -34,7 +34,8 @@
     <string name="family_answers_changed">Het verzoek is gewijzigd, dus je antwoord is niet opgeslagen. Bekijk de nieuwe wijziging en antwoord opnieuw.</string>
     <string name="family_answers_cancelled">Dit verzoek is ingetrokken. Je antwoord is niet opgeslagen.</string>
     <string name="family_answers_settled">Dit verzoek is al afgehandeld of verlopen, dus je antwoord is niet opgeslagen.</string>
-    <string name="family_answers_load_failed">Je gezinsverzoeken kunnen niet worden geladen. Controleer je verbinding en probeer het opnieuw.</string>
+    <string name="family_changes_notice_title">Je gezinsabonnement heeft wijzigingen die je kunt bekijken.</string>
+    <string name="family_changes_notice_review">Bekijken</string>
     <string name="family_field_spam">Spam</string>
     <string name="family_field_applies_to_members">Geldt voor leden</string>
     <string name="family_field_two_factor">Tweefactorauthenticatie verplicht</string>

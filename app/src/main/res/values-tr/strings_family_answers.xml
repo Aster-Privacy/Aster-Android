@@ -34,7 +34,8 @@
     <string name="family_answers_changed">İstek değişti, bu nedenle yanıtınız kaydedilmedi. Yeni değişikliği inceleyin ve yeniden yanıtlayın.</string>
     <string name="family_answers_cancelled">Bu istek geri çekildi. Yanıtınız kaydedilmedi.</string>
     <string name="family_answers_settled">Bu istek zaten sonuçlandı veya süresi doldu, bu nedenle yanıtınız kaydedilmedi.</string>
-    <string name="family_answers_load_failed">Aile istekleriniz yüklenemiyor. Bağlantınızı kontrol edip tekrar deneyin.</string>
+    <string name="family_changes_notice_title">Aile planınızda incelemeniz gereken değişiklikler var.</string>
+    <string name="family_changes_notice_review">İncele</string>
     <string name="family_field_spam">Spam</string>
     <string name="family_field_applies_to_members">Üyeler için geçerli</string>
     <string name="family_field_two_factor">İki faktörlü kimlik doğrulama zorunlu</string>

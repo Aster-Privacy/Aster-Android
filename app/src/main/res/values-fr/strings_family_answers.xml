@@ -34,7 +34,8 @@
     <string name="family_answers_changed">La demande a changé, votre réponse n\'a donc pas été enregistrée. Consultez la nouvelle modification, puis répondez à nouveau.</string>
     <string name="family_answers_cancelled">Cette demande a été retirée. Votre réponse n\'a pas été enregistrée.</string>
     <string name="family_answers_settled">Cette demande est déjà réglée ou a expiré, votre réponse n\'a donc pas été enregistrée.</string>
-    <string name="family_answers_load_failed">Impossible de charger les demandes de la famille. Vérifiez votre connexion, puis réessayez.</string>
+    <string name="family_changes_notice_title">Votre forfait familial comporte des changements à examiner.</string>
+    <string name="family_changes_notice_review">Examiner</string>
     <string name="family_field_spam">Indésirables</string>
     <string name="family_field_applies_to_members">S\'applique aux membres</string>
     <string name="family_field_two_factor">Authentification à deux facteurs obligatoire</string>

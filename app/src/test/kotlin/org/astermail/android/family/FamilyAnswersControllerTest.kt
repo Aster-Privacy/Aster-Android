@@ -161,7 +161,78 @@ class FamilyAnswersControllerTest {
         payload_hash = hash,
         state = state,
         needs_answer = state == null,
+        applied = FamilyPlanPolicy(),
     )
+
+    @Test
+    fun an_unchanged_plan_hash_asks_nothing() = check { h ->
+        val current = member_plan("first").current
+        for (plan in listOf(member_plan("first", state = "accepted"), member_plan("first").copy(applied = current))) {
+            h.api.plan = { plan }
+            load(h)
+            assertTrue(h.state.pending_keys.isEmpty())
+            assertFalse(h.state.has_notice)
+        }
+    }
+
+    @Test
+    fun missing_plan_data_asks_nothing() = check { h ->
+        h.api.plan = { member_plan("first").copy(applied = null) }
+        load(h)
+        assertNull(h.state.shown_plan)
+        assertFalse(h.state.has_notice)
+    }
+
+    @Test
+    fun a_network_error_asks_nothing() = check { h ->
+        h.api.policy = { throw ApiError.NetworkError }
+        h.api.requests = { throw ApiError.NetworkError }
+        h.api.plan = { throw ApiError.NetworkError }
+        load(h)
+        assertFalse(h.state.has_notice)
+        assertTrue(h.api.plan_answers.isEmpty())
+    }
+
+    @Test
+    fun a_failed_load_is_retried_without_asking() = check { h ->
+        var attempts = 0
+        h.api.plan = {
+            attempts += 1
+            if (attempts == 1) throw ApiError.NetworkError
+            member_plan("first")
+        }
+        load(h)
+        assertEquals(2, attempts)
+        assertFalse(h.state.load_failed)
+    }
+
+    @Test
+    fun a_failed_owner_check_asks_about_no_request() = check { h ->
+        h.api.requests = { listOf(request()) }
+        h.api.is_owner = { throw ApiError.NetworkError }
+        load(h)
+        assertTrue(h.state.shown_requests.isEmpty())
+        assertFalse(h.state.has_notice)
+    }
+
+    @Test
+    fun several_changes_share_one_notice_that_stays_dismissed() = check { h ->
+        h.api.policy = { policy() }
+        h.api.requests = { listOf(request()) }
+        h.api.plan = { member_plan("first") }
+        load(h)
+        assertEquals(3, h.state.pending_keys.size)
+        assertTrue(h.state.has_notice)
+        h.controller.dismiss_notice()
+        load(h)
+        assertFalse(h.state.has_notice)
+        assertEquals(3, h.state.pending_keys.size)
+        assertTrue(h.api.rule_answers.isEmpty())
+        assertTrue(h.api.plan_answers.isEmpty())
+        h.api.plan = { member_plan("second") }
+        load(h)
+        assertTrue(h.state.has_notice)
+    }
 
     @Test
     fun plan_settings_are_accepted_with_the_hash_that_was_shown() = check { h ->

@@ -173,6 +173,7 @@ data class FamilyMemberPlanPolicy(
     val payload_hash: String = "",
     val state: String? = null,
     val needs_answer: Boolean = false,
+    val applied: FamilyPlanPolicy? = null,
 )
 
 @Serializable

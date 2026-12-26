@@ -34,7 +34,8 @@
     <string name="family_answers_changed">リクエストが変更されたため、回答は保存されませんでした。新しい変更を確認してから、もう一度回答してください。</string>
     <string name="family_answers_cancelled">このリクエストは取り下げられました。回答は保存されませんでした。</string>
     <string name="family_answers_settled">このリクエストはすでに処理済みか期限切れのため、回答は保存されませんでした。</string>
-    <string name="family_answers_load_failed">ファミリーのリクエストを読み込めません。接続を確認してから、もう一度お試しください。</string>
+    <string name="family_changes_notice_title">ファミリープランに確認が必要な変更があります。</string>
+    <string name="family_changes_notice_review">確認</string>
     <string name="family_field_spam">スパム</string>
     <string name="family_field_applies_to_members">メンバーに適用</string>
     <string name="family_field_two_factor">二要素認証が必須</string>

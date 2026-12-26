@@ -34,7 +34,8 @@
     <string name="family_answers_changed">Prośba się zmieniła, więc Twoja odpowiedź nie została zapisana. Sprawdź nową zmianę i odpowiedz ponownie.</string>
     <string name="family_answers_cancelled">Ta prośba została wycofana. Twoja odpowiedź nie została zapisana.</string>
     <string name="family_answers_settled">Ta prośba została już rozpatrzona lub wygasła, więc Twoja odpowiedź nie została zapisana.</string>
-    <string name="family_answers_load_failed">Nie można wczytać próśb rodzinnych. Sprawdź połączenie i spróbuj ponownie.</string>
+    <string name="family_changes_notice_title">W Twoim planie rodzinnym są zmiany do sprawdzenia.</string>
+    <string name="family_changes_notice_review">Sprawdź</string>
     <string name="family_field_spam">Spam</string>
     <string name="family_field_applies_to_members">Dotyczy członków</string>
     <string name="family_field_two_factor">Wymagane uwierzytelnianie dwuskładnikowe</string>

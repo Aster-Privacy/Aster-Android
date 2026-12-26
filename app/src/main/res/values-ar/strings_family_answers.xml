@@ -34,7 +34,8 @@
     <string name="family_answers_changed">تغيّر الطلب، لذلك لم تُحفظ إجابتك. راجع التغيير الجديد، ثم أجب مرة أخرى.</string>
     <string name="family_answers_cancelled">سُحب هذا الطلب. لم تُحفظ إجابتك.</string>
     <string name="family_answers_settled">تمت تسوية هذا الطلب أو انتهت صلاحيته، لذلك لم تُحفظ إجابتك.</string>
-    <string name="family_answers_load_failed">يتعذر تحميل طلبات العائلة. تحقق من اتصالك، ثم حاول مرة أخرى.</string>
+    <string name="family_changes_notice_title">توجد تغييرات في خطة العائلة تحتاج إلى مراجعتك.</string>
+    <string name="family_changes_notice_review">مراجعة</string>
     <string name="family_field_spam">الرسائل المزعجة</string>
     <string name="family_field_applies_to_members">تنطبق على الأعضاء</string>
     <string name="family_field_two_factor">المصادقة الثنائية مطلوبة</string>

@@ -34,7 +34,8 @@
     <string name="family_answers_changed">O pedido mudou, por isso a sua resposta não foi guardada. Reveja a nova alteração e responda novamente.</string>
     <string name="family_answers_cancelled">Este pedido foi retirado. A sua resposta não foi guardada.</string>
     <string name="family_answers_settled">Este pedido já foi resolvido ou expirou, por isso a sua resposta não foi guardada.</string>
-    <string name="family_answers_load_failed">Não é possível carregar os pedidos da família. Verifique a ligação e tente novamente.</string>
+    <string name="family_changes_notice_title">O seu plano familiar tem alterações para rever.</string>
+    <string name="family_changes_notice_review">Rever</string>
     <string name="family_field_spam">Spam</string>
     <string name="family_field_applies_to_members">Aplica-se aos membros</string>
     <string name="family_field_two_factor">Autenticação de dois fatores obrigatória</string>

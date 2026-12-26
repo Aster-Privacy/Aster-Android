@@ -34,7 +34,8 @@
     <string name="family_answers_changed">Запрос изменился, поэтому ваш ответ не сохранен. Просмотрите новое изменение и ответьте снова.</string>
     <string name="family_answers_cancelled">Этот запрос отозван. Ваш ответ не сохранен.</string>
     <string name="family_answers_settled">Этот запрос уже закрыт или истек, поэтому ваш ответ не сохранен.</string>
-    <string name="family_answers_load_failed">Не удается загрузить семейные запросы. Проверьте подключение и повторите попытку.</string>
+    <string name="family_changes_notice_title">В семейном тарифе есть изменения, которые нужно проверить.</string>
+    <string name="family_changes_notice_review">Проверить</string>
     <string name="family_field_spam">Спам</string>
     <string name="family_field_applies_to_members">Действует для участников</string>
     <string name="family_field_two_factor">Обязательная двухфакторная аутентификация</string>

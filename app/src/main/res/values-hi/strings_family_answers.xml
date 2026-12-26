@@ -34,7 +34,8 @@
     <string name="family_answers_changed">अनुरोध बदल गया, इसलिए आपका जवाब सेव नहीं हुआ। नया बदलाव देखें, फिर दोबारा जवाब दें।</string>
     <string name="family_answers_cancelled">यह अनुरोध वापस ले लिया गया है। आपका जवाब सेव नहीं हुआ।</string>
     <string name="family_answers_settled">यह अनुरोध पहले ही निपट चुका है या इसकी समय-सीमा खत्म हो गई है, इसलिए आपका जवाब सेव नहीं हुआ।</string>
-    <string name="family_answers_load_failed">परिवार के अनुरोध लोड नहीं हो सके। अपना कनेक्शन जाँचें, फिर दोबारा कोशिश करें।</string>
+    <string name="family_changes_notice_title">आपके परिवार प्लान में कुछ बदलाव समीक्षा के लिए हैं।</string>
+    <string name="family_changes_notice_review">समीक्षा करें</string>
     <string name="family_field_spam">स्पैम</string>
     <string name="family_field_applies_to_members">सदस्यों पर लागू</string>
     <string name="family_field_two_factor">दो-चरणीय प्रमाणीकरण ज़रूरी</string>

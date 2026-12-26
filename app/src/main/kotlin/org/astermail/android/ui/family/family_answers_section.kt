@@ -55,6 +55,7 @@ import org.astermail.android.family.FamilyAnswersViewModel
 import org.astermail.android.family.consent_change
 import org.astermail.android.family.family_answers_state
 import org.astermail.android.family.family_rule_states
+import org.astermail.android.family.is_pending_change
 import org.astermail.android.family.is_open
 import org.astermail.android.family.is_withdrawn
 import org.astermail.android.family.read_consent_change
@@ -68,7 +69,6 @@ internal class family_answer_actions(
     val on_cancel_rule: (FamilyRetentionRule) -> Unit,
     val on_answer: (FamilyConsentRequest, Boolean) -> Unit,
     val on_dismiss: (FamilyConsentRequest) -> Unit,
-    val on_retry: () -> Unit,
     val on_answer_plan: (FamilyMemberPlanPolicy, Boolean) -> Unit,
 )
 
@@ -91,7 +91,6 @@ internal fun family_answers_section(vm: FamilyAnswersViewModel, joined_serial: I
             on_cancel_rule = vm.controller::cancel_rule,
             on_answer = vm.controller::answer_request,
             on_dismiss = vm.controller::dismiss_request,
-            on_retry = vm.controller::refresh,
             on_answer_plan = vm.controller::answer_plan,
         )
     }
@@ -111,7 +110,7 @@ internal fun family_answers_content(state: family_answers_state, actions: family
         FamilyAnswersController.plan_target -> plan != null
         else -> requests.any { it.id == message?.target }
     }
-    if (rule == null && plan == null && requests.isEmpty() && message == null && !state.load_failed) return
+    if (rule == null && plan == null && requests.isEmpty() && message == null) return
 
     section_label(stringResource(R.string.family_answers_section))
     Column(verticalArrangement = Arrangement.spacedBy(AsterSpacing.md)) {
@@ -142,18 +141,6 @@ internal fun family_answers_content(state: family_answers_state, actions: family
         }
         if (message_line != null && !has_target) {
             answer_card(title = null, lines = listOf(message_line))
-        }
-        if (state.load_failed) {
-            answer_card(title = null, lines = listOf(stringResource(R.string.family_answers_load_failed))) {
-                AsterCompactButton(
-                    label = stringResource(R.string.retry),
-                    onClick = actions.on_retry,
-                    enabled = !state.is_loading,
-                    is_loading = state.is_loading,
-                    fill = control_surface_color(AsterMaterial.colors),
-                    content_color = AsterMaterial.colors.text_primary,
-                )
-            }
         }
     }
     Spacer(Modifier.height(AsterSpacing.xl))
@@ -202,14 +189,14 @@ private fun plan_card(
     on_answer: (Boolean) -> Unit,
 ) {
     val status = when {
-        plan.needs_answer -> R.string.family_plan_policy_ask
+        is_pending_change(plan) -> R.string.family_plan_policy_ask
         plan.state == family_rule_states.accepted -> R.string.family_plan_policy_accepted
         else -> R.string.family_plan_policy_declined
     }
     answer_card(
         title = stringResource(R.string.family_plan_policy_title),
         lines = listOf(stringResource(status)) + plan_policy_lines(plan.current) + listOfNotNull(message),
-        buttons = if (!plan.needs_answer) {
+        buttons = if (!is_pending_change(plan)) {
             null
         } else {
             {

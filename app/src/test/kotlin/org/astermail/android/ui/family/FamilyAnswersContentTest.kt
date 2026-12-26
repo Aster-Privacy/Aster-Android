@@ -80,7 +80,6 @@ class FamilyAnswersContentTest {
         on_cancel_rule = { calls += "cancel ${it.version}" },
         on_answer = { request, accepted -> calls += "answer ${request.id} $accepted" },
         on_dismiss = { calls += "dismiss ${it.id}" },
-        on_retry = { calls += "retry" },
         on_answer_plan = { plan, accepted -> calls += "plan ${plan.payload_hash} $accepted" },
     )
 
@@ -108,11 +107,36 @@ class FamilyAnswersContentTest {
     )
 
     @Test
+    fun a_failed_load_shows_nothing() {
+        show(family_answers_state(account_id = "one", load_failed = true))
+        node(R.string.family_answers_section).assertDoesNotExist()
+    }
+
+    @Test
+    fun pending_changes_show_one_notice_that_can_be_reviewed_or_put_off() {
+        val notice = family_invite_notice(
+            invitation = null,
+            is_busy = false,
+            on_accept = {},
+            on_decline = {},
+            has_changes = true,
+            on_review_changes = { calls += "review" },
+            on_dismiss_changes = { calls += "later" },
+        )
+        compose_rule.setContent { AsterTheme { notice.banner() } }
+        node(R.string.family_changes_notice_title).assertExists()
+        node(R.string.family_changes_notice_review).performClick()
+        node(R.string.family_invite_not_now).performClick()
+        assertEquals(listOf("review", "later"), calls)
+    }
+
+    @Test
     fun waiting_plan_settings_can_be_accepted() {
         val plan = FamilyMemberPlanPolicy(
             current = FamilyPlanPolicy(security = FamilySecurityPolicy(require_2fa = true)),
             payload_hash = "abc123",
             needs_answer = true,
+            applied = FamilyPlanPolicy(),
         )
         show(family_answers_state(account_id = "one", plan_policy = plan))
         node(R.string.family_plan_policy_ask).assertExists()

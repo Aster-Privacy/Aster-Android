@@ -34,7 +34,8 @@
     <string name="family_answers_changed">La solicitud cambió, así que tu respuesta no se guardó. Revisa el nuevo cambio y vuelve a responder.</string>
     <string name="family_answers_cancelled">Esta solicitud se ha retirado. Tu respuesta no se guardó.</string>
     <string name="family_answers_settled">Esta solicitud ya se resolvió o caducó, así que tu respuesta no se guardó.</string>
-    <string name="family_answers_load_failed">No se pueden cargar las solicitudes de la familia. Comprueba la conexión e inténtalo de nuevo.</string>
+    <string name="family_changes_notice_title">Tu plan familiar tiene cambios por revisar.</string>
+    <string name="family_changes_notice_review">Revisar</string>
     <string name="family_field_spam">Spam</string>
     <string name="family_field_applies_to_members">Se aplica a los miembros</string>
     <string name="family_field_two_factor">Autenticación de dos factores obligatoria</string>

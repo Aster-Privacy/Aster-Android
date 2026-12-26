@@ -21,10 +21,12 @@
 
 package org.astermail.android.di
 
+import android.content.Context
 import dagger.Lazy
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
@@ -35,6 +37,7 @@ import org.astermail.android.auth.same_account
 import org.astermail.android.auth.session_token_owner
 import org.astermail.android.family.FamilyAnswersController
 import org.astermail.android.family.FamilyInvitesController
+import org.astermail.android.family.family_stored_dismissals
 import org.astermail.android.storage.AccountStore
 import org.astermail.android.storage.FamilyInviteStore
 import org.astermail.android.storage.TokenStore
@@ -63,7 +66,9 @@ object FamilyInviteModule {
         api: Lazy<FamilyApi>,
         accounts: Lazy<AccountStore>,
         tokens: Lazy<TokenStore>,
+        @ApplicationContext context: Context,
     ): FamilyAnswersController = FamilyAnswersController(
+        dismissals = family_stored_dismissals(context),
         api = { api.get() },
         current_account = { current_account_id(accounts, tokens) },
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),

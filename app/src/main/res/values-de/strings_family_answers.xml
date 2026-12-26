@@ -34,7 +34,8 @@
     <string name="family_answers_changed">Die Anfrage wurde geändert, daher wurde Ihre Antwort nicht gespeichert. Prüfen Sie die neue Änderung und antworten Sie dann erneut.</string>
     <string name="family_answers_cancelled">Diese Anfrage wurde zurückgezogen. Ihre Antwort wurde nicht gespeichert.</string>
     <string name="family_answers_settled">Diese Anfrage ist bereits erledigt oder abgelaufen, daher wurde Ihre Antwort nicht gespeichert.</string>
-    <string name="family_answers_load_failed">Ihre Familienanfragen können nicht geladen werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.</string>
+    <string name="family_changes_notice_title">In deinem Familientarif gibt es Änderungen, die du prüfen kannst.</string>
+    <string name="family_changes_notice_review">Prüfen</string>
     <string name="family_field_spam">Spam</string>
     <string name="family_field_applies_to_members">Gilt für Mitglieder</string>
     <string name="family_field_two_factor">Zwei-Faktor-Authentifizierung erforderlich</string>

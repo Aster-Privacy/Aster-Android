@@ -20,7 +20,9 @@
 
 package org.astermail.android.family
 
+import org.astermail.android.api.family.FamilyMemberPlanPolicy
 import org.astermail.android.api.family.FamilyPlanFilter
+import org.astermail.android.api.family.FamilyPlanPolicy
 import org.astermail.android.api.family.FamilySecurityPolicy
 
 private fun plan_line(field: consent_field, value: consent_value) =
@@ -41,6 +43,22 @@ internal fun security_lines(security: FamilySecurityPolicy): List<consent_line> 
     if (security.block_external_forwarding) {
         add(plan_line(consent_field.block_forwarding, consent_value.flag(true)))
     }
+}
+
+internal fun is_pending_change(plan: FamilyMemberPlanPolicy): Boolean {
+    val applied = plan.applied ?: return false
+    if (!plan.needs_answer || plan.payload_hash.isBlank()) return false
+    return !same_terms(plan.current, applied)
+}
+
+private fun same_terms(current: FamilyPlanPolicy, applied: FamilyPlanPolicy): Boolean {
+    val grace_days = if (current.security.require_2fa) {
+        applied.security.require_2fa_grace_days
+    } else {
+        current.security.require_2fa_grace_days
+    }
+    return current.security == applied.security.copy(require_2fa_grace_days = grace_days) &&
+        current.filters.sortedBy { it.id } == applied.filters.sortedBy { it.id }
 }
 
 internal fun is_not_enforced(line: consent_line): Boolean =

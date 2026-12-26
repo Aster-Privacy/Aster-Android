@@ -34,7 +34,8 @@
     <string name="family_answers_changed">요청이 변경되어 답변이 저장되지 않았습니다. 새 변경 내용을 검토한 후 다시 답변하세요.</string>
     <string name="family_answers_cancelled">이 요청은 철회되었습니다. 답변이 저장되지 않았습니다.</string>
     <string name="family_answers_settled">이 요청은 이미 처리되었거나 만료되어 답변이 저장되지 않았습니다.</string>
-    <string name="family_answers_load_failed">가족 요청을 불러올 수 없습니다. 연결을 확인한 후 다시 시도하세요.</string>
+    <string name="family_changes_notice_title">가족 요금제에 검토할 변경 사항이 있습니다.</string>
+    <string name="family_changes_notice_review">검토</string>
     <string name="family_field_spam">스팸</string>
     <string name="family_field_applies_to_members">구성원에게 적용</string>
     <string name="family_field_two_factor">2단계 인증 필수</string>

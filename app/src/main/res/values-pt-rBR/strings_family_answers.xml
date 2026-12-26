@@ -34,7 +34,8 @@
     <string name="family_answers_changed">A solicitação mudou, por isso sua resposta não foi salva. Analise a nova mudança e responda novamente.</string>
     <string name="family_answers_cancelled">Esta solicitação foi retirada. Sua resposta não foi salva.</string>
     <string name="family_answers_settled">Esta solicitação já foi resolvida ou expirou, por isso sua resposta não foi salva.</string>
-    <string name="family_answers_load_failed">Não é possível carregar as solicitações da família. Verifique sua conexão e tente novamente.</string>
+    <string name="family_changes_notice_title">Seu plano familiar tem alterações para revisar.</string>
+    <string name="family_changes_notice_review">Revisar</string>
     <string name="family_field_spam">Spam</string>
     <string name="family_field_applies_to_members">Vale para os membros</string>
     <string name="family_field_two_factor">Autenticação de dois fatores obrigatória</string>

@@ -26,6 +26,7 @@ import java.time.OffsetDateTime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -69,6 +70,21 @@ enum class family_answer_notice {
     plan_changed,
 }
 
+interface family_dismissals {
+    fun read(account_id: String): Set<String>
+    fun write(account_id: String, keys: Set<String>)
+}
+
+class family_memory_dismissals : family_dismissals {
+    private val stored = mutableMapOf<String, Set<String>>()
+
+    override fun read(account_id: String): Set<String> = stored[account_id].orEmpty()
+
+    override fun write(account_id: String, keys: Set<String>) {
+        stored[account_id] = keys
+    }
+}
+
 data class family_answer_message(val notice: family_answer_notice, val target: String)
 
 internal fun FamilyConsentRequest.is_open(): Boolean = status == family_consent_states.pending && !responded
@@ -86,9 +102,22 @@ data class family_answers_state(
     val message: family_answer_message? = null,
     val declining_rule: FamilyRetentionRule? = null,
     val plan_policy: FamilyMemberPlanPolicy? = null,
+    val dismissed_keys: Set<String> = emptySet(),
 ) {
     val shown_plan: FamilyMemberPlanPolicy?
-        get() = plan_policy?.takeIf { !it.current.is_empty && (it.needs_answer || it.state in answered_states) }
+        get() = plan_policy?.takeIf {
+            is_pending_change(it) || (!it.current.is_empty && it.state in answered_states)
+        }
+
+    val pending_keys: Set<String>
+        get() = buildSet {
+            open_rule?.let { add("rule:${it.version}") }
+            shown_plan?.takeIf { is_pending_change(it) }?.let { add("plan:${it.payload_hash}") }
+            shown_requests.filter { it.is_open() }.forEach { add("request:${it.id}:${it.payload_hash}") }
+        }
+
+    val has_notice: Boolean
+        get() = !dismissed_keys.containsAll(pending_keys)
 
     val open_rule: FamilyRetentionRule?
         get() = policy?.takeIf { it.needs_answer }?.plan_rule
@@ -122,6 +151,8 @@ class FamilyAnswersController(
     private val api: () -> FamilyApi,
     private val current_account: () -> String?,
     private val scope: CoroutineScope,
+    private val dismissals: family_dismissals = family_memory_dismissals(),
+    private val now: () -> Long = System::currentTimeMillis,
 ) {
     private class fetched<T>(val value: T?, val is_ok: Boolean)
 
@@ -132,6 +163,8 @@ class FamilyAnswersController(
     private var load_job: Job? = null
     private var load_again = false
     private var answer_job: Job? = null
+    private var retry_job: Job? = null
+    private var checked_at: Long? = null
     private var is_sending = false
 
     fun set_account(account_id: String?) {
@@ -141,12 +174,39 @@ class FamilyAnswersController(
         load_again = false
         answer_job?.cancel()
         answer_job = null
+        retry_job?.cancel()
+        retry_job = null
+        checked_at = null
         is_sending = false
         withdrawn_ids.clear()
-        _state.value = family_answers_state(account_id = account_id)
+        _state.value = family_answers_state(
+            account_id = account_id,
+            dismissed_keys = account_id?.let { dismissals.read(it) }.orEmpty(),
+        )
+    }
+
+    fun refresh_if_stale() {
+        val account_id = _state.value.account_id ?: return
+        if (current_account() != account_id) return
+        val time = now()
+        if (checked_at?.let { time - it < stale_after_ms } == true) return
+        checked_at = time
+        refresh()
+    }
+
+    fun dismiss_notice() {
+        val account_id = _state.value.account_id ?: return
+        val keys = _state.value.dismissed_keys + _state.value.pending_keys
+        dismissals.write(account_id, keys)
+        _state.update { it.copy(dismissed_keys = keys) }
     }
 
     fun refresh() {
+        retry_job?.cancel()
+        load_after(attempt = 0)
+    }
+
+    private fun load_after(attempt: Int) {
         val account_id = _state.value.account_id ?: return
         if (current_account() != account_id) return
         if (is_sending || load_job?.isActive == true) {
@@ -158,6 +218,16 @@ class FamilyAnswersController(
                 load_again = false
                 load(account_id)
             } while (load_again && is_current(account_id))
+            if (is_current(account_id) && _state.value.load_failed) retry_later(attempt)
+        }
+    }
+
+    private fun retry_later(attempt: Int) {
+        val wait = retry_delays_ms.getOrNull(attempt) ?: return
+        retry_job?.cancel()
+        retry_job = scope.launch {
+            delay(wait)
+            load_after(attempt + 1)
         }
     }
 
@@ -228,7 +298,7 @@ class FamilyAnswersController(
     }
 
     fun answer_plan(shown: FamilyMemberPlanPolicy, accepted: Boolean) {
-        if (is_sending || !shown.needs_answer || _state.value.shown_plan != shown) return
+        if (is_sending || !is_pending_change(shown) || _state.value.shown_plan != shown) return
         val account_id = _state.value.account_id ?: return
         send(plan_target, account_id) {
             val answered = try {
@@ -348,26 +418,27 @@ class FamilyAnswersController(
             val requests = fetch { api().list_consent_requests() }
             val plan = fetch { api().member_plan_policy() }
             val owner = if (requests.value.isNullOrEmpty()) {
-                false
+                fetched(false, true)
             } else {
-                fetch { api().list_shared_mailboxes().viewer_is_owner }.value ?: false
+                fetch { api().list_shared_mailboxes().viewer_is_owner }
             }
+            val has_requests = requests.is_ok && owner.is_ok
             if (!is_current(account_id)) return false
             _state.update { current ->
                 val next = current.copy(
                     policy = if (policy.is_ok) policy.value else current.policy,
-                    requests = if (requests.is_ok) {
+                    requests = if (has_requests) {
                         requests.value.orEmpty().filterNot { it.id in withdrawn_ids }
                     } else {
                         current.requests
                     },
-                    is_owner = if (requests.is_ok) owner else current.is_owner,
+                    is_owner = if (has_requests) owner.value == true else current.is_owner,
                     plan_policy = if (plan.is_ok) plan.value else current.plan_policy,
-                    load_failed = !policy.is_ok || !requests.is_ok || !plan.is_ok,
+                    load_failed = !policy.is_ok || !has_requests || !plan.is_ok,
                 )
                 next.copy(declining_rule = next.declining_rule?.takeIf { it == next.open_rule })
             }
-            return requests.is_ok
+            return has_requests
         } finally {
             if (_state.value.account_id == account_id) _state.update { it.copy(is_loading = false) }
         }
@@ -405,6 +476,8 @@ class FamilyAnswersController(
     companion object {
         const val rule_target = "rule"
         const val plan_target = "plan"
+        private const val stale_after_ms = 15 * 60 * 1000L
+        private val retry_delays_ms = listOf(5_000L, 30_000L, 120_000L)
     }
 }
 

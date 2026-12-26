@@ -34,7 +34,8 @@
     <string name="family_answers_changed">The request changed, so your answer wasn\'t saved. Review the new change, then answer again.</string>
     <string name="family_answers_cancelled">This request was withdrawn. Your answer wasn\'t saved.</string>
     <string name="family_answers_settled">This request was already settled or expired, so your answer wasn\'t saved.</string>
-    <string name="family_answers_load_failed">Your family requests can\'t be loaded. Check your connection, then try again.</string>
+    <string name="family_changes_notice_title">Your family plan has changes to review.</string>
+    <string name="family_changes_notice_review">Review</string>
     <string name="family_field_spam">Spam</string>
     <string name="family_field_applies_to_members">Applies to members</string>
     <string name="family_field_two_factor">Two-factor authentication required</string>

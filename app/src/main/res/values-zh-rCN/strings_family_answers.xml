@@ -34,7 +34,8 @@
     <string name="family_answers_changed">请求已更改，因此您的答复未保存。请查看新的更改，然后重新答复。</string>
     <string name="family_answers_cancelled">此请求已撤回。您的答复未保存。</string>
     <string name="family_answers_settled">此请求已处理或已过期，因此您的答复未保存。</string>
-    <string name="family_answers_load_failed">无法加载家庭请求。请检查网络连接，然后重试。</string>
+    <string name="family_changes_notice_title">你的家庭套餐有待查看的更改。</string>
+    <string name="family_changes_notice_review">查看</string>
     <string name="family_field_spam">垃圾邮件</string>
     <string name="family_field_applies_to_members">适用于成员</string>
     <string name="family_field_two_factor">必须使用双重验证</string>
