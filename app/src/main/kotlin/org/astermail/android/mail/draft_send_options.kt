@@ -26,6 +26,7 @@ private const val PASSWORD_KEY = "message_password"
 private const val OPTIONS_KEY = "draft_options"
 private const val UNRESOLVED_KEY = "unresolved"
 private const val ATTACHMENTS_MISSING = "attachments_missing"
+private const val FORCE_PGP_KEY = "force_pgp"
 
 @kotlinx.serialization.Serializable
 data class DraftSendOptions(
@@ -37,6 +38,8 @@ data class DraftSendOptions(
     fun expires_epoch_ms(): Long? = message_expires_at?.let {
         runCatching { java.time.OffsetDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull()
     }
+
+    fun forces_pgp(): Boolean = options_object()?.optBoolean(FORCE_PGP_KEY) == true
 
     fun needs_review(now_ms: Long = System.currentTimeMillis()): Boolean {
         if (damaged) return true
@@ -50,9 +53,10 @@ data class DraftSendOptions(
         options_object()?.let { target.put(OPTIONS_KEY, it) }
     }
 
-    fun resolved_with(expires_at: String?, password: String?): DraftSendOptions {
-        val options = options_object()
+    fun resolved_with(expires_at: String?, password: String?, force_pgp: Boolean = forces_pgp()): DraftSendOptions {
+        val options = options_object() ?: org.json.JSONObject().takeIf { force_pgp }
         if (options != null) {
+            if (force_pgp) options.put(FORCE_PGP_KEY, true) else options.remove(FORCE_PGP_KEY)
             val kept = unresolved().filter { it == ATTACHMENTS_MISSING }
             if (kept.isEmpty()) options.remove(UNRESOLVED_KEY) else options.put(UNRESOLVED_KEY, org.json.JSONArray(kept))
         }

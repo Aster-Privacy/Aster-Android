@@ -48,4 +48,12 @@ class draft_send_options_test {
         assertTrue(read_draft_send_options(JSONObject("""{"message_password":7}""")).needs_review(0L))
         assertFalse(read_draft_send_options(JSONObject("""{"subject":"old"}""")).needs_review(0L))
     }
+
+    @Test
+    fun forced_pgp_survives_resolving() {
+        val forced = DraftSendOptions().resolved_with(null, null, true)
+        assertTrue(forced.forces_pgp())
+        assertTrue(forced.resolved_with(null, "secret").forces_pgp())
+        assertFalse(forced.resolved_with(null, null, false).forces_pgp())
+    }
 }

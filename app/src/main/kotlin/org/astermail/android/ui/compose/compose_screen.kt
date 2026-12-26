@@ -863,7 +863,8 @@ private fun compose_screen_content(
     var expiry_password by remember { mutableStateOf<String?>(null) }
     var stored_send_options by remember { mutableStateOf(org.astermail.android.mail.DraftSendOptions()) }
     var send_options_review by remember { mutableStateOf(false) }
-    var initial_send_options by remember { mutableStateOf<Pair<String?, String?>>(null to null) }
+    var pgp_override by remember { mutableStateOf<Boolean?>(null) }
+    var initial_send_options by remember { mutableStateOf(Triple<String?, String?, Boolean>(null, null, false)) }
     var show_expiring_sheet by remember { mutableStateOf(false) }
     var priority by remember { mutableStateOf(org.astermail.android.mail.MailPriority.NORMAL) }
     var show_priority_sheet by remember { mutableStateOf(false) }
@@ -1489,13 +1490,15 @@ private fun compose_screen_content(
     var send_options_restored by remember { mutableStateOf(false) }
     LaunchedEffect(mode, draft_id, thread_state) {
         if (mode != "draft" || draft_id.isNullOrBlank() || send_options_restored) return@LaunchedEffect
-        val restored = thread_state.messages.firstOrNull()?.send_options ?: return@LaunchedEffect
+        val restored = thread_state.messages.firstOrNull()?.takeIf { it.id == draft_id }?.send_options
+            ?: return@LaunchedEffect
         stored_send_options = restored
         send_options_review = restored.needs_review()
         expires_at_iso = restored.message_expires_at?.takeIf { restored.expires_epoch_ms() != null }
         expiry_password = restored.message_password
         expiring = send_options_review || expires_at_iso != null || expiry_password != null
-        initial_send_options = expires_at_iso to expiry_password
+        if (restored.forces_pgp()) pgp_override = true
+        initial_send_options = Triple(expires_at_iso, expiry_password, pgp_override == true)
         send_options_restored = true
     }
 
@@ -1688,10 +1691,10 @@ private fun compose_screen_content(
         if (send_options_review) {
             stored_send_options
         } else {
-            stored_send_options.resolved_with(expires_at_iso, expiry_password)
+            stored_send_options.resolved_with(expires_at_iso, expiry_password, pgp_override == true)
         }
 
-    fun has_unsaved_changes(): Boolean = (expires_at_iso to expiry_password) != initial_send_options || compose_has_unsaved_changes(
+    fun has_unsaved_changes(): Boolean = Triple(expires_at_iso, expiry_password, pgp_override == true) != initial_send_options || compose_has_unsaved_changes(
         to_chips = to_chips,
         initial_to_chips = initial_to_chips,
         cc_chips = cc_chips,
@@ -2138,7 +2141,6 @@ private fun compose_screen_content(
         mail_vm.prefetch_external_key_trust(to_chips + cc_chips + bcc_chips)
     }
 
-    var pgp_override by remember { mutableStateOf<Boolean?>(null) }
     var recipient_lock_statuses by remember { mutableStateOf<Map<String, RecipientLockStatus>>(emptyMap()) }
     val outside_chip_addresses = remember(to_chips, cc_chips, bcc_chips) {
         (to_chips + cc_chips + bcc_chips)
@@ -3274,7 +3276,10 @@ private fun compose_screen_content(
                     lock_status_for = ::chip_lock_status,
                     hide_lock_for = { it.trim().lowercase() in unregistered_aster_chips },
                     pgp_override = pgp_override,
-                    on_toggle_pgp = { pgp_override = RecipientEncryptionRules.toggle_override(pgp_override) },
+                    on_toggle_pgp = {
+                        pgp_override = RecipientEncryptionRules.toggle_override(pgp_override)
+                        schedule_draft_save()
+                    },
                     input = to_input,
                     focus_requester = to_focus_requester,
                     on_input_change = { value ->
@@ -3318,7 +3323,10 @@ private fun compose_screen_content(
                         lock_status_for = ::chip_lock_status,
                         hide_lock_for = { it.trim().lowercase() in unregistered_aster_chips },
                         pgp_override = pgp_override,
-                        on_toggle_pgp = { pgp_override = RecipientEncryptionRules.toggle_override(pgp_override) },
+                        on_toggle_pgp = {
+                            pgp_override = RecipientEncryptionRules.toggle_override(pgp_override)
+                            schedule_draft_save()
+                        },
                         input = cc_input,
                         on_input_change = { value ->
                             val result = parse_chips(value, cc_input)
@@ -3354,7 +3362,10 @@ private fun compose_screen_content(
                         lock_status_for = ::chip_lock_status,
                         hide_lock_for = { it.trim().lowercase() in unregistered_aster_chips },
                         pgp_override = pgp_override,
-                        on_toggle_pgp = { pgp_override = RecipientEncryptionRules.toggle_override(pgp_override) },
+                        on_toggle_pgp = {
+                            pgp_override = RecipientEncryptionRules.toggle_override(pgp_override)
+                            schedule_draft_save()
+                        },
                         input = bcc_input,
                         on_input_change = { value ->
                             val result = parse_chips(value, bcc_input)

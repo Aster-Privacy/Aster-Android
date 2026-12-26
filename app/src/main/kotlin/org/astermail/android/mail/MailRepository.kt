@@ -2183,7 +2183,7 @@ class MailRepository @Inject constructor(
                     reply_to_id = (forward_source_id ?: reply_to_id)?.takeIf { it.isNotBlank() },
                     thread_token = thread_token?.takeIf { it.isNotBlank() },
                     attachments = without_inline_images(attachments),
-                    send_options = DraftSendOptions(expires_at, expiry_password),
+                    send_options = DraftSendOptions().resolved_with(expires_at, expiry_password, force_pgp == true),
                     on_id_assigned = { assigned ->
                         if (timed_out.get()) app_scope.launch { adopt_late_safety_draft(pending_id, assigned) }
                     },
@@ -2351,7 +2351,7 @@ class MailRepository @Inject constructor(
             draft_type = if (row.thread_token.isNullOrBlank()) "new" else "reply",
             thread_token = row.thread_token?.takeIf { it.isNotBlank() },
             attachments = without_inline_images(attachments),
-            send_options = DraftSendOptions(row.expires_at, row.expiry_password),
+            send_options = DraftSendOptions().resolved_with(row.expires_at, row.expiry_password, row.force_pgp == true),
             send_owner = owner,
             strict_version = strict_version && existing_draft_id != null,
             hold_if_refused = false,
@@ -2842,7 +2842,7 @@ class MailRepository @Inject constructor(
                 bcc = recipients.third,
                 existing_draft_id = current_draft_id,
                 attachments = attachments,
-                send_options = DraftSendOptions(row.expires_at, row.expiry_password),
+                send_options = DraftSendOptions().resolved_with(row.expires_at, row.expiry_password, row.force_pgp == true),
                 send_owner = row.account_id,
             ).getOrNull()
         }.getOrNull()
