@@ -22,15 +22,23 @@
 package org.astermail.android.auth
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 
 @HiltViewModel
 class VaultNoticeViewModel @Inject constructor(
     private val auth_repository: AuthRepository,
 ) : ViewModel() {
     val failed_accounts: StateFlow<Set<String>> get() = auth_repository.vault_open_failed
+
+    init {
+        if (auth_repository.vault_open_failed.value.isNotEmpty()) {
+            viewModelScope.launch { auth_repository.try_refresh_vault_keys() }
+        }
+    }
 
     fun dismiss() {
         auth_repository.dismiss_vault_open_failed()

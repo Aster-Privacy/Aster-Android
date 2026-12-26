@@ -34,6 +34,8 @@ import io.mockk.runs
 import io.mockk.unmockkAll
 import io.mockk.verify
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
 import org.astermail.android.api.auth.AuthApi
 import org.astermail.android.api.auth.VaultResponse
 import org.astermail.android.api.keys.CurrentVaultResult
@@ -192,6 +194,41 @@ class vault_refresh_owner_test {
         assertTrue(first_id in repository().vault_open_failed.value)
         assertEquals("held_first_key", store.get_identity_key())
         coVerify(exactly = 0) { token_store.clear() }
+    }
+
+    @Test
+    fun a_failure_that_is_not_about_the_password_raises_no_notice() = runBlocking {
+        coEvery { auth_api.get_vault() } returns served
+        every {
+            CryptoNative.unwrap_vault(any(), any(), any(), any(), any(), any(), any())
+        } throws IllegalStateException("storage unavailable")
+        val repository = repository()
+        assertFalse(repository.try_refresh_vault_keys())
+        assertTrue(repository.vault_open_failed.value.isEmpty())
+    }
+
+    @Test
+    fun signing_out_forgets_the_notice_for_that_account() = runBlocking {
+        coEvery { auth_api.get_vault() } returns served
+        store.put_passphrase(next_password.toByteArray())
+        val repository = repository()
+        repository.try_refresh_vault_keys()
+        assertTrue(first_id in repository.vault_open_failed.value)
+        repository.logout()
+        assertFalse(first_id in repository.vault_open_failed.value)
+    }
+
+    @Test
+    fun a_reported_account_is_checked_again_when_the_inbox_opens() {
+        kotlinx.coroutines.Dispatchers.setMain(kotlinx.coroutines.test.UnconfinedTestDispatcher())
+        try {
+            val repository = mockk<AuthRepository>(relaxed = true)
+            every { repository.vault_open_failed } returns kotlinx.coroutines.flow.MutableStateFlow(setOf(first_id))
+            VaultNoticeViewModel(repository)
+            coVerify { repository.try_refresh_vault_keys() }
+        } finally {
+            kotlinx.coroutines.Dispatchers.resetMain()
+        }
     }
 
     @Test

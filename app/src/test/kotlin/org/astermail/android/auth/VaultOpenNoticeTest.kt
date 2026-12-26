@@ -49,11 +49,11 @@ class VaultOpenNoticeTest {
     }
 
     @Test
-    fun `sign-in reports both outcomes of opening the vault`() {
-        val source = java.io.File("src/main/kotlin/org/astermail/android/auth/AuthRepository.kt").readText()
-        val failure = source.indexOf("vault_open_notice.report_failed(login_resp.user_id)")
-        assertTrue(failure > 0)
-        assertTrue(source.indexOf("vault decryption failed", failure) in failure..(failure + 300))
-        assertTrue(source.contains("vault_open_notice.report_opened(login_resp.user_id)"))
+    fun `only a vault the password cannot open counts as a failure`() {
+        assertTrue(is_definite_vault_open_failure(javax.crypto.AEADBadTagException()))
+        assertFalse(is_definite_vault_open_failure(org.astermail.android.crypto.UnboundVaultBelowBindingFloorException()))
+        assertFalse(is_definite_vault_open_failure(org.json.JSONException("broken")))
+        assertFalse(is_definite_vault_open_failure(java.io.IOException()))
+        assertFalse(is_definite_vault_open_failure(OutOfMemoryError()))
     }
 }
