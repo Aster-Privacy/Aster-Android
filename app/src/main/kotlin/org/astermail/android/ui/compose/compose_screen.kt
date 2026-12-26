@@ -2621,6 +2621,7 @@ private fun compose_screen_content(
                 require_encryption = settings_state.encryption_settings?.require_encryption
                     ?: settings_state.preferences?.require_encryption
                     ?: false,
+                encryption_requested = pgp_override == true,
             )
             if (scheduled_block != null) {
                 send_lock.set(false)
@@ -2629,6 +2630,7 @@ private fun compose_screen_content(
                         org.astermail.android.mail.ScheduledSendBlock.PASSED -> R.string.schedule_time_in_past
                         org.astermail.android.mail.ScheduledSendBlock.TOO_FAR_AHEAD -> R.string.scheduled_too_far_ahead
                         org.astermail.android.mail.ScheduledSendBlock.REQUIRES_ENCRYPTION -> R.string.send_requires_encryption
+                        org.astermail.android.mail.ScheduledSendBlock.REQUESTED_ENCRYPTION -> R.string.send_scheduled_no_pgp
                     },
                 )
                 return
