@@ -32,6 +32,7 @@ import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import org.astermail.android.api.domains.DnsZoneApiImpl
 import org.astermail.android.api.recovery.RecoveryApiImpl
 import org.astermail.android.api.recovery.VerifyCodesStepUpRequest
 import org.astermail.android.api.recovery_email.RecoveryEmailApiImpl
@@ -214,6 +215,26 @@ class ReauthRequestContractTest {
         runCatching { RecoveryEmailApiImpl(build_client()).remove(request) }
         val sent = sent_to("/api/core/v1/recovery/email")
         assertEquals("DELETE", sent.method)
+        assertEquals(test_origin, sent.getHeader("Origin"))
+        assert_key_assertion(JSONObject(sent.body.readUtf8()))
+    }
+
+    @Test
+    fun unlocking_domain_records_sends_the_key_proof_with_the_origin() = runBlocking {
+        val proof = json.decodeFromString(ReauthProofRequest.serializer(), key_proof_json)
+        runCatching { DnsZoneApiImpl(build_client()).unlock("domain-1", proof) }
+        val sent = sent_to("/api/addresses/v1/domains/domain-1/dns/zone/unlock")
+        assertEquals("POST", sent.method)
+        assertEquals(test_origin, sent.getHeader("Origin"))
+        assert_key_assertion(JSONObject(sent.body.readUtf8()))
+    }
+
+    @Test
+    fun adding_a_passkey_sends_the_key_proof_with_the_origin() = runBlocking {
+        val proof = json.decodeFromString(ReauthProofRequest.serializer(), key_proof_json)
+        runCatching { SecurityApiImpl(build_client()).initiate_passkey_registration(proof) }
+        val sent = sent_to("/api/core/v1/auth/hardware-keys/register/initiate")
+        assertEquals("POST", sent.method)
         assertEquals(test_origin, sent.getHeader("Origin"))
         assert_key_assertion(JSONObject(sent.body.readUtf8()))
     }

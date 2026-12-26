@@ -39,9 +39,13 @@ import org.astermail.android.api.domains.DnsZoneRecordRequest
 import org.astermail.android.api.security.ReauthProofRequest
 import org.astermail.android.api.security.SecurityApi
 import org.astermail.android.auth.AuthRepository
+import org.astermail.android.settings.KeySessionRunner
 import org.astermail.android.settings.ReauthPrompt
 import org.astermail.android.settings.Reauthorized
 import org.astermail.android.settings.reauthorize
+import org.astermail.android.settings.load_key_choice
+import org.astermail.android.settings.step_up_key_fallback
+import org.astermail.android.settings.with_loaded_keys
 
 enum class DnsZonePhase { idle, loading, unavailable, unmanaged, locked, managed, failed }
 
@@ -227,7 +231,13 @@ class DnsZoneViewModel @Inject constructor(
         _state.update { it.copy(reauth = null, saving = false) }
     }
 
-    fun confirm_reauth(password: String, totp_code: String?, get_credential: suspend (String) -> String) {
+    fun confirm_reauth(
+        password: String,
+        totp_code: String?,
+        use_key: Boolean = false,
+        key_session: KeySessionRunner? = null,
+        get_credential: suspend (String) -> String,
+    ) {
         val prompt = _state.value.reauth ?: return
         if (prompt.busy) return
         val domain_id = _state.value.domain_id ?: return
@@ -242,6 +252,9 @@ class DnsZoneViewModel @Inject constructor(
                 derive_password_hash = { auth_repository.derive_password_hash_b64(it) },
                 load_key_options = { load_key_options() },
                 get_credential = get_credential,
+                use_key = use_key,
+                key_fallback = step_up_key_fallback(context, key_session) { auth_repository.webauthn_origin() },
+                has_keys = { has_hardware_keys() },
                 call = { proof: ReauthProofRequest -> api.unlock(domain_id, proof) },
             )
             if (gen != generation) return@launch
@@ -256,6 +269,18 @@ class DnsZoneViewModel @Inject constructor(
             }
         }
     }
+
+    fun retry_reauth_keys() {
+        val gen = generation
+        _state.update { it.copy(reauth = it.reauth?.copy(keys_load_failed = false)) }
+        viewModelScope.launch {
+            val available = load_key_choice { has_hardware_keys() }
+            if (gen != generation) return@launch
+            _state.update { it.copy(reauth = it.reauth?.with_loaded_keys(available)) }
+        }
+    }
+
+    private suspend fun has_hardware_keys(): Boolean = security_api.list_hardware_keys().keys.isNotEmpty()
 
     private suspend fun load_key_options(): WebAuthnAssertionOptions = security_api.step_up_assertion_options()
 

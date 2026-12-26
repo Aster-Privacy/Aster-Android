@@ -33,7 +33,10 @@ import org.astermail.android.auth.assertion_request_json
 import org.astermail.android.auth.PasskeyCancelledException
 import org.astermail.android.auth.PasskeyFailedException
 import org.astermail.android.auth.PasskeyUnavailableException
+import org.astermail.android.auth.SecurityKeyAssertion
+import org.astermail.android.auth.SecurityKeyException
 import org.astermail.android.auth.parse_assertion_response
+import org.astermail.android.auth.security_key_origin
 import org.astermail.android.guard.guard_error_message
 import org.astermail.android.guard.guard_step_up_field
 import org.astermail.android.guard.guard_step_up_rejection
@@ -47,9 +50,26 @@ enum class ReauthDemand {
 
 data class ReauthPrompt(
     val needs_code: Boolean = false,
+    val key_available: Boolean = false,
+    val keys_load_failed: Boolean = false,
     val busy: Boolean = false,
     val error: String? = null,
 )
+
+typealias KeySessionRunner = suspend (
+    prepare: suspend () -> WebAuthnAssertionOptions,
+    origin: String,
+) -> SecurityKeyAssertion
+
+typealias StepUpKeyFallback = suspend (prepare: suspend () -> WebAuthnAssertionOptions) -> SecurityKeyAssertion
+
+fun step_up_key_fallback(
+    context: Context,
+    run: KeySessionRunner?,
+    webauthn_origin: () -> String,
+): StepUpKeyFallback? = run?.let { runner ->
+    { prepare -> runner(prepare, security_key_origin(context, webauthn_origin())) }
+}
 
 fun reauth_demand_of(t: Throwable): ReauthDemand? {
     val code = when (t) {
@@ -79,17 +99,29 @@ fun step_up_assertion_from(response_json: String, options: WebAuthnAssertionOpti
 suspend fun collect_step_up_assertion(
     load_options: suspend () -> WebAuthnAssertionOptions,
     get_credential: suspend (String) -> String,
+    key_fallback: StepUpKeyFallback? = null,
 ): StepUpKeyAssertion {
     val options = load_options()
-    return step_up_assertion_from(get_credential(assertion_request_json(options)), options)
+    val response_json = try {
+        get_credential(assertion_request_json(options))
+    } catch (unavailable: PasskeyUnavailableException) {
+        if (key_fallback == null) throw unavailable
+        val read = key_fallback(load_options)
+        return step_up_assertion_from(read.response_json, read.options)
+    }
+    return step_up_assertion_from(response_json, options)
 }
 
 suspend fun <T> run_with_reauth(
     password_hash: String,
     totp_code: String?,
     key_assertion: suspend () -> StepUpKeyAssertion,
+    use_key: Boolean = false,
     call: suspend (ReauthProofRequest) -> T,
 ): T {
+    if (use_key) {
+        return call(ReauthProofRequest(password_hash = password_hash, hardware_key_assertion = key_assertion()))
+    }
     val proof = ReauthProofRequest(
         password_hash = password_hash,
         totp_code = totp_code?.trim()?.takeIf { it.isNotEmpty() },
@@ -124,7 +156,8 @@ private fun reauth_retry_prompt(
         needs_code = true,
         error = context.getString(R.string.error_2fa_code_required),
     )
-    t is PasskeyCancelledException || t is PasskeyUnavailableException || t is PasskeyFailedException ->
+    t is PasskeyCancelledException || t is PasskeyUnavailableException ||
+        t is PasskeyFailedException || t is SecurityKeyException ->
         prompt.copy(busy = false, error = key_check_error_text(context, t))
     rejection != null -> prompt.copy(
         busy = false,
@@ -149,6 +182,9 @@ suspend fun <T> reauthorize(
     derive_password_hash: suspend (String) -> String?,
     load_key_options: suspend () -> WebAuthnAssertionOptions,
     get_credential: suspend (String) -> String,
+    use_key: Boolean = false,
+    key_fallback: StepUpKeyFallback? = null,
+    has_keys: (suspend () -> Boolean)? = null,
     call: suspend (ReauthProofRequest) -> T,
 ): Reauthorized<T> {
     if (password.isBlank()) {
@@ -168,12 +204,28 @@ suspend fun <T> reauthorize(
             run_with_reauth(
                 password_hash = password_hash,
                 totp_code = totp_code,
-                key_assertion = { collect_step_up_assertion(load_key_options, get_credential) },
+                key_assertion = { collect_step_up_assertion(load_key_options, get_credential, key_fallback) },
+                use_key = use_key,
                 call = call,
             ),
         )
     } catch (t: Throwable) {
         if (t is kotlinx.coroutines.CancellationException) throw t
-        Reauthorized.Retry(reauth_retry_prompt(context, prompt, t))
+        Reauthorized.Retry(with_key_choice(reauth_retry_prompt(context, prompt, t), has_keys))
     }
 }
+
+private suspend fun with_key_choice(prompt: ReauthPrompt, has_keys: (suspend () -> Boolean)?): ReauthPrompt {
+    if (!prompt.needs_code || prompt.key_available || has_keys == null) return prompt
+    return prompt.with_loaded_keys(load_key_choice(has_keys))
+}
+
+suspend fun load_key_choice(has_keys: suspend () -> Boolean): Boolean? = try {
+    has_keys()
+} catch (t: Throwable) {
+    if (t is kotlinx.coroutines.CancellationException) throw t
+    null
+}
+
+fun ReauthPrompt.with_loaded_keys(available: Boolean?): ReauthPrompt =
+    copy(key_available = available == true, keys_load_failed = available == null)

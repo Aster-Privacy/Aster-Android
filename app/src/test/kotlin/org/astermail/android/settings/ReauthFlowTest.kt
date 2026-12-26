@@ -31,6 +31,8 @@ import org.astermail.android.api.security.ReauthProofRequest
 import org.astermail.android.auth.PasskeyCancelledException
 import org.astermail.android.auth.PasskeyFailedException
 import org.astermail.android.auth.PasskeyUnavailableException
+import org.astermail.android.auth.SecurityKeyAssertion
+import org.astermail.android.auth.SecurityKeyException
 import org.astermail.android.auth.map_get_credential_failure
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -280,6 +282,97 @@ class ReauthFlowTest {
         assertEquals(
             org.astermail.android.R.string.passkey_add_reauth_description,
             passkey_add_reauth_message_res(registered_key_count = 2, totp_enabled = true),
+        )
+    }
+
+    private val totp_required = ApiError.ValidationError(listOf("code"), code = "TOTP_REQUIRED")
+
+    private suspend fun attempt(
+        prompt: ReauthPrompt = ReauthPrompt(),
+        totp_code: String? = null,
+        use_key: Boolean = false,
+        get_credential: suspend (String) -> String = { assertion_json },
+        key_fallback: StepUpKeyFallback? = null,
+        has_keys: (suspend () -> Boolean)? = null,
+        call: suspend (ReauthProofRequest) -> Unit,
+    ) = reauthorize(
+        context = context,
+        prompt = prompt,
+        password = "password",
+        totp_code = totp_code,
+        derive_password_hash = { "hash" },
+        load_key_options = { options },
+        get_credential = get_credential,
+        use_key = use_key,
+        key_fallback = key_fallback,
+        has_keys = has_keys,
+        call = call,
+    )
+
+    @Test
+    fun choosing_the_key_sends_the_password_and_the_key_without_a_code() = runBlocking {
+        val sent = mutableListOf<ReauthProofRequest>()
+        val outcome = attempt(
+            prompt = ReauthPrompt(needs_code = true, key_available = true),
+            totp_code = "123456",
+            use_key = true,
+        ) { sent += it }
+        assertTrue(outcome is Reauthorized.Done)
+        assertEquals(1, sent.size)
+        assertEquals("hash", sent[0].password_hash)
+        assertNull(sent[0].totp_code)
+        assertEquals("token-1", sent[0].hardware_key_assertion?.challenge_token)
+    }
+
+    @Test
+    fun a_code_demand_offers_the_key_only_when_the_account_has_one() = runBlocking {
+        suspend fun prompt_for(has_keys: suspend () -> Boolean) =
+            (attempt(has_keys = has_keys) { throw totp_required } as Reauthorized.Retry).prompt
+        val with_keys = prompt_for { true }
+        assertTrue(with_keys.needs_code && with_keys.key_available)
+        val without_keys = prompt_for { false }
+        assertTrue(without_keys.needs_code && !without_keys.key_available)
+        val lookup_failed = prompt_for { throw ApiError.InvalidCredentials }
+        assertTrue(lookup_failed.needs_code && !lookup_failed.key_available)
+        assertTrue(lookup_failed.keys_load_failed)
+        assertFalse(without_keys.keys_load_failed)
+        assertTrue(lookup_failed.with_loaded_keys(true).run { key_available && !keys_load_failed })
+    }
+
+    @Test
+    fun a_dismissed_key_check_keeps_the_choice() = runBlocking {
+        val outcome = attempt(
+            prompt = ReauthPrompt(needs_code = true, key_available = true),
+            use_key = true,
+            get_credential = { throw PasskeyCancelledException() },
+        ) { fail("no request expected") }
+        val next = (outcome as Reauthorized.Retry).prompt
+        assertTrue(next.needs_code && next.key_available)
+        assertFalse(next.busy)
+        assertNull(next.error)
+    }
+
+    @Test
+    fun a_missing_platform_credential_continues_with_the_key_reader() = runBlocking {
+        val sent = mutableListOf<ReauthProofRequest>()
+        val outcome = attempt(
+            use_key = true,
+            get_credential = { throw PasskeyUnavailableException() },
+            key_fallback = { prepare -> SecurityKeyAssertion(assertion_json, prepare().copy(challenge_token = "token-2")) },
+        ) { sent += it }
+        assertTrue(outcome is Reauthorized.Done)
+        assertEquals("token-2", sent.single().hardware_key_assertion?.challenge_token)
+    }
+
+    @Test
+    fun key_reader_failures_show_a_message() {
+        assertEquals(
+            text_of(org.astermail.android.R.string.reauth_key_check_failed),
+            key_check_error(SecurityKeyException.Failed()),
+        )
+        assertEquals(
+            text_of(org.astermail.android.R.string.security_key_error_not_registered),
+            key_check_error(SecurityKeyException.NotRegistered()),
         )
     }
 }
