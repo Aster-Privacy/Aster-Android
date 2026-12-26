@@ -3878,7 +3878,9 @@ class MailViewModel @Inject constructor(
                 val rows = if (remaining.isEmpty()) {
                     Result.success(early_rows.orEmpty())
                 } else {
-                    repository.fetch_raw_attachment_metas(remaining).map { early_rows.orEmpty() + it }
+                    retry_result(ATTACHMENT_META_RETRY_DELAYS_MS) {
+                        repository.fetch_raw_attachment_metas(remaining)
+                    }.map { early_rows.orEmpty() + it }
                 }
                 val metas = rows.mapCatching { repository.decrypt_attachment_metas(it, ids) }.getOrElse { error ->
                     if (error is CancellationException) throw error

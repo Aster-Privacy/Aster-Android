@@ -294,9 +294,10 @@ pr_url=$(gh pr create --repo Aster-Privacy/Aster-Android --base "$branch" --head
   --title "chore(release): $ver" --body "Sets the version to $ver (versionCode $vc).")
 pr="${pr_url##*/}"
 echo "opened $pr_url"
-for _ in $(seq 1 30); do
-  [ -n "$(gh pr checks "$pr" --repo Aster-Privacy/Aster-Android --required 2>/dev/null)" ] && break
-  sleep 10
+for _ in $(seq 1 180); do
+  reported=$(gh pr checks "$pr" --repo Aster-Privacy/Aster-Android --json name --jq '.[].name' 2>/dev/null || true)
+  grep -qx build <<<"$reported" && grep -qx unit_tests <<<"$reported" && break
+  sleep 30
 done
 gh pr checks "$pr" --repo Aster-Privacy/Aster-Android --required --watch --fail-fast --interval 30 \
   || die "required checks did not pass on $pr_url, nothing was tagged or published"

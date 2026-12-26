@@ -1947,6 +1947,25 @@ fun MailDetailScreen(
                     val is_last_card = is_last
 
                     Box(modifier = Modifier.fillMaxWidth().animateItem(fadeInSpec = null, placementSpec = card_placement_spec, fadeOutSpec = null)) {
+                    val react_to_message: (String) -> Unit = react@{ emoji ->
+                        if (is_pending_send) return@react
+                        val blocked = reaction_restriction_for(msg)
+                        if (blocked != null) {
+                            show_toast(
+                                context.getString(
+                                    org.astermail.android.mail.reaction_restriction_string(blocked),
+                                ),
+                            )
+                            return@react
+                        }
+                        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                        dispatch_reaction(msg.id, emoji)
+                    }
+                    val unreact_message: (String) -> Unit = { emoji ->
+                        mail_vm.remove_reaction(message_id = msg.id, emoji = emoji) { error ->
+                            if (error != null) show_toast(error)
+                        }
+                    }
                     val body_kept = remember(msg.id) { BooleanArray(1) }
                     if (is_expanded) body_kept[0] = true
                     if (!is_expanded) {
@@ -1961,6 +1980,10 @@ fun MailDetailScreen(
                                 anchor_toggle(msg.id)
                                 user_expanded_ids.value = current_expanded_ids + msg.id
                             },
+                            reactions = if (reactions_enabled && !is_pending_send) message_reactions[msg.id].orEmpty() else emptyList(),
+                            reaction_placeholders = if (reactions_enabled && !is_pending_send) reaction_placeholders[msg.id] ?: 0 else 0,
+                            on_react = react_to_message,
+                            on_unreact = unreact_message,
                         )
                     }
                     if (body_kept[0]) Column(
@@ -2213,25 +2236,8 @@ fun MailDetailScreen(
                             on_attachment_options = { att -> options_attachment = msg.id to att },
                             reactions = if (reactions_enabled && !is_pending_send) message_reactions[msg.id].orEmpty() else emptyList(),
                             reaction_placeholders = if (reactions_enabled && !is_pending_send) reaction_placeholders[msg.id] ?: 0 else 0,
-                            on_react = { emoji ->
-                                if (is_pending_send) return@expanded_message
-                                val blocked = reaction_restriction_for(msg)
-                                if (blocked != null) {
-                                    show_toast(
-                                        context.getString(
-                                            org.astermail.android.mail.reaction_restriction_string(blocked),
-                                        ),
-                                    )
-                                    return@expanded_message
-                                }
-                                haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                                dispatch_reaction(msg.id, emoji)
-                            },
-                            on_unreact = { emoji ->
-                                mail_vm.remove_reaction(message_id = msg.id, emoji = emoji) { error ->
-                                    if (error != null) show_toast(error)
-                                }
-                            },
+                            on_react = react_to_message,
+                            on_unreact = unreact_message,
                             is_system = is_system_sender,
                             can_collapse = !is_pending_send && thread_items.size > 1,
                             is_pending_send = is_pending_send,
@@ -6494,7 +6500,7 @@ private fun detail_meta_row(
 }
 
 @Composable
-private fun collapsed_message(
+internal fun collapsed_message(
     msg: ThreadMessage,
     is_first_card: Boolean = true,
     is_last_card: Boolean = true,
@@ -6502,6 +6508,10 @@ private fun collapsed_message(
     my_profile_pic: String? = null,
     message_index: Int = 0,
     on_expand: () -> Unit,
+    reactions: List<DecryptedReaction> = emptyList(),
+    reaction_placeholders: Int = 0,
+    on_react: (String) -> Unit = {},
+    on_unreact: (String) -> Unit = {},
 ) {
     val colors = AsterMaterial.colors
 
@@ -6608,6 +6618,13 @@ private fun collapsed_message(
                 )
             }
         }
+        reaction_chip_row(
+            reactions = reactions,
+            placeholders = reaction_placeholders,
+            my_email = my_email,
+            on_react = on_react,
+            on_unreact = on_unreact,
+        )
     }
 }
 
