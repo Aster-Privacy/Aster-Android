@@ -2992,7 +2992,8 @@
     <string name="connected_account_no_password">Bağlı hesaplarda ileti parolası kullanılamaz. Parolayı kaldırın veya bir Aster adresi seçin.</string>
     <string name="connected_account_no_expiration">Bağlı hesaplarda süre sonu kullanılamaz. Süre sonunu kaldırın veya bir Aster adresi seçin.</string>
     <string name="connected_account_no_required_encryption">Şifreleme zorunluluğu açık ve bağlı hesaplar şifreli ileti gönderemez. Bu iletiyi göndermek için bir Aster adresi seçin.</string>
-    <string name="connected_account_encryption_removed">Bağlı hesaplar şifreli ileti gönderemediği için şifreleme kapatıldı. Şifresiz göndermek için Gönder düğmesine tekrar dokunun veya bir Aster adresi seçin.</string>
+    <string name="connected_account_encryption_removed">Bağlı hesaplar şifreli ileti gönderemez. Şifrelemeyi kapatın veya bir Aster adresi seçin.</string>
+    <string name="turn_off_encryption">Şifrelemeyi kapat</string>
     <string name="external_send_reconnect_required">Bu hesaptan göndermek için hesabı yeniden bağlayın ve Aster Mail\'in e-posta göndermesine izin verin.</string>
     <string name="scheduled_send_failed">Bu ileti gönderilemedi. Yeniden denemek için yeni bir gönderim zamanı seçin.</string>
     <string name="scheduled_send_now">Şimdi gönder</string>
@@ -4014,4 +4015,6 @@
     <string name="sending_limited_upgrade_action">Doğrulamak için yükselt</string>
     <string name="alias_removed_for_safety">Güvenlik için kaldırıldı</string>
     <string name="alias_removed_for_safety_description">Bu takma ad, başka birinin kimliğine bürünmek için kullanılabilecek gibi göründüğünden kaldırıldı.</string>
+    <string name="draft_send_options_review">Göndermeden önce parolayı veya sona erme süresini yeniden ayarlayın ya da kaldırın.</string>
+    <string name="draft_password_protected">Parola korumalı</string>
 </resources>

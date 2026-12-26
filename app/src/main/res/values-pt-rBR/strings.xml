@@ -3011,7 +3011,8 @@
     <string name="connected_account_no_password">Senhas de mensagem não estão disponíveis para contas conectadas. Remova a senha ou escolha um endereço Aster.</string>
     <string name="connected_account_no_expiration">A expiração não está disponível para contas conectadas. Remova a expiração ou escolha um endereço Aster.</string>
     <string name="connected_account_no_required_encryption">A exigência de criptografia está ativada e contas conectadas não podem enviar mensagens criptografadas. Escolha um endereço Aster para enviar esta mensagem.</string>
-    <string name="connected_account_encryption_removed">Contas conectadas não podem enviar mensagens criptografadas, então a criptografia foi desativada. Toque em Enviar novamente para enviar sem ela ou escolha um endereço Aster.</string>
+    <string name="connected_account_encryption_removed">Contas conectadas não podem enviar mensagens criptografadas. Desative a criptografia ou escolha um endereço Aster.</string>
+    <string name="turn_off_encryption">Desativar criptografia</string>
     <string name="external_send_reconnect_required">Para enviar desta conta, reconecte-a e permita que o Aster Mail envie e-mails.</string>
     <string name="scheduled_send_failed">Não foi possível enviar esta mensagem. Escolha um novo horário de envio para tentar novamente.</string>
     <string name="scheduled_send_now">Enviar agora</string>
@@ -4040,4 +4041,6 @@
     <string name="sending_limited_upgrade_action">Atualizar para verificar</string>
     <string name="alias_removed_for_safety">Removido por segurança</string>
     <string name="alias_removed_for_safety_description">Este alias foi removido porque parecia que poderia ser usado para se passar por outra pessoa.</string>
+    <string name="draft_send_options_review">Antes de enviar, defina novamente a senha ou a expiração, ou remova-as.</string>
+    <string name="draft_password_protected">Protegido por senha</string>
 </resources>

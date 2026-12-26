@@ -2992,7 +2992,8 @@
     <string name="connected_account_no_password">Berichtwachtwoorden zijn niet beschikbaar voor gekoppelde accounts. Verwijder het wachtwoord of kies een Aster-adres.</string>
     <string name="connected_account_no_expiration">Een vervaldatum is niet beschikbaar voor gekoppelde accounts. Verwijder de vervaldatum of kies een Aster-adres.</string>
     <string name="connected_account_no_required_encryption">Versleuteling verplichten staat aan en gekoppelde accounts kunnen geen versleutelde berichten verzenden. Kies een Aster-adres om dit bericht te verzenden.</string>
-    <string name="connected_account_encryption_removed">Gekoppelde accounts kunnen geen versleutelde berichten verzenden, dus versleuteling staat nu uit. Tik opnieuw op Verzenden om zonder te verzenden, of kies een Aster-adres.</string>
+    <string name="connected_account_encryption_removed">Gekoppelde accounts kunnen geen versleutelde berichten verzenden. Schakel versleuteling uit of kies een Aster-adres.</string>
+    <string name="turn_off_encryption">Versleuteling uitschakelen</string>
     <string name="external_send_reconnect_required">Als je vanaf dit account wilt verzenden, koppel je het opnieuw en geef je Aster Mail toestemming om e-mail te verzenden.</string>
     <string name="scheduled_send_failed">Dit bericht kon niet worden verzonden. Kies een nieuwe verzendtijd om het opnieuw te proberen.</string>
     <string name="scheduled_send_now">Nu verzenden</string>
@@ -4014,4 +4015,6 @@
     <string name="sending_limited_upgrade_action">Upgraden om te verifiëren</string>
     <string name="alias_removed_for_safety">Verwijderd voor de veiligheid</string>
     <string name="alias_removed_for_safety_description">Deze alias is verwijderd omdat het leek alsof iemand zich ermee als een ander zou kunnen voordoen.</string>
+    <string name="draft_send_options_review">Stel het wachtwoord of de vervaldatum opnieuw in, of verwijder ze, voordat je verzendt.</string>
+    <string name="draft_password_protected">Beveiligd met wachtwoord</string>
 </resources>

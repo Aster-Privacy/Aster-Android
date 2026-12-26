@@ -2939,7 +2939,8 @@
     <string name="connected_account_no_password">कनेक्ट किए गए खातों के लिए संदेश पासवर्ड उपलब्ध नहीं है। पासवर्ड हटाएँ या कोई Aster पता चुनें।</string>
     <string name="connected_account_no_expiration">कनेक्ट किए गए खातों के लिए समाप्ति समय उपलब्ध नहीं है। समाप्ति समय हटाएँ या कोई Aster पता चुनें।</string>
     <string name="connected_account_no_required_encryption">एन्क्रिप्शन अनिवार्य करने का विकल्प चालू है और कनेक्ट किए गए खाते एन्क्रिप्ट किए गए संदेश नहीं भेज सकते। यह संदेश भेजने के लिए कोई Aster पता चुनें।</string>
-    <string name="connected_account_encryption_removed">कनेक्ट किए गए खाते एन्क्रिप्ट किए गए संदेश नहीं भेज सकते, इसलिए एन्क्रिप्शन अब बंद है। इसके बिना भेजने के लिए फिर से भेजें पर टैप करें या कोई Aster पता चुनें।</string>
+    <string name="connected_account_encryption_removed">कनेक्ट किए गए खाते एन्क्रिप्ट किए गए संदेश नहीं भेज सकते। एन्क्रिप्शन बंद करें या कोई Aster पता चुनें।</string>
+    <string name="turn_off_encryption">एन्क्रिप्शन बंद करें</string>
     <string name="external_send_reconnect_required">इस खाते से भेजने के लिए, इसे फिर से कनेक्ट करें और Aster Mail को मेल भेजने की अनुमति दें।</string>
     <string name="scheduled_send_failed">यह संदेश नहीं भेजा जा सका। फिर से कोशिश करने के लिए भेजने का नया समय चुनें।</string>
     <string name="scheduled_send_now">अभी भेजें</string>
@@ -3906,4 +3907,6 @@
     <string name="sending_limited_upgrade_action">सत्यापित करने के लिए अपग्रेड करें</string>
     <string name="alias_removed_for_safety">सुरक्षा के लिए हटाया गया</string>
     <string name="alias_removed_for_safety_description">यह एलियास इसलिए हटाया गया क्योंकि ऐसा लगा कि इसका उपयोग किसी और का रूप धारण करने के लिए किया जा सकता है।</string>
+    <string name="draft_send_options_review">भेजने से पहले पासवर्ड या समाप्ति फिर से सेट करें, या उसे हटाएँ।</string>
+    <string name="draft_password_protected">पासवर्ड से सुरक्षित</string>
 </resources>

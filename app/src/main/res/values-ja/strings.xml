@@ -2974,7 +2974,8 @@
     <string name="connected_account_no_password">接続されたアカウントではメッセージのパスワードを利用できません。パスワードを削除するか、Asterアドレスを選択してください。</string>
     <string name="connected_account_no_expiration">接続されたアカウントでは有効期限を利用できません。有効期限を削除するか、Asterアドレスを選択してください。</string>
     <string name="connected_account_no_required_encryption">暗号化の必須設定がオンですが、接続されたアカウントは暗号化メッセージを送信できません。このメッセージを送信するには、Asterアドレスを選択してください。</string>
-    <string name="connected_account_encryption_removed">接続されたアカウントは暗号化メッセージを送信できないため、暗号化をオフにしました。暗号化せずに送信するにはもう一度送信をタップするか、Asterアドレスを選択してください。</string>
+    <string name="connected_account_encryption_removed">接続されたアカウントは暗号化メッセージを送信できません。暗号化をオフにするか、Asterアドレスを選択してください。</string>
+    <string name="turn_off_encryption">暗号化をオフにする</string>
     <string name="external_send_reconnect_required">このアカウントから送信するには、アカウントを再接続して Aster Mail にメールの送信を許可してください。</string>
     <string name="scheduled_send_failed">このメッセージを送信できませんでした。新しい送信時刻を選んでもう一度お試しください。</string>
     <string name="scheduled_send_now">今すぐ送信</string>
@@ -3989,4 +3990,6 @@
     <string name="sending_limited_upgrade_action">アップグレードして確認</string>
     <string name="alias_removed_for_safety">安全のため削除済み</string>
     <string name="alias_removed_for_safety_description">このエイリアスは、他の人へのなりすましに使われる可能性があると判断されたため削除されました。</string>
+    <string name="draft_send_options_review">送信する前に、パスワードまたは有効期限を再設定するか、削除してください。</string>
+    <string name="draft_password_protected">パスワード保護</string>
 </resources>
