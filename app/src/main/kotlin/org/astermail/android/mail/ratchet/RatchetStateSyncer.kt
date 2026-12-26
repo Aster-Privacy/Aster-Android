@@ -30,6 +30,7 @@ import org.astermail.android.BuildConfig
 import org.astermail.android.api.ratchet.PostStateOutcome
 import org.astermail.android.api.ratchet.PutStateOutcome
 import org.astermail.android.api.ratchet.RatchetApi
+import org.astermail.android.api.ratchet.RatchetStateFetchException
 import org.astermail.android.auth.same_account
 import org.astermail.android.crypto.ratchet.RatchetCrypto
 
@@ -188,6 +189,7 @@ class RatchetStateSyncer @Inject constructor(
                     RemoteFetch.Failed -> Unit
                     else -> sync_vault.drop_intent(conversation_id, intended)
                 }
+                known_versions.remove(conversation_id)
             }
         }
     }
@@ -271,6 +273,7 @@ class RatchetStateSyncer @Inject constructor(
             throw c
         } catch (t: Throwable) {
             if (BuildConfig.DEBUG) android.util.Log.w("AsterRatchet", "fetch_from_server failed: ${t.javaClass.simpleName}")
+            if (t is RatchetStateFetchException) missing_state_at[conversation_id] = System.currentTimeMillis()
             RemoteFetch.Failed
         } finally {
             keys.wipe()
@@ -390,7 +393,7 @@ class RatchetStateSyncer @Inject constructor(
                 val nonce_b64 = RatchetCrypto.b64_encode(nonce)
 
                 if (known_version == null) {
-                    val existing = try { ratchet_api.fetch_state(conv_b64) } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (_: Throwable) { null }
+                    val existing = try { ratchet_api.fetch_state(conv_b64) } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (_: Throwable) { return abandon_sync(conversation_id) }
                     if (!still_bound(keys)) return abandon_sync(conversation_id)
                     if (existing == null) {
                         sync_vault.intend(conversation_id, sync_version)
@@ -460,7 +463,7 @@ class RatchetStateSyncer @Inject constructor(
                                 known_version = known_versions[conversation_id]
                             }
                             Absorb.Overwrite -> {
-                                val recheck = try { ratchet_api.fetch_state(conv_b64) } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (_: Throwable) { null }
+                                val recheck = try { ratchet_api.fetch_state(conv_b64) } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (_: Throwable) { return abandon_sync(conversation_id) }
                                 if (recheck != null) {
                                     known_version = recheck.state_version
                                     known_versions[conversation_id] = recheck.state_version
@@ -488,10 +491,11 @@ class RatchetStateSyncer @Inject constructor(
             synced_fingerprints.remove(conversation_id)
             return false
         } catch (c: kotlinx.coroutines.CancellationException) {
+            known_versions.remove(conversation_id)
             throw c
         } catch (t: Throwable) {
             if (BuildConfig.DEBUG) android.util.Log.w("AsterRatchet", "sync threw: ${t.javaClass.simpleName}")
-            return false
+            return abandon_sync(conversation_id)
         } finally {
             keys.wipe()
         }

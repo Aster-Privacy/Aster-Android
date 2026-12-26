@@ -36,6 +36,9 @@ import org.astermail.android.api.ApiClient
 class PrekeyBundleFetchException(val status: Int) :
     java.io.IOException("prekey bundle request failed with status $status")
 
+class RatchetStateFetchException(val status: Int) :
+    java.io.IOException("ratchet state request failed with status $status")
+
 fun is_retryable_prekey_bundle_status(status: Int): Boolean =
     status >= 500 || status == 401 || status == 408 || status == 429
 
@@ -359,11 +362,13 @@ class RatchetApiImpl(private val client: ApiClient) : RatchetApi {
         val encoded = java.net.URLEncoder.encode(conversation_id_b64, "UTF-8").replace("+", "%20")
         val response = client.http.get("${client.base_url}$base/$encoded")
         if (response.status.value == 404) return null
-        if (response.status.value !in 200..299) return null
+        if (response.status.value !in 200..299) throw RatchetStateFetchException(response.status.value)
         return try {
-            response.body()
+            response.body<RatchetStateResponse>()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
         } catch (_: Throwable) {
-            null
+            throw RatchetStateFetchException(response.status.value)
         }
     }
 
