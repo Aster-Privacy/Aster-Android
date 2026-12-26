@@ -40,3 +40,27 @@ internal fun original_included(
 
 internal fun recipients_to_confirm(recipients: List<String>): ArrayList<String> =
     ArrayList(recipients.map { it.trim().lowercase() }.filter { it.isNotEmpty() })
+
+internal fun draft_original_held(
+    has_original_content: Boolean,
+    source_known: Boolean,
+    source_unreadable: Boolean,
+    pgp_encrypted: Boolean,
+    signature_valid: Boolean,
+    is_forward: Boolean,
+    sender_email: String,
+    recipients: List<String>,
+    own_addresses: List<String>,
+    confirmed_for: List<String>?,
+): Boolean {
+    if (!has_original_content || !(source_known || source_unreadable)) return false
+    return !original_included(
+        pgp_encrypted = source_unreadable || pgp_encrypted,
+        signature_valid = signature_valid,
+        is_forward = is_forward,
+        sender_email = sender_email,
+        recipients = recipients,
+        own_addresses = own_addresses,
+        confirmed_for = confirmed_for,
+    )
+}

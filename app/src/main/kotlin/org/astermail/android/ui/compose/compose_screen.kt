@@ -1143,6 +1143,15 @@ private fun compose_screen_content(
         own_addresses = alias_options + user_email,
         confirmed_for = original_confirmed_for,
     )
+    fun original_withheld_now(): Boolean = original_message != null && !original_included(
+        pgp_encrypted = original_message.pgp_encrypted,
+        signature_valid = original_message.pgp_signature == org.astermail.android.crypto.PgpSignatureStatus.VALID,
+        is_forward = effective_mode == "forward",
+        sender_email = original_message.sender_email,
+        recipients = to_chips + cc_chips + bcc_chips,
+        own_addresses = alias_options + user_email,
+        confirmed_for = original_confirmed_for,
+    )
     val quoted_source = remember(reply_to, mode, thread_state, seeded_quoted_source, quotes_replies, original_withheld) {
         if (reply_to.isNullOrBlank() || mode.isNullOrBlank() || original_withheld) {
             null
@@ -1578,6 +1587,19 @@ private fun compose_screen_content(
         attach_uris(uris)
     }
 
+    fun draft_held_now(): Boolean = mode == "draft" && draft_original_held(
+        has_original_content = draft_quote != null || (thread_state.draft_source_forward && attachments.isNotEmpty()),
+        source_known = thread_state.draft_source != null,
+        source_unreadable = thread_state.draft_source_unreadable,
+        pgp_encrypted = thread_state.draft_source?.pgp_encrypted == true,
+        signature_valid = thread_state.draft_source?.pgp_signature == org.astermail.android.crypto.PgpSignatureStatus.VALID,
+        is_forward = thread_state.draft_source_forward || draft_quote?.is_forward == true,
+        sender_email = thread_state.draft_source?.sender_email.orEmpty(),
+        recipients = to_chips + cc_chips + bcc_chips,
+        own_addresses = alias_options + user_email,
+        confirmed_for = original_confirmed_for,
+    )
+
     val forward_source = remember(effective_mode, reply_to, thread_state.messages, original_withheld) {
         if (effective_mode != "forward" || original_withheld) {
             null
@@ -1587,6 +1609,14 @@ private fun compose_screen_content(
     }
     val forward_listed = forward_source?.let { thread_state.attachments[it.id] }.orEmpty()
     var forward_loaded_for by remember { mutableStateOf<String?>(null) }
+    var forwarded_uris by remember { mutableStateOf(setOf<Uri>()) }
+    LaunchedEffect(original_withheld) {
+        if (original_withheld) {
+            attachments = attachments.filterNot { it.uri in forwarded_uris }
+            forwarded_uris = emptySet()
+            forward_loaded_for = null
+        }
+    }
     LaunchedEffect(forward_source?.id, forward_listed.size) {
         val source = forward_source ?: return@LaunchedEffect
         if (forward_listed.isEmpty() || forward_loaded_for == source.id) return@LaunchedEffect
@@ -1625,6 +1655,7 @@ private fun compose_screen_content(
                 failed_name = listed.filename
                 continue
             }
+            forwarded_uris = forwarded_uris + stored.uri
             attachments = attachments + AttachmentItem(stored.uri, stored.name, stored.size, stored.mime_type)
         }
         if (failed_name != null) {
@@ -2475,6 +2506,15 @@ private fun compose_screen_content(
         if (to_chips.isEmpty() && cc_chips.isEmpty() && bcc_chips.isEmpty()) {
             send_lock.set(false)
             send_error = context.getString(R.string.recipients_required)
+            return
+        }
+        if (!original_withheld && original_withheld_now() && (effective_mode == "forward" || quotes_replies)) {
+            send_lock.set(false)
+            return
+        }
+        if (draft_held_now()) {
+            send_lock.set(false)
+            send_error = context.getString(R.string.compose_include_original)
             return
         }
         val recipient_violation = org.astermail.android.mail.recipient_limit_violation(
@@ -3447,7 +3487,7 @@ private fun compose_screen_content(
                 signature_preview_card(html = signature_html)
             }
 
-            if (original_withheld && (effective_mode == "forward" || quotes_replies)) {
+            if (draft_held_now() || (original_withheld && (effective_mode == "forward" || quotes_replies))) {
                 Text(
                     text = stringResource(R.string.compose_include_original),
                     color = colors.accent_blue,

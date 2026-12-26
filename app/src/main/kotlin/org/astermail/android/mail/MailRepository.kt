@@ -3973,6 +3973,17 @@ class MailRepository @Inject constructor(
         Pair(item, envelope)
     }
 
+    suspend fun fetch_draft_source_link(draft_id: String): Pair<String, Boolean>? {
+        val draft = draft_item_cache[draft_id]
+            ?: runCatching { mail_api.get_draft(draft_id) }.getOrNull()?.takeIf { it.id == draft_id }
+            ?: return null
+        draft.forward_from_id?.takeIf { it.isNotBlank() }?.let { return it to true }
+        val parent = draft.reply_to_id?.takeIf { it.isNotBlank() } ?: return null
+        return parent to (draft.draft_type == "forward")
+    }
+
+    suspend fun fetch_source_item(item_id: String): org.astermail.android.api.mail.MailItem = mail_api.get_message(item_id)
+
     suspend fun fetch_folder_for_search(folder: String, max_pages: Int = 25): Result<List<InboxItem>> = runCatching {
         val seen = HashSet<String>()
         val all = mutableListOf<InboxItem>()
