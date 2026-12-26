@@ -693,6 +693,33 @@ class RatchetEncryptor @Inject constructor(
             identity_pins.evaluate(conversation_id, recipient_email, identity) == IdentityPinOutcome.CHANGED
     }
 
+    private suspend fun differs_from_pinned_owner(recipient_email: String): Boolean {
+        val pinned_owner = try {
+            identity_pins.owner_key_pin(recipient_email)?.takeIf { it.isNotBlank() }
+        } catch (c: CancellationException) {
+            throw c
+        } catch (t: Throwable) {
+            throw RecipientLookupUnavailableException(recipient_email, t)
+        } ?: return false
+        if (owner_pin_conflicted(pinned_owner)) return true
+        if (!served_owner_differs(recipient_email, pinned_owner)) return false
+        verifying_key_cache.remove(recipient_lookup_address(recipient_email).lowercase(java.util.Locale.ROOT))
+        return served_owner_differs(recipient_email, pinned_owner)
+    }
+
+    private suspend fun served_owner_differs(recipient_email: String, pinned_owner: String): Boolean {
+        val served_owner = PrekeyBindingVerifier.owner_fingerprint(fetch_verifying_key(recipient_email)) ?: return false
+        return !served_owner.equals(pinned_owner, ignoreCase = true)
+    }
+
+    private suspend fun require_pinned_owner(recipient_email: String) {
+        if (!differs_from_pinned_owner(recipient_email)) return
+        val served_owner = PrekeyBindingVerifier.owner_fingerprint(fetch_verifying_key(recipient_email))
+            ?: throw RatchetEncryptionException(recipient_email, "recipient owner key unavailable")
+        runCatching { identity_pins.flag_owner_key_change(recipient_email, served_owner, System.currentTimeMillis()) }
+        throw RecipientKeyUntrustedException(recipient_email, "recipient key is not trusted")
+    }
+
     private suspend fun fetch_verifying_key(recipient_email: String, report_unavailable: Boolean = false): String? {
         val lookup_email = recipient_lookup_address(recipient_email)
         val cache_key = lookup_email.lowercase(java.util.Locale.ROOT)
@@ -906,6 +933,7 @@ class RatchetEncryptor @Inject constructor(
             DirectoryTrust.REPLACED, DirectoryTrust.INVALID ->
                 reject_directory_bundle(conversation_id, recipient_email, bundle)
             DirectoryTrust.ENTRY -> {
+                if (resolved.owner_pin == null) require_pinned_owner(recipient_email)
                 val late_owner = late_owner_pin(conversation_id, recipient_email, resolved)
                 verify_identity_pin(conversation_id, recipient_email, bundle)
                 if (!late_owner && !address_directory.commit_owner_pin(recipient_email, resolved)) {
@@ -915,6 +943,7 @@ class RatchetEncryptor @Inject constructor(
                 true
             }
             DirectoryTrust.ENDORSED -> {
+                if (resolved.owner_pin == null) require_pinned_owner(recipient_email)
                 if (identity_pins.fingerprint_of(bundle.kem_identity_key) in identity_pins.retired_fingerprints(conversation_id, recipient_email)) {
                     reject_directory_bundle(conversation_id, recipient_email, bundle)
                 }
@@ -1019,11 +1048,9 @@ class RatchetEncryptor @Inject constructor(
                 }
             }
             if (!sender_changed && !recipient_changed && required_identity == null) {
-                recipient_changed = differs_from_pinned_identity(
-                    conversation_id,
-                    recipient_email,
-                    boot.recipient_identity_key,
-                )
+                recipient_changed = resolved?.trust == DirectoryTrust.REPLACED ||
+                    differs_from_pinned_owner(recipient_email) ||
+                    differs_from_pinned_identity(conversation_id, recipient_email, boot.recipient_identity_key)
             }
             if (!sender_changed && !recipient_changed && X3dh.require_signed_ratchet_keys) {
                 recipient_changed = X3dh.session_below_minimum(boot.x3dh_version) ||
