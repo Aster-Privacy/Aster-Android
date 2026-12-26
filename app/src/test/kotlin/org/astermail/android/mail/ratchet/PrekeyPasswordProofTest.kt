@@ -23,6 +23,7 @@ package org.astermail.android.mail.ratchet
 
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import kotlinx.coroutines.test.runTest
@@ -70,6 +71,25 @@ class PrekeyPasswordProofTest {
         prompted!!.invoke(ReauthProofRequest("hash", "123456"))
 
         coVerify(exactly = 1) { api.put_ec_prekey_secret(1, proved) }
+    }
+
+    @Test
+    fun `a prompt left open for another account sends nothing`() = runTest {
+        var signed_in = "account_1"
+        val source = mockk<PublishOwnerSource>()
+        every { source.vault_owner() } returns "account_1"
+        every { source.current() } answers { signed_in }
+        var prompted: (suspend (ReauthProofRequest) -> Unit)? = null
+        val asking = OwnerBoundRatchetApi(api, source) { prompted = it }
+        val request = ResealEcPrekeySecretRequest("secret", "nonce")
+        coEvery { api.put_ec_prekey_secret(1, request) } throws refusal
+
+        runCatching { asking.put_ec_prekey_secret(1, request) }
+        signed_in = "account_2"
+        val answered = runCatching { prompted!!.invoke(ReauthProofRequest("hash")) }
+
+        assertTrue(answered.exceptionOrNull() is PublishOwnerChangedException)
+        coVerify(exactly = 1) { api.put_ec_prekey_secret(1, any()) }
     }
 
     @Test

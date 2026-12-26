@@ -110,7 +110,11 @@ class OwnerBoundRatchetApi(
         } catch (refused: Throwable) {
             if (reauth_demand_of(refused) != ReauthDemand.password) throw refused
             val owner = currentCoroutineContext()[PublishOwner]
+            val asked_for = fallback?.vault_owner()?.takeIf { it.isNotBlank() }
             val prompted: suspend (ReauthProofRequest) -> Unit = { proof ->
+                if (asked_for != null && !same_account(asked_for, fallback?.current())) {
+                    throw PublishOwnerChangedException()
+                }
                 if (owner != null && !owner.holds()) throw PublishOwnerChangedException()
                 guard()
                 check(send_proved(proof))
