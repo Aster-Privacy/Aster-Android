@@ -58,6 +58,7 @@ import compose.icons.tablericons.Check
 import compose.icons.tablericons.Fingerprint
 import compose.icons.tablericons.Key
 import org.astermail.android.R
+import org.astermail.android.auth.request_passkey_json
 import org.astermail.android.design.AsterMaterial
 import org.astermail.android.design.AsterSpacing
 import org.astermail.android.design.components.AsterAlert
@@ -68,6 +69,7 @@ import org.astermail.android.design.components.AsterTextField
 import org.astermail.android.devices.LinkDeviceError
 import org.astermail.android.devices.LinkDeviceStep
 import org.astermail.android.devices.LinkDeviceViewModel
+import org.astermail.android.settings.host_activity
 import org.astermail.android.ui.settings.device_badge
 import org.astermail.android.ui.settings.link_device_icon
 
@@ -89,8 +91,9 @@ fun LinkDeviceScreen(
     vm: LinkDeviceViewModel = hiltViewModel(),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
     val link_signer = org.astermail.android.ui.guard.guard_prompt_signer(
-        org.astermail.android.ui.guard.find_fragment_activity(androidx.compose.ui.platform.LocalContext.current),
+        org.astermail.android.ui.guard.find_fragment_activity(context),
         org.astermail.android.guard.guard_prompt_text(
             stringResource(R.string.guard_prompt_title),
             stringResource(R.string.link_device_prompt_subtitle),
@@ -101,6 +104,21 @@ fun LinkDeviceScreen(
         LinkDeviceStep.INPUT -> 0
         LinkDeviceStep.CONFIRM -> 1
         LinkDeviceStep.SUCCESS -> 2
+    }
+
+    state.reauth?.let { prompt ->
+        reauth_dialog(
+            title = stringResource(R.string.confirm_its_you),
+            message = stringResource(R.string.recovery_step_up_description),
+            confirm_label = stringResource(R.string.link_device_confirm_action),
+            prompt = prompt,
+            on_dismiss = { vm.dismiss_reauth() },
+            on_confirm = { password, code ->
+                vm.confirm_reauth(password, code) { json ->
+                    request_passkey_json(context.host_activity() ?: context, json)
+                }
+            },
+        )
     }
 
     detail_scaffold(title = stringResource(R.string.link_device_title), on_back = on_back) {

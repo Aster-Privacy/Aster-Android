@@ -1360,13 +1360,31 @@ class AuthRepository @Inject constructor(
         )
     }
 
-    private fun session_record_keys(): List<String> = login_record_keys(null, session_key_store.get_user_email())
+    private class StepUpAccount(
+        val user_id: String?,
+        val email: String?,
+        val auth_api: AuthApi,
+        val password_salt: () -> ByteArray?,
+        val vault_bytes: () -> ByteArray?,
+    )
+
+    private fun session_step_up_account() = StepUpAccount(
+        user_id = session_key_store.get_user_id(),
+        email = session_key_store.get_user_email(),
+        auth_api = auth_api,
+        password_salt = { session_key_store.get_password_salt() },
+        vault_bytes = ::cached_vault_bytes,
+    )
 
     private fun seed_login_salt_record_from_session() {
+        runCatching { seed_login_salt_record(session_step_up_account()) }
+    }
+
+    private fun seed_login_salt_record(account: StepUpAccount) {
         runCatching {
-            val keys = session_record_keys()
+            val keys = login_record_keys(null, account.email)
             if (keys.isEmpty() || login_salt_records.find(keys) != null) return@runCatching
-            val salt = session_key_store.get_password_salt() ?: return@runCatching
+            val salt = account.password_salt() ?: return@runCatching
             try {
                 login_salt_records.put(keys, salt)
             } finally {
@@ -1396,31 +1414,35 @@ class AuthRepository @Inject constructor(
     private suspend fun <T> on_pin_thread(block: () -> T): T =
         withContext(Dispatchers.IO) { block() }
 
-    private suspend fun step_up_salt(): StepUpSalt? {
-        val user_hash = session_key_store.get_user_email()?.let { CryptoNative.hash_email(it) }
-        val pin_keys = LoginProof.pin_keys(session_key_store.get_user_id(), user_hash)
-        val record_keys = (LoginSaltRule.record_keys(user_hash) + session_record_keys()).distinct()
+    private suspend fun step_up_salt(account: StepUpAccount = session_step_up_account()): StepUpSalt? {
+        val user_hash = account.email?.let { CryptoNative.hash_email(it) }
+        val pin_keys = LoginProof.pin_keys(account.user_id, user_hash)
+        val record_keys = (LoginSaltRule.record_keys(user_hash) + login_record_keys(null, account.email)).distinct()
         val served = user_hash?.let { hash ->
             runCatching {
-                val response = auth_api.get_user_salt(hash)
+                val response = account.auth_api.get_user_salt(hash)
                 base64_decode(response.salt) to LoginProof.read_kdf_version(response.kdf_version)
             }.getOrNull()
         }
         if (served != null) return StepUpSalt(served.first, served.second, pin_keys, record_keys)
-        val stored = session_key_store.get_password_salt() ?: return null
+        val stored = account.password_salt() ?: return null
         val kdf_version = if (on_pin_thread { login_pins.is_pinned(pin_keys) }) 2 else 1
         return StepUpSalt(stored, kdf_version, pin_keys, record_keys)
     }
 
-    private suspend fun derive_step_up_proof(password_bytes: ByteArray, step_up: StepUpSalt): ByteArray {
-        seed_login_salt_record_from_session()
+    private suspend fun derive_step_up_proof(
+        password_bytes: ByteArray,
+        step_up: StepUpSalt,
+        account: StepUpAccount = session_step_up_account(),
+    ): ByteArray {
+        seed_login_salt_record(account)
         LoginSaltRule.require_v1_proof_allowed(
             step_up.salt,
             step_up.kdf_version,
             login_salt_records.find(step_up.record_keys),
             LoginSaltCheck.step_up,
         )
-        val v1 = derive_login_hash(password_bytes, step_up.salt)
+        val v1 = derive_login_hash(password_bytes, step_up.salt, account.vault_bytes())
         try {
             return LoginProof.select_step_up_proof(v1, step_up.kdf_version, step_up.pin_keys, login_pins)
         } finally {
@@ -3583,19 +3605,40 @@ class AuthRepository @Inject constructor(
     }
 
     suspend fun derive_password_hash_b64(password: String): String? = withContext(Dispatchers.Default) {
-        val step_up = step_up_salt() ?: return@withContext null
+        derive_password_hash_for(password, session_step_up_account())
+    }
+
+    suspend fun derive_account_password_hash_b64(
+        password: String,
+        snapshot: org.astermail.android.storage.SessionSnapshot,
+        account_api: AuthApi,
+    ): String? = withContext(Dispatchers.Default) {
+        derive_password_hash_for(
+            password,
+            StepUpAccount(
+                user_id = snapshot.user_id,
+                email = snapshot.user_email,
+                auth_api = account_api,
+                password_salt = { snapshot.password_salt?.copyOf() },
+                vault_bytes = { snapshot.encrypted_vault?.let { runCatching { base64_decode(it) }.getOrNull() } },
+            ),
+        )
+    }
+
+    private suspend fun derive_password_hash_for(password: String, account: StepUpAccount): String? {
+        val step_up = step_up_salt(account) ?: return null
         val salt = step_up.salt
-        require_usable_auth_salt(salt)
+        require_usable_auth_salt(salt, account.vault_bytes())
         val password_bytes = password.toByteArray(Charsets.UTF_8)
         val hash = try {
-            derive_step_up_proof(password_bytes, step_up)
+            derive_step_up_proof(password_bytes, step_up, account)
         } finally {
             password_bytes.fill(0)
             salt.fill(0)
         }
         val encoded = base64_encode(hash)
         hash.fill(0)
-        encoded
+        return encoded
     }
 
     private fun extract_ratchet_keys(vault_obj: org.json.JSONObject) {
@@ -4670,17 +4713,21 @@ class AuthRepository @Inject constructor(
     private fun cached_vault_bytes(): ByteArray? =
         runCatching { session_key_store.get_encrypted_vault()?.first?.let { base64_decode(it) } }.getOrNull()
 
-    private fun require_usable_auth_salt(salt: ByteArray) =
+    private fun require_usable_auth_salt(salt: ByteArray, vault_bytes: ByteArray? = cached_vault_bytes()) =
         AuthSaltGuard.require_usable_auth_salt(
             salt,
-            cached_vault_bytes(),
+            vault_bytes,
             session_key_store.get_remembered_vault_salts(),
         )
 
-    private fun derive_login_hash(password_bytes: ByteArray, salt: ByteArray): ByteArray =
+    private fun derive_login_hash(
+        password_bytes: ByteArray,
+        salt: ByteArray,
+        vault_bytes: ByteArray? = cached_vault_bytes(),
+    ): ByteArray =
         AuthSaltGuard.derive_with_usable_auth_salt(
             salt,
-            cached_vault_bytes(),
+            vault_bytes,
             session_key_store.get_remembered_vault_salts(),
         ) { usable_salt -> CryptoNative.derive_pbkdf2_hash(password_bytes, usable_salt, pbkdf2_iterations) }
 
