@@ -22,10 +22,13 @@
 package org.astermail.android.mail
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
@@ -34,6 +37,7 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 
 const val THREAD_MESSAGE_DECRYPT_DEADLINE_MS = 12_000L
+const val THREAD_PARTIAL_REPORT_MS = 600L
 
 data class ThreadDecryptProgress<D>(
     val messages: List<D>,
@@ -56,11 +60,12 @@ suspend fun <M, D> decrypt_thread_progressively(
     val lock = Mutex()
     var remaining = messages.size
 
-    suspend fun settle(index: Int, value: D) {
+    var report: Job? = null
+
+    suspend fun report_settled() {
+        delay(THREAD_PARTIAL_REPORT_MS)
         lock.withLock {
-            settled[index] = value
-            done[index] = true
-            remaining--
+            report = null
             val listener = on_partial ?: return@withLock
             if (remaining <= 0) return@withLock
             @Suppress("UNCHECKED_CAST")
@@ -69,6 +74,17 @@ suspend fun <M, D> decrypt_thread_progressively(
                 .map { settled[it] as D }
                 .filter(shows_early)
             listener(ThreadDecryptProgress(shown, messages.size - shown.size))
+        }
+    }
+
+    suspend fun settle(index: Int, value: D) {
+        lock.withLock {
+            settled[index] = value
+            done[index] = true
+            remaining--
+            if (on_partial != null && remaining > 0 && report == null) {
+                report = this@coroutineScope.launch { report_settled() }
+            }
         }
     }
 
@@ -98,6 +114,7 @@ suspend fun <M, D> decrypt_thread_progressively(
     }
     ready.awaitAll()
     late.await()
+    report?.cancel()
     @Suppress("UNCHECKED_CAST")
     messages.indices.map { settled[it] as D }
 }

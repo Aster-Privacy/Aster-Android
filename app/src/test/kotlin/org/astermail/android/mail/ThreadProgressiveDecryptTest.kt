@@ -23,6 +23,7 @@ package org.astermail.android.mail
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -56,6 +57,7 @@ class ThreadProgressiveDecryptTest {
                 on_partial = { partials.add(it) },
             )
         }
+        advanceTimeBy(THREAD_PARTIAL_REPORT_MS)
         runCurrent()
 
         assertFalse(result.isCompleted)
@@ -83,6 +85,7 @@ class ThreadProgressiveDecryptTest {
                 on_partial = { partials.add(it) },
             )
         }
+        advanceTimeBy(THREAD_PARTIAL_REPORT_MS)
         runCurrent()
 
         assertEquals(11, partials.last().messages.size)
@@ -113,6 +116,7 @@ class ThreadProgressiveDecryptTest {
                 on_partial = { partials.add(it) },
             )
         }
+        advanceTimeBy(THREAD_PARTIAL_REPORT_MS)
         runCurrent()
 
         assertTrue(partials.all { progress -> progress.messages.none { it.id == "m05" } })
@@ -159,6 +163,26 @@ class ThreadProgressiveDecryptTest {
         assertFalse(late.e2e_verified)
         assertEquals("", late.body_text)
         assertEquals("2026-12-01T07:00:00Z", late.timestamp)
+    }
+
+    @Test
+    fun messages_arriving_one_after_another_do_not_redraw_the_thread_each_time() = runTest {
+        val partials = mutableListOf<ThreadDecryptProgress<Opened>>()
+
+        val result = decrypt_thread_progressively(
+            messages = thread,
+            needs_refill = { !it.has_envelope },
+            refill = { it },
+            decrypt = { msg ->
+                delay(msg.id.drop(1).toInt() * 5L)
+                Opened(msg.id)
+            },
+            shows_early = { it.readable },
+            on_partial = { partials.add(it) },
+        )
+
+        assertEquals(thread.size, result.size)
+        assertTrue(partials.isEmpty())
     }
 
     private fun row(id: String, timestamp: String, pending: Boolean = false) = ThreadMessageDecrypted(
