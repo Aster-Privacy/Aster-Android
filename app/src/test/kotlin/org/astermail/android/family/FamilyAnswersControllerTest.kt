@@ -176,6 +176,22 @@ class FamilyAnswersControllerTest {
     }
 
     @Test
+    fun a_child_account_is_not_asked_to_accept() = check { h ->
+        h.api.policy = {
+            FamilyMemberRetention(
+                plan_rule = FamilyRetentionRule(version = 1, trash_days = 30),
+                state = "legacy",
+                needs_answer = false,
+            )
+        }
+        h.api.plan = { member_plan("first") }
+        load(h)
+        assertNull(h.state.shown_plan)
+        assertTrue(h.state.pending_keys.isEmpty())
+        assertFalse(h.state.has_notice)
+    }
+
+    @Test
     fun missing_plan_data_asks_nothing() = check { h ->
         h.api.plan = { member_plan("first").copy(applied = null) }
         load(h)

@@ -18,7 +18,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 //
-package org.astermail.android.ui.family
+package org.astermail.android.ui.family.screenshots
 
 import android.app.Application
 import android.content.pm.ActivityInfo
@@ -39,6 +39,9 @@ import org.astermail.android.api.family.FamilyMemberPlanPolicy
 import org.astermail.android.api.family.FamilyRetentionRule
 import org.astermail.android.design.AsterTheme
 import org.astermail.android.family.family_answers_state
+import org.astermail.android.ui.family.family_answer_actions
+import org.astermail.android.ui.family.family_answers_content
+import org.astermail.android.ui.family.family_invite_notice
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test

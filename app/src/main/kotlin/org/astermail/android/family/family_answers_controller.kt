@@ -104,9 +104,15 @@ data class family_answers_state(
     val plan_policy: FamilyMemberPlanPolicy? = null,
     val dismissed_keys: Set<String> = emptySet(),
 ) {
+    val is_child_account: Boolean
+        get() = policy?.let {
+            it.plan_rule != null && !it.needs_answer && it.state == family_rule_states.legacy
+        } ?: false
+
     val shown_plan: FamilyMemberPlanPolicy?
         get() = plan_policy?.takeIf {
-            is_pending_change(it) || (!it.current.is_empty && it.state in answered_states)
+            !is_child_account &&
+                (is_pending_change(it) || (!it.current.is_empty && it.state in answered_states))
         }
 
     val pending_keys: Set<String>
