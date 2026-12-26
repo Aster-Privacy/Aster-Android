@@ -5281,14 +5281,29 @@ class SettingsViewModel @Inject constructor(
     }
 
     private var pending_encryption_change:
-        Pair<org.astermail.android.api.encryption.UpdateEncryptionSettingsRequest, () -> Unit>? = null
+        Pair<suspend (org.astermail.android.api.security.ReauthProofRequest) -> Unit, () -> Unit>? = null
+
+    private fun ask_password(
+        call: suspend (org.astermail.android.api.security.ReauthProofRequest) -> Unit,
+        applied: () -> Unit = {},
+    ) {
+        pending_encryption_change = call to applied
+        _state.update { it.copy(encryption_reauth = ReauthPrompt()) }
+    }
 
     private fun ask_password_for_encryption_change(
         request: org.astermail.android.api.encryption.UpdateEncryptionSettingsRequest,
         applied: () -> Unit,
     ) {
-        pending_encryption_change = request to applied
-        _state.update { it.copy(encryption_reauth = ReauthPrompt()) }
+        ask_password({ proof ->
+            encryption_api.update_encryption_settings(
+                request.copy(
+                    password_hash = proof.password_hash,
+                    totp_code = proof.totp_code,
+                    hardware_key_assertion = proof.hardware_key_assertion,
+                ),
+            )
+        }, applied)
     }
 
     fun dismiss_encryption_reauth() {
@@ -5302,7 +5317,7 @@ class SettingsViewModel @Inject constructor(
         get_credential: suspend (String) -> String,
     ) {
         val prompt = _state.value.encryption_reauth ?: return
-        val (request, applied) = pending_encryption_change ?: return
+        val (call, applied) = pending_encryption_change ?: return
         if (prompt.busy) return
         _state.update { it.copy(encryption_reauth = prompt.copy(busy = true, error = null)) }
         viewModelScope.launch {
@@ -5314,15 +5329,8 @@ class SettingsViewModel @Inject constructor(
                 derive_password_hash = { auth_repository.derive_password_hash_b64(it) },
                 load_key_options = { security_api.step_up_assertion_options() },
                 get_credential = get_credential,
-            ) { proof ->
-                encryption_api.update_encryption_settings(
-                    request.copy(
-                        password_hash = proof.password_hash,
-                        totp_code = proof.totp_code,
-                        hardware_key_assertion = proof.hardware_key_assertion,
-                    ),
-                )
-            }
+                call = call,
+            )
             if (_state.value.encryption_reauth == null) return@launch
             when (reauthorized) {
                 is Reauthorized.Retry -> _state.update { it.copy(encryption_reauth = reauthorized.prompt) }
@@ -5396,14 +5404,24 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val result = if (published) encryption_api.unpublish_from_wkd() else encryption_api.publish_to_wkd()
-                _state.update { it.copy(wkd_status = org.astermail.android.api.encryption.WkdStatusResponse(published = !published, url = result.url)) }
+                show_wkd_published(!published, result.url)
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
                 if (org.astermail.android.BuildConfig.DEBUG) android.util.Log.w("SettingsVM", "toggle_wkd_publishing", t)
+                if (published && reauth_demand_of(t) != null) {
+                    ask_password({ proof ->
+                        show_wkd_published(false, encryption_api.unpublish_from_wkd(proof).url)
+                    })
+                    return@launch
+                }
                 val message = if (published) R.string.wkd_unpublish_failed else R.string.wkd_publish_failed
                 _state.update { it.copy(action_result = context.getString(message)) }
             }
         }
+    }
+
+    private fun show_wkd_published(published: Boolean, url: String?) {
+        _state.update { it.copy(wkd_status = org.astermail.android.api.encryption.WkdStatusResponse(published = published, url = url)) }
     }
 
     fun toggle_keyserver_publishing() {

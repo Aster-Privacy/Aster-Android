@@ -31,6 +31,7 @@ import org.astermail.android.api.ratchet.DeleteEcPrekeyRequest
 import org.astermail.android.api.ratchet.RatchetApi
 import org.astermail.android.api.ratchet.ResealEcPrekeySecretRequest
 import org.astermail.android.api.ratchet.UploadPrekeyBundleRequest
+import org.astermail.android.api.security.ReauthProofRequest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -38,7 +39,7 @@ import org.junit.Test
 class PrekeyPasswordProofTest {
 
     private val api = mockk<RatchetApi>()
-    private val guarded = OwnerBoundRatchetApi(api) { "hash" }
+    private val guarded = OwnerBoundRatchetApi(api, password_hash = { "hash" })
     private val refusal = ApiError.ForbiddenError("confirm", "STEP_UP_REQUIRED")
 
     @Test
@@ -52,6 +53,23 @@ class PrekeyPasswordProofTest {
         coEvery { api.upload_prekey_bundle(request.copy(password_hash = "hash")) } returns true
 
         assertTrue(guarded.upload_prekey_bundle(request))
+    }
+
+    @Test
+    fun `a rejected silent proof falls back to the prompt and sends the code`() = runTest {
+        var prompted: (suspend (ReauthProofRequest) -> Unit)? = null
+        val asking = OwnerBoundRatchetApi(api, password_hash = { "hash" }) { prompted = it }
+        val request = ResealEcPrekeySecretRequest("secret", "nonce")
+        val proved = request.copy(password_hash = "hash", totp_code = "123456")
+        coEvery { api.put_ec_prekey_secret(1, request) } throws refusal
+        coEvery { api.put_ec_prekey_secret(1, request.copy(password_hash = "hash")) } throws
+            ApiError.ForbiddenError("code", "TOTP_REQUIRED")
+        coEvery { api.put_ec_prekey_secret(1, proved) } returns true
+
+        runCatching { asking.put_ec_prekey_secret(1, request) }
+        prompted!!.invoke(ReauthProofRequest("hash", "123456"))
+
+        coVerify(exactly = 1) { api.put_ec_prekey_secret(1, proved) }
     }
 
     @Test

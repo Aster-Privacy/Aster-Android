@@ -141,11 +141,15 @@ data class ResealEcPrekeySecretRequest(
     val encrypted_secret: String,
     val secret_nonce: String,
     val password_hash: String? = null,
+    val totp_code: String? = null,
+    val hardware_key_assertion: org.astermail.android.api.security.StepUpKeyAssertion? = null,
 )
 
 @Serializable
 data class DeleteEcPrekeyRequest(
     val password_hash: String,
+    val totp_code: String? = null,
+    val hardware_key_assertion: org.astermail.android.api.security.StepUpKeyAssertion? = null,
 )
 
 @Serializable
@@ -216,6 +220,8 @@ data class UploadPrekeyBundleRequest(
     val account_signature: String? = null,
     val x3dh_max_version: Int? = null,
     val password_hash: String? = null,
+    val totp_code: String? = null,
+    val hardware_key_assertion: org.astermail.android.api.security.StepUpKeyAssertion? = null,
 )
 
 @Serializable
@@ -665,9 +671,9 @@ class RatchetApiImpl(private val client: ApiClient) : RatchetApi {
     }
 
     private suspend fun throw_if_forbidden(response: io.ktor.client.statement.HttpResponse) {
-        if (response.status.value != 403) return
+        if (response.status.value != 403 && response.status.value != 400) return
         val body = try { response.body<String>() } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (_: Throwable) { "" }
-        throw client.map_http_status(403, body)
+        throw client.map_http_status(response.status.value, body)
     }
 
     override suspend fun fetch_sync_format_readiness(): SyncFormatReadinessResponse? {

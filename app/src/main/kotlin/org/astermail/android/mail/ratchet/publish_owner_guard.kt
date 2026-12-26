@@ -39,6 +39,9 @@ import org.astermail.android.api.ratchet.UploadAddressBundleRequest
 import org.astermail.android.api.ratchet.UploadEcPrekeysRequest
 import org.astermail.android.api.ratchet.UploadLaneKeyRequest
 import org.astermail.android.api.ratchet.UploadPrekeyBundleRequest
+import org.astermail.android.api.security.ReauthProofRequest
+import org.astermail.android.guard.guard_step_up_rejection
+import org.astermail.android.settings.account_proof_prompts
 import org.astermail.android.auth.same_account
 import org.astermail.android.auth.session_token_owner
 import org.astermail.android.storage.SessionKeyStore
@@ -94,30 +97,64 @@ class OwnerBoundRatchetApi(
     private val delegate: RatchetApi,
     private val fallback: PublishOwnerSource? = null,
     private val password_hash: suspend () -> String? = { null },
+    private val ask_password: (suspend (ReauthProofRequest) -> Unit) -> Unit = { account_proof_prompts.ask(it) },
 ) : RatchetApi by delegate {
     private suspend fun guard() = require_publish_owner(fallback)
 
-    private suspend fun <T> with_proof_on_demand(send: suspend () -> T, send_proved: suspend (String) -> T): T =
+    private suspend fun with_proof_on_demand(
+        send: suspend () -> Boolean,
+        send_proved: suspend (ReauthProofRequest) -> Boolean,
+    ): Boolean =
         try {
             send()
         } catch (refused: Throwable) {
             if (reauth_demand_of(refused) != ReauthDemand.password) throw refused
-            val hash = password_hash() ?: throw refused
+            val owner = currentCoroutineContext()[PublishOwner]
+            val prompted: suspend (ReauthProofRequest) -> Unit = { proof ->
+                if (owner != null && !owner.holds()) throw PublishOwnerChangedException()
+                guard()
+                check(send_proved(proof))
+            }
+            val hash = password_hash()
+            if (hash == null) {
+                ask_password(prompted)
+                throw refused
+            }
             guard()
-            send_proved(hash)
+            try {
+                send_proved(ReauthProofRequest(hash))
+            } catch (rejected: Throwable) {
+                if (reauth_demand_of(rejected) != null || guard_step_up_rejection(rejected) != null) {
+                    ask_password(prompted)
+                }
+                throw rejected
+            }
         }
 
     override suspend fun upload_prekey_bundle(request: UploadPrekeyBundleRequest): Boolean {
         guard()
         return with_proof_on_demand(
             send = { delegate.upload_prekey_bundle(request) },
-            send_proved = { delegate.upload_prekey_bundle(request.copy(password_hash = it)) },
+            send_proved = {
+                delegate.upload_prekey_bundle(
+                    request.copy(
+                        password_hash = it.password_hash,
+                        totp_code = it.totp_code,
+                        hardware_key_assertion = it.hardware_key_assertion,
+                    ),
+                )
+            },
         )
     }
 
     override suspend fun delete_ec_prekey(key_id: Int): Boolean = with_proof_on_demand(
         send = { delegate.delete_ec_prekey(key_id) },
-        send_proved = { delegate.delete_ec_prekey_with_proof(key_id, DeleteEcPrekeyRequest(it)) },
+        send_proved = {
+            delegate.delete_ec_prekey_with_proof(
+                key_id,
+                DeleteEcPrekeyRequest(it.password_hash, it.totp_code, it.hardware_key_assertion),
+            )
+        },
     )
 
     override suspend fun upload_address_bundle(request: UploadAddressBundleRequest): AddressBundleUpload {
@@ -139,7 +176,16 @@ class OwnerBoundRatchetApi(
         guard()
         return with_proof_on_demand(
             send = { delegate.put_ec_prekey_secret(key_id, request) },
-            send_proved = { delegate.put_ec_prekey_secret(key_id, request.copy(password_hash = it)) },
+            send_proved = {
+                delegate.put_ec_prekey_secret(
+                    key_id,
+                    request.copy(
+                        password_hash = it.password_hash,
+                        totp_code = it.totp_code,
+                        hardware_key_assertion = it.hardware_key_assertion,
+                    ),
+                )
+            },
         )
     }
 
