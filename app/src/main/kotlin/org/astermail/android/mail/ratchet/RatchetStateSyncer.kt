@@ -26,6 +26,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.astermail.android.BuildConfig
 import org.astermail.android.api.ratchet.PostStateOutcome
 import org.astermail.android.api.ratchet.PutStateOutcome
@@ -162,7 +163,16 @@ class RatchetStateSyncer @Inject constructor(
         object Failed : RemoteFetch()
     }
 
-    suspend fun fetch_from_server(conversation_id: String): RatchetState? {
+    private suspend fun <T> with_session_owner(block: suspend () -> T): T {
+        if (captured_session_owner() != null) return block()
+        val owner = state_store.current_owner()?.takeIf { it.isNotBlank() } ?: return block()
+        return withContext(SavedCopyOwner(owner) { state_store.current_owner() }) { block() }
+    }
+
+    suspend fun fetch_from_server(conversation_id: String): RatchetState? =
+        with_session_owner { fetch_from_server_for_owner(conversation_id) }
+
+    private suspend fun fetch_from_server_for_owner(conversation_id: String): RatchetState? {
         if (state_recently_missing(conversation_id)) return null
         return when (val remote = fetch_remote(conversation_id)) {
             is RemoteFetch.Found -> remote.state
@@ -174,7 +184,9 @@ class RatchetStateSyncer @Inject constructor(
         }
     }
 
-    suspend fun settle_intents() {
+    suspend fun settle_intents() = with_session_owner { settle_intents_for_owner() }
+
+    private suspend fun settle_intents_for_owner() {
         for ((conversation_id, intended) in sync_vault.unconfirmed()) {
             lock_for(conversation_id).withLock {
                 when (val remote = fetch_remote(conversation_id)) {
@@ -195,13 +207,13 @@ class RatchetStateSyncer @Inject constructor(
     }
 
     private suspend fun owner_mismatch(keys: RatchetSyncKeys): Boolean {
-        if (queued_send_owner_is(keys.user_id)) return false
+        if (session_owner_is(keys.user_id)) return false
         keys.wipe()
         return true
     }
 
     private suspend fun still_bound(keys: RatchetSyncKeys): Boolean {
-        if (!queued_send_owner_is(keys.user_id)) return false
+        if (!session_owner_is(keys.user_id)) return false
         val live = state_store.derive_sync_keys() ?: return false
         return try {
             same_account(live.user_id, keys.user_id)
@@ -281,16 +293,21 @@ class RatchetStateSyncer @Inject constructor(
     }
 
     suspend fun sync(conversation_id: String, state: RatchetState): Boolean {
-        return lock_for(conversation_id).withLock { do_sync(conversation_id, state) }
+        return with_session_owner {
+            lock_for(conversation_id).withLock { do_sync(conversation_id, state) }
+        }
     }
 
-    suspend fun reset(conversation_id: String) {
+    suspend fun reset(conversation_id: String) = with_session_owner { reset_for_owner(conversation_id) }
+
+    private suspend fun reset_for_owner(conversation_id: String) {
         lock_for(conversation_id).withLock {
             known_versions.remove(conversation_id)
             missing_state_at.remove(conversation_id)
             synced_fingerprints.remove(conversation_id)
             remote_v3_seen.remove(conversation_id)
             state_store.delete(conversation_id)
+            if (!session_owner_is(state_store.current_owner())) return
             try {
                 val conv_b64 = RatchetCrypto.b64_encode(conversation_id.toByteArray(Charsets.UTF_8))
                 ratchet_api.delete_state(conv_b64)
