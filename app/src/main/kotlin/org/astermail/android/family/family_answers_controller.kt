@@ -35,9 +35,11 @@ import org.astermail.android.api.ApiError
 import org.astermail.android.api.api_error_code
 import org.astermail.android.api.family.FAMILY_CONSENT_CANCELLED_CODE
 import org.astermail.android.api.family.FAMILY_CONSENT_CHANGED_CODE
+import org.astermail.android.api.family.FAMILY_POLICY_CHANGED_CODE
 import org.astermail.android.api.family.FAMILY_RULE_CHANGED_CODE
 import org.astermail.android.api.family.FamilyApi
 import org.astermail.android.api.family.FamilyConsentRequest
+import org.astermail.android.api.family.FamilyMemberPlanPolicy
 import org.astermail.android.api.family.FamilyMemberRetention
 import org.astermail.android.api.family.FamilyRetentionRule
 
@@ -64,6 +66,7 @@ enum class family_answer_notice {
     consent_settled,
     consent_accepted,
     consent_declined,
+    plan_changed,
 }
 
 data class family_answer_message(val notice: family_answer_notice, val target: String)
@@ -82,7 +85,11 @@ data class family_answers_state(
     val busy_target: String? = null,
     val message: family_answer_message? = null,
     val declining_rule: FamilyRetentionRule? = null,
+    val plan_policy: FamilyMemberPlanPolicy? = null,
 ) {
+    val shown_plan: FamilyMemberPlanPolicy?
+        get() = plan_policy?.takeIf { !it.current.is_empty && (it.needs_answer || it.state in answered_states) }
+
     val open_rule: FamilyRetentionRule?
         get() = policy?.takeIf { it.needs_answer }?.plan_rule
 
@@ -220,6 +227,38 @@ class FamilyAnswersController(
         _state.update { it.copy(message = it.message?.takeIf { message -> message.target != request.id }) }
     }
 
+    fun answer_plan(shown: FamilyMemberPlanPolicy, accepted: Boolean) {
+        if (is_sending || !shown.needs_answer || _state.value.shown_plan != shown) return
+        val account_id = _state.value.account_id ?: return
+        send(plan_target, account_id) {
+            val answered = try {
+                api().answer_plan_policy(shown.payload_hash, accepted) { current_account() == account_id }
+            } catch (t: CancellationException) {
+                throw t
+            } catch (t: Throwable) {
+                if (is_current(account_id)) settle_plan_failure(t, account_id)
+                return@send
+            }
+            if (is_current(account_id)) _state.update { it.copy(plan_policy = answered) }
+        }
+    }
+
+    private suspend fun settle_plan_failure(t: Throwable, account_id: String) {
+        when {
+            api_error_code(t) == FAMILY_POLICY_CHANGED_CODE -> {
+                val latest = fetch { api().member_plan_policy() }
+                if (!is_current(account_id)) return
+                _state.update { it.copy(plan_policy = latest.value, load_failed = it.load_failed || !latest.is_ok) }
+                if (latest.is_ok) tell(family_answer_notice.plan_changed, plan_target)
+            }
+            t is ApiError.NotFoundError -> {
+                _state.update { it.copy(plan_policy = null) }
+                tell(family_answer_notice.not_member, plan_target)
+            }
+            else -> tell(notice_of(t), plan_target)
+        }
+    }
+
     private fun send_rule_answer(rule: FamilyRetentionRule, accepted: Boolean) {
         val account_id = _state.value.account_id ?: return
         send(rule_target, account_id) {
@@ -307,6 +346,7 @@ class FamilyAnswersController(
         try {
             val policy = fetch { api().member_retention() }
             val requests = fetch { api().list_consent_requests() }
+            val plan = fetch { api().member_plan_policy() }
             val owner = if (requests.value.isNullOrEmpty()) {
                 false
             } else {
@@ -322,7 +362,8 @@ class FamilyAnswersController(
                         current.requests
                     },
                     is_owner = if (requests.is_ok) owner else current.is_owner,
-                    load_failed = !policy.is_ok || !requests.is_ok,
+                    plan_policy = if (plan.is_ok) plan.value else current.plan_policy,
+                    load_failed = !policy.is_ok || !requests.is_ok || !plan.is_ok,
                 )
                 next.copy(declining_rule = next.declining_rule?.takeIf { it == next.open_rule })
             }
@@ -363,6 +404,7 @@ class FamilyAnswersController(
 
     companion object {
         const val rule_target = "rule"
+        const val plan_target = "plan"
     }
 }
 

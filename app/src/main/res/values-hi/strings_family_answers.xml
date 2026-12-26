@@ -76,4 +76,11 @@
     <string name="family_request_binds">अगर यह बदलाव लागू होता है, तो ट्रैश और स्पैम के लिए परिवार की सीमाएं आप पर लागू होती हैं, भले ही आपने उन्हें पहले अस्वीकार किया हो। तब उन सीमाओं से पुरानी मेल आपके खाते से हमेशा के लिए हटा दी जाती है।</string>
     <string name="family_request_not_enforced">%1$s: यह सेटिंग सहेजी जाती है, लेकिन Aster Mail इसे लागू नहीं करता।</string>
     <string name="family_request_filter_not_applied">यह फ़िल्टर सहेजा जाता है, लेकिन Aster Mail इसे आने वाली मेल पर लागू नहीं करता।</string>
+    <string name="family_plan_policy_join">इस प्लान में सुरक्षा सेटिंग या मेल फ़िल्टर हैं। शामिल होने पर आप उन्हें स्वीकार करते हैं।</string>
+    <string name="family_plan_policy_title">प्लान की सुरक्षा और मेल फ़िल्टर</string>
+    <string name="family_plan_policy_ask">प्लान की सुरक्षा सेटिंग और मेल फ़िल्टर देखें। नई या ज़्यादा सख्त सेटिंग आप पर तभी लागू होती हैं, जब आप उन्हें स्वीकार करते हैं।</string>
+    <string name="family_plan_policy_accepted">आपने प्लान की सुरक्षा सेटिंग और मेल फ़िल्टर स्वीकार किए हैं।</string>
+    <string name="family_plan_policy_declined">आपने ये सेटिंग और फ़िल्टर अस्वीकार किए हैं। पहले स्वीकार की गई चीज़ें लागू रहती हैं।</string>
+    <string name="family_plan_policy_changed">सेटिंग बदल गईं, इसलिए आपका जवाब सेव नहीं हुआ। उन्हें देखें, फिर दोबारा जवाब दें।</string>
+    <string name="family_plan_filters_not_applied">ये फ़िल्टर सहेजे जाते हैं, लेकिन Aster Mail इन्हें आने वाली मेल पर लागू नहीं करता।</string>
 </resources>

@@ -76,4 +76,11 @@
     <string name="family_request_binds">Bu değişiklik uygulanırsa ailenin Çöp Kutusu ve Spam sınırları, bunları daha önce reddetmiş olsanız bile sizin için geçerli olur. Bu sınırlardan daha eski olan postalar bu durumda hesabınızdan kalıcı olarak silinir.</string>
     <string name="family_request_not_enforced">%1$s: Bu ayar kaydedilir ancak Aster Mail tarafından zorunlu kılınmaz.</string>
     <string name="family_request_filter_not_applied">Bu filtre kaydedilir ancak Aster Mail bunu gelen postalara uygulamaz.</string>
+    <string name="family_plan_policy_join">Bu planda güvenlik ayarları veya posta filtreleri var. Katılırsanız bunları kabul etmiş olursunuz.</string>
+    <string name="family_plan_policy_title">Plan güvenliği ve posta filtreleri</string>
+    <string name="family_plan_policy_ask">Planın güvenlik ayarlarını ve posta filtrelerini inceleyin. Yeni veya daha sıkı ayarlar, yalnızca kabul ettikten sonra sizin için geçerli olur.</string>
+    <string name="family_plan_policy_accepted">Planın güvenlik ayarlarını ve posta filtrelerini kabul ettiniz.</string>
+    <string name="family_plan_policy_declined">Bu ayarları ve filtreleri reddettiniz. Daha önce kabul ettikleriniz geçerli kalır.</string>
+    <string name="family_plan_policy_changed">Ayarlar değişti, bu nedenle yanıtınız kaydedilmedi. Bunları inceleyin ve yeniden yanıtlayın.</string>
+    <string name="family_plan_filters_not_applied">Bu filtreler kaydedilir ancak Aster Mail bunları gelen postalara uygulamaz.</string>
 </resources>

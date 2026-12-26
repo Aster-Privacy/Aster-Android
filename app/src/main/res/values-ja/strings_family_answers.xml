@@ -76,4 +76,11 @@
     <string name="family_request_binds">この変更が適用されると、以前に拒否した場合でも、ゴミ箱と迷惑メールに関するファミリーの期限が適用されます。その場合、その期限より古いメールはアカウントから完全に削除されます。</string>
     <string name="family_request_not_enforced">%1$s: この設定は保存されますが、Aster Mailによる強制は行われません。</string>
     <string name="family_request_filter_not_applied">このフィルターは保存されますが、Aster Mailは受信メールに適用しません。</string>
+    <string name="family_plan_policy_join">このプランにはセキュリティ設定またはメールフィルターがあります。参加すると、これらを承認したことになります。</string>
+    <string name="family_plan_policy_title">プランのセキュリティとメールフィルター</string>
+    <string name="family_plan_policy_ask">プランのセキュリティ設定とメールフィルターを確認してください。新しい設定やより厳しい設定は、承認するまで適用されません。</string>
+    <string name="family_plan_policy_accepted">プランのセキュリティ設定とメールフィルターを承認しました。</string>
+    <string name="family_plan_policy_declined">これらの設定とフィルターを拒否しました。以前に承認した内容は引き続き有効です。</string>
+    <string name="family_plan_policy_changed">設定が変更されたため、回答は保存されませんでした。内容を確認してから、もう一度回答してください。</string>
+    <string name="family_plan_filters_not_applied">これらのフィルターは保存されますが、Aster Mailは受信メールに適用しません。</string>
 </resources>

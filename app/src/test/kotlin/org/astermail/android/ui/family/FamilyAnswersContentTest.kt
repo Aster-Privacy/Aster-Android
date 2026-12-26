@@ -33,6 +33,9 @@ import kotlinx.serialization.json.Json
 import org.astermail.android.R
 import org.astermail.android.api.family.FamilyConsentRequest
 import org.astermail.android.api.family.FamilyMemberRetention
+import org.astermail.android.api.family.FamilySecurityPolicy
+import org.astermail.android.api.family.FamilyPlanPolicy
+import org.astermail.android.api.family.FamilyMemberPlanPolicy
 import org.astermail.android.api.family.FamilyRetentionRule
 import org.astermail.android.design.AsterTheme
 import org.astermail.android.family.family_answers_state
@@ -78,6 +81,7 @@ class FamilyAnswersContentTest {
         on_answer = { request, accepted -> calls += "answer ${request.id} $accepted" },
         on_dismiss = { calls += "dismiss ${it.id}" },
         on_retry = { calls += "retry" },
+        on_answer_plan = { plan, accepted -> calls += "plan ${plan.payload_hash} $accepted" },
     )
 
     private fun show(state: family_answers_state) {
@@ -102,6 +106,19 @@ class FamilyAnswersContentTest {
         ),
         declining_rule = rule.takeIf { declining },
     )
+
+    @Test
+    fun waiting_plan_settings_can_be_accepted() {
+        val plan = FamilyMemberPlanPolicy(
+            current = FamilyPlanPolicy(security = FamilySecurityPolicy(require_2fa = true)),
+            payload_hash = "abc123",
+            needs_answer = true,
+        )
+        show(family_answers_state(account_id = "one", plan_policy = plan))
+        node(R.string.family_plan_policy_ask).assertExists()
+        node(R.string.accept).performClick()
+        assertEquals(listOf("plan abc123 true"), calls)
+    }
 
     @Test
     fun a_waiting_rule_names_its_start_and_can_be_canceled() {

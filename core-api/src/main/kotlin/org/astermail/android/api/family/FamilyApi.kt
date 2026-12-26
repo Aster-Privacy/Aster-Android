@@ -111,6 +111,7 @@ const val FAMILY_CONFIRMATION_REQUIRED_CODE = "FAMILY_CONFIRMATION_REQUIRED"
 const val FAMILY_RULE_CHANGED_CODE = "FAMILY_RULE_CHANGED"
 const val FAMILY_CONSENT_CHANGED_CODE = "FAMILY_CONSENT_CHANGED"
 const val FAMILY_CONSENT_CANCELLED_CODE = "FAMILY_CONSENT_CANCELLED"
+const val FAMILY_POLICY_CHANGED_CODE = "FAMILY_POLICY_CHANGED"
 
 class FamilyAccountChanged : IllegalStateException("account changed")
 
@@ -125,6 +126,53 @@ data class FamilyRetentionRule(
     val version: Long,
     val trash_days: Int? = null,
     val spam_days: Int? = null,
+)
+
+@Serializable
+data class FamilyPlanFilter(
+    val id: String,
+    val name: String = "",
+    val description: String? = null,
+    val filter_type: String = "",
+    val field: String = "",
+    val operator: String = "",
+    val value: String = "",
+    val action: String = "",
+    val applies_to: String = "",
+    val priority: Int = 0,
+)
+
+@Serializable
+data class FamilySecurityPolicy(
+    val require_2fa: Boolean = false,
+    val require_2fa_grace_days: Int = default_grace_days,
+    val allow_imap_smtp: Boolean = true,
+    val max_sessions_per_member: Int? = null,
+    val session_timeout_hours: Int? = null,
+    val block_external_forwarding: Boolean = false,
+) {
+    companion object {
+        const val default_grace_days = 7
+    }
+}
+
+@Serializable
+data class FamilyPlanPolicy(
+    val filters: List<FamilyPlanFilter> = emptyList(),
+    val security: FamilySecurityPolicy = FamilySecurityPolicy(),
+    val payload_hash: String = "",
+) {
+    val is_empty: Boolean
+        get() = filters.isEmpty() &&
+            security.copy(require_2fa_grace_days = FamilySecurityPolicy.default_grace_days) == FamilySecurityPolicy()
+}
+
+@Serializable
+data class FamilyMemberPlanPolicy(
+    val current: FamilyPlanPolicy = FamilyPlanPolicy(),
+    val payload_hash: String = "",
+    val state: String? = null,
+    val needs_answer: Boolean = false,
 )
 
 @Serializable
@@ -145,6 +193,7 @@ data class FamilyInvitation(
     val current_owner_name: String? = null,
     val retention_rule: FamilyRetentionRule? = null,
     val ending_plans_key: String? = null,
+    val plan_policy: FamilyPlanPolicy? = null,
 )
 
 @Serializable
@@ -204,6 +253,9 @@ data class FamilyConsentAnswered(
 internal class FamilyRuleAnswerRequest(val version: Long, val accepted: Boolean)
 
 @Serializable
+internal class FamilyPlanAnswerRequest(val payload_hash: String, val accepted: Boolean)
+
+@Serializable
 internal class FamilyConsentAnswerRequest(val accepted: Boolean, val payload_hash: String? = null)
 
 @Serializable
@@ -215,6 +267,7 @@ internal class FamilyJoinRequest(
     val confirmed: Boolean? = null,
     val accepted_rule_version: Long? = null,
     val ending_plans_key: String? = null,
+    val accepted_policy_hash: String? = null,
 )
 
 @Serializable
@@ -222,6 +275,7 @@ internal class FamilyAcceptRequest(
     val confirmed: Boolean,
     val accepted_rule_version: Long? = null,
     val ending_plans_key: String? = null,
+    val accepted_policy_hash: String? = null,
 )
 
 interface FamilyApi {
@@ -237,6 +291,7 @@ interface FamilyApi {
         confirmed: Boolean?,
         accepted_rule_version: Long? = null,
         ending_plans_key: String? = null,
+        accepted_policy_hash: String? = null,
         still_current: () -> Boolean,
     ): FamilyJoined = throw ApiError.NotFoundError
     suspend fun accept_invitation(
@@ -244,6 +299,7 @@ interface FamilyApi {
         confirmed: Boolean,
         accepted_rule_version: Long? = null,
         ending_plans_key: String? = null,
+        accepted_policy_hash: String? = null,
         still_current: () -> Boolean,
     ): FamilyJoined = throw ApiError.NotFoundError
     suspend fun decline_invitation(id: String, still_current: () -> Boolean) {
@@ -255,6 +311,12 @@ interface FamilyApi {
         accepted: Boolean,
         still_current: () -> Boolean,
     ): FamilyMemberRetention = throw ApiError.NotFoundError
+    suspend fun member_plan_policy(): FamilyMemberPlanPolicy = throw ApiError.NotFoundError
+    suspend fun answer_plan_policy(
+        payload_hash: String,
+        accepted: Boolean,
+        still_current: () -> Boolean,
+    ): FamilyMemberPlanPolicy = throw ApiError.NotFoundError
     suspend fun list_consent_requests(): List<FamilyConsentRequest> = emptyList()
     suspend fun answer_consent_request(
         id: String,
@@ -307,12 +369,19 @@ class FamilyApiImpl(private val client: ApiClient) : FamilyApi {
         confirmed: Boolean?,
         accepted_rule_version: Long?,
         ending_plans_key: String?,
+        accepted_policy_hash: String?,
         still_current: () -> Boolean,
     ): FamilyJoined =
         decode_invitation(
             post_invitation(
                 "/join",
-                FamilyJoinRequest(link_token, confirmed, accepted_rule_version, ending_plans_key),
+                FamilyJoinRequest(
+                    link_token,
+                    confirmed,
+                    accepted_rule_version,
+                    ending_plans_key,
+                    accepted_policy_hash,
+                ),
                 still_current,
             ),
         )
@@ -322,12 +391,13 @@ class FamilyApiImpl(private val client: ApiClient) : FamilyApi {
         confirmed: Boolean,
         accepted_rule_version: Long?,
         ending_plans_key: String?,
+        accepted_policy_hash: String?,
         still_current: () -> Boolean,
     ): FamilyJoined =
         decode_invitation(
             post_invitation(
                 "/invitations/$id/accept",
-                FamilyAcceptRequest(confirmed, accepted_rule_version, ending_plans_key),
+                FamilyAcceptRequest(confirmed, accepted_rule_version, ending_plans_key, accepted_policy_hash),
                 still_current,
             ),
         )
@@ -349,6 +419,22 @@ class FamilyApiImpl(private val client: ApiClient) : FamilyApi {
             post_invitation(
                 "/member/retention-policy/answer",
                 FamilyRuleAnswerRequest(version, accepted),
+                still_current,
+            ),
+        )
+
+    override suspend fun member_plan_policy(): FamilyMemberPlanPolicy =
+        decode_or_throw(client.http.get("${client.base_url}$base/member/plan-policy"))
+
+    override suspend fun answer_plan_policy(
+        payload_hash: String,
+        accepted: Boolean,
+        still_current: () -> Boolean,
+    ): FamilyMemberPlanPolicy =
+        decode_or_throw(
+            post_invitation(
+                "/member/plan-policy/answer",
+                FamilyPlanAnswerRequest(payload_hash, accepted),
                 still_current,
             ),
         )

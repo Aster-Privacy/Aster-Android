@@ -42,6 +42,7 @@ import org.astermail.android.api.family.FAMILY_FULL_CODE
 import org.astermail.android.api.family.FAMILY_INVITE_GONE_CODE
 import org.astermail.android.api.family.FAMILY_INVITE_OTHER_ACCOUNT_CODE
 import org.astermail.android.api.family.FAMILY_OTHER_FAMILY_CODE
+import org.astermail.android.api.family.FAMILY_POLICY_CHANGED_CODE
 import org.astermail.android.api.family.FAMILY_RULE_CHANGED_CODE
 import org.astermail.android.api.family.FAMILY_UNAVAILABLE_CODE
 import org.astermail.android.api.family.FamilyApi
@@ -383,10 +384,17 @@ class FamilyInvitesController(
         val pending = link ?: return
         val account_id = _state.value.account_id ?: return
         val rule_version = agreed_rule_version(invitation)
+        val policy_hash = agreed_policy_hash(invitation)
         send(family_invite_step.open_link, invitation, account_id) {
             sent_link = pending.value
             try {
-                api().join_with_link(pending.value, confirmed, rule_version, invitation.ending_plans_key) {
+                api().join_with_link(
+                    pending.value,
+                    confirmed,
+                    rule_version,
+                    invitation.ending_plans_key,
+                    policy_hash,
+                ) {
                     current_account() == account_id
                 }
             } catch (t: CancellationException) {
@@ -416,6 +424,7 @@ class FamilyInvitesController(
         val id = invitation.id ?: return
         val account_id = _state.value.account_id ?: return
         val rule_version = agreed_rule_version(invitation)
+        val policy_hash = agreed_policy_hash(invitation)
         send(family_invite_step.accept, invitation, account_id) {
             try {
                 var is_confirmed = confirmed
@@ -429,7 +438,7 @@ class FamilyInvitesController(
                     }
                     is_confirmed = latest != null
                 }
-                api().accept_invitation(id, is_confirmed, rule_version, invitation.ending_plans_key) {
+                api().accept_invitation(id, is_confirmed, rule_version, invitation.ending_plans_key, policy_hash) {
                     current_account() == account_id
                 }
             } catch (t: CancellationException) {
@@ -466,7 +475,8 @@ class FamilyInvitesController(
             reached && latest != null && latest.state == family_invite_states.ready ->
                 family_invite_prompt.confirm(latest, from_link = false)
             reached && latest != null -> family_invite_prompt.blocked(latest, from_link = false)
-            code == FAMILY_CONFIRMATION_REQUIRED_CODE || code == FAMILY_RULE_CHANGED_CODE ->
+            code == FAMILY_CONFIRMATION_REQUIRED_CODE || code == FAMILY_RULE_CHANGED_CODE ||
+                code == FAMILY_POLICY_CHANGED_CODE ->
                 family_invite_prompt.retry(family_invite_failure.server, family_invite_step.accept, invitation)
             else -> family_invite_prompt.blocked(
                 invitation.copy(state = state_for_code(code)),
@@ -638,7 +648,7 @@ class FamilyInvitesController(
         _state.value.account_id == account_id && current_account() == account_id
 
     private fun needs_review(invitation: FamilyInvitation): Boolean =
-        invitation.needs_confirmation || invitation.retention_rule != null
+        invitation.needs_confirmation || invitation.retention_rule != null || invitation.plan_policy != null
 
     private fun confirms(invitation: FamilyInvitation): Boolean =
         invitation.needs_confirmation
@@ -653,6 +663,9 @@ class FamilyInvitesController(
     private fun agreed_rule_version(invitation: FamilyInvitation): Long? =
         invitation.retention_rule?.version?.takeIf { is_approved(invitation) }
 
+    private fun agreed_policy_hash(invitation: FamilyInvitation): String? =
+        invitation.plan_policy?.payload_hash?.takeIf { is_approved(invitation) }
+
     private fun is_approved(invitation: FamilyInvitation): Boolean {
         val agreed = approved ?: return false
         return asks_the_same(agreed, invitation)
@@ -666,6 +679,7 @@ class FamilyInvitesController(
             shown.replaces_plan == latest.replaces_plan &&
             shown.ending_plans_key == latest.ending_plans_key &&
             shown.retention_rule == latest.retention_rule &&
+            shown.plan_policy == latest.plan_policy &&
             shown.shares_main_address == latest.shares_main_address &&
             shown.open_link == latest.open_link
 
@@ -703,6 +717,7 @@ class FamilyInvitesController(
             FAMILY_UNAVAILABLE_CODE,
             FAMILY_CONFIRMATION_REQUIRED_CODE,
             FAMILY_RULE_CHANGED_CODE,
+            FAMILY_POLICY_CHANGED_CODE,
         )
     }
 }

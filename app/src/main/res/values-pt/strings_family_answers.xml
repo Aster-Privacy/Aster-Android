@@ -76,4 +76,11 @@
     <string name="family_request_binds">Se esta alteração for aplicada, os limites da família para o Lixo e o Spam aplicam-se a si, mesmo que os tenha recusado antes. O correio que ultrapasse esses limites é então eliminado permanentemente da sua conta.</string>
     <string name="family_request_not_enforced">%1$s: esta definição é guardada, mas o Aster Mail não a impõe.</string>
     <string name="family_request_filter_not_applied">Este filtro é guardado, mas o Aster Mail não o aplica ao correio recebido.</string>
+    <string name="family_plan_policy_join">Este plano tem definições de segurança ou filtros de correio. Se aderir, aceita-os.</string>
+    <string name="family_plan_policy_title">Segurança e filtros de correio do plano</string>
+    <string name="family_plan_policy_ask">Reveja as definições de segurança e os filtros de correio do plano. As definições novas ou mais restritivas só se aplicam a si depois de as aceitar.</string>
+    <string name="family_plan_policy_accepted">Aceitou as definições de segurança e os filtros de correio do plano.</string>
+    <string name="family_plan_policy_declined">Recusou estas definições e filtros. O que aceitou anteriormente mantém-se.</string>
+    <string name="family_plan_policy_changed">As definições mudaram, por isso a sua resposta não foi guardada. Reveja-as e responda novamente.</string>
+    <string name="family_plan_filters_not_applied">Estes filtros são guardados, mas o Aster Mail não os aplica ao correio recebido.</string>
 </resources>

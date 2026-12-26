@@ -76,4 +76,11 @@
     <string name="family_request_binds">Se questa modifica viene applicata, i limiti della famiglia per Cestino e Spam si applicano a te, anche se in precedenza li hai rifiutati. Le email che superano quei limiti vengono quindi eliminate definitivamente dal tuo account.</string>
     <string name="family_request_not_enforced">%1$s: questa impostazione viene salvata, ma Aster Mail non la fa rispettare.</string>
     <string name="family_request_filter_not_applied">Questo filtro viene salvato, ma Aster Mail non lo applica alle email in arrivo.</string>
+    <string name="family_plan_policy_join">Questo piano ha impostazioni di sicurezza o filtri di posta. Se partecipi, li accetti.</string>
+    <string name="family_plan_policy_title">Sicurezza e filtri di posta del piano</string>
+    <string name="family_plan_policy_ask">Esamina le impostazioni di sicurezza e i filtri di posta del piano. Le impostazioni nuove o più restrittive si applicano a te solo dopo che le accetti.</string>
+    <string name="family_plan_policy_accepted">Hai accettato le impostazioni di sicurezza e i filtri di posta del piano.</string>
+    <string name="family_plan_policy_declined">Hai rifiutato queste impostazioni e questi filtri. Quanto hai accettato in precedenza resta valido.</string>
+    <string name="family_plan_policy_changed">Le impostazioni sono cambiate, quindi la tua risposta non è stata salvata. Esaminale, poi rispondi di nuovo.</string>
+    <string name="family_plan_filters_not_applied">Questi filtri vengono salvati, ma Aster Mail non li applica alle email in arrivo.</string>
 </resources>

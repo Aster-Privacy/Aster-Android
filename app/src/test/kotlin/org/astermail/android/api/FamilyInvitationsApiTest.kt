@@ -191,6 +191,47 @@ class FamilyInvitationsApiTest {
     }
 
     @Test
+    fun reads_the_plan_settings_of_an_invitation() = runBlocking {
+        body = """{"invitations":[{"state":"ready","id":"abc","account_address":"me@example.org",
+            "plan_policy":{"filters":[{"id":"f1","name":"Block","description":null,"filter_type":"sender",
+            "field":"from","operator":"contains","value":"example.net","action":"block","applies_to":"all",
+            "priority":0}],"security":{"require_2fa":true,"require_2fa_grace_days":7,"allow_imap_smtp":true,
+            "max_sessions_per_member":null,"session_timeout_hours":12,"block_external_forwarding":false},
+            "payload_hash":"abc123"}}]}"""
+        val policy = api().list_invitations().invitations.single().plan_policy
+        assertEquals("abc123", policy?.payload_hash)
+        assertEquals("example.net", policy?.filters?.single()?.value)
+        assertEquals(12, policy?.security?.session_timeout_hours)
+    }
+
+    @Test
+    fun joining_and_accepting_send_the_plan_settings_hash() = runBlocking {
+        body = """{"family_group_id":"g","plan_code":"family","allocated_storage_bytes":0}"""
+        api().join_with_link("invite-link-for-tests", true, null, null, "abc123") { true }
+        api().accept_invitation("abc", true, null, null, "abc123") { true }
+        assertEquals(
+            listOf(
+                """{"token":"invite-link-for-tests","confirmed":true,"accepted_policy_hash":"abc123"}""",
+                """{"confirmed":true,"accepted_policy_hash":"abc123"}""",
+            ),
+            family_calls.map { it.body.readUtf8() },
+        )
+    }
+
+    @Test
+    fun member_plan_settings_are_read_and_answered() = runBlocking {
+        body = """{"current":{"filters":[],"security":{"require_2fa":true}},"payload_hash":"abc123",
+            "state":null,"needs_answer":true,"accepted":null}"""
+        assertTrue(api().member_plan_policy().needs_answer)
+        api().answer_plan_policy("abc123", false) { true }
+        assertEquals(
+            listOf("/api/payments/v1/family/member/plan-policy", "/api/payments/v1/family/member/plan-policy/answer"),
+            family_calls.map { it.path },
+        )
+        assertEquals("""{"payload_hash":"abc123","accepted":false}""", family_calls.last().body.readUtf8())
+    }
+
+    @Test
     fun reads_requests_from_an_older_server() = runBlocking {
         body = """[{"id":"r1","kind":"retention_policy","description":"Note","admin_username":"sam",
             "created_at":"2026-12-01T00:00:00Z","expires_at":"2026-12-08T00:00:00Z","responded":false,"accepted":null}]"""

@@ -131,4 +131,8 @@ internal fun confirm_reasons(invitation: FamilyInvitation): List<String> = build
         addAll(rule_lines(rule))
         addAll(accept_lines(rule))
     }
+    invitation.plan_policy?.takeIf { !it.is_empty }?.let { policy ->
+        add(stringResource(R.string.family_plan_policy_join))
+        addAll(plan_policy_lines(policy))
+    }
 }

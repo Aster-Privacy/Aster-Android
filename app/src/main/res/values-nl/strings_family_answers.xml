@@ -76,4 +76,11 @@
     <string name="family_request_binds">Als deze wijziging wordt toegepast, gelden de limieten van het gezin voor Prullenbak en Spam voor jou, ook als je ze eerder hebt geweigerd. E-mail die ouder is dan die limieten wordt dan definitief uit je account verwijderd.</string>
     <string name="family_request_not_enforced">%1$s: deze instelling wordt opgeslagen, maar Aster Mail dwingt die niet af.</string>
     <string name="family_request_filter_not_applied">Dit filter wordt opgeslagen, maar Aster Mail past het niet toe op inkomende e-mail.</string>
+    <string name="family_plan_policy_join">Dit abonnement heeft beveiligingsinstellingen of e-mailfilters. Als je deelneemt, accepteer je die.</string>
+    <string name="family_plan_policy_title">Beveiliging en e-mailfilters van het abonnement</string>
+    <string name="family_plan_policy_ask">Bekijk de beveiligingsinstellingen en e-mailfilters van het abonnement. Nieuwe of strengere instellingen gelden pas voor je nadat je ze accepteert.</string>
+    <string name="family_plan_policy_accepted">Je hebt de beveiligingsinstellingen en e-mailfilters van het abonnement geaccepteerd.</string>
+    <string name="family_plan_policy_declined">Je hebt deze instellingen en filters geweigerd. Wat je eerder hebt geaccepteerd, blijft gelden.</string>
+    <string name="family_plan_policy_changed">De instellingen zijn gewijzigd, dus je antwoord is niet opgeslagen. Bekijk ze en antwoord opnieuw.</string>
+    <string name="family_plan_filters_not_applied">Deze filters worden opgeslagen, maar Aster Mail past ze niet toe op inkomende e-mail.</string>
 </resources>

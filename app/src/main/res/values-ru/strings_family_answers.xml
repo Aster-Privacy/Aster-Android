@@ -76,4 +76,11 @@
     <string name="family_request_binds">Если это изменение будет применено, семейные сроки для корзины и спама будут действовать для вас, даже если ранее вы от них отказались. Тогда письма старше этих сроков безвозвратно удаляются из вашего аккаунта.</string>
     <string name="family_request_not_enforced">%1$s: эта настройка сохраняется, но Aster Mail не обеспечивает её соблюдение.</string>
     <string name="family_request_filter_not_applied">Этот фильтр сохраняется, но Aster Mail не применяет его к входящим письмам.</string>
+    <string name="family_plan_policy_join">В этом тарифе есть настройки безопасности или фильтры почты. Вступая, вы принимаете их.</string>
+    <string name="family_plan_policy_title">Безопасность и фильтры почты тарифа</string>
+    <string name="family_plan_policy_ask">Просмотрите настройки безопасности и фильтры почты тарифа. Новые или более строгие настройки действуют для вас только после того, как вы их примете.</string>
+    <string name="family_plan_policy_accepted">Вы приняли настройки безопасности и фильтры почты тарифа.</string>
+    <string name="family_plan_policy_declined">Вы отклонили эти настройки и фильтры. То, что вы приняли ранее, остается в силе.</string>
+    <string name="family_plan_policy_changed">Настройки изменились, поэтому ваш ответ не сохранен. Просмотрите их и ответьте снова.</string>
+    <string name="family_plan_filters_not_applied">Эти фильтры сохраняются, но Aster Mail не применяет их к входящим письмам.</string>
 </resources>

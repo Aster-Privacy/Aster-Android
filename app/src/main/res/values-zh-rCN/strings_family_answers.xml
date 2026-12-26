@@ -76,4 +76,11 @@
     <string name="family_request_binds">如果应用此更改，家庭针对已删除邮件和垃圾邮件的期限会适用于您，即使您之前拒绝过。届时，超过这些期限的邮件将从您的账户中永久删除。</string>
     <string name="family_request_not_enforced">%1$s：此设置会被保存，但 Aster Mail 不会强制执行。</string>
     <string name="family_request_filter_not_applied">此过滤器会被保存，但 Aster Mail 不会将其应用于收到的邮件。</string>
+    <string name="family_plan_policy_join">此套餐设有安全设置或邮件过滤器。加入即表示您接受这些内容。</string>
+    <string name="family_plan_policy_title">套餐安全设置和邮件过滤器</string>
+    <string name="family_plan_policy_ask">请查看套餐的安全设置和邮件过滤器。新增或更严格的设置只有在您接受后才对您生效。</string>
+    <string name="family_plan_policy_accepted">您已接受套餐的安全设置和邮件过滤器。</string>
+    <string name="family_plan_policy_declined">您已拒绝这些设置和过滤器。您之前接受的内容保持不变。</string>
+    <string name="family_plan_policy_changed">设置已更改，因此您的答复未保存。请查看后重新答复。</string>
+    <string name="family_plan_filters_not_applied">这些过滤器会被保存，但 Aster Mail 不会将其应用于收到的邮件。</string>
 </resources>

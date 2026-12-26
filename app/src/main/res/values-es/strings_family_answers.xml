@@ -76,4 +76,11 @@
     <string name="family_request_binds">Si se aplica este cambio, los límites de la familia para la papelera y el spam se aplican a tu cuenta, aunque los hayas rechazado antes. El correo que supere esos límites se elimina entonces de tu cuenta de forma permanente.</string>
     <string name="family_request_not_enforced">%1$s: este ajuste se guarda, pero Aster Mail no lo hace cumplir.</string>
     <string name="family_request_filter_not_applied">Este filtro se guarda, pero Aster Mail no lo aplica al correo entrante.</string>
+    <string name="family_plan_policy_join">Este plan tiene ajustes de seguridad o filtros de correo. Si te unes, los aceptas.</string>
+    <string name="family_plan_policy_title">Seguridad y filtros de correo del plan</string>
+    <string name="family_plan_policy_ask">Revisa los ajustes de seguridad y los filtros de correo del plan. Los ajustes nuevos o más estrictos solo se te aplican cuando los aceptas.</string>
+    <string name="family_plan_policy_accepted">Aceptaste los ajustes de seguridad y los filtros de correo del plan.</string>
+    <string name="family_plan_policy_declined">Rechazaste estos ajustes y filtros. Lo que aceptaste antes se mantiene.</string>
+    <string name="family_plan_policy_changed">Los ajustes cambiaron, así que tu respuesta no se guardó. Revísalos y vuelve a responder.</string>
+    <string name="family_plan_filters_not_applied">Estos filtros se guardan, pero Aster Mail no los aplica al correo entrante.</string>
 </resources>

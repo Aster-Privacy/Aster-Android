@@ -34,6 +34,9 @@ import org.astermail.android.api.family.FamilyConsentRequest
 import org.astermail.android.api.family.FamilyInvitation
 import org.astermail.android.api.family.FamilyInvitePreview
 import org.astermail.android.api.family.FamilyJoined
+import org.astermail.android.api.family.FamilySecurityPolicy
+import org.astermail.android.api.family.FamilyPlanPolicy
+import org.astermail.android.api.family.FamilyMemberPlanPolicy
 import org.astermail.android.api.family.FamilyMemberRetention
 import org.astermail.android.api.family.FamilyRetentionRule
 import org.astermail.android.api.family.ListFamilyInvitationsResponse
@@ -55,6 +58,9 @@ class FamilyAnswersControllerTest {
         var rule_answer: (Boolean) -> FamilyMemberRetention = { error("unused") }
         var request_answer: () -> Unit = {}
         var gate: CompletableDeferred<Unit>? = null
+        var plan: () -> FamilyMemberPlanPolicy = { throw ApiError.NotFoundError }
+        var plan_answer: (Boolean) -> FamilyMemberPlanPolicy = { error("unused") }
+        val plan_answers = mutableListOf<Pair<String, Boolean>>()
         val rule_answers = mutableListOf<Pair<Long, Boolean>>()
         val request_answers = mutableListOf<Triple<String, Boolean, String?>>()
 
@@ -69,6 +75,7 @@ class FamilyAnswersControllerTest {
             confirmed: Boolean?,
             accepted_rule_version: Long?,
             ending_plans_key: String?,
+            accepted_policy_hash: String?,
             still_current: () -> Boolean,
         ): FamilyJoined = error("unused")
         override suspend fun accept_invitation(
@@ -76,6 +83,7 @@ class FamilyAnswersControllerTest {
             confirmed: Boolean,
             accepted_rule_version: Long?,
             ending_plans_key: String?,
+            accepted_policy_hash: String?,
             still_current: () -> Boolean,
         ): FamilyJoined = error("unused")
         override suspend fun decline_invitation(id: String, still_current: () -> Boolean) = error("unused")
@@ -85,6 +93,18 @@ class FamilyAnswersControllerTest {
         override suspend fun member_retention(): FamilyMemberRetention = policy()
 
         override suspend fun list_consent_requests(): List<FamilyConsentRequest> = requests()
+
+        override suspend fun member_plan_policy(): FamilyMemberPlanPolicy = plan()
+
+        override suspend fun answer_plan_policy(
+            payload_hash: String,
+            accepted: Boolean,
+            still_current: () -> Boolean,
+        ): FamilyMemberPlanPolicy {
+            if (!still_current()) throw FamilyAccountChanged()
+            plan_answers += payload_hash to accepted
+            return plan_answer(accepted)
+        }
 
         override suspend fun answer_retention(
             version: Long,
@@ -134,6 +154,44 @@ class FamilyAnswersControllerTest {
     private fun TestScope.answer(h: harness, accepted: Boolean) {
         h.controller.answer_request(h.state.shown_requests.single(), accepted)
         advanceUntilIdle()
+    }
+
+    private fun member_plan(hash: String, state: String? = null) = FamilyMemberPlanPolicy(
+        current = FamilyPlanPolicy(security = FamilySecurityPolicy(require_2fa = true)),
+        payload_hash = hash,
+        state = state,
+        needs_answer = state == null,
+    )
+
+    @Test
+    fun plan_settings_are_accepted_with_the_hash_that_was_shown() = check { h ->
+        h.api.plan = { member_plan("first") }
+        h.api.plan_answer = { member_plan("first", state = "accepted") }
+        load(h)
+        h.controller.answer_plan(h.state.shown_plan!!, true)
+        advanceUntilIdle()
+        assertEquals(listOf("first" to true), h.api.plan_answers)
+        assertEquals("accepted", h.state.shown_plan?.state)
+    }
+
+    @Test
+    fun changed_plan_settings_are_shown_and_asked_again() = check { h ->
+        h.api.plan = { member_plan("first") }
+        load(h)
+        h.api.plan = { member_plan("second") }
+        h.api.plan_answer = { throw ApiError.Conflict("changed", "FAMILY_POLICY_CHANGED") }
+        h.controller.answer_plan(h.state.shown_plan!!, true)
+        advanceUntilIdle()
+        assertEquals("second", h.state.shown_plan?.payload_hash)
+        assertEquals(family_answer_notice.plan_changed, h.notice)
+        assertEquals(listOf("first" to true), h.api.plan_answers)
+    }
+
+    @Test
+    fun a_server_without_plan_settings_is_not_an_error() = check { h ->
+        load(h)
+        assertNull(h.state.shown_plan)
+        assertFalse(h.state.load_failed)
     }
 
     @Test

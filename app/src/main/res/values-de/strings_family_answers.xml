@@ -76,4 +76,11 @@
     <string name="family_request_binds">Wenn diese Änderung angewendet wird, gelten die Fristen der Familie für Papierkorb und Spam für Sie, auch wenn Sie sie früher abgelehnt haben. E-Mails, die älter als diese Fristen sind, werden dann endgültig aus Ihrem Konto gelöscht.</string>
     <string name="family_request_not_enforced">%1$s: Diese Einstellung wird gespeichert, aber von Aster Mail nicht durchgesetzt.</string>
     <string name="family_request_filter_not_applied">Dieser Filter wird gespeichert, aber von Aster Mail nicht auf eingehende E-Mails angewendet.</string>
+    <string name="family_plan_policy_join">Dieser Tarif enthält Sicherheitseinstellungen oder E-Mail-Filter. Wenn Sie beitreten, nehmen Sie sie an.</string>
+    <string name="family_plan_policy_title">Sicherheit und E-Mail-Filter des Tarifs</string>
+    <string name="family_plan_policy_ask">Prüfen Sie die Sicherheitseinstellungen und E-Mail-Filter des Tarifs. Neue oder strengere Einstellungen gelten für Sie erst, wenn Sie sie annehmen.</string>
+    <string name="family_plan_policy_accepted">Sie haben die Sicherheitseinstellungen und E-Mail-Filter des Tarifs angenommen.</string>
+    <string name="family_plan_policy_declined">Sie haben diese Einstellungen und Filter abgelehnt. Was Sie zuvor angenommen haben, gilt weiterhin.</string>
+    <string name="family_plan_policy_changed">Die Einstellungen wurden geändert, daher wurde Ihre Antwort nicht gespeichert. Prüfen Sie sie und antworten Sie dann erneut.</string>
+    <string name="family_plan_filters_not_applied">Diese Filter werden gespeichert, aber von Aster Mail nicht auf eingehende E-Mails angewendet.</string>
 </resources>

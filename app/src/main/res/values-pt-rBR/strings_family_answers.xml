@@ -76,4 +76,11 @@
     <string name="family_request_binds">Se esta alteração for aplicada, os limites da família para a Lixeira e o Spam se aplicam a você, mesmo que você os tenha recusado antes. Os e-mails que passarem desses limites são então excluídos permanentemente da sua conta.</string>
     <string name="family_request_not_enforced">%1$s: esta configuração é salva, mas o Aster Mail não a impõe.</string>
     <string name="family_request_filter_not_applied">Este filtro é salvo, mas o Aster Mail não o aplica aos e-mails recebidos.</string>
+    <string name="family_plan_policy_join">Este plano tem configurações de segurança ou filtros de e-mail. Ao entrar, você os aceita.</string>
+    <string name="family_plan_policy_title">Segurança e filtros de e-mail do plano</string>
+    <string name="family_plan_policy_ask">Analise as configurações de segurança e os filtros de e-mail do plano. Configurações novas ou mais rígidas só valem para você depois que você as aceita.</string>
+    <string name="family_plan_policy_accepted">Você aceitou as configurações de segurança e os filtros de e-mail do plano.</string>
+    <string name="family_plan_policy_declined">Você recusou essas configurações e filtros. O que você aceitou antes continua valendo.</string>
+    <string name="family_plan_policy_changed">As configurações mudaram, por isso sua resposta não foi salva. Analise-as e responda novamente.</string>
+    <string name="family_plan_filters_not_applied">Estes filtros são salvos, mas o Aster Mail não os aplica aos e-mails recebidos.</string>
 </resources>

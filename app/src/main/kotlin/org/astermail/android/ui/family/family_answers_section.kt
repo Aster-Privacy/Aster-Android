@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.astermail.android.R
 import org.astermail.android.api.family.FamilyConsentRequest
+import org.astermail.android.api.family.FamilyMemberPlanPolicy
 import org.astermail.android.api.family.FamilyRetentionRule
 import org.astermail.android.design.AsterMaterial
 import org.astermail.android.design.AsterSpacing
@@ -53,6 +54,7 @@ import org.astermail.android.family.FamilyAnswersController
 import org.astermail.android.family.FamilyAnswersViewModel
 import org.astermail.android.family.consent_change
 import org.astermail.android.family.family_answers_state
+import org.astermail.android.family.family_rule_states
 import org.astermail.android.family.is_open
 import org.astermail.android.family.is_withdrawn
 import org.astermail.android.family.read_consent_change
@@ -67,6 +69,7 @@ internal class family_answer_actions(
     val on_answer: (FamilyConsentRequest, Boolean) -> Unit,
     val on_dismiss: (FamilyConsentRequest) -> Unit,
     val on_retry: () -> Unit,
+    val on_answer_plan: (FamilyMemberPlanPolicy, Boolean) -> Unit,
 )
 
 @Composable
@@ -89,6 +92,7 @@ internal fun family_answers_section(vm: FamilyAnswersViewModel, joined_serial: I
             on_answer = vm.controller::answer_request,
             on_dismiss = vm.controller::dismiss_request,
             on_retry = vm.controller::refresh,
+            on_answer_plan = vm.controller::answer_plan,
         )
     }
     family_answers_content(state, actions)
@@ -98,14 +102,16 @@ internal fun family_answers_section(vm: FamilyAnswersViewModel, joined_serial: I
 internal fun family_answers_content(state: family_answers_state, actions: family_answer_actions) {
     val rule = state.shown_rule
     val requests = state.shown_requests
+    val plan = state.shown_plan
     val message = state.message
     val message_line = message?.let { stringResource(notice_text(it.notice)) }
     val has_target = when (message?.target) {
         null -> false
         FamilyAnswersController.rule_target -> rule != null
+        FamilyAnswersController.plan_target -> plan != null
         else -> requests.any { it.id == message?.target }
     }
-    if (rule == null && requests.isEmpty() && message == null && !state.load_failed) return
+    if (rule == null && plan == null && requests.isEmpty() && message == null && !state.load_failed) return
 
     section_label(stringResource(R.string.family_answers_section))
     Column(verticalArrangement = Arrangement.spacedBy(AsterSpacing.md)) {
@@ -115,6 +121,14 @@ internal fun family_answers_content(state: family_answers_state, actions: family
                 rule = rule,
                 message = message_line.takeIf { message?.target == FamilyAnswersController.rule_target },
                 actions = actions,
+            )
+        }
+        if (plan != null) {
+            plan_card(
+                plan = plan,
+                is_busy = state.busy_target == FamilyAnswersController.plan_target,
+                message = message_line.takeIf { message?.target == FamilyAnswersController.plan_target },
+                on_answer = { accepted -> actions.on_answer_plan(plan, accepted) },
             )
         }
         requests.forEach { request ->
@@ -174,6 +188,36 @@ private fun rule_card(
                     can_accept = true,
                     on_accept = { actions.on_accept_rule(open_rule) },
                     on_decline = { actions.on_decline_rule(open_rule) },
+                )
+            }
+        },
+    )
+}
+
+@Composable
+private fun plan_card(
+    plan: FamilyMemberPlanPolicy,
+    is_busy: Boolean,
+    message: String?,
+    on_answer: (Boolean) -> Unit,
+) {
+    val status = when {
+        plan.needs_answer -> R.string.family_plan_policy_ask
+        plan.state == family_rule_states.accepted -> R.string.family_plan_policy_accepted
+        else -> R.string.family_plan_policy_declined
+    }
+    answer_card(
+        title = stringResource(R.string.family_plan_policy_title),
+        lines = listOf(stringResource(status)) + plan_policy_lines(plan.current) + listOfNotNull(message),
+        buttons = if (!plan.needs_answer) {
+            null
+        } else {
+            {
+                invite_buttons(
+                    is_busy = is_busy,
+                    can_accept = true,
+                    on_accept = { on_answer(true) },
+                    on_decline = { on_answer(false) },
                 )
             }
         },

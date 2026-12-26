@@ -76,4 +76,11 @@
     <string name="family_request_binds">Jeśli ta zmiana zostanie zastosowana, limity rodziny dla Kosza i Spamu będą obowiązywać na Twoim koncie, nawet jeśli wcześniej zostały przez Ciebie odrzucone. Wiadomości starsze niż te limity są wtedy trwale usuwane z Twojego konta.</string>
     <string name="family_request_not_enforced">%1$s: to ustawienie jest zapisywane, ale Aster Mail go nie egzekwuje.</string>
     <string name="family_request_filter_not_applied">Ten filtr jest zapisywany, ale Aster Mail nie stosuje go do wiadomości przychodzących.</string>
+    <string name="family_plan_policy_join">Ten plan ma ustawienia zabezpieczeń lub filtry poczty. Dołączając, akceptujesz je.</string>
+    <string name="family_plan_policy_title">Zabezpieczenia i filtry poczty w planie</string>
+    <string name="family_plan_policy_ask">Sprawdź ustawienia zabezpieczeń i filtry poczty w planie. Nowe lub bardziej rygorystyczne ustawienia obowiązują Cię dopiero po ich zaakceptowaniu.</string>
+    <string name="family_plan_policy_accepted">Akceptujesz ustawienia zabezpieczeń i filtry poczty w planie.</string>
+    <string name="family_plan_policy_declined">Te ustawienia i filtry zostały przez Ciebie odrzucone. To, co już obowiązuje po Twojej akceptacji, pozostaje bez zmian.</string>
+    <string name="family_plan_policy_changed">Ustawienia się zmieniły, więc Twoja odpowiedź nie została zapisana. Sprawdź je i odpowiedz ponownie.</string>
+    <string name="family_plan_filters_not_applied">Te filtry są zapisywane, ale Aster Mail nie stosuje ich do wiadomości przychodzących.</string>
 </resources>

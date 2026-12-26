@@ -76,4 +76,11 @@
     <string name="family_request_binds">إذا طُبّق هذا التغيير، فستُطبَّق حدود العائلة لسلة المهملات والبريد العشوائي عليك، حتى إن كنت قد رفضتها سابقًا. وعندها يُحذف البريد الأقدم من تلك الحدود نهائيًا من حسابك.</string>
     <string name="family_request_not_enforced">%1$s: يُحفظ هذا الإعداد، لكن Aster Mail لا يفرضه.</string>
     <string name="family_request_filter_not_applied">يُحفظ عامل التصفية هذا، لكن Aster Mail لا يطبّقه على البريد الوارد.</string>
+    <string name="family_plan_policy_join">تتضمن هذه الخطة إعدادات أمان أو عوامل تصفية للبريد. إذا انضممت، فأنت تقبلها.</string>
+    <string name="family_plan_policy_title">أمان الخطة وعوامل تصفية البريد</string>
+    <string name="family_plan_policy_ask">راجع إعدادات الأمان وعوامل تصفية البريد الخاصة بالخطة. لا تنطبق عليك الإعدادات الجديدة أو الأكثر صرامة إلا بعد قبولها.</string>
+    <string name="family_plan_policy_accepted">لقد قبلت إعدادات الأمان وعوامل تصفية البريد الخاصة بالخطة.</string>
+    <string name="family_plan_policy_declined">لقد رفضت هذه الإعدادات وعوامل التصفية. يبقى ما قبلته سابقًا ساريًا.</string>
+    <string name="family_plan_policy_changed">تغيّرت الإعدادات، لذلك لم تُحفظ إجابتك. راجعها، ثم أجب مرة أخرى.</string>
+    <string name="family_plan_filters_not_applied">تُحفظ عوامل التصفية هذه، لكن Aster Mail لا يطبّقها على البريد الوارد.</string>
 </resources>

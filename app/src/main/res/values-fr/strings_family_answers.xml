@@ -76,4 +76,11 @@
     <string name="family_request_binds">Si cette modification est appliquée, les limites de la famille pour la corbeille et les indésirables s\'appliquent à vous, même si vous les avez refusées auparavant. Les e-mails qui dépassent ces limites sont alors supprimés définitivement de votre compte.</string>
     <string name="family_request_not_enforced">%1$s : ce réglage est enregistré, mais Aster Mail ne le fait pas respecter.</string>
     <string name="family_request_filter_not_applied">Ce filtre est enregistré, mais Aster Mail ne l\'applique pas aux e-mails entrants.</string>
+    <string name="family_plan_policy_join">Ce forfait comporte des réglages de sécurité ou des filtres d\'e-mails. En rejoignant la famille, vous les acceptez.</string>
+    <string name="family_plan_policy_title">Sécurité et filtres d\'e-mails du forfait</string>
+    <string name="family_plan_policy_ask">Consultez les réglages de sécurité et les filtres d\'e-mails du forfait. Les réglages nouveaux ou plus stricts ne s\'appliquent à vous qu\'une fois acceptés.</string>
+    <string name="family_plan_policy_accepted">Vous avez accepté les réglages de sécurité et les filtres d\'e-mails du forfait.</string>
+    <string name="family_plan_policy_declined">Vous avez refusé ces réglages et ces filtres. Ce que vous avez accepté auparavant reste en place.</string>
+    <string name="family_plan_policy_changed">Les réglages ont changé, votre réponse n\'a donc pas été enregistrée. Consultez-les, puis répondez à nouveau.</string>
+    <string name="family_plan_filters_not_applied">Ces filtres sont enregistrés, mais Aster Mail ne les applique pas aux e-mails entrants.</string>
 </resources>

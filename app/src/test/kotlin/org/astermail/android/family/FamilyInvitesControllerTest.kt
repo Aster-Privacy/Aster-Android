@@ -27,13 +27,16 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.astermail.android.api.ApiError
+import org.astermail.android.api.family.FAMILY_POLICY_CHANGED_CODE
 import org.astermail.android.api.family.FamilyAccountChanged
 import org.astermail.android.api.family.FamilyApi
 import org.astermail.android.api.family.FamilyInvitation
 import org.astermail.android.api.family.FamilyInvitePreview
 import org.astermail.android.api.family.FamilyJoined
+import org.astermail.android.api.family.FamilyPlanPolicy
 import org.astermail.android.api.family.FamilyReplacedPlan
 import org.astermail.android.api.family.FamilyRetentionRule
+import org.astermail.android.api.family.FamilySecurityPolicy
 import org.astermail.android.api.family.ListFamilyInvitationsResponse
 import org.astermail.android.api.family.ListReservationsResponse
 import org.astermail.android.api.family.RegenerateClaimLinkResponse
@@ -74,6 +77,8 @@ class FamilyInvitesControllerTest {
         val accept_versions = mutableListOf<Long?>()
         val join_keys = mutableListOf<String?>()
         val accept_keys = mutableListOf<String?>()
+        val join_policies = mutableListOf<String?>()
+        val accept_policies = mutableListOf<String?>()
 
         override suspend fun list_reservations(): ListReservationsResponse = error("unused")
         override suspend fun release_reservation(id: String) = error("unused")
@@ -97,6 +102,7 @@ class FamilyInvitesControllerTest {
             confirmed: Boolean?,
             accepted_rule_version: Long?,
             ending_plans_key: String?,
+            accepted_policy_hash: String?,
             still_current: () -> Boolean,
         ): FamilyJoined {
             gate?.await()
@@ -104,6 +110,7 @@ class FamilyInvitesControllerTest {
             joins += confirmed
             join_versions += accepted_rule_version
             join_keys += ending_plans_key
+            join_policies += accepted_policy_hash
             return answer()
         }
 
@@ -112,6 +119,7 @@ class FamilyInvitesControllerTest {
             confirmed: Boolean,
             accepted_rule_version: Long?,
             ending_plans_key: String?,
+            accepted_policy_hash: String?,
             still_current: () -> Boolean,
         ): FamilyJoined {
             gate?.await()
@@ -119,6 +127,7 @@ class FamilyInvitesControllerTest {
             accepts += id to confirmed
             accept_versions += accepted_rule_version
             accept_keys += ending_plans_key
+            accept_policies += accepted_policy_hash
             return answer()
         }
 
@@ -1096,7 +1105,51 @@ class FamilyInvitesControllerTest {
         assertEquals(listOf<Long?>(3L, 3L), h.api.accept_versions)
     }
 
+    @Test
+    fun a_link_with_plan_settings_shows_them_before_joining_and_sends_their_hash() = check { h ->
+        h.api.status = { invitation(policy = first_policy) }
+        h.open()
+        advanceUntilIdle()
+        assertTrue(h.prompt is family_invite_prompt.confirm)
+        assertTrue(h.api.joins.isEmpty())
+        h.controller.confirm()
+        advanceUntilIdle()
+        assertEquals(listOf<String?>("first"), h.api.join_policies)
+    }
+
+    @Test
+    fun a_listed_invitation_with_plan_settings_is_reviewed_before_accepting() = check { h ->
+        val listed = invitation(policy = first_policy)
+        h.api.invitations = listOf(listed)
+        h.api.status = { listed }
+        h.controller.refresh(force = true)
+        advanceUntilIdle()
+        h.controller.accept("invite")
+        advanceUntilIdle()
+        assertTrue(h.prompt is family_invite_prompt.confirm)
+        assertTrue(h.api.accepts.isEmpty())
+        h.controller.confirm()
+        advanceUntilIdle()
+        assertEquals(listOf<String?>("first"), h.api.accept_policies)
+    }
+
+    @Test
+    fun changed_plan_settings_are_shown_again_and_not_resent() = check { h ->
+        h.api.status = { invitation(policy = first_policy) }
+        h.open()
+        advanceUntilIdle()
+        h.api.status = { invitation(policy = second_policy) }
+        h.api.answer = { throw ApiError.Conflict("changed", FAMILY_POLICY_CHANGED_CODE) }
+        h.controller.confirm()
+        advanceUntilIdle()
+        assertEquals(second_policy, (h.prompt as family_invite_prompt.confirm).invitation.plan_policy)
+        assertEquals(listOf<String?>("first"), h.api.join_policies)
+    }
+
     companion object {
+        val first_policy = FamilyPlanPolicy(security = FamilySecurityPolicy(require_2fa = true), payload_hash = "first")
+        val second_policy = FamilyPlanPolicy(security = FamilySecurityPolicy(require_2fa = true), payload_hash = "second")
+
         val first_rule = FamilyRetentionRule(version = 3, trash_days = 30, spam_days = null)
         val second_rule = FamilyRetentionRule(version = 4, trash_days = 7, spam_days = null)
 
@@ -1107,6 +1160,7 @@ class FamilyInvitesControllerTest {
             needs_confirmation: Boolean = false,
             replaces: FamilyReplacedPlan? = null,
             rule: FamilyRetentionRule? = null,
+            policy: FamilyPlanPolicy? = null,
         ) = FamilyInvitation(
             state = state,
             id = "invite",
@@ -1117,6 +1171,7 @@ class FamilyInvitesControllerTest {
             needs_confirmation = needs_confirmation,
             replaces_plan = replaces,
             retention_rule = rule,
+            plan_policy = policy,
         )
     }
 }

@@ -27,6 +27,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import org.astermail.android.R
 import org.astermail.android.api.family.FamilyConsentRequest
+import org.astermail.android.api.family.FamilyPlanPolicy
 import org.astermail.android.api.family.FamilyRetentionRule
 import org.astermail.android.family.consent_change
 import org.astermail.android.family.consent_field
@@ -35,7 +36,10 @@ import org.astermail.android.family.consent_value
 import org.astermail.android.family.family_answer_notice
 import org.astermail.android.family.family_answers_state
 import org.astermail.android.family.family_rule_states
+import org.astermail.android.family.filter_lines
+import org.astermail.android.family.is_not_enforced
 import org.astermail.android.family.is_withdrawn
+import org.astermail.android.family.security_lines
 
 @Composable
 internal fun rule_lines(rule: FamilyRetentionRule): List<String> = listOf(
@@ -79,6 +83,7 @@ internal fun notice_text(notice: family_answer_notice): Int = when (notice) {
     family_answer_notice.consent_settled -> R.string.family_answers_settled
     family_answer_notice.consent_accepted -> R.string.family_answers_accepted
     family_answer_notice.consent_declined -> R.string.family_answers_declined
+    family_answer_notice.plan_changed -> R.string.family_plan_policy_changed
 }
 
 @StringRes
@@ -103,6 +108,20 @@ internal fun change_text(change: consent_change): List<String> = when (change) {
     is consent_change.lines -> change.items.map { change_line(it) }
     consent_change.no_details -> listOf(stringResource(R.string.family_answers_no_details))
     consent_change.unreadable -> listOf(stringResource(R.string.family_answers_unreadable))
+}
+
+@Composable
+internal fun plan_policy_lines(policy: FamilyPlanPolicy): List<String> = buildList {
+    security_lines(policy.security).forEach { line ->
+        add(change_line(line))
+        if (is_not_enforced(line)) {
+            add(stringResource(R.string.family_request_not_enforced, stringResource(field_label(line.field))))
+        }
+    }
+    policy.filters.forEach { filter ->
+        add(filter_lines(filter).map { change_line(it) }.joinToString("\n"))
+    }
+    if (policy.filters.isNotEmpty()) add(stringResource(R.string.family_plan_filters_not_applied))
 }
 
 @Composable

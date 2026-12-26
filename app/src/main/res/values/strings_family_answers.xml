@@ -76,4 +76,11 @@
     <string name="family_request_binds">If this change is applied, the family\'s limits for Trash and Spam apply to you, even if you declined them earlier. Mail older than those limits is then permanently deleted from your account.</string>
     <string name="family_request_not_enforced">%1$s: this setting is saved, but Aster Mail doesn\'t enforce it.</string>
     <string name="family_request_filter_not_applied">This filter is saved, but Aster Mail doesn\'t apply it to incoming mail.</string>
+    <string name="family_plan_policy_join">This plan has security settings or mail filters. If you join, you accept them.</string>
+    <string name="family_plan_policy_title">Plan security and mail filters</string>
+    <string name="family_plan_policy_ask">Review the plan\'s security settings and mail filters. New or stricter settings apply to you only after you accept them.</string>
+    <string name="family_plan_policy_accepted">You accepted the plan\'s security settings and mail filters.</string>
+    <string name="family_plan_policy_declined">You declined these settings and filters. Anything you accepted earlier stays in place.</string>
+    <string name="family_plan_policy_changed">The settings changed, so your answer wasn\'t saved. Review them, then answer again.</string>
+    <string name="family_plan_filters_not_applied">These filters are saved, but Aster Mail doesn\'t apply them to incoming mail.</string>
 </resources>

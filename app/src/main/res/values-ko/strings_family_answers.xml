@@ -76,4 +76,11 @@
     <string name="family_request_binds">이 변경 사항이 적용되면 이전에 거절했더라도 휴지통과 스팸에 대한 가족의 기한이 적용됩니다. 그러면 그 기한보다 오래된 메일이 계정에서 영구적으로 삭제됩니다.</string>
     <string name="family_request_not_enforced">%1$s: 이 설정은 저장되지만 Aster Mail에서 강제로 적용하지 않습니다.</string>
     <string name="family_request_filter_not_applied">이 필터는 저장되지만 Aster Mail에서 수신 메일에 적용하지 않습니다.</string>
+    <string name="family_plan_policy_join">이 요금제에는 보안 설정 또는 메일 필터가 있습니다. 참여하면 이를 수락하게 됩니다.</string>
+    <string name="family_plan_policy_title">요금제 보안 및 메일 필터</string>
+    <string name="family_plan_policy_ask">요금제의 보안 설정과 메일 필터를 검토하세요. 새 설정이나 더 엄격한 설정은 수락한 후에만 적용됩니다.</string>
+    <string name="family_plan_policy_accepted">요금제의 보안 설정과 메일 필터를 수락했습니다.</string>
+    <string name="family_plan_policy_declined">이 설정과 필터를 거절했습니다. 이전에 수락한 내용은 그대로 유지됩니다.</string>
+    <string name="family_plan_policy_changed">설정이 변경되어 답변이 저장되지 않았습니다. 검토한 후 다시 답변하세요.</string>
+    <string name="family_plan_filters_not_applied">이 필터는 저장되지만 Aster Mail에서 수신 메일에 적용하지 않습니다.</string>
 </resources>
