@@ -21,23 +21,38 @@
 
 package org.astermail.android.auth
 
+import javax.crypto.AEADBadTagException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
+import org.astermail.android.crypto.UnboundVaultBelowBindingFloorException
 
-class VaultOpenNotice {
-    private val _failed = MutableStateFlow(false)
-    val failed: StateFlow<Boolean> = _failed.asStateFlow()
+fun is_definite_vault_open_failure(failed: Throwable): Boolean =
+    failed is AEADBadTagException && failed !is UnboundVaultBelowBindingFloorException
 
-    fun report_failed() {
-        _failed.value = true
+class VaultOpenNotice(
+    load: () -> Set<String> = { emptySet() },
+    private val save: (Set<String>) -> Unit = {},
+) {
+    private val _failed = MutableStateFlow(load())
+    val failed: StateFlow<Set<String>> = _failed.asStateFlow()
+
+    fun report_failed(account_id: String) {
+        if (account_id.isEmpty()) return
+        change { it + account_id }
     }
 
-    fun report_opened() {
-        _failed.value = false
+    fun report_opened(account_id: String) {
+        change { it - account_id }
     }
 
-    fun consume() {
-        _failed.value = false
+    fun dismiss(account_id: String) {
+        change { it - account_id }
+    }
+
+    private fun change(transform: (Set<String>) -> Set<String>) {
+        val before = _failed.getAndUpdate(transform)
+        if (before != transform(before)) save(_failed.value)
     }
 }

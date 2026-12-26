@@ -137,12 +137,20 @@ fun pgp_keys_locked(
     vault: JSONObject?,
     unlocks: (String) -> Boolean,
 ): Boolean {
-    val candidates = listOfNotNull(
+    val current = listOfNotNull(
         identity_key,
         vault?.optString("identity_key", ""),
         vault?.optString("signed_prekey_private", ""),
     ).filter { is_pgp_private_key(it) }.distinct()
-    return candidates.any { !unlocks(it) }
+    if (current.any { !unlocks(it) }) return true
+    val older = json_strings(vault?.optJSONArray("previous_keys"))
+        .filter { is_pgp_private_key(it) && it !in current }
+        .distinct()
+    if (older.isEmpty()) return false
+    val (opened, shut) = older.partition(unlocks)
+    if (shut.isEmpty()) return false
+    val usable = (current + opened).map(::pgp_key_identity).toSet()
+    return shut.any { pgp_key_identity(it) !in usable }
 }
 
 fun reprotect_vault_pgp_keys(

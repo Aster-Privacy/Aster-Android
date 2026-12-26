@@ -925,6 +925,11 @@ class MailViewModel @Inject constructor(
     private fun list_owner(): String? =
         list_owner_account ?: current_account_id_or_null()?.takeIf { it.isNotBlank() }?.also { list_owner_account = it }
 
+    private fun shown_rows_belong_to_live_account(): Boolean {
+        val owner = list_owner_account ?: return true
+        return org.astermail.android.auth.same_account(owner, current_account_id_or_null())
+    }
+
     private fun save_folder_rows(folder: String, rows: List<InboxItem>) {
         val owner = list_owner() ?: return
         viewModelScope.launch {
@@ -972,6 +977,7 @@ class MailViewModel @Inject constructor(
         search_index_manager.add_read_overlay(index_read_overlay)
         prime_folder_cache(_inbox_state.value.current_folder)
         watch_identity_key_arrival()
+        watch_key_changes_for_failed_rows()
         watch_folder_locks()
         watch_sent_conversations()
         viewModelScope.launch {
@@ -1071,6 +1077,9 @@ class MailViewModel @Inject constructor(
         }
     }
 
+    private var envelopes_wanted = false
+    private val envelope_asked_ids = HashSet<String>()
+
     private fun watch_identity_key_arrival() {
         val events = runCatching { repository.identity_key_events() }.getOrNull() ?: return
         var had_key = runCatching { repository.has_identity_key() }.getOrDefault(true)
@@ -1081,6 +1090,25 @@ class MailViewModel @Inject constructor(
                     val arrived = has_key && !had_key
                     had_key = has_key
                     if (arrived) reload_after_key_arrival()
+                }
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+            }
+        }
+    }
+
+    private fun watch_key_changes_for_failed_rows() {
+        val events = runCatching { repository.key_readiness_events() }.getOrNull() ?: return
+        viewModelScope.launch {
+            try {
+                events.distinctUntilChanged().drop(1).collectLatest {
+                    delay(KEY_CHANGE_SETTLE_MS)
+                    if (!shown_rows_belong_to_live_account()) return@collectLatest
+                    if (_inbox_state.value.items.any { it.is_undecryptable || it.is_pgp_placeholder }) {
+                        envelopes_wanted = true
+                        envelope_asked_ids.clear()
+                        reload_keeping_items(replace_items = false)
+                    }
                 }
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
@@ -1428,6 +1456,8 @@ class MailViewModel @Inject constructor(
     fun reset_for_account_switch() {
         account_generation++
         list_owner_account = null
+        envelopes_wanted = false
+        envelope_asked_ids.clear()
         synchronized(resolved_reaction_cache) { resolved_reaction_cache.clear() }
         reaction_resolve_inflight.clear()
         _message_reactions.value = emptyMap()
@@ -2469,6 +2499,11 @@ class MailViewModel @Inject constructor(
         }
     }
 
+    private fun note_envelopes_fetched(page: InboxPage) {
+        envelopes_wanted = false
+        page.items.filter(::row_wants_envelope).forEach { envelope_asked_ids.add(it.id) }
+    }
+
     private fun silent_revalidate(folder: String) {
         if (_inbox_state.value.is_refreshing) return
         silent_revalidate_job?.cancel()
@@ -2477,7 +2512,8 @@ class MailViewModel @Inject constructor(
         val load_gen = inbox_load_generation
         val refresh_gen = refresh_generation
         val read_filter = current_read_filter(folder)
-        val include_envelope = list_refresh_include_envelope(_inbox_state.value.items)
+        val include_envelope =
+            if (envelopes_wanted) null else list_refresh_include_envelope(_inbox_state.value.items, envelope_asked_ids)
         silent_revalidate_job = viewModelScope.launch {
             val is_read = list_read_filter_query(read_filter)
             val result = runCatching {
@@ -2499,6 +2535,7 @@ class MailViewModel @Inject constructor(
             if (_inbox_state.value.read_filter != read_filter) return@launch
             if (_inbox_state.value.is_refreshing) return@launch
             result.onSuccess { page ->
+                if (include_envelope == null) note_envelopes_fetched(page)
                 val prior = _inbox_state.value
                 val merge = merge_page(page, prior.items, folder)
                 val merged_items = apply_demo_overlay(
@@ -7860,7 +7897,8 @@ class MailViewModel @Inject constructor(
             }
             TagCountEvents.notify_changed()
             val is_read = list_read_filter_query(read_filter)
-            val include_envelope = list_refresh_include_envelope(_inbox_state.value.items)
+            val include_envelope =
+                if (envelopes_wanted) null else list_refresh_include_envelope(_inbox_state.value.items)
             val result = runCatching {
                 kotlinx.coroutines.withTimeout(PULL_REFRESH_BACKSTOP_MS) {
                     fetch_for_folder(folder, is_read = is_read, include_envelope = include_envelope).getOrThrow()
@@ -7881,6 +7919,7 @@ class MailViewModel @Inject constructor(
             }
             result.fold(
                 onSuccess = { page ->
+                    if (include_envelope == null) note_envelopes_fetched(page)
                     val prior = _inbox_state.value
                     val merge = merge_page(page, prior.items, folder)
                     val merged_items = apply_demo_overlay(
@@ -8736,9 +8775,13 @@ internal fun tab_scan_rows_gained(rows: List<InboxItem>, tab_filter: (InboxItem)
 internal const val NEW_ROW_FILL_BUDGET_MS = 4_000L
 internal const val PRELOAD_JOIN_WAIT_MS = 1_000L
 internal const val NOTIFICATION_SYNC_WAIT_MS = 10_000L
+internal const val KEY_CHANGE_SETTLE_MS = 300L
 
-internal fun list_refresh_include_envelope(shown: List<InboxItem>): Boolean? =
-    if (shown.any(::inbox_row_is_settled)) false else null
+internal fun row_wants_envelope(item: InboxItem): Boolean =
+    item.is_pgp_placeholder || (item.is_envelope_missing && item.is_decrypt_pending)
+
+internal fun list_refresh_include_envelope(shown: List<InboxItem>, asked: Set<String> = emptySet()): Boolean? =
+    if (shown.any(::inbox_row_is_settled) && shown.none { row_wants_envelope(it) && it.id !in asked }) false else null
 
 internal fun shown_list_needs_first_sync(
     list_loaded_at: Long,

@@ -347,13 +347,26 @@ class SessionKeyStore(context: Context? = null) {
         signed_prekey_public_b64: String? = null,
     ) {
         synchronized(lock) {
+            var changed = false
             fields {
+                val before = listOf(
+                    ratchet_identity_jwk,
+                    ratchet_identity_public_b64,
+                    ratchet_signed_prekey_jwk,
+                    ratchet_signed_prekey_public_b64,
+                )
                 ratchet_identity_jwk = identity_jwk
                 ratchet_identity_public_b64 = identity_public_b64.takeIf { it.isNotBlank() }
                 if (!signed_prekey_jwk.isNullOrBlank()) ratchet_signed_prekey_jwk = signed_prekey_jwk
                 if (!signed_prekey_public_b64.isNullOrBlank()) {
                     ratchet_signed_prekey_public_b64 = signed_prekey_public_b64
                 }
+                changed = before != listOf(
+                    ratchet_identity_jwk,
+                    ratchet_identity_public_b64,
+                    ratchet_signed_prekey_jwk,
+                    ratchet_signed_prekey_public_b64,
+                )
             }
             val editor = prefs?.edit()
             editor?.putString(key_ratchet_identity_jwk, identity_jwk)
@@ -369,7 +382,7 @@ class SessionKeyStore(context: Context? = null) {
                 editor?.putString(key_ratchet_spk_pub, signed_prekey_public_b64)
             }
             editor?.commit()
-            key_material_count.value = key_material_count.value + 1
+            if (changed) key_material_count.value = key_material_count.value + 1
         }
     }
 
@@ -495,11 +508,14 @@ class SessionKeyStore(context: Context? = null) {
 
     fun put_passphrase(bytes: ByteArray) {
         synchronized(lock) {
+            var changed = false
             fields {
+                changed = passphrase?.contentEquals(bytes) != true
                 passphrase?.let { it.fill(0) }
                 passphrase = bytes.copyOf()
             }
             prefs?.edit()?.putString(key_passphrase, encode_b64(bytes))?.commit()
+            if (changed) key_material_count.value = key_material_count.value + 1
         }
     }
 
@@ -894,8 +910,10 @@ class SessionKeyStore(context: Context? = null) {
 
     fun put_previous_keys(keys: List<String>) {
         synchronized(lock) {
+            var changed = false
             fields {
-                if (previous_keys != keys) drop_account_write_keks_locked()
+                changed = previous_keys != keys
+                if (changed) drop_account_write_keks_locked()
                 previous_keys = keys.toList()
             }
             val json_arr = org.json.JSONArray()
@@ -903,6 +921,7 @@ class SessionKeyStore(context: Context? = null) {
             prefs?.edit()
                 ?.putString(key_previous_keys, json_arr.toString())
                 ?.commit()
+            if (changed) key_material_count.value = key_material_count.value + 1
         }
     }
 

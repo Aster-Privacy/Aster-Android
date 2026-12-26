@@ -551,6 +551,9 @@ fun InboxScreen(
     val locked_data_vm: org.astermail.android.mail.LockedDataViewModel = hiltViewModel()
     val locked_data_state by locked_data_vm.state.collectAsStateWithLifecycle()
     var show_recover_data_dialog by remember { mutableStateOf(false) }
+    val vault_notice_vm: org.astermail.android.auth.VaultNoticeViewModel = hiltViewModel()
+    val vault_failed_accounts by vault_notice_vm.failed_accounts.collectAsStateWithLifecycle()
+    val show_vault_open_banner = settings_state.user?.user_id in vault_failed_accounts
     val locked_data_preferences_loaded = settings_state.preferences != null &&
         (settings_state.preferences_authoritative || settings_state.preferences_locked)
     LaunchedEffect(locked_data_preferences_loaded) {
@@ -760,7 +763,7 @@ fun InboxScreen(
     val family_invite = org.astermail.android.ui.family.family_invite_notice_host(current_folder == "inbox")
     val found_us = org.astermail.android.ui.survey.found_us_host(
         account_id = settings_state.user?.user_id,
-        is_blocked = show_payment_failed_banner || renewal_approval_url != null || show_storage_nudge || show_locked_data_banner || show_external_account_banner || family_invite.is_visible,
+        is_blocked = show_payment_failed_banner || renewal_approval_url != null || show_storage_nudge || show_vault_open_banner || show_locked_data_banner || show_external_account_banner || family_invite.is_visible,
     )
     val two_factor_reminder = org.astermail.android.ui.onboarding.two_factor_banner_host(
         account_id = settings_state.user?.user_id,
@@ -2807,6 +2810,13 @@ fun InboxScreen(
                                             storage_nudge_stored = value
                                         },
                                     )
+                                }
+                            }
+                        }
+                        if (show_vault_open_banner && !select_mode) {
+                            item(key = "_vault_open_banner", contentType = "vault_open_banner") {
+                                Box(modifier = Modifier.fillMaxWidth().then(if (list_items_animate) Modifier.animateItem(fadeInSpec = row_fade_in_spec) else Modifier)) {
+                                    vault_open_failed_banner(on_dismiss = vault_notice_vm::dismiss)
                                 }
                             }
                         }

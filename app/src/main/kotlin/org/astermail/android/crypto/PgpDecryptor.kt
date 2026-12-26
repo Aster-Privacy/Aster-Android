@@ -26,6 +26,7 @@ import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import org.bouncycastle.jce.provider.BouncyCastleProvider
 import org.bouncycastle.openpgp.PGPEncryptedDataList
+import org.bouncycastle.openpgp.PGPException
 import org.bouncycastle.openpgp.PGPLiteralData
 import org.bouncycastle.openpgp.PGPObjectFactory
 import org.bouncycastle.openpgp.PGPCompressedData
@@ -217,13 +218,18 @@ object PgpDecryptor {
         val decryptor = JcePBESecretKeyDecryptorBuilder()
             .setProvider(BouncyCastleProvider.PROVIDER_NAME)
             .build(passphrase)
-        val private_key = runCatching { secret_key.extractPrivateKey(decryptor) }.getOrNull()
+        val attempt = runCatching { secret_key.extractPrivateKey(decryptor) }
+        val private_key = attempt.getOrNull()
         synchronized(cache_lock) {
             if (private_key != null) private_key_cache[cache_id] = private_key
-            else failed_unlocks[cache_id] = true
+            else if (is_lasting_unlock_failure(attempt.exceptionOrNull())) failed_unlocks[cache_id] = true
         }
         return private_key
     }
+
+    private fun is_lasting_unlock_failure(failure: Throwable?): Boolean =
+        failure == null ||
+            (failure is PGPException && generateSequence<Throwable>(failure) { it.cause }.none { it is Error })
 
     private fun own_public_keys(armored_private_keys: List<String>): PGPPublicKeyRingCollection? {
         val hashes = armored_private_keys.map { key_digest(it) }

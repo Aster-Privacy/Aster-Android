@@ -236,11 +236,17 @@ class AuthRepository @Inject constructor(
         _session_expired.value = false
     }
 
-    private val vault_open_notice = VaultOpenNotice()
-    val vault_open_failed: StateFlow<Boolean> = vault_open_notice.failed
+    private val vault_open_notice by lazy {
+        val prefs = { context.getSharedPreferences("vault_open_notice", android.content.Context.MODE_PRIVATE) }
+        VaultOpenNotice(
+            load = { runCatching { prefs().getStringSet("accounts", null)?.toSet() }.getOrNull().orEmpty() },
+            save = { runCatching { prefs().edit().putStringSet("accounts", it).apply() } },
+        )
+    }
+    val vault_open_failed: StateFlow<Set<String>> get() = vault_open_notice.failed
 
-    fun consume_vault_open_failed() {
-        vault_open_notice.consume()
+    fun dismiss_vault_open_failed() {
+        vault_open_notice.dismiss(session_key_store.get_user_id().orEmpty())
     }
 
     private val unauthorized_check_running = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -1026,13 +1032,18 @@ class AuthRepository @Inject constructor(
                 val vault_bytes = base64_decode(login_resp.encrypted_vault)
                 val nonce_bytes = base64_decode(login_resp.vault_nonce)
                 BoundWriteSwitches.refresh_for_vault_write()
-                val unwrapped = CryptoNative.unwrap_vault_after_password_sign_in(
-                    vault_bytes,
-                    nonce_bytes,
-                    password_bytes,
-                    login_resp.vault_kdf_iterations,
-                    login_resp.vault_recovered_write_count,
-                )
+                val unwrapped = try {
+                    CryptoNative.unwrap_vault_after_password_sign_in(
+                        vault_bytes,
+                        nonce_bytes,
+                        password_bytes,
+                        login_resp.vault_kdf_iterations,
+                        login_resp.vault_recovered_write_count,
+                    )
+                } catch (failed: Exception) {
+                    if (is_definite_vault_open_failure(failed)) vault_open_notice.report_failed(login_resp.user_id)
+                    throw failed
+                }
 
                 val vault_plain = unwrapped.plaintext
                 val vault_json = String(vault_plain, Charsets.UTF_8)
@@ -1060,11 +1071,10 @@ class AuthRepository @Inject constructor(
                 if (login_enrollment != null && LoginSaltRule.needs_rotation(1, salt_bytes)) {
                     keep_for_rotation(password_bytes.copyOf())
                 }
-                vault_open_notice.report_opened()
+                vault_open_notice.report_opened(login_resp.user_id)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (t: Throwable) {
-                vault_open_notice.report_failed()
                 if (BuildConfig.DEBUG) android.util.Log.w("AuthRepository", "vault decryption failed: ${t.javaClass.simpleName}")
             } finally {
                 password_bytes.fill(0)
@@ -1966,6 +1976,7 @@ class AuthRepository @Inject constructor(
         session_snapshot_store.remove(account_id)
         runCatching { UnifiedPushState.remove_account(context, account_id) }
         account_store.remove(account_id)
+        runCatching { vault_open_notice.dismiss(account_id) }
     }
 
     private fun inactive_session_tokens(account_id: String): SignOutTokens? = runCatching {
@@ -2691,6 +2702,7 @@ class AuthRepository @Inject constructor(
             wipe_orphaned_outbox_attachments(context.filesDir, database().pending_send_dao().get_all().map { it.id })
         }
         if (current_id != null) {
+            runCatching { vault_open_notice.dismiss(current_id) }
             runCatching { session_snapshot_store.remove(current_id) }
             runCatching { UnifiedPushState.remove_account(context, current_id) }
             if (remove_account) runCatching { forget_guard_device(current_id) }
@@ -3451,6 +3463,13 @@ class AuthRepository @Inject constructor(
                     throw refused
                 } catch (refused: org.astermail.android.crypto.UnboundVaultBelowBindingFloorException) {
                     throw refused
+                } catch (failed: Exception) {
+                    if (is_definite_vault_open_failure(failed)) write_for_account(owner_id, epoch) {
+                        val held = session_key_store.get_passphrase() ?: return@write_for_account
+                        if (held.contentEquals(passphrase)) vault_open_notice.report_failed(owner_id.orEmpty())
+                        held.fill(0)
+                    }
+                    throw failed
                 }
                 val vault_json = String(vault_plain, Charsets.UTF_8)
                 vault_plain.fill(0)
@@ -3464,6 +3483,7 @@ class AuthRepository @Inject constructor(
                     val same_passphrase = held.contentEquals(passphrase)
                     held.fill(0)
                     if (!same_passphrase) return@write_for_account
+                    vault_open_notice.report_opened(owner_id.orEmpty())
                     store_server_vault()
                     val before = vault_key_snapshot(session_key_store)
                     val new_identity_key = vault_obj.optString("identity_key", "")
@@ -3573,6 +3593,7 @@ class AuthRepository @Inject constructor(
                     runCatching { wipe_outbox_attachments(context.filesDir, outbox_ids) }
                     runCatching { forget_guard_device(current_id) }
                     account_store.remove(current_id)
+                    runCatching { vault_open_notice.dismiss(current_id) }
                     runCatching { session_snapshot_store.remove(current_id) }
                     runCatching { UnifiedPushState.remove_account(context, current_id) }
                     runCatching { org.astermail.android.crypto.VaultOpenFloor.forget(current_id) }

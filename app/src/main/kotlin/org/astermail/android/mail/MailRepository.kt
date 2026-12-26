@@ -3253,7 +3253,14 @@ class MailRepository @Inject constructor(
         return nonce.size == 12
     }
 
-    private suspend fun heal_envelope_keys(): Boolean {
+    private suspend fun heal_envelope_keys(keys_epoch: Long): Boolean {
+        if (refresh_envelope_keys()) return true
+        if (session_key_store.key_readiness_epoch() == keys_epoch) return false
+        identity_key_cache.clear()
+        return true
+    }
+
+    private suspend fun refresh_envelope_keys(): Boolean {
         val now = System.currentTimeMillis()
         if (now >= forced_envelope_heal_until && now - last_envelope_heal_at < ENVELOPE_HEAL_COOLDOWN_MS) {
             return last_envelope_heal_changed && now - last_envelope_heal_at < ENVELOPE_HEAL_RECENT_CHANGE_MS
@@ -3282,11 +3289,12 @@ class MailRepository @Inject constructor(
     private suspend fun heal_undecryptable_items(
         decrypted: List<InboxItem>,
         overrides: Map<String, String>,
+        keys_epoch: Long,
     ): List<InboxItem> {
         val needs_heal = decrypted.any {
             needs_envelope_heal(it.is_undecryptable, it.is_pgp_placeholder, it.raw_item.envelope_nonce)
         }
-        if (!needs_heal || !heal_envelope_keys()) return decrypted
+        if (!needs_heal || !heal_envelope_keys(keys_epoch)) return decrypted
         return decrypted.map { existing ->
             if (needs_envelope_heal(existing.is_undecryptable, existing.is_pgp_placeholder, existing.raw_item.envelope_nonce)) {
                 runCatching { decrypt_inbox_item(existing.raw_item, overrides[existing.id]) }
@@ -3299,11 +3307,12 @@ class MailRepository @Inject constructor(
 
     private suspend fun heal_undecryptable_thread_messages(
         decrypted: List<ThreadMessageDecrypted>,
+        keys_epoch: Long,
     ): List<ThreadMessageDecrypted> {
         val needs_heal = decrypted.any {
             needs_envelope_heal(it.is_undecryptable, it.is_pgp_placeholder, it.raw_item.envelope_nonce)
         }
-        if (!needs_heal || !heal_envelope_keys()) return decrypted
+        if (!needs_heal || !heal_envelope_keys(keys_epoch)) return decrypted
         return decrypted.map { existing ->
             if (needs_envelope_heal(existing.is_undecryptable, existing.is_pgp_placeholder, existing.raw_item.envelope_nonce)) {
                 runCatching { decrypt_thread_message(existing.raw_item) }.getOrNull() ?: existing
@@ -3325,6 +3334,7 @@ class MailRepository @Inject constructor(
         allow_external_pgp: Boolean = false,
         received_at: String? = null,
     ): HealingEnvelopeResult = withContext(Dispatchers.IO) {
+        val keys_epoch = session_key_store.key_readiness_epoch()
         val envelope = try_decrypt_envelope(
             encrypted_envelope,
             envelope_nonce,
@@ -3336,7 +3346,7 @@ class MailRepository @Inject constructor(
         if (!is_placeholder && (envelope != null || !is_sealed_inbound_nonce(envelope_nonce))) {
             return@withContext HealingEnvelopeResult(envelope, false)
         }
-        if (!heal_envelope_keys()) return@withContext HealingEnvelopeResult(envelope, envelope == null)
+        if (!heal_envelope_keys(keys_epoch)) return@withContext HealingEnvelopeResult(envelope, envelope == null)
         HealingEnvelopeResult(
             try_decrypt_envelope(
                 encrypted_envelope,
@@ -3363,6 +3373,7 @@ class MailRepository @Inject constructor(
         var captured: String? = null
         val sink: (String) -> Unit = { captured = it }
         val allow_external_pgp = ExternalPgpKeyCodec.allows_item_type(null)
+        val keys_epoch = session_key_store.key_readiness_epoch()
         var envelope = try_decrypt_envelope(
             encrypted_envelope,
             envelope_nonce,
@@ -3373,7 +3384,7 @@ class MailRepository @Inject constructor(
         )
         val needs_heal = envelope?.is_pgp_placeholder == true ||
             (envelope == null && is_sealed_inbound_nonce(envelope_nonce))
-        if (needs_heal && heal_envelope_keys()) {
+        if (needs_heal && heal_envelope_keys(keys_epoch)) {
             captured = null
             envelope = try_decrypt_envelope(
                 encrypted_envelope,
@@ -4150,8 +4161,9 @@ class MailRepository @Inject constructor(
         val unique = response.messages.distinctBy { it.id }
         val capped = if (unique.size > page_limit) unique.takeLast(page_limit) else unique
         withContext(Dispatchers.IO) {
+            val keys_epoch = session_key_store.key_readiness_epoch()
             val decrypted = decrypt_thread_items(capped, on_partial)
-            val healed = heal_undecryptable_thread_messages(decrypted)
+            val healed = heal_undecryptable_thread_messages(decrypted, keys_epoch)
             if (persist) {
                 store_for_owner(owner) {
                     store_message_bodies(healed)
@@ -4199,8 +4211,9 @@ class MailRepository @Inject constructor(
         state.advance(page, fresh.size)
         if (fresh.isEmpty()) return@runCatching emptyList()
         withContext(Dispatchers.IO) {
+            val keys_epoch = session_key_store.key_readiness_epoch()
             val decrypted = decrypt_thread_items(fresh, null)
-            val healed = heal_undecryptable_thread_messages(decrypted)
+            val healed = heal_undecryptable_thread_messages(decrypted, keys_epoch)
             store_for_owner(owner) { store_message_bodies(healed) }
             healed
         }
@@ -4267,7 +4280,9 @@ class MailRepository @Inject constructor(
             } catch (error: Throwable) {
                 fallback_undecryptable_item(item, readiness, error)
             }
-            if (decrypted.is_undecryptable && is_sealed_inbound_nonce(item.envelope_nonce) && heal_envelope_keys()) {
+            if (decrypted.is_undecryptable && is_sealed_inbound_nonce(item.envelope_nonce) &&
+                heal_envelope_keys(readiness.key_epoch)
+            ) {
                 runCatching { decrypt_inbox_item(item) }.getOrElse { decrypted }
             } else {
                 decrypted
@@ -5643,6 +5658,7 @@ class MailRepository @Inject constructor(
             } else {
                 source
             }
+            val keys_epoch = session_key_store.key_readiness_epoch()
             val key_sets = lazy { inbound_ratchet_key_sets() }
             val base_envelopes = java.util.concurrent.ConcurrentHashMap<String, DecryptedEnvelope>()
             open_base_envelopes(items, key_sets, base_envelopes)
@@ -5671,7 +5687,7 @@ class MailRepository @Inject constructor(
                     }
                 }
             }.awaitAll().filterNotNull()
-            val healed = heal_undecryptable_items(decrypted, overrides)
+            val healed = heal_undecryptable_items(decrypted, overrides, keys_epoch)
             org.astermail.android.folders.record_item_folders(healed)
             val visible = org.astermail.android.folders.filter_locked_items(healed)
             prefetch_sender_profiles(visible.map { org.astermail.android.ui.mail.displayed_sender_email(it.display_sender_email, it.sender_email) })
@@ -5876,10 +5892,11 @@ class MailRepository @Inject constructor(
     suspend fun decrypt_single_thread_message(item: ThreadMessageItem): ThreadMessageDecrypted =
         withContext(Dispatchers.IO) {
             val owner = current_cache_owner()
-            val decrypted = decrypt_thread_message(item)
+            val readiness = capture_decrypt_readiness(session_key_store)
+            val decrypted = decrypt_thread_message(item, readiness)
             val resolved =
                 if (needs_envelope_heal(decrypted.is_undecryptable, decrypted.is_pgp_placeholder, item.envelope_nonce) &&
-                    heal_envelope_keys()
+                    heal_envelope_keys(readiness.key_epoch)
                 ) {
                     runCatching { decrypt_thread_message(item) }.getOrElse { decrypted }
                 } else {
@@ -5910,12 +5927,14 @@ class MailRepository @Inject constructor(
         }
     }
 
-    private fun decrypt_thread_message(item: ThreadMessageItem): ThreadMessageDecrypted {
+    private fun decrypt_thread_message(
+        item: ThreadMessageItem,
+        readiness: DecryptReadiness = capture_decrypt_readiness(session_key_store),
+    ): ThreadMessageDecrypted {
         get_user_email()
         note_own_authored(item.id, item.item_type ?: item.metadata?.item_type)
         var keys_missing = false
         var envelope_error: Throwable? = null
-        val readiness = capture_decrypt_readiness(session_key_store)
         val opened = try_decrypt_envelope(
             item.encrypted_envelope,
             item.envelope_nonce,
@@ -6910,13 +6929,14 @@ class MailRepository @Inject constructor(
                 json_sink = { envelope_json = it },
             )
         }
+        val keys_epoch = session_key_store.key_readiness_epoch()
         var envelope = open()
         val needs_refresh = needs_envelope_heal(
             is_undecryptable = envelope == null,
             is_pgp_placeholder = envelope?.is_pgp_placeholder == true,
             envelope_nonce = item.envelope_nonce,
         )
-        if (refresh_keys && needs_refresh && heal_envelope_keys()) envelope = open()
+        if (refresh_keys && needs_refresh && heal_envelope_keys(keys_epoch)) envelope = open()
         val key = envelope_attachment_key(envelope_json, row.seq_num)
         val opens = envelope != null && key != null && key_opens_row(row, key)
         if (opens) ImportedRowKey.CARRIED else ImportedRowKey.MISSING

@@ -944,18 +944,6 @@ private fun AsterNavHost() {
         }
     }
 
-    val vault_open_failed_state by auth_gate.vault_open_failed.collectAsStateWithLifecycle()
-    androidx.compose.runtime.LaunchedEffect(vault_open_failed_state, is_signed_in_state) {
-        if (!vault_open_failed_state || !is_signed_in_state) return@LaunchedEffect
-        auth_gate.consume_vault_open_failed()
-        org.astermail.android.ui.common.app_toast.show(
-            org.astermail.android.ui.common.TopToastState(
-                message = context.getString(R.string.vault_open_failed_notice),
-                duration_ms = org.astermail.android.ui.common.toast_action_duration_ms,
-            ),
-        )
-    }
-
     val storage_key_pending_state by org.astermail.android.crypto.storage_rotation.StorageKeyPendingNotice.pending
         .collectAsStateWithLifecycle()
     androidx.compose.runtime.LaunchedEffect(storage_key_pending_state, is_signed_in_state) {
